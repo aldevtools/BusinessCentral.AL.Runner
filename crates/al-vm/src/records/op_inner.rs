@@ -33,6 +33,7 @@ impl Session {
         }
         Self::view_and_source_marks(method, rec, args)?;
         let t = self.table(rec)?;
+        self.refuse_install_user_login_write(rec, &t, method.writes())?;
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {

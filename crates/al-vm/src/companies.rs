@@ -18,13 +18,16 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::Value;
 use al_data::{AccessContext, Store, TableDef};
-use al_ir::BASE_APPLICATION_APP_ID;
+use al_ir::{BASE_APPLICATION_APP_ID, SYSTEM_APPLICATION_APP_ID};
 
 /// The object id of the platform's Company table.
 pub(crate) const COMPANY_TABLE: u32 = 2_000_000_006;
 
 /// The company of the corpus CI database other than the session company (record/BfInstallTests.al:47-64).
 const CORPUS_OTHER_COMPANY: &str = "My Company";
+
+/// System Application's User Login table.
+const USER_LOGIN: u32 = 9008;
 
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
@@ -141,7 +144,6 @@ impl Session {
     pub(crate) fn cx_for(&self, rec: &Rec, t: &TableDef) -> Result<AccessContext, Signal> {
         let r = rec.borrow();
         let company = r.company.as_deref().unwrap_or(&self.cx.company);
-        let backed_company = self.backed_companies.iter().any(|known| known == company);
         // ADR-046 decision 5, under the `--companies` opt-in: in a declared company other than the session company only
         // the per-company tables of the apps under test are answered, unless the backup was explicitly selected to supply
         // that company's rows.
@@ -149,26 +151,23 @@ impl Session {
             if let Some(why) = self.company_unknown.get(&(company.to_string(), t.object)) {
                 return unsupported(format!("{} in company {company}: {why}", t.name));
             }
-            if !company.is_empty()
-                && company != self.companies[0]
-                && self.companies.iter().any(|c| c == company)
-                && !self
-                    .engine
-                    .install_facts
-                    .get()
-                    .is_some_and(|f| f.under_test_tables.contains(&(t.object as usize)))
-                && !backed_company
-            {
+            if self.decision_5_covers(company, t, r.temporary) {
                 if self.starts_empty_in(company, t) {
                     return Ok(AccessContext {
                         company: company.into(),
                         user: self.cx.user.clone(),
                     });
                 }
-                return unsupported(format!(
-                    "{} in company {company}: what the dependency apps and the platform hold in a company other than the session company is not known; under --companies only the tables of the apps under test are answered there (ADR-046 decision 5)",
-                    t.name
-                ));
+                if self.install_reads_user_login(company, t) {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::InstallUserLoginOtherCompany,
+                    );
+                    return Ok(AccessContext {
+                        company: company.into(),
+                        user: self.cx.user.clone(),
+                    });
+                }
+                return Err(Self::decision_5_refusal(company, t));
             }
             if r.company.is_some()
                 && self.companies.iter().any(|c| c == company)
@@ -205,6 +204,62 @@ impl Session {
             company: company.clone().into(),
             user: self.cx.user.clone(),
         })
+    }
+
+    /// Whether ADR-046 decision 5 applies to a record of table `t` in `company` (under the `--companies` opt-in): a declared
+    /// company other than the session company, a per-company table of neither the apps under test nor a backup that was
+    /// selected to supply that company's rows.
+    fn decision_5_covers(&self, company: &str, t: &TableDef, temporary: bool) -> bool {
+        !self.companies.is_empty()
+            && t.per_company
+            && !temporary
+            && !company.is_empty()
+            && company != self.companies[0]
+            && self.companies.iter().any(|c| c == company)
+            && !self
+                .engine
+                .install_facts
+                .get()
+                .is_some_and(|f| f.under_test_tables.contains(&(t.object as usize)))
+            && !self.backed_companies.iter().any(|known| known == company)
+    }
+
+    fn decision_5_refusal(company: &str, t: &TableDef) -> Signal {
+        Signal::unsupported(format!(
+            "{} in company {company}: what the dependency apps and the platform hold in a company other than the session company is not known; under --companies only the tables of the apps under test are answered there (ADR-046 decision 5)",
+            t.name
+        ))
+    }
+
+    /// Whether a record of `t` in `company` is the install session's read of System Application's User Login in the other
+    /// company of the corpus CI database. BC answers the read there, in company open and in the install code, and the
+    /// install session does not create or change the row (install-upgrade/IsInstallSessionTests.al:90-93, fixtures
+    /// IsInstallSession.al:78-87, :126-143, :176-188, corpus 31df2f4d, 76bf0c44). Which row BC holds there is not measured,
+    /// only that the answer does not change: the store's answer (no row, as nothing wrote one) runs through the assumption
+    /// `install-user-login-other-company`. A write refuses (`refuse_install_user_login_write`); with test data, in another
+    /// company or outside install code the read refuses as decision 5 says.
+    fn install_reads_user_login(&self, company: &str, t: &TableDef) -> bool {
+        let program = &self.engine.program;
+        let obj = &program.objects[t.object as usize];
+        self.install_scope
+            && self.engine.test_data.is_none()
+            && company == CORPUS_OTHER_COMPANY
+            && obj.id == Some(USER_LOGIN)
+            && program
+                .apps
+                .get(obj.app as usize)
+                .is_some_and(|a| a.id.eq_ignore_ascii_case(SYSTEM_APPLICATION_APP_ID))
+    }
+
+    /// A write of `method` to a record the install-session User Login read covers (`install_reads_user_login`) is refused as
+    /// decision 5 refuses it: only the read is measured.
+    pub(crate) fn refuse_install_user_login_write(&self, rec: &Rec, t: &TableDef, writes: bool) -> Result<(), Signal> {
+        let r = rec.borrow();
+        let company = r.company.as_deref().unwrap_or(&self.cx.company);
+        if writes && self.decision_5_covers(company, t, r.temporary) && self.install_reads_user_login(company, t) {
+            return Err(Self::decision_5_refusal(company, t));
+        }
+        Ok(())
     }
 
     /// Whether the per-company table `t` of a dependency app or the platform holds no row in `company`, a declared company
