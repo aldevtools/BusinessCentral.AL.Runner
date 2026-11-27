@@ -4,7 +4,8 @@
 //! runner issue 7914, corpus al-language-xapp-b/MvXbMovedStub.al): `alcodes::duplicate_ids` lets it
 //! compile, `pick_real` resolves to the dependency's table; only a stub of a dependency package with
 //! other fields or keys is unmeasured, and `lower/assemble.rs` then puts the assumption on
-//! `ir::Program::assumes` (marked for every test). Entry points: `moved_table_of_dependency`,
+//! `ir::Program::assumes` (marked for every test). The workspace drops its own duplicate
+//! diagnostics (AR0001) of a pair (`drop_moved_pair_duplicates`). Entry points: `moved_table_of_dependency`,
 //! `has_unmeasured_moved_table_stub`.
 
 use super::{AppKind, ObjKind, Workspace};
@@ -111,5 +112,23 @@ impl Workspace {
             self.moved_pair(i)
                 .is_some_and(|(j, app)| self.kinds[app] == AppKind::Dependency && !self.same_fields_and_keys(i, j))
         })
+    }
+
+    /// Drops the duplicate id and name diagnostics (AR0001, `add_object`) of each moved pair
+    /// ([`Self::moved_table_of_dependency`]; a later `append_apps` may bring either table of the pair): BC compiles the pinned pair, both apps from source
+    /// (al-language/table-objects/moved-tables/MvMovedTableTests.al:18-42; al-runner issue 7914). The diagnostic sits on
+    /// whichever table of the pair was added second.
+    pub(super) fn drop_moved_pair_duplicates(&mut self) {
+        let pair: Vec<(usize, usize)> = (0..self.objects.len())
+            .filter_map(|i| self.moved_table_of_dependency(i).map(|j| (i, j)))
+            .flat_map(|(i, j)| [i, j])
+            .map(|k| (self.objects[k].file, self.objects[k].offset))
+            .collect();
+        if pair.is_empty() {
+            return;
+        }
+        let files = &self.files;
+        self.diagnostics
+            .retain(|d| d.code != "AR0001" || !pair.iter().any(|&(f, at)| files[f].path == d.file && at == d.offset));
     }
 }

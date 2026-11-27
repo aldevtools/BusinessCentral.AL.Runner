@@ -700,6 +700,7 @@ impl Workspace {
         ws.usable_cache
             .extend((first_object..ws.objects.len()).map(|_| OnceLock::new()));
         ws.index_extensions_and_subscribers(first_object);
+        ws.drop_moved_pair_duplicates();
         if let Some(stored) = diagnostics {
             ws.diagnostics = stored;
             return;

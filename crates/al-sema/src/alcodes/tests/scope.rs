@@ -245,3 +245,50 @@ fn moved_stub_with_other_fields_or_keys_keeps_main() {
         }
     }
 }
+
+/// The workspace's own duplicate diagnostics (AR0001) of the stub app `a` and the live app `dep`, both compiled from source.
+fn duplicate_diagnostics(stub_src: &str, stub_first: bool) -> usize {
+    let stub_app = AppSource {
+        id: "a".into(),
+        name: "a".into(),
+        dependencies: vec!["dep".into()],
+        files: vec![("f.al".into(), stub_src.to_string())],
+    };
+    let live_app = AppSource {
+        id: "dep".into(),
+        name: "dep".into(),
+        dependencies: vec![],
+        files: vec![("d.al".into(), LIVE.to_string())],
+    };
+    let apps = if stub_first {
+        vec![stub_app, live_app]
+    } else {
+        vec![live_app, stub_app]
+    };
+    let kinds = vec![crate::workspace::AppKind::Workspace; 2];
+    let ws = Workspace::load_apps(apps, kinds, &Default::default());
+    ws.diagnostics.iter().filter(|d| d.code == "AR0001").count()
+}
+
+// Issue 7914, the golden regeneration (corpus_resolve_deps): the pinned pair (MvXbMovedStub.al:6-23, MvXaLiveTable.al:6-19)
+// shares id and name, which the workspace reported as AR0001. The pair compiles in BC (MvMovedTableTests.al:18-42), so the
+// workspace does not report it; a stub with other fields keeps main's AL0264 and AR0001.
+#[test]
+fn the_pinned_moved_pair_is_no_duplicate_of_the_workspace() {
+    let other_field = stub(MOVED, "Probe Row").replace(
+        "field(1; Id; Integer) { }",
+        "field(1; Id; Integer) { } field(2; N; Code[10]) { }",
+    );
+    for stub_first in [true, false] {
+        assert_eq!(
+            duplicate_diagnostics(&stub(MOVED, "Probe Row"), stub_first),
+            0,
+            "stub first: {stub_first}"
+        );
+        assert_eq!(
+            duplicate_diagnostics(&other_field, stub_first),
+            2,
+            "stub first: {stub_first}"
+        );
+    }
+}
