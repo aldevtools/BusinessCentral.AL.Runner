@@ -673,3 +673,40 @@ reportextension 97171 "NBX Two Ext Column" extends "NBX Two Ext Rpt"
         }
     }
 }
+
+// Review round 3 of the stacked pull request: a report with no column and no layout, whose extension adds a Word layout.
+report 97172 "NBX No Column Rpt"
+{
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Int; Integer)
+        {
+            trigger OnPreDataItem()
+            begin
+                SetRange(Number, 1, 1);
+            end;
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        Site.Fire(1);
+    end;
+
+    var
+        Site: Codeunit "NBX Site";
+}
+
+reportextension 97173 "NBX No Column Word Ext" extends "NBX No Column Rpt"
+{
+    rendering
+    {
+        layout(X)
+        {
+            Type = Word;
+            LayoutFile = './src/NbxNoColumnWord.docx';
+        }
+    }
+}

@@ -42,8 +42,13 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     let extensions = match report.extensions.as_slice() {
         [] => Extensions::None,
         [e] if adds_columns_only(program, *e) => Extensions::OneAddingColumns,
-        // To a report with no layout of its own (SaveAsTriggerErrors.al "SAE No Layout Rpt").
-        [e] if adds_nothing_to_the_run(program, *e) && report.extension_layouts == ["word"] && !own_layout => {
+        // To a report with no layout of its own and a data item with a column (SaveAsTriggerErrors.al "SAE No Layout Rpt",
+        // `column(N; Number)`; without a column `no_valid_layout` gives no ReportNoLayout either).
+        [e] if adds_nothing_to_the_run(program, *e)
+            && report.extension_layouts == ["word"]
+            && !own_layout
+            && report.items.iter().any(|i| !i.columns.is_empty()) =>
+        {
             Extensions::OneAddingWordLayout
         }
         _ => Extensions::Other,

@@ -84,6 +84,29 @@ report 51097 "TE Word Crm"
     end;
 }
 
+// No layout of its own; one report extension adds a Word layout. With a column, as "SAE No Layout Rpt", and without.
+report 51100 "TE No Layout Col"
+{
+    UsageCategory = None;
+    dataset { dataitem(T; "TE Row") { column(Id; Id) { } } }
+}
+
+reportextension 51101 "TE No Layout Col Word" extends "TE No Layout Col"
+{
+    rendering { layout(X) { Type = Word; LayoutFile = 'TeNoLayoutColWord.docx'; } }
+}
+
+report 51102 "TE No Layout No Col"
+{
+    UsageCategory = None;
+    dataset { dataitem(T; "TE Row") { } }
+}
+
+reportextension 51103 "TE No Layout No Col Word" extends "TE No Layout No Col"
+{
+    rendering { layout(X) { Type = Word; LayoutFile = 'TeNoLayoutNoColWord.docx'; } }
+}
+
 codeunit 51093 "TE Tests"
 {
     local procedure Saved(): Text
@@ -115,6 +138,8 @@ codeunit 51093 "TE Tests"
     end;
 
     procedure NestedReportError(): Text begin exit(SavedOf(Report::"TE Word Nested")); end;
+    procedure NoLayoutWithColumn(): Text begin exit(SavedOf(Report::"TE No Layout Col")); end;
+    procedure NoLayoutWithoutColumn(): Text begin exit(SavedOf(Report::"TE No Layout No Col")); end;
     procedure NestedReportInitError(): Text begin exit(SavedOf(Report::"TE Word Nested Init")); end;
 
     procedure CrmWriteThenError(): Text
@@ -179,6 +204,21 @@ fn a_crm_write_before_the_trigger_error_keeps_the_refusal() {
 fn an_error_of_a_nested_reports_oninitreport_keeps_the_refusal() {
     match run("NestedReportInitError") {
         Err(Signal::Unsupported(why)) => assert!(why.contains("an error in a SaveAs of report"), "{why}"),
+        other => panic!("expected the refusal, got {other:?}"),
+    }
+}
+
+/// No layout of its own and a report extension that only adds a Word layout (corpus pull request 1579,
+/// SaveAsTriggerErrors.al:764): with a column in a data item, as the probe's report, Pdf answers ReportNoLayout; with no
+/// column the shape is not measured and keeps main's refusal.
+#[test]
+fn an_extensions_word_layout_answers_no_layout_only_for_a_report_with_a_column() {
+    assumptions::clear_hits();
+    let with = al_testkit::text(run("NoLayoutWithColumn"));
+    assert!(with.starts_with("No|ReportNoLayout|"), "{with}");
+    assert!(assumptions::take_hits().contains(&Assumption::SaveasPlatformErrorBeforeTriggers));
+    match run("NoLayoutWithoutColumn") {
+        Err(Signal::Unsupported(why)) => assert!(why.contains("not measured"), "{why}"),
         other => panic!("expected the refusal, got {other:?}"),
     }
 }

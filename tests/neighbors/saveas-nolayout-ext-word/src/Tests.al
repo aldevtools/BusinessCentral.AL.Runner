@@ -173,4 +173,16 @@ codeunit 97160 "NBX Tests"
     begin
         BooleanForm(Report::"NBX Two Ext Rpt", 1, ReportFormat::Pdf, 'false ' + NoLayout(Report::"NBX Two Ext Rpt"));
     end;
+
+    [Test]
+    procedure NoColumnExtWord_OnPreReportError_PdfBoolean_NotMeasured()
+    begin
+        BooleanForm(Report::"NBX No Column Rpt", 1, ReportFormat::Pdf, 'false ' + NoLayout(Report::"NBX No Column Rpt"));
+    end;
+
+    [Test]
+    procedure NoLayoutExtWord_OnPreReportError_ExcelBoolean_NotMeasured()
+    begin
+        BooleanForm(Report::"NBX No Layout Rpt", 1, ReportFormat::Excel, 'false ' + NoLayout(Report::"NBX No Layout Rpt"));
+    end;
 }
