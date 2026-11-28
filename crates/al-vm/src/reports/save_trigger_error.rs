@@ -42,7 +42,7 @@ impl<'a> FailedSave<'a> {
         }
     }
 
-    /// With what the save table planned and the change counter at the start of the run.
+    /// With what the save table planned and the write mark at the start of the run.
     pub(super) fn after(self, output: &'a SaveOutput, changes: WriteMark) -> Self {
         FailedSave {
             output,
@@ -52,9 +52,10 @@ impl<'a> FailedSave<'a> {
     }
 }
 
-/// What a run may change and still be the cells' shape: the change counters of the stores a run can write (the company's
+/// What a run may change and still be the cells' shape: the write counts of the stores a run can write (the company's
 /// store and the store of each CRM table connection, `records.rs` `store_of`; temporary records live in neither and do not
-/// count), and the count of reports started (`ReportState::reports_started`): the run of the SaveAs itself, and no other.
+/// count). `MemStore::writes`, not the change counter: a snapshot put back (a failed Isolated subscriber) restores the change
+/// counter but not the write count, so a write rolled back still counts. And the count of reports started (`ReportState::reports_started`): the run of the SaveAs itself, and no other.
 #[derive(Default, PartialEq)]
 pub(super) struct WriteMark {
     store: u64,
@@ -118,11 +119,11 @@ impl Session {
         let mut crm: Vec<(String, u64)> = self
             .crm_stores
             .iter()
-            .map(|(name, s)| (name.clone(), s.store.change_counter()))
+            .map(|(name, s)| (name.clone(), s.store.writes()))
             .collect();
         crm.sort();
         WriteMark {
-            store: self.store.change_counter(),
+            store: self.store.writes(),
             crm,
             reports: self.report.reports_started,
         }
@@ -233,7 +234,7 @@ impl Session {
     /// Pinned: text/PnBReportSaveAs.al:698 PW_TriggerError_InPreReport_LastError, `Error('literal')` in OnPreReport of "LT PnB
     /// Rep" (errors/PnBObjects.al): no layout and no extension, two top-level data items and one inside the first, the used
     /// `Rep.SaveAs('', Xml, OutStream)` on a variable, no row written. Not read: the pinned report's OnInitReport and request
-    /// page, and writes before the report body (the change counter starts at the run); none of them changes what the last
+    /// page, and writes before the report body (the write mark starts at the run); none of them changes what the last
     /// error holds.
     fn trigger_error_cover(
         &self,
