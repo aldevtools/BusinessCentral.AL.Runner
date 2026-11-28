@@ -208,7 +208,7 @@ fn citing_texts(root: &Path) -> Result<Vec<(PathBuf, String)>, String> {
 }
 
 /// Every file under `dir`, sorted; `target` and hidden folders skipped.
-pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(Result::ok)

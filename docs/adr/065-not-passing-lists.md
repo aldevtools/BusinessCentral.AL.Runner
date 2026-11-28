@@ -268,7 +268,9 @@ Citations for people (code comments, assumption entries, docs; step 2 of the pla
 the test name (the token: amendment 2). The runner resolves the name to the id at a pin from the corpus sources
 (`citation::Corpus`). Machine files (oracle, not-passing lists, strict-order lists) stay keyed by id. A codeunit
 rename keeps the id; a renumber needs a map line, and `citation::rewrite` follows both forms (name to id at the old
-pin, the id through the map, the id to its name at the new pin).
+pin, the id through the map, the id to its name at the new pin). A Rust test reads a pinned corpus file by a token
+of an object the file holds (`citation::Corpus::file_of`), never by its path (a suite test fails on an
+`include_str!` of a corpus path).
 
 **Reading the map.** Each line by its first two tab-separated columns, as the corpus's own facts check reads it
 (`.github/scripts/facts.py`), and only for a base key that is gone. Two differences: facts.py follows no chains and
