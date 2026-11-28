@@ -8,17 +8,17 @@
 //! - a Text or Code variable of a Card without a source table or of a report's request page, related to the table or its
 //!   key field, takes the stored key of the first key in key order (inside the relation's filter, for a Text variable)
 //!   that starts with the text, case ignored, also when the control held a value, the table has captions, or an exact
-//!   key outside the filter is the same text (:408, :457, :958, :1010, :1248, :1269; More :365-:380, :441, :504, :547,
-//!   :598, :900); else an exact key outside the filter, as typed (:494, :984; More :411, :669); else it fails with the
+//!   key outside the filter is the same text (:408, :457, :958, :1010, :1248, :1269; More :366-:377, :422, :469, :504,
+//!   :547, :797); else an exact key outside the filter, as typed (:494, :984; More :400, :606); else it fails with the
 //!   does-not-exist error naming the captions and the Code-converted text, the control keeps its value and OnValidate does
-//!   not run (:432, :469, :506, :1023, :1035, :1048, :1159, :1210; More :395, :426, :489, :525, :572, :619, :684); a blank
+//!   not run (:432, :469, :506, :1023, :1035, :1048, :1159, :1210; More :388, :411, :458, :486, :525, :564, :617); a blank
 //!   entry is taken (:1070). The filter is one `where(Field = const(x))` on a Boolean (:482-:506) or a Text field (More
-//!   :654-:699);
+//!   :595-:628);
 //! - a Text variable related to a field in no key fails every entry, the blank one on a Card too, with the primary-key error
-//!   (:519-:567, :1082; More :457);
+//!   (:519-:567, :1082; More :434);
 //! - a Code table field on a Card over its source table, related to the table or its key field, completes a prefix the same
-//!   way (:606, :1196; More :737, :755, :791, :837); its exact key, no-row error, blank entry, filtered relation and captions
-//!   were main's answer already (:580, :619, :1101, :1170, :1183, :1227; More :773, :853).
+//!   way (:606, :1196; More :662, :676, :704, :746); its exact key, no-row error, blank entry, filtered relation and captions
+//!   were main's answer already (:580, :619, :1101, :1170, :1183, :1227; More :690, :758).
 //!
 //! Outside these shapes a Text variable refuses (main refused it too, al-runner issue 8339), and a Code variable and a table
 //! field keep main's path: a Code variable with a where() or related to a field in no key, a lower-case exact key inside a
@@ -162,7 +162,7 @@ impl Session {
         let key_length = length(&related.table.fields[key].ty);
         let fits = |n: Option<u32>| n.is_none_or(|n| Value::text_len(typed) <= n as usize);
         if let Shape::NonKey(field) = related.shape {
-            // NameVar_* (:519-:567), NameVar_Blank (:1082) and RequestName_Exact (SetValueTableRelationMore.al:457): a Text
+            // NameVar_* (:519-:567), NameVar_Blank (:1082) and RequestName_Exact (SetValueTableRelationMore.al:434): a Text
             // variable from an empty control; the blank entry on a Card's.
             let empty = matches!(self.control_value(st, idx)?, Value::Text(t) | Value::Code(t) if t.is_empty());
             if !(english && empty && fits(length(ty))) || (blank && self.is_request_page(st)) {
@@ -215,8 +215,8 @@ impl Session {
             .filter(|k| k.starts_with(&upper));
         match first {
             // The first key in key order inside the filter that starts with the text, case ignored, gives its stored key
-            // (:408, :457, :958, :971, :1010, :1248, :1269; SetValueTableRelationMore.al:380, :441, :547, :598, :699, :884), also
-            // beside an exact key outside the filter (SetValueTableRelationMore.al:900). A lower-case exact key inside a filter
+            // (:408, :457, :958, :971, :1010, :1248, :1269; SetValueTableRelationMore.al:377, :422, :504, :547, :628, :785), also
+            // beside an exact key outside the filter (SetValueTableRelationMore.al:797). A lower-case exact key inside a filter
             // is not measured.
             Some(found) => {
                 if filter.is_some() && typed != upper && found == upper {
@@ -226,15 +226,15 @@ impl Session {
                 args[0] = Value::Text(found.into());
                 Ok(())
             }
-            // Else an exact key outside the filter is taken as typed (:494, :984; SetValueTableRelationMore.al:411, :669).
+            // Else an exact key outside the filter is taken as typed (:494, :984; SetValueTableRelationMore.al:400, :606).
             None if exact => {
                 assume(Assumption::TestPageSetValueTableRelation);
                 args[0] = Value::Text(typed.into());
                 Ok(())
             }
             // Else the does-not-exist error with the captions and the Code-converted text (:432, :469, :506, :997, :1023,
-            // :1035, :1159, :1210; SetValueTableRelationMore.al:395, :426, :489, :525, :572, :619, :684); the control keeps
-            // its value (:1048; SetValueTableRelationMore.al:572).
+            // :1035, :1159, :1210; SetValueTableRelationMore.al:388, :411, :458, :486, :525, :564, :617); the control keeps
+            // its value (:1048; SetValueTableRelationMore.al:525).
             None => {
                 assume(Assumption::TestPageSetValueTableRelation);
                 let mut row = vec![Value::Null; related.table.fields.len()];
@@ -298,7 +298,7 @@ impl Session {
                     return Ok(None);
                 };
                 let class = engine.field_facts[table.object as usize][p].class;
-                // Measured on a Boolean (:482-:506) and a Text field (SetValueTableRelationMore.al:654-:699).
+                // Measured on a Boolean (:482-:506) and a Text field (SetValueTableRelationMore.al:595-:628).
                 let kind = matches!(table.fields[p].ty, RtType::Boolean | RtType::Text(_));
                 let plain = !constant.contains(['*', '|', '&', '<', '>', '=', '@', '?', '.']);
                 if p == key || class != ir::FieldClass::Normal || !table.fields[p].stored || !kind || !plain {
@@ -332,11 +332,11 @@ impl Session {
 
     /// The entry `typed` into a Code table field (position `pos` of the page's record) related to a table: a prefix of a key,
     /// case ignored, where no key is the text, takes the first such key in key order (:606, :1196;
-    /// SetValueTableRelationMore.al:737, :755, :791, :837), also over a held value and on an OpenNew row. Measured on a Card over
+    /// SetValueTableRelationMore.al:662, :676, :704, :746), also over a held value and on an OpenNew row. Measured on a Card over
     /// its source table opened on its own, the control the page's own with no extension trigger, related to the table or its
     /// key field, whose primary key is one Code field no longer than the field, with no CaptionML, in an English session.
     /// Everywhere else, and for an exact key or no key that starts with the text, the entry keeps main's path: it gives the
-    /// "cannot be found" error and keeps the held value (:619, SetValueTableRelationMore.al:773, :853), and a where() relation
+    /// "cannot be found" error and keeps the held value (:619, SetValueTableRelationMore.al:690, :758), and a where() relation
     /// applies its filter to the exact key (:1170, :1183).
     fn field_prefix_entry(
         &mut self,
