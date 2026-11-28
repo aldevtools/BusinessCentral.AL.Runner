@@ -217,10 +217,10 @@ impl Session {
             _ => false,
         };
         let report = !call.by_variable && !r.processing_only && r.data_items == DataItems::One && !r.init_triggers;
-        let own_layout = r.sole_layout && r.decl == save::Decl::Rendering;
+        let one_rendering_layout = r.sole_layout && r.decl == save::Decl::Rendering;
         let shape = match (r.kind, r.extensions) {
-            (Kind::Word | Kind::Rdlc, Extensions::None | Extensions::OneAddingColumns) => own_layout,
-            (Kind::Excel, Extensions::None) => own_layout && call.format == "Xml",
+            (Kind::Word | Kind::Rdlc, Extensions::None | Extensions::OneAddingColumns) => one_rendering_layout,
+            (Kind::Excel, Extensions::None) => one_rendering_layout && call.format == "Xml",
             // No layout of its own; the extension's Word layout is not the default ("SAE No Layout Rpt", SaveAs_NoLayoutExtWord_*:
             // as Pdf and Word ReportNoLayout comes first, `cells_platform_first`).
             (Kind::Other, Extensions::OneAddingWordLayout) => call.format == "Xml",
