@@ -199,6 +199,10 @@ fn option_members(t: &RtType) -> Option<Arc<[String]>> {
 pub(crate) enum Store {
     /// `A[i] := x` and every other write of a value (`Session::write`).
     Assign,
+    /// `Rec.Field := Rec.Field op x`, the form a compound assignment into a record field lowers to, with its operator
+    /// (`Op::StorePlace` `own`). It writes as `Assign` does; only the Decimal field range check
+    /// (`Session::write_record_field`) tells them apart.
+    AssignCompound(al_ir::BinOp),
     /// `A[i] := x`, `x` a variable of the running routine's `var` section, into an element of an array of memberless Options
     /// (al-sema marks it: `ir::Expr::VarSectionValue`, `Session::store_var_section`).
     AssignVarSection,
