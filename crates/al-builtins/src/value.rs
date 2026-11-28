@@ -984,8 +984,8 @@ pub enum TableWritten {
     Unmeasured,
 }
 
-/// See [`RecordState::row_origin`]. Two origins are equal when every field but `read_by` is: the stale-buffer rules compare
-/// origins without it.
+/// See [`RecordState::row_origin`]. Two origins are equal when every field but `read_by` and `read_at` is: the stale-buffer
+/// rules compare origins without them.
 #[derive(Debug, Clone, Copy)]
 pub struct RowOrigin {
     /// The variable's own write: its Insert, or its own Modify or Rename after its Insert or Get in the same transaction
@@ -1010,6 +1010,30 @@ pub struct RowOrigin {
     /// Which read gave the buffer its version, committed or written in the open transaction. Read only by the xRec rule of
     /// record/validate/XRecTableProcThroughCodeunit.al (al-vm `records/running_call_xrec.rs` `measured_buffer`).
     pub read_by: ReadBy,
+    /// Where the open transaction's write log ended when a Get or Find gave the buffer its version (al-vm `load_origin`);
+    /// `None` for an origin no read gave. Read only by the pinned buffers of record/validate/XRecTableProcThroughCodeunit.al
+    /// (al-vm `records/xrec_buffer_cells.rs`).
+    pub read_at: Option<WriteLogMark>,
+}
+
+/// A position in the open transaction's write log (al-vm `OpenTx::writes`), with how many transactions had ended then: the
+/// position holds only while that count is unchanged (al-vm `TxState::writes_since`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WriteLogMark {
+    ended: u64,
+    len: usize,
+}
+
+impl WriteLogMark {
+    /// The position `len` of the log of the transaction that started after `ended` transactions had ended.
+    pub fn new(ended: u64, len: usize) -> WriteLogMark {
+        WriteLogMark { ended, len }
+    }
+
+    /// How many transactions had ended, and the position in the log.
+    pub fn parts(self) -> (u64, usize) {
+        (self.ended, self.len)
+    }
 }
 
 /// The read that gave a buffer its row version ([`RowOrigin::read_by`]).
@@ -1036,6 +1060,7 @@ impl PartialEq for RowOrigin {
             own_modified,
             from_find,
             read_by: _,
+            read_at: _,
         } = *self;
         (
             own_write,
@@ -1071,6 +1096,7 @@ impl RowOrigin {
             own_modified: false,
             from_find: false,
             read_by: ReadBy::NoRead,
+            read_at: None,
         }
     }
 }

@@ -50,10 +50,10 @@ pub(crate) const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (a
 
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
 /// committed version, the read.
-type OriginFacts = (bool, bool, bool, bool, bool, al_builtins::value::ReadBy);
+pub(super) type OriginFacts = (bool, bool, bool, bool, bool, al_builtins::value::ReadBy);
 
 /// The origin of a Get of a row the open transaction wrote (`AfterGet`, record/validate/XRecTableProcThroughCodeunit.al:348-353).
-const AFTER_GET: OriginFacts = (true, true, false, false, false, al_builtins::value::ReadBy::Get);
+pub(super) const AFTER_GET: OriginFacts = (true, true, false, false, false, al_builtins::value::ReadBy::Get);
 
 /// The chain of calls `measured_chain` found below a procedure call: the object whose running trigger's xRec the procedure
 /// shares (the table, or the table extension whose trigger runs); when a Validate the table's own code nested runs, that
@@ -771,36 +771,20 @@ impl Session {
             && XrecView::of(&o).same(&XrecView::of(&i))
     }
 
-    /// The buffers record/validate/XRecTableProcThroughCodeunit.al tried the chain through a procedure of the table on, each by
-    /// the facts of its origin (own write, read in the write transaction, lock rule, own Modify, Find of a committed version, the
-    /// read) and, for a Get of a row the open transaction wrote, by the writes to the row since the last Commit: every one hands
-    /// on the trigger's xRec (the file's facts, :26-28). Any other buffer (a GetBySystemId, a Find other than an AL FindFirst, a
-    /// committed FindFirst, a FindFirst after another write to the row, an own Modify, a TransferFields, a temporary record read
-    /// back, a Get after other writes) refuses.
+    /// The buffers record/validate/XRecTableProcThroughCodeunit.al tried the chain through a procedure of the table on: every
+    /// one hands on the trigger's xRec (the file's facts, :26-28). The buffers of main's rules (`AfterInsert` :337-345,
+    /// `Way3_PlainCodeunit_AfterInsert` :365; `AfterGet` :348-353, `Way3_PlainCodeunit_AfterGet` :378), a record that was never
+    /// read (`Way3_FreshRecord` :430), a temporary record after its own Insert (`Way3_TemporaryRecord` :743), and the buffers
+    /// read after the writes of a cell of `xrec_buffer_cells.rs` (:759, :774, :790, :810). Any other buffer refuses.
     fn measured_buffer(&self, r: &RecordState, handle: usize) -> bool {
-        use al_builtins::value::ReadBy::{AlFindFirst, Get, NoRead};
-        // `AfterInsert` :337-345 (`Way3_PlainCodeunit_AfterInsert` :365), `AfterGet` :348-353 (`Way3_PlainCodeunit_AfterGet`
-        // :378), a record that was never inserted (`Way3_FreshRecord` :430).
-        if Self::buffer_of_own_insert(r) || self.buffer_after_get(r) || self.never_read_record(r) {
-            return true;
-        }
-        match (r.temporary, Self::origin_facts(r)) {
-            // A Get of the row after one Modify(false) by another variable (`Way3_GetOfCommittedRowModifiedByOther` :790,
-            // `Way3_GetOfInsertedRowModifiedByOther` :810).
-            (false, Some(AFTER_GET)) => self.row_writes(r, |w, t, c, pk| {
-                super::write_notes::modified_once_by_other(w, (t, c), pk, handle)
-            }),
-            // A Get of a committed row (`Way3_GetOfCommittedRow` :774).
-            (false, Some((false, false, false, false, false, Get))) => true,
-            // FindFirst of the row the open transaction inserted right after a DeleteAll of the table, with no other write to
-            // the row since the last Commit (`Way3_FindFirst` :759).
-            (false, Some((true, true, false, false, false, AlFindFirst))) => {
-                self.row_writes(r, super::write_notes::inserted_after_delete_all)
-            }
-            // A temporary record after its own Insert (`Way3_TemporaryRecord` :743).
-            (true, Some((true, false, false, false, false, NoRead))) => true,
-            _ => false,
-        }
+        use al_builtins::value::ReadBy::NoRead;
+        let temporary_own_insert =
+            (r.temporary, Self::origin_facts(r)) == (true, Some((true, false, false, false, false, NoRead)));
+        Self::buffer_of_own_insert(r)
+            || self.buffer_after_get(r)
+            || self.never_read_record(r)
+            || temporary_own_insert
+            || self.pinned_buffer_cell(r, handle)
     }
 
     /// The buffers the chain straight from the trigger (`straight_from_trigger`) was measured on: `AfterInsert`
@@ -858,7 +842,7 @@ impl Session {
 
     /// `test` on the open transaction's writes, the table object, the company and the primary key of the buffer `r`, when every
     /// store write since the last Commit or rollback is noted (`stale_writes_noted`).
-    fn row_writes(
+    pub(super) fn row_writes(
         &self,
         r: &RecordState,
         test: impl Fn(&[crate::state::TxWrite], u32, &Option<String>, &[Value]) -> bool,
@@ -871,7 +855,7 @@ impl Session {
 
     /// The facts of a buffer's origin that tell the measured buffers apart: own write, read in the write transaction, lock rule,
     /// own Modify, Find of a committed version, and the read (`None`: no row version).
-    fn origin_facts(r: &RecordState) -> Option<OriginFacts> {
+    pub(super) fn origin_facts(r: &RecordState) -> Option<OriginFacts> {
         r.row_origin.map(|o| {
             (
                 o.own_write,

@@ -644,7 +644,7 @@ impl Session {
                             self.sql.pre_insert(t.object, plain, ops);
                             self.sql.pre_inserted(al_data::memory::store_ops());
                         }
-                        self.note_insert(rec, &t, before);
+                        self.note_insert(rec, &t, before, run);
                         self.queue_stored_row(rec, &t);
                         Self::note_empty_blob_insert(rec, &t, empty_blob);
                         Self::clear_blob_written(rec);
@@ -1024,8 +1024,9 @@ impl Session {
                 self.delete_one(&cx, &t, rec, run)
             }
             RecordOp::DeleteAll => {
-                let at = self.note_bulk_write(rec, &t, crate::state::TxWriteKind::DeleteAll, &[]);
-                let r = arg_bool(args, 0).and_then(|run| self.delete_all(&t, rec, &cx, run));
+                let run = arg_bool(args, 0)?;
+                let at = self.note_delete_all_write(rec, &t, run);
+                let r = self.delete_all(&t, rec, &cx, run);
                 self.note_bulk_end(at);
                 r
             }

@@ -818,7 +818,7 @@ codeunit 50144 "XG Test"
     end;
 
     [Test]
-    procedure MeasuredChain_GetOfInsertedRowModifiedByOther_Runs()
+    procedure MeasuredChain_GetOfRowInsertedThenModified_Refused()
     var
         Item: Record "XG Item";
         Other: Record "XG Item";
@@ -830,8 +830,22 @@ codeunit 50144 "XG Test"
         Other.Modify();
         Read.Get('A');
         Read.Validate(Value, 15);
-        if Read.Seen <> 10 then
-            Error('Seen %1', Read.Seen);
+    end;
+
+    [Test]
+    procedure MeasuredChain_GetOfCommittedRowThenModifiedByOther_Refused()
+    var
+        Item: Record "XG Item";
+        Other: Record "XG Item";
+        Read: Record "XG Item";
+    begin
+        Stored(Item, 1);
+        Commit();
+        Read.Get('A');
+        Other.Get('A');
+        Other.Calls := 1;
+        Other.Modify();
+        Read.Validate(Value, 15);
     end;
 
     [Test]
@@ -872,11 +886,22 @@ fn issue_8189_get_of_a_written_row_and_extension_triggers() {
         // The second pinned buffer (XRecTableProcThroughCodeunit.al:348-352): a Get of the row the open transaction
         // inserted, nothing written to it since.
         ("MeasuredChain_GetOfRowInsertedInOpenTx_Pinned", PASS, false),
-        // A Get of a row another variable modified, after a Commit or after the open transaction's Insert: the trigger's xRec,
-        // pinned (XRecTableProcThroughCodeunit.al:790 `Way3_GetOfCommittedRowModifiedByOther`, :810
-        // `Way3_GetOfInsertedRowModifiedByOther`, each `T x=10;C x=10;`).
+        // A Get of a committed row another variable modified, nothing else written since the Commit: the trigger's xRec,
+        // pinned (XRecTableProcThroughCodeunit.al:790 `Way3_GetOfCommittedRowModifiedByOther`, `T x=10;C x=10;`).
         ("MeasuredChain_GetOfCommittedRowModifiedByOther_Runs", PASS, false),
-        ("MeasuredChain_GetOfInsertedRowModifiedByOther_Runs", PASS, false),
+        // A Get of a row the open transaction inserted with no DeleteAll before it, then another variable modified: the
+        // writes are not those of :810 (`DeleteAll`, `Insert`, `Modify(false)`), not measured.
+        (
+            "MeasuredChain_GetOfRowInsertedThenModified_Refused",
+            XREC_REFUSED,
+            false,
+        ),
+        // The Get before another variable's Modify: the buffer is older than a write, not measured (:790 reads after it).
+        (
+            "MeasuredChain_GetOfCommittedRowThenModifiedByOther_Refused",
+            XREC_REFUSED,
+            false,
+        ),
         // A table extension's field OnValidate calls the codeunit, which calls a procedure of the table: pinned on the buffer
         // `AfterGet` only (XRecTableProcThroughCodeunit.al:669 `ExtField_Codeunit_BaseProc`); here the buffer of an own Insert.
         ("ExtTrigger_Codeunit_BaseProc_ReadsXRec_Refused", XREC_REFUSED, false),

@@ -29,7 +29,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
-        modify_by: Option<crate::state::ModifyBy>,
+        by: Option<crate::state::WriteBy>,
     ) {
         if rec.borrow().temporary {
             return;
@@ -39,7 +39,7 @@ impl Session {
         if kind == crate::state::TxWriteKind::Insert {
             self.note_row_version_buffer(rec, t.object, &company);
         }
-        self.push_write(t, company, kind, pk, before, (Default::default(), modify_by));
+        self.push_write(t, company, kind, pk, before, (Default::default(), by));
     }
 
     /// Notes a Record write for the row locks (`note_row_lock_write`) and appends it to `OpenTx::writes` (`note_write`).
@@ -50,7 +50,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
-        (bulk_shape, modify_by): (crate::state::BulkShape, Option<crate::state::ModifyBy>),
+        (bulk_shape, by): (crate::state::BulkShape, Option<crate::state::WriteBy>),
     ) {
         self.note_row_lock_write(t.object, &company, kind, pk);
         let verdict = crate::version_entry::write_verdict(kind, self.through_recordref);
@@ -67,7 +67,7 @@ impl Session {
             bulk: None,
             through_recordref: self.through_recordref,
             bulk_shape,
-            modify_by,
+            by,
         });
     }
 
@@ -331,21 +331,27 @@ impl Session {
         kind: crate::state::TxWriteKind,
         row: &[Value],
     ) -> Option<BulkMark> {
-        self.note_bulk_write_reset(rec, t, kind, row, false)
+        self.note_bulk_write_reset(rec, t, (kind, row), false, None)
+    }
+
+    /// `note_bulk_write` of a `DeleteAll(run)`, with its writer and RunTrigger argument (`TxWrite::by`).
+    pub(crate) fn note_delete_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
+        let by = crate::state::WriteBy::of(rec, run);
+        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::DeleteAll, &[]), false, Some(by))
     }
 
     /// `note_bulk_write` of a `Truncate(reset)`.
     pub(crate) fn note_truncate_write(&mut self, rec: &Rec, t: &TableDef, argument: bool) {
-        self.note_bulk_write_reset(rec, t, crate::state::TxWriteKind::Truncate, &[], argument);
+        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::Truncate, &[]), argument, None);
     }
 
     fn note_bulk_write_reset(
         &mut self,
         rec: &Rec,
         t: &TableDef,
-        kind: crate::state::TxWriteKind,
-        row: &[Value],
+        (kind, row): (crate::state::TxWriteKind, &[Value]),
         argument: bool,
+        by: Option<crate::state::WriteBy>,
     ) -> Option<BulkMark> {
         if rec.borrow().temporary {
             return None;
@@ -361,7 +367,7 @@ impl Session {
                 argument,
             }
         };
-        self.push_write(t, company, kind, &[], now, (bulk_shape, None));
+        self.push_write(t, company, kind, &[], now, (bulk_shape, by));
         Some(BulkMark {
             at: self.tx.open.writes.len() - 1,
             before: now,

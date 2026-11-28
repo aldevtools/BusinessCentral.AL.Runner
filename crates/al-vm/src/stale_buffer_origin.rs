@@ -45,7 +45,8 @@ impl Session {
         self.stamp_own_write(t, rec, al_builtins::value::VersionHow::OwnInsert, None);
     }
 
-    /// The origin of a row version a load into `rec` just read. `how` is [Get, GetBySystemId, a Find].
+    /// The origin of a row version a load into `rec` just read, with the end of the write log then. `how` is [Get,
+    /// GetBySystemId, a Find].
     /// A version written in the open transaction (above the last Commit's) read by Get, GetBySystemId or a Find follows the
     /// rule of the buffer that wrote it (record/crud/SbStaleOwnModify.al:467-640; record/crud/StaleRuleMatrix.al
     /// GetUncommitted_2C). A Get after the Commit that followed the write keeps a Get origin
@@ -59,17 +60,20 @@ impl Session {
         } else {
             ReadBy::OtherRead
         };
+        let read_at = Some(self.tx.write_log_mark());
         match version {
             Some(Value::BigInteger(v)) if (via_get || via_sysid || via_find) && *v > self.tx.committed_row_version => {
                 Some(RowOrigin {
                     read_in_write_tx: true,
                     read_by,
+                    read_at,
                     ..RowOrigin::new(true, *v, self.commits)
                 })
             }
             Some(Value::BigInteger(v)) if via_get || via_find => Some(RowOrigin {
                 from_find: !via_get,
                 read_by,
+                read_at,
                 ..RowOrigin::new(false, *v, self.commits)
             }),
             _ => None,

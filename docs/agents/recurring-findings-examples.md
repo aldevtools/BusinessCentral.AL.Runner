@@ -48,6 +48,10 @@ finds the next neighbor shape. Write the gate in allowlist form:
     fields are never checked. Compare with the session's current value (commit count, transaction).
   - an error fact checked by code and kind only: `Error('')` and an error after a skipped save pass too. Require the
     text that is not empty and the step before it (the save ran, nothing else wrote).
+  - the write log read at use time without tying it to the read: a rule over "the last N writes" serves the stale
+    buffer (read, then another variable writes). Require one exact write sequence per pinned cell for the whole log,
+    length included, and that the buffer's read is newer than the newest write (al-runner PR 9525, rounds 2 and 3: a
+    committed-Get arm that read no write, a Get-after-Modify arm without order, a FindFirst check exact for the row only).
   - several entry points that each check a part: one function must prove every fact of the pinned cell, and every
     entry point must call it.
   - a trigger or subscriber whose effect the probe can only see in the database: an error rolls it back, so the probe
