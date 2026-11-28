@@ -578,7 +578,7 @@ codeunit 50122 "XN Test"
     end;
 
     [Test]
-    procedure MeasuredChain_ReadByFindFirst_Runs()
+    procedure MeasuredChain_ReadByFindFirst_Refused()
     var
         Item: Record "XN Item";
         Found: Record "XN Item";
@@ -672,12 +672,13 @@ fn issue_8189_neighbors_refuse_a_read_of_xrec_or_keep_main() {
         ("OnModify_ValidateInProc_Runs", PASS, false),
         ("OnModify_ValidateInProc_TriggerReadsXRec_Refused", XREC_REFUSED, false),
         ("DirectFromTrigger_CopyOfXRec_Runs", PASS, false),
-        // A record never inserted, read by FindFirst, or temporary: the trigger's xRec, pinned
-        // (record/validate/XRecTableProcThroughCodeunit.al:430 `Way3_FreshRecord`, :759 `Way3_FindFirst`,
-        // :743 `Way3_TemporaryRecord`, each `T x=10;C x=10;`).
+        // A record never inserted, or temporary: the trigger's xRec, pinned
+        // (record/validate/XRecTableProcThroughCodeunit.al:430 `Way3_FreshRecord`, :743 `Way3_TemporaryRecord`, each
+        // `T x=10;C x=10;`). FindFirst after an Insert with no DeleteAll before it is not the write sequence of
+        // `Way3_FindFirst` (:337-345, :759): main's refusal.
         ("MeasuredChain_FreshRecord_Runs", PASS, false),
         ("MeasuredChain_FieldRefValidate_Refused", XREC_REFUSED, false),
-        ("MeasuredChain_ReadByFindFirst_Runs", PASS, false),
+        ("MeasuredChain_ReadByFindFirst_Refused", XREC_REFUSED, false),
         ("MeasuredChain_Temporary_Runs", PASS, false),
         // The pinned chain hands the trigger's xRec on whether the procedure reads it or not. Each writes after refused
         // tests whose reach is not fully known, so the type they left is not known: the write is marked.
