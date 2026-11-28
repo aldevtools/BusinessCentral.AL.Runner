@@ -45,3 +45,19 @@ codeunit 50972 "AR1M Unproduced Read Test"
         Error('len %1', StrLen(F.ReadText('\TEMP\open.xlsx')));
     end;
 }
+
+// Control: an own write read back through the exact same path. Main and head both serve it, so the app compares.
+codeunit 50969 "AR1M Control Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Mem_Control_SamePath_ReadBack()
+    var
+        F: Codeunit "AR1M Files";
+    begin
+        F.WriteText('\TEMP\ctl.txt', 'abc');
+        if F.ReadText('\TEMP\ctl.txt') <> 'abc' then
+            Error('read back differs');
+    end;
+}
