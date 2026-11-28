@@ -531,3 +531,26 @@ fn report_save_a_processing_only_report_with_a_layout_of_its_own_misses() {
         );
     }
 }
+
+/// The Html hash cells keep main's eligibility: the facts the trigger-error cells added (`own_layout`, `sole_layout`,
+/// `init_triggers`, corpus pull request 1579) are not read there. A Word report with an empty OnInitReport, or with a
+/// second layout, renders real Html as on main (review of the merge train, issue 8486).
+#[test]
+fn report_save_the_html_hash_cell_does_not_read_the_trigger_error_facts() {
+    use super::html_cell::{HTML_HASH_CELL, is_hash_cell};
+    assert!(is_hash_cell(&HTML_HASH_CELL));
+    for (own_layout, sole_layout, init_triggers) in [(true, true, true), (true, false, false), (false, false, true)] {
+        let f = Facts {
+            own_layout,
+            sole_layout,
+            init_triggers,
+            ..HTML_HASH_CELL
+        };
+        assert!(is_hash_cell(&f), "{f:?}");
+    }
+    let other = Facts {
+        triggers: Triggers::WithoutOnPost,
+        ..HTML_HASH_CELL
+    };
+    assert!(!is_hash_cell(&other));
+}

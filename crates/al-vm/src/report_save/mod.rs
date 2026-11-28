@@ -283,7 +283,7 @@ impl Session {
                 } else {
                     al_builtins::rendered_text::RgbaReplace::NotMeasured(lookup::rgba_reason(&cells::CELLS, &facts))
                 },
-                html_cell: facts == html_cell::HTML_HASH_CELL && plan.selected.is_none(),
+                html_cell: html_cell::is_hash_cell(&facts) && plan.selected.is_none(),
             }),
             Answer::Empty if used => {
                 self.last_error = empty();

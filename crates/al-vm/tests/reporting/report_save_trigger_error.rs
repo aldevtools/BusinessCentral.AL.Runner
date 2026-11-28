@@ -84,6 +84,33 @@ report 51097 "TE Word Crm"
     end;
 }
 
+codeunit 51100 "TE Iso Pub"
+{
+    [IntegrationEvent(false, false, true)] procedure OnIso() begin end;
+}
+
+// A subscriber of the Isolated event that writes a row and fails: its writes are rolled back and its error swallowed.
+codeunit 51101 "TE Iso Sub"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"TE Iso Pub", 'OnIso', '', false, false)]
+    local procedure WriteAndFail()
+    var R: Record "TE Row";
+    begin
+        R.Id := 99; R.Insert();
+        Error('TE iso');
+    end;
+}
+
+// The measured Word shape, whose OnPreReport raises the Isolated event (a write rolled back) before its error.
+report 51102 "TE Word Iso"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = W;
+    dataset { dataitem(T; "TE Row") { column(Id; Id) { } } }
+    rendering { layout(W) { Type = Word; LayoutFile = 'TeWordIso.docx'; } }
+    trigger OnPreReport() var P: Codeunit "TE Iso Pub"; begin P.OnIso(); Error('TE stop'); end;
+}
+
 codeunit 51093 "TE Tests"
 {
     local procedure Saved(): Text
@@ -123,6 +150,21 @@ codeunit 51093 "TE Tests"
         RegisterTableConnection(TableConnectionType::CRM, 'TE', '@@test@@');
         SetDefaultTableConnection(TableConnectionType::CRM, 'TE');
         exit(SavedOf(Report::"TE Word Crm"));
+    end;
+
+    // Committed before the save, so the event is isolated (nothing pending in the caller's transaction).
+    procedure IsolatedWriteRolledBackThenError(): Text
+    var R: Record "TE Row"; Tmp: Record "TE Row" temporary; Out: OutStream;
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        R.Insert();
+        Commit();
+        ClearLastError();
+        Tmp.Data.CreateOutStream(Out);
+        if Report.SaveAs(Report::"TE Word Iso", '', ReportFormat::Pdf, Out) then
+            exit('Yes');
+        exit('No|' + GetLastErrorCode() + '|' + GetLastErrorText());
     end;
 
     procedure WordBuiltinRow(): Text
@@ -178,6 +220,16 @@ fn a_crm_write_before_the_trigger_error_keeps_the_refusal() {
 #[test]
 fn an_error_of_a_nested_reports_oninitreport_keeps_the_refusal() {
     match run("NestedReportInitError") {
+        Err(Signal::Unsupported(why)) => assert!(why.contains("an error in a SaveAs of report"), "{why}"),
+        other => panic!("expected the refusal, got {other:?}"),
+    }
+}
+
+/// A row an Isolated subscriber wrote and that its failure rolled back still counts as a write of the run (`MemStore::writes`,
+/// which a restored snapshot does not lower): main's refusal stays (review of the merge train, issue 8486).
+#[test]
+fn a_write_an_isolated_subscriber_rolled_back_keeps_the_refusal() {
+    match run("IsolatedWriteRolledBackThenError") {
         Err(Signal::Unsupported(why)) => assert!(why.contains("an error in a SaveAs of report"), "{why}"),
         other => panic!("expected the refusal, got {other:?}"),
     }
