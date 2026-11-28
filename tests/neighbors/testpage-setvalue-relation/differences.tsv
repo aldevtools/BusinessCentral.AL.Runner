@@ -33,3 +33,4 @@ NB TSV Tests::TextVar_PaddedCompletesNothing	ASSUMED test-page-set-value-table-r
 NB TSV Tests::TextVar_CaptionMLNoRow	ASSUMED test-page-set-value-table-relation (SetValueTableRelationEdges.al:417)
 NB TSV Tests::CodeVar_NonKeyFieldBlank	ASSUMED test-page-set-value-table-relation (SetValueTableRelationEdges.al:795)
 NB TSV Tests::TextVar_LongerThanTheKey	ASSUMED test-page-set-value-table-relation (SetValueTableRelationEdges.al:736)
+NB TSV Tests::CodeVar_IntegerStoragePrefix	ASSUMED test-page-set-value-table-relation (SetValueTableRelationEdges.al:706)

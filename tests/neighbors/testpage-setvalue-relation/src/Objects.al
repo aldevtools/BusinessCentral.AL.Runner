@@ -44,6 +44,27 @@ table 70940 "NB TSV CapML"
     keys { key(PK; "Code") { Clustered = true; } }
 }
 
+table 70942 "NB TSV Sql"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Code"; Code[10]) { SQLDataType = Integer; }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+table 70943 "NB TSV NoEnu"
+{
+    CaptionML = DAN = 'Bog';
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
 table 70939 "NB TSV Named"
 {
     DataClassification = SystemMetadata;
@@ -107,6 +128,7 @@ page 70930 "NB TSV Text Var"
             field(ValidatedCtl; Validated) { ApplicationArea = All; Editable = false; }
             field(CapMLTextCtl; CapMLText) { ApplicationArea = All; TableRelation = "NB TSV CapML"; }
             field(LongTextCtl; LongText) { ApplicationArea = All; TableRelation = "NB TSV Book"; }
+            field(NoEnuCtl; NoEnuText) { ApplicationArea = All; TableRelation = "NB TSV NoEnu"; }
         }
     }
     var
@@ -114,6 +136,7 @@ page 70930 "NB TSV Text Var"
         Validated: Integer;
         CapMLText: Text[10];
         LongText: Text[30];
+        NoEnuText: Text[10];
 }
 
 page 70931 "NB TSV Code Var"
@@ -134,6 +157,7 @@ page 70931 "NB TSV Code Var"
             field(CapMLCtl; CapMLCode) { ApplicationArea = All; TableRelation = "NB TSV CapML"; }
             field(KeyCtl; KeyCode) { ApplicationArea = All; TableRelation = "NB TSV Book"."Code"; }
             field(NameCodeCtl; NameCode) { ApplicationArea = All; TableRelation = "NB TSV Book".Name; }
+            field(SqlCtl; SqlCode) { ApplicationArea = All; TableRelation = "NB TSV Sql"; }
             field(FiltCtl; FiltCode) { ApplicationArea = All; TableRelation = "NB TSV Book" where(Active = const(true)); }
         }
     }
@@ -148,6 +172,7 @@ page 70931 "NB TSV Code Var"
         CapMLCode: Code[10];
         KeyCode: Code[10];
         NameCode: Code[30];
+        SqlCode: Code[10];
 }
 
 pageextension 70932 "NB TSV Code Var Ext" extends "NB TSV Code Var"
@@ -270,6 +295,8 @@ report 70938 "NB TSV Request"
                 field(BookCtl; BookCode) { ApplicationArea = All; TableRelation = "NB TSV Book"; }
                 field(PairCtl; PairCode) { ApplicationArea = All; TableRelation = "NB TSV Pair"; }
                 field(FilteredCtl; FilteredText) { ApplicationArea = All; TableRelation = "NB TSV Book" where(Active = const(true)); }
+                field(SqlReqCtl; SqlReqCode) { ApplicationArea = All; TableRelation = "NB TSV Sql"; }
+                field(CapMLReqCtl; CapMLReqText) { ApplicationArea = All; TableRelation = "NB TSV CapML"; }
             }
         }
     }
@@ -277,4 +304,6 @@ report 70938 "NB TSV Request"
         BookCode: Code[10];
         PairCode: Code[10];
         FilteredText: Text[10];
+        SqlReqCode: Code[10];
+        CapMLReqText: Text[10];
 }

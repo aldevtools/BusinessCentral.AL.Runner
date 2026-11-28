@@ -46,13 +46,13 @@ fn issue_8078_action_added_after_a_separator() {
 
 const RELATION_TEXT: &str = "SetValue of a text into a Text page variable with a TableRelation";
 
-/// The refusal of a variable control on a Card without a source table or on a request page whose relation corpus PR 1646
-/// does not measure (`pages/relation_text_entry.rs`): Company's primary key is a Text field, the probe's a Code field.
+/// The refusal of a variable control on a Card without a source table or on a request page whose relation the corpus does
+/// not measure (`pages/relation_text_entry.rs`): Company's primary key is a Text field, the probes' a Code field.
 const UNMEASURED_RELATION: &str =
-    "SetValue of a text into a page variable with a TableRelation, in a shape corpus PR 1646 does not measure";
+    "SetValue of a text into a page variable with a TableRelation, in a shape the corpus does not measure";
 
 /// Issue 8339: SetValue of a text into a Text page variable and a request page variable with `TableRelation = Company`:
-/// refused. The reporter's answer (the stored name) fits corpus PR 1646's rule, but that probe measures Code keys only.
+/// refused. The reporter's answer (the stored name) fits the rule of corpus PR 1646, but the probes measure Code keys only.
 #[test]
 fn issue_8339_text_entry_into_a_related_text_control_is_refused() {
     let o = outcomes(
@@ -72,7 +72,7 @@ fn issue_8339_text_entry_into_a_related_text_control_is_refused() {
 }
 
 /// Neighbors of issue 8339 keep main's result: a Text control without a relation and a Code control with one keep the text typed.
-/// The Code control is related to Company, whose key is a Text field; corpus PR 1646 measures Code keys only, and a Code
+/// The Code control is related to Company, whose key is a Text field; the corpus measures Code keys only, and a Code
 /// variable related to a Text key keeps main's path (`pages/relation_text_entry.rs`).
 #[test]
 fn issue_8339_neighbors_keep_the_typed_text() {
@@ -115,7 +115,7 @@ fn issue_8339_neighbors_keep_the_typed_text() {
 
 /// Neighbor of issue 8339: a Text page variable whose TableRelation names a table with `TableType = Temporary` (no stored row
 /// can be related) keeps the typed text, as on main; the same relation to a normal table stays refused (its key is an Integer,
-/// which corpus PR 1646 does not measure).
+/// which the corpus does not measure).
 #[test]
 fn issue_8339_relation_to_a_temporary_table_keeps_the_typed_text() {
     let relation_to = |table_type: &str| {
@@ -347,7 +347,7 @@ fn issue_8344_on_a_list_is_refused() {
 }
 
 /// Issue 8339: a page extension field bound to the base page's protected Text variable (the old refusal), and SetValue of an
-/// Integer into the Text variable (a value corpus PR 1646 does not measure): refused.
+/// Integer into the Text variable (a value the corpus does not measure): refused.
 #[test]
 fn issue_8339_base_variable_and_non_text_value_are_refused() {
     let src = format!(

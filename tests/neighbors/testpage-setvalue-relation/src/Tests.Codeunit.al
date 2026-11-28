@@ -524,6 +524,16 @@ codeunit 70937 "NB TSV Tests"
                     RP.FilteredCtl.SetValue(RequestTyped);
                     RequestReading := RP.FilteredCtl.Value();
                 end;
+            4:
+                begin
+                    RP.SqlReqCtl.SetValue(RequestTyped);
+                    RequestReading := RP.SqlReqCtl.Value();
+                end;
+            5:
+                begin
+                    RP.CapMLReqCtl.SetValue(RequestTyped);
+                    RequestReading := RP.CapMLReqCtl.Value();
+                end;
         end;
         RP.Cancel().Invoke();
     end;
@@ -787,6 +797,83 @@ codeunit 70937 "NB TSV Tests"
         TP.OpenEdit();
         asserterror TP.LongTextCtl.SetValue('ABCDEFGHIJK');
         Same(GetLastErrorText(), 'Validation error for Field: LongTextCtl,  Message = ''The length of the string is 11, but it must be less than or equal to 10 characters. Value: ABCDEFGHIJK''');
+        TP.Close();
+    end;
+
+    // Integer storage and CaptionML are served only where the corpus measures them (round 2 of the review).
+    local procedure SeedSql()
+    var
+        Sql: Record "NB TSV Sql";
+    begin
+        Sql.DeleteAll();
+        Sql."Code" := '5';
+        Sql.Insert();
+        Sql."Code" := '12';
+        Sql.Insert();
+        Sql."Code" := '123';
+        Sql.Insert();
+    end;
+
+    [Test]
+    procedure CodeVar_IntegerStoragePrefix()
+    var
+        TP: TestPage "NB TSV Code Var";
+    begin
+        Seed();
+        SeedSql();
+        TP.OpenEdit();
+        TP.SqlCtl.SetValue('1');
+        Same(TP.SqlCtl.Value(), '12');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure CodeVar_IntegerStorageLetters()
+    var
+        TP: TestPage "NB TSV Code Var";
+    begin
+        Seed();
+        SeedSql();
+        TP.OpenEdit();
+        TP.SqlCtl.SetValue('a');
+        Same(TP.SqlCtl.Value(), 'A');
+        TP.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestHandler')]
+    procedure RequestCodeVar_IntegerStoragePrefix()
+    begin
+        Seed();
+        SeedSql();
+        RequestCtl := 4;
+        RequestTyped := '1';
+        Commit();
+        Report.RunModal(Report::"NB TSV Request", true);
+        Same(RequestReading, '1');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestHandler')]
+    procedure RequestTextVar_CaptionMLNoRow()
+    begin
+        Seed();
+        RequestCtl := 5;
+        RequestTyped := 'zzz';
+        Commit();
+        Report.RunModal(Report::"NB TSV Request", true);
+        Same(RequestReading, 'zzz');
+    end;
+
+    [Test]
+    procedure TextVar_CaptionMLWithoutEnu()
+    var
+        TP: TestPage "NB TSV Text Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        TP.NoEnuCtl.SetValue('zzz');
+        Same(TP.NoEnuCtl.Value(), 'zzz');
         TP.Close();
     end;
 }

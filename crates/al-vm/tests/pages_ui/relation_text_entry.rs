@@ -80,7 +80,7 @@ fn run(src: &str) -> Result<al_builtins::value::Value, al_builtins::native::Sign
 fn refused(src: &str) {
     match run(src) {
         Err(al_builtins::native::Signal::Unsupported(why)) => {
-            assert!(why.contains("a shape corpus PR 1646 does not measure"), "{why}")
+            assert!(why.contains("a shape the corpus does not measure"), "{why}")
         }
         other => panic!("expected a refusal, got {other:?}"),
     }
@@ -239,4 +239,66 @@ fn a_blank_entry_into_a_code_variable_related_to_a_field_in_no_key_gives_the_pri
         al_testkit::error_message(run(&src(control, "Code[10]", MNO, &set_var("''")))),
         "Validation error for Field: Ctl,  Message = 'The following field must be included into the table's primary key: Field: Name Table: RT Book'"
     );
+}
+
+/// A Card with a Code[10] variable related to "RT Num", whose Code key is stored as an Integer (rows 5, 12, 123), and a
+/// Text[10] variable related to "RT Ml", whose CaptionML has no ENU entry.
+fn numeric_src(control: &str, typed: &str) -> String {
+    format!(
+        r#"
+table 69970 "RT Num"
+{{
+    fields {{ field(1; "Code"; Code[10]) {{ SQLDataType = Integer; }} }}
+    keys {{ key(PK; "Code") {{ Clustered = true; }} }}
+}}
+table 69971 "RT Ml"
+{{
+    CaptionML = DAN = 'Bog';
+    fields {{ field(1; "Code"; Code[10]) {{ }} }}
+    keys {{ key(PK; "Code") {{ Clustered = true; }} }}
+}}
+page 69972 "RT Num Page"
+{{
+    PageType = Card;
+    layout {{ area(Content) {{ field(NumCtl; NumCode) {{ TableRelation = "RT Num"; }} field(MlCtl; MlText) {{ TableRelation = "RT Ml"; }} }} }}
+    var NumCode: Code[10]; MlText: Text[10];
+}}
+codeunit 69973 C
+{{
+    procedure Run(): Text
+    var
+        Num: Record "RT Num";
+        P: TestPage "RT Num Page";
+    begin
+        Num.DeleteAll();
+        Num."Code" := '5'; Num.Insert();
+        Num."Code" := '12'; Num.Insert();
+        Num."Code" := '123'; Num.Insert();
+        P.OpenEdit();
+        P.{control}.SetValue('{typed}');
+        exit(P.{control}.Value());
+    end;
+}}
+"#
+    )
+}
+
+#[test]
+fn an_integer_stored_key_completes_a_digit_prefix_in_number_order() {
+    assert_eq!(al_testkit::text(run(&numeric_src("NumCtl", "1"))), "12");
+}
+
+#[test]
+fn an_integer_stored_key_given_letters_keeps_the_typed_text() {
+    assert_eq!(al_testkit::text(run(&numeric_src("NumCtl", "a"))), "A");
+}
+
+#[test]
+fn an_integer_stored_key_given_a_leading_zero_keeps_the_typed_text() {
+    assert_eq!(al_testkit::text(run(&numeric_src("NumCtl", "01"))), "01");
+}
+
+#[test]
+fn a_text_variable_related_to_a_caption_ml_table_without_enu_is_refused() {
+    refused(&numeric_src("MlCtl", "zzz"));
 }

@@ -22,9 +22,9 @@
 //!   were main's answer already (:580, :619, :1101, :1170, :1183, :1227; More :690, :758).
 //!
 //! Outside these shapes a Text variable refuses (main refused it too, al-runner issue 8339), and a Code variable and a table
-//! field keep main's path: a Code variable with a where() or related to a field in no key, a lower-case exact key inside a
-//! filter, another key, filter, page or control kind, a non-English session, a padded text, and a key longer than the
-//! control. A relation, without a condition, to one table with `TableType = Temporary` keeps its path: such a table stores
+//! field keep main's path: a Code variable with a where(), a lower-case exact key inside a filter, another key, filter,
+//! page or control kind, an Integer-stored key typed with other than digits or on a request page, a CaptionML without an
+//! ENU entry or on a request page, a non-English session, a padded text, and a key longer than the control. A relation, without a condition, to one table with `TableType = Temporary` keeps its path: such a table stores
 //! no row a value could be taken from.
 //!
 //! Entry point: `relation_text_entry` (by `control_set_value`).
@@ -35,9 +35,9 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_data::{CodeStorage, TableDef};
 
-/// The refusal of a Text variable's entry outside the cells corpus PR 1646 measures.
+/// The refusal of a Text variable's entry outside the cells the corpus measures.
 const UNMEASURED: &str =
-    "SetValue of a text into a page variable with a TableRelation, in a shape corpus PR 1646 does not measure";
+    "SetValue of a text into a page variable with a TableRelation, in a shape the corpus does not measure";
 
 /// A variable control's relation in a shape a cell measures (`measured_relation`).
 enum Shape {
@@ -54,9 +54,14 @@ enum Shape {
 /// The related table of a variable control and the facts of its relation that the cells read.
 struct Related {
     table: Arc<TableDef>,
-    /// The position of the one primary key field (Code, stored as text).
+    /// The position of the one primary key field (Code, stored as text or, for a Code variable, as an Integer).
     key: usize,
     shape: Shape,
+    /// The key is stored as an Integer.
+    integer_key: bool,
+    /// The table or its key field declares a CaptionML, and `enu`: every such CaptionML has an ENU literal.
+    caption_ml: bool,
+    enu: bool,
 }
 
 /// A text filter on field `field`.
@@ -194,10 +199,16 @@ impl Session {
             return outside();
         };
         let upper = upper.to_string();
+        // An Integer-stored key is measured with digits and no leading zero, on a Card (Edges :439, :706); a CaptionML table
+        // on a Card, with an ENU caption on the table and the key field (Edges :417).
+        let card = !self.is_request_page(st);
+        let digits = !upper.is_empty() && upper.bytes().all(|b| b.is_ascii_digit()) && !upper.starts_with('0');
+        if (related.integer_key && !(card && digits)) || (related.caption_ml && !(card && related.enu)) {
+            return outside();
+        }
         // A text longer than the key (and not the variable) fails with the length error at the key's length (Edges :736,
         // :747), measured on an empty Text variable of a Card, typed in upper case.
         if !fits(&upper, key_length) {
-            let card = !self.is_request_page(st);
             if !(text_variable && card && empty && typed == upper && matches!(related.shape, Shape::Bare)) {
                 return outside();
             }
@@ -389,7 +400,29 @@ impl Session {
             }
             _ => return Ok(None),
         };
-        Ok(Some(Related { table, key, shape }))
+        let ml_of = |props: &[(String, String)]| {
+            props
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("CaptionML"))
+                .map(|(_, v)| v.clone())
+        };
+        let schema = engine.program.objects[*object].table.as_ref();
+        let key_ml = schema
+            .and_then(|t| t.fields.get(key))
+            .and_then(|f| ml_of(&f.properties));
+        let enu = [ml_of(&engine.program.objects[*object].properties), key_ml]
+            .into_iter()
+            .flatten()
+            .all(|ml| crate::platform::objects::declared_caption(None, Some(&ml), "").is_ok());
+        let integer_key = table.fields[key].code_storage == CodeStorage::Integer;
+        Ok(Some(Related {
+            table,
+            key,
+            shape,
+            integer_key,
+            caption_ml,
+            enu,
+        }))
     }
 
     /// The error of a variable control's refused entry: `msg` in the frame of a validation error, no Refresh hint, code
