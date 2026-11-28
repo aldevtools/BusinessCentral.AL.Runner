@@ -1194,13 +1194,82 @@ fn own_call_result_checks_skip_builtin_names_and_access_modifiers() {
     }
 }
 
-/// A name no builtin has binds only the own procedure: the 3214 and 3215 type rules hold for it.
+/// The 3214 check fires only in code with no implicit Rec: a page with no SourceTable, a codeunit with no TableNo, outside
+/// a `with`. Where a table procedure of the same name is in scope (the OnRun or another procedure of a TableNo codeunit, a
+/// SourceTable page, for `Caption` too, a report data item, a `with` record) nobody measured which one BC binds: main's
+/// answer, no error (al-runner PR 9524 review round 2).
+#[test]
+fn own_call_result_check_skips_code_with_an_implicit_rec() {
+    let table = |name: &str| {
+        format!(
+            "table 50300 \"R Row\" {{ fields {{ field(1; No; Code[20]) {{ }} }} procedure {name}(): Text begin exit('T'); end; }}"
+        )
+    };
+    let read = |name: &str| {
+        format!(
+            "procedure Read(): Text var S: Text; begin S := {name}(); exit(S); end; procedure {name}(): Integer begin exit(5); end;"
+        )
+    };
+    let cases = [
+        (
+            "Zqxwv",
+            format!(
+                "codeunit 50301 C {{ TableNo = \"R Row\"; trigger OnRun() var S: Text; begin S := Zqxwv(); end; procedure Zqxwv(): Integer begin exit(5); end; }}"
+            ),
+        ),
+        (
+            "Zqxwv",
+            format!(
+                "codeunit 50301 C {{ TableNo = \"R Row\"; trigger OnRun() begin end; {} }}",
+                read("Zqxwv")
+            ),
+        ),
+        (
+            "Zqxwv",
+            format!(
+                "page 50301 P {{ PageType = Card; SourceTable = \"R Row\"; {} }}",
+                read("Zqxwv")
+            ),
+        ),
+        (
+            "Caption",
+            format!(
+                "page 50301 P {{ PageType = Card; SourceTable = \"R Row\"; {} }}",
+                read("Caption")
+            ),
+        ),
+        (
+            "Zqxwv",
+            format!(
+                "report 50301 Q {{ dataset {{ dataitem(D; \"R Row\") {{ trigger OnAfterGetRecord() var S: Text; begin S := Zqxwv(); end; }} }} procedure Zqxwv(): Integer begin exit(5); end; }}"
+            ),
+        ),
+        (
+            "Zqxwv",
+            format!(
+                "page 50301 P {{ PageType = Card; trigger OnOpenPage() var R: Record \"R Row\"; S: Text; begin with R do S := Zqxwv(); end; procedure Zqxwv(): Integer begin exit(5); end; }}"
+            ),
+        ),
+    ];
+    for (name, src) in cases {
+        let t = table(name);
+        let al0122: Vec<String> = diags(&[&t, &src])
+            .into_iter()
+            .filter(|d| d.starts_with("AL0122"))
+            .collect();
+        assert!(al0122.is_empty(), "{src}\n{al0122:?}");
+    }
+}
+
+/// A name no builtin has, in a page with no SourceTable or a codeunit with no TableNo, binds only the own procedure: the
+/// 3214 and 3215 type rules hold for it.
 #[test]
 fn own_call_result_checks_judge_a_name_no_builtin_has() {
     let page = "page 50100 \"Own\" { PageType = Card; procedure ZzNothing() begin end; \
                 procedure ZzNumber(): Integer begin exit(5); end; \
                 trigger OnOpenPage() var S: Text; begin S := ZzNumber(); end; }";
-    let caller = "codeunit 50110 K { procedure R() var P: Page \"Own\"; S: Text; begin S := P.ZzNothing(); end; }";
+    let caller = "codeunit 50110 K { procedure R() var P: Page \"Own\"; S: Text; begin S := P.ZzNothing(); end; \
+                  procedure ZzCount(): Integer begin exit(5); end; procedure T() var S: Text; begin S := ZzCount(); end; }";
     let al0122: Vec<String> = diags(&[page, caller])
         .into_iter()
         .filter(|d| d.starts_with("AL0122"))
@@ -1209,7 +1278,8 @@ fn own_call_result_checks_judge_a_name_no_builtin_has() {
         al0122,
         [
             "AL0122 Cannot implicitly convert type 'Integer' to 'Text'",
-            "AL0122 Cannot implicitly convert type 'None' to 'Text'"
+            "AL0122 Cannot implicitly convert type 'None' to 'Text'",
+            "AL0122 Cannot implicitly convert type 'Integer' to 'Text'"
         ]
     );
 }

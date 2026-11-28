@@ -188,9 +188,10 @@ impl<'a> Checker<'a> {
             && (platform(rhs) || platform(&member_expr) || platform(&member))
     }
 
-    /// Whether `rhs` is a bare call without arguments of a procedure of the object whose code holds it, under a name whose
-    /// binding is measured: `Caption` in a page's code (must-not-compile 3214:4-17), or a name no builtin has, so that
-    /// only the own procedure can bind.
+    /// Whether `rhs` is a bare call without arguments of a procedure of the object whose code holds it, in code with no
+    /// implicit Rec (`no_implicit_rec`), under a name whose binding is measured: `Caption` in a page's code
+    /// (must-not-compile 3214:4-17), or a name no builtin has. There no table procedure is in scope, so the checker binds
+    /// the own procedure as 3214 does.
     fn own_parameterless_call(&self, sc: &Scope, rhs: &SyntaxNode) -> bool {
         let Some(callee) = (rhs.kind() == SyntaxKind::CallExpr)
             .then(|| rhs.first_child())
@@ -203,14 +204,31 @@ impl<'a> Checker<'a> {
         let measured = (name.eq_ignore_ascii_case("Caption") && self.ws.objects[sc.oi].kind == ObjKind::Page)
             || self.only_own_can_bind(&name);
         measured
+            && self.no_implicit_rec(sc)
             && crate::own_named_page_methods::call_args(rhs) == Some(0)
             && matches!(self.res_at(sc, rhs), Some(Res::Proc { object, .. }) if *object == sc.self_obj)
     }
 
-    /// Whether no builtin of any type or version has a method or function called `name`: a call of that name binds
-    /// only a procedure of the workspace.
+    /// Whether no builtin of any type or version has a method or function called `name`: no builtin can bind a call of
+    /// that name. A procedure of an implicit Rec's table still can; `no_implicit_rec` excludes that code.
     fn only_own_can_bind(&self, name: &str) -> bool {
         !self.catalog.knows_name(name)
+    }
+
+    /// Whether the code of `sc` has no implicit Rec and no `with` record: a page with no SourceTable (the shape of
+    /// must-not-compile 3214:4-6) or a codeunit with no TableNo. Every other object kind, a SourceTable page, a TableNo
+    /// codeunit (also outside OnRun) and report data items are not measured for 3214 and keep main's answer.
+    fn no_implicit_rec(&self, sc: &Scope) -> bool {
+        let obj = &self.ws.objects[sc.oi];
+        let table_no = || {
+            self.ws
+                .object_ast(sc.oi)
+                .properties()
+                .any(|p| p.name().eq_ignore_ascii_case("TableNo"))
+        };
+        sc.rec.is_none()
+            && sc.withs.is_empty()
+            && (obj.kind == ObjKind::Page || (obj.kind == ObjKind::Codeunit && !table_no()))
     }
 
     /// The message of AL0122 for an Integer sum into a Text: `T := I + 1` (must-not-compile 1250), also two integer literals
