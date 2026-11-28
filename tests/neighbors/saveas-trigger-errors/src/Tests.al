@@ -281,6 +281,18 @@ codeunit 97120 "NBS Tests"
     end;
 
     [Test]
+    procedure Word_NestedReportOnInitReportError_PdfBoolean_NotMeasured()
+    begin
+        BooleanForm(Report::"NBS Word Nested Init Rpt", 0, ReportFormat::Pdf, 'false Dialog/N31');
+    end;
+
+    [Test]
+    procedure Word_NestedReportVariableFirstUseError_PdfBoolean_NotMeasured()
+    begin
+        BooleanForm(Report::"NBS Word Nested Use Rpt", 0, ReportFormat::Pdf, 'false Dialog/N31');
+    end;
+
+    [Test]
     procedure Rdlc_OnPreReportError_PdfBoolean_MainsRule()
     begin
         BooleanForm(Report::"NBS Rdlc Rpt", 1, ReportFormat::Pdf, 'false Dialog/N1');

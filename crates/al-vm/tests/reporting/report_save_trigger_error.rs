@@ -46,6 +46,25 @@ report 51095 "TE Word Nested"
     trigger OnPreReport() begin Report.Run(Report::"TE Inner", false); end;
 }
 
+report 51098 "TE Init Fails"
+{
+    UsageCategory = None;
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    dataset { dataitem(T; "TE Row") { } }
+    trigger OnInitReport() begin Error('TE init'); end;
+}
+
+// The measured Word shape, whose OnPreReport runs a report whose OnInitReport fails (not measured).
+report 51099 "TE Word Nested Init"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = W;
+    dataset { dataitem(T; "TE Row") { column(Id; Id) { } } }
+    rendering { layout(W) { Type = Word; LayoutFile = 'TeWordNestedInit.docx'; } }
+    trigger OnPreReport() begin Report.Run(Report::"TE Init Fails", false); end;
+}
+
 table 51096 "TE Crm Entity" { TableType = CRM;
     fields { field(1; EntityId; Guid) { } field(2; Name; Text[100]) { } }
     keys { key(PK; EntityId) { } } }
@@ -96,6 +115,7 @@ codeunit 51093 "TE Tests"
     end;
 
     procedure NestedReportError(): Text begin exit(SavedOf(Report::"TE Word Nested")); end;
+    procedure NestedReportInitError(): Text begin exit(SavedOf(Report::"TE Word Nested Init")); end;
 
     procedure CrmWriteThenError(): Text
     begin
@@ -148,6 +168,16 @@ fn an_error_of_a_nested_reports_trigger_keeps_the_refusal() {
 #[test]
 fn a_crm_write_before_the_trigger_error_keeps_the_refusal() {
     match run("CrmWriteThenError") {
+        Err(Signal::Unsupported(why)) => assert!(why.contains("an error in a SaveAs of report"), "{why}"),
+        other => panic!("expected the refusal, got {other:?}"),
+    }
+}
+
+/// Another report that starts during the run (here one whose OnInitReport fails) means the cells' shape is left: main's
+/// refusal stays, whichever trigger of the other report raised (issue 8486, review of round 4).
+#[test]
+fn an_error_of_a_nested_reports_oninitreport_keeps_the_refusal() {
+    match run("NestedReportInitError") {
         Err(Signal::Unsupported(why)) => assert!(why.contains("an error in a SaveAs of report"), "{why}"),
         other => panic!("expected the refusal, got {other:?}"),
     }

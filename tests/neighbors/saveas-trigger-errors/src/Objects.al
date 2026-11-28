@@ -869,6 +869,103 @@ report 97129 "NBS Word Crm Rpt"
     end;
 }
 
+// A processing-only report whose OnInitReport fails (not measured), run by a measured Word report's OnPreReport, and one
+// whose procedure a Word report calls on a variable first (OnInitReport runs at that first use).
+report 97131 "NBS Init Fails Rpt"
+{
+    UsageCategory = None;
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Int; Integer)
+        {
+            trigger OnPreDataItem()
+            begin
+                SetRange(Number, 1, 1);
+            end;
+        }
+    }
+
+    trigger OnInitReport()
+    begin
+        Error('N31');
+    end;
+
+    procedure Touch()
+    begin
+    end;
+}
+
+report 97132 "NBS Word Nested Init Rpt"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Int; Integer)
+        {
+            column(N; Number) { }
+
+            trigger OnPreDataItem()
+            begin
+                SetRange(Number, 1, 1);
+            end;
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = Word;
+            LayoutFile = './src/NbsWordNestedInit.docx';
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        Report.Run(Report::"NBS Init Fails Rpt", false);
+    end;
+}
+
+report 97133 "NBS Word Nested Use Rpt"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Int; Integer)
+        {
+            column(N; Number) { }
+
+            trigger OnPreDataItem()
+            begin
+                SetRange(Number, 1, 1);
+            end;
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = Word;
+            LayoutFile = './src/NbsWordNestedUse.docx';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Inner: Report "NBS Init Fails Rpt";
+    begin
+        Inner.Touch();
+    end;
+}
+
 // The statement form, run inside Codeunit.Run so the raised error's code and text can be read afterwards.
 codeunit 97112 "NBS Statement"
 {
