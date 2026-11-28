@@ -687,6 +687,10 @@ pub struct RecordState {
     /// This variable inserted its row since the last `Init` or `Clear`: a `CalcFields` of a Blob that finds the row gone
     /// (rolled back) empties the Blob (recordref-fieldref/PnE08RecordMisc.al:TestField_Blob).
     pub inserted: bool,
+    /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
+    /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
+    /// record/validate/XRecTableProcThroughCodeunit.al (al-vm `records/running_call_xrec.rs` `never_read_record`).
+    pub fields_from_other: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (recordref/lt-recordref-fieldref-members/RecordRefIsDirtyEdges.al:IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).

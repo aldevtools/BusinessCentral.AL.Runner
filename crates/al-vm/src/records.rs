@@ -46,7 +46,7 @@ mod validate_event_xrec;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-pub(crate) use running_call_xrec::XrecView;
+pub(crate) use running_call_xrec::{XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
 pub(crate) use by_value_view::{ByValueCall, EventArg, by_value_mark, primary_view};
@@ -1262,7 +1262,7 @@ impl Session {
         {
             WriteOutcome::Done => {
                 self.deletes += 1;
-                self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before);
+                self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before, None);
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;
                 }

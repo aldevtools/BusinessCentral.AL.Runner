@@ -1,0 +1,3 @@
+# key	entry
+# The shapes review round 1 of PR 9525 named (H1-H6). Every other test keeps main's answer.
+XR2 R50477::Validate_GetAfterOtherModify_InsertedRow	PINNED tests/al-language/record/validate/XRecTableProcThroughCodeunit.al:810

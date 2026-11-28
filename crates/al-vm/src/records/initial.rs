@@ -149,6 +149,7 @@ impl Session {
             touched: false,
             assigned: false,
             inserted: false,
+            fields_from_other: false,
             dirty_base: None,
             is_dirty_base: al_builtins::value::DirtyBase::Fresh,
             last_modify: None,

@@ -45,15 +45,15 @@ pub(crate) type BeforeImage = (Vec<Value>, Option<&'static str>);
 pub(crate) enum ProcXrec {
     /// The caller's xRec handle, shared.
     Shared(Rec),
-    /// The running trigger's xRec handle, shared for reading: an assignment to it or a filter on it refuses with this reason when
-    /// the call returns. A Validate the table's own code nested runs, whose xRec here is a copy of the outer Validate's
-    /// (`running_call_xrec.rs` `XREC_CHANGED_UNDER_NESTED_VALIDATE`), or a write trigger runs (`XREC_CHANGED_UNDER_WRITE_TRIGGER`).
-    SharedReadOnly(Rec, &'static str),
+    /// The running trigger's xRec handle, shared for reading: a Validate the table's own code nested runs, whose xRec here is a
+    /// copy of the outer Validate's, so an assignment to it or a filter on it refuses when the call returns
+    /// (`running_call_xrec.rs` `XREC_CHANGED_UNDER_NESTED_VALIDATE`).
+    SharedReadOnly(Rec),
     /// The blank xRec of a plain call (`enter_record`).
     Plain,
     /// The xRec of a plain call holding a copy of the running write trigger's xRec values (`running_call_xrec.rs`
-    /// `write_trigger_own_call_xrec`): a read gets the trigger's values; an assignment or a filter stays in the procedure, as on
-    /// a plain call.
+    /// `write_trigger_own_call_xrec` and `through_write_trigger`): a read gets the trigger's values; an assignment or a filter
+    /// stays in the procedure, as on a plain call.
     PlainWith(Fields),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
     /// `ext_trigger_xrec.rs` `XREC_OF_EXT_INSERT_DELETE_TRIGGER`).
@@ -330,8 +330,8 @@ impl Session {
     }
 
     /// Notes that another record's fields went into the record `rec` (its state `d`, borrowed), which keeps its row version:
-    /// on every running Validate of `rec` (`ValidateRun::whole_write`) and on the buffer's row version
-    /// (`HeldVersion::fields_replaced`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
+    /// on every running Validate of `rec` (`ValidateRun::whole_write`), on the buffer's row version
+    /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
     pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState) {
         let handle = Rc::as_ptr(rec) as usize;
@@ -341,6 +341,7 @@ impl Session {
         if let Some(h) = d.version_entry.0.as_mut() {
             h.fields_replaced = true;
         }
+        d.fields_from_other = true;
     }
 
     /// The depth of the call stack the trigger of the one Validate of the record at `handle` runs at, when that Validate is a

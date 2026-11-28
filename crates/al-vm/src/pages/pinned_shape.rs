@@ -542,6 +542,15 @@ impl Session {
     /// - the source table's triggers are exactly `pin.table_triggers`; it has no procedure, no field trigger, no table extension
     ///   and no subscriber.
     pub(super) fn page_code_is(&self, st: &St, pin: &PinnedCode) -> Result<bool, Signal> {
+        if !self.page_own_code_is(st, pin) {
+            return Ok(false);
+        }
+        let table = self.table(&self.page_rec(st))?.object as usize;
+        Ok(self.table_code_is(table, pin.table_triggers))
+    }
+
+    /// The page half of `page_code_is`: its first two points, the source table not read (`pin.table_triggers` unused).
+    pub(super) fn page_own_code_is(&self, st: &St, pin: &PinnedCode) -> bool {
         const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -587,12 +596,7 @@ impl Session {
                 .collect(),
             pin.control_triggers,
         );
-        if !(page_code && properties && controls) {
-            return Ok(false);
-        }
-        let table = self.table(&self.page_rec(st))?.object as usize;
-        drop(engine);
-        Ok(self.table_code_is(table, pin.table_triggers))
+        page_code && properties && controls
     }
 
     /// Whether page `st` declares property `name` once, as `true`.

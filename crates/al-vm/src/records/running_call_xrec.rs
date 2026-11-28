@@ -20,10 +20,10 @@
 //! al-runner issue 8284 runs through assumption `xrec-table-proc-routes` (al-runner issue 8974).
 //!
 //! Under a write trigger of `write_trigger_below` (the table's OnInsert, OnModify or OnDelete, or a table extension's
-//! OnBeforeModify, record/validate/XRecTableProcThroughCodeunit.al): through a codeunit (`through_write_trigger`), the
-//! trigger's xRec shared for reading only (`XREC_CHANGED_UNDER_WRITE_TRIGGER`); `Rec.Proc()` from the table's own code
-//! (`write_trigger_own_call_xrec`), a copy of the trigger's xRec values (`ProcXrec::PlainWith`), so an assignment stays in
-//! the procedure as on a plain call. A procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
+//! OnBeforeModify, record/validate/XRecTableProcThroughCodeunit.al), through a codeunit (`through_write_trigger`) and as
+//! `Rec.Proc()` from the table's own code (`write_trigger_own_call_xrec`): a copy of the trigger's xRec values
+//! (`ProcXrec::PlainWith`), so an assignment or a filter stays in the procedure as on a plain call, and the trigger keeps its
+//! own xRec. A procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
 
 use super::nested_validate::{ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 use crate::records::Rec;
@@ -44,24 +44,29 @@ pub(super) const NESTING_PROCEDURES_MEASURED: usize = 3;
 /// (record/validate/XRecTableProcThroughSubscriber.al:750 `I after x=0/SET/I1`) and a filter in both triggers (:1078
 /// `I filters=Series: F`), where this runner keeps the two triggers' xRecs apart: in every shape `nested_validate_xrec` does not
 /// share.
-const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber under a Validate that the table's own code nested: real BC shows it to the outer Validate's trigger too, which this runner keeps apart";
+pub(crate) const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber under a Validate that the table's own code nested: real BC shows it to the outer Validate's trigger too, which this runner keeps apart";
 
-/// The refusal when a procedure that shared a running write trigger's xRec (`through_write_trigger`) changed it: the cells
-/// read it only (record/validate/XRecTableProcThroughCodeunit.al:567, :597, :627, :712).
-const XREC_CHANGED_UNDER_WRITE_TRIGGER: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through a codeunit while the table's OnInsert, OnModify or OnDelete trigger or a table extension's OnBeforeModify trigger runs: whether real BC shows it to the trigger is not measured";
+/// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
+/// committed version, the read.
+type OriginFacts = (bool, bool, bool, bool, bool, al_builtins::value::ReadBy);
+
+/// The origin of a Get of a row the open transaction wrote (`AfterGet`, record/validate/XRecTableProcThroughCodeunit.al:348-353).
+const AFTER_GET: OriginFacts = (true, true, false, false, false, al_builtins::value::ReadBy::Get);
 
 /// The chain of calls `measured_chain` found below a procedure call: the object whose running trigger's xRec the procedure
 /// shares (the table, or the table extension whose trigger runs); when a Validate the table's own code nested runs, that
-/// Validate's xRec; whether the procedure shares the xRec for reading only, and the refusal of a change; whether a fact of the
+/// Validate's xRec; whether the procedure shares the xRec for reading only, or gets a copy of its values; whether a fact of the
 /// chain is only measured by the open probe of assumption `xrec-table-proc-callers-subscribers` (`cell_facts`,
 /// `subscribers_measured`), and whether the record changed since its Validate started, only by assumption
 /// `xrec-table-proc-routes` (`cell_facts`).
 struct Chain {
     trigger_object: usize,
     nested: Option<Rec>,
-    /// Under the nested Validate, when its two xRecs are two copies (`nested_validate_xrec` gave the inner Validate its own), and
-    /// under a write trigger: the procedure shares the xRec for reading only.
-    read_only: Option<&'static str>,
+    /// Under the nested Validate, when its two xRecs are two copies (`nested_validate_xrec` gave the inner Validate its own): the
+    /// procedure shares the xRec for reading only.
+    read_only: bool,
+    /// Under a write trigger (`through_write_trigger`): the procedure gets a copy of the xRec's values.
+    copy: bool,
     assumed: bool,
     routes: bool,
 }
@@ -72,7 +77,8 @@ impl Chain {
         Chain {
             trigger_object,
             nested: None,
-            read_only: None,
+            read_only: false,
+            copy: false,
             assumed: false,
             routes: false,
         }
@@ -130,9 +136,10 @@ impl Session {
             && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
             && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
         {
-            return match chain.read_only {
-                Some(reason) => ProcXrec::SharedReadOnly(x.clone(), reason),
-                None => ProcXrec::Shared(x.clone()),
+            return match (chain.copy, chain.read_only) {
+                (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
+                (false, true) => ProcXrec::SharedReadOnly(x.clone()),
+                (false, false) => ProcXrec::Shared(x.clone()),
             };
         }
         ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL)
@@ -225,7 +232,7 @@ impl Session {
         }
         if let Some(trigger_object) = self.through_write_trigger(object, table, rc) {
             return Some(Chain {
-                read_only: Some(XREC_CHANGED_UNDER_WRITE_TRIGGER),
+                copy: true,
                 ..Chain::pinned(trigger_object)
             });
         }
@@ -272,12 +279,12 @@ impl Session {
             || run.depth == trigger && run.with_value && self.only_test_codeunit_frames(0, self.frames.len() - trigger);
         let r = rc.borrow();
         match run.site {
-            Some(ValidateSite::AlRecordValidate) => Self::measured_buffer(&r),
-            Some(ValidateSite::FieldRef) => from_test() && Self::buffer_after_get(&r),
+            Some(ValidateSite::AlRecordValidate) => self.measured_buffer(&r, Rc::as_ptr(rc) as usize),
+            Some(ValidateSite::FieldRef) => from_test() && self.buffer_after_get(&r),
             Some(ValidateSite::TestPageControl {
                 new_line_of_trapped_static_card: false,
                 after_go_to_key_on_card: true,
-            }) => from_test() && Self::buffer_of_test_page(&r),
+            }) => from_test() && self.buffer_of_test_page(&r),
             _ => false,
         }
     }
@@ -299,7 +306,7 @@ impl Session {
             && !self.iface_frames.contains(&(n - 1))
             && (self.field_on_validate_at(table, n - 2) || ext_field)
             && self.sole_validate_from_al_at(Rc::as_ptr(rc) as usize, n - 2)
-            && Self::straight_chain_buffer(&rc.borrow(), ext_field);
+            && self.straight_chain_buffer(&rc.borrow(), ext_field);
         if !shape {
             return None;
         }
@@ -325,7 +332,8 @@ impl Session {
     /// record as `var`, which calls a procedure of the table on it: through two procedures of the table that are no triggers
     /// from the table's OnInsert, OnModify or OnDelete (`RunWriteTrigger` :108, `CallPlain` :141; `OnInsert_Codeunit` :567,
     /// `OnModify_Codeunit` :597, `OnDelete_Codeunit` :627), straight from a table extension's OnBeforeModify (:197-213,
-    /// `ExtOnBeforeModify_Codeunit` :712). The procedure reads the trigger's xRec. The object whose trigger runs.
+    /// `ExtOnBeforeModify_Codeunit` :712). The procedure reads the trigger's xRec values; the cells only read it, so a copy keeps
+    /// main's answer for an assignment or a filter (the trigger reads its own xRec). The object whose trigger runs.
     fn through_write_trigger(&self, object: usize, table: usize, rc: &Rec) -> Option<usize> {
         let n = self.frames.len();
         let cu = self.frames[n - 1];
@@ -370,7 +378,7 @@ impl Session {
     fn write_trigger_below(&self, table: usize, rc: &Rec, end: usize, procedures: [usize; 2]) -> Option<usize> {
         use al_builtins::record_op::RecordOp;
         let r = rc.borrow();
-        let after_get = Self::buffer_after_get(&r);
+        let after_get = self.buffer_after_get(&r);
         // (procedures between, the trigger's object is the table, its name, the write, the buffer)
         let measured = [
             (
@@ -378,7 +386,7 @@ impl Session {
                 true,
                 "OnInsert",
                 RecordOp::Insert,
-                r.row_origin.is_none() && !r.temporary,
+                self.never_read_record(&r),
             ),
             (procedures[0], true, "OnModify", RecordOp::Modify, after_get),
             (procedures[0], true, "OnDelete", RecordOp::Delete, after_get),
@@ -595,7 +603,7 @@ impl Session {
         let one_xrec = Rc::ptr_eq(&outer.xrec, &inner.xrec);
         (one_xrec || self.nested_xrecs_untouched(handle, &outer.xrec, &inner.xrec)).then(|| Chain {
             nested: Some(inner.xrec.clone()),
-            read_only: (!one_xrec).then_some(XREC_CHANGED_UNDER_NESTED_VALIDATE),
+            read_only: !one_xrec,
             assumed: assumed || two_subscribers,
             routes,
             ..Chain::pinned(table)
@@ -701,27 +709,28 @@ impl Session {
             && Self::same_values(&i.fields, before)
             && XrecView::of(&o).same(&XrecView::of(&i))
     }
-    /// The buffers record/validate/XRecTableProcThroughCodeunit.al tried the chain on, each by the facts of its origin
-    /// (own write, read in the write transaction, lock rule, own Modify, Find of a committed version, the read; `None`: no row
-    /// version): every one hands on the trigger's xRec (the file's facts, :26-28). Any other buffer (a GetBySystemId, a Find
-    /// other than an AL FindFirst, a committed FindFirst, an own Modify, a TransferFields, a temporary record read back) refuses.
-    /// The read is told apart by `RowOrigin::read_by`; the row's writes before a Get are not read: the cells Get a row no write
-    /// of the open transaction touched, one it inserted, and one another variable modified after a Commit or after its Insert.
-    fn measured_buffer(r: &RecordState) -> bool {
+    /// The buffers record/validate/XRecTableProcThroughCodeunit.al tried the chain through a procedure of the table on, each by
+    /// the facts of its origin (own write, read in the write transaction, lock rule, own Modify, Find of a committed version, the
+    /// read) and, for a Get of a row the open transaction wrote, by the writes to the row since the last Commit: every one hands
+    /// on the trigger's xRec (the file's facts, :26-28). Any other buffer (a GetBySystemId, a Find other than an AL FindFirst, a
+    /// committed FindFirst, an own Modify, a TransferFields, a temporary record read back, a Get after other writes) refuses.
+    fn measured_buffer(&self, r: &RecordState, handle: usize) -> bool {
         use al_builtins::value::ReadBy::{AlFindFirst, Get, NoRead};
+        // `AfterInsert` :337-345 (`Way3_PlainCodeunit_AfterInsert` :365), `AfterGet` :348-353 (`Way3_PlainCodeunit_AfterGet`
+        // :378), a record that was never inserted (`Way3_FreshRecord` :430).
+        if Self::buffer_of_own_insert(r) || self.buffer_after_get(r) || self.never_read_record(r) {
+            return true;
+        }
         match (r.temporary, Self::origin_facts(r)) {
-            // `AfterInsert` :337-345 (`Way3_PlainCodeunit_AfterInsert` :365).
-            (false, Some((true, false, false, false, false, NoRead))) => true,
-            // `AfterGet` :348-353, a Get of the row the open transaction inserted (`Way3_PlainCodeunit_AfterGet` :378), also
-            // after another variable modified it (`Way3_GetOfCommittedRowModifiedByOther` :790,
+            // A Get of the row after one Modify(false) by another variable (`Way3_GetOfCommittedRowModifiedByOther` :790,
             // `Way3_GetOfInsertedRowModifiedByOther` :810).
-            (false, Some((true, true, false, false, false, Get))) => true,
+            (false, Some(AFTER_GET)) => self.row_writes(r, |w, t, c, pk| {
+                super::write_notes::modified_once_by_other(w, (t, c), pk, handle)
+            }),
             // A Get of a committed row (`Way3_GetOfCommittedRow` :774).
             (false, Some((false, false, false, false, false, Get))) => true,
             // FindFirst of the row the open transaction inserted (`Way3_FindFirst` :759).
             (false, Some((true, true, false, false, false, AlFindFirst))) => true,
-            // A record that was never inserted (`Way3_FreshRecord` :430).
-            (false, None) => true,
             // A temporary record after its own Insert (`Way3_TemporaryRecord` :743).
             (true, Some((true, false, false, false, false, NoRead))) => true,
             _ => false,
@@ -733,27 +742,65 @@ impl Session {
     /// (record/validate/XRecTableProcThroughCodeunit.al `CodeunitFromTriggerDirectly_AfterGet` :417). The other buffers of
     /// `measured_buffer` were measured on the chain through a procedure of the table only. From a table extension's field
     /// OnValidate (`ext_field`): `AfterGet` only (`ExtField_Codeunit_BaseProc` :669, `ValidateExtAndObserve` :657).
-    fn straight_chain_buffer(r: &RecordState, ext_field: bool) -> bool {
-        Self::buffer_after_get(r) || (!ext_field && Self::buffer_of_own_insert(r))
+    fn straight_chain_buffer(&self, r: &RecordState, ext_field: bool) -> bool {
+        if ext_field {
+            self.buffer_after_get(r)
+        } else {
+            self.buffer_after_get(r) || Self::buffer_of_own_insert(r)
+        }
     }
 
     /// The buffer `AfterGet` (record/validate/XRecTableProcThroughCodeunit.al:348-353): not temporary, a Get of the row the
-    /// open transaction wrote.
-    fn buffer_after_get(r: &RecordState) -> bool {
-        !r.temporary
-            && Self::origin_facts(r) == Some((true, true, false, false, false, al_builtins::value::ReadBy::Get))
+    /// open transaction inserted and wrote nothing to since (`write_notes::inserted_unwritten`).
+    fn buffer_after_get(&self, r: &RecordState) -> bool {
+        !r.temporary && Self::origin_facts(r) == Some(AFTER_GET) && self.inserted_unwritten_in_tx(r)
     }
 
     /// The page's record of `Way3_TestPageSetValue` (record/validate/XRecTableProcThroughCodeunit.al:447-467): not temporary,
-    /// the row the open transaction inserted, read by the page (`GoToKey`).
-    fn buffer_of_test_page(r: &RecordState) -> bool {
+    /// the row the open transaction inserted and wrote nothing to since, read by the page (`GoToKey`).
+    fn buffer_of_test_page(&self, r: &RecordState) -> bool {
+        use al_builtins::value::ReadBy::OtherRead;
         !r.temporary
-            && Self::origin_facts(r) == Some((true, true, false, false, false, al_builtins::value::ReadBy::OtherRead))
+            && Self::origin_facts(r) == Some((true, true, false, false, false, OtherRead))
+            && self.inserted_unwritten_in_tx(r)
+    }
+
+    /// A record that read and wrote no row and holds no other record's fields (`Way3_FreshRecord` :430-440: Init, then field
+    /// assignments; the record the OnInsert cells :567-587 insert, `InsertWith` :527): not temporary, no row origin, no position
+    /// (`RecordState::position`), no row version, and no `:=`, TransferFields or other copy of another record's fields
+    /// (`RecordState::fields_from_other`).
+    fn never_read_record(&self, r: &RecordState) -> bool {
+        (
+            r.temporary,
+            r.row_origin,
+            r.position.is_none(),
+            r.version_entry.0.is_none(),
+            r.fields_from_other,
+        ) == (false, None, true, true, false)
+    }
+
+    /// Whether the open transaction inserted the row of the buffer `r` and wrote nothing to it since: every store write since
+    /// the last Commit or rollback is noted (`writes_all_noted`), and `write_notes::inserted_unwritten` holds.
+    fn inserted_unwritten_in_tx(&self, r: &RecordState) -> bool {
+        self.row_writes(r, super::write_notes::inserted_unwritten)
+    }
+
+    /// `test` on the open transaction's writes, the table object, the company and the primary key of the buffer `r`, when every
+    /// store write since the last Commit or rollback is noted (`writes_all_noted`).
+    fn row_writes(
+        &self,
+        r: &RecordState,
+        test: impl Fn(&[crate::state::TxWrite], u32, &Option<String>, &[Value]) -> bool,
+    ) -> bool {
+        let Some(t) = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) else {
+            return false;
+        };
+        self.writes_all_noted() && test(&self.tx.open.writes, t.object, &r.company, &t.primary_key(&r.fields))
     }
 
     /// The facts of a buffer's origin that tell the measured buffers apart: own write, read in the write transaction, lock rule,
     /// own Modify, Find of a committed version, and the read (`None`: no row version).
-    fn origin_facts(r: &RecordState) -> Option<(bool, bool, bool, bool, bool, al_builtins::value::ReadBy)> {
+    fn origin_facts(r: &RecordState) -> Option<OriginFacts> {
         r.row_origin.map(|o| {
             (
                 o.own_write,
@@ -769,15 +816,8 @@ impl Session {
     /// The buffer `AfterInsert` (record/validate/XRecTableProcThroughCodeunit.al:337-344, XRecTableProcThroughSubscriber.al:498-507):
     /// a record that is not temporary, whose buffer came from its own `Insert`, with no Modify, Rename or read after it.
     pub(super) fn buffer_of_own_insert(r: &RecordState) -> bool {
-        r.row_origin.as_ref().is_some_and(|o| {
-            !r.temporary
-                && o.own_write
-                && !o.own_modified
-                && !o.lock_only
-                && !o.from_find
-                && !o.read_in_write_tx
-                && o.read_by == al_builtins::value::ReadBy::NoRead
-        })
+        use al_builtins::value::ReadBy::NoRead;
+        !r.temporary && Self::origin_facts(r) == Some((true, false, false, false, false, NoRead))
     }
 }
 

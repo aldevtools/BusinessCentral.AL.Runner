@@ -9,7 +9,7 @@ impl Session {
     pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64) {
         if !rec.borrow().temporary {
             let pk = crate::sqltime::rounded_key(&t.primary_key(&rec.borrow().fields));
-            self.note_write(rec, t, crate::state::TxWriteKind::Insert, &pk, before);
+            self.note_write(rec, t, crate::state::TxWriteKind::Insert, &pk, before, None);
         }
     }
 }
@@ -19,11 +19,45 @@ impl Session {
 /// write whose rows are not told apart) is an Insert of the row. Whether every store write is in `writes` is the caller's
 /// question (`Session::writes_all_noted`).
 pub(crate) fn inserted_unwritten(writes: &[TxWrite], table: u32, company: &Option<String>, pk: &[Value]) -> bool {
-    let last = writes.iter().rev().find(|w| {
+    let mut last = writes_to_row(writes, table, company, pk);
+    last.next()
+        .is_some_and(|w| w.kind == TxWriteKind::Insert && same_key(&w.pk, pk))
+}
+
+/// Whether the writes to the row of `pk` (as `inserted_unwritten` counts them) since the last Commit are one single-row
+/// `Modify(false)`, not through a RecordRef, by another record variable than `reader`, either alone (a committed row) or right
+/// after the open transaction's Insert of the row: the two sequences record/validate/XRecTableProcThroughCodeunit.al measured
+/// before a Get (`Way3_GetOfCommittedRowModifiedByOther` :790-807, `Way3_GetOfInsertedRowModifiedByOther` :810-826).
+pub(crate) fn modified_once_by_other(
+    writes: &[TxWrite],
+    (table, company): (u32, &Option<String>),
+    pk: &[Value],
+    reader: usize,
+) -> bool {
+    let mut last = writes_to_row(writes, table, company, pk);
+    let one_modify = last.next().is_some_and(|w| {
+        w.kind == TxWriteKind::Modify
+            && same_key(&w.pk, pk)
+            && !w.through_recordref
+            && w.modify_by.is_some_and(|m| !m.run_trigger && m.writer != reader)
+    });
+    one_modify
+        && last
+            .next()
+            .is_none_or(|w| w.kind == TxWriteKind::Insert && same_key(&w.pk, pk))
+}
+
+/// The writes of `writes` to the row of `pk` in `table` and `company`, or to the whole table, newest first.
+fn writes_to_row<'a>(
+    writes: &'a [TxWrite],
+    table: u32,
+    company: &'a Option<String>,
+    pk: &'a [Value],
+) -> impl Iterator<Item = &'a TxWrite> {
+    writes.iter().rev().filter(move |w| {
         w.table == table
             && w.company == *company
             && (same_key(&w.pk, pk)
                 || !matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete))
-    });
-    last.is_some_and(|w| w.kind == TxWriteKind::Insert && same_key(&w.pk, pk))
+    })
 }

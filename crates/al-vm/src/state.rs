@@ -459,6 +459,17 @@ pub(crate) struct TxWrite {
     pub(crate) through_recordref: bool,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
+    /// A single-row `Record.Modify`: the variable that wrote and its RunTrigger argument. `None` for other writes.
+    pub(crate) modify_by: Option<ModifyBy>,
+}
+
+/// Who wrote a single-row Modify ([`TxWrite::modify_by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ModifyBy {
+    /// The record variable that called Modify (`Rc::as_ptr` of its state).
+    pub(crate) writer: usize,
+    /// Modify's RunTrigger argument.
+    pub(crate) run_trigger: bool,
 }
 
 /// What a bulk Record write's record carried when it wrote (`Session::note_bulk_write`).

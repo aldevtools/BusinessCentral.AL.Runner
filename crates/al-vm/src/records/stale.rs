@@ -29,6 +29,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
+        modify_by: Option<crate::state::ModifyBy>,
     ) {
         if rec.borrow().temporary {
             return;
@@ -38,7 +39,7 @@ impl Session {
         if kind == crate::state::TxWriteKind::Insert {
             self.note_row_version_buffer(rec, t.object, &company);
         }
-        self.push_write(t, company, kind, pk, before, Default::default());
+        self.push_write(t, company, kind, pk, before, (Default::default(), modify_by));
     }
 
     /// Notes a Record write for the row locks (`note_row_lock_write`) and appends it to `OpenTx::writes` (`note_write`).
@@ -49,7 +50,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
-        bulk_shape: crate::state::BulkShape,
+        (bulk_shape, modify_by): (crate::state::BulkShape, Option<crate::state::ModifyBy>),
     ) {
         self.note_row_lock_write(t.object, &company, kind, pk);
         let verdict = crate::version_entry::write_verdict(kind, self.through_recordref);
@@ -66,6 +67,7 @@ impl Session {
             bulk: None,
             through_recordref: self.through_recordref,
             bulk_shape,
+            modify_by,
         });
     }
 
@@ -359,7 +361,7 @@ impl Session {
                 argument,
             }
         };
-        self.push_write(t, company, kind, &[], now, bulk_shape);
+        self.push_write(t, company, kind, &[], now, (bulk_shape, None));
         Some(BulkMark {
             at: self.tx.open.writes.len() - 1,
             before: now,

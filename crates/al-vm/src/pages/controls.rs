@@ -1906,16 +1906,26 @@ impl Session {
         }
     }
 
-    /// The control written is on a Card the test opened with `OpenEdit`, at the top level, right after `GoToKey`: the test's
-    /// calls since the open are exactly GoToKey, then this write (record/validate/XRecTableProcThroughCodeunit.al:454-457
-    /// `Way3_TestPageSetValue`). The page call form of `ValidateSite::TestPageControl` that `running_call_xrec.rs`
-    /// `validate_of_own_procedure_chain` takes.
+    /// The control written is on a Card the test opened with its own `OpenEdit` (`PageState::test_open_edit`), right after
+    /// `GoToKey`: the test's calls since the open are exactly GoToKey, then this write; the page runs no code of its own and
+    /// declares no other property than the pin's card (record/validate/XRecTableProcThroughCodeunit.al:454-457
+    /// `Way3_TestPageSetValue`, page "XTC Item Card" :233-251). The page call form of `ValidateSite::TestPageControl` that
+    /// `running_call_xrec.rs` `validate_of_own_procedure_chain` takes.
     fn write_after_go_to_key_on_card(&self, st: &St) -> bool {
+        const XTC_ITEM_CARD: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &[],
+            control_triggers: &[],
+            properties: &[],
+            action_props: None,
+            part_props: None,
+            table_triggers: &[],
+        };
         matches!(
             Self::test_calls_all_succeeded(st).as_deref(),
             Some([TestCall::Page(PageMethod::GoToKey), TestCall::Write(_)])
-        ) && st.borrow().mode == PageMode::Edit
+        ) && st.borrow().test_open_edit()
             && self.is_card(st)
+            && self.page_own_code_is(st, &XTC_ITEM_CARD)
     }
 
     /// The control written is the second SetValue on the line `New()` started, the first one being the key, on a Card that AL code
