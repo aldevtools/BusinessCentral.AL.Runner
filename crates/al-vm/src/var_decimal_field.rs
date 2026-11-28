@@ -97,9 +97,10 @@ impl Session {
     /// The parameters of routine `routine` of `object` that `args` bind to a record field in the shape the cells measure,
     /// one bit each (DecimalOverflowMore.al:391-397, :546-561): the caller is a TryFunction whose result its own caller
     /// uses, outside `asserterror` (`Session::in_own_used_try`); the callee is a procedure of the caller's codeunit and
-    /// instance with no attributes ([`may_bind_decimal_fields`], the only routines `finish_call` asks for), called directly; the parameter is `var` Decimal; the argument is a field of a record
-    /// that is a `var` parameter of the TryFunction, bound to a Record variable of its caller's `var` section
-    /// ([`Session::try_local_records`]); the field is a stored Decimal field the record's table declares, with no properties.
+    /// instance with no attributes ([`may_bind_decimal_fields`], the only routines `finish_call` asks for), called directly;
+    /// the parameter is `var` Decimal; the argument is a field of a record that is a `var` parameter of the TryFunction,
+    /// bound to a Record variable of its caller's `var` section ([`Session::try_local_records`]); the field is a stored
+    /// Decimal field the record's table declares, with no properties.
     pub(crate) fn decimal_fields_of(
         &self,
         object: usize,
@@ -159,15 +160,14 @@ impl Session {
     /// (DecimalOverflowMore.al:1045-1046, :1048) before the parameter holds it. Any other value or binding keeps main's
     /// store.
     pub(crate) fn var_decimal_store(&self, f: &Frame, i: u16, v: &Value) -> Result<(), Signal> {
-        let (true, Value::Decimal(d)) = (i < 64 && f.decimal_fields & (1 << i) != 0, v) else {
-            return Ok(());
-        };
-        match measured_range_error(d) {
-            Some(e) => {
-                assume(Assumption::DecimalVarFieldRange);
-                Err(e)
-            }
-            None => Ok(()),
+        if i < 64
+            && f.decimal_fields & (1 << i) != 0
+            && let Value::Decimal(d) = v
+            && let Some(e) = measured_range_error(d)
+        {
+            assume(Assumption::DecimalVarFieldRange);
+            return Err(e);
         }
+        Ok(())
     }
 }
