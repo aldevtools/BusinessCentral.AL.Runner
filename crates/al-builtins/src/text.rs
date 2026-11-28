@@ -114,7 +114,7 @@ pub fn unaudited_reason(at: &Location<'_>) -> String {
 
 const REPLACEMENT: u16 = 0xFFFD;
 
-fn is_surrogate(u: u16) -> bool {
+pub(crate) fn is_surrogate(u: u16) -> bool {
     (0xD800..0xE000).contains(&u)
 }
 

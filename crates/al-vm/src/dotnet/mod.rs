@@ -746,6 +746,11 @@ impl Session {
                 if let Some(error) = invoke_exception::signal(kind, &target, &clr_type, &member, streams, &e) {
                     return Err(error);
                 }
+                let only_used_try = self.only_used_try_catches();
+                let call = (clr_type.as_str(), member.as_str(), streams);
+                if let Some(error) = invoke_exception::workbook_open_in_try(kind, &target, call, &e, only_used_try) {
+                    return Err(error);
+                }
                 let inner: String = e.inner.iter().map(|(t, m)| format!(" <- {t}: {m}")).collect();
                 unsupported(format!(
                     "DotNet {shown} raised the .NET exception {}: {}{inner}; the text AL would see is not pinned (ADR-014 section 7)",

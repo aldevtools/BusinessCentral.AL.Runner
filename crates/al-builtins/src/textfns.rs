@@ -1110,6 +1110,22 @@ fn tb_append_line(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     Ok(Value::Boolean(true))
 }
 
+/// The three ranges outside the text an outside report measured on BC 28.4, each on a builder of the six characters `abcdef`
+/// (al-runner issue 8202, assumption `textbuilder-totext-outside`): `ToText(2, 9)` is the text from the second character,
+/// `ToText(-1, 1)` the first character, `ToText(9, 1)` empty. Only these start and count values on a text of six code units,
+/// none of them half of a surrogate pair.
+fn measured_outside(u: &[u16], start: i64, count: i64) -> Option<std::ops::Range<usize>> {
+    if u.len() != 6 || u.iter().any(|&c| crate::text::is_surrogate(c)) {
+        return None;
+    }
+    match (start, count) {
+        (2, 9) => Some(1..6),
+        (-1, 1) => Some(0..1),
+        (9, 1) => Some(6..6),
+        _ => None,
+    }
+}
+
 fn tb_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     let s = with_string(&h, |s| s.clone());
@@ -1126,6 +1142,10 @@ fn tb_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResul
         start
     };
     if start < 1 || count < 0 || (start as usize - 1) + count as usize > u.len() {
+        if let Some(range) = measured_outside(&u, start, count) {
+            crate::assumptions::assume(crate::assumptions::Assumption::TextbuilderTotextOutside);
+            return Ok(Value::Text(from_u16(&u[range], "TextBuilder.ToText")?.into()));
+        }
         // Outside the text BC raises no error (TxCTextBuilderEdit.al:333-363 ToText_Errors, ToText_EmptyBuilder: a negative
         // start or count, a count past the end, a start past the end); what text it gives is not pinned, so the result is
         // a value every read of which is refused.

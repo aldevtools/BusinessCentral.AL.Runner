@@ -1,0 +1,124 @@
+table 51300 "NB AddAction Row"
+{
+    fields
+    {
+        field(1; Code; Code[20]) { }
+    }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+
+codeunit 51301 "NB AddAction Bare"
+{
+    procedure Fix(var ErrInfo: ErrorInfo)
+    begin
+    end;
+}
+
+codeunit 51302 "NB AddAction OnRun TableNo"
+{
+    TableNo = "NB AddAction Row";
+
+    trigger OnRun()
+    begin
+    end;
+}
+
+codeunit 51303 "NB AddAction Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Measured (corpus PR 1601, EnTErrorInfoRunAction.al RunCell_DotNetToString, RunCell_PlatformMemberNames_1 and _2).
+    [Test]
+    procedure Measured_ToString()
+    begin
+        ExpectRefused('ToString', 'Microsoft.Dynamics.Nav.Runtime.NavSession');
+    end;
+
+    [Test]
+    procedure Measured_RunAsync()
+    begin
+        ExpectRefused('RunAsync', 'Microsoft.Dynamics.Nav.Types.DataError');
+    end;
+
+    [Test]
+    procedure Measured_CreateHandle()
+    begin
+        ExpectRefused('CreateHandle', 'Microsoft.Dynamics.Nav.Runtime.ITreeObject');
+    end;
+
+    [Test]
+    procedure Measured_CompareTo()
+    begin
+        ExpectRefused('CompareTo', 'Microsoft.Dynamics.Nav.Runtime.NavValue');
+    end;
+
+    [Test]
+    procedure Measured_StoreToBytes()
+    begin
+        ExpectRefused('StoreToBytes', 'System.IO.BinaryWriter');
+    end;
+
+    // Neighbors: each changes one fact of the measured shape; main's answer (the action is taken) stays.
+    [Test]
+    procedure Neighbor_LowerCaseName()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'tostring', false);
+    end;
+
+    [Test]
+    procedure Neighbor_WithDescription()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'ToString', true);
+    end;
+
+    [Test]
+    procedure Neighbor_CodeunitWithOnRunAndTableNo()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction OnRun TableNo", 'CompareTo', false);
+    end;
+
+    [Test]
+    procedure Neighbor_MissingCodeunit()
+    begin
+        ExpectTaken(51319, 'RunAsync', false);
+    end;
+
+    [Test]
+    procedure Neighbor_TestCodeunit()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Tests", 'StoreToBytes', false);
+    end;
+
+    [Test]
+    procedure Neighbor_AcceptedName()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'Equals', false);
+    end;
+
+    local procedure ExpectRefused(MethodName: Text; TypeName: Text)
+    var
+        ErrInfo: ErrorInfo;
+    begin
+        ErrInfo.Message := 'cell message';
+        asserterror ErrInfo.AddAction('Fix it', Codeunit::"NB AddAction Bare", MethodName);
+        if GetLastErrorText() <> StrSubstNo('The type %1 is unknown.', TypeName) then
+            Error('text: %1', GetLastErrorText());
+        if GetLastErrorCode() <> 'NotSupportedType' then
+            Error('code: %1', GetLastErrorCode());
+    end;
+
+    local procedure ExpectTaken(CodeunitId: Integer; MethodName: Text; WithDescription: Boolean)
+    var
+        ErrInfo: ErrorInfo;
+    begin
+        ErrInfo.Message := 'cell message';
+        if WithDescription then
+            ErrInfo.AddAction('Fix it', CodeunitId, MethodName, 'Why')
+        else
+            ErrInfo.AddAction('Fix it', CodeunitId, MethodName);
+        asserterror Error(ErrInfo);
+        if GetLastErrorText() <> 'cell message' then
+            Error('text: %1', GetLastErrorText());
+    end;
+}

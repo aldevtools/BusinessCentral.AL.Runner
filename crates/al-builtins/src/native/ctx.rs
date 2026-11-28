@@ -20,8 +20,8 @@ pub enum ModuleLookup {
 pub enum CodeunitShape {
     /// No codeunit of the program has this id.
     Missing,
-    /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` or neither.
-    Normal,
+    /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` (`on_run`) or neither.
+    Normal { on_run: bool },
     /// Any other codeunit, and why it is not `Normal`: it declares a `Subtype` (also `Normal`), it has `OnRun` without
     /// `TableNo` or `TableNo` without `OnRun`, or it is a dependency shell that was not compiled.
     Other(&'static str),

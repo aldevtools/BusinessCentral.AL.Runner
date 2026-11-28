@@ -17,8 +17,9 @@
 //! (al-runner issue 7924): the pinned text and code only for the pinned calls (`MEASURED_CALLS`), an
 //! error with an unpinned text for ArgumentException of the X509Certificate2 constructor
 //! (`CERTIFICATE_CONSTRUCTOR`), only for a call that sent no stream, and the
-//! NavNCLDotNetInvokeException `GetLastErrorObject` answers. Entry points: `signal`, `outer_type`,
-//! `inner_type`.
+//! NavNCLDotNetInvokeException `GetLastErrorObject` answers. `workbook_open_in_try` answers the WorkbookReader.Open exception
+//! one TryFunction catches (assumption `dotnet-workbook-open-in-try`, al-runner issue 8251). Entry points: `signal`,
+//! `workbook_open_in_try`, `outer_type`, `inner_type`.
 
 use super::Target;
 use super::last_error::{get_type, member, message};
@@ -152,6 +153,47 @@ pub(super) fn signal(
         ))));
     }
     None
+}
+
+/// The call an outside reporter measured inside a TryFunction (al-runner issue 8251, BC 29.0): Excel Buffer's
+/// `GetSheetsNameListFromStream` of a stream that holds plain text, whose `WorkbookReader.Open(Stream)` throws
+/// InvalidOperationException. The try function returns false; the report does not read the error text.
+const WORKBOOK_OPEN: (&str, &str, &str) = (
+    "Microsoft.Dynamics.Nav.OpenXml.Spreadsheet.WorkbookReader",
+    "Open",
+    "System.InvalidOperationException",
+);
+
+/// The inner exception of the measured call: the stream holds plain text, so the package reader finds no zip.
+const WORKBOOK_OPEN_INNER: &str = "System.IO.FileFormatException";
+
+/// The AL error, with a text that is not pinned, of the exception `e` thrown by the measured `WorkbookReader.Open` call
+/// (assumption `dotnet-workbook-open-in-try`), or `None`. Each fact as the report has it: the static method sent one stream,
+/// the exception is InvalidOperationException around one FileFormatException, and the only code that catches it is one
+/// TryFunction whose result its caller uses (`only_used_try`: no asserterror body, no guarded Codeunit.Run, no other
+/// TryFunction). A read of the text refuses.
+pub(super) fn workbook_open_in_try(
+    kind: MemberKind,
+    target: &Target,
+    (clr_type, member, streams): (&str, &str, usize),
+    e: &DotNetException,
+    only_used_try: bool,
+) -> Option<Signal> {
+    let measured = only_used_try
+        && streams == 1
+        && shape(kind, target, &e.bound) == Some(Shape::StaticMethod)
+        && (clr_type, member, e.clr_type.as_str()) == WORKBOOK_OPEN
+        && !e.folded
+        && e.inner
+            .iter()
+            .map(|(class, _)| class.as_str())
+            .eq([WORKBOOK_OPEN_INNER]);
+    measured.then(|| {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DotnetWorkbookOpenInTry);
+        Signal::Error(Box::new(unpinned_error_for(
+            "al-runner issue 8251 measures only that the try function returns false",
+        )))
+    })
 }
 
 /// The text before the .NET message in the error text (DotNetExceptionOutcome.al:234).

@@ -561,7 +561,7 @@ impl al_builtins::native::Ctx for Session {
             crate::transactions::declared_subtype(&obj.properties),
             on_run == table_no,
         ) {
-            (None, true) => CodeunitShape::Normal,
+            (None, true) => CodeunitShape::Normal { on_run },
             (None, false) => CodeunitShape::Other("a codeunit with only one of an OnRun trigger and TableNo"),
             (Some(_), _) => CodeunitShape::Other("a codeunit that declares a Subtype"),
         }

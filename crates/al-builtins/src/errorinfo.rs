@@ -334,8 +334,35 @@ fn add_action(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let method = text(a, 2)?;
     if method.eq_ignore_ascii_case("Run") {
         add_run_action(c, codeunit, &method)?;
+    } else if let Some(ty) = refused_member_type(c, codeunit, &method, a.len()) {
+        crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
+        return crate::native::raise(format!("The type {ty} is unknown."), "NotSupportedType");
     }
     set(r, |_| ())
+}
+
+/// The method names of the classes BC generates for a codeunit that AddAction refuses, each with the type its error names
+/// (assumption `errorinfo-add-action-run`, corpus PR 1601 EnTErrorInfoRunAction.al RunCell_DotNetToString,
+/// RunCell_PlatformMemberNames_1, RunCell_PlatformMemberNames_2).
+const REFUSED_MEMBERS: [(&str, &str); 5] = [
+    ("ToString", "Microsoft.Dynamics.Nav.Runtime.NavSession"),
+    ("RunAsync", "Microsoft.Dynamics.Nav.Types.DataError"),
+    ("CreateHandle", "Microsoft.Dynamics.Nav.Runtime.ITreeObject"),
+    ("CompareTo", "Microsoft.Dynamics.Nav.Runtime.NavValue"),
+    ("StoreToBytes", "System.IO.BinaryWriter"),
+];
+
+/// The type BC's error names when `AddAction(Caption, CodeunitId, Method)` names one of `REFUSED_MEMBERS`, as the cells
+/// measure it: the three-argument call, the name spelled as listed, on a compiled codeunit of no Subtype with neither an
+/// OnRun trigger nor TableNo (73027). Every other shape keeps main's answer: the action is taken.
+fn refused_member_type(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Option<&'static str> {
+    use crate::native::CodeunitShape;
+    let ty = REFUSED_MEMBERS
+        .iter()
+        .find(|(name, _)| *name == method)
+        .map(|(_, ty)| *ty)?;
+    let id = u32::try_from(codeunit).ok().filter(|&id| id > 0)?;
+    (args == 3 && c.codeunit_shape(id) == CodeunitShape::Normal { on_run: false }).then_some(ty)
 }
 
 /// `AddAction` whose method is `Run` (assumption `errorinfo-add-action-run`, corpus PR 1601
@@ -350,7 +377,7 @@ fn add_run_action(c: &dyn Ctx, codeunit: i32, method: &str) -> Result<(), Signal
         .map(|id| c.codeunit_shape(id));
     match (spelled, codeunit, shape) {
         (true, 0, _) | (true, _, Some(CodeunitShape::Missing)) => {}
-        (true, _, Some(CodeunitShape::Normal)) => {
+        (true, _, Some(CodeunitShape::Normal { .. })) => {
             crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
             return crate::native::raise(
                 "The type Microsoft.Dynamics.Nav.Types.DataError is unknown.",
