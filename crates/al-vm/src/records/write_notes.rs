@@ -41,8 +41,10 @@ impl Session {
     }
 
     /// The ids of the stored fields below the system range (2000000000) whose value differs between the stored row `old` and
-    /// the row `new` a Modify writes (`TxWrite::changed`). A pair of values that does not compare counts as changed.
-    pub(super) fn modified_fields(t: &TableDef, old: &[Value], new: &[Value]) -> Vec<u32> {
+    /// the row `new` a Modify writes (`TxWrite::changed`; none without a stored row). A pair of values that does not compare
+    /// counts as changed.
+    pub(super) fn modified_fields(t: &TableDef, old: Option<&[Value]>, new: &[Value]) -> Vec<u32> {
+        let Some(old) = old else { return Vec::new() };
         t.fields
             .iter()
             .zip(old.iter().zip(new))

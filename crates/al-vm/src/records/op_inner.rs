@@ -936,9 +936,7 @@ impl Session {
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
                 Self::mark_blobs_inserted(rec, &stored, false);
-                let changed = stored_row
-                    .as_deref()
-                    .map_or_else(Vec::new, |old| Self::modified_fields(&t, old, &stored));
+                let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
                 match self
                     .store_for(rec)?
@@ -948,19 +946,7 @@ impl Session {
                     WriteOutcome::Done => {
                         self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
-                        // A variable whose SystemId is null (a guarded Insert failed on the existing key) holds the stored row's SystemId
-                        // after the Modify; the row keeps its own (events/table-events/UfFailedInsertSystemId.al:61-70
-                        // `entry sysid = stored` Yes, :86-95 the `if not Insert then Modify` idiom; al-runner issue 6153). Another id in
-                        // the buffer stays as it was (record/TestRecordSystemId.al:176-215 pins only the stored row).
-                        let temporary = rec.borrow().temporary;
-                        let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
-                        let null_id =
-                            id_slot.is_some_and(|i| matches!(rec.borrow().fields[i], Value::Guid(g) if g == [0; 16]));
-                        if let (Some(old), false, true, Some(i)) = (stored_row.as_deref(), temporary, null_id, id_slot)
-                        {
-                            // Pinned by events/table-events/UfFailedInsertSystemId.al (was assumption `failed-insert-null-system-id`).
-                            rec.borrow_mut().fields[i] = old[i].clone();
-                        }
+                        Self::take_stored_system_id(rec, &t, stored_row.as_deref());
                         if !rec.borrow().temporary {
                             self.note_own_modify(&t, rec);
                             self.set_own_modify_origin(rec, version_before);
@@ -2355,5 +2341,21 @@ impl Session {
             }
         }
         Ok(())
+    }
+}
+
+impl Session {
+    /// After a Modify: a variable whose SystemId is null (a guarded Insert failed on the existing key) holds the stored row's
+    /// SystemId; the row keeps its own (events/table-events/UfFailedInsertSystemId.al:61-70 `entry sysid = stored` Yes, :86-95
+    /// the `if not Insert then Modify` idiom; al-runner issue 6153; was assumption `failed-insert-null-system-id`). Another id
+    /// in the buffer stays as it was (record/TestRecordSystemId.al:176-215 pins only the stored row). `stored` is the row
+    /// before the Modify.
+    pub(super) fn take_stored_system_id(rec: &Rec, t: &TableDef, stored: Option<&[Value]>) {
+        let temporary = rec.borrow().temporary;
+        let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
+        let null_id = id_slot.is_some_and(|i| matches!(rec.borrow().fields[i], Value::Guid(g) if g == [0; 16]));
+        if let (Some(old), false, true, Some(i)) = (stored, temporary, null_id, id_slot) {
+            rec.borrow_mut().fields[i] = old[i].clone();
+        }
     }
 }
