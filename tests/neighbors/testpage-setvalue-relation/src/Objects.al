@@ -106,12 +106,14 @@ page 70930 "NB TSV Text Var"
             }
             field(ValidatedCtl; Validated) { ApplicationArea = All; Editable = false; }
             field(CapMLTextCtl; CapMLText) { ApplicationArea = All; TableRelation = "NB TSV CapML"; }
+            field(LongTextCtl; LongText) { ApplicationArea = All; TableRelation = "NB TSV Book"; }
         }
     }
     var
         BookCode: Text[10];
         Validated: Integer;
         CapMLText: Text[10];
+        LongText: Text[30];
 }
 
 page 70931 "NB TSV Code Var"

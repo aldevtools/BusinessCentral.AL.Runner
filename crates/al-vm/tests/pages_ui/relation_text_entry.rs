@@ -212,7 +212,8 @@ fn an_integer_into_a_text_variable_without_a_row_names_its_digits() {
     );
 }
 
-// A completed key longer than the control gives the length error (SetValueTableRelationEdges.al :657, :678).
+// A completed key longer than the control gives the length error (corpus PR 1668, SetValueTableRelationEdges.al
+// ShortVar_CompletedLonger, ShortHost_CompletedLonger).
 
 #[test]
 fn a_completed_key_longer_than_a_table_field_gives_the_length_error() {
@@ -221,5 +222,22 @@ fn a_completed_key_longer_than_a_table_field_gives_the_length_error() {
     assert_eq!(
         al_testkit::error_message(run(&src(BOOK, "Code[10]", &[("ABCDE", true)], body))),
         "Validation error for Field: ShortCtl,  Message = 'The length of the string is 5, but it must be less than or equal to 3 characters. Value: ABCDE (Select Refresh to discard errors)'"
+    );
+}
+
+#[test]
+fn a_text_longer_than_the_key_into_a_longer_text_variable_gives_the_length_error() {
+    assert_eq!(
+        al_testkit::error_message(run(&src(BOOK, "Text[30]", MNO, &set_var("'ABCDEFGHIJK'")))),
+        "Validation error for Field: Ctl,  Message = 'The length of the string is 11, but it must be less than or equal to 10 characters. Value: ABCDEFGHIJK'"
+    );
+}
+
+#[test]
+fn a_blank_entry_into_a_code_variable_related_to_a_field_in_no_key_gives_the_primary_key_error() {
+    let control = r#"TableRelation = "RT Book".Name;"#;
+    assert_eq!(
+        al_testkit::error_message(run(&src(control, "Code[10]", MNO, &set_var("''")))),
+        "Validation error for Field: Ctl,  Message = 'The following field must be included into the table's primary key: Field: Name Table: RT Book'"
     );
 }

@@ -765,4 +765,28 @@ codeunit 70937 "NB TSV Tests"
         Same(GetLastErrorText(), 'Validation error for Field: CapMLTextCtl,  Message = ''The Book ML does not exist. Identification fields and values: Code=''ZZZ''''');
         TP.Close();
     end;
+
+    [Test]
+    procedure CodeVar_NonKeyFieldBlank()
+    var
+        TP: TestPage "NB TSV Code Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        asserterror TP.NameCodeCtl.SetValue('');
+        Same(GetLastErrorText(), 'Validation error for Field: NameCodeCtl,  Message = ''The following field must be included into the table''s primary key: Field: Name Table: NB TSV Book''');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure TextVar_LongerThanTheKey()
+    var
+        TP: TestPage "NB TSV Text Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        asserterror TP.LongTextCtl.SetValue('ABCDEFGHIJK');
+        Same(GetLastErrorText(), 'Validation error for Field: LongTextCtl,  Message = ''The length of the string is 11, but it must be less than or equal to 10 characters. Value: ABCDEFGHIJK''');
+        TP.Close();
+    end;
 }
