@@ -26,6 +26,9 @@ struct Reached {
     holders: usize,
     /// The codeunit globals of instances of the tree that hold it.
     links: usize,
+    /// Every Integer global reads 0, the declared value of an AL Integer, and no codeunit global holds an instance a call
+    /// made.
+    unwritten: bool,
 }
 
 impl Session {
@@ -77,52 +80,116 @@ impl Session {
         self.leaf_codeunit(object, true, &|g| !g.label && matches!(g.ty, RtType::Integer))
     }
 
-    /// Whether the holders of store instance `rc` of a [`Session::self_tree`], met by `ClearAll()` in its owner, are those
-    /// corpus PR 1672 measures. Besides the owner's global, the copy `ClearAll` takes of it and, when `running`, the frame of
-    /// the store's own routine that runs the `ClearAll`, the instance is held by codeunit globals of the tree (the self link
-    /// and the back links) and by one other variable at most: a SingleInstance codeunit's global (SelfSess_ClearAll
-    /// ClearSharedCodeunitSelfHold.al:202), a plain codeunit's global (SelfHolderLocal_ClearAll :459,
-    /// SelfHolderGlobal_ClearAll :488), the test codeunit's global when a holder or the store runs the `ClearAll`
-    /// (SelfSess_HolderClearAll :405, SelfSess_StoreClearAllSelf :432), or none (SelfOnly_ClearAll :177). Every other
-    /// instance of the tree that is not SingleInstance is held by codeunit globals of the tree only, except one instance of
-    /// a codeunit other than the store, which one other variable may hold too (a test local on "CSH Line",
+    /// Whether every reference to store instance `rc` of a [`Session::self_tree`], and to each instance of the tree below it,
+    /// sits where corpus PR 1672 measures one, `ClearAll()` running in `site` of an owner of kind `owner`. A reference to
+    /// `rc` is a codeunit global of the tree (the self link, a back link), the owner's global, the copy of the globals
+    /// `ClearAll` takes, the frame of the store's own routine when the `ClearAll` runs on `rc`, or a global
+    /// [`Session::self_tree_outside`] finds, in the pairs [`self_tree_pair`] names. A reference to another instance of the
+    /// tree is a codeunit global of the tree, or a local of the `[Test]` method that runs the `ClearAll`, declared as that
+    /// instance's codeunit, of a codeunit other than the store, one at most (a test local on "CSH Line",
     /// ClearSharedCodeunitSelfHoldNested.al LineSess_LineHandle_ClearAll :204, on "CSH Deep L3", DeepSess_L3Handle_ClearAll
-    /// :896). An instance of the store's codeunit other than `rc` is one a read made and that no call linked
-    /// (SelfSess_NoInit_ClearAll :259, LineSess_NoInit_ClearAll :232). The kind of the one other variable is not read,
-    /// except that a Variant global of a SingleInstance codeunit refuses ([`Session::variant_holds`]).
-    pub(super) fn self_tree_as_measured(&self, rc: &Rc<RefCell<Instance>>, running: bool) -> bool {
+    /// :896). Another instance of the store's codeunit is held by its link only and is unwritten ([`Reached::unwritten`]):
+    /// the instance a read through an unassigned link made (SelfSess_NoInit_ClearAll ClearSharedCodeunitSelfHold.al:259,
+    /// LineSess_NoInit_ClearAll ClearSharedCodeunitSelfHoldNested.al:232, each at 0 before the `ClearAll`). Any reference
+    /// found nowhere else (a local, a parameter, a Variant, an array element, a temporary) is one no cell measures.
+    pub(super) fn self_tree_as_measured(
+        &self,
+        owner: Owner,
+        rc: &Rc<RefCell<Instance>>,
+        site: &ClearAllSite<'_>,
+    ) -> bool {
         let mut reached = vec![Reached {
             at: Rc::as_ptr(rc),
             object: rc.borrow().object,
             holders: Rc::strong_count(rc),
             links: 0,
+            unwritten: false,
         }];
         self.self_tree_walk(rc, &mut reached);
-        let store = reached[0].object;
-        let outside = |r: &Reached| r.holders.checked_sub(r.links);
-        let root = outside(&reached[0]).and_then(|n| n.checked_sub(2 + usize::from(running)));
+        let Some((mine, mut outside)) = self.self_tree_outside(&reached, site.instance) else {
+            return false;
+        };
+        let running = Rc::ptr_eq(rc, site.instance);
+        let held_by = |r: &Reached, g: &Value| matches!(g, Value::Codeunit(m) if Rc::as_ptr(m) == r.at);
+        let root = &reached[0];
+        let copy = site.globals.iter().filter(|g| held_by(root, g)).count();
+        if root.holders != root.links + mine + outside.len() + copy + usize::from(running)
+            || mine != usize::from(!running)
+            || !self_tree_pair(owner, running, &mut outside)
+        {
+            return false;
+        }
+        let objects = &self.engine.program.objects;
+        let test = self.is_test_method(site.object, site.routine);
+        let slots = &objects[site.object].routines[site.routine].locals;
         let mut nested = 0;
         for r in &reached[1..] {
-            match (r.object == store, outside(r)) {
-                (_, Some(0)) => {}
-                (false, Some(1)) => nested += 1,
-                _ => return false,
+            let locals = (site.locals.iter().zip(slots))
+                .filter(|(v, slot)| test && matches!(slot.ty, RtType::Codeunit(c) if c == r.object) && held_by(r, v))
+                .count();
+            let other_store = r.object == root.object;
+            if r.holders != r.links + locals || other_store && (locals > 0 || !r.unwritten) {
+                return false;
             }
+            nested += locals;
         }
-        root.is_some_and(|n| n <= 1) && nested <= 1 && !self.variant_holds(&reached)
+        nested <= 1
     }
 
-    /// Whether a Variant global of a SingleInstance codeunit holds an instance of `reached`: a holder kind no cell measures.
-    /// A Variant elsewhere is not seen here (the entry says so).
-    fn variant_holds(&self, reached: &[Reached]) -> bool {
+    /// The global slots outside the tree `reached` that hold one of its instances, read from every live instance of the
+    /// thread ([`al_builtins::instance_cycles::for_each_live`]): how many globals of `me`, the instance `ClearAll()` runs
+    /// on, hold the store instance `reached[0]`, and the kind ([`Session::self_tree_holder_kind`]) of each other codeunit
+    /// whose global holds it. Each slot is declared as the store's codeunit. `None` when a global outside the tree holds
+    /// an instance of the tree in any other slot or object, or holds an instance below the store, or an instance is
+    /// borrowed now (its globals cannot be read).
+    fn self_tree_outside(&self, reached: &[Reached], me: &Rc<RefCell<Instance>>) -> Option<(usize, Vec<Owner>)> {
         let objects = &self.engine.program.objects;
-        self.singletons.values().any(|si| {
-            let si = si.borrow();
-            (si.globals.iter().zip(&objects[si.object as usize].globals)).any(|(v, slot)| {
-                matches!(slot.ty, RtType::Variant)
-                    && matches!(v, Value::Codeunit(m) if reached.iter().any(|r| r.at == Rc::as_ptr(m)))
-            })
-        })
+        let store = reached[0].object;
+        let (mut mine, mut kinds, mut known) = (0, Vec::new(), true);
+        al_builtins::instance_cycles::for_each_live(|h| {
+            if !known || reached.iter().any(|r| r.at == Rc::as_ptr(h)) {
+                return;
+            }
+            let Ok(inst) = h.try_borrow() else {
+                known = false;
+                return;
+            };
+            let object = inst.object as usize;
+            for (v, slot) in inst.globals.iter().zip(&objects[object].globals) {
+                let Value::Codeunit(m) = v else { continue };
+                match reached.iter().position(|r| r.at == Rc::as_ptr(m)) {
+                    None => {}
+                    Some(0) if matches!(slot.ty, RtType::Codeunit(c) if c == store) => {
+                        if Rc::ptr_eq(h, me) {
+                            mine += 1;
+                        } else if let Some(kind) = self.self_tree_holder_kind(object, store as usize) {
+                            kinds.push(kind);
+                        } else {
+                            known = false;
+                        }
+                    }
+                    Some(_) => known = false,
+                }
+            }
+        });
+        known.then_some((mine, kinds))
+    }
+
+    /// The kind of codeunit `object` whose global, declared as codeunit `store`, holds a store instance in a cell corpus PR
+    /// 1672 measures: the test codeunit ([`Owner::Test`], "CSH Self Tests" ClearSharedCodeunitSelfHold.al:139-146), or a
+    /// codeunit with no TableNo, no Subtype and no interface that declares exactly one global, of the store's codeunit,
+    /// SingleInstance ([`Owner::SingleInstance`], "CSH Self Sess A" :74-79) or not ([`Owner::Plain`], "CSH Self Holder"
+    /// :118-121). `None` for any other.
+    fn self_tree_holder_kind(&self, object: usize, store: usize) -> Option<Owner> {
+        let kind = self.owner_kind(object)?;
+        let one_store = matches!(self.engine.program.objects[object].globals.as_slice(),
+            [g] if !g.label && matches!(g.ty, RtType::Codeunit(c) if c as usize == store))
+            && self.implements_no_interface(object);
+        match kind {
+            Owner::Test => Some(kind),
+            Owner::SingleInstance | Owner::Plain if one_store => Some(kind),
+            _ => None,
+        }
     }
 
     /// Notes in `reached` each instance that is not SingleInstance a codeunit global of instance `rc` holds, with one more
@@ -138,13 +205,20 @@ impl Session {
                 r.links += 1;
                 continue;
             }
+            let held = m.borrow();
             reached.push(Reached {
                 at: Rc::as_ptr(m),
-                object: m.borrow().object,
+                object: held.object,
                 holders: Rc::strong_count(m),
                 links: 1,
+                unwritten: held.globals.iter().all(|v| match v {
+                    Value::Integer(n) => *n == 0,
+                    Value::Codeunit(c) => !c.borrow().initialized,
+                    _ => true,
+                }),
             });
-            if m.borrow().initialized {
+            if held.initialized {
+                drop(held);
                 self.self_tree_walk(m, reached);
             }
         }
@@ -163,8 +237,7 @@ impl Session {
             return false;
         };
         let RtType::Codeunit(c) = g.ty else { return false };
-        if g.label
-            || !self.self_tree_node(object)
+        if self.self_tree_holder_kind(object, c as usize) != Some(Owner::Plain)
             || self.owner_kind(owner) != Some(Owner::Test)
             || self.store_kind_in(owner, c as usize) != Some(Store::SelfTree)
         {
@@ -186,5 +259,23 @@ impl Session {
     pub(super) fn self_tree_runs(&self, v: &Value, running: bool) -> bool {
         let below = self.frames.len() - usize::from(running && !self.frames.is_empty());
         self.store_runs_in(v, &self.frames[..below], &mut Vec::new())
+    }
+}
+
+/// Whether the holders `outside` the tree of a store instance, found by [`Session::self_tree_outside`], form a pair
+/// corpus PR 1672 measures with an owner of kind `owner`, `running` when the `ClearAll` runs on the store instance:
+/// a test owner with none (SelfOnly_ClearAll ClearSharedCodeunitSelfHold.al:177), a SingleInstance holder (SelfSess_ClearAll
+/// :202) or a plain one (SelfHolderLocal_ClearAll :459, SelfHolderGlobal_ClearAll :488); a SingleInstance owner with the
+/// test codeunit (SelfSess_HolderClearAll :405) or another SingleInstance codeunit (SIOwner_Sess_ClearAll :740); a Subtype
+/// Normal owner with none (PlainOwner_NoHolder_ClearAll :718) or a SingleInstance holder (PlainOwner_Sess_ClearAll :687);
+/// the store itself, running, with the test codeunit and a SingleInstance codeunit (SelfSess_StoreClearAllSelf :432).
+fn self_tree_pair(owner: Owner, running: bool, outside: &mut [Owner]) -> bool {
+    use Owner::{Normal, Plain, SingleInstance, Test};
+    outside.sort_by_key(|k| *k as u8);
+    match (owner, running, &*outside) {
+        (Plain, true, [a, b]) => (*a, *b) == (SingleInstance, Test),
+        (Test, false, [] | [SingleInstance | Plain]) | (Normal, false, [] | [SingleInstance]) => true,
+        (SingleInstance, false, [SingleInstance | Test]) => true,
+        _ => false,
     }
 }

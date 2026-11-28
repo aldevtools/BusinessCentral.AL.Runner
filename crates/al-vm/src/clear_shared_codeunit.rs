@@ -48,14 +48,13 @@ impl Session {
     ///
     /// `ClearAll` takes a copy of the globals, so the instance of a global nothing shares has two holders; an element of an
     /// array of codeunits has one, the array.
-    /// `me` is the instance `ClearAll()` runs on.
     pub(crate) fn clear_all_in_place(
         &mut self,
         owner: usize,
-        me: &Rc<RefCell<Instance>>,
-        globals: &[Value],
+        site: &ClearAllSite<'_>,
         keep: &[usize],
     ) -> Result<Vec<usize>, Signal> {
+        let globals = site.globals;
         let mut kept = Vec::new();
         for (i, v) in globals.iter().enumerate() {
             if keep.contains(&i) {
@@ -115,7 +114,7 @@ impl Session {
                     } else {
                         continue;
                     };
-                    if !self.measured_cell(owner, v, holding, hold, Rc::ptr_eq(rc, me)) {
+                    if !self.measured_cell(owner, v, holding, hold, site) {
                         return Err(match holding {
                             _ if hold.shared() => shared_table_refusal(),
                             Holding::Shared | Holding::SharedUnwritten | Holding::SharedUncalled => {
@@ -785,8 +784,9 @@ impl Session {
                 "an Interface global holds an instance of a codeunit that is no store of the measured kinds".to_string()
             }
             _ if self.holds_bound_codeunit(v) => "the store holds a codeunit bound by BindSubscription".to_string(),
-            (_, Some(Store::SelfTree)) => "more variables share the instance or a codeunit nested in it than the corpus \
-                 measures, a routine of the tree runs, or a plain owner other than the store runs the ClearAll"
+            (_, Some(Store::SelfTree)) => "a variable or a pair of owner and holder the corpus does not measure holds \
+                 the instance or a codeunit nested in it, another instance of the store is written, or a routine of the \
+                 tree runs"
                 .to_string(),
             _ if self.store_runs(v) => "a routine of the store runs".to_string(),
             _ => "the store implements an interface, or its table is shared without rows".to_string(),
@@ -822,19 +822,24 @@ impl Session {
 
     /// Whether `ClearAll()` in `owner` resets store instance `v`, held as `holding` says, in place: the instance is not bound
     /// by BindSubscription (`clear_all_bound_globals` owns those), no routine of its codeunit runs, and (owner, store,
-    /// holding) is a cell the corpus measures. `running`: `ClearAll()` runs on the store instance itself.
-    fn measured_cell(&self, owner: usize, v: &Value, holding: Holding, hold: TempHold, running: bool) -> bool {
+    /// holding) is a cell the corpus measures, `ClearAll()` running in `site`.
+    fn measured_cell(
+        &self,
+        owner: usize,
+        v: &Value,
+        holding: Holding,
+        hold: TempHold,
+        site: &ClearAllSite<'_>,
+    ) -> bool {
         let Value::Codeunit(rc) = v else { return false };
         let store = rc.borrow().object as usize;
         let (Some(o), Some(s)) = (self.owner_kind(owner), self.store_kind_in(owner, store)) else {
             return false;
         };
         if s == Store::SelfTree {
-            // A plain owner is measured only as the store itself, on the instance it clears (SelfSess_StoreClearAllSelf,
-            // ClearSharedCodeunitSelfHold.al:432).
+            let running = Rc::ptr_eq(rc, site.instance);
             return measured(o, s, holding, hold)
-                && (o != Owner::Plain || running)
-                && self.self_tree_as_measured(rc, running)
+                && self.self_tree_as_measured(o, rc, site)
                 && !self.holds_bound_codeunit(v)
                 && !self.self_tree_runs(v, running);
         }
@@ -1597,6 +1602,16 @@ fn record_ref(t: &RtType) -> bool {
 
 fn integer(t: &RtType) -> bool {
     matches!(t, RtType::Integer)
+}
+
+/// Where `ClearAll()` runs ([`Session::clear_all_in_place`]): the instance it runs on, the routine that calls it and that
+/// routine's locals, and the copy of the instance's globals it takes.
+pub(crate) struct ClearAllSite<'a> {
+    pub(crate) instance: &'a Rc<RefCell<Instance>>,
+    pub(crate) object: usize,
+    pub(crate) routine: usize,
+    pub(crate) locals: &'a [Value],
+    pub(crate) globals: &'a [Value],
 }
 
 /// The owners whose `ClearAll()` the corpus measures on a store global ([`Session::owner_kind`]).
