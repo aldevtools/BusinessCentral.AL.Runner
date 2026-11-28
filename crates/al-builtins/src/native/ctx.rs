@@ -479,9 +479,10 @@ pub trait Ctx: FormatCtx {
     fn fs_write(&mut self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("this context has no file system".into())
     }
-    /// Writes a byte copy of the file at `from` (read with [`Ctx::fs_read_to_move`]) to `to`, or the unchanged bytes of a file
-    /// back to itself (`from` = `to`): as [`Ctx::fs_write`], but the bytes are not content AL code knows.
-    fn fs_write_moved(&mut self, _from: &str, to: &str, bytes: &[u8]) -> Result<(), String> {
+    /// Writes a byte copy of the file at `from` (read with [`Ctx::fs_read_to_move`]) to `to`, or, with no `from`, bytes no
+    /// file AL code knows holds (a buffer that carried a mark): as [`Ctx::fs_write`], but the bytes are not content AL code
+    /// knows unless `from` held such content.
+    fn fs_write_moved(&mut self, _from: Option<&str>, to: &str, bytes: &[u8]) -> Result<(), String> {
         self.fs_write(to, bytes)
     }
     /// Deletes the file at `path`; `false` if there was none.

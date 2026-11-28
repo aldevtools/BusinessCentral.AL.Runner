@@ -1,12 +1,17 @@
 # key	entry
 # al-runner issue 9139: a file the session wrote itself reads as written, as every file AL wrote.
+# FileStreams.al:70 pins Create, OutStream.WriteText, Close, Open and InStream read text.
 AR1 Own Html Test::OwnHtmlHead_ReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
-AR1 Own Copy Test::OwnHtmlHead_CopyReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
-AR1 Own Rename Test::OwnHtmlHead_RenameReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
-AR1 Own Overwrite Test::OwnHtmlHead_OverwriteReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
-AR1 Own Byte Test::OwnHtmlHead_FirstByte	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
+# FileOps.al:126-130 pins File.Copy's answer, Exists and Len only; the read of the copy is main's answer for any file AL wrote.
+AR1 Own Copy Test::OwnHtmlHead_CopyReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileOps.al:126 File.Copy answer, Exists and Len; the read is main's answer for a file AL wrote
+# FileOps.al:74-77 pins File.Rename's answer, Exists and Len only; the read is main's answer for any file AL wrote.
+AR1 Own Rename Test::OwnHtmlHead_RenameReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileOps.al:74 File.Rename answer, Exists and Len; the read is main's answer for a file AL wrote
+# No line pins an OutStream write over the start of a file opened with WriteMode; the read is main's answer for any file AL wrote.
+AR1 Own Overwrite Test::OwnHtmlHead_OverwriteReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70 write and read text only; the write in place is main's answer for a file AL wrote
+# FileQProbes.al:566 pins InStream.Read of one Byte at a time from a file AL wrote.
+AR1 Own Byte Test::OwnHtmlHead_FirstByte	PINNED tests/al-language-onprem/streams/files/file-type/FileQProbes.al:566
 # al-runner issue 9138: a report output written over in place keeps bytes a later session refuses.
-AR1 Over Text Test::Over_LaterSession_Read	REFUSED a read of the content of a placeholder text with rendered content written outside this session
-AR1 Over Pdf Test::OverPdf_LaterSession_FirstByte	REFUSED a read of the content of a placeholder text with rendered content written outside this session
+AR1 Over Text Test::Over_LaterSession_Read	REFUSED a read of the content of a placeholder text with rendered content, or report output whose content is not held, written outside this session
+AR1 Over Pdf Test::OverPdf_LaterSession_FirstByte	REFUSED a read of the content of a placeholder text with rendered content, or report output whose content is not held, written outside this session
 # Main flags it strict-after-refused (the 9139 tests before it refused there); head refuses it alone, as main did.
 AR1 Fixture Test::Fixture_Read	REFUSED a read of the content of a placeholder Html written outside this session

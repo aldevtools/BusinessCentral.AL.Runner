@@ -287,13 +287,17 @@ fn close(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
         // A file another session wrote, opened for writing, and nothing written to it: its bytes go back as they were,
         // with no mark, and get the outside mark again when they are read (`Ctx::fs_read_to_open`).
         Some((name, bytes, Some(mark), false)) if crate::placeholder_output::is_outside(&mark) => {
-            c.fs_write_moved(&name, &name, &bytes).map_err(|e| (name, e))
+            c.fs_write_moved(None, &name, &bytes).map_err(|e| (name, e))
         }
         // A placeholder report output copied into the file keeps its mark there.
         Some((name, bytes, Some(mark), _)) if crate::placeholder_output::is_placeholder(&mark) => {
             c.fs_write_placeholder(&name, &bytes, mark).map_err(|e| (name, e))
         }
-        Some((name, bytes, ..)) => c.fs_write(&name, &bytes).map_err(|e| (name, e)),
+        // Content AL code knows.
+        Some((name, bytes, None, _)) => c.fs_write(&name, &bytes).map_err(|e| (name, e)),
+        // Any other mark (a Discard save's report name, an unmeasured .NET write): the bytes go to the file without it, as on
+        // main, but they are no content AL code knows.
+        Some((name, bytes, Some(_), _)) => c.fs_write_moved(None, &name, &bytes).map_err(|e| (name, e)),
         None => Ok(()),
     };
     // After the write, so the context sees the file as this handle left it.
@@ -436,7 +440,7 @@ fn copy(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if c.fs_exists(&to)? {
         return unsupported(format!("File.Copy onto the existing file {to} (not pinned)"));
     }
-    match c.fs_write_moved(&from, &to, &bytes) {
+    match c.fs_write_moved(Some(&from), &to, &bytes) {
         Ok(()) => Ok(Value::Boolean(true)),
         Err(e) => fs_failure(c, &format!("File.Copy to {to}: {e}")),
     }
@@ -450,7 +454,7 @@ fn rename(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if c.fs_exists(&to)? {
         return unsupported(format!("File.Rename onto the existing file {to} (not pinned)"));
     }
-    if let Err(e) = c.fs_write_moved(&from, &to, &bytes) {
+    if let Err(e) = c.fs_write_moved(Some(&from), &to, &bytes) {
         return fs_failure(c, &format!("File.Rename to {to}: {e}"));
     }
     c.fs_remove(&from)?;

@@ -1,6 +1,7 @@
 // One test codeunit per test: each runs in a session of its own, in id order, and a refusal ends its codeunit.
 // 509x0-509x9: one session (al-runner issue 9139). 50910-50914: a later session reads what 50910 wrote (issue 9138).
-// 50915-50916: a file another process wrote (issue 8474).
+// 50915-50916: a file another process wrote (issue 8474). 50920-50921: two paths that differ only in case are two files
+// on the host (review of draft PR 9561, HIGH-1).
 
 codeunit 50900 "AR1 Own Html Test"
 {
@@ -297,5 +298,36 @@ codeunit 50919 "AR1 Own Later Test"
         F: Codeunit "AR1 Files";
     begin
         Error('len %1', StrLen(F.ReadText('own.html')));
+    end;
+}
+
+// An own write to ALIAS.HTML makes no other file the session's own: alias.html still holds this session's Html output.
+codeunit 50920 "AR1 Alias Save Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Alias_OwnUpperCase_ReadSavedLower()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.SaveHtml('alias.html');
+        F.WriteText('ALIAS.HTML', F.HtmlHead());
+        Error('len %1', StrLen(F.ReadText('alias.html')));
+    end;
+}
+
+// The same against a file another process wrote.
+codeunit 50921 "AR1 Alias Fixture Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Alias_OwnUpperCase_ReadFixtureLower()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('ALIAS-FIXTURE.HTML', F.HtmlHead());
+        Error('len %1', StrLen(F.ReadText('alias-fixture.html')));
     end;
 }

@@ -106,6 +106,18 @@ codeunit 50993 "AR1 Files"
         exit(Html);
     end;
 
+    procedure SaveHtml(Name: Text)
+    var
+        F: File;
+        OutS: OutStream;
+    begin
+        EnsureRow();
+        F.Create(Name);
+        F.CreateOutStream(OutS);
+        Report.SaveAs(Report::"AR1 Word", '', ReportFormat::Html, OutS);
+        F.Close();
+    end;
+
     procedure SavePdf(Name: Text)
     var
         F: File;
