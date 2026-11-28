@@ -50,6 +50,14 @@ impl<'a> File<'a> {
             .or((!self.objects.is_empty()).then_some(0))
     }
 
+    /// Whether any member of the file is named `name` (AL names ignore case), also when members of two objects are:
+    /// a reading of a citation's more names counts then, and `named` gives the hand fix (review r1 of #9554, LOW 1).
+    pub fn has_name(&self, name: &str) -> bool {
+        self.objects
+            .iter()
+            .any(|obj| obj.members.iter().any(|m| m.name.eq_ignore_ascii_case(name)))
+    }
+
     /// The one member named `name` (AL names ignore case), for a citation by name (`File.al:Name`).
     pub fn named(&self, name: &str) -> Result<Target, String> {
         let mut found = self.objects.iter().enumerate().flat_map(|(o, obj)| {
@@ -304,6 +312,16 @@ table 50101 \"LT Place Table\"
             member,
             cell: cell.map(str::to_string),
         }
+    }
+
+    #[test]
+    fn a_name_in_two_objects_is_a_name_of_the_file_but_names_no_one_member() {
+        // Review r1 of #9554, LOW 1: a reading that names members of two objects still counts as a reading.
+        let src = "codeunit 50100 \"A\"\n{\n    procedure Act()\n    begin\n    end;\n}\n\ncodeunit 50101 \"B\"\n{\n    procedure Act()\n    begin\n    end;\n}\n";
+        let f = File::new(src);
+        assert!(f.has_name("act"));
+        assert!(!f.has_name("Other"));
+        assert_eq!(f.named("Act").unwrap_err(), "several members are named `Act`");
     }
 
     #[test]

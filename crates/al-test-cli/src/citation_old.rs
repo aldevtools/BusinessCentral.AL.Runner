@@ -2,10 +2,9 @@
 //! (`:12`, `:12-14`, `:273,312`, `:29, :59`, `:12 and :20`), and the bare `:line` continuations that cite more lines of
 //! a nearby `File.al` in the same text (`... (Foo.al:12) ... it is not 1 (:168)`). A citation by name
 //! (`File.al:Name`) may name more members of the file after it (`Name_1 and _2`, `Name_1..3`, `Name, :Other`; [`More`]).
-//! In a Rust file only comments are
-//! read: a path in a string literal is code (`include_str!`, gate evidence) or a registry text, and stays. `Key` is what
-//! a citation is looked up by in the runner history. This module stays when the converter goes: the check that no old
-//! citation is left uses `find`. Entry points: `find`, `Key`.
+//! In a Rust file only comments are read: a path in a string literal is code (`include_str!`, gate evidence) or a
+//! registry text, and stays. `Key` is what a citation is looked up by in the runner history. This module stays when the
+//! converter goes: the check that no old citation is left uses `find`. Entry points: `find`, `Key`.
 
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -257,15 +256,19 @@ pub enum More {
 }
 
 impl OldCite {
-    /// The members a citation by name names: its own name, then each of [`OldCite::more`] read against it. A suffix
-    /// is read at every `_` of the name (`A_B_C, _D` gives `A_D` or `A_B_D`) and at every lower-case-to-upper-case
-    /// step without its `_` (`A_BcDe, _Fg` gives `A_BcFg`); it names a member only when exactly one reading is a name
-    /// `has` knows. A run names each number from the name before it to its end; each must be a name `has` knows. An
+    /// The members a citation by name names: its own name (a name `has` knows), then each of [`OldCite::more`] read
+    /// against it. A suffix is read appended (`A_B_C, _D` gives `A_B_C_D`), at every `_` of the name (`A_D` or
+    /// `A_B_D`) and at every lower-case-to-upper-case step without its `_` (`A_BcDe, _Fg` gives `A_BcFg`); it names a
+    /// member only when exactly one reading is a name `has` knows. A run names each number from the name before it to its end; each must be a name `has` knows. An
     /// error says why the names cannot be told, so that the citation is left for a hand fix.
     pub fn names(&self, has: impl Fn(&str) -> bool) -> Result<Vec<String>, String> {
         let Some(first) = &self.member else {
             return Ok(Vec::new());
         };
+        // The first name before the more names, so that a hand fix names the right cause (review r1 of #9554, LOW 2).
+        if !has(first) {
+            return Err(format!("no member is named `{first}`"));
+        }
         let mut out = vec![first.clone()];
         let read = |s: &str| -> Result<String, String> {
             let found: BTreeSet<String> = suffix_readings(first, s).into_iter().filter(|n| has(n)).collect();
@@ -315,12 +318,13 @@ impl OldCite {
     }
 }
 
-/// Each name that suffix `s` (`_D`) makes of `name`: `name` cut at one of its `_` with `s` after it, or cut at one of
-/// its lower-case-to-upper-case steps with `s` after it without its `_`.
+/// Each name that suffix `s` (`_D`) makes of `name`: `name` with `s` appended, `name` cut at one of its `_` with `s`
+/// after it, or cut at one of its lower-case-to-upper-case steps with `s` after it without its `_`. Authors mean both
+/// append and replace, in one corpus file (review r1 of #9554, MED 1).
 fn suffix_readings(name: &str, s: &str) -> Vec<String> {
     let b = name.as_bytes();
     let bare = s.trim_start_matches('_');
-    let mut out = Vec::new();
+    let mut out = vec![format!("{name}{s}")];
     for k in 1..b.len() {
         if b[k] == b'_' {
             out.push(format!("{}{s}", &name[..k]));
@@ -901,10 +905,18 @@ mod tests {
             names("A.al:K_FailWithValue, _WithoutValue", &known).unwrap(),
             ["K_FailWithValue", "K_FailWithoutValue"]
         );
+        // The append reading (review r1 of #9554, MED 1): `_D` after `Q_X` may mean `Q_X_D`.
+        assert_eq!(names("A.al:Q_X, _D", &["Q_X", "Q_X_D"]).unwrap(), ["Q_X", "Q_X_D"]);
+        // The first name is checked before the more names (review r1 of #9554, LOW 2).
+        assert_eq!(
+            names("A.al:Z_1 and _2", &known).unwrap_err(),
+            "no member is named `Z_1`"
+        );
         // No reading, two readings, a run with a gap or that goes down, a run from a name without a number.
         for (text, known) in [
             ("A.al:T_1 and _9", &known[..]),
             ("A.al:A_B_C, _D", &["A_B_C", "A_D", "A_B_D"][..]),
+            ("A.al:A_B_C, _D", &["A_B_C", "A_B_C_D", "A_D"][..]),
             ("A.al:T_1..4", &known[..]),
             ("A.al:T_3..1", &known[..]),
             ("A.al:A_B_C to _3", &known[..]),

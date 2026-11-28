@@ -487,7 +487,7 @@ impl Ctx<'_> {
         let hand = |e: String| (Class::HandFix, format!("{} at {}: {e}", at.path, short(&at.pin)));
         let file = &self.parsed[at];
         let mut targets = if c.member.is_some() {
-            let names = c.names(|n| file.named(n).is_ok()).map_err(hand)?;
+            let names = c.names(|n| file.has_name(n)).map_err(hand)?;
             names
                 .iter()
                 .map(|n| file.named(n))
