@@ -1257,7 +1257,14 @@ impl Session {
         {
             WriteOutcome::Done => {
                 self.deletes += 1;
-                self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before, None);
+                self.note_write(
+                    rec,
+                    t,
+                    crate::state::TxWriteKind::Delete,
+                    &pk,
+                    before,
+                    (None, Vec::new()),
+                );
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;
                 }

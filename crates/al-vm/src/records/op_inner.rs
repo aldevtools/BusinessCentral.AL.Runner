@@ -936,6 +936,9 @@ impl Session {
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
                 Self::mark_blobs_inserted(rec, &stored, false);
+                let changed = stored_row
+                    .as_deref()
+                    .map_or_else(Vec::new, |old| Self::modified_fields(&t, old, &stored));
                 let before = self.store.change_counter();
                 match self
                     .store_for(rec)?
@@ -943,7 +946,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     WriteOutcome::Done => {
-                        self.note_modify(rec, &t, &pk, before, run);
+                        self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
                         // A variable whose SystemId is null (a guarded Insert failed on the existing key) holds the stored row's SystemId
                         // after the Modify; the row keeps its own (events/table-events/UfFailedInsertSystemId.al:61-70

@@ -1,5 +1,4 @@
 # key	entry
-# Review round 3 of PR 9525: every shape of the review and every fact of the pinned cells keeps main's answer, except this one:
-# the committed row modified by another variable before the Get, in the validated field instead of Note (the cell reads the
-# buffer the Get gives; which field the Modify wrote is data of that buffer, not a fact of the chain).
-XR2 R50438::CommittedRowModifiedByOther_ValueField	PINNED tests/al-language/record/validate/XRecTableProcThroughCodeunit.al:790
+# Review round 3 of PR 9525: every shape of the review and every fact of the pinned cells keeps main's answer. The committed
+# row modified by another variable in the validated field instead of Note (R50438) refuses as on main: the cells pin a
+# Modify that changes Note only (record/validate/XRecTableProcThroughCodeunit.al:798-799).
