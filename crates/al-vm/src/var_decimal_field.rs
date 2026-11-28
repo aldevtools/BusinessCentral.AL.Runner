@@ -22,9 +22,13 @@ use al_ir as ir;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Whether routine `r` declares a `var` Decimal parameter (`RoutineFacts::var_decimals`).
-pub(crate) fn has_var_decimal_param(r: &ir::Routine) -> bool {
-    (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Decimal))
+/// Whether a call to routine `r` may bind a field in the measured shape (`RoutineFacts::var_decimals`): the callee of the
+/// cells is a procedure with no attributes (DecimalOverflowMore.al:527-536) that declares a `var` Decimal parameter. Calls to
+/// any other routine skip [`Session::decimal_fields_of`].
+pub(crate) fn may_bind_decimal_fields(r: &ir::Routine) -> bool {
+    !r.is_trigger
+        && r.attributes.is_empty()
+        && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Decimal))
 }
 
 /// Whether `:=` of the right side `e` to a `var` Decimal parameter gets the range check: a by-value Decimal parameter
@@ -93,7 +97,7 @@ impl Session {
     /// The parameters of routine `routine` of `object` that `args` bind to a record field in the shape the cells measure,
     /// one bit each (DecimalOverflowMore.al:391-397, :546-561): the caller is a TryFunction whose result its own caller
     /// uses, outside `asserterror` (`Session::in_own_used_try`); the callee is a procedure of the caller's codeunit and
-    /// instance with no attributes, called directly; the parameter is `var` Decimal; the argument is a field of a record
+    /// instance with no attributes ([`may_bind_decimal_fields`], the only routines `finish_call` asks for), called directly; the parameter is `var` Decimal; the argument is a field of a record
     /// that is a `var` parameter of the TryFunction, bound to a Record variable of its caller's `var` section
     /// ([`Session::try_local_records`]); the field is a stored Decimal field the record's table declares, with no properties.
     pub(crate) fn decimal_fields_of(
@@ -111,8 +115,6 @@ impl Session {
             && object == f.object
             && Rc::ptr_eq(inst, &f.instance)
             && matches!(program.objects[object].kind, ir::ObjKind::Codeunit)
-            && !callee.is_trigger
-            && callee.attributes.is_empty()
             && !self.next_interface_call;
         if !own_procedure {
             return 0;

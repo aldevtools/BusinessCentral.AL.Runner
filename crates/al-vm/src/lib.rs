@@ -393,7 +393,8 @@ pub(crate) struct RoutineFacts {
     pub option_carries: bool,
     /// A `var` Codeunit parameter, of a routine that is no publisher (`Frame::var_codeunits`).
     pub var_codeunits: bool,
-    /// A `var` Decimal parameter, of a routine that is no publisher (`Frame::decimal_fields`).
+    /// A `var` Decimal parameter of a procedure with no attributes (`var_decimal_field::may_bind_decimal_fields`,
+    /// `Frame::decimal_fields`).
     pub var_decimals: bool,
 }
 
@@ -421,7 +422,7 @@ fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
     f.var_lens = r.reads_var_max_len && !publisher;
     f.var_codeunits = !publisher
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Codeunit(_)));
-    f.var_decimals = !publisher && var_decimal_field::has_var_decimal_param(r);
+    f.var_decimals = !publisher && var_decimal_field::may_bind_decimal_fields(r);
     f.option_hops = !publisher && crate::var_option::has_var_option_param(r, false);
     f.option_carries = crate::var_option::has_var_option_param(r, true);
     f

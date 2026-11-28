@@ -1418,14 +1418,8 @@ impl<'a> Compiler<'a> {
                 let p = self.place(&rp);
                 self.emit(Op::StoreVarSectionValue { p, a });
             }
-            // A `var` Decimal parameter, for the right sides the cells measure: the value is checked before the store, which a
-            // field bound to it may raise on (`var_decimal_field`).
-            ir::Place::Local(i)
-                if *i < self.params
-                    && self.by_var.get(*i) == Some(&true)
-                    && matches!(self.locals_ty.get(*i), Some(RtType::Decimal))
-                    && crate::var_decimal_field::checked_store(e, &self.locals_ty, self.params, self.by_var) =>
-            {
+            // The value is checked before the store, which a field bound to the parameter may raise on (`var_decimal_field`).
+            ir::Place::Local(i) if self.var_decimal_checked(*i, e) => {
                 let i = u16::try_from(*i).map_err(|_| ())?;
                 let a = self.expr_any(e)?;
                 self.aux(AuxSite::VarDecimal { i }, a, a);
@@ -1452,6 +1446,18 @@ impl<'a> Compiler<'a> {
             _ => self.store_place(p, e, single)?,
         }
         Ok(())
+    }
+
+    /// `:=` of `e` to local `i` is checked (`AuxSite::VarDecimal`): `i` is a `var` Decimal parameter of a codeunit procedure
+    /// (the callee the cells measure, `Session::decimal_fields_of`) and `e` a right side they measure
+    /// (`var_decimal_field::checked_store`).
+    fn var_decimal_checked(&self, i: usize, e: &ir::Expr) -> bool {
+        !self.trigger
+            && matches!(self.program.objects[self.object].kind, ir::ObjKind::Codeunit)
+            && i < self.params
+            && self.by_var.get(i) == Some(&true)
+            && matches!(self.locals_ty.get(i), Some(RtType::Decimal))
+            && crate::var_decimal_field::checked_store(e, &self.locals_ty, self.params, self.by_var)
     }
 
     /// The slot of local `i` for `fieldref_value_temporal`: a parameter (`var` or by value), the named return value, or a local
