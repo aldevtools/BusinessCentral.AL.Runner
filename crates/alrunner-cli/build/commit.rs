@@ -5,14 +5,22 @@
 //! built from several trees on one commit all showed that commit). Untracked files and submodules are not part of it.
 //! The watched files are the ones that label reads: HEAD and the index of this worktree (a worktree keeps both under
 //! `.git/worktrees/<name>/`, issue 8529), the branch refs, and every tracked file. Each watched path exists when the
-//! script runs: cargo runs a script on every build while one of its watched paths is missing.
+//! script runs: cargo runs a script on every build while one of its watched paths is missing. Git runs with
+//! `--no-optional-locks`, so it never rewrites the index it is watched through (which would make the next build run the
+//! script again).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The trimmed output of `git -C dir <args>`, `None` when git fails or prints nothing.
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
+    let out = Command::new("git")
+        .arg("--no-optional-locks")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -25,6 +33,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
 pub fn label(dir: &Path) -> Option<String> {
     let hash = git(dir, &["rev-parse", "--short=9", "HEAD"])?;
     let clean = Command::new("git")
+        .arg("--no-optional-locks")
         .arg("-C")
         .arg(dir)
         .args(["diff", "--quiet", "--ignore-submodules=all", "HEAD", "--"])
