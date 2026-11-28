@@ -55,8 +55,10 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     } else {
         Triggers::None
     };
-    // corpus pull request 1579 (reports/layouts-saveas/SaveAsTriggerErrors.al): its reports declare one layout, no OnInitReport
-    // and no request page; so do the processing-only report of streams/PnH6SaveAs.al:32 and the Html hash cells (`html_cell`).
+    // corpus pull request 1579 (reports/layouts-saveas/SaveAsTriggerErrors.al): its reports have no OnInitReport and no request
+    // page; the Word, RDLC and Excel ones declare one layout, "SAE Processing Rpt" and "SAE No Layout Rpt" declare none. The
+    // processing-only report of streams/PnH6SaveAs.al:32 declares no layout, no OnInitReport and no request page; the Html hash
+    // cells (`html_cell`) one layout.
     let sole_layout = report.layout_properties.is_empty()
         && report.rendering_layouts.len() == 1
         && report.extension_layouts.is_empty();
