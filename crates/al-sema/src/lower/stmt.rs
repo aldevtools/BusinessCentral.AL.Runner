@@ -1371,6 +1371,19 @@ impl Lowerer<'_> {
         })
     }
 
+    /// The converted value of a compound assignment. Into a Decimal field it keeps its kind: its range check is not the
+    /// assignment's.
+    fn compound_value(&self, place: &ir::Place, target_ty: &Ty, value: ir::Expr) -> L<ir::Expr> {
+        let converted = ir::Expr::Convert(self.rt(target_ty)?, Box::new(value));
+        Ok(
+            if matches!(place, ir::Place::Field(..)) && matches!(target_ty, Ty::Decimal) {
+                ir::Expr::CompoundFieldValue(Box::new(converted))
+            } else {
+                converted
+            },
+        )
+    }
+
     pub(crate) fn assign(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> L<ir::Stmt> {
         if self.bare_this_of_record(&kids[0]) {
             return Err("assignment to `this` of a table (not pinned)".into());
@@ -1819,11 +1832,7 @@ impl Lowerer<'_> {
         let value = match op_kind {
             _ if variant_into_text_field || byte_into_text_char => value,
             Some(SyntaxKind::Assign) | None => self.convert_assigned(&target_ty, self.ty_ref(&kids[1]), value)?,
-            // A compound assignment into a Decimal field keeps its kind: its range check is not the assignment's.
-            Some(_) if matches!(place, ir::Place::Field(..)) && matches!(target_ty, Ty::Decimal) => {
-                ir::Expr::CompoundFieldValue(Box::new(ir::Expr::Convert(self.rt(&target_ty)?, Box::new(value))))
-            }
-            Some(_) => ir::Expr::Convert(self.rt(&target_ty)?, Box::new(value)),
+            Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
         if let Some((l, flag)) = self.qcp_ret {
