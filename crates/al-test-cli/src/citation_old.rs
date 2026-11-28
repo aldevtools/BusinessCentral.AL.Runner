@@ -528,7 +528,8 @@ fn line_list(text: &str, at: usize) -> (Vec<(u32, u32)>, usize) {
     (lines, i)
 }
 
-/// `12`, `12-14` or `12-:14` at `at`, not followed by a letter, a digit or `:` and a digit: the range and its length in bytes.
+/// `12`, `12-14` or `12-:14` at `at`, not followed by a letter, a digit or `:` and a digit: the range and its length
+/// in bytes.
 fn range_at(text: &str, at: usize) -> Option<((u32, u32), usize)> {
     let b = text.as_bytes();
     let digits = |from: usize| b[from.min(b.len())..].iter().take_while(|c| c.is_ascii_digit()).count();
