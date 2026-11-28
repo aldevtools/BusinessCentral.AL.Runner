@@ -210,7 +210,7 @@ impl FrozenStore {
             copies: store.committed_copies.clone(),
             source_stamps: store.committed_source_stamps.clone(),
             emptied: store.committed_emptied.clone(),
-            written: store.written.clone(),
+            written: store.committed_written.clone(),
             dropped_backed_companies: store.committed_dropped_backed_companies.clone(),
             unknown_cols: store.unknown_cols.clone(),
             accent_cols: store.accent_cols.clone(),

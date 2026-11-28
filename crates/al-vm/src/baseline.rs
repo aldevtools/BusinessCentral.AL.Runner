@@ -140,7 +140,7 @@ impl Baseline {
         for company in &deleted {
             put_str(&mut out, company);
         }
-        let written = self.store.written_tables();
+        let written = self.store.committed_written_tables();
         put_u32(&mut out, written.len() as u32);
         for object in &written {
             put_u32(&mut out, *object);

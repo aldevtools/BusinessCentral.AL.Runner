@@ -108,6 +108,9 @@ fn a_view_without_rows_counts_nothing_and_leaves_the_store() {
 // rebuilt from its export, through a commit and a later rollback (al-vm `records/op_inner.rs`, al-runner issue 8981).
 #[test]
 fn a_written_mark_goes_with_every_copy_of_the_store() {
+    let rebuild = |s: &MemStore| {
+        MemStore::from_exported(s.export_committed().unwrap(), &[], &[]).with_written(&s.committed_written_tables())
+    };
     let mut s = store();
     assert!(!s.was_written(7));
     s.note_written(7);
@@ -115,13 +118,18 @@ fn a_written_mark_goes_with_every_copy_of_the_store() {
     s.rollback();
     assert!(s.was_written(7) && s.clone().was_written(7));
     assert!(FrozenStore::freeze(&s).unwrap().thaw().was_written(7));
-    let rebuilt = MemStore::from_exported(s.export_committed().unwrap(), &[], &[]).with_written(&s.written_tables());
+    let rebuilt = rebuild(&s);
     assert!(rebuilt.was_written(7) && !rebuilt.was_written(8));
     assert!(!rebuilt.same_unshown_marks(&MemStore::default()));
+    // A copy takes the committed rows, so it takes the committed mark: a mark set since the last commit is not in it.
+    s.note_written(8);
+    assert!(!FrozenStore::freeze(&s).unwrap().thaw().was_written(8));
+    let rebuilt = rebuild(&s);
+    assert!(rebuilt.was_written(7) && !rebuilt.was_written(8));
 }
 
 // A rollback undoes the writes since the last commit, and with them their mark and its change stamp (al-runner issue 9277;
-// codeunits/run-onrun/QuCommitIsolation.al:28, X07). A mark committed before stays.
+// codeunits/run-onrun/QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body :176-190). A mark committed before stays.
 #[test]
 fn a_rollback_undoes_a_written_mark_set_since_the_last_commit() {
     let mut s = store();

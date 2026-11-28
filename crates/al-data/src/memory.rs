@@ -191,8 +191,9 @@ pub struct MemStore {
     committed_emptied: crate::pmap::PMap<Slot, ()>,
     /// The tables (object index, in any company) the runtime marked as written ([`MemStore::note_written`]). It follows
     /// `tables` through commit and rollback, so a rolled-back write leaves no mark (al-runner issue 9277; asserterror undoes
-    /// the writes since the last Commit, codeunits/run-onrun/QuCommitIsolation.al:28, X07), and every copy of the store (a
-    /// clone, a snapshot, a frozen store, the bytes of a baseline) keeps it with the rows.
+    /// the writes since the last Commit, codeunits/run-onrun/QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body
+    /// :176-190), and every copy of the store (a clone, a snapshot, a frozen store, the bytes of a baseline) keeps the
+    /// committed mark with the committed rows.
     written: std::collections::BTreeSet<u32>,
     committed_written: std::collections::BTreeSet<u32>,
     /// The change counter each table of `written` got when this store marked it ([`MemStore::note_written`]): a mark set

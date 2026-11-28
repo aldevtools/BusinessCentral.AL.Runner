@@ -368,7 +368,7 @@ impl Session {
                 .entry((s.object, s.routine))
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
-            let before = isolate.then(|| self.store.clone());
+            let before = isolate.then(|| (self.store.clone(), self.demo_written.clone()));
             let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
@@ -461,8 +461,9 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
-                    self.store = before.expect("snapshot taken when isolating");
-                    // The subscriber's own transaction is gone with its writes.
+                    // The subscriber's own transaction is gone with its writes, and so are its writes of demo tables (al-runner
+                    // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
+                    (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
                     self.tx.phase = phase;
                     self.catch_error(*e)?;
                     continue;

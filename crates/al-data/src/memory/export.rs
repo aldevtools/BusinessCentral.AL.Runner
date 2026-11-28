@@ -103,13 +103,14 @@ impl MemStore {
         self.written.contains(&object)
     }
 
-    /// The tables [`MemStore::note_written`] marked, sorted, for the bytes of a baseline ([`MemStore::with_written`] reads
-    /// them back).
-    pub fn written_tables(&self) -> Vec<u32> {
-        self.written.iter().copied().collect()
+    /// The committed tables [`MemStore::note_written`] marked, sorted, for the bytes of a baseline, which hold the committed
+    /// rows ([`MemStore::with_written`] reads them back).
+    pub fn committed_written_tables(&self) -> Vec<u32> {
+        self.committed_written.iter().copied().collect()
     }
 
-    /// This store with `objects` marked as written ([`MemStore::written_tables`] of the store it was exported from).
+    /// This store with `objects` marked as written ([`MemStore::committed_written_tables`] of the store it was exported
+    /// from).
     pub fn with_written(mut self, objects: &[u32]) -> MemStore {
         self.written.extend(objects.iter().copied());
         self.committed_written.extend(objects.iter().copied());

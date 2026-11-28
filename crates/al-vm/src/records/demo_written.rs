@@ -1,7 +1,9 @@
 //! [`DemoWritten`]: the demo tables (`Engine::demo_tables`) the running test's own code wrote to, as the transaction
 //! leaves them. A write that a rollback undoes leaves the table as it was before (al-runner issue 9277; asserterror undoes
 //! the writes since the last Commit, codeunits/TestScopeIsolationContracts.al:81-101 and codeunits/run-onrun/
-//! QuCommitIsolation.al:28, X07), so the demo-row rules of `records/op_inner.rs` read it as unwritten again. Install code
+//! QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body :176-190; the failing subscriber of an Isolated event has
+//! its writes undone, codeunits/TestIsolatedEventSubscriberError.al:47-54), so the demo-row rules of `records/op_inner.rs`
+//! read it as unwritten again. Install code
 //! does not mark a table here; a Count or IsEmpty of a demo table the running test has not written is refused there.
 
 use std::collections::BTreeSet;
