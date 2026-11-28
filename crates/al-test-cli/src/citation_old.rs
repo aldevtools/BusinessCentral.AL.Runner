@@ -371,10 +371,10 @@ fn more_names(text: &str, at: usize) -> (Vec<More>, usize) {
             break;
         }
         let next = match b.get(j) {
-            Some(b':') if !run && b.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') => {
-                let n = word_len(j + 1);
-                Some((More::Name(text[j + 1..j + 1 + n].to_string()), j + 1 + n))
-            }
+            Some(b':') if !run => member_at(text, j).map(|n| {
+                let end = j + 1 + n.len();
+                (More::Name(n), end)
+            }),
             Some(b'_') => {
                 let n = word_len(j);
                 let s = text[j..j + n].to_string();
