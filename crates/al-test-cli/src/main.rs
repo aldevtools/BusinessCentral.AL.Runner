@@ -2455,7 +2455,7 @@ mod tests {
                 cases: &[],
                 all: &[],
                 recorded: Box::new(|_| None),
-                area_of: Box::new(|_| None),
+                index: &corpus::CorpusIndex::default(),
                 selected: Box::new(|_| true),
             };
             let (mut list, mut notes, mut writes) = Default::default();
