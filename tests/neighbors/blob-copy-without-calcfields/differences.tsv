@@ -42,3 +42,5 @@ NB BI Case 49::TempFindFirst_Insert	ASSUMED blob-never-loaded-not-stored (corpus
 NB BI Case 51::GetBySystemId_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 1670, BlobInsertUnloadedTemp.al:332)
 NB BI Case 52::TempFindLast_Rename_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 1670, BlobInsertUnloadedTemp.al:362)
 NB BI Case 53::TempGet_Rename_Stored	ASSUMED blob-never-loaded-not-stored (corpus PR 1670, BlobInsertUnloadedTemp.al:478)
+NB BI Case 54::TempInsert_SharedWrite_CalcFields	ASSUMED blob-never-loaded-not-stored (the Insert of the T12 form, corpus PR 1670, BlobInsertUnloadedTemp.al:286; the answer after the write is main's)
+NB BI Case 55::TempRename_SharedWrite_CalcFields	ASSUMED blob-never-loaded-not-stored (the Rename, corpus PR 1670, BlobInsertUnloadedTemp.al:110; the answer after the write is main's)
