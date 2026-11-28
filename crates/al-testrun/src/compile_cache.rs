@@ -189,7 +189,7 @@ struct FileStamp {
     modified: Option<std::time::SystemTime>,
     /// The link count and the status change time.
     #[cfg(unix)]
-    links_changed: (u64, (i64, i64)),
+    nlink_ctime: (u64, (i64, i64)),
 }
 
 impl FileStamp {
@@ -199,7 +199,7 @@ impl FileStamp {
             len: m.len(),
             modified: m.modified().ok(),
             #[cfg(unix)]
-            links_changed: {
+            nlink_ctime: {
                 use std::os::unix::fs::MetadataExt;
                 (m.nlink(), (m.ctime(), m.ctime_nsec()))
             },
@@ -212,7 +212,7 @@ impl FileStamp {
             return true;
         }
         #[cfg(unix)]
-        if self.links_changed.0 == now.links_changed.0 && self.links_changed.1 != now.links_changed.1 {
+        if self.nlink_ctime.0 == now.nlink_ctime.0 && self.nlink_ctime.1 != now.nlink_ctime.1 {
             return true;
         }
         false
@@ -1057,7 +1057,9 @@ mod build_identity_tests {
     }
 
     // Issue 8811: an overwrite in place with the same size that keeps the modification time (`cp -p` of a build of the
-    // same length) still changes the file the handle holds: no hash of the new bytes.
+    // same length) still changes the file the handle holds: no hash of the new bytes. Unix only: the stamp has no status
+    // change time elsewhere, by design.
+    #[cfg(unix)]
     #[test]
     fn a_same_size_overwrite_in_place_that_keeps_the_mtime_gives_no_build_bytes() {
         let dir = tempfile::tempdir().unwrap();
