@@ -799,7 +799,7 @@ impl<'a> Compiler<'a> {
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
-            E::VarSectionValue(inner) => self.expr_into(inner, d)?,
+            E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,
             E::TddStub { stub, args, ty } => {
                 // The arguments run left to right for what they do, as a call's would; the stub reads none of them.
@@ -1497,10 +1497,12 @@ impl<'a> Compiler<'a> {
             self.emit(Op::SingleWrite { i, kind });
         }
         let fr = matches!(p, ir::Place::Field(..)) && is_fieldref_value(e);
-        let own = match (p, e.unconverted()) {
-            (ir::Place::Field(..), ir::Expr::Binary(op, l, _)) if matches!(&**l, ir::Expr::Load(q) if q == p) => {
-                Some(*op)
-            }
+        // Only the compound form al-sema marks: an explicit `field := field op x` is an ordinary assignment.
+        let own = match e {
+            ir::Expr::CompoundFieldValue(v) => match v.unconverted() {
+                ir::Expr::Binary(op, ..) => Some(*op),
+                _ => None,
+            },
             _ => None,
         };
         self.emit(Op::StorePlace { p: pi, a, fr, own });

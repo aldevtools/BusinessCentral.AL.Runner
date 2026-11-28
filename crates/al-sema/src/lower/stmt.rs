@@ -1819,6 +1819,10 @@ impl Lowerer<'_> {
         let value = match op_kind {
             _ if variant_into_text_field || byte_into_text_char => value,
             Some(SyntaxKind::Assign) | None => self.convert_assigned(&target_ty, self.ty_ref(&kids[1]), value)?,
+            // A compound assignment into a Decimal field keeps its kind: its range check is not the assignment's.
+            Some(_) if matches!(place, ir::Place::Field(..)) && matches!(target_ty, Ty::Decimal) => {
+                ir::Expr::CompoundFieldValue(Box::new(ir::Expr::Convert(self.rt(&target_ty)?, Box::new(value))))
+            }
             Some(_) => ir::Expr::Convert(self.rt(&target_ty)?, Box::new(value)),
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);

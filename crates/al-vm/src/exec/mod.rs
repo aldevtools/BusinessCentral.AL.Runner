@@ -72,8 +72,8 @@ pub(crate) enum Op {
         a: u16,
         /// The source is a direct FieldRef.Value read and the destination is a record field.
         fr: bool,
-        /// The destination is a record field and the value is `field op x`, the form `+=`, `-=`, `*=` and `/=` lower to:
-        /// `op` (`Store::AssignCompound`).
+        /// The value is a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field, which al-sema marks
+        /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
         own: Option<ir::BinOp>,
     },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
