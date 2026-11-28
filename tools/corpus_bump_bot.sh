@@ -17,11 +17,12 @@
 #   tools/corpus_bump_bot.sh commit REPO SHA RUN
 #       Commits the bump in REPO: only the corpus submodule (at SHA), oracle/, the harness counts and the not-passing
 #       lists metrics/*/not-passing*.txt (and the strict-order lists, whose renamed lines a bump moves), and files of
-#       crates/ and docs/ whose every changed line holds a citation token (the citations the bump rewrote to the new
-#       pin, ADR-065 amendment 2). Any other changed path is refused. A list may only gain lines for cases the
-#       base oracle (HEAD) did not have and lose lines: `al-test-cli --list-changes HEAD` must find no line for a case
-#       HEAD's oracle had (that line would hide a regression; adding one is the owner's decision, CLAUDE.md hard rule 2)
-#       and no passing case the corpus rename map sends to no oracle (ADR-065 amendment 1).
+#       crates/, docs/ and metrics/strict-order-codeunits.txt whose every changed line holds a citation token (the
+#       citations the bump rewrote to the new pin, ADR-065 amendment 2). Any other changed path is refused. A list
+#       may only gain lines for cases the base oracle (HEAD) did not have and lose lines: `al-test-cli --list-changes
+#       HEAD` must find no line for a case HEAD's oracle had (that line would hide a regression; adding one is the
+#       owner's decision, CLAUDE.md hard rule 2) and no passing case the corpus rename map sends to no oracle (ADR-065
+#       amendment 1).
 #
 # It never pushes and never opens a pull request; the workflow does. For tests: CORPUS_BUMP_GH,
 # CORPUS_BUMP_CORPUS and CORPUS_BUMP_NO_FETCH as for tools/corpus_bump.sh, CORPUS_BUMP_BOT_PIN (the pin),
@@ -139,9 +140,10 @@ commit_bump() { # repository, commit, run
       # A strict-list line of a case the corpus rename map renamed moves to the new key (ADR-065 amendment 1); a line
       # added to that list makes --list-changes below exit 3.
       metrics/*/strict-order-not-run.txt) ;;
-      metrics/*) echo "corpus bump bot: $path changed: a bump writes no file under metrics/ but the not-passing and strict-order lists" >&2; bad=1 ;;
-      crates/* | docs/*)
+      # The strict-order list names its codeunits by token (al-test-cli strict_order.rs): rewritten like a citation.
+      metrics/strict-order-codeunits.txt | crates/* | docs/*)
         allowed "$path" || { citations_only "$r" "$path" && cited+=("$path"); } || { echo "corpus bump bot: $path changed in a line without a citation token: a bump rewrites only citations there" >&2; bad=1; } ;;
+      metrics/*) echo "corpus bump bot: $path changed: a bump writes no file under metrics/ but the not-passing and strict-order lists" >&2; bad=1 ;;
       *) allowed "$path" || { echo "corpus bump bot: $path is not part of a corpus bump" >&2; bad=1; } ;;
     esac
   done < <(git -C "$r" status --porcelain=v1 -uall --ignore-submodules=none | cut -c4-)

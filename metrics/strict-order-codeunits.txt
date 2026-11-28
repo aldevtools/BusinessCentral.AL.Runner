@@ -1,0 +1,25 @@
+# Corpus test codeunits that pin what carries from one test codeunit to the next on BC (ADR-066 amendment 12).
+# The corpus runs in AL Runner's default order (fresh SingleInstance state and the install baseline's
+# NumberSequence values per test codeunit). Each pass runs these test codeunits once more, alone, with
+# --strict-order, and their cases take that outcome. They must pass there; they get no not-passing line.
+# One codeunit citation token per line (ADR-065 amendment 2; --check-citations resolves it, a bump rewrites it).
+# Owner decision, 2026-11-09. List the codeunits that write the state too (the P7 setter), so the strict run holds
+# the writer.
+corpus:"CU P7 A Setter"
+corpus:"CU P7 B Reader"
+corpus:"LT Y56 D1 Deletes"
+corpus:"LT Y56 D2 Reads"
+corpus:"LT Y56 D3 Reads"
+corpus:"LT Y56 R1 Restarts"
+corpus:"LT Y56 R2 Reads"
+corpus:"LT Y56 R3 Reads"
+corpus:"LT Y35 A0 Prepare"
+corpus:"LT Y35 A1 OnRun Writes"
+corpus:"LT Y35 B1 Reads OnRun"
+corpus:"LT Y35 A2 Test Writes"
+corpus:"LT Y35 B2 Reads Test"
+corpus:"LT Y35 A6 Hub OnRun"
+corpus:"LT Y35 B6 Hub Reads"
+corpus:"LT BI XH Plain"
+corpus:"LT BI XH Own"
+corpus:"LT BI XH Reader"

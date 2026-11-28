@@ -960,8 +960,8 @@ fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEn
 }
 
 /// The test codeunits of a pass that run once more with `--strict-order` (ADR-066 amendment 12, owner decision of
-/// 2026-11-09; `al_test_cli::strict_order`): those of the selected cases whose file `metrics/strict-order-files.txt`
-/// lists.
+/// 2026-11-09; `al_test_cli::strict_order`): those of the selected cases whose codeunit
+/// `metrics/strict-order-codeunits.txt` lists.
 struct StrictOrder {
     /// As `RunOptions::only` numbers them: (app index, codeunit id).
     only: Vec<(usize, u32)>,
@@ -981,13 +981,13 @@ impl StrictOrder {
         suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
         suite_cases: &[Vec<oracle::OracleCase>],
     ) -> Result<StrictOrder, String> {
-        let files = al_test_cli::strict_order::load(root)?;
+        let names = al_test_cli::strict_order::load(root)?;
         let mut s = StrictOrder {
             only: Vec::new(),
             listed: Default::default(),
         };
         let mut add = |run: &str, app: usize, ix: &corpus::CorpusIndex, cases: &[oracle::OracleCase]| {
-            for id in al_test_cli::strict_order::codeunits(&files, ix, cases.iter().map(|c| c.id.codeunit)) {
+            for id in al_test_cli::strict_order::codeunits(&names, ix, cases.iter().map(|c| c.id.codeunit)) {
                 s.only.push((app, id));
                 s.listed.insert((run.to_string(), id));
             }
@@ -1517,7 +1517,7 @@ fn run_version_inner(
     // The suite apps of this pass alone: the other passes have every other app of this one.
     let own: Vec<usize> = app_index.iter().map(|(_, a)| *a).collect();
     let target = Some(&chosen.target);
-    // ADR-066 amendment 12: the order probes of `metrics/strict-order-files.txt` run once more in BC's order.
+    // ADR-066 amendment 12: the order probes of `metrics/strict-order-codeunits.txt` run once more in BC's order.
     let strict = StrictOrder::of(
         root,
         index,

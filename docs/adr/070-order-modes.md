@@ -23,7 +23,7 @@ What this cost, from the amendments' own measurements:
 - Slow runs: a partner suite 2.8 times slower, Tests-SCM 245 s to 357 s, NP Retail 1354 s of 1684 s in re-runs that changed
   0 of 5494 outcomes, 12 threads slower than 1 thread on Tests-ERM-Sales.
 - A benefit that showed up only in probes: on Tests-ERM-Purchase, Tests-SCM and NP Retail the machinery changed 0
-  outcomes. Only the 7 corpus cases in `metrics/strict-order-files.txt` need it.
+  outcomes. Only the 7 corpus cases in `metrics/strict-order-codeunits.txt` need it.
 
 And `--strict-order` is not exact. Six gaps are known (numbers-only members with fresh state, the guard-then-refill rule,
 an append counted as independent, lane sessions blind to other chains, chain members blind to codeunits outside the chain,
@@ -80,9 +80,9 @@ Two modes. No speculation in either.
    `--timings`): "N passing tests read SingleInstance state that an earlier codeunit would have left differently on BC.
    `--strict-order` runs BC's order." Each such test gets a JUnit property. This makes the green-here, red-on-BC case
    visible without a flag on each result. `--stability` still lists them.
-5. **`metrics/strict-order-files.txt` stays honest.** Keep the list. Add a nightly job that runs the whole corpus with
-   `--strict-order`: every case must pass there, and a case that passes in both modes may not be on the list. The corpus
-   is the oracle for BC, and BC is strict order, so the full strict run must stay green somewhere. Exception
+5. **`metrics/strict-order-codeunits.txt` stays honest.** Keep the list. Add a nightly job that runs the whole corpus
+   with `--strict-order`: every case must pass there, and a case that passes in both modes may not be on the list. The
+   corpus is the oracle for BC, and BC is strict order, so the full strict run must stay green somewhere. Exception
    (orchestrator call, 2026-11-23, for the owner to confirm): the strict run, on the latest major only, keeps the
    default not-passing lists, failures included. It adds `metrics/<major>/strict-order-not-run.txt` for cases the
    default run passes and the strict run does not run yet. A case only on that list that fails still fails the job. A
@@ -127,8 +127,8 @@ Small PRs, each red/green. Outcomes do not change in steps 1 to 3 except where t
    runs for stability (decision 7), the nightly full-corpus `--strict-order` job (decision 5), and manual and `--help`
    text (`--test-suites` only changes hints in the default mode). (Done, 2026-11-23. The nightly run fails on a case on
    no list that does not pass there; `metrics/<major>/strict-order-not-run.txt` lists the cases it does not run yet
-   and only shrinks. Decision 5's second rule, a file on `metrics/strict-order-files.txt` whose cases pass in both
-   modes, has no check yet: runner issue 8943.)
+   and only shrinks. Decision 5's second rule, a codeunit on `metrics/strict-order-codeunits.txt` whose cases pass in
+   both modes, has no check yet: runner issue 8943.)
 5. **Memory ADR** after the ADR-069 re-measure (decision 6).
 
 ## Consequences
@@ -147,7 +147,7 @@ Small PRs, each red/green. Outcomes do not change in steps 1 to 3 except where t
 
 ## Conformance
 
-- `metrics/strict-order-files.txt` cases pass with `--strict-order` (each pass runs them once more, alone).
+- `metrics/strict-order-codeunits.txt` cases pass with `--strict-order` (each pass runs them once more, alone).
 - `crates/al-testrun/tests/suite/order_default.rs` (default order, hint, no re-run) and the serial-walk tests of the
   carry chain.
 - Step 2 adds a differential test of the sequential strict run against the lane-based path. The nightly job of decision 5

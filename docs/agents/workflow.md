@@ -74,8 +74,8 @@ owner's OK; CI shows it in the job summary. No bot pushes to `main`.
 ## Order probes
 
 **Order probes** (ADR-066 amendment 12): the corpus runs in the default order (fresh SingleInstance state and the
-install baseline's NumberSequence values per test codeunit). Corpus files that pin what carries from one test
-codeunit to the next are listed in `metrics/strict-order-files.txt`; each pass runs their codeunits once more,
+install baseline's NumberSequence values per test codeunit). Corpus test codeunits that pin what carries from one
+test codeunit to the next are listed by name in `metrics/strict-order-codeunits.txt`; each pass runs them once more,
 alone, with `--strict-order`, and their cases take that outcome. They must pass there and get no not-passing line.
 The nightly CI runs the whole corpus in BC's order (`AL_STRICT_ORDER_ALL=1`, ADR-070 decision 5), where the order probes
 keep the outcome of that run (nothing runs once more). It holds the

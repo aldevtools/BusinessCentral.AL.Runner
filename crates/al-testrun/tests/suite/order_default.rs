@@ -353,7 +353,7 @@ fn strict_order_under_function_isolation_refuses_a_later_reader_of_the_numbers()
     assert_eq!(result(&rt, "TakesTwo").outcome, Outcome::Pass);
 }
 
-/// The corpus's order probes (`metrics/strict-order-files.txt`): a default run takes the outcomes of the listed
+/// The corpus's order probes (`metrics/strict-order-codeunits.txt`): a default run takes the outcomes of the listed
 /// codeunits from a `--strict-order` run of them alone.
 #[test]
 fn a_default_run_takes_the_outcomes_of_listed_codeunits_from_a_strict_run() {

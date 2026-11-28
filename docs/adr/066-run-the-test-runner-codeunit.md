@@ -1427,11 +1427,12 @@ helpers).
 
 ### Corpus order probes run in BC's order (owner, 2026-11-09)
 
-CI runs the corpus in the default order. The corpus files that exist to pin what carries from one test codeunit to the
-next are listed in `metrics/strict-order-files.txt` (paths relative to `corpus/tests`). In every pass `al-test-cli`
-runs the test codeunits of the listed files once more, alone, with `strict_order` (`main.rs` `StrictOrder`,
-`al_test_cli::strict_order`), and their cases take that run's outcome (`CorpusRuntime::adopt_cases`). They must pass
-there; they get no not-passing line. A file whose codeunits write the state the probe reads is listed too
+CI runs the corpus in the default order. The corpus test codeunits that exist to pin what carries from one test
+codeunit to the next are listed in `metrics/strict-order-codeunits.txt` (one codeunit citation token per line since
+corpus-detach step 4; before, corpus file paths). In every pass `al-test-cli` runs the listed test codeunits once
+more, alone, with `strict_order` (`main.rs` `StrictOrder`, `al_test_cli::strict_order`), and their cases take that
+run's outcome (`CorpusRuntime::adopt_cases`). They must pass there; they get no not-passing line. A codeunit that
+writes the state the probe reads is listed too
 (`corpus:"CU P7 A Setter"` for `corpus:"CU P7 B Reader"`). Listed on 2026-11-09: `corpus:"CU P7 A Setter"`, `corpus:"CU P7 B Reader"`,
 `corpus:"LT Y56 D1 Deletes"`, `corpus:"LT Y35 A0 Prepare"`, `corpus:"LT BI XH Plain"`
 (the seven cases that failed in the default order: P7B, D2/D3/R3, C302_B2, BiXh_Plain_Final and BiXh_Own_Final). The

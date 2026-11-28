@@ -2080,8 +2080,8 @@ impl CorpusRuntime {
 impl CorpusRuntime {
     /// ADR-066 amendment 12 (owner, 2026-11-09): the cases of the test codeunits `listed` (run name, codeunit id) take
     /// their outcome, time and assumptions from `from`, a `--strict-order` run of those codeunits alone. The corpus
-    /// harness does this for the order probes of `metrics/strict-order-files.txt`. What this run recorded for them is
-    /// dropped first, so a case `from` did not record has no outcome.
+    /// harness does this for the order probes of `metrics/strict-order-codeunits.txt`. What this run recorded for them
+    /// is dropped first, so a case `from` did not record has no outcome.
     pub fn adopt_cases(&mut self, from: &CorpusRuntime, listed: &BTreeSet<(String, u32)>) {
         let picked =
             |suites: &[String], si: usize, cu: u32| suites.get(si).is_some_and(|s| listed.contains(&(s.clone(), cu)));

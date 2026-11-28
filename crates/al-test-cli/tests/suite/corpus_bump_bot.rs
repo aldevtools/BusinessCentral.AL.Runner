@@ -696,6 +696,34 @@ fn commit_takes_rewritten_citation_lines_and_refuses_other_code_changes() {
     assert!(text(&o).contains("crates/x/src/b.rs"), "{}", text(&o));
 }
 
+/// Corpus-detach step 4: the strict-order list names codeunits by token (`al_test_cli::strict_order`), so the bump
+/// rewrites it too; the bot commits it when every changed line holds a token, and refuses any other change of it.
+#[test]
+fn commit_takes_a_rewritten_strict_order_list_and_refuses_other_changes() {
+    let list = al_test_cli::strict_order::LIST;
+    let token = |name: &str| format!("{}:\"{name}\"", "corpus");
+    for (after, takes) in [
+        (token("LT New"), true),
+        (format!("{}\n{}", token("LT Old"), token("LT Added")), false),
+    ] {
+        let r = runner();
+        let p = r.dir.path();
+        put(p, list, &format!("# order probes\n{}\n", token("LT Old")));
+        git(p, &["add", "-A"]);
+        git(p, &["commit", "-qm", "list"]);
+        bump_files(&r);
+        put(p, list, &format!("# order probes\n{after}\n"));
+        let o = commit(&r, &r.corpus.c.clone());
+        assert_eq!(o.status.success(), takes, "{after}: {}", text(&o));
+        if takes {
+            let files = git(p, &["show", "--name-only", "--format=", "HEAD"]);
+            assert!(files.lines().any(|l| l == list), "{files}");
+        } else {
+            assert!(text(&o).contains(list), "{}", text(&o));
+        }
+    }
+}
+
 #[test]
 fn the_bump_rewrites_the_citations_from_the_old_pin() {
     let script = read("tools/corpus_bump.sh");
