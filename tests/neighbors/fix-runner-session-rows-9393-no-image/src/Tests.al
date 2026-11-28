@@ -30,13 +30,22 @@ codeunit 54120 "FRN I Insert"
         Row.Insert();
     end;
 
-    // :795: the codeunit's own row.
+    // :787-:794.
     [Test]
-    procedure I_Cell()
+    procedure I_Login()
     var
         Check: Codeunit "FRN Check";
     begin
-        Check.Cell('INSERT', 1);
+        Check.Login();
+    end;
+
+    // :795: the codeunit's own row.
+    [Test]
+    procedure I_Own()
+    var
+        Check: Codeunit "FRN Check";
+    begin
+        Check.Equal(1, Check.Rows('INSERT', SessionId()), 'INSERT rows');
     end;
 }
 
@@ -55,48 +64,82 @@ codeunit 54121 "FRN C Commit"
         Commit();
     end;
 
-    // :839, :840: the INSERT row is gone, its own COMMIT row is there.
+    // :831 (as :787-:794).
     [Test]
-    procedure C_Cell()
+    procedure C_Login()
     var
         Check: Codeunit "FRN Check";
     begin
-        Check.Cell('COMMIT', 1);
+        Check.Login();
+    end;
+
+    // :840: its own COMMIT row is there.
+    [Test]
+    procedure C_Own()
+    var
+        Check: Codeunit "FRN Check";
+    begin
+        Check.Equal(1, Check.Rows('COMMIT', SessionId()), 'COMMIT rows');
+    end;
+
+    // :839: the INSERT row is gone on BC; main's carry kept (runner issue 9538).
+    [Test]
+    procedure C_EarlierRows()
+    var
+        Check: Codeunit "FRN Check";
+    begin
         Check.Equal(0, Check.Rows('INSERT', SessionId()), 'INSERT rows');
     end;
 }
 
-// :877, :878: both rows are gone.
 codeunit 54130 "FRN N Reader"
 {
     Subtype = Test;
     TestPermissions = NonRestrictive;
 
+    // :869 (as :787-:794).
     [Test]
-    procedure N_Cell()
+    procedure N_Login()
     var
         Check: Codeunit "FRN Check";
     begin
-        Check.Cell('INSERT', 0);
-        Check.Equal(0, Check.Rows('COMMIT', SessionId()), 'COMMIT rows');
+        Check.Login();
+    end;
+
+    // :877, :878: both rows are gone on BC; main's carry kept (runner issue 9538).
+    [Test]
+    procedure N_EarlierRows()
+    var
+        Check: Codeunit "FRN Check";
+    begin
+        Check.Equal(0, Check.Rows('INSERT', SessionId()) + Check.Rows('COMMIT', SessionId()), 'INSERT and COMMIT rows');
     end;
 }
 
-// :917, :918: the same with a MessageHandler and TestPermissions = Disabled.
+// The same with a MessageHandler and TestPermissions = Disabled.
 codeunit 54131 "FRN D Reader Handler"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
+    // :909 (as :787-:794).
     [Test]
     [HandlerFunctions('FrnMessage')]
-    procedure D_Cell()
+    procedure D_Login()
     var
         Check: Codeunit "FRN Check";
     begin
         Message('FRN');
-        Check.Cell('INSERT', 0);
-        Check.Equal(0, Check.Rows('COMMIT', SessionId()), 'COMMIT rows');
+        Check.Login();
+    end;
+
+    // :917, :918: both rows are gone on BC; main's carry kept (runner issue 9538).
+    [Test]
+    procedure D_EarlierRows()
+    var
+        Check: Codeunit "FRN Check";
+    begin
+        Check.Equal(0, Check.Rows('INSERT', SessionId()) + Check.Rows('COMMIT', SessionId()), 'INSERT and COMMIT rows');
     end;
 
     [MessageHandler]

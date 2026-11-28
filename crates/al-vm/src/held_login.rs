@@ -82,19 +82,20 @@ impl Session {
     /// The session runner 130450 runs its codeunits in after the held login ran its own login, the first of those
     /// codeunits (al-testrun runtime/held_login.rs `own_session_id`): the session's data now holds what that login wrote,
     /// and `image` (taken right after it) is its session state, which the later codeunits of that session take in place
-    /// of a second login (corpus PR 1657, LgnRunnerSessions.al:424, :426, :433). `ran_on`: the data the login ran on,
-    /// kept (frozen, `HeldLogin` crosses threads with the baselines) when it left no image and the data has a bytes form.
-    /// A session that already holds one keeps the first.
+    /// of a second login (corpus PR 1657, LgnRunnerSessions.al:424, :426, :433). `base`: the session before the login
+    /// ([`Session::login_base`]); when the login left no image, the data it ran on is kept from it (frozen, `HeldLogin`
+    /// crosses threads with the baselines) where that data has a bytes form. A session that already holds one keeps the
+    /// first.
     pub fn hold_runner_login(
         &mut self,
         image: Result<LoginImage, String>,
         opened: Box<dyn std::any::Any + Send + Sync>,
-        ran_on: Option<Baseline>,
+        base: &crate::LoginBase,
     ) {
         if self.held_logins.runner.is_some() {
             return;
         }
-        let ran_on = ran_on.filter(|_| image.is_err()).and_then(|b| b.freeze().ok());
+        let ran_on = (base.data().filter(|_| image.is_err())).and_then(|b| b.freeze().ok());
         self.held_logins.runner = Some(self.held_now(image, opened, ran_on));
     }
 

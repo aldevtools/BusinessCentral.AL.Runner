@@ -1,9 +1,10 @@
 // Runner issue 9393: corpus PR 1657 (1d9af7cd), LgnRunnerSessions.al cell 2 (:562-:927), the no-image shape. The login of
 // the session runner 130450 runs its codeunits in after the held login puts a SecretText into a SingleInstance codeunit
 // and notes the login rows it saw. Every runner codeunit sees one login call, 1 login row at that login (a login on the
-// current data counts 2), and the SecretText not empty (:789-:791); rows a runner codeunit's OnRun inserted are gone in
-// the later ones (:839, :877, :917). Stand-ins written from the cells, ids 54100-54199. Codeunits in id order: hub H,
-// writers I (insert) and C (insert and Commit), readers N and D.
+// current data counts 2), and the SecretText not empty (:789-:791). Rows a runner codeunit's OnRun inserted are gone in
+// the later ones on BC (:839, :877, :917); the runner keeps main's answer there and carries them (runner issue 9538), so
+// the *_EarlierRows tests fail on main and head alike. Stand-ins written from the cells, ids 54100-54199. Codeunits in id
+// order: hub H, writers I (insert) and C (insert and Commit), readers N and D.
 table 54100 "FRN Row"
 {
     DataClassification = SystemMetadata;
@@ -120,8 +121,8 @@ codeunit 54102 "FRN Check"
         exit(Row.Count());
     end;
 
-    // What every runner codeunit sees (:787-:794 and the same at :831, :869, :909).
-    procedure Cell(Own: Code[10]; OwnRows: Integer)
+    // What every runner codeunit sees of the login (:787-:794 and the same at :831, :869, :909).
+    procedure Login()
     var
         Memo: Codeunit "FRN Memo";
     begin
@@ -131,6 +132,5 @@ codeunit 54102 "FRN Check"
         Equal(1, Rows('LOGIN', SessionId()), 'login rows of this session');
         if Memo.SecretIsEmpty() then
             Error('the SecretText the login set is empty');
-        Equal(OwnRows, Rows(Own, SessionId()), 'rows of this codeunit');
     end;
 }
