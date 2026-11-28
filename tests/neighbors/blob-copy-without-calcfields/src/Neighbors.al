@@ -1259,7 +1259,7 @@ codeunit 50174 "NB BI Case 45"
     end;
 }
 
-// Temporary shapes no cell measures yet: main's answer (review of the pull request, third round).
+// Codeunit 73784 of BlobInsertUnloadedTemp.al (corpus pull request 1670), temporary reads and a Rename.
 codeunit 50175 "NB BI Case 46"
 {
     Subtype = Test;
@@ -1279,7 +1279,7 @@ codeunit 50175 "NB BI Case 46"
         T.Insert();
         T.Get('M1');
         T.Rename('M1B');
-        L.Expect(Format(T.Body.HasValue()), 'No');
+        L.Expect(Format(T.Body.HasValue()) + ' ' + Format(T.Body.Length()), 'Yes 3');
     end;
 }
 
@@ -1304,7 +1304,7 @@ codeunit 50176 "NB BI Case 47"
         T.Rename('M2B');
         T."No." := 'M2C';
         T.Insert();
-        L.Expect(L.StoredTemp(T, 'M2C'), 'No No []');
+        L.Expect(L.StoredTemp(T, 'M2C'), 'Yes No []');
     end;
 }
 
@@ -1333,7 +1333,7 @@ codeunit 50177 "NB BI Case 48"
         T.Rename('M3C');
         T."No." := 'M3D';
         T.Insert();
-        L.Expect(L.StoredTemp(T, 'M3D'), 'No No []');
+        L.Expect(L.StoredTemp(T, 'M3D'), 'Yes No []');
     end;
 }
 
@@ -1357,6 +1357,58 @@ codeunit 50178 "NB BI Case 49"
         T.FindFirst();
         T."No." := 'M4C';
         T.Insert();
-        L.Expect(L.StoredTemp(T, 'M4C'), 'Yes Yes [hello]');
+        L.Expect(L.StoredTemp(T, 'M4C'), 'Yes No []');
+    end;
+}
+
+codeunit 50179 "NB BI Case 50"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // A temporary FindLast, then a new key and Insert: not a read corpus pull request 1670 measures, main's answer.
+    [Test]
+    procedure TempFindLast_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'M5';
+        L.W(T, 'hello');
+        T.Insert();
+        T.FindLast();
+        T."No." := 'M5C';
+        T.Insert();
+        L.Expect(L.StoredTemp(T, 'M5C'), 'Yes Yes [hello]');
+    end;
+}
+
+codeunit 50180 "NB BI Case 51"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // O8: a database row read with GetBySystemId, copied under a new key and inserted.
+    [Test]
+    procedure GetBySystemId_Insert()
+    var
+        Src: Record "NB BI Row";
+        C: Record "NB BI Row";
+        Id: Guid;
+    begin
+        L.Seed('M6', 'hello');
+        Src.Get('M6');
+        Id := Src.SystemId;
+        Clear(Src);
+        Src.GetBySystemId(Id);
+        C := Src;
+        C."No." := 'M6C';
+        C.Insert();
+        L.Expect(L.Show(C) + ' ' + L.Stored('M6C'), 'Yes [] nohv:');
     end;
 }

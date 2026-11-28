@@ -345,9 +345,9 @@ codeunit 50131 C
         exit(Show(C) + ' ' + Stored('SD3'));
     end;
 
-    // Shapes no cell measures yet, which keep main's answer (review of pull request 9301, third round).
+    // Codeunit 73784 of BlobInsertUnloadedTemp.al (corpus pull request 1670): temporary reads and a Rename.
     procedure TempGetRenameHasValue(): Text
-    var T: Record "Bi Row" temporary; OutS: OutStream;
+    var T: Record "Bi Row" temporary; OutS: OutStream; Before: Boolean; Len: Integer;
     begin
         T.K := 'TA';
         T.Body.CreateOutStream(OutS);
@@ -355,7 +355,10 @@ codeunit 50131 C
         T.Insert();
         T.Get('TA');
         T.Rename('TB');
-        exit(Format(T.Body.HasValue()));
+        Before := T.Body.HasValue();
+        Len := T.Body.Length();
+        T.CalcFields(Body);
+        exit(StrSubstNo('%1 %2 %3 %4', Before, Len, T.Body.HasValue(), T.Body.Length()));
     end;
 
     procedure TempFindFirstRenameInsert(): Text
@@ -386,6 +389,22 @@ codeunit 50131 C
         T.K := 'TG';
         T.Insert();
         T.Get('TG');
+        Before := T.Body.HasValue();
+        T.CalcFields(Body);
+        exit(StrSubstNo('%1 %2', Before, Show(T)));
+    end;
+
+    procedure TempFindLastInsert(): Text
+    var T: Record "Bi Row" temporary; OutS: OutStream; Before: Boolean;
+    begin
+        T.K := 'TH';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('hello');
+        T.Insert();
+        T.FindLast();
+        T.K := 'TI';
+        T.Insert();
+        T.Get('TI');
         Before := T.Body.HasValue();
         T.CalcFields(Body);
         exit(StrSubstNo('%1 %2', Before, Show(T)));
@@ -629,21 +648,27 @@ fn a_read_of_a_row_the_assumption_stored_without_a_blob_is_flagged_in_a_later_te
 }
 
 #[test]
-fn a_temporary_records_own_blob_right_after_get_and_rename_keeps_mains_answer() {
-    // Not measured yet: main gives the record an empty Blob at the Rename.
-    assert_eq!(text(run_in(SRC, "C", "TempGetRenameHasValue")), "No");
+fn a_temporary_records_own_blob_right_after_get_and_rename_has_a_value_until_calcfields() {
+    // R1: HasValue Yes and the Length of the content until CalcFields, which loads it empty.
+    assert_eq!(text(run_in(SRC, "C", "TempGetRenameHasValue")), "Yes 3 No 0");
 }
 
 #[test]
-fn a_temporary_findfirst_then_rename_and_insert_keeps_mains_answer() {
-    // Not measured yet (T1 reads with Get): main stores the empty Blob the Rename gave the record.
-    assert_eq!(text(run_in(SRC, "C", "TempFindFirstRenameInsert")), "No No[]");
+fn a_temporary_findfirst_then_rename_and_insert_stores_no_blob() {
+    // T1_FindFirst: the row answers HasValue Yes until CalcFields loads it empty.
+    assert_eq!(text(run_in(SRC, "C", "TempFindFirstRenameInsert")), "Yes No[]");
 }
 
 #[test]
-fn a_temporary_findfirst_then_a_new_key_and_insert_keeps_mains_answer() {
-    // Not measured yet (T12 reads with Get): main stores the record's Blob with its content.
-    assert_eq!(text(run_in(SRC, "C", "TempFindFirstInsert")), "Yes Yes[hello]");
+fn a_temporary_findfirst_then_a_new_key_and_insert_stores_no_blob() {
+    // T12_FindFirst.
+    assert_eq!(text(run_in(SRC, "C", "TempFindFirstInsert")), "Yes No[]");
+}
+
+#[test]
+fn a_temporary_findlast_then_a_new_key_and_insert_keeps_mains_answer() {
+    // Not measured: FindLast is not a read corpus pull request 1670 measures; main stores the record's Blob.
+    assert_eq!(text(run_in(SRC, "C", "TempFindLastInsert")), "Yes Yes[hello]");
 }
 
 const COMMIT_TEST: &str = r#"

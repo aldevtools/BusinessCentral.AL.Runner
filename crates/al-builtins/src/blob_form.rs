@@ -34,7 +34,7 @@ const UNREAD_CONTENT: u32 = 1 << 13;
 const UTF16_BINARY: u32 = 1 << 14;
 const DOTNET_REWRITTEN: u32 = 1 << 15;
 const NEVER_LOADED_INSERT: u32 = 1 << 16;
-const TEMP_GET: u32 = 1 << 17;
+const TEMP_READ: u32 = 1 << 17;
 
 /// Appends every field of `b`.
 pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
@@ -61,7 +61,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         assigned_write,
         unread_content,
         never_loaded_insert,
-        temp_get,
+        temp_read,
         utf16_binary,
         unicode_read,
         content_edits,
@@ -85,7 +85,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         (*assigned_unsaved, ASSIGNED_UNSAVED),
         (*unread_content, UNREAD_CONTENT),
         (*never_loaded_insert, NEVER_LOADED_INSERT),
-        (*temp_get, TEMP_GET),
+        (*temp_read, TEMP_READ),
         (*utf16_binary, UTF16_BINARY),
         (*dotnet_rewritten, DOTNET_REWRITTEN),
     ];
@@ -156,7 +156,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         assigned_write,
         unread_content: on(UNREAD_CONTENT),
         never_loaded_insert: on(NEVER_LOADED_INSERT),
-        temp_get: on(TEMP_GET),
+        temp_read: on(TEMP_READ),
         utf16_binary: on(UTF16_BINARY),
         unicode_read,
         content_edits: r.u32()?,
@@ -226,7 +226,7 @@ impl BlobBuf {
             assigned_write,
             unread_content,
             never_loaded_insert,
-            temp_get,
+            temp_read,
             utf16_binary,
             unicode_read,
             content_edits,
@@ -258,7 +258,7 @@ impl BlobBuf {
             ("assigned_write", *assigned_write == other.assigned_write),
             ("unread_content", *unread_content == other.unread_content),
             ("never_loaded_insert", *never_loaded_insert == other.never_loaded_insert),
-            ("temp_get", *temp_get == other.temp_get),
+            ("temp_read", *temp_read == other.temp_read),
             ("utf16_binary", *utf16_binary == other.utf16_binary),
             ("unicode_read", *unicode_read == other.unicode_read),
             ("content_edits", *content_edits == other.content_edits),
@@ -311,7 +311,7 @@ mod tests {
             assigned_write: AssignedWrite::NeverInsertedEmpties,
             unread_content: true,
             never_loaded_insert: true,
-            temp_get: true,
+            temp_read: true,
             utf16_binary: true,
             unicode_read: Some(Encoding::Windows),
             content_edits: 7,
@@ -363,7 +363,7 @@ mod tests {
                 "assigned_write",
                 "unread_content",
                 "never_loaded_insert",
-                "temp_get",
+                "temp_read",
                 "unicode_read",
                 "content_edits",
                 "line_breaks",

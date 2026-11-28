@@ -1,6 +1,6 @@
 # key	entry
 # Main stored the content of a Blob that was never loaded (or wrote it over the row on Modify); head writes none, through
-# the assumption: corpus PRs 1631 and 1654 (merged, not pinned yet), measured on a local Business Central and on every
+# the assumption: corpus PRs 1631 and 1654 (merged, not pinned yet) and 1670 (open), measured on a local Business Central and on every
 # supported major by the corpus CI (issue 9286).
 NB BI Case 01::Assign_NoCalc_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 1631, BlobInsertUnloaded.al C01)
 NB BI Case 07::SameVariable_NoCalc_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 1631, BlobInsertUnloaded.al C02)
@@ -38,3 +38,8 @@ NB BI Case 41::GuardedInsert_Exists_CalcFields	ASSUMED blob-never-loaded-not-sto
 NB BI Case 42::SetTable_FindFirst_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 1654, BlobInsertUnloadedOrigin.al O7)
 NB BI Case 44::RecordRefInsert_OwnBlob	ASSUMED blob-never-loaded-not-stored (corpus PR 1654, BlobInsertUnloadedOrigin.al O6b)
 NB BI Case 45::Insert_OtherWrite_Stored	ASSUMED blob-never-loaded-not-stored (corpus PR 1654, BlobInsertUnloadedOrigin.al S2b)
+NB BI Case 46::TempGet_Rename_OwnBlob	ASSUMED blob-never-loaded-not-stored (corpus PR 1670, BlobInsertUnloadedTemp.al R1)
+NB BI Case 47::TempFindFirst_Rename_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 1670, BlobInsertUnloadedTemp.al T1_FindFirst)
+NB BI Case 48::TempFindSetNext_Rename_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 1670, BlobInsertUnloadedTemp.al T1_FindSetNext)
+NB BI Case 49::TempFindFirst_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 1670, BlobInsertUnloadedTemp.al T12_FindFirst)
+NB BI Case 51::GetBySystemId_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 1670, BlobInsertUnloadedTemp.al O8_GetBySystemId)

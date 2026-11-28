@@ -2126,7 +2126,7 @@ impl Session {
                                 .iter()
                                 .enumerate()
                                 .filter(|(_, v)| matches!(v, Value::Blob(_)))
-                                .map(|(i, _)| (i, self.renamed_blob(rec, &old_fields, &t, i)))
+                                .map(|(i, _)| (i, self.renamed_blob(&old_fields, &t, i)))
                                 .collect();
                             let mut r = rec.borrow_mut();
                             for (i, empty) in own {

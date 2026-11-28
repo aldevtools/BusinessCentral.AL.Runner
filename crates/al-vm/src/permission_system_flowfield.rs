@@ -43,7 +43,9 @@ impl Session {
     pub(crate) fn as_find_first<T>(&mut self, method: RecordOp, rec: &Rec, f: impl FnOnce(&mut Self) -> T) -> T {
         let shape = method == RecordOp::FindFirst && self.is_al_find_first_of_fresh_record(rec);
         let saved = std::mem::replace(&mut self.find_first_read, shape);
+        let find = self.blob_saves_find(Some(method));
         let r = f(self);
+        self.blob_saves_find(find);
         self.find_first_read = saved;
         r
     }

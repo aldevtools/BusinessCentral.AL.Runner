@@ -1850,7 +1850,7 @@ impl Session {
                                             refetch: true,
                                             persisted: false,
                                             temp_row: b.temp_row,
-                                            temp_get: b.temp_get,
+                                            temp_read: b.temp_read,
                                             uncompressed: b.uncompressed,
                                             // An unsaved stream write comes over as unsaved: CalcFields keeps it on a stored row
                                             // (`Session::load_blobs`, al-runner issue 7360).

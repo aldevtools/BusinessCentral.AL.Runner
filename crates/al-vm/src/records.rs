@@ -1875,12 +1875,12 @@ impl Session {
         } else {
             // A Blob a Modify persisted reads empty after a Get until CalcFields, as a database record's does; one still being
             // written keeps its content (record/PnABlobAssignRename.al:Assign_Temporary `regot-source = ''`).
-            let via_get = self.get_load;
+            let measured = self.measured_temp_read();
             for v in &mut row {
                 if let Value::Blob(b) = v {
                     if b.borrow().persisted {
                         *b = al_builtins::stream::copy_blob_temp_row(b);
-                        b.borrow_mut().temp_get = via_get;
+                        b.borrow_mut().temp_read = measured;
                     }
                 }
             }
@@ -2101,7 +2101,9 @@ impl Session {
             let (bytes, pending, inserted) = match stored.as_ref().map(|row| row[pos].clone()) {
                 // A row an Insert stored from a Blob never loaded (`blobs_to_insert`) loads empty: a temporary row keeps the
                 // buffer (T12, T13, I1), a database row holds an empty Blob with the mark; each read of it is flagged.
-                Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
+                Some(Value::Blob(src))
+                    if src.borrow().never_loaded_insert || (temporary && buf.borrow().never_loaded_insert) =>
+                {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
                     (Vec::new(), None, false)
                 }

@@ -123,7 +123,7 @@ pub struct BlobBuf {
     /// The buffer is the unloaded copy a Get of a temporary record handed out (`temp_row`), not another read (al-vm
     /// `Session::load`): corpus pull request 1654 measures a temporary record's Blob only after a Get. A copy does not
     /// keep it.
-    pub temp_get: bool,
+    pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than StreamReadMatrix.al shows for the same bytes written through a stream of the default encoding
     /// (streams/PnE04Streams.al:162-183 `utf16` and `utf16terminated` read `4|w` of 77 00 F6 00 72 00, :237-250 `utf16len4`
@@ -458,7 +458,7 @@ pub fn new_blob() -> BlobRef {
         dotnet_rewritten: false,
         unread_content: false,
         never_loaded_insert: false,
-        temp_get: false,
+        temp_read: false,
         assigned_unsaved: false,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
@@ -510,7 +510,7 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.temp_inserted = false;
     copy.assigned_unsaved = false;
     copy.never_loaded_insert = false;
-    copy.temp_get = false;
+    copy.temp_read = false;
     copy.line_breaks = crate::stream_line_breaks::LineBreakHistory::cleared(copy.content_edits);
     std::sync::Arc::new(BlobCell::new(copy))
 }
@@ -1244,7 +1244,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         dotnet_rewritten: false,
         unread_content: false,
         never_loaded_insert: false,
-        temp_get: false,
+        temp_read: false,
         assigned_unsaved: false,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
