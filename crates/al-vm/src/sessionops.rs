@@ -378,6 +378,7 @@ impl Session {
         self.note_footprint_sequence(method, &key);
         self.note_sequence_call(method, &key);
         self.hub_log_call(method, &key);
+        self.runner_log_call(false, method, &key);
         let name = key.1.clone();
         // session-system/TestNumberSequenceRuntimeContracts.al:NumberSequence_MissingSequence_Texts: the name is
         // quoted and the code is `AL`.
@@ -541,6 +542,11 @@ impl Session {
         self.frames.last().map_or(0, |o| self.engine.program.objects[*o].app)
     }
 
+    /// The slot scope of DataScope::Module, the only scope [`Session::storage_scope`] writes without a ':'.
+    pub(crate) fn module_scope(scope: &str) -> bool {
+        !scope.contains(':')
+    }
+
     fn storage_scope(&self, scope: Option<&Value>) -> Result<String, Signal> {
         let app = self.calling_app();
         match scope {
@@ -602,6 +608,14 @@ impl Session {
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
         self.note_footprint_storage(method, &slot);
+        // The runner log keeps the writes by name; a read is logged as one (runner_rollback.rs).
+        let logged = match method {
+            "Set" => "Set",
+            "SetEncrypted" => "SetEncrypted",
+            "Delete" => "Delete",
+            _ => "Get",
+        };
+        self.runner_log_call(true, logged, &slot);
         let found = self.ret_used;
         match method {
             "Set" | "SetEncrypted" => {

@@ -702,6 +702,8 @@ fn run_codeunit_inner(
     // Corpus PR 1465 measured what a failed test leaves under this runner (isolation::failed_test_runner_measured).
     let runner = runner_key(lowered, al_runner_object);
     let measured_runner = crate::isolation::failed_test_runner_measured(isolation, runner, scratch.hub, execute);
+    // Corpus PR 1624 ran under this runner with TestIsolation = Function (isolation::runner_function_measured).
+    let runner_function_measured = crate::isolation::runner_function_measured(runner);
     // The test codeunit run: called here, or from the OnRun of the test runner codeunit `al_runner_object` when it runs
     // the test codeunit (ADR-066 decision 1, `al_runner.rs`). An error is a result that skips what follows below.
     let ends = std::cell::Cell::new(super::Ends::default());
@@ -710,6 +712,11 @@ fn run_codeunit_inner(
      -> Result<super::al_runner::Outcomes, super::al_runner::Outcomes> {
         let instance = session.codeunit_instance(object);
         begin_hub_log(session, isolation, scratch.hub, execute);
+        // A runner codeunit with TestIsolation = Function: the calls of OnRun and of each test decide what the end of a
+        // test leaves of a key or sequence there before (al-vm `storage_checkpoint/runner_rollback.rs`).
+        if runner_function {
+            session.begin_runner_log();
+        }
         let measured_bindings = measured_runner.then_some((lowered, &instance));
         // The ITestHandler callbacks (BC 29): OnBeforeTestCodeunitRun comes before OnRun (BiTestHandlerDefault.al:15, :329).
         let th = super::test_handlers::Handlers::begin(session, lowered, object, execute)
@@ -1381,13 +1388,19 @@ fn run_codeunit_inner(
                     &Observed::of_test(session, failure.as_ref(), refused_in),
                 );
             }
+            let ending = match (failed, &outcome) {
+                (true, _) => crate::isolation::TestEnding::Failed {
+                    trusted: ended == Some(Ended::Failed),
+                },
+                (false, Outcome::Pass) => crate::isolation::TestEnding::Passed,
+                (false, _) => crate::isolation::TestEnding::NotRun,
+            };
             crate::isolation::after_test(
                 session,
                 checkpoint.as_ref(),
-                runner_function,
+                runner_function.then_some(runner_function_measured),
                 sequences.as_mut(),
-                failed,
-                ended == Some(Ended::Failed),
+                ending,
                 &routine.name,
             );
             if let (Outcome::Fail(_), Some(e)) = (&outcome, &failure) {

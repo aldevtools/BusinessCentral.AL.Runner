@@ -1,0 +1,5 @@
+# One session for every codeunit, in order, under a runner with TestIsolation = Function: what a later codeunit sees of a
+# sequence an earlier codeunit's test kept stays main's (not measured).
+--isolation
+test
+--strict-order
