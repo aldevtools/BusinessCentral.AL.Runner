@@ -4,7 +4,7 @@ use super::*;
 
 pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::write_to_text(&r, c.ret_used())?;
-    // An unassigned XmlElement raises NotInitialized naming XmlNode (xml/XmlElement.al:826 Default_Element_Uninitialized `writeto`).
+    // An unassigned XmlElement raises NotInitialized naming XmlNode (corpus:"LT XmT Element"/Default_Element_Uninitialized Default_Element_Uninitialized `writeto`).
     if unassigned(&r, "XmlElement") {
         return Err(uninitialized("XmlNode"));
     }
@@ -16,11 +16,11 @@ pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
 /// `WriteTo(XmlWriteOptions, var Text)`.
 /// - A text, CDATA, comment, processing instruction, document type or declaration is written as by `WriteTo(Text)`, whatever
 ///   the options say (xml/lt-xml-remaining-node-methods/P104Write{Text,CData,Comment,PI,DocType,Decl}.al:P104_Text_Detached,
-///   P104_Text_InDoc `m2`..`m4`; P104DocTypeCreate.al:P104_Create_WriteTo_Overloads `opt_true`, `opt_false`); an unassigned
-///   document type or declaration raises `NotInitialized` naming `XmlNode` (P104WriteDecl.al:340 `uninit2`).
+///   P104_Text_InDoc `m2`..`m4`; corpus:"LT P104 DocType Create"/P104_Create_WriteTo_Overloads `opt_true`, `opt_false`); an unassigned
+///   document type or declaration raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Decl"/P104_WriteTo_Uninitialised `uninit2`).
 /// - A document or element with `PreserveWhitespace(true)` is written unindented, as by `WriteTo(XmlWriteOptions, OutStream)`
-///   (xml/XmlDocReadWrite.al:392 WriteTo_Options, :418 WriteTo_Options_Whitespace; P104WriteNode.al `v2_m2`).
-/// - An attribute is not pinned (P97AttrWrite.al:WriteTo_TextOptions asserts nothing).
+///   (xml/XmlDocReadWrite.al:392 WriteTo_Options, :418 WriteTo_Options_Whitespace; corpus:"LT P104 Write Node" `v2_m2`).
+/// - An attribute is not pinned (corpus:"LT P97 Attr WriteTo"/WriteTo_TextOptions asserts nothing).
 pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_write_to(r)?;
     let indent = match &a[0] {
@@ -57,8 +57,8 @@ pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value
 }
 
 /// `WriteTo([XmlWriteOptions,] OutStream)` of a declaration: an unassigned one raises `NotInitialized` naming `XmlNode`
-/// (P104WriteDecl.al:340 `uninit3`, `uninit4`). What an assigned one writes is one byte longer than its markup
-/// (P104WriteDecl.al:219 `v1_m1_len` 56 for 55 characters) and that byte is not pinned.
+/// (corpus:"LT P104 Write Decl"/P104_WriteTo_Uninitialised `uninit3`, `uninit4`). What an assigned one writes is one byte longer than its markup
+/// (corpus:"LT P104 Write Decl"/P104_Stream_Detached#'v1_m1_len' `v1_m1_len` 56 for 55 characters) and that byte is not pinned.
 pub(super) fn declaration_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     let _ = recv_or_uninit(r, "XmlNode")?;
     unsupported("XmlDeclaration.WriteTo(OutStream): the byte after the markup is not pinned")
@@ -66,7 +66,7 @@ pub(super) fn declaration_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Val
 
 /// `WriteTo([XmlWriteOptions,] OutStream)`: UTF-8 with a byte order mark, whatever the encoding of the
 /// stream, the declaration saying `utf-8`; `PreserveWhitespace(true)` writes the document unindented
-/// (xml/TestXmlDocumentWriteToOutStreamContracts.al). A document without a `utf-8` declaration is written as
+/// (corpus:"Probe XmlDoc WriteTo OutStream"). A document without a `utf-8` declaration is written as
 /// [`outstream_declaration`] says; another shape is refused.
 pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_write_to(r)?;
@@ -119,9 +119,9 @@ pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         b
     };
     // A text, CDATA, comment or processing instruction leaves the stream where it was, as JSON does: a second WriteTo writes over the
-    // first one's bytes (xml/xml/P90CDataRead.al:WriteTo_OutStream_TwiceIntoSameStream and its three siblings:
+    // first one's bytes (corpus:"LT P90 CData Read"/WriteTo_OutStream_TwiceIntoSameStream and its three siblings:
     // one copy, 16 bytes). Pinned for a stream nothing else was written to. A document and an element keep appending.
-    // A document type is pinned only for a stream nothing was written to (P104WriteDocType.al:199): a second WriteTo
+    // A document type is pinned only for a stream nothing was written to (corpus:"LT P104 Write DocType"/P104_Stream_Detached): a second WriteTo
     // into the same stream, or one after other bytes, is refused.
     if with(&h, |d| matches!(d, XData::DocType { .. })) {
         crate::stream::write_raw_bytes_fresh(&mut a[stream], &bytes)?;
@@ -145,11 +145,11 @@ pub(super) enum OutDecl {
 
 /// The pinned shapes, all of a document with one root element and nothing else:
 /// - read by `ReadFrom` from text and written without XmlWriteOptions, with no declaration, a `version="1.0"` declaration
-///   without encoding, `encoding="utf-16"` or `encoding="UTF-8"` (xml/xml/P97DocWrite.al:334
+///   without encoding, `encoding="utf-16"` or `encoding="UTF-8"` (corpus:"LT P97 Doc WriteTo"/QZ_WriteTo_OutStream_ReadFromText
 ///   QZ_WriteTo_OutStream_ReadFromText);
 /// - without a declaration, also with XmlWriteOptions that `PreserveWhitespace(true)` set: the declaration says `utf-8`
 ///   (xml/XmlDocReadWrite.al:442-459 WriteTo_OutStream_Options);
-/// - built in code (writer TV, corpus branch al-runtime-rs-staging-tv 8ae7ac0b, xml/DeXmlWriteLeads.al
+/// - built in code (writer TV, corpus branch al-runtime-rs-staging-tv 8ae7ac0b, corpus:"LT DE Xml ReadFrom ZeroByte"
 ///   TV_WriteToOutStream_*): with a declaration of `XmlDeclaration.Create('1.0', ..)`, `UTF-8` with standalone `yes` or
 ///   `no` is kept as written (`yes` also with those options), and `utf-16` with standalone empty or `yes`, and an empty
 ///   encoding with standalone empty, are written in UTF-16 LE with its byte order mark, the declaration as written.
@@ -203,11 +203,11 @@ pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Opti
             explicit: true,
         } if version == "1.0" => match (encoding.as_str(), standalone.as_str(), preserve) {
             ("UTF-8", "yes", _) | ("UTF-8", "no", false) => {
-                // Pinned by xml/DeXmlWriteLeads.al TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
+                // Pinned by corpus:"LT DE Xml ReadFrom ZeroByte" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
                 Some(OutDecl::Keep)
             }
             ("utf-16", "" | "yes", false) | ("", "", false) => {
-                // Pinned by xml/DeXmlWriteLeads.al TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
+                // Pinned by corpus:"LT DE Xml ReadFrom ZeroByte" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
                 Some(OutDecl::Utf16)
             }
             _ => None,
@@ -216,7 +216,7 @@ pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Opti
     })
 }
 
-/// `XmlWriteOptions.PreserveWhitespace(Value)` (xml/TestXmlDocumentWriteToOutStreamContracts.al).
+/// `XmlWriteOptions.PreserveWhitespace(Value)` (corpus:"Probe XmlDoc WriteTo OutStream").
 pub(super) fn write_options_preserve_whitespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let Some(Value::Library(_, cell)) = r else {
         return unsupported("PreserveWhitespace on something that is not an XmlWriteOptions");
@@ -224,10 +224,10 @@ pub(super) fn write_options_preserve_whitespace(_: &mut dyn Ctx, r: Option<&mut 
     let Some(Value::Boolean(on)) = a.first() else {
         return unsupported("PreserveWhitespace with something that is not a Boolean");
     };
-    // `PreserveWhitespace(false)` on a new value writes unindented (xml/xml/P97DocWrite.al:123
+    // `PreserveWhitespace(false)` on a new value writes unindented (corpus:"LT P97 Doc WriteTo"/WriteTo_TextOptions_Variants
     // WriteTo_TextOptions_Variants `drop2`..`drop4`), while `true` and then `false` on one value writes indented again
-    // (xml/XmlDocReadWrite.al:392 WriteTo_Options `preserve_false`, :418; xml/TestXmlDocumentWriteToOutStreamContracts.al:98;
-    // P104Element.al:187): the setting follows only a change of the flag.
+    // (xml/XmlDocReadWrite.al:392 WriteTo_Options `preserve_false`, :418; corpus:"Probe XmlDoc WriteTo OutStream"/WriteToWithOptions_PreserveWhitespace;
+    // corpus:"LT P104 Element"/P104_WriteTo_AllOverloads): the setting follows only a change of the flag.
     let (was, unindented) = match &*cell.borrow() {
         LibraryValue::XmlWriteOptions {
             preserve_whitespace,

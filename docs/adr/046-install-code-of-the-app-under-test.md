@@ -36,29 +36,29 @@ All file references are in the corpus submodule at `db082fc`, under `tests/al-la
 Both tests below pass on real BC 27, 28 and 29 (`oracle/27|28|29/junit.xml`, codeunit 69852).
 
 1. **An ordinary codeunit that subscribes to "Extension Triggers" runs at install.** Codeunit 69851 "LT V Subs" has no
-   `Subtype` (`events/platform-triggers/PeVFixtures.al:222`). It subscribes to `OnInstallAppPerCompany` and
-   `OnInstallAppPerDatabase` of codeunit "Extension Triggers" (`PeVFixtures.al:395-407`). Each subscriber writes a row
-   into table 69840 "LT V Event Log" (`DataPerCompany = false`, `AutoIncrement` Id: `PeVFixtures.al:9-23`, written by
-   `WriteRow` at `:237-246`). A test finds those rows (`events/platform-triggers/PeVTests.al:284-285`).
+   `Subtype` (`corpus:"LT V Subs"`). It subscribes to `OnInstallAppPerCompany` and
+   `OnInstallAppPerDatabase` of codeunit "Extension Triggers" (`corpus:"LT V Subs"/ExtInstallPerCompany, corpus:"LT V Subs"/ExtInstallPerDatabase`). Each subscriber writes a row
+   into table 69840 "LT V Event Log" (`DataPerCompany = false`, `AutoIncrement` Id: `corpus:table:"LT V Event Log"`, written by
+   `WriteRow` at `:237-246`). A test finds those rows (`corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted`).
 2. **The per-company part runs once in each of two companies.** There are 2 `OnInstallAppPerCompany` rows
-   (`PeVTests.al:284`). Each row holds `CompanyName()` as the subscriber saw it (`PeVFixtures.al:398-399`). Row #1
-   holds the company of the test session, row #2 another company (`PeVTests.al:313-314`). So the corpus CI database
+   (`corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted`). Each row holds `CompanyName()` as the subscriber saw it (`corpus:"LT V Subs"/ExtInstallPerCompany`). Row #1
+   holds the company of the test session, row #2 another company (`corpus:"LT V Platform Event Tests"/EventLog_InstallRowCompany`). So the corpus CI database
    has two companies, and the install code runs in each with `CompanyName()` set to that company.
-3. **The per-database part runs once** (`PeVTests.al:285`).
+3. **The per-database part runs once** (`corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted`).
 4. **Order: the session company, then the other company, then the per-database part.** `Verify` compares the
-   observations as an ordered list and fails on a missing or an extra one (`_fixtures/ProbeObserver.Codeunit.al:156-189`).
-   So the two per-company rows have the Ids 1 and 2, and with 3 rows in all (`PeVTests.al:298`) the per-database row
-   has Id 3. AutoIncrement gives each insert the next number (`record/TestAutoIncrementExplicitKey.al:50-51`). This is a
+   observations as an ordered list and fails on a missing or an extra one (`corpus:"Probe Observer"/Verify`).
+   So the two per-company rows have the Ids 1 and 2, and with 3 rows in all (`corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted`) the per-database row
+   has Id 3. AutoIncrement gives each insert the next number (`corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyAboveCounter_NextZeroKeyFollowsIt`). This is a
    corpus pin, for subscribers of one app, of the order the probe agent measured for install codeunits
    (`docs/probes-needed.md:28`, not a corpus test).
-5. **No upgrade, environment-copy or user-initialization event runs at install** (0 rows each, `PeVTests.al:286-296`).
+5. **No upgrade, environment-copy or user-initialization event runs at install** (0 rows each, `corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted`).
 6. **The test session does not see the SingleInstance state of the install run.** The subscribers also add to a list
-   in a SingleInstance codeunit (`PeVFixtures.al:133-135`, `:248-252`). In the test session that list holds only the
-   two Company Triggers entries (`PeVTests.al:297`).
-7. **The test company is "CRONUS International Ltd."** (`session-system/TestEnvironmentUserTenantContracts.al:250`).
+   in a SingleInstance codeunit (`corpus:"LT V Log"`, `:248-252`). In the test session that list holds only the
+   two Company Triggers entries (`corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted`).
+7. **The test company is "CRONUS International Ltd."** (`corpus:"Probe Environment Contracts"/SystemFunctions_Answers`).
 8. **For install codeunits (already pinned):** the per-company trigger runs in the test company and finds its Company row
-   (`install-upgrade/TestInstallEnvVisible_Tests.al:39-58`); the test company holds exactly 2 per-company seed rows and the
-   database exactly 1 per-database seed row (`install-upgrade/TestInstallTriggerSeed_Tests.al:58-59`). Two companies do not
+   (`corpus:"Test Install Env Visible"/TestInstall_TriggerRecordedWhatItCouldSee, corpus:"Test Install Env Visible"/TestInstall_CompanyRowExistsDuringInstall`); the test company holds exactly 2 per-company seed rows and the
+   database exactly 1 per-database seed row (`corpus:"Test Install Trigger Seed"/TestInstall_ExactlyTheThreeSeededRowsExist`). Two companies do not
    change these: "Install Seed" is per company and "Install Seed Database" is written only by the per-database trigger.
 
 ### What the runtime does today
@@ -85,7 +85,7 @@ company of the test session = Yes] but was []") and `EventLog_RowsWrittenBeforeT
    `OnInstallAppPerDatabase` triggers, and its subscribers to the same two events of "Extension Triggers" (fact 1). This
    holds for every app. Microsoft's apps have no such subscribers outside install codeunits (see Cost), so for them
    nothing changes. A look-alike procedure on a normal codeunit is still not install code
-   (`install-upgrade/TestInstallTriggerSeed_Tests.al`, `TestInstall_NonInstallCodeunitDidNotAutoRun`).
+   (`corpus:"Test Install Trigger Seed"`, `TestInstall_NonInstallCodeunitDidNotAutoRun`).
 
 2. **Two company modes.**
    - **One company (the default).** The run has one company, the session company. The install baseline never runs for
@@ -145,7 +145,7 @@ company of the test session = Yes] but was []") and `EventLog_RowsWrittenBeforeT
 
    Why at run time, not statically: the table list of item c is static, but the read decides. A static refusal of every
    test that reaches the Company table or one of those tables would also refuse correct work, such as
-   `Company.Get(CompanyName())` (`session-system/company/CompanyRecord.al:20`) or an insert into a shared table. The
+   `Company.Get(CompanyName())` (`corpus:"LT P160 Company Record"/ID_EqualsTheCompanyRecordId`) or an insert into a shared table. The
    runner reports a refused test as not run, with the reason.
 
    Under the opt-in the declared list is complete: items a and b are answered from it (a name that is not on it does
@@ -160,7 +160,7 @@ company of the test session = Yes] but was []") and `EventLog_RowsWrittenBeforeT
    P3). So in a declared company other than the session company:
    - a per-company table of an app under test is answered normally. It is new at that app's install, so its rows are
      exactly what install code and tests wrote there (consistent with the exact counts at
-     `install-upgrade/TestInstallTriggerSeed_Tests.al:58-59`);
+     `corpus:"Test Install Trigger Seed"/TestInstall_ExactlyTheThreeSeededRowsExist`);
    - a read or write of any other per-company table (dependency tables, per-company platform tables, and the rows a
      test-data backup holds for that company) raises `Signal::Unsupported` naming the table and the company;
    - shared tables behave as today.
@@ -209,12 +209,12 @@ Each step is built only after the probes it names have landed and the submodule 
   `oracle.toml`), step 4a per declared company, decisions 5 and 6, the default-mode refusals 4a and 4b, and
   `tools/company_mode_check.sh`. Items 4a and 4b come only together with the corpus opt-in, so the corpus cases that
   read the Company table or name a company keep passing. Two baseline cases of that kind: `Company_Names` counts the
-  Company table (`session-system/TestProbeSessionMiscContracts.al:705`), and `TestInstall_CompanyGetConsultsTheKeyDuringInstall`
-  reads what the install code's `Comp.Get('NO SUCH COMPANY')` answered (`install-upgrade/TestInstallSeeder.al:72`,
-  `install-upgrade/TestInstallEnvVisible_Tests.al:64`). Expected: `EventLog_InstallRowCompany` passes on 27, 28 and 29.
+  Company table (`corpus:"PA Misc Contracts"/Company_Names`), and `TestInstall_CompanyGetConsultsTheKeyDuringInstall`
+  reads what the install code's `Comp.Get('NO SUCH COMPANY')` answered (`corpus:"Install Seeder"/RecordWhatTheInstallTriggerCouldSee`,
+  `corpus:"Test Install Env Visible"/TestInstall_CompanyGetConsultsTheKeyDuringInstall`). Expected: `EventLog_InstallRowCompany` passes on 27, 28 and 29.
 - **Interim, until step A (2026-10-20):** replaced by step A as built (section "Step A as built" below).
 - **Not in this ADR:** `EventLog_RowsWrittenBeforeTheTestSessionStarted` also needs Company Triggers `OnCompanyOpen`
-  and `OnCompanyOpenCompleted` raised at the start of the test session (`PeVTests.al:297`). No code raises them today.
+  and `OnCompanyOpenCompleted` raised at the start of the test session (`corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted`). No code raises them today.
   That is an additive change with its own pins.
 
 ## Fit with the install-baseline skip rule
@@ -266,7 +266,7 @@ key. `tools/company_mode_check.sh` adds one corpus run in the default mode.
 
 Corpus rule for all install probes: install code must never fail, or the app does not install on any BC version
 (`.github/scripts/check-install-triggers.py:1-7`). A probe writes with `if Insert() then;` into a `DataPerCompany = false`
-log and a test reads the log, as `PeVFixtures.al:237-252` does. New probes use "Extension Triggers" subscribers; a new
+log and a test reads the log, as `corpus:"LT V Subs"/WriteRow, corpus:"LT V Subs"/Note` does. New probes use "Extension Triggers" subscribers; a new
 `Subtype = Install` codeunit needs a change of the `ALLOWED` list (`check-install-triggers.py:13`). Corpus issue 647
 items 1 to 3 ask related questions for install codeunits.
 
@@ -277,7 +277,7 @@ items 1 to 3 ask related questions for install codeunits.
   Decides: the list of names in `companies` in `oracle.toml`. Blocks step B.
 - **P2. Under the opt-in, in which order do the companies get the per-company install code: the session company first,
   or the Company table's key order?** In the corpus CI the session company also sorts first by name, so
-  `PeVTests.al:313-314` cannot tell the two apart. The corpus CI cannot vary its companies, so this needs another CI setup
+  `corpus:"LT V Platform Event Tests"/EventLog_InstallRowCompany` cannot tell the two apart. The corpus CI cannot vary its companies, so this needs another CI setup
   (a test company that does not sort first), or stays a documented assumption. Does not block A or B.
 - **P3. What does the second company hold before the corpus app's install code runs?** From a test: `ChangeCompany` (or
   `RecordRef.Open(.., false, Company)`) to the other company and count the rows of Company Information (79), General
@@ -296,15 +296,15 @@ items 1 to 3 ask related questions for install codeunits.
   Triggers" subscriber, and among two subscriber codeunits (object id order or another order). Both write one shared
   AutoIncrement log. Blocks step A.
 - **P7. What does `CompanyName()` answer inside an "Extension Triggers" `OnInstallAppPerDatabase` subscriber, and what
-  does a per-company table access there do?** `PeVFixtures.al:405-406` writes a constant, not `CompanyName()`. For install
+  does a per-company table access there do?** `corpus:"LT V Subs"/ExtInstallPerDatabase` writes a constant, not `CompanyName()`. For install
   codeunits it was measured (empty; `docs/probes-needed.md:28`), not pinned; corpus issue 647 item 1 asks for the error
   text. Log `CompanyName()` into `Info`; wrap the table access in a TryFunction and log `GetLastErrorText` and
   `GetLastErrorCode`. Blocks step A.
 - **P8. Session facts of the install run.** Do the three rows carry the same `SessionId()`? The column is written
-  (`PeVFixtures.al:244`) but no test asserts it; `RowsOfSession` (`PeVTests.al:250-257`) is not used. Does a SingleInstance
+  (`corpus:"LT V Subs"/WriteRow`) but no test asserts it; `RowsOfSession` (`corpus:"LT V Platform Event Tests"/RowsOfSession`) is not used. Does a SingleInstance
   codeunit keep its state from the session company's run into the second company's run and the per-database run (log
   `Log.Early()` into `Info`)? What does `Session.GetExecutionContext()` answer inside a subscriber (pinned only for install
-  codeunit triggers, `install-upgrade/TestInstallEnvVisible_Tests.al`)? Blocks step B.
+  codeunit triggers, `corpus:"Test Install Env Visible"`)? Blocks step B.
 - **P9. Which companies exist in each lane of Microsoft's CI** (Legacy, UnitTest, IntegrationTest, Uncategorized)? Not
   a corpus probe: read it from BCApps' AL-Go setup or a run on a Windows container. Until then the recipe lanes run in
   the default mode.
@@ -329,10 +329,10 @@ oracle bump that brings these files is a precondition of every build step below.
 
 File names used in this section, all in the corpus:
 
-- `BfTests` = `tests/al-language/record/BfInstallTests.al` (codeunit 81257)
-- `BfFix` = `tests/al-language/record/BfInstallFixtures.al`
-- `BfDep` = `tests/al-language-internals-fixture/LTBFInstallSubs.al` (in the fixture app, which the main app depends on)
-- `BfOpen` = `tests/al-language/events/platform-triggers/BfCompanyOpenTests.al` (fixtures in `BfCompanyOpenFixtures.al`)
+- `BfTests` = `corpus:"LT BF Install Tests"` (codeunit 81257)
+- `BfFix` = `corpus:table:"LT BF Install Log"`
+- `BfDep` = `corpus:table:"LT BF Fixture Install Log"` (in the fixture app, which the main app depends on)
+- `BfOpen` = `corpus:"LT BF Company Open Tests"` (fixtures in `corpus:"LT BF Company Open State"`)
 
 "Install routine" means one `OnInstallAppPerCompany` or `OnInstallAppPerDatabase` trigger of an install codeunit, or
 one subscriber to those events of "Extension Triggers". "Part" means the per-company code in one company, or the
@@ -377,7 +377,7 @@ code wrote by `SystemRowVersion`, one counter for the whole database, which give
    order: "LT V Subs", "LT BF Z Subs", "LT BF Install Late", "LT BF A Subs", "Install Seeder" (`BfTests:138-140`,
    `:239`). One company finishes before the next starts; the per-database part runs last. Two install codeunits are
    not in the table because they write nothing: "ALT Install Probe" (60838) and "ALT Quoted Install Probe" (60828),
-   both with empty triggers (`tests/al-language/_fixtures/ALTInstallProbe.al`, `ALTQuotedInstallProbe.al`).
+   both with empty triggers (`corpus:"ALT Install Probe"`, `corpus:"ALT Quoted Install Probe"`).
 6. **The per-database part (P7).** `CompanyName()` is empty there, in subscribers and in install codeunit triggers
    (`BfTests:138-140`, the "blank" tag). `IsEmpty` and `FindFirst` of a per-company table fail with `You must choose a
    company before you can access the "LT BF Per Company Row" table.` and `GetLastErrorCode` `DB:Ok` (`BfTests:138-139`,
@@ -393,14 +393,14 @@ code wrote by `SystemRowVersion`, one counter for the whole database, which give
    the next. The fixture app's SingleInstance counter reads 0 inside the main app's install (`BfTests:125-140`, the
    `fixture counter` column), consistent with a separate session.
 9. **Company Triggers in the install session (P8).** The main app's subscribers to `OnCompanyOpen` and
-   `OnCompanyOpenCompleted` (`BfCompanyOpenFixtures.al:51-71`) ran in the install session: every per-company row of the
+   `OnCompanyOpenCompleted` (`corpus:"LT BF Company Open Subs"`) ran in the install session: every per-company row of the
    main app sees 2 calls, and the per-database rows see 0 (`BfTests:125-140`, the `company open calls` column). Since
    the counter restarts per company (fact 8), both events are raised once in each company, before the logged routines
    run there, and not in the per-database part.
 10. **Company Triggers in the test session.** `OnCompanyOpen` then `OnCompanyOpenCompleted`, once each, in the test
     session, before the first test of the codeunit; inside the subscribers `CompanyName()` is the session company, the
     execution context `Normal`, the client type `Web` and `GuiAllowed` Yes (`BfOpen:19-38`). A second test of the same
-    codeunit does not raise them again (`BfOpen:40-50`). This agrees with `PeVTests.al:297`.
+    codeunit does not raise them again (`BfOpen:40-50`). This agrees with `corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted`.
 
 ### A2. The order inside one app is not known: tests that can see it are refused
 
@@ -427,10 +427,10 @@ Descending object name is the only fixed rule found that fits. It is not adopted
 
 - It was found after looking at the data, among about eight candidates, with 7 routines.
 - It disagrees with the order of ordinary events, which the corpus pins as ascending codeunit id within one app:
-  `record/TestTableEventSequenceContracts.al:456-471` (68154, 68155, 68156), `events/TestProbeEventContracts.al:668-680`
+  `corpus:"Probe Table Events"/Subscribers_RunInAscendingCodeunitIdOrder_AndShareTheXRecHandle` (68154, 68155, 68156), `corpus:"PA Event Contracts"/Subscriber_Order_AcrossCodeunits`
   (69806 "PA Ev Subs" before 69807 "PA Ev Subs Other Id": descending name would put 69807 first),
-  `events/PnC01Events.al:143-166` (71073 to 71076, manual codeunits in id order) and
-  `events/ProbeEventSubscriberOrder.al:146-164`. So install code would need its own rule. That is possible, but
+  `corpus:"LT PnC Events Order"/Order_WithManualBound_MidThenLow` (71073 to 71076, manual codeunits in id order) and
+  `corpus:"Probe Event Order Tests"/ManualSubscribers_BoundHighThenLow_OrderOfCalls`. So install code would need its own rule. That is possible, but
   nothing pins it.
 - Hard rule 3: a rule nobody pinned is a guess.
 
@@ -457,7 +457,7 @@ Items a to c are found before anything runs, from the static closures of the rou
 read, and the SingleInstance codeunits reached), the same analysis as item 4c. They apply to the apps under test.
 Today's corpus has no case they refuse: the install routines of the main app write disjoint tables, and "ALT Install
 Probe" and "ALT Quoted Install Probe" write nothing. Item d also refuses `InstallCodeunit_PerDatabaseAndPerCompany_OrderAndCount`
-(corpus branch `al-runtime-rs-staging-av`, `tests/al-language/install-upgrade/install-order/AvInstallOrder.al:16-69`)
+(corpus branch `al-runtime-rs-staging-av`, `corpus:"LT AV Install Order"/InstallCodeunit_PerDatabaseAndPerCompany_OrderAndCount`)
 once it lands, although that test only compares per-company rows with the per-database row, an order that is pinned
 (fact 5). This is accepted: the runtime cannot tell which rows a test compares. That case is not in the baseline.
 
@@ -486,7 +486,7 @@ This replaces decision 8.
    (fact 8), in the default mode as well (the per-database part no longer sees the per-company state). Within one
    company it carries from one install routine to the next.
 3. **Execution context `Install`** in subscribers and in install codeunit triggers (fact 7). This is already true for
-   install codeunit triggers (`install-upgrade/TestInstallEnvVisible_Tests.al`).
+   install codeunit triggers (`corpus:"Test Install Env Visible"`).
 4. **Company Triggers in the install session.** The install session raises `OnCompanyOpen` and then
    `OnCompanyOpenCompleted` in each company, before that company's install routines, and not in the per-database part
    (fact 9). Pinned only for subscribers of the app being installed. Whether a dependency app's subscribers run there
@@ -627,8 +627,8 @@ New subscribers need no allow-list change; a new install codeunit does.
 
 - Corpus: after step A, `EventLog_InstallRowCompany` and `EventLog_RowsWrittenBeforeTheTestSessionStarted` are not run;
   after step B, with the corpus opt-in, `EventLog_InstallRowCompany` passes on BC 27, 28 and 29. The install tests stay
-  passing: `install-upgrade/TestInstallTriggerSeed_Tests.al`, `TestInstallEnvVisible_Tests.al`,
-  `TestInstallEventDispatch_Tests.al`, `TestInstallStartSession_Tests.al`. `--baseline-diff` shows no baseline case lost.
+  passing: `corpus:"Test Install Trigger Seed"`, `corpus:"Test Install Env Visible"`,
+  `corpus:"Test Install Event Dispatch"`, `corpus:"Test Install StartSession"`. `--baseline-diff` shows no baseline case lost.
 - `tools/company_mode_check.sh run` (step B): a corpus case differs between the two modes only by being not run in the
   default mode.
 - Runtime tests in `al-testrun/src/runtime/tests.rs`, next to the install order tests: an "Extension Triggers"
@@ -695,7 +695,7 @@ This replaces item 1 of "Decided without owner review (2026-10-20)".
   as one of the app's own subscribers does: what the subscribers did is rolled back, and a test that touches a table one
   of the routines or one of the subscribers can write is not run. System Application's "System Initialization" runs here
   since `NavUserAccountHelper.IsDelegatedUser`, `IsUserDelegatedAdmin` and `IsUserDelegatedHelpdesk` answer false
-  (`al-language-onprem-dotnet/dotnet/dotnet/AlUserAccountHelper.al:61-63`); a first build kept a fallback to the app's own
+  (`corpus:"LT AL UserAccountHelper"/ALUserAccountHelper_Delegated`); a first build kept a fallback to the app's own
   subscribers while it could not, and that fallback is gone (al-runner issue 6046).
 
 ## Amendment 2: step B as built (2026-10-29, branch `companies`)
@@ -706,12 +706,12 @@ decided is changed.
 ### The pins, checked against the corpus at the pin
 
 - P1 (companies): two companies in key order, "CRONUS International Ltd." (the session company) then "My Company"
-  (`record/BfInstallTests.al:47-64`, header `:10`), on 27.5, 28.5 and 29.0.
+  (`corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder`, header `:10`), on 27.5, 28.5 and 29.0.
 - Per-company install code runs once in each company, the session company first, before the per-database part:
-  `BfInstallTests.al:125-140` (rows #1 to #6, then #7 to #9) and `:239`; `install-upgrade/install-order/AvInstallOrder.al:16-69`
+  `corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder` (rows #1 to #6, then #7 to #9) and `:239`; `corpus:"LT AV Install Order"/InstallCodeunit_PerDatabaseAndPerCompany_OrderAndCount`
   (`first per-company run` = session company, `per-company after per-database` = No in both companies).
-- `CompanyName()` is that company in the per-company part (`AvInstallOrder.al:43-44`, `:60`, `:64`) and empty in the
-  per-database part (`BfInstallTests.al:138-140`, `blank`).
+- `CompanyName()` is that company in the per-company part (`corpus:"LT AV Install Order"/InstallCodeunit_PerDatabaseAndPerCompany_OrderAndCount`, `:60`, `:64`) and empty in the
+  per-database part (`corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder`, `blank`).
 - P2 (session company first, or key order) stays open: in the corpus CI the session company also sorts first. The runtime
   runs the declared list in the order given, which is the session company first; nothing here contradicts the ADR.
 
@@ -742,9 +742,9 @@ decided is changed.
    decision 5 keeps the dependency apps in the session company, and System Application's "System Initialization" reads
    its per-company tables (Job Queue Entry) there, which decision 5 refuses; run, it stopped every per-company routine of
    the corpus app in "My Company" and 1,104 baseline cases on BC 29 were lost.
-2. **Evaluation Company.** The corpus database's session company is an evaluation company (`BfInstallTests.al:61`), but
+2. **Evaluation Company.** The corpus database's session company is an evaluation company (`corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder`), but
    a user's database need not be, and Company-Initialize reads the flag: with it set, Experience Tier Setup came out
-   Basic where BC has Essential (`session-system/company/CompanySetupRows.al:50-66`, a failure). So the session
+   Basic where BC has Essential (`corpus:"LT P166 Company Setup Rows"/ExperienceTierSetup_RowOfTheCompany_Flags`, a failure). So the session
    company's row stays the row of the default mode; another company's row has `Evaluation Company` No and an empty
    `Display Name` (pinned for "My Company").
 3. **`companies` is not set in `oracle/oracle.toml` yet.** See the next section.
@@ -785,13 +785,13 @@ ids) and `install-order2` (this text, across blocks).
 ### What the probes pin
 
 1. Corpus PR 807 (writer UM, branch `al-runtime-rs-staging-pub-um`, commit `e3b2eedf`),
-   `tests/al-language/install-upgrade/install-order/UmInstallOrder.al:120-125`. Five install codeunits of the main app,
+   `corpus:"LT UM Install Order Tests"/InstallCodeunits_OneApp_RunOrderPerPart`. Five install codeunits of the main app,
    90431 to 90435, named so that name order and id order differ, in five files of four folders. In each company and in
    the per-database part they run in ascending object id (`Mu;b;Cu;Ay;Zz;`), not name or file order. A SingleInstance
    codeunit's state carries from one to the next and starts again in each company and in the per-database part. All
    rows carry one session id (A4 item 1).
 2. Corpus PR 810 (writer UR, branch `al-runtime-rs-staging-ur`, commit `1ac158e1`),
-   `tests/al-language/install-upgrade/install-order/UrBlockOrderTests.al`, codeunit 90510. Same on the three supported
+   `corpus:"LT UR Block Order Tests"`, codeunit 90510. Same on the three supported
    majors.
    - `:59-81`: install codeunit triggers and Extension Triggers subscribers of one app run as ONE sequence in ascending
      codeunit id across the 65536 boundary (50300, 50301, 50302, then 90511, 90512, 90515), in each company and in the
@@ -807,7 +807,7 @@ until the bumps land.
 
 ### Why A1 fact 5 looked like another order
 
-`record/BfInstallTests.al:239` orders the rows by `SystemRowVersion` and saw 81254 before 60445,
+`corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder` orders the rows by `SystemRowVersion` and saw 81254 before 60445,
 60618 and 60894. Those three write with a plain `Insert()`, so their rows got later row versions (UR item 3). The run
 order was ascending id all along. The first version of this amendment read fact 5 as a run order and limited the rule
 to one block of 65536 ids; that limit is gone.
@@ -821,13 +821,13 @@ to one block of 65536 ids; that limit is gone.
    touches a table they make order-dependent is a flagged pass: `install-order-ascending-id` (awaiting UM and UR), or
    `install-order-ids-above-probed-range` when one of the ids is above 99999.
 3. **Ids above 99999 are not pinned.** UR's probe of ids 120000 to 6059909 could not be published on the sandbox
-   (the sandbox refused to publish id 120000, `UrBlockOrderTests.al:9-11`). The runtime uses the same
+   (the sandbox refused to publish id 120000, `the file header of corpus:"LT UR Block Order Tests"`). The runtime uses the same
    integer comparison there, under the assumption `install-order-ids-above-probed-range`.
 4. Refusals a, b and c stay for two subscribers of one codeunit to one install event: no pin has two routines of one
    codeunit in one part.
 5. **Refusal d stays**, for every part with two or more routines, with a new reason. The order is known, but row
    versions do not follow it: BC stamps a plainly inserted row when it writes its insert buffer (UR item 3), and this
-   runtime stamps at the Insert. The same gap exists outside install code (`UrBlockOrderTests.al:118-147`, test
+   runtime stamps at the Insert. The same gap exists outside install code (`corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts`, test
    session); it is a runtime gap of its own and is not built here.
 
 ### Decided without owner review (2026-10-29)
@@ -843,7 +843,7 @@ to one block of 65536 ids; that limit is gone.
   1,604 pass, 13 fail, 3,759 not run before; 3,407 pass, 13 fail, 1,956 not run after (1,803 not run to pass, no
   other change). With the app as a dependency only: no change (5,226 pass, 8 fail, 142 not run).
 7. **Trigger events during an install, measured (al-runner issues 6644, 6755; corpus branch al-runtime-rs-staging-y79,
-   install-upgrade/install-triggers/Y79InstallUnrelated.al, needs corpus bump).** A subscriber or table extension of another
+   corpus:"LT Y79 Install Unrelated", needs corpus bump).** A subscriber or table extension of another
    app runs during an install exactly when its app is the installing app or was installed earlier, which is item 2 with the
    install order known (`host::publish_order_known`, the corpus run); with the order unknown the refusal of item 2 stays.
    `OnInstallAppPerCompany` asks `GetGlobalTableTriggerMask`, then `GetDatabaseTableTriggerSetup`, then raises
@@ -861,7 +861,7 @@ to one block of 65536 ids; that limit is gone.
    answered as for an empty table when no such row matches the filters set on the record so far (`SetRange` with a value
    the table id decides, `Reset`; `SetCurrentKey` on the first fields of a key changes nothing; a filter set in a branch
    the table id does not decide stops the proof). When a row may match, the event stays refused (item 2). This assumes
-   nothing new: in the other order the subscriber does not run (Y79InstallUnrelated.al:6-12). Test:
+   nothing new: in the other order the subscriber does not run (the file header of corpus:"LT Y79 Install Unrelated"). Test:
    `al-testrun/tests/suite/install_own_table_rows.rs`. Not covered: a subscriber that reads its table through another
    routine or a SingleInstance cache (al-runner issue 6972).
 
@@ -878,7 +878,7 @@ to one block of 65536 ids; that limit is gone.
   gives 70000, 130000, 60100. Needs an id range above 99999 in a corpus app. This unblocks NP Retail.
 - **Q1c. Ordinary events across blocks.** Fact 5 interleaves install codeunits with Extension Triggers subscribers in
   one sequence, so BC may order ordinary event subscribers the same way. Every pin of ordinary event order has its
-  subscribers in one block (for example `events/ProbeEventSubscriberOrder.al`, 69461 to 69467). The runtime sorts
+  subscribers in one block (for example `corpus:"Probe Event Order Tests"`, 69461 to 69467). The runtime sorts
   subscribers by plain codeunit id (`al-vm/src/events.rs`). Probe: one event of the main app with subscribers 60100 and
   70000.
 
@@ -902,7 +902,7 @@ specifies multiple companies or `all`, it has to behave like Microsoft would in 
 ### What "My Company" holds (built, branch `mycompany`)
 
 Corpus PR 804 (writer UO, on corpus master, not yet in the submodule pin) pinned more of "My Company" in
-`record/BfInstallTests.al`, the same on 27.5, 28.5 and 29.0:
+`corpus:"LT BF Install Tests"`, the same on 27.5, 28.5 and 29.0:
 `SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany` (no CDS Connection Setup row in either company) and
 `SecondCompany_SetupTablesReadByCompanyInitialize_ComparedWithSessionCompany` (no General Ledger Setup, Sales &
 Receivables Setup or Company Information row in "My Company"; one Application Area Setup row, a shared table; one Job
@@ -922,10 +922,10 @@ Checked against Microsoft's demo database of 29.0 (`al-bcdb read`): its "My Comp
 2 Report Selections, 1 No. Series and 1 Job Queue Entry, the counts the corpus CI database shows. So the CI database's
 "My Company" is the demo database's, unchanged by the corpus apps.
 
-**The session company is an evaluation company under the opt-in without test data** (`BfInstallTests.al:61`). Its row
+**The session company is an evaluation company under the opt-in without test data** (`corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder`). Its row
 gets `Evaluation Company` Yes after the dependency apps' install code and Company-Initialize, before the apps under test
 install: Company-Initialize keeps the row of the default mode, which gives Experience Tier Essential as pinned
-(`session-system/company/CompanySetupRows.al:50-66`). This replaces amendment 2's decision 2 for runs without
+(`corpus:"LT P166 Company Setup Rows"/ExperienceTierSetup_RowOfTheCompany_Flags`). This replaces amendment 2's decision 2 for runs without
 test data. With test data the row stays as amendment 2 says.
 
 ### Decided without owner review (2026-10-30)
@@ -952,10 +952,10 @@ database's two companies run in the default mode and fail (69852 `EventLog_RowsW
 
 ### Built
 
-1. **CRM Connection Setup is pinned empty in both companies** (record/BfInstallTests.al:317-318,
+1. **CRM Connection Setup is pinned empty in both companies** (corpus:"LT BF Install Tests"/SecondCompany_CrmConnectionSetup_ComparedWithSessionCompany,
    corpus issue 811, the same on 27.5, 28.5 and 29.0). It joins the Base Application tables that start empty in "My
    Company" without test data (`al-vm/src/companies.rs`).
-2. **`companies` is in `oracle/oracle.toml`** (`["CRONUS International Ltd.", "My Company"]`, BfInstallTests.al:60-62).
+2. **`companies` is in `oracle/oracle.toml`** (`["CRONUS International Ltd.", "My Company"]`, corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder).
    The full corpus run with the key: BC 27, 28 and 29 each 13 newly pass, 0 lost.
 3. **Decision 4c is gone in the default mode** (amendment 4, item 1): the default mode answers a shared table that
    per-company install code writes with the one write of its one company. `tools/company_mode_check.sh` now allows a
@@ -965,10 +965,10 @@ database's two companies run in the default mode and fail (69852 `EventLog_RowsW
 
 Corpus PR 815 (issue 812) pins that a freshly installed app's per-company install code sees `HasUpgradeTag` = No for its
 own tag and no row its `OnCompanyInitialize` subscriber writes, in both companies
-(install-upgrade/BfUpgradeTagInstallTests.al:42-43). The install baseline now holds back the subscribers of
+(corpus:"LT UT Install Tests"/InstallRun_UpgradeTagAndCompanyInitialize_PerCompany). The install baseline now holds back the subscribers of
 the apps under test while the dependency apps install, Company-Initialize and the company build run
 (`al-testrun/src/baseline.rs`). Their own install code runs after the baseline with every app installed, so their own
-subscribers still run there (install-upgrade/install-triggers/UgInstallTests.al:37-41). Tests:
+subscribers still run there (corpus:"LT UG Install Tests"/TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart). Tests:
 `al-testrun/tests/install_hold_back.rs`. With the bump, the upgrade-tag cases of install-upgrade (codeunit 84835
 `Item44_*`) need this fix: without it the install code inserts its own tag a second time.
 
@@ -978,8 +978,8 @@ Status: Accepted (owner, 2026-10-30), including the corpus listed-order exceptio
 
 Owner direction (2026-10-30): BC installs apps one at a time in dependency order. While an app installs, only the apps
 installed before it and the app itself are installed. Measured on BC 29 (corpus branch al-runtime-rs-staging-y3:
-tests/al-language-xapp-a/Y3XaInstallEvents.al, tests/al-language-xapp-b/Y3XbInstallEvents.al,
-install-upgrade/install-order/InstallOrderSubscriberTests.al:66-79, :90-91, :104-117, :139-144): during XApp A's install only A's subscribers ran,
+corpus:table:"LT Y3 Install Log", corpus:"LT Y3 XB Subs",
+corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps, corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp, corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers, corpus:"LT Install Order Subscribers"/TestTime_Subscribers): during XApp A's install only A's subscribers ran,
 for its integration event and its table's OnAfterInsertEvent, and `NavApp.GetModuleInfo` of XApp B was false; during
 B's install A's and B's ran, the main app's did not; at test time all ran.
 
@@ -1034,7 +1034,7 @@ B's install A's and B's ran, the main app's did not; at test time all ran.
    test, their install and Company Triggers subscribers, what those call and the subscribers they reach; none when that code
    holds a RecordRef or DataTransfer). Then `Get` (result used, key values of the key fields' types), `FindFirst`,
    `FindLast`, `FindSet` give false, `IsEmpty` true, `Count` 0, and `SetRange` and `Reset` on that record have no effect, so
-   `if not Reg.Get(TableId) then exit;` exits in the order where the subscriber runs (Y79InstallUnrelated.al:6-12: it runs
+   `if not Reg.Get(TableId) then exit;` exits in the order where the subscriber runs (the file header of corpus:"LT Y79 Install Unrelated": it runs
    exactly when its app installed first). Such a subscriber, and any whose code that runs has no effect at all, is left out
    instead of refused. A table extension of an unrelated app no longer stops a delete or modify trigger when it does not
    declare that trigger or its trigger has no effect in this sense; an insert still stops (its InitValues). An upgrade-tag
@@ -1300,7 +1300,7 @@ backup holds for it. A company of the backup that was not selected does not exis
 
    **`Company-Initialize` stays in the session company** (step 3). The owner decision names the dependency apps'
    install code only. The corpus pins that "My Company" of the demo database holds no General Ledger Setup, Sales &
-   Receivables Setup or Company Information row (`record/BfInstallTests.al`, amendment 4), and `Company-Initialize`
+   Receivables Setup or Company Information row (`corpus:"LT BF Install Tests"`, amendment 4), and `Company-Initialize`
    would insert them.
 
    **Condition.** The same corpus file counts rows in "My Company" (amendment 1 fact 2: 2 Report Selections, 0 or 1
@@ -1380,7 +1380,7 @@ already use (companies "TP" and "ProbeCo", `al-bcdb-std/tests/provider.rs`).
 
 1. `Company-Initialize` does not run in the other selected companies. In BC it runs when a company is created or
    initialized, not when a session starts, and a company restored from a backup already holds the result of its own
-   initialization. The session company keeps today's behavior (step 3, pinned by `record/BfInstallTests.al`). Probe to
+   initialization. The session company keeps today's behavior (step 3, pinned by `corpus:"LT BF Install Tests"`). Probe to
    queue: when BC raises Company-Initialize (company creation, session start, server start), measured on BC.
 2. `--companies NAME` with test data naming a company the backup does not hold is a usage error, reported when the run
    starts.
@@ -1398,7 +1398,7 @@ already use (companies "TP" and "ProbeCo", `al-bcdb-std/tests/provider.rs`).
 
 A test codeunit whose session starts from no install baseline no longer always runs the install code of the apps under
 test itself. al-testrun `runtime/install_once.rs` runs it once per run, in a session of its own (as publishing the app
-does, record/BfInstallTests.al:142-144), and each codeunit's session starts from what it left. That holds only when the
+does, corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder), and each codeunit's session starts from what it left. That holds only when the
 result is the session the codeunit would have had: al-vm `Session::install_left` (`install_left.rs`,
 `install_left/clients.rs`) names every field of `Session`, and returns what to carry (the `Baseline` data, WorkDate,
 GlobalLanguage, the clock, the counters a later read compares with) only when every other field still holds a new

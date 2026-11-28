@@ -89,7 +89,7 @@ Environment variables used by the tools: `CORPUS` (corpus clone), `BCLINUX` (bc-
 
 You write tests that only **observe**, run them once on the container, and a script turns what BC did into assertions. You never type an expected value by hand.
 
-1. **Draft** the AL in `$DRAFTS/<topic>/` (any sub folders). Every test ends with `Observer.Finish();` and records facts with the helper `"Probe Observer"` (codeunit 69160, in `tests/al-language/_fixtures/ProbeObserver.Codeunit.al`):
+1. **Draft** the AL in `$DRAFTS/<topic>/` (any sub folders). Every test ends with `Observer.Finish();` and records facts with the helper `"Probe Observer"` (codeunit 69160, in `corpus:"Probe Observer"`):
    ```al
    [Test]
    procedure Label_Split_OneSeparator()
@@ -102,7 +102,7 @@ You write tests that only **observe**, run them once on the container, and a scr
        Observer.Finish();                                               // ends the observation form
    end;
    ```
-   Good examples to copy the style from: `tests/al-language/types/PXEnumRecordRef.al`, `types/PRDecimalToInteger.al`, `types/PUTestFieldErrorInfo.al`, `pages/extensions/PCCurrRecordReads.al` (pages, logs), `queries/PRQueryOpenColumn.al`.
+   Good examples to copy the style from: `corpus:"PX Enum Probe"`, `corpus:"PR Decimal Integer Probe"`, `corpus:"PU TestField Probe"`, `corpus:"PC Reads Probe"` (pages, logs), `corpus:"PR Query Probe"`.
 2. **Run the pipeline** (observes, converts to assertions, verifies):
    ```bash
    export CORPUS=~/corpus BCLINUX=~/bc-linux SYMS=BC27PLUS,BC28PLUS,BC29PLUS
@@ -129,7 +129,7 @@ Each of these broke a published batch.
 2. **No tests that test the runner**: anything that reads differently when the test host differs (websocket runner on 27, altool on 28 and 29): the object named in "tried to invoke" errors, "UI handlers were not executed", the stack below the test procedure, session state at the start of a test, lock timeouts against a background session, TestPage field ids.
 3. **Never write a codeunit with `Subtype = Install` or `Upgrade`.** An install trigger runs when the app is published; one that raises breaks the app on every BC version and turns the whole matrix red. `check-install-triggers.py` rejects them.
 4. **`ApplicationArea = All;` on every page that a TestPage opens** (BC 28 and later cannot find controls otherwise).
-5. **Version differences are real**: guard them with `#if BC29PLUS` / `#if BC28PLUS` / (`not BC28PLUS` for 27) and assert both variants; or, when only the value of a platform table differs, key it on the version like `record/PFFeatureKeyColumns.al` does (`ApplicationSystemConstants` text is `W1 29.0` - country first).
+5. **Version differences are real**: guard them with `#if BC29PLUS` / `#if BC28PLUS` / (`not BC28PLUS` for 27) and assert both variants; or, when only the value of a platform table differs, key it on the version like `corpus:"PF Feature Key Probe"` does (`ApplicationSystemConstants` text is `W1 29.0` - country first).
 6. **A test codeunit must contain at least one `[Test]`** (an empty one makes the run report "no test results" and fails the leg). Helper `[Test]`-less codeunits are fine.
 7. **A SingleInstance codeunit (a log) must be used by exactly one test codeunit** (`check-singleinstance-fixture-owners.py`). It also counts a codeunit as using everything that appears LATER in the same file: put tables and pages that declare log variables above the first codeunit of the file.
 8. **No writes inside a `[TryFunction]`** (the test container sets `DisableWriteInsideTryFunctions`); use `asserterror`. `asserterror` rolls back the writes made inside it and, in a test, the earlier uncommitted ones.

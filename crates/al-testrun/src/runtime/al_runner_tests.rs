@@ -157,7 +157,7 @@ codeunit 60302 \"Logged Tests\"
 // ADR-066 decision 1: the runner's OnBeforeTestRun and OnAfterTestRun run for the codeunit itself (FunctionName ''), then
 // around the OnRun trigger and each method; an answer of false skips the method (no row, no OnAfterTestRun), and
 // OnAfterTestRun gets IsSuccess. Pinned on BC 27.5, 28.5 and 29.0 by the isolation-probe reader
-// (corpus tests/al-language-isolation-probe/src/RpReader.Codeunit.al:21-62).
+// (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun, corpus:"LT RP Reader"/P1_TrueFromOnBeforeTestRun, corpus:"LT RP Reader"/P2_IsSuccess, corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun, corpus:"LT RP Reader"/P3_DeclaredOnRun).
 #[test]
 fn a_runner_codeunit_gets_its_triggers_around_each_test_and_can_skip_one() {
     let got = outcomes_through(LOGGING_RUNNER, 60302, Some(60301));
@@ -368,7 +368,7 @@ fn a_runner_subscriber_that_logs_a_sql_counter_change_through_strsubstno_runs() 
 
 /// A runner that logs every trigger call and what its `Ok := Codeunit.Run(...)` returned, then fails its own OnRun with
 /// the log when the log is not `EXPECTED`: a wrong log turns every test into "not run" with the log in the reason. The
-/// shape of the probe runners 61330 and 61331 (corpus tests/al-language-isolation-probe/src/RpRunnerLogic.Codeunit.al:24-33),
+/// shape of the probe runners 61330 and 61331 (corpus:"LT RP Runner Logic"/RunTestCodeunit),
 /// with the ClearLastError of Microsoft's bookkeeping after a method.
 const CHECKING_RUNNER: &str = "
 table 60330 \"Check Log\"
@@ -532,7 +532,7 @@ fn codeunit_run_of_a_passing_test_codeunit_with_its_result_used_is_refused() {
 }
 
 // OnAfterTestRun of a failed method reads the failure as the last error; of a passing one an empty text
-// (RpReader.Codeunit.al:44-53 P2, on BC 27.5, 28.5 and 29.0).
+// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2, on BC 27.5, 28.5 and 29.0).
 #[test]
 fn on_after_test_run_of_a_failed_method_reads_the_failure_as_the_last_error() {
     let src = checking_runner(

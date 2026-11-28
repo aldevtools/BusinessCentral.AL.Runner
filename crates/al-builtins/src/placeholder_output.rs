@@ -92,14 +92,14 @@ pub fn refusal(mark: &str) -> Signal {
 }
 
 /// The bytes the corpus pins at the start of BC's PDF: the five-byte signature `%PDF-`. ReadText(Text, 5) of a Windows stream
-/// gives '%PDF-' (reports/layouts-saveas/AMReportOutputTests.al:42-45, reports/layouts-saveas/AMRdlcOutput.al:177-180,
-/// al-language-onprem/reports/layouts-saveas/AMRdlcSaveAs.al:199-202), four Byte reads, each after EOS answered No, give
-/// 37,80,68,70 (streams/CjFix.al:128-147 through streams/CjWordSections.al:125 SectionBreaks_WordMergeDataItem_Pdf `Pdf head`).
-/// The bytes after it (the version: '%PDF-1.3' in events/platform-triggers/ReportEventsMoreCallForms.al:93, the placeholder's
+/// gives '%PDF-' (corpus:"LT AM Report Output Tests"/Head, corpus:"LT AM Rdlc Output Tests"/Head,
+/// corpus:"LT AM OP File Facts"/Head), four Byte reads, each after EOS answered No, give
+/// 37,80,68,70 (corpus:"LT CJ Helper"/Head through corpus:"LT CJ Word Sections Tests"/One SectionBreaks_WordMergeDataItem_Pdf `Pdf head`).
+/// The bytes after it (the version: '%PDF-1.3' in corpus:"LT REV More Forms"/REV_Execute_WithRecordRef_SubstituteArgsAndEvents, the placeholder's
 /// '1.4') are not BC's and stay refused.
 pub const PDF_PREFIX: &[u8] = b"%PDF-";
 
-/// The Html placeholder's bytes: a minimal valid html page (reports/layouts-saveas/AMReportOutputTests.al:205 `kind` markup: it
+/// The Html placeholder's bytes: a minimal valid html page (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsHtml `kind` markup: it
 /// starts with `<`). A whole text read of a buffer that holds exactly these bytes gives the rendered content's mark
 /// (`rendered_text::read_whole`).
 pub const HTML: &[u8] =
@@ -179,7 +179,7 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
 }
 
 /// The byte size of the placeholder `mark` (`Blob.Length`, `File.Len`): BC's rendering is not empty (reports/layouts-saveas/
-/// AMReportOutputTests.al:146 and reports/CiReportRunLeads.al:72 `TempBlob.Length() > 0` is Yes), and nothing else about its size
+/// corpus:"LT AM Report Output Tests"/Probe and corpus:"LT CI Report Run Leads"/TrySaveAsId `TempBlob.Length() > 0` is Yes), and nothing else about its size
 /// is pinned. The placeholder's own byte count would be a wrong answer: `Length > 1000` is true on BC (ADR-040 amendment
 /// 2026-11-12, A4). So the size is a value that answers only a comparison with 0 ([`size_order`]); it may be held in a number
 /// variable or a Variant, passed and returned (System Application's Temp Blob.Length() returns Blob.Length), and every other use

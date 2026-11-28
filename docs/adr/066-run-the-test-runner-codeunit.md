@@ -58,20 +58,20 @@ Corpus pin `92da8280`.
 
 | Behavior | Pinned by |
 |---|---|
-| A test codeunit run from inside a test raises `TestCodeUnitNestedInvocation`, also through a custom runner | `al-language/events/platform-triggers/PTestRunnerTriggers.al:161-207` |
-| A declared OnRun runs once before the first method, on the same instance, and is committed; 130454 answers true for `OnRun` | `al-language/codeunits/TestTestCodeunitOnRun.al:5-13` (cites the platform's `NavTestCodeunit.DoRunAsync`) |
+| A test codeunit run from inside a test raises `TestCodeUnitNestedInvocation`, also through a custom runner | `corpus:"LT P Runner Triggers Test"/PRunner_Triggers, corpus:"LT P Runner Triggers Test"/PRunner_BeforeTestRunSkipsAndAfterReportsFailure, corpus:"LT P Runner Triggers Test"/PRunner_WithoutTriggers` |
+| A declared OnRun runs once before the first method, on the same instance, and is committed; 130454 answers true for `OnRun` | `the file header of corpus:"Test TestCU OnRun Runs First"` (cites the platform's `NavTestCodeunit.DoRunAsync`) |
 | `TestIsolation` Codeunit, Function, Disabled and no property (= Disabled); Function returns to the state after OnRun | `al-language-isolation-probe` runners 61300, 61301, 61304, 61305 (Windows nightly, `-testRunnerCodeunitId`); `isolation.rs` cites the cases |
-| Commit inside a test under each isolation | `al-language/codeunits/run-onrun/QuCommitIsolation.al:24-39` |
-| ApplicationArea('') from `OnBeforeTestMethodRun` before each test | `al-language/session-system/TestSessionApplicationAreaTestBoundary.al:13` |
+| Commit inside a test under each isolation | `the file header of corpus:"LT QU Codeunit A"` |
+| ApplicationArea('') from `OnBeforeTestMethodRun` before each test | `the file header of corpus:"Test AppArea Test Boundary"` |
 | 130301 and 130302 run per method, 130302 only when TestPermissions is not Disabled | `al-language-testlibraries/test-framework/testpermissions/BiTp*.al` |
-| Runner frames 130450 and 130454 on the call stack; the Test Runner app among the caller modules; `RunTests` as the outermost scope in an error text | `BiTpDefault.al:29`, `al-language/collections/SsCallerModulesTestRunner.al:42`, `al-language/errors/CuCommitTests.al:563-564` |
-| The runner holds its own "Test Method Line" row in an open transaction while a test runs | `al-language/types/variant/OSmallBuiltins.al:88-90` (comment, from the CopyCompany error) |
+| Runner frames 130450 and 130454 on the call stack; the Test Runner app among the caller modules; `RunTests` as the outermost scope in an error text | `corpus:"LT BI TP Default"/BiTpDefault_Permissions`, `corpus:"LT SS Caller Modules"/CallerModules_InTest_ListsApps`, `corpus:"LT CU Commit Tests"/MaskRunnerScope` |
+| The runner holds its own "Test Method Line" row in an open transaction while a test runs | `corpus:"LT O Small Builtins"/O_Database_CopyCompany` (comment, from the CopyCompany error) |
 | A codeunit whose OnRun raises: no rows, run stays green | ADR-055 (issue 5859 measurement, not a corpus assertion yet; assumption `test-codeunit-onrun-rows`) |
-| The runner's triggers run once for the test codeunit itself with FunctionName `''` (before its OnRun and first method, after its last), also without OnRun; the `''` call after has IsSuccess false when a method failed (P3) | `al-language-isolation-probe/src/RpReader.Codeunit.al:55-69` (runners 61330, 61331; Windows nightly, BC 27.5, 28.5, 29.0) |
+| The runner's triggers run once for the test codeunit itself with FunctionName `''` (before its OnRun and first method, after its last), also without OnRun; the `''` call after has IsSuccess false when a method failed (P3) | `corpus:"LT RP Reader"/P3_DeclaredOnRun, corpus:"LT RP Reader"/P3_NoOnRun` (runners 61330, 61331; Windows nightly, BC 27.5, 28.5, 29.0) |
 | After a failed OnRun, BC 29.0 makes no `''` OnAfterTestRun call; 27.5 and 28.5 make one with IsSuccess false (P5; gate `NoCodeunitAfterTestRunAfterFailedOnRunFrom29`) | `RpReader.Codeunit.al:119-125, 195-202`, `RpReaderB.Codeunit.al:21-30, 41-48` |
-| OnBeforeTestRun answering false skips the method body, and OnAfterTestRun is not called for it (P1) | `RpReader.Codeunit.al:20-31` |
-| OnAfterTestRun: IsSuccess true for a pass and for an error caught by `asserterror`, false for a failure; GetLastErrorText holds the failure (P2) | `RpReader.Codeunit.al:33-53` |
-| A declared OnRun gets both triggers with FunctionName `OnRun` (P3) | `RpReader.Codeunit.al:55-62` |
+| OnBeforeTestRun answering false skips the method body, and OnAfterTestRun is not called for it (P1) | `corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun, corpus:"LT RP Reader"/P1_TrueFromOnBeforeTestRun` |
+| OnAfterTestRun: IsSuccess true for a pass and for an error caught by `asserterror`, false for a failure; GetLastErrorText holds the failure (P2) | `corpus:"LT RP Reader"/P2_IsSuccess, corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun` |
+| A declared OnRun gets both triggers with FunctionName `OnRun` (P3) | `corpus:"LT RP Reader"/P3_DeclaredOnRun` |
 | Rows written by OnBeforeTestRun, OnAfterTestRun and a subscriber survive the isolation rollback under TestIsolation Codeunit and Function, with and without `Commit()`, also for a failing method; the method sees the row of OnBeforeTestRun; its own row is rolled back (P4) | `RpReader.Codeunit.al:71-107` |
 | In the runner, `Ok := Codeunit.Run(test codeunit)` returns false when a method fails and when OnRun fails (the last error is then the OnRun error); the statement form raises nothing (P5, P5b) | `RpReader.Codeunit.al:109-125`, `RpReaderB.Codeunit.al:21-30` |
 | TestPermissions passed to OnBeforeTestRun: Restrictive when neither the method nor the codeunit sets it; the codeunit property applies; a method attribute wins over it (P8, P8b) | `RpReader.Codeunit.al:174-191`, `RpReaderB.Codeunit.al:32-38` |
@@ -239,7 +239,7 @@ tests need these steps) and a row in `docs/probes-needed.md`. When a probe lands
 
 Within one test runner run, the globals of a SingleInstance codeunit that test codeunit A left are still there in the
 next test codeunit B. Table rows A wrote are rolled back per codeunit.
-`al-language/codeunits/TestCuP7ASetter.al:24-58`, `TestCuP7BReader.al:24-37`; identical on BC 27.5, 28.5 and 29.0. This
+`corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows`, `corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft`; identical on BC 27.5, 28.5 and 29.0. This
 covers the SingleInstance codeunits of Microsoft's apps too.
 
 ### What al-runner does today and why it does not copy state
@@ -293,7 +293,7 @@ values that differ.
   also needs a writer that is in it.
 - State left by a refused or not-run test codeunit is not seen (it left no notes).
 - The registered assumption covers what the P7 probe does not pin: whether the Execute permission check of a moved
-  single instance restarts (assumed as `Y93WildScope.al:439` shows for one shape).
+  single instance restarts (assumed as `corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInXapp_C_1` shows for one shape).
 
 ### Conformance
 
@@ -391,7 +391,7 @@ transaction is what BC's next codeunit sees.
   `Dictionary.Set` and a `var` argument as the first access are writes; a field read and `Count` stay reads; a guard
   directly followed by `Get` is guarded with the refill's fingerprint, and so is `if When = 0DT then When :=
   CurrentDateTime`; a write of another global between, an append, a toggle and `ContainsKey` then `Set` on a
-  dictionary (the other entries stay: corpus `XhLog.al`, read by `BiTestHandlerCrossApp.al:87-103`) are not guarded.
+  dictionary (the other entries stay: corpus `corpus:"XH Log"`, read by `corpus:"LT BI XH Reader"/BiXh_Plain_Final, corpus:"LT BI XH Reader"/BiXh_Own_Final`) are not guarded.
 - `crates/al-testrun/src/runtime/single_lane.rs` unit tests: the last writer only; a dependent writer brings its writer,
   an independent one does not; a refused writer is no change; a guard-then-refill with the same value is no link, with
   another value no link under the assumption, and with another global left otherwise a dependence.
@@ -790,7 +790,7 @@ Recommendation: option 1, with option 2 as the bound for chains that option 1 st
    and did not run to its end (amendment 5, decision 3) runs again only when such a test, or a test before it in the
    same codeunit, read one of those globals (`failure_saw_change`). Otherwise it keeps its parallel run, flagged as
    before (`LaneReport::kept` counts these). A failure the test loop did not number counts as the last test, so it
-   always sees every read. Corpus P7B (`TestCuP7BReader.al:24-37`): the reader test reads what codeunit P7A left and
+   always sees every read. Corpus P7B (`corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft`): the reader test reads what codeunit P7A left and
    fails with fresh state, so it still runs again and passes flagged.
 2. **Cap (option 2), opt-in since the owner's change below.** With `--max-replay N` (`serve`: `maxReplay`), a
    codeunit that the per-test rule still selects is not replayed when its own chain (`Found::lane_for` of it alone)
@@ -874,7 +874,7 @@ The first build had the cap on by default at 50 codeunits (`RERUN_CHAIN_LIMIT`).
 
 1. **The walk keeps the single instances** from member to member of a BC session, moved as the lane moves them
    (`ChainWalk::keep_singles`, `KeptSingles`, `run::LANE_SINGLES`). The result of each chain member is then its run in
-   BC's order (P7, `TestCuP7BReader.al:24-37`): no lane re-run, no cap, no per-test rule for chain members.
+   BC's order (P7, `corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft`): no lane re-run, no cap, no per-test rule for chain members.
 2. **Boundaries.** A new BC session (the suite or the hub leg changes) starts with fresh single instances. A chain
    member that is not run (a refused Disabled codeunit) and a member with a test refused while it ran hand nothing on:
    the next member starts fresh (R3 of amendment 3, as the lane does). A failed test hands its state on, as on BC
@@ -1209,7 +1209,7 @@ What this shows:
 An outside user's partner suite reported, for one app: "serial carry chain by reason: 44 tests can take NumberSequence
 numbers (1221.64 s)". Those codeunits ran one after the other for about 20 minutes while the other threads were idle.
 The reason line says why they are in the chain (runner 130450 does not give back numbers a test took:
-`Y35OnRunStorage.al:30-31`, `C302_B2_TestWritesStorage` :457; `IsolProbeAfterRollback.Codeunit.al` S9). It does not say
+`Y35OnRunStorage.al:30-31`, `C302_B2_TestWritesStorage` :457; `corpus:"LT DJ Isol After Rollback"` S9). It does not say
 why they did not run ahead. The "by cause" line of that run is not known yet.
 
 Measured on a synthetic app (40 test codeunits, 3 tests each, about 1 s of work per codeunit; 12 take numbers through
@@ -1377,7 +1377,7 @@ helpers).
 
 ### Test plan
 
-1. P7 corpus pair (`TestCuP7ASetter.al:24-58`, `TestCuP7BReader.al:24-37`): by default the reader fails with fresh
+1. P7 corpus pair (`corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows`, `corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft`): by default the reader fails with fresh
    state and its result carries the hint naming codeunit, app, global and flag; with the flag it passes and runs in
    BC's order, as amendment 8 pins.
 2. A reader that passes with fresh state: no hint.
@@ -1432,8 +1432,8 @@ next are listed in `metrics/strict-order-files.txt` (paths relative to `corpus/t
 runs the test codeunits of the listed files once more, alone, with `strict_order` (`main.rs` `StrictOrder`,
 `al_test_cli::strict_order`), and their cases take that run's outcome (`CorpusRuntime::adopt_cases`). They must pass
 there; they get no not-passing line. A file whose codeunits write the state the probe reads is listed too
-(`TestCuP7ASetter.al` for `TestCuP7BReader.al`). Listed on 2026-11-09: `TestCuP7ASetter.al`, `TestCuP7BReader.al`,
-`run-onrun/SeqCarry.al`, `onrun-storage/Y35OnRunStorage.al`, `data-driven-tests-and-handlers/BiTestHandlerCrossApp.al`
+(`corpus:"CU P7 A Setter"` for `corpus:"CU P7 B Reader"`). Listed on 2026-11-09: `corpus:"CU P7 A Setter"`, `corpus:"CU P7 B Reader"`,
+`corpus:"LT Y56 D1 Deletes"`, `corpus:"LT Y35 A0 Prepare"`, `corpus:"LT BI XH Plain"`
 (the seven cases that failed in the default order: P7B, D2/D3/R3, C302_B2, BiXh_Plain_Final and BiXh_Own_Final). The
 extra run costs one compile rooted at the listed codeunits per pass (BC 29 `--baseline-diff`: 45 s in all on a loaded
 machine).

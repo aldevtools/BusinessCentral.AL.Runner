@@ -1,7 +1,7 @@
 //! `TestHandlerContext` and `DataSourceContext` (BC 29, runtime 18.0) on a variable the test framework did not hand
-//! over: a fresh variable of the type (corpus permissions/ACContexts.al). A context the runner hands to an `ITestDataSource`
+//! over: a fresh variable of the type (corpus:"LT AC Contexts DsCodeunit"). A context the runner hands to an `ITestDataSource`
 //! callback (`LibraryValue::HandedContext`, ADR-059) has its members refused: on BC a call of one there ends the session
-//! (al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiDataDriven.al:29-34, corpus PR 861).
+//! (the file header of corpus:"LT BI DD Calls", corpus PR 861).
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
@@ -32,9 +32,9 @@ fn fresh(r: Option<&mut Value>, ty: &str) -> Result<(), Signal> {
     }
 }
 
-// ACContexts.al:47 (codeunit 77541): `Format(Ctx.CodeunitId())` of a fresh variable is '0'.
+// corpus:"LT AC Contexts ThCodeunitId"/AC_TestHandlerContext_CodeunitId (codeunit 77541): `Format(Ctx.CodeunitId())` of a fresh variable is '0'.
 fn th_codeunit_id(_: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> Out {
-    // BiTestHandler.al:79, :125: the id of the test codeunit in every callback.
+    // corpus:"LT BI TF Handler"/LogCall, corpus:"LT BI TF Tests"/BiTf_D_Observe: the id of the test codeunit in every callback.
     if let Some(id) = handed(&mut r, |c| c.codeunit_id) {
         return Ok(Value::Integer(id));
     }
@@ -42,7 +42,7 @@ fn th_codeunit_id(_: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -
     Ok(Value::Integer(0))
 }
 
-// BiTestHandler.al:79, :125 and BiTestHandlerBehaviorNs.al:26: the test codeunit's name (namespace first) in every callback.
+// corpus:"LT BI TF Handler"/LogCall, corpus:"LT BI TF Tests"/BiTf_D_Observe and corpus:"LT BI TFB Namespace"/BiTfb_Z_Verify: the test codeunit's name (namespace first) in every callback.
 fn th_codeunit_name(_: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> Out {
     if let Some(n) = handed(&mut r, |c| c.codeunit_name.clone()) {
         return Ok(Value::Text(n.into()));
@@ -50,7 +50,7 @@ fn th_codeunit_name(_: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value])
     th_empty_text_of(r)
 }
 
-// BiTestHandler.al:125, BiTestHandlerDefault.al:286: empty in the codeunit callbacks, the procedure's name in the others.
+// corpus:"LT BI TF Tests"/BiTf_D_Observe, corpus:"LT BI DD Only"/Rows2: empty in the codeunit callbacks, the procedure's name in the others.
 fn th_procedure_name(_: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> Out {
     if let Some(n) = handed(&mut r, |c| c.procedure.clone()) {
         return Ok(Value::Text(n.into()));
@@ -58,7 +58,7 @@ fn th_procedure_name(_: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]
     th_empty_text_of(r)
 }
 
-// BiTestHandlerDefault.al:286: the case identifier in the case callbacks, empty in the others.
+// corpus:"LT BI DD Only"/Rows2: the case identifier in the case callbacks, empty in the others.
 fn th_test_case_name(_: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> Out {
     if let Some(n) = handed(&mut r, |c| c.case.clone()) {
         return Ok(Value::Text(n.into()));
@@ -74,8 +74,8 @@ fn th_empty_text_of(r: Option<&mut Value>) -> Out {
 
 // ACContexts.al:131 (codeunit 77546): `Format(Ctx.Success())` of a fresh variable is 'No'.
 fn th_success(_: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> Out {
-    // BiTestHandlerSuccess.al:116 (codeunit 81599): No in every Before callback, Yes in the After callbacks of a passing
-    // procedure or case (also BiTestHandler.al:125, BiTestHandlerDefault.al:286).
+    // corpus:"LT BI HS Pass"/BiTs_Z_Rows (codeunit 81599): No in every Before callback, Yes in the After callbacks of a passing
+    // procedure or case (also corpus:"LT BI TF Tests"/BiTf_D_Observe, corpus:"LT BI DD Only"/Rows2).
     if let Some((b, assumed)) = handed(&mut r, |c| (c.success, c.success_assumed)) {
         if assumed {
             crate::assumptions::assume(crate::assumptions::Assumption::TestHandlerDefaultBeforeSuccess);
@@ -102,7 +102,7 @@ fn th_skip(_: &mut dyn Ctx, mut r: Option<&mut Value>, args: &mut [Value]) -> Ou
     Ok(Value::Null)
 }
 
-// ACContexts.al:22-25 (codeunit 77506): CodeunitId of a fresh DataSourceContext raises this error, code TypeConversion.
+// corpus:"LT AC Contexts DsCodeunit"/AC_DataSourceContext_CodeunitId (codeunit 77506): CodeunitId of a fresh DataSourceContext raises this error, code TypeConversion.
 fn ds_codeunit_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     fresh(r, "DataSourceContext")?;
     Err(Signal::Error(Box::new(crate::native::AlError {
@@ -115,7 +115,7 @@ fn ds_codeunit_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Ou
 }
 
 /// `DataSourceContext.AppId` has no implementation: on a fresh variable it ends the test session on BC 29 and is not
-/// probed (ACContexts.al:8), so a call is refused.
+/// probed (the file header of corpus:"LT AC Contexts DsCodeunit"), so a call is refused.
 pub fn native_for(sig: &Signature) -> Option<NativeFn> {
     Some(match (sig.receiver.as_str(), sig.name.as_str()) {
         ("TestHandlerContext", "CodeunitId") => th_codeunit_id,

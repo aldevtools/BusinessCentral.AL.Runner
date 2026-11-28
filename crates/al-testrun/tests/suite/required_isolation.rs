@@ -1,6 +1,6 @@
 //! `RunOptions::required_isolation`: each test codeunit runs under its own `RequiredTestIsolation`, as BC's TestRunnerHub
 //! runs a test codeunit without handlers (the corpus CI on BC 28 and later). Pinned by
-//! corpus tests/al-language/codeunits/run-onrun/QuCommitIsolation.al (header lines 10-16 and 25-39).
+//! corpus:"LT QU Codeunit A" (header lines 10-16 and 25-39).
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -76,7 +76,7 @@ fn outcome<'a>(o: &'a [(u32, String, Outcome)], test: &str) -> &'a Outcome {
         .2
 }
 
-// QuCommitIsolation.al:466-488 (QU_F04_NextTestSees) and :530-551 (QU_F09): under RequiredTestIsolation = Function the
+// corpus:"LT QU Function A"/QU_F05_WriteTxAroundCommit, corpus:"LT QU Function A"/QU_F06_CodeunitRunAfterCommit (QU_F04_NextTestSees) and corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows (QU_F09): under RequiredTestIsolation = Function the
 // next test sees nothing, the rows a Commit() wrote included.
 const FUNCTION: &str = r#"
 codeunit 50610 "F"
@@ -109,7 +109,7 @@ fn without_the_hub_the_property_has_no_effect() {
 
 // QuCommitIsolation.al:572-718 (QU_D04, QU_D09, QU_D11): under RequiredTestIsolation = Disabled the rows persist into
 // the next codeunit, the write still open when a test ended included. A codeunit that runs before them does not see them;
-// a later codeunit that reads the table does (codeunits run in ascending id order, QuCommitIsolation.al:18-20).
+// a later codeunit that reads the table does (codeunits run in ascending id order, the file header of corpus:"LT QU Codeunit A").
 const DISABLED: &str = r#"
 codeunit 50620 "Before"
 {
@@ -147,7 +147,7 @@ codeunit 50624 "Unrelated"
 "#;
 
 // `B0` runs under runner 130450 (no TestPermissions = Disabled) and comes before DA and DB in id order. Whether BC runs the
-// 130450 leg before or after the hub leg is not measured by a corpus case (RqIsolationModes.al:12 states it in the header
+// 130450 leg before or after the hub leg is not measured by a corpus case (the file header of corpus:"LT RQ Codeunit A" states it in the header
 // only), so a 130450 codeunit placed before a hub codeunit that can leave rows, and that reads them, is not run.
 #[test]
 fn disabled_isolation_from_the_property_keeps_everything_for_the_later_codeunits() {
@@ -182,7 +182,7 @@ fn a_codeunit_before_the_hub_writers_that_reads_nothing_of_them_runs() {
     );
 }
 
-// A handler codeunit (`X`) reads only the table a runner 130450 codeunit's OnRun wrote (`A`, QuCommitIsolation.al:18-20:
+// A handler codeunit (`X`) reads only the table a runner 130450 codeunit's OnRun wrote (`A`, the file header of corpus:"LT QU Codeunit A":
 // in id order under runner 130450). Only the hub writer's place against them is not pinned, and `X` reads nothing it
 // wrote: it runs from what `A` left, as on main.
 const HANDLER_AFTER_ONRUN: &str = r#"
@@ -302,7 +302,7 @@ fn not_run(o: &Outcome, part: &str) -> bool {
     matches!(o, Outcome::NotRun(w) if w.contains(part))
 }
 
-// What a Disabled codeunit leaves after a test that did not pass is not pinned (QuCommitIsolation.al:22: a test that fails
+// What a Disabled codeunit leaves after a test that did not pass is not pinned (the file header of corpus:"LT QU Codeunit A": a test that fails
 // after Commit() is not asked): a later codeunit that reads what it wrote is not run.
 #[test]
 fn a_reader_after_a_disabled_codeunit_with_a_failed_test_is_not_run() {
@@ -328,7 +328,7 @@ codeunit 50631 "After"
     assert!(not_run(outcome(&o, "A1_Reads"), "Disabled"), "{o:?}");
 }
 
-// The hub runs only codeunits without handlers (QuCommitIsolation.al:11-13); one with handlers runs under runner 130450 as
+// The hub runs only codeunits without handlers (the file header of corpus:"LT QU Codeunit A"); one with handlers runs under runner 130450 as
 // Codeunit isolation (RqIsolationModes.al:673-839). RequiredTestIsolation = None is not pinned, and neither is whether a
 // later codeunit with handlers sees what a Disabled codeunit left.
 #[test]
@@ -374,7 +374,7 @@ codeunit 50644 "HandlerReader"
     );
     // A codeunit with handlers runs under runner 130450, as Codeunit isolation (RqIsolationModes.al:673-839).
     assert_eq!(outcome(&o, "H1"), &Outcome::Pass, "{o:?}");
-    // A codeunit with an OnRun trigger is pinned now (RqIsolationModes.al:396-472).
+    // A codeunit with an OnRun trigger is pinned now (corpus:"LT RQ Function A").
     assert_eq!(outcome(&o, "R1"), &Outcome::Pass, "{o:?}");
     assert!(not_run(outcome(&o, "N1"), "None"), "{o:?}");
     assert_eq!(outcome(&o, "D1"), &Outcome::Pass, "{o:?}");
@@ -446,7 +446,7 @@ codeunit 50662 "Later Reader"
 }
 
 // StartSession in a test raises TestStartSessionNotAllowed under a runner's TestIsolation = Codeunit
-// (session-system/TestStartSessionRecord.al) and under RequiredTestIsolation = Function on the TestRunnerHub
+// (corpus:"Test StartSession Record") and under RequiredTestIsolation = Function on the TestRunnerHub
 // (RqIsolationModes.al:454-462). Under Disabled BC starts the session and it runs to its end (:585-614 RQ_D03, RQ_D04, BC 28
 // and later): the session's codeunit runs inside the call.
 const START_SESSION: &str = r#"
@@ -478,9 +478,9 @@ fn start_session_under_the_hub_fails_under_function_and_runs_under_disabled() {
     assert_eq!(outcome(&o, "SD1"), &Outcome::Pass, "{o:?}");
 }
 
-// RqIsolationModes.al:396-472 (RQ_F01-RQ_F04, hub, BC 28+): under RequiredTestIsolation = Function a codeunit with an OnRun
+// corpus:"LT RQ Function A" (RQ_F01-RQ_F04, hub, BC 28+): under RequiredTestIsolation = Function a codeunit with an OnRun
 // trigger runs: OnRun runs once, its writes (committed and left open) survive into every test, a test's own write does not
-// reach the next test, and StartSession fails with TestStartSessionNotAllowed (:454-462).
+// reach the next test, and StartSession fails with TestStartSessionNotAllowed (corpus:"LT RQ Function A"/RQ_F03_StartSession).
 const FUNCTION_ONRUN: &str = r#"
 codeunit 50630 "FO"
 {
@@ -520,7 +520,7 @@ fn function_isolation_on_the_hub_keeps_what_onrun_wrote_for_each_test() {
     }
 }
 
-// RqIsolationModes.al:532-568 and :616 (RQ_D01, RQ_D02, RQ_D11, hub, BC 28+): under RequiredTestIsolation = Disabled a
+// corpus:"LT RQ Disabled A"/RQ_D01_FirstTest, corpus:"LT RQ Disabled A"/RQ_D02_SecondTest, corpus:"LT RQ Disabled B"/RQ_D11_NextCodeunitSees (RQ_D01, RQ_D02, RQ_D11, hub, BC 28+): under RequiredTestIsolation = Disabled a
 // codeunit with an OnRun trigger runs: the tests see OnRun's writes and each other's, and so does the next codeunit.
 const DISABLED_ONRUN: &str = r#"
 codeunit 50640 "DO"
@@ -549,7 +549,7 @@ fn disabled_isolation_on_the_hub_keeps_what_onrun_wrote_for_the_later_codeunits(
     }
 }
 
-// RqIsolationModes.al:357-369 #else (RQ_C11 on BC 27): under Microsoft's runner 130450 a test codeunit's OnRun runs outside
+// corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else (RQ_C11 on BC 27): under Microsoft's runner 130450 a test codeunit's OnRun runs outside
 // the codeunit isolation, so what it wrote, committed or not, reaches the later codeunits; the tests' writes do not.
 const ONRUN_130450: &str = r#"
 codeunit 50650 "CO"
@@ -577,7 +577,7 @@ fn under_runner_130450_what_onrun_wrote_reaches_the_later_codeunits() {
         assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
     }
     // A codeunit on the TestRunnerHub (BC 28+, no handlers, TestPermissions = Disabled) rolls OnRun's writes back
-    // (RqIsolationModes.al:357-362).
+    // (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees).
     let o = run(ONRUN_130450, true);
     assert_eq!(
         outcome(&o, "CO11_NextCodeunitReads"),
@@ -587,7 +587,7 @@ fn under_runner_130450_what_onrun_wrote_reaches_the_later_codeunits() {
 }
 
 // Under runner 130450 only what a test codeunit's OnRun writes reaches the later codeunits; its tests' writes are rolled
-// back with the codeunit (RqIsolationModes.al:357-369 #else, RQ_C11 on BC 27). When OnRun does not run to its end here,
+// back with the codeunit (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else, RQ_C11 on BC 27). When OnRun does not run to its end here,
 // a later codeunit that reads a table OnRun can write is not run; one that reads only a table the tests name runs.
 #[test]
 fn an_unfinished_onrun_under_runner_130450_blocks_only_readers_of_what_onrun_writes() {
@@ -627,7 +627,7 @@ codeunit 50672 "Reads Other"
 
 // Under runner 130450 what a test codeunit's OnRun leaves in isolated storage and in the number sequences, committed and
 // open, reaches the later codeunits as its rows do; the TestRunnerHub (BC 28+) drops it with the rows
-// (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al C301_B1_OnRunCommittedStorage, C301_B1_OnRunSequences,
+// (testlibraries corpus:"LT Y35 A0 Prepare" C301_B1_OnRunCommittedStorage, C301_B1_OnRunSequences,
 // C301_B1_OnRunOpenWrites; C306_B6_OnRunStorage for the hub).
 const ONRUN_STORAGE_130450: &str = r#"
 codeunit 50680 "OnRun Storage"
@@ -705,7 +705,7 @@ fn under_runner_130450_a_refused_onrun_that_writes_nothing_known_does_not_hold_b
 
 // Under runner 130450 a test's writes to isolated storage and its new number sequences are rolled back with the codeunit,
 // but a number a test took from an older sequence (Next) is not given back: the later codeunits see it taken
-// (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al:30-31, C302_B2_TestWritesStorage :447-457).
+// (testlibraries the file header of corpus:"LT Y35 A0 Prepare", C302_B2_TestWritesStorage corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage).
 const TEST_NEXT_130450: &str = r#"
 codeunit 50684 "Prepares Sequence"
 {
@@ -759,7 +759,7 @@ fn under_runner_130450_a_number_a_test_took_reaches_the_later_codeunits() {
         "V := NumberSequence.Next('S', false);\n        NumberSequence.Insert('N'",
         "NumberSequence.Restart('S', 5, false);\n        NumberSequence.Insert('N'",
     );
-    // The Restart is rolled back with the codeunit (SeqCarry.al R1_Act :325-347, read by R2_Act :406-411): the later
+    // The Restart is rolled back with the codeunit (corpus:"LT Y56 D1 Deletes" R1_Act corpus:"LT Y56 D3 Reads"/D3_Report, corpus:"LT Y56 D3 Reads"/Log, corpus:"LT Y56 D3 Reads"/Replay, read by R2_Act corpus:"LT Y56 R1 Restarts"/R1_Act): the later
     // codeunit sees the number OnRun took, 100, not the 101 a Next in the test would have left.
     let o = run(&restarted, false);
     assert_eq!(outcome(&o, "RT1"), &Outcome::Fail("current 100".into()), "{o:?}");
@@ -849,7 +849,7 @@ fn under_runner_130450_a_delete_a_test_made_is_rolled_back_for_the_later_codeuni
     let o = run(TEST_DELETE_130450, false);
     assert_eq!(outcome(&o, "DL1"), &Outcome::Pass, "{o:?}");
     assert_eq!(outcome(&o, "RD1"), &Outcome::Pass, "{o:?}");
-    // Pinned by codeunits/run-onrun/SeqCarry.al D1_Act/D2_Act (corpus pin 9cf26907): a clean pass, no assumption.
+    // Pinned by corpus:"LT Y56 D1 Deletes" D1_Act/D2_Act (corpus pin 9cf26907): a clean pass, no assumption.
     assert_eq!(assumptions_of(TEST_DELETE_130450, "RD1"), vec![]);
     let took_first = TEST_DELETE_130450.replace(
         "NumberSequence.Delete('D', false);",
@@ -916,7 +916,7 @@ fn issue_6638_a_restart_in_an_earlier_codeunit_leaves_the_later_codeunits_runnab
         &Outcome::Pass,
         "{o:?}"
     );
-    // The reporter's repro passes clean: SeqCarry.al R1_Act/R2_Act pin the rollback (corpus pin 9cf26907).
+    // The reporter's repro passes clean: corpus:"LT Y56 D1 Deletes" R1_Act/R2_Act pin the rollback (corpus pin 9cf26907).
     for t in [
         "RestartOfTheSequenceTheInstallCreatedKeepsIt",
         "ALaterCodeunitInsertsAndReadsItsOwnRow",
@@ -939,7 +939,7 @@ fn issue_6638_a_restart_in_an_earlier_codeunit_leaves_the_later_codeunits_runnab
 
 // Under runner 130450 a test's Restart of an older sequence is rolled back with the codeunit, and so are the numbers it
 // took after the Restart; those it took before stay taken. A Restart in the OnRun trigger carries. Corpus branch
-// al-runtime-rs-staging-y56, codeunits/run-onrun/SeqCarry.al R1_Act :325-347, read by R2_Act :406-411 (SaaS BC 29:
+// al-runtime-rs-staging-y56, corpus:"LT Y56 D1 Deletes" R1_Act corpus:"LT Y56 D3 Reads"/D3_Report, corpus:"LT Y56 D3 Reads"/Log, corpus:"LT Y56 D3 Reads"/Replay, read by R2_Act corpus:"LT Y56 R1 Restarts"/R1_Act (SaaS BC 29:
 // Y56-I-R Current 2, Y56-I-RS 1, Y56-O-R 1).
 const TEST_RESTART_130450: &str = r#"
 codeunit 50695 "Makes Restart Sequences"

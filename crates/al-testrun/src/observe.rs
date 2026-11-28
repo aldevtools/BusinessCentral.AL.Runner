@@ -390,7 +390,7 @@ struct Walk<'a> {
     whole: HashSet<usize>,
     /// The `DotNet` declarations of `PermissionTestHelper`: its constructor, `Clear` and `Dispose` start and stop the
     /// permissions mock with no set assigned, which touches no data (corpus permissions/
-    /// TestPermissionsMockEnforcement.al:74-97; al-vm dotnet/server_classes.rs).
+    /// corpus:"Test Perm Mock Enforcement"/ClearedAssignments_TheSameInsertIsAllowed; al-vm dotnet/server_classes.rs).
     mock: HashSet<usize>,
     objects: &'a al_ir::Objects,
     seen_objects: HashSet<usize>,
@@ -839,7 +839,7 @@ mod tests {
     }
 
     /// Starting, clearing and stopping the permissions mock touch no data (corpus permissions/
-    /// TestPermissionsMockEnforcement.al:74-97); assigning a set is refused when it runs.
+    /// corpus:"Test Perm Mock Enforcement"/ClearedAssignments_TheSameInsertIsAllowed); assigning a set is refused when it runs.
     #[test]
     fn the_permissions_mock_without_a_set_cannot_observe_the_baseline() {
         let dotnet = "dotnet { assembly(\"Microsoft.Dynamics.Nav.PermissionTestHelper\") { type(\"Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper\"; \"PermissionTestHelper\") { } } }\n";
@@ -859,7 +859,7 @@ mod tests {
 
     /// `CompanyName` answers the company the session works in, which the host gives it when it starts (al-vm
     /// sessionops.rs `cx.company`), never a row the install code wrote. The corpus's Probe Observer scrubs it from
-    /// every observed value (_fixtures/ProbeObserver.Codeunit.al:81-83), so most of the corpus's tests call it.
+    /// every observed value (corpus:"Probe Observer"/Scrub), so most of the corpus's tests call it.
     #[test]
     fn the_company_name_of_the_session_cannot_observe_the_baseline() {
         let src = "codeunit 60001 Scrubber { procedure Scrub(V: Text): Text begin

@@ -41,7 +41,7 @@ pub(super) fn first_login(hub: bool, isolation: TestIsolation, session: &Session
 /// A session that starts from data holding a login it shares (`held`: the run's one login, or the login of the session
 /// runner 130450 runs its codeunits in, al-vm `Session::runner_login`) takes that login's session state from its image in
 /// place of a second login, and what the runner noted of it, marked (LgnDisabledLoginWrites.al:471, :546: no second
-/// login; SingleInstance state lasts for the session, TestCuP7BReader.al:24-37; runner 130450: corpus PR 1657,
+/// login; SingleInstance state lasts for the session, corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft; runner 130450: corpus PR 1657,
 /// LgnRunnerSessions.al:424, :426). `None`: no image, or the session is not a thaw target; nothing of it changed.
 pub(super) fn thaw_held(
     session: &mut Session,

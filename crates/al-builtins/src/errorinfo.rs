@@ -1,5 +1,5 @@
-//! `ErrorInfo`: a property bag describing an error (corpus errors/errorinfo/TestErrorInfoType.al,
-//! TestErrorInfoErrorType.al). Raising one (`Error(ErrorInfo)`), collecting errors and the
+//! `ErrorInfo`: a property bag describing an error (corpus:"Test ErrorInfo Type",
+//! corpus:"Test ErrorInfo ErrorType"). Raising one (`Error(ErrorInfo)`), collecting errors and the
 //! callback of an action are not here: they need the error pipeline.
 //!
 //! ErrorInfo: the property bag, Error(ErrorInfo), collected errors. Entry points: `raise`, `copy_of`,
@@ -48,9 +48,9 @@ pub fn set_callstack_of(v: &Value, stack: &str) {
     }
 }
 
-/// `Callstack`: empty until the error is raised (session-system/TestProbeSessionMiscContracts.al:ErrorInfo_Callstack_IsAvailable); a
+/// `Callstack`: empty until the error is raised (corpus:"PA Misc Contracts"/ErrorInfo_Callstack_IsAvailable); a
 /// collected error has the frames of its `Error` call, a CR LF after each, and on BC 27.5 the runner's frames after them
-/// (session-system/callstack/CallstackFullText.al; al-vm `collected_call_stack`). A frame whose format is not pinned stands as
+/// (corpus:"LT AG Callstack Full Text"; al-vm `collected_call_stack`). A frame whose format is not pinned stands as
 /// the untracked mark, so no text function reads past it.
 fn callstack(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let cell = match &r {
@@ -75,8 +75,8 @@ fn with_state<R>(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState) -> R
     };
     let mut held = cell.borrow_mut();
     // A declared but never created ErrorInfo takes a property and gives it back
-    // (types/TestHttpRequestFileUploadFieldErrorContracts.al:FieldError_WithErrorInfoAndWithText sets
-    // `Message` on one and raises it). It is not collectible (session-system/TestProbeSessionMiscContracts.al:
+    // (corpus:"Probe Http FileUpload FE"/FieldError_WithErrorInfoAndWithText sets
+    // `Message` on one and raises it). It is not collectible (corpus:"PA Misc Contracts":
     // ErrorInfo_UnsetAndOrdinals).
     if matches!(&*held, LibraryValue::Empty) {
         *held = LibraryValue::ErrorInfo(fresh(String::new(), false));
@@ -134,7 +134,7 @@ fn fresh(message: String, collectible: bool) -> ErrorInfoState {
         title: String::new(),
         detailed_message: String::new(),
         control_name: String::new(),
-        // Verbosity::Error and DataClassification::CustomerContent (errors/errorinfo/TestErrorInfoType.al:30-34).
+        // Verbosity::Error and DataClassification::CustomerContent (the file header of corpus:"Test ErrorInfo Type").
         verbosity: 1,
         data_classification: 0,
         error_type: None,
@@ -154,7 +154,7 @@ fn wrap(s: ErrorInfoState) -> Value {
 }
 
 /// `ErrorInfo.Create()` is collectible; `Create(Message[, Collectible, ...])` is not unless asked
-/// (errors/errorinfo/TestErrorInfoType.al:21-60,:225-245).
+/// (the file header of corpus:"Test ErrorInfo Type", corpus:"Test ErrorInfo Type"/Create_WithMessage_SetsMessageAndLeavesOtherDefaults, corpus:"Test ErrorInfo Type"/TextAccessors_RoundTrip_AndAreMutuallyIndependent).
 fn create(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if a.is_empty() {
         let mut s = fresh(String::new(), true);
@@ -175,7 +175,7 @@ fn create(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
             }
         }
         s.record_id = Some(id);
-        // The SystemId is the record's (errors/errorinfo/BcErrorInfoSystemId.al:69-99), which is not read here:
+        // The SystemId is the record's (corpus:"BC ErrorInfo SystemId"/SystemId_From_Create_With_Record), which is not read here:
         // a read of it is refused.
         s.system_id = Some(Value::Unknown(std::sync::Arc::from(
             "the SystemId of an ErrorInfo created with a record (the record's SystemId is not carried over yet)",
@@ -272,8 +272,8 @@ fn collectible(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     set(r, |s| s.collectible = b)
 }
 
-/// Both members round-trip (errors/errorinfo/TestErrorInfoErrorType.al:25-45); the default is Client
-/// (record/ProbePropertyAssignmentForms.al:302-329, BC 27.5).
+/// Both members round-trip (corpus:"Test ErrorInfo ErrorType"); the default is Client
+/// (corpus:"Probe Property Assign Forms"/ErrorInfo_EnumProperties_AssignThenReadBothForms, BC 27.5).
 fn error_type(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if a.is_empty() {
         return with_state(r, |s| option("ErrorType", s.error_type.unwrap_or(0)));
@@ -282,7 +282,7 @@ fn error_type(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     set(r, |s| s.error_type = Some(o))
 }
 
-/// `Err.RecordId := Rid` reads back and leaves the TableId as it was (record/ProbePropertyAssignmentForms.al:352-373).
+/// `Err.RecordId := Rid` reads back and leaves the TableId as it was (corpus:"Probe Property Assign Forms"/ErrorInfo_RecordId_AssignAndDefault).
 fn record_id(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if let Some(id) = a.first() {
         let id = id.clone();
@@ -292,7 +292,7 @@ fn record_id(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 /// `Err.SystemId := G` reads back, a null Guid reads as null, and a fresh ErrorInfo holds a null Guid
-/// (errors/errorinfo/EnTErrorInfoProps.al:42, :106-115, :259-262).
+/// (corpus:"LT EnT ErrorInfo Props"/Create_Defaults, corpus:"LT EnT ErrorInfo Props"/Create_FullOverload, corpus:"LT EnT ErrorInfo Props"/Properties_RecordId_SystemId).
 fn system_id(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if let Some(g) = a.first() {
         let g = match g {
@@ -304,11 +304,11 @@ fn system_id(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     Ok(with_state(r, |s| s.system_id.clone())?.unwrap_or(Value::Guid([0; 16])))
 }
 
-/// A fresh ErrorInfo carries no custom dimensions (errors/errorinfo/TestErrorInfoType.al:423-442). An assigned
+/// A fresh ErrorInfo carries no custom dimensions (corpus:"Test ErrorInfo Type"/CustomDimensions_FreshIsEmpty_AndRoundTripsAssignedEntries). An assigned
 /// dictionary is held, not copied: an entry added to it later shows through `CustomDimensions()`
-/// (record/ProbePropertyAssignmentForms.al:332-349, BC 27.5). So is the empty one a read gives: `CustomDimensions.Add` on a
-/// fresh ErrorInfo keeps the entry (errors/error-texts/ErrorMessage.al:225-227 `customdims after add`,
-/// errors/PnBErrorsCollections.al:270 and :329-358 `dims=1:Dim1=Val1`).
+/// (corpus:"Probe Property Assign Forms"/ErrorInfo_CustomDimensions_Assign, BC 27.5). So is the empty one a read gives: `CustomDimensions.Add` on a
+/// fresh ErrorInfo keeps the entry (corpus:"LT SyT Error Forms"/ErrorInfo_Properties `customdims after add`,
+/// corpus:"LT PnB ErrorInfo"/RoRaiseFull, corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_And_Client, corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit `dims=1:Dim1=Val1`).
 fn custom_dimensions(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if a.is_empty() {
         // The dictionary is handed out by reference: a later `Add` on it is a write to the ErrorInfo.
@@ -327,7 +327,7 @@ fn custom_dimensions(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
 }
 
 /// Actions are stored for the client; there is none in a test, so they only have to bind and not
-/// disturb the object (errors/errorinfo/TestErrorInfoType.al:523-557).
+/// disturb the object (corpus:"Test ErrorInfo Type"/AddAction_WithRealTarget_NoThrow_AndLeavesStateIntact, corpus:"Test ErrorInfo Type"/AddNavigationAction_NoThrow_AndLeavesStateIntact).
 fn add_action(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     text(a, 0)?;
     let codeunit = int(a, 1)?;
@@ -377,7 +377,7 @@ fn add_navigation_action(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]
 }
 
 /// `Error(ErrorInfo)`: raises the message as it is for a client error
-/// (errors/errorinfo/TestErrorInfoErrorType.al:50-65). A collectible one is collected inside a collecting scope.
+/// (corpus:"Test ErrorInfo ErrorType"/ErrorType_RoundTrips_BothMembers, corpus:"Test ErrorInfo ErrorType"/ClientErrorType_ReportsTheMessageVerbatim). A collectible one is collected inside a collecting scope.
 pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let Some(info @ Value::Library(_, cell)) = a.first() else {
         return unsupported(format!("Error with {} as an ErrorInfo", a.first().describe()));
@@ -387,8 +387,8 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         _ => return unsupported("Error with an ErrorInfo nobody created"),
     };
     // An internal error hides its message behind a fixed text and a correlation id (session/
-    // TestProbeSessionMiscContracts.al:ErrorInfo_ErrorClientAndInternal; the id changes from run to run). Collected, its Message
-    // is that text with a line break before the id (errors/PnBErrorsCollections.al:329-358 `internal message`).
+    // corpus:"PA Misc Contracts"/ErrorInfo_ErrorClientAndInternal; the id changes from run to run). Collected, its Message
+    // is that text with a line break before the id (corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_And_Client, corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit `internal message`).
     let (message, collected_message) = if internal {
         let g = c.new_guid();
         let id = crate::pagefmt::guid_text(&g);
@@ -400,7 +400,7 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         (message, None)
     };
     // A collectible error inside a `[ErrorBehavior(Collect)]` scope is kept and execution goes on
-    // (errors/errorinfo/TestErrorInfoType.al:448-459); a non-collectible one unwinds even there (:474-490).
+    // (corpus:"Test ErrorInfo Type"/CollectibleError_UnderCollectScope_DoesNotAbortCaller); a non-collectible one unwinds even there (corpus:"Test ErrorInfo Type"/NonCollectibleError_InCollectScope_IsNotCollected).
     if collectible {
         let collected = match &collected_message {
             Some(m) => {
@@ -414,8 +414,8 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
             return Ok(Value::Null);
         }
     }
-    // The flag's text for any classification, the default one, custom dimensions included (P86LastError.al:54, :88-104,
-    // :121, :145, :169).
+    // The flag's text for any classification, the default one, custom dimensions included (corpus:"LT P86 Last Error"/ErrorInfo_CustomerContent, corpus:"LT P86 Last Error"/ErrorInfo_OtherClassifications,
+    // corpus:"LT P86 Last Error"/ErrorInfo_DefaultClassification, corpus:"LT P86 Last Error"/ErrorInfo_CustomDimensions, corpus:"LT P86 Last Error"/ErrorInfo_DimensionsAndCustomerContent).
     Err(Signal::Error(Box::new(crate::native::AlError {
         message,
         code: "Dialog".into(),
@@ -424,7 +424,7 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     })))
 }
 
-/// The text an Internal error shows instead of its message (session-system/TestProbeSessionMiscContracts.al:
+/// The text an Internal error shows instead of its message (corpus:"PA Misc Contracts":
 /// ErrorInfo_ErrorClientAndInternal).
 pub const INTERNAL_ERROR_TEXT: &str =
     "An error has occurred. If the error persists, please contact your system administrator.";

@@ -2,7 +2,7 @@
 //! Decimal, BC's overflow error for the one pinned shape (issue 9267). Entry points: `sum_difference_product`.
 //!
 //! BC raises `Value was either too large or too small for a Decimal.` (AL:Overflow) for the largest Decimal times the
-//! Integer 10 (errors/PnBErrorsCollections.al:564-566, :585-586 `decimalOverflow`). That one cell is pinned: the
+//! Integer 10 (corpus:"LT PnB Runtime Errors"/Arithmetic_ErrorTexts `decimalOverflow`). That one cell is pinned: the
 //! largest Decimal on the left, the Integer 10 on the right. Every other overflow (another value, `+`, `-`, a Decimal
 //! on both sides, the Integer on the left, a negative operand) is not pinned and refuses.
 

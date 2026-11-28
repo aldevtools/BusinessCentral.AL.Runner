@@ -13,19 +13,19 @@ pub struct AlError {
 }
 
 /// The .NET exception type behind an error, for `GetLastErrorObject`. Only the kinds the corpus pins are named
-/// (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObject.al); an error raised any other way is
+/// (corpus:"LT LEO Tests"); an error raised any other way is
 /// `Unknown` and `GetLastErrorObject` refuses it, naming the code.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ExceptionKind {
     #[default]
     Unknown,
-    /// `Error('literal', args)`: NavNCLDialogException, code `Dialog` (GetLastErrorObject.al:138-230).
+    /// `Error('literal', args)`: NavNCLDialogException, code `Dialog` (corpus:"LT LEO Tests").
     Dialog,
     /// `Error(Text, ...)` with a text that is not a literal (a Label, a variable): assumed the same exception.
     DialogComputed,
-    /// `Get` without a row: NavCSideRecordNotFoundException, code `DB:RecordNotFound` (GetLastErrorObject.al:232-255).
+    /// `Get` without a row: NavCSideRecordNotFoundException, code `DB:RecordNotFound` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow).
     RecordNotFound,
-    /// A division by zero: NavALException with an inner exception, code `AL:DivideByZero` (GetLastErrorObject.al:257-280).
+    /// A division by zero: NavALException with an inner exception, code `AL:DivideByZero` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterDivisionByZero).
     DivideByZero,
     /// Set by `ClearLastError`: no error, as opposed to the default of a session where no error has happened yet.
     Cleared,
@@ -38,7 +38,7 @@ pub enum ExceptionKind {
 }
 
 /// How the text of `Error(Text, ...)` or `FieldError(Field, Text)` is written in the code: the text `GetLastErrorText(true)`
-/// answers depends on it (errors/last-error/LastErrorTextExcludeLabel.al, error-handling/
+/// answers depends on it (corpus:"LT Err Text Exclude Label", error-handling/
 /// lt-last-error-text-forms/). Lowering decides it from the syntax.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorTextForm {
@@ -53,8 +53,8 @@ pub enum ErrorTextForm {
 }
 
 /// How an error was raised, for the text `GetLastErrorText(true)` answers (corpus
-/// format-evaluate/P86LastError.al, errors/last-error/P70_02LastErrFlag.al,
-/// errors/PnF01LastErrorFlag.al). An origin the corpus does not pin is `Unknown` and refused.
+/// corpus:"LT P86 Last Error", corpus:"LT P70 LastErr Flag Rt",
+/// corpus:"LT PnF LastErr Flag"). An origin the corpus does not pin is `Unknown` and refused.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum ErrorOrigin {
     #[default]
@@ -65,10 +65,10 @@ pub enum ErrorOrigin {
     Redacted(String),
 }
 
-/// The text of `Error(ErrorInfo)` for the flag (P86LastError.al:54, :88-104, :121, :145, :169).
+/// The text of `Error(ErrorInfo)` for the flag (corpus:"LT P86 Last Error"/ErrorInfo_CustomerContent, corpus:"LT P86 Last Error"/ErrorInfo_OtherClassifications, corpus:"LT P86 Last Error"/ErrorInfo_DefaultClassification, corpus:"LT P86 Last Error"/ErrorInfo_CustomDimensions, corpus:"LT P86 Last Error"/ErrorInfo_DimensionsAndCustomerContent).
 pub const PERSONAL_DATA_REMOVED: &str = "This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.";
 
-/// The text of `Error('literal', args)` for the flag (P86LastError.al:189, PnF01LastErrorFlag.al:85, :103).
+/// The text of `Error('literal', args)` for the flag (corpus:"LT P86 Last Error"/PlainError_Exclude, corpus:"LT PnF LastErr Flag"/Flag_ErrorWithArgument, corpus:"LT PnF LastErr Flag"/Flag_ErrorPlain).
 pub const USE_ERROR_WITH_A_TEXT_CONSTANT: &str = "Use ERROR with a text constant to improve telemetry details";
 
 /// Raises an AL error with a pinned text and code, and the pinned text `GetLastErrorText(true)` answers for it.
@@ -82,7 +82,7 @@ pub fn raise_redacted<T>(message: impl Into<String>, code: &str, redacted: impl 
 }
 
 /// The text `GetLastErrorText(true)` answers for an error .NET raised without a privacy classification
-/// (errors/last-error/LastErrorFlagRuntimeCodes.al:168, :171, :174, :215). Only the raise sites that file measured carry it.
+/// (corpus:"ERR LastErr Codes Test"/ArgumentOutOfRange_ExcludeFlag, corpus:"ERR LastErr Codes Test"/Dictionary_ExcludeFlag). Only the raise sites that file measured carry it.
 pub const NOT_CLASSIFIED: &str =
     "Message not shown because the NavBaseException constructor was used without privacy classification";
 
@@ -120,7 +120,7 @@ pub(crate) fn date_invalid<T>() -> Result<T, Signal> {
 }
 
 /// Raises "The operation cannot be performed on a closing date value." (code ClosingDateOperation; the text and code of a
-/// for loop over a closing date, language/ControlFlow.al:607). Each caller cites the pin of its raise site.
+/// for loop over a closing date, corpus:"LT SyT Control Flow"/QX_ForLoop_DateControlVariable). Each caller cites the pin of its raise site.
 pub fn closing_date_operation<T>() -> Result<T, Signal> {
     raise(
         "The operation cannot be performed on a closing date value.",
@@ -128,7 +128,7 @@ pub fn closing_date_operation<T>() -> Result<T, Signal> {
     )
 }
 
-/// The text of the InvalidGuidFormat error: a text that is no Guid where a Guid is needed (types/W7Scalars.al:46-76).
+/// The text of the InvalidGuidFormat error: a text that is no Guid where a Guid is needed (corpus:"W7 Scalars"/TextToGuid_AssignmentForms).
 pub const INVALID_GUID_FORMAT: &str = "Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits.";
 
 /// Raises the InvalidGuidFormat error. Each caller cites the pin of its raise site.
@@ -138,7 +138,7 @@ pub fn invalid_guid_format<T>() -> Result<T, Signal> {
 
 /// Raises an AL error with a pinned text and code.
 pub fn raise<T>(message: impl Into<String>, code: &str) -> Result<T, Signal> {
-    // A division by zero carries no customer content: the flag leaves its text (P86LastError.al:RuntimeError_Other `div_excl`).
+    // A division by zero carries no customer content: the flag leaves its text (corpus:"LT P86 Last Error"/RuntimeError_Other `div_excl`).
     let (origin, exception) = if code == "AL:DivideByZero" {
         (ErrorOrigin::SameText, ExceptionKind::DivideByZero)
     } else {

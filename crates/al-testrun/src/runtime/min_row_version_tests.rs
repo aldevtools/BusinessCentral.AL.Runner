@@ -4,7 +4,7 @@ use super::*;
 use al_sema::workspace::AppSource;
 
 // Database.MinimumActiveRowVersion across the tests of a test codeunit, as the corpus probe
-// tests/al-language/metadata/platform-tables/MinimumActiveRowVersionStages.al (corpus PR 1236) measured it on BC 27.5, 28.5
+// corpus:"MRV Default Tests" (corpus PR 1236) measured it on BC 27.5, 28.5
 // and 29.0: the value is LastUsedRowVersion() + 1 when the codeunit starts, before any write of the codeunit, and stays the
 // same through an open Insert and Modify, Commit, further writes and a DeleteAll, also in the next test, under
 // RequiredTestIsolation Codeunit and Function alike (lines 4-8, 66-206); the first row inserted after the codeunit starts
@@ -253,8 +253,8 @@ fn min_active_row_version_follows_the_probe_under_function_isolation() {
 }
 
 // The value is taken when the codeunit starts, not at the first read: a first read after three writes, open or committed,
-// is below LastUsedRowVersion() + 1 and the last row is above it (probe MinimumActiveRowVersionStages.al:208-246, codeunit
-// 97990, and :248-287, codeunit 97991), also after the runner's codeunit-level OnBeforeTestRun wrote and committed a row.
+// is below LastUsedRowVersion() + 1 and the last row is above it (probe corpus:"MRV Open First Tests", codeunit
+// 97990, and corpus:"MRV Committed First Tests", codeunit 97991), also after the runner's codeunit-level OnBeforeTestRun wrote and committed a row.
 #[test]
 fn min_active_row_version_first_read_after_own_writes_under_codeunit_isolation() {
     let got = outcomes(FIXTURE, 60344, Some(60345), TestIsolation::Codeunit, false);

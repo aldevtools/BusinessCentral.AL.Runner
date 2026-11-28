@@ -2,7 +2,7 @@
 //!
 //! A Media field holds the id of its media object; a MediaSet field holds the id of its set, and
 //! the set holds the ids of its media objects. Both are stored as a Guid, null for an empty field
-//! (streams/media/TestMediaEmptyMediaId.al). The media objects and the sets live in the session's
+//! (corpus:"Test Media Empty MediaId"). The media objects and the sets live in the session's
 //! `MediaStore`, the stand-in for the platform tables "Tenant Media" and "Tenant Media Set"
 //! (ADR-013 gives those tables rows). The field only holds the id once the record is written,
 //! so an import that was not followed by `Modify` is not seen by the next `Get`.
@@ -56,8 +56,8 @@ pub struct StreamCall {
 pub enum FileColumn {
     /// `Media.ImportFile`: the path as given (onprem streams/media/MediaFiles.al:337 'media file name' = '<tmp><name>').
     Path(String),
-    /// `MediaSet.ImportFile`: the bare file name, without the folder (onprem streams/media/MediaFiles.al:351 'mediaset file name' =
-    /// '<name>', :256-259 `filename_longer_than_name=No`; Windows BC 27.5, 28.5 and 29.0 and bc-linux dc007079, corpus bump 62).
+    /// `MediaSet.ImportFile`: the bare file name, without the folder (onprem corpus:"LT S Media Files"/QX_MediaAndMediaSet_ImportFile_Jpeg#'mediaset file name' 'mediaset file name' =
+    /// '<name>', corpus:"LT S Media Files"/MediaSet_ImportFile_ExportFile `filename_longer_than_name=No`; Windows BC 27.5, 28.5 and 29.0 and bc-linux dc007079, corpus bump 62).
     Bare(String),
 }
 
@@ -168,7 +168,7 @@ fn coded_data_then_end(rest: &[u8]) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeasuredJpegLogo {
     /// Fixture E's 8 x 8 baseline logo (tests/al-language-xapp-e/logo.jpg). Its Published Application logo is pinned
-    /// (UsAppLogoJpeg.al:82-120); its Guided Experience icon is measured by the probe only (UsLogo_GuidedExperienceIcon_Jpeg8x8_AppE).
+    /// (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE); its Guided Experience icon is measured by the probe only (UsLogo_GuidedExperienceIcon_Jpeg8x8_AppE).
     Fixture8x8,
     /// One of the logos of fixtures G, H, J and K, width by height: measured by the probe only, as a Published Application logo
     /// and as a Guided Experience icon.
@@ -262,7 +262,7 @@ fn jfif_300_dpi(b: &[u8]) -> bool {
 }
 
 /// The size a PNG header gives (`IHDR` at byte 16: width and height, big endian).
-/// A media whose name made it `image/jpeg` while it holds a PNG (ReMediaJpgHoldingPng.al:108): BC stores the picture
+/// A media whose name made it `image/jpeg` while it holds a PNG (corpus:"LT RE Media Jpg Holding Png"/RE_MediaAndMediaSet_ImportFile_JpgHoldingPng): BC stores the picture
 /// re-encoded (111 bytes on Linux, other bytes on Windows, the test ignores both), so its Tenant Media Content is not pinned.
 pub fn jpg_holding_png(o: &MediaObject) -> bool {
     o.mime == "image/jpeg" && png_size(&o.bytes).is_some()
@@ -288,7 +288,7 @@ pub struct MediaStore {
     /// still holds the id (streams/media/TestMediaPngImport.al:441-674 QE_Media_*): that holder has no value any more.
     pub removed: Rc<RefCell<std::collections::HashSet<Id>>>,
     /// Media imported into a field of a Media Resources row, which BC keeps out of Tenant Media
-    /// (metadata/platform-tables/PtCloudTables.al:352): their Tenant Media row is refused.
+    /// (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob): their Tenant Media row is refused.
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
 }
 
@@ -311,7 +311,7 @@ fn store(c: &mut dyn Ctx) -> Result<&mut MediaStore, Signal> {
 fn text_arg(a: &[Value], i: usize) -> Result<String, Signal> {
     // A Guid description is its text form, in braces and upper case: Guided Experience Impl imports an app's logo with
     // `Icon.ImportStream(IconInStream, ExtensionId)` and the Tenant Media Description reads '{E92BE076-...}' (onprem
-    // session-system/UsAppLogo.al:170-186, corpus PR 816).
+    // corpus:"LT US App Logo"/UsLogo_GuidedExperienceIcon_CallerD, corpus PR 816).
     if let Some(Value::Guid(g)) = a.get(i) {
         return Ok(crate::format::format_guid(g));
     }
@@ -390,7 +390,7 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
     };
     let id = c.new_guid();
     // A PNG without a MIME type is `image/png`, and its Tenant Media row has its size (corpus
-    // streams/media/PXMediaFileName.al: `Mime Type` is `image/png` also when it is omitted, 1 x 1).
+    // corpus:"PX Media Probe": `Mime Type` is `image/png` also when it is omitted, 1 x 1).
     let size = png_size(&bytes);
     let mime = if mime.is_empty() && size.is_some() {
         "image/png".to_string()
@@ -428,7 +428,7 @@ fn has_value(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     if id == [0; 16] {
         return Ok(Value::Boolean(false));
     }
-    // A holder whose media another holder let go keeps the id but has no value (streams/media/TestMediaPngImport.al:441-470
+    // A holder whose media another holder let go keeps the id but has no value (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
     // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete has_value`).
     Ok(Value::Boolean(
         c.media_store().is_none_or(|m| !m.removed.borrow().contains(&id)),
@@ -442,11 +442,11 @@ fn media_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
 /// `Media.ImportStream` gives the field a new media. `MediaSet.ImportStream` fills an empty set only;
 /// extending what a set already holds is not pinned, so it is refused.
 fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
-    // A field that already holds a media takes the new one (corpus streams/media/PXMediaFileName.al:
+    // A field that already holds a media takes the new one (corpus:"PX Media Probe":
     // ImportStream_DescriptionOnly_AndEmptyDescription imports into the same field twice); what becomes
     // of the old media object is not pinned, it stays.
     let empty = id_of(&r)? == [0; 16];
-    // An empty stream imports no media: the field holds none afterwards (streams/StTMedia.al:MediaImportEmptyStream, `HasValue` No).
+    // An empty stream imports no media: the field holds none afterwards (corpus:"LT StT Media"/MediaImportEmptyStream, `HasValue` No).
     // What the call answers is not pinned; the null Guid is assumed.
     if pending_of(a.first()).is_none()
         && matches!(a.first(), Some(Value::Library(_, h))
@@ -470,7 +470,7 @@ const IMPORT_INTO_A_SET: &str = "an import into a MediaSet always makes a media"
 fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let current = id_of(&r)?;
     if current != [0; 16] {
-        // Another import adds a member and answers the set's id again (streams/StTMedia.al:MediaSetImportThreeArgs `count2` 2,
+        // Another import adds a member and answers the set's id again (corpus:"LT StT Media"/MediaSetImportThreeArgs `count2` 2,
         // :MediaSetImportTwiceAdds `count` 2 and `ids-differ` No).
         if !store(c)?.sets.borrow().contains_key(&current) {
             return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
@@ -485,7 +485,7 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return Ok(Value::Guid(current));
     }
     // The set's own id is what the call returns and what MediaId answers; the member has another
-    // (streams/media/TestMediaSetPersistence.al:127-155).
+    // (corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_MediaId_EqualsReturnedId, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Item_DiffersFromMediaId).
     let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
     let set = c.new_guid();
     store(c)?.sets.borrow_mut().insert(set, vec![member]);
@@ -498,22 +498,22 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
 fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let id = id_of(&r)?;
     if id == [0; 16] {
-        // An empty field exports without an error, writes nothing and answers false (streams/StTMedia.al:177-192
-        // MediaExportStreamEmpty `len` 0, types/W7Media.al:155-171 ExportStream_OfAnEmptyField `exported length` 0; al-runner issue
-        // 5993: streams/StTMedia.al SO_MediaExportStream_InitNotInserted, SO_MediaExportStream_InsertedEmpty `returned=No len=0`).
+        // An empty field exports without an error, writes nothing and answers false (corpus:"LT StT Media"/MediaExportStreamEmpty
+        // MediaExportStreamEmpty `len` 0, corpus:"W7 Media Probes"/ExportStream_OfAnEmptyField ExportStream_OfAnEmptyField `exported length` 0; al-runner issue
+        // 5993: corpus:"LT StT Media" SO_MediaExportStream_InitNotInserted, SO_MediaExportStream_InsertedEmpty `returned=No len=0`).
         // The Layout of a built-in Report Layout List row, whose content the corpus does not pin, refuses in the lowering (al-sema
         // call.rs).
         return Ok(Value::Boolean(false));
     }
     let Some(obj) = store(c)?.objects.borrow().get(&id).cloned() else {
-        // A media another holder let go exports nothing and answers false (streams/media/TestMediaPngImport.al:441-470
+        // A media another holder let go exports nothing and answers false (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
         // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete export_result`, `export_nonempty`).
         if store(c)?.removed.borrow().contains(&id) {
             return Ok(Value::Boolean(false));
         }
         return unsupported("Media.ExportStream of a media the session does not hold");
     };
-    // A Word package stored re-zipped exports without an error (al-language-onprem/streams/media/MediaFiles.al:500-505
+    // A Word package stored re-zipped exports without an error (corpus:"LT S Media Files"/RD_Media_ImportFile_Docx
     // RD_Media_ImportFile_Docx; Config. XML Exchange.ExportMedia in the DemoTool company build) and gives the stored bytes (corpus PR
     // 1469, MediaDocxRezip.al:667 'export is the stored content'): the stream is marked with the import's mark, so a look at what it
     // holds is refused (`media_word_package`).
@@ -572,9 +572,9 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         }
         LibraryValue::OutStream(blob, ..) => {
             // An imported PNG comes back re-encoded on every major: 68 bytes export as 99 other bytes on Windows BC 27, 28 and 29
-            // (types/W7Media.al:141-145, ExportStream_OfAnImportedPicture, corpus bump 34; bc-linux #161). The export itself
-            // succeeds (streams/StTMedia.al:170 and :213, MediaExportStream and MediaExportAfterReload). The re-encoded bytes are
-            // pinned for one 1x1 PNG only (streams/media/Y44MediaExportStream.al DocAttach_Png_ExportStream), which
+            // (corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture, ExportStream_OfAnImportedPicture, corpus bump 34; bc-linux #161). The export itself
+            // succeeds (corpus:"LT StT Media"/MediaExportStream, corpus:"LT StT Media"/MediaExportAfterReload, MediaExportStream and MediaExportAfterReload). The re-encoded bytes are
+            // pinned for one 1x1 PNG only (corpus:"LT Y44 Media ExportStream" DocAttach_Png_ExportStream), which
             // gives no encoder: the stream's buffer is marked like an unproduced report (ADR-040) and any look at it is refused.
             let mut buf = blob.borrow_mut();
             buf.bytes.clear();
@@ -608,7 +608,7 @@ fn set_item(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let known = id == [0; 16] || store(c)?.sets.borrow().contains_key(&id);
     match item {
         Some(m) => Ok(Value::Guid(m)),
-        // Index 0 and an index past the members raise (streams/StTMedia.al:MediaSetEmpty `item0`, `item1`;
+        // Index 0 and an index past the members raise (corpus:"LT StT Media"/MediaSetEmpty `item0`, `item1`;
         // :MediaSetImportTwiceAdds `item3`, `item0`). A negative index is not pinned.
         None if known && i == 0 => crate::native::raise(
             "The parameter index must have a value greater than zero.",
@@ -634,7 +634,7 @@ fn set_remove(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     Ok(Value::Boolean(members.len() != before))
 }
 
-/// `MediaSet.Insert(MediaId)` (streams/media/TestMediaSetPersistence.al:424-600, QV_MediaSet_Insert_*; AL Runner issue 5683):
+/// `MediaSet.Insert(MediaId)` (corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_ItemOfAnotherRow, corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_SameIdTwice, corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_RecordNotInserted, corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_UnknownAndNullId, corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_SourceRemovesAfterwards, QV_MediaSet_Insert_*; AL Runner issue 5683):
 /// the id of a media that another set holds (another row, another table, another field) goes into an empty set, which
 /// then gets a set id of its own, and the call answers true. An id the set already holds, an id of no media and the null
 /// id answer false and raise nothing. The field holds the new set id at once, a row not yet inserted too; a Modify or
@@ -646,7 +646,7 @@ fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Insert with this argument");
     };
     let m = *m;
-    // The case that stores such a row (streams/media/Y48TenantMediaRows.al:634-649) puts it into no MediaSet.
+    // The case that stores such a row (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack) puts it into no MediaSet.
     if c.is_stored_tenant_media_id(m) {
         return unsupported("MediaSet.Insert of the ID of a Tenant Media row an AL Insert stored (not pinned)");
     }
@@ -674,10 +674,10 @@ fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
 
 /// `Media.ImportFile` and `MediaSet.ImportFile` (OnPrem): a file name that is empty raises "The specified path is
 /// invalid.", one that names no file "Could not find a part of the path '<path>'.", both with the code InvalidPath
-/// and nothing imported (onprem session-system/PZMediaImportFile.al, BC 29.0). Importing a file that exists is not pinned:
+/// and nothing imported (onprem corpus:"PZ Media ImportFile", BC 29.0). Importing a file that exists is not pinned:
 /// which MIME type and description the Tenant Media row keeps for it is unknown, so it is refused.
 /// The bytes of the file `ImportFile` names, or the error of an empty path or a missing file
-/// (session-system/PZMediaImportFile.al).
+/// (corpus:"PZ Media ImportFile").
 fn import_file_bytes(c: &mut dyn Ctx, a: &[Value]) -> Result<(String, Vec<u8>), Signal> {
     let name = text_arg(a, 0)?;
     if name.is_empty() {
@@ -690,7 +690,7 @@ fn import_file_bytes(c: &mut dyn Ctx, a: &[Value]) -> Result<(String, Vec<u8>), 
 }
 
 /// `Media.ImportFile(FileName, Description)`. A `.jpg` file holding a JPEG: the returned id is the media's, the Tenant Media
-/// row has the description, `image/jpeg`, the picture's size and the path as File Name (onprem streams/media/MediaFiles.al:293-340
+/// row has the description, `image/jpeg`, the picture's size and the path as File Name (onprem corpus:"LT S Media Files"/QX_MediaAndMediaSet_ImportFile_Jpeg
 /// QX_MediaAndMediaSet_ImportFile_Jpeg, also for `.JPG`). A `.png` file holding a PNG is answered alike under the
 /// assumption `media-importfile-png`. A Word document follows `media_word_package::media_import_file`. Any other file is refused
 /// (which of content and extension decides is not pinned).
@@ -711,7 +711,7 @@ fn import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         }
         (Some(crate::media_word_package::FileImport::Rezipped(mime)), ..) => (mime, (0, 0)),
         (None, "jpg", Some(size), _) => ("image/jpeg", size),
-        // A .jpg holding a PNG: the name decides the MIME type, the PNG data the size (onprem streams/media/ReMediaJpgHoldingPng.al:108,
+        // A .jpg holding a PNG: the name decides the MIME type, the PNG data the size (onprem corpus:"LT RE Media Jpg Holding Png"/RE_MediaAndMediaSet_ImportFile_JpgHoldingPng,
         // 'media tenant'). Its stored content is re-encoded, not pinned (`jpg_holding_png`).
         (None, "jpg", None, Some(size)) if name.ends_with(".jpg") => ("image/jpeg", size),
         (None, "png", _, Some(size)) => {
@@ -748,7 +748,7 @@ fn import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     Ok(Value::Guid(id))
 }
 
-/// The file name of `path` without its folder: what follows the last `\\` (the corpus imports from TemporaryPath(), MediaFiles.al:52
+/// The file name of `path` without its folder: what follows the last `\\` (the corpus imports from TemporaryPath(), corpus:"LT S Media Files"/BaseOf
 /// BaseOf).
 fn bare_file_name(path: &str) -> &str {
     path.rsplit_once('\\').map_or(path, |(_, name)| name)
@@ -783,7 +783,7 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     let (mime, (width, height)) = match (word, ext, jpeg_size(&bytes), png_size(&bytes)) {
         (Some(mime), ..) => (mime, (0, 0)),
         (None, e, Some(size), _) if e.eq_ignore_ascii_case("jpg") => ("image/jpeg", size),
-        // ReMediaJpgHoldingPng.al:108 'mediaset item 1 tenant': as for Media.ImportFile.
+        // corpus:"LT RE Media Jpg Holding Png"/RE_MediaAndMediaSet_ImportFile_JpgHoldingPng 'mediaset item 1 tenant': as for Media.ImportFile.
         (None, "jpg", None, Some(size)) => ("image/jpeg", size),
         (None, "PNG", _, Some(size)) => ("image/png", size),
         (None, e, _, Some(size)) if e.eq_ignore_ascii_case("png") => {
@@ -823,12 +823,12 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
 }
 
 /// `MediaSet.ExportFile(Prefix)` as Config. XML Exchange.ExportMediaSet calls it in the company build (onprem
-/// streams/media/MediaFiles.al:776, RJ_MediaSet_ExportFile_ConfigPackageShape): it returns the number of items and writes one file per
+/// corpus:"LT S Media Files"/RjTryList, RJ_MediaSet_ExportFile_ConfigPackageShape): it returns the number of items and writes one file per
 /// item, `<Prefix>-1`, `<Prefix>-2` ... with no extension; file n holds the Tenant Media content of the n-th Tenant Media Set
 /// row of the set in primary key order (ID, Media ID), not Item(n); only a set of one item is served. Only the company build's file system is served (owner rule
 /// 2026-10-22), and only items `MediaSet.ImportFile` read: each is written as a file a look at is refused (a PNG is re-encoded
 /// on every major; whether a JPEG keeps its bytes is not pinned since corpus bump 62: Windows BC 29.0 re-encodes it, the Linux
-/// image keeps it, MediaFiles.al ignores 'tenant item bytes same as files', corpus issue 723). Refused: any other
+/// image keeps it, corpus:"LT S Media Files" ignores 'tenant item bytes same as files', corpus issue 723). Refused: any other
 /// item, an empty set, a set of two or more items, an empty prefix and a folder that does not exist (the errors are not
 /// pinned).
 fn set_export_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -858,7 +858,7 @@ fn set_export_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
             "MediaSet.ExportFile of a set of two or more items (which item each numbered file holds follows the order of Guid keys, which is not pinned)",
         );
     }
-    // `None`: BC re-encodes the item (a PNG on every major, W7Media.al:141-145; a .jpg holding a PNG, ReMediaJpgHoldingPng.al:108),
+    // `None`: BC re-encodes the item (a PNG on every major, corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture; a .jpg holding a PNG, corpus:"LT RE Media Jpg Holding Png"/RE_MediaAndMediaSet_ImportFile_JpgHoldingPng),
     // or whether it does is not pinned (a JPEG, see above), so the file is written with the mark of a re-encoded media and a look at
     // it is refused (as Media.ExportStream does).
     for id in &items {

@@ -1,5 +1,5 @@
 //! `=`, `<>` and `<` of the comparison cells of the run matrix whose operand converts in a way the general comparison does
-//! not know (LT Y31 Cmp, Y31ConvCmp.al).
+//! not know (LT Y31 Cmp, corpus:"LT Y31 Cmp Integer").
 
 use super::{Family, Kind};
 use crate::native::Signal;

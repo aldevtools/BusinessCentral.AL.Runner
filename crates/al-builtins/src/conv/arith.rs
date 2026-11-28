@@ -1,5 +1,5 @@
 //! `+` and `-` of the arithmetic cells of the run matrix whose operand converts in a way the general arithmetic does not
-//! know (LT Y31 Ar, Y31ConvAr.al).
+//! know (LT Y31 Ar, corpus:"LT Y31 Ar Integer").
 
 use super::{Family, Kind};
 use crate::native::Signal;

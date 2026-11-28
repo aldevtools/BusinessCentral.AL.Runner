@@ -10,8 +10,8 @@ pub(crate) fn holds_no_stream(l: &LibraryValue) -> bool {
 }
 
 /// `Length` and `ReadText` of an InStream that holds no stream raise NotInitialized, cleared
-/// (streams/instream-outstream/Y62GoneInStream.al:GoneStream_Clear `after clear`, `readtext after clear`, writer Y62) or never
-/// created (StreamUncreatedUse.al:106-109 `in_length`, `in_readtext`).
+/// (corpus:"LT Y62 Gone InStream"/GoneStream_Clear `after clear`, `readtext after clear`, writer Y62) or never
+/// created (corpus:"STR Uncreated Use Test"/UncreatedInStream_EveryMethod `in_length`, `in_readtext`).
 pub(crate) fn refuse_cleared(r: Option<&Value>) -> Result<(), Signal> {
     match r {
         Some(Value::Library(_, h)) if holds_no_stream(&h.borrow()) => Err(crate::xml::uninitialized("InStream")),
@@ -20,7 +20,7 @@ pub(crate) fn refuse_cleared(r: Option<&Value>) -> Result<(), Signal> {
 }
 
 /// `EOS`, `Position` and `Read(Text)` of an InStream that was never created raise NotInitialized
-/// (StreamUncreatedUse.al:UncreatedInStream_EveryMethod, :100-110 `in_eos`, `in_position`, `in_read`); of a cleared one they are
+/// (corpus:"STR Uncreated Use Test"/UncreatedInStream_EveryMethod, corpus:"STR Uncreated Use Test"/UncreatedInStream_EveryMethod `in_eos`, `in_position`, `in_read`); of a cleared one they are
 /// not measured and refused. `method` names the call for the refusal.
 pub(crate) fn refuse_uncreated(r: Option<&Value>, method: &str) -> Result<(), Signal> {
     match r {
@@ -42,9 +42,9 @@ pub(crate) fn never_created(v: Option<&Value>) -> bool {
 
 /// A write to, or a `CopyStream` from or into, a stream that was never created (`nav` names the stream that holds none:
 /// `InStream` or `OutStream`). Used, `WriteText(Text)` and `Write(Integer)` answer 0 and `CopyStream` false, without writing
-/// (streams/instream-outstream/StreamUncreatedUse.al:57-60 and :123-124 `out_writetext`, `out_write`; :61-66 and :125
-/// `out_copystream`; :41-45 and :111 `in_copystream`); as a statement they raise NotInitialized (UncreatedStreams_StatementForms,
-/// :183-233).
+/// (corpus:"STR Uncreated Use Test"/TryOut, corpus:"STR Uncreated Use Test"/UncreatedOutStream_EveryMethod `out_writetext`, `out_write`; corpus:"STR Uncreated Use Test"/TryOut, corpus:"STR Uncreated Use Test"/UncreatedOutStream_EveryMethod
+/// `out_copystream`; corpus:"STR Uncreated Use Test"/TryIn, corpus:"STR Uncreated Use Test"/UncreatedInStream_EveryMethod#'in_copystream' `in_copystream`); as a statement they raise NotInitialized (UncreatedStreams_StatementForms,
+/// corpus:"STR Uncreated Use Test"/TryStatement, corpus:"STR Uncreated Use Test"/ObserveStatement, corpus:"STR Uncreated Use Test"/UncreatedStreams_StatementForms).
 pub(crate) fn uncreated_result(used: bool, nav: &str, answer: Value) -> Result<Value, Signal> {
     if used {
         Ok(answer)
@@ -54,8 +54,8 @@ pub(crate) fn uncreated_result(used: bool, nav: &str, answer: Value) -> Result<V
 }
 
 /// `InStream.ResetPosition()` as a statement on an InStream never created raises NotInitialized naming NavInStream
-/// (tests/al-language/streams/instream-outstream/UhUntouchedStreams.al:88 `Untouched_InStream_ResetPosition`, step `inreset`
-/// :44-48). Other forms and a cleared stream go on (and refuse there).
+/// (corpus:"LT UH Untouched Streams"/Untouched_InStream_ResetPosition `Untouched_InStream_ResetPosition`, step `inreset`
+/// corpus:"LT UH Untouched Streams"/Try). Other forms and a cleared stream go on (and refuse there).
 pub(crate) fn reset_uncreated(r: Option<&Value>, used: bool) -> Result<(), Signal> {
     if !used && never_created(r) {
         return Err(crate::xml::uninitialized("InStream"));
@@ -71,7 +71,7 @@ pub(crate) fn copy_both_uncreated(used: bool) -> Result<Value, Signal> {
 }
 
 /// The `RecordState::unpinned_buffer` reason of a record after [`import_from_uncreated`] answered: what the record holds after
-/// the import is not implemented (UhUntouchedStreamsAfter.al codeunit 66995 measures it), so its field, a write of it to the store and a copy of it refuse (al-vm `records.rs`
+/// the import is not implemented (corpus:"LT UH Streams After Import" codeunit 66995 measures it), so its field, a write of it to the store and a copy of it refuse (al-vm `records.rs`
 /// `unpinned_buffer_op` and `copy_refused_mark`, `interp.rs` `read_record_field`, `refs.rs` `gettable_record_copy`, `recmeta.rs`
 /// `format_composite_value`) until a read fills the buffer again. A `Clear` of the variable keeps it.
 pub const UNCREATED_IMPORT_BUFFER: &str = "a record after Media or MediaSet ImportStream from an InStream never created: what its field holds afterwards is not implemented (streams/instream-outstream/UhUntouchedStreamsAfter.al, codeunit 66995)";
@@ -105,7 +105,7 @@ pub fn import_from_uncreated(
     Some(Value::Guid([0; 16]))
 }
 
-/// The probe's `Pic` (UhUntouchedStreams.al:37-40): a record of a stored table that no Insert, Get or Find reached, in the
+/// The probe's `Pic` (corpus:"LT UH Untouched Streams"/Try): a record of a stored table that no Insert, Get or Find reached, in the
 /// session's company, with no other unpinned buffer.
 fn measured_receiver(r: &RecordState) -> bool {
     !r.temporary

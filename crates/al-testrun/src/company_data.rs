@@ -326,7 +326,7 @@ impl FileSystem for ResourceFiles {
     /// Only a folder AL code created in the temporary folder: the files written directly in it, in name order without case,
     /// each as the folder joined with `/` to the file name as first written (the same join as `staged_folder_files`, for the
     /// runtime's .NET System.IO.Path). Windows BC 29.0 lists the files MediaSet.ExportFile wrote there (windows-check-results
-    /// 2026-10-23 RJ item B; corpus tests/al-language-onprem/streams/media/MediaFiles.al:776, RJ_MediaSet_ExportFile_ConfigPackageShape,
+    /// 2026-10-23 RJ item B; corpus:"LT S Media Files"/RjTryList, RJ_MediaSet_ExportFile_ConfigPackageShape,
     /// cu 61286) and lists every folder in name order without case, never in creation order (windows-check-results 2026-10-23
     /// listing order, cu 61287 LO_ListingOrder: created a,C,b lists a,b,C; B,a lists a,B). The names compare upper-cased, as
     /// NTFS orders its entries. Corpus bump 62 pins this order; until it lands the caller marks
@@ -348,12 +348,12 @@ impl FileSystem for ResourceFiles {
         Some(files.into_iter().map(|name| format!("{dir}/{name}")).collect())
     }
     /// The temporary folder and what is in it, a folder staged in the user folder, and the empty text (Directory.Exists('')
-    /// is No: QxDotNetDemoShapes.al:281). Any other path (another drive, a relative one) is not served.
+    /// is No: corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static). Any other path (another drive, a relative one) is not served.
     fn serves_path(&self, path: &str) -> bool {
         path.is_empty() || Self::in_temp(path) || matches!(Self::from_user_folder(path), std::borrow::Cow::Owned(_))
     }
     /// The temporary folder exists, a folder AL code created in it until it is removed, and a staged folder of the user
-    /// folder (QxDotNetDemoShapes.al:271-291: missing No, created Yes, with a closing separator Yes, a file No, '' No,
+    /// folder (corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static: missing No, created Yes, with a closing separator Yes, a file No, '' No,
     /// TemporaryPath Yes, deleted No).
     fn dir_exists(&self, path: &str) -> bool {
         if path.is_empty() {
@@ -367,7 +367,7 @@ impl FileSystem for ResourceFiles {
             && self.resolve_entry(path).is_some_and(|p| p.is_dir())
     }
     /// A folder of the temporary folder, with the folders above it (FileManagement.ServerCreateDirectory of a nested folder:
-    /// QxDotNetDemoShapes.al:304-307). A file of that name is refused (the .NET exception is not pinned).
+    /// corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). A file of that name is refused (the .NET exception is not pinned).
     fn create_dir(&mut self, path: &str) -> Result<(), String> {
         if !Self::in_temp(path) {
             return Err("a folder outside the temporary folder".into());
@@ -384,8 +384,8 @@ impl FileSystem for ResourceFiles {
         }
         Ok(())
     }
-    /// Removes a folder AL code created, recursively with its folders and files (QxDotNetDemoShapes.al:317-325), or
-    /// an empty one without (:326-327). A missing folder, or one that holds something without `recursive`, raises a .NET
+    /// Removes a folder AL code created, recursively with its folders and files (corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations), or
+    /// an empty one without (corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). A missing folder, or one that holds something without `recursive`, raises a .NET
     /// exception no test pins: refused.
     fn remove_dir(&mut self, path: &str, recursive: bool) -> Result<(), String> {
         let k = Self::dir_key(path);

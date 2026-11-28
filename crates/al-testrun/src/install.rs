@@ -1,11 +1,11 @@
 //! The install code of an app (ADR-046 step A): its `Subtype = Install` codeunits' `OnInstallAppPerCompany` and
 //! `OnInstallAppPerDatabase` triggers, and its subscribers to the same two events of `Extension Triggers` (decision 1;
-//! events/platform-triggers/PeVFixtures.al:395-407, PeVTests.al:284). [`plan`] lists them per app and part,
+//! corpus:"LT V Subs"/ExtInstallPerCompany, corpus:"LT V Subs"/ExtInstallPerDatabase, corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted). [`plan`] lists them per app and part,
 //! [`facts`] works out which tables a test may not read because the runtime cannot know their install rows, and
 //! [`run_apps_under_test`] runs the apps under test one after the other.
 //!
 //! What BC does (amendment 1, A1): one app's whole install ends before the next app's begins
-//! (record/BfInstallTests.al:239); each app installs in a session of its own, not the test
+//! (corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder); each app installs in a session of its own, not the test
 //! session (`:142-144`, `:168`); per company the install session raises Company Triggers OnCompanyOpen and
 //! OnCompanyOpenCompleted (to every installed app's subscribers, see [`company_open`]), then runs the routines (`:125-140`,
 //! `company open calls`); SingleInstance state starts again in
@@ -299,7 +299,7 @@ fn object_id(lowered: &Lowered, o: usize) -> u32 {
 }
 
 /// The highest codeunit id the order probes could publish: the sandbox refused 120000 (corpus PR 810, writer UR,
-/// install-upgrade/install-order/UrBlockOrderTests.al:9-11).
+/// the file header of corpus:"LT UR Block Order Tests").
 const HIGHEST_PROBED_ID: u32 = 99_999;
 
 /// What is known of BC's order of the install routines `a` and `b` of one app and part (ADR-046 amendment 3).
@@ -307,11 +307,11 @@ const HIGHEST_PROBED_ID: u32 = 99_999;
 /// Install codeunit triggers and Extension Triggers subscribers of one app run as one sequence in ascending codeunit id,
 /// in each company and in the per-database part, across the 65536 id boundary (install-upgrade/install-order/
 /// UrBlockOrderTests.al:59-81, 50300 50301 50302 before 90511 90512 90515, corpus PR 810, writer UR, branch
-/// al-runtime-rs-staging-ur 1ac158e1; inside one block install-upgrade/install-order/UmInstallOrder.al:120-125, corpus PR
+/// al-runtime-rs-staging-ur 1ac158e1; inside one block corpus:"LT UM Install Order Tests"/InstallCodeunits_OneApp_RunOrderPerPart, corpus PR
 /// 807). Both are in the pinned corpus. Ids above 99999 could not be published there: the same integer comparison is an
 /// assumption. Two subscribers of one codeunit are not
 /// pinned (every pin has one routine per codeunit and event). The earlier contradiction,
-/// record/BfInstallTests.al:239, is SystemRowVersion of buffered plain Inserts (UrBlockOrderTests.al:99-115),
+/// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder, is SystemRowVersion of buffered plain Inserts (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts),
 /// not the run order.
 fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
     if a.0 == b.0 {
@@ -415,7 +415,7 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
                 };
                 // A2 d, kept by amendment 3: BC gives a row a plain Insert wrote its SystemRowVersion only when it writes
                 // its insert buffer, later than rows of routines that ran after it
-                // (install-upgrade/install-order/UrBlockOrderTests.al:99-115, the cause of BfInstallTests.al:239); this
+                // (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts, the cause of corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder); this
                 // runtime stamps at the Insert. So the row versions of install rows do not follow the run order.
                 let rows = format!(
                     "{name} has {} install routines in the {} part, and BC gives a row a plain Insert wrote its SystemRowVersion only when it writes its insert buffer, which this runtime does not model, so the row versions of their rows are not pinned (ADR-046 amendment 3)",
@@ -592,7 +592,7 @@ pub(crate) fn run_apps_under_test(
     session.set_install_written_tables(None);
     session.set_install_rows(None);
     session.set_install_without_client(false);
-    // The test session does not see the SingleInstance state of the install run (PeVTests.al:297, fact 6).
+    // The test session does not see the SingleInstance state of the install run (corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted, fact 6).
     session.reset_single_instances();
     session.commit_transaction();
     (skipped, notes)
@@ -660,9 +660,9 @@ fn install_app_under_test(
             continue;
         }
         // Decision 3, step 4a: the per-company part once in each declared company, in list order (the session
-        // company first: record/BfInstallTests.al:125-137, rows #1-#6, and
-        // install-upgrade/install-order/AvInstallOrder.al:56-67, `first per-company run`); one company completes
-        // before the next starts (BfInstallTests.al:239). Without `--companies`, the session company only.
+        // company first: corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, rows #1-#6, and
+        // corpus:"LT AV Install Order"/InstallCodeunit_PerDatabaseAndPerCompany_OrderAndCount, `first per-company run`); one company completes
+        // before the next starts (corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder). Without `--companies`, the session company only.
         let companies: Vec<String> = match part {
             Part::Database => vec![String::new()],
             Part::Company if session.companies().is_empty() => vec![company.clone()],
@@ -799,7 +799,7 @@ fn install_app_under_test(
 
 /// The group 1 shape install routine `(oi, ri)` runs in (al-vm `group1_sessions.rs`): `InstallTrigger` of it for an install
 /// codeunit's OnInstallAppPerCompany trigger where the probe measured it (`measured`: the per-company part in the session
-/// company, G1sXaInstall.al:115-117); `Off` for every other routine (an "Extension Triggers" subscriber among them).
+/// company, corpus:"LT G1S XA Log"/OnAfterLogin); `Off` for every other routine (an "Extension Triggers" subscriber among them).
 pub(crate) fn group1_trigger_shape(lowered: &Lowered, measured: bool, (oi, ri): (usize, usize)) -> Group1InstallShape {
     let objs = &lowered.program.objects;
     if measured
@@ -967,9 +967,9 @@ fn depends_on(lowered: &Lowered) -> Vec<BTreeSet<u32>> {
 /// app at a time in dependency order and an app's install code sees only the apps installed before it and itself: during
 /// XApp A's install no subscriber of XApp B (which depends on A) or of the main app ran and `NavApp.GetModuleInfo` of B
 /// was false; during B's install A's and B's subscribers ran, the main app's did not (corpus branch
-/// al-runtime-rs-staging-y3: install-upgrade/install-order/InstallOrderSubscriberTests.al:66-79 (A's install), :90-91
-/// (GetModuleInfo of B), :104-117 (B's install), :139-144 (test time); fixtures tests/al-language-xapp-a/Y3XaInstallEvents.al,
-/// tests/al-language-xapp-b/Y3XbInstallEvents.al). Nothing pins the order of two apps with no
+/// al-runtime-rs-staging-y3: corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps (A's install), corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp
+/// (GetModuleInfo of B), corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers (B's install), corpus:"LT Install Order Subscribers"/TestTime_Subscribers (test time); fixtures corpus:table:"LT Y3 Install Log",
+/// corpus:"LT Y3 XB Subs"). Nothing pins the order of two apps with no
 /// dependency path between them, so what one of them could see of the other is refused (`Session::set_apps_install_order_unknown`).
 ///
 /// `listed_order`: the run publishes the apps of the group in the order `Program::apps` lists them
@@ -1136,8 +1136,8 @@ pub(crate) fn company_open_subscribers(
 }
 
 /// Runs the Company Triggers OnCompanyOpen and OnCompanyOpenCompleted subscribers in the install session of app `app`, as
-/// BC does in each company before the per-company install routines (record/BfInstallTests.al:125-140,
-/// subscribers at events/platform-triggers/BfCompanyOpenFixtures.al:51-71). Pinned for the app's own subscribers; the owner
+/// BC does in each company before the per-company install routines (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder,
+/// subscribers at corpus:"LT BF Company Open Subs"). Pinned for the app's own subscribers; the owner
 /// decided that every installed app's subscribers get them (ADR-046 amendment 1, A4 item 4, 2026-10-19), an assumption until
 /// probe Q3: the tables that relies on mark the tests that touch them (`facts`, `InstallFacts::assumed`). A subscriber of
 /// any app that cannot run here stops the app's per-company install routines, and what it and they touch is refused.
@@ -1353,8 +1353,8 @@ impl HeldReads {
 }
 
 /// The test session raises Company Triggers OnCompanyOpen, then OnCompanyOpenCompleted, once, before the first test of a
-/// codeunit, and not again for later tests (ADR-046 amendment 1, A4 item 10; events/platform-triggers/BfCompanyOpenTests.al:19-38,
-/// :40-50; events/platform-triggers/PeVTests.al:297). Here the subscribers of the apps under test run. What the runner
+/// codeunit, and not again for later tests (ADR-046 amendment 1, A4 item 10; corpus:"LT BF Company Open Tests"/CompanyOpen_FirstTest_WhatTheSubscribersSaw,
+/// corpus:"LT BF Company Open Tests"/CompanyOpen_SecondTest_NotRaisedAgain; corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted). Here the subscribers of the apps under test run. What the runner
 /// does with the database writes of a subscriber is not pinned: the tables they wrote while they ran are returned, and a
 /// test that can read one is not run (`CompanyOpenWrites::refuses` before it starts, `CompanyOpenWrites::touched` after it
 /// ran; al-runner issues 5606, 5641). A subscriber that did not run to its end refuses the codeunit. The subscribers of
@@ -1413,7 +1413,7 @@ fn open_test_session_company(
         crate::login::decide(&engine, lowered, t, watched, after_refusal)
     });
     // Microsoft's code raises OnRegisterAssistedSetup only while the checklist is not set up (the pin measured a session
-    // where it was not, LgnLoginChecklistTests.al:10, :139): when it is, Microsoft's code decides (review of al-runner
+    // where it was not, the file header of corpus:"LGN Login Checklist Tests", corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw): when it is, Microsoft's code decides (review of al-runner
     // issue 7717, round three, probe p6c).
     if let crate::login::Login::Own { events, .. } = &decision {
         if events.iter().any(|e| e.event == "onregisterassistedsetup")
@@ -1489,8 +1489,8 @@ fn open_test_session_company(
         if changed.is_empty() {
             continue;
         }
-        // What the login wrote is in the session for every test of the codeunit (LgnLoginChecklistTests.al:137-138,
-        // :161): it is not refused, only noted for the carry rule of Disabled isolation (`run.rs`).
+        // What the login wrote is in the session for every test of the codeunit (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw,
+        // corpus:"LGN Login Checklist Tests"/LoginChecklist_SecondTest_NotRaisedAgain): it is not refused, only noted for the carry rule of Disabled isolation (`run.rs`).
         if lowered.dependency[o] {
             wrote.login.get_or_insert(name);
             wrote.login_tables.extend(changed);
@@ -1587,8 +1587,8 @@ pub(crate) fn call_before_first_test(
 }
 
 /// The login events raised to the apps under test's own subscribers only (`login::Login::Own`), through the event code
-/// (`Session::raise_to`), so `OnAfterLogin` stays an isolated event (codeunits/TestIsolatedEventSubscriberError.al). What
-/// they wrote is the login's, there for every test of the codeunit (LgnLoginChecklistTests.al:137-138, :161); the tables
+/// (`Session::raise_to`), so `OnAfterLogin` stays an isolated event (corpus:"Test Isolated Event Sub Error"). What
+/// they wrote is the login's, there for every test of the codeunit (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw, corpus:"LGN Login Checklist Tests"/LoginChecklist_SecondTest_NotRaisedAgain); the tables
 /// are answered. Where what BC's login does is not known (`watched`), a change of the session's state other than rows
 /// refuses the codeunit. The steps of the partner dependency apps' subscribers run among them (`partner_login::raise`):
 /// returned is what each side left.
@@ -1630,8 +1630,8 @@ fn own_login(
         session.mark_declared_form(&change);
         // On BC the registration events are raised inside Base Application's "Checklist Events" subscriber of the
         // isolated OnAfterLogin, whose own transaction commits before the app's OnAfterLogin subscribers run; an isolated
-        // event isolates a subscriber only when nothing is pending (codeunits/TestIsolatedEventSubscriberError.al:5-11,
-        // :59-72, :74-88).
+        // event isolates a subscriber only when nothing is pending (the file header of corpus:"Test Isolated Event Sub Error",
+        // corpus:"Test Isolated Event Sub Error"/IsolatedEvent_SucceedingSubscriber_StillRunsAndKeepsItsWrite, corpus:"Test Isolated Event Sub Error"/IsolatedEvent_WithCallerWritePending_SubscriberErrorPropagates).
         if step.event != "onafterlogin" {
             session.commit_transaction();
         }
@@ -1654,8 +1654,8 @@ fn own_login(
 /// What the login code does to WorkDate when the test session opens the company: Base Application's `LogInManagement`
 /// (codeunit 40) sets it to `GetDefaultWorkDate()`, the date of the last G/L entry in a demo company, else the WorkDate it
 /// had. Pinned: WorkDate in the test codeunit's OnRun and in its first test is that date in a demo company with G/L
-/// entries (test-framework/RlWorkDateAtStart.al:47-52, al-runner issue 5743); install code still sees today
-/// (errors/RlInstallUi.al:212, :240). The rest of the login code (language, user personalization,
+/// entries (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart, al-runner issue 5743); install code still sees today
+/// (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage). The rest of the login code (language, user personalization,
 /// application areas) does not run here, as before. Without the codeunit, or in a session without a client, nothing changes.
 pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut Session) -> Result<(), String> {
     // `--no-client`: the login code is skipped as in every session without a client, but that the session answers

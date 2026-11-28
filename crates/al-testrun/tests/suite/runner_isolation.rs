@@ -88,7 +88,7 @@ pub(super) fn not_run(o: &Outcome, part: &str) -> bool {
     matches!(o, Outcome::NotRun(m) if m.contains(part))
 }
 
-// IsolProbeCommit.Codeunit.al:145-166 (C1-C3) and SdIsolCommitError.Codeunit.al:43-68 (E2-E5), runner 61300: under
+// IsolProbeCommit.Codeunit.al:145-166 (C1-C3) and corpus:"LT SD Isol Commit Error" (E2-E5), runner 61300: under
 // TestIsolation = Function every test is rolled back, the part before its Commit() too, whether it passes or fails.
 const COMMITS: &str = r#"
 codeunit 50710 "Commits"
@@ -132,7 +132,7 @@ fn under_a_function_runner_a_commit_inside_a_test_is_rolled_back() {
     assert!(c1.3.is_empty(), "{c1:?}");
 }
 
-// IsolProbeAfterRollback.Codeunit.al:31-128 (S1-S9), runner 61300: the rollback after each test undoes an
+// corpus:"LT DJ Isol After Rollback" (S1-S9), runner 61300: the rollback after each test undoes an
 // IsolatedStorage.Set and a NumberSequence.Insert (S7, S8 and S9 fail on BC); an AutoIncrement counter and the row
 // version are not reset (S5, S6 pass).
 const AFTER_ROLLBACK: &str = r#"
@@ -186,7 +186,7 @@ codeunit 50726 "Old Sequence"
 }
 
 // al-runner issue 8002: only a later test that reaches the changed key or sequence is refused, at that call. A test that
-// reaches another key or sequence runs (its rollback is pinned: IsolProbeAfterRollback.Codeunit.al S7-S9).
+// reaches another key or sequence runs (its rollback is pinned: corpus:"LT DJ Isol After Rollback" S7-S9).
 #[test]
 fn under_a_function_runner_only_a_test_that_reaches_the_changed_key_or_sequence_is_refused() {
     let src = r#"
@@ -318,7 +318,7 @@ codeunit 50734 "Reads Old Later"
 
 // Under Codeunit isolation a failed test after a change to a sequence that was there when the tests began: only a later
 // test that reaches that sequence is refused (al-runner issue 8002); a new sequence's Insert is rolled back with the failed
-// test (IsolProbeAfterRollback.Codeunit.al:58-78, :117-132 under runner 61301).
+// test (corpus:"LT DJ Isol After Rollback"/S3_NextOnNumberSequence, corpus:"LT DJ Isol After Rollback"/S4_CounterRowRolledBack, corpus:"LT DJ Isol After Rollback"/S8_NumberSequenceStillExists, corpus:"LT DJ Isol After Rollback"/S9_NumberSequenceNotReset under runner 61301).
 #[test]
 // A failed test that wrote a row: what it leaves of a sequence it restarted is not measured (corpus PR 1465 measured the
 // restart only in a failed test without table access, B3 SqCommitFail.al:1051, failed_test_isolation.rs).
@@ -351,7 +351,7 @@ codeunit 50735 "Old Sequence Failed"
 
 // al-runner issue 8152, the reporter's repro unchanged (a comment on the issue): a failed test that committed rows keyed by a
 // NumberSequence it inserted. Under Codeunit isolation the failed test is undone back to its last Commit()
-// (SdIsolCommitError.Codeunit.al:26-27 under runner 61301, E2 :43-49 and E3 :52-55, rows), and the sequence it inserted
+// (the file header of corpus:"LT SD Isol Commit Error" under runner 61301, E2 corpus:"LT SD Isol Commit Error"/E2_InsertsCommitsInsertsThenFails and E3 corpus:"LT SD Isol Commit Error"/E3_NextTestSeesE2Rows, rows), and the sequence it inserted
 // before that Commit() stays: the next insert takes number 3 (corpus PR 1465, cell C4 SqCommitFail.al:130, SqReader.al:75;
 // assumption sequence-after-failed-test).
 const REPRO_8152: &str = r#"
@@ -449,8 +449,8 @@ fn issue_8152_after_a_failed_test_that_committed_a_new_sequence_the_next_test_co
     );
     assert_eq!(outcome(&o, "U1_CommitTwice"), &Outcome::Pass, "{o:?}");
     assert_eq!(outcome(&o, "U2_InsertAfterPassedTest"), &Outcome::Pass, "{o:?}");
-    // Without a Commit() the failed test takes the new sequence back with its rows (IsolProbeAfterRollback.Codeunit.al:58-78,
-    // :117-132 under runner 61301): main's result, the next test inserts entry 1 again and passes.
+    // Without a Commit() the failed test takes the new sequence back with its rows (corpus:"LT DJ Isol After Rollback"/S3_NextOnNumberSequence, corpus:"LT DJ Isol After Rollback"/S4_CounterRowRolledBack,
+    // corpus:"LT DJ Isol After Rollback"/S8_NumberSequenceStillExists, corpus:"LT DJ Isol After Rollback"/S9_NumberSequenceNotReset under runner 61301): main's result, the next test inserts entry 1 again and passes.
     let uncommitted = REPRO_8152.replace(
         "        Commit();\n        InsertEntry('committed 2');\n        Commit();\n        Error",
         "        InsertEntry('committed 2');\n        Error",
@@ -507,8 +507,8 @@ codeunit 50736 "Untrusted Failure"
     );
 }
 
-// IsolProbeWriter.Codeunit.al:23-77 (W1-W5) and IsolProbeReader.Codeunit.al:16-41 (R1-R3), SdIsolCommitError.Codeunit.al
-// :34-68 (E1-E5) and SdIsolCommitReader.Codeunit.al:21-35 (R1), runners 61304 (Disabled) and 61305 (no property): nothing
+// corpus:"LT DJ Isol Writer"/OnRun, corpus:"LT DJ Isol Writer"/W1_InsertsPassRow, corpus:"LT DJ Isol Writer"/W2_InsertsFailRowThenFailsOnPurpose, corpus:"LT DJ Isol Writer"/W3_PassRowStillThere, corpus:"LT DJ Isol Writer"/W4_FailRowRolledBack, corpus:"LT DJ Isol Writer"/W5_OnRunRowStillThere (W1-W5) and corpus:"LT DJ Isol Reader"/R1_WriterOnRunRowKept, corpus:"LT DJ Isol Reader"/R2_WriterPassRowKept, corpus:"LT DJ Isol Reader"/R3_WriterFailRowGone (R1-R3), corpus:"LT SD Isol Commit Error"
+// corpus:"LT SD Isol Commit Error" (E1-E5) and corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError (R1), runners 61304 (Disabled) and 61305 (no property): nothing
 // is rolled back but a failed test's writes since its last Commit(); the next codeunit (a higher id) sees the rest.
 const DISABLED: &str = r#"
 codeunit 50730 "Writer"
@@ -560,7 +560,7 @@ fn under_a_disabled_runner_what_passed_or_was_committed_stays_for_the_later_test
     assert!(r1.3.is_empty(), "{r1:?}");
 }
 
-// SdIsolStartSession.Codeunit.al:22-30 and :38-63 (S1-S3): under the Disabled runner (61304, and 61305 with no property)
+// corpus:"LT SD Isol StartSession"/S1_RemovesTheSessionRow, corpus:"LT SD Isol StartSession"/S2_StartSessionInATest, corpus:"LT SD Isol StartSession"/S3_NextTestSeesTheSessionRow (S1-S3): under the Disabled runner (61304, and 61305 with no property)
 // BC starts the session, it ends within the test's wait, `Session.IsSessionActive` then answers false, and its committed row
 // is seen by the test and by the next one. Under Function the start raises BC's text (S2 under 61300).
 const START_SESSION: &str = r#"
@@ -642,7 +642,7 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
     assert_eq!(o, Outcome::Pass);
 }
 
-// SdIsolReqFunction.Codeunit.al / SdIsolReqDisabled.Codeunit.al:16-17 (Q1, Q2 and the readers): under a runner the
+// corpus:"LT SD Isol Req Function" / the file header of corpus:"LT SD Isol Req Disabled" (Q1, Q2 and the readers): under a runner the
 // codeunit's RequiredTestIsolation changes nothing.
 #[test]
 fn under_a_runner_required_test_isolation_has_no_effect() {
@@ -670,7 +670,7 @@ codeunit 50751 "Req Disabled Reader"
     assert_eq!(outcome(&o, "N1_Sees"), &Outcome::Pass, "{o:?}");
 }
 
-// IsolProbeAfterRollback.Codeunit.al S2 and S3 under runner 61304 change isolated storage and a number sequence; what a
+// corpus:"LT DJ Isol After Rollback" S2 and S3 under runner 61304 change isolated storage and a number sequence; what a
 // later codeunit sees of them is not measured. A later codeunit whose reach cannot touch either runs (the probe's
 // codeunits 61310-61318 run after 61309 on BC); one that reads isolated storage is not run.
 #[test]
@@ -704,9 +704,9 @@ codeunit 50762 "Reads Storage"
 // the new sequence stays (corpus PR 1465, assumption sequence-after-failed-test: A as D1 SqCommitFail.al:758, B and D as
 // C13 :541, E as D2 :800, F as D6 :1225). C inserts, writes a row and commits before it fails: the sequence stays (C4 :130).
 // H inserts in an AutoRollback test, which the probe does not measure: main's result, the failed test takes it back
-// (IsolProbeAfterRollback.Codeunit.al:58-69 S3 inserts, :77-78 S4 fails, :117-123 S8 finds it gone, under runner 61301).
+// (corpus:"LT DJ Isol After Rollback"/S3_NextOnNumberSequence S3 inserts, corpus:"LT DJ Isol After Rollback"/S4_CounterRowRolledBack S4 fails, corpus:"LT DJ Isol After Rollback"/S8_NumberSequenceStillExists S8 finds it gone, under runner 61301).
 // I commits after its insert and fails without table access, which the probe does not measure: the next reader is refused.
-// G: Next on a sequence that was there before the tests is kept (SeqCarry.al:26-27).
+// G: Next on a sequence that was there before the tests is kept (the file header of corpus:"LT Y56 D1 Deletes").
 const SEQ_SHAPES: &str = r#"
 table 50300 "Seq Row" { fields { field(1; "Entry No."; Integer) { } } keys { key(PK; "Entry No.") { Clustered = true; } } }
 codeunit 50301 "Seq A"
@@ -777,7 +777,7 @@ codeunit 50309 "Seq I"
 "#;
 
 /// The shapes of `SEQ_SHAPES` under al-runner's own runner with TestIsolation = Codeunit. An AL runner codeunit (130450,
-/// 61301) adds a platform commit before every test method (al_runner.rs, RpReader.Codeunit.al:73-98 P4): al-test-cli's
+/// 61301) adds a platform commit before every test method (al_runner.rs, corpus:"LT RP Reader"/P4_TriggerWritesSurvive, corpus:"LT RP Reader"/P4_TriggerWritesWithCommitSurvive, corpus:"LT RP Reader"/P4_TriggerWritesSurviveAFailingTest, corpus:"LT RP Reader"/P4_MethodSeesRowOfOnBeforeTestRun P4): al-test-cli's
 /// `isolation_probe` test runs the pinned shape under runner 61301.
 fn seq_run() -> Vec<(u32, String, Outcome)> {
     run(SEQ_SHAPES, TestIsolation::Codeunit)

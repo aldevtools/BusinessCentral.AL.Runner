@@ -111,7 +111,7 @@ fn lexical(path: &std::path::Path) -> Vec<String> {
 }
 
 /// The files the `.al` files of `dir` name with `LayoutFile = '...'` and with the legacy report properties `RDLCLayout` and
-/// `WordLayout` (reports/layouts-saveas/Y17LayoutExportTests.al:105-124 Export_LegacyProperties exports the files of these
+/// `WordLayout` (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties Export_LegacyProperties exports the files of these
 /// two; no corpus case exports the file of a legacy `ExcelLayout`), read where they exist under `dir`: the path is relative
 /// to `dir` (the written path from the app's folder), content bytes.
 fn load_layout_files(dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {

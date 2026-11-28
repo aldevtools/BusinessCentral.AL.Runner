@@ -350,13 +350,13 @@ fn load_app_dir(
 }
 
 /// `project` with the apps BC's test environment has installed although no test app declares them: Microsoft's Test
-/// Runner app, whose codeunits run every test (corpus permissions/testpermissions/BaTpEnv.al:28: AllObj has
+/// Runner app, whose codeunits run every test (corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits: AllObj has
 /// 130450-130455 on BC 27, 28 and 29; Microsoft's own recipe builds it with the test apps, BCApps
 /// `build/projects/Apps W1/.AL-Go/settings.json:120`). It is an optional root, looked up like a declared dependency (the
 /// project's packages, `--deps`, the artifact feed when a build is chosen anyway); a run that finds no package for it
 /// goes on without it. Loading it does not make it visible: an app sees only what it declares (`al_sema::workspace`).
 /// The other apps of the environment are not pinned (Tests-TestLibraries and Prevent Metadata Updates are absent from
-/// the corpus environment, BaTpEnv.al:28), so nothing else is added.
+/// the corpus environment, corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits), so nothing else is added.
 fn with_test_environment(project: &AppJson, workspace_apps: &[WorkspaceApp]) -> AppJson {
     let mut project = project.clone();
     let known = |id: &str| id.eq_ignore_ascii_case(TEST_RUNNER_APP_ID);
@@ -576,7 +576,7 @@ mod tests {
     /// `app_dirs`: fixture, A, D, B, C, then the main app; D depends on A only). It goes right after the last corpus app
     /// it depends on. An app with no dependency at all (XApp N) goes last, and an app that depends only on such an app
     /// (XApp T) after it: CI publishes both after C, and the subscriber-order probe needs them
-    /// (events/subscriber-order/TtSubscriberOrderTests.al:37-44, `N;A;M;T;`). An app that depends on the main app (a
+    /// (corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps, `N;A;M;T;`). An app that depends on the main app (a
     /// suite's test app) or on an app that is not loaded (a Microsoft app, or an app that is itself left out) is not one of
     /// them; one that depends only on a loaded app (`on-d`, on D) follows it.
     #[test]
@@ -620,7 +620,7 @@ mod tests {
     }
 
     /// BC's test environment has Microsoft's Test Runner app installed although no test app declares it
-    /// (corpus permissions/testpermissions/BaTpEnv.al:28: AllObj has codeunits 130450-130455). The run loads it
+    /// (corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits: AllObj has codeunits 130450-130455). The run loads it
     /// from the same search list as the declared dependencies.
     #[test]
     fn the_test_runner_app_is_loaded_although_the_project_does_not_declare_it() {
