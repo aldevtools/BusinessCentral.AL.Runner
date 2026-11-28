@@ -943,11 +943,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     WriteOutcome::Done => {
-                        let modify_by = crate::state::ModifyBy {
-                            writer: Rc::as_ptr(rec) as usize,
-                            run_trigger: run,
-                        };
-                        self.note_write(rec, &t, crate::state::TxWriteKind::Modify, &pk, before, Some(modify_by));
+                        self.note_modify(rec, &t, &pk, before, run);
                         Self::clear_blob_written(rec);
                         // A variable whose SystemId is null (a guarded Insert failed on the existing key) holds the stored row's SystemId
                         // after the Modify; the row keeps its own (events/table-events/UfFailedInsertSystemId.al:61-70

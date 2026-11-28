@@ -12,6 +12,16 @@ impl Session {
             self.note_write(rec, t, crate::state::TxWriteKind::Insert, &pk, before, None);
         }
     }
+
+    /// Records a single-row Modify of `rec` (the row of `pk`) for `stale_verdict`, with its writer and whether it ran the
+    /// trigger (`run`; `TxWrite::modify_by`, read by `modified_once_by_other`).
+    pub(super) fn note_modify(&mut self, rec: &Rec, t: &TableDef, pk: &[Value], before: u64, run: bool) {
+        let by = crate::state::ModifyBy {
+            writer: Rc::as_ptr(rec) as usize,
+            run_trigger: run,
+        };
+        self.note_write(rec, t, TxWriteKind::Modify, pk, before, Some(by));
+    }
 }
 
 /// Whether the open transaction inserted the row of `pk` in `table` and `company` and wrote nothing to it since, as far as
