@@ -145,7 +145,10 @@ struct VersionNode {
     log: usize,
     via: al_builtins::value::VersionVia,
     failed_inserts: u32,
+    failed_insert_before_copy: bool,
     deleted: bool,
+    fields_replaced: bool,
+    carried_from: Option<al_builtins::value::VersionVia>,
 }
 
 /// `OwnReadAt`, with the store's change count as the fact the render compares: whether it is the record's store's count
@@ -214,6 +217,7 @@ impl Walker<'_> {
             unpinned_buffer,
             view_assumption,
             run_page_link,
+            page_view,
             rolled_read,
             auto_calc_dropped,
         } = r;
@@ -226,6 +230,9 @@ impl Walker<'_> {
         }
         if run_page_link.is_some() {
             return Err(refuse("Record with a page link"));
+        }
+        if page_view.0.is_some() {
+            return Err(refuse("Record with a page's view mark"));
         }
         // The variable's own read of a row holding a rolled Time (al-vm `records/time_rollover.rs`) is not imaged.
         if rolled_read.0.is_some() {
@@ -381,7 +388,10 @@ impl Walker<'_> {
             source,
             via,
             failed_inserts,
+            failed_insert_before_copy,
             deleted,
+            fields_replaced,
+            carried_from,
         } = e;
         let VersionSource {
             version,
@@ -408,7 +418,10 @@ impl Walker<'_> {
             log: *log,
             via: *via,
             failed_inserts: *failed_inserts,
+            failed_insert_before_copy: *failed_insert_before_copy,
             deleted: *deleted,
+            fields_replaced: *fields_replaced,
+            carried_from: *carried_from,
         })
     }
 
@@ -543,6 +556,7 @@ impl Maker<'_> {
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,
             run_page_link: None,
+            page_view: Default::default(),
             rolled_read: Default::default(),
             auto_calc_dropped: *auto_calc_dropped,
             temp_id,
@@ -582,7 +596,10 @@ impl Maker<'_> {
             }),
             via: e.via,
             failed_inserts: e.failed_inserts,
+            failed_insert_before_copy: e.failed_insert_before_copy,
             deleted: e.deleted,
+            fields_replaced: e.fields_replaced,
+            carried_from: e.carried_from,
         }
     }
 

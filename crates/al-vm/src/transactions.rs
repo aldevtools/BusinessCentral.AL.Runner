@@ -858,6 +858,7 @@ impl Session {
         if runner {
             self.enter_test_runner(object, inst.clone());
         }
+        let caller_frame = self.frames.len();
         let result = self.call(object, on_run, inst, Vec::new());
         if runner {
             self.leave_test_runner();
@@ -880,6 +881,8 @@ impl Session {
                 arg: run_arg,
                 arg_record: arg_record.as_ref(),
                 marks_dropped_inside: body.as_ref().is_some_and(|b| b.marks_dropped_inside),
+                runs_inside: body.as_ref().is_some_and(|b| b.runs_inside),
+                caller_frame,
             };
             if let Some(e) = self.guarded_run_end_marks(start, end)? {
                 return Err(e);
@@ -1022,6 +1025,7 @@ impl Session {
         self.tx.rollback_unpinned = None;
         self.tx.rollback_kind = None;
         self.isolated_committed = self.isolated_storage.clone();
+        self.demo_written.commit();
         self.pages.saved_values_committed = self.pages.saved_values.clone();
         self.tasks.commit();
         let removed = std::mem::take(&mut self.media_removed.0);

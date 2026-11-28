@@ -94,6 +94,8 @@ pub(crate) struct EventStats {
     /// background task worker); its one writer is `Session::sync_no_client_test_session`. A read of the Session or Active
     /// Session table is refused while it holds ([`Providers::no_client_session_read`]).
     pub no_client_test_session: std::cell::Cell<bool>,
+    /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
+    pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -544,7 +546,11 @@ impl Providers {
                 {
                     row[p] = Value::Text(self.ident.company.clone().into());
                 }
-                mat::Entry::ok(row)
+                // The icon of a logo of open corpus PR 1594: its Content, Mime Type, Height and Width (`media::measured_jpeg_logo`).
+                match o.logo_icon {
+                    Some(_) => mat::Entry::ok(row).assuming(al_builtins::assumptions::Assumption::AppLogoJpegSizes),
+                    None => mat::Entry::ok(row),
+                }
             })
             .collect()
     }

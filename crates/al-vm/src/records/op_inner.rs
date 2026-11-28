@@ -9,7 +9,7 @@ use crate::state::{UnpinnedLock, WriteOfAl};
 impl Session {
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
-    fn is_read_call(method: RecordOp) -> bool {
+    pub(super) fn is_read_call(method: RecordOp) -> bool {
         matches!(
             method,
             RecordOp::Get
@@ -31,8 +31,9 @@ impl Session {
     /// (test-framework/RlWorkDateAtStart.al:40 read, :48 expected, BC 27.5, 28.5, 29.0). `IsEmpty` depends only on the
     /// stored rows. It answers only while no code wrote G/L Entry into the store's data since the corpus database
     /// (`MemStore::was_written`, marked below and carried with the rows by every copy of the store: a baseline, its bytes,
-    /// a snapshot; so install code of the shared install step, an earlier codeunit or test method and a background
-    /// session count) and the running test has not either (`demo_written`): a Delete, DeleteAll or Truncate may remove
+    /// a snapshot, and undone with them by a rollback; so install code of the shared install step, an earlier codeunit or
+    /// test method and a background session count) and the running test has not either (`demo_written`, which a rollback
+    /// undoes too, al-runner issue 9277): a Delete, DeleteAll or Truncate may remove
     /// demo rows the runtime does not hold. The
     /// pinned shape only: database record, session's own company (no
     /// ChangeCompany), no filter in any filter group, not MarkedOnly, outside install code. Count, Find and every other
@@ -41,7 +42,7 @@ impl Session {
     fn demo_gl_entry_is_empty(&self, method: RecordOp, t: &TableDef, rec: &Rec) -> bool {
         if !(method == RecordOp::IsEmpty
             && self.engine.demo_tables.contains(&(t.object as usize))
-            && !self.demo_written.contains(&t.object)
+            && !self.demo_written.contains(t.object)
             && !self.store.was_written(t.object)
             && self.table_id(t) == Some(17))
         {
@@ -84,6 +85,7 @@ impl Session {
         self.table_op_checks(&t, rec, method, args)?;
         // The impact trace, and a subscriber whose install order is not known run once under watch (order_trial.rs).
         self.note_table_op(t.object, method.writes(), rec.borrow().temporary)?;
+        self.note_row_code_record_op(method, rec);
         if matches!(
             method,
             RecordOp::Find
@@ -126,7 +128,7 @@ impl Session {
                     self.store.note_written(t.object);
                 }
                 if !self.install_scope {
-                    self.demo_written.insert(t.object);
+                    self.demo_written.note(t.object);
                 }
             } else if (matches!(method, RecordOp::Count | RecordOp::IsEmpty)
                 || (self.engine.program.objects[t.object as usize].id == Some(crate::platform::MEDIA_RESOURCES)
@@ -142,7 +144,7 @@ impl Session {
                             | RecordOp::CountApprox
                             | RecordOp::CalcSums
                     )))
-                && !self.demo_written.contains(&t.object)
+                && !self.demo_written.contains(t.object)
                 && !self.demo_gl_entry_is_empty(method, &t, rec)
             {
                 return unsupported(format!(
@@ -1890,8 +1892,9 @@ impl Session {
                     let value = args.get(1).cloned();
                     flowfield_error = self.validate_flowfield(rec, &t, pos, value.as_ref())?;
                 }
-                // A Validate nested in an OnValidate of the same record keeps the outer call's
-                // before-image as xRec (corpus record/TestXRecContracts.al:133).
+                // A Validate nested in an OnValidate of the same record gets the outer call's before-image as xRec
+                // (corpus record/TestXRecContracts.al:133): in the measured nest the outer Validate's own xRec handle
+                // (`nested_validate_xrec`), else a copy of it (`validate_xrec_handle`).
                 // `handle` is the address of `rec`, which this call borrows for as long as the entry exists, and the
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
@@ -1931,9 +1934,11 @@ impl Session {
                 if let Some(v) = new_value {
                     rec.borrow_mut().fields[pos] = v;
                 }
-                let xrec = Self::validate_xrec_handle(rec, &before);
+                let xrec = self
+                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, rec, &xrec, outermost, |s| {
+                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 })?;
                 if sum_flowfield {
@@ -2328,11 +2333,19 @@ fn valid_find_direction(which: &str) -> bool {
 }
 
 impl Session {
-    /// The marks `record_op_inner` checks before a method runs: the view of a by-value copy (`records/by_value_view.rs`
+    /// The marks `record_op_inner` checks before a method runs, and the page view mark a method ends
+    /// (`consistent_marks/page_view.rs`): the view of a by-value copy (`records/by_value_view.rs`
     /// `by_value_view_marks`); and Copy, CopyFilters, TransferFields and the like from a record `copy_refused_mark` names, which
     /// would carry its unpinned view or buffer over.
     fn view_and_source_marks(method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
         Self::by_value_view_marks(method, rec, args)?;
+        let ended = {
+            let r = rec.borrow();
+            r.page_view.0.is_some() && crate::consistent_marks::page_view_ended(method, r.filter_group)
+        };
+        if ended {
+            rec.borrow_mut().page_view = Default::default();
+        }
         if let Some(Value::Record(src)) = args.first() {
             if let Some(why) = copy_refused_mark(src) {
                 return unsupported(format!("Record.{}() from a record: {why}", method.name()));

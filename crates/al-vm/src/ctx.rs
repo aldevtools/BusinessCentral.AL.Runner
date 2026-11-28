@@ -146,8 +146,14 @@ impl al_builtins::native::Ctx for Session {
     fn gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
     }
+    fn supported_major(&self) -> bool {
+        Session::supported_major(self)
+    }
     fn http_probe_1424_measured(&self) -> bool {
         al_version::http_probe_1424_measured(self.engine.target.as_ref())
+    }
+    fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
+        al_builtins::media::measured_jpeg_logo(bytes, self.engine.target.as_ref())
     }
     fn error_text_raise(&self) -> Result<(), Signal> {
         // An Error of a CaptionClass run is measured only where `CaptionDialogs` lets it raise (record/captions/
@@ -337,6 +343,12 @@ impl al_builtins::native::Ctx for Session {
     fn held_by_temp_blob_impl(&self, b: &al_builtins::stream::BlobRef) -> bool {
         self.temp_blob_impl_fields.holds(b)
     }
+    fn held_by_temporary_table_test_local(&self, b: &al_builtins::stream::BlobRef) -> bool {
+        self.test_local_blob_fields.holds(b)
+    }
+    fn temporary_table_blob_line_breaks_measured(&self) -> bool {
+        al_version::temporary_table_blob_line_breaks_measured(self.engine.target.as_ref())
+    }
     fn calling_object(&self) -> Option<(String, String)> {
         let obj = *self.frames.last()?;
         let o = &self.engine.program.objects[obj];
@@ -511,11 +523,10 @@ impl al_builtins::native::Ctx for Session {
                 .as_ref()
                 .is_some_and(|a| a.contains(&(i as u32)))
             {
-                self.note_order_unknown_hit(i as u32);
-                return ModuleLookup::OrderUnknown(format!(
-                    "NavApp.GetModuleInfo of app {} while an app installs that it has no dependency path to; the install \
-                     order of the two is not known",
-                    apps[i].name
+                return ModuleLookup::OrderUnknown(self.order_unknown_refusal(
+                    "NavApp.GetModuleInfo of app",
+                    i as u32,
+                    None,
                 ));
             }
             if let Some(m) = self.module_of_app(i) {

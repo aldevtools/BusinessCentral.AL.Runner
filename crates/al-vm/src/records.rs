@@ -25,6 +25,8 @@ mod blob_filter;
 mod boolean_filter_error;
 mod delete_all;
 mod delete_all_flow;
+pub(crate) mod delete_all_order;
+pub(crate) mod demo_written;
 mod empty_find_origin;
 mod filter_error;
 mod flowfield_key;
@@ -687,6 +689,7 @@ impl Session {
     }
 
     pub(crate) fn unseeded_read(&self, t: &TableDef, temporary: bool, what: &str) -> Result<(), Signal> {
+        self.note_row_code_read();
         if !temporary {
             // Every read of a table's rows passes here, the indirect ones too (FlowField, TableRelation, list caption).
             self.note_indirect_read(t.object);
@@ -816,18 +819,12 @@ impl Session {
                 .iter()
                 .find(|&&e| self.object_app_order_unknown(e) && self.ext_trigger_matters(e, name))
         {
-            self.note_order_unknown_hit(self.engine.program.objects[e].app);
-            return unsupported(format!(
-                "{name} of table {}: a table extension in app {} while an app installs that it has no dependency path to; the \
-                 install order of the two is not known",
-                self.engine.program.objects[t.object as usize].name,
-                self.engine
-                    .program
-                    .apps
-                    .get(self.engine.program.objects[e].app as usize)
-                    .map(|a| a.name.as_str())
-                    .unwrap_or("?")
-            ));
+            let objects = &self.engine.program.objects;
+            let what = format!(
+                "{name} of table {}: {} \"{}\" in app",
+                objects[t.object as usize].name, objects[e].kind, objects[e].name
+            );
+            return unsupported(self.order_unknown_refusal(&what, objects[e].app, None));
         }
         for (o, r) in self.ext_triggers(t, name) {
             self.run_trigger(o, r, rec, xrec)?;
@@ -1988,6 +1985,7 @@ impl Session {
     /// the buffer already holds it (an in-memory write is kept:
     /// streams/TestBlobCalcFieldsUncommittedWrite.al); a temporary record's Blob is always loaded.
     pub(crate) fn load_blobs(&mut self, rec: &Rec, positions: &[usize]) -> Result<(), Signal> {
+        self.note_row_code_read();
         let t = self.table(rec)?;
         let cx = self.cx_for(rec, &t)?;
         let mut stored: Option<Vec<Value>> = None;
