@@ -36,6 +36,9 @@ pub(super) const HTML_HASH_CELL: Facts = Facts {
     data_items: DataItems::One,
     extensions: Extensions::None,
     triggers: Triggers::None,
+    sole_layout: true,
+    own_layout: true,
+    init_triggers: false,
     custom: false,
     company_build: false,
     listed: false,
@@ -45,3 +48,16 @@ pub(super) const HTML_HASH_CELL: Facts = Facts {
     rows: Some(Rows::Some),
     dataset_rgba: Some(false),
 };
+
+/// Whether the save's fact vector after the run is the cells' (`HTML_HASH_CELL`). Not read: `own_layout`, `sole_layout` and
+/// `init_triggers`, which the trigger-error cells added (corpus pull request 1579); main did not read them here, and they
+/// keep main's eligibility.
+pub(super) fn is_hash_cell(f: &Facts) -> bool {
+    let unread = Facts {
+        own_layout: HTML_HASH_CELL.own_layout,
+        sole_layout: HTML_HASH_CELL.sole_layout,
+        init_triggers: HTML_HASH_CELL.init_triggers,
+        ..*f
+    };
+    unread == HTML_HASH_CELL
+}
