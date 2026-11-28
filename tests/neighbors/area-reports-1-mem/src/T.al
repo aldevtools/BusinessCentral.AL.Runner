@@ -18,8 +18,9 @@ codeunit 50970 "AR1M Alias Sep Test"
 }
 
 // A file whose content was never produced (a workbook writer left open), read in a later session: the in-memory file
-// system is the session's own, so the later session finds no file on either binary. No later session reads the mark
-// fs_write_unproduced now writes (follow-up 1 of the review of draft PR 9561).
+// system is the session's own, so the later session finds no file on either binary. In memory no later session reads
+// the mark fs_write_unproduced now writes (follow-up 1 of the review of draft PR 9561). Under --files-dir a later session
+// does: main read the file as empty, head refuses its content.
 codeunit 50971 "AR1M Unproduced Writer Test"
 {
     Subtype = Test;

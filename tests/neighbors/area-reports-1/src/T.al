@@ -331,3 +331,69 @@ codeunit 50921 "AR1 Alias Fixture Test"
         Error('len %1', StrLen(F.ReadText('alias-fixture.html')));
     end;
 }
+
+// DirFileSystem strips a leading '\': \TEMP\lead.html and TEMP\lead.html are one disk file. The save under the second
+// spelling leaves bytes the own write did not write, so the first spelling reads as main does (review of draft PR 9561,
+// round 2).
+codeunit 50922 "AR1 Alias Lead Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Alias_OwnLeadingBackslash_SaveNoLead_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('\TEMP\lead.html', F.HtmlHead());
+        F.SaveHtml('TEMP\lead.html');
+        Error('len %1', StrLen(F.ReadText('\TEMP\lead.html')));
+    end;
+}
+
+// DirFileSystem drops '.' parts: ./dot.html and dot.html are one disk file.
+codeunit 50923 "AR1 Alias Dot Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Alias_OwnDotSlash_SavePlain_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('./dot.html', F.HtmlHead());
+        F.SaveHtml('dot.html');
+        Error('len %1', StrLen(F.ReadText('./dot.html')));
+    end;
+}
+
+// The own write is the runtime's whole placeholder page, byte for byte, so the save under the other spelling leaves the
+// same bytes: an own file never starts with a whole placeholder image, and the read refuses as on main.
+codeunit 50924 "AR1 Alias Image Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Alias_OwnWholeImage_SaveNoLead_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('\TEMP\img.html', F.HtmlImage());
+        F.SaveHtml('TEMP\img.html');
+        Error('len %1', StrLen(F.ReadText('\TEMP\img.html')));
+    end;
+}
+
+// The same page written and read under one spelling, no save: main refuses it, and so does head now.
+codeunit 50925 "AR1 Own Image Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OwnWholeImage_ReadBack()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('img2.html', F.HtmlImage());
+        Error('len %1', StrLen(F.ReadText('img2.html')));
+    end;
+}

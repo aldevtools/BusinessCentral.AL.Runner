@@ -37,14 +37,16 @@
 //! A path that stays counted as held only refuses a later DotNet delete of a placeholder file at that path.
 //!
 //! Besides, the paths whose bytes the session wrote itself with content it knows (`own_written`, al-runner issue 9139),
-//! by their exact spelling: set by `Ctx::fs_write` (`File.Create`, a `File.Close` of a buffer with no mark) and
+//! by their exact spelling and a fingerprint of the bytes they hold (no key folds every spelling the host gives one file):
+//! set by `Ctx::fs_write` (`File.Create`, a `File.Close` of a buffer with no mark) and
 //! kept by a byte copy from such a path (`File.Copy`, `File.Rename`: `Ctx::fs_write_moved`); every call that ends `chain`
 //! above ends it too, for every spelling that folds to the same key, and so do a `File.Close` of a buffer that carries a
 //! mark that is no placeholder's, a file a report save or a .NET workbook writer wrote (`Ctx::fs_write_moved` with no source),
 //! the DotNet `System.IO.File.Delete` of any file and `System.IO.Directory.Delete` (for every path under the folder).
 //! `Session::outside_output_mark` reads it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use al_builtins::file::FileHandle;
@@ -88,6 +90,30 @@ enum Chain {
     Imported,
 }
 
+/// The length and a 64-bit hash of the bytes an own write left in a file ([`PlaceholderFiles::is_own`]). Per process: the
+/// hasher's keys are fixed, and the fingerprint is never stored past the session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Fingerprint {
+    len: usize,
+    hash: u64,
+}
+
+impl Fingerprint {
+    fn of(bytes: &[u8]) -> Fingerprint {
+        let mut h = DefaultHasher::new();
+        bytes.hash(&mut h);
+        Fingerprint {
+            len: bytes.len(),
+            hash: h.finish(),
+        }
+    }
+
+    /// Whether `bytes` have this fingerprint; the length first, so a read of another length hashes nothing.
+    fn matches(self, bytes: &[u8]) -> bool {
+        self.len == bytes.len() && self == Fingerprint::of(bytes)
+    }
+}
+
 /// Per session. Paths by the key of `ctx::pending_key`.
 #[derive(Debug, Default)]
 pub(crate) struct PlaceholderFiles {
@@ -98,11 +124,14 @@ pub(crate) struct PlaceholderFiles {
     /// layout is a Word layout. The mark names the report by name only, so two reports of one name are told apart here.
     word_layout: HashMap<Arc<str>, bool>,
     /// Paths whose bytes this session wrote itself with content it knows ([`PlaceholderFiles::wrote_own`]), or copied from
-    /// such a path ([`PlaceholderFiles::moved`]). A placeholder's header at their start is AL's own text, not a report output
-    /// an earlier session or another process wrote (al-runner issue 9139; `Session::outside_output_mark`). Each path as AL
-    /// code spelled it, not by the key above: the host file systems tell apart paths that differ in case or separator (in
-    /// memory always, on disk on Linux), so another spelling may name another file.
-    own_written: HashSet<String>,
+    /// such a path ([`PlaceholderFiles::moved`]), with the [`Fingerprint`] of those bytes. A placeholder's header at their
+    /// start is AL's own text, not a report output an earlier session or another process wrote (al-runner issue 9139;
+    /// `Session::outside_output_mark`). Each path as AL code spelled it, not by the key above: the in-memory file system
+    /// tells apart paths that differ in case or separator, so another spelling may name another file. Which spellings name
+    /// one file is the host's (the disk file system also strips a leading `\` and drops `.` parts and extra separators;
+    /// Windows adds more), so no key here clears every spelling of a file: the fingerprint does, as a write through any
+    /// other spelling leaves other bytes ([`PlaceholderFiles::is_own`]).
+    own_written: HashMap<String, Fingerprint>,
 }
 
 impl PlaceholderFiles {
@@ -145,33 +174,41 @@ impl PlaceholderFiles {
         self.forget(|k| k.starts_with(&under));
     }
 
-    /// Ends `chain` and own for every path whose key `gone` matches: for own, every spelling that may name such a file
-    /// (this clears more than the one file, never less).
+    /// Ends `chain` and own for every path whose key `gone` matches. For own this clears the spellings that fold to the
+    /// key; a spelling of the same file that folds otherwise keeps its entry, and [`PlaceholderFiles::is_own`] refuses it
+    /// by its fingerprint.
     fn forget(&mut self, gone: impl Fn(&str) -> bool) {
         self.chain.retain(|k, _| !gone(k));
-        self.own_written.retain(|p| !gone(&pending_key(p)));
+        self.own_written.retain(|p, _| !gone(&pending_key(p)));
     }
 
-    /// AL code wrote content it knows to `path` (`Ctx::fs_write`).
-    pub(crate) fn wrote_own(&mut self, path: &str) {
+    /// AL code wrote `bytes`, content it knows, to `path` (`Ctx::fs_write`). Bytes that start with a whole placeholder image
+    /// are not own: a placeholder save over them through another spelling would leave the same bytes
+    /// (`report_placeholder::starts_with_image`); they read as on main.
+    pub(crate) fn wrote_own(&mut self, path: &str, bytes: &[u8]) {
         self.written(path);
-        self.own_written.insert(path.to_string());
+        if crate::report_placeholder::starts_with_image(bytes) {
+            return;
+        }
+        self.own_written.insert(path.to_string(), Fingerprint::of(bytes));
     }
 
-    /// A byte copy of the file at `from` was written to `to`, or bytes from no file AL code knows when `from` is `None`
-    /// (`Ctx::fs_write_moved`): `to` is the session's own when `from` was.
-    pub(crate) fn moved(&mut self, from: Option<&str>, to: &str) {
-        let own = from.is_some_and(|f| self.is_own(f));
+    /// `bytes`, a byte copy of the file at `from`, were written to `to`, or bytes from no file AL code knows when `from` is
+    /// `None` (`Ctx::fs_write_moved`): `to` is the session's own when `from` was, with those bytes.
+    pub(crate) fn moved(&mut self, from: Option<&str>, to: &str, bytes: &[u8]) {
+        let own = from
+            .and_then(|f| self.own_written.get(f).copied())
+            .filter(|fp| fp.matches(bytes));
         self.written(to);
-        if own {
-            self.own_written.insert(to.to_string());
+        if let Some(fp) = own {
+            self.own_written.insert(to.to_string(), fp);
         }
     }
 
-    /// Whether the session wrote the bytes of the file at `path` itself, with content it knows: `path` is spelled exactly as
-    /// the write spelled it.
-    pub(crate) fn is_own(&self, path: &str) -> bool {
-        self.own_written.contains(path)
+    /// Whether the session wrote `bytes`, the bytes now in the file at `path`, itself, with content it knows: `path` is
+    /// spelled exactly as the own write spelled it, and `bytes` are the bytes that write left there.
+    pub(crate) fn is_own(&self, path: &str, bytes: &[u8]) -> bool {
+        self.own_written.get(path).is_some_and(|fp| fp.matches(bytes))
     }
 
     pub(crate) fn opened(&mut self, path: &str) {
@@ -244,6 +281,9 @@ mod tests {
     use al_builtins::native::Signal;
     use al_builtins::rendered_text::html_mark;
 
+    /// A placeholder's header and one byte more: AL text, not a whole placeholder image.
+    const HEAD: &[u8] = b"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title></title>x";
+
     fn why(s: Signal) -> String {
         match s {
             Signal::Unsupported(w) => w.to_string(),
@@ -257,32 +297,33 @@ mod tests {
     /// that folds the same way.
     #[test]
     fn own_paths_follow_writes_and_copies() {
+        const B: &[u8] = b"own";
         let mut f = PlaceholderFiles::default();
-        f.wrote_own("a.html");
-        assert!(f.is_own("a.html"));
-        assert!(!f.is_own("A.HTML"));
-        f.moved(Some("a.html"), "dir\\b.html");
-        assert!(f.is_own("dir\\b.html"));
-        assert!(!f.is_own("dir/b.html"));
-        f.moved(Some("outside.html"), "dir\\b.html");
-        assert!(!f.is_own("dir\\b.html"));
-        f.moved(Some("outside.html"), "outside.html");
-        assert!(!f.is_own("outside.html"));
-        f.wrote_own("c.html");
-        f.moved(None, "c.html");
-        assert!(!f.is_own("c.html"));
-        f.wrote_own("TEMP\\x.html");
-        f.wrote_own("TEMP/X.HTML");
+        f.wrote_own("a.html", B);
+        assert!(f.is_own("a.html", B));
+        assert!(!f.is_own("A.HTML", B));
+        f.moved(Some("a.html"), "dir\\b.html", B);
+        assert!(f.is_own("dir\\b.html", B));
+        assert!(!f.is_own("dir/b.html", B));
+        f.moved(Some("outside.html"), "dir\\b.html", B);
+        assert!(!f.is_own("dir\\b.html", B));
+        f.moved(Some("outside.html"), "outside.html", B);
+        assert!(!f.is_own("outside.html", B));
+        f.wrote_own("c.html", B);
+        f.moved(None, "c.html", B);
+        assert!(!f.is_own("c.html", B));
+        f.wrote_own("TEMP\\x.html", B);
+        f.wrote_own("TEMP/X.HTML", B);
         f.written("temp/x.html");
-        assert!(!f.is_own("TEMP\\x.html") && !f.is_own("TEMP/X.HTML"));
-        f.wrote_own("dir/d.html");
-        f.wrote_own("DIR\\sub\\e.html");
-        f.wrote_own("dir2/f.html");
+        assert!(!f.is_own("TEMP\\x.html", B) && !f.is_own("TEMP/X.HTML", B));
+        f.wrote_own("dir/d.html", B);
+        f.wrote_own("DIR\\sub\\e.html", B);
+        f.wrote_own("dir2/f.html", B);
         f.removed_dir("Dir\\");
-        assert!(!f.is_own("dir/d.html") && !f.is_own("DIR\\sub\\e.html"));
-        assert!(f.is_own("dir2/f.html"));
+        assert!(!f.is_own("dir/d.html", B) && !f.is_own("DIR\\sub\\e.html", B));
+        assert!(f.is_own("dir2/f.html", B));
         f.written("a.html");
-        assert!(!f.is_own("a.html"));
+        assert!(!f.is_own("a.html", B));
         assert!(f.as_new());
     }
 
@@ -303,7 +344,7 @@ mod tests {
             since: None,
         })
         .expect("File.Close");
-        let html = Format::Html.bytes();
+        let html = HEAD.to_vec();
         for (mark, own) in [(Some("Post Inventory Cost to G/L"), false), (None, true)] {
             let mut s = crate::session_fields::tests::session();
             let blob = al_builtins::stream::new_blob();
@@ -327,9 +368,36 @@ mod tests {
                 std::rc::Rc::new(std::cell::RefCell::new(al_builtins::value::LibraryValue::File(state))),
             );
             close(&mut s, Some(&mut file), &mut []).expect("closed");
-            assert_eq!(s.placeholder_files.is_own("d.html"), own, "mark {mark:?}");
+            assert_eq!(s.placeholder_files.is_own("d.html", &html), own, "mark {mark:?}");
             assert_eq!(s.fs_read("d.html").is_ok(), own, "mark {mark:?}");
         }
+    }
+
+    /// Own holds only for the bytes the own write left at the path: a disk file system gives one file to spellings the
+    /// folded key tells apart (`\TEMP\x.html` and `TEMP\x.html`, `./x.html` and `x.html`), so a placeholder written under
+    /// the other spelling is read as written outside this session, as on main (review of draft PR 9561, round 2). An own
+    /// write of a whole placeholder image is not own: a placeholder written over it leaves the same bytes.
+    #[test]
+    fn own_holds_only_for_the_bytes_the_own_write_left() {
+        use al_builtins::native::Ctx;
+        let image = Format::Html.bytes();
+        let head = HEAD.to_vec();
+        let mut s = crate::session_fields::tests::session();
+        s.fs_write("\\TEMP\\x.html", &head).expect("written");
+        assert_eq!(s.outside_output_mark("\\TEMP\\x.html", &head), None);
+        // Another spelling of the same disk file wrote the placeholder; the folded key does not clear `\TEMP\x.html`.
+        s.placeholder_files.written("TEMP/x.html");
+        assert!(s.outside_output_mark("\\TEMP\\x.html", &image).is_some());
+        s.fs_write("./y.html", &head).expect("written");
+        s.fs_write_moved(Some("./y.html"), "./z.html", &head).expect("copied");
+        assert_eq!(s.outside_output_mark("./z.html", &head), None);
+        assert!(s.outside_output_mark("./z.html", &image).is_some());
+        s.fs_write("img.html", &image).expect("written");
+        assert!(s.outside_output_mark("img.html", &image).is_some());
+        let mut longer = image.clone();
+        longer.extend_from_slice(b"more");
+        s.fs_write("img2.html", &longer).expect("written");
+        assert!(s.outside_output_mark("img2.html", &longer).is_some());
     }
 
     /// The Delete refusal names an Html placeholder without its process-wide render number, like every other refusal

@@ -34,6 +34,15 @@ codeunit 50993 "AR1 Files"
         exit('<!DOCTYPE html>' + Lf + '<html><head><meta charset="utf-8"><title></title>x');
     end;
 
+    // The runtime's whole placeholder Html page (al_builtins placeholder_output HTML), byte for byte.
+    procedure HtmlImage(): Text
+    var
+        Lf: Text[1];
+    begin
+        Lf[1] := 10;
+        exit('<!DOCTYPE html>' + Lf + '<html><head><meta charset="utf-8"><title></title></head><body></body></html>' + Lf);
+    end;
+
     procedure WriteText(Name: Text; T: Text)
     var
         F: File;

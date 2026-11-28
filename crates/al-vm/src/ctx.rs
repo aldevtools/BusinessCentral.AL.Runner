@@ -323,12 +323,12 @@ impl al_builtins::native::Ctx for Session {
     fn fs_write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         // A write by AL over the path ends the mark: the file is what AL wrote.
         self.end_file_mark(path);
-        self.placeholder_files.wrote_own(path);
+        self.placeholder_files.wrote_own(path, bytes);
         self.host.files.write(path, bytes)
     }
     fn fs_write_moved(&mut self, from: Option<&str>, to: &str, bytes: &[u8]) -> Result<(), String> {
         self.end_file_mark(to);
-        self.placeholder_files.moved(from, to);
+        self.placeholder_files.moved(from, to, bytes);
         self.host.files.write(to, bytes)
     }
     fn fs_remove(&mut self, path: &str) -> Result<bool, Signal> {
@@ -892,7 +892,7 @@ impl Session {
     /// AL's text (al-runner issue 9139). A rendered text's mark in it is still refused: no AL value the session knows holds
     /// one unmarked.
     pub(crate) fn outside_output_mark(&self, path: &str, bytes: &[u8]) -> Option<Arc<str>> {
-        let kind = outside_kind(bytes, !self.placeholder_files.is_own(path))?;
+        let kind = outside_kind(bytes, !self.placeholder_files.is_own(path, bytes))?;
         Some(al_builtins::placeholder_output::outside_mark(kind))
     }
 
