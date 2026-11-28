@@ -1,6 +1,8 @@
-// Neighbors of the Internal ErrorInfo text in collecting scopes (al-runner issue 9409, review round 1 of the runtime PR).
-// The probe (corpus PR 1666) measured one collecting scope that held no error before the Internal one, and an ErrorInfo
-// that was never collected. Each test changes one of those facts; every such shape keeps main's braced id.
+// Neighbors of the Internal ErrorInfo text in collecting scopes (al-runner issue 9409). The probes (corpus PR 1666 and
+// corpus PR 1674, ErrorInfoInternalTextScopes.al) measured collections with the scopes as (open, held, held Internal)
+// (1, 0, 0), (1, 1, 0) and (2, 0, 0), raises outside a scope and while one scope holds a Client error, and an ErrorInfo
+// collected again with its Message unchanged. Each test below changes one of those facts; every such shape keeps main's
+// braced id. The measured shapes are the probe copy ErrorInfoInternalTextScopes.al in this app.
 codeunit 77412 "NB EIT Scope Neighbors"
 {
     Subtype = Test;
@@ -76,26 +78,6 @@ codeunit 77412 "NB EIT Scope Neighbors"
     end;
 
     [ErrorBehavior(ErrorBehavior::Collect)]
-    local procedure CollectSecond(EI: ErrorInfo; var SecondMessage: Text)
-    var
-        Errors: List of [ErrorInfo];
-        Collected: ErrorInfo;
-    begin
-        Error(Client());
-        Error(EI);
-        Errors := GetCollectedErrors(true);
-        Errors.Get(2, Collected);
-        SecondMessage := Collected.Message;
-    end;
-
-    [ErrorBehavior(ErrorBehavior::Collect)]
-    local procedure RaiseAfterCollected(EI: ErrorInfo)
-    begin
-        Error(Client());
-        Error(EI);
-    end;
-
-    [ErrorBehavior(ErrorBehavior::Collect)]
     local procedure RaiseInEmptyScope(EI: ErrorInfo)
     begin
         Error(EI);
@@ -127,7 +109,62 @@ codeunit 77412 "NB EIT Scope Neighbors"
         AfterClearMessage := Collected.Message;
     end;
 
-    // One scope that held an error and was cleared: it holds no error now, the state the probe measured.
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure Outer3(EI: ErrorInfo; var InnerMessage: Text)
+    begin
+        Outer(EI, InnerMessage);
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure OuterHolding(EI: ErrorInfo; var InnerMessage: Text)
+    begin
+        Error(Client());
+        Inner(EI, InnerMessage);
+        ClearCollectedErrors();
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure CollectAfterInternal(EI: ErrorInfo; var SecondMessage: Text)
+    var
+        Errors: List of [ErrorInfo];
+        Collected: ErrorInfo;
+    begin
+        Error(Internal(true));
+        Error(EI);
+        Errors := GetCollectedErrors(true);
+        Errors.Get(2, Collected);
+        SecondMessage := Collected.Message;
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure CollectThird(EI: ErrorInfo; var ThirdMessage: Text)
+    var
+        Errors: List of [ErrorInfo];
+        Collected: ErrorInfo;
+    begin
+        Error(Client());
+        Error(Client());
+        Error(EI);
+        Errors := GetCollectedErrors(true);
+        Errors.Get(3, Collected);
+        ThirdMessage := Collected.Message;
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure RaiseAfterTwoCollected(EI: ErrorInfo)
+    begin
+        Error(Client());
+        Error(Client());
+        Error(EI);
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure RaiseNested(EI: ErrorInfo)
+    begin
+        RaiseInEmptyScope(EI);
+    end;
+
+    // One scope that held an error and was cleared: it holds no error now (corpus PR 1674 ErrorInfoInternalTextScopes.al:506).
     [Test]
     procedure AfterClear_CollectedMessage_Bare()
     var
@@ -137,77 +174,7 @@ codeunit 77412 "NB EIT Scope Neighbors"
         CheckText('collected message after clear', AfterClearMessage, 'bare');
     end;
 
-    // Nesting depth 2: the collected Message.
-    [Test]
-    procedure Nested_CollectedMessage_Braced()
-    var
-        InnerMessage: Text;
-    begin
-        asserterror Outer(Internal(true), InnerMessage);
-        CheckText('collected message', InnerMessage, 'braced');
-    end;
-
-    // Nesting depth 2: the text when the outer procedure ends.
-    [Test]
-    procedure Nested_LeaveText_Braced()
-    var
-        InnerMessage: Text;
-    begin
-        asserterror Outer(Internal(true), InnerMessage);
-        CheckText('leave text', GetLastErrorText(), 'braced');
-    end;
-
-    // One scope, but an error is held already: the Message of the second collected error.
-    [Test]
-    procedure SecondCollected_Message_Braced()
-    var
-        SecondMessage: Text;
-    begin
-        CollectSecond(Internal(true), SecondMessage);
-        CheckText('second collected message', SecondMessage, 'braced');
-    end;
-
-    // A collected Internal ErrorInfo raised again with Collectible(false).
-    [Test]
-    procedure Reraise_CollectedNotCollectible_Braced()
-    var
-        Collected: ErrorInfo;
-    begin
-        CollectOne(Internal(true), Collected);
-        Collected.Collectible(false);
-        asserterror Error(Collected);
-        CheckText('re-raised text', GetLastErrorText(), 'braced');
-    end;
-
-    // A collected Internal ErrorInfo collected again in another collecting scope.
-    [Test]
-    procedure Reraise_CollectedInScope_Braced()
-    var
-        Collected: ErrorInfo;
-        AgainMessage: Text;
-    begin
-        CollectOne(Internal(true), Collected);
-        CollectAgain(Collected, AgainMessage);
-        CheckText('collected again message', AgainMessage, 'braced');
-    end;
-
-    // A non-collectible Internal raised in a scope that holds a collected error.
-    [Test]
-    procedure NonCollectible_AfterCollected_Braced()
-    begin
-        asserterror RaiseAfterCollected(Internal(false));
-        CheckText('raised text', GetLastErrorText(), 'braced');
-    end;
-
-    // A non-collectible Internal raised in a scope that holds no error: the measured raise text, passed through.
-    [Test]
-    procedure NonCollectible_EmptyScope_Bare()
-    begin
-        asserterror RaiseInEmptyScope(Internal(false));
-        CheckText('raised text', GetLastErrorText(), 'bare');
-    end;
-
-    // Properties set explicitly to the value a fresh ErrorInfo has: the state is the measured one.
+    // Properties set explicitly to the value a fresh ErrorInfo has (corpus PR 1674 ErrorInfoInternalTextScopes.al:481).
     [Test]
     procedure ExplicitDefaults_Bare()
     var
@@ -220,5 +187,95 @@ codeunit 77412 "NB EIT Scope Neighbors"
         EI.ControlName('');
         asserterror Error(EI);
         CheckText('raised text', GetLastErrorText(), 'bare');
+    end;
+
+    // A non-collectible Internal raised in a scope that holds no error (1, 0, 0): not measured, main's braced id.
+    [Test]
+    procedure NonCollectible_EmptyScope_Braced()
+    begin
+        asserterror RaiseInEmptyScope(Internal(false));
+        CheckText('raised text', GetLastErrorText(), 'braced');
+    end;
+
+    // A non-collectible Internal raised in two nested scopes (2, 0, 0): not measured, main's braced id.
+    [Test]
+    procedure NonCollectible_Nested_Braced()
+    begin
+        asserterror RaiseNested(Internal(false));
+        CheckText('raised text', GetLastErrorText(), 'braced');
+    end;
+
+    // A non-collectible Internal raised while the scope holds two Client errors (1, 2, 0): not measured, main's braced id.
+    [Test]
+    procedure NonCollectible_AfterTwoCollected_Braced()
+    begin
+        asserterror RaiseAfterTwoCollected(Internal(false));
+        CheckText('raised text', GetLastErrorText(), 'braced');
+    end;
+
+    // Three nested scopes (3, 0, 0): not measured, main's braced id.
+    [Test]
+    procedure Nested3_CollectedMessage_Braced()
+    var
+        InnerMessage: Text;
+    begin
+        asserterror Outer3(Internal(true), InnerMessage);
+        CheckText('collected message', InnerMessage, 'braced');
+    end;
+
+    // Two nested scopes that hold a Client error (2, 1, 0): not measured, main's braced id.
+    [Test]
+    procedure NestedHolding_CollectedMessage_Braced()
+    var
+        InnerMessage: Text;
+    begin
+        OuterHolding(Internal(true), InnerMessage);
+        CheckText('collected message', InnerMessage, 'braced');
+    end;
+
+    // A second Internal collected after an Internal one (1, 1, 1): not measured, main's braced id.
+    [Test]
+    procedure AfterInternal_CollectedMessage_Braced()
+    var
+        SecondMessage: Text;
+    begin
+        CollectAfterInternal(Internal(true), SecondMessage);
+        CheckText('second collected message', SecondMessage, 'braced');
+    end;
+
+    // A third collected error after two Client ones (1, 2, 0): not measured, main's braced id.
+    [Test]
+    procedure ThirdCollected_Message_Braced()
+    var
+        ThirdMessage: Text;
+    begin
+        CollectThird(Internal(true), ThirdMessage);
+        CheckText('third collected message', ThirdMessage, 'braced');
+    end;
+
+    // A collected Internal ErrorInfo whose Message the test changed, collected again: not measured, main's new braced id.
+    [Test]
+    procedure MessageSet_CollectedAgain_Braced()
+    var
+        Collected: ErrorInfo;
+        AgainMessage: Text;
+    begin
+        CollectOne(Internal(true), Collected);
+        Collected.Message('changed');
+        CollectAgain(Collected, AgainMessage);
+        CheckText('collected again message', AgainMessage, 'braced');
+    end;
+
+    // A collected Internal ErrorInfo whose Message the test changed, raised again not collectible: not measured, braced.
+    [Test]
+    procedure MessageSet_RaisedAgain_Braced()
+    var
+        Collected: ErrorInfo;
+    begin
+        CollectOne(Internal(true), Collected);
+        Collected.Message('changed');
+        Collected.Collectible(false);
+        asserterror Error(Collected);
+        CheckText('raised again text', GetLastErrorText(), 'braced');
     end;
 }

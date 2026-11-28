@@ -301,7 +301,7 @@ impl al_builtins::native::Ctx for Session {
     fn collect_error(&mut self, info: &Value) -> bool {
         Session::collect_error(self, info)
     }
-    fn error_scopes_open_and_held(&self) -> (usize, usize) {
+    fn error_scopes_open_and_held(&self) -> (usize, usize, usize) {
         Session::error_scopes_open_and_held(self)
     }
     fn fs_exists(&mut self, path: &str) -> Result<bool, Signal> {

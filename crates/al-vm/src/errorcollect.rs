@@ -87,9 +87,11 @@ impl Session {
         !self.error_scopes.starts.is_empty()
     }
 
-    /// How many scopes are open and how many errors they hold, `(open, held)`.
-    pub(crate) fn error_scopes_open_and_held(&self) -> (usize, usize) {
-        (self.error_scopes.starts.len(), self.error_scopes.held.len())
+    /// How many scopes are open, how many errors they hold and how many of those are Internal, `(open, held, held Internal)`.
+    pub(crate) fn error_scopes_open_and_held(&self) -> (usize, usize, usize) {
+        let held = &self.error_scopes.held;
+        let internal = held.iter().filter(|e| al_builtins::errorinfo::is_internal(e)).count();
+        (self.error_scopes.starts.len(), held.len(), internal)
     }
 
     /// `Error(ErrorInfo)` of a collectible error: kept when a scope is open.
@@ -122,7 +124,7 @@ impl Session {
         }
         let held = std::mem::take(&mut sc.held);
         let mut first = al_builtins::errorinfo::message_of(&held[0]).unwrap_or_default();
-        let mut exception_message = None;
+        let (mut exception_message, mut main_text) = (None, None);
         // An Internal error raises its own texts (al-builtins `errorinfo::internal_scope_end_texts`). As the first of several,
         // the summary is not measured.
         if al_builtins::errorinfo::is_internal(&held[0]) {
@@ -132,7 +134,7 @@ impl Session {
                         .into(),
                 ));
             }
-            (first, exception_message) = al_builtins::errorinfo::internal_scope_end_texts(&held[0], &first);
+            (first, exception_message, main_text) = al_builtins::errorinfo::internal_scope_end_texts(&held[0], &first);
         }
         let message = if held.len() == 1 { first } else { summary(&first) };
         // session-system/TestProbeSessionMiscContracts.al:ErrorCollection_ScopeExitText, ErrorCollection_SingleError: code Dialog.
@@ -141,6 +143,7 @@ impl Session {
             code: "Dialog".into(),
             call_stack: String::new(),
             exception_message,
+            main_text,
             ..Default::default()
         })))
     }

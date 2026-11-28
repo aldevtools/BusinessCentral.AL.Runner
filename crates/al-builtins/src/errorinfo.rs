@@ -384,88 +384,136 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let Some(info @ Value::Library(_, cell)) = a.first() else {
         return unsupported(format!("Error with {} as an ErrorInfo", a.first().describe()));
     };
-    let (message, internal, collectible, shape_measured) = match &*cell.borrow() {
-        LibraryValue::ErrorInfo(s) => (
-            s.message.clone(),
-            s.error_type == Some(1),
-            s.collectible,
-            internal_text_measured(s),
-        ),
+    let (message, internal, collectible) = match &*cell.borrow() {
+        LibraryValue::ErrorInfo(s) => (s.message.clone(), s.error_type == Some(1), s.collectible),
         _ => return unsupported("Error with an ErrorInfo nobody created"),
     };
-    let measured = measured_contexts(c, cell, shape_measured);
-    // An internal error hides its message behind a fixed text and a correlation id (session/
-    // TestProbeSessionMiscContracts.al:ErrorInfo_ErrorClientAndInternal; the id changes from run to run). Collected, its Message
-    // is that text with a line break before the id (errors/PnBErrorsCollections.al:329-358 `internal message`).
-    let braced = internal.then(|| crate::pagefmt::guid_text(&c.new_guid()));
+    if internal {
+        return raise_internal(c, info, collectible);
+    }
     // A collectible error inside a `[ErrorBehavior(Collect)]` scope is kept and execution goes on
     // (errors/errorinfo/TestErrorInfoType.al:448-459); a non-collectible one unwinds even there (:474-490).
+    if collectible && c.collect_error(info) {
+        return Ok(Value::Null);
+    }
+    Err(dialog_error(message, None, None))
+}
+
+/// `Error(ErrorInfo)` of an Internal ErrorInfo. It hides its message behind a fixed text and a correlation id (session/
+/// TestProbeSessionMiscContracts.al:ErrorInfo_ErrorClientAndInternal; the id changes from run to run). Collected, its
+/// Message is that text with a line break before the id (errors/PnBErrorsCollections.al:329-358 `internal message`).
+/// Main shows the id in braces; where the probes measured the shape (assumption `errorinfo-internal-text`, corpus PR 1666
+/// and corpus PR 1674) it is bare:
+/// - collected with the scopes as `(open, held, held Internal)` (1, 0, 0) (PR 1666 ErrorInfoInternalText.al:339; PR 1674
+///   ErrorInfoInternalTextScopes.al:364, :506, :524), (1, 1, 0) (:311) or (2, 0, 0) (:280);
+/// - raised while not collectible with the scopes (0, 0, 0) (PR 1666 ErrorInfoInternalText.al:164-335; PR 1674
+///   ErrorInfoInternalTextScopes.al:332, :413-481) or (1, 1, 0) (:397). Its exception Message is the collected form
+///   (PR 1674 GetLastErrorObjectInternal.al:200, :221).
+fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
+    let (measured, scopes) = (internal_measured(info), c.error_scopes_open_and_held());
+    let id = crate::pagefmt::guid_text(&c.new_guid());
     if collectible {
-        let collected = match &braced {
-            Some(braced) => {
-                let copy = copy_of(info).expect("an ErrorInfo");
-                let message = format!(
-                    "{INTERNAL_ERROR_TEXT}{COLLECTED_ID_LABEL}{}",
-                    shown_id(braced, measured.collected)
-                );
-                state_mut_of(&copy, |s| {
-                    s.collected_internal = measured.collected.then(|| CollectedInternal {
-                        message: message.clone(),
-                        exception_message: raised_text(braced),
-                    });
-                    s.message = message;
-                });
-                copy
+        let copy = copy_of(info).expect("an ErrorInfo");
+        let collected = matches!((measured, scopes), (true, (1, 0, 0) | (1, 1, 0) | (2, 0, 0)));
+        let main_message = collected_text(&id);
+        state_mut_of(&copy, |s| {
+            if collected {
+                collect_measured(s, &id, main_message);
+            } else {
+                s.message = main_message;
+                s.collected_internal = None;
             }
-            None => info.clone(),
-        };
-        if c.collect_error(&collected) {
-            assume_measured(measured.collected);
+        });
+        if c.collect_error(&copy) {
+            assume_measured(collected);
             return Ok(Value::Null);
         }
     }
-    // Raised, a collectible one is measured only inside a collecting scope (the return above).
-    let measured = matches!((measured.raised, collectible), (true, false));
-    assume_measured(measured);
-    // GetLastErrorObject was not measured (assumption `errorinfo-internal-text`): its Message keeps main's braced id.
-    let (message, exception_message) = match &braced {
-        Some(braced) => (
-            raised_text(shown_id(braced, measured)),
-            measured.then(|| raised_text(braced)),
-        ),
-        None => (message, None),
-    };
-    // The flag's text for any classification, the default one, custom dimensions included (P86LastError.al:54, :88-104,
-    // :121, :145, :169).
-    Err(Signal::Error(Box::new(crate::native::AlError {
+    let raised = matches!((measured, collectible, scopes), (true, false, (0, 0, 0) | (1, 1, 0)));
+    assume_measured(raised);
+    Err(if raised {
+        dialog_error(
+            raised_text(bare(&id)),
+            Some(collected_text(bare(&id))),
+            Some(raised_text(&id)),
+        )
+    } else {
+        dialog_error(raised_text(&id), None, None)
+    })
+}
+
+/// The error `Error(ErrorInfo)` raises. The flag's text for any classification, the default one, custom dimensions included
+/// (P86LastError.al:54, :88-104, :121, :145, :169).
+fn dialog_error(message: String, exception_message: Option<String>, main_text: Option<String>) -> Signal {
+    Signal::Error(Box::new(crate::native::AlError {
         message,
         code: "Dialog".into(),
         origin: crate::native::ErrorOrigin::Redacted(crate::native::PERSONAL_DATA_REMOVED.into()),
         exception_message,
+        main_text,
         ..Default::default()
-    })))
+    }))
 }
 
-/// Where an Internal `ErrorInfo` of a measured shape shows the measured id (assumption `errorinfo-internal-text`, corpus PR
-/// 1666 ErrorInfoInternalText.al:144-160, :339-389): never collected before (no collected call stack), and collected with
-/// exactly one collecting scope open that holds no error now, or raised while no collecting scope holds an error.
-struct Measured {
-    collected: bool,
-    raised: bool,
+/// `TestField(Field, [Value,] ErrorInfo)` about to collect `copy` of `info`, which has a Message (al-vm `recmeta.rs`). For
+/// an Internal `info` of a measured shape, while exactly one collecting scope is open and holds no error, the copy gets
+/// the Message a measured collection gives (`collect_measured`; corpus PR 1674 ErrorInfoInternalTextScopes.al:569, :596,
+/// GetLastErrorObjectInternal.al:266, :292, :323), through assumption `errorinfo-internal-text`. Any other one keeps its
+/// Message (main's answer).
+pub fn testfield_collect_internal(c: &mut dyn Ctx, info: &Value, copy: &Value) {
+    let measured = matches!(
+        (internal_measured(info), c.error_scopes_open_and_held()),
+        (true, (1, 0, 0))
+    );
+    let id = measured.then(|| crate::pagefmt::guid_text(&c.new_guid()));
+    state_mut_of(copy, |s| match &id {
+        Some(id) => {
+            let main_message = s
+                .collected_internal
+                .as_ref()
+                .map_or_else(|| s.message.clone(), |m| m.main_message.clone());
+            collect_measured(s, id, main_message);
+        }
+        None => s.collected_internal = None,
+    });
+    assume_measured(measured);
 }
 
-fn measured_contexts(c: &dyn Ctx, cell: &Rc<RefCell<LibraryValue>>, shape_measured: bool) -> Measured {
-    let (open, held) = c.error_scopes_open_and_held();
-    let never_collected = callstack_of(cell).is_none();
-    Measured {
-        collected: matches!((shape_measured, never_collected, open, held), (true, true, 1, 0)),
-        raised: matches!((shape_measured, never_collected, held), (true, true, 0)),
+/// A measured collection of an Internal ErrorInfo: one never collected gets the generic text, CR LF, `Correlation ID: `
+/// and the bare id `id`, whatever Message it had (corpus PR 1674 ErrorInfoInternalTextScopes.al:569,
+/// GetLastErrorObjectInternal.al:323); one a measured collection collected before, Message unchanged, keeps that Message,
+/// id included (ErrorInfoInternalTextScopes.al:364, :596). `main_message` is what main collected in its place.
+fn collect_measured(s: &mut ErrorInfoState, id: &str, main_message: String) {
+    if s.collected_internal.is_none() {
+        s.message = collected_text(bare(id));
     }
+    s.collected_internal = Some(CollectedInternal {
+        message: s.message.clone(),
+        main_message,
+    });
 }
 
-/// Whether an `ErrorInfo` is an Internal one of a shape the probe measured (assumption `errorinfo-internal-text`, corpus PR
-/// 1666 errors/errorinfo/ErrorInfoInternalText.al): any Message and DetailedMessage, every other property as a fresh ErrorInfo
-/// has it, and no action. Any other Internal shape keeps the braced id.
+/// Whether an `ErrorInfo` is an Internal one whose shape and history the probes measured: every property but Message and
+/// DetailedMessage as a fresh ErrorInfo has it (`internal_text_measured`), and either never collected (no collected call
+/// stack) or collected by a measured collection with its Message unchanged since (corpus PR 1674
+/// ErrorInfoInternalTextScopes.al:332, :364, :596).
+fn internal_measured(v: &Value) -> bool {
+    let Value::Library(_, cell) = v else { return false };
+    let never_collected = callstack_of(cell).is_none();
+    state_of(v, |s| {
+        internal_text_measured(s)
+            && match &s.collected_internal {
+                Some(m) => m.message == s.message,
+                None => never_collected,
+            }
+    })
+    .unwrap_or(false)
+}
+
+/// Whether an `ErrorInfo` is an Internal one of a shape the probes measured (assumption `errorinfo-internal-text`, corpus PR
+/// 1666 errors/errorinfo/ErrorInfoInternalText.al; corpus PR 1674 ErrorInfoInternalTextScopes.al:413-481 for the properties
+/// set to their default value): any Message and DetailedMessage, every other property as a fresh ErrorInfo has it, and no
+/// action. Any other Internal shape keeps main's braced id.
 fn internal_text_measured(s: &ErrorInfoState) -> bool {
     s.error_type == Some(1)
         && s.title.is_empty()
@@ -481,19 +529,16 @@ fn internal_text_measured(s: &ErrorInfoState) -> bool {
         && s.actions == 0
 }
 
-/// The correlation id of an Internal error. A measured shape (assumption `errorinfo-internal-text`, corpus PR 1666
-/// ErrorInfoInternalText.al:177-187, :352-362) shows 36 characters, lower case hex with dashes and no braces; any other
-/// shape keeps the braced form.
-fn shown_id(braced: &str, measured: bool) -> &str {
-    if measured {
-        braced.trim_matches(['{', '}'])
-    } else {
-        braced
-    }
+/// The measured form of a correlation id: 36 characters, lower case hex with dashes and no braces (corpus PR 1666
+/// ErrorInfoInternalText.al:177-187, :352-362).
+fn bare(braced: &str) -> &str {
+    braced.trim_matches(['{', '}'])
 }
 
-/// What comes between the generic text and the correlation id in the Message of a collected Internal error.
-const COLLECTED_ID_LABEL: &str = "\r\nCorrelation ID: ";
+/// The Message of a collected Internal error: the generic text, CR LF, `Correlation ID: ` and its correlation id.
+fn collected_text(id: &str) -> String {
+    format!("{INTERNAL_ERROR_TEXT}\r\nCorrelation ID: {id}")
+}
 
 /// The text an Internal error raises: the generic text, a backslash and its correlation id.
 fn raised_text(id: &str) -> String {
@@ -525,21 +570,27 @@ pub fn copy_of(v: &Value) -> Option<Value> {
     Some(Value::Library(name.clone(), copy))
 }
 
-/// The texts of the error a collecting scope raises when it ends holding one Internal error `held`, whose Message is
-/// `collected`: the raised text has a backslash where the collected Message has a line break (errors/PnBErrorsCollections.al:
-/// 360-375 RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit; corpus PR 1666 ErrorInfoInternalText.al:365-389). The second
-/// text is the Message of the exception `GetLastErrorObject` answers where it is not the raised text. GetLastErrorObject was
-/// not measured (assumption `errorinfo-internal-text`): where `raise` collected `held` with the measured id and its Message is
-/// still that one, it keeps main's braced id; any other held Message (one the test wrote, also through TestField) gets
-/// main's answer.
-pub fn internal_scope_end_texts(held: &Value, collected: &str) -> (String, Option<String>) {
-    let exception_message = state_of(held, |s| {
+/// The error a collecting scope raises when it ends holding one Internal error `held`, whose Message is `collected`, as
+/// `(message, exception Message, main's text)` for an `AlError`. The raised text has a backslash where the collected Message
+/// has a line break (errors/PnBErrorsCollections.al:360-375 RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit; corpus PR
+/// 1666 ErrorInfoInternalText.al:365-389). Where the held Message is still the one a measured collection gave
+/// (`collect_measured`), the exception `GetLastErrorObject` answers has the collected Message (corpus PR 1674
+/// GetLastErrorObjectInternal.al:245, :266, :292, :323), through assumption `errorinfo-internal-text`, and main's text is
+/// kept for the readers the probes did not measure; any other held Message gets main's answer.
+pub fn internal_scope_end_texts(held: &Value, collected: &str) -> (String, Option<String>, Option<String>) {
+    let main_message = state_of(held, |s| {
         let stored = s.collected_internal.as_ref().filter(|m| m.message == collected);
-        stored.map(|m| m.exception_message.clone())
+        stored.map(|m| m.main_message.clone())
     })
-    .flatten()
-    .inspect(|_| assume_measured(true));
-    (collected.replace("\r\n", "\\"), exception_message)
+    .flatten();
+    assume_measured(main_message.is_some());
+    let raised = |m: &str| m.replace("\r\n", "\\");
+    let exception_message = main_message.is_some().then(|| collected.to_string());
+    (
+        raised(collected),
+        exception_message,
+        main_message.as_deref().map(raised),
+    )
 }
 
 /// `f` on the state of an `ErrorInfo` value; `None` for any other value.

@@ -12,6 +12,24 @@ pub struct AlError {
     pub exception: ExceptionKind,
     /// The Message of the exception `GetLastErrorObject` answers, where it is not `message`; `None`: it is `message`.
     pub exception_message: Option<String>,
+    /// The text main gave for the error where `message` is a measured text that a reader the probes did not measure must
+    /// not see: the failure text a TestRunner's OnAfterTestRun reads (`read_after_test_run`; assumption
+    /// `errorinfo-internal-text`). `None`: it is `message`.
+    pub main_text: Option<String>,
+}
+
+impl AlError {
+    /// The last error a TestRunner's OnAfterTestRun reads for a test method that failed with this error
+    /// (RpReader.Codeunit.al:44-53 P2): the error itself, with main's text where `main_text` holds it (the uncaught failure
+    /// text of an Internal ErrorInfo was not measured, corpus PR 1674).
+    pub fn read_after_test_run(&self) -> AlError {
+        let mut e = self.clone();
+        if let Some(text) = e.main_text.take() {
+            e.message = text;
+            e.exception_message = None;
+        }
+        e
+    }
 }
 
 /// The .NET exception type behind an error, for `GetLastErrorObject`. Only the kinds the corpus pins are named

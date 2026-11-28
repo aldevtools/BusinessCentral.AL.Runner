@@ -1,6 +1,7 @@
-// GetLastErrorObject after an Internal ErrorInfo raise (al-runner issue 9409, review round 1 of the runtime PR). The probe
-// (corpus PR 1666) did not read GetLastErrorObject; its Message keeps main's braced id, also where GetLastErrorText answers
-// the measured bare id. GetLastErrorObject has scope OnPrem, so this is an app of its own.
+// GetLastErrorObject after an Internal ErrorInfo raise (al-runner issue 9409). The measured shapes are the probe copy
+// GetLastErrorObjectInternal.al (corpus PR 1674) in this app: the Message is the collected form with the bare id. The tests
+// below are shapes the probes did not measure: the object Message is the raised text with main's braced id.
+// GetLastErrorObject has scope OnPrem, so this is an app of its own.
 dotnet
 {
     assembly("mscorlib")
@@ -55,34 +56,17 @@ codeunit 77420 "NB EIT Last Error Object"
             Error('base Message id form %1, expected %2', IdForm(Exc.GetBaseException().Message), Expected);
     end;
 
-    // The measured shape: GetLastErrorText answers bare, GetLastErrorObject keeps the braced id.
-    [Test]
-    procedure Measured_ObjectMessage_Braced()
-    begin
-        asserterror Error(Internal());
-        if IdForm(GetLastErrorText()) <> 'bare' then
-            Error('text id form %1', IdForm(GetLastErrorText()));
-        CheckObject('braced');
-    end;
-
     [ErrorBehavior(ErrorBehavior::Collect)]
-    local procedure CollectAndLeave(EI: ErrorInfo)
+    local procedure RaiseInEmptyScope(EI: ErrorInfo)
     begin
         Error(EI);
     end;
 
-    // The measured end of a collecting procedure that holds one collectible Internal error: GetLastErrorText answers bare,
-    // GetLastErrorObject keeps the braced id.
+    // A non-collectible raise in a collecting scope that holds no error: not measured, as on main.
     [Test]
-    procedure CollectedLeave_ObjectMessage_Braced()
-    var
-        EI: ErrorInfo;
+    procedure EmptyScope_ObjectMessage_Braced()
     begin
-        EI := Internal();
-        EI.Collectible(true);
-        asserterror CollectAndLeave(EI);
-        if IdForm(GetLastErrorText()) <> 'bare' then
-            Error('text id form %1', IdForm(GetLastErrorText()));
+        asserterror RaiseInEmptyScope(Internal());
         CheckObject('braced');
     end;
 
