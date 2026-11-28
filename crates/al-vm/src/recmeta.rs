@@ -12,6 +12,8 @@
 
 use crate::Session;
 use crate::blob_transfer::BlobMove;
+use crate::permission_bulk_no_match::RecordCaller;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
@@ -828,7 +830,7 @@ impl Session {
                 self.set_position(rec, t, &text).map(|()| Value::Null)
             }
             RecordOp::TransferFields => self.transfer_fields(rec, t, args),
-            RecordOp::GetBySystemId => self.get_by_system_id(rec, t, args),
+            RecordOp::GetBySystemId => self.get_by_system_id(rec, t, args, RecordCaller::Record),
             RecordOp::ModifyAll => self.modify_all(rec, t, args),
             // Doc (Record.Ascending): with an argument sets the sort direction of the current key,
             // without one reads it (corpus record/TestRecordSort.al:111, TestCopyOntoTemporaryRecord.al).
@@ -2069,8 +2071,15 @@ impl Session {
     /// `GetBySystemId(Guid)`: loads the row holding that SystemId, whatever the filters; a miss is
     /// `false` and leaves the buffer. A miss with the result unused raises, for a Record
     /// (record/PnD04_GetBySystemId.al:36-47, :111-124 the null Guid) and a RecordRef
-    /// (types/PXEnumRecordRef.al:199-301).
-    pub(crate) fn get_by_system_id(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
+    /// (types/PXEnumRecordRef.al:199-301). The null Guid is a miss, except on the Field table without
+    /// `Gate::FieldRowSystemIdFrom28` and in the shape [`Session::null_system_id_measured`] names. `caller` says whether a Record variable or a RecordRef calls.
+    pub(crate) fn get_by_system_id(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        args: &[Value],
+        caller: RecordCaller,
+    ) -> Result<Value, Signal> {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return unsupported("GetBySystemId on a table without SystemId");
         };
@@ -2104,27 +2113,17 @@ impl Session {
         let null_field_rows = self.engine.program.objects[t.object as usize].id == Some(2_000_000_041)
             && !self.has(al_version::Gate::FieldRowSystemIdFrom28);
         let found = if *g == [0; 16] && !null_field_rows {
-            None
+            let first = if self.null_system_id_measured(rec, t, i, caller)? {
+                self.first_row_where(rec, t, i, al_builtins::filter::FilterExpr::Eq(Value::Guid(*g)))?
+            } else {
+                None
+            };
+            if first.is_some() {
+                assume(Assumption::TempGetBySystemIdNullFirstRow);
+            }
+            first
         } else {
-            let filters = [al_builtins::filter::FieldFilter {
-                lang: al_builtins::filter::filter_language(),
-                field: i,
-                expr: al_builtins::filter::FilterExpr::Eq(Value::Guid(*g)),
-                group: 0,
-            }];
-            let cx = self.cx.clone();
-            self.store_for(rec)?
-                .next(
-                    &cx,
-                    t,
-                    &al_data::Scan {
-                        key: 0,
-                        filters: &filters,
-                        ascending: true,
-                        after: None,
-                    },
-                )
-                .map_err(|e| Signal::unsupported(format!("{e}")))?
+            self.first_row_where(rec, t, i, al_builtins::filter::FilterExpr::Eq(Value::Guid(*g)))?
         };
         match found {
             Some(row) => {
@@ -2167,6 +2166,72 @@ impl Session {
                 })))
             }
         }
+    }
+
+    /// GetBySystemId of the null Guid finds the first row in primary key order on BC in the measured shape only: a
+    /// temporary record whose rows all hold the null SystemId, which an Insert() of a buffer with the null SystemId leaves
+    /// them (record/PnASystemFields.al:50, record/TestSystemFieldStampsContracts.al:115), read through a Record variable
+    /// in the statement form, with the view Clear leaves (no filters, marks or filter group, the primary key ascending).
+    /// Measured by record/lt-blob-field-assign/BlobInsertUnloadedTemp.al:217 and :307 (the first row T0 is read),
+    /// :243 (both SystemIds null) of corpus pull request 1670, merged at 06dc758f, not pinned yet: assumption
+    /// `temp-getbysystemid-null-first-row`. Every other shape keeps the miss.
+    fn null_system_id_measured(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        system_id: usize,
+        caller: RecordCaller,
+    ) -> Result<bool, Signal> {
+        let measured_view = {
+            let r = rec.borrow();
+            r.temporary
+                && caller == RecordCaller::Record
+                && !self.ret_used
+                && r.filters.is_empty()
+                && r.decimal_cut_filters.is_empty()
+                && r.filter_group == 0
+                && r.marks.is_empty()
+                && !r.marked_only
+                && r.key == 0
+                && r.adhoc.is_none()
+                && r.ascending
+                && r.field_descending == 0
+        };
+        if !measured_view {
+            return Ok(false);
+        }
+        // Every row holds the null SystemId: no row holds another.
+        let other = al_builtins::filter::FilterExpr::Ne(Value::Guid([0; 16]));
+        Ok(self.first_row_where(rec, t, system_id, other)?.is_none())
+    }
+
+    /// The first row in primary key order whose field `field` passes `expr`, the record's own view left aside.
+    fn first_row_where(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        field: usize,
+        expr: al_builtins::filter::FilterExpr,
+    ) -> Result<Option<al_data::Row>, Signal> {
+        let filters = [al_builtins::filter::FieldFilter {
+            lang: al_builtins::filter::filter_language(),
+            field,
+            expr,
+            group: 0,
+        }];
+        let cx = self.cx.clone();
+        self.store_for(rec)?
+            .next(
+                &cx,
+                t,
+                &al_data::Scan {
+                    key: 0,
+                    filters: &filters,
+                    ascending: true,
+                    after: None,
+                },
+            )
+            .map_err(|e| Signal::unsupported(format!("{e}")))
     }
 
     /// `ModifyAll(Field, Value [, RunTrigger])`: every row passing the filters, as they stand when

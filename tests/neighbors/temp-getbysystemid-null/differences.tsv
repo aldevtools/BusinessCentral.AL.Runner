@@ -1,0 +1,3 @@
+# key	entry
+NGN Tests::Measured_TwoNullRows_ReadsFirst	ASSUMED temp-getbysystemid-null-first-row (corpus PR 1670)
+NGN Tests::OneNullRow_ReadsIt	ASSUMED temp-getbysystemid-null-first-row (corpus PR 1670)
