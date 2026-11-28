@@ -12,13 +12,20 @@
 use super::*;
 
 /// What [`Session`] keeps for this rule.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct BlobSaves {
     /// The test codeunit runs under TestIsolation = Codeunit (al-testrun `enter_test_codeunit`), the isolation of test
     /// runner 130450 under which codeunit 73783 S3 is measured.
     isolation_codeunit: bool,
     /// The Find method whose load runs (`Session::as_find_first`), if one does.
     find: Option<RecordOp>,
+}
+
+impl BlobSaves {
+    /// Whether nothing is set: no isolation noted and no Find running.
+    pub(crate) fn is_default(&self) -> bool {
+        !self.isolation_codeunit && self.find.is_none()
+    }
 }
 
 impl Session {
@@ -105,11 +112,6 @@ impl Session {
     /// (streams/BlobCopyStates.al:1219 `bv get row`). A temporary record, and one that called ChangeCompany (M7), are
     /// not served and store as before. Then the Blobs are marked as not an Insert's.
     pub(crate) fn blobs_to_modify(&self, rec: &Rec, stored: &mut [Value], old: Option<&[Value]>) {
-        // A temporary record's Blob a Rename set aside (T2): the row answers HasValue Yes until CalcFields loads it
-        // empty.
-        if rec.borrow().temporary {
-            self.take_renamed(rec, stored);
-        }
         // Not served: a record that called ChangeCompany (M7, BC raises DB:RecordChanged, the runner modifies the row).
         let measured = !rec.borrow().temporary && !rec.borrow().change_company_called;
         if let (Some(old), true) = (old, measured) {
@@ -161,7 +163,7 @@ impl Session {
     /// R1c). After a new key and Insert, or after a Modify, the row answers HasValue Yes before CalcFields and No and
     /// empty after it, and the record reads empty (1654 T1, T2; 1670 T1_FindFirst, T1_FindSetNext, T1_GetBySystemId,
     /// T1_GetBySystemIdGiven).
-    pub(crate) fn renamed_blob(&self, old: &[Value], t: &TableDef, i: usize) -> Value {
+    pub(crate) fn renamed_blob(&mut self, old: &[Value], t: &TableDef, i: usize) -> Value {
         match &old[i] {
             Value::Blob(b) if Self::never_loaded(&old[i]) && b.borrow().temp_read => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
