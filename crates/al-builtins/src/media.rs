@@ -327,7 +327,10 @@ fn drain(v: &Value) -> Result<Vec<u8>, Signal> {
         return unsupported(format!("an InStream was expected, got {}", v.describe()));
     };
     match &mut *h.borrow_mut() {
-        LibraryValue::InStream(s) => Ok(s.drain()),
+        LibraryValue::InStream(s) => {
+            crate::stream::refuse_unmeasured(s)?;
+            Ok(s.drain())
+        }
         other => unsupported(format!("an InStream was expected, got {}", other.describe())),
     }
 }
@@ -450,7 +453,7 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     // What the call answers is not pinned; the null Guid is assumed.
     if pending_of(a.first()).is_none()
         && matches!(a.first(), Some(Value::Library(_, h))
-            if matches!(&*h.borrow(), LibraryValue::InStream(s) if s.rest().is_empty()))
+            if matches!(&*h.borrow(), LibraryValue::InStream(s) if s.unmeasured_after.is_none() && s.rest().is_empty()))
     {
         if let Some(slot) = r {
             *slot = Value::Guid([0; 16]);

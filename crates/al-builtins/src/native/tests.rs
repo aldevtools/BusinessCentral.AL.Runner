@@ -47,6 +47,8 @@ pub(crate) struct TestCtx {
     pub(crate) composite: Option<String>,
     /// What `codeunit_shape` answers for every id: `None` as the default of a session without a program.
     pub(crate) codeunit_shape: Option<super::CodeunitShape>,
+    /// The procedures every codeunit declares for `own_codeunit_declares`: `None` as for a codeunit outside the app under test.
+    pub(crate) own_procedures: Option<&'static [&'static str]>,
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
@@ -76,6 +78,10 @@ impl Ctx for TestCtx {
     }
     fn codeunit_shape(&self, _id: u32) -> super::CodeunitShape {
         self.codeunit_shape.unwrap_or(super::CodeunitShape::UNKNOWN)
+    }
+    fn own_codeunit_declares(&self, _id: u32, name: &str) -> Option<bool> {
+        self.own_procedures
+            .map(|p| p.iter().any(|n| n.eq_ignore_ascii_case(name)))
     }
     fn last_error(&self) -> AlError {
         self.err.clone()

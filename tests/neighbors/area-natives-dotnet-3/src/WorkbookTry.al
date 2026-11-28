@@ -101,6 +101,84 @@ codeunit 51305 "NB Workbook Try Tests"
         end;
     end;
 
+    // The test's own InStream goes into the try; where it stands after the failed Open is not measured: EOS refuses.
+    [Test]
+    procedure Neighbor_ReadStreamAfterTry()
+    var
+        TempBlob: Record "NB Blob Row";
+        InStream: InStream;
+    begin
+        FillText(TempBlob);
+        TempBlob.Content.CreateInStream(InStream);
+        if TryOpen(InStream) then
+            Error('should fail');
+        if InStream.EOS() then
+            Error('never');
+    end;
+
+    // The same, read as text after the try (a CSV fallback).
+    [Test]
+    procedure Neighbor_ReadTextAfterTry()
+    var
+        TempBlob: Record "NB Blob Row";
+        InStream: InStream;
+        Line: Text;
+    begin
+        FillText(TempBlob);
+        TempBlob.Content.CreateInStream(InStream);
+        if TryOpen(InStream) then
+            Error('should fail');
+        InStream.ReadText(Line);
+        if Line = '' then
+            Error('empty');
+    end;
+
+    // A new stream on the same Blob after the try is a new stream: it reads from the start.
+    [Test]
+    procedure Neighbor_NewStreamAfterTry()
+    var
+        TempBlob: Record "NB Blob Row";
+        InStream: InStream;
+        Line: Text;
+    begin
+        FillText(TempBlob);
+        TempBlob.Content.CreateInStream(InStream);
+        if TryOpen(InStream) then
+            Error('should fail');
+        TempBlob.Content.CreateInStream(InStream);
+        InStream.ReadText(Line);
+        if Line <> 'this is plain text, not a workbook' then
+            Error('read: %1', Line);
+    end;
+
+    // An OutStream sent to Open: the report sends one InStream; main's refusal stays.
+    [Test]
+    procedure Neighbor_OpenOutStream()
+    var
+        TempBlob: Record "NB Blob Row";
+        OutStream: OutStream;
+    begin
+        TempBlob.Content.CreateOutStream(OutStream);
+        if TryOpenOut(OutStream) then
+            Error('should fail');
+    end;
+
+    [TryFunction]
+    local procedure TryOpen(var InStream: InStream)
+    var
+        Reader: DotNet "NB WorkbookReader";
+    begin
+        Reader := Reader.Open(InStream);
+    end;
+
+    [TryFunction]
+    local procedure TryOpenOut(var OutStream: OutStream)
+    var
+        Reader: DotNet "NB WorkbookReader";
+    begin
+        Reader := Reader.Open(OutStream);
+    end;
+
     local procedure FillText(var TempBlob: Record "NB Blob Row")
     var
         OutStream: OutStream;

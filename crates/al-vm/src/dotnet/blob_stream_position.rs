@@ -40,6 +40,9 @@ pub(super) fn position_get(s: &mut Session, this: Option<&Rc<DotNetObject>>, arg
     let al = state.borrow()[S_AL].clone();
     match &al {
         Value::Library(_, h) => match &*h.borrow() {
+            LibraryValue::InStream(st) if st.unmeasured_after.is_some() => {
+                al_builtins::stream::refuse_unmeasured(st).map(|()| Value::Null)
+            }
             // A read at the end after the set: the AL position again.
             LibraryValue::InStream(st)
                 if st.live_blob().is_some() && (matches!(set, Value::Null) || (st.hit_end && !hit_end_at_set)) =>
@@ -111,7 +114,8 @@ impl Session {
             match &mut *h.borrow_mut() {
                 LibraryValue::InStream(st)
                     if st.live_blob().is_some_and(|b| std::sync::Arc::ptr_eq(b, &blob))
-                        && !(st.handed_to_content || st.owner_gone || st.not_initialized) =>
+                        && !(st.handed_to_content || st.owner_gone || st.not_initialized)
+                        && st.unmeasured_after.is_none() =>
                 {
                     st.pos = 0;
                     st.hit_end = false;

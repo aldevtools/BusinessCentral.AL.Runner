@@ -3,8 +3,11 @@
 
 use crate::native::unsupported;
 use crate::native::{Ctx, Signal};
-use crate::stream::{BlobBuf, Encoding, InState, out_buf, with_in_unknown_ok};
+use crate::stream::{BlobBuf, Encoding, InState, out_buf, with_in};
 use crate::value::{LibraryValue, Value};
+
+/// The call that leaves the stream where no cell measured it (Base64LineBreaks.al moves no stream after it).
+const LINE_BREAK_CALL: &str = "Base64Convert.ToBase64(InStream, true ...)";
 
 /// The bytes `ToBase64(InStream, true[, OutStream])` converts: every byte of the Blob buffer the stream reads, whatever its
 /// read position (`out_form` false: the InStream form, true: the OutStream form, which is measured only at position 0). The
@@ -13,7 +16,7 @@ use crate::value::{LibraryValue, Value};
 /// when the stream does not read a Blob buffer, or reads a file's; `Err` for a stream or a use of it the pin does not cover
 /// (see [`measured_line_break_stream`]). Its one caller cites what it pins.
 pub fn line_break_source(ctx: &dyn Ctx, v: &mut Value, out_form: bool) -> Result<Option<Vec<u8>>, Signal> {
-    with_in_unknown_ok(Some(v), |s| {
+    with_in(Some(v), |s| {
         let reads_blob = s
             .live_blob()
             .is_some_and(|b| matches!(&*b.borrow(), BlobBuf { file: false, .. }));
@@ -33,7 +36,7 @@ pub fn line_break_source(ctx: &dyn Ctx, v: &mut Value, out_form: bool) -> Result
         if holder == MeasuredHolder::TemporaryTableTestLocal {
             crate::assumptions::assume(crate::assumptions::Assumption::BaseConvertLineBreaksTemporaryTableBlob);
         }
-        s.after_line_break_call = true;
+        s.unmeasured_after = Some(LINE_BREAK_CALL);
         Ok(Some(s.with_data(<[u8]>::to_vec)))
     })
 }
@@ -258,14 +261,4 @@ pub fn refuse_unmeasured_line_break_target(ctx: &dyn Ctx, target: &mut Value, so
     unsupported(
         "Base64Convert.ToBase64(InStream, true, OutStream) into an OutStream other than the one OutStream of the default encoding at the end of another Temp Blob, empty or after one WriteText, no InStream on it used (not measured)",
     )
-}
-
-/// Where a `ToBase64(InStream, true ...)` call leaves the stream is not measured (Base64LineBreaks.al moves no stream after it).
-pub(crate) fn refuse_move_after_call(s: &InState, what: &str) -> Result<(), Signal> {
-    if !s.after_line_break_call {
-        return Ok(());
-    }
-    unsupported(format!(
-        "InStream.{what} after Base64Convert.ToBase64(InStream, true ...) (where it stands is not measured)"
-    ))
 }

@@ -77,9 +77,22 @@ fn a_session_without_a_program_refuses_run() {
     assert!(why.contains("on codeunit 50100, no program in this session"), "{why}");
 }
 
+/// The procedures of codeunit 73027 of the probe's test app (EnTErrorInfoRaise.al:9).
+const PROBE_PROCEDURES: &[&str] = &["DoAction", "Other"];
+
 fn add(shape: Option<CodeunitShape>, method: &str, description: bool) -> Result<Value, Signal> {
+    add_on(shape, Some(PROBE_PROCEDURES), method, description)
+}
+
+fn add_on(
+    shape: Option<CodeunitShape>,
+    own_procedures: Option<&'static [&'static str]>,
+    method: &str,
+    description: bool,
+) -> Result<Value, Signal> {
     let mut c = TestCtx::default();
     c.codeunit_shape = shape;
+    c.own_procedures = own_procedures;
     let mut args = vec![
         Value::Text("Fix it".to_string().into()),
         Value::Integer(73027),
@@ -138,4 +151,15 @@ fn member_names_outside_the_measured_shape_take_the_action() {
     // Names BC takes (RunCell_DotNetEquals, RunCell_PlatformMemberNames_1 and _2) keep main's answer.
     assert!(add(bare, "Equals", false).is_ok());
     assert!(add(bare, "ToText", false).is_ok());
+}
+
+/// A codeunit that declares a procedure of the member's name (in any letter case), and a codeunit outside the app under test,
+/// are measured by no cell: main's answer stays (the action is taken).
+#[test]
+fn member_names_on_a_codeunit_that_declares_them_or_of_a_dependency_take_the_action() {
+    let bare = Some(CodeunitShape::Normal { on_run: false });
+    assert!(add_on(bare, Some(&["ToString"]), "ToString", false).is_ok());
+    assert!(add_on(bare, Some(&["compareto"]), "CompareTo", false).is_ok());
+    assert!(add_on(bare, None, "RunAsync", false).is_ok());
+    assert!(add_on(bare, Some(&["ToString"]), "StoreToBytes", false).is_err());
 }

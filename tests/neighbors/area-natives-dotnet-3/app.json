@@ -6,6 +6,18 @@
   "platform": "27.0.0.0",
   "target": "OnPrem",
   "runtime": "15.0",
-  "idRanges": [ { "from": 51300, "to": 51319 } ],
-  "dependencies": []
+  "idRanges": [
+    {
+      "from": 51300,
+      "to": 51317
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "5e1a7c3d-2b9f-4c11-9a6e-825195439543",
+      "name": "NB AddAction Dependency",
+      "publisher": "AL Runner",
+      "version": "1.0.0.0"
+    }
+  ]
 }

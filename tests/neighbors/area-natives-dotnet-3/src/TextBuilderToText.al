@@ -2,58 +2,99 @@ codeunit 51304 "NB ToText Tests"
 {
     Subtype = Test;
 
-    // The reporter's repro of al-runner issue 8202, unchanged in its calls (measured on BC 28.4).
+    // The reporter's calls of al-runner issue 8202 (measured on BC 28.4), one test each.
     [Test]
-    procedure ToTextOutsideTheText()
-    var
-        TB: TextBuilder;
+    procedure Reporter_CountPastEnd()
     begin
-        TB.Append('abcdef');
-        if TB.ToText(2, 9) <> 'bcdef' then
-            Error('BC: ToText(2, 9) is bcdef; got %1', TB.ToText(2, 9));
-        if TB.ToText(-1, 1) <> 'a' then
-            Error('BC: ToText(-1, 1) is a; got %1', TB.ToText(-1, 1));
-        if TB.ToText(9, 1) <> '' then
-            Error('BC: ToText(9, 1) is empty; got %1', TB.ToText(9, 1));
+        ExpectRange('abcdef', 2, 9, 'bcdef');
     end;
 
-    // Neighbors: one fact changed each; the read stays refused as on main.
+    [Test]
+    procedure Reporter_NegativeStart()
+    begin
+        ExpectRange('abcdef', -1, 1, 'a');
+    end;
+
+    // A start three past the end: no corpus cell; the read stays refused, as on main.
+    [Test]
+    procedure Reporter_StartThreePastEnd()
+    begin
+        ExpectRange('abcdef', 9, 1, '');
+    end;
+
+    // Neighbors: one fact changed each.
     [Test]
     procedure Neighbor_CountTen()
     begin
-        ReadRange('abcdef', 2, 10);
+        ExpectRange('abcdef', 2, 10, 'bcdef');
     end;
 
     [Test]
     procedure Neighbor_NegativeStartCountTwo()
     begin
-        ReadRange('abcdef', -1, 2);
+        ExpectRange('abcdef', -1, 2, 'ab');
     end;
 
     [Test]
     procedure Neighbor_StartPastEndCountTwo()
     begin
-        ReadRange('abcdef', 9, 2);
+        ExpectRange('abcdef', 9, 2, '');
     end;
 
     [Test]
     procedure Neighbor_SevenCharacters()
     begin
-        ReadRange('abcdefg', 2, 9);
+        ExpectRange('abcdefg', 2, 9, 'bcdefg');
     end;
 
     [Test]
     procedure Neighbor_NegativeCount()
     begin
-        ReadRange('abcdef', 2, -1);
+        ExpectRange('abcdef', 2, -1, '');
     end;
 
-    local procedure ReadRange(Content: Text; StartIndex: Integer; "Count": Integer)
+    [Test]
+    procedure Neighbor_StartOnePastEnd()
+    begin
+        ExpectRange('abcdef', 7, 1, '');
+    end;
+
+    [Test]
+    procedure Neighbor_StartOnePastEndCountTwo()
+    begin
+        ExpectRange('abcdef', 7, 2, '');
+    end;
+
+    [Test]
+    procedure Neighbor_StartZeroCountPastEnd()
+    begin
+        ExpectRange('abcdef', 0, 9, 'abcdef');
+    end;
+
+    [Test]
+    procedure Neighbor_NegativeStartNegativeCount()
+    begin
+        ExpectRange('abcdef', -1, -1, '');
+    end;
+
+    [Test]
+    procedure Neighbor_StartOnePastEndNegativeCount()
+    begin
+        ExpectRange('abcdef', 7, -1, '');
+    end;
+
+    [Test]
+    procedure Neighbor_SurrogatePair()
+    begin
+        ExpectRange('ab😀', 2, 9, 'b😀');
+    end;
+
+    local procedure ExpectRange(Content: Text; StartIndex: Integer; "Count": Integer; Expected: Text)
     var
         TB: TextBuilder;
     begin
         TB.Append(Content);
-        if TB.ToText(StartIndex, "Count") = 'never' then
-            Error('never');
+        if TB.ToText(StartIndex, "Count") <> Expected then
+            Error('ToText(%1, %2) of %3 is not %4', StartIndex, "Count", Content, Expected);
     end;
 }

@@ -105,7 +105,7 @@ fn cases() -> Vec<Case> {
         }),
         ("live after a line break call", || {
             let mut s = live(&[1, 2], true);
-            s.after_line_break_call = true;
+            s.unmeasured_after = Some("a call");
             s
         }),
     ]

@@ -135,6 +135,7 @@ impl Session {
                 ]
             }
             LibraryValue::InStream(st) => {
+                al_builtins::stream::refuse_unmeasured(st)?;
                 let Some(blob) = st.live_blob() else {
                     return unsupported(
                         "an InStream that does not read a Blob given to a DotNet Stream (only a Blob's is pinned)",
@@ -309,6 +310,9 @@ fn sync(state: &RefCell<Vec<Value>>) -> Result<(), Signal> {
         return unsupported("DotNet Stream without its InStream");
     };
     let (al_pos, len) = match &*h.borrow() {
+        LibraryValue::InStream(st) if st.unmeasured_after.is_some() => {
+            return al_builtins::stream::refuse_unmeasured(st);
+        }
         LibraryValue::InStream(st) if st.live_blob().is_some_and(|b| Arc::ptr_eq(b, &blob)) => (st.pos, st.len()),
         _ => {
             return unsupported(

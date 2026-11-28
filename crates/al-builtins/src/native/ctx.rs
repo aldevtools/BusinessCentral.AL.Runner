@@ -379,6 +379,11 @@ pub trait Ctx: FormatCtx {
     fn codeunit_shape(&self, _id: u32) -> CodeunitShape {
         CodeunitShape::UNKNOWN
     }
+    /// For a compiled codeunit `id` of the app under test, whether it declares a procedure named `name` in any letter case;
+    /// `None` for any other codeunit, and when the program is not known.
+    fn own_codeunit_declares(&self, _id: u32, _name: &str) -> Option<bool> {
+        None
+    }
     /// Whether table `number` (`Database::"Name"`) is declared in the workspace.
     fn workspace_table(&self, _number: i32) -> bool {
         false

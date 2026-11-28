@@ -566,6 +566,20 @@ impl al_builtins::native::Ctx for Session {
             (Some(_), _) => CodeunitShape::Other("a codeunit that declares a Subtype"),
         }
     }
+    fn own_codeunit_declares(&self, id: u32, name: &str) -> Option<bool> {
+        let o = self.engine.compiled_codeunit(Some(id))?;
+        let obj = &self.engine.program.objects[o];
+        self.engine
+            .program
+            .apps
+            .get(obj.app as usize)
+            .filter(|a| !a.dependency)?;
+        Some(
+            obj.routines
+                .iter()
+                .any(|r| !r.is_trigger && r.name.eq_ignore_ascii_case(name)),
+        )
+    }
     fn workspace_table(&self, number: i32) -> bool {
         self.engine
             .program

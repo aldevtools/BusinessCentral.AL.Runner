@@ -912,9 +912,9 @@ pub struct InState {
     /// A ReadText returned the mark of untracked call stack frames: where the stream stands now is not known
     /// (`stream_call_stack::position_unknown`). Moving the position clears it.
     pub past_call_stack_mark: bool,
-    /// `Base64Convert.ToBase64(InStream, true[, OutStream])` ran on the stream: where it stands now is not measured, so every
-    /// use is refused, `ResetPosition` and `Position := n` too (see `stream_line_breaks`).
-    pub after_line_break_call: bool,
+    /// The call after which where the stream stands is not measured (see [`mark_position_unmeasured`]), so every use is
+    /// refused, `ResetPosition` and `Position := n` too: `None` while it is measured.
+    pub unmeasured_after: Option<&'static str>,
     /// `Blob.CreateInStream` made the stream, on a record's Blob field (see [`InState::of_blob_field`]).
     pub on_blob_field: bool,
     /// The buffer's [`BlobBuf::content_edits`] when the stream was created.
@@ -942,7 +942,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
-            after_line_break_call: false,
+            unmeasured_after: None,
             on_blob_field: false,
             created_edits: 0,
             text_len_pos: 0,
@@ -973,7 +973,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
-            after_line_break_call: false,
+            unmeasured_after: None,
             on_blob_field: false,
             created_edits: 0,
             text_len_pos: 0,
@@ -1466,7 +1466,10 @@ pub fn drain_in(v: &mut Value) -> Result<Vec<u8>, Signal> {
     with_in(Some(v), |s| Ok(s.drain()))
 }
 
-fn with_in<T>(r: Option<&mut Value>, f: impl FnOnce(&mut InState) -> Result<T, Signal>) -> Result<T, Signal> {
+pub(crate) fn with_in<T>(
+    r: Option<&mut Value>,
+    f: impl FnOnce(&mut InState) -> Result<T, Signal>,
+) -> Result<T, Signal> {
     with_in_of(r, false, f)
 }
 
@@ -1569,22 +1572,12 @@ fn with_in_of<T>(
     handed_ok: bool,
     f: impl FnOnce(&mut InState) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
-    with_in_core(r, handed_ok, false, f)
-}
-
-/// A use that may reach a stream whose position a `ToBase64(InStream, true ...)` call left unknown: the call itself, and
-/// `ResetPosition` and `Position := n`, which then refuse with their own reason (`stream_line_breaks::refuse_move_after_call`).
-pub(crate) fn with_in_unknown_ok<T>(
-    r: Option<&mut Value>,
-    f: impl FnOnce(&mut InState) -> Result<T, Signal>,
-) -> Result<T, Signal> {
-    with_in_core(r, false, true, f)
+    with_in_core(r, handed_ok, f)
 }
 
 fn with_in_core<T>(
     r: Option<&mut Value>,
     handed_ok: bool,
-    unknown_ok: bool,
     f: impl FnOnce(&mut InState) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
     let mut g = in_state(r)?;
@@ -1599,7 +1592,7 @@ fn with_in_core<T>(
                 buf.line_breaks.in_uses += 1;
             }
             s.uses += 1;
-            refuse_use(s, handed_ok, unknown_ok)?;
+            refuse_use(s, handed_ok)?;
             f(s)
         }
         _ => unsupported("use of an InStream that was never created"),
@@ -1607,19 +1600,35 @@ fn with_in_core<T>(
 }
 
 /// The refusals of a use of the stream, after its use counts went up (`with_in_core`, [`read_fixed`]).
-fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool) -> Result<(), Signal> {
+fn refuse_use(s: &InState, handed_ok: bool) -> Result<(), Signal> {
     if s.handed_to_content && !handed_ok {
         return unsupported("use of an InStream after HttpContent.WriteFrom took it (only EOS is pinned)");
     }
     if s.not_initialized {
         return unsupported("use of an InStream a Report layout call left uncreated (only EOS is pinned)");
     }
-    if !unknown_ok && s.after_line_break_call {
-        return unsupported(
-            "use of an InStream after Base64Convert.ToBase64(InStream, true ...) (where it stands is not measured)",
-        );
+    refuse_unmeasured(s)
+}
+
+/// Marks the InStream `h` holds as standing where no cell measured it after `call` (`Base64Convert.ToBase64(InStream, true
+/// ...)`, `stream_line_breaks`; a WorkbookReader.Open that threw, al-vm `dotnet::invoke_exception`). A new `CreateInStream`
+/// gives the variable a new stream, which is not marked.
+pub fn mark_position_unmeasured(h: &RefCell<LibraryValue>, call: &'static str) {
+    if let LibraryValue::InStream(s) = &mut *h.borrow_mut() {
+        s.unmeasured_after = Some(call);
     }
-    Ok(())
+}
+
+/// Every use of a stream [`mark_position_unmeasured`] marked refuses: the InStream methods (`refuse_use`), and each reader
+/// that takes the stream's bytes without them (XmlDocument.ReadFrom, Media import, XmlPort SetSource, a DotNet argument or
+/// stream).
+pub fn refuse_unmeasured(s: &InState) -> Result<(), Signal> {
+    match s.unmeasured_after {
+        Some(call) => unsupported(format!(
+            "use of an InStream after {call} (where it stands is not measured)"
+        )),
+        None => Ok(()),
+    }
 }
 
 /// `Read` into a type `width` bytes wide (not a Char) with the buffer borrowed once (every Read of a byte passes here). It
@@ -1647,7 +1656,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize) -> Option<Result<Option<[u8; 
     };
     // The end check.
     count_use(&mut live, &mut s.uses);
-    if let Err(e) = refuse_use(s, false, false) {
+    if let Err(e) = refuse_use(s, false) {
         return Some(Err(e));
     }
     let len = match (&live, &s.source) {
@@ -1753,8 +1762,7 @@ fn in_eos_plain(r: Option<&mut Value>, _: &mut [Value]) -> NResult {
 
 fn in_reset(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     crate::stream_cleared::reset_uncreated(r.as_deref(), c.ret_used())?;
-    with_in_unknown_ok(r, |s| {
-        crate::stream_line_breaks::refuse_move_after_call(s, "ResetPosition")?;
+    with_in(r, |s| {
         s.pos = 0;
         s.past_call_stack_mark = false;
         Ok(Value::Boolean(true))
@@ -1801,8 +1809,7 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
             Value::BigInteger(n) => *n,
             other => return unsupported(format!("InStream.Position := {}", other.describe())),
         };
-        return with_in_unknown_ok(r, |s| {
-            crate::stream_line_breaks::refuse_move_after_call(s, "Position :=")?;
+        return with_in(r, |s| {
             let len = s.len() as i64;
             if p < 1 || p > len {
                 return crate::native::raise(
@@ -2920,3 +2927,7 @@ mod read_fixed_tests;
 #[cfg(test)]
 #[path = "stream_blob_cell_tests.rs"]
 mod blob_cell_tests;
+
+#[cfg(test)]
+#[path = "stream_unmeasured_tests.rs"]
+mod unmeasured_tests;

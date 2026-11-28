@@ -23,6 +23,17 @@ codeunit 51302 "NB AddAction OnRun TableNo"
     end;
 }
 
+codeunit 51307 "NB AddAction Declares ToString"
+{
+    procedure ToString(ErrInfo: ErrorInfo)
+    begin
+    end;
+
+    procedure CompareTo(ErrInfo: ErrorInfo)
+    begin
+    end;
+}
+
 codeunit 51303 "NB AddAction Tests"
 {
     Subtype = Test;
@@ -94,6 +105,26 @@ codeunit 51303 "NB AddAction Tests"
     procedure Neighbor_AcceptedName()
     begin
         ExpectTaken(Codeunit::"NB AddAction Bare", 'Equals', false);
+    end;
+
+    // A codeunit that declares a procedure of the member's name: no cell; main's answer (the action is taken) stays.
+    [Test]
+    procedure Neighbor_CodeunitDeclaresToString()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Declares ToString", 'ToString', false);
+    end;
+
+    [Test]
+    procedure Neighbor_CodeunitDeclaresCompareTo()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Declares ToString", 'CompareTo', false);
+    end;
+
+    // A codeunit of a dependency app: no cell; main's answer stays.
+    [Test]
+    procedure Neighbor_DependencyCodeunit()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Dep Bare", 'ToString', false);
     end;
 
     local procedure ExpectRefused(MethodName: Text; TypeName: Text)

@@ -542,7 +542,6 @@
 70090 Write_Types_B
 70091 Read_Types_B
 70091 WriteText_ReadText_Encodings
-70097 ToTextWithStartAndLength
 70112 Negated_MinMaxLookup
 70112 TwoConditionsOnOneField
 70117 Duplicate_TemporaryAndClosed

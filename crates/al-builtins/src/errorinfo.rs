@@ -353,8 +353,9 @@ const REFUSED_MEMBERS: [(&str, &str); 5] = [
 ];
 
 /// The type BC's error names when `AddAction(Caption, CodeunitId, Method)` names one of `REFUSED_MEMBERS`, as the cells
-/// measure it: the three-argument call, the name spelled as listed, on a compiled codeunit of no Subtype with neither an
-/// OnRun trigger nor TableNo (73027). Every other shape keeps main's answer: the action is taken.
+/// measure it: the three-argument call, the name spelled as listed, on a compiled codeunit of the app under test of no Subtype
+/// with neither an OnRun trigger nor TableNo that declares no procedure of that name (73027, EnTErrorInfoRaise.al:9, declares
+/// only `DoAction` and `Other`). Every other shape keeps main's answer: the action is taken.
 fn refused_member_type(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Option<&'static str> {
     use crate::native::CodeunitShape;
     let ty = REFUSED_MEMBERS
@@ -362,7 +363,10 @@ fn refused_member_type(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) ->
         .find(|(name, _)| *name == method)
         .map(|(_, ty)| *ty)?;
     let id = u32::try_from(codeunit).ok().filter(|&id| id > 0)?;
-    (args == 3 && c.codeunit_shape(id) == CodeunitShape::Normal { on_run: false }).then_some(ty)
+    (args == 3
+        && c.codeunit_shape(id) == CodeunitShape::Normal { on_run: false }
+        && c.own_codeunit_declares(id, method) == Some(false))
+    .then_some(ty)
 }
 
 /// `AddAction` whose method is `Run` (assumption `errorinfo-add-action-run`, corpus PR 1601
