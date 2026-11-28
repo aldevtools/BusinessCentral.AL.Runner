@@ -9,7 +9,7 @@ use crate::state::{UnpinnedLock, WriteOfAl};
 impl Session {
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
-    fn is_read_call(method: RecordOp) -> bool {
+    pub(super) fn is_read_call(method: RecordOp) -> bool {
         matches!(
             method,
             RecordOp::Get
@@ -83,6 +83,7 @@ impl Session {
         self.table_op_checks(&t, rec, method, args)?;
         // The impact trace, and a subscriber whose install order is not known run once under watch (order_trial.rs).
         self.note_table_op(t.object, method.writes(), rec.borrow().temporary)?;
+        self.note_row_code_record_op(method, rec);
         if matches!(
             method,
             RecordOp::Find
@@ -1889,8 +1890,9 @@ impl Session {
                     let value = args.get(1).cloned();
                     flowfield_error = self.validate_flowfield(rec, &t, pos, value.as_ref())?;
                 }
-                // A Validate nested in an OnValidate of the same record keeps the outer call's
-                // before-image as xRec (corpus record/TestXRecContracts.al:133).
+                // A Validate nested in an OnValidate of the same record gets the outer call's before-image as xRec
+                // (corpus record/TestXRecContracts.al:133): in the measured nest the outer Validate's own xRec handle
+                // (`nested_validate_xrec`), else a copy of it (`validate_xrec_handle`).
                 // `handle` is the address of `rec`, which this call borrows for as long as the entry exists, and the
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
@@ -1930,9 +1932,11 @@ impl Session {
                 if let Some(v) = new_value {
                     rec.borrow_mut().fields[pos] = v;
                 }
-                let xrec = Self::validate_xrec_handle(rec, &before);
+                let xrec = self
+                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, rec, &xrec, outermost, |s| {
+                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 })?;
                 if sum_flowfield {

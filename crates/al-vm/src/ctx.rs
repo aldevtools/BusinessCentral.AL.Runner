@@ -146,6 +146,9 @@ impl al_builtins::native::Ctx for Session {
     fn gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
     }
+    fn supported_major(&self) -> bool {
+        Session::supported_major(self)
+    }
     fn http_probe_1424_measured(&self) -> bool {
         al_version::http_probe_1424_measured(self.engine.target.as_ref())
     }
@@ -520,11 +523,10 @@ impl al_builtins::native::Ctx for Session {
                 .as_ref()
                 .is_some_and(|a| a.contains(&(i as u32)))
             {
-                self.note_order_unknown_hit(i as u32);
-                return ModuleLookup::OrderUnknown(format!(
-                    "NavApp.GetModuleInfo of app {} while an app installs that it has no dependency path to; the install \
-                     order of the two is not known",
-                    apps[i].name
+                return ModuleLookup::OrderUnknown(self.order_unknown_refusal(
+                    "NavApp.GetModuleInfo of app",
+                    i as u32,
+                    None,
                 ));
             }
             if let Some(m) = self.module_of_app(i) {

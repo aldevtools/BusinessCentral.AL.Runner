@@ -1,0 +1,7 @@
+# key	entry	version
+R1 F3 Unrelated 130450::F3_IdAndLoginRows	ASSUMED hub-disabled-login-once,hub-login-later-runners (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:429, :440)	28
+R1 F3 Unrelated 130450::F3_IdAndOtherTable	ASSUMED hub-disabled-login-once,hub-login-later-runners (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:423, :436)	28
+R1 F3 Unrelated 130450::F3_LoginRowsWithoutId	ASSUMED hub-disabled-login-once,hub-login-later-runners (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:429: 2 login rows, main counted 3)	28
+R1 F3 Unrelated 130450::F3_IdAndLoginRows	ASSUMED hub-disabled-login-once,hub-login-later-runners (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:429, :440)	29
+R1 F3 Unrelated 130450::F3_IdAndOtherTable	ASSUMED hub-disabled-login-once,hub-login-later-runners (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:423, :436)	29
+R1 F3 Unrelated 130450::F3_LoginRowsWithoutId	ASSUMED hub-disabled-login-once,hub-login-later-runners (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:429: 2 login rows, main counted 3)	29
