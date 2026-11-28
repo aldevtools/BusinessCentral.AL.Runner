@@ -1369,7 +1369,8 @@ codeunit 50179 "NB BI Case 50"
     var
         L: Codeunit "NB BI Lib";
 
-    // A temporary FindLast, then a new key and Insert: not a read corpus pull request 1670 measures, main's answer.
+    // A temporary FindLast, then a new key and Insert (the T12 form): corpus pull request 1670 measures FindLast only
+    // before a Rename; main's answer.
     [Test]
     procedure TempFindLast_Insert()
     var
@@ -1410,5 +1411,53 @@ codeunit 50180 "NB BI Case 51"
         C."No." := 'M6C';
         C.Insert();
         L.Expect(L.Show(C) + ' ' + L.Stored('M6C'), 'Yes [] nohv:');
+    end;
+}
+
+codeunit 50181 "NB BI Case 52"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // T1_FindLast: a temporary FindLast, Rename, a new key, Insert.
+    [Test]
+    procedure TempFindLast_Rename_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'M7';
+        L.W(T, 'mem');
+        T.Insert();
+        T.FindLast();
+        T.Rename('M7B');
+        T."No." := 'M7C';
+        T.Insert();
+        L.Expect(L.StoredTemp(T, 'M7C'), 'Yes No []');
+    end;
+}
+
+codeunit 50182 "NB BI Case 53"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // R1d_TempGetRenameStored: the renamed row of a temporary Get.
+    [Test]
+    procedure TempGet_Rename_Stored()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'M8';
+        L.W(T, 'mem');
+        T.Insert();
+        T.Get('M8');
+        T.Rename('M8B');
+        L.Expect(L.StoredTemp(T, 'M8B'), 'Yes No []');
     end;
 }

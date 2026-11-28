@@ -394,6 +394,38 @@ codeunit 50131 C
         exit(StrSubstNo('%1 %2', Before, Show(T)));
     end;
 
+    procedure TempFindLastRenameInsert(): Text
+    var T: Record "Bi Row" temporary; OutS: OutStream; Before: Boolean;
+    begin
+        T.K := 'TJ';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('mem');
+        T.Insert();
+        T.FindLast();
+        T.Rename('TK');
+        T.K := 'TL';
+        T.Insert();
+        T.Get('TL');
+        Before := T.Body.HasValue();
+        T.CalcFields(Body);
+        exit(StrSubstNo('%1 %2', Before, Show(T)));
+    end;
+
+    procedure TempGetRenameStored(): Text
+    var T: Record "Bi Row" temporary; OutS: OutStream; Before: Boolean;
+    begin
+        T.K := 'TM';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('mem');
+        T.Insert();
+        T.Get('TM');
+        T.Rename('TN');
+        T.Get('TN');
+        Before := T.Body.HasValue();
+        T.CalcFields(Body);
+        exit(StrSubstNo('%1 %2', Before, Show(T)));
+    end;
+
     procedure TempFindLastInsert(): Text
     var T: Record "Bi Row" temporary; OutS: OutStream; Before: Boolean;
     begin
@@ -667,7 +699,7 @@ fn a_temporary_findfirst_then_a_new_key_and_insert_stores_no_blob() {
 
 #[test]
 fn a_temporary_findlast_then_a_new_key_and_insert_keeps_mains_answer() {
-    // Not measured: FindLast is not a read corpus pull request 1670 measures; main stores the record's Blob.
+    // Not measured: corpus pull request 1670 measures FindLast only before a Rename; main stores the record's Blob.
     assert_eq!(text(run_in(SRC, "C", "TempFindLastInsert")), "Yes Yes[hello]");
 }
 
@@ -739,4 +771,16 @@ fn calcfields_after_a_commit_keeps_the_unloaded_view_under_codeunit_isolation() 
 fn calcfields_after_a_commit_under_function_isolation_reads_the_row() {
     // Not measured: CalcFields reads the row, which the Insert left without a Blob.
     assert!(commit_test_under(al_testrun::isolation::TestIsolation::Function).contains("HasValue=No"));
+}
+
+#[test]
+fn a_temporary_findlast_then_rename_and_insert_stores_no_blob() {
+    // T1_FindLast of corpus pull request 1670.
+    assert_eq!(text(run_in(SRC, "C", "TempFindLastRenameInsert")), "Yes No[]");
+}
+
+#[test]
+fn the_renamed_row_of_a_temporary_get_has_a_value_until_calcfields() {
+    // R1d_TempGetRenameStored.
+    assert_eq!(text(run_in(SRC, "C", "TempGetRenameStored")), "Yes No[]");
 }

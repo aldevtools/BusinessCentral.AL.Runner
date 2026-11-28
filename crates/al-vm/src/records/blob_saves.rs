@@ -39,25 +39,23 @@ impl Session {
         std::mem::replace(&mut self.blob_saves.find, find)
     }
 
-    /// The temporary read a load runs is one corpus pull request 1670 (BlobInsertUnloadedTemp.al, open) measures, with
-    /// pull request 1654's T1, T2 and 1631's T12, T13, I2 (Get): Get, GetBySystemId, FindFirst, FindSet and Next (R1,
-    /// R1c, T1_FindFirst, T1_FindSetNext, T1_GetBySystemId, T1_GetBySystemIdGiven, T12_FindFirst, T12_GetBySystemId).
-    /// FindLast and Find are not measured, and their Blobs keep main's answer.
+    /// The temporary read a load runs is one that corpus pull request 1670 (BlobInsertUnloadedTemp.al, open) and 1631
+    /// measure before the T12 form (a new key and Insert, no Rename): Get, GetBySystemId and FindFirst (T12, T13, I2,
+    /// T12_FindFirst, T12_GetBySystemIdNull). Its Blobs carry `BlobBuf::temp_read`. Every other temporary read keeps
+    /// main's answer there; before a Rename every read is measured ([`Session::renamed_blob`]).
     pub(crate) fn measured_temp_read(&self) -> bool {
-        let measured_find = matches!(
-            self.blob_saves.find,
-            None | Some(RecordOp::FindFirst | RecordOp::FindSet)
-        );
-        self.get_load || self.sysid_load || (self.find_load && measured_find)
+        self.get_load || self.sysid_load || (self.find_load && self.blob_saves.find == Some(RecordOp::FindFirst))
     }
 
     /// A Blob that holds stored content the record never loaded, and that no stream wrote since. A temporary row's Blob
     /// counts only when a measured read handed it out (`BlobBuf::temp_read`, [`Session::measured_temp_read`]).
     fn never_loaded(v: &Value) -> bool {
-        matches!(v, Value::Blob(b) if {
-            let b = b.borrow();
-            !b.loaded && !b.written && !b.bytes.is_empty() && (!b.temp_row || b.temp_read)
-        })
+        Self::unloaded_content(v) && matches!(v, Value::Blob(b) if { let b = b.borrow(); !b.temp_row || b.temp_read })
+    }
+
+    /// A Blob that holds stored content it never loaded, and that no stream wrote since, whatever read handed it out.
+    fn unloaded_content(v: &Value) -> bool {
+        matches!(v, Value::Blob(b) if { let b = b.borrow(); !b.loaded && !b.written && !b.bytes.is_empty() })
     }
 
     /// Before an Insert stores `stored`, the row of `rec`: a Blob the record never loaded ([`Session::never_loaded`])
@@ -157,15 +155,15 @@ impl Session {
     }
 
     /// The Blob the temporary record holds at position `i` after its Rename, from `old`, the fields before it: the
-    /// field's default, as before; but a Blob a measured read handed out unloaded (`BlobBuf::temp_read`) and that no
-    /// stream wrote since stays an unloaded Blob with its bytes, marked `never_loaded_insert`. Right after the Rename it
-    /// answers HasValue Yes, reads empty and gives its Length; CalcFields loads it empty (corpus pull request 1670 R1,
-    /// R1c). After a new key and Insert, or after a Modify, the row answers HasValue Yes before CalcFields and No and
-    /// empty after it, and the record reads empty (1654 T1, T2; 1670 T1_FindFirst, T1_FindSetNext, T1_GetBySystemId,
-    /// T1_GetBySystemIdGiven).
+    /// field's default, as before; but a Blob any temporary read handed out unloaded (`BlobBuf::temp_row`) and that no
+    /// stream wrote since stays an unloaded Blob with its bytes, marked `never_loaded_insert`. Right after the Rename
+    /// it answers HasValue Yes, reads empty and gives its Length; CalcFields loads it empty (corpus pull request 1670
+    /// R1, R1c). After a new key and Insert, or after a Modify, the row answers HasValue Yes before CalcFields and No
+    /// and empty after it, and the record reads empty (1654 T1, T2; 1670 T1_FindFirst, T1_FindSetNext, T1_FindLast,
+    /// T1_FindMinus, T1_FindEquals, T1_FindPlus, T1_GetBySystemIdGiven, T1_FromDatabaseRowBySystemId).
     pub(crate) fn renamed_blob(&mut self, old: &[Value], t: &TableDef, i: usize) -> Value {
         match &old[i] {
-            Value::Blob(b) if Self::never_loaded(&old[i]) && b.borrow().temp_read => {
+            Value::Blob(b) if Self::unloaded_content(&old[i]) && b.borrow().temp_row => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
                 let kept = al_builtins::stream::copy_blob_temp_row(b);
                 {
@@ -177,6 +175,18 @@ impl Session {
             }
             _ => self.default_value(&t.fields[i].ty),
         }
+    }
+
+    /// The Blob the renamed row of a temporary record stores, from the record's Blob `b` before the Rename: its copy,
+    /// as before. A Blob a temporary read handed out unloaded is marked `never_loaded_insert`, so the renamed row
+    /// answers HasValue Yes until CalcFields loads it empty (corpus pull request 1670 R1d_TempGetRenameStored).
+    pub(crate) fn renamed_row_blob(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
+        let kept = al_builtins::stream::copy_blob(b, false);
+        if b.borrow().temp_row && Self::unloaded_content(&Value::Blob(b.clone())) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
+            kept.borrow_mut().never_loaded_insert = true;
+        }
+        kept
     }
 
     /// Marks the Blobs that hold content, in the stored row and in the record, as stored by an `Insert` (`inserted`) or

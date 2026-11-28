@@ -1932,7 +1932,7 @@ impl Session {
                 if rec.borrow().temp_id.is_some() {
                     for (i, v) in new.iter_mut().enumerate() {
                         if let Value::Blob(b) = v {
-                            let kept = al_builtins::stream::copy_blob(b, false);
+                            let kept = Self::renamed_row_blob(b);
                             *b = match self.default_value(&t.fields[i].ty) {
                                 Value::Blob(empty) if b.borrow().persisted => empty,
                                 _ => kept,
