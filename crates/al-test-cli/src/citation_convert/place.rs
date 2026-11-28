@@ -321,7 +321,10 @@ table 50101 \"LT Place Table\"
     fn a_fixture_file_of_several_objects_has_no_main_object() {
         let two = "table 50100 \"T\"\n{\n}\n\ncodeunit 50101 \"Install\"\n{\n    Subtype = Install;\n}\n";
         let f = File::new(two);
-        assert_eq!(f.main_object(), Err("a file of 2 objects without a test codeunit".into()));
+        assert_eq!(
+            f.main_object(),
+            Err("a file of 2 objects without a test codeunit".into())
+        );
         // Its header line names no object either.
         assert_eq!(
             File::new(&format!("// header\n{two}")).targets(&[(1, 1)]),
@@ -329,7 +332,10 @@ table 50101 \"LT Place Table\"
         );
         assert_eq!(File::new("table 50100 \"T\"\n{\n}\n").main_object(), Ok(0));
         assert_eq!(File::new(SRC).main_object(), Ok(0));
-        assert_eq!(File::new("// nothing\n").main_object(), Err("the file has no object".into()));
+        assert_eq!(
+            File::new("// nothing\n").main_object(),
+            Err("the file has no object".into())
+        );
     }
 
     #[test]
