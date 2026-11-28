@@ -8,14 +8,10 @@
 //! `TaskScheduler` the Scheduled Task table (al-vm `tasks.rs`, pinned by metadata/W6TaskScheduler.al:88-176 and
 //! metadata/platform-tables/PlTTaskScheduler.al:40-215), the record link methods the Record Link table (al-vm
 //! `platform/links.rs`). `Truncate` deletes every row of its table without triggers or events (al-vm `autoinc.rs`,
-//! record/crud/TruncateGuards.al).
+//! record/crud/TruncateGuards.al:148 `rows_after_truncate`; a table with a delete event subscriber refuses the call,
+//! record/TestRecordTruncateEventAndFilterGuards.al:60).
 
 use super::state;
-
-/// The Scheduled Task table the VM writes for `TaskScheduler` (al-vm `tasks.rs`).
-pub(super) const SCHEDULED_TASK: u32 = 2_000_000_175;
-/// The Record Link table the VM writes for the record link methods (al-vm `platform/links.rs`).
-pub(super) const RECORD_LINK: u32 = 2_000_000_068;
 
 /// What a builtin call can change, before the walk looks at its receiver and arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +37,10 @@ pub(super) enum Class {
     LinkRead { recordref: bool },
     /// Writes a table not known statically (media import, `DataTransfer`, archive data).
     WritesAnyTable,
-    /// Runs the object of this kind whose id is the first argument; `files` for a `SaveAs`, `imports` for an xmlport.
+    /// `Media.ImportFile` or `MediaSet.ImportFile`: reads a file and writes a table not known statically (the media).
+    ImportsFile,
+    /// Runs the object of this kind whose id is the first argument; `files` for a report's `SaveAs`, `imports` for an
+    /// xmlport.
     RunById {
         kind: al_ir::ObjKind,
         files: bool,
@@ -58,8 +57,8 @@ pub(super) enum Class {
     /// `StartSession`: runs the codeunit whose id is the second argument.
     StartSession,
     /// A `TaskScheduler` method: what the analysis does not follow (the task), and the Scheduled Task table it reads
-    /// (`write` when it changes it).
-    Task { write: bool },
+    /// (`write` when it changes it, `insert` when it can add a row).
+    Task { write: bool, insert: bool },
     /// Not in this list: counted as what the analysis does not follow.
     Unlisted,
 }
@@ -489,7 +488,11 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
         }
         "FieldRef" => RecordRefOp(super::ops::of(method)),
         "KeyRef" => ReadsAny,
-        "Media" | "MediaSet" if method.starts_with("Import") || matches!(method, "Insert" | "Remove") => WritesAnyTable,
+        // `ExportFile` writes files and `ImportFile` reads one, as `File` does (al-builtins `media.rs` `set_export_file`,
+        // `import_file_bytes`; al-language-onprem/streams/media/MediaFiles.al:127-150 Media, :233-260 MediaSet).
+        "Media" | "MediaSet" if method == "ExportFile" => state(FILES, FILES),
+        "Media" | "MediaSet" if method == "ImportFile" => ImportsFile,
+        "Media" | "MediaSet" if method == "ImportStream" || matches!(method, "Insert" | "Remove") => WritesAnyTable,
         "Media" | "MediaSet" => Neutral,
         "DataTransfer" => WritesAnyTable,
         "NavApp" if matches!(method, "DeleteArchiveData" | "RestoreArchiveData" | "LoadPackageData") => WritesAnyTable,
@@ -555,6 +558,7 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
         "Database" if listed(NEUTRAL_DATABASE) || method == "LockTimeout" => Neutral,
         "TaskScheduler" => Task {
             write: matches!(method, "CreateTask" | "CancelTask" | "SetTaskReady"),
+            insert: method == "CreateTask",
         },
         "HttpClient" => state(HTTP, HTTP),
         _ => Unlisted,
@@ -666,6 +670,43 @@ mod tests {
         assert!(tables.is_empty());
     }
 
+    /// Review round 1 (LOW 1): only `CreateTask` can add a row ([`super::super::ReachFacts::inserts`]); `CancelTask` and
+    /// `SetTaskReady` change a row that is there.
+    #[test]
+    fn only_create_task_inserts_a_scheduled_task() {
+        let src = |earlier: &str| {
+            format!(
+                "table 2000000175 \"Scheduled Task\" {{ fields {{ field(1; ID; Guid) {{ }} }} }}
+                codeunit 50104 Temp {{ }}
+                codeunit 50103 Tests {{ Subtype = Test;
+                    [Test] procedure Earlier() var G: Guid; begin {earlier} end;
+                    [Test] procedure Reader() begin end; }}"
+            )
+        };
+        let (a, _, _) = facts(&src("TaskScheduler.CreateTask(50104, 0);"), "Earlier");
+        assert_eq!((a.writes.len(), a.inserts.len()), (1, 1));
+        for m in ["TaskScheduler.CancelTask(G);", "TaskScheduler.SetTaskReady(G);"] {
+            let (a, _, _) = facts(&src(m), "Earlier");
+            assert_eq!((a.writes.len(), a.inserts.len()), (1, 0), "{m}");
+        }
+    }
+
+    /// Review round 1 (LOW 2): without the Record Link table in the program the VM refuses every link method (al-vm
+    /// `platform/links.rs`), so no store holds a link: a link method notes nothing, as on main.
+    #[test]
+    fn a_link_method_without_the_record_link_table_notes_nothing() {
+        for m in ["R.AddLink('x');", "R.DeleteLinks();", "if R.HasLinks() then;"] {
+            let src = format!(
+                "table 50100 T {{ fields {{ field(1; K; Integer) {{ }} }} }}
+                codeunit 50103 Tests {{ Subtype = Test;
+                    [Test] procedure Earlier() var R: Record T; begin {m} end;
+                    [Test] procedure Reader() begin end; }}"
+            );
+            let (a, _, _) = facts(&src, "Earlier");
+            assert!(a.writes.is_empty() && !a.writes_any && !a.reads_any, "{m}");
+        }
+    }
+
     /// `Blob.Export` and `Blob.Import` compile only in an OnPrem app (al-sema `alcodes.rs`, cases 0563 and 0564), so the
     /// class is checked alone.
     #[test]
@@ -676,6 +717,22 @@ mod tests {
                 writes: state::FILES,
             };
             assert_eq!(class("Blob", m, true, true), files);
+        }
+    }
+
+    /// Review round 1 (MED 2): `ExportFile` writes files and `ImportFile` reads one, as `File` and `Blob` do
+    /// (al-language-onprem/streams/media/MediaFiles.al:92-150, :216-260). They compile only in an OnPrem app, so the class
+    /// is checked alone.
+    #[test]
+    fn media_file_methods_read_and_write_files() {
+        let files = Class::State {
+            reads: state::FILES,
+            writes: state::FILES,
+        };
+        for kind in ["Media", "MediaSet"] {
+            assert_eq!(class(kind, "ExportFile", true, true), files, "{kind}");
+            assert_eq!(class(kind, "ImportFile", true, true), Class::ImportsFile, "{kind}");
+            assert_eq!(class(kind, "ImportStream", true, true), Class::WritesAnyTable, "{kind}");
         }
     }
 }

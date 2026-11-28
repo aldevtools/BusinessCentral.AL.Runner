@@ -1,0 +1,11 @@
+{
+  "id": "5a1c7e1d-3e0b-4b7e-9d33-8773900500a5",
+  "name": "Neighbors: reach walker Media file access",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{"from": 97920, "to": 97929}],
+  "dependencies": []
+}

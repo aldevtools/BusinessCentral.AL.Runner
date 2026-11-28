@@ -150,3 +150,144 @@ codeunit 97896 "NB HasLinks Then Read"
             Error('no link');
     end;
 }
+
+// Review round 1 (MED 1): a chain codeunit whose OnRun trigger is stopped is not run as a whole (`not_run_link.rs`).
+// OnRun writes carry to the later codeunits under every isolation (codeunits/run-onrun/RqIsolationModes.al:357-369). Each
+// stopped OnRun also empties another table, so it is a chain member on main too (`chain.rs` `onrun_writes`).
+table 97904 "NB Other Row"
+{
+    fields { field(1; K; Integer) { } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+// Its OnRun adds the row the later codeunits look for; it runs to its end.
+codeunit 97897 "NB Seed Row"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    var
+        Row: Record "NB Reach Row";
+    begin
+        Row.K := 10;
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure Seeds()
+    begin
+    end;
+}
+
+// Control: its OnRun is stopped, then inserts another row and only reads the Record Link table (HasLinks).
+codeunit 97898 "NB OnRun HasLinks Stopped"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    var
+        Row: Record "NB Reach Row";
+        Other: Record "NB Other Row";
+        Stop: Codeunit "NB Refuse";
+    begin
+        Stop.Stop();
+        Other.DeleteAll();
+        Row.Get(10);
+        if Row.HasLinks() then;
+    end;
+
+    [Test]
+    procedure NeverRuns()
+    begin
+    end;
+}
+
+// Finds no record link: passes on main and on head (a read changes nothing).
+codeunit 97899 "NB After OnRun HasLinks"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FindsNoLink()
+    var
+        Link: Record "Record Link";
+    begin
+        if not Link.IsEmpty() then
+            Error('a link is there');
+    end;
+}
+
+// Its OnRun is stopped, then adds a record link: BC added the link (record/TestRecordLinkTable.al:105).
+codeunit 97900 "NB OnRun AddLink Stopped"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    var
+        Row: Record "NB Reach Row";
+        Other: Record "NB Other Row";
+        Stop: Codeunit "NB Refuse";
+    begin
+        Stop.Stop();
+        Other.DeleteAll();
+        Row.Get(10);
+        Row.AddLink('https://example.invalid/');
+    end;
+
+    [Test]
+    procedure NeverRuns()
+    begin
+    end;
+}
+
+// Finds no record link: passes on main, fails on BC (the link the OnRun before it added).
+codeunit 97901 "NB After OnRun AddLink"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FindsNoLink()
+    var
+        Link: Record "Record Link";
+    begin
+        if not Link.IsEmpty() then
+            Error('a link is there');
+    end;
+}
+
+// Its OnRun is stopped, then truncates the table: BC removed the row (record/crud/TruncateGuards.al:148).
+codeunit 97902 "NB OnRun Truncate Stopped"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    var
+        Row: Record "NB Reach Row";
+        Other: Record "NB Other Row";
+        Stop: Codeunit "NB Refuse";
+    begin
+        Stop.Stop();
+        Other.DeleteAll();
+        Row.Truncate();
+    end;
+
+    [Test]
+    procedure NeverRuns()
+    begin
+    end;
+}
+
+// Finds the seeded row: passes on main, fails on BC (the Truncate before it removed the row).
+codeunit 97903 "NB After OnRun Truncate"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FindsTheSeededRow()
+    var
+        Row: Record "NB Reach Row";
+    begin
+        if not Row.Get(10) then
+            Error('the seeded row is gone');
+    end;
+}

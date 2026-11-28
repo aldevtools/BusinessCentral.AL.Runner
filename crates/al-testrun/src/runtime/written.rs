@@ -17,6 +17,8 @@
 //! (calls only, for `login.rs`), `login_subscriber_reach_facts` (a login subscriber's calls, runs,
 //! table triggers and the app's own events), `remainder_reach_facts` (a test a statement of its own
 //! body refused: its writes plus the rest of its body), `settled_flags`.
+//! What a builtin call can change is the closed list of `written/builtin_class.rs` (`class`): a builtin it does not
+//! name counts as session state the analysis does not follow.
 use super::*;
 use al_builtins::value::RtType;
 use al_ir::{Arg, Const, Expr, ObjKind, Place, Stmt};
@@ -1971,7 +1973,8 @@ impl Rec<'_> {
                     }
                 }
             }
-            // No triggers and no events run (al-vm `autoinc.rs`).
+            // No triggers and no events run (al-vm `autoinc.rs`; a delete event subscriber refuses the call,
+            // record/TestRecordTruncateEventAndFilterGuards.al:60).
             Class::RecordTruncate => self.note_table_write(self.record_table(o, r, receiver).0),
             Class::RecordRefTruncate => {
                 self.out.reads_any = true;
@@ -1990,21 +1993,25 @@ impl Rec<'_> {
                 }
             }
             Class::ReadsAny => self.out.reads_any = true,
+            // Without the Record Link table in the program the VM refuses the call (al-vm `platform/links.rs`): no store
+            // holds a link, so the call notes nothing beyond its RecordRef.
             Class::LinkWrite { insert, recordref } => {
                 self.out.reads_any |= recordref;
-                match self.platform_table(builtin_class::RECORD_LINK) {
+                match self.platform_table(al_vm::RECORD_LINK) {
                     Some(t) if insert => self.note_table_insert(t),
                     Some(t) => self.note_table_write(Some(t)),
-                    None => self.note_table_write(None),
+                    None => {}
                 }
             }
             Class::LinkRead { recordref } => {
                 self.out.reads_any |= recordref;
-                if self.platform_table(builtin_class::RECORD_LINK).is_none() {
-                    self.out.reads_any = true;
-                }
+                self.platform_table(al_vm::RECORD_LINK);
             }
             Class::WritesAnyTable => self.note_table_write(None),
+            Class::ImportsFile => {
+                self.out.state_reads |= FILES;
+                self.note_table_write(None);
+            }
             Class::RunById { kind, files, imports } => {
                 match const_arg(0) {
                     Some(n) => self.enter_by_id(kind, n),
@@ -2047,10 +2054,12 @@ impl Rec<'_> {
                 Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
                 None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
             },
-            Class::Task { write } => {
+            Class::Task { write, insert } => {
                 self.out.state_writes |= OTHER;
-                if let (Some(t), true) = (self.platform_table(builtin_class::SCHEDULED_TASK), write) {
-                    self.note_table_insert(t);
+                match (self.platform_table(al_vm::SCHEDULED_TASK), write, insert) {
+                    (Some(t), true, true) => self.note_table_insert(t),
+                    (Some(t), true, false) => self.note_table_write(Some(t)),
+                    _ => {}
                 }
             }
             Class::Unlisted => self.out.state_writes |= OTHER,
