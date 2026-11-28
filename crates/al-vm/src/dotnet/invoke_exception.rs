@@ -18,8 +18,8 @@
 //! error with an unpinned text for ArgumentException of the X509Certificate2 constructor
 //! (`CERTIFICATE_CONSTRUCTOR`), only for a call that sent no stream, and the
 //! NavNCLDotNetInvokeException `GetLastErrorObject` answers. `workbook_open_in_try` answers the WorkbookReader.Open exception
-//! one TryFunction catches (assumption `dotnet-workbook-open-in-try`, al-runner issue 8251). Entry points: `signal`,
-//! `workbook_open_in_try`, `outer_type`, `inner_type`.
+//! one TryFunction catches (assumption `dotnet-workbook-open-in-try`, al-runner issue 8251). Entry points: `signal`
+//! (which asks `workbook_open_in_try` first), `outer_type`, `inner_type`.
 
 use super::Target;
 use super::last_error::{get_type, member, message};
@@ -112,15 +112,18 @@ const CERTIFICATE_CONSTRUCTOR: (&str, &str) = (
 );
 
 /// The AL error of the exception `e` thrown by `clr_type.member`, or `None` when the call is not a pinned one (the caller then
-/// refuses). The call must have sent no InStream or OutStream.
+/// refuses). The call must have sent no InStream or OutStream, except the WorkbookReader.Open call `workbook_open_in_try`
+/// answers (`only_used_try`: the session's `only_used_try_catches`).
 pub(super) fn signal(
     kind: MemberKind,
     target: &Target,
-    clr_type: &str,
-    member: &str,
-    streams: usize,
+    (clr_type, member, streams): (&str, &str, usize),
     e: &DotNetException,
+    only_used_try: bool,
 ) -> Option<Signal> {
+    if let Some(error) = workbook_open_in_try(kind, target, (clr_type, member, streams), e, only_used_try) {
+        return Some(error);
+    }
     // The pinned calls send no InStream or OutStream: an object, a Text, nothing, an Integer (DotNetExceptionOutcome.al:66,
     // :71, :76, :79). What .NET read from or wrote to a stream before it threw is not in the reply of a failed call. A member
     // with a ref or out parameter has no `bound` (the sidecar's `PlainParameters`), so `shape` answers `None` for it.
@@ -172,7 +175,7 @@ const WORKBOOK_OPEN_INNER: &str = "System.IO.FileFormatException";
 /// the exception is InvalidOperationException around one FileFormatException, and the only code that catches it is one
 /// TryFunction whose result its caller uses (`only_used_try`: no asserterror body, no guarded Codeunit.Run, no other
 /// TryFunction). A read of the text refuses.
-pub(super) fn workbook_open_in_try(
+fn workbook_open_in_try(
     kind: MemberKind,
     target: &Target,
     (clr_type, member, streams): (&str, &str, usize),

@@ -742,13 +742,8 @@ impl Session {
                     &values,
                     &e,
                 )?;
-                let streams = book.ins.len() + book.outs.len();
-                if let Some(error) = invoke_exception::signal(kind, &target, &clr_type, &member, streams, &e) {
-                    return Err(error);
-                }
-                let only_used_try = self.only_used_try_catches();
-                let call = (clr_type.as_str(), member.as_str(), streams);
-                if let Some(error) = invoke_exception::workbook_open_in_try(kind, &target, call, &e, only_used_try) {
+                let call = (clr_type.as_str(), member.as_str(), book.ins.len() + book.outs.len());
+                if let Some(error) = invoke_exception::signal(kind, &target, call, &e, self.only_used_try_catches()) {
                     return Err(error);
                 }
                 let inner: String = e.inner.iter().map(|(t, m)| format!(" <- {t}: {m}")).collect();
