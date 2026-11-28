@@ -1954,10 +1954,7 @@ impl Rec<'_> {
                 self.out.state_writes |= writes;
             }
             Class::RecordOp(op) => {
-                let (table, temporary) = match receiver.and_then(|p| self.slot_ty(o, r, p)) {
-                    Some(RtType::Record(t, temporary)) => (Some(t), temporary),
-                    _ => (None, false),
-                };
+                let (table, temporary) = self.record_table(o, r, receiver);
                 match table {
                     // An Insert on a record declared temporary adds no row to the table.
                     Some(t) if op == ops::INSERT && !temporary => self.note_table_insert(t),
@@ -1975,13 +1972,7 @@ impl Rec<'_> {
                 }
             }
             // No triggers and no events run (al-vm `autoinc.rs`).
-            Class::RecordTruncate => {
-                let table = match receiver.and_then(|p| self.slot_ty(o, r, p)) {
-                    Some(RtType::Record(t, _)) => Some(t),
-                    _ => None,
-                };
-                self.note_table_write(table);
-            }
+            Class::RecordTruncate => self.note_table_write(self.record_table(o, r, receiver).0),
             Class::RecordRefTruncate => {
                 self.out.reads_any = true;
                 self.note_table_write(None);
@@ -2001,25 +1992,16 @@ impl Rec<'_> {
             Class::ReadsAny => self.out.reads_any = true,
             Class::LinkWrite { insert, recordref } => {
                 self.out.reads_any |= recordref;
-                match self.index.by_id.get(&(ObjKind::Table, builtin_class::RECORD_LINK)) {
-                    Some(&t) => {
-                        self.out.touched.insert(t as u32);
-                        if insert {
-                            self.note_table_insert(t as u32);
-                        } else {
-                            self.note_table_write(Some(t as u32));
-                        }
-                    }
+                match self.platform_table(builtin_class::RECORD_LINK) {
+                    Some(t) if insert => self.note_table_insert(t),
+                    Some(t) => self.note_table_write(Some(t)),
                     None => self.note_table_write(None),
                 }
             }
             Class::LinkRead { recordref } => {
                 self.out.reads_any |= recordref;
-                match self.index.by_id.get(&(ObjKind::Table, builtin_class::RECORD_LINK)) {
-                    Some(&t) => {
-                        self.out.touched.insert(t as u32);
-                    }
-                    None => self.out.reads_any = true,
+                if self.platform_table(builtin_class::RECORD_LINK).is_none() {
+                    self.out.reads_any = true;
                 }
             }
             Class::WritesAnyTable => self.note_table_write(None),
@@ -2067,15 +2049,27 @@ impl Rec<'_> {
             },
             Class::Task { write } => {
                 self.out.state_writes |= OTHER;
-                if let Some(&t) = self.index.by_id.get(&(ObjKind::Table, builtin_class::SCHEDULED_TASK)) {
-                    self.out.touched.insert(t as u32);
-                    if write {
-                        self.note_table_insert(t as u32);
-                    }
+                if let (Some(t), true) = (self.platform_table(builtin_class::SCHEDULED_TASK), write) {
+                    self.note_table_insert(t);
                 }
             }
             Class::Unlisted => self.out.state_writes |= OTHER,
         }
+    }
+
+    /// The table and temporary flag of the record a builtin is called on, when its slot is a record.
+    fn record_table(&self, o: usize, r: usize, receiver: Option<&Place>) -> (Option<u32>, bool) {
+        match receiver.and_then(|p| self.slot_ty(o, r, p)) {
+            Some(RtType::Record(t, temporary)) => (Some(t), temporary),
+            _ => (None, false),
+        }
+    }
+
+    /// The platform table of number `id` when the program holds it, noted as touched (read) by the test.
+    fn platform_table(&mut self, id: u32) -> Option<u32> {
+        let t = *self.index.by_id.get(&(ObjKind::Table, id))? as u32;
+        self.out.touched.insert(t);
+        Some(t)
     }
 
     /// What running or using a report or xmlport adds: an xmlport imports into its tables without a record operation in
@@ -2186,7 +2180,7 @@ pub(crate) fn settled_flags(lowered: &Lowered, object: usize) -> Vec<(usize, boo
 mod tests {
     use super::*;
 
-    fn lowered(src: &str) -> Lowered {
+    pub(super) fn lowered(src: &str) -> Lowered {
         al_sema::lower::compile(
             vec![al_sema::workspace::AppSource {
                 id: "a".into(),
@@ -2199,7 +2193,7 @@ mod tests {
         .1
     }
 
-    fn routine(l: &Lowered, object: &str, name: &str) -> (usize, usize) {
+    pub(super) fn routine(l: &Lowered, object: &str, name: &str) -> (usize, usize) {
         let o = l.program.objects.heads().iter().position(|o| o.name == object).unwrap();
         let r = l.program.objects[o]
             .routines

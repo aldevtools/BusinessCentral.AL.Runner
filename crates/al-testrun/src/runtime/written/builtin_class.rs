@@ -480,13 +480,8 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
                 "HasLinks" => LinkRead { recordref },
                 "Truncate" if recordref => RecordRefTruncate,
                 "Truncate" => RecordTruncate,
-                _ if super::ops::of(method) != 0 => {
-                    if recordref {
-                        RecordRefOp(super::ops::of(method))
-                    } else {
-                        RecordOp(super::ops::of(method))
-                    }
-                }
+                _ if super::ops::of(method) != 0 && recordref => RecordRefOp(super::ops::of(method)),
+                _ if super::ops::of(method) != 0 => RecordOp(super::ops::of(method)),
                 _ if recordref && listed(REF_ONLY_RECORDREF) => RecordRefOp(0),
                 _ if !recordref && listed(NEUTRAL_RECORD) => Neutral,
                 _ => Unlisted,
@@ -604,34 +599,13 @@ mod tests {
         super::super::ReachFacts,
         al_sema::lower::Lowered,
     ) {
-        let l = al_sema::lower::compile(
-            vec![al_sema::workspace::AppSource {
-                id: "a".into(),
-                name: "a".into(),
-                dependencies: vec![],
-                files: vec![("f.al".into(), src.into())],
-            }],
-            &Default::default(),
-        )
-        .1;
+        use super::super::tests::{lowered, routine};
+        let l = lowered(src);
         let events = al_vm::events::Registry::build(&l.program);
         let index = super::super::ReachIndex::new(&events, &l);
-        let o = l
-            .program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.name == "Tests")
-            .unwrap();
-        let r = |name: &str| {
-            l.program.objects[o]
-                .routines
-                .iter()
-                .position(|r| r.name == name)
-                .unwrap()
-        };
-        let a = super::super::reach_facts(&events, &l, &index, o, r(test));
-        let b = super::super::reach_facts(&events, &l, &index, o, r("Reader"));
+        let (o, a) = routine(&l, "Tests", test);
+        let a = super::super::reach_facts(&events, &l, &index, o, a);
+        let b = super::super::reach_facts(&events, &l, &index, o, routine(&l, "Tests", "Reader").1);
         (a, b, l)
     }
 
