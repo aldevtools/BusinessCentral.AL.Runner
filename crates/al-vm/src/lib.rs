@@ -1017,15 +1017,12 @@ pub struct Session {
     /// store: a rollback undoes rows but not the counter (corpus
     /// record/TestAutoIncrementExplicitKey.al:154).
     pub(crate) autoinc: std::collections::HashMap<(String, u32), i64>,
-    /// The counter each table had before the first Truncate of the open transaction; a
-    /// rollback puts it back (corpus record/TestAutoIncrementEdges.al:36-170).
+    /// The counter each table had before the first Truncate of the open transaction; a rollback puts it back (corpus record/TestAutoIncrementEdges.al:36-170).
     pub(crate) truncate_undo: std::collections::HashMap<(String, u32), i64>,
-    /// Records inside an OnValidate (by handle) with the field values from before the outermost
-    /// Validate, which nested Validates of the same record see as xRec (corpus
-    /// record/TestXRecContracts.al:133), and the mark that xRec gets (`records::BeforeImage`).
+    /// Records inside an OnValidate (by handle) with the field values from before the outermost Validate, which nested
+    /// Validates of the same record see as xRec (corpus record/TestXRecContracts.al:133), and the mark that xRec gets (`records::BeforeImage`).
     pub(crate) validating: Vec<(usize, crate::records::BeforeImage)>,
-    /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the
-    /// platform validates the link value, so the entry holds whatever code runs at that moment.
+    /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
     pub(crate) stamp_validating: Vec<usize>,
     /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
     pub(crate) validate_events: Vec<crate::records::ValidateEvent>,
@@ -1033,6 +1030,8 @@ pub struct Session {
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
     pub(crate) validate_sites: Vec<crate::records::ValidateRun>,
+    /// The insert, modify and delete triggers running now, innermost last (`records/running_call_xrec.rs` `WriteTriggerRun`).
+    pub(crate) write_trigger_runs: Vec<crate::records::WriteTriggerRun>,
     /// The table procedures that run on a record by a plain call (no operation of the record called them), innermost
     /// last: the record's handle, the depth of `call_stack` inside the procedure and its blank xRec. A Validate of that
     /// record in the procedure's own body passes this xRec (`RecordOp::Validate`).
@@ -1495,6 +1494,7 @@ impl Session {
             validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
+            write_trigger_runs: Vec::new(),
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),

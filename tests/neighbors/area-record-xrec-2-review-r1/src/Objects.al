@@ -61,6 +61,7 @@ table 50400 "XR2 Item"
     var
         Mover: Codeunit "XR2 Mover";
         SingleMover: Codeunit "XR2 Single Mover";
+        Copy: Record "XR2 Item";
     begin
         case Mode of
             11:
@@ -128,6 +129,22 @@ table 50400 "XR2 Item"
             40:
                 begin
                     Rec.Extra := 1;
+                    Rec.ReadXRec();
+                end;
+            41:
+                begin
+                    Rec.SetRange(Value, 15);
+                    CallMover();
+                end;
+            42:
+                begin
+                    Copy := Rec;
+                    Rec := Copy;
+                    CallMover();
+                end;
+            43:
+                begin
+                    Rec.SetRange(Value, 15);
                     Rec.ReadXRec();
                 end;
         end;

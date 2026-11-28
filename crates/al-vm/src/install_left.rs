@@ -168,6 +168,7 @@ impl Session {
             validate_events: _,
             validate_site: _,
             validate_sites: _,
+            write_trigger_runs: _,
             plain_proc_xrec: _,
             ext_xrec_triggers: _,
             ext_before_watch: _,

@@ -23,7 +23,9 @@
 //! OnBeforeModify, record/validate/XRecTableProcThroughCodeunit.al), through a codeunit (`through_write_trigger`) and as
 //! `Rec.Proc()` from the table's own code (`write_trigger_own_call_xrec`): a copy of the trigger's xRec values
 //! (`ProcXrec::PlainWith`), so an assignment or a filter stays in the procedure as on a plain call, and the trigger keeps its
-//! own xRec. A procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
+//! own xRec. Only while the trigger and the code it called ran no record method on the record and left its fields as the
+//! trigger found them (`WriteTriggerRun`, pushed by `Session::run_trigger`, noted by `Session::note_record_touch`). A
+//! procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
 
 use super::nested_validate::{ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 use crate::records::Rec;
@@ -85,7 +87,70 @@ impl Chain {
     }
 }
 
+/// A trigger of `write_trigger_below` running on a record (`Session::write_trigger_runs`, pushed by `Session::run_trigger`): the
+/// record's handle, the depth of `call_stack` the trigger runs at, the record's fields when it started, and whether a record
+/// method or a write of a whole record ran on the record since (`Session::note_write_trigger_touch`).
+pub(crate) struct WriteTriggerRun {
+    handle: usize,
+    depth: usize,
+    entered: Vec<Value>,
+    touched: bool,
+}
+
+/// The names of the triggers of `write_trigger_below`: the table's OnInsert, OnModify and OnDelete, a table extension's
+/// OnBeforeModify.
+const WRITE_TRIGGERS: [&str; 4] = ["OnInsert", "OnModify", "OnDelete", "OnBeforeModify"];
+
 impl Session {
+    /// Notes the trigger `routine` of `object` starting on `rec` when it is one of `WRITE_TRIGGERS` (no field trigger): pushes
+    /// its `WriteTriggerRun`. Whether it pushed one, for `Session::run_trigger` to pop when the trigger ends.
+    pub(crate) fn write_trigger_starts(&mut self, object: usize, routine: usize, rec: &Rec) -> bool {
+        let r = &self.engine.program.objects[object].routines[routine];
+        let measured =
+            r.is_trigger && r.field.is_none() && WRITE_TRIGGERS.iter().any(|n| r.name.eq_ignore_ascii_case(n));
+        if measured {
+            self.write_trigger_runs.push(WriteTriggerRun {
+                handle: Rc::as_ptr(rec) as usize,
+                depth: self.call_stack.len(),
+                entered: rec.borrow().fields.to_vec(),
+                touched: false,
+            });
+        }
+        measured
+    }
+
+    /// Notes that record method `method` ran on `rec` (`Session::record_op`), or a whole record or another record's filter was
+    /// written into it (`None`: `Session::replace_record_fields`, `CopyFilter` in `recmeta.rs`), to the two watches of a running
+    /// trigger: `Session::note_ext_before_touch` (ext_trigger_xrec.rs) and `Session::note_write_trigger_touch`.
+    #[inline]
+    pub(crate) fn note_record_touch(&mut self, method: Option<al_builtins::record_op::RecordOp>, rec: &Rec) {
+        if !self.ext_before_watch.borrow().is_empty() {
+            self.note_ext_before_touch(method, rec);
+        }
+        if !self.write_trigger_runs.is_empty() {
+            self.note_write_trigger_touch(rec);
+        }
+    }
+
+    /// Each running `WriteTriggerRun` of `rec` counts as touched (`Session::note_record_touch`). Every method counts: the
+    /// cells' trigger and codeunit run none on the record before the call (record/validate/XRecTableProcThroughCodeunit.al:104-119
+    /// `RunWriteTrigger`, :294-297 `XTC Mover.Handle`).
+    fn note_write_trigger_touch(&mut self, rec: &Rec) {
+        let handle = Rc::as_ptr(rec) as usize;
+        for w in self.write_trigger_runs.iter_mut().filter(|w| w.handle == handle) {
+            w.touched = true;
+        }
+    }
+
+    /// Whether the `WriteTriggerRun` of the trigger in frame `t` on `rc` (its fields `fields`) finds the record as the trigger
+    /// found it: no record method and no whole-record write ran on it since, and its fields are the same.
+    fn write_trigger_untouched(&self, rc: &Rec, fields: &[Value], t: usize) -> bool {
+        let handle = Rc::as_ptr(rc) as usize;
+        self.write_trigger_runs
+            .iter()
+            .any(|w| w.handle == handle && w.depth == t && !w.touched && Self::same_values(fields, &w.entered))
+    }
+
     /// A procedure of table `object` (or of one of its table extensions) called on `rc` by code that holds no xRec of it (frame
     /// `f`, no case of `frame_xrec`).
     /// - Called from the code of the record's table or of one of its table extensions (a trigger or procedure of any of them): a
@@ -152,19 +217,20 @@ impl Session {
     /// (`running_call_xrec`): BC gives the unqualified call the caller's xRec, as here (both run on one instance); the call on
     /// Rec from such a procedure is not measured.
     fn shared_xrec_of_own_procedure(&self, rc: &Rec, f: &Frame) -> Option<Rec> {
-        let objects = &self.engine.program.objects;
-        if objects[f.object].routines[f.routine].is_trigger {
+        if self.engine.program.objects[f.object].routines[f.routine].is_trigger {
             return None;
         }
+        let (_, r, x) = self.instance_rec_xrec(f)?;
+        (Rc::ptr_eq(&r, rc) && self.shared_proc_xrec.iter().any(|p| Rc::ptr_eq(p, &x))).then_some(x)
+    }
+
+    /// The object of the instance of frame `f` (ADR-021), and the Rec and xRec its slots hold.
+    fn instance_rec_xrec(&self, f: &Frame) -> Option<(usize, Rec, Rec)> {
         let fi = f.instance.borrow();
-        let o = &objects[fi.object as usize];
+        let o = &self.engine.program.objects[fi.object as usize];
         let slot = |s: Option<usize>| s.and_then(|s| fi.globals.get(s));
         match (slot(o.rec_slot), slot(o.xrec_slot)) {
-            (Some(Value::Record(r)), Some(Value::Record(x)))
-                if Rc::ptr_eq(r, rc) && self.shared_proc_xrec.iter().any(|p| Rc::ptr_eq(p, x)) =>
-            {
-                Some(x.clone())
-            }
+            (Some(Value::Record(r)), Some(Value::Record(x))) => Some((fi.object as usize, r.clone(), x.clone())),
             _ => None,
         }
     }
@@ -268,7 +334,8 @@ impl Session {
     /// XRecTableProcThroughCodeunit.al), is the one Validate of `rc` that runs, and one the file measured:
     /// - `Record.Validate` from AL code (:358), on a buffer of `measured_buffer`;
     /// - `FieldRef.Validate(Value)` straight from the test procedure, on the RecordRef `GetTable` filled from the buffer `AfterGet`
-    ///   (`Way3_FieldRefValidate` :469-486);
+    ///   (`Way3_FieldRefValidate` :469-486): no read of the RecordRef's own since (`RecordState::dirty_base` `None`, which
+    ///   `RecordRef.Open`, `Get` and the Finds set), so a RecordRef that read the row itself keeps main's refusal;
     /// - `SetValue` of a TestPage control straight from the test procedure, on the Card that `OpenEdit` and `GoToKey` positioned on
     ///   the row `AfterInsert` inserted (`Way3_TestPageSetValue` :447-467; the site's `after_go_to_key_on_card`).
     fn validate_of_own_procedure_chain(&self, rc: &Rec, trigger: usize) -> bool {
@@ -280,7 +347,7 @@ impl Session {
         let r = rc.borrow();
         match run.site {
             Some(ValidateSite::AlRecordValidate) => self.measured_buffer(&r, Rc::as_ptr(rc) as usize),
-            Some(ValidateSite::FieldRef) => from_test() && self.buffer_after_get(&r),
+            Some(ValidateSite::FieldRef) => from_test() && self.buffer_after_get(&r) && r.dirty_base.is_none(),
             Some(ValidateSite::TestPageControl {
                 new_line_of_trapped_static_card: false,
                 after_go_to_key_on_card: true,
@@ -319,12 +386,7 @@ impl Session {
 
     /// Whether frame `i` runs the OnValidate trigger of a field of a table extension of table `table`, not as an event.
     fn ext_field_on_validate_at(&self, table: usize, i: usize) -> bool {
-        let r = self.routine_at(i).1;
-        self.objects_extension_of(self.frames[i], table)
-            && !self.call_stack[i].event
-            && r.is_trigger
-            && r.field.is_some()
-            && r.name.eq_ignore_ascii_case("OnValidate")
+        self.on_validate_at(i, |o| self.objects_extension_of(o, table))
     }
 
     /// The chains record/validate/XRecTableProcThroughCodeunit.al pins with a write trigger running on the record
@@ -356,17 +418,8 @@ impl Session {
             return None;
         }
         let trigger_object = self.write_trigger_below(table, rc, n, [1, 0])?;
-        let fi = f.instance.borrow();
-        let o = &self.engine.program.objects[fi.object as usize];
-        let slot = |s: Option<usize>| s.and_then(|s| fi.globals.get(s));
-        match (slot(o.rec_slot), slot(o.xrec_slot)) {
-            (Some(Value::Record(r)), Some(Value::Record(x)))
-                if fi.object as usize == trigger_object && Rc::ptr_eq(r, rc) =>
-            {
-                Some(x.clone())
-            }
-            _ => None,
-        }
+        let (o, r, x) = self.instance_rec_xrec(f)?;
+        (o == trigger_object && Rc::ptr_eq(&r, rc)).then_some(x)
     }
 
     /// The write trigger record/validate/XRecTableProcThroughCodeunit.al measured running on `rc` (a record of table `table`)
@@ -374,7 +427,9 @@ impl Session {
     /// table's own trigger, `procedures[1]` when it is a table extension's: AL code of the test codeunit (`InsertWith` :527,
     /// `ModifyWith` :542, `DeleteWith` :554, called from the test procedure) called `Insert(true)` on a record never inserted,
     /// or `Modify(true)` or `Delete(true)` on the buffer `AfterGet`; its trigger is the table's OnInsert, OnModify or OnDelete,
-    /// or a table extension's OnBeforeModify. The object whose trigger runs.
+    /// or a table extension's OnBeforeModify. The trigger and the code it called ran no record method on `rc` and left its fields
+    /// as the trigger found them (`write_trigger_untouched`; the cells' `RunWriteTrigger` :104-119 and `XTC Mover.Handle`
+    /// :294-297 touch nothing). The object whose trigger runs.
     fn write_trigger_below(&self, table: usize, rc: &Rec, end: usize, procedures: [usize; 2]) -> Option<usize> {
         use al_builtins::record_op::RecordOp;
         let r = rc.borrow();
@@ -407,6 +462,7 @@ impl Session {
                 && routine.field.is_none()
                 && routine.name.eq_ignore_ascii_case(name)
                 && self.is_al_record_call(op, rc)
+                && self.write_trigger_untouched(rc, &r.fields, t)
                 && self.own_procedures_between(table, t, end)
                 && self.only_test_codeunit_frames(0, self.frames.len() - t);
             shape.then_some(trigger_object)
@@ -650,8 +706,13 @@ impl Session {
 
     /// Whether frame `i` (from the outside in) runs the field OnValidate trigger of table `table`, not as an event.
     pub(super) fn field_on_validate_at(&self, table: usize, i: usize) -> bool {
+        self.on_validate_at(i, |o| o == table)
+    }
+
+    /// Whether frame `i` runs a field OnValidate trigger, not as an event, of an object `object_is` accepts.
+    fn on_validate_at(&self, i: usize, object_is: impl Fn(usize) -> bool) -> bool {
         let r = self.routine_at(i).1;
-        self.frames[i] == table
+        object_is(self.frames[i])
             && !self.call_stack[i].event
             && r.is_trigger
             && r.field.is_some()
@@ -709,6 +770,7 @@ impl Session {
             && Self::same_values(&i.fields, before)
             && XrecView::of(&o).same(&XrecView::of(&i))
     }
+
     /// The buffers record/validate/XRecTableProcThroughCodeunit.al tried the chain through a procedure of the table on, each by
     /// the facts of its origin (own write, read in the write transaction, lock rule, own Modify, Find of a committed version, the
     /// read) and, for a Get of a row the open transaction wrote, by the writes to the row since the last Commit: every one hands
@@ -753,16 +815,20 @@ impl Session {
     /// The buffer `AfterGet` (record/validate/XRecTableProcThroughCodeunit.al:348-353): not temporary, a Get of the row the
     /// open transaction inserted and wrote nothing to since (`write_notes::inserted_unwritten`).
     fn buffer_after_get(&self, r: &RecordState) -> bool {
-        !r.temporary && Self::origin_facts(r) == Some(AFTER_GET) && self.inserted_unwritten_in_tx(r)
+        self.read_of_unwritten_insert(r, AFTER_GET)
     }
 
     /// The page's record of `Way3_TestPageSetValue` (record/validate/XRecTableProcThroughCodeunit.al:447-467): not temporary,
     /// the row the open transaction inserted and wrote nothing to since, read by the page (`GoToKey`).
     fn buffer_of_test_page(&self, r: &RecordState) -> bool {
         use al_builtins::value::ReadBy::OtherRead;
-        !r.temporary
-            && Self::origin_facts(r) == Some((true, true, false, false, false, OtherRead))
-            && self.inserted_unwritten_in_tx(r)
+        self.read_of_unwritten_insert(r, (true, true, false, false, false, OtherRead))
+    }
+
+    /// A buffer that is not temporary, whose origin has the facts `origin` (`origin_facts`), of the row the open transaction
+    /// inserted and wrote nothing to since (`inserted_unwritten_in_tx`).
+    fn read_of_unwritten_insert(&self, r: &RecordState, origin: OriginFacts) -> bool {
+        !r.temporary && Self::origin_facts(r) == Some(origin) && self.inserted_unwritten_in_tx(r)
     }
 
     /// A record that read and wrote no row and holds no other record's fields (`Way3_FreshRecord` :430-440: Init, then field
@@ -780,13 +846,14 @@ impl Session {
     }
 
     /// Whether the open transaction inserted the row of the buffer `r` and wrote nothing to it since: every store write since
-    /// the last Commit or rollback is noted (`writes_all_noted`), and `write_notes::inserted_unwritten` holds.
+    /// the last Commit or rollback is noted (`stale_writes_noted`: a DeleteAll the store did in one step counts as its own note,
+    /// and the cells' `AfterInsert` starts with `Item.DeleteAll()`, :336-345), and `write_notes::inserted_unwritten` holds.
     fn inserted_unwritten_in_tx(&self, r: &RecordState) -> bool {
         self.row_writes(r, super::write_notes::inserted_unwritten)
     }
 
     /// `test` on the open transaction's writes, the table object, the company and the primary key of the buffer `r`, when every
-    /// store write since the last Commit or rollback is noted (`writes_all_noted`).
+    /// store write since the last Commit or rollback is noted (`stale_writes_noted`).
     fn row_writes(
         &self,
         r: &RecordState,
@@ -795,7 +862,7 @@ impl Session {
         let Some(t) = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) else {
             return false;
         };
-        self.writes_all_noted() && test(&self.tx.open.writes, t.object, &r.company, &t.primary_key(&r.fields))
+        self.stale_writes_noted() && test(&self.tx.open.writes, t.object, &r.company, &t.primary_key(&r.fields))
     }
 
     /// The facts of a buffer's origin that tell the measured buffers apart: own write, read in the write transaction, lock rule,

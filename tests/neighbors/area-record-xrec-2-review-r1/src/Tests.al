@@ -649,6 +649,87 @@ codeunit 50497 "XR2 R50497"
     end;
 }
 
+// Fix round 1, second part: the write trigger's stamp (any record method or whole-record write on Rec before the call) and
+// the FieldRef chain's RecordRef read of its own.
+
+codeunit 50487 "XR2 R50487"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Write_Modify_Codeunit_TriggerSetsRange()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+    begin
+        Lib.AfterGet(Item, 41);
+        Item.Value := 15;
+        Item.Modify(true);
+        Lib.Report(Item);
+    end;
+}
+
+codeunit 50488 "XR2 R50488"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Write_Modify_Codeunit_TriggerAssignsWholeRecord()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+    begin
+        Lib.AfterGet(Item, 42);
+        Item.Value := 15;
+        Item.Modify(true);
+        Lib.Report(Item);
+    end;
+}
+
+codeunit 50490 "XR2 R50490"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Own_Modify_RecProc_TriggerSetsRange()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+    begin
+        Lib.AfterGet(Item, 43);
+        Item.Value := 15;
+        Item.Modify(true);
+        Lib.Report(Item);
+    end;
+}
+
+codeunit 50489 "XR2 R50489"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FieldRef_GetTableThenRecRefFind()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+        Read: Record "XR2 Item";
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+    begin
+        Lib.AfterGet(Item, 1);
+        RecRef.GetTable(Item);
+        RecRef.Find('=');
+        FldRef := RecRef.Field(2);
+        FldRef.Validate(15);
+        RecRef.SetTable(Read);
+        Lib.Report(Read);
+    end;
+}
+
 // Last: its Commit marks the tests after it.
 codeunit 50498 "XR2 R50498"
 {

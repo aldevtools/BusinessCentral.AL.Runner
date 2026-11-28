@@ -323,9 +323,7 @@ impl Session {
     /// the fields it replaced.
     pub(crate) fn replace_record_fields(&mut self, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
         self.note_fields_from_other_record(rec, d);
-        if !self.ext_before_watch.borrow().is_empty() {
-            self.note_ext_before_touch(None, rec);
-        }
+        self.note_record_touch(None, rec);
         std::mem::replace(&mut d.fields, fields)
     }
 

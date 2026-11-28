@@ -171,8 +171,8 @@ impl Session {
         })
     }
 
-    /// Notes that a record method `method` ran on `rec` (`Session::record_op`), or a whole record was written into it
-    /// (`method` `None`: `Session::replace_record_fields`, or another record's `CopyFilter` into a field of `rec`, `recmeta.rs`): on a call of the measured shape still in its subscribers or the
+    /// Notes that a record method `method` ran on `rec`, or a whole record or a filter was written into it (`method` `None`),
+    /// as `Session::note_record_touch` (running_call_xrec.rs) reports it: on a call of the measured shape still in its subscribers or the
     /// extension's trigger, every method but `SetRange` and `SetCurrentKey` (XebXRecAfterExtBeforeTrigger.al:590, :627)
     /// sets [`AtCall::touched`].
     pub(crate) fn note_ext_before_touch(&mut self, method: Option<al_builtins::record_op::RecordOp>, rec: &Rec) {
