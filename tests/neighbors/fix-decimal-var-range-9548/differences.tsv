@@ -2,20 +2,3 @@
 NB DVR Tests::Measured_FieldVarSet1e16	ASSUMED decimal-var-field-range (corpus PR 1669, VarArgument_Cells)
 NB DVR Tests::Measured_FieldVarSetBack	ASSUMED decimal-var-field-range (corpus PR 1669, VarArgument_Cells)
 NB DVR Tests::Measured_TempVarSet1e16	ASSUMED decimal-var-field-range (corpus PR 1669, VarArgument_Cells)
-NB DVR Tests::Value_Negative1e16	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Write_CompoundAdd	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Write_Expression	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Write_PassedOn	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Caller_NotTryFunction	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Callee_OtherCodeunit	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Callee_TryFunction	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Callee_Interface	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Record_LocalVariable	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Record_GlobalVariable	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Field_WithCaption	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Field_WithMaxValue	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Record_LocalVariable_SetBack	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Write_PassedOn_SetBack	REFUSED a `var` Decimal parameter bound to a record field given
-NB DVR Tests::Callee_EventSubscriber	REFUSED a Decimal field given
-NB DVR Tests::Value_JustPast	REFUSED the range error of the Decimal 999999999999999.995
-Sample Var Range::VarArgumentSetsBack	REFUSED a `var` Decimal parameter bound to a record field given

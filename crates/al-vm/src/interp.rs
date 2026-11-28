@@ -995,7 +995,8 @@ impl Session {
             self.watch_var_globals(object, routine, &inst, args, &values, f)
         };
         if try_call {
-            self.enter_used_try(object, routine);
+            let local_records = self.try_local_records(object, routine, args, f);
+            self.enter_used_try(object, routine, local_records);
         }
         // The take below writes back only what this call's routine left as it failed (errors/TestTryFunctionContracts.al:85-95,
         // codeunits/TestScopeIsolationContracts.al:63-77): what an earlier error left, wherever it ended, is not this call's.
@@ -1023,7 +1024,7 @@ impl Session {
             self.events.next_var_codeunits.clear();
         }
         // A call refused before its frame was made leaves them behind.
-        self.events.next_decimal_fields = Default::default();
+        self.events.next_decimal_fields = 0;
         if var_lens {
             self.events.next_var_lens.clear();
         } else if facts.publisher {
@@ -1300,7 +1301,6 @@ impl Session {
         };
         // A `var Text` parameter can stand for a variable of a declared length.
         let v = self.rendered_into_place(p, v, f)?;
-        crate::var_decimal_field::field_handed_back(p, &v)?;
         self.write_as(p, v, f, Store::CallBack)
     }
 

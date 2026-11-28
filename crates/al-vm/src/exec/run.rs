@@ -804,8 +804,8 @@ impl Session {
                 }
                 _ => v,
             },
-            AuxSite::VarDecimal { i, measured } => {
-                self.var_decimal_store(f, *i, &v, *measured)?;
+            AuxSite::VarDecimal { i } => {
+                self.var_decimal_store(f, *i, &v)?;
                 v
             }
             AuxSite::TddStub { stub, ty } => {

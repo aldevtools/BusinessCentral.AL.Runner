@@ -538,11 +538,10 @@ pub(crate) enum AuxSite {
         /// The query is a global variable of the routine's object: its slot (`query_reopen`).
         global: Option<usize>,
     },
-    /// The value, checked before `:=` stores it into `var` Decimal parameter `i` (`Session::var_decimal_store`); `measured`:
-    /// the right side is one the cells measure (`var_decimal_field::measured_right_side`).
+    /// The value, checked before `:=` stores it into `var` Decimal parameter `i` (`Session::var_decimal_store`), for a
+    /// right side `var_decimal_field::checked_store` names.
     VarDecimal {
         i: u16,
-        measured: bool,
     },
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {

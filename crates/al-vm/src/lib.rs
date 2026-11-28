@@ -2929,8 +2929,8 @@ struct Frame {
     option_carried: Vec<crate::var_option::Carried>,
     /// Per parameter: what a `var` Codeunit parameter got from its caller (set by `finish_call`, `clear_shared_codeunit`).
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
-    /// One bit per `var` Decimal parameter bound to a record field (`var_decimal_field`).
-    decimal_fields: var_decimal_field::DecimalFields,
+    /// One bit per `var` Decimal parameter bound to a record field in the measured shape (`var_decimal_field`).
+    decimal_fields: u64,
 }
 
 fn int(v: &Value) -> Result<i64, Signal> {

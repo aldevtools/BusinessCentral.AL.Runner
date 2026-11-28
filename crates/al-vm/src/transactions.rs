@@ -44,6 +44,9 @@ pub(crate) struct UsedTry {
     frame: usize,
     /// The TryFunction called (object, routine).
     routine: (usize, usize),
+    /// Its `var` Record parameters bound to a Record variable of its caller's `var` section
+    /// (`Session::try_local_records`).
+    local_records: u64,
 }
 
 /// The `[CommitBehavior(...)]` in force for the dynamic extent of a procedure.
@@ -354,7 +357,7 @@ impl Session {
     /// runner's root scope when the test method uses it itself (:236-238 and corpus commit ff42e3d3: 'RunTests' under the
     /// classic runner on BC 27.5, 'RootMethodScope' under the TestRunnerHub runner on 28.5/29.0). Any other caller is not pinned:
     /// the error is raised with an unpinned text.
-    pub(crate) fn enter_used_try(&mut self, object: usize, routine: usize) {
+    pub(crate) fn enter_used_try(&mut self, object: usize, routine: usize, local_records: u64) {
         let base = self.test_frame_base();
         let scope = match self.call_stack.len() - base {
             // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
@@ -382,6 +385,7 @@ impl Session {
             runs: 0,
             frame: self.frames.len(),
             routine: (object, routine),
+            local_records,
         });
     }
 
@@ -392,6 +396,15 @@ impl Session {
         let top = (self.frames.last().copied()).zip(self.call_stack.last().map(|c| c.routine));
         self.tx.assert_depth == 0
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
+    }
+
+    /// The routine running now is a TryFunction whose result its caller uses ([`Session::in_own_used_try`]): its `var` Record
+    /// parameters bound to a Record variable of that caller's `var` section, one bit each. `0` in any other routine.
+    pub(crate) fn own_used_try_local_records(&self) -> u64 {
+        match self.tx.used_tries.last() {
+            Some(t) if self.in_own_used_try() => t.local_records,
+            _ => 0,
+        }
     }
 
     /// Whether routine `r` of object `o` is a `[Test]` method of a test codeunit.

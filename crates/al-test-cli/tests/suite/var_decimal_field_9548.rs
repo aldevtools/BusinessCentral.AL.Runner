@@ -1,8 +1,8 @@
 //! A Decimal field handed to a `var` Decimal parameter and set past the field range in the callee (al-runner issue 9548,
 //! assumption `decimal-var-field-range`, open corpus pull request 1669, DecimalOverflowMore.al VarArgument_Cells). The
-//! measured shape raises, flagged; the store refusal (`var_decimal_field::var_decimal_store`) and the hand-back refusal
-//! (`var_decimal_field::field_handed_back`) each have a test. The neighbor app `tests/neighbors/fix-decimal-var-range-9548`
-//! runs every neighbor on a main and a head binary.
+//! measured shape raises, flagged. Each shape next to it keeps main's store, unflagged: a test per caller, record and
+//! statement fact the cells measure, and the field that already held a value past the range. The neighbor app
+//! `tests/neighbors/fix-decimal-var-range-9548` runs every neighbor on a main and a head binary.
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
@@ -12,11 +12,15 @@ table 50100 "VD Row" { fields { field(1; Id; Integer) { } field(2; Amount; Decim
 
 codeunit 50101 "VD Probe"
 {
+    var
+        GRow: Record "VD Row";
+
     [TryFunction]
     local procedure TryCell(Cell: Text; var Row: Record "VD Row")
     begin
         case Cell of
             'back': SetPastAndBack(Row.Amount);
+            'set': SetTo(Row.Amount, 10000000000000000.0);
             'add': AddTo(Row.Amount, 10000000000000000.0);
             'neg': SetTo(Row.Amount, -10000000000000000.0);
             'justpast': SetTo(Row.Amount, 999999999999999.995);
@@ -27,6 +31,7 @@ codeunit 50101 "VD Probe"
     local procedure SetTo(var X: Decimal; V: Decimal) begin X := V; end;
     local procedure SetPastAndBack(var X: Decimal) begin X := 10000000000000000.0; X := 5; end;
     local procedure AddTo(var X: Decimal; V: Decimal) begin X += V; end;
+    local procedure LeaveIt(var X: Decimal) begin if X = 0 then Error('not reached'); end;
 
     [IntegrationEvent(false, false)]
     local procedure OnSet(var X: Decimal) begin end;
@@ -37,8 +42,47 @@ codeunit 50101 "VD Probe"
     begin
         Row.Amount := 1;
         if TryCell(Name, Row) then
-            exit('ok: ' + Format(Row.Amount));
+            exit('ok');
         exit(GetLastErrorCode() + '; after ' + Format(Row.Amount));
+    end;
+
+    // The TryFunction's result is discarded: the error is not trapped. Main raises the range error at the Format.
+    procedure Discarded(): Text
+    var
+        Row: Record "VD Row";
+    begin
+        Row.Amount := 1;
+        TryCell('set', Row);
+        exit(Format(Row.Amount));
+    end;
+
+    procedure InAssertError()
+    var
+        Row: Record "VD Row";
+    begin
+        Row.Amount := 1;
+        asserterror TryCell('set', Row);
+    end;
+
+    // The record is a global of the codeunit, not a local of the TryFunction's caller.
+    procedure UsedGlobal(): Text
+    begin
+        GRow.Amount := 1;
+        if TryCell('set', GRow) then
+            exit('ok');
+        exit(GetLastErrorCode());
+    end;
+
+    // The field already holds a value past the range from a builtin write-back; the callee only reads it.
+    procedure HeldLeave(): Boolean
+    var
+        Row: Record "VD Row";
+        L: List of [Decimal];
+    begin
+        L.Add(10000000000000000.0);
+        L.Get(1, Row.Amount);
+        LeaveIt(Row.Amount);
+        exit(Row.Amount = 10000000000000000.0);
     end;
 }
 
@@ -54,10 +98,14 @@ codeunit 50103 "VD Tests"
     var Probe: Codeunit "VD Probe";
 
     [Test] procedure Back() begin if Probe.Cell('back') <> 'OutsidePermittedRange; after 1' then Error('%1', Probe.Cell('back')); end;
-    [Test] procedure Add() begin Probe.Cell('add'); end;
-    [Test] procedure Neg() begin Probe.Cell('neg'); end;
-    [Test] procedure JustPast() begin Probe.Cell('justpast'); end;
-    [Test] procedure Event() begin Probe.Cell('event'); end;
+    [Test] procedure Add() begin if Probe.Cell('add') <> 'ok' then Error('%1', Probe.Cell('add')); end;
+    [Test] procedure Neg() begin if Probe.Cell('neg') <> 'ok' then Error('%1', Probe.Cell('neg')); end;
+    [Test] procedure JustPast() begin if Probe.Cell('justpast') <> 'ok' then Error('%1', Probe.Cell('justpast')); end;
+    [Test] procedure Event() begin if Probe.Cell('event') <> 'ok' then Error('%1', Probe.Cell('event')); end;
+    [Test] procedure Discarded() begin asserterror Probe.Discarded(); end;
+    [Test] procedure InAssertError() begin Probe.InAssertError(); end;
+    [Test] procedure UsedGlobal() begin if Probe.UsedGlobal() <> 'ok' then Error('%1', Probe.UsedGlobal()); end;
+    [Test] procedure HeldLeave() begin if not Probe.HeldLeave() then Error('changed'); end;
 }
 "#;
 
@@ -69,11 +117,11 @@ fn outcome(test: &str) -> (Outcome, Vec<Assumption>) {
         .unwrap_or_else(|| panic!("no test {test}"))
 }
 
-fn refused_with(test: &str, text: &str) {
-    match outcome(test).0 {
-        Outcome::NotRun(why) => assert!(why.contains(text), "{test}: {why}"),
-        other => panic!("{test}: expected a refusal, got {other:?}"),
-    }
+/// The shape keeps main's answer: the test passes and carries no `decimal-var-field-range` mark.
+fn keeps_main(test: &str) {
+    let (o, marks) = outcome(test);
+    assert_eq!(o, Outcome::Pass, "{test}");
+    assert!(!marks.contains(&Assumption::DecimalVarFieldRange), "{test}: {marks:?}");
 }
 
 #[test]
@@ -84,24 +132,38 @@ fn the_measured_set_back_raises_at_the_first_assignment_flagged() {
 }
 
 #[test]
-fn a_compound_assignment_to_a_bound_parameter_refuses() {
-    refused_with(
-        "Add",
-        "a `var` Decimal parameter bound to a record field given 10000000000000001",
-    );
+fn unmeasured_statements_and_values_keep_mains_store() {
+    for test in ["Add", "Neg", "JustPast", "Event"] {
+        keeps_main(test);
+    }
 }
 
 #[test]
-fn a_negative_value_refuses() {
-    refused_with("Neg", "-10000000000000000");
+fn a_discarded_try_function_result_keeps_main() {
+    keeps_main("Discarded");
 }
 
 #[test]
-fn a_value_whose_range_text_no_pin_shows_refuses() {
-    refused_with("JustPast", "below 1,000,000,000,000,000 when kept to 18 digits");
+fn a_try_function_inside_asserterror_keeps_main() {
+    // Main stores the value, so the asserterror body raises nothing.
+    match outcome("InAssertError") {
+        (Outcome::Fail(m), marks) => {
+            assert!(
+                m.contains("An error was expected inside an ASSERTERROR statement"),
+                "{m}"
+            );
+            assert!(!marks.contains(&Assumption::DecimalVarFieldRange), "{marks:?}");
+        }
+        other => panic!("expected main's failure, got {other:?}"),
+    }
 }
 
 #[test]
-fn a_subscriber_handing_the_value_back_refuses() {
-    refused_with("Event", "a Decimal field given 10000000000000000");
+fn a_global_record_keeps_main() {
+    keeps_main("UsedGlobal");
+}
+
+#[test]
+fn a_field_that_already_held_the_value_is_handed_back_unchanged() {
+    keeps_main("HeldLeave");
 }

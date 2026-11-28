@@ -213,7 +213,7 @@ pub(crate) fn events_not_as_new(e: &EventState) -> Option<&'static str> {
         (subscriber_stack.is_empty(), "events.subscriber_stack"),
         (next_var_lens.is_empty(), "events.next_var_lens"),
         (next_var_codeunits.is_empty(), "events.next_var_codeunits"),
-        (*next_decimal_fields == Default::default(), "events.next_decimal_fields"),
+        (*next_decimal_fields == 0, "events.next_decimal_fields"),
         (next_option_hops.is_empty(), "events.next_option_hops"),
         (next_hand_on_origins.is_empty(), "events.next_hand_on_origins"),
         (next_option_carried.is_empty(), "events.next_option_carried"),

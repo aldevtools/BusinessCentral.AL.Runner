@@ -1418,18 +1418,17 @@ impl<'a> Compiler<'a> {
                 let p = self.place(&rp);
                 self.emit(Op::StoreVarSectionValue { p, a });
             }
-            // A `var` Decimal parameter: the value is checked before the store, which a field bound to it may refuse
-            // (`var_decimal_field`).
+            // A `var` Decimal parameter, for the right sides the cells measure: the value is checked before the store, which a
+            // field bound to it may raise on (`var_decimal_field`).
             ir::Place::Local(i)
                 if *i < self.params
                     && self.by_var.get(*i) == Some(&true)
-                    && matches!(self.locals_ty.get(*i), Some(RtType::Decimal)) =>
+                    && matches!(self.locals_ty.get(*i), Some(RtType::Decimal))
+                    && crate::var_decimal_field::checked_store(e, &self.locals_ty, self.params, self.by_var) =>
             {
-                let measured =
-                    crate::var_decimal_field::measured_right_side(e, &self.locals_ty, self.params, self.by_var);
                 let i = u16::try_from(*i).map_err(|_| ())?;
                 let a = self.expr_any(e)?;
-                self.aux(AuxSite::VarDecimal { i, measured }, a, a);
+                self.aux(AuxSite::VarDecimal { i }, a, a);
                 let pi = self.place(p);
                 self.emit(Op::StoreLocal { i, a, p: pi });
             }

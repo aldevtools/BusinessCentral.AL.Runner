@@ -157,6 +157,32 @@ codeunit 97962 "NB DVR Tests"
         Expect('field_event_back', 'ok: 5');
     end;
 
+    // Review round 1. Each keeps main's answer; the expected text is main's.
+    [Test]
+    procedure Caller_TryFunctionResultDiscarded()
+    begin
+        Error('%1', Probe.WrapDiscarded());
+    end;
+
+    [Test]
+    procedure Caller_TryFunctionInAssertError()
+    begin
+        Error('%1', Probe.WrapInAssertError());
+    end;
+
+    [Test]
+    procedure Record_GlobalOfTryFunctionCaller()
+    begin
+        Error('%1', Probe.WrapUsedGlobal());
+    end;
+
+    [Test]
+    procedure Field_HeldOutOfRange_Leave()
+    begin
+        if Probe.HeldLeave() <> 'big 10 e15' then
+            Error('%1', Probe.HeldLeave());
+    end;
+
     local procedure Expect(Name: Text; Expected: Text)
     var
         Actual: Text;

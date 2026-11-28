@@ -182,6 +182,54 @@ codeunit 97961 "NB DVR Probe"
         exit(Format(D));
     end;
 
+    // Review round 1: the caller of the TryFunction changes one fact of `Cell` each.
+    [TryFunction]
+    local procedure TryWrap(var Row: Record "NB DVR Row")
+    begin
+        SetTo(Row.Amount, 10000000000000000.0);
+    end;
+
+    // The TryFunction's result is discarded, so the error is not trapped.
+    procedure WrapDiscarded(): Text
+    var
+        Row: Record "NB DVR Row";
+    begin
+        Row.Amount := 1;
+        TryWrap(Row);
+        exit('after ' + Format(Row.Amount));
+    end;
+
+    // The reporter's shape (asserterror) around the TryFunction.
+    procedure WrapInAssertError(): Text
+    var
+        Row: Record "NB DVR Row";
+    begin
+        Row.Amount := 1;
+        asserterror TryWrap(Row);
+        exit(GetLastErrorCode() + '; after ' + Format(Row.Amount));
+    end;
+
+    // The record handed to the TryFunction is a global of the codeunit.
+    procedure WrapUsedGlobal(): Text
+    begin
+        GRow.Amount := 1;
+        if TryWrap(GRow) then
+            exit('ok: ' + Show(GRow.Amount));
+        exit(GetLastErrorCode() + '; after ' + Show(GRow.Amount));
+    end;
+
+    // The field already holds a value past the range (a builtin write-back); the callee only reads it.
+    procedure HeldLeave(): Text
+    var
+        Row: Record "NB DVR Row";
+        L: List of [Decimal];
+    begin
+        L.Add(10000000000000000.0);
+        L.Get(1, Row.Amount);
+        LeaveIt(Row.Amount);
+        exit(Show(Row.Amount));
+    end;
+
     procedure Cell(Name: Text): Text
     var
         Row: Record "NB DVR Row";
