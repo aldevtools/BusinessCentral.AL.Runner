@@ -1,1 +1,5 @@
 # key	entry
+# Main trusts these failures after a stopped test that wrote the table they read; head marks them not run.
+NB Truncate Then Read::ReadsTheTruncatedTable	REFUSED an earlier test of this codeunit was refused while it ran
+NB Insert Then RecordRef Read::ReadsThroughARecordRef	REFUSED an earlier test of this codeunit was refused while it ran
+NB Link Then Read::ReadsTheRecordLinkTable	REFUSED an earlier test of this codeunit was refused while it ran

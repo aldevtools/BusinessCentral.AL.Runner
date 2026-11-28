@@ -8,17 +8,27 @@ codeunit 97891 "NB Refuse"
 {
     procedure Stop()
     var
-        Client: HttpClient;
-        Response: HttpResponseMessage;
+        D: Date;
     begin
-        Client.Get('https://example.invalid/', Response);
+        // A closing date plus 2 is refused mid-run by the runner (closing_date_days.rs); BC returns a date.
+        D := ClosingDate(DMY2Date(31, 12, 2025));
+        D := D + 2;
     end;
 }
 
-// An earlier test truncates the table and is stopped; the later test reads the table and fails.
+// A test adds a row; the next test truncates the table and is stopped; the last test reads the table.
 codeunit 97892 "NB Truncate Then Read"
 {
     Subtype = Test;
+
+    [Test]
+    procedure InsertsARow()
+    var
+        Row: Record "NB Reach Row";
+    begin
+        Row.K := 1;
+        Row.Insert();
+    end;
 
     [Test]
     procedure TruncateThenStopped()
@@ -26,8 +36,6 @@ codeunit 97892 "NB Truncate Then Read"
         Row: Record "NB Reach Row";
         Stop: Codeunit "NB Refuse";
     begin
-        Row.K := 1;
-        Row.Insert();
         Row.Truncate();
         Stop.Stop();
     end;
@@ -37,7 +45,8 @@ codeunit 97892 "NB Truncate Then Read"
     var
         Row: Record "NB Reach Row";
     begin
-        Row.FindFirst();
+        if Row.FindFirst() then
+            Error('the row is still there');
     end;
 }
 
@@ -63,8 +72,8 @@ codeunit 97893 "NB Insert Then RecordRef Read"
         Ref: RecordRef;
     begin
         Ref.Open(Database::"NB Reach Row");
-        if Ref.FindFirst() then
-            Error('a row is there');
+        if not Ref.FindFirst() then
+            Error('no row');
     end;
 }
 
@@ -88,5 +97,56 @@ codeunit 97894 "NB Insert Then No Read"
     procedure ReadsNothingAndFails()
     begin
         Error('fails on its own');
+    end;
+}
+
+// An earlier test adds a record link and is stopped; the later test reads the Record Link table.
+codeunit 97895 "NB Link Then Read"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure AddLinkThenStopped()
+    var
+        Row: Record "NB Reach Row";
+        Stop: Codeunit "NB Refuse";
+    begin
+        Row.K := 4;
+        Row.AddLink('https://example.invalid/');
+        Stop.Stop();
+    end;
+
+    [Test]
+    procedure ReadsTheRecordLinkTable()
+    var
+        Link: Record "Record Link";
+    begin
+        if Link.IsEmpty() then
+            Error('no link');
+    end;
+}
+
+// An earlier test reads the Record Link table only (HasLinks) and is stopped; the later test reads it: no write.
+codeunit 97896 "NB HasLinks Then Read"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure HasLinksThenStopped()
+    var
+        Row: Record "NB Reach Row";
+        Stop: Codeunit "NB Refuse";
+    begin
+        if Row.HasLinks() then;
+        Stop.Stop();
+    end;
+
+    [Test]
+    procedure ReadsTheRecordLinkTable()
+    var
+        Link: Record "Record Link";
+    begin
+        if Link.IsEmpty() then
+            Error('no link');
     end;
 }
