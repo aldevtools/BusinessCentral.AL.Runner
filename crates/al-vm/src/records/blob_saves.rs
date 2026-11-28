@@ -94,11 +94,12 @@ impl Session {
     /// empty at its CalcFields (I4), also after a Modify or a second Insert (codeunit 73783 S1, S6), while the row's
     /// Blob is still empty: another variable's write reloads that Blob (S2, S2b), and after Delete (no row, S4) or Get
     /// (a new buffer, S5) CalcFields reads the row. A Commit since the Insert does not end it (S3), as measured under
-    /// TestIsolation = Codeunit (test runner 130450); under another isolation, or with no row version to tell, a
+    /// TestIsolation = Codeunit (test runner 130450) inside a test method; under another isolation, in the runner's own
+    /// code (OnBeforeTestRun, OnAfterTestRun), or with no row version to tell, a
     /// Commit since the Insert is not measured, and CalcFields reads the row, which the Insert left without a Blob.
     pub(crate) fn unloaded_view_kept(&self, rec: &Rec, row_blob: Option<&Value>) -> bool {
         matches!(row_blob, Some(Value::Blob(b)) if b.borrow().bytes.is_empty())
-            && (self.blob_saves.isolation_codeunit
+            && ((self.blob_saves.isolation_codeunit && self.in_test_codeunit)
                 || rec.borrow().row_origin.is_some_and(|o| o.commits == self.commits))
     }
 

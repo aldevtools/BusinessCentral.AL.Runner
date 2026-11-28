@@ -442,6 +442,44 @@ codeunit 50131 C
         exit(StrSubstNo('%1 %2', Before, Show(T)));
     end;
 
+    // A write through a shared temporary table, then the first record's CalcFields: no cell measures it, main's answer.
+    procedure TempInsertSharedWrite(): Text
+    var T: Record "Bi Row" temporary; T2: Record "Bi Row" temporary; OutS: OutStream;
+    begin
+        T.K := 'UA';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('mem');
+        T.Insert();
+        T.Get('UA');
+        T.K := 'UB';
+        T.Insert();
+        T2.Copy(T, true);
+        T2.Get('UB');
+        T2.Body.CreateOutStream(OutS);
+        OutS.WriteText('other');
+        T2.Modify();
+        T.CalcFields(Body);
+        exit(Show(T));
+    end;
+
+    procedure TempRenameSharedWrite(): Text
+    var T: Record "Bi Row" temporary; T2: Record "Bi Row" temporary; OutS: OutStream;
+    begin
+        T.K := 'UC';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('mem');
+        T.Insert();
+        T.Get('UC');
+        T.Rename('UD');
+        T2.Copy(T, true);
+        T2.Get('UD');
+        T2.Body.CreateOutStream(OutS);
+        OutS.WriteText('other');
+        T2.Modify();
+        T.CalcFields(Body);
+        exit(Show(T));
+    end;
+
     procedure OwnCalcFields(): Text
     var L: Record "Bi Row"; C: Record "Bi Row";
     begin
@@ -783,4 +821,16 @@ fn a_temporary_findlast_then_rename_and_insert_stores_no_blob() {
 fn the_renamed_row_of_a_temporary_get_has_a_value_until_calcfields() {
     // BlobInsertUnloadedTemp.al:478.
     assert_eq!(text(run_in(SRC, "C", "TempGetRenameStored")), "Yes No[]");
+}
+
+#[test]
+fn a_write_through_a_shared_temporary_table_after_the_insert_is_read_by_calcfields() {
+    // No cell measures it: the row no longer holds the Blob the Insert stored, so CalcFields reads the row, as on main.
+    assert_eq!(text(run_in(SRC, "C", "TempInsertSharedWrite")), "Yes[other]");
+}
+
+#[test]
+fn a_write_through_a_shared_temporary_table_after_the_rename_is_read_by_calcfields() {
+    // No cell measures it: the renamed row no longer holds the Blob the Rename stored, so CalcFields reads the row.
+    assert_eq!(text(run_in(SRC, "C", "TempRenameSharedWrite")), "Yes[other]");
 }

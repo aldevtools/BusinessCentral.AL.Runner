@@ -1461,3 +1461,63 @@ codeunit 50182 "NB BI Case 53"
         L.Expect(L.StoredTemp(T, 'M8B'), 'Yes No []');
     end;
 }
+
+// A write through a shared temporary table before CalcFields: no cell measures it, main's answer (fourth review round).
+codeunit 50183 "NB BI Case 54"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // The T12 form, then T2.Copy(T, true) writes the new row's Blob and modifies it, then T.CalcFields.
+    [Test]
+    procedure TempInsert_SharedWrite_CalcFields()
+    var
+        T: Record "NB BI Row" temporary;
+        T2: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'N1';
+        L.W(T, 'mem');
+        T.Insert();
+        T.Get('N1');
+        T."No." := 'N1B';
+        T.Insert();
+        T2.Copy(T, true);
+        T2.Get('N1B');
+        L.W(T2, 'other');
+        T2.Modify();
+        T.CalcFields(Body);
+        L.Expect(L.Show(T), 'Yes [other]');
+    end;
+}
+
+codeunit 50184 "NB BI Case 55"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // The Rename form, then T2.Copy(T, true) writes the renamed row's Blob and modifies it, then T.CalcFields.
+    [Test]
+    procedure TempRename_SharedWrite_CalcFields()
+    var
+        T: Record "NB BI Row" temporary;
+        T2: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'N2';
+        L.W(T, 'mem');
+        T.Insert();
+        T.Get('N2');
+        T.Rename('N2B');
+        T2.Copy(T, true);
+        T2.Get('N2B');
+        L.W(T2, 'other');
+        T2.Modify();
+        T.CalcFields(Body);
+        L.Expect(L.Show(T), 'Yes [other]');
+    end;
+}

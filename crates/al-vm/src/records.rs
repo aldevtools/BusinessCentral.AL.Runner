@@ -2094,11 +2094,11 @@ impl Session {
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (types/ProbeTypeFormsAndFilters.al:FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
             let (bytes, pending, inserted) = match stored.as_ref().map(|row| row[pos].clone()) {
-                // A row an Insert stored from a Blob never loaded (`blobs_to_insert`) loads empty: a temporary row keeps the
-                // buffer (T12, T13, I1), a database row holds an empty Blob with the mark; each read of it is flagged.
-                Some(Value::Blob(src))
-                    if src.borrow().never_loaded_insert || (temporary && buf.borrow().never_loaded_insert) =>
-                {
+                // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
+                // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
+                // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
+                // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
+                Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
                     (Vec::new(), None, false)
                 }
