@@ -35,8 +35,13 @@
 //! | end of the test | kept, as the files and their marks are: the facts live as long as the session's file system | kept |
 //!
 //! A path that stays counted as held only refuses a later DotNet delete of a placeholder file at that path.
+//!
+//! Besides, the paths whose bytes the session wrote itself with content it knows (`own_written`, al-runner issue 9139):
+//! set by `Ctx::fs_write` and kept by a byte copy from such a path (`File.Copy`, `File.Rename`: `Ctx::fs_write_moved`);
+//! every call that ends `chain` above ends it too, and so does a close that puts back unwritten bytes of a file the session
+//! did not write. `Session::outside_output_mark` reads it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use al_builtins::file::FileHandle;
@@ -89,16 +94,22 @@ pub(crate) struct PlaceholderFiles {
     /// Per placeholder mark: whether every rendering save of this session that gave the mark was of a report whose default
     /// layout is a Word layout. The mark names the report by name only, so two reports of one name are told apart here.
     word_layout: HashMap<Arc<str>, bool>,
+    /// Paths whose bytes this session wrote itself with content it knows ([`PlaceholderFiles::wrote_own`]), or copied from
+    /// such a path ([`PlaceholderFiles::moved`]). A placeholder's header at their start is AL's own text, not a report output
+    /// an earlier session or another process wrote (al-runner issue 9139; `Session::outside_output_mark`).
+    own_written: HashSet<String>,
 }
 
 impl PlaceholderFiles {
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until
-    /// it is decided.
+    /// it is decided. `own_written` is not held to it: a session that does not know a path as its own only reads a file that
+    /// starts with a placeholder's header as written outside it, and refuses its content, as main did.
     pub(crate) fn as_new(&self) -> bool {
         let PlaceholderFiles {
             chain,
             open,
             word_layout,
+            own_written: _,
         } = self;
         chain.is_empty() && open.is_empty() && word_layout.is_empty()
     }
@@ -112,11 +123,36 @@ impl PlaceholderFiles {
             .or_insert(word);
     }
 
-    /// Something wrote or removed the file at `path`: the sequence ends there.
+    /// Something wrote or removed the file at `path`: the sequence ends there, and the path is no longer known as the
+    /// session's own until [`PlaceholderFiles::wrote_own`] or [`PlaceholderFiles::moved`] says so again.
     pub(crate) fn written(&mut self, path: &str) {
-        if !self.chain.is_empty() {
-            self.chain.remove(&pending_key(path));
+        if self.chain.is_empty() && self.own_written.is_empty() {
+            return;
         }
+        let key = pending_key(path);
+        self.chain.remove(&key);
+        self.own_written.remove(&key);
+    }
+
+    /// AL code wrote content it knows to `path` (`Ctx::fs_write`).
+    pub(crate) fn wrote_own(&mut self, path: &str) {
+        self.written(path);
+        self.own_written.insert(pending_key(path));
+    }
+
+    /// A byte copy of the file at `from` was written to `to` (`Ctx::fs_write_moved`): `to` is the session's own when
+    /// `from` was.
+    pub(crate) fn moved(&mut self, from: &str, to: &str) {
+        let own = self.is_own(from);
+        self.written(to);
+        if own {
+            self.own_written.insert(pending_key(to));
+        }
+    }
+
+    /// Whether the session wrote the bytes of the file at `path` itself, with content it knows.
+    pub(crate) fn is_own(&self, path: &str) -> bool {
+        !self.own_written.is_empty() && self.own_written.contains(&pending_key(path))
     }
 
     pub(crate) fn opened(&mut self, path: &str) {
@@ -194,6 +230,24 @@ mod tests {
             Signal::Unsupported(w) => w.to_string(),
             other => panic!("not a refusal: {other:?}"),
         }
+    }
+
+    /// A path is the session's own after a write of known content, and after a byte copy from an own path; any other write
+    /// to it, a copy from another path or a removal ends that (al-runner issue 9139).
+    #[test]
+    fn own_paths_follow_writes_and_copies() {
+        let mut f = PlaceholderFiles::default();
+        f.wrote_own("a.html");
+        assert!(f.is_own("A.HTML") && f.is_own("a.html"));
+        f.moved("a.html", "dir\\b.html");
+        assert!(f.is_own("dir/b.html"));
+        f.moved("outside.html", "dir/b.html");
+        assert!(!f.is_own("dir/b.html"));
+        f.moved("outside.html", "outside.html");
+        assert!(!f.is_own("outside.html"));
+        f.written("a.html");
+        assert!(!f.is_own("a.html"));
+        assert!(f.as_new());
     }
 
     /// The Delete refusal names an Html placeholder without its process-wide render number, like every other refusal

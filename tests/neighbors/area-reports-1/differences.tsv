@@ -1,0 +1,12 @@
+# key	entry
+# al-runner issue 9139: a file the session wrote itself reads as written, as every file AL wrote.
+AR1 Own Html Test::OwnHtmlHead_ReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
+AR1 Own Copy Test::OwnHtmlHead_CopyReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
+AR1 Own Rename Test::OwnHtmlHead_RenameReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
+AR1 Own Overwrite Test::OwnHtmlHead_OverwriteReadBack	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
+AR1 Own Byte Test::OwnHtmlHead_FirstByte	PINNED tests/al-language-onprem/streams/files/file-type/FileStreams.al:70
+# al-runner issue 9138: a report output written over in place keeps bytes a later session refuses.
+AR1 Over Text Test::Over_LaterSession_Read	REFUSED a read of the content of a placeholder text with rendered content written outside this session
+AR1 Over Pdf Test::OverPdf_LaterSession_FirstByte	REFUSED a read of the content of a placeholder text with rendered content written outside this session
+# Main flags it strict-after-refused (the 9139 tests before it refused there); head refuses it alone, as main did.
+AR1 Fixture Test::Fixture_Read	REFUSED a read of the content of a placeholder Html written outside this session
