@@ -12,15 +12,16 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// `git --no-optional-locks -C dir <args>`.
+fn git_command(dir: &Path, args: &[&str]) -> Command {
+    let mut c = Command::new("git");
+    c.arg("--no-optional-locks").arg("-C").arg(dir).args(args);
+    c
+}
+
 /// The trimmed output of `git -C dir <args>`, `None` when git fails or prints nothing.
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
-        .arg("--no-optional-locks")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .ok()?;
+    let out = git_command(dir, args).output().ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -32,11 +33,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
 /// not see.
 pub fn label(dir: &Path) -> Option<String> {
     let hash = git(dir, &["rev-parse", "--short=9", "HEAD"])?;
-    let clean = Command::new("git")
-        .arg("--no-optional-locks")
-        .arg("-C")
-        .arg(dir)
-        .args(["diff", "--quiet", "--ignore-submodules=all", "HEAD", "--"])
+    let clean = git_command(dir, &["diff", "--quiet", "--ignore-submodules=all", "HEAD", "--"])
         .status()
         .is_ok_and(|s| s.success());
     Some(if clean { hash } else { format!("{hash}-dirty") })
@@ -44,14 +41,29 @@ pub fn label(dir: &Path) -> Option<String> {
 
 /// The files whose change can change [`label`], each one that exists. Empty without git history.
 pub fn watched(dir: &Path) -> Vec<PathBuf> {
-    let Some(top) = git(dir, &["rev-parse", "--show-toplevel"]).map(PathBuf::from) else {
+    // One call: the top folder, then HEAD, the index, the packed refs and the branch refs of this worktree.
+    let paths = git(
+        dir,
+        &[
+            "rev-parse",
+            "--show-toplevel",
+            "--path-format=absolute",
+            "--git-path",
+            "HEAD",
+            "--git-path",
+            "index",
+            "--git-path",
+            "packed-refs",
+            "--git-path",
+            "refs/heads",
+        ],
+    )
+    .unwrap_or_default();
+    let mut lines = paths.lines().map(PathBuf::from);
+    let Some(top) = lines.next() else {
         return Vec::new();
     };
-    let mut out: Vec<PathBuf> = ["HEAD", "index", "packed-refs", "refs/heads"]
-        .iter()
-        .filter_map(|p| git(dir, &["rev-parse", "--path-format=absolute", "--git-path", p]))
-        .map(PathBuf::from)
-        .collect();
+    let mut out: Vec<PathBuf> = lines.collect();
     // `-s` gives the mode: a submodule (160000) is a folder of its own repository, not a file of this one.
     let files = git(&top, &["ls-files", "-s", "-z"]).unwrap_or_default();
     out.extend(files.split('\0').filter_map(|l| {

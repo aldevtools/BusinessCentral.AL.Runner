@@ -227,17 +227,18 @@ fn read_pinned(pinned: &std::io::Result<PinnedFile>) -> std::io::Result<Vec<u8>>
         Ok(p) => p,
         Err(e) => return Err(std::io::Error::new(e.kind(), e.to_string())),
     };
-    let changed = || std::io::Error::other("the executable changed in place since the process started");
-    if p.stamp.written_since(&FileStamp::of(&p.file)?) {
-        return Err(changed());
-    }
+    let unchanged = || match p.stamp.written_since(&FileStamp::of(&p.file)?) {
+        true => Err(std::io::Error::other(
+            "the executable changed in place since the process started",
+        )),
+        false => Ok(()),
+    };
+    unchanged()?;
     let mut f = &p.file;
     let mut bytes = Vec::new();
     f.seek(SeekFrom::Start(0))?;
     f.read_to_end(&mut bytes)?;
-    if p.stamp.written_since(&FileStamp::of(&p.file)?) {
-        return Err(changed());
-    }
+    unchanged()?;
     Ok(bytes)
 }
 
