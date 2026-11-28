@@ -1,5 +1,5 @@
-//! Report column sources: the one parser of a column's source ([`ColumnSource`]: `Field`, `Item.Field`, `Global.Field`,
-//! `Parent.Field`), and the gates of the column shapes a probe measures beyond the general column rules of `reports.rs`. Each
+//! Report column sources: the one parser of al-sema lowering for a column's source ([`ColumnSource`]: `Field`, `Item.Field`,
+//! `Global.Field`, `Parent.Field`; reports.rs:1137 and alcodes.rs:2069, :2128 still read it themselves, issue 9449), and the gates of the column shapes a probe measures beyond the general column rules of `reports.rs`. Each
 //! gate is one allowlist predicate over the facts of its cells; it sets a field of `ir::ReportColumn` that al-vm reads:
 //! - a qualifier that holds a dot (`"Dq. Row".Qty`): [`dotted_columns_on`], [`dotted_column_measured`],
 //!   [`dotted_qualifier_measured`] (assumption `report-column-dotted-item-qualifier`);
@@ -13,8 +13,8 @@ use super::*;
 use crate::members::FieldInfo;
 
 /// A column's source split at each dot outside double quotes (`"Dq. Row".Name.ToUpper()` is `Dq. Row`, `Name`, `ToUpper()`),
-/// each part trimmed and unquoted as the lexer unquotes a name (`ast::unquote_ident`). The one reader of a column source:
-/// `Owner::columns`, `caption_sources` and the gates of this module.
+/// each part trimmed and unquoted as the lexer unquotes a name (`ast::unquote_ident`). The one reader of al-sema lowering:
+/// `Owner::columns`, `caption_sources` and the gates of this module (issue 9449 moves the others here).
 pub(super) struct ColumnSource {
     pub parts: Vec<String>,
     /// Every part is a name: an identifier or a quoted identifier (the tokens `ast::Section::arg_name_parts` reads).
@@ -425,7 +425,13 @@ fn probe_child_table(members: &crate::members::MemberTable, ct: usize, child: &R
     let [price] = decimals.as_slice() else {
         return false;
     };
-    undotted(&child.name) && linked_child(child) && cell_price(price, ct) && own_column_over(child, &price.name)
+    // Price is no. 4 (:55): a parent field's number meets it only in the cell's numbering (corpus cell P6, another number,
+    // would measure the rest).
+    price.id == 4
+        && undotted(&child.name)
+        && linked_child(child)
+        && cell_price(price, ct)
+        && own_column_over(child, &price.name)
 }
 
 /// Marks each column of report `raw` whose source is `Parent.Field` of its direct parent, a top-level item, the parent's name

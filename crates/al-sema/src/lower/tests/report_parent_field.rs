@@ -50,12 +50,12 @@ fn the_probes_layout_is_marked() {
     assert_eq!(marked(CHILD, &report(OWN, "Kid")), (true, true));
 }
 
-/// P6 of the probe-cell list: Price at a number no parent field uses (here no. 5), so Amt no. 4 has no child field. Qty no. 3
-/// still meets the cell's Text field Note.
+/// P6 of the probe-cell list: Price at a number no parent field uses (here no. 5). The cell measures Price at no. 4 only, so
+/// neither column is marked (Qty no. 3 would meet the Text field Note, but no cell has Price elsewhere).
 #[test]
 fn price_at_another_field_number_keeps_mains_rule() {
     let child = CHILD.replace("field(4; Price", "field(5; Price");
-    assert_eq!(marked(&child, &report(OWN, "Kid")), (true, false));
+    assert_eq!(marked(&child, &report(OWN, "Kid")), (false, false));
 }
 
 /// P7: the child field with Amt's number is a Text field, Price sits at Qty's number.

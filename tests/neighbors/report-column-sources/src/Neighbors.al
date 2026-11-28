@@ -555,8 +555,7 @@ codeunit 51126 "NB RCS N Tests"
         Check(Report::"NB RCS N Cell Dotted Kid", 'KParentAmt', '<Column name="KParentAmt" decimalformatter="#,##0.00">1234.5</Column>');
     end;
 
-    // Cell P6: Price at a number no parent field uses. Amt meets no child field and keeps main's rule; Qty still meets the
-    // Text field Note at its number and is served (the run is flagged for it).
+    // Cell P6: Price at a number no parent field uses. No cell measures it, so both columns keep main's rule.
     [Test]
     procedure Parent_AutoFormatType1_PriceAtOtherNumber()
     begin
@@ -566,7 +565,7 @@ codeunit 51126 "NB RCS N Tests"
     [Test]
     procedure Parent_Places03_PriceAtOtherNumber()
     begin
-        Check(Report::"NB RCS N Cell P6", 'SParentQty', '<Column name="SParentQty" decimalformatter="#,##0.###">2.5</Column>');
+        Check(Report::"NB RCS N Cell P6", 'SParentQty', '<Column name="SParentQty" decimalformatter="#,##0.00">2.5</Column>');
     end;
 
     [Test]
