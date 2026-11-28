@@ -35,7 +35,8 @@ pub(crate) enum Op {
         k: u32,
     },
     /// `d := constant k`, a Decimal literal beside another Decimal literal in a binary expression, as main builds it: a
-    /// literal at the limit keeps its digits (`interp::literal_beside_literal`, issue 9521).
+    /// literal at the limit keeps its digits (`interp::literal_beside_literal`), so the two give BC's folded value as main
+    /// does.
     ConstBesideLiteral {
         d: u16,
         k: u32,

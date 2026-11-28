@@ -1742,6 +1742,26 @@ impl Session {
         Ok(())
     }
 
+    /// `value`, a Validate's new value of field `pos` of `rec`, after the range check (`ops::field_write_range`): an AL
+    /// `Validate` and `FieldRef.Validate` are the measured sites; every other site keeps main's store.
+    pub(crate) fn range_checked(
+        &self,
+        site: Option<&crate::records::ValidateSite>,
+        rec: &Rc<RefCell<al_builtins::value::RecordState>>,
+        pos: usize,
+        value: Value,
+    ) -> Result<Value, Signal> {
+        let write = match site {
+            Some(crate::records::ValidateSite::AlRecordValidate) => ops::FieldWrite::Validate,
+            Some(crate::records::ValidateSite::FieldRef) => ops::FieldWrite::FieldRefValidate,
+            _ => return Ok(value),
+        };
+        if let Value::Decimal(d) = &value {
+            self.decimal_field_range(rec, pos, *d, write)?;
+        }
+        Ok(value)
+    }
+
     /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`): the value is tested
     /// first, the field's kind (stored, and the record temporary or not) only for a value past the range.
     pub(crate) fn decimal_field_range(

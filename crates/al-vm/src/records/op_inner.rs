@@ -1914,22 +1914,13 @@ impl Session {
                             "AL:Overflow",
                         );
                     }
+                    // The range of a Decimal field is checked before the relation and OnValidate.
                     Some(v) => {
                         crate::recmeta::tdd_fits(field, v)?;
-                        Some(ops::convert(v.clone(), &field.ty)?)
+                        Some(self.range_checked(entry.1.as_ref(), rec, pos, ops::convert(v.clone(), &field.ty)?)?)
                     }
                     None => None,
                 };
-                // The range of a Decimal field, before the relation and OnValidate (`ops::field_write_range`): an AL
-                // `Validate` and `FieldRef.Validate`, the measured sites.
-                let write = match &entry.1 {
-                    Some(crate::records::ValidateSite::AlRecordValidate) => Some(ops::FieldWrite::Validate),
-                    Some(crate::records::ValidateSite::FieldRef) => Some(ops::FieldWrite::FieldRefValidate),
-                    _ => None,
-                };
-                if let (Some(write), Some(Value::Decimal(d))) = (write, &new_value) {
-                    self.decimal_field_range(rec, pos, *d, write)?;
-                }
                 // The relation is checked before the value goes in and before OnValidate runs; a
                 // refused value is never stored (corpus record/TestCalcFormulaSystemFieldsTests.Codeunit.al:253).
                 self.validate_relation(

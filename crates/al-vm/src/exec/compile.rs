@@ -542,8 +542,8 @@ impl<'a> Compiler<'a> {
                 let a = self.expr_any(a)?;
                 self.emit(Op::Un { op: *op, d, a });
             }
-            // Two Decimal literals, one at the limit of a Decimal: BC folds them before it keeps 18 digits (issue 9521), which
-            // the runner does not, so both keep main's value.
+            // Two Decimal literals, one at the limit of a Decimal: BC folds them at full precision before it keeps 18 digits,
+            // and so does main, whose literals keep their digits there. Both keep main's value, not `literal_at_limit`'s.
             E::Binary(op, l, r) if crate::interp::literals_at_limit(l, r) => {
                 let (a, b) = (self.alloc()?, self.alloc()?);
                 let (kl, kr) = (self.literal_k(l), self.literal_k(r));

@@ -19,9 +19,10 @@
 //! - `decimal-field-assign-range`: a Decimal past the range of a record Decimal field raises the range error, for the
 //!   writers, record kinds and signs the cells measure (`field_range.rs`).
 //!
-//! Out of scope, each with its own issue: two Decimal literals in one binary expression, which BC folds before it keeps
-//! 18 digits (issue 9521; al-vm keeps main's value, `Op::ConstBesideLiteral`), and `<the .NET-maximum literal> * 10`,
-//! which BC does not compile (AL0371, issue 9520).
+//! Kept as main gives it: two Decimal literals in one binary expression, which BC folds at full precision before it
+//! keeps 18 digits, as main does (`79228162514264337593543950335.0 - 79228162514264337500000000000.0` is 93543950335 on
+//! both; al-vm `Op::ConstBesideLiteral` keeps main's value against the literal rule here). Out of scope:
+//! `<the .NET-maximum literal> * 10`, which BC does not compile (AL0371, issue 9520).
 
 mod exact;
 mod field_range;

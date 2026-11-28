@@ -1,6 +1,7 @@
 //! The bytecode loop. Every instruction calls the helpers of its operation (`ops`, `Session::read`, `write`, ...).
 
 use super::*;
+use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
 use al_builtins::describe::Describe;
@@ -69,6 +70,14 @@ fn release(f: &mut Frame, r: u16, nl: u16) {
 }
 
 impl Session {
+    /// `Op::ReadPlace`: the value of place `p` into register `d`.
+    #[inline(always)]
+    fn read_place_into(&mut self, chunk: &Chunk, (d, p, value): (u16, u32, bool), f: &mut Frame) -> Result<(), Signal> {
+        let v = self.read_place(&chunk.places[p as usize], value, f)?;
+        set(&mut f.locals[d as usize], v);
+        Ok(())
+    }
+
     /// `Op::StorePlace`: `v` written to place `p`; `own` is the operator of the compound form into a record field.
     fn store_place(
         &mut self,
@@ -230,19 +239,13 @@ impl Session {
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::Const { d, k } => set(&mut f.locals[d as usize], self.constant_once(&chunk.consts[k as usize])),
-                Op::ConstBesideLiteral { d, k } => {
-                    let v = crate::interp::literal_beside_literal(&chunk.consts[k as usize]);
-                    set(&mut f.locals[d as usize], v)
-                }
+                Op::ConstBesideLiteral { d, k } => set(&mut f.locals[d as usize], beside(&chunk.consts[k as usize])),
                 Op::LoadGlobal { d, i } => {
                     let v = self.global_value(i as usize, f)?;
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::SingleWrite { i, kind } => self.single_write_op(i as usize, kind, f),
-                Op::ReadPlace { d, p, value } => {
-                    let v = self.read_place(&chunk.places[p as usize], value, f)?;
-                    set(&mut f.locals[d as usize], v);
-                }
+                Op::ReadPlace { d, p, value } => self.read_place_into(chunk, (d, p, value), f)?,
                 Op::StoreLocal { i, a, p } => {
                     let v = take(f, a, nl);
                     // A Blob goes through `write` too: a Variant takes a copy (`blob_transfer::moved`).

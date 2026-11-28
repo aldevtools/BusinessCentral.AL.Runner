@@ -483,7 +483,7 @@ codeunit 61930 "DOV Decimal Limit Tests"
         ExpectOverflow();
     end;
 
-    // Two literals: BC folds them before it keeps 18 digits (issue 9521, out of scope); the runner keeps main's value.
+    // Two literals: BC folds them at full precision before it keeps 18 digits; main gives the same, and keeps it.
     [Test]
     procedure Main_LiteralMinusLiteral()
     var
