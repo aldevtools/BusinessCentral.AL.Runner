@@ -1278,6 +1278,26 @@ fn own_call_result_checks_judge_a_name_no_builtin_has() {
     );
 }
 
+/// The 3210 check (AL0129) requires every visible candidate of the bare `Caption` to be the page's own procedure. In a
+/// SourceTable page whose table also declares a `Caption` procedure (`Caption(NewCaption: Text)` would make `Caption :=
+/// 'X'` a call) nobody measured the binding: no AL0129, main's answer (al-runner PR 9524 review round 2).
+#[test]
+fn own_text_caption_assignment_check_skips_a_source_table_page() {
+    for table_proc in [
+        "procedure Caption(): Text begin exit('T'); end;",
+        "procedure Caption(NewCaption: Text) begin end;",
+    ] {
+        let table = format!("table 50300 \"R Row\" {{ fields {{ field(1; No; Code[20]) {{ }} }} {table_proc} }}");
+        let page = "page 50301 P { PageType = Card; SourceTable = \"R Row\"; trigger OnOpenPage() begin Caption := 'X'; end; \
+                    procedure Caption(): Text begin exit('Own'); end; }";
+        let al0129: Vec<String> = diags(&[&table, page])
+            .into_iter()
+            .filter(|d| d.starts_with("AL0129"))
+            .collect();
+        assert!(al0129.is_empty(), "{table_proc}\n{al0129:?}");
+    }
+}
+
 /// A dependency's code is not judged: the 3210 shape (AL0129) in a dependency page the app calls gets no error, as the
 /// sibling checks of a dependency get none.
 #[test]
