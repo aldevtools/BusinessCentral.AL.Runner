@@ -494,9 +494,7 @@ impl Ctx<'_> {
                 .collect::<Result<_, _>>()
                 .map_err(hand)?
         } else if c.lines.is_empty() {
-            vec![Target::Object(
-                file.main_object().ok_or_else(|| hand("no object".into()))?,
-            )]
+            vec![Target::Object(file.main_object().map_err(hand)?)]
         } else {
             file.targets(&c.lines).map_err(hand)?
         };
