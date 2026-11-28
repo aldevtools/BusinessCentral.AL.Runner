@@ -27,7 +27,7 @@ struct Reached {
     /// The codeunit globals of instances of the tree that hold it.
     links: usize,
     /// Every Integer global reads 0, the declared value of an AL Integer, and no codeunit global holds an instance a call
-    /// made.
+    /// made. A global of any other kind counts as written: no cell measures one unwritten.
     unwritten: bool,
 }
 
@@ -88,8 +88,8 @@ impl Session {
     /// tree is a codeunit global of the tree, or a local of the `[Test]` method that runs the `ClearAll`, declared as that
     /// instance's codeunit, of a codeunit other than the store, one at most (a test local on "CSH Line",
     /// ClearSharedCodeunitSelfHoldNested.al LineSess_LineHandle_ClearAll :204, on "CSH Deep L3", DeepSess_L3Handle_ClearAll
-    /// :896). Another instance of the store's codeunit is held by its link only and is unwritten ([`Reached::unwritten`]):
-    /// the instance a read through an unassigned link made (SelfSess_NoInit_ClearAll ClearSharedCodeunitSelfHold.al:259,
+    /// :896). Another instance of the store's codeunit is held only by codeunit globals of the tree, any number of them,
+    /// and is unwritten ([`Reached::unwritten`]): the instance a read through an unassigned link made (SelfSess_NoInit_ClearAll ClearSharedCodeunitSelfHold.al:259,
     /// LineSess_NoInit_ClearAll ClearSharedCodeunitSelfHoldNested.al:232, each at 0 before the `ClearAll`). Any reference
     /// found nowhere else (a local, a parameter, a Variant, an array element, a temporary) is one no cell measures.
     pub(super) fn self_tree_as_measured(
@@ -146,6 +146,7 @@ impl Session {
         let objects = &self.engine.program.objects;
         let store = reached[0].object;
         let (mut mine, mut kinds, mut known) = (0, Vec::new(), true);
+        let test = self.running_test();
         al_builtins::instance_cycles::for_each_live(|h| {
             if !known || reached.iter().any(|r| r.at == Rc::as_ptr(h)) {
                 return;
@@ -162,7 +163,9 @@ impl Session {
                     Some(0) if matches!(slot.ty, RtType::Codeunit(c) if c == store) => {
                         if Rc::ptr_eq(h, me) {
                             mine += 1;
-                        } else if let Some(kind) = self.self_tree_holder_kind(object, store as usize) {
+                        } else if let Some(kind) =
+                            self.self_tree_holder_kind(object, store as usize, test == Some(Rc::as_ptr(h)))
+                        {
                             kinds.push(kind);
                         } else {
                             known = false;
@@ -176,20 +179,28 @@ impl Session {
     }
 
     /// The kind of codeunit `object` whose global, declared as codeunit `store`, holds a store instance in a cell corpus PR
-    /// 1672 measures: the test codeunit ([`Owner::Test`], "CSH Self Tests" ClearSharedCodeunitSelfHold.al:139-146), or a
+    /// 1672 measures: the test codeunit, its instance the one the running `[Test]` method runs on (`running_test`;
+    /// [`Owner::Test`], "CSH Self Tests" ClearSharedCodeunitSelfHold.al:139-146, SelfSess_HolderClearAll :405), or a
     /// codeunit with no TableNo, no Subtype and no interface that declares exactly one global, of the store's codeunit,
     /// SingleInstance ([`Owner::SingleInstance`], "CSH Self Sess A" :74-79) or not ([`Owner::Plain`], "CSH Self Holder"
     /// :118-121). `None` for any other.
-    fn self_tree_holder_kind(&self, object: usize, store: usize) -> Option<Owner> {
+    fn self_tree_holder_kind(&self, object: usize, store: usize, running_test: bool) -> Option<Owner> {
         let kind = self.owner_kind(object)?;
         let one_store = matches!(self.engine.program.objects[object].globals.as_slice(),
             [g] if !g.label && matches!(g.ty, RtType::Codeunit(c) if c as usize == store))
             && self.implements_no_interface(object);
         match kind {
-            Owner::Test => Some(kind),
+            Owner::Test if running_test => Some(kind),
             Owner::SingleInstance | Owner::Plain if one_store => Some(kind),
             _ => None,
         }
+    }
+
+    /// The instance the lowest `[Test]` method on the call stack runs on: the test codeunit that runs the test.
+    fn running_test(&self) -> Option<*const RefCell<Instance>> {
+        (self.frames.iter().zip(&self.call_stack))
+            .find(|(o, f)| self.is_test_method(**o, f.routine))
+            .map(|(_, f)| f.instance)
     }
 
     /// Notes in `reached` each instance that is not SingleInstance a codeunit global of instance `rc` holds, with one more
@@ -214,7 +225,7 @@ impl Session {
                 unwritten: held.globals.iter().all(|v| match v {
                     Value::Integer(n) => *n == 0,
                     Value::Codeunit(c) => !c.borrow().initialized,
-                    _ => true,
+                    _ => false,
                 }),
             });
             if held.initialized {
@@ -237,7 +248,7 @@ impl Session {
             return false;
         };
         let RtType::Codeunit(c) = g.ty else { return false };
-        if self.self_tree_holder_kind(object, c as usize) != Some(Owner::Plain)
+        if self.self_tree_holder_kind(object, c as usize, false) != Some(Owner::Plain)
             || self.owner_kind(owner) != Some(Owner::Test)
             || self.store_kind_in(owner, c as usize) != Some(Store::SelfTree)
         {
