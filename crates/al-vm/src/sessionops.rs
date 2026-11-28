@@ -2,6 +2,7 @@
 
 use crate::Session;
 use crate::isolated_storage_reads::{isolated_long_key, refuse_missing_key_form};
+use crate::storage_checkpoint::runner_rollback::Kind;
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -378,7 +379,7 @@ impl Session {
         self.note_footprint_sequence(method, &key);
         self.note_sequence_call(method, &key);
         self.hub_log_call(method, &key);
-        self.runner_log_call(false, method, &key);
+        self.runner_log_call(Kind::Sequence, method, &key);
         let name = key.1.clone();
         // session-system/TestNumberSequenceRuntimeContracts.al:NumberSequence_MissingSequence_Texts: the name is
         // quoted and the code is `AL`.
@@ -615,7 +616,7 @@ impl Session {
             "Delete" => "Delete",
             _ => "Get",
         };
-        self.runner_log_call(true, logged, &slot);
+        self.runner_log_call(Kind::Storage, logged, &slot);
         let found = self.ret_used;
         match method {
             "Set" | "SetEncrypted" => {

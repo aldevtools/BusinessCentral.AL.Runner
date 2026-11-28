@@ -59,7 +59,7 @@ impl Stretch {
 }
 
 /// The methods that change a sequence or a slot; every other call (Exists, Current, Contains, Get) reads.
-fn writes(kind: Kind, method: &str) -> bool {
+pub(crate) fn writes(kind: Kind, method: &str) -> bool {
     match kind {
         Kind::Sequence => matches!(method, "Insert" | "Next" | "Range" | "Restart" | "Delete"),
         Kind::Storage => matches!(method, "Set" | "SetEncrypted" | "Delete"),
@@ -79,12 +79,17 @@ pub(crate) struct Log {
 }
 
 impl Log {
-    pub(crate) fn call(&mut self, kind: Kind, method: &'static str, key: Key) {
-        let stretch = if self.in_tests {
+    /// The stretch that runs now: OnRun until the checkpoint, then the running test.
+    fn running(&mut self) -> &mut Stretch {
+        if self.in_tests {
             &mut self.test
         } else {
             &mut self.on_run
-        };
+        }
+    }
+
+    pub(crate) fn call(&mut self, kind: Kind, method: &'static str, key: Key) {
+        let stretch = self.running();
         let commits_before = stretch.commits;
         stretch
             .calls
@@ -94,12 +99,7 @@ impl Log {
     }
 
     pub(crate) fn commit(&mut self) {
-        let stretch = if self.in_tests {
-            &mut self.test
-        } else {
-            &mut self.on_run
-        };
-        stretch.commits += 1;
+        self.running().commits += 1;
     }
 
     /// The checkpoint after OnRun is taken: the tests begin.

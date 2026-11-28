@@ -10,7 +10,7 @@
 //! issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
 
-mod runner_rollback;
+pub(crate) mod runner_rollback;
 pub use runner_rollback::TestEnd;
 
 use crate::{Session, sessionops};
@@ -116,13 +116,9 @@ impl Session {
         self.unmeasured.runner_log = Some(runner_rollback::Log::default());
     }
 
-    /// Logs the NumberSequence (`storage` false) or IsolatedStorage call `method` on `key` ([`Session::begin_runner_log`]).
-    pub(crate) fn runner_log_call(&mut self, storage: bool, method: &'static str, key: &Key) {
+    /// Logs the NumberSequence or IsolatedStorage (`kind`) call `method` on `key` ([`Session::begin_runner_log`]).
+    pub(crate) fn runner_log_call(&mut self, kind: runner_rollback::Kind, method: &'static str, key: &Key) {
         if let Some(log) = &mut self.unmeasured.runner_log {
-            let kind = match storage {
-                true => runner_rollback::Kind::Storage,
-                false => runner_rollback::Kind::Sequence,
-            };
             log.call(kind, method, loose(&key.0, &key.1));
         }
     }
