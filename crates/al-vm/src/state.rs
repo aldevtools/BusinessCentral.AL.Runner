@@ -725,9 +725,10 @@ pub(crate) struct EventState {
     /// The pairs (installing app, app of `order_unknown_apps`) whose refusal the install code met
     /// (`Session::take_order_unknown_hits`, ADR-046 amendment 7).
     pub(crate) order_unknown_hits: std::cell::RefCell<std::collections::BTreeSet<(u32, u32)>>,
-    /// The tables the install code of the apps under test may write (`Session::set_install_written_tables`); `None`: not
-    /// known, so no table counts as empty in either install order (empty_reads.rs).
-    pub(crate) install_written: Option<std::collections::BTreeSet<u32>>,
+    /// The tables the install code of the apps under test may write (`Session::set_install_written_tables`); `None` or an
+    /// `Err` (the routine that makes them unknown): not known, so no table counts as empty in either install order
+    /// (empty_reads.rs).
+    pub(crate) install_written: Option<crate::order_trial::InstallWritten>,
     /// Tables of `install_written` that only their own app's install code writes, with the rows it may insert
     /// (`Session::set_install_rows`, empty_reads.rs).
     pub(crate) install_rows: Option<std::sync::Arc<crate::empty_reads::InstallRows>>,
@@ -811,6 +812,15 @@ pub(crate) struct ReportState {
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
     pub(crate) report_trigger: Option<(usize, crate::reports::TrigKind)>,
     pub(crate) report_flow: Option<crate::reports::Flow>,
+    /// The report trigger the error now unwinding first left, (object index, kind): what a SaveAs that failed reads to tell
+    /// where its error came from (`reports/save_trigger_error.rs`). Set by the first trigger call the error leaves and kept
+    /// while it unwinds through the triggers of outer reports; cleared when a trigger returns, when AL code or a SaveAs
+    /// catches an error (`caught_errors.rs`) and when a SaveAs run starts.
+    pub(crate) failed_trigger: Option<(usize, crate::reports::TrigKind)>,
+    /// The reports that started in the session: each first initialization of a report instance and each start of a report
+    /// body counts one (`reports/save_trigger_error.rs`). Read only as a difference over one SaveAs run: another report that
+    /// ran during it leaves the cells' shape.
+    pub(crate) reports_started: u64,
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
     /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction

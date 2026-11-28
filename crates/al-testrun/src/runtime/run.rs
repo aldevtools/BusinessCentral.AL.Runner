@@ -233,6 +233,11 @@ fn open_company(
                 Some(opened) => opened,
                 None => {
                     let before = session.capture_baseline();
+                    // In the runner session the login runs again on the data that session's one login ran on.
+                    if let Some(first) = held_login::runner_login_data(&shared, runner) {
+                        let engine = session.engine.clone();
+                        session.undo_login_writes(&first.thaw(Some(&engine)));
+                    }
                     let (wrote, hits) = login(session)?;
                     session.undo_login_writes(&before);
                     (
@@ -253,7 +258,7 @@ fn open_company(
                 let image = session.login_image(&base).map_err(|not| not.reason());
                 let opened = Box::new(held_login::HeldOpened::of(session, wrote.clone(), hits));
                 match runner {
-                    true => session.hold_runner_login(image, opened),
+                    true => session.hold_runner_login(image, opened, &base),
                     false => session.hold_login(image, opened),
                 }
             }

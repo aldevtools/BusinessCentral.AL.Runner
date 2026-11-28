@@ -260,8 +260,9 @@ impl OldCite {
     /// The members a citation by name names: its own name (a name `has` knows), then each of [`OldCite::more`] read
     /// against it. A suffix is read appended (`A_B_C, _D` gives `A_B_C_D`), at every `_` of the name (`A_D` or
     /// `A_B_D`) and at every lower-case-to-upper-case step without its `_` (`A_BcDe, _Fg` gives `A_BcFg`); it names a
-    /// member only when exactly one reading is a name `has` knows. A run names each number from the name before it to its end; each must be a name `has` knows. An
-    /// error says why the names cannot be told, so that the citation is left for a hand fix.
+    /// member only when exactly one reading is a name `has` knows. A run names each number from the name before it to
+    /// its end; each must be a name `has` knows. An error says why the names cannot be told, so that the citation is left
+    /// for a hand fix.
     pub fn names(&self, has: impl Fn(&str) -> bool) -> Result<Vec<String>, String> {
         let Some(first) = &self.member else {
             return Ok(Vec::new());
