@@ -163,44 +163,81 @@ fn open_running_executable() -> std::io::Result<PinnedFile> {
     PinnedFile::new(std::fs::File::open(std::env::current_exe()?)?)
 }
 
-/// An open file with its size and modification time at pin time. A rename over the path leaves the handle on the old
-/// file; an overwrite in place (`cp` onto it) changes the file itself, which the two values show: the hash then
-/// refuses to read it, and the key takes the process's own value (a cache miss, never a wrong hit).
+/// An open file with its [`FileStamp`] at pin time. A rename over the path leaves the handle on the old file; an
+/// overwrite in place (`cp` onto it) changes the file itself, which the stamp shows: the hash then refuses to read it,
+/// and the key takes the process's own value (a cache miss, never a wrong hit).
 pub struct PinnedFile {
     file: std::fs::File,
-    len: u64,
-    modified: Option<std::time::SystemTime>,
+    stamp: FileStamp,
 }
 
 impl PinnedFile {
     fn new(file: std::fs::File) -> std::io::Result<PinnedFile> {
+        let stamp = FileStamp::of(&file)?;
+        Ok(PinnedFile { file, stamp })
+    }
+}
+
+/// What changes when a file is written in place: its size, its modification time and, on Unix, its status change time.
+/// The status change time moves with every write and cannot be set back, so an overwrite with the same size that
+/// keeps the modification time (`cp -p`) shows too (issue 8811). A rename over the path or a delete also moves it, by
+/// changing the link count: the bytes stay, so a changed link count leaves the size and the modification time to
+/// decide (issue 8691). Windows does not let a process write the file of a running executable, so the size and the
+/// modification time are all it has.
+struct FileStamp {
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+    /// The link count and the status change time.
+    #[cfg(unix)]
+    links_changed: (u64, (i64, i64)),
+}
+
+impl FileStamp {
+    fn of(file: &std::fs::File) -> std::io::Result<FileStamp> {
         let m = file.metadata()?;
-        Ok(PinnedFile {
-            file,
+        Ok(FileStamp {
             len: m.len(),
             modified: m.modified().ok(),
+            #[cfg(unix)]
+            links_changed: {
+                use std::os::unix::fs::MetadataExt;
+                (m.nlink(), (m.ctime(), m.ctime_nsec()))
+            },
         })
+    }
+
+    /// Whether `now` shows a write since `self` was taken.
+    fn written_since(&self, now: &FileStamp) -> bool {
+        if (self.len, self.modified) != (now.len, now.modified) {
+            return true;
+        }
+        #[cfg(unix)]
+        if self.links_changed.0 == now.links_changed.0 && self.links_changed.1 != now.links_changed.1 {
+            return true;
+        }
+        false
     }
 }
 
 /// All bytes of the pinned file, read from the handle (the file at its old path is not looked at). An error when the
-/// file changed in place since the pin.
+/// file changed in place since the pin, before or while it was read.
 fn read_pinned(pinned: &std::io::Result<PinnedFile>) -> std::io::Result<Vec<u8>> {
     use std::io::{Read, Seek, SeekFrom};
     let p = match pinned {
         Ok(p) => p,
         Err(e) => return Err(std::io::Error::new(e.kind(), e.to_string())),
     };
-    let m = p.file.metadata()?;
-    if m.len() != p.len || m.modified().ok() != p.modified {
-        return Err(std::io::Error::other(
-            "the executable changed in place since the process started",
-        ));
+    let changed = || std::io::Error::other("the executable changed in place since the process started");
+    if p.stamp.written_since(&FileStamp::of(&p.file)?) {
+        return Err(changed());
     }
     let mut f = &p.file;
     let mut bytes = Vec::new();
     f.seek(SeekFrom::Start(0))?;
     f.read_to_end(&mut bytes)?;
+    if p.stamp.written_since(&FileStamp::of(&p.file)?) {
+        return Err(changed());
+    }
     Ok(bytes)
 }
 
@@ -1016,6 +1053,39 @@ mod build_identity_tests {
         let a = build_identity(bytes, 1);
         assert_ne!(a, hash_build_bytes(b"new build, longer"));
         assert_ne!(a, build_identity(read_pinned(&pinned), 2));
+    }
+
+    // Issue 8811: an overwrite in place with the same size that keeps the modification time (`cp -p` of a build of the
+    // same length) still changes the file the handle holds: no hash of the new bytes.
+    #[test]
+    fn a_same_size_overwrite_in_place_that_keeps_the_mtime_gives_no_build_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("alrunner");
+        std::fs::write(&path, b"old build").unwrap();
+        let before = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let pinned = std::fs::File::open(&path).and_then(PinnedFile::new);
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(&path, b"new build").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(before)
+            .unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), before);
+        assert!(read_pinned(&pinned).is_err());
+    }
+
+    // The same size and a new modification time: no hash of the new bytes.
+    #[test]
+    fn a_same_size_overwrite_in_place_with_a_new_mtime_gives_no_build_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("alrunner");
+        std::fs::write(&path, b"old build").unwrap();
+        let pinned = std::fs::File::open(&path).and_then(PinnedFile::new);
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(&path, b"new build").unwrap();
+        assert!(read_pinned(&pinned).is_err());
     }
 
     #[test]
