@@ -699,3 +699,22 @@ codeunit 50442 "XR2 R50442"
         Lib.Report(Read);
     end;
 }
+
+// Control: a Validate with no chain below it (Mode 0) on the AfterGet buffer passes on main and head, so the app's runs are
+// compared (tools/compare_junit.py stops on an app where nothing passes).
+codeunit 50425 "XR2 Control 50425"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Control_ValidateWithoutChain()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+    begin
+        Lib.AfterGet(Item, 0);
+        Item.Validate(Value, 15);
+        Lib.Expect(Item.Value, 15);
+    end;
+}
