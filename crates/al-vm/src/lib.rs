@@ -1014,8 +1014,7 @@ pub struct Session {
     /// `SessionId()` of an install session, which is not the test session (ADR-046 amendment 1, A4 item 1).
     session_id_override: Option<i32>,
     /// Last AutoIncrement value handed out per table (and company). It is not part of the
-    /// store: a rollback undoes rows but not the counter (corpus
-    /// record/TestAutoIncrementExplicitKey.al:154).
+    /// store: a rollback undoes rows but not the counter (corpus record/TestAutoIncrementExplicitKey.al:154).
     pub(crate) autoinc: std::collections::HashMap<(String, u32), i64>,
     /// The counter each table had before the first Truncate of the open transaction; a
     /// rollback puts it back (corpus record/TestAutoIncrementEdges.al:36-170).
@@ -1088,6 +1087,8 @@ pub struct Session {
     /// The test codeunit runs under Disabled isolation: from the hub (`isolation_from_hub` set) or from a test runner's
     /// TestIsolation = Disabled.
     pub hub_disabled: bool,
+    /// What Insert and Modify keep of a Blob the record never loaded (`records/blob_saves.rs`).
+    pub(crate) blob_saves: crate::records::blob_saves::BlobSaves,
     /// `MinimumActiveRowVersion` while the tests of a test codeunit run (`min_row_version.rs`).
     pub(crate) iso_min: min_row_version::IsoMin,
     /// The test runner's step that assigns the permission sets of a test method runs (codeunit 130302 "Set State Test
@@ -1180,13 +1181,11 @@ pub struct Session {
     /// and ends the running test with `Signal::Unsupported` (the runner's per-test time limit).
     pub(crate) stop: Arc<std::sync::atomic::AtomicBool>,
     /// How many times the session made its changes durable (`commit_transaction`). A runner reads
-    /// it around a test method to see whether the method committed (test isolation, `isolation.rs`
-    /// in al-test-cli).
+    /// it around a test method to see whether the method committed (test isolation, `isolation.rs` in al-test-cli).
     pub commits: u64,
     /// Whether a record of the session may be a measured Blob source (`blob_transfer::Sources`).
     pub(crate) blob_sources: blob_transfer::Sources,
-    /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold
-    /// (see `errorcollect.rs`).
+    /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold (see `errorcollect.rs`).
     pub(crate) error_scopes: errorcollect::Scopes,
     /// The field values of a fresh record, by table: see `Session::initial_fields`.
     pub(crate) initial_cache: std::collections::HashMap<usize, records::InitialFields>,
@@ -1553,6 +1552,7 @@ impl Session {
             isolation_from_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,
+            blob_saves: Default::default(),
             runner_permission_step: false,
             runner_host: Default::default(),
             ignore_permission_mock: false,

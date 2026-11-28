@@ -65,11 +65,12 @@ codeunit 50121 "NB BI Lib"
         exit('hv:' + Txt);
     end;
 
-    // Raises when the answer is not BC's (corpus pull request 1631, BlobInsertUnloaded.al, or a pin).
+    // Raises when the answer is not the wanted one: BC's (corpus pull requests 1631 and 1654, or a pin), or main's for
+    // a shape no cell measures yet.
     procedure Expect(Seen: Text; Want: Text)
     begin
         if Seen <> Want then
-            Error('seen %1, BC %2', Seen, Want);
+            Error('seen %1, want %2', Seen, Want);
     end;
 
     procedure Show(var R: Record "NB BI Row"): Text
@@ -1255,5 +1256,107 @@ codeunit 50174 "NB BI Case 45"
         L.W(X, 'x');
         X.Modify();
         L.Expect(L.Stored('L5C'), 'hv:x');
+    end;
+}
+
+// Temporary shapes no cell measures yet: main's answer (review of the pull request, third round).
+codeunit 50175 "NB BI Case 46"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // A temporary Get, then Rename: the record's own Blob before any Insert or Modify.
+    [Test]
+    procedure TempGet_Rename_OwnBlob()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'M1';
+        L.W(T, 'mem');
+        T.Insert();
+        T.Get('M1');
+        T.Rename('M1B');
+        L.Expect(Format(T.Body.HasValue()), 'No');
+    end;
+}
+
+codeunit 50176 "NB BI Case 47"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // A temporary FindFirst as the read before the T1 form: Rename, a new key, Insert.
+    [Test]
+    procedure TempFindFirst_Rename_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'M2';
+        L.W(T, 'mem');
+        T.Insert();
+        T.FindFirst();
+        T.Rename('M2B');
+        T."No." := 'M2C';
+        T.Insert();
+        L.Expect(L.StoredTemp(T, 'M2C'), 'No No []');
+    end;
+}
+
+codeunit 50177 "NB BI Case 48"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // A temporary FindSet with Next as the read before the T1 form.
+    [Test]
+    procedure TempFindSetNext_Rename_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'M3A';
+        L.W(T, 'first');
+        T.Insert();
+        T."No." := 'M3B';
+        L.W(T, 'mem');
+        T.Insert();
+        T.FindSet();
+        T.Next();
+        T.Rename('M3C');
+        T."No." := 'M3D';
+        T.Insert();
+        L.Expect(L.StoredTemp(T, 'M3D'), 'No No []');
+    end;
+}
+
+codeunit 50178 "NB BI Case 49"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // A temporary FindFirst, then a new key and Insert (the T12 form).
+    [Test]
+    procedure TempFindFirst_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'M4';
+        L.W(T, 'hello');
+        T.Insert();
+        T.FindFirst();
+        T."No." := 'M4C';
+        T.Insert();
+        L.Expect(L.StoredTemp(T, 'M4C'), 'Yes Yes [hello]');
     end;
 }

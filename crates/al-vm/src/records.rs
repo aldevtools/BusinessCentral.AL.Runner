@@ -22,7 +22,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod blob_filter;
-mod blob_saves;
+pub(crate) mod blob_saves;
 mod boolean_filter_error;
 mod delete_all;
 mod delete_all_flow;
@@ -1875,10 +1875,12 @@ impl Session {
         } else {
             // A Blob a Modify persisted reads empty after a Get until CalcFields, as a database record's does; one still being
             // written keeps its content (record/PnABlobAssignRename.al:Assign_Temporary `regot-source = ''`).
+            let via_get = self.get_load;
             for v in &mut row {
                 if let Value::Blob(b) = v {
                     if b.borrow().persisted {
                         *b = al_builtins::stream::copy_blob_temp_row(b);
+                        b.borrow_mut().temp_get = via_get;
                     }
                 }
             }

@@ -345,6 +345,52 @@ codeunit 50131 C
         exit(Show(C) + ' ' + Stored('SD3'));
     end;
 
+    // Shapes no cell measures yet, which keep main's answer (review of pull request 9301, third round).
+    procedure TempGetRenameHasValue(): Text
+    var T: Record "Bi Row" temporary; OutS: OutStream;
+    begin
+        T.K := 'TA';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('mem');
+        T.Insert();
+        T.Get('TA');
+        T.Rename('TB');
+        exit(Format(T.Body.HasValue()));
+    end;
+
+    procedure TempFindFirstRenameInsert(): Text
+    var T: Record "Bi Row" temporary; OutS: OutStream; Before: Boolean;
+    begin
+        T.K := 'TC';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('mem');
+        T.Insert();
+        T.FindFirst();
+        T.Rename('TD');
+        T.K := 'TE';
+        T.Insert();
+        T.Get('TE');
+        Before := T.Body.HasValue();
+        T.CalcFields(Body);
+        exit(StrSubstNo('%1 %2', Before, Show(T)));
+    end;
+
+    procedure TempFindFirstInsert(): Text
+    var T: Record "Bi Row" temporary; OutS: OutStream; Before: Boolean;
+    begin
+        T.K := 'TF';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('hello');
+        T.Insert();
+        T.FindFirst();
+        T.K := 'TG';
+        T.Insert();
+        T.Get('TG');
+        Before := T.Body.HasValue();
+        T.CalcFields(Body);
+        exit(StrSubstNo('%1 %2', Before, Show(T)));
+    end;
+
     procedure OwnCalcFields(): Text
     var L: Record "Bi Row"; C: Record "Bi Row";
     begin
@@ -580,4 +626,92 @@ fn a_read_of_a_row_the_assumption_stored_without_a_blob_is_flagged_in_a_later_te
     assert!(marks("InsertCopy"));
     assert!(marks("ReadTheRow"));
     assert!(!marks("ReadAnotherRow"));
+}
+
+#[test]
+fn a_temporary_records_own_blob_right_after_get_and_rename_keeps_mains_answer() {
+    // Not measured yet: main gives the record an empty Blob at the Rename.
+    assert_eq!(text(run_in(SRC, "C", "TempGetRenameHasValue")), "No");
+}
+
+#[test]
+fn a_temporary_findfirst_then_rename_and_insert_keeps_mains_answer() {
+    // Not measured yet (T1 reads with Get): main stores the empty Blob the Rename gave the record.
+    assert_eq!(text(run_in(SRC, "C", "TempFindFirstRenameInsert")), "No No[]");
+}
+
+#[test]
+fn a_temporary_findfirst_then_a_new_key_and_insert_keeps_mains_answer() {
+    // Not measured yet (T12 reads with Get): main stores the record's Blob with its content.
+    assert_eq!(text(run_in(SRC, "C", "TempFindFirstInsert")), "Yes Yes[hello]");
+}
+
+const COMMIT_TEST: &str = r#"
+table 50135 "Bi Commit Row"
+{
+    fields { field(1; K; Code[20]) { } field(2; Body; Blob) { } }
+    keys { key(PK; K) { } }
+}
+codeunit 50136 "Bi Commit Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure InsertCommitCalcFields()
+    var L: Record "Bi Commit Row"; C: Record "Bi Commit Row"; OutS: OutStream;
+    begin
+        L.K := 'A';
+        L.Body.CreateOutStream(OutS);
+        OutS.WriteText('hello');
+        L.Insert();
+        L.Get('A');
+        C := L;
+        C.K := 'B';
+        C.Insert();
+        Commit();
+        C.CalcFields(Body);
+        Error('HasValue=%1', C.Body.HasValue());
+    end;
+}
+"#;
+
+/// The outcome of the one test of `COMMIT_TEST` under `isolation`.
+fn commit_test_under(isolation: al_testrun::isolation::TestIsolation) -> String {
+    let l = al_testkit::compile(COMMIT_TEST);
+    let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    let oi = l
+        .program
+        .objects
+        .iter()
+        .position(|o| o.name == "Bi Commit Tests")
+        .expect("the test codeunit");
+    let outcomes = al_testrun::runtime::run_codeunit_full(
+        &engine,
+        &l,
+        oi,
+        None,
+        isolation,
+        None,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+        None,
+        al_testrun::host::RunClock::begin(),
+    );
+    match &outcomes[0].1 {
+        al_testrun::Outcome::Fail(m) => m.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn calcfields_after_a_commit_keeps_the_unloaded_view_under_codeunit_isolation() {
+    // S3, measured under TestIsolation = Codeunit (test runner 130450).
+    assert!(commit_test_under(al_testrun::isolation::TestIsolation::Codeunit).contains("HasValue=Yes"));
+}
+
+#[test]
+fn calcfields_after_a_commit_under_function_isolation_reads_the_row() {
+    // Not measured: CalcFields reads the row, which the Insert left without a Blob.
+    assert!(commit_test_under(al_testrun::isolation::TestIsolation::Function).contains("HasValue=No"));
 }
