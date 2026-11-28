@@ -368,7 +368,7 @@ impl Session {
                 .entry((s.object, s.routine))
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
-            let before = isolate.then(|| self.store.clone());
+            let before = isolate.then(|| (self.store.clone(), self.demo_written.clone()));
             let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
@@ -428,24 +428,20 @@ impl Session {
                     Ok(crate::order_trial::Verdict::HandedToSender) => {
                         self.events.trial.guarded.insert(engine.program.objects[s.object].app);
                     }
-                    Err(_why) => {
+                    Err(why) => {
                         self.events.next_is_subscriber = false;
                         self.events.next_blob_event = false;
                         self.events.next_event_args.clear();
                         self.events.next_aliases.clear();
                         self.events.next_var_lens.clear();
+                        let why = match &called {
+                            Err(Signal::Unsupported(r)) => format!("{why} ({})", r.reason()),
+                            Err(Signal::Error(e)) => format!("{why} ({})", e.message),
+                            _ => why,
+                        };
                         let app = engine.program.objects[s.object].app;
-                        self.note_order_unknown_hit(app);
-                        return unsupported(format!(
-                            "event {event}: a subscriber in app {} would run while an app installs that it has no dependency \
-                             path to; the install order of the two is not known",
-                            engine
-                                .program
-                                .apps
-                                .get(app as usize)
-                                .map(|a| a.name.as_str())
-                                .unwrap_or("?")
-                        ));
+                        let what = self.order_unknown_subscriber(event, s.object, s.routine);
+                        return unsupported(self.order_unknown_refusal(&what, app, Some(&why)));
                     }
                 }
             }
@@ -461,8 +457,9 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
-                    self.store = before.expect("snapshot taken when isolating");
-                    // The subscriber's own transaction is gone with its writes.
+                    // The subscriber's own transaction is gone with its writes, and so are its writes of demo tables (al-runner
+                    // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
+                    (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
                     self.tx.phase = phase;
                     self.catch_error(*e)?;
                     continue;
@@ -631,17 +628,8 @@ impl Session {
                     targets.push((s.clone(), self.static_instance(s.object)?));
                     continue;
                 }
-                self.note_order_unknown_hit(app);
-                return unsupported(format!(
-                    "event {event}: a subscriber in app {} would run while an app installs that it has no dependency path \
-                     to; the install order of the two is not known",
-                    engine
-                        .program
-                        .apps
-                        .get(app as usize)
-                        .map(|a| a.name.as_str())
-                        .unwrap_or("?")
-                ));
+                let what = self.order_unknown_subscriber(event, s.object, s.routine);
+                return unsupported(self.order_unknown_refusal(&what, app, None));
             }
             if self.events.skip_dependency_subscribers
                 && engine

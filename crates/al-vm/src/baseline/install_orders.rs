@@ -122,7 +122,7 @@ impl Baseline {
             || self.sequences != other.sequences
             || self.company_unknown != other.company_unknown
             || self.full_copies != other.full_copies
-            || self.store.written_tables() != other.store.written_tables()
+            || self.store.committed_written_tables() != other.store.committed_written_tables()
             || (self.store.has_backing() && !self.store.same_unshown_marks(&other.store))
         {
             return None;
