@@ -34,6 +34,12 @@ pub(crate) enum Op {
         d: u16,
         k: u32,
     },
+    /// `d := constant k`, a Decimal literal beside another Decimal literal in a binary expression, as main builds it: a
+    /// literal at the limit keeps its digits (`interp::literal_beside_literal`, issue 9521).
+    ConstBesideLiteral {
+        d: u16,
+        k: u32,
+    },
     /// `d := Global i`.
     LoadGlobal {
         d: u16,
@@ -65,6 +71,9 @@ pub(crate) enum Op {
         a: u16,
         /// The source is a direct FieldRef.Value read and the destination is a record field.
         fr: bool,
+        /// The destination is a record field and the value is `field op x`, the form `+=`, `-=`, `*=` and `/=` lower to:
+        /// `op` (`Store::AssignCompound`).
+        own: Option<ir::BinOp>,
     },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).

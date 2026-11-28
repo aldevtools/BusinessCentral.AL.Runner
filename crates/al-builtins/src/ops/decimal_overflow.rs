@@ -1,22 +1,33 @@
 //! A Decimal at the limit of the type: the overflow error of `+`, `-`, `*` and `/` past it, the 18 significant digits
-//! a sum or a literal keeps at it, and the range of a record field it is assigned to (issue 9267). Entry points:
-//! `sum_difference_product`, `past_decimal_range`, `literal_at_limit`, `held_at_limit`, `field_assignment_range`.
+//! a result or a literal keeps at it, and the range of a record field it is written to (issue 9267). Entry points:
+//! `sum_difference_product`, `kept_result`, `past_decimal_range`, `quotient_at_limit`, `literal_at_limit`,
+//! `held_at_limit`, `field_write_range`.
 //!
-//! Pinned: the literal 79228162514264337593543950335.0 (the largest .NET Decimal) holds [`MAX18`]
-//! (json/JsonValueSetters.al:161-165, :193 `decimal_big`), and that literal times the Integer 10 raises
+//! Pinned: `Dec := 79228162514264337593543950335.0` (the largest .NET Decimal) holds [`MAX18`]
+//! (json/JsonValueSetters.al:161-165, :193 `decimal_big`), and that Decimal times the Integer 10 raises
 //! `Value was either too large or too small for a Decimal.` (AL:Overflow; errors/PnBErrorsCollections.al:564-566,
-//! :585-586 `decimalOverflow`). Corpus pull request 1630 (merged as 3eeda76e, not in the pinned corpus yet;
-//! tests/al-language/types/decimal-integer/DecimalOverflowCells.al) measures the rest on every supported major. It runs
-//! through three assumption entries:
-//! - `decimal-overflow-past-limit`: the overflow error for the operand types and sizes its cells measure
-//!   ([`measured_overflow`]). Every other result past the range keeps main's refusal.
-//! - `decimal-limit-rounds-down`: a value whose 18-digit round-up passes the largest .NET Decimal holds the largest
-//!   18-digit Decimal instead, for a literal and for a sum or difference of two Decimals of 18 digits
-//!   ([`literal_at_limit`], [`sum_at_limit`]). A product there keeps main's value.
-//! - `decimal-field-assign-range`: the assignment of a Decimal outside +-999,999,999,999,999.99 to a Decimal field
-//!   raises the range error ([`field_assignment_range`]).
+//! :585-586 `decimalOverflow`). The rest is measured on every supported major by corpus pull request 1630 (merged as
+//! 3eeda76e, tests/al-language/types/decimal-integer/DecimalOverflowCells.al) and corpus pull request 1669 (open, at
+//! c67f59c1, tests/al-language/types/decimal-integer/DecimalOverflowMore.al), cited by cell name because the open
+//! file's lines may move. It runs through three assumption entries:
+//! - `decimal-overflow-past-limit`: the overflow error for the (operator, operand types, signs) triples the cells
+//!   measure, each from the smallest result its own cells measure (`triples.rs`). Every other result past the range
+//!   keeps main's refusal.
+//! - `decimal-limit-rounds-down`: a value whose 18-digit round-up passes the largest .NET Decimal holds [`MAX18`] with
+//!   its sign: a literal, and the measured sums, products and quotients ([`measured_round_down`]). Every other result
+//!   there keeps main's value.
+//! - `decimal-field-assign-range`: a Decimal past the range of a record Decimal field raises the range error, for the
+//!   writers, record kinds and signs the cells measure (`field_range.rs`).
+//!
+//! Out of scope, each with its own issue: two Decimal literals in one binary expression, which BC folds before it keeps
+//! 18 digits (issue 9521; al-vm keeps main's value, `Op::ConstBesideLiteral`), and `<the .NET-maximum literal> * 10`,
+//! which BC does not compile (AL0371, issue 9520).
 
 mod exact;
+mod field_range;
+mod triples;
+
+pub use field_range::{FieldWrite, field_write_range};
 
 use super::{Arith, keep_18_digits, over_18_digits};
 use crate::assumptions::{Assumption, assume};
@@ -27,14 +38,6 @@ use rust_decimal::{Decimal, RoundingStrategy};
 /// The largest Decimal of 18 significant digits, 79228162514264337500000000000: the value BC holds for the literal
 /// 79228162514264337593543950335.0 (json/JsonValueSetters.al:161-165, :193 `decimal_big`).
 const MAX18: Decimal = Decimal::from_parts(0x3858_9800, 0xffff_ffea, 0xffff_ffff, false, 0);
-
-/// Twice [`MAX18`]: the smallest sum (`add_max_max`, `sub_negmax_max`) and quotient (`max_div_half`) whose overflow a
-/// cell measures.
-const TWICE_MAX18: u128 = 158_456_325_028_528_675_000_000_000_000;
-
-/// The smallest product whose overflow a cell measures: 7922816251426433760000000000 * 10 (`literal_29digits_times_10`),
-/// the Decimal of 18 digits next above [`MAX18`].
-const FIRST_PRODUCT: u128 = 79_228_162_514_264_337_600_000_000_000;
 
 /// `l op r` for `+`, `-` or `*` where `l` and `r` (values `a` and `b`) are a Decimal and a Decimal or an Integer: the
 /// fast path of `ops::arith`. The end of `arith_general` gives the same results.
@@ -51,47 +54,75 @@ pub(super) fn sum_difference_product(
     }
     .map_or_else(
         || Err(past_decimal_range(op, (l, a), (r, b))),
-        |n| {
-            Ok(Value::Decimal(match op {
-                Arith::Mul => keep_18_digits(n),
-                _ => kept_sum(l, r, n),
-            }))
-        },
+        |n| Ok(Value::Decimal(kept_result(op, (l, a), (r, b), n))),
     )
 }
 
-/// A sum or difference kept to 18 significant digits, as `keep_18_digits` keeps it, and at the limit as
-/// [`sum_at_limit`] says.
+/// `n`, the sum, difference or product of `l` and `r` (values `a` and `b`), kept to 18 significant digits as
+/// `keep_18_digits` keeps it, and at the limit as [`measured_round_down`] says.
 #[inline]
-fn kept_sum(l: &Value, r: &Value, n: Decimal) -> Decimal {
+pub(super) fn kept_result(op: Arith, l: (&Value, Decimal), r: (&Value, Decimal), n: Decimal) -> Decimal {
     if !over_18_digits(n) {
         return n;
     }
-    sum_at_limit(l, r, keep_18_digits(n))
+    result_at_limit(op, l, r, keep_18_digits(n))
 }
 
-/// `k`, a sum that `keep_18_digits` kept. Where its round-up would pass the largest .NET Decimal, `k` still has more
-/// than 18 digits. For two Decimal operands of 18 digits it is then [`MAX18`] with its sign, with no error
-/// (DecimalOverflowCells.al `plus_50000000000`, `plus_93543950335` up to the exact .NET maximum,
-/// `negative_minus_50000000000`). Any other operands keep main's value.
+/// `k`, a result that `keep_18_digits` kept. Where its round-up would pass the largest .NET Decimal, `k` still has more
+/// than 18 digits: for a measured shape it is then [`MAX18`] with its sign, with no error; any other keeps main's value.
 #[cold]
 #[inline(never)]
-fn sum_at_limit(l: &Value, r: &Value, k: Decimal) -> Decimal {
-    let measured = matches!((l, r), (Value::Decimal(a), Value::Decimal(b)) if digits_18(*a) && digits_18(*b));
-    if digits_18(k) || !measured {
+fn result_at_limit(op: Arith, l: (&Value, Decimal), r: (&Value, Decimal), k: Decimal) -> Decimal {
+    if digits_18(k) || !measured_round_down(op, l, r) {
         return k;
     }
     rounded_down(k)
 }
 
-/// The Decimal that a literal holds when its 18-digit round-up passes the largest .NET Decimal: [`MAX18`]. Pinned for
-/// the literal of the largest .NET Decimal (json/JsonValueSetters.al:161-165, :193 `decimal_big`); every other literal
-/// there is assumed (DecimalOverflowCells.al `literal_19_digits` 79228162514264337560000000000). al-vm calls it only
-/// there.
-pub fn literal_at_limit(d: Decimal) -> Decimal {
-    if d == Decimal::MAX {
-        return MAX18;
+/// The quotient `q` (exact, of `l` and `r`) whose 18-digit round-up passes the largest .NET Decimal: [`MAX18`] with its
+/// sign for a measured shape (`div_rounddown_07`, `div_rounddown_neg_07`), else `None` (main's refusal).
+pub(super) fn quotient_at_limit(l: (&Value, Decimal), r: (&Value, Decimal), q: Decimal) -> Option<Decimal> {
+    measured_round_down(Arith::Div, l, r).then(|| rounded_down(q).normalize())
+}
+
+/// The shapes whose result the cells show rounded down to [`MAX18`] with its sign, by equality on each fact (`n` a
+/// whole number, every Decimal operand of 18 significant digits or fewer):
+/// - `MAX18 + n` (Decimal; 1630 `plus_50000000000`, `plus_93543950335` up to the exact .NET maximum) and `-MAX18 - n`
+///   (Decimal; 1630 `negative_minus_50000000000`), `n` a positive whole Decimal on the right, so the sum is exact;
+/// - `MAX18 + B` (`add_max18_big60000000000`, `add_max18_big93543950335`), `B + MAX18` (`add_big_max18`),
+///   `-MAX18 - B` (`sub_negmax18_big60000000000`), B a positive BigInteger, and `-B + -MAX18`
+///   (`add_bigneg60000000000_negmax18`);
+/// - a whole Decimal times a positive Integer (`mul_rounddown_int14`, and negative `mul_rounddown_neg_int14`), and two
+///   positive whole Decimals (`mul_rounddown_dec14`);
+/// - a Decimal over a positive Decimal, either sign of the dividend (`div_rounddown_07`, `div_rounddown_neg_07`).
+///
+/// The controls `mul_rounddown_ctrl`, `sub_max18_big100000000000` and `add_negmax18_big100000000000` round as main
+/// rounds: their results fit 18 digits.
+fn measured_round_down(op: Arith, (l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> bool {
+    use Value as V;
+    let whole = |d: Decimal| d.fract().is_zero() && digits_18(d);
+    let positive = |d: Decimal| d.is_sign_positive() && !d.is_zero();
+    match (op, l, r) {
+        (Arith::Add, V::Decimal(_), V::Decimal(_)) => a == MAX18 && positive(b) && whole(b),
+        (Arith::Sub, V::Decimal(_), V::Decimal(_)) => a == -MAX18 && positive(b) && whole(b),
+        (Arith::Add, V::Decimal(_), V::BigInteger(_)) => a == MAX18 && positive(b),
+        (Arith::Add, V::BigInteger(_), V::Decimal(_)) => {
+            (positive(a) && b == MAX18) || (a.is_sign_negative() && !a.is_zero() && b == -MAX18)
+        }
+        (Arith::Sub, V::Decimal(_), V::BigInteger(_)) => a == -MAX18 && positive(b),
+        (Arith::Mul, V::Decimal(_), V::Integer(n)) => whole(a) && *n > 0,
+        (Arith::Mul, V::Decimal(_), V::Decimal(_)) => whole(a) && whole(b) && positive(a) && positive(b),
+        (Arith::Div, V::Decimal(_), V::Decimal(_)) => digits_18(a) && digits_18(b) && positive(b),
+        _ => false,
     }
+}
+
+/// The Decimal that a literal holds when its 18-digit round-up passes the largest .NET Decimal: [`MAX18`]. Measured for
+/// `Dec := literal` (json/JsonValueSetters.al:161-165, :193 `decimal_big`, pinned; 1630 `literal_19_digits`; 1669
+/// `literal_assign`) and a literal in an expression (1669 `literal_times_1`, `literal_plus_0`, `literal_neg_times_1`,
+/// `literal_minus_varmax18`). al-vm builds a constant once for every use, a field InitValue and a filter constant too,
+/// so every use runs through the assumption.
+pub fn literal_at_limit(d: Decimal) -> Decimal {
     rounded_down(d)
 }
 
@@ -117,44 +148,15 @@ fn rounded_down(d: Decimal) -> Decimal {
     d.round_sf_with_strategy(18, RoundingStrategy::ToZero).unwrap_or(d)
 }
 
-/// The error of `Rec.Field := d` for a Decimal field of a record that is not temporary: BC checks the field's range on
-/// the assignment and raises the range error of `Format` (`format::decimal_range_error`) for a value outside
-/// +-999,999,999,999,999.99, so a later `+=` on the field does not run (DecimalOverflowCells.al codeunit 73592
-/// FieldRange_Cells `field_assign_max`, `field_assign_1e15`, and `field_assign_below_1e15` taken; codeunit 73591
-/// `field_plusassign_max_max`, `field_minusassign_negmax_max` for -MAX). A value whose range error text no pin shows
-/// keeps main's store.
-pub fn field_assignment_range(d: Decimal) -> Result<(), Signal> {
-    if d.abs() <= FIELD_MAX {
-        return Ok(());
-    }
-    field_out_of_range(d)
-}
-
-/// The largest Decimal a record field takes, 999,999,999,999,999.99.
-const FIELD_MAX: Decimal = Decimal::from_parts(0x5d89_ffff, 0x0163_4578, 0, false, 2);
-
+/// The signal of `l op r` (values `a` and `b`) when `checked_add`, `checked_sub`, `checked_mul` or `checked_div` found
+/// no Decimal for it: BC's overflow error for a shape a cell measures, else main's refusal.
 #[cold]
 #[inline(never)]
-fn field_out_of_range(d: Decimal) -> Result<(), Signal> {
-    match crate::format::decimal_range_error(&d) {
-        Some(crate::format::FormatFail::Error { message, code }) => {
-            assume(Assumption::DecimalFieldAssignRange);
-            crate::native::raise(message, &code)
-        }
-        _ => Ok(()),
-    }
-}
-
-/// The signal of `l op r` (values `a` and `b`, a BigInteger beside a Decimal already kept to 18 digits) when
-/// `checked_add`, `checked_sub`, `checked_mul` or `checked_div` found no Decimal for it: BC's overflow error for a
-/// shape a cell measures, else main's refusal.
-#[cold]
-#[inline(never)]
-pub(super) fn past_decimal_range(op: Arith, (l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Signal {
-    // The pinned cell: MAX18 (what the largest .NET Decimal literal holds) times the Integer 10
-    // (errors/PnBErrorsCollections.al:564-566).
-    let pinned = matches!((op, l, r), (Arith::Mul, Value::Decimal(d), Value::Integer(10)) if *d == MAX18);
-    if pinned || measured_overflow(op, (l, a), (r, b)) {
+pub(super) fn past_decimal_range(op: Arith, l: (&Value, Decimal), r: (&Value, Decimal)) -> Signal {
+    // The pinned cell: the largest .NET Decimal literal times the Integer 10 (errors/PnBErrorsCollections.al:564-566),
+    // the literal held as MAX18 or, as main holds it from other routes, as the .NET maximum.
+    let pinned = matches!((op, l.0, r.0), (Arith::Mul, Value::Decimal(d), Value::Integer(10)) if *d == MAX18 || *d == Decimal::MAX);
+    if pinned || triples::measured_overflow(op, l, r) {
         if !pinned {
             assume(Assumption::DecimalOverflowPastLimit);
         }
@@ -164,58 +166,6 @@ pub(super) fn past_decimal_range(op: Arith, (l, a): (&Value, Decimal), (r, b): (
         };
     }
     Signal::Unsupported("decimal overflow".into())
-}
-
-/// The shapes of DecimalOverflowCells.al that raise AL:Overflow, by equality on each fact:
-/// - the (operator, operand types, operand signs) triples its cells measure, one cell each in [`measured_triple`];
-/// - every operand of 18 significant digits or fewer, as a Decimal variable holds it;
-/// - the exact result's size at least the smallest one a cell measures for that operator: [`TWICE_MAX18`] for `+`, `-`
-///   and `/`, [`FIRST_PRODUCT`] for `*` (`mul_4e19_2e9`, `bigmax_times_1e10`, `mul_max_2` and the larger products lie
-///   above it).
-///
-/// Not measured, so main's refusal: a result past the .NET maximum below that size (`D + 93543950336` with D the
-/// largest 18-digit Decimal, a quotient just past the limit), an operand of more than 18 digits (whose 18-digit value
-/// may give another result), and every other triple (a negative quotient, a negative sum, a positive difference, a
-/// negative operand beside a Decimal, a BigInteger or an Integer on the left of a Decimal).
-fn measured_overflow(op: Arith, (l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> bool {
-    if !measured_triple(op, l, r) || !digits_18(a) || !digits_18(b) {
-        return false;
-    }
-    match op {
-        Arith::Add | Arith::Sub => exact::sum_at_least(a, b, TWICE_MAX18),
-        Arith::Mul => exact::product_at_least(a, b, FIRST_PRODUCT),
-        _ => exact::quotient_at_least(a, b, TWICE_MAX18),
-    }
-}
-
-/// Whether a cell of DecimalOverflowCells.al measures the overflow of `l op r` for this operator, these operand types
-/// and these operand signs (`+` for a value at or above zero).
-fn measured_triple(op: Arith, l: &Value, r: &Value) -> bool {
-    use Value as V;
-    let sign = |v: &Value| match v {
-        V::Decimal(d) => !d.is_sign_negative(),
-        V::Integer(n) => *n >= 0,
-        V::BigInteger(n) => *n >= 0,
-        _ => false,
-    };
-    let (pl, pr) = (sign(l), sign(r));
-    match (op, l, r) {
-        // `add_max_max`, `plusassign_max_max`, `field_add_max_max`, `argument_add_max_max`: (+, +).
-        (Arith::Add, V::Decimal(_), V::Decimal(_)) => pl && pr,
-        // `sub_negmax_max`, `minusassign_negmax_max`, `field_sub_negmax_max`: (-, +).
-        (Arith::Sub, V::Decimal(_), V::Decimal(_)) => !pl && pr,
-        // Every sign pair: `mul_max_10` (+, +), `mul_negmax_10` (-, +), `mul_max_neg10` (+, -), `mul_negmax_neg10` (-, -).
-        (Arith::Mul, V::Decimal(_), V::Integer(_)) => true,
-        // `mul_max_dec10`, `bigmax_times_1e10`: (+, +).
-        (Arith::Mul, V::Decimal(_), V::Decimal(_)) => pl && pr,
-        // `mul_10_max`: (+, +).
-        (Arith::Mul, V::Integer(_), V::Decimal(_)) => pl && pr,
-        // `mul_max_big10`, `mul_1e19_bigmax`: (+, +).
-        (Arith::Mul, V::Decimal(_), V::BigInteger(_)) => pl && pr,
-        // codeunit 73592 `max_div_half`, `1e28_div_001`: (+, +).
-        (Arith::Div, V::Decimal(_), V::Decimal(_)) => pl && pr,
-        _ => false,
-    }
 }
 
 #[cfg(test)]
@@ -245,153 +195,183 @@ mod tests {
         matches!(v, Err(Signal::Unsupported(m)) if m == "decimal overflow")
     }
 
+    fn is(v: Result<Value, Signal>, want: Decimal) -> bool {
+        matches!(v, Ok(Value::Decimal(n)) if n == want)
+    }
+
+    const NEG: Decimal = Decimal::from_parts(0x3858_9800, 0xffff_ffea, 0xffff_ffff, true, 0);
+
     #[test]
     fn the_largest_18_digit_decimal_is_the_literal_value() {
         assert_eq!(MAX18, d("79228162514264337500000000000"));
-        assert_eq!(Decimal::from_i128_with_scale(TWICE_MAX18 as i128 / 2, 0), MAX18);
+        assert_eq!(NEG, -MAX18);
+        // Every use of a literal at the limit is flagged: al-vm builds a constant once for every use.
         assert_eq!(literal_at_limit(Decimal::MAX), MAX18);
-        assert!(!take_hits().contains(&Assumption::DecimalLimitRoundsDown));
+        assert!(take_hits().contains(&Assumption::DecimalLimitRoundsDown));
         assert_eq!(literal_at_limit(d("79228162514264337560000000000")), MAX18);
         assert!(take_hits().contains(&Assumption::DecimalLimitRoundsDown));
-    }
-
-    #[test]
-    fn a_field_takes_up_to_its_range() {
-        assert_eq!(FIELD_MAX, d("999999999999999.99"));
-        assert!(field_assignment_range(d("999999999999999.99")).is_ok());
-        assert!(field_assignment_range(d("-999999999999999.99")).is_ok());
-        assert!(!take_hits().contains(&Assumption::DecimalFieldAssignRange));
-        for (v, shown) in [
-            (MAX18, "79,228,162,514,264,337,500,000,000,000"),
-            (-MAX18, "-79,228,162,514,264,337,500,000,000,000"),
-            (d("1000000000000000"), "1,000,000,000,000,000"),
-        ] {
-            match field_assignment_range(v) {
-                Err(Signal::Error(e)) => {
-                    assert_eq!(e.code, "OutsidePermittedRange");
-                    assert!(
-                        e.message.contains(&format!("The current value is: {shown}.")),
-                        "{}",
-                        e.message
-                    );
-                }
-                other => panic!("{other:?}"),
-            }
-        }
-        assert!(take_hits().contains(&Assumption::DecimalFieldAssignRange));
-        // A value whose range error text no pin shows (below 1,000,000,000,000,000 when kept to 18 digits): main's store.
-        assert!(field_assignment_range(d("999999999999999.995")).is_ok());
     }
 
     #[test]
     fn the_pinned_cell_raises_without_the_assumption() {
         assert!(overflow(run(Arith::Mul, &Value::Decimal(MAX18), &Value::Integer(10))));
         assert!(!take_hits().contains(&Assumption::DecimalOverflowPastLimit));
-        // Each fact flipped runs through the assumption: another Integer, a Decimal 10, the Integer on the left.
+        // The .NET maximum held as it is (main's value from a product with an operand of more than 18 digits): main's
+        // clean overflow.
+        assert!(overflow(run(
+            Arith::Mul,
+            &Value::Decimal(Decimal::MAX),
+            &Value::Integer(10)
+        )));
+        assert!(!take_hits().contains(&Assumption::DecimalOverflowPastLimit));
+        // Another Integer runs through the assumption.
         assert!(overflow(run(Arith::Mul, &Value::Decimal(MAX18), &Value::Integer(11))));
-        assert!(take_hits().contains(&Assumption::DecimalOverflowPastLimit));
-        assert!(overflow(run(Arith::Mul, &Value::Decimal(MAX18), &dec("10"))));
-        assert!(take_hits().contains(&Assumption::DecimalOverflowPastLimit));
-        assert!(overflow(run(Arith::Mul, &Value::Integer(10), &Value::Decimal(MAX18))));
         assert!(take_hits().contains(&Assumption::DecimalOverflowPastLimit));
     }
 
     #[test]
     fn each_measured_overflow_raises() {
-        let max = Value::Decimal(MAX18);
-        let neg = Value::Decimal(-MAX18);
-        let ten = Value::Integer(10);
-        assert!(overflow(run(Arith::Add, &max, &max)));
-        assert!(overflow(run(Arith::Sub, &neg, &max)));
-        assert!(overflow(run(Arith::Mul, &max, &ten)));
-        assert!(overflow(run(Arith::Mul, &max, &Value::Integer(2))));
-        assert!(overflow(run(Arith::Mul, &ten, &max)));
-        assert!(overflow(run(Arith::Mul, &max, &dec("10"))));
-        assert!(overflow(run(Arith::Mul, &neg, &Value::Integer(-10))));
-        assert!(overflow(run(Arith::Mul, &max, &Value::BigInteger(10))));
-        assert!(overflow(run(Arith::Mul, &dec("1E19"), &Value::BigInteger(i64::MAX))));
-        assert!(overflow(run(
-            Arith::Mul,
-            &dec("40000000000000000000"),
-            &Value::Integer(2_000_000_000)
-        )));
-        assert!(overflow(run(Arith::Mul, &dec("7922816251426433760000000000"), &ten)));
-        assert!(overflow(run(
-            Arith::Mul,
-            &dec("9223372036854775810"),
-            &dec("10000000000")
-        )));
-        assert!(overflow(run(Arith::Div, &max, &dec("0.5"))));
-        assert!(overflow(run(Arith::Div, &dec("1E28"), &dec("0.01"))));
+        let (max, neg) = (Value::Decimal(MAX18), Value::Decimal(NEG));
+        let x = dec("138753349412021607000000000");
+        let nx = Value::Decimal(-d("138753349412021607000000000"));
+        let cases: Vec<(Arith, Value, Value)> = vec![
+            (Arith::Add, max.clone(), max.clone()),
+            (Arith::Add, neg.clone(), neg.clone()),
+            (Arith::Add, max.clone(), dec("93543950336")),
+            (Arith::Add, max.clone(), Value::BigInteger(93_543_950_336)),
+            (Arith::Add, Value::BigInteger(93_543_950_336), max.clone()),
+            (Arith::Sub, neg.clone(), max.clone()),
+            (Arith::Sub, max.clone(), neg.clone()),
+            (Arith::Sub, neg.clone(), dec("93543950336")),
+            (Arith::Sub, neg.clone(), Value::BigInteger(93_543_950_336)),
+            (Arith::Div, max.clone(), dec("0.999999999999999998")),
+            (Arith::Div, neg.clone(), dec("0.5")),
+            (Arith::Div, max.clone(), dec("-0.5")),
+            (Arith::Div, neg.clone(), dec("-0.5")),
+            (
+                Arith::Div,
+                Value::Integer(-2_147_483_647),
+                dec("0.00000000000000000001"),
+            ),
+            (Arith::Div, Value::BigInteger(i64::MAX), dec("0.0000000001")),
+            (Arith::Div, Value::Duration(-i64::MAX), dec("0.0000000001")),
+        ];
+        for (op, l, r) in cases {
+            assert!(overflow(run(op, &l, &r)), "{op:?} {l:?} {r:?}");
+        }
+        // Every `mulx` cell: 138753349412021607000000000 times 571, each type pair and sign pair.
+        for (l, r) in [
+            (x.clone(), Value::Integer(571)),
+            (nx.clone(), Value::Integer(-571)),
+            (Value::Integer(-571), x.clone()),
+            (x.clone(), Value::BigInteger(-571)),
+            (Value::BigInteger(571), nx.clone()),
+            (nx.clone(), dec("-571")),
+        ] {
+            assert!(overflow(run(Arith::Mul, &l, &r)), "{l:?} {r:?}");
+        }
         assert!(take_hits().contains(&Assumption::DecimalOverflowPastLimit));
     }
 
+    /// Each triple's bound is its own: an unbracketed triple keeps main's refusal below the smallest result its cells
+    /// measure, where a bracketed one raises.
     #[test]
-    fn unmeasured_results_past_the_range_keep_the_refusal() {
-        let max = Value::Decimal(MAX18);
-        // Past the .NET maximum, below twice the largest 18-digit Decimal.
-        assert!(refused(run(Arith::Add, &max, &dec("93543950336"))));
-        assert!(refused(run(Arith::Sub, &Value::Decimal(-MAX18), &dec("93543950336"))));
-        // A product past the .NET maximum below the first measured product.
+    fn unbracketed_triples_keep_the_refusal_below_their_cell() {
+        let (max, neg) = (Value::Decimal(MAX18), Value::Decimal(NEG));
+        // Just past the .NET maximum: raises for the bracketed (+, +), keeps the refusal for (-, -) and (+, -).
+        assert!(overflow(run(Arith::Add, &max, &dec("93543950336"))));
+        assert!(refused(run(Arith::Add, &neg, &dec("-93543950336"))));
+        assert!(refused(run(Arith::Sub, &max, &dec("-93543950336"))));
+        assert!(refused(run(Arith::Div, &neg, &dec("0.999999999999999998"))));
+        // 823 * 962675121680004102E8 lies between the .NET maximum and the mulx cells: Decimal times positive Integer is
+        // bracketed, Integer times Decimal is not.
+        let y = dec("96267512168000410200000000");
+        assert!(overflow(run(Arith::Mul, &y, &Value::Integer(823))));
+        assert!(refused(run(Arith::Mul, &Value::Integer(823), &y)));
+        assert!(refused(run(Arith::Mul, &y, &Value::Integer(-823))));
+        assert!(refused(run(Arith::Mul, &y, &Value::BigInteger(823))));
+    }
+
+    #[test]
+    fn unmeasured_overflows_keep_the_refusal() {
+        let neg = Value::Decimal(NEG);
+        // A negative divisor of a whole number, a BigInteger minus a Decimal, the sum of a negative BigInteger and
+        // -MAX18 past the limit, an operand of more than 18 digits.
         assert!(refused(run(
-            Arith::Mul,
-            &dec("138753349412021607000000000"),
-            &Value::Integer(571)
+            Arith::Div,
+            &Value::Integer(2_147_483_647),
+            &dec("-0.00000000000000000001")
         )));
-        // A quotient just past the limit.
-        assert!(refused(run(Arith::Div, &max, &dec("0.999999999999999998"))));
-        // An operand of more than 18 digits: 7922816251426433759354395033.5 * 10 is the .NET maximum itself, main's value.
-        let near = run(Arith::Mul, &dec("7922816251426433759354395033.5"), &Value::Integer(10));
-        assert!(matches!(near, Ok(Value::Decimal(n)) if n == Decimal::MAX));
+        assert!(refused(run(
+            Arith::Sub,
+            &Value::BigInteger(1_000_000_000_000_000_000),
+            &neg
+        )));
+        assert!(refused(run(Arith::Add, &Value::BigInteger(-93_543_950_336), &neg)));
         assert!(refused(run(
             Arith::Add,
             &Value::Decimal(Decimal::MAX),
             &Value::Decimal(Decimal::MAX)
         )));
-        // Unmeasured operand types: a BigInteger on the left of a product.
-        assert!(refused(run(Arith::Mul, &Value::BigInteger(10), &max)));
         assert!(!take_hits().contains(&Assumption::DecimalOverflowPastLimit));
     }
 
-    /// Only the sign pairs a cell measures overflow; every other pair keeps main's refusal.
     #[test]
-    fn unmeasured_signs_keep_the_refusal() {
-        let (max, neg) = (Value::Decimal(MAX18), Value::Decimal(-MAX18));
-        assert!(refused(run(Arith::Div, &neg, &dec("0.5"))));
-        assert!(refused(run(Arith::Div, &max, &dec("-0.5"))));
-        assert!(refused(run(Arith::Add, &neg, &neg)));
-        assert!(refused(run(Arith::Sub, &max, &neg)));
-        assert!(refused(run(Arith::Mul, &neg, &dec("10"))));
-        assert!(refused(run(Arith::Mul, &Value::Integer(-10), &max)));
-        assert!(refused(run(Arith::Mul, &neg, &Value::BigInteger(10))));
-        assert!(!take_hits().contains(&Assumption::DecimalOverflowPastLimit));
-        // Decimal times Integer: every sign pair is measured.
-        assert!(overflow(run(Arith::Mul, &neg, &Value::Integer(-10))));
-        assert!(overflow(run(Arith::Mul, &max, &Value::Integer(-10))));
-    }
-
-    #[test]
-    fn a_sum_at_the_limit_rounds_down_only_for_two_decimals_of_18_digits() {
-        let max = Value::Decimal(MAX18);
-        for (add, op, start) in [
-            ("50000000000", Arith::Add, MAX18),
-            ("93543950335", Arith::Add, MAX18),
-            ("50000000000", Arith::Sub, -MAX18),
-        ] {
-            let l = Value::Decimal(start);
-            assert!(matches!(run(op, &l, &dec(add)), Ok(Value::Decimal(n)) if n == start));
-        }
+    fn the_measured_results_at_the_limit_round_down() {
+        let (max, neg) = (Value::Decimal(MAX18), Value::Decimal(NEG));
+        assert!(is(run(Arith::Add, &max, &dec("50000000000")), MAX18));
+        assert!(is(run(Arith::Add, &max, &dec("93543950335")), MAX18));
+        assert!(is(run(Arith::Sub, &neg, &dec("50000000000")), NEG));
+        assert!(is(run(Arith::Add, &max, &Value::BigInteger(93_543_950_335)), MAX18));
+        assert!(is(run(Arith::Add, &Value::BigInteger(60_000_000_000), &max), MAX18));
+        assert!(is(run(Arith::Sub, &neg, &Value::BigInteger(60_000_000_000)), NEG));
+        assert!(is(run(Arith::Add, &Value::BigInteger(-60_000_000_000), &neg), NEG));
+        let p = d("5659154465304595540000000000");
+        assert!(is(run(Arith::Mul, &Value::Decimal(p), &Value::Integer(14)), MAX18));
+        assert!(is(run(Arith::Mul, &Value::Decimal(-p), &Value::Integer(14)), NEG));
+        assert!(is(run(Arith::Mul, &Value::Decimal(p), &dec("14")), MAX18));
+        let q = d("55459713759985036300000000000");
+        assert!(is(run(Arith::Div, &Value::Decimal(q), &dec("0.7")), MAX18));
+        assert!(is(run(Arith::Div, &Value::Decimal(-q), &dec("0.7")), NEG));
         assert!(take_hits().contains(&Assumption::DecimalLimitRoundsDown));
-        // Below the limit: the ordinary rounding, no assumption.
-        assert!(matches!(run(Arith::Add, &max, &dec("49999999999")), Ok(Value::Decimal(n)) if n == MAX18));
+        // Below the limit: the ordinary rounding, no assumption (`mul_rounddown_ctrl`, `add_negmax18_big100000000000`).
+        assert!(is(run(Arith::Add, &max, &dec("49999999999")), MAX18));
+        assert!(is(
+            run(Arith::Mul, &dec("5659154465304595530000000000"), &Value::Integer(14)),
+            d("79228162514264337400000000000")
+        ));
+        assert!(is(
+            run(Arith::Add, &neg, &Value::BigInteger(100_000_000_000)),
+            d("-79228162514264337400000000000")
+        ));
         assert!(!take_hits().contains(&Assumption::DecimalLimitRoundsDown));
-        // A product at the limit keeps main's value.
-        let p = run(Arith::Mul, &dec("7922816251426433755"), &dec("10000000000"));
-        assert!(matches!(p, Ok(Value::Decimal(n)) if n == d("79228162514264337550000000000")));
-        // An operand of more than 18 digits keeps main's value.
-        let near = dec("79228162514264337549999999999");
-        let sum = run(Arith::Add, &near, &dec("1"));
-        assert!(matches!(sum, Ok(Value::Decimal(n)) if n == d("79228162514264337550000000000")));
+    }
+
+    /// The four sums the review of round 0 named, and the unmeasured products and quotients there, keep main's value.
+    #[test]
+    fn unmeasured_results_at_the_limit_keep_main_value() {
+        let (max, neg) = (Value::Decimal(MAX18), Value::Decimal(NEG));
+        let main = |n: Decimal| keep_18_digits(n);
+        assert!(is(
+            run(Arith::Add, &neg, &dec("-50000000000")),
+            main(-MAX18 - d("50000000000"))
+        ));
+        assert!(is(
+            run(Arith::Sub, &max, &dec("-50000000000")),
+            main(MAX18 + d("50000000000"))
+        ));
+        assert!(is(
+            run(Arith::Add, &dec("50000000000"), &max),
+            main(MAX18 + d("50000000000"))
+        ));
+        let frac = run(Arith::Add, &max, &dec("93543950335.4"));
+        assert!(!is(frac, MAX18));
+        // A product of a fraction, a negative Integer factor.
+        let p = d("5659154465304595540000000000");
+        assert!(!is(run(Arith::Mul, &Value::Decimal(p), &Value::Integer(-14)), NEG));
         assert!(!take_hits().contains(&Assumption::DecimalLimitRoundsDown));
+        // A quotient by a negative divisor: main's refusal.
+        let q = d("55459713759985036300000000000");
+        assert!(refused(run(Arith::Div, &Value::Decimal(q), &dec("-0.7"))));
     }
 }

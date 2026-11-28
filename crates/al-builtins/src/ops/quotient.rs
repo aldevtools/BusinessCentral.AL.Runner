@@ -13,7 +13,7 @@ use rust_decimal::Decimal;
 /// A quotient keeps 18 significant digits, rounded at the last one
 /// (types/TestDateRoundFormatStringContracts.al:Decimal_Division_KeepsEighteenSignificantDigits), and carries no
 /// trailing zeros (types/decimal-integer/ScT70056.al:Integer_DivisionResult `value 3.5`). One past the range of a
-/// Decimal is `decimal_overflow::past_decimal_range`'s; one whose round-up passes it refuses.
+/// Decimal is `decimal_overflow::past_decimal_range`'s; one whose round-up passes it, `quotient_at_limit`'s.
 fn quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Result<Decimal, Signal> {
     let Some(q) = a.checked_div(b) else {
         return Err(super::decimal_overflow::past_decimal_range(
@@ -24,6 +24,7 @@ fn quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Result<Deci
     };
     q.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
         .map(|q| q.normalize())
+        .or_else(|| super::decimal_overflow::quotient_at_limit((l, a), (r, b), q))
         .ok_or_else(|| Signal::Unsupported("decimal overflow".into()))
 }
 

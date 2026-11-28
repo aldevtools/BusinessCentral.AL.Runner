@@ -260,6 +260,14 @@ impl<'a> Compiler<'a> {
 
     /// The register that holds the value of `e`, which may be a local itself: the caller must not let anything write
     /// that local before it reads the register.
+    /// The constant index of `e`, a literal (`interp::literals_at_limit` checked it).
+    fn literal_k(&mut self, e: &'a ir::Expr) -> u32 {
+        let ir::Expr::Const(c) = e else {
+            unreachable!("a literal")
+        };
+        self.k(c)
+    }
+
     fn expr_any(&mut self, e: &'a ir::Expr) -> R<u16> {
         if let ir::Expr::Load(ir::Place::Local(i)) = e {
             return u16::try_from(*i).map_err(|_| ());
@@ -533,6 +541,15 @@ impl<'a> Compiler<'a> {
             E::Unary(op, a) => {
                 let a = self.expr_any(a)?;
                 self.emit(Op::Un { op: *op, d, a });
+            }
+            // Two Decimal literals, one at the limit of a Decimal: BC folds them before it keeps 18 digits (issue 9521), which
+            // the runner does not, so both keep main's value.
+            E::Binary(op, l, r) if crate::interp::literals_at_limit(l, r) => {
+                let (a, b) = (self.alloc()?, self.alloc()?);
+                let (kl, kr) = (self.literal_k(l), self.literal_k(r));
+                self.emit(Op::ConstBesideLiteral { d: a, k: kl });
+                self.emit(Op::ConstBesideLiteral { d: b, k: kr });
+                self.emit(Op::Bin { op: *op, d, a, b });
             }
             E::Binary(op, l, r) if self.typed_binary(*op, l, r, d)? => {}
             E::Binary(op, l, r) => {
@@ -1480,7 +1497,13 @@ impl<'a> Compiler<'a> {
             self.emit(Op::SingleWrite { i, kind });
         }
         let fr = matches!(p, ir::Place::Field(..)) && is_fieldref_value(e);
-        self.emit(Op::StorePlace { p: pi, a, fr });
+        let own = match (p, e.unconverted()) {
+            (ir::Place::Field(..), ir::Expr::Binary(op, l, _)) if matches!(&**l, ir::Expr::Load(q) if q == p) => {
+                Some(*op)
+            }
+            _ => None,
+        };
+        self.emit(Op::StorePlace { p: pi, a, fr, own });
         Ok(())
     }
 

@@ -11,7 +11,9 @@ DOV Decimal Limit Tests::Overflow_NegativeMax18TimesNegativeInteger	ASSUMED deci
 DOV Decimal Limit Tests::RoundDown_SumUpToTheDotNetMaximum	ASSUMED decimal-limit-rounds-down (corpus PR 1630)
 DOV Decimal Limit Tests::RoundDown_NegativeDifference	ASSUMED decimal-limit-rounds-down (corpus PR 1630)
 DOV Decimal Limit Tests::RoundDown_LiteralAtLimit	ASSUMED decimal-limit-rounds-down (corpus PR 1630)
-DOV Decimal Limit Tests::RoundDown_LargestLiteral	PINNED tests/al-language/json/JsonValueSetters.al:193
+DOV Decimal Limit Tests::RoundDown_LargestLiteral	ASSUMED decimal-limit-rounds-down (value pinned for `Dec := literal`, json/JsonValueSetters.al:193; every literal use is flagged)
 # Main stored a value outside the field's range with no error.
 DOV Decimal Limit Tests::FieldRange_AssignMax18Raises	ASSUMED decimal-field-assign-range (corpus PR 1630)
 DOV Decimal Limit Tests::FieldRange_AssignOnePastRaises	ASSUMED decimal-field-assign-range (corpus PR 1630)
+# The pinned cell: its literal now runs through decimal-limit-rounds-down (every literal use is flagged); main passed it clean.
+DOV Decimal Limit Tests::Overflow_LargestLiteralTimesTen	ASSUMED decimal-limit-rounds-down (corpus PR 1630)

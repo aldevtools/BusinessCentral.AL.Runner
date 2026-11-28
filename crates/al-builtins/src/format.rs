@@ -913,6 +913,18 @@ pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFai
             "the range error of the Decimal {kept}, below 1,000,000,000,000,000 when kept to 18 digits (not pinned)"
         )));
     }
+    Some(range_error_text(kept))
+}
+
+/// The range error of +-999,999,999,999,999.995, the one value below 1,000,000,000,000,000 whose text a cell shows, for
+/// the record field writers `ops/decimal_overflow/field_range.rs` admits (corpus pull request 1669 at c67f59c1,
+/// DecimalOverflowMore.al `field_assign_995`: `The current value is: 999,999,999,999,999.995.`). `None` for any other.
+pub(crate) fn range_error_at_995(d: &rust_decimal::Decimal) -> Option<FormatFail> {
+    (d.abs() == rust_decimal::Decimal::new(999_999_999_999_999_995, 3)).then(|| range_error_text(d.normalize()))
+}
+
+/// The range error text of `kept`, a Decimal of 18 significant digits or fewer, normalized.
+fn range_error_text(kept: rust_decimal::Decimal) -> FormatFail {
     let kept = kept.to_string();
     let (sign, unsigned) = kept.strip_prefix('-').map_or(("", kept.as_str()), |r| ("-", r));
     let (digits, decimals) = unsigned.split_once('.').map_or((unsigned, ""), |(i, f)| (i, f));
@@ -927,12 +939,12 @@ pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFai
         shown.push('.');
         shown.push_str(decimals);
     }
-    Some(FormatFail::Error {
+    FormatFail::Error {
         message: format!(
             "The value of Decimal parameter  is outside of the permitted range. The current value is: {sign}{shown}. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99."
         ),
         code: "OutsidePermittedRange".into(),
-    })
+    }
 }
 
 /// Format 0 groups thousands (`1,234,567.891`); formats 1, 2 and 9 do not

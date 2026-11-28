@@ -69,14 +69,14 @@ fn release(f: &mut Frame, r: u16, nl: u16) {
 }
 
 impl Session {
-    /// `Op::StorePlace`: `v` written to place `p`.
+    /// `Op::StorePlace`: `v` written to place `p`; `own` is the operator of the compound form into a record field.
     fn store_place(
         &mut self,
         chunk: &Chunk,
         p: u32,
         v: Value,
         f: &mut Frame,
-        from_fieldref: bool,
+        (from_fieldref, own): (bool, Option<ir::BinOp>),
     ) -> Result<(), Signal> {
         let place = &chunk.places[p as usize];
         let v = if from_fieldref && matches!(v, Value::Option(..)) {
@@ -85,7 +85,11 @@ impl Session {
             v
         };
         mark_assigned_stream(&v);
-        self.write(place, v, f)
+        let how = match own {
+            Some(op) => crate::var_option::Store::AssignCompound(op),
+            None => crate::var_option::Store::Assign,
+        };
+        self.write_as(place, v, f, how)
     }
 
     // Corpus PR 1464, VariantEnumOptionToText.al: FieldRef_Value_OptionToTextAndCode_UsesCaption.
@@ -226,6 +230,10 @@ impl Session {
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::Const { d, k } => set(&mut f.locals[d as usize], self.constant_once(&chunk.consts[k as usize])),
+                Op::ConstBesideLiteral { d, k } => {
+                    let v = crate::interp::literal_beside_literal(&chunk.consts[k as usize]);
+                    set(&mut f.locals[d as usize], v)
+                }
                 Op::LoadGlobal { d, i } => {
                     let v = self.global_value(i as usize, f)?;
                     set(&mut f.locals[d as usize], v);
@@ -244,7 +252,7 @@ impl Session {
                         set(&mut f.locals[i as usize], v);
                     }
                 }
-                Op::StorePlace { p, a, fr } => self.store_place(chunk, p, take(f, a, nl), f, fr)?,
+                Op::StorePlace { p, a, fr, own } => self.store_place(chunk, p, take(f, a, nl), f, (fr, own))?,
                 Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {

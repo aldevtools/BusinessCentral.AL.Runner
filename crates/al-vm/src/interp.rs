@@ -1700,17 +1700,27 @@ impl Session {
     }
 
     /// `v`, already converted to the field's type, into field `pos` of the record `rc` holds: the end of
-    /// [`Self::write_as_general`] for a field place. `assign` is false for a builtin's write-back.
+    /// [`Self::write_as_general`] for a field place. `how` names the store: a builtin's write-back is no assignment.
     fn write_record_field(
         &mut self,
         rc: &Rc<RefCell<al_builtins::value::RecordState>>,
         pos: usize,
         v: Value,
-        assign: bool,
+        how: Store,
     ) -> Result<(), Signal> {
+        let assign = how.assigns();
         self.connection_check(rc)?;
-        if let (true, Value::Decimal(d)) = (assign, &v) {
-            self.decimal_field_range(rc, pos, *d)?;
+        // The range check of the measured writers (`ops::field_write_range`); a `var` argument's write-back
+        // (`Store::CallBack`) and a builtin's keep main's store.
+        if let Value::Decimal(d) = &v {
+            let write = match how {
+                Store::Assign => Some(ops::FieldWrite::Assign),
+                Store::AssignCompound(op) => compound_write(op),
+                _ => None,
+            };
+            if let Some(write) = write {
+                self.decimal_field_range(rc, pos, *d, write)?;
+            }
         }
         let mut r = rc.borrow_mut();
         if let Some(why) = r.unpinned_buffer {
@@ -1732,24 +1742,24 @@ impl Session {
         Ok(())
     }
 
-    /// The range check of `Rec.Field := d` (`ops::field_assignment_range`): a stored field of a record that is not
-    /// temporary, the shape its cells measure. Every other field keeps main's store.
-    fn decimal_field_range(
+    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`): the value is tested
+    /// first, the field's kind (stored, and the record temporary or not) only for a value past the range.
+    pub(crate) fn decimal_field_range(
         &self,
-        rc: &Rc<RefCell<al_builtins::value::RecordState>>,
+        rec: &Rc<RefCell<al_builtins::value::RecordState>>,
         pos: usize,
         d: rust_decimal::Decimal,
+        write: ops::FieldWrite,
     ) -> Result<(), Signal> {
-        let r = rc.borrow();
-        let stored = self.engine.program.objects[r.table as usize]
-            .table
-            .as_ref()
-            .and_then(|s| s.fields.get(pos))
-            .is_some_and(|f| f.stored);
-        if r.temporary || !stored {
-            return Ok(());
-        }
-        ops::field_assignment_range(d)
+        ops::field_write_range(d, write, || {
+            let r = rec.borrow();
+            let stored = self.engine.program.objects[r.table as usize]
+                .table
+                .as_ref()
+                .and_then(|s| s.fields.get(pos))
+                .is_some_and(|f| f.stored);
+            stored.then_some(r.temporary)
+        })
     }
 
     pub(crate) fn write(&mut self, p: &ir::Place, v: Value, f: &mut Frame) -> Result<(), Signal> {
@@ -1974,7 +1984,7 @@ impl Session {
                 ops::convert(v, &ty)?
             };
             return match self.read(base, f)? {
-                Value::Record(rc) => self.write_record_field(&rc, *pos, v, assign),
+                Value::Record(rc) => self.write_record_field(&rc, *pos, v, how),
                 other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
             };
         }
@@ -2427,23 +2437,54 @@ impl Session {
     }
 }
 
+/// The field writer of a compound assignment with operator `op`, for the four the cells measure.
+fn compound_write(op: ir::BinOp) -> Option<ops::FieldWrite> {
+    let arith = match op {
+        ir::BinOp::Add => ops::Arith::Add,
+        ir::BinOp::Sub => ops::Arith::Sub,
+        ir::BinOp::Mul => ops::Arith::Mul,
+        ir::BinOp::Div => ops::Arith::Div,
+        _ => return None,
+    };
+    Some(ops::FieldWrite::Compound(arith))
+}
+
+/// The value of Decimal literal `s`: 18 significant digits (types/operators-expressions/ExpressionLiteralsRisky.al:
+/// P195_Literal_DecimalTwentyDigits: `123456789012345.12345 * 2` is `246913578024690.246`), or `Err` with its digits for
+/// one whose 18-digit round-up passes the largest .NET Decimal.
+fn decimal_literal(s: &str) -> Result<rust_decimal::Decimal, rust_decimal::Decimal> {
+    let d: rust_decimal::Decimal = s.parse().expect("decimal literal from the lowerer");
+    if d.abs().mantissa() <= 999_999_999_999_999_999 {
+        return Ok(d);
+    }
+    d.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+        .ok_or(d)
+}
+
+/// Whether `l` and `r` are both Decimal literals and one of them is at the limit of a Decimal (`Op::ConstBesideLiteral`).
+pub(crate) fn literals_at_limit(l: &ir::Expr, r: &ir::Expr) -> bool {
+    let lit = |e: &ir::Expr| match e {
+        ir::Expr::Const(ir::Const::Decimal(s)) => Some(decimal_literal(s).is_err()),
+        _ => None,
+    };
+    matches!((lit(l), lit(r)), (Some(a), Some(b)) if a || b)
+}
+
+/// The Decimal literal `c` as main builds it beside another literal: a literal at the limit keeps its digits.
+pub(crate) fn literal_beside_literal(c: &ir::Const) -> Value {
+    match c {
+        ir::Const::Decimal(s) => Value::Decimal(decimal_literal(s).unwrap_or_else(|d| d)),
+        other => constant(other),
+    }
+}
+
 pub(crate) fn constant(c: &ir::Const) -> Value {
     match c {
         ir::Const::Boolean(b) => Value::Boolean(*b),
         ir::Const::Integer(i) => Value::Integer(*i),
         ir::Const::BigInteger(i) => Value::BigInteger(*i),
-        ir::Const::Decimal(s) => {
-            // A literal keeps 18 significant digits (types/operators-expressions/ExpressionLiteralsRisky.al:
-            // P195_Literal_DecimalTwentyDigits: `123456789012345.12345 * 2` is `246913578024690.246`); one whose
-            // round-up passes the largest .NET Decimal holds what `ops::literal_at_limit` says.
-            let d: rust_decimal::Decimal = s.parse().expect("decimal literal from the lowerer");
-            Value::Decimal(if d.abs().mantissa() > 999_999_999_999_999_999 {
-                d.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
-                    .unwrap_or_else(|| ops::literal_at_limit(d))
-            } else {
-                d
-            })
-        }
+        // One whose round-up passes the largest .NET Decimal holds what `ops::literal_at_limit` says.
+        ir::Const::Decimal(s) => Value::Decimal(decimal_literal(s).unwrap_or_else(ops::literal_at_limit)),
         ir::Const::Text(s) => Value::Text(s.clone().into()),
         ir::Const::Date(d) => Value::Date(*d, false),
         ir::Const::Time(t) => Value::Time(*t),

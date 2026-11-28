@@ -16,7 +16,7 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 mod decimal_overflow;
-pub use decimal_overflow::{field_assignment_range, held_at_limit, literal_at_limit};
+pub use decimal_overflow::{FieldWrite, field_write_range, held_at_limit, literal_at_limit};
 mod quotient;
 use quotient::whole_quotient;
 
@@ -1235,7 +1235,7 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     // QE_Decimal_SumDifference_SignsAndTies; products, `1234.56 * (1/3) = 411.52`, DecimalDigits.al:349-440
     // QE_Decimal_Products_SignsAndRound; BigInteger operands, DecimalDigits.al:257-346 QE_Decimal_BigIntegerOperands).
     if any_dec && matches!(op, Arith::Add | Arith::Sub | Arith::Mul) {
-        return Ok(V::Decimal(keep_18_digits(res)));
+        return Ok(V::Decimal(decimal_overflow::kept_result(op, (l, a), (r, b), res)));
     }
     // A Decimal mod keeps the fraction (types/decimal-integer/ScT70058.al:Decimal_Basic `mod_int`, Decimal_DivModTruncation `mod2`).
     if any_dec && !matches!(op, Arith::IntDiv) {
