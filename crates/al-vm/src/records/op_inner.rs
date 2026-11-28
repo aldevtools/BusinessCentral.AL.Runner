@@ -1915,9 +1915,10 @@ impl Session {
                             "AL:Overflow",
                         );
                     }
+                    // The range of a Decimal field is checked before the relation and OnValidate.
                     Some(v) => {
                         crate::recmeta::tdd_fits(field, v)?;
-                        Some(ops::convert(v.clone(), &field.ty)?)
+                        Some(self.range_checked(entry.1.as_ref(), rec, pos, ops::convert(v.clone(), &field.ty)?)?)
                     }
                     None => None,
                 };

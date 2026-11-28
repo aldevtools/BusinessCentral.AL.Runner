@@ -2366,13 +2366,19 @@ pub enum Expr {
     /// of Options declared without members: the run tells it from the value of another place, which may hold another member
     /// list than its declared one (al-sema `memberless_option_array_assign`, al-vm `var_option::element_store`).
     VarSectionValue(Box<Expr>),
+    /// The value of a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field: `inner` is the converted
+    /// `field op x`. It tells the compound form from the explicit `field := field op x`, an ordinary assignment, whose
+    /// range check differs (al-vm `Op::StorePlace` `own`, al-builtins `ops/decimal_overflow/field_range.rs`). Its value is
+    /// `inner`'s.
+    CompoundFieldValue(Box<Expr>),
 }
 
 impl Expr {
     /// The expression without the type conversions the lowering wraps around it (an assigned value, an argument).
     pub fn unconverted(&self) -> &Expr {
         let mut e = self;
-        while let Expr::Convert(_, inner) = e {
+        // The compound marker is no conversion but holds the same value: a reader of the shape sees through it.
+        while let Expr::Convert(_, inner) | Expr::CompoundFieldValue(inner) = e {
             e = inner;
         }
         e
