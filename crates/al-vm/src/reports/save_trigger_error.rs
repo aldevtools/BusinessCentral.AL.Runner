@@ -20,8 +20,8 @@ pub(super) struct FailedSave<'a> {
     pub result_used: bool,
     /// What the save table planned before the run (`static_or_variable_save`): for Pdf and Word its fact vector.
     pub output: &'a SaveOutput,
-    /// The store's change counter when the run started ([`Session::start_save_run`]).
-    pub changes: u64,
+    /// The database's write mark when the run started ([`Session::start_save_run`]).
+    pub changes: WriteMark,
 }
 
 impl<'a> FailedSave<'a> {
@@ -38,18 +38,28 @@ impl<'a> FailedSave<'a> {
             plain_stream: matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none(),
             result_used,
             output: &SaveOutput::Dataset,
-            changes: 0,
+            changes: WriteMark::default(),
         }
     }
 
     /// With what the save table planned and the change counter at the start of the run.
-    pub(super) fn after(self, output: &'a SaveOutput, changes: u64) -> Self {
+    pub(super) fn after(self, output: &'a SaveOutput, changes: WriteMark) -> Self {
         FailedSave {
             output,
             changes,
             ..self
         }
     }
+}
+
+/// What a run may change and still be the cells' shape: the change counters of the stores a run can write (the company's
+/// store and the store of each CRM table connection, `records.rs` `store_of`; temporary records live in neither and do not
+/// count), and the count of reports started (`ReportState::reports_started`): the run of the SaveAs itself, and no other.
+#[derive(Default, PartialEq)]
+pub(super) struct WriteMark {
+    store: u64,
+    crm: Vec<(String, u64)>,
+    reports: u64,
 }
 
 /// What measures the error of a SaveAs.
@@ -63,11 +73,69 @@ enum Cover {
 }
 
 impl Session {
-    /// Called before the run of a SaveAs: no report trigger has failed yet. Returns the store's change counter, which
+    /// Called before the run of a SaveAs: no report trigger has failed yet. Returns the write mark, which
     /// [`FailedSave::changes`] carries.
-    pub(super) fn start_save_run(&mut self) -> u64 {
+    pub(super) fn start_save_run(&mut self) -> WriteMark {
+        self.clear_trigger_origin();
+        // The report body the SaveAs is about to start counts one.
+        WriteMark {
+            reports: self.report.reports_started + 1,
+            ..self.save_write_mark()
+        }
+    }
+
+    /// The one place that clears the origin of an error (`failed_trigger`): a catch (`caught_errors.rs`), a SaveAs that answers
+    /// false, and the start of a SaveAs run.
+    pub(crate) fn clear_trigger_origin(&mut self) {
         self.report.failed_trigger = None;
-        self.store.change_counter()
+    }
+
+    /// Whether `inst` is used for the first time (`reports.rs` `report_init_by`, which every instance's first use reaches); the
+    /// first use of a report instance counts as a report that starts.
+    pub(crate) fn first_report_use(&mut self, inst: &Inst) -> bool {
+        let first = !inst.borrow().initialized;
+        let object = inst.borrow().object as usize;
+        if first && self.engine.program.objects[object].is_kind(al_ir::ObjKind::Report) {
+            self.report.reports_started += 1;
+        }
+        first
+    }
+
+    /// The start of a report body (`reports.rs` `report_body`): it counts as a report that starts, then a `[ReportHandler]` may
+    /// take the run (`report_handler_takes_run`).
+    pub(crate) fn report_body_starts(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        shows_page: bool,
+        save_as: bool,
+    ) -> Result<bool, Signal> {
+        self.report.reports_started += 1;
+        self.report_handler_takes_run(inst, schema, shows_page, save_as)
+    }
+
+    fn save_write_mark(&self) -> WriteMark {
+        let mut crm: Vec<(String, u64)> = self
+            .crm_stores
+            .iter()
+            .map(|(name, s)| (name.clone(), s.store.change_counter()))
+            .collect();
+        crm.sort();
+        WriteMark {
+            store: self.store.change_counter(),
+            crm,
+            reports: self.report.reports_started,
+        }
+    }
+
+    /// Where a report trigger call ended (`report_trigger_call`): the first trigger an error leaves is its origin, and the
+    /// triggers of outer reports it unwinds through keep it (a nested report's OnPostDataItem stays the origin, not the outer
+    /// OnPreReport). A trigger that returns leaves no origin: whatever failed inside it was caught.
+    pub(super) fn note_trigger_end(&mut self, object: usize, kind: TrigKind, r: &Result<(Value, Vec<Value>), Signal>) {
+        self.report.failed_trigger = match r {
+            Err(Signal::Error(_)) => self.report.failed_trigger.or(Some((object, kind))),
+            _ => None,
+        };
     }
 
     pub(super) fn save_trigger_error(
@@ -76,8 +144,14 @@ impl Session {
         schema: &Schema,
         call: FailedSave<'_>,
     ) -> Result<Value, Signal> {
-        let site = self.report.failed_trigger.take();
+        // Read, not taken: a statement form re-raises the error, and the origin stays for the triggers of an outer report it
+        // unwinds through; the Boolean form's catch clears it (`hold_error`).
+        let site = self.report.failed_trigger;
         let cover = self.trigger_error_cover(&e, site, schema, &call);
+        // A false answer catches the error: it unwinds no further.
+        if call.result_used {
+            self.clear_trigger_origin();
+        }
         let report = schema.report();
         match (report.layout, !report.extensions.is_empty()) {
             // With no layout the error reaches the caller
@@ -143,7 +217,7 @@ impl Session {
     /// - the error and its trigger as the cells pair them (`Mode.Fire` :113-130, called from each trigger): `Error('literal')`
     ///   (E1, E2, E3) in OnPreReport, OnAfterGetRecord or OnPostReport, and the TestField of an empty field in OnPreDataItem;
     ///   the same error raised in the trigger body itself, not through a procedure, is not measured and taken as the same;
-    /// - the run wrote no row to the database before the error;
+    /// - the run wrote no row to the database before the error, and no other report ran during the run;
     /// - the static `Report.SaveAs(Id, '', Format, OutStream)` as Pdf, Word or Xml, as a statement or in the Boolean form
     ///   ("SAE Cells" :377-424), not the company build and not an allow-listed report, and for Pdf and Word with no layout
     ///   selection row and no custom or stored layout;
@@ -177,8 +251,10 @@ impl Session {
             TrigKind::PreItem => crate::recmeta::is_empty_field_error(e),
             _ => false,
         };
-        let wrote = self.store.change_counter() != call.changes;
-        if !measured_pair || wrote || !call.plain_stream {
+        // A row written, or another report started during the run (a nested report's OnInitReport, OnPostDataItem, a first
+        // use of a report variable): not the cells' shape.
+        let changed = self.save_write_mark() != call.changes;
+        if !measured_pair || changed || !call.plain_stream {
             return Cover::Not;
         }
         let r = save::report_facts_of(&self.engine.program, schema);

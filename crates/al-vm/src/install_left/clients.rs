@@ -181,8 +181,6 @@ pub(crate) fn events_not_as_new(e: &EventState) -> Option<&'static str> {
         no_client_test_session: _,
         // `Session::set_own_login`: set by al-testrun on a test codeunit's session after it is made, never on install code's.
         own_login: _,
-        // `Session::note_own_id_read`: noted only while `own_login` is set, so never in install code.
-        own_id_read: _,
     } = &**event_stats;
     let crate::order_trial::TrialState {
         allowed,
@@ -284,6 +282,8 @@ pub(crate) fn report_as_new(r: &ReportState) -> bool {
         report_flow,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
+        // A counter read only as a difference over one SaveAs run.
+        reports_started: _,
         flow_unwind,
         request_only_page,
         zero_date_view_failed,

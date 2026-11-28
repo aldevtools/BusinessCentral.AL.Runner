@@ -979,7 +979,7 @@ impl Session {
 
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
     fn report_init_by(&mut self, inst: &Inst, start: crate::state::ReportStart) -> Result<bool, Signal> {
-        let first = !inst.borrow().initialized;
+        let first = self.first_report_use(inst);
         if first {
             self.report
                 .prepared
@@ -1150,7 +1150,7 @@ impl Session {
         let saved = self.report.report_trigger.replace((self.depth + 1, kind));
         self.report.report_flow = None;
         let r = self.call(object, routine, inst, Vec::new());
-        self.report.failed_trigger = matches!(r, Err(Signal::Error(_))).then_some((object, kind));
+        self.note_trigger_end(object, kind, &r);
         self.report.report_trigger = saved;
         self.report.flow_unwind = None;
         let flow = self.report.report_flow.take();
@@ -1659,7 +1659,7 @@ impl Session {
         save_as: Option<&str>,
         record_ref: Option<Value>,
     ) -> Result<bool, Signal> {
-        if self.report_handler_takes_run(inst, schema, shows_page, save_as.is_some())? {
+        if self.report_body_starts(inst, schema, shows_page, save_as.is_some())? {
             return Ok(true);
         }
         let execute_parameters = self.report.execute_parameters.take();
