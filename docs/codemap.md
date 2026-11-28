@@ -34,7 +34,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ## Crates and modules
 ### al-bcdb
 
-- `bacpac.rs`: The `.bacpac` container (port of `Bacpac.cs`). Entry: `BacpacTable`.
+- `bacpac.rs`: The `.bacpac` container (port of `Bacpac.cs`). Entry: `BacpacSource`.
 - `bak.rs`: The SQL Server backup path. Entry: `BakSource`.
 - `bcp.rs`: Reads rows out of a bacpac's native-BCP data stream. Entry: `BacpacColumn`.
 - `catalog.rs`: `to_index_bytes`/`from_index_bytes`. Entry: `PagePtr`.
