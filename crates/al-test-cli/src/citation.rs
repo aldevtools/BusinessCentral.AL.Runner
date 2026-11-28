@@ -378,8 +378,9 @@ fn lookup<'a>(c: &Citation, corpus: &'a Corpus) -> Result<(&'a Object, Vec<&'a o
 }
 
 /// `text` with every pinned citation that resolves at `old` rewritten to the same object, member and cell at `new`:
-/// a test through `map`, anything else by its kind and id. A citation that does not resolve at `old`, a split test and
-/// a removed one stay as they are and get a note (the check then names them).
+/// a test through `map`; a codeunit as `carry` says (through `map` when it moves all its tests); any other object by
+/// its kind and id. A citation that does not resolve at `old`, a split test and a removed one stay as they are and get
+/// a note (the check then names them).
 pub fn rewrite(text: &str, old: &Corpus, new: &Corpus, map: &RenameMap) -> (String, Vec<String>) {
     let (mut out, mut notes, mut last) = (String::with_capacity(text.len()), Vec::new(), 0);
     for f in find(text) {

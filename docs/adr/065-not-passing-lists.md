@@ -322,8 +322,8 @@ entries and docs cite the corpus (CLAUDE.md hard rule 3 says `file:line` until s
 - `corpus-pr<N>:` is the pending form: corpus pull request N, not pinned yet.
 
 The forms `corpus:` before `"` or `<kind>:"`, and `corpus-pr` before a digit or `:`, start a token; any other `corpus`
-word is no token. A token is written as it prints: the corpus spelling of the object and member, no `codeunit:`, a
-plain member without quotes. The check names any other spelling, so a search for the printed token finds every
+word is no token. A token is written as it prints: the corpus spelling of the object and member (a pending token's
+names: once its probe is pinned), no `codeunit:`, a plain member without quotes. The check names any other spelling, so a search for the printed token finds every
 citation of it.
 
 **Which form to write.** A line inside a test cites the test, and the cell when one cell holds the fact. A helper
