@@ -33,6 +33,17 @@ table 70932 "NB TSV Num"
     keys { key(PK; "No") { Clustered = true; } }
 }
 
+table 70940 "NB TSV CapML"
+{
+    CaptionML = ENU = 'Book ML';
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
 table 70939 "NB TSV Named"
 {
     DataClassification = SystemMetadata;
@@ -69,6 +80,7 @@ table 70934 "NB TSV Host"
             end;
         }
         field(3; "Active Code"; Code[10]) { TableRelation = "NB TSV Book" where(Active = const(true)); }
+        field(5; "Key Code"; Code[10]) { TableRelation = "NB TSV Book"."Code"; }
         field(4; ValidateCount; Integer) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
@@ -115,6 +127,8 @@ page 70931 "NB TSV Code Var"
             field(CaptCtl; CaptCode) { ApplicationArea = All; TableRelation = "NB TSV Capt"; }
             field(ShortCtl; ShortCode) { ApplicationArea = All; TableRelation = "NB TSV Book"; }
             field(NamedCtl; NamedCode) { ApplicationArea = All; TableRelation = "NB TSV Named"; }
+            field(CapMLCtl; CapMLCode) { ApplicationArea = All; TableRelation = "NB TSV CapML"; }
+            field(KeyCtl; KeyCode) { ApplicationArea = All; TableRelation = "NB TSV Book"."Code"; }
             field(FiltCtl; FiltCode) { ApplicationArea = All; TableRelation = "NB TSV Book" where(Active = const(true)); }
         }
     }
@@ -126,6 +140,8 @@ page 70931 "NB TSV Code Var"
         ShortCode: Code[3];
         FiltCode: Code[10];
         NamedCode: Code[10];
+        CapMLCode: Code[10];
+        KeyCode: Code[10];
 }
 
 pageextension 70932 "NB TSV Code Var Ext" extends "NB TSV Code Var"
@@ -157,6 +173,22 @@ page 70933 "NB TSV Filtered"
         BookCode: Text[10];
 }
 
+page 70941 "NB TSV Name Filtered"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field(BookCtl; BookCode) { ApplicationArea = All; TableRelation = "NB TSV Book" where(Name = const('Shared')); }
+        }
+    }
+    var
+        BookCode: Text[10];
+}
+
 page 70934 "NB TSV Name Var"
 {
     PageType = Card;
@@ -175,6 +207,7 @@ page 70934 "NB TSV Name Var"
 
 page 70935 "NB TSV Host Card"
 {
+
     PageType = Card;
     ApplicationArea = All;
     UsageCategory = None;
@@ -185,8 +218,12 @@ page 70935 "NB TSV Host Card"
         {
             field(BookCtl; Rec."Book Code") { ApplicationArea = All; }
             field(ActiveCtl; Rec."Active Code") { ApplicationArea = All; }
+            field(KeyHostCtl; Rec."Key Code") { ApplicationArea = All; }
+            field(IfCtl; IfCode) { ApplicationArea = All; TableRelation = if (Id = const(1)) "NB TSV Book"; }
         }
     }
+    var
+        IfCode: Code[10];
 }
 
 page 70936 "NB TSV Host List"
@@ -226,10 +263,12 @@ report 70938 "NB TSV Request"
             {
                 field(BookCtl; BookCode) { ApplicationArea = All; TableRelation = "NB TSV Book"; }
                 field(PairCtl; PairCode) { ApplicationArea = All; TableRelation = "NB TSV Pair"; }
+                field(FilteredCtl; FilteredText) { ApplicationArea = All; TableRelation = "NB TSV Book" where(Active = const(true)); }
             }
         }
     }
     var
         BookCode: Code[10];
         PairCode: Code[10];
+        FilteredText: Text[10];
 }

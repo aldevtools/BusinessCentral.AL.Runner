@@ -16,7 +16,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{RecordState, RtType, Value};
-use al_data::TableDef;
+use al_data::{Store as _, TableDef};
 use al_ir as ir;
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -380,22 +380,40 @@ impl Session {
         }
     }
 
-    /// The rows of `related` that pass `filters`, in primary key order, read as a TableRelation check reads them
-    /// (`relation_read_cx`). A TestPage entry into a control related to a table completes the typed key from them
-    /// (`pages/relation_text_entry.rs`).
-    pub(crate) fn related_rows(
+    /// Whether `related` holds a row that passes `filters`, read as a TableRelation check reads it (`relation_read_cx`).
+    pub(crate) fn related_exists(
         &mut self,
         rec: Option<&Rec>,
         related: &TableDef,
         filters: &[FieldFilter],
-    ) -> Result<Vec<Vec<Value>>, Signal> {
+    ) -> Result<bool, Signal> {
         let cx = self.relation_read_cx(rec, related)?;
-        let mut rows = Vec::new();
-        self.each_row_of(None, &cx, related, filters, |row| {
-            rows.push(row.to_vec());
-            Ok(())
-        })?;
-        Ok(rows)
+        self.store
+            .exists(&cx, related, filters)
+            .map_err(|e| Signal::unsupported(format!("{e}")))
+    }
+
+    /// The first row of `related` in primary key order that passes `filters`, read as a TableRelation check reads it
+    /// (`relation_read_cx`). A TestPage entry into a control related to a table completes the typed key from it
+    /// (`pages/relation_text_entry.rs`).
+    pub(crate) fn related_first(
+        &mut self,
+        rec: Option<&Rec>,
+        related: &TableDef,
+        filters: &[FieldFilter],
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        let cx = self.relation_read_cx(rec, related)?;
+        let scan = al_data::Scan {
+            key: 0,
+            filters,
+            ascending: true,
+            after: None,
+        };
+        let row = self
+            .store
+            .next(&cx, related, &scan)
+            .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
+        Ok(row.map(|r| r.to_vec()))
     }
 
     /// A source FlowFilter with a default buffer contributes no condition when unset

@@ -93,6 +93,10 @@ codeunit 70937 "NB TSV Tests"
                 TP.FiltCtl.SetValue(Typed);
             8:
                 TP.NamedCtl.SetValue(Typed);
+            9:
+                TP.CapMLCtl.SetValue(Typed);
+            10:
+                TP.KeyCtl.SetValue(Typed);
         end;
     end;
 
@@ -379,6 +383,7 @@ codeunit 70937 "NB TSV Tests"
         TP.Close();
     end;
 
+    // 'MN' completes as CodeVar_PrefixOneKey types it ('mn'); the Name 'Omni' holds the text too.
     [Test]
     procedure CodeVar_TextInAnotherField()
     var
@@ -503,12 +508,22 @@ codeunit 70937 "NB TSV Tests"
     [RequestPageHandler]
     procedure RequestHandler(var RP: TestRequestPage "NB TSV Request")
     begin
-        if RequestCtl = 1 then begin
-            RP.BookCtl.SetValue(RequestTyped);
-            RequestReading := RP.BookCtl.Value();
-        end else begin
-            RP.PairCtl.SetValue(RequestTyped);
-            RequestReading := RP.PairCtl.Value();
+        case RequestCtl of
+            1:
+                begin
+                    RP.BookCtl.SetValue(RequestTyped);
+                    RequestReading := RP.BookCtl.Value();
+                end;
+            2:
+                begin
+                    RP.PairCtl.SetValue(RequestTyped);
+                    RequestReading := RP.PairCtl.Value();
+                end;
+            3:
+                begin
+                    RP.FilteredCtl.SetValue(RequestTyped);
+                    RequestReading := RP.FilteredCtl.Value();
+                end;
         end;
         RP.Cancel().Invoke();
     end;
@@ -580,5 +595,126 @@ codeunit 70937 "NB TSV Tests"
         Commit();
         Report.RunModal(Report::"NB TSV Request", true);
         Same(RequestReading, 'P1');
+    end;
+
+    // The shapes the review of the runner pull request settled: a Code variable keeps main's answer where no cell measures
+    // it; the combinations corpus PR 1665 measures are served.
+    [Test]
+    procedure CodeVar_IntegerValueKeepsMain()
+    var
+        TP: TestPage "NB TSV Code Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        TP.BookCtl.SetValue(5);
+        Same(TP.BookCtl.Value(), '5');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure CodeVar_DutchSessionKeepsMain()
+    var
+        TP: TestPage "NB TSV Code Var";
+    begin
+        Seed();
+        GlobalLanguage(1043);
+        TP.OpenEdit();
+        Check(SetCode(TP, 1, 'mn'), 'ok');
+        Same(TP.BookCtl.Value(), 'MN');
+        TP.Close();
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure CodeVar_CaptionMLKeepsMain()
+    var
+        TP: TestPage "NB TSV Code Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        Check(SetCode(TP, 9, 'zzz'), 'ok');
+        Same(TP.CapMLCtl.Value(), 'ZZZ');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure CodeVar_IfRelationKeepsMain()
+    var
+        Host: Record "NB TSV Host";
+        TP: TestPage "NB TSV Host Card";
+    begin
+        Seed();
+        Host.Get(1);
+        TP.OpenEdit();
+        TP.GoToRecord(Host);
+        TP.IfCtl.SetValue('mn');
+        Same(TP.IfCtl.Value(), 'MN');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure CodeVar_KeyFieldPrefix()
+    var
+        TP: TestPage "NB TSV Code Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        Check(SetCode(TP, 10, 'mn'), 'ok');
+        Same(TP.KeyCtl.Value(), 'MNO');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure TextConstFilter_LowerPrefix()
+    var
+        TP: TestPage "NB TSV Name Filtered";
+    begin
+        Seed();
+        TP.OpenEdit();
+        TP.BookCtl.SetValue('ab');
+        Same(TP.BookCtl.Value(), 'ABC');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure HostField_OpenNewPrefix()
+    var
+        Host: Record "NB TSV Host";
+        TP: TestPage "NB TSV Host Card";
+    begin
+        Seed();
+        TP.OpenNew();
+        TP.BookCtl.SetValue('mn');
+        TP.Close();
+        Host.Get(0);
+        Same(Host."Book Code", 'MNO');
+    end;
+
+    [Test]
+    procedure HostField_KeyFieldPrefix()
+    var
+        Host: Record "NB TSV Host";
+        TP: TestPage "NB TSV Host Card";
+    begin
+        Seed();
+        Host.Get(1);
+        TP.OpenEdit();
+        TP.GoToRecord(Host);
+        TP.KeyHostCtl.SetValue('mn');
+        TP.Close();
+        Host.Get(1);
+        Same(Host."Key Code", 'MNO');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestHandler')]
+    procedure RequestTextVar_FilteredExactOutside()
+    begin
+        Seed();
+        RequestCtl := 3;
+        RequestTyped := 'XYZ';
+        Commit();
+        Report.RunModal(Report::"NB TSV Request", true);
+        Same(RequestReading, 'XYZ');
     end;
 }
