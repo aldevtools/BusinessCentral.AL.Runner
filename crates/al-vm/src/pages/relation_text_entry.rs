@@ -94,6 +94,11 @@ impl Session {
                 }
                 let ty = self.control_type(st, idx, value);
                 let text_variable = matches!(ty, Some(RtType::Text(_)));
+                // An Integer into a Text variable reads as its digits (Edges :582, :603).
+                let typed = match value {
+                    Value::Integer(n) if text_variable => Some(n.to_string()),
+                    _ => typed,
+                };
                 match ty {
                     Some(ty @ (RtType::Text(_) | RtType::Code(_))) if self.measured_variable_page(st, idx) => {
                         self.variable_entry(st, idx, typed.as_deref(), &ty, text.as_deref(), args)
@@ -153,19 +158,23 @@ impl Session {
         let Some(related) = self.measured_relation(text, text_variable)? else {
             return outside();
         };
-        let english = al_builtins::format::FormatCtx::language(self) == 1033;
+        // A non-English session gives the platform's own texts (Edges :510, :538, Dutch), which are not modelled.
+        if al_builtins::format::FormatCtx::language(self) != 1033 {
+            return outside();
+        }
         let key = related.key;
         let length = |t: &RtType| match t {
             RtType::Text(n) | RtType::Code(n) => *n,
             _ => None,
         };
-        let key_length = length(&related.table.fields[key].ty);
-        let fits = |n: Option<u32>| n.is_none_or(|n| Value::text_len(typed) <= n as usize);
+        let (control_length, key_length) = (length(ty), length(&related.table.fields[key].ty));
+        let fits = |t: &str, n: Option<u32>| n.is_none_or(|n| Value::text_len(t) <= n as usize);
+        let empty = matches!(self.control_value(st, idx)?, Value::Text(t) | Value::Code(t) if t.is_empty());
         if let Shape::NonKey(field) = related.shape {
-            // NameVar_* (:519-:567), NameVar_Blank (:1082) and RequestName_Exact (SetValueTableRelationMore.al:434): a Text
-            // variable from an empty control; the blank entry on a Card's.
-            let empty = matches!(self.control_value(st, idx)?, Value::Text(t) | Value::Code(t) if t.is_empty());
-            if !(english && empty && fits(length(ty))) || (blank && self.is_request_page(st)) {
+            // NameVar_* (:519-:567), NameVar_Blank (:1082), RequestName_Exact (More :434) and a Code variable's
+            // CodeName_Exact (Edges :363): from an empty control; the blank entry into a Card's Text variable.
+            let blank_measured = !blank || (text_variable && !self.is_request_page(st));
+            if !(empty && fits(typed, control_length) && blank_measured) {
                 return outside();
             }
             assume(Assumption::TestPageSetValueTableRelation);
@@ -175,21 +184,16 @@ impl Session {
             );
             return Err(self.relation_entry_error(st, idx, msg)?);
         }
-        // A blank entry is taken and OnValidate runs (TextVar_Blank :1070), as main did.
-        if blank {
+        // A blank entry is taken and OnValidate runs (TextVar_Blank :1070), and a text longer than the variable gives the
+        // length error (Edges :566), as on main.
+        if blank || !fits(typed, control_length) {
             return Ok(());
         }
-        // The completed key must fit the control: its length at least the key field's.
-        let holds_key = match (length(ty), key_length) {
-            (None, _) => true,
-            (Some(c), Some(k)) => c >= k,
-            (Some(_), None) => false,
-        };
         let Ok(Value::Code(upper)) = ops::convert(Value::Text(typed.into()), &RtType::Code(None)) else {
             return outside();
         };
         let upper = upper.to_string();
-        if !(english && typed == typed.trim() && fits(length(ty)) && fits(key_length) && holds_key) {
+        if !fits(&upper, key_length) {
             return outside();
         }
         let filter = match &related.shape {
@@ -198,6 +202,7 @@ impl Session {
         };
         let exact = field_filter(key, FilterExpr::Eq(Value::Code(upper.clone().into())));
         let exact = self.related_exists(None, &related.table, &[exact])?;
+        let padded = typed != typed.trim();
         // A Code variable held the upper-cased text of an exact key before this rule: the same value, read as main read it.
         if exact && !text_variable {
             return Ok(());
@@ -207,45 +212,101 @@ impl Session {
             false,
             "the TableRelation completion of a TestPage entry",
         )?;
-        let from = field_filter(key, FilterExpr::Range(Some(Value::Code(upper.clone().into())), None));
-        let filters: Vec<FieldFilter> = filter.iter().cloned().chain(std::iter::once(from)).collect();
-        let first = self
-            .related_first(None, &related.table, &filters)?
-            .map(|row| key_text(&row[key]))
-            .filter(|k| k.starts_with(&upper));
+        let first = if padded {
+            // A text with a leading or trailing space completes nothing (Edges :706, :721); with an exact key it is not
+            // measured.
+            let bare_card = matches!(related.shape, Shape::Bare) && !self.is_request_page(st);
+            if exact || !text_variable || !bare_card {
+                return outside();
+            }
+            None
+        } else {
+            self.first_key_starting(&related, filter.as_ref(), &upper)?
+        };
         match first {
             // The first key in key order inside the filter that starts with the text, case ignored, gives its stored key
-            // (:408, :457, :958, :971, :1010, :1248, :1269; SetValueTableRelationMore.al:377, :422, :504, :547, :628, :785), also
-            // beside an exact key outside the filter (SetValueTableRelationMore.al:797). A lower-case exact key inside a filter
-            // is not measured.
+            // (:408, :457, :958, :971, :1010, :1248, :1269; More :377, :422, :504, :547, :628, :785; Edges :411), also
+            // beside an exact key outside the filter (More :797, Edges :641) and as the exact key inside it beside a longer
+            // one outside (Edges :625). A lower-case exact key inside a filter is not measured.
             Some(found) => {
                 if filter.is_some() && typed != upper && found == upper {
                     return outside();
+                }
+                // A key longer than the control: the length error (Edges :657), measured on a Code variable.
+                if !fits(&found, control_length) {
+                    if text_variable || !empty {
+                        return outside();
+                    }
+                    assume(Assumption::TestPageSetValueTableRelation);
+                    return Err(self.relation_entry_error(st, idx, too_long(&found, control_length))?);
                 }
                 assume(Assumption::TestPageSetValueTableRelation);
                 args[0] = Value::Text(found.into());
                 Ok(())
             }
-            // Else an exact key outside the filter is taken as typed (:494, :984; SetValueTableRelationMore.al:400, :606).
+            // Else an exact key outside the filter is taken as typed (:494, :984; More :400, :606).
             None if exact => {
                 assume(Assumption::TestPageSetValueTableRelation);
                 args[0] = Value::Text(typed.into());
                 Ok(())
             }
             // Else the does-not-exist error with the captions and the Code-converted text (:432, :469, :506, :997, :1023,
-            // :1035, :1159, :1210; SetValueTableRelationMore.al:388, :411, :458, :486, :525, :564, :617); the control keeps
-            // its value (:1048; SetValueTableRelationMore.al:525).
+            // :1035, :1159, :1210; More :388, :411, :458, :486, :525, :564, :617; Edges :385, :411, :582, :706); the control
+            // keeps its value (:1048; More :525).
             None => {
                 assume(Assumption::TestPageSetValueTableRelation);
                 let mut row = vec![Value::Null; related.table.fields.len()];
                 row[key] = Value::Code(upper.into());
                 let msg = format!(
                     "The {} does not exist. Identification fields and values: {}",
-                    self.caption(&related.table),
+                    self.related_caption(&related),
                     self.identification(&related.table, &row)?
                 );
                 Err(self.relation_entry_error(st, idx, msg)?)
             }
+        }
+    }
+
+    /// The first key of the related table in key order, inside `filter`, that starts with `upper`. A key stored as text is
+    /// read from `upper` on, one row; a key stored as an Integer sorts by number, so the rows are read until one starts with it
+    /// (Edges :411 SqlDataType_Cells: '1' gives 12 before 123, past 5).
+    fn first_key_starting(
+        &mut self,
+        related: &Related,
+        filter: Option<&FieldFilter>,
+        upper: &str,
+    ) -> Result<Option<String>, Signal> {
+        let key = related.key;
+        let mut filters: Vec<FieldFilter> = filter.into_iter().cloned().collect();
+        let by_text = related.table.fields[key].code_storage == CodeStorage::Text;
+        if by_text {
+            filters.push(field_filter(
+                key,
+                FilterExpr::Range(Some(Value::Code(upper.into())), None),
+            ));
+        }
+        let found = self.related_find(None, &related.table, &filters, |row| {
+            let starts = key_text(&row[key]).starts_with(upper);
+            if by_text || starts { Some(starts) } else { None }
+        })?;
+        Ok(found.map(|row| key_text(&row[key])))
+    }
+
+    /// The related table's caption in the does-not-exist text: its CaptionML's ENU entry where it declares one (Edges :385),
+    /// else its caption.
+    fn related_caption(&self, related: &Related) -> String {
+        let engine = self.engine();
+        let props = &engine.program.objects[related.table.object as usize].properties;
+        let prop = |n: &str| {
+            props
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(n))
+                .map(|(_, v)| v.as_str())
+        };
+        match (prop("Caption"), prop("CaptionML")) {
+            (None, Some(ml)) => crate::platform::objects::declared_caption(None, Some(ml), &related.table.name)
+                .unwrap_or_else(|_| al_builtins::native::UNPINNED_ERROR.to_string()),
+            _ => self.caption(&related.table),
         }
     }
 
@@ -271,26 +332,35 @@ impl Session {
             Some([k]) if matches!(table.fields[*k].ty, RtType::Code(_)) => *k,
             _ => return Ok(None),
         };
-        if table.fields[key].code_storage != CodeStorage::Text
-            || declares_caption_ml(&engine.program.objects[*object].properties)
-            || caption_ml_of_field(&engine, *object, key)
-        {
+        // A key stored as an Integer is measured on a Code variable (Edges :411), CaptionML on a Text variable (Edges :385).
+        let storage = match table.fields[key].code_storage {
+            CodeStorage::Text => true,
+            CodeStorage::Integer => !text_variable,
+            _ => false,
+        };
+        let caption_ml = declares_caption_ml(&engine.program.objects[*object].properties)
+            || caption_ml_of_field(&engine, *object, key);
+        if !storage || (caption_ml && !text_variable) {
             return Ok(None);
         }
         let named = |pos: usize| self.field_caption(&table, pos) == table.fields[pos].name;
         let position = |n: &str| table.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n));
         let wheres = text[head.len()..].trim();
+        let integer_key = table.fields[key].code_storage == CodeStorage::Integer;
+        if integer_key && (field_name.is_some() || !wheres.is_empty()) {
+            return Ok(None);
+        }
         let shape = match (field_name.map(|n| position(&n)), wheres.is_empty()) {
             (None, true) => Shape::Bare,
-            (Some(Some(p)), true) if p == key => Shape::KeyField,
-            (Some(Some(p)), true) if text_variable && table.keys.iter().all(|k| !k.contains(&p)) => {
+            (Some(Some(p)), true) if p == key && !caption_ml => Shape::KeyField,
+            (Some(Some(p)), true) if table.keys.iter().all(|k| !k.contains(&p)) => {
                 let table_named = self.caption(&table) == table.name;
-                if !(named(p) && named(key) && table_named) || caption_ml_of_field(&engine, *object, p) {
+                if !(named(p) && named(key) && table_named) || caption_ml || caption_ml_of_field(&engine, *object, p) {
                     return Ok(None);
                 }
                 Shape::NonKey(p)
             }
-            (None, false) if text_variable => {
+            (None, false) if text_variable && !caption_ml => {
                 let Some((name, constant)) = one_const_where(wheres) else {
                     return Ok(None);
                 };
@@ -331,13 +401,13 @@ impl Session {
     }
 
     /// The entry `typed` into a Code table field (position `pos` of the page's record) related to a table: a prefix of a key,
-    /// case ignored, where no key is the text, takes the first such key in key order (:606, :1196;
-    /// SetValueTableRelationMore.al:662, :676, :704, :746), also over a held value and on an OpenNew row. Measured on a Card over
-    /// its source table opened on its own, the control the page's own with no extension trigger, related to the table or its
-    /// key field, whose primary key is one Code field no longer than the field, with no CaptionML, in an English session.
-    /// Everywhere else, and for an exact key or no key that starts with the text, the entry keeps main's path: it gives the
-    /// "cannot be found" error and keeps the held value (:619, SetValueTableRelationMore.al:690, :758), and a where() relation
-    /// applies its filter to the exact key (:1170, :1183).
+    /// case ignored, where no key is the text, takes the first such key in key order (:606, :1196; More :662, :676, :704,
+    /// :746; Edges :461 IfRelation_Kind1Prefix through the arm that applies), also over a held value and on an OpenNew row; a
+    /// key longer than the empty field gives the length error (Edges :678). Measured on a Card over its source table opened on
+    /// its own, the control the page's own with no extension trigger, related to the table or its key field, whose primary key
+    /// is one Code field stored as text, with no CaptionML, in an English session. Everywhere else, and for an exact key or no
+    /// key that starts with the text, the entry keeps main's path: it gives the "cannot be found" error and keeps the held
+    /// value (:619; More :690, :758; Edges :493), and a where() relation applies its filter to the exact key (:1170, :1183).
     fn field_prefix_entry(
         &mut self,
         st: &St,
@@ -359,10 +429,6 @@ impl Session {
         let Some(field) = self.control_field(st, idx) else {
             return Ok(());
         };
-        let arm = match field.relation_arms.as_slice() {
-            [arm] if arm.conditions.is_empty() && arm.wheres.as_deref() == Some(&[]) => arm.clone(),
-            _ => return Ok(()),
-        };
         let Ok(Value::Code(upper)) = ops::convert(Value::Text(typed.into()), &RtType::Code(None)) else {
             return Ok(());
         };
@@ -372,7 +438,11 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        let Some(object) = arm.table else {
+        // The arm whose condition holds (an `if` relation: Edges :461-:493), as the TableRelation check picks it.
+        let Some(arm) = self.relation_arm(&rec, &table, pos)? else {
+            return Ok(());
+        };
+        let (Some(object), Some(&[])) = (arm.table, arm.wheres.as_deref()) else {
             return Ok(());
         };
         let Some(related) = engine.tables[object].clone() else {
@@ -382,16 +452,15 @@ impl Session {
             Some([k]) if matches!(related.fields[*k].ty, RtType::Code(_)) => *k,
             _ => return Ok(()),
         };
-        // The completed key must fit the field.
-        let fits = match (&field.ty, &related.fields[key].ty) {
-            (RtType::Code(Some(f)), RtType::Code(Some(k))) => f >= k && Value::text_len(typed) <= *k as usize,
-            _ => false,
+        let (field_length, fits_key) = match (&field.ty, &related.fields[key].ty) {
+            (RtType::Code(Some(f)), RtType::Code(Some(k))) => (*f, Value::text_len(typed) <= *k as usize),
+            _ => return Ok(()),
         };
         let checked = engine.field_facts[table.object as usize][pos].validate_relation;
         let temporary = engine.object_facts[object].temporary();
         let caption_ml = declares_caption_ml(&engine.program.objects[object].properties)
             || caption_ml_of_field(&engine, object, key);
-        if !(fits && checked)
+        if !(fits_key && checked)
             || arm.field.is_some_and(|f| f != key)
             || temporary
             || caption_ml
@@ -404,18 +473,46 @@ impl Session {
             return Ok(());
         }
         let from = field_filter(key, FilterExpr::Range(Some(Value::Code(upper.clone().into())), None));
-        let Some(found) = self
-            .related_first(Some(&rec), &related, &[from])?
-            .map(|row| key_text(&row[key]))
-            .filter(|k| k.starts_with(&upper))
-        else {
+        let found = self.related_find(Some(&rec), &related, &[from], |row| {
+            Some(key_text(&row[key]).starts_with(&upper))
+        })?;
+        let Some(found) = found.map(|row| key_text(&row[key])) else {
             return Ok(());
         };
         self.unseeded_read(&related, false, "the TableRelation completion of a TestPage entry")?;
+        if Value::text_len(&found) > field_length as usize {
+            let empty = matches!(&rec.borrow().fields[pos], Value::Code(t) if t.is_empty());
+            if !empty {
+                return Ok(());
+            }
+            assume(Assumption::TestPageSetValueTableRelation);
+            let caption = self.control_caption(st, idx)?;
+            let frame = self.validation_frame(st, idx, &caption);
+            let suffix = self.validation_suffix(st, idx, true);
+            let msg = too_long(&found, Some(field_length));
+            return Err(super::validation_text::validation_signal(
+                &self.engine(),
+                st,
+                idx,
+                msg,
+                suffix,
+                "TestValidation",
+                frame,
+            ));
+        }
         assume(Assumption::TestPageSetValueTableRelation);
         args[0] = Value::Code(found.into());
         Ok(())
     }
+}
+
+/// The length error of `value` written into a control of `length` characters (Edges :657, :678).
+fn too_long(value: &str, length: Option<u32>) -> String {
+    format!(
+        "The length of the string is {}, but it must be less than or equal to {} characters. Value: {value}",
+        Value::text_len(value),
+        length.unwrap_or_default()
+    )
 }
 
 /// Whether `properties` declare a `CaptionML`.
@@ -483,6 +580,11 @@ fn one_const_where(wheres: &str) -> Option<(String, String)> {
         return None;
     }
     let constant = rest[5..].trim_start().strip_prefix('(')?.strip_suffix(')')?.trim();
+    // A quoted constant (`const('Shared')`, More :595) is its text without the quotes.
+    let constant = match constant.strip_prefix('\'').and_then(|c| c.strip_suffix('\'')) {
+        Some(inner) => inner,
+        None => constant,
+    };
     let plain = !constant.is_empty() && !constant.contains(['(', ')', '\'', '"', ',']);
     (!name.is_empty() && plain).then(|| (name.to_string(), constant.to_string()))
 }
@@ -503,7 +605,11 @@ mod tests {
         );
         assert_eq!(one_const_where("where(Active = filter(true))"), None);
         assert_eq!(one_const_where("where(Active = const(true), Name = const(A))"), None);
-        assert_eq!(one_const_where("where(Name = const('A B'))"), None);
+        assert_eq!(
+            one_const_where("where(Name = const('A B'))"),
+            Some(("Name".into(), "A B".into()))
+        );
+        assert_eq!(one_const_where("where(Name = const('it''s'))"), None);
         assert_eq!(one_const_where("where(Code = field(Other))"), None);
     }
 }

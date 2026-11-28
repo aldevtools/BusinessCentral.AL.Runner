@@ -105,11 +105,13 @@ page 70930 "NB TSV Text Var"
                 end;
             }
             field(ValidatedCtl; Validated) { ApplicationArea = All; Editable = false; }
+            field(CapMLTextCtl; CapMLText) { ApplicationArea = All; TableRelation = "NB TSV CapML"; }
         }
     }
     var
         BookCode: Text[10];
         Validated: Integer;
+        CapMLText: Text[10];
 }
 
 page 70931 "NB TSV Code Var"
@@ -129,6 +131,7 @@ page 70931 "NB TSV Code Var"
             field(NamedCtl; NamedCode) { ApplicationArea = All; TableRelation = "NB TSV Named"; }
             field(CapMLCtl; CapMLCode) { ApplicationArea = All; TableRelation = "NB TSV CapML"; }
             field(KeyCtl; KeyCode) { ApplicationArea = All; TableRelation = "NB TSV Book"."Code"; }
+            field(NameCodeCtl; NameCode) { ApplicationArea = All; TableRelation = "NB TSV Book".Name; }
             field(FiltCtl; FiltCode) { ApplicationArea = All; TableRelation = "NB TSV Book" where(Active = const(true)); }
         }
     }
@@ -142,6 +145,7 @@ page 70931 "NB TSV Code Var"
         NamedCode: Code[10];
         CapMLCode: Code[10];
         KeyCode: Code[10];
+        NameCode: Code[30];
 }
 
 pageextension 70932 "NB TSV Code Var Ext" extends "NB TSV Code Var"

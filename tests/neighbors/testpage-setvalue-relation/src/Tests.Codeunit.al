@@ -717,4 +717,52 @@ codeunit 70937 "NB TSV Tests"
         Report.RunModal(Report::"NB TSV Request", true);
         Same(RequestReading, 'XYZ');
     end;
+
+    // The edges corpus PR 1668 measures.
+    [Test]
+    procedure CodeVar_NonKeyField()
+    var
+        TP: TestPage "NB TSV Code Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        asserterror TP.NameCodeCtl.SetValue('Shared');
+        Same(GetLastErrorText(), 'Validation error for Field: NameCodeCtl,  Message = ''The following field must be included into the table''s primary key: Field: Name Table: NB TSV Book''');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure TextVar_IntegerNoRow()
+    var
+        TP: TestPage "NB TSV Text Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        asserterror TP.BookCtl.SetValue(5);
+        Same(GetLastErrorText(), 'Validation error for Field: BookCtl,  Message = ''The NB TSV Book does not exist. Identification fields and values: Code=''5''''');
+        TP.Close();
+    end;
+
+    [Test]
+    procedure TextVar_PaddedCompletesNothing()
+    var
+        TP: TestPage "NB TSV Text Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        Check(SetText(TP, ' mn'), NoRowText('BookCtl', 'MN'));
+        TP.Close();
+    end;
+
+    [Test]
+    procedure TextVar_CaptionMLNoRow()
+    var
+        TP: TestPage "NB TSV Text Var";
+    begin
+        Seed();
+        TP.OpenEdit();
+        asserterror TP.CapMLTextCtl.SetValue('zzz');
+        Same(GetLastErrorText(), 'Validation error for Field: CapMLTextCtl,  Message = ''The Book ML does not exist. Identification fields and values: Code=''ZZZ''''');
+        TP.Close();
+    end;
 }

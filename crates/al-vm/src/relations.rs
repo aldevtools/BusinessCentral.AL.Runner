@@ -393,27 +393,39 @@ impl Session {
             .map_err(|e| Signal::unsupported(format!("{e}")))
     }
 
-    /// The first row of `related` in primary key order that passes `filters`, read as a TableRelation check reads it
-    /// (`relation_read_cx`). A TestPage entry into a control related to a table completes the typed key from it
+    /// The first row of `related` in primary key order that passes `filters` and that `take` accepts, read as a TableRelation
+    /// check reads it (`relation_read_cx`): `take` answers `Some(true)` to take the row, `Some(false)` to stop without one, and
+    /// `None` to read the next row. A TestPage entry into a control related to a table completes the typed key with it
     /// (`pages/relation_text_entry.rs`).
-    pub(crate) fn related_first(
+    pub(crate) fn related_find(
         &mut self,
         rec: Option<&Rec>,
         related: &TableDef,
         filters: &[FieldFilter],
+        mut take: impl FnMut(&[Value]) -> Option<bool>,
     ) -> Result<Option<Vec<Value>>, Signal> {
         let cx = self.relation_read_cx(rec, related)?;
-        let scan = al_data::Scan {
-            key: 0,
-            filters,
-            ascending: true,
-            after: None,
-        };
-        let row = self
-            .store
-            .next(&cx, related, &scan)
-            .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
-        Ok(row.map(|r| r.to_vec()))
+        let mut after: Option<Vec<Value>> = None;
+        loop {
+            let scan = al_data::Scan {
+                key: 0,
+                filters,
+                ascending: true,
+                after: after.as_deref(),
+            };
+            let Some(row) = self
+                .store
+                .next(&cx, related, &scan)
+                .map_err(|e| Signal::unsupported(format!("store error {e}")))?
+            else {
+                return Ok(None);
+            };
+            match take(&row) {
+                Some(true) => return Ok(Some(row.to_vec())),
+                Some(false) => return Ok(None),
+                None => after = Some(al_data::position(related, 0, &row)),
+            }
+        }
     }
 
     /// A source FlowFilter with a default buffer contributes no condition when unset

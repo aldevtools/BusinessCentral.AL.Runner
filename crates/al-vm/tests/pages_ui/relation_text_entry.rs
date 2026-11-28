@@ -111,8 +111,11 @@ fn a_code_variable_related_to_a_compound_key_keeps_the_typed_text() {
 }
 
 #[test]
-fn a_code_variable_shorter_than_the_key_keeps_the_typed_text() {
-    assert_eq!(al_testkit::text(run(&src(BOOK, "Code[2]", MNO, &set_var("'M'")))), "M");
+fn a_completed_key_longer_than_a_code_variable_gives_the_length_error() {
+    assert_eq!(
+        al_testkit::error_message(run(&src(BOOK, "Code[2]", MNO, &set_var("'M'")))),
+        "Validation error for Field: Ctl,  Message = 'The length of the string is 3, but it must be less than or equal to 2 characters. Value: MNO'"
+    );
 }
 
 #[test]
@@ -125,11 +128,11 @@ fn a_code_variable_with_a_where_keeps_the_typed_text() {
 }
 
 #[test]
-fn a_code_variable_related_to_a_field_in_no_key_keeps_the_typed_text() {
+fn a_code_variable_related_to_a_field_in_no_key_gives_the_primary_key_error() {
     let control = r#"TableRelation = "RT Book".Name;"#;
     assert_eq!(
-        al_testkit::text(run(&src(control, "Code[10]", MNO, &set_var("'mn'")))),
-        "MN"
+        al_testkit::error_message(run(&src(control, "Code[10]", MNO, &set_var("'mn'")))),
+        "Validation error for Field: Ctl,  Message = 'The following field must be included into the table's primary key: Field: Name Table: RT Book'"
     );
 }
 
@@ -189,16 +192,34 @@ fn a_lower_case_exact_key_inside_the_filter_is_refused() {
 }
 
 #[test]
-fn a_padded_text_into_a_text_variable_is_refused() {
-    refused(&src(BOOK, "Text[10]", MNO, &set_var("' mn'")));
+fn a_padded_text_into_a_text_variable_completes_nothing() {
+    assert_eq!(
+        al_testkit::error_message(run(&src(BOOK, "Text[10]", MNO, &set_var("' mn'")))),
+        "Validation error for Field: Ctl,  Message = 'The RT Book does not exist. Identification fields and values: Code='MN''"
+    );
 }
 
-// A table field keeps main's path when the completed key would not fit it.
+#[test]
+fn a_padded_exact_key_into_a_text_variable_is_refused() {
+    refused(&src(BOOK, "Text[10]", MNO, &set_var("' MNO'")));
+}
 
 #[test]
-fn a_table_field_shorter_than_the_key_keeps_mains_error() {
+fn an_integer_into_a_text_variable_without_a_row_names_its_digits() {
+    assert_eq!(
+        al_testkit::error_message(run(&src(BOOK, "Text[10]", MNO, &set_var("5")))),
+        "Validation error for Field: Ctl,  Message = 'The RT Book does not exist. Identification fields and values: Code='5''"
+    );
+}
+
+// A completed key longer than the control gives the length error (SetValueTableRelationEdges.al :657, :678).
+
+#[test]
+fn a_completed_key_longer_than_a_table_field_gives_the_length_error() {
     let body =
         "H.OpenEdit();\n        H.GoToKey(1);\n        H.ShortCtl.SetValue('AB');\n        exit(H.ShortCtl.Value());";
-    let message = al_testkit::error_message(run(&src(BOOK, "Code[10]", &[("ABCDE", true)], body)));
-    assert!(message.contains("cannot be found in the related table"), "{message}");
+    assert_eq!(
+        al_testkit::error_message(run(&src(BOOK, "Code[10]", &[("ABCDE", true)], body))),
+        "Validation error for Field: ShortCtl,  Message = 'The length of the string is 5, but it must be less than or equal to 3 characters. Value: ABCDE (Select Refresh to discard errors)'"
+    );
 }
