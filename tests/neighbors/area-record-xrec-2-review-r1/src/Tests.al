@@ -730,6 +730,144 @@ codeunit 50489 "XR2 R50489"
     end;
 }
 
+// Review round 2 (H7): FindFirst after a write to the row keeps main's answer.
+codeunit 50441 "XR2 R50441"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FindFirst_AfterOtherModify()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+        Other: Record "XR2 Item";
+        Read: Record "XR2 Item";
+    begin
+        Lib.AfterInsert(Item, 1);
+        Other.Get('T1');
+        Other.Extra := 1;
+        Other.Modify(false);
+        Read.FindFirst();
+        Read.Validate(Value, 15);
+        Lib.Report(Read);
+    end;
+}
+
+codeunit 50442 "XR2 R50442"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FindFirst_AfterOtherModifyAll()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+        Other: Record "XR2 Item";
+        Read: Record "XR2 Item";
+    begin
+        Lib.AfterInsert(Item, 1);
+        Other.ModifyAll(Extra, 1, false);
+        Read.FindFirst();
+        Read.Validate(Value, 15);
+        Lib.Report(Read);
+    end;
+}
+
+codeunit 50443 "XR2 R50443"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FindFirst_AfterOtherRename()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+        Other: Record "XR2 Item";
+        Read: Record "XR2 Item";
+    begin
+        Lib.AfterInsert(Item, 1);
+        Other.Get('T1');
+        Other.Rename('T2');
+        Read.FindFirst();
+        Read.Validate(Value, 15);
+        Lib.Report(Read);
+    end;
+}
+
+codeunit 50444 "XR2 R50444"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FindFirst_AfterOtherDeleteInsert()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+        Other: Record "XR2 Item";
+        Read: Record "XR2 Item";
+    begin
+        Lib.AfterInsert(Item, 1);
+        Other.Get('T1');
+        Other.Delete(false);
+        Other.Insert(false);
+        Read.FindFirst();
+        Read.Validate(Value, 15);
+        Lib.Report(Read);
+    end;
+}
+
+codeunit 50445 "XR2 R50445"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FindFirst_AfterOtherModifyTrue()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+        Other: Record "XR2 Item";
+        Read: Record "XR2 Item";
+    begin
+        Lib.AfterInsert(Item, 1);
+        Other.Get('T1');
+        Other.Extra := 1;
+        Other.Modify(true);
+        Read.FindFirst();
+        Read.Validate(Value, 15);
+        Lib.Report(Read);
+    end;
+}
+
+codeunit 50446 "XR2 R50446"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FindFirst_AfterTwoOtherModifies()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+        Other: Record "XR2 Item";
+        Read: Record "XR2 Item";
+    begin
+        Lib.AfterInsert(Item, 1);
+        Other.Get('T1');
+        Other.Extra := 1;
+        Other.Modify(false);
+        Other.Extra := 2;
+        Other.Modify(false);
+        Read.FindFirst();
+        Read.Validate(Value, 15);
+        Lib.Report(Read);
+    end;
+}
+
 // Last: its Commit marks the tests after it.
 codeunit 50498 "XR2 R50498"
 {
