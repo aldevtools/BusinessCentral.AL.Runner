@@ -1,6 +1,8 @@
 //! The old corpus citation form that `--convert-citations` replaces, and its one parser: `[path/]File.al`, optionally with lines
 //! (`:12`, `:12-14`, `:273,312`, `:29, :59`, `:12 and :20`), and the bare `:line` continuations that cite more lines of
-//! a nearby `File.al` in the same text (`... (Foo.al:12) ... it is not 1 (:168)`). In a Rust file only comments are
+//! a nearby `File.al` in the same text (`... (Foo.al:12) ... it is not 1 (:168)`). A citation by name
+//! (`File.al:Name`) may name more members of the file after it (`Name_1 and _2`, `Name_1..3`, `Name, :Other`; [`More`]).
+//! In a Rust file only comments are
 //! read: a path in a string literal is code (`include_str!`, gate evidence) or a registry text, and stays. `Key` is what
 //! a citation is looked up by in the runner history. This module stays when the converter goes: the check that no old
 //! citation is left uses `find`. Entry points: `find`, `Key`.
@@ -24,6 +26,8 @@ pub struct OldCite {
     pub lines: Vec<(u32, u32)>,
     /// The member named after the path (`File.al:Name`) instead of lines.
     pub member: Option<String>,
+    /// The more members named after it, in order ([`OldCite::names`] reads them).
+    pub more: Vec<More>,
     /// A bare continuation: the index (in `find`'s result) of the file citation it continues, `None` when no file
     /// citation is near enough.
     pub parent: Option<usize>,
@@ -82,10 +86,15 @@ pub fn find(text: &str, form: Form) -> Vec<OldCite> {
         }
         let (lines, mut end) = line_list(text, dot + 3);
         let member = lines.is_empty().then(|| member_at(text, dot + 3)).flatten();
+        let mut more = Vec::new();
         if let Some(m) = &member {
             end = dot + 4 + m.len();
+            if b.get(end) != Some(&b'*') {
+                (more, end) = more_names(text, end);
+            }
         }
-        // `File.al:12:5` (no list), `File.al:Pk*_Order` (a pattern of names), or a path or list that names more lines.
+        // `File.al:12:5` (no list), `File.al:Pk*_Order` or `Name, _Dec_*` (a pattern of names), or a path or list that
+        // names more lines.
         let odd = match (&member, lines.is_empty()) {
             (Some(_), _) => b.get(end) == Some(&b'*'),
             (None, true) => {
@@ -98,6 +107,7 @@ pub fn find(text: &str, form: Form) -> Vec<OldCite> {
             path: text[start..dot + 3].to_string(),
             lines,
             member,
+            more,
             parent: None,
             bare: false,
             in_comment: in_comment(start),
@@ -117,6 +127,7 @@ pub fn find(text: &str, form: Form) -> Vec<OldCite> {
                 path: String::new(),
                 lines,
                 member: None,
+                more: Vec::new(),
                 parent: None,
                 bare: true,
                 in_comment: true,
@@ -151,12 +162,13 @@ pub enum Key {
     Line(String),
 }
 
-/// A file citation without its folders: the file name, the lines and the member.
+/// A file citation without its folders: the file name, the lines and the members.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Cited {
     name: String,
     lines: Vec<(u32, u32)>,
     member: Option<String>,
+    more: Vec<More>,
 }
 
 /// What one line of text writes, in the form [`Key`] compares.
@@ -193,6 +205,7 @@ impl Cited {
             name: file_name(&c.path).to_string(),
             lines: c.lines.clone(),
             member: c.member.clone(),
+            more: c.more.clone(),
         }
     }
 }
@@ -231,7 +244,67 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// One more member named after a citation by name (review r3 of PR 9454, follow-up 3).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum More {
+    /// `, :Other`: a whole name.
+    Name(String),
+    /// ` and _2`, `, _Import`: a suffix that replaces the end of the cited name.
+    Suffix(String),
+    /// ` to _3`, `..3`: the last name of a run of numbered names that starts at the name before it; a suffix as
+    /// [`More::Suffix`], or digits that replace the number the name before it ends in.
+    UpTo(String),
+}
+
 impl OldCite {
+    /// The members a citation by name names: its own name, then each of [`OldCite::more`] read against it. A suffix
+    /// is read at every `_` of the name (`A_B_C, _D` gives `A_D` or `A_B_D`) and at every lower-case-to-upper-case
+    /// step without its `_` (`A_BcDe, _Fg` gives `A_BcFg`); it names a member only when exactly one reading is a name
+    /// `has` knows. A run names each number from the name before it to its end; each must be a name `has` knows. An
+    /// error says why the names cannot be told, so that the citation is left for a hand fix.
+    pub fn names(&self, has: impl Fn(&str) -> bool) -> Result<Vec<String>, String> {
+        let Some(first) = &self.member else {
+            return Ok(Vec::new());
+        };
+        let mut out = vec![first.clone()];
+        let read = |s: &str| -> Result<String, String> {
+            let found: BTreeSet<String> = suffix_readings(first, s).into_iter().filter(|n| has(n)).collect();
+            let mut it = found.iter();
+            match (it.next(), it.next()) {
+                (Some(n), None) => Ok(n.clone()),
+                (None, _) => Err(format!("no member reads as `{first}` ending in `{s}`")),
+                (Some(a), Some(b)) => Err(format!("`{s}` after `{first}` reads as `{a}` or `{b}`")),
+            }
+        };
+        for m in &self.more {
+            match m {
+                More::Name(n) => out.push(n.clone()),
+                More::Suffix(s) => out.push(read(s)?),
+                More::UpTo(s) => {
+                    let prev = out.last().cloned().unwrap_or_default();
+                    let (stem, from) = numbered(&prev).ok_or_else(|| format!("`{prev}` ends in no number"))?;
+                    let last = if s.bytes().all(|c| c.is_ascii_digit()) {
+                        format!("{stem}{s}")
+                    } else {
+                        read(s)?
+                    };
+                    let to = match numbered(&last) {
+                        Some((st, to)) if st == stem && to > from => to,
+                        _ => return Err(format!("`{prev}` to `{last}` is no run of numbers")),
+                    };
+                    for k in from + 1..=to {
+                        let n = format!("{stem}{k}");
+                        if !has(&n) {
+                            return Err(format!("no member is named `{n}`"));
+                        }
+                        out.push(n);
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// The text line of `text` that holds this citation.
     pub fn line_in<'t>(&self, text: &'t str) -> &'t str {
         let start = text[..self.at.start].rfind('\n').map_or(0, |i| i + 1);
@@ -240,6 +313,87 @@ impl OldCite {
             .map_or(text.len(), |i| self.at.start + i);
         &text[start..end]
     }
+}
+
+/// Each name that suffix `s` (`_D`) makes of `name`: `name` cut at one of its `_` with `s` after it, or cut at one of
+/// its lower-case-to-upper-case steps with `s` after it without its `_`.
+fn suffix_readings(name: &str, s: &str) -> Vec<String> {
+    let b = name.as_bytes();
+    let bare = s.trim_start_matches('_');
+    let mut out = Vec::new();
+    for k in 1..b.len() {
+        if b[k] == b'_' {
+            out.push(format!("{}{s}", &name[..k]));
+        } else if b[k].is_ascii_uppercase() && (b[k - 1].is_ascii_lowercase() || b[k - 1].is_ascii_digit()) {
+            out.push(format!("{}{bare}", &name[..k]));
+        }
+    }
+    out
+}
+
+/// A name that ends in a number without a leading zero (`Export_12`): the text before the number and the number.
+fn numbered(name: &str) -> Option<(&str, u32)> {
+    let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    let digits = &name[stem.len()..];
+    (!digits.is_empty() && (digits == "0" || !digits.starts_with('0')))
+        .then(|| digits.parse().ok().map(|n| (stem, n)))
+        .flatten()
+}
+
+/// The more members named after a citation by name that ends at `at`, and the byte after the last one: each a run of
+/// ` `, `,`, `/` and `&` (or `..`), maybe `and`, `or` or `to` and blanks, then `:Name`, `_Suffix`, or after `..` or
+/// `to` digits. It stops at anything else, such as a whole name without `:` (prose).
+fn more_names(text: &str, at: usize) -> (Vec<More>, usize) {
+    let b = text.as_bytes();
+    let word_len = |from: usize| {
+        b[from..]
+            .iter()
+            .take_while(|c| c.is_ascii_alphanumeric() || **c == b'_')
+            .count()
+    };
+    let mut out = Vec::new();
+    let mut i = at;
+    loop {
+        let (mut j, mut run) = if text[i..].starts_with("..") {
+            (i + 2, true)
+        } else {
+            (i + b[i..].iter().take_while(|c| b" ,/&".contains(c)).count(), false)
+        };
+        if j > i
+            && !run
+            && let Some(w) = ["and ", "or ", "to "].iter().find(|w| text[j..].starts_with(**w))
+        {
+            run = *w == "to ";
+            j += w.len();
+            j += b[j..].iter().take_while(|c| **c == b' ').count();
+        }
+        if j == i {
+            break;
+        }
+        let next = match b.get(j) {
+            Some(b':') if !run && b.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') => {
+                let n = word_len(j + 1);
+                Some((More::Name(text[j + 1..j + 1 + n].to_string()), j + 1 + n))
+            }
+            Some(b'_') => {
+                let n = word_len(j);
+                let s = text[j..j + n].to_string();
+                Some((if run { More::UpTo(s) } else { More::Suffix(s) }, j + n))
+            }
+            Some(c) if run && c.is_ascii_digit() => {
+                let n = word_len(j);
+                let s = &text[j..j + n];
+                s.bytes()
+                    .all(|c| c.is_ascii_digit())
+                    .then(|| (More::UpTo(s.to_string()), j + n))
+            }
+            _ => None,
+        };
+        let Some((m, end)) = next else { break };
+        out.push(m);
+        i = end;
+    }
+    (out, i)
 }
 
 /// The 1-based line of byte `at`.
@@ -690,6 +844,72 @@ mod tests {
             "// :168",
         ] {
             assert!(!has(line), "{line}");
+        }
+    }
+
+    /// Review r3 of PR 9454, follow-up 3: the more names after a citation by name are part of it.
+    #[test]
+    fn more_names_after_a_citation_by_name_are_read() {
+        let s = |x: &str| More::Suffix(x.into());
+        let up = |x: &str| More::UpTo(x.into());
+        let cases: [(&str, &str, Vec<More>); 9] = [
+            ("A.al:T_1 and _2 pin", "A.al:T_1 and _2", vec![s("_2")]),
+            ("A.al:T_1..3, x", "A.al:T_1..3", vec![up("3")]),
+            (
+                "A.al:T_1 to _4 and _8, Other_1 and _2",
+                "A.al:T_1 to _4 and _8",
+                vec![up("_4"), s("_8")],
+            ),
+            ("A.al:T_A / _B / _C.", "A.al:T_A / _B / _C", vec![s("_B"), s("_C")]),
+            ("A.al:T, :Other).", "A.al:T, :Other", vec![More::Name("Other".into())]),
+            // Stops at a whole name without `:` (prose), a line list, an ellipsis and plain prose.
+            ("A.al:T, Other", "A.al:T", vec![]),
+            ("A.al:T, :284-305", "A.al:T", vec![]),
+            ("A.al:T... x", "A.al:T", vec![]),
+            ("A.al:T, 12345.0 and 2", "A.al:T", vec![]),
+        ];
+        for (text, cited, more) in cases {
+            let got = &find(text, Form::Prose)[0];
+            assert_eq!((&text[got.at.clone()], &got.more), (cited, &more), "{text}");
+            assert_eq!(got.doubt, None, "{text}");
+        }
+        // A pattern of names is a doubt, as after the first name.
+        assert_eq!(find("A.al:T_1, _Dec_*", Form::Prose)[0].doubt, Some(UNREAD));
+        // The more names are part of the key.
+        let text = "// A.al:T_1 and _2";
+        let k = Key::of(text, &find(text, Form::Rust), 0);
+        assert!(k.written_in(&Written::of("// x/A.al:T_1 and _2 here")));
+        assert!(!k.written_in(&Written::of("// A.al:T_1 here")));
+    }
+
+    #[test]
+    fn the_names_of_a_citation_by_name_are_read_against_the_file() {
+        let names = |text: &str, known: &[&str]| find(text, Form::Prose)[0].names(|n| known.contains(&n));
+        let known = [
+            "T_1",
+            "T_2",
+            "T_3",
+            "A_B_C",
+            "A_B_D",
+            "K_FailWithValue",
+            "K_FailWithoutValue",
+        ];
+        assert_eq!(names("A.al:T_1 to _3", &known).unwrap(), ["T_1", "T_2", "T_3"]);
+        assert_eq!(names("A.al:T_2..3", &known).unwrap(), ["T_2", "T_3"]);
+        assert_eq!(names("A.al:A_B_C, _D", &known).unwrap(), ["A_B_C", "A_B_D"]);
+        assert_eq!(
+            names("A.al:K_FailWithValue, _WithoutValue", &known).unwrap(),
+            ["K_FailWithValue", "K_FailWithoutValue"]
+        );
+        // No reading, two readings, a run with a gap or that goes down, a run from a name without a number.
+        for (text, known) in [
+            ("A.al:T_1 and _9", &known[..]),
+            ("A.al:A_B_C, _D", &["A_B_C", "A_D", "A_B_D"][..]),
+            ("A.al:T_1..4", &known[..]),
+            ("A.al:T_3..1", &known[..]),
+            ("A.al:A_B_C to _3", &known[..]),
+        ] {
+            assert!(names(text, known).is_err(), "{text}");
         }
     }
 }

@@ -493,3 +493,69 @@ fn a_reworded_bare_continuation_is_read_at_its_parents_pins_too() {
     );
     assert!(bare.note.contains(&parent), "{}", bare.note);
 }
+
+/// Review r3 of PR 9454, follow-up 3: a citation by name with more names after it (`Run_1 and _2`, `Run_1..3`,
+/// `Pick_A, :Run_Other`) converts to one token per name. A suffix that reads as no member, or as more than one, is a
+/// hand fix. A whole name without `:` after it is prose and stays.
+#[test]
+fn a_citation_by_name_with_more_names_converts_to_a_token_per_name() {
+    let (_d, root, c) = start();
+    let names = [
+        "Run_1",
+        "Run_2",
+        "Run_3",
+        "Run_Other",
+        "Pick_A",
+        "Case_FailingWithValue",
+        "Case_FailingWithoutValue",
+        "A_B_C",
+        "A_D",
+        "A_B_D",
+    ];
+    let pin = corpus_commit(&c, &[("tests/app/TMn.al", &tests(51100, "LT Mn", &names))], &[]);
+    let cites = [
+        "// TMn.al:Run_1 and _2 pin.",
+        "// TMn.al:Run_1..3, more.",
+        "// TMn.al:Run_1 to _3.",
+        "// TMn.al:Pick_A, :Run_Other.",
+        "// TMn.al:Case_FailingWithValue, _WithoutValue.",
+        "// TMn.al:A_B_C, _D.",
+        "// TMn.al:Run_1 and _Nope.",
+        "// TMn.al:Run_1, Run_2 stays prose.",
+    ];
+    runner_commit(&root, &pin, &[("src/a.rs", &format!("{}\n", cites.join("\n")))]);
+    let rows = convert_with(&root, &[]);
+    let t = |n: &str| format!("corpus:\"LT Mn\"/{n}");
+    let got: Vec<(&str, Class, Option<&str>)> = rows
+        .iter()
+        .map(|r| (r.old.as_str(), r.class, r.new.as_deref()))
+        .collect();
+    let (r12, r123, other, without, run1) = (
+        [t("Run_1"), t("Run_2")].join(", "),
+        [t("Run_1"), t("Run_2"), t("Run_3")].join(", "),
+        [t("Pick_A"), t("Run_Other")].join(", "),
+        [t("Case_FailingWithValue"), t("Case_FailingWithoutValue")].join(", "),
+        t("Run_1"),
+    );
+    let want: Vec<(&str, Class, Option<&str>)> = vec![
+        ("TMn.al:Run_1 and _2", Class::Range, Some(&r12)),
+        ("TMn.al:Run_1..3", Class::Range, Some(&r123)),
+        ("TMn.al:Run_1 to _3", Class::Range, Some(&r123)),
+        ("TMn.al:Pick_A, :Run_Other", Class::Range, Some(&other)),
+        (
+            "TMn.al:Case_FailingWithValue, _WithoutValue",
+            Class::Range,
+            Some(&without),
+        ),
+        ("TMn.al:A_B_C, _D", Class::HandFix, None),
+        ("TMn.al:Run_1 and _Nope", Class::HandFix, None),
+        ("TMn.al:Run_1", Class::Test, Some(&run1)),
+    ];
+    assert_eq!(got, want, "{rows:#?}");
+    let ambiguous = rows.iter().find(|r| r.old == "TMn.al:A_B_C, _D").unwrap();
+    assert!(
+        ambiguous.note.contains("reads as `A_B_D` or `A_D`"),
+        "{}",
+        ambiguous.note
+    );
+}

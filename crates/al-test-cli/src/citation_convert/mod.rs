@@ -481,13 +481,18 @@ impl Ctx<'_> {
         Ok((token, class, format!("read at {} at {}", at.path, short(&at.pin))))
     }
 
-    /// The tokens for what citation `c` names in the file at `at` (its lines, its member, or the file); a hand fix when
+    /// The tokens for what citation `c` names in the file at `at` (its lines, its members, or the file); a hand fix when
     /// the citing text quotes a name the file has outside the lines.
     fn one(&self, at: &At, c: &old::OldCite, quotes: &[String]) -> Result<(String, Class), (Class, String)> {
         let hand = |e: String| (Class::HandFix, format!("{} at {}: {e}", at.path, short(&at.pin)));
         let file = &self.parsed[at];
-        let mut targets = if let Some(name) = &c.member {
-            vec![file.named(name).map_err(hand)?]
+        let mut targets = if c.member.is_some() {
+            let names = c.names(|n| file.named(n).is_ok()).map_err(hand)?;
+            names
+                .iter()
+                .map(|n| file.named(n))
+                .collect::<Result<_, _>>()
+                .map_err(hand)?
         } else if c.lines.is_empty() {
             vec![Target::Object(
                 file.main_object().ok_or_else(|| hand("no object".into()))?,
