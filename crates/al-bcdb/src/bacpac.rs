@@ -7,7 +7,7 @@
 //! Server 2022 and validated by importing the same file back into a SQL Server and
 //! comparing full tables (bcdb PROVENANCE.md "bacpac container").
 //!
-//! Entry points: `BacpacTable`, `BacpacSource`.
+//! Entry point: `BacpacSource`.
 
 use crate::bcp::{BacpacColumn, BcpRowReader};
 use crate::error::{Error, Result};
@@ -29,7 +29,7 @@ pub const SUPPORTED_DATA_STREAM_VERSION: &str = "2.0.0.0";
 
 /// A table as model.xml declares it: its columns in data-stream order and its primary key.
 #[derive(Debug, Clone)]
-pub struct BacpacTable {
+pub(crate) struct BacpacTable {
     pub schema: String,
     pub name: String,
     pub columns: Vec<BacpacColumn>,
