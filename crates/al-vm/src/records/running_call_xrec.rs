@@ -775,11 +775,10 @@ impl Session {
     /// the facts of its origin (own write, read in the write transaction, lock rule, own Modify, Find of a committed version, the
     /// read) and, for a Get of a row the open transaction wrote, by the writes to the row since the last Commit: every one hands
     /// on the trigger's xRec (the file's facts, :26-28). Any other buffer (a GetBySystemId, a Find other than an AL FindFirst, a
-    /// committed FindFirst, a FindFirst after a write to the row, an own Modify, a TransferFields, a temporary record read
+    /// committed FindFirst, a FindFirst after another write to the row, an own Modify, a TransferFields, a temporary record read
     /// back, a Get after other writes) refuses.
     fn measured_buffer(&self, r: &RecordState, handle: usize) -> bool {
         use al_builtins::value::ReadBy::{AlFindFirst, Get, NoRead};
-        const FIND_FIRST: OriginFacts = (true, true, false, false, false, AlFindFirst);
         // `AfterInsert` :337-345 (`Way3_PlainCodeunit_AfterInsert` :365), `AfterGet` :348-353 (`Way3_PlainCodeunit_AfterGet`
         // :378), a record that was never inserted (`Way3_FreshRecord` :430).
         if Self::buffer_of_own_insert(r) || self.buffer_after_get(r) || self.never_read_record(r) {
@@ -793,8 +792,11 @@ impl Session {
             }),
             // A Get of a committed row (`Way3_GetOfCommittedRow` :774).
             (false, Some((false, false, false, false, false, Get))) => true,
-            // FindFirst of the row the open transaction inserted and wrote nothing to since (`Way3_FindFirst` :759).
-            (false, Some(FIND_FIRST)) => self.read_of_unwritten_insert(r, FIND_FIRST),
+            // FindFirst of the row the open transaction inserted right after a DeleteAll of the table, with no other write to
+            // the row since the last Commit (`Way3_FindFirst` :759).
+            (false, Some((true, true, false, false, false, AlFindFirst))) => {
+                self.row_writes(r, super::write_notes::inserted_after_delete_all)
+            }
             // A temporary record after its own Insert (`Way3_TemporaryRecord` :743).
             (true, Some((true, false, false, false, false, NoRead))) => true,
             _ => false,

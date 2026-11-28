@@ -1,3 +1,3 @@
 # key	entry
-# The shapes review rounds 1 (H1-H6) and 2 (H7, the FindFirst rows R50441-R50446) of PR 9525 named. Every other test keeps main's answer.
+# The shapes review rounds 1 (H1-H6) and 2 (H7, the FindFirst rows R50441-R50447) of PR 9525 named. Every other test keeps main's answer.
 XR2 R50477::Validate_GetAfterOtherModify_InsertedRow	PINNED tests/al-language/record/validate/XRecTableProcThroughCodeunit.al:810

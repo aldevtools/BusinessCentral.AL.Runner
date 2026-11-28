@@ -34,6 +34,20 @@ pub(crate) fn inserted_unwritten(writes: &[TxWrite], table: u32, company: &Optio
         .is_some_and(|w| w.kind == TxWriteKind::Insert && same_key(&w.pk, pk))
 }
 
+/// Whether the writes to the row of `pk` (as `inserted_unwritten` counts them) since the last Commit are one DeleteAll of the
+/// table, then the open transaction's Insert of the row, and nothing else: the sequence `AfterInsert` writes
+/// (record/validate/XRecTableProcThroughCodeunit.al:337-345) before `Way3_FindFirst` (:759-771).
+pub(crate) fn inserted_after_delete_all(
+    writes: &[TxWrite],
+    table: u32,
+    company: &Option<String>,
+    pk: &[Value],
+) -> bool {
+    let rest: Vec<&TxWrite> = writes_to_row(writes, table, company, pk).collect();
+    matches!(rest.as_slice(), [insert, delete_all]
+        if insert.kind == TxWriteKind::Insert && same_key(&insert.pk, pk) && delete_all.kind == TxWriteKind::DeleteAll)
+}
+
 /// Whether the writes to the row of `pk` (as `inserted_unwritten` counts them) since the last Commit are one single-row
 /// `Modify(false)`, not through a RecordRef, by another record variable than `reader`, either alone (a committed row) or right
 /// after the open transaction's Insert of the row: the two sequences record/validate/XRecTableProcThroughCodeunit.al measured

@@ -868,6 +868,29 @@ codeunit 50446 "XR2 R50446"
     end;
 }
 
+codeunit 50447 "XR2 R50447"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FindFirst_AfterInsertWithoutDeleteAll()
+    var
+        Lib: Codeunit "XR2 Lib";
+        Item: Record "XR2 Item";
+        Read: Record "XR2 Item";
+    begin
+        Item.Init();
+        Item."No." := 'T1';
+        Item.Value := 10;
+        Item.Mode := 1;
+        Item.Insert(false);
+        Read.FindFirst();
+        Read.Validate(Value, 15);
+        Lib.Report(Read);
+    end;
+}
+
 // Last: its Commit marks the tests after it.
 codeunit 50498 "XR2 R50498"
 {
