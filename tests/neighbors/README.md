@@ -48,16 +48,21 @@ the row then counts, and is judged stale, only on runs of that version.
 ```
 # key	entry
 LT PR Tests::PartRefill_ListHost_Last	ASSUMED part-left-view-test-filter (corpus PR 1450)
-LT PR Tests::PartRefill_Worksheet_First	PINNED tests/al-language/pages/PartRefill.al:120
+DO Tests::MaxDecimalTimesTen	PINNED corpus:"LT PnB Runtime Errors"/Arithmetic_ErrorTexts#'decimalOverflow'
 LT PR Tests::PartRefill_SecondFilter	REFUSED First() on a part whose view no longer started with the rows it holds
 LT PR Tests::PartRefill_Guarded	REFUSED First() on a part	29.1
 ```
 
 An entry is one of. The check reads every fact it states; an entry that does not hold counts as missing.
 
-- `PINNED file:line`: the corpus case that pins the head result. `file` is relative to the corpus root
-  (`corpus/`): letters, digits, `_`, `.`, `-` and `/`, no leading `/`, no `..`, and it stays under `corpus/` after
-  symlinks. That file has the line. The head result is a clean pass or fail (no assumption id).
+- `PINNED token`: a pinned citation token (`corpus:...`, ADR-065 amendment 2) of the corpus case that pins the head
+  result, then optional text for the reader. The head result is a clean pass or fail (no assumption id). The al-test-cli
+  test `every_citation_by_name_resolves_at_the_pinned_corpus` resolves the tokens of every `differences.tsv` at the
+  pin, and a corpus bump rewrites them (`--rewrite-citations`). A pending token (`corpus-pr<N>:`) is no entry. Write
+  new rows this way.
+- `PINNED file:line`: the old form, accepted while open pull requests still write it. `file` is relative to the corpus
+  root (`corpus/`): letters, digits, `_`, `.`, `-` and `/`, no leading `/`, no `..`, and it stays under `corpus/`
+  after symlinks. That file has the line. The head result is a clean pass or fail.
 - `ASSUMED id[,id]`: the assumption registry entries the head result runs through (the file name of
   `crates/al-builtins/src/assumptions/<id>.rs`), comma separated, no spaces. The head result carries those ids, and
   every id it carries that main's result did not carry is named. Text after the ids (the open probe pull request) is

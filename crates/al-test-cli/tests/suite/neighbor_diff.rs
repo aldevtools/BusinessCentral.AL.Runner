@@ -266,6 +266,46 @@ fn a_pinned_entry_needs_a_clean_head_result_and_an_existing_corpus_line() {
     assert!(out.contains("5 of 5 tests differ, 4 without an entry"), "{out}");
 }
 
+/// Corpus-detach step 4: a PINNED entry may name its case by a pinned citation token, which `--check-citations`
+/// resolves at the pin and a corpus bump rewrites (al-test-cli `citation_scan.rs` reads every `differences.tsv`). A
+/// pending token or a bare prefix is no entry, and the head result must be clean.
+#[test]
+fn a_pinned_entry_may_name_its_case_by_a_pinned_citation_token() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(
+        d.path(),
+        "m.xml",
+        &[
+            ("A", REFUSED),
+            ("B", REFUSED),
+            ("C", REFUSED),
+            ("D", REFUSED),
+            ("E", ""),
+        ],
+    );
+    let head = junit(
+        d.path(),
+        "h.xml",
+        &[("A", ""), ("B", FLAGGED), ("C", ""), ("D", ""), ("E", REFUSED)],
+    );
+    // Built, so the citation check of this file does not read the pending token as a citation.
+    let pending = format!("{}-pr12:", "corpus");
+    let entries = format!(
+        "P::A\tPINNED corpus:\"LT PR Tests\"/First (the head's clean pass)\n\
+        P::B\tPINNED corpus:\"LT PR Tests\"/First\n\
+        P::C\tPINNED {pending}\"LT PR Tests\"/First\n\
+        P::D\tPINNED corpus:\n\
+        P::E\tPINNED corpus:\"LT PR Tests\"/First\n"
+    );
+    let (code, out) = compare(d.path(), &main, &head, &entries);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("| P::A | not run: First() on a part whose view is not pinned | pass | PINNED corpus:"),
+        "{out}"
+    );
+    assert!(out.contains("5 of 5 tests differ, 4 without an entry"), "{out}");
+}
+
 #[test]
 fn an_entry_whose_test_shows_no_difference_is_stale_and_fails() {
     let d = tempfile::tempdir().unwrap();
