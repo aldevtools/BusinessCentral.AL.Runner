@@ -12,9 +12,33 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// `git --no-optional-locks -C dir <args>`.
+/// The variables that point git at a repository (`git rev-parse --local-env-vars`, checked by a test). Git exports them
+/// to its children inside a hook, `git rebase -x` or `git bisect run`; a command that kept them would work on the
+/// caller's repository with `dir` as its work tree. Without them, git finds the repository from `dir`.
+const LOCAL_ENV_VARS: &[&str] = &[
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX",
+    "GIT_SHALLOW_FILE",
+    "GIT_COMMON_DIR",
+];
+
+/// `git --no-optional-locks -C dir <args>`, without the caller's repository variables.
 fn git_command(dir: &Path, args: &[&str]) -> Command {
     let mut c = Command::new("git");
+    for name in LOCAL_ENV_VARS {
+        c.env_remove(name);
+    }
     c.arg("--no-optional-locks").arg("-C").arg(dir).args(args);
     c
 }
@@ -41,7 +65,9 @@ pub fn label(dir: &Path) -> Option<String> {
 
 /// The files whose change can change [`label`], each one that exists. Empty without git history.
 pub fn watched(dir: &Path) -> Vec<PathBuf> {
-    // One call: the top folder, then HEAD, the index, the packed refs and the branch refs of this worktree.
+    // One call: the top folder, then HEAD, the index, the packed refs and the branch refs of this worktree. Git before
+    // 2.31 prints the unknown `--path-format=absolute` back as a line, which `exists()` drops, and the git paths relative
+    // to `dir`, which is cargo's working folder for the script: every path is still watched.
     let paths = git(
         dir,
         &[
@@ -78,21 +104,28 @@ pub fn watched(dir: &Path) -> Vec<PathBuf> {
 mod tests {
     use super::*;
 
-    fn git(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args([
+    /// The git command of the tests: [`git_command`] (so it never acts on the repository of the caller, such as the
+    /// one a `git rebase -x` runs the tests in), an author, no signing, and no hooks of the user or of a template.
+    fn test_git_command(dir: &Path, args: &[&str]) -> Command {
+        let mut c = git_command(
+            dir,
+            &[
                 "-c",
                 "user.name=t",
                 "-c",
                 "user.email=t@example.com",
                 "-c",
                 "commit.gpgsign=false",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
+                "-c",
+                "core.hooksPath=/dev/null",
+            ],
+        );
+        c.args(args);
+        c
+    }
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = test_git_command(dir, args).output().unwrap();
         assert!(
             out.status.success(),
             "git {args:?}: {}",
@@ -161,6 +194,52 @@ mod tests {
         let untracked = std::fs::canonicalize(wt.join("crates/a/src/untracked.rs")).unwrap();
         assert!(canon.contains(&tracked), "{canon:?}");
         assert!(!canon.contains(&untracked), "{canon:?}");
+    }
+
+    /// The names `git rev-parse --local-env-vars` prints: the variables that point git at a repository.
+    fn local_env_vars() -> Vec<String> {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = Command::new("git")
+            .current_dir(tmp.path())
+            .args(["rev-parse", "--local-env-vars"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let names: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert!(names.iter().any(|n| n == "GIT_DIR"), "{names:?}");
+        names
+    }
+
+    fn removes_every_local_env_var(c: &Command) {
+        let envs: Vec<_> = c.get_envs().collect();
+        for name in local_env_vars() {
+            assert!(
+                envs.contains(&(std::ffi::OsStr::new(&name), None)),
+                "{name} is not removed: {envs:?}"
+            );
+        }
+    }
+
+    // Inside a hook, `git rebase -x` or `git bisect run`, git exports `GIT_DIR` (and the other repository variables) to
+    // its children. A command that keeps them works on the caller's repository, with `-C <dir>` as its work tree: the
+    // label says dirty on a clean tree, and a test commit lands on the caller's branch.
+    #[test]
+    fn the_label_and_watch_commands_drop_the_repository_variables_of_the_caller() {
+        removes_every_local_env_var(&git_command(Path::new("."), &["status"]));
+    }
+
+    #[test]
+    fn the_test_commands_drop_the_repository_variables_of_the_caller_and_run_no_hooks() {
+        let c = test_git_command(Path::new("."), &["commit"]);
+        removes_every_local_env_var(&c);
+        let args: Vec<_> = c.get_args().collect();
+        assert!(
+            args.windows(2).any(|w| w == ["-c", "core.hooksPath=/dev/null"]),
+            "{args:?}"
+        );
     }
 
     #[test]
