@@ -6,7 +6,7 @@
 //! Three parts, one per site:
 //! - [`Session::decimal_fields_of`] (called by `finish_call`): which parameters of the callee are bound to a record field,
 //!   and which of those in the measured shape; the bits go to the callee's `Frame::decimal_fields`.
-//! - [`Session::var_decimal_store`] (`Op::VarDecimalStore`, emitted by the compiler before each `:=` to a `var` Decimal
+//! - [`Session::var_decimal_store`] (`AuxSite::VarDecimal`, emitted by the compiler before each `:=` to a `var` Decimal
 //!   parameter, [`measured_right_side`] decides its `measured` flag): a value outside the field range raises on a measured
 //!   statement of a measured binding and refuses on any other bound one, before the parameter holds it.
 //! - [`field_handed_back`] (`interp.rs` `write_back`): a value outside the range that reaches a field through any other
@@ -145,15 +145,15 @@ impl Session {
             && field.declared_in == Some(table)
     }
 
-    /// `Op::VarDecimalStore`: the value in register `a` about to be stored by `:=` into `var` Decimal parameter `i`. A
+    /// `AuxSite::VarDecimal`: the value `v` about to be stored by `:=` into `var` Decimal parameter `i`. A
     /// parameter bound to a record field ([`Session::decimal_fields_of`]) takes no value outside the field range: a measured
     /// statement on a measured binding raises the range error of `Format` (DecimalOverflowMore.al:1045-1046, :1048), any
     /// other one refuses.
-    pub(crate) fn var_decimal_store(&self, f: &Frame, i: u16, a: u16, measured: bool) -> Result<(), Signal> {
+    pub(crate) fn var_decimal_store(&self, f: &Frame, i: u16, v: &Value, measured: bool) -> Result<(), Signal> {
         if i >= 64 || f.decimal_fields.field & (1 << i) == 0 {
             return Ok(());
         }
-        let Value::Decimal(d) = &f.locals[a as usize] else {
+        let Value::Decimal(d) = v else {
             return Ok(());
         };
         let measured = measured && f.decimal_fields.measured & (1 << i) != 0 && d.is_sign_positive();

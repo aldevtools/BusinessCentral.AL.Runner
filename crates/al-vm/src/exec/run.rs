@@ -245,7 +245,6 @@ impl Session {
                     }
                 }
                 Op::StorePlace { p, a, fr } => self.store_place(chunk, p, take(f, a, nl), f, fr)?,
-                Op::VarDecimalStore { i, a, measured } => self.var_decimal_store(f, i, a, measured)?,
                 Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {
@@ -805,6 +804,10 @@ impl Session {
                 }
                 _ => v,
             },
+            AuxSite::VarDecimal { i, measured } => {
+                self.var_decimal_store(f, *i, &v, *measured)?;
+                v
+            }
             AuxSite::TddStub { stub, ty } => {
                 drop(v);
                 if !self.tdd_reached.contains(stub) {

@@ -59,13 +59,6 @@ pub(crate) enum Op {
         a: u16,
         p: u32,
     },
-    /// The check of `a` before `:=` stores it into `var` Decimal parameter `i` (`Session::var_decimal_store`); `measured`: the
-    /// right side is one the cells measure (`var_decimal_field::measured_right_side`).
-    VarDecimalStore {
-        i: u16,
-        a: u16,
-        measured: bool,
-    },
     /// `write(place p, a)`.
     StorePlace {
         p: u32,
@@ -544,6 +537,12 @@ pub(crate) enum AuxSite {
         column: usize,
         /// The query is a global variable of the routine's object: its slot (`query_reopen`).
         global: Option<usize>,
+    },
+    /// The value, checked before `:=` stores it into `var` Decimal parameter `i` (`Session::var_decimal_store`); `measured`:
+    /// the right side is one the cells measure (`var_decimal_field::measured_right_side`).
+    VarDecimal {
+        i: u16,
+        measured: bool,
     },
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {

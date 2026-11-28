@@ -1429,7 +1429,7 @@ impl<'a> Compiler<'a> {
                     crate::var_decimal_field::measured_right_side(e, &self.locals_ty, self.params, self.by_var);
                 let i = u16::try_from(*i).map_err(|_| ())?;
                 let a = self.expr_any(e)?;
-                self.emit(Op::VarDecimalStore { i, a, measured });
+                self.aux(AuxSite::VarDecimal { i, measured }, a, a);
                 let pi = self.place(p);
                 self.emit(Op::StoreLocal { i, a, p: pi });
             }
