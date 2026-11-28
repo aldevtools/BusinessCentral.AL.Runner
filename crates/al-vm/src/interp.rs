@@ -977,6 +977,9 @@ impl Session {
         if facts.var_codeunits {
             self.events.next_var_codeunits = self.var_codeunits_of(object, routine, args, &values, f);
         }
+        if facts.var_decimals {
+            self.events.next_decimal_fields = self.decimal_fields_of(object, routine, &inst, args, f);
+        }
         let var_lens = facts.var_lens;
         if var_lens {
             self.events.next_var_lens = self.var_lens_of(object, routine, args, f);
@@ -1019,6 +1022,8 @@ impl Session {
         if facts.var_codeunits {
             self.events.next_var_codeunits.clear();
         }
+        // A call refused before its frame was made leaves them behind.
+        self.events.next_decimal_fields = Default::default();
         if var_lens {
             self.events.next_var_lens.clear();
         } else if facts.publisher {
@@ -1295,6 +1300,7 @@ impl Session {
         };
         // A `var Text` parameter can stand for a variable of a declared length.
         let v = self.rendered_into_place(p, v, f)?;
+        crate::var_decimal_field::field_handed_back(p, &v)?;
         self.write_as(p, v, f, Store::CallBack)
     }
 

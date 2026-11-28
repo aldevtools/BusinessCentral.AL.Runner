@@ -935,6 +935,15 @@ pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFai
     })
 }
 
+/// [`decimal_range_error`] as the signal it gives: `None` inside the range, the range error, or the refusal of a value whose
+/// text no pin shows.
+pub fn decimal_range_signal(d: &rust_decimal::Decimal) -> Option<Signal> {
+    Some(match decimal_range_error(d)? {
+        FormatFail::Error { message, code } => crate::native::raise::<()>(message, &code).unwrap_err(),
+        FormatFail::Unsupported(why) => Signal::unsupported(why),
+    })
+}
+
 /// Format 0 groups thousands (`1,234,567.891`); formats 1, 2 and 9 do not
 /// (types/TestFormatEvaluateTextContracts.al:Format_Decimal_StandardFormats). Trailing zeros of the
 /// decimals are not printed. The other numbers are not pinned.

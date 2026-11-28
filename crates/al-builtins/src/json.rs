@@ -1019,9 +1019,8 @@ fn decimal_from_text(t: &str) -> Result<Value, Signal> {
     match text_number::decimal_text(t) {
         TextNumber::Number(value) => {
             // Beyond the Decimal range: the range error (JsonValueGetters.al Y65_DecimalShapedText_AsDecimal_2, writer Y65).
-            match crate::format::decimal_range_error(&value) {
-                Some(crate::format::FormatFail::Error { message, code }) => Err(error(message, &code)),
-                Some(crate::format::FormatFail::Unsupported(why)) => unsupported(why),
+            match crate::format::decimal_range_signal(&value) {
+                Some(signal) => Err(signal),
                 None => Ok(Value::Decimal(value)),
             }
         }

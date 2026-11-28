@@ -1,0 +1,168 @@
+// One test per cell of codeunit "NB DVR Probe". Measured_*: the cells of corpus pull request 1669, VarArgument_Cells, with
+// its readings (BC 27.5, 28.5, 29.0). The others change one fact; their expected values are what main gives.
+codeunit 97962 "NB DVR Tests"
+{
+    Subtype = Test;
+
+    var
+        Probe: Codeunit "NB DVR Probe";
+
+    [Test]
+    procedure Measured_FieldVarSet1e16()
+    begin
+        Expect('field_varset_1e16', 'E: The value of Decimal parameter  is outside of the permitted range. The current value is: 10,000,000,000,000,000. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99. | OutsidePermittedRange; after 1');
+    end;
+
+    [Test]
+    procedure Measured_FieldVarSetBack()
+    begin
+        Expect('field_varset_back', 'E: The value of Decimal parameter  is outside of the permitted range. The current value is: 10,000,000,000,000,000. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99. | OutsidePermittedRange; after 1');
+    end;
+
+    [Test]
+    procedure Measured_FieldVarLeave()
+    begin
+        Expect('field_varleave', 'ok: 1');
+    end;
+
+    [Test]
+    procedure Measured_TempVarSet1e16()
+    begin
+        Expect('temp_varset_1e16', 'E: The value of Decimal parameter  is outside of the permitted range. The current value is: 10,000,000,000,000,000. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99. | OutsidePermittedRange; after 1');
+    end;
+
+    [Test]
+    procedure Measured_VariableVarSet1e16()
+    begin
+        Expect('varset_1e16', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Value_Negative1e16()
+    begin
+        Expect('field_varset_neg1e16', 'ok: big -10 e15');
+    end;
+
+    [Test]
+    procedure Value_FieldMax()
+    begin
+        Expect('field_varset_max', 'ok: 999,999,999,999,999.99');
+    end;
+
+    [Test]
+    procedure Value_JustPast()
+    begin
+        Expect('field_varset_justpast', 'ok: big 0.999999999999999995 e15');
+    end;
+
+    [Test]
+    procedure Write_CompoundAdd()
+    begin
+        Expect('field_varadd', 'ok: big 10.000000000000001 e15');
+    end;
+
+    [Test]
+    procedure Write_Expression()
+    begin
+        Expect('field_varexpr', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Write_PassedOn()
+    begin
+        Expect('field_passon', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Write_Evaluate()
+    begin
+        Expect('field_evaluate', 'E: The value "10000000000000000" can''t be evaluated into type Decimal. | Evaluate; after 1');
+    end;
+
+    [Test]
+    procedure Caller_NotTryFunction()
+    begin
+        Expect('field_plaincaller', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Callee_OtherCodeunit()
+    begin
+        Expect('field_othercu', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Callee_TryFunction()
+    begin
+        Expect('field_trycallee', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Callee_EventSubscriber()
+    begin
+        Expect('field_event', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Callee_Interface()
+    begin
+        Expect('field_iface', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Record_LocalVariable()
+    begin
+        Expect('local_varset_1e16', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Record_GlobalVariable()
+    begin
+        Expect('global_varset_1e16', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Field_WithCaption()
+    begin
+        Expect('capt_varset_1e16', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Field_WithMaxValue()
+    begin
+        Expect('maxv_varset_1e16', 'ok: big 10 e15');
+    end;
+
+    [Test]
+    procedure Field_Integer()
+    begin
+        Expect('int_varset_max', 'ok: 2147483647');
+    end;
+
+    [Test]
+    procedure Record_LocalVariable_SetBack()
+    begin
+        Expect('local_setback', 'ok: 5');
+    end;
+
+    [Test]
+    procedure Write_PassedOn_SetBack()
+    begin
+        Expect('field_passon_back', 'ok: 5');
+    end;
+
+    [Test]
+    procedure Callee_EventSubscriber_SetBack()
+    begin
+        Expect('field_event_back', 'ok: 5');
+    end;
+
+    local procedure Expect(Name: Text; Expected: Text)
+    var
+        Actual: Text;
+    begin
+        Actual := Probe.Cell(Name);
+        if Actual <> Expected then
+            Error('%1: expected <%2>, got <%3>', Name, Expected, Actual);
+    end;
+}

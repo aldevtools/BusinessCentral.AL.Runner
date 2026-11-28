@@ -1418,6 +1418,21 @@ impl<'a> Compiler<'a> {
                 let p = self.place(&rp);
                 self.emit(Op::StoreVarSectionValue { p, a });
             }
+            // A `var` Decimal parameter: the value is checked before the store, which a field bound to it may refuse
+            // (`var_decimal_field`).
+            ir::Place::Local(i)
+                if *i < self.params
+                    && self.by_var.get(*i) == Some(&true)
+                    && matches!(self.locals_ty.get(*i), Some(RtType::Decimal)) =>
+            {
+                let measured =
+                    crate::var_decimal_field::measured_right_side(e, &self.locals_ty, self.params, self.by_var);
+                let i = u16::try_from(*i).map_err(|_| ())?;
+                let a = self.expr_any(e)?;
+                self.emit(Op::VarDecimalStore { i, a, measured });
+                let pi = self.place(p);
+                self.emit(Op::StoreLocal { i, a, p: pi });
+            }
             // A local of a typed kind takes a proven value of that kind straight into its register.
             ir::Place::Local(i)
                 if self.locals_ty.get(*i).and_then(of_rt).is_some_and(|t| {
