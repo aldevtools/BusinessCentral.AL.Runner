@@ -333,7 +333,9 @@ fn to_base64_encoding(encoding_arg: &Value, codepage: &Value, windows_text: bool
         ("utf8", 0 | 65001) => Ok(Enc::Utf8),
         // corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings.
         ("utf16", 0) => Ok(Enc::Utf16),
-        // corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings: code page 1252 from BC 28 (corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings), UTF-8 before.
+        // corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings: code page 1252 from BC 28
+        // (corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings#'windows', corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings#'msdos'),
+        // UTF-8 before.
         ("windows" | "msdos", 0) if windows_text => Ok(Enc::Windows1252),
         ("windows" | "msdos", 0) => Ok(Enc::Utf8),
         // corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings.

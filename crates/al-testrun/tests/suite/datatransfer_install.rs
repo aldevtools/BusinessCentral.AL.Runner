@@ -1,6 +1,6 @@
 //! DataTransfer inside an install codeunit (al-vm `datatransfer`): the reporter's same-table CopyFields with a source filter
 //! (al-runner issue 6586) and a CopyRows between two tables, as corpus:"LT AS DT Installer" S1 and S3 pin, and both
-//! with table extensions of the same app (corpus:table:"LT Y47 DT Entry" S4-S7).
+//! with table extensions of the same app (corpus:"LT Y47 DT Installer" S4-S7).
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
@@ -143,7 +143,7 @@ fn ext_outcome(apps: Vec<AppSource>, kinds: Vec<al_sema::AppKind>) -> Outcome {
 
 // Tables with a table extension of the same app: extension fields work as source, destination, source filter and join
 // target, an unmapped extension field gets its InitValue on CopyRows, and no trigger runs (record/lt-as-records/
-// corpus:table:"LT Y47 DT Entry" S4-S7 with corpus:table:"LT Y57 DT Src", read by corpus:"LT Y47 DT Install Read" Y57_DtExt_Rows).
+// corpus:"LT Y47 DT Installer" S4-S7 with corpus:table:"LT Y57 DT Src", corpus:table:"LT Y57 DT Dest" and their extensions, read by corpus:"LT Y47 DT Install Read" Y57_DtExt_Rows).
 #[test]
 fn datatransfer_with_table_extension_fields_of_the_same_app() {
     let o = ext_outcome(

@@ -1,7 +1,7 @@
 //! al-runner issue 6649: `NavApp.LoadPackageData` in the install code of an app that is only a dependency of the run (AL
 //! source passed with `--dep`). The install baseline runs its install code and loads the app's data files as the install of
 //! an app under test does. Pinned by corpus the file header of corpus:"LT Y85 Package Data": the
-//! install codeunit of the cross-app fixture A (corpus:table:"LT Y85 Pkg Company"), an app the test app depends
+//! install codeunit of the cross-app fixture A (corpus:"LT Y85 Pkg Install"), an app the test app depends
 //! on, loads its TAB<id>.navxdata files per company and per database.
 
 use al_sema::workspace::AppSource;

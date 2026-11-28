@@ -1,7 +1,7 @@
 //! BC installs apps one at a time in dependency order. While an app installs, only the apps installed before it and the app
 //! itself are installed: subscribers of an app installed later do not run, and `NavApp.GetModuleInfo` does not find that app.
-//! Measured on BC 29 (corpus branch al-runtime-rs-staging-y3: corpus:table:"LT Y3 Install Log",
-//! corpus:"LT Y3 XB Subs", tests/al-language/install-upgrade/install-order/
+//! Measured on BC 29 (corpus branch al-runtime-rs-staging-y3: corpus:"LT Y3 XA Install",
+//! corpus:"LT Y3 XA Self Subs", corpus:"LT Y3 XB Install", corpus:"LT Y3 XB Subs",
 //! corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps, corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp, corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers, corpus:"LT Install Order Subscribers"/TestTime_Subscribers): during XApp A's install only A's own subscribers ran, for its integration event and for
 //! the OnAfterInsertEvent of its table, and GetModuleInfo(B) was false; during B's install A's and B's ran, the main app's did
 //! not; at test time all of them ran.
@@ -157,8 +157,8 @@ codeunit 64001 T
 
 /// The table extension of an app installed later is not active while an earlier app installs: XApp A's install inserts a row
 /// with Insert(true) and XApp B's OnBeforeInsert does not run on it nor does B's field InitValue apply; during B's own install
-/// and at test time both do (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall, fixtures tests/al-language-xapp-a/
-/// corpus:table:"LT Y8 XA Data" and corpus:tableextension:"LT Y8 XB Data Ext").
+/// and at test time both do (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall, fixtures
+/// corpus:table:"LT Y8 XA Data" with corpus:"LT Y8 XA Install", and corpus:tableextension:"LT Y8 XB Data Ext" with corpus:"LT Y8 XB Install").
 #[test]
 fn a_later_apps_table_extension_is_not_active_during_an_earlier_install() {
     const XA: &str = r#"

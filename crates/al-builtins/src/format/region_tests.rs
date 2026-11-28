@@ -42,7 +42,8 @@ fn time(h: i64, mi: i64, s: i64) -> Value {
     Value::Time((h * 3600 + mi * 60 + s) * 1000 + 1)
 }
 
-/// The ten values of `Fmt()` of corpus:report:"BD Region De" / corpus:"BD Region Log", joined with `#`.
+/// The ten values of `Fmt()` of the region reports that corpus:"BD Region Tests" runs (one per region) / corpus:"BD Region Log",
+/// joined with `#`.
 fn texts(region: &'static str, g29: bool) -> Result<String, FormatFail> {
     texts_in(region, g29, 1033)
 }

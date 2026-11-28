@@ -968,8 +968,8 @@ fn depends_on(lowered: &Lowered) -> Vec<BTreeSet<u32>> {
 /// XApp A's install no subscriber of XApp B (which depends on A) or of the main app ran and `NavApp.GetModuleInfo` of B
 /// was false; during B's install A's and B's subscribers ran, the main app's did not (corpus branch
 /// al-runtime-rs-staging-y3: corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps (A's install), corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp
-/// (GetModuleInfo of B), corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers (B's install), corpus:"LT Install Order Subscribers"/TestTime_Subscribers (test time); fixtures corpus:table:"LT Y3 Install Log",
-/// corpus:"LT Y3 XB Subs"). Nothing pins the order of two apps with no
+/// (GetModuleInfo of B), corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers (B's install), corpus:"LT Install Order Subscribers"/TestTime_Subscribers (test time); fixtures corpus:"LT Y3 XA Install",
+/// corpus:"LT Y3 XA Self Subs", corpus:"LT Y3 XB Install", corpus:"LT Y3 XB Subs"). Nothing pins the order of two apps with no
 /// dependency path between them, so what one of them could see of the other is refused (`Session::set_apps_install_order_unknown`).
 ///
 /// `listed_order`: the run publishes the apps of the group in the order `Program::apps` lists them

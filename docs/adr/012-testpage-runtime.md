@@ -363,7 +363,7 @@ entry in `docs/probes-needed.md` ("Page extensions") and a line in
    application order. Chosen: run, because two corpus tests count the runs of
    two extensions' OnOpenPage and state no order
    (`corpus:"PXQ Qualified Extends Tests"`), and
-   `corpus:page:"MCV Card"` says the order is the
+   the file header of `corpus:page:"MCV Card"` says the order is the
    platform's load order. Application order is: dependency app first, then
    object id.
 2. **The page's own trigger runs before the extensions' copies.** No corpus

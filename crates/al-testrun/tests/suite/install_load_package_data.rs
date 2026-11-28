@@ -77,7 +77,7 @@ fn load_package_data_of_an_own_table_loads_nothing_in_install_code() {
     assert_eq!(out, Outcome::Pass);
 }
 
-// ---- an app that ships a data file (corpus:"LT Y85 Package Data", fixtures corpus:table:"LT Y85 Pkg Company") ----
+// ---- an app that ships a data file (corpus:"LT Y85 Package Data", fixtures: the tables corpus:"LT Y85 Pkg Install" loads) ----
 
 fn string(out: &mut Vec<u8>, s: &str) {
     out.push(s.len() as u8);
@@ -85,7 +85,7 @@ fn string(out: &mut Vec<u8>, s: &str) {
 }
 
 /// A data file of table 50200 with the stored fields `No` (Code, the key), `Desc` (Text), `Amt` (Integer), `Day` (Date):
-/// the layout of corpus:table:"LT Y85 Pkg Company". Rows: (No, Desc, Amt, ticks of Day, SystemId last byte).
+/// the layout that the file header of corpus:table:"LT Y85 Pkg Company" describes. Rows: (No, Desc, Amt, ticks of Day, SystemId last byte).
 fn data_file(rows: &[(&str, &str, i32, i64, u8)]) -> Vec<u8> {
     let mut f = Vec::new();
     for n in [0xDA7Au32, 1, 50200, 4] {

@@ -330,9 +330,12 @@ oracle bump that brings these files is a precondition of every build step below.
 File names used in this section, all in the corpus:
 
 - `BfTests` = `corpus:"LT BF Install Tests"` (codeunit 81257)
-- `BfFix` = `corpus:table:"LT BF Install Log"`
-- `BfDep` = `corpus:table:"LT BF Fixture Install Log"` (in the fixture app, which the main app depends on)
-- `BfOpen` = `corpus:"LT BF Company Open Tests"` (fixtures in `corpus:"LT BF Company Open State"`)
+- `BfFix` = the fixture file of `BfTests`: `corpus:table:"LT BF Install Log"`, `corpus:table:"LT BF Per Company Row"`,
+  `corpus:"LT BF Install State"`, `corpus:"LT BF Install Writer"`, `corpus:"LT BF Z Subs"`, `corpus:"LT BF Install Late"`,
+  `corpus:"LT BF A Subs"`
+- `BfDep` = `corpus:table:"LT BF Fixture Install Log"`, `corpus:"LT BF Fixture Install Subs"`,
+  `corpus:"LT BF Fixture Install State"` (in the fixture app, which the main app depends on)
+- `BfOpen` = `corpus:"LT BF Company Open Tests"` (fixtures in `corpus:"LT BF Company Open State"` and `corpus:"LT BF Company Open Subs"`)
 
 "Install routine" means one `OnInstallAppPerCompany` or `OnInstallAppPerDatabase` trigger of an install codeunit, or
 one subscriber to those events of "Extension Triggers". "Part" means the per-company code in one company, or the
@@ -978,7 +981,7 @@ Status: Accepted (owner, 2026-10-30), including the corpus listed-order exceptio
 
 Owner direction (2026-10-30): BC installs apps one at a time in dependency order. While an app installs, only the apps
 installed before it and the app itself are installed. Measured on BC 29 (corpus branch al-runtime-rs-staging-y3:
-corpus:table:"LT Y3 Install Log", corpus:"LT Y3 XB Subs",
+corpus:"LT Y3 XA Install", corpus:"LT Y3 XA Self Subs", corpus:"LT Y3 XB Install", corpus:"LT Y3 XB Subs",
 corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps, corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp, corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers, corpus:"LT Install Order Subscribers"/TestTime_Subscribers): during XApp A's install only A's subscribers ran,
 for its integration event and its table's OnAfterInsertEvent, and `NavApp.GetModuleInfo` of XApp B was false; during
 B's install A's and B's ran, the main app's did not; at test time all ran.
