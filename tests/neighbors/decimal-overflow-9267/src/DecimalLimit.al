@@ -421,6 +421,7 @@ codeunit 61930 "DOV Decimal Limit Tests"
             Error('changed');
     end;
 
+    // A `var` argument the callee sets past the range: BC raises inside the callee, served later in issue 9548; main's store.
     [Test]
     procedure Main_VarArgumentPastTheRange()
     var

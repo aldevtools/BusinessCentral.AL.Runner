@@ -1711,7 +1711,7 @@ impl Session {
         let assign = how.assigns();
         self.connection_check(rc)?;
         // The range check of the measured writers (`ops::field_write_range`); a `var` argument's write-back
-        // (`Store::CallBack`) and a builtin's keep main's store.
+        // (`Store::CallBack`; BC checks inside the callee, issue 9548) and a builtin's keep main's store.
         if let Value::Decimal(d) = &v {
             let write = match how {
                 Store::Assign => Some(ops::FieldWrite::Assign),
