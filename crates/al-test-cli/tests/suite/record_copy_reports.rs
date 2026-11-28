@@ -800,7 +800,7 @@ codeunit 50144 "XG Test"
     end;
 
     [Test]
-    procedure MeasuredChain_GetOfCommittedRowModifiedByOther_Runs()
+    procedure MeasuredChain_GetOfCommittedRowModifiedByOtherInCalls_Refused()
     var
         Item: Record "XG Item";
         Other: Record "XG Item";
@@ -886,9 +886,13 @@ fn issue_8189_get_of_a_written_row_and_extension_triggers() {
         // The second pinned buffer (XRecTableProcThroughCodeunit.al:348-352): a Get of the row the open transaction
         // inserted, nothing written to it since.
         ("MeasuredChain_GetOfRowInsertedInOpenTx_Pinned", PASS, false),
-        // A Get of a committed row another variable modified, nothing else written since the Commit: the trigger's xRec,
-        // pinned (XRecTableProcThroughCodeunit.al:790 `Way3_GetOfCommittedRowModifiedByOther`, `T x=10;C x=10;`).
-        ("MeasuredChain_GetOfCommittedRowModifiedByOther_Runs", PASS, false),
+        // A Get of a committed row another variable modified in the field Calls: XRecTableProcThroughCodeunit.al:790 pins a
+        // Modify that changes Note (4) only (:798-799); a Modify of another field is not measured.
+        (
+            "MeasuredChain_GetOfCommittedRowModifiedByOtherInCalls_Refused",
+            XREC_REFUSED,
+            false,
+        ),
         // A Get of a row the open transaction inserted with no DeleteAll before it, then another variable modified: the
         // writes are not those of :810 (`DeleteAll`, `Insert`, `Modify(false)`), not measured.
         (
