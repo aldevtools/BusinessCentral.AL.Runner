@@ -345,7 +345,7 @@ codeunit 50131 C
         exit(Show(C) + ' ' + Stored('SD3'));
     end;
 
-    // Codeunit 73784 of BlobInsertUnloadedTemp.al (corpus pull request 1670): temporary reads and a Rename.
+    // BlobInsertUnloadedTemp.al of corpus pull request 1670 (merged at 06dc758f): temporary reads and a Rename.
     procedure TempGetRenameHasValue(): Text
     var T: Record "Bi Row" temporary; OutS: OutStream; Before: Boolean; Len: Integer;
     begin
@@ -681,19 +681,19 @@ fn a_read_of_a_row_the_assumption_stored_without_a_blob_is_flagged_in_a_later_te
 
 #[test]
 fn a_temporary_records_own_blob_right_after_get_and_rename_has_a_value_until_calcfields() {
-    // R1: HasValue Yes and the Length of the content until CalcFields, which loads it empty.
+    // BlobInsertUnloadedTemp.al:110: HasValue Yes and the Length of the content until CalcFields, which loads it empty.
     assert_eq!(text(run_in(SRC, "C", "TempGetRenameHasValue")), "Yes 3 No 0");
 }
 
 #[test]
 fn a_temporary_findfirst_then_rename_and_insert_stores_no_blob() {
-    // T1_FindFirst: the row answers HasValue Yes until CalcFields loads it empty.
+    // BlobInsertUnloadedTemp.al:174: the row answers HasValue Yes until CalcFields loads it empty.
     assert_eq!(text(run_in(SRC, "C", "TempFindFirstRenameInsert")), "Yes No[]");
 }
 
 #[test]
 fn a_temporary_findfirst_then_a_new_key_and_insert_stores_no_blob() {
-    // T12_FindFirst.
+    // BlobInsertUnloadedTemp.al:286.
     assert_eq!(text(run_in(SRC, "C", "TempFindFirstInsert")), "Yes No[]");
 }
 
@@ -775,12 +775,12 @@ fn calcfields_after_a_commit_under_function_isolation_reads_the_row() {
 
 #[test]
 fn a_temporary_findlast_then_rename_and_insert_stores_no_blob() {
-    // T1_FindLast of corpus pull request 1670.
+    // BlobInsertUnloadedTemp.al:362 of corpus pull request 1670 (merged at 06dc758f).
     assert_eq!(text(run_in(SRC, "C", "TempFindLastRenameInsert")), "Yes No[]");
 }
 
 #[test]
 fn the_renamed_row_of_a_temporary_get_has_a_value_until_calcfields() {
-    // R1d_TempGetRenameStored.
+    // BlobInsertUnloadedTemp.al:478.
     assert_eq!(text(run_in(SRC, "C", "TempGetRenameStored")), "Yes No[]");
 }

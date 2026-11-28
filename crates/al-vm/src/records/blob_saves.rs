@@ -39,10 +39,10 @@ impl Session {
         std::mem::replace(&mut self.blob_saves.find, find)
     }
 
-    /// The temporary read a load runs is one that corpus pull request 1670 (BlobInsertUnloadedTemp.al, open) and 1631
-    /// measure before the T12 form (a new key and Insert, no Rename): Get, GetBySystemId and FindFirst (T12, T13, I2,
-    /// T12_FindFirst, T12_GetBySystemIdNull). Its Blobs carry `BlobBuf::temp_read`. Every other temporary read keeps
-    /// main's answer there; before a Rename every read is measured ([`Session::renamed_blob`]).
+    /// The temporary read a load runs is one that the corpus measures before the T12 form (a new key and Insert, no
+    /// Rename): Get, GetBySystemId and FindFirst (BlobInsertUnloaded.al T12, T13, I2; BlobInsertUnloadedTemp.al:286 of
+    /// corpus pull request 1670, merged at 06dc758f, not pinned yet). Its Blobs carry `BlobBuf::temp_read`. Every other
+    /// temporary read keeps main's answer there; before a Rename every read is measured ([`Session::renamed_blob`]).
     pub(crate) fn measured_temp_read(&self) -> bool {
         self.get_load || self.sysid_load || (self.find_load && self.blob_saves.find == Some(RecordOp::FindFirst))
     }
@@ -157,10 +157,10 @@ impl Session {
     /// The Blob the temporary record holds at position `i` after its Rename, from `old`, the fields before it: the
     /// field's default, as before; but a Blob any temporary read handed out unloaded (`BlobBuf::temp_row`) and that no
     /// stream wrote since stays an unloaded Blob with its bytes, marked `never_loaded_insert`. Right after the Rename
-    /// it answers HasValue Yes, reads empty and gives its Length; CalcFields loads it empty (corpus pull request 1670
-    /// R1, R1c). After a new key and Insert, or after a Modify, the row answers HasValue Yes before CalcFields and No
-    /// and empty after it, and the record reads empty (1654 T1, T2; 1670 T1_FindFirst, T1_FindSetNext, T1_FindLast,
-    /// T1_FindMinus, T1_FindEquals, T1_FindPlus, T1_GetBySystemIdGiven, T1_FromDatabaseRowBySystemId).
+    /// it answers HasValue Yes, reads empty and gives its Length; CalcFields loads it empty (corpus pull request 1670,
+    /// BlobInsertUnloadedTemp.al:110, :151). After a new key and Insert, or after a Modify, the row answers HasValue
+    /// Yes before CalcFields and No and empty after it, and the record reads empty (1654 T1, T2; 1670 :174 FindFirst,
+    /// :195 FindSet and Next, :362 FindLast, :383, :404, :425 Find, :264 and :447 GetBySystemId).
     pub(crate) fn renamed_blob(&mut self, old: &[Value], t: &TableDef, i: usize) -> Value {
         match &old[i] {
             Value::Blob(b) if Self::unloaded_content(&old[i]) && b.borrow().temp_row => {
@@ -179,7 +179,7 @@ impl Session {
 
     /// The Blob the renamed row of a temporary record stores, from the record's Blob `b` before the Rename: its copy,
     /// as before. A Blob a temporary read handed out unloaded is marked `never_loaded_insert`, so the renamed row
-    /// answers HasValue Yes until CalcFields loads it empty (corpus pull request 1670 R1d_TempGetRenameStored).
+    /// answers HasValue Yes until CalcFields loads it empty (corpus pull request 1670, BlobInsertUnloadedTemp.al:478).
     pub(crate) fn renamed_row_blob(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
         let kept = al_builtins::stream::copy_blob(b, false);
         if b.borrow().temp_row && Self::unloaded_content(&Value::Blob(b.clone())) {
