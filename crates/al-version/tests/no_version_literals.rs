@@ -1,10 +1,15 @@
 //! All version logic is data or a gate (ADR-015 3.4 point 6). Outside `al-version`, library
 //! code must not spell a BC version: no `BC27`-style symbol, no `27.5`, and no comparison of a
-//! `major` with a number. Comments, `#[cfg(test)]` modules (at the end of a file) and module files that are test
-//! code (declared under `#[cfg(test)]`, or below such a module) are skipped.
+//! `major` with a number. Comments, `#[cfg(test)]` modules (at the end of a file) and files that are test code (the
+//! rule of `al-test-cli/tests/rust_scan/test_code.rs`) are skipped.
 
-use std::collections::{BTreeMap, BTreeSet};
+// The one owner of "which files are test code"; std only, so this crate can include it without a dependency.
+#[path = "../../al-test-cli/tests/rust_scan/test_code.rs"]
+mod test_code;
+
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use test_code::test_code_files;
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).unwrap() {
@@ -48,71 +53,6 @@ fn offence(line: &str) -> Option<&'static str> {
         i += at + 5;
     }
     None
-}
-
-/// The `mod <name>;` declarations of a module file, each with whether `#[cfg(test)]` stands on it and its `#[path]`.
-/// Inline modules (`mod m { .. }`) declare no file here.
-fn declarations(text: &str) -> Vec<(String, bool, Option<String>)> {
-    let mut out = Vec::new();
-    let (mut cfg_test, mut path) = (false, None);
-    for line in text.lines().map(str::trim) {
-        if line == "#[cfg(test)]" {
-            cfg_test = true;
-        } else if let Some(p) = line.strip_prefix("#[path = \"").and_then(|r| r.strip_suffix("\"]")) {
-            path = Some(p.to_string());
-        } else if line.starts_with("#[") || line.starts_with("//") {
-        } else {
-            let rest = line
-                .strip_prefix("pub ")
-                .or_else(|| line.split_once(") ").filter(|_| line.starts_with("pub(")).map(|x| x.1));
-            if let Some(name) = rest
-                .unwrap_or(line)
-                .strip_prefix("mod ")
-                .and_then(|r| r.strip_suffix(';'))
-            {
-                out.push((name.trim().to_string(), cfg_test, path.take()));
-            }
-            (cfg_test, path) = (false, None);
-        }
-    }
-    out
-}
-
-/// The files under the crate folder `src` that are test code: declared under `#[cfg(test)]` by their parent module, or
-/// declared by a file that is test code (issue 8565: a skip by file name alone would let a production file named
-/// `tests.rs` escape the check). A file no module declares is not test code.
-fn test_code_files(src: &Path, files: &BTreeMap<PathBuf, String>) -> BTreeSet<PathBuf> {
-    // child file -> (declared under cfg(test), declaring file)
-    let mut parent: BTreeMap<PathBuf, (bool, PathBuf)> = BTreeMap::new();
-    for (f, text) in files {
-        let dir = f.parent().unwrap_or(src);
-        let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-        let owns_dir = stem == "mod" || (dir == src && (stem == "lib" || stem == "main"));
-        let child_dir = if owns_dir { dir.to_path_buf() } else { dir.join(stem) };
-        for (name, cfg_test, path) in declarations(text) {
-            let child = match path {
-                Some(p) => dir.join(p),
-                None if files.contains_key(&child_dir.join(format!("{name}.rs"))) => {
-                    child_dir.join(format!("{name}.rs"))
-                }
-                None => child_dir.join(&name).join("mod.rs"),
-            };
-            parent.insert(child, (cfg_test, f.clone()));
-        }
-    }
-    let is_test = |f: &PathBuf| {
-        let mut at = f;
-        // A declaration cycle cannot compile; the bound only keeps a broken tree from looping.
-        for _ in 0..files.len() {
-            match parent.get(at) {
-                Some((true, _)) => return true,
-                Some((false, p)) => at = p,
-                None => return false,
-            }
-        }
-        false
-    };
-    files.keys().filter(|f| is_test(f)).cloned().collect()
 }
 
 #[test]
@@ -227,4 +167,29 @@ fn a_file_below_a_test_module_is_skipped() {
 #[test]
 fn a_file_no_module_declares_is_scanned() {
     assert!(skipped(&[("lib.rs", ""), ("stray_tests.rs", "")]).is_empty());
+}
+
+// A file declared twice is test code only when every declaration is: a `#[cfg(test)]` `#[path]` declaration of a
+// production file (as `alrunner-cli/src/version.rs` has) does not hide it from the scan, whichever file sorts last.
+#[test]
+fn a_production_file_also_declared_under_cfg_test_is_scanned_in_either_file_order() {
+    let later = [
+        ("lib.rs", "mod b;\nmod z;\n"),
+        ("b.rs", ""),
+        ("z.rs", "#[cfg(test)]\n#[path = \"b.rs\"]\nmod b2;\n"),
+    ];
+    assert!(skipped(&later).is_empty(), "{:?}", skipped(&later));
+    let earlier = [
+        ("a.rs", "#[cfg(test)]\n#[path = \"b.rs\"]\nmod b2;\n"),
+        ("b.rs", ""),
+        ("lib.rs", "mod a;\nmod b;\n"),
+    ];
+    assert!(skipped(&earlier).is_empty(), "{:?}", skipped(&earlier));
+}
+
+// A file that says `#![cfg(test)]` is test code wherever it is declared.
+#[test]
+fn a_file_that_says_cfg_test_inside_is_skipped() {
+    let files = [("lib.rs", "mod checks;\n"), ("checks.rs", "#![cfg(test)]\n")];
+    assert_eq!(skipped(&files), ["checks.rs"]);
 }
