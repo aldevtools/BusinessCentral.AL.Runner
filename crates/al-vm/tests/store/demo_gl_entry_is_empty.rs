@@ -11,6 +11,11 @@ table 17 "G/L Entry"
     fields { field(1; "Entry No."; Integer) { } field(4; "Posting Date"; Date) { } }
     keys { key(PK; "Entry No.") { } }
 }
+table 79 "Company Information"
+{
+    fields { field(1; "Primary Key"; Code[10]) { } }
+    keys { key(PK; "Primary Key") { } }
+}
 codeunit 69989 R
 {
     procedure Plain(): Text
@@ -67,6 +72,95 @@ codeunit 69989 R
         GLEntry.DeleteAll();
         exit('');
     end;
+    // al-runner issue 9277: a write that asserterror rolls back leaves the table as it was.
+    procedure RolledBackWriteThenIsEmpty(): Text
+    var GLEntry: Record "G/L Entry";
+    begin
+        asserterror begin
+            GLEntry."Entry No." := 5;
+            GLEntry.Insert();
+            Error('x');
+        end;
+        exit(Format(GLEntry.IsEmpty()));
+    end;
+    procedure RolledBackDeleteAllThenIsEmpty(): Text
+    var GLEntry: Record "G/L Entry";
+    begin
+        asserterror begin
+            GLEntry.DeleteAll();
+            Error('x');
+        end;
+        exit(Format(GLEntry.IsEmpty()));
+    end;
+    procedure CommittedWriteThenRolledBackWriteThenIsEmpty(): Text
+    var GLEntry: Record "G/L Entry";
+    begin
+        GLEntry."Entry No." := 1;
+        GLEntry.Insert();
+        Commit();
+        asserterror begin
+            GLEntry."Entry No." := 5;
+            GLEntry.Insert();
+            Error('x');
+        end;
+        exit(Format(GLEntry.IsEmpty()));
+    end;
+    procedure RolledBackWriteThenCount(): Text
+    var Info: Record "Company Information";
+    begin
+        asserterror begin
+            Info."Primary Key" := 'X';
+            Info.Insert();
+            Error('x');
+        end;
+        exit(Format(Info.Count()));
+    end;
+    procedure CommittedWriteThenRolledBackWriteThenCount(): Text
+    var Info: Record "Company Information";
+    begin
+        Info."Primary Key" := 'A';
+        Info.Insert();
+        Commit();
+        asserterror begin
+            Info."Primary Key" := 'X';
+            Info.Insert();
+            Error('x');
+        end;
+        exit(Format(Info.Count()));
+    end;
+    procedure CommitInsideAssertErrorThenCount(): Text
+    var Info: Record "Company Information";
+    begin
+        asserterror begin
+            Info."Primary Key" := 'X';
+            Info.Insert();
+            Commit();
+            Error('x');
+        end;
+        exit(Format(Info.Count()));
+    end;
+    procedure CommitInsideAssertErrorDeleteAllThenIsEmpty(): Text
+    var GLEntry: Record "G/L Entry";
+    begin
+        asserterror begin
+            GLEntry.DeleteAll();
+            Commit();
+            Error('x');
+        end;
+        exit(Format(GLEntry.IsEmpty()));
+    end;
+    procedure IsolatedFailingGLWriteThenIsEmpty(): Text
+    var GLEntry: Record "G/L Entry"; P: Codeunit Pub;
+    begin
+        P.RaiseGL();
+        exit(Format(GLEntry.IsEmpty()));
+    end;
+    procedure IsolatedFailingInfoWriteThenCount(): Text
+    var Info: Record "Company Information"; P: Codeunit Pub;
+    begin
+        P.RaiseInfo();
+        exit(Format(Info.Count()));
+    end;
     procedure InsertThenDeleteOne(): Text
     var GLEntry: Record "G/L Entry";
     begin
@@ -76,14 +170,30 @@ codeunit 69989 R
         exit('');
     end;
 }
+codeunit 69990 Pub
+{
+    [IntegrationEvent(false, false, true)] local procedure OnGL() begin end;
+    [IntegrationEvent(false, false, true)] local procedure OnInfo() begin end;
+    procedure RaiseGL() begin OnGL(); end;
+    procedure RaiseInfo() begin OnInfo(); end;
+}
+codeunit 69991 Subs
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'OnGL', '', false, false)]
+    local procedure WritesGLThenFails() var GLEntry: Record "G/L Entry"; begin GLEntry."Entry No." := 5; GLEntry.Insert(); Error('x'); end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'OnInfo', '', false, false)]
+    local procedure WritesInfoThenFails() var Info: Record "Company Information"; begin Info."Primary Key" := 'X'; Info.Insert(); Error('x'); end;
+}
 "#;
 
 fn session(demo: bool) -> impl Fn(&str) -> Result<al_builtins::value::Value, Signal> {
     let l = al_testkit::compile(SRC);
     let mut engine = al_testkit::engine(&l);
-    let t = l.program.objects.iter().position(|o| o.name == "G/L Entry").unwrap();
     if demo {
-        std::sync::Arc::get_mut(&mut engine).unwrap().demo_tables.insert(t);
+        for name in ["G/L Entry", "Company Information"] {
+            let t = l.program.objects.iter().position(|o| o.name == name).unwrap();
+            std::sync::Arc::get_mut(&mut engine).unwrap().demo_tables.insert(t);
+        }
     }
     let oi = l.program.objects.iter().position(|o| o.name == "R").unwrap();
     move |routine: &str| {
@@ -291,4 +401,53 @@ fn an_onrun_delete_all_on_an_empty_store_counts_as_a_change() {
     s.start_test_method();
     let inst = s.instance(oi);
     refused(s.call(oi, ri("Plain"), inst, vec![]).map(|(v, _)| v));
+}
+
+// al-runner issue 9277. asserterror rolls back the writes since the last Commit (codeunits/TestScopeIsolationContracts.al:
+// Test04AssertErrorLocalVarChangesNotAffectCaller :81-101; codeunits/run-onrun/QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body :176-190): the table
+// holds what it held before, so the pinned IsEmpty of the corpus company answers as it does with no write
+// (RlWorkDateAtStart.al:40/:48), not from the runtime's rows.
+#[test]
+fn a_rolled_back_write_of_gl_entry_keeps_the_pinned_answer() {
+    assert_eq!(text(session(true)("RolledBackWriteThenIsEmpty")), "No");
+    assert_eq!(text(session(true)("RolledBackDeleteAllThenIsEmpty")), "No");
+}
+
+// A Count of a demo table after a rolled-back write is the shape with no write: the demo-row refusal.
+#[test]
+fn a_rolled_back_write_of_a_demo_table_keeps_the_refusal_of_count() {
+    refused(session(true)("RolledBackWriteThenCount"));
+}
+
+// A committed write stands through a later rollback (QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body
+// :176-190): the reads answer from the runtime's rows, as after any own write. Count = 1 keeps main's answer, which is
+// not pinned: BC also holds the demo row (CompanyInformationValues.al:45), so it likely gives 2.
+#[test]
+fn a_committed_write_stands_through_a_later_rollback() {
+    assert_eq!(
+        text(session(true)("CommittedWriteThenRolledBackWriteThenIsEmpty")),
+        "No"
+    );
+    assert_eq!(text(session(true)("CommittedWriteThenRolledBackWriteThenCount")), "1");
+}
+
+// The failing subscriber of an Isolated event, raised with nothing pending, has its writes rolled back
+// (codeunits/TestIsolatedEventSubscriberError.al:47-54): the table holds what it held before, so the pinned IsEmpty of the
+// corpus company answers as with no write (RlWorkDateAtStart.al:40/:48) and a Count keeps the demo-row refusal.
+#[test]
+fn a_write_of_a_failing_isolated_subscriber_leaves_the_table_unwritten() {
+    assert_eq!(text(session(true)("IsolatedFailingGLWriteThenIsEmpty")), "No");
+    refused(session(true)("IsolatedFailingInfoWriteThenCount"));
+}
+
+// QU_C07_AssertErrorAroundCommit (codeunits/run-onrun/QuCommitIsolation.al:332, body :176-190): a write before the Commit
+// inside the asserterror block stands, so the reads answer from the runtime's rows as after any own write. The DeleteAll
+// removed the demo rows too. Count = 1 is main's answer and is not pinned (BC also holds the demo row, likely 2).
+#[test]
+fn a_write_committed_inside_an_asserterror_block_stands() {
+    assert_eq!(
+        text(session(true)("CommitInsideAssertErrorDeleteAllThenIsEmpty")),
+        "Yes"
+    );
+    assert_eq!(text(session(true)("CommitInsideAssertErrorThenCount")), "1");
 }

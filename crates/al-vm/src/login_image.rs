@@ -208,6 +208,11 @@ impl LoginBase {
         &self.shape
     }
 
+    /// The session's data before the login, without a Commit (`Session::data_now`); `None` only for the test base.
+    pub fn data(&self) -> Option<&crate::Baseline> {
+        self.data.as_ref()
+    }
+
     /// [`Session::thaw_target_why`] before the login.
     pub fn target_why(&self) -> Option<&'static str> {
         self.target
