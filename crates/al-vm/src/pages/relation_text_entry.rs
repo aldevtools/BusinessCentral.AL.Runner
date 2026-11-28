@@ -2,8 +2,8 @@
 //! raises (al-runner issues 8339 and 9336).
 //!
 //! Corpus PR 1646 (merged at 7d871c61, tests/al-language/testpage/SetValueTableRelation.al), its follow-up corpus PR 1665
-//! (merged at 9b394051, SetValueTableRelationMore.al: "More") and corpus PR 1668 (open, SetValueTableRelationEdges.al:
-//! "Edges", cited by test name until it is pinned, then by file:line), not pinned yet (assumption
+//! (merged at 9b394051, SetValueTableRelationMore.al: "More") and corpus PR 1668 (merged at
+//! 16373dca, SetValueTableRelationEdges.al: "Edges"), not pinned yet (assumption
 //! `test-page-set-value-table-relation`), measure related tables whose primary key is one Code field stored as text, with
 //! no CaptionML, in an English session; line numbers below are SetValueTableRelation.al's unless named:
 //! - a Text or Code variable of a Card without a source table or of a report's request page, related to the table or its
@@ -95,7 +95,7 @@ impl Session {
                 }
                 let ty = self.control_type(st, idx, value);
                 let text_variable = matches!(ty, Some(RtType::Text(_)));
-                // An Integer into a Text variable reads as its digits (Edges TextVar_IntegerNoRow, TextVar_IntegerRow).
+                // An Integer into a Text variable reads as its digits (Edges :582, :599).
                 let typed = match value {
                     Value::Integer(n) if text_variable => Some(n.to_string()),
                     _ => typed,
@@ -159,8 +159,7 @@ impl Session {
         let Some(related) = self.measured_relation(text, text_variable)? else {
             return outside();
         };
-        // A non-English session gives the platform's own texts, which are not modelled (Edges Session1043_PrefixAndNoRow,
-        // Session1043_CaptionMLNoRow: Dutch).
+        // A non-English session gives the platform's own texts, which are not modelled (Edges :522, :546: Dutch).
         if al_builtins::format::FormatCtx::language(self) != 1033 {
             return outside();
         }
@@ -174,7 +173,7 @@ impl Session {
         let empty = matches!(self.control_value(st, idx)?, Value::Text(t) | Value::Code(t) if t.is_empty());
         if let Shape::NonKey(field) = related.shape {
             // NameVar_* (:519-:567), NameVar_Blank (:1082), RequestName_Exact (More :434) and a Code variable's
-            // CodeName_Exact, CodeName_NoRow, CodeName_Blank (Edges): from an empty control; the blank entry on a Card.
+            // Edges :399, :784, :795: from an empty control; the blank entry on a Card.
             let blank_measured = !blank || !self.is_request_page(st);
             if !(empty && fits(typed, control_length) && blank_measured) {
                 return outside();
@@ -187,7 +186,7 @@ impl Session {
             return Err(self.relation_entry_error(st, idx, msg)?);
         }
         // A blank entry is taken and OnValidate runs (TextVar_Blank :1070), and a text longer than the variable gives the
-        // length error (Edges TextVar_LongerThanKey), as on main.
+        // length error (Edges :570), as on main.
         if blank || !fits(typed, control_length) {
             return Ok(());
         }
@@ -195,8 +194,8 @@ impl Session {
             return outside();
         };
         let upper = upper.to_string();
-        // A text longer than the key (and not the variable) fails with the length error at the key's length (Edges
-        // LongTextVar_NoRow11, LongTextVar_RowPrefix11), measured on an empty Text variable of a Card, typed in upper case.
+        // A text longer than the key (and not the variable) fails with the length error at the key's length (Edges :736,
+        // :747), measured on an empty Text variable of a Card, typed in upper case.
         if !fits(&upper, key_length) {
             let card = !self.is_request_page(st);
             if !(text_variable && card && empty && typed == upper && matches!(related.shape, Shape::Bare)) {
@@ -222,7 +221,7 @@ impl Session {
             "the TableRelation completion of a TestPage entry",
         )?;
         let first = if padded {
-            // A text with a leading or trailing space completes nothing (Edges TextVar_LeadingSpace, TextVar_TrailingSpace); with an exact key it is not
+            // A text with a leading or trailing space completes nothing (Edges :682, :693); with an exact key it is not
             // measured.
             let bare_card = matches!(related.shape, Shape::Bare) && !self.is_request_page(st);
             if exact || !text_variable || !bare_card {
@@ -234,14 +233,14 @@ impl Session {
         };
         match first {
             // The first key in key order inside the filter that starts with the text, case ignored, gives its stored key
-            // (:408, :457, :958, :971, :1010, :1248, :1269; More :377, :422, :504, :547, :628, :785; Edges SqlDataType_Cells), also
-            // beside an exact key outside the filter (More :797, Edges Filtered_LowerPrefixInsideAndExactOutside) and as the exact key inside it beside a longer
-            // one outside (Edges Filtered_ExactInsideLongerOutside). A lower-case exact key inside a filter is not measured.
+            // (:408, :457, :958, :971, :1010, :1248, :1269; More :377, :422, :504, :547, :628, :785; Edges :439), also
+            // beside an exact key outside the filter (More :797, Edges :629) and as the exact key inside it beside a longer
+            // one outside (Edges :617). A lower-case exact key inside a filter is not measured.
             Some(found) => {
                 if filter.is_some() && typed != upper && found == upper {
                     return outside();
                 }
-                // A key longer than the control: the length error (Edges ShortVar_CompletedLonger), measured on a Code variable.
+                // A key longer than the control: the length error (Edges :641), measured on a Code variable.
                 if !fits(&found, control_length) {
                     if text_variable || !empty {
                         return outside();
@@ -260,7 +259,7 @@ impl Session {
                 Ok(())
             }
             // Else the does-not-exist error with the captions and the Code-converted text (:432, :469, :506, :997, :1023,
-            // :1035, :1159, :1210; More :388, :411, :458, :486, :525, :564, :617; Edges CaptionML_LowerCaseAndNoRow, SqlDataType_Cells, TextVar_IntegerNoRow, TextVar_LeadingSpace); the control
+            // :1035, :1159, :1210; More :388, :411, :458, :486, :525, :564, :617; Edges :417, :439, :582, :682); the control
             // keeps its value (:1048; More :525).
             None => {
                 assume(Assumption::TestPageSetValueTableRelation);
@@ -278,7 +277,7 @@ impl Session {
 
     /// The first key of the related table in key order, inside `filter`, that starts with `upper`. A key stored as text is
     /// read from `upper` on, one row; a key stored as an Integer sorts by number, so the rows are read until one starts with it
-    /// (Edges SqlDataType_Cells: '1' gives 12 before 123, past 5).
+    /// (Edges :439: '1' gives 12 before 123, past 5).
     fn first_key_starting(
         &mut self,
         related: &Related,
@@ -301,7 +300,7 @@ impl Session {
         Ok(found.map(|row| key_text(&row[key])))
     }
 
-    /// The related table's caption in the does-not-exist text: its CaptionML's ENU entry where it declares one (Edges CaptionML_LowerCaseAndNoRow),
+    /// The related table's caption in the does-not-exist text: its CaptionML's ENU entry where it declares one (Edges :417),
     /// else its caption.
     fn related_caption(&self, related: &Related) -> String {
         let engine = self.engine();
@@ -341,7 +340,7 @@ impl Session {
             Some([k]) if matches!(table.fields[*k].ty, RtType::Code(_)) => *k,
             _ => return Ok(None),
         };
-        // A key stored as an Integer is measured on a Code variable (Edges SqlDataType_Cells), CaptionML on a Text variable (Edges CaptionML_LowerCaseAndNoRow).
+        // A key stored as an Integer is measured on a Code variable (Edges :439), CaptionML on a Text variable (Edges :417).
         let storage = match table.fields[key].code_storage {
             CodeStorage::Text => true,
             CodeStorage::Integer => !text_variable,
@@ -411,12 +410,12 @@ impl Session {
 
     /// The entry `typed` into a Code table field (position `pos` of the page's record) related to a table: a prefix of a key,
     /// case ignored, where no key is the text, takes the first such key in key order (:606, :1196; More :662, :676, :704,
-    /// :746; Edges IfRelation_Kind1Prefix, through the arm that applies), also over a held value and on an OpenNew row; a
-    /// key longer than the empty field gives the length error (Edges ShortHost_CompletedLonger). Measured on a Card over its source table opened on
+    /// :746; Edges :485, through the arm that applies), also over a held value and on an OpenNew row; a
+    /// key longer than the empty field gives the length error (Edges :658). Measured on a Card over its source table opened on
     /// its own, the control the page's own with no extension trigger, related to the table or its key field, whose primary key
     /// is one Code field stored as text, with no CaptionML, in an English session. Everywhere else, and for an exact key or no
     /// key that starts with the text, the entry keeps main's path: it gives the "cannot be found" error and keeps the held
-    /// value (:619; More :690, :758; Edges IfRelation_Kind2OtherTable), and a where() relation applies its filter to the exact key (:1170, :1183).
+    /// value (:619; More :690, :758; Edges :509), and a where() relation applies its filter to the exact key (:1170, :1183).
     fn field_prefix_entry(
         &mut self,
         st: &St,
@@ -447,7 +446,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        // The arm whose condition holds (an `if` relation: Edges IfRelation_*), as the TableRelation check picks it.
+        // The arm whose condition holds (an `if` relation: Edges :485-:509), as the TableRelation check picks it.
         let Some(arm) = self.relation_arm(&rec, &table, pos)? else {
             return Ok(());
         };
@@ -515,7 +514,7 @@ impl Session {
     }
 }
 
-/// The length error of `value` written into a control of `length` characters (Edges ShortVar_CompletedLonger, ShortHost_CompletedLonger).
+/// The length error of `value` written into a control of `length` characters (Edges :641, :658).
 fn too_long(value: &str, length: Option<u32>) -> String {
     format!(
         "The length of the string is {}, but it must be less than or equal to {} characters. Value: {value}",

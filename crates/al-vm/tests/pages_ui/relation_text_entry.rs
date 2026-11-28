@@ -212,8 +212,7 @@ fn an_integer_into_a_text_variable_without_a_row_names_its_digits() {
     );
 }
 
-// A completed key longer than the control gives the length error (corpus PR 1668, SetValueTableRelationEdges.al
-// ShortVar_CompletedLonger, ShortHost_CompletedLonger).
+// A completed key longer than the control gives the length error (corpus PR 1668 at 16373dca, SetValueTableRelationEdges.al:641, :658).
 
 #[test]
 fn a_completed_key_longer_than_a_table_field_gives_the_length_error() {
