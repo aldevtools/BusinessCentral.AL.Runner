@@ -7,14 +7,16 @@
 //! 3834, 3835, 3850-3861 and 3869-3875 on corpus pull request 1645 are its probe).
 //!
 //! Judged in the measured shapes only, each fact measured on its own:
-//! - the left side a variable in scope (a local, a parameter, a `var` parameter, a global or a named return value) of
-//!   type Integer with `+=`, `-=`, `*=` or `/=`, or of type Decimal, BigInteger or Text (no length) with `+=`;
+//! - the left side a name that the resolver records as a variable (a local, a parameter, a `var` parameter, a global
+//!   or a named return value) of type Integer with `+=`, `-=`, `*=` or `/=`, or of type Decimal, BigInteger or Text
+//!   (no length) with `+=`;
 //! - the right side `<FieldRef>.Value()` without arguments, the FieldRef a variable in scope (a local, a parameter, a
 //!   `var` parameter, a global or a named return value), an element of an array of FieldRef,
 //!   `RecRef.Field(<number>)`, `RecRef.FieldIndex(<n>)`, `KeyRef.FieldIndex(<n>)` or a call of a procedure that
 //!   returns a FieldRef; or `<FieldRef>.Value` without parentheses on a FieldRef variable in scope.
 //!
-//! Any other form (another left type or operator, a field on the left, another receiver) compiles as before.
+//! Any other form (another left type or operator, a field on the left, also one that shadows a same-named variable,
+//! another receiver) compiles as before.
 use super::*;
 use al_builtins::assumptions::Assumption;
 
@@ -45,11 +47,17 @@ impl Checker<'_> {
             Ty::Text(None) if op == "+=" => "Text",
             _ => return,
         };
-        if lhs.kind() == SyntaxKind::NameRef
-            && sc_has_var(sc, &name_of(lhs).to_lowercase())
-            && self.is_fieldref_value_read(sc, rhs)
-            && !self.in_dependency(sc.file)
-        {
+        // What the left name resolves to, as the resolver recorded it: a field that shadows a same-named variable (a
+        // page's source-table field, a `with` record's field) is not judged.
+        let l = lhs.text_range();
+        let left_is_var = lhs.kind() == SyntaxKind::NameRef
+            && matches!(
+                self.resolutions
+                    .get(&(sc.file, l.start().into(), l.end().into()))
+                    .map(Res::inner),
+                Some(Res::Local(_) | Res::Global(_))
+            );
+        if left_is_var && self.is_fieldref_value_read(sc, rhs) && !self.in_dependency(sc.file) {
             self.diag(
                 sc,
                 stmt,

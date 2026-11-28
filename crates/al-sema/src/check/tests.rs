@@ -1443,6 +1443,22 @@ fn a_compound_assignment_of_a_fieldref_value_in_an_unmeasured_form_compiles() {
 }
 
 #[test]
+fn a_field_left_that_shadows_a_same_named_global_compiles() {
+    // The left name resolves to a field, not to the global `Qty`: a field on the left is not judged. In a page the source
+    // table's field wins over the global (types/operators-expressions/Y71ValueConversions.al:574-618).
+    let table = "table 50901 \"ALT Counter\" { fields { field(1; Id; Integer) { } field(2; Qty; Integer) { } } }";
+    let page = "page 50901 \"ALT Counter Card\" { SourceTable = \"ALT Counter\"; var Qty: Integer; \
+         procedure P() var RecRef: RecordRef; FR: FieldRef; begin RecRef.Open(50901); FR := RecRef.Field(2); Qty += FR.Value(); end; }";
+    assert_eq!(diags_for("29", &[table, page]), Vec::<String>::new());
+    // A field supplied by `with`, a global of the same name in the codeunit.
+    let with = cu(
+        "var Qty: Integer; procedure P() var Counter: Record \"ALT Counter\"; RecRef: RecordRef; FR: FieldRef; \
+         begin RecRef.Open(50901); FR := RecRef.Field(2); with Counter do Qty += FR.Value(); end;",
+    );
+    assert_eq!(diags_for("29", &[table, &with]), Vec::<String>::new());
+}
+
+#[test]
 fn a_named_or_var_fieldref_receiver_and_a_named_recordref_record_are_rejected() {
     // must-not-compile 3874-3876 on corpus pull request 1645: the Value() of a named FieldRef return value and of a var
     // FieldRef parameter, and a named RecordRef return value as the record of the three pinned calls.
