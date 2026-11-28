@@ -1205,49 +1205,43 @@ fn own_call_result_check_skips_code_with_an_implicit_rec() {
             "table 50300 \"R Row\" {{ fields {{ field(1; No; Code[20]) {{ }} }} procedure {name}(): Text begin exit('T'); end; }}"
         )
     };
+    let own = |name: &str| format!("procedure {name}(): Integer begin exit(5); end;");
     let read = |name: &str| {
         format!(
-            "procedure Read(): Text var S: Text; begin S := {name}(); exit(S); end; procedure {name}(): Integer begin exit(5); end;"
+            "procedure Read(): Text var S: Text; begin S := {name}(); exit(S); end; {}",
+            own(name)
         )
     };
+    let tableno = "codeunit 50301 C { TableNo = \"R Row\";";
+    let srctable = "page 50301 P { PageType = Card; SourceTable = \"R Row\";";
     let cases = [
         (
             "Zqxwv",
             format!(
-                "codeunit 50301 C {{ TableNo = \"R Row\"; trigger OnRun() var S: Text; begin S := Zqxwv(); end; procedure Zqxwv(): Integer begin exit(5); end; }}"
+                "{tableno} trigger OnRun() var S: Text; begin S := Zqxwv(); end; {} }}",
+                own("Zqxwv")
+            ),
+        ),
+        (
+            "Zqxwv",
+            format!("{tableno} trigger OnRun() begin end; {} }}", read("Zqxwv")),
+        ),
+        ("Zqxwv", format!("{srctable} {} }}", read("Zqxwv"))),
+        ("Caption", format!("{srctable} {} }}", read("Caption"))),
+        (
+            "Zqxwv",
+            format!(
+                "report 50301 Q {{ dataset {{ dataitem(D; \"R Row\") {{ trigger OnAfterGetRecord() var S: Text; \
+                 begin S := Zqxwv(); end; }} }} {} }}",
+                own("Zqxwv")
             ),
         ),
         (
             "Zqxwv",
             format!(
-                "codeunit 50301 C {{ TableNo = \"R Row\"; trigger OnRun() begin end; {} }}",
-                read("Zqxwv")
-            ),
-        ),
-        (
-            "Zqxwv",
-            format!(
-                "page 50301 P {{ PageType = Card; SourceTable = \"R Row\"; {} }}",
-                read("Zqxwv")
-            ),
-        ),
-        (
-            "Caption",
-            format!(
-                "page 50301 P {{ PageType = Card; SourceTable = \"R Row\"; {} }}",
-                read("Caption")
-            ),
-        ),
-        (
-            "Zqxwv",
-            format!(
-                "report 50301 Q {{ dataset {{ dataitem(D; \"R Row\") {{ trigger OnAfterGetRecord() var S: Text; begin S := Zqxwv(); end; }} }} procedure Zqxwv(): Integer begin exit(5); end; }}"
-            ),
-        ),
-        (
-            "Zqxwv",
-            format!(
-                "page 50301 P {{ PageType = Card; trigger OnOpenPage() var R: Record \"R Row\"; S: Text; begin with R do S := Zqxwv(); end; procedure Zqxwv(): Integer begin exit(5); end; }}"
+                "page 50301 P {{ PageType = Card; trigger OnOpenPage() var R: Record \"R Row\"; S: Text; \
+                 begin with R do S := Zqxwv(); end; {} }}",
+                own("Zqxwv")
             ),
         ),
     ];
