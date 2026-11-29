@@ -271,8 +271,10 @@ impl Session {
         object_type: i32,
         object_id: i32,
     ) -> Result<bool, al_builtins::native::Signal> {
-        Ok(self.service_table_row_names(ServiceTable::WebService, object_type, object_id)?
-            || self.service_table_row_names(ServiceTable::TenantWebService, object_type, object_id)?)
+        Ok(
+            self.service_table_row_names(ServiceTable::WebService, object_type, object_id)?
+                || self.service_table_row_names(ServiceTable::TenantWebService, object_type, object_id)?,
+        )
     }
 
     /// [`Session::web_service_row_names`] for the one table `which`.

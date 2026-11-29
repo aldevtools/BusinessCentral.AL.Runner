@@ -19,9 +19,7 @@ use al_ir::{ObjKind, PageType};
 /// Whether `company` is of the measured characters: ASCII letters, space and `.&/'é` (cells company_current
 /// `CRONUS International Ltd.`, company_mycompany `My Company`, company_chars `A&B/C''D é`). No measured company has a digit.
 fn company_measured(company: &str) -> bool {
-    company
-        .chars()
-        .all(|c| c.is_ascii_alphabetic() || " .&/'é".contains(c))
+    company.chars().all(|c| c.is_ascii_alphabetic() || " .&/'é".contains(c))
 }
 
 /// The object kind of an `ObjectType` member the probe measured with CompanyName(): page, report, query, table, codeunit and
@@ -102,7 +100,9 @@ impl Session {
                 return Ok(Some("the empty company with this object"));
             }
         } else if company != &*self.cx.company {
-            return Ok(Some("a company other than CompanyName() or the empty text with an object"));
+            return Ok(Some(
+                "a company other than CompanyName() or the empty text with an object",
+            ));
         }
         if let (Some(ty), Some(n)) = (service_row_type(object.as_deref()), id)
             && self.web_service_row_names(ty, n)?
@@ -129,12 +129,16 @@ impl Session {
         }
         let rec = match (args.get(4), args.get(5)) {
             (Some(Value::Record(r)), None | Some(Value::Boolean(_))) => r.clone(),
-            (v @ Some(Value::Library(_, l)), None) if matches!(&*l.borrow(), LibraryValue::RecordRef(_)) => record_arg(v)?,
+            (v @ Some(Value::Library(_, l)), None) if matches!(&*l.borrow(), LibraryValue::RecordRef(_)) => {
+                record_arg(v)?
+            }
             _ => return Ok(Some("this argument list")),
         };
         let table = self.table(&rec)?;
         let page = match (member(args.get(2)).as_deref(), args.get(3)) {
-            (Some("Page"), Some(Value::Integer(n))) if *n > 0 => self.compiled_object(ObjKind::Page, *n).map(|p| (p, *n)),
+            (Some("Page"), Some(Value::Integer(n))) if *n > 0 => {
+                self.compiled_object(ObjKind::Page, *n).map(|p| (p, *n))
+            }
             _ => None,
         };
         let card_over_table = page.filter(|&(p, _)| {

@@ -36,8 +36,9 @@ impl Session {
     /// Whether the source table of page `page` (an object index) is the table of object index `table`.
     fn page_source_table_is(&self, page: usize, table: usize) -> bool {
         let o = &self.engine.program.objects[page];
-        o.rec_slot
-            .is_some_and(|s| matches!(o.globals.get(s).map(|g| &g.ty), Some(RtType::Record(t, _)) if *t as usize == table))
+        o.rec_slot.is_some_and(
+            |s| matches!(o.globals.get(s).map(|g| &g.ty), Some(RtType::Record(t, _)) if *t as usize == table),
+        )
     }
 }
 

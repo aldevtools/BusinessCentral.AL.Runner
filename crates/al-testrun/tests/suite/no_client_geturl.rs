@@ -63,7 +63,9 @@ fn result<'a>(rt: &'a CorpusRuntime, test: &str) -> &'a TestResult {
 
 /// A served GetUrl(Current) cell: marked with the probe's assumption.
 fn flagged(rt: &CorpusRuntime, test: &str) -> bool {
-    result(rt, test).assumptions.contains(&Assumption::NoClientCurrentIsOData)
+    result(rt, test)
+        .assumptions
+        .contains(&Assumption::NoClientCurrentIsOData)
 }
 
 // The reporter's repro on the three majors the probe measured (tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al,
@@ -77,7 +79,11 @@ fn the_reporters_repro_gives_the_odata_v4_address_and_the_empty_text() {
             Outcome::Fail("GETURL http://localhost:7048/BC/ODataV4".into()),
             "{bc}"
         );
-        assert_eq!(result(&rt, "CurrentPage").outcome, Outcome::Fail("GETURL ".into()), "{bc}");
+        assert_eq!(
+            result(&rt, "CurrentPage").outcome,
+            Outcome::Fail("GETURL ".into()),
+            "{bc}"
+        );
         assert!(flagged(&rt, "CurrentPlain") && flagged(&rt, "CurrentPage"), "{bc}");
     }
 }

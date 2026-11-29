@@ -141,7 +141,10 @@ fn run_marking_current(bc: &str, routine: &str) -> (Result<Value, Signal>, bool)
 fn current_client_type_outside_a_test_method_is_odata_v4() {
     for bc in ["27.5", "28.4", "29.0"] {
         let (r, marked) = run_marking_current(bc, "Kind");
-        assert!(matches!(&r, Ok(Value::Text(t)) if t.as_str() == "ODataV4"), "{bc}: {r:?}");
+        assert!(
+            matches!(&r, Ok(Value::Text(t)) if t.as_str() == "ODataV4"),
+            "{bc}: {r:?}"
+        );
         assert!(marked, "{bc}");
     }
 }
