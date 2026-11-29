@@ -1,0 +1,8 @@
+# key	entry
+# The properties a real page has, on the page-with-code shape: the base kept main's way and refused the landing's refresh;
+# the head runs the page-with-code steps.
+LT NZ5 Tests::NewLine_PageWithCaptionsStylesAndPropertyExpressions_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1300)
+LT NZ5 Tests::NewLine_PageWithItsOwnPageProperties_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1314)
+LT NZ5 Tests::NewLine_PageWithControlProperties_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1328)
+LT NZ5 Tests::NewLine_PageWithActionProperties_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1342)
+LT NZ5 Tests::NewLine_PageWithPartProperties_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1356)
