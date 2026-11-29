@@ -416,27 +416,20 @@ impl WriteCounts {
     }
 }
 
-/// A position in the open transaction's write log (`OpenTx::writes`), with the transaction it was taken in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WriteLogMark {
-    ended: u64,
-    len: usize,
-}
+pub use al_builtins::value::WriteLogMark;
 
 impl TxState {
     /// The end of the write log now.
     pub(crate) fn write_log_mark(&self) -> WriteLogMark {
-        WriteLogMark {
-            ended: self.ended,
-            len: self.open.writes.len(),
-        }
+        WriteLogMark::new(self.ended, self.open.writes.len())
     }
 
     /// The Record writes noted since `mark`; `None` when the transaction `mark` was taken in has ended since (a Commit or a
     /// rollback emptied the log, so the writes since then are not all in it).
     pub(crate) fn writes_since(&self, mark: WriteLogMark) -> Option<&[TxWrite]> {
-        if mark.ended == self.ended {
-            self.open.writes.get(mark.len..)
+        let (ended, len) = mark.parts();
+        if ended == self.ended {
+            self.open.writes.get(len..)
         } else {
             None
         }
@@ -459,6 +452,21 @@ pub(crate) struct TxWrite {
     pub(crate) through_recordref: bool,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
+    /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
+    /// for other writes.
+    pub(crate) by: Option<WriteBy>,
+    /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
+    /// changed (`Session::modified_fields`). Empty for other writes.
+    pub(crate) changed: Vec<u32>,
+}
+
+/// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WriteBy {
+    /// The record variable that wrote (`Rc::as_ptr` of its state).
+    pub(crate) writer: usize,
+    /// The write's RunTrigger argument.
+    pub(crate) run_trigger: bool,
 }
 
 /// What a bulk Record write's record carried when it wrote (`Session::note_bulk_write`).
@@ -725,9 +733,10 @@ pub(crate) struct EventState {
     /// The pairs (installing app, app of `order_unknown_apps`) whose refusal the install code met
     /// (`Session::take_order_unknown_hits`, ADR-046 amendment 7).
     pub(crate) order_unknown_hits: std::cell::RefCell<std::collections::BTreeSet<(u32, u32)>>,
-    /// The tables the install code of the apps under test may write (`Session::set_install_written_tables`); `None`: not
-    /// known, so no table counts as empty in either install order (empty_reads.rs).
-    pub(crate) install_written: Option<std::collections::BTreeSet<u32>>,
+    /// The tables the install code of the apps under test may write (`Session::set_install_written_tables`); `None` or an
+    /// `Err` (the routine that makes them unknown): not known, so no table counts as empty in either install order
+    /// (empty_reads.rs).
+    pub(crate) install_written: Option<crate::order_trial::InstallWritten>,
     /// Tables of `install_written` that only their own app's install code writes, with the rows it may insert
     /// (`Session::set_install_rows`, empty_reads.rs).
     pub(crate) install_rows: Option<std::sync::Arc<crate::empty_reads::InstallRows>>,
@@ -811,6 +820,15 @@ pub(crate) struct ReportState {
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
     pub(crate) report_trigger: Option<(usize, crate::reports::TrigKind)>,
     pub(crate) report_flow: Option<crate::reports::Flow>,
+    /// The report trigger the error now unwinding first left, (object index, kind): what a SaveAs that failed reads to tell
+    /// where its error came from (`reports/save_trigger_error.rs`). Set by the first trigger call the error leaves and kept
+    /// while it unwinds through the triggers of outer reports; cleared when a trigger returns, when AL code or a SaveAs
+    /// catches an error (`caught_errors.rs`) and when a SaveAs run starts.
+    pub(crate) failed_trigger: Option<(usize, crate::reports::TrigKind)>,
+    /// The reports that started in the session: each first initialization of a report instance and each start of a report
+    /// body counts one (`reports/save_trigger_error.rs`). Read only as a difference over one SaveAs run: another report that
+    /// ran during it leaves the cells' shape.
+    pub(crate) reports_started: u64,
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
     /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction

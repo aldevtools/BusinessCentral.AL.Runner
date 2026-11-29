@@ -1,0 +1,4 @@
+# key	entry
+# The shapes review rounds 1 (H1-H6) and 2 (H7, the FindFirst rows R50441-R50447) of PR 9525 named. Every test keeps main's
+# answer. R50477 (another variable's Modify of Extra after the Insert) refuses: the cell at
+# record/validate/XRecTableProcThroughCodeunit.al:810 pins a Modify that changes Note only (:818-819).

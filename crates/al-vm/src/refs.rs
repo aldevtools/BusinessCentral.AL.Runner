@@ -828,6 +828,7 @@ impl Session {
         let base = match rec.borrow().dirty_base.clone() {
             Some(b) => b,
             None => {
+                self.note_row_code_read();
                 let cx = self.cx_for(rec, t)?;
                 let pk = t.primary_key(&fields);
                 let stored = self
@@ -1661,6 +1662,9 @@ impl Session {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
                     let v = self.fieldref_value_into(&t, pos, &field.ty, v)?;
+                    if let Value::Decimal(d) = &v {
+                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
+                    }
                     let mut r = rec.borrow_mut();
                     let kind = || self.blob_field_kind(t.object as usize, pos);
                     let v = crate::blob_transfer::moved(
