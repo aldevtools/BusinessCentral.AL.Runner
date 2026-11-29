@@ -35,7 +35,7 @@ pub fn web_service_session_measured(target: Option<&Target>) -> bool {
 /// probe of al-runner issue 9707 (corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f,
 /// tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al) read CurrentClientType and GetUrl(ClientType::Current, ...) in a
 /// web-service action on local 27.5, 28.5 and 29.0, the same cells on each. `true` on 27, 28 and 29, and with no target (the
-/// newest major); the probe cannot run in corpus CI (assumption `no-client-current-is-odata-v4`, al-vm `clientless.rs`).
+/// newest major); the probe cannot run in corpus CI (assumption `no-client-current-is-odata`, al-vm `clientless.rs`).
 pub fn web_service_client_type_measured(target: Option<&Target>) -> bool {
     matches!(target.map(|t| t.bc.major), Some(27..=29) | None)
 }

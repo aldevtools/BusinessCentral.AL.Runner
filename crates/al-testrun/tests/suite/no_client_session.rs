@@ -785,10 +785,10 @@ fn on_the_majors_not_measured_the_new_answers_are_not_run() {
             assert!(flagged(&rt, test), "{bc} {test}");
         }
         // CurrentClientType is ODataV4 in a web-service session on 27.5 and 29.0 too (the probe of al-runner issue 9707,
-        // tests/al-language-webservice-geturl, cell clienttype; assumption `no-client-current-is-odata-v4`).
+        // tests/al-language-webservice-geturl, cell clienttype; assumption `no-client-current-is-odata`).
         let t = result(&rt, "ClientTypeIsODataV4");
         assert_eq!(t.outcome, Outcome::Pass, "{bc}");
-        assert!(t.assumptions.contains(&Assumption::NoClientCurrentIsODataV4), "{bc}");
+        assert!(t.assumptions.contains(&Assumption::NoClientCurrentIsOData), "{bc}");
     }
 }
 

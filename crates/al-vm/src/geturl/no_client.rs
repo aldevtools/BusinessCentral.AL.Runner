@@ -4,7 +4,7 @@
 //! Current gives what ODataV4 gives, the same on each of the three majors: the probe app
 //! tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al (corpus branch probe-geturl-current-noclient-9707, local commit
 //! 506785a2f) and the reporter of the issue (alone, CompanyName(), and CompanyName() with a page, report, query, table or
-//! codeunit). Assumption `no-client-current-is-odata-v4`. Only the probe's cells are served; every other shape is refused.
+//! codeunit). Assumption `no-client-current-is-odata`. Only the probe's cells are served; every other shape is refused.
 //! Entry point: `Session::get_url_current_no_client`.
 
 use super::{encode, member, record_arg, service_row_type};
@@ -89,10 +89,9 @@ impl Session {
             None => None,
             Some(_) => return Ok(Some("an object id that is no Integer")),
         };
-        let declared_id = |n: i32| n > 0 && kind.is_some_and(|k| self.object_declared(k, n));
         let object_measured = match (kind, id) {
             (Some(ObjKind::Page), None | Some(0)) => true,
-            (Some(_), Some(n)) => declared_id(n),
+            (Some(k), Some(n)) => n > 0 && self.object_declared(k, n),
             _ => false,
         };
         if !object_measured {
@@ -142,11 +141,10 @@ impl Session {
             self.engine.object_facts[p].page_type == Some(PageType::Card)
                 && self.page_source_table_is(p, table.object as usize)
         });
-        // 8: the Object Type ordinal of a page in the Web Service tables (`service_row_type`).
-        let Some((_, page_id)) = card_over_table else {
+        let (Some((_, page_id)), Some(page_row_type)) = (card_over_table, service_row_type(Some("Page"))) else {
             return Ok(Some("this page with a record"));
         };
-        if self.web_service_row_names(8, page_id)? {
+        if self.web_service_row_names(page_row_type, page_id)? {
             return Ok(Some("this page with a record"));
         }
         if !self.record_filtered_on_its_stored_key(&rec, &table)? {

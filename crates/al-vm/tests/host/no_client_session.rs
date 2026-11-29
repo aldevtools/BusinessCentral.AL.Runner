@@ -126,17 +126,17 @@ fn gui_allowed_answers_false_without_a_client() {
     assert!(flagged);
 }
 
-/// Runs `routine` without a client on BC `bc`; true when the run marked `no-client-current-is-odata-v4`.
+/// Runs `routine` without a client on BC `bc`; true when the run marked `no-client-current-is-odata`.
 fn run_marking_current(bc: &str, routine: &str) -> (Result<Value, Signal>, bool) {
     let mut b = on_major(bc);
     clear_hits();
     let r = b.run(routine);
-    (r, take_hits().contains(&Assumption::NoClientCurrentIsODataV4))
+    (r, take_hits().contains(&Assumption::NoClientCurrentIsOData))
 }
 
 // CurrentClientType is ODataV4 in a web-service session outside a test method too (the routines here, as a test codeunit's
 // OnRun), on the three majors: the probe of al-runner issue 9707 read it in a web-service action (tests/al-language-webservice-
-// geturl, cell clienttype; assumption `no-client-current-is-odata-v4`).
+// geturl, cell clienttype; assumption `no-client-current-is-odata`).
 #[test]
 fn current_client_type_outside_a_test_method_is_odata_v4() {
     for bc in ["27.5", "28.4", "29.0"] {

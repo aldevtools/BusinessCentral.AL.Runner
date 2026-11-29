@@ -1,7 +1,7 @@
 //! `GetUrl(ClientType::Current, ...)` under `--no-client` (al-runner issue 9707): the test session is a web-service session
 //! whose client type is ODataV4, and GetUrl with ClientType::Current gives that client type's address: the ODataV4 base
 //! address alone, `/ODataV4/Company('...')` with a company, and the empty text with an object. Measured by the reporter and by
-//! the probe app tests/al-language-webservice-geturl on BC 27.5, 28.5 and 29.0 (assumption `no-client-current-is-odata-v4`),
+//! the probe app tests/al-language-webservice-geturl on BC 27.5, 28.5 and 29.0 (assumption `no-client-current-is-odata`),
 //! with a filtered record on a Card page the empty text too. Shapes neither measures are not run; without the option Current
 //! keeps the Web address.
 
@@ -63,7 +63,7 @@ fn result<'a>(rt: &'a CorpusRuntime, test: &str) -> &'a TestResult {
 
 /// A served GetUrl(Current) cell: marked with the probe's assumption.
 fn flagged(rt: &CorpusRuntime, test: &str) -> bool {
-    result(rt, test).assumptions.contains(&Assumption::NoClientCurrentIsODataV4)
+    result(rt, test).assumptions.contains(&Assumption::NoClientCurrentIsOData)
 }
 
 // The reporter's repro on the three majors the probe measured (tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al,

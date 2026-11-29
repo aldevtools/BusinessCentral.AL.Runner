@@ -10,7 +10,7 @@
 //! assumption `no-client-session` (each answer marks it), with the written probe in the corpus (`docs/probes-needed.md`).
 //! GuiAllowed is false (`hostvalues.rs`, on every major as before). CurrentClientType is ODataV4 on the
 //! three majors the probe of al-runner issue 9707 measured ([`Session::no_client_client_type`], assumption
-//! `no-client-current-is-odata-v4`). On the measured major only ([`Session::no_client_measured`]): the test framework calls the bound handlers of Confirm, StrMenu, Message, Notification.Send and Hyperlink, and an unhandled
+//! `no-client-current-is-odata`). On the measured major only ([`Session::no_client_measured`]): the test framework calls the bound handlers of Confirm, StrMenu, Message, Notification.Send and Hyperlink, and an unhandled
 //! Message or Hyperlink fails with "Unhandled UI" ([`Session::no_client_dialog`]); the measured report skips its request page
 //! ([`Session::clientless_report`]). On the other majors these are refused. BC fails a TestPage open and a read of the Session
 //! table there, with errors the corpus does not measure: refused (`clientless_test_page_reason`, `platform`
@@ -167,20 +167,20 @@ impl Session {
 
     /// The client type of the test session under `--no-client`, read by `what` (CurrentClientType in `hostvalues.rs`, or GetUrl
     /// with ClientType::Current in `geturl/no_client.rs`): ODataV4, in a test method or outside one (a test codeunit's OnRun),
-    /// marking `no-client-current-is-odata-v4`. The probe of al-runner issue 9707 read it in a web-service action, not in a test
+    /// marking `no-client-current-is-odata`. The probe of al-runner issue 9707 read it in a web-service action, not in a test
     /// method, on three majors (tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al, cell clienttype; al-version
     /// `web_service_client_type_measured`); the reporter of al-runner issue 8028 read it in a test method on the major of
     /// `no_client_measured`, which marks `no-client-session` as before. On the other majors: refused.
     pub(crate) fn no_client_client_type(&self, what: &str) -> Result<&'static str, Signal> {
         if !al_version::web_service_client_type_measured(self.engine.target.as_ref()) {
             return Err(Signal::unsupported(format!(
-                "{what} in a session without a client (--no-client) on this BC major: the client type of the web-service session is measured on three other majors only (probe wanted, docs/probes-needed.md `no-client-current-is-odata-v4`)"
+                "{what} in a session without a client (--no-client) on this BC major: the client type of the web-service session is measured on three other majors only (probe wanted, docs/probes-needed.md `no-client-current-is-odata`)"
             )));
         }
         if self.no_client_measured() && self.ui_state.scope.is_some() {
             assume(Assumption::NoClientSession);
         }
-        assume(Assumption::NoClientCurrentIsODataV4);
+        assume(Assumption::NoClientCurrentIsOData);
         Ok("ODataV4")
     }
 
