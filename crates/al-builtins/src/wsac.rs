@@ -1,5 +1,5 @@
 //! `WebServiceActionContext`: the object an API page action tells the OData layer to answer with.
-//! A mutable in-memory value shared by assignment (corpus session-system/TestWebServiceActionContext.al).
+//! A mutable in-memory value shared by assignment (corpus:"Test WebServiceActionContext").
 //!
 //! Entry points: `native_for`.
 
@@ -45,7 +45,7 @@ fn get_result_code(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> O
 }
 
 /// A plain assignment, with no check that the id names an object
-/// (session-system/TestWebServiceActionContext.al:279-290, :294-300 stores -7).
+/// (corpus:"Test WebServiceActionContext"/WSAC_ObjectIdAndObjectType_AreIndependentProperties, corpus:"Test WebServiceActionContext"/WSAC_ResultCode_IsIndependentOfObjectIdAndType stores -7).
 fn set_object_id(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let Value::Integer(id) = a[0] else {
         return unsupported(format!("SetObjectId with {}", a[0].describe()));
@@ -61,7 +61,7 @@ fn set_object_type(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
 }
 
 /// `Updated` and `Get` are both 200, and the platform stores the code by value: `Updated` reads
-/// back as `Get` (session-system/TestWebServiceActionContext.al:352-395).
+/// back as `Get` (corpus:"Test WebServiceActionContext"/WSAC_ResultCode_RoundTripsBackToNoneWhenSetToNone, corpus:"Test WebServiceActionContext"/WSAC_ResultCode_UpdatedReadsBackAsGet, corpus:"Test WebServiceActionContext"/WSAC_ResultCode_UpdatedIsNotDistinguishableFromGet).
 fn set_result_code(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let Value::Option(o, members) = &a[0] else {
         return unsupported(format!("SetResultCode with {}", a[0].describe()));
@@ -76,7 +76,7 @@ fn set_result_code(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
 
 /// The keys are a map by field id: a second add of the same id fails whatever the value is. The
 /// result used, it is `false`; not used, an error that names the type
-/// (session-system/TestWebServiceActionContext.al:437-505). The wording around the type name is not pinned.
+/// (corpus:"Test WebServiceActionContext"/WSAC_AddEntityKey_AcceptsSeveralDistinctFieldIds, corpus:"Test WebServiceActionContext"/WSAC_AddEntityKey_AcceptsValuesOfDifferentTypes, corpus:"Test WebServiceActionContext"/WSAC_AddEntityKey_ReturnsFalseForDuplicateFieldIdWhenReturnValueCaptured, corpus:"Test WebServiceActionContext"/WSAC_AddEntityKey_DuplicateFieldIdIsDetectedRegardlessOfValue, corpus:"Test WebServiceActionContext"/WSAC_AddEntityKey_RaisesErrorForDuplicateFieldIdWhenReturnValueNotCaptured). The wording around the type name is not pinned.
 fn add_entity_key(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let Value::Integer(field) = a[0] else {
         return unsupported(format!("AddEntityKey with field id {}", a[0].describe()));
@@ -94,7 +94,7 @@ fn add_entity_key(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Ou
     }
     // A key for a field that already has one (also with the same value) is an invalid argument. With the result used
     // the call answers false and the text stays in GetLastErrorText; unused, it raises
-    // (session/W5WsacDuplicateKey.al, BC 27.5 and 29.0).
+    // (corpus:"W5 WSAC Tests", BC 27.5 and 29.0).
     let error = crate::native::AlError {
         message: "An invalid argument was passed to a 'WebServiceActionContext' data type method.".into(),
         code: "Argument".into(),

@@ -559,3 +559,77 @@ fn a_citation_by_name_with_more_names_converts_to_a_token_per_name() {
         ambiguous.note
     );
 }
+
+/// Issue #9453: a line citation whose citing line names another member of the cited file, one that no citation of the
+/// line cites, is left for a hand fix: its line was likely wrong when it was written. Only the names of the citation
+/// itself count: the words after it up to the next citation of the line, and a name right before `(` and it. A name
+/// paired with another citation of the line is no evidence, and neither is an ordinary word. A bare line after a citation by name must be in a
+/// member that citation names.
+#[test]
+fn a_line_citation_whose_prose_names_another_member_is_a_hand_fix() {
+    let (_d, root, c) = start();
+    // Each test is 6 lines from line 5 on: Name_A at 5-10 (its cell on 8), Name_B at 11-16, Other_C at 17-22, Run_Rows
+    // at 23-28, Run_TwoRows at 29-34.
+    let names = ["Name_A", "Name_B", "Other_C", "Run_Rows", "Run_TwoRows"];
+    let pin = corpus_commit(&c, &[("tests/app/TPn.al", &tests(51200, "LT Pn", &names))], &[]);
+    let cites = [
+        "// TPn.al:13 is Name_B.",
+        "// TPn.al:13 is Other_C.",
+        "// TPn.al:7 Name_A, :13 Name_B.",
+        "// Name_B (TPn.al:13), Other_C (TPn.al:19).",
+        "// TPn.al:Name_A, :13.",
+        "// TPn.al:Name_A, :7.",
+        "// TPn.al:25 Run_Rows, :25 _TwoRows.",
+        "// TPn.al:13 checks the Name and the Other.",
+        "// Other_C `log`, TPn.al:13 Name_B.",
+        "// Other_C (TPn.al:13).",
+    ];
+    runner_commit(&root, &pin, &[("src/a.rs", &format!("{}\n", cites.join("\n")))]);
+    let rows = convert_with(&root, &[]);
+    let t = |n: &str| format!("corpus:\"LT Pn\"/{n}");
+    let got: Vec<(usize, &str, Class, Option<&str>)> = rows
+        .iter()
+        .map(|r| (r.line, r.old.as_str(), r.class, r.new.as_deref()))
+        .collect();
+    let (a, b, c19) = (t("Name_A"), t("Name_B"), t("Other_C"));
+    let want: Vec<(usize, &str, Class, Option<&str>)> = vec![
+        (1, "TPn.al:13", Class::Test, Some(&b)),
+        (2, "TPn.al:13", Class::HandFix, None),
+        (3, "TPn.al:7", Class::Test, Some(&a)),
+        (3, ":13", Class::Test, Some(&b)),
+        (4, "TPn.al:13", Class::Test, Some(&b)),
+        (4, "TPn.al:19", Class::Test, Some(&c19)),
+        (5, "TPn.al:Name_A", Class::HandFix, None),
+        (5, ":13", Class::HandFix, None),
+        (6, "TPn.al:Name_A", Class::Test, Some(&a)),
+        (6, ":7", Class::Test, Some(&a)),
+        (7, "TPn.al:25", Class::HandFix, None),
+        (7, ":25", Class::HandFix, None),
+        (8, "TPn.al:13", Class::Test, Some(&b)),
+        (9, "TPn.al:13", Class::Test, Some(&b)),
+        (10, "TPn.al:13", Class::HandFix, None),
+    ];
+    assert_eq!(got, want, "{rows:#?}");
+    let note = |line: usize, old: &str| {
+        rows.iter()
+            .find(|r| r.line == line && r.old == old)
+            .unwrap()
+            .note
+            .clone()
+    };
+    assert!(
+        note(2, "TPn.al:13").contains("names Other_C, a member"),
+        "{}",
+        note(2, "TPn.al:13")
+    );
+    assert!(
+        note(5, ":13").contains("in Name_B, not in a member the citation by name names"),
+        "{}",
+        note(5, ":13")
+    );
+    assert!(
+        note(7, ":25").contains("names Run_TwoRows, a member"),
+        "{}",
+        note(7, ":25")
+    );
+}

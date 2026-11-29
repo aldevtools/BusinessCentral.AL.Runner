@@ -10,7 +10,7 @@
 //! Internals are free (ADR-009): nothing AL code can see changes.
 //!
 //! A text that holds half of a surrogate pair (ADR-068): AL texts are UTF-16 and keep a lone half (`T[2] := 55296`,
-//! corpus types/text-code-char/TextCharIndexAssignEdges.al:100-118), which a Rust `String` cannot hold. Such a text keeps
+//! corpus:"LT TextIdx Assign"/TextIndex_CharacterValues), which a Rust `String` cannot hold. Such a text keeps
 //! U+FFFD at each lone position in its string (one UTF-16 unit, as the half is, so lengths and positions stay right) and the
 //! real halves in a side list. Halves that meet merge into the real character (`from_units`). Only the readers that are
 //! known to match BC on such a text use [`Txt::audited_str`] or [`Txt::units`]; every other read (`Deref`, `as_str`, a
@@ -262,7 +262,7 @@ impl Txt {
     }
 
     /// Appends `more`, exactly: a lone high half at the end of this text and a lone low half at the start of `more` become
-    /// one character (corpus text/text-methods/ForeachText.al, Foreach_Text_SurrogatePair).
+    /// one character (corpus:"LT Foreach Text", Foreach_Text_SurrogatePair).
     pub fn push_txt(&mut self, more: &Txt) {
         if self.0.lone.is_none() && more.0.lone.is_none() {
             self.push_str(&more.0.s);
@@ -542,7 +542,7 @@ mod tests {
         assert!(u.is_ascii());
     }
 
-    // ADR-068: a lone half keeps its unit and its position (corpus types/text-code-char/TextCharIndexAssignEdges.al:116).
+    // ADR-068: a lone half keeps its unit and its position (corpus:"LT TextIdx Assign"/TextIndex_CharacterValues).
     #[test]
     fn a_lone_half_keeps_its_unit_and_position() {
         let t = Txt::from_units(&[0x61, 0xD800, 0x63]);
@@ -557,7 +557,7 @@ mod tests {
         assert_eq!(u.units(), vec![0xD83D, 0xDE00, 0xDC00]);
     }
 
-    // Halves that meet merge into the character (corpus text/text-methods/ForeachText.al, Foreach_Text_SurrogatePair).
+    // Halves that meet merge into the character (corpus:"LT Foreach Text", Foreach_Text_SurrogatePair).
     #[test]
     fn halves_that_meet_merge() {
         let mut t = Txt::from_unit(0xD83D);

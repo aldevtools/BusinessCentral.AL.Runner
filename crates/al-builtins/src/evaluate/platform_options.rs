@@ -1,5 +1,5 @@
 //! `Evaluate` into the platform options read apart from the options an app declares: the types of
-//! format-evaluate/SoEvaluateSystemOptions.al (`crate::system_option_eval`), PageBackgroundTaskErrorLevel, SecurityFilter and
+//! `crate::system_option_eval` (pinned there), PageBackgroundTaskErrorLevel, SecurityFilter and
 //! ClientType, AuditCategory and SecurityOperationResult.
 
 use super::{Parsed, unsupported};
@@ -15,8 +15,8 @@ pub(super) fn reads(members: &[String]) -> bool {
         || crate::sysenum::audit_option_listing(members).is_some()
 }
 
-/// `Evaluate` into AuditCategory and SecurityOperationResult (format-evaluate/ACAuditCategory.al:308-535,
-/// format-evaluate/ACSecurityOperationResult.al:116-216, BC 27, 28, 29):
+/// `Evaluate` into AuditCategory and SecurityOperationResult (corpus:"LT AC Audit Category Eval",
+/// corpus:"LT AC SecOp Result Eval"/AC_SecurityOperationResult_Evaluate, corpus:"LT AC SecOp Result Eval"/AC_SecurityOperationResult_EvaluateInvalid, BC 27, 28, 29):
 /// - a member name in any case, also after a leading space, gives that member (`name_lowercase`, `space_ok`);
 /// - the ordinal of a member gives it (`number_1`, `past_end_ok` 4 of SecurityOperationResult); a number that is no
 ///   member's ordinal answers false (0 of SecurityOperationResult `No/0`, 19 of AuditCategory, 99);
@@ -86,7 +86,7 @@ fn audit_option(
 /// `Evaluate` into the platform options read apart from the declared ones.
 pub(super) fn read(c: &mut dyn Ctx, members: &std::sync::Arc<[String]>, text: &str) -> Result<Parsed, Signal> {
     Ok(match () {
-        // The platform's option types of format-evaluate/SoEvaluateSystemOptions.al (`system_option_eval`).
+        // The platform's option types of `system_option_eval` (pinned there).
         () if crate::system_option_eval::reads(members) => {
             match crate::system_option_eval::evaluate(&*c, members, text)? {
                 Some(v) => Parsed::Value(v),
@@ -94,14 +94,14 @@ pub(super) fn read(c: &mut dyn Ctx, members: &std::sync::Arc<[String]>, text: &s
                 None => return crate::system_option_eval::rejected_error(&*c, members, text),
             }
         }
-        // Evaluate into PageBackgroundTaskErrorLevel is not pinned: collections/QbEvaluateBgTask.al is an observe-only probe, not a case.
+        // Evaluate into PageBackgroundTaskErrorLevel is not pinned: corpus:"LT QB Eval PbtErrorLevel" is an observe-only probe, not a case.
         () if crate::sysenum::is_page_background_task_error_level(members) => {
             return unsupported(format!(
                 "Evaluate of `{text}` into PageBackgroundTaskErrorLevel (not pinned)"
             ));
         }
         // An ordinal into SecurityFilter: `Evaluate(Filter, '3')` gives Disallowed
-        // (recordref-fieldref/recordref/TestPlatformOptionsLockingContracts.al:42-43). Other options are not pinned.
+        // (corpus:"Probe Platform Options"/SecurityFilter_Ordinals). Other options are not pinned.
         () if crate::sysenum::is_security_filter(members) => {
             match text.trim().parse::<usize>().ok().filter(|n| *n < members.len()) {
                 Some(n) => Parsed::Value(Value::Option(n as i32, members.clone())),
@@ -113,7 +113,7 @@ pub(super) fn read(c: &mut dyn Ctx, members: &std::sync::Arc<[String]>, text: &s
             }
         }
         // ClientType has no OptionCaption: a number below 16 or a member name evaluates, any other text answers false
-        // (types/PWMisc.al:ClientType_OrdinalsAndNames: 16 to 30 are rejected).
+        // (corpus:"PX2 Misc Probe"/ClientType_OrdinalsAndNames: 16 to 30 are rejected).
         () if crate::sysenum::is_client_type(members) => {
             let t = text.trim();
             let by_name = members.iter().position(|m| m.eq_ignore_ascii_case(t));

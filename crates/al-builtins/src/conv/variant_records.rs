@@ -1,12 +1,12 @@
 //! A Variant holding a RecordId, a Record or a RecordRef, or going into a RecordId, Record or RecordRef slot: the errors BC
-//! raises, from types/variant/VariantRecordIdConversions.al (the same on BC 27.5, 28.5 and 29.0). The sources measured are a
+//! raises, from corpus:"TYP Variant RecId Conv Test" (the same on BC 27.5, 28.5 and 29.0). The sources measured are a
 //! RecordId, a Record, a RecordRef, a Guid, a Code, a Text and an Integer; any other pair goes on to the conversion that
 //! follows, and a conversion the measurement shows to work (a RecordId into a RecordId, a Record or RecordRef into a Record,
-//! a RecordRef into a RecordRef) goes on too. types/variant/VaTConvert.al pins the same texts for an Integer and a Record in a
+//! a RecordRef into a RecordRef) goes on too. corpus:"LT VaT Convert Errors" pins the same texts for an Integer and a Record in a
 //! Variant (`int_to_record`, `record_to_recordref`, `record_to_int`, `record_to_text`).
 //!
 //! A Variant holding a RecordId, Record or RecordRef, or going into a RecordId, Record or RecordRef
-//! slot: the errors of types/variant/VariantRecordIdConversions.al. Entry points: `record_slot_code`,
+//! slot: the errors of corpus:"TYP Variant RecId Conv Test". Entry points: `record_slot_code`,
 //! `into_record_slot` (assignment only, `AT_ASSIGNMENT`), `record_into_scalar`.
 
 use crate::library_kind::LibraryKind;
@@ -93,7 +93,7 @@ pub(super) fn into_record_slot(v: Value, code: i32) -> Result<Value, Signal> {
         return Ok(v);
     };
     match (code, src) {
-        // VariantRecordIdConversions.al:VariantRecordId_EveryTarget `recordid_to_recordid` ok; the others into a RecordId
+        // corpus:"TYP Variant RecId Conv Test"/VariantRecordId_EveryTarget `recordid_to_recordid` ok; the others into a RecordId
         // (VariantRecord_ `record_to_recordid`, VariantRecordRef_, VariantGuid_, VariantScalars_ToRecordTypes `*_to_recordid`).
         (RECORD_ID, Src::RecordId) => Ok(v),
         (RECORD_ID, _) => type_conversion("NavRecordId"),

@@ -159,7 +159,7 @@ fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
         (true, Tail::T1200) => Some(Cell::DateOnly),
         (true, _) => None,
         // Date_WithTime_* and Date_Statement_*: `12:00 PM`, `12:00 AM`, `1:20 AM`, `13:00 PM`, two blanks, `23:59:59`, `noon`,
-        // `T12:00`. `hh:mm` after a blank (`25:00`) is pinned (date_forms `dropped_suffix`, FMEvalDate.al:338).
+        // `T12:00`. `hh:mm` after a blank (`25:00`) is pinned (date_forms `dropped_suffix`, corpus:"LT FM Eval Date"/Evaluate_Date_5).
         (false, Tail::H2500) => None,
         (false, _) => Some(Cell::DateOnly),
     }

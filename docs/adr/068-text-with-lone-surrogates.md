@@ -15,12 +15,12 @@ Real BC keeps a lone surrogate in a text, and AL code sees it:
 
 | Behavior | Pin |
 |---|---|
-| `T[2] := 55296` stores the unit; `StrLen` is 3 | `types/lt-text-char-index/TextCharIndexAssignEdges.al:88-116` |
-| `CopyStr` and `DelStr` cut a pair in half; `T[i]` reads the half; `StrPos` finds a half | `text/lt-cr-text-leads/CrTextLeads.al:414-439`, `text/lt-text-instance/Index1.Codeunit.al:350` |
-| Two one-unit texts (high, low) joined give one valid pair; `foreach` yields 4 units for `'a' + High + Low + 'b'` | `text/lt-foreach-text/ForeachText.al:127-147` |
-| `OutStream.WriteText` writes a lone surrogate as U+FFFD in UTF-8 and UTF-16 | `streams/StTEncodings.al:249-265` |
-| `XmlDocument.WriteTo` of a text with a lone surrogate raises an `Argument` error | `xml/XmlDocReadWrite.al:813-835` |
-| JSON, BigText and stream writes per encoding | `json/W7JsonStreams.al`, `errors/lt-ms-refusals-129/P129StreamWriteText.al`, `errors/lt-ms-refusals-132/P132OutStreamUnicode.al`, `streams/lt-stream-non-ascii/StreamWrittenText.al`, codeunit 80150 |
+| `T[2] := 55296` stores the unit; `StrLen` is 3 | `corpus:"LT TextIdx Assign"/TextIndex_CharacterValues` |
+| `CopyStr` and `DelStr` cut a pair in half; `T[i]` reads the half; `StrPos` finds a half | `corpus:"LT CR Text Leads"/Utf16_SurrogatePairs`, `corpus:"LT TxA Index 1"/LT_BU_Index_SurrogatePairs` |
+| Two one-unit texts (high, low) joined give one valid pair; `foreach` yields 4 units for `'a' + High + Low + 'b'` | `corpus:"LT Foreach Text"/Foreach_Text_SurrogatePair` |
+| `OutStream.WriteText` writes a lone surrogate as U+FFFD in UTF-8 and UTF-16 | `corpus:"LT StT Encodings"/LoneSurrogate` |
+| `XmlDocument.WriteTo` of a text with a lone surrogate raises an `Argument` error | `corpus:"LT XmT Doc ReadWrite"/ReadFrom_AppendLine_Whitespace_Nodes` |
+| JSON, BigText and stream writes per encoding | `corpus:"W7 Json Streams"`, `corpus:"LT P129 Stream Write"`, `corpus:"LT P132 OutStream Unicode"`, `corpus:"LT P175 Stream Written"`, codeunit 80150 |
 
 ### What this blocks
 
@@ -119,9 +119,9 @@ Option c.
    <operation> (not pinned)")`. So any operation not listed in item 4 refuses, as today, instead of using U+FFFD.
 4. **Audited readers, each with its pin in a code comment:** `StrLen`, `T[i]` read, `foreach`, `CopyStr`, `DelStr`,
    `StrPos`, equality and `<>` by exact units, join, `Format` of a Text, `OutStream.WriteText` per encoding
-   (`StTEncodings.al:249-265`, `P129StreamWriteText.al`, `P132OutStreamUnicode.al`, `StreamWrittenText.al`), XML write error
-   (`XmlDocReadWrite.al:813-835`), JSON write (`W7JsonStreams.al`), BigText write (codeunit 80150), `UpperCase` and
-   `LowerCase` (`CrTextLeads.al:414-439`). Everything else stays refused through item 3: sort and culture compare, filters,
+   (`corpus:"LT StT Encodings"/LoneSurrogate`, `corpus:"LT P129 Stream Write"`, `corpus:"LT P132 OutStream Unicode"`, `corpus:"LT P175 Stream Written"`), XML write error
+   (`corpus:"LT XmT Doc ReadWrite"/ReadFrom_AppendLine_Whitespace_Nodes`), JSON write (`corpus:"W7 Json Streams"`), BigText write (codeunit 80150), `UpperCase` and
+   `LowerCase` (`corpus:"LT CR Text Leads"/Utf16_SurrogatePairs`). Everything else stays refused through item 3: sort and culture compare, filters,
    record keys and field writes to the store, `Evaluate`, `Message`/`Error` text, the .NET wire, the value codec of the
    compile cache (it already refuses what it cannot encode).
 5. **Order of work.**

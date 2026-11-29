@@ -60,7 +60,7 @@ items iterated with views and links, `OnInitReport`, `OnPreReport`, data item tr
 `CurrReport.Preview` use) keep their existing refusals.
 
 The call answers `true` for the Boolean form. This is an assumption: Windows BC answers true for a report with a
-valid layout (`reports/TestReportSaveAsPdfContent.al`, Windows arm). It is registered as one assumption id (section 5).
+valid layout (`corpus:"Test Report SaveAs Pdf Body"`, Windows arm). It is registered as one assumption id (section 5).
 
 ### 3. When it applies: an allow-list, not a rule
 
@@ -141,11 +141,11 @@ These errors come from the platform's render stage and are already pinned. They 
 
 - Pdf, Html, Word, Excel of a report with `DefaultLayout` and no layout file: `false` and
   `Report <id> does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.`
-  (`reports/PRSaveAsFormats.al`, `al-language-onprem/session-system/PXSaveAsPdf.al`, BC 27.5).
+  (`corpus:"PR Save As Probe"`, `corpus:"PX SaveAsPdf Probe"`, BC 27.5).
 - Html of a report with an RDLC layout: `false` and the pinned format text
-  (`text/TestReportSaveAsDatasetContracts.al:SaveAs_Html_WithAnRdlcLayout_IsRefused`).
+  (`corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused`).
 - Pdf of a `ProcessingOnly` report: the pinned `ReportProcessingOnly` answer or error
-  (`reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:372-388`).
+  (`corpus:"Probe Col SaveAs"/SaveAs_Xml_ProcessingOnlyReport_IsRefused, corpus:"Probe Col SaveAs"/SaveAs_Xml_ErrorInATrigger_ReturnsFalseWithTheErrorText`).
 
 Errors a real render would raise from a broken layout cannot be seen without a renderer. That is the reason the
 change is an allow-list (section 3): for a listed report the test's claim does not include "the layout renders".
@@ -238,7 +238,7 @@ first. The Pdf of a processing-only report goes on to its pinned answer (false, 
   Base Application's ReportManagement subscribers do not log: they pick the layout from data. SelectedBuiltinLayoutType
   and SelectReportLayoutCode read table 9651 "Report Layout Selection", "Custom Report Layout" and the SingleInstance
   codeunit 9654 "Design-time Report Selection"; the platform reads Tenant Report Layout Selection. Such a selection can
-  pick an Excel layout, and a Pdf of an Excel layout writes no output on BC (AMReportOutputTests.al:257). So a save is
+  pick an Excel layout, and a Pdf of an Excel layout writes no output on BC (corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf). So a save is
   also refused while a Report Layout Selection row for the report and company selects anything but its built-in RDLC or
   Word layout, while "Design-time Report Selection" holds a selected layout, or while a Tenant Report Layout Selection row
   for the report names a layout that is not an RDLC or Word layout of the report. The other ReportManagement subscribers
@@ -262,17 +262,17 @@ or through request page handlers. None reads the PDF bytes; 2 need a non-empty f
 
 The 2026-11-08 placeholder approach extends to the other formats and to `Report.Run`/`RunModal`. What runs is always the
 Xml path (section 2); only the bytes are made up. The format x default layout grid follows what BC does
-(reports/layouts-saveas/AMReportOutputTests.al, AMRdlcOutput.al):
+(corpus:"LT AM Report Output Tests", corpus:"LT AM Rdlc Output Tests"):
 
 | Format (SaveAs, SaveAsWord/Excel/Html, by number and on a variable) | RDLC layout | Word layout | Excel layout |
 |---|---|---|---|
-| Pdf | placeholder (2026-11-08) | placeholder (2026-11-08) | answers false, no error, no output (AMReportOutputTests.al:257) |
-| Word | refused: fails in the Linux renderer, Windows not measured | placeholder: minimal valid .docx (:187, zip with `word/document.xml`) | refused: not measured |
-| Excel | refused: as Word | answers false, no error, no output (:221) | placeholder: minimal valid .xlsx (:235, zip with one sheet) |
-| Html | `ReportUnsupportedFormat` (pinned, built) | placeholder: minimal valid html (:205, markup) | refused: not measured |
+| Pdf | placeholder (2026-11-08) | placeholder (2026-11-08) | answers false, no error, no output (corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf) |
+| Word | refused: fails in the Linux renderer, Windows not measured | placeholder: minimal valid .docx (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsWord, zip with `word/document.xml`) | refused: not measured |
+| Excel | refused: as Word | answers false, no error, no output (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsExcel) | placeholder: minimal valid .xlsx (corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsExcel, zip with one sheet) |
+| Html | `ReportUnsupportedFormat` (pinned, built) | placeholder: minimal valid html (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsHtml, markup) | refused: not measured |
 
 `Report.Run`/`RunModal` (static and variable) and `Execute` of a report with an RDLC, Word or Excel default layout, in a
-test session: the report runs as on the Xml path and writes no output; the call answers as BC does (Yes, PeVTests.al:740-763,
+test session: the report runs as on the Xml path and writes no output; the call answers as BC does (Yes, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute,
 Windows values). BC raises SubstituteReport, the layout events, OnDocumentReady and OnDocumentDownload there; this path raises
 none of them yet (a later change raises them in the pinned order).
 
@@ -292,7 +292,7 @@ none of them yet (a later change raises them in the pinned order).
 - Microsoft tests (ADR-040 table, BC 27.5): the Word/Excel/Html share of "file exists and is not empty" (36 + 12, split by
   format not counted) and of "output discarded" (about 220, mostly Pdf, already open). Excel cell tests (135) stay refused.
 - Corpus: 12 cases refused with "renders output ... defaultrenderinglayout" (LtTkShowPrintStatus.al 9, CiReportRunLeads.al 2,
-  W3ReportObjectIdPreviewLanguage.al 1), and the Word layout rows of AMReportOutputTests.al that assert only ok, saved and kind.
+  W3ReportObjectIdPreviewLanguage.al 1), and the Word layout rows of corpus:"LT AM Report Output Tests" that assert only ok, saved and kind.
 - Outside reporter (issue 6924): 49 tests stop at `Report.SaveAs(.., Html)` of e-mail body reports. Those that copy the Html
   into an attachment or check only that it saved can run; those that read the Html into the mail body text stay refused
   (S1). How many of the 49 read the text is not known; the reporter's `--explain` after the change will tell. Also the
@@ -310,43 +310,43 @@ none of them yet (a later change raises them in the pinned order).
 
 - Code: `al-vm/src/report_placeholder/` (`grid.rs` the table above, `files.rs` the bytes, `run.rs` Run/RunModal/Execute) and the
   content mark `al-builtins/src/placeholder_output.rs`. Tests: `al-vm/tests/reporting/report_placeholder_outputs.rs`.
-- Two cells the table marks "refused: not measured" are pinned by reports/CiReportRunLeads.al (BC 29.0 tier): an Excel layout
-  to Word (:267-270) and to Html (:662-666) answer false with `ReportUnsupportedFormat`, as Pdf does (:657-661). They are built
-  that way. RDLC to Word and Excel is pinned too: true, length > 0 (CiReportRunLeads.al:674-692 SaveAs_RdlcOnly_WordExcel, and
-  AMRdlcOutput.al:336-373 on Windows), so the table's "refused" cells for it are corrected: an RDLC layout writes the Word and
+- Two cells the table marks "refused: not measured" are pinned by corpus:"LT CI Report Run Leads" (BC 29.0 tier): an Excel layout
+  to Word (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs) and to Html (corpus:"LT CI Report Run Leads"/SaveAs_FormatsWithoutMatchingLayout) answer false with `ReportUnsupportedFormat`, as Pdf does (corpus:"LT CI Report Run Leads"/SaveAs_FormatsWithoutMatchingLayout). They are built
+  that way. RDLC to Word and Excel is pinned too: true, length > 0 (corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel SaveAs_RdlcOnly_WordExcel, and
+  corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsWord, corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsExcel on Windows), so the table's "refused" cells for it are corrected: an RDLC layout writes the Word and
   Excel placeholders.
 - `Report.Run`/`RunModal`/`Execute` of a report with an Excel default layout do not run on BC: they raise "The current report
   operation is not supported for Excel Layout reports." (`ReportUnsupportedOperation`) before OnPreReport
-  (CiReportRunLeads.al:236-260). That pinned error is built (for a report without OnInitReport, request page or reportextension;
+  (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs). That pinned error is built (for a report without OnInitReport, request page or reportextension;
   with one of them it stays refused). RDLC and Word layouts run without output as decided.
 - The content mark applies to every placeholder, and stays when AL code opens a new OutStream on the Blob (the stream writes
   over the first bytes and the rest stays).
 - The PDF placeholder is marked too (owner decision 2026-11-12). A read answers only while it stays inside the bytes the
   corpus pins at the start of BC's PDF, the signature `%PDF-` (`placeholder_output::PDF_PREFIX`): `ReadText(Text, 5)` of a
-  Windows stream gives '%PDF-' (AMReportOutputTests.al:42-45, AMRdlcOutput.al:177-180, onprem AMRdlcSaveAs.al:199-202), and
-  four Byte reads, each after EOS answered No, give 37,80,68,70 (streams/CjFix.al:128-147 for CjWordSections.al
+  Windows stream gives '%PDF-' (corpus:"LT AM Report Output Tests"/Head, corpus:"LT AM Rdlc Output Tests"/Head, onprem corpus:"LT AM OP File Facts"/Head), and
+  four Byte reads, each after EOS answered No, give 37,80,68,70 (corpus:"LT CJ Helper"/Head for corpus:"LT CJ Word Sections Tests"
   SectionBreaks_WordMergeDataItem_Pdf). So `EOS` before byte 5, `Read` into a Byte (or a Char on a single-byte encoding) of
   bytes 0-4, and `ReadText(Text, Length)` on a single-byte encoding that ends by byte 5 answer, and only while the buffer
   starts with those bytes (not a copy taken part way, not bytes AL wrote over them). Everything else is refused: a read past
   byte 5, a line read, a UTF-8 or UTF-16 text read (the tier may decode ahead), `InStream.Length`, the exact size (the size
   answers only against 0, as for the other placeholders), page counts, Base64 and hashes. The version after the signature is
-  not BC's ('%PDF-1.3' in ReportEventsMoreCallForms.al:93, the placeholder's '1.4').
+  not BC's ('%PDF-1.3' in corpus:"LT REV More Forms"/REV_Execute_WithRecordRef_SubstituteArgsAndEvents, the placeholder's '1.4').
 - Five corpus cases had passed on the readable placeholder's made-up bytes and are listed as not passing (owner OK
-  2026-11-12): TestReportSaveAsPdfContent.al Report_SaveAs_Pdf_ReturnValueAgreesWithTheBytesInTheStream (Base64 of the whole
-  blob, the exact length), ReportExtensionSaveAs.al ControlReportWithoutExtension_Xml_Pdf and BaseWithOwnLayout_Xml_Pdf
-  (`Read(Head, 20)`, the exact length), and onprem AMRdlcSaveAs.al Static_SaveAsPdf (the page count) and
+  2026-11-12): corpus:"Test Report SaveAs Pdf Body" Report_SaveAs_Pdf_ReturnValueAgreesWithTheBytesInTheStream (Base64 of the whole
+  blob, the exact length), corpus:"LT SC ReportExt SaveAs" ControlReportWithoutExtension_Xml_Pdf and BaseWithOwnLayout_Xml_Pdf
+  (`Read(Head, 20)`, the exact length), and onprem corpus:"LT AM OP SaveAs Tests" Static_SaveAsPdf (the page count) and
   Static_SaveAsHtml_IsRefused.
 - The size of a marked placeholder (`Blob.Length`, `File.Len`, and through them System Application's `Temp Blob.Length()`) is the
   value `Value::PlaceholderSize`: it answers a comparison with 0 (greater) and refuses everything else (a number, `Format`,
   arithmetic, another comparison, a record field, and any builtin or .NET member given it: a record filter, `Get`, `Validate`,
   a List or Dictionary element, key or index, `placeholder_output::size_guard`; only `Variant.Is*` asks its type). This is the correction the 2026-11-12 amendment (A4) names. It is a value and
   not only the syntactic form `Blob.Length() > 0`, so that `Temp Blob.Length() > 0`, which returns the Blob's length through
-  two procedures, answers too (AMReportOutputTests.al:146, CiReportRunLeads.al:72).
+  two procedures, answers too (corpus:"LT AM Report Output Tests"/Probe, corpus:"LT CI Report Run Leads"/TrySaveAsId).
 - A run that would print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) is refused, as "What stays
   refused" says. An Excel layout run checks the layout event subscribers and the layout selections before it raises its pinned
   error, as the RDLC and Word runs do.
-- The false answers raise SubstituteReport (static form, as the RDLC to Html answer) and not OnDocumentReady (AMReportOutputTests.al:221,
-  :257); a subscriber the test can see to another layout event refuses them.
+- The false answers raise SubstituteReport (static form, as the RDLC to Html answer) and not OnDocumentReady (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsExcel,
+  corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf); a subscriber the test can see to another layout event refuses them.
 
 ## Amendment 2026-11-12: opaque rendered content in Text values (Accepted, owner 2026-11-12)
 
@@ -459,7 +459,7 @@ Every other read of such a buffer stays refused as S1 says: `Read` with a length
 text: they are binary, and a text read of them stays refused.
 
 Why "not empty" is safe to assume: BC's Html of a Word layout has output and starts with markup
-(reports/layouts-saveas/AMReportOutputTests.al:205-217, `has_output` Yes, `kind` markup). The Html placeholder is written
+(corpus:"LT AM Report Output Tests"/WordLayout_SaveAsHtml, `has_output` Yes, `kind` markup). The Html placeholder is written
 only for a Word layout.
 
 That case is a report with data that runs to its end. Nothing pins the output of a report that ends with
@@ -472,13 +472,13 @@ OnAfterGetRecord gives the same (:364-393), in OnPostReport the output is writte
 runtime answers the first for one data item saved to a stream with the answer used; a Quit before OnPostReport refuses,
 and a Quit in OnPostReport writes the placeholder as before.
 
-Measured 2026-11-13 (corpus pull request 1371, `reports/html-email-body/RxLayoutSelectionTests.al`, the same on the three BC
+Measured 2026-11-13 (corpus pull request 1371, `corpus:"RX Layout Selection Tests"`, the same on the three BC
 majors the corpus runs), and what the runtime does with it (`report_placeholder/no_row.rs`, `report_placeholder/stored.rs`):
 
 - No dataset row. A Word layout `DefaultRenderingLayout` names: Pdf, Word and Html answer false with `ReportResultEmpty`, the
-  statement form raises it, OnPreReport and OnPreRendering ran and OnPostReport did not (:852, :873, :915). A `DefaultLayout =
-  Word` report without report triggers: the same for Html and Pdf (:979, :1001). An RDLC layout report without report
-  triggers: Pdf and Word answer true and write nothing (:937, :958). The runtime answers these cells for one data item, no
+  statement form raises it, OnPreReport and OnPreRendering ran and OnPostReport did not (corpus:"RX Layout Selection Tests"/NoRow_WordLayout_Pdf, corpus:"RX Layout Selection Tests"/NoRow_WordLayout_Word, corpus:"RX Layout Selection Tests"/NoRow_WordLayout_Html). A `DefaultLayout =
+  Word` report without report triggers: the same for Html and Pdf (corpus:"RX Layout Selection Tests"/NoRow_LegacyWordLayout_Html, corpus:"RX Layout Selection Tests"/NoRow_LegacyWordLayout_Pdf). An RDLC layout report without report
+  triggers: Pdf and Word answer true and write nothing (corpus:"RX Layout Selection Tests"/NoRow_RdlcLayout_Pdf, corpus:"RX Layout Selection Tests"/NoRow_RdlcLayout_Word). The runtime answers these cells for one data item, no
   report extension and a stream (`report-save-no-dataset-row`); a Word layout report that declares OnPostReport refuses (the
   runtime has run it by then), every other Word layout shape with no row refuses, and an RDLC report outside the cell writes
   its placeholder as before.
@@ -500,15 +500,15 @@ right on BC whatever the rendering holds.
 | P1 | Assignment to a `Text` without a length, a `Variant`, a `var` or by-value parameter, a return value, an event argument | the same text | A copy of a text is the text. |
 | P2 | `A + B`, `+=`, `TextBuilder.Append`, `AppendLine`, `BigText.AddText` (at the end) | the parts in order, marks kept | Joining does not look at the characters. |
 | P3 | `TextBuilder.ToText()`, `Format(TextBuilder)`, `Format(Text)` and `Format(Variant holding it)` with no length and no format number, `BigText.GetSubText(T, 1)` without a length and with its return value unused (the return value is a length) | the same text | Each is the identity on a Text (the corpus pins this for known text; the citing line goes into the code comment). |
-| P4 | `StrSubstNo(Known, .., T, ..)` with the marked text as a value, never as the template, and only where the template uses that value as `%n`. A `#n` field pads or cuts to a width and shows `*` on overflow, which depends on the length: refused. | the filled template with the mark | The value is put in through `Format` (format-evaluate/P86StrSubstNo.al Sub_Percent), as for a SQL counter text (al-runner issue 7129). |
+| P4 | `StrSubstNo(Known, .., T, ..)` with the marked text as a value, never as the template, and only where the template uses that value as `%n`. A `#n` field pads or cuts to a width and shows `*` on overflow, which depends on the length: refused. | the filled template with the mark | The value is put in through `Format` (corpus:"LT P86 StrSubstNo" Sub_Percent), as for a SQL counter text (al-runner issue 7129). |
 | P5 | `T = ''`, `T <> ''`, and `''` on the left | false, true | Rendered content is not empty (A2); known text joined to it cannot make it empty. Already the rule for a call stack text (`ops::compare`). |
 | P6 | `T = Known` or `T <> Known` (these two operators only) where the known characters before the first mark of `T` already differ from `Known` | the exact answer, always "not equal" | The known characters are BC's, and text equality on BC is ordinal and case-sensitive (the `Operators_TextComparison_IsCultureOrderAndCaseSensitiveEquality` case). Existing rule (`ops::known_prefix_order`), used for equality only. |
 | P7 | `OutStream.Write(T)`, `WriteText(T)`, `BigText.Write(OutStream)` on a UTF-8 stream, with the return value unused (it is a count that depends on the length) | bytes of the known parts and the mark; the buffer is marked (A4) | Writing does not look at the characters. |
 | P8 | `List.Add`/`Set`/`Insert`/`Get`, `Dictionary.Add`/`Set`/`Get` with the text as a **value** | stored and returned unchanged | As for a SQL counter value (`sqlcount::guard`). |
 | P9 | `Variant.IsText`, `IsCode` and the other `Is*` | the pinned answer for a Text | The type is known. |
-| P10 | `Session.LogMessage` with the text as message or dimension value | nothing AL can read | Telemetry is not readable by the test (SqlCounters.al:516 P6924_Counters_FormattedInTelemetryDimension_NoError). |
+| P10 | `Session.LogMessage` with the text as message or dimension value | nothing AL can read | Telemetry is not readable by the test (corpus:"LT BL Sql Counters"/P6924_Counters_FormattedInTelemetryDimension_NoError P6924_Counters_FormattedInTelemetryDimension_NoError). |
 | P11 | A page field whose source is a Text variable or an unbounded expression, read by `TestField.Value()` when the control shows a Text unchanged (no `OptionCaption`, no format property, not `ExtendedDatatype = RichContent` until measured) | the same text | The control shows the text as it is. |
-| P12 | `DotNet` `Regex.Replace(T, Pattern, Replacement)`, static, only with the exact pattern and replacement of `Email Message Impl.`.`ReplaceRgbaColorsWithRgb` (System Application) | the sidecar's result on the known parts; every mark in the result gets the **changed** form | `Email Message`.`Create` calls it on every body. The replacement text is never empty, so a not-empty text stays not empty. See A5. Narrowed 2026-11-13 to what corpus pull request 1371 measured (`RxEmailBodyTests.al`, `RxTenantLayoutBodyTests.al`): only a body that holds one render, saved with no stored selection row of the report and with no `rgba(` in its dataset, in one of five forms (`rendered_text::RGBA_REPLACE_MEASURED`): the Html of the Word layout `DefaultRenderingLayout` names, of a report with one data item and no report extension, with no temporary selection; or that with exactly one fact changed: `DefaultLayout = Word` (:319), a data item inside the data item (:346), one report extension that only adds columns (:373), the user-defined Word layout a temporary selection named (A7; :121, :154, :225). Each other shape refuses with its own reason until a probe measures it: two of the changed facts together, other data item trees or extensions, a stored selection row of the report, a body that joins two renders. A layout whose static text holds `rgba(r,g,b,1)` is changed by `Create` (corpus pull request 1362, `HtStaticTextTests.al`:522); the changed form covers it. |
+| P12 | `DotNet` `Regex.Replace(T, Pattern, Replacement)`, static, only with the exact pattern and replacement of `Email Message Impl.`.`ReplaceRgbaColorsWithRgb` (System Application) | the sidecar's result on the known parts; every mark in the result gets the **changed** form | `Email Message`.`Create` calls it on every body. The replacement text is never empty, so a not-empty text stays not empty. See A5. Narrowed 2026-11-13 to what corpus pull request 1371 measured (`corpus:"RX Email Body Tests"`, `corpus:"RX Tenant Layout Body Tests"`): only a body that holds one render, saved with no stored selection row of the report and with no `rgba(` in its dataset, in one of five forms (`rendered_text::RGBA_REPLACE_MEASURED`): the Html of the Word layout `DefaultRenderingLayout` names, of a report with one data item and no report extension, with no temporary selection; or that with exactly one fact changed: `DefaultLayout = Word` (corpus:"RX Tenant Layout Body Tests"/LegacyDefaultLayoutWord_EmailBody), a data item inside the data item (corpus:"RX Tenant Layout Body Tests"/ParentChildDataItems_EmailBody), one report extension that only adds columns (corpus:"RX Tenant Layout Body Tests"/ReportExtensionColumn_EmailBody), the user-defined Word layout a temporary selection named (A7; corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordAlpha_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordRgba_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantPlainName_WordRgba_EmailBody). Each other shape refuses with its own reason until a probe measures it: two of the changed facts together, other data item trees or extensions, a stored selection row of the report, a body that joins two renders. A layout whose static text holds `rgba(r,g,b,1)` is changed by `Create` (corpus pull request 1362, `HtStaticTextTests.al`:522); the changed form covers it. |
 
 `Email Message`.`Create`, `GetBody`, `Email Item`.`SetBody`, `GetBodyText` and the editor page are AL compiled from
 Microsoft's source. They need no rule of their own: they use P1, P2, P5, P7, P12, A2 and the Blob rules of A4.
@@ -560,7 +560,7 @@ the text is not known`. The most likely uses, so that nobody adds them by mistak
 - `Email Message`.`Body` is a Blob field. `Modify` stores bytes and mark; `CalcFields` returns both. The mark of a stored
   Blob is already stored with the row (S4 of section 4).
 - A whole text read gives the written text back (A2). The known parts follow the pinned stream rules for known text
-  (terminator and encoding: streams/ProbeJsonAndInStreamBytes.al); the mark's bytes are its UTF-8 form plus the render number.
+  (terminator and encoding: corpus:"Probe Json Stream Bytes"); the mark's bytes are its UTF-8 form plus the render number.
 - The byte length is never answered as a number (review finding 2). `Blob.Length`, `TempBlob.Length`, `File.Len` and
   `FileManagement.GetFileSize` of a buffer or file with a placeholder mark answer only in the sign-only form the runtime
   already has for a call stack text (`stream::blob_length_sign`: the call compared directly with 0 by `> 0`, `<> 0` or
@@ -623,7 +623,7 @@ the format x layout grid of the 2026-11-11 amendment:
   cannot be told, an answer that changes between the two events.
 
 This is not pinned. No corpus case saves with a temporary layout selection, and the events' order inside `SaveAs` is pinned
-only for the default layout (AMReportOutputTests.al:210). It is built under the second exception of hard rule 3 (the
+only for the default layout (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsHtml). It is built under the second exception of hard rule 3 (the
 reporter's tests pass on BC and need the save to succeed with the selected Word layout), with its own assumption id and probe.
 That exception is its only basis. Probe cells S5 (a name that matches nothing) and S6 (the events and their order inside
 `SaveAs`) of B5 are required cells of the probe: until they are in the oracle, the unmatched name stays refused and the
@@ -678,9 +678,9 @@ and refuses.
 - `report-layout-temp-selection`: marked on every save A7 resolves (the selected layout is a Tenant Report Layout row, never the
   report's default).
 - `report-save-no-dataset-row`: marked when a save whose run wrote no dataset row takes a measured answer (corpus pull
-  request 1371, `RxLayoutSelectionTests.al`:852-1001; corpus pull request 1362, `HtRenderedTextTests.al`:320-335).
+  request 1371, `corpus:"RX Layout Selection Tests"`:852-1001; corpus pull request 1362, `HtRenderedTextTests.al`:320-335).
 - `report-stored-layout-selection`: marked when a save answers by a stored Report Layout Selection row (corpus pull request
-  1371, `RxLayoutSelectionTests.al`:452, :477, :746, :771).
+  1371, `corpus:"RX Layout Selection Tests"`:452, corpus:"RX Layout Selection Tests"/StoredRdlcBuiltin_WordExcel, corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_WordExcel).
 - Each gets a row in `docs/probes-needed.md` and a file under `al-builtins/src/assumptions/`.
 - Probes to queue on the corpus (Windows tier, it renders): (1) a Word layout report saved as Html to a Temp Blob,
   `InStream.Read(Text)`, then `T <> ''`, `Format(T) = T`, `TB.Append(T); TB.ToText() = T`, a UTF-8 stream round trip
@@ -693,17 +693,17 @@ and refuses.
 
 | Claim | Pinned by | State |
 |---|---|---|
-| Html of a Word layout has output and is markup | reports/layouts-saveas/AMReportOutputTests.al:205-217 | pinned |
-| That same case reads 5 characters and runs `Contains` on the Html (`has_request_value`, `has_constant_column` both No) | AMReportOutputTests.al:43, :165-166, :215-216 | pinned on BC; stays not passing here (reads content) |
-| Html of an RDLC layout is refused by BC | text/TestReportSaveAsDatasetContracts.al `SaveAs_Html_WithAnRdlcLayout_IsRefused` | pinned, built |
-| A marked text is not `''`, and round-trips through a stream | errors/last-error/WdCallStackToBlob.al:96-102 (call stack mark) | pinned for the mechanism, not for Html |
-| A marked text may go to telemetry unread | session-system/session/SqlCounters.al:516 | pinned for the mechanism |
-| `Read(Text)` without a length reads to the terminator or the end | streams/ProbeJsonAndInStreamBytes.al `InStreamRead_Text_*` | pinned for known text |
-| `StrSubstNo` fills a value through `Format` | format-evaluate/P86StrSubstNo.al | pinned for known text |
+| Html of a Word layout has output and is markup | corpus:"LT AM Report Output Tests"/WordLayout_SaveAsHtml | pinned |
+| That same case reads 5 characters and runs `Contains` on the Html (`has_request_value`, `has_constant_column` both No) | corpus:"LT AM Report Output Tests"/Head, corpus:"LT AM Report Output Tests"/Probe, corpus:"LT AM Report Output Tests"/WordLayout_SaveAsHtml | pinned on BC; stays not passing here (reads content) |
+| Html of an RDLC layout is refused by BC | corpus:"Probe Report SaveAs Dataset" `SaveAs_Html_WithAnRdlcLayout_IsRefused` | pinned, built |
+| A marked text is not `''`, and round-trips through a stream | corpus:"LT WD Call Stack To Blob"/WD_CallStack_Collected_ToWindowsBlob (call stack mark) | pinned for the mechanism, not for Html |
+| A marked text may go to telemetry unread | corpus:"LT BL Sql Counters"/P6924_Counters_FormattedInTelemetryDimension_NoError | pinned for the mechanism |
+| `Read(Text)` without a length reads to the terminator or the end | corpus:"Probe Json Stream Bytes" `InStreamRead_Text_*` | pinned for known text |
+| `StrSubstNo` fills a value through `Format` | corpus:"LT P86 StrSubstNo" | pinned for known text |
 | The e-mail path (`Email Item`, `Email Message`, the editor page) with a rendered body | no corpus case | **not measured**; reporter's 188 tests pass on BC |
 | A save with a temporary layout selection | no corpus case | **not measured** (A7) |
 | `TestField.Value()` of the editor's body controls | no corpus case; `RichContent` appears only in must-not-compile | **not measured** |
-| `Regex.Replace` keeps a not-empty text not empty | corpus pull request 1371 (open), `RxEmailBodyTests.al`:86, :110, :158: the Html of a default Word layout holds no `rgba(`, and `GetBody` gives the body back; BC 27.5, 28.5, 29.0 | measured for the Word layout `DefaultRenderingLayout` names, one data item, no report extension, and with one fact changed: `DefaultLayout = Word`, a data item inside the data item, a report extension that adds a column, a user-defined layout a temporary selection named (`RxTenantLayoutBodyTests.al`:319, :346, :373, :121, :154, :225); **not measured** for two of them together, other data item trees or extensions, two renders in one body. Layout text that holds `rgba(r,g,b,1)` is changed (corpus pull request 1362, `HtStaticTextTests.al`:522) |
+| `Regex.Replace` keeps a not-empty text not empty | corpus pull request 1371 (open), `corpus:"RX Email Body Tests"`:86, corpus:"RX Email Body Tests"/WordDefault_ThreeRows_EmailBody, corpus:"RX Email Body Tests"/WordAlpha_TransparentColors_EmailBody: the Html of a default Word layout holds no `rgba(`, and `GetBody` gives the body back; BC 27.5, 28.5, 29.0 | measured for the Word layout `DefaultRenderingLayout` names, one data item, no report extension, and with one fact changed: `DefaultLayout = Word`, a data item inside the data item, a report extension that adds a column, a user-defined layout a temporary selection named (`corpus:"RX Tenant Layout Body Tests"`:319, corpus:"RX Tenant Layout Body Tests"/ParentChildDataItems_EmailBody, corpus:"RX Tenant Layout Body Tests"/ReportExtensionColumn_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordAlpha_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantGuid_WordRgba_EmailBody, corpus:"RX Tenant Layout Body Tests"/TenantPlainName_WordRgba_EmailBody); **not measured** for two of them together, other data item trees or extensions, two renders in one body. Layout text that holds `rgba(r,g,b,1)` is changed (corpus pull request 1362, `HtStaticTextTests.al`:522) |
 | Which of the 188 tests meet a refused use after the body is read | the reporter's `--explain` after the build | **not known** |
 
 ### A11. What it unlocks, and what stays
@@ -714,7 +714,7 @@ and refuses.
   the use.
 - Microsoft's tests: not counted. A count of tests that stop at "read of the content of a placeholder Html" after the
   2026-11-11 build gives the number.
-- Corpus: no case moves. AMReportOutputTests.al `WordLayout_SaveAsHtml` reads characters and stays listed.
+- Corpus: no case moves. corpus:"LT AM Report Output Tests" `WordLayout_SaveAsHtml` reads characters and stays listed.
 
 ### A12. Conformance
 
@@ -844,7 +844,7 @@ Cell group S, which layout is used (two tests per row: `Contains('HTBODY1')` and
 |---|---|
 | S1 | default layout, no selection |
 | S2 | `Report Layout Selection`.`SetTempLayoutSelectedName('HtOther', AppId)` before the save, `ClearTempLayoutSelected` after |
-| S3 | a `Tenant Report Layout` row for the report made from `HtOther.docx` with a GUID as name (the way `UserDefinedWordExcelLayoutRows.al` makes its rows), selected by name with an empty app id |
+| S3 | a `Tenant Report Layout` row for the report made from `HtOther.docx` with a GUID as name (the way `corpus:"LT UDL Tests"` makes its rows), selected by name with an empty app id |
 | S4 | a `Tenant Report Layout Selection` row that names `HtOther` |
 | S5 | S2 with a name that matches no layout: answer of `SaveAs`, error text and code, output length |
 | S6 | S2 and a logging subscriber to `SubstituteReport`, `SelectReportLayoutCode`, `SelectedBuiltinLayoutType`, `OnDocumentReady`: the events and their order inside `SaveAs` (the value for A7) |
@@ -921,7 +921,7 @@ test that never reads the field again is not run.
    than the three, and record comparison by value. The owner of the check: the row store's value compare (al-data) refuses
    a `PlaceholderSize` operand, and `format::format` already refuses it; the list above is the test list.
 5. No new assumption: a number stored in a number field is that number on BC, and what the runtime answers about it is
-   only the sign the corpus pins (AMReportOutputTests.al:146, CiReportRunLeads.al:72).
+   only the sign the corpus pins (corpus:"LT AM Report Output Tests"/Probe, corpus:"LT CI Report Run Leads"/TrySaveAsId).
 
 ### Alternatives
 
@@ -959,9 +959,9 @@ test that never reads the field again is not run.
   (an action, a field, a part's row, a modal page under a handler, the close at the end of the test). A page that shows a
   row holding the size and compares nothing runs.
 - The size keeps the number type of the slot that holds it (an Integer, BigInteger or Decimal field or variable), and
-  `Variant.Is*` answers that type: an Integer expression in a BigInteger variable (types/decimal-integer/Y66BigIntIntoInt.al:
-  143-144, :163; types/decimal-integer/ScT70063.al:159-162, :196-197) and a whole number of another type in a Decimal variable
-  (Y66BigIntIntoInt.al:139-140, :162).
+  `Variant.Is*` answers that type: an Integer expression in a BigInteger variable (corpus:"LT Y66 BigInt Into Int":
+  143-144, corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours; corpus:"LT ScT Mixed Defaults"/Variant_Types) and a whole number of another type in a Decimal variable
+  (corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours).
 - `TransferFields` moves the size between fields of the same type. Between fields of different types the rule
   `TransferFields` already has for them decides before any value is read (a refusal, or the type error).
 - Already refused before this amendment, kept: `TestField`, `FieldError`, `Format` of the field and of `FieldRef.Value`, a
@@ -1059,18 +1059,18 @@ assumption entry that cites it, and `Evidence::Kept` is deleted.
 ### State after step 1 round 2 (2026-11-13)
 
 - **Selection from ReportManagement.** A save that reaches the layout selection raises SelectReportLayoutCode, and then,
-  unless it answered a selected layout, SelectedBuiltinLayoutType (events/platform-triggers/PeVTests.al:713;
+  unless it answered a selected layout, SelectedBuiltinLayoutType (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_HtmlFormat;
   reports/layouts-html-text/HtRenderedTextTests.al:494, :530). Both go to Base Application's ReportManagement only, not
   yet to every subscriber as owner decision 2 says; a subscriber of another app stays unseen (follow-up). The runtime reads
   no row of table 9651: Microsoft's code decides which rows count. A program that holds table 9651 but did not compile
   ReportManagement's subscriber refuses the save (`report_save::fact_selection::without_report_management`).
 - **Codeunit 9654 still read natively.** The globals of "Design-time Report Selection" are read only to tell a temporary
   selection from the code of a Custom Layout row, which BC answers differently when the name matches nothing
-  (HtRenderedTextTests.al:543-603 against reports/html-email-body/RxLayoutSelectionTests.al:746), and for the
+  (HtRenderedTextTests.al:543-603 against corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf), and for the
   DesignTimeHeld fact of a run (follow-up).
 - **Temporary selection.** Once SelectReportLayoutCode answers a selected name, BC reads no row of the company, so
-  `Selection::TempWord` covers every stored state (RxdDeclLayoutTests.al:811, :1336, :1651; RxdDeclEmailBodyTests.al:199,
-  :329, :407, corpus pull request 1381). Any other answer while a selection was held is `Selection::DesignTimeHeld`.
+  `Selection::TempWord` covers every stored state (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempGuid_Html, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcBoth_TempGuid_Html, corpus:"RXD Decl Layout Tests"/SaveAs_WordCompany_TempGuid_Html; corpus:"RXD Decl Email Body Tests"/EmailBody_RdlcCompany_TempGuid,
+  corpus:"RXD Decl Email Body Tests"/EmailBody_RdlcBoth_TempGuid, corpus:"RXD Decl Email Body Tests"/EmailBody_WordCompany_TempGuid, corpus pull request 1381). Any other answer while a selection was held is `Selection::DesignTimeHeld`.
 - **Declares fact.** A report whose `WordLayout` and `RDLCLayout` properties declare its layouts is its own fact value;
   its rows (al-vm `report_save/cells_decl.rs`) mark `report-save-decl-word-rdlc` until a bump pins pull request 1381.
   Kept rows and the statement refusals read the other value, so they are unchanged.
@@ -1102,7 +1102,7 @@ A spike (round 0, Linux, builds 24.5, 27.5, 28.1, 28.5 and 29.1) measured:
 - The SkiaSharp version depends on the build, not on the major (28.5 and 29.1 ship 4.152.1; 27.5, 28.1 and 29.0 ship
   3.119.0). A missing or mismatched Linux `libSkiaSharp.so` raises nothing: pictures are dropped silently. .NET's own
   search takes a `libSkiaSharp.so` beside `SkiaSharp.dll` or in a system folder before any fallback (review of round 1).
-- The public merger does not raise the section-break error of `streams/CjWordSections.al:138-139`: WordMergeDataItem is
+- The public merger does not raise the section-break error of `corpus:"LT CJ Word Sections Tests"/SectionBreaks_WordMergeDataItem`: WordMergeDataItem is
   server work outside the methods the runner calls.
 - Warm cost per call: merge about 20 ms, PDF about 170 ms. Cold: about 0.35 s and 2.3 s.
 
@@ -1208,7 +1208,7 @@ The render process of the amendment of 2026-11-13b already calls the methods of 
 3. **What a test may read.** The Html is plain text: every operation answers, also `Contains` that is false, lengths and
    equality. This replaces "false is never answered" of the amendment of 2026-11-13 for these renders. Reason: the hash cells
    pin every byte of the output for each measured shape and major, so nothing is answered that the probe does not cover.
-4. **Evidence.** A probe (corpus file `reports/html-email-body/RxHtmlHashTests.al`, to be opened) observes the SHA-256 and
+4. **Evidence.** A probe (corpus file `corpus:"RX Html Hash Tests"`, to be opened) observes the SHA-256 and
    the length of the Html BC writes, and of `Email Message.GetBody()` after `Create`, for the renders corpus pull request 1371
    already measures (default, three rows, transparent colors, rgba static text, a Tenant Report Layout copy through a
    temporary selection, two data items, a report extension column, `DefaultLayout = Word`) and one new report with Decimal,
@@ -1256,8 +1256,8 @@ hash cell covers (Part A applies), and every save the save table does not answer
   filter fields, `MaxIteration`, `PrintOnlyIfDetail`, `CalcFields` or trigger); the columns and the row count (the measured
   datasets); the company (empty) and no pictures; the major and the converter version. The dataset values are what the
   dataset writer writes; its Xml output is pinned also for negative and zero decimals, empty texts and dates and texts with
-  characters Xml escapes (reports/W3ReportObjectIdPreviewLanguage.al:863, reports/dataset/QwTernaryColumns.al:420 and
-  :501, reports/dataset/ReportSaveAsDataItems.al:201), and BC hands that same Xml to the merger (context, steps 1 to 3).
+  characters Xml escapes (corpus:"W3 ObjId Probe"/RB_SaveAs_NothingSet, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_EmptyOrLabel and
+  corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_DecimalIntegerDate, corpus:"LT SaveAs Data Items"/SaveAsXml_ParentWithChild_ElementTree), and BC hands that same Xml to the merger (context, steps 1 to 3).
   Probe cells for these values in the Bound report are still to add.
 - The layout's structure is free: any number, order and nesting of the elements the measured layouts use, any text and
   attribute values, content controls with or without a binding (a binding must be the row section or one of its columns).
@@ -1275,7 +1275,7 @@ hash cell covers (Part A applies), and every save the save table does not answer
   go into the CSS as the file states them; that is the basis for the next widening. A vocabulary is used rather than a list
   of these features because a list cannot be shown complete; a probe cell widens the vocabulary.
 - BC 29 composition (decision 1, "on BC 29: the session does not compose"). The feature `DocumentReportExperience` is on in
-  a BC 29 test tenant (record/PFFeatureKeyColumns.al:179, `Enabled=All Users`), and BC composes only a layout of subtype
+  a BC 29 test tenant (corpus:"PF Feature Key Probe"/RowsE, `Enabled=All Users`), and BC composes only a layout of subtype
   Body (context step 4). The gate requires a layout that declares no `Subtype` (subtype Default, as every probe layout), so
   the feature state is not read (by context step 4 it matters only for a layout of subtype Body).
 - Shapes (corpus pull request 1415, merged, not pinned): two field columns and two rows (Hash_WordAlpha_TwoRows,
@@ -1293,7 +1293,7 @@ hash cell covers (Part A applies), and every save the save table does not answer
   unavailable, instead of keeping Part A. CI does not pass it yet: CI's setup does not provide the render sets and the Linux
   pieces.
 
-- Widening (corpus pull request 1419, merged, not pinned; reports/html-email-body/RxHtmlWidenTests.al). Each layout is the
+- Widening (corpus pull request 1419, merged, not pinned; corpus:"RX Html Widen Tests"). Each layout is the
   bound layout plus one part, and the runner's render equals BC's hashes on 27 and 28 (Aspose.Words 26.10.0, the CI builds'
   render sets) and 29 (26.8.0), also with the host's Liberation fonts hidden from the process: a styles part with a
   paragraph style naming a font (the font names go into the CSS), a theme part whose font scheme the document's theme fonts

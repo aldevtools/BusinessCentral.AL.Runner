@@ -13,13 +13,13 @@
 The platform table License Permission (2000000043) is answered row by row from corpus pins
 (`al-vm/src/platform/host_tables.rs`, `license_permission_get`):
 
-- `metadata/platform-tables/PlatformRowsLicensePermission.al:65-73` and
+- `corpus:"LT AD Plat Rows License"/Rows_LicensePermission` and
   `metadata/platform-tables/PtCloudTables.al:60-76`: the first rows (TableData 0 all blank, TableData 1..7 all Yes),
   and Table 99999 all Yes.
-- `metadata/platform-tables/AgLicensePermission.al`: Codeunit 1, 80, 410, 99999999 and the app's own numbers, one object
+- `corpus:"LT AG License Permission"`: Codeunit 1, 80, 410, 99999999 and the app's own numbers, one object
   of every type at a low number, the customer range (50000-99999) and the ISV range (70000000+), Codeunit 2000000000
   all Yes, Codeunit 0 all blank.
-- `permissions/permission-sets/SsLicensePermissionObjects.al` (corpus staging branch): seven object types at 50123, 99999, 70000456,
+- `corpus:"LT SS License Permission"` and `corpus:"LT SS License Permission Top"` (corpus staging branch): seven object types at 50123, 99999, 70000456,
   100000, 1999999999, 2000000000, 2000000001 and 2147483647.
 
 Every other Report, Codeunit or Page from 1 to 99999999 is answered by the assumption
@@ -89,16 +89,16 @@ for every type. 0, 1999999999 and 2147483647 are outside every range and pinned 
 are inside the license's system object range with all five permissions and pinned all Yes for most types. `Database.CheckLicenseFile` of a System
 key outside every System range (-1, 2147483647, -2147483647) raises the permission error
 `Sorry, the current permissions prevented the action. (System N N Execute: <app name>)`, code `DB:ExecuteObjDenied`;
-9999, inside a System range, passes (`al-language-onprem/session-system/server-system-functions/PCheckLicenseFile.al:36-39`).
+9999, inside a System range, passes (`corpus:"LT P109 CheckLicenseFile"/P109_CheckLicenseFile_UnknownKeys`).
 
 **Disagree.** These pins are not explained by the license file alone:
 
-1. **Page 2000000000 and 2000000001 on BC 28 and 29: Execute only** (`SsLicensePermissionObjects.al`, `#if BC28PLUS`).
+1. **Page 2000000000 and 2000000001 on BC 28 and 29: Execute only** (`corpus:"LT SS License Permission Top"/LicensePermission_PageReportCodeunit_Top`, `#if BC28PLUS`).
    The license grants all five for those pages, and the file is the same for 27, 28 and 29. BC itself must narrow system
    pages from BC 28 on.
 2. **Table 2000000001: Read, Insert, Modify, Execute, no Delete.** The license grants all five for
    TableDescription in the system object range. BC narrows this system table itself.
-3. **Limited Usage blank on Table and TableData 18** (`AgLicensePermission.al`). The license lists table 18 in the
+3. **Limited Usage blank on Table and TableData 18** (`corpus:"LT AG License Permission"`). The license lists table 18 in the
    limited-usage list. Either BC does not show that list in this column for this license (an on-premises
    product line), or the mapping is different.
 
@@ -149,7 +149,7 @@ its corpus citation (the three disagreements above are the first such overrides)
   Rows are produced from the ranges on demand (no table of 2^31 rows per type is built), then the pinned overrides for
   system objects are applied.
 - **`Database.CheckLicenseFile(Key)`:** a key inside a System range passes; outside, the pinned permission error
-  (`PCheckLicenseFile.al:36-39`).
+  (`corpus:"LT P109 CheckLicenseFile"/P109_CheckLicenseFile_UnknownKeys`).
 - **License Information (2000000040):** the plain-text header lines. Its row layout is not pinned yet; it stays refused
   until a probe pins it, then comes from the header.
 
@@ -189,7 +189,7 @@ What the corpus pins today:
   `DB:ClientInsertDenied` (`permissions/permission-sets/TestIndirect.al:80-81, 102-103`). The corpus also
   pins Read, Modify and Delete (`DB:ClientReadDenied`, `DB:ClientModifyDenied`, `DB:ClientDeleteDenied`) and
   `IndirectRead` and `IndirectModify` texts.
-- A license gap on a System object: `DB:ExecuteObjDenied` (`PCheckLicenseFile.al:37-39`).
+- A license gap on a System object: `DB:ExecuteObjDenied` (`corpus:"LT P109 CheckLicenseFile"/P109_CheckLicenseFile_UnknownKeys`).
 
 Not pinned: a denial caused by the **license** on a TableData, Page, Report or Codeunit. The corpus CI runs with the
 Cronus license, which licenses everything directly, so it cannot produce one.
@@ -280,7 +280,7 @@ license), `al-testrun/src/license.rs` (which license a run uses, report values),
 
 ## Implementation notes (corpus PR 900, 2026-10-31)
 
-Corpus PR 900 (`metadata/platform-tables/LicensePermissionRows.al`, `LicensePermissionIndirectWrite.al`) pins
+Corpus PR 900 (`corpus:"LT Y4 LicPerm Rows"`, `corpus:"LT Y4 LicPerm System"`, `corpus:"LT Y4 Indirect Write"`) pins
 License Permission rows as the Cronus license of the CI containers gives them. What comes from where, decided without
 owner review:
 
@@ -296,7 +296,7 @@ owner review:
   2000000111..2000000299; everything else there stays refused. A filter on a permission column is answered from the
   license ranges; a filter on another column or in FilterGroup(-1) is refused.
 - **No license loaded:** unchanged, only the rows pinned before.
-- The G/L Entry writes of `LicensePermissionIndirectWrite.al` pass because permissions are not enforced; nothing in the
+- The G/L Entry writes of `corpus:"LT Y4 Indirect Write"` pass because permissions are not enforced; nothing in the
   runtime changes for them.
 
 ## Implementation notes (indirect entries, 2026-11-06)

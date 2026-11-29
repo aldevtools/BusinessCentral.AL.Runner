@@ -16,7 +16,7 @@
 //! `variant_is` (Variant.IsTransactionType, IsDataClassificationType, IsSecurityFiltering, IsOption
 //! and `Variant.FromTransactionType`: a value whose declared type is TransactionType carries
 //! `sysenum::transaction_type_members`, compared by identity; pinned by
-//! types/variant/VariantIsMatrix.al), `tests`.
+//! corpus:"LT VaM Is Matrix"), `tests`.
 
 mod args;
 mod ctx;
