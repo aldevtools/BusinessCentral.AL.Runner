@@ -1052,27 +1052,8 @@ impl Session {
                     _ => None,
                 };
                 let args = from_id.as_deref().unwrap_or(args);
-                // More values than the primary key has fields raise, with the result used and unused
-                // (record/builtin-name-procedures/Y36BuiltinNameSameArity.al:131-157 Y36_SameArity_Get_IntegerArgs: two
-                // Integers on a one-field key of a table without a Caption). A table with a Caption is not pinned (name or caption).
                 if from_id.is_none() && args.len() > t.keys[0].len() {
-                    let o = &self.engine.program.objects[t.object as usize];
-                    if o.properties
-                        .iter()
-                        .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k == al_ir::EXT_CAPTION_OVER_OWN)
-                    {
-                        return unsupported(
-                            "Get with more values than the primary key has fields, on a table with a Caption (not pinned)",
-                        );
-                    }
-                    return Err(crate::transactions::al_error_code(
-                        &format!(
-                            "Too many key fields were specified, so \"{}\" could not be retrieved. The number of fields in the primary key is {}.",
-                            t.name,
-                            t.keys[0].len()
-                        ),
-                        "AL:ToManyKeyFields",
-                    ));
+                    return self.get_too_many_key_values(&t);
                 }
                 let key = self.get_key(rec, &t, args, from_id.is_some())?;
                 let mut pk = key.pk.clone();
@@ -1089,12 +1070,9 @@ impl Session {
                     }
                     pk = crate::sqltime::rounded_key(&pk);
                 }
-                self.start_plain_get(
-                    rec,
-                    &t,
-                    from_id.is_none() && !get_rounds && args.len() == t.keys[0].len(),
-                );
-                match self.cached_get(rec, &cx, &t, &pk, args.len(), from_id.is_none() && !get_rounds)? {
+                let plain = from_id.is_none() && !get_rounds;
+                self.start_plain_get(rec, &t, plain && args.len() == t.keys[0].len());
+                match self.cached_get(rec, &cx, &t, &pk, args.len(), plain)? {
                     Some(row) => {
                         self.get_load = true;
                         let loaded = self.load(rec, row);
