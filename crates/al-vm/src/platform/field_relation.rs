@@ -149,8 +149,8 @@ struct Shape {
     place: Option<usize>,
     /// The source field's type.
     source: Measured,
-    /// Whether the source field has `NotBlank = true`.
-    not_blank: bool,
+    /// Whether the source field has `NotBlank = true`; `None`: not read (the rows of corpus PR 1546).
+    not_blank: Option<bool>,
     /// The types of the target's primary key.
     target_key: &'static [Measured],
 }
@@ -169,7 +169,7 @@ const fn shape(
     source_key: &'static [Measured],
     place: Option<usize>,
     source: Measured,
-    not_blank: bool,
+    not_blank: Option<bool>,
     target_key: &'static [Measured],
 ) -> Shape {
     Shape {
@@ -187,25 +187,25 @@ const fn shape(
 /// key field) are pinned shapes of [`no_field_measured`].
 const ASSUMED_SHAPES: [Shape; 10] = [
     // 1546 :382, the second field of its own (Integer, Code[20]) key.
-    shape(INT_CODE, Some(1), Measured::Code20, false, CODE),
+    shape(INT_CODE, Some(1), Measured::Code20, None, CODE),
     // 1546 :393
-    shape(INT_CODE, None, Measured::Code20, false, CODE_TEXT),
+    shape(INT_CODE, None, Measured::Code20, None, CODE_TEXT),
     // 1546 :404
-    shape(INT_CODE, None, Measured::Integer, false, INT_CODE),
+    shape(INT_CODE, None, Measured::Integer, None, INT_CODE),
     // 1546 :415
-    shape(INT_CODE, None, Measured::Code20, false, INT_CODE),
+    shape(INT_CODE, None, Measured::Code20, None, INT_CODE),
     // 1546 :426
-    shape(INT_CODE, None, Measured::Code20, false, CODE_INT),
+    shape(INT_CODE, None, Measured::Code20, None, CODE_INT),
     // 1546 :437
-    shape(INT_CODE, None, Measured::Integer, false, CODE_INT),
+    shape(INT_CODE, None, Measured::Integer, None, CODE_INT),
     // 1688 :485 FieldTable_NoField_SourceFirstOfCodeIntegerKey, the first field of its own (Code[20], Integer) key.
-    shape(CODE_INT, Some(0), Measured::Code20, false, CODE),
+    shape(CODE_INT, Some(0), Measured::Code20, Some(false), CODE),
     // 1688 :495 FieldTable_NoField_SourceFirstOfCodeIntegerKeyNotBlank, the same with NotBlank = true (issue 8592).
-    shape(CODE_INT, Some(0), Measured::Code20, true, CODE),
+    shape(CODE_INT, Some(0), Measured::Code20, Some(true), CODE),
     // 1688 :505 FieldTable_NoField_SourceSecondOfCodeIntegerKey, the second field onto one Integer key field.
-    shape(CODE_INT, Some(1), Measured::Integer, false, INT),
+    shape(CODE_INT, Some(1), Measured::Integer, Some(false), INT),
     // 1688 :515 FieldTable_NoField_SourceIsWholeCodeKey, the field its table's whole key.
-    shape(CODE, Some(0), Measured::Code20, false, CODE),
+    shape(CODE, Some(0), Measured::Code20, Some(false), CODE),
 ];
 
 /// Whether `f` has `NotBlank = true` (`Some(true)`), the default (`Some(false)`: no property, or `false`), or another value.
@@ -232,9 +232,7 @@ fn assumed_shape(table: &Object, f: &Field, key: &[&RtType]) -> bool {
         .map(|&p| schema.fields.get(p).and_then(|x| measured_type(&x.ty)))
         .collect();
     let key_types: Option<Vec<Measured>> = key.iter().map(|t| measured_type(t)).collect();
-    let (Some(own_types), Some(key_types), Some(source), Some(not_blank)) =
-        (own_types, key_types, measured_type(&f.ty), not_blank(f))
-    else {
+    let (Some(own_types), Some(key_types), Some(source)) = (own_types, key_types, measured_type(&f.ty)) else {
         return false;
     };
     let Some(idx) = schema.fields.iter().position(|x| x.id == f.id) else {
@@ -245,7 +243,7 @@ fn assumed_shape(table: &Object, f: &Field, key: &[&RtType]) -> bool {
         s.source_key == own_types.as_slice()
             && s.place == place
             && s.source == source
-            && s.not_blank == not_blank
+            && s.not_blank.is_none_or(|b| not_blank(f) == Some(b))
             && s.target_key == key_types.as_slice()
     })
 }

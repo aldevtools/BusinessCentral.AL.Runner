@@ -1,7 +1,7 @@
 //! al-runner issue 8592: Field.RelationFieldNo of a TableRelation that names a table and no field, for a source field inside
 //! its own primary key in the shapes corpus PR 1688 measured (FieldRelationFieldNo.al, the five tests at the end of codeunit
 //! 75930): 0 through the assumption `relation-field-no-key-shapes`, a flagged pass. The shapes next to them keep main's
-//! refusal, and a NotBlank field in a shape the probes measured without it now refuses.
+//! refusal; a NotBlank field in a shape of corpus PR 1546 keeps main's answer through the assumption.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -74,7 +74,7 @@ table 50116 "Code Int Two Src"
     keys { key(PK; KeyCode, KeyLine) { Clustered = true; } }
 }
 
-// A shape corpus PR 1546 measured (FieldRelationFieldNo.al:415), with NotBlank = true, which it did not have.
+// A shape corpus PR 1546 measured (FieldRelationFieldNo.al:415), with NotBlank = true: main's answer, through the assumption.
 table 50117 "Int Code NB Src"
 {
     fields { field(1; Id; Integer) { } field(2; KeyCode; Code[20]) { } field(13; Rel; Code[20]) { NotBlank = true; TableRelation = "Int Code"; } }
@@ -121,7 +121,7 @@ codeunit 50120 T
 "#;
 
 /// The four inside-key cells of corpus PR 1688 read 0 through the assumption; the control keeps main's clean pass; the
-/// neighbors keep main's refusal, and a NotBlank field in a shape measured without it refuses.
+/// neighbors keep main's refusal; a NotBlank field in a shape of corpus PR 1546 keeps main's flagged pass.
 #[test]
 fn issue_8592_inside_key_shapes_read_field_no_zero() {
     let o = run(&[(APP_ID, AppKind::Workspace, SRC)]);
@@ -132,6 +132,7 @@ fn issue_8592_inside_key_shapes_read_field_no_zero() {
             "FirstOfCodeIntKeyNotBlank",
             "SecondOfCodeIntKey",
             "WholeCodeKey",
+            "MeasuredShapeNotBlank",
         ],
     );
     assert_clean_pass(&o, &["ControlOutsideCodeIntKey"]);
@@ -143,7 +144,6 @@ fn issue_8592_inside_key_shapes_read_field_no_zero() {
             "FirstOfThreeFieldKey",
             "FirstOfCode10IntKey",
             "FirstOfCodeIntKeyOntoTwoFieldKey",
-            "MeasuredShapeNotBlank",
         ],
     );
 }

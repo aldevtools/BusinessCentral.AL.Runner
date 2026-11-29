@@ -224,9 +224,9 @@ codeunit 50150 "NB RFN Tests"
         Check(Database::"NB RFN Source Own Int", 1, Database::"NB RFN One Int", 0);
     end;
 
-    // A shape corpus PR 1546 measured, with NotBlank = true, which it did not have: main assumed it, head refuses.
+    // A shape corpus PR 1546 measured, with NotBlank = true: main's answer through the assumption, the same on both.
     [Test]
-    procedure Refused_CodeToIntCodeNotBlank()
+    procedure Assumed_CodeToIntCodeNotBlank()
     begin
         Check(Database::"NB RFN Source", 28, Database::"NB RFN Int Code", 0);
     end;
