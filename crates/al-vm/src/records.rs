@@ -870,16 +870,29 @@ impl Session {
             return Ok(());
         }
         self.note_event(t.object as usize, event, element);
+        // The insert of the Company row that Database.CopyCompany makes raises its events as its owner says.
+        if self.copy_company_insert && self.is_company_table(t) {
+            return self.copy_company_insert_event(t, event, rec);
+        }
         if !self.listened(t, event, element)? {
             return Ok(());
         }
+        self.raise_table_event(t, event, rec, xrec, run_trigger, element)
+    }
+
+    /// Raises table event `event` for `rec` to the subscribers it reaches ([`Session::table_event`] after its checks).
+    pub(crate) fn raise_table_event(
+        &mut self,
+        t: &TableDef,
+        event: &str,
+        rec: &Rec,
+        xrec: Option<&Rec>,
+        run_trigger: bool,
+        element: Option<&str>,
+    ) -> Result<(), Signal> {
         // A temporary record raises the table events and runs the triggers like any other
         // (corpus record/TestTableEventSequenceContracts.al:TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
-            "onbeforeinsertevent" | "onafterinsertevent" if self.run_trigger_unknown.is_some() => (
-                &["Rec", "RunTrigger"],
-                Value::Unknown(self.run_trigger_unknown.unwrap_or_default().into()),
-            ),
             "onbeforeinsertevent" | "onafterinsertevent" | "onbeforedeleteevent" | "onafterdeleteevent" => {
                 (&["Rec", "RunTrigger"], Value::Boolean(run_trigger))
             }
