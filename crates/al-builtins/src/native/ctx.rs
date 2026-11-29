@@ -181,6 +181,15 @@ pub trait Ctx: FormatCtx {
     fn record_setrange_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetRange, rec, args)
     }
+    /// `Record.SetRange(Field, FR.Value())` (lowering picks `Record.SetRangeFieldRefValue#1`): the same.
+    fn record_setrange_fieldref_value(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetRange, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, V, ...)` with every value written as a Variant (lowering picks
+    /// `Record.SetFilterVariant#1`): the same.
+    fn record_setfilter_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
     /// `TestPage` / `TestField` / `TestAction` methods: the VM's test client
     /// implements them (ADR-012). `method` is `Receiver.Name`.
     fn page(
