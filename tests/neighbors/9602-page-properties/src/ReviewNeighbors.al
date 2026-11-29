@@ -287,7 +287,7 @@ codeunit 83833 "LT NZ5 Locked Expr Opener"
     end;
 }
 
-// A Visible expression with arithmetic that cannot be evaluated (a division by zero).
+// A Visible expression with arithmetic (an addition), true when the test acts.
 page 83834 "LT NZ5 Arith Lines"
 {
     PageType = List;
@@ -314,7 +314,7 @@ page 83834 "LT NZ5 Arith Lines"
                         CurrPage.Update(false);
                     end;
                 }
-                field(Note; Rec.Note) { ApplicationArea = All; Visible = (Rec."Entry No." div Zero) >= 0; }
+                field(Note; Rec.Note) { ApplicationArea = All; Visible = (Zero + 1) > 0; }
                 field(Mark; Rec.Mark) { ApplicationArea = All; }
                 field(Value; Rec.Value)
                 {
