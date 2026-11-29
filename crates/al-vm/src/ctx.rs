@@ -390,6 +390,22 @@ impl al_builtins::native::Ctx for Session {
     fn fs_opened(&mut self, path: &str) {
         self.placeholder_files.opened(path);
     }
+    fn fs_opened_buffer(&mut self, path: &str, buffer: &al_builtins::stream::BlobRef) {
+        let b = buffer.borrow();
+        // An own file opens with no mark (`outside_output_mark`): only such a copy is followed.
+        if b.render_pending.is_some() || !self.placeholder_files.is_own(path, &b.bytes) {
+            return;
+        }
+        let Some(kind) = outside_kind(&b.bytes, true) else {
+            return;
+        };
+        drop(b);
+        let mark = al_builtins::placeholder_output::outside_mark(kind);
+        self.placeholder_files.opened_own(path, buffer, mark);
+    }
+    fn fs_closing_write(&mut self, buffer: &al_builtins::stream::BlobRef) {
+        self.placeholder_files.closing_write(buffer);
+    }
     fn fs_closed(&mut self, path: &str, handle: &al_builtins::file::FileHandle) {
         let holds_placeholder = self.placeholder_file_mark(path).is_some();
         self.placeholder_files.closed(path, handle, holds_placeholder);

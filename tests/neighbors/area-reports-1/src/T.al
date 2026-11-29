@@ -559,3 +559,171 @@ codeunit 50935 "AR1 Own Same Name Test"
         Error('len %1', StrLen(F.ReadText('samea\same.html')));
     end;
 }
+
+// Review round 4 of draft PR 9561: a File opened on an own file is own only while no write of its file name came after its
+// Open. Every cell refuses, as on main.
+codeunit 50936 "AR1 Stale Save Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Stale_OwnOpenWrite_SaveHtml_Close_Read()
+    var
+        F: Codeunit "AR1 Files";
+        H: File;
+    begin
+        F.WriteText('stale.html', F.HtmlHead());
+        H.WriteMode(true);
+        H.Open('stale.html');
+        F.SaveHtml('stale.html');
+        H.Close();
+        Error('len %1', StrLen(F.ReadText('stale.html')));
+    end;
+}
+
+codeunit 50937 "AR1 Stale Save Dot Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Stale_OwnOpenWrite_SaveHtmlDot_Close_Read()
+    var
+        F: Codeunit "AR1 Files";
+        H: File;
+    begin
+        F.WriteText('stale3.html', F.HtmlHead());
+        H.WriteMode(true);
+        H.Open('stale3.html');
+        F.SaveHtml('./stale3.html');
+        H.Close();
+        Error('len %1', StrLen(F.ReadText('stale3.html')));
+    end;
+}
+
+codeunit 50938 "AR1 Stale Own Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Stale_OwnOpenWrite_OwnLonger_Close_Read()
+    var
+        F: Codeunit "AR1 Files";
+        H: File;
+    begin
+        F.WriteText('stale2.html', F.HtmlHead());
+        H.WriteMode(true);
+        H.Open('stale2.html');
+        F.WriteText('stale2.html', F.HtmlLong());
+        H.Close();
+        Error('len %1', StrLen(F.ReadText('stale2.html')));
+    end;
+}
+
+codeunit 50939 "AR1 Snapshot Save Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Snapshot_OwnOpenRead_SaveHtml_Read()
+    var
+        F: Codeunit "AR1 Files";
+        H: File;
+        InS: InStream;
+        T: Text;
+    begin
+        F.WriteText('snap.html', F.HtmlHead());
+        H.Open('snap.html', TextEncoding::UTF8);
+        F.SaveHtml('snap.html');
+        H.CreateInStream(InS);
+        InS.Read(T);
+        H.Close();
+        Error('len %1', StrLen(T));
+    end;
+}
+
+codeunit 50940 "AR1 Snapshot Own Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Snapshot_OwnOpenRead_OwnLonger_Read()
+    var
+        F: Codeunit "AR1 Files";
+        H: File;
+        InS: InStream;
+        T: Text;
+    begin
+        F.WriteText('snap2.html', F.HtmlHead());
+        H.Open('snap2.html', TextEncoding::UTF8);
+        F.WriteText('snap2.html', F.HtmlLong());
+        H.CreateInStream(InS);
+        InS.Read(T);
+        H.Close();
+        Error('len %1', StrLen(T));
+    end;
+}
+
+// No line pins a WriteMode Close that wrote nothing: the file reads as on main.
+codeunit 50941 "AR1 Untouched Close Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Control_OwnOpenWrite_Close_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('ctl.html', F.HtmlHead());
+        F.OpenWriteClose('ctl.html');
+        Error('len %1', StrLen(F.ReadText('ctl.html')));
+    end;
+}
+
+// Two Files on one own file: the Close of the second ends own for the first.
+codeunit 50942 "AR1 Two Files Close Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Two_OwnOpenRead_OwnOpenWrite_Close_ReadFirst()
+    var
+        F: Codeunit "AR1 Files";
+        H1: File;
+        H2: File;
+        InS: InStream;
+        T: Text;
+    begin
+        F.WriteText('two.html', F.HtmlHead());
+        H1.Open('two.html', TextEncoding::UTF8);
+        H2.WriteMode(true);
+        H2.Open('two.html');
+        H2.Close();
+        H1.CreateInStream(InS);
+        InS.Read(T);
+        H1.Close();
+        Error('len %1', StrLen(T));
+    end;
+}
+
+codeunit 50943 "AR1 Two Files Save Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Two_OwnOpenWrite_SaveHtml_CloseBoth_Read()
+    var
+        F: Codeunit "AR1 Files";
+        H1: File;
+        H2: File;
+    begin
+        F.WriteText('two2.html', F.HtmlHead());
+        H1.WriteMode(true);
+        H1.Open('two2.html');
+        H2.WriteMode(true);
+        H2.Open('two2.html');
+        F.SaveHtml('two2.html');
+        H1.Close();
+        H2.Close();
+        Error('len %1', StrLen(F.ReadText('two2.html')));
+    end;
+}

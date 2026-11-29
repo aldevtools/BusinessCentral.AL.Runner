@@ -228,8 +228,9 @@ fn open(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.writable = s.write_mode;
         s.temp = false;
         s.handle = handle;
-        Ok(())
-    })?;
+        Ok(s.blob.clone())
+    })
+    .map(|blob| c.fs_opened_buffer(&name, &blob))?;
     c.fs_opened(&name);
     Ok(Value::Boolean(true))
 }
@@ -274,6 +275,7 @@ fn close(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
         Ok((
             closed,
             (was && s.writable && !s.temp).then(|| {
+                c.fs_closing_write(&s.blob);
                 let b = s.blob.borrow();
                 (s.name.clone(), b.bytes.clone(), b.render_pending.clone(), b.written)
             }),

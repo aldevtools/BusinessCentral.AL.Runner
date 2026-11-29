@@ -43,14 +43,20 @@
 //! carries a mark that is no placeholder's, a file a report save or a .NET workbook writer wrote (`Ctx::fs_write_moved` with
 //! no source), the DotNet `System.IO.File.Delete` of any file. A path with no class and `System.IO.Directory.Delete` end
 //! every entry. `Session::outside_output_mark` reads it.
+//!
+//! A File that `File.Open` opened on an own file holds a copy of its bytes with no mark (`open_own`). The copy is own only
+//! while the entry it was opened under lasts: when the entry ends, and when a `File.Close` writes back a copy no write
+//! reached, the copy gets the mark main gave it at its open (`Ctx::fs_read_to_open`), so a
+//! read through it refuses and its `Close` writes no own file, as on main (review of draft PR 9561, round 4).
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use al_builtins::file::FileHandle;
 use al_builtins::native::Signal;
 use al_builtins::placeholder_output as po;
+use al_builtins::stream::{BlobCell, BlobRef};
 
 use crate::Session;
 use crate::ctx::pending_key;
@@ -130,6 +136,29 @@ pub(crate) struct PlaceholderFiles {
     /// code spelled it, and the [`Fingerprint`] of those bytes. A placeholder's header at their start is AL's own text, not a
     /// report output an earlier session or another process wrote (al-runner issue 9139; `Session::outside_output_mark`).
     own_written: HashMap<String, (String, Fingerprint)>,
+    /// The AL Files open on an own file ([`PlaceholderFiles::opened_own`]).
+    open_own: Vec<OpenOwn>,
+}
+
+/// The copy of an own file that `File.Open` gave an AL File, with no mark.
+#[derive(Debug)]
+struct OpenOwn {
+    class: String,
+    buffer: Weak<BlobCell>,
+    /// The mark main gave the copy at its open (`Session::outside_output_mark` of a file not written by the session).
+    mark: Arc<str>,
+}
+
+impl OpenOwn {
+    /// The copy reads as main reads it: it gets the mark main gave it at its open, unless it holds another mark now.
+    fn end(&self) {
+        if let Some(buffer) = self.buffer.upgrade() {
+            let mut b = buffer.borrow_mut();
+            if b.render_pending.is_none() {
+                b.render_pending = Some(self.mark.clone());
+            }
+        }
+    }
 }
 
 impl PlaceholderFiles {
@@ -142,6 +171,7 @@ impl PlaceholderFiles {
             open,
             word_layout,
             own_written: _,
+            open_own: _,
         } = self;
         chain.is_empty() && open.is_empty() && word_layout.is_empty()
     }
@@ -161,12 +191,51 @@ impl PlaceholderFiles {
         if !self.chain.is_empty() {
             self.chain.remove(&pending_key(path));
         }
-        if self.own_written.is_empty() {
+        if self.own_written.is_empty() && self.open_own.is_empty() {
             return;
         }
-        match own_class(path) {
-            Some(class) => drop(self.own_written.remove(&class)),
+        let class = own_class(path);
+        match &class {
+            Some(class) => drop(self.own_written.remove(class)),
             None => self.own_written.clear(),
+        }
+        self.end_open_own(class.as_deref());
+    }
+
+    /// The own entry of `class` ended, or every entry when `None`: the Files open under it read as main reads them.
+    fn end_open_own(&mut self, class: Option<&str>) {
+        self.open_own.retain(|o| {
+            let ends = class.is_none_or(|c| c == o.class);
+            if ends {
+                o.end();
+            }
+            !ends
+        });
+    }
+
+    /// `File.Open` gave `buffer` the bytes of `path`, an own file, with no mark; main gave it `mark`.
+    pub(crate) fn opened_own(&mut self, path: &str, buffer: &BlobRef, mark: Arc<str>) {
+        let Some(class) = own_class(path) else {
+            return;
+        };
+        self.open_own.retain(|o| o.buffer.strong_count() > 0);
+        self.open_own.push(OpenOwn {
+            class,
+            buffer: Arc::downgrade(buffer),
+            mark,
+        });
+    }
+
+    /// `File.Close` is about to write `buffer`: a copy of an own file that no write reached gets main's mark, so the close
+    /// writes it back as main does (no line pins a close that wrote nothing).
+    pub(crate) fn closing_write(&mut self, buffer: &BlobRef) {
+        let ptr = Arc::as_ptr(buffer);
+        let Some(i) = self.open_own.iter().position(|o| std::ptr::eq(o.buffer.as_ptr(), ptr)) else {
+            return;
+        };
+        let o = self.open_own.swap_remove(i);
+        if !buffer.borrow().written {
+            o.end();
         }
     }
 
@@ -176,6 +245,7 @@ impl PlaceholderFiles {
         let under = format!("{}/", pending_key(dir).trim_end_matches('/'));
         self.chain.retain(|k, _| !k.starts_with(&under));
         self.own_written.clear();
+        self.end_open_own(None);
     }
 
     /// AL code wrote `bytes`, content it knows, to `path` (`Ctx::fs_write`). Only bytes that start with a placeholder's header
@@ -431,6 +501,41 @@ mod tests {
         let image = Format::Html.bytes();
         s.fs_write("img.html", &image).expect("written");
         assert_eq!(s.outside_output_mark("img.html", &image), None);
+    }
+
+    /// A File opened on an own file keeps its copy unmarked only while no write of the file name came after its open, and
+    /// gets main's mark when a `Close` writes back a copy no write reached (review of draft PR 9561, round 4: a later save or own
+    /// write left the File reading, and its Close writing back, the old own bytes).
+    #[test]
+    fn a_file_open_on_an_own_file_ends_with_the_entry() {
+        let opened = |f: &mut PlaceholderFiles, path: &str| {
+            f.wrote_own(path, HEAD);
+            let blob = al_builtins::stream::new_blob();
+            blob.borrow_mut().bytes = HEAD.to_vec();
+            f.opened_own(path, &blob, al_builtins::placeholder_output::outside_mark("Html"));
+            blob
+        };
+        let marked = |b: &BlobRef| b.borrow().render_pending.as_deref().is_some_and(po::is_outside);
+        let mut f = PlaceholderFiles::default();
+        for other in ["s.html", "./S.HTML", "s.html.", "dir\\"] {
+            let a = opened(&mut f, "s.html");
+            let b = opened(&mut f, "s.html");
+            f.written(other);
+            assert!(marked(&a) && marked(&b), "{other}");
+        }
+        let a = opened(&mut f, "t.html");
+        f.removed_dir("elsewhere");
+        assert!(marked(&a));
+        // A write of another name keeps it; a Close that wrote nothing ends it, one after a write does not.
+        let a = opened(&mut f, "u.html");
+        f.written("v.html");
+        assert!(!marked(&a));
+        f.closing_write(&a);
+        assert!(marked(&a));
+        let a = opened(&mut f, "u.html");
+        a.borrow_mut().written = true;
+        f.closing_write(&a);
+        assert!(!marked(&a) && f.open_own.is_empty());
     }
 
     /// The Delete refusal names an Html placeholder without its process-wide render number, like every other refusal

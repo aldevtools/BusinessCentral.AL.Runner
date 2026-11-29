@@ -505,6 +505,10 @@ pub trait Ctx: FormatCtx {
     }
     /// `File.Create` or `File.Open` opened an AL File on `path` (not a temporary file); it holds the file until `fs_closed`.
     fn fs_opened(&mut self, _path: &str) {}
+    /// `File.Open` opened `buffer`, the AL File's copy of the file at `path`, after `fs_read_to_open` or `fs_placeholder`.
+    fn fs_opened_buffer(&mut self, _path: &str, _buffer: &crate::stream::BlobRef) {}
+    /// `File.Close` of a File opened for writing is about to write `buffer` to its file.
+    fn fs_closing_write(&mut self, _buffer: &crate::stream::BlobRef) {}
     /// `File.Close` closed an AL File that was open on `path` (not a temporary file), after the close wrote what it writes.
     fn fs_closed(&mut self, _path: &str, _handle: &crate::file::FileHandle) {}
     /// Whether `Clear` of a DotNet variable holding the host object `handle` of type `clr_type` changes nothing AL can see, so
