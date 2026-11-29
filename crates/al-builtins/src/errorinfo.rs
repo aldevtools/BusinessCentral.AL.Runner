@@ -353,9 +353,6 @@ const REFUSED_MEMBERS: [(&str, &str); 5] = [
     ("StoreToBytes", "System.IO.BinaryWriter"),
 ];
 
-/// Names the codeunit does not declare that AddAction takes, pinned: EnTErrorInfoRaise.al:152 (`NoSuchMethod`), :154 (empty).
-const PINNED_TAKEN: [&str; 2] = ["NoSuchMethod", ""];
-
 /// Names the codeunit does not declare that AddAction takes (assumption `errorinfo-add-action-run`, corpus PR 1601
 /// EnTErrorInfoRunAction.al RunAction_OnRunName, RunCell_TrailingSpace, RunCell_DotNetEquals, _GetHashCode, _GetType,
 /// _Dispose, RunCell_PlatformMemberNames_1 and _2).
@@ -385,45 +382,40 @@ fn codeunit_id(codeunit: i32) -> Option<u32> {
     u32::try_from(codeunit).ok().filter(|&id| id > 0)
 }
 
-/// `AddAction` whose method is not `Run` in any letter case. The cells of an undeclared name all use the three-argument call,
+/// `AddAction` whose method is not `Run` in any letter case. Only a name of `REFUSED_MEMBERS` (any letter case) on a codeunit
+/// that exists (`CodeunitShape::Normal` or `Other`) leaves main's answer. Its one measured cell is the three-argument call,
 /// the name spelled as listed, on a compiled codeunit of the app under test of no Subtype with neither an OnRun trigger nor
-/// TableNo (73027, EnTErrorInfoRaise.al:9, declares only `DoAction` and `Other`): there one of `REFUSED_MEMBERS` raises its
-/// unknown-type error and a name of `PINNED_TAKEN` or `ASSUMED_TAKEN` takes the action. A procedure the codeunit declares takes
-/// it (EnTErrorInfoRaise.al:121-128, TestErrorInfoType.al:536), and so does codeunit 0 or an id no codeunit has
-/// (EnTErrorInfoRaise.al:148, :150); on a codeunit whose procedures are not known (a dependency shell that was not compiled,
-/// a negative id) main's answer stays, the action is taken. Every other shape refuses: a `REFUSED_MEMBERS` name in any other
-/// shape (main took the action), and an undeclared name in any other shape or not listed.
+/// TableNo that declares no procedure of the name (73027, EnTErrorInfoRaise.al:9): it raises the unknown-type error. Every
+/// other shape of those five names on a codeunit that exists refuses (the issue 9543 probe measures them). Everything else
+/// keeps main's answer, the action is taken: every measured name outside the five takes it (NoSuchMethod and the empty name,
+/// EnTErrorInfoRaise.al:152, :154; `ASSUMED_TAKEN`), and so does codeunit 0 or an id no codeunit has (EnTErrorInfoRaise.al:148,
+/// :150); a negative id is taken as main did.
 fn add_named_action(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Result<(), Signal> {
     let id = codeunit_id(codeunit);
     let shape = id.map(|id| c.codeunit_shape(id));
-    let lookup = id.map_or(ProcedureLookup::Unknown, |id| c.codeunit_procedure(id, method));
     let measured_shape = args == 3
         && shape == Some(CodeunitShape::Normal { on_run: false })
-        && lookup == ProcedureLookup::NotDeclared { own_app: true };
+        && id.map(|id| c.codeunit_procedure(id, method)) == Some(ProcedureLookup::NotDeclared { own_app: true });
+    let exists = matches!(shape, Some(CodeunitShape::Normal { .. } | CodeunitShape::Other(_)));
     let refused = REFUSED_MEMBERS
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(method));
-    let taken = match (refused, codeunit, shape, lookup) {
-        (Some((name, ty)), ..) if measured_shape && *name == method => {
+    match (refused, exists) {
+        (Some((name, ty)), true) if measured_shape && *name == method => {
             crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
-            return crate::native::raise(format!("The type {ty} is unknown."), "NotSupportedType");
+            crate::native::raise(format!("The type {ty} is unknown."), "NotSupportedType")
         }
-        (Some(_), ..) => false,
-        (None, 0, ..) | (None, _, Some(CodeunitShape::Missing), _) => true,
-        (None, _, _, ProcedureLookup::Declared | ProcedureLookup::Unknown) => true,
-        (None, _, _, ProcedureLookup::NotDeclared { .. }) if measured_shape && PINNED_TAKEN.contains(&method) => true,
-        (None, _, _, ProcedureLookup::NotDeclared { .. }) if measured_shape && ASSUMED_TAKEN.contains(&method) => {
-            crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
-            true
+        (Some(_), true) => unsupported(format!(
+            "ErrorInfo.AddAction with the method '{method}' on codeunit {codeunit}, a shape of this name the issue 9543 probe \
+             has still to measure (not measured)"
+        )),
+        _ => {
+            if measured_shape && ASSUMED_TAKEN.contains(&method) {
+                crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
+            }
+            Ok(())
         }
-        (None, _, _, ProcedureLookup::NotDeclared { .. }) => false,
-    };
-    if taken {
-        return Ok(());
     }
-    unsupported(format!(
-        "ErrorInfo.AddAction with the method '{method}' on codeunit {codeunit}, a name and codeunit no cell measures (not measured)"
-    ))
 }
 
 /// `AddAction` whose method is `Run` (assumption `errorinfo-add-action-run`, corpus PR 1601

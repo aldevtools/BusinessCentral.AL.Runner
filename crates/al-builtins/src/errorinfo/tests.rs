@@ -139,9 +139,9 @@ fn measured_member_names_raise_the_unknown_type_error() {
     }
 }
 
-/// The five names in every shape no cell measures refuse (main took the action): another letter case, a description, a
-/// codeunit with OnRun and TableNo, another shape, a missing codeunit, codeunit 0, a codeunit that declares the name, one of a
-/// dependency app, one that was not compiled.
+/// The five names on a codeunit that exists, in every shape no cell measures, refuse (main took the action; the issue 9543
+/// probe): another letter case, a description, a codeunit with OnRun and TableNo, another shape, a codeunit that declares
+/// the name, one of a dependency app, one that was not compiled.
 #[test]
 fn refused_member_names_outside_the_measured_shape_refuse() {
     let dep = Some((PROBE_PROCEDURES, false));
@@ -154,8 +154,6 @@ fn refused_member_names_outside_the_measured_shape_refuse() {
             "CompareTo",
             false,
         ),
-        add_on(Some(CodeunitShape::Missing), None, 73027, "RunAsync", false),
-        add_on(None, None, 0, "RunAsync", false),
         add_on(BARE, Some((&["ToString"], true)), 73027, "ToString", false),
         add_on(BARE, dep, 73027, "CreateHandle", false),
         add_on(BARE, None, 73027, "StoreToBytes", false),
@@ -215,17 +213,32 @@ fn declared_procedures_and_unknown_codeunits_take_the_action() {
     );
 }
 
-/// An undeclared name no cell measures, and a measured name in a shape no cell measures, refuse (main took the action).
+/// The five names where no codeunit class exists (codeunit 0, a missing id, a negative id) keep main's answer, the action
+/// is taken: no cell shows a name refusing there, and Run's cells take it on codeunit 0 and a missing id
+/// (EnTErrorInfoRaise.al:148, :150).
 #[test]
-fn unmeasured_undeclared_names_refuse() {
+fn refused_member_names_without_a_codeunit_take_the_action() {
+    for (codeunit, name) in [(0, "RunAsync"), (99999999, "ToString"), (-1, "CompareTo")] {
+        let shape = Some(CodeunitShape::Missing);
+        assert!(add_on(shape, None, codeunit, name, false).is_ok(), "{codeunit} {name}");
+    }
+}
+
+/// A name outside the five keeps main's answer in every shape, the action is taken: every measured name outside the five
+/// takes it (EnTErrorInfoRaise.al:152, :154 and the cells of corpus PR 1601).
+#[test]
+fn other_names_in_unmeasured_shapes_take_the_action() {
+    let subtype = Some(CodeunitShape::Other("a codeunit that declares a Subtype"));
     for r in [
         add(BARE, "NoSuchMethodTwo", false),
         add(BARE, "equals", false),
         add(BARE, "Equals", true),
         add(Some(CodeunitShape::Normal { on_run: true }), "NoSuchMethod", false),
+        add(Some(CodeunitShape::Normal { on_run: true }), "OnRun", false),
+        add(subtype, "NoSuchMethod", false),
+        add_on(subtype, Some((&["Fix"], true)), 61100, "Fix", true),
         add_on(BARE, Some((PROBE_PROCEDURES, false)), 61100, "Equals", false),
     ] {
-        let why = refused(r);
-        assert!(why.starts_with("ErrorInfo.AddAction with the method '"), "{why}");
+        assert!(r.is_ok(), "{r:?}");
     }
 }

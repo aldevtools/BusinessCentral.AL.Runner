@@ -7,17 +7,10 @@ NB AddAction Tests::Measured_StoreToBytes	ASSUMED errorinfo-add-action-run (corp
 NB AddAction Tests::Neighbor_LowerCaseName	REFUSED ErrorInfo.AddAction with the method '
 NB AddAction Tests::Neighbor_WithDescription	REFUSED ErrorInfo.AddAction with the method '
 NB AddAction Tests::Neighbor_CodeunitWithOnRunAndTableNo	REFUSED ErrorInfo.AddAction with the method '
-NB AddAction Tests::Neighbor_MissingCodeunit	REFUSED ErrorInfo.AddAction with the method '
 NB AddAction Tests::Neighbor_TestCodeunit	REFUSED ErrorInfo.AddAction with the method '
 NB AddAction Tests::Neighbor_CodeunitDeclaresToString	REFUSED ErrorInfo.AddAction with the method '
 NB AddAction Tests::Neighbor_CodeunitDeclaresCompareTo	REFUSED ErrorInfo.AddAction with the method '
 NB AddAction Tests::Neighbor_DependencyCodeunit	REFUSED ErrorInfo.AddAction with the method '
-NB AddAction Tests::Neighbor_UnlistedUndeclaredName	REFUSED ErrorInfo.AddAction with the method '
-NB AddAction Tests::Neighbor_TakenNameLowerCase	REFUSED ErrorInfo.AddAction with the method '
-NB AddAction Tests::Neighbor_TakenNameWithDescription	REFUSED ErrorInfo.AddAction with the method '
-NB AddAction Tests::Neighbor_TakenNameOnRunTableNoCodeunit	REFUSED ErrorInfo.AddAction with the method '
-NB AddAction Tests::Neighbor_TakenNameDependencyCodeunit	REFUSED ErrorInfo.AddAction with the method '
-NB AddAction Tests::Neighbor_UndeclaredNameTestCodeunit	REFUSED ErrorInfo.AddAction with the method '
 NB AddAction Tests::Neighbor_AcceptedName	ASSUMED errorinfo-add-action-run (corpus PR 1601)
 NB AddAction Tests::Taken_TrailingSpaceRun	ASSUMED errorinfo-add-action-run (corpus PR 1601)
 NB AddAction Tests::Taken_OnRunName	ASSUMED errorinfo-add-action-run (corpus PR 1601)

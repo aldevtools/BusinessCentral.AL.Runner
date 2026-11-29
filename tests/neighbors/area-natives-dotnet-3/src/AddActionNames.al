@@ -34,6 +34,15 @@ codeunit 51307 "NB AddAction Declares ToString"
     end;
 }
 
+codeunit 51308 "NB AddAction Subtype Normal"
+{
+    Subtype = Normal;
+
+    procedure Fix(var ErrInfo: ErrorInfo)
+    begin
+    end;
+}
+
 codeunit 51303 "NB AddAction Tests"
 {
     Subtype = Test;
@@ -70,7 +79,8 @@ codeunit 51303 "NB AddAction Tests"
         ExpectRefused('StoreToBytes', 'System.IO.BinaryWriter');
     end;
 
-    // Neighbors of the five names: each changes one fact of the measured shape. No cell: head refuses (main took the action).
+    // Neighbors of the five names on a codeunit that exists: each changes one fact of the measured shape. No cell: head
+    // refuses (main took the action; the issue 9543 probe measures them).
     [Test]
     procedure Neighbor_LowerCaseName()
     begin
@@ -89,10 +99,17 @@ codeunit 51303 "NB AddAction Tests"
         ExpectTaken(Codeunit::"NB AddAction OnRun TableNo", 'CompareTo', false);
     end;
 
+    // The five names where no codeunit exists: main's answer stays (the action is taken).
     [Test]
     procedure Neighbor_MissingCodeunit()
     begin
         ExpectTaken(51319, 'RunAsync', false);
+    end;
+
+    [Test]
+    procedure Main_ToStringCodeunitZero()
+    begin
+        ExpectTaken(0, 'ToString', false);
     end;
 
     [Test]
@@ -146,7 +163,7 @@ codeunit 51303 "NB AddAction Tests"
         ExpectTaken(Codeunit::"NB AddAction Bare", 'OnRun', false);
     end;
 
-    // Neighbors of the taken names: no cell; head refuses (main took the action).
+    // Names outside the five in shapes no cell measures: main's answer stays (the action is taken).
     [Test]
     procedure Neighbor_UnlistedUndeclaredName()
     begin
@@ -181,6 +198,18 @@ codeunit 51303 "NB AddAction Tests"
     procedure Neighbor_UndeclaredNameTestCodeunit()
     begin
         ExpectTaken(Codeunit::"NB AddAction Tests", 'NoSuchMethod', false);
+    end;
+
+    [Test]
+    procedure Main_OnRunNameOnRunTableNoCodeunit()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction OnRun TableNo", 'OnRun', false);
+    end;
+
+    [Test]
+    procedure Main_DeclaredProcedureWithDescriptionSubtypeCodeunit()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Subtype Normal", 'Fix', true);
     end;
 
     // Main's answer stays (the action is taken): a declared procedure, also of a dependency app and in another letter case;
