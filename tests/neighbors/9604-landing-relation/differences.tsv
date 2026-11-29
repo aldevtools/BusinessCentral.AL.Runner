@@ -1,0 +1,8 @@
+# key	entry
+# A TableRelation on the landing control: the base kept main's way and refused the landing's refresh; the head runs the
+# page-with-code steps.
+LT NZ3 Tests::NewLine_LandingControlWithTableRelation_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1680, open: ListNewLineExtraCodeCodedLandingRelation.al:556)
+LT NZ3 Tests::NewLine_LandingControlWithTableRelationNoRelatedRow_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1680, open: ListNewLineExtraCodeCodedLandingRelation.al:571)
+LT NZ3 Tests::NewLine_LandingControlWithTableRelationRelatedRowFilteredOut_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1680, open: ListNewLineExtraCodeCodedLandingRelation.al:585)
+LT NZ3 Tests::NewLine_LandingControlWithTableRelationRelatedRowInOtherCase_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1680, open: ListNewLineExtraCodeCodedLandingRelation.al:600)
+LT NZ3 Tests::NewLine_LandingControlWithUnfilteredTableRelation_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1680, open: ListNewLineExtraCodeCodedLandingRelation.al:615)
