@@ -13,10 +13,7 @@ use al_ir as ir;
 
 /// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back.
 type RemovedMedia = (al_builtins::media::Id, al_builtins::media::MediaObject);
-use std::cell::RefCell;
-use std::cmp::Ordering;
-use std::rc::Rc;
-use std::sync::Arc;
+use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
 
 mod autoinc;
 mod bg_readisolation_lock;
@@ -44,7 +41,8 @@ mod sequence_start;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, CommitPlace, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
 mod storage_checkpoint;
-pub use storage_checkpoint::{StorageCheckpoint, Unkept};
+pub use autoinc::AutoIncrementCounters;
+pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
 mod capture;
 mod ctx;
 mod debug;
@@ -118,6 +116,7 @@ mod install_footprint_row_version;
 mod install_left;
 mod login_image;
 mod raise_watch;
+pub mod stop_left;
 pub use login_image::{
     BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase,
 };
@@ -157,6 +156,7 @@ mod recordref_load_fields;
 mod recordref_variant;
 mod records;
 mod refs;
+pub mod refusal;
 mod relations;
 mod rename;
 mod rename_blank_key;
@@ -360,6 +360,9 @@ pub struct InstallFacts {
     /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
     /// table outside install code is a flagged pass, through each of them.
     pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
+    /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
+    /// al-testrun `install::refuse_company_open_elsewhere`.
+    pub company_open_elsewhere: std::collections::HashSet<usize>,
 }
 
 /// The codeunit objects with one id, first in program order.

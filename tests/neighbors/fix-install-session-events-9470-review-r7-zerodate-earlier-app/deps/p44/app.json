@@ -1,0 +1,23 @@
+{
+ "id": "7e2a4b10-9470-4000-8000-000000000444",
+ "name": "IS R7 P44",
+ "publisher": "AL Runner",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "16.0",
+ "target": "OnPrem",
+ "idRanges": [
+  {
+   "from": 53651,
+   "to": 53653
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "7e2a4b10-9470-4000-8000-000000000443",
+   "name": "IS R7 P43",
+   "publisher": "AL Runner",
+   "version": "1.0.0.0"
+  }
+ ]
+}
