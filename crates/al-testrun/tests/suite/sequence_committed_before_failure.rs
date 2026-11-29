@@ -64,7 +64,7 @@ fn majors() -> Vec<Option<al_version::Target>> {
 // EG (SqEarlierCommit.al:536): a Page call in the failed test after the Commit() does not change it.
 // EC (SqEarlierCommit.al): an earlier test inserts, writes a Record, a temporary Record, Commit(); the next test writes
 // and fails; the sequence stays and its number is not taken back. EA: a failed test before the insert does not change it.
-// MA (SqMixedAccess.al): the insert, the stretch and the Commit() in the failed test itself.
+// MA (SqMixedAccess.al:98): the insert, the stretch and the Commit() in the failed test itself, then a Record write.
 const KEPT: &str = r#"
 codeunit 50796 "P9 EC"
 {
@@ -96,8 +96,8 @@ codeunit 50804 "P9 EG"
 codeunit 50798 "P9 MA"
 {
     Subtype = Test;
-    var F: Codeunit "P9 Read";
-    [Test] procedure A_InsertsCommitsFails() begin NumberSequence.Insert('P9MA', 1, 1); NumberSequence.Next('P9MA'); F.Mixed('MA-B1'); Commit(); Error('A deliberate'); end;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommitsFails() begin NumberSequence.Insert('P9MA', 1, 1); NumberSequence.Next('P9MA'); F.Mixed('MA-B1'); Commit(); Rows.Put('MA-B2'); Error('A deliberate'); end;
     [Test] procedure B_MAReads() begin Error('OBS %1', F.State('P9MA')); end;
 }
 "#;
@@ -113,7 +113,8 @@ fn a_commit_after_a_record_write_in_the_body_of_the_insert_keeps_the_sequence_on
     }
 }
 
-// EC with a failure that is not trusted: the test before it was refused while it ran and wrote the table it reads. Kept
+// EC with a failure that is not trusted: the test before it was refused while it ran and wrote the table it reads; the
+// failed test writes a row, as EC's does. Kept
 // by a Commit() is BC's answer whether that test fails or passes there.
 const UNTRUSTED: &str = r#"
 codeunit 50799 "P9 Untrusted"
@@ -122,7 +123,7 @@ codeunit 50799 "P9 Untrusted"
     var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
     [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9UT', 1, 1); NumberSequence.Next('P9UT'); F.Mixed('UT-B1'); Commit(); end;
     [Test] procedure B_RefusedMidRun() begin Sleep(-1); Rows.Put('UT-X'); end;
-    [Test] procedure C_ReadsFails() begin if Rows.Has('UT-X') then; Error('C deliberate'); end;
+    [Test] procedure C_ReadsWritesFails() begin if Rows.Has('UT-X') then; Rows.Put('UT-C1'); Error('C deliberate'); end;
     [Test] procedure D_UTReads() begin Error('OBS %1', F.State('P9UT')); end;
 }
 "#;
@@ -130,13 +131,14 @@ codeunit 50799 "P9 Untrusted"
 #[test]
 fn an_untrusted_failure_keeps_a_sequence_a_commit_kept() {
     let o = cells_on(UNTRUSTED, None);
-    assert!(not_run(&row(&o, "C_ReadsFails").2, "not trusted"), "{o:?}");
+    assert!(not_run(&row(&o, "C_ReadsWritesFails").2, "not trusted"), "{o:?}");
     flagged(&o, "D_UTReads", "OBS cur=1 next=2");
 }
 
 // Shapes the cells do not measure keep main's refusal: no Record write between the insert and the Commit() (only a
-// temporary Record), a Page call between the insert and the Commit(), a Commit() inside a guarded Codeunit.Run and a
-// Commit() inside an event subscriber.
+// temporary Record), a Page call between the insert and the Commit(), a Commit() inside a guarded Codeunit.Run, a
+// Commit() inside an event subscriber, a TestPage the failed test opens after the Commit() (EG runs its page by Page.Run
+// and a handler) and a failed test that writes no row after the Commit() (each cell writes one).
 const NOT_MEASURED: &str = r#"
 page 50795 "P9 Page" { PageType = Card; }
 codeunit 50800 "P9 No Write"
@@ -155,6 +157,22 @@ codeunit 50801 "P9 Page Between"
     [Test] procedure B_WritesFails() begin Rows.Put('PB-C1'); Error('B deliberate'); end;
     [Test] procedure C_PBReads() begin Error('OBS %1', F.State('P9PB')); end;
     [PageHandler] procedure PageClose(var P: TestPage "P9 Page") begin P.Close(); end;
+}
+codeunit 50811 "P9 TestPage After"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9TA', 1, 1); NumberSequence.Next('P9TA'); F.Mixed('TA-B1'); Commit(); end;
+    [Test] procedure B_TestPageFails() var P: TestPage "P9 Page"; begin Rows.Put('TA-C1'); P.OpenView(); P.Close(); Rows.Put('TA-C2'); Error('B deliberate'); end;
+    [Test] procedure C_TAReads() begin Error('OBS %1', F.State('P9TA')); end;
+}
+codeunit 50812 "P9 No Write After"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9WA', 1, 1); NumberSequence.Next('P9WA'); F.Mixed('WA-B1'); Commit(); end;
+    [Test] procedure B_ReadsFails() begin if Rows.Has('WA-B1') then; Error('B deliberate'); end;
+    [Test] procedure C_WAReads() begin Error('OBS %1', F.State('P9WA')); end;
 }
 codeunit 50805 "P9 Committer"
 {
@@ -189,10 +207,16 @@ codeunit 50809 "P9 Subscriber"
 "#;
 
 #[test]
-fn a_commit_without_a_record_write_after_the_insert_a_page_call_before_it_or_a_commit_in_a_run_or_subscriber_keeps_mains_refusal()
-{
+fn shapes_the_cells_do_not_measure_keep_mains_refusal() {
     let o = cells_on(NOT_MEASURED, None);
-    for test in ["C_NWReads", "C_PBReads", "C_GRReads", "C_SBReads"] {
+    for test in [
+        "C_NWReads",
+        "C_PBReads",
+        "C_GRReads",
+        "C_SBReads",
+        "C_TAReads",
+        "C_WAReads",
+    ] {
         let r = row(&o, test);
         assert!(not_run(&r.2, "number sequence"), "{test}: {o:?}");
         assert!(!r.3.contains(&ID), "{test}: {r:?}");

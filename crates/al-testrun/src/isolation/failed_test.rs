@@ -22,7 +22,9 @@
 
 use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
-use al_vm::{CommitBy, CommitPlace, DataAccess, Interval, Reached, SequenceStart, Session, TxModel, TxPoint, TxPointKind};
+use al_vm::{
+    CommitBy, CommitPlace, DataAccess, Interval, Reached, SequenceStart, Session, TxModel, TxPoint, TxPointKind,
+};
 
 use super::TestIsolation;
 
@@ -316,7 +318,9 @@ impl CodeunitSequences {
     /// the failed test after the Commit() (EG :536). Each cell has the Commit() in the body's own
     /// frame; a Commit() in a procedure the body calls is measured on BC 29.0 alone (SqFailedSeq.al S1H :843 and S1P
     /// :935, corpus PR 1572), so it answers on BC 29 alone. A Page call between the insert and the Commit(), and a
-    /// Commit() inside a guarded Codeunit.Run or an event subscriber, are not measured.
+    /// Commit() inside a guarded Codeunit.Run or an event subscriber, a TestPage the tests open themselves (OpenEdit,
+    /// OpenNew, OpenView, Trap) between the Commit() and the failure, and a failure with no Record write since the Commit()
+    /// (every cell writes a row after it: MA's B2, EC-EG's C1 and C2), are not measured.
     /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
@@ -350,6 +354,8 @@ impl CodeunitSequences {
                     }
                     && commit.access.record_writes > insert.record_writes
                     && commit.access.page_calls == insert.page_calls
+                    && failure.access.test_page_opens == commit.access.test_page_opens
+                    && failure.access.record_writes > commit.access.record_writes
             }) && in_body
                 && failure.kind == TxPointKind::Rollback
         });

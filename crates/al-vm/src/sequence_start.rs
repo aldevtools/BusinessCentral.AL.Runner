@@ -14,6 +14,7 @@ use crate::Session;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use crate::sessionops::Sequence;
 use al_builtins::native::Signal;
+use al_builtins::page_op::PageOp;
 use al_builtins::value::{LibraryValue, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -71,6 +72,9 @@ pub struct DataAccess {
     pub ref_loads: RefLoads,
     /// Calls of a Page or TestPage method from AL code (counted in no other field).
     pub page_calls: u64,
+    /// The TestPage OpenEdit, OpenNew, OpenView and Trap calls of `page_calls`: a TestPage the test opens itself, which the
+    /// cells of corpus PR 1713 do not have (EG :536 runs its page by Page.Run and a handler).
+    pub test_page_opens: u64,
     /// Calls from AL code of any other RecordRef, FieldRef or KeyRef method, of one on a temporary RecordRef or one of
     /// another company, of a Query method, and of a session builtin other than NumberSequence and CompanyName
     /// (IsolatedStorage, CompanyProperty, UserId, ...).
@@ -435,8 +439,13 @@ impl Session {
     }
 
     /// AL code called a Page or TestPage method ([`DataAccess::page_calls`]).
-    pub(crate) fn note_page_call(&mut self) {
-        self.access_notes.access.page_calls += 1;
+    pub(crate) fn note_page_call(&mut self, method: PageOp) {
+        let access = &mut self.access_notes.access;
+        access.page_calls += 1;
+        access.test_page_opens += u64::from(matches!(
+            method,
+            PageOp::TestPageOpenEdit | PageOp::TestPageOpenNew | PageOp::TestPageOpenView | PageOp::TestPageTrap
+        ));
     }
 
     /// The innermost running frame is code of Microsoft's apps ([`Session::of_microsoft_app`]).

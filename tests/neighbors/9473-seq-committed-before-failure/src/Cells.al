@@ -120,12 +120,12 @@ codeunit 52713 "N94 Write In Codeunit"
     [Test] procedure C_Reads() begin Error('OBS %1', Fx.State('N94WC')); end;
 }
 
-// The insert, the stretch and the Commit() in the failed test itself (MA): kept.
+// The insert, the stretch, the Commit() and a Record write in the failed test itself (MA): kept.
 codeunit 52714 "N94 Same Test"
 {
     Subtype = Test;
     var Fx: Codeunit "N94 Fx";
-    [Test] procedure A_InsertsCommitsFails() begin NumberSequence.Insert('N94ST', 1, 1); Fx.Mixed('ST-B1'); Commit(); Error('A deliberate'); end;
+    [Test] procedure A_InsertsCommitsFails() begin NumberSequence.Insert('N94ST', 1, 1); Fx.Mixed('ST-B1'); Commit(); Fx.Put('ST-B2'); Error('A deliberate'); end;
     [Test] procedure B_Reads() begin Error('OBS %1', Fx.State('N94ST')); end;
 }
 
@@ -318,4 +318,23 @@ codeunit 52735 "N94 Commit In Called"
     [Test] procedure B_Fails() begin Fx.Put('CC-C1'); Error('B deliberate'); end;
     [Test] procedure C_Reads() begin Error('OBS %1', Fx.State('N94CC')); end;
     local procedure CommitHere() begin Commit(); end;
+}
+
+// The failed test writes no row after the Commit() (every cell writes one).
+codeunit 52736 "N94 Same Test No Write"
+{
+    Subtype = Test;
+    var Fx: Codeunit "N94 Fx";
+    [Test] procedure A_InsertsCommitsFails() begin NumberSequence.Insert('N94SN', 1, 1); Fx.Mixed('SN-B1'); Commit(); Error('A deliberate'); end;
+    [Test] procedure B_Reads() begin Error('OBS %1', Fx.State('N94SN')); end;
+}
+
+// The failed test opens a TestPage after the Commit() (EG runs its page by Page.Run and a handler).
+codeunit 52737 "N94 TestPage After"
+{
+    Subtype = Test;
+    var Fx: Codeunit "N94 Fx";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('N94TA', 1, 1); Fx.Mixed('TA-B1'); Commit(); end;
+    [Test] procedure B_Fails() var P: TestPage "N94 Page"; begin Fx.Put('TA-C1'); P.OpenView(); P.Close(); Fx.Put('TA-C2'); Error('B deliberate'); end;
+    [Test] procedure C_Reads() begin Error('OBS %1', Fx.State('N94TA')); end;
 }
