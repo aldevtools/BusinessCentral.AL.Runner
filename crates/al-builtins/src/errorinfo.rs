@@ -6,7 +6,7 @@
 //! `native_for`.
 
 use crate::describe::Describe;
-use crate::native::{Ctx, NativeFn, Signal, unsupported};
+use crate::native::{CodeunitShape, Ctx, NativeFn, ProcedureLookup, Signal, unsupported};
 use crate::signature::Signature;
 use crate::value::{CollectedInternal, ErrorInfoBuilt, ErrorInfoState, LibraryValue, Value};
 use std::cell::RefCell;
@@ -336,23 +336,97 @@ fn add_action(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let method = text(a, 2)?;
     if method.eq_ignore_ascii_case("Run") {
         add_run_action(c, codeunit, &method)?;
+    } else {
+        add_named_action(c, codeunit, &method, a.len())?;
     }
     set(r, |s| s.actions += 1)
+}
+
+/// The method names of the classes BC generates for a codeunit that AddAction refuses, each with the type its error names
+/// (assumption `errorinfo-add-action-run`, corpus PR 1601 EnTErrorInfoRunAction.al RunCell_DotNetToString,
+/// RunCell_PlatformMemberNames_1, RunCell_PlatformMemberNames_2).
+const REFUSED_MEMBERS: [(&str, &str); 5] = [
+    ("ToString", "Microsoft.Dynamics.Nav.Runtime.NavSession"),
+    ("RunAsync", "Microsoft.Dynamics.Nav.Types.DataError"),
+    ("CreateHandle", "Microsoft.Dynamics.Nav.Runtime.ITreeObject"),
+    ("CompareTo", "Microsoft.Dynamics.Nav.Runtime.NavValue"),
+    ("StoreToBytes", "System.IO.BinaryWriter"),
+];
+
+/// Names the codeunit does not declare that AddAction takes (assumption `errorinfo-add-action-run`, corpus PR 1601
+/// EnTErrorInfoRunAction.al RunAction_OnRunName, RunCell_TrailingSpace, RunCell_DotNetEquals, _GetHashCode, _GetType,
+/// _Dispose, RunCell_PlatformMemberNames_1 and _2).
+const ASSUMED_TAKEN: [&str; 18] = [
+    "OnRun",
+    "Run ",
+    "Equals",
+    "GetHashCode",
+    "GetType",
+    "Dispose",
+    "RunCodeunit",
+    "Invoke",
+    "InvokeRun",
+    "Clear",
+    "BindSubscription",
+    "TryInvoke",
+    "HasPublicMethod",
+    "SetGlobalVariable",
+    "ToText",
+    "GetBytes",
+    "GetSqlWritableValue",
+    "ToInt32",
+];
+
+/// The codeunit id an AddAction argument names, `None` for 0 and a negative number.
+fn codeunit_id(codeunit: i32) -> Option<u32> {
+    u32::try_from(codeunit).ok().filter(|&id| id > 0)
+}
+
+/// `AddAction` whose method is not `Run` in any letter case. Only a name of `REFUSED_MEMBERS` (any letter case) on a codeunit
+/// that exists (`CodeunitShape::Normal` or `Other`) leaves main's answer. Its one measured cell is the three-argument call,
+/// the name spelled as listed, on a compiled codeunit of the app under test of no Subtype with neither an OnRun trigger nor
+/// TableNo that declares no procedure of the name (73027, EnTErrorInfoRaise.al:9): it raises the unknown-type error. Every
+/// other shape of those five names on a codeunit that exists refuses (the issue 9543 probe measures them). Everything else
+/// keeps main's answer, the action is taken: every measured name outside the five takes it (NoSuchMethod and the empty name,
+/// EnTErrorInfoRaise.al:152, :154; `ASSUMED_TAKEN`), and so does codeunit 0 or an id no codeunit has (EnTErrorInfoRaise.al:148,
+/// :150); a negative id is taken as main did.
+fn add_named_action(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Result<(), Signal> {
+    let id = codeunit_id(codeunit);
+    let shape = id.map(|id| c.codeunit_shape(id));
+    let measured_shape = args == 3
+        && shape == Some(CodeunitShape::Normal { on_run: false })
+        && id.map(|id| c.codeunit_procedure(id, method)) == Some(ProcedureLookup::NotDeclared { own_app: true });
+    let exists = matches!(shape, Some(CodeunitShape::Normal { .. } | CodeunitShape::Other(_)));
+    let refused = REFUSED_MEMBERS
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(method));
+    match (refused, exists) {
+        (Some((name, ty)), true) if measured_shape && *name == method => {
+            crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
+            crate::native::raise(format!("The type {ty} is unknown."), "NotSupportedType")
+        }
+        (Some(_), true) => unsupported(format!(
+            "ErrorInfo.AddAction with the method '{method}' on codeunit {codeunit}, a shape of this name the issue 9543 probe \
+             has still to measure (not measured)"
+        )),
+        _ => {
+            if measured_shape && ASSUMED_TAKEN.contains(&method) {
+                crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
+            }
+            Ok(())
+        }
+    }
 }
 
 /// `AddAction` whose method is `Run` (assumption `errorinfo-add-action-run`, corpus PR 1601
 /// EnTErrorInfoRunAction.al): on a codeunit of no Subtype whose OnRun trigger and TableNo are both there or both absent
 /// it fails with the unknown-type error; codeunit 0 and an id no codeunit has take the action.
 fn add_run_action(c: &dyn Ctx, codeunit: i32, method: &str) -> Result<(), Signal> {
-    use crate::native::CodeunitShape;
     let spelled = method == "Run" || method == "run";
-    let shape = u32::try_from(codeunit)
-        .ok()
-        .filter(|&id| id > 0)
-        .map(|id| c.codeunit_shape(id));
+    let shape = codeunit_id(codeunit).map(|id| c.codeunit_shape(id));
     match (spelled, codeunit, shape) {
         (true, 0, _) | (true, _, Some(CodeunitShape::Missing)) => {}
-        (true, _, Some(CodeunitShape::Normal)) => {
+        (true, _, Some(CodeunitShape::Normal { .. })) => {
             crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
             return crate::native::raise(
                 "The type Microsoft.Dynamics.Nav.Types.DataError is unknown.",

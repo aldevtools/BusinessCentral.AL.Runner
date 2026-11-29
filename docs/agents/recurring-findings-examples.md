@@ -426,3 +426,12 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
   matched.
 - PR 9572: an earlier read-only test before test a was served. The gate was narrowed to the measured shape.
 - PR 9568: a refused Disabled codeunit was served without a measurement (issue 9579).
+
+## 40. A TryFunction in the shape, gated without whether its result is used (al-runner PR 9564 rounds 1 and 3)
+
+- Round 1 H1: the caller gate accepted any TryFunction caller. Its cells used the result (`if TryVar(...) then`). A
+  discarded result and `asserterror` around the call let the error go on, and BC answered differently there. Fix: cells
+  for both caller shapes (corpus PR 1669 `VarArg_TryResultDiscarded`, `VarArg_CallerAndRecordOrigin`).
+- Round 3 H1: the callee gate accepted any `[TryFunction]` callee. The one cell (`field_trycallee_1e16`) calls it as a
+  statement; the entry said so, the gate did not read it. `if TrySetTo(Row.Amount, 1e16) then` was served with no cell.
+  Fix: `decimal_fields_of` requires `try_call` false for a TryFunction callee.

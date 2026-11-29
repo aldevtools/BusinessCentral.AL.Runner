@@ -1,0 +1,24 @@
+# key	entry
+NB AddAction Tests::Measured_ToString	ASSUMED errorinfo-add-action-run (corpus PR 1601)
+NB AddAction Tests::Measured_RunAsync	ASSUMED errorinfo-add-action-run (corpus PR 1601)
+NB AddAction Tests::Measured_CreateHandle	ASSUMED errorinfo-add-action-run (corpus PR 1601)
+NB AddAction Tests::Measured_CompareTo	ASSUMED errorinfo-add-action-run (corpus PR 1601)
+NB AddAction Tests::Measured_StoreToBytes	ASSUMED errorinfo-add-action-run (corpus PR 1601)
+NB AddAction Tests::Neighbor_LowerCaseName	REFUSED ErrorInfo.AddAction with the method '
+NB AddAction Tests::Neighbor_WithDescription	REFUSED ErrorInfo.AddAction with the method '
+NB AddAction Tests::Neighbor_CodeunitWithOnRunAndTableNo	REFUSED ErrorInfo.AddAction with the method '
+NB AddAction Tests::Neighbor_TestCodeunit	REFUSED ErrorInfo.AddAction with the method '
+NB AddAction Tests::Neighbor_CodeunitDeclaresToString	REFUSED ErrorInfo.AddAction with the method '
+NB AddAction Tests::Neighbor_CodeunitDeclaresCompareTo	REFUSED ErrorInfo.AddAction with the method '
+NB AddAction Tests::Neighbor_DependencyCodeunit	REFUSED ErrorInfo.AddAction with the method '
+NB AddAction Tests::Neighbor_AcceptedName	ASSUMED errorinfo-add-action-run (corpus PR 1601)
+NB AddAction Tests::Taken_TrailingSpaceRun	ASSUMED errorinfo-add-action-run (corpus PR 1601)
+NB AddAction Tests::Taken_OnRunName	ASSUMED errorinfo-add-action-run (corpus PR 1601)
+NB ToText Tests::Reporter_CountPastEnd	PINNED tests/al-language/text/PnATextBuilder.al:202
+NB ToText Tests::Reporter_NegativeStart	PINNED tests/al-language/text/PnATextBuilder.al:214
+NB ToText Tests::Neighbor_CountTen	PINNED tests/al-language/text/PnATextBuilder.al:202
+NB ToText Tests::Neighbor_NegativeStartCountTwo	PINNED tests/al-language/text/PnATextBuilder.al:214
+NB ToText Tests::Neighbor_SevenCharacters	PINNED tests/al-language/text/PnATextBuilder.al:202
+NB ToText Tests::Neighbor_NegativeCount	PINNED tests/al-language/text/PnATextBuilder.al:205
+NB ToText Tests::Neighbor_StartOnePastEnd	PINNED tests/al-language/text/PnATextBuilder.al:199
+NB ToText Tests::Neighbor_StartOnePastEndCountTwo	PINNED tests/al-language/text/PnATextBuilder.al:199
