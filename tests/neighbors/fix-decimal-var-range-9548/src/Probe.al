@@ -122,7 +122,7 @@ codeunit 97961 "NB DVR Probe"
     end;
 
     // The `var` Decimal parameter is the 33rd.
-    local procedure SetAt33(P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17, P18, P19, P20, P21, P22, P23, P24, P25, P26, P27, P28, P29, P30, P31, P32: Integer; var X: Decimal; V: Decimal)
+    local procedure SetAt33(P1: Integer; P2: Integer; P3: Integer; P4: Integer; P5: Integer; P6: Integer; P7: Integer; P8: Integer; P9: Integer; P10: Integer; P11: Integer; P12: Integer; P13: Integer; P14: Integer; P15: Integer; P16: Integer; P17: Integer; P18: Integer; P19: Integer; P20: Integer; P21: Integer; P22: Integer; P23: Integer; P24: Integer; P25: Integer; P26: Integer; P27: Integer; P28: Integer; P29: Integer; P30: Integer; P31: Integer; P32: Integer; var X: Decimal; V: Decimal)
     begin
         X := V;
     end;
