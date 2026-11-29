@@ -1944,8 +1944,8 @@ impl Session {
                                             loaded: b.loaded,
                                             fetched: b.fetched,
                                             refetch: true,
-                                            persisted: false,
                                             temp_row: b.temp_row,
+                                            temp_read: b.temp_read,
                                             uncompressed: b.uncompressed,
                                             // An unsaved stream write comes over as unsaved: CalcFields keeps it on a stored row
                                             // (`Session::load_blobs`, al-runner issue 7360).
@@ -1953,17 +1953,10 @@ impl Session {
                                             written_base: b.written_base.clone(),
                                             render_pending: b.render_pending.clone(),
                                             inserted: b.inserted,
-                                            temp_inserted: false,
                                             // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
                                             db_row: false,
-                                            first_write_truncates: false,
-                                            file: false,
-                                            dotnet_view: 0,
-                                            dotnet_rewritten: false,
-                                            unread_content: false,
-                                            assigned_unsaved: false,
-                                            assigned_write: al_builtins::stream::AssignedWrite::No,
                                             utf16_binary: b.utf16_binary,
+                                            // Every other field starts as a new buffer's (not persisted, no stream).
                                             ..Default::default()
                                         },
                                     )))
