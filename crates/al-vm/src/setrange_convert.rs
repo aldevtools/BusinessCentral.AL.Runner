@@ -113,8 +113,8 @@ enum Number {
     NegativeInteger,
     /// A BigInteger of -999,999 to 999,999.
     BigInteger,
-    /// A BigInteger of 1,000,000 to 123,456,789.
-    LargeBigInteger,
+    /// The BigInteger 123,456,789 (rec_biginteger, fr_biginteger, rec_setfilter_big, fr_setfilter_big, rec_txt_setfilter_big).
+    BigInteger123456789,
     /// The BigInteger 123,456,790 (rec_setfilter_big_norow, fr_setfilter_big_norow).
     BigInteger123456790,
     /// A Decimal under 1,000,000 in size with at most two decimals.
@@ -127,7 +127,7 @@ fn number_kind(v: &Value) -> Option<Number> {
         Value::Integer(n) if (0..1_000_000).contains(n) => Some(Number::Integer),
         Value::Integer(n) if (-999_999..0).contains(n) => Some(Number::NegativeInteger),
         Value::BigInteger(n) if (-999_999..1_000_000).contains(n) => Some(Number::BigInteger),
-        Value::BigInteger(n) if (1_000_000..=123_456_789).contains(n) => Some(Number::LargeBigInteger),
+        Value::BigInteger(123_456_789) => Some(Number::BigInteger123456789),
         Value::BigInteger(123_456_790) => Some(Number::BigInteger123456790),
         Value::Decimal(d) if d.abs() < Decimal::from(1_000_000) && d.scale() <= 2 => Some(Number::Decimal),
         _ => None,
@@ -175,6 +175,8 @@ enum Filter {
     /// `%1|%2`
     Or,
     Other,
+    /// Not read: no row of a number into a Code or Text field applies to the call.
+    NotRead,
 }
 
 impl Filter {
@@ -272,14 +274,14 @@ const NUMBER_INTO_CODE: &[Row] = &[
     },
     // ValueKinds rec_biginteger, fr_biginteger: 123456789.
     Row {
-        kinds: &[Number::LargeBigInteger],
+        kinds: &[Number::BigInteger123456789],
         shape: Shape::Calls(&[REC_SETRANGE_V, FR_SETRANGE_X]),
         state: STORED_GROUP_0,
     },
     // ExtraRecordShapes1 rec_setfilter_big, rec_setfilter_big_norow; ExtraFieldRefShapes fr_setfilter_big,
     // fr_setfilter_big_norow: 123456789 and 123456790.
     Row {
-        kinds: &[Number::LargeBigInteger, Number::BigInteger123456790],
+        kinds: &[Number::BigInteger123456789, Number::BigInteger123456790],
         shape: Shape::Calls(&[REC_SETFILTER_PCT1_V, FR_SETFILTER_PCT1_X]),
         state: STORED_GROUP_0,
     },
@@ -368,7 +370,7 @@ const NUMBER_INTO_TEXT: &[Row] = &[
     },
     // ExtraRecordShapes2 rec_txt_setfilter_int, rec_txt_setfilter_big: 5 and 123456789 into a Text[30] field.
     Row {
-        kinds: &[Number::Integer, Number::LargeBigInteger],
+        kinds: &[Number::Integer, Number::BigInteger123456789],
         shape: Shape::Calls(&[REC_SETFILTER_PCT1_V]),
         state: STORED_GROUP_0,
     },
@@ -426,17 +428,23 @@ impl Session {
             LibraryValue::KeyFieldRef(r, p) => (r.clone(), *p, None),
             _ => return Ok(()),
         };
-        let filter = match method {
-            "SetFilter" => Filter::of(args.first()),
-            _ => Filter::NoText,
-        };
-        let (call, values) = match method {
-            "SetRange" => (Call::FieldRefSetRange, &mut args[..]),
-            "SetFilter" if args.len() == 2 && filter == Filter::Pct1 => (Call::FieldRefSetFilter, &mut args[1..]),
-            "SetFilter" if args.len() >= 2 => (Call::FieldRefSetFilterOther, &mut args[1..]),
+        let (call, text, values) = match method {
+            "SetRange" => (Call::FieldRefSetRange, None, &mut args[..]),
+            "SetFilter" => match args.split_first_mut() {
+                Some((text, values)) if !values.is_empty() => {
+                    let pct1 = values.len() == 1 && crate::filter_text_arg::filter_text(Some(text)).as_str() == "%1";
+                    let call = if pct1 {
+                        Call::FieldRefSetFilter
+                    } else {
+                        Call::FieldRefSetFilterOther
+                    };
+                    (call, Some(&*text), values)
+                }
+                _ => return Ok(()),
+            },
             _ => return Ok(()),
         };
-        self.setrange_convert(&rec, pos, values, written, call, filter)
+        self.setrange_convert(&rec, pos, values, written, call, text)
     }
 
     /// The same for `Record.SetRange(Field, ...)` and `Record.SetFilter(Field, Text, ...)` (`args`: the field position and the
@@ -454,14 +462,14 @@ impl Session {
             return Ok(());
         };
         let Ok(pos) = usize::try_from(*p) else { return Ok(()) };
-        let (values, filter) = match call {
+        let (values, text) = match call {
             Call::RecordSetFilter => match rest.split_first_mut() {
-                Some((text, values)) => (values, Filter::of(Some(text))),
+                Some((text, values)) => (values, Some(&*text)),
                 None => return Ok(()),
             },
-            _ => (rest, Filter::NoText),
+            _ => (rest, None),
         };
-        self.setrange_convert(rec, pos, values, written, call, filter)
+        self.setrange_convert(rec, pos, values, written, call, text)
     }
 
     fn setrange_convert(
@@ -471,13 +479,21 @@ impl Session {
         values: &mut [Value],
         written: Option<Written>,
         call: Call,
-        filter: Filter,
+        text: Option<&Value>,
     ) -> Result<(), Signal> {
         if values.is_empty() {
             return Ok(());
         }
         let t = self.table(rec)?;
         let Some(f) = t.fields.get(pos) else { return Ok(()) };
+        // The filter text of a SetFilter call (`text`) is read only where a number-into-Code or -Text row may apply.
+        let number_rows =
+            matches!(f.ty, RtType::Code(_) | RtType::Text(_)) && values.iter().any(|v| number_kind(v).is_some());
+        let filter = match text {
+            None => Filter::NoText,
+            Some(text) if number_rows => Filter::of(Some(text)),
+            Some(_) => Filter::NotRead,
+        };
         let state = || {
             let r = rec.borrow();
             State {

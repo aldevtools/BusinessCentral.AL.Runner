@@ -584,6 +584,19 @@ codeunit 50151 "NB SR Int Code Tests"
         Rec.SetFilter(Cod, '%1', V);
         Check(Rec.GetFilter(Cod), '123456791');
     end;
+
+    [Test]
+    procedure RecBigIntegerOneMillion()
+    var
+        Rec: Record "NB SR Int Code Row";
+        V: Variant;
+        B: BigInteger;
+    begin
+        B := 1000000L;
+        V := B;
+        Rec.SetRange(Cod, V);
+        Check(Rec.GetFilter(Cod), '1000000');
+    end;
 }
 
 // Filter group 1 is the global group: a filter set there reaches the later tests of the same codeunit, so this shape has

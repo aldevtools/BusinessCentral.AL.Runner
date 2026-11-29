@@ -406,6 +406,22 @@ codeunit 50297 T
         exit(R.Field(2).GetFilter());
     end;
 
+    procedure RecBigOneMillion(): Text
+    var Rec: Record NIC; V: Variant; B: BigInteger;
+    begin
+        B := 1000000L; V := B;
+        Rec.SetRange(Cod, V);
+        exit(Rec.GetFilter(Cod));
+    end;
+
+    procedure FrBigFiveMillionFilterPct1(): Text
+    var R: RecordRef;
+    begin
+        R.Open(Database::NIC);
+        R.Field(2).SetFilter('%1', 5000000L);
+        exit(R.Field(2).GetFilter());
+    end;
+
     procedure RecCodeVariantFilterPct1(): Text
     var Rec: Record NIC; V: Variant; C: Code[20];
     begin
@@ -510,7 +526,8 @@ fn a_number_longer_than_the_code_field_raises_the_length_error() {
 }
 
 /// Rows no cell measures keep their refusal: a FlowFilter; filter group 3; a BigInteger 123456790 in a single-value SetRange
-/// form, and 123456791 in Record.SetFilter; a BigInteger under 1,000,000 or a Decimal in Record.SetFilter('%1'); a BigInteger
+/// form, 123456791 in Record.SetFilter, and BigIntegers of other sizes past 999,999 (1,000,000, 5,000,000: only
+/// 123456789 and 123456790 are measured); a BigInteger under 1,000,000 or a Decimal in Record.SetFilter('%1'); a BigInteger
 /// into a Text field through FieldRef.SetRange, and an Integer into a Text field through Record.SetFilter('<>%1'); a
 /// FieldRef.SetRange range of a Variant and a `FieldRef.Value()`.
 #[test]
@@ -525,6 +542,8 @@ fn a_number_in_a_row_no_cell_measures_is_refused() {
         "FrBigIntegerIntoText",
         "RecTextFilterNe",
         "FrRangeVariantFieldRefValue",
+        "RecBigOneMillion",
+        "FrBigFiveMillionFilterPct1",
     ] {
         refused(routine);
     }
