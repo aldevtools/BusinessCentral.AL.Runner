@@ -1,7 +1,7 @@
-//! `Record.GetBySystemId` of the null Guid on a temporary record whose rows all hold the null SystemId reads the first
-//! row in primary key order (record/lt-blob-field-assign/BlobInsertUnloadedTemp.al:217, :307 and :243 of corpus pull
-//! request 1670, merged at 06dc758f, not pinned yet: assumption `temp-getbysystemid-null-first-row`, issue 9563). The
-//! shapes next to it keep the miss main gives.
+//! `Record.GetBySystemId` of the null Guid on a temporary record reads the first row in primary key order whose SystemId is
+//! null, whatever the filters, key and order (BlobInsertUnloadedTemp.al T1_GetBySystemIdNull of corpus pull request 1670,
+//! merged at 06dc758f, not pinned yet; TestRecordGetBySystemIdTempNull.al of corpus pull request 1675, open: assumption
+//! `temp-getbysystemid-null-first-row`, issue 9563). The unmeasured shapes next to it keep the miss main gives.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::value::Value;
@@ -44,14 +44,14 @@ codeunit 50130 C
         exit(T."No.");
     end;
 
-    procedure BooleanForm(): Boolean
+    procedure BooleanForm(): Text
     var
         T: Record "Nul Row" temporary;
         Id: Guid;
     begin
         Seed(T);
         Clear(T);
-        exit(T.GetBySystemId(Id));
+        exit(Format(T.GetBySystemId(Id)) + ' ' + T."No.");
     end;
 
     procedure KeySet(): Text
@@ -62,8 +62,8 @@ codeunit 50130 C
         Seed(T);
         Clear(T);
         T.SetCurrentKey(Name);
-        asserterror T.GetBySystemId(Id);
-        exit(GetLastErrorCode());
+        T.GetBySystemId(Id);
+        exit(T."No.");
     end;
 
     procedure Filtered(): Text
@@ -74,8 +74,8 @@ codeunit 50130 C
         Seed(T);
         Clear(T);
         T.SetRange("No.", 'B1');
-        asserterror T.GetBySystemId(Id);
-        exit(GetLastErrorCode());
+        T.GetBySystemId(Id);
+        exit(T."No.");
     end;
 
     procedure Mixed(): Text
@@ -89,6 +89,31 @@ codeunit 50130 C
         T.SystemId := '{00000000-0000-0000-0000-0000000000C1}';
         T.Insert(false, true);
         Clear(T);
+        T.GetBySystemId(Id);
+        exit(T."No.");
+    end;
+
+    procedure FilterGroup(): Text
+    var
+        T: Record "Nul Row" temporary;
+        Id: Guid;
+    begin
+        Seed(T);
+        Clear(T);
+        T.FilterGroup(2);
+        asserterror T.GetBySystemId(Id);
+        exit(GetLastErrorCode());
+    end;
+
+    procedure Marked(): Text
+    var
+        T: Record "Nul Row" temporary;
+        Id: Guid;
+    begin
+        Seed(T);
+        T.Get('B1');
+        T.Mark(true);
+        T.MarkedOnly(true);
         asserterror T.GetBySystemId(Id);
         exit(GetLastErrorCode());
     end;
@@ -136,18 +161,23 @@ fn run(routine: &str) -> (Result<Value, al_builtins::native::Signal>, bool) {
 }
 
 #[test]
-fn the_measured_shape_reads_the_first_row_flagged() {
-    let (r, flagged) = run("Measured");
-    assert_eq!(al_testkit::text(r), "B0");
-    assert!(flagged);
+fn the_measured_shapes_read_the_first_null_row_flagged() {
+    for (routine, row) in [
+        ("Measured", "B0"),
+        ("KeySet", "B0"),
+        ("Filtered", "B0"),
+        ("Mixed", "B0"),
+        ("BooleanForm", "Yes B0"),
+    ] {
+        let (r, flagged) = run(routine);
+        assert_eq!(al_testkit::text(r), row, "{routine}");
+        assert!(flagged, "{routine}");
+    }
 }
 
 #[test]
-fn the_neighbors_keep_the_miss_unflagged() {
-    let (r, flagged) = run("BooleanForm");
-    assert!(!al_testkit::boolean(r));
-    assert!(!flagged);
-    for routine in ["KeySet", "Filtered", "Mixed", "Empty", "Database"] {
+fn the_unmeasured_neighbors_keep_the_miss_unflagged() {
+    for routine in ["FilterGroup", "Marked", "Empty", "Database"] {
         let (r, flagged) = run(routine);
         assert_eq!(al_testkit::text(r), "DB:RecordNotFound", "{routine}");
         assert!(!flagged, "{routine}");

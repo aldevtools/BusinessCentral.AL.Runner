@@ -1,11 +1,14 @@
 TempGetBySystemIdNullFirstRow => {
     id: "temp-getbysystemid-null-first-row",
-    assumed: "Record.GetBySystemId of the null Guid, in the statement form, on a temporary record whose rows all hold the null SystemId (an Insert() of a buffer with the null SystemId leaves them so: record/PnASystemFields.al:50, record/TestSystemFieldStampsContracts.al:115), with the view Clear leaves (no filters, marks or filter group, the primary key ascending), finds the first row in primary key order (al-vm `recmeta.rs` `null_system_id_measured`). Measured with two rows; any other number of rows is assumed alike. Not covered, main's answer (no row found): a key set with SetCurrentKey, a descending order, filters, marks, a filter group, rows of which some hold another SystemId (Insert(false, true)), the result used (Boolean form), a RecordRef, a database table (pinned: events/binding-senders/DbtSystemFields.al:311-321) and an empty temporary table.",
-    tests: "No Microsoft test. The corpus probe below, measured on a local BC and by the corpus CI on every supported major (no version guard).",
-    probe: "Corpus PR 1670, merged at 06dc758f, not pinned yet: record/lt-blob-field-assign/BlobInsertUnloadedTemp.al:217 T1_GetBySystemIdNull and :307 T12_GetBySystemIdNull (two temporary rows T0 and T1 inserted with Insert(), Clear, then GetBySystemId of T1's null SystemId reads T0), :243 TS_TempSystemIds (both SystemIds null and equal). Still to measure: the shapes listed as not covered.",
+    assumed: "Record.GetBySystemId of the null Guid on a temporary record reads the first row in primary key order whose SystemId is null, as a row an Insert() of a buffer with the null SystemId leaves (record/PnASystemFields.al:50, record/TestSystemFieldStampsContracts.al:115) (al-vm `recmeta.rs` `null_system_id_measured`). It skips rows with another SystemId (Insert(false, true)), and ignores the filters of filter group 0 (they stay set), the current key (the primary key descending, a declared secondary key) and the position (no Clear); the statement form and the Boolean form alike, after Delete, Modify and Rename of rows too. With no such row, main's answer: false and the buffer kept, or the not-found error. Not covered, main's miss: another filter group, marks, an ad hoc key, a per-field SetAscending, a RecordRef; a database table keeps main's miss (pinned: events/binding-senders/DbtSystemFields.al:311-321).",
+    tests: "No Microsoft test. The corpus probes below, measured on a local BC and by the corpus CI on every supported major (no version guard).",
+    probe: "Corpus PR 1670, merged at 06dc758f, not pinned yet: record/lt-blob-field-assign/BlobInsertUnloadedTemp.al T1_GetBySystemIdNull, T12_GetBySystemIdNull (two rows inserted with Insert(), Clear, the statement form reads T0) and TS_TempSystemIds (both SystemIds null). Corpus PR 1675, open: record/system-fields/TestRecordGetBySystemIdTempNull.al Statement_OneRow, Statement_ThreeRows, Statement_NoRow, Boolean_TwoRows, Boolean_ThreeRows, Boolean_NoRow, Filter_SetRangeT2, Filter_NoMatch, Sort_DescendingPrimaryKey, Sort_SecondaryKeyByName, Mixed_FirstKeyRowGivenId, Mixed_OthersGivenId, After_DeleteFirstKeyRow, After_ModifyFirstKeyRow, After_RenameToFirstKey, Positioned_OnT2_NoClear, Boolean_MissKeepsFields. Still to measure: the shapes listed as not covered.",
     awaiting: Awaiting {
         issues: &[9563],
-        files: &["tests/al-language/record/lt-blob-field-assign/BlobInsertUnloadedTemp.al"],
+        files: &[
+            "tests/al-language/record/lt-blob-field-assign/BlobInsertUnloadedTemp.al",
+            "tests/al-language/record/system-fields/TestRecordGetBySystemIdTempNull.al",
+        ],
         since: "2026-11-28",
     },
 }

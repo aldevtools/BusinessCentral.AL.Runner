@@ -1,3 +1,8 @@
 # key	entry
-NGN Tests::Measured_TwoNullRows_ReadsFirst	ASSUMED temp-getbysystemid-null-first-row (corpus PR 1670)
-NGN Tests::OneNullRow_ReadsIt	ASSUMED temp-getbysystemid-null-first-row (corpus PR 1670)
+NGN Tests::Measured_TwoNullRows_ReadsFirst	ASSUMED temp-getbysystemid-null-first-row (corpus PRs 1670 and 1675)
+NGN Tests::OneNullRow_ReadsIt	ASSUMED temp-getbysystemid-null-first-row (corpus PRs 1670 and 1675)
+NGN Tests::KeySet_ReadsFirstInPrimaryKey	ASSUMED temp-getbysystemid-null-first-row (corpus PRs 1670 and 1675)
+NGN Tests::Descending_ReadsFirstInPrimaryKey	ASSUMED temp-getbysystemid-null-first-row (corpus PRs 1670 and 1675)
+NGN Tests::Filtered_IgnoresFilter	ASSUMED temp-getbysystemid-null-first-row (corpus PRs 1670 and 1675)
+NGN Tests::MixedRows_SkipsGivenId	ASSUMED temp-getbysystemid-null-first-row (corpus PRs 1670 and 1675)
+NGN Tests::BooleanForm_ReadsFirst	ASSUMED temp-getbysystemid-null-first-row (corpus PRs 1670 and 1675)
