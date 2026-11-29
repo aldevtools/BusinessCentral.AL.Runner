@@ -85,8 +85,9 @@ impl Session {
         }
     }
 
-    /// The one place that clears the origin of an error (`failed_trigger`): a catch (`caught_errors.rs`), a SaveAs that answers
-    /// false, and the start of a SaveAs run.
+    /// The one method that clears the origin of an error (`failed_trigger`): a catch (`caught_errors.rs`), a SaveAs that answers
+    /// false, and the start of a SaveAs run. [`Session::note_trigger_end`] also clears it when a trigger returns (a trigger
+    /// that returns caught whatever failed inside it); every write of the origin is in this file.
     pub(crate) fn clear_trigger_origin(&mut self) {
         self.report.failed_trigger = None;
     }
@@ -113,6 +114,13 @@ impl Session {
     ) -> Result<bool, Signal> {
         self.report.reports_started += 1;
         self.report_handler_takes_run(inst, schema, shows_page, save_as)
+    }
+
+    /// The start of a `RunRequestPage` call (`reports/run_request_page.rs`), before any AL code it runs (the static form's
+    /// SubstituteReport and SetupPrinters, OnInitReport, the request page): it counts as a report that starts, also on an
+    /// instance that was first used before.
+    pub(crate) fn request_page_call_starts(&mut self) {
+        self.report.reports_started += 1;
     }
 
     fn save_write_mark(&self) -> WriteMark {
@@ -146,7 +154,7 @@ impl Session {
         call: FailedSave<'_>,
     ) -> Result<Value, Signal> {
         // Read, not taken: a statement form re-raises the error, and the origin stays for the triggers of an outer report it
-        // unwinds through; the Boolean form's catch clears it (`hold_error`).
+        // unwinds through; the Boolean form clears it right after the cover is computed (below).
         let site = self.report.failed_trigger;
         let cover = self.trigger_error_cover(&e, site, schema, &call);
         // A false answer catches the error: it unwinds no further.
