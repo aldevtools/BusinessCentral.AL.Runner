@@ -19,15 +19,14 @@ use al_ir::PageType;
 
 impl Session {
     /// The page object a Page or TestPage call acts on: the page of its TestPage or TestField receiver, or the page a
-    /// `Page.Run` names by its id; `None` for any other call (a Page variable, a page name, id 0).
+    /// `Page.Run` names by its id; `None` for any other call (a Page variable, a page name, id 0, which no page has).
     pub(crate) fn page_call_object(&self, method: PageOp, recv: Option<&Value>, args: &[Value]) -> Option<usize> {
         match (recv, method, args.first()) {
             (Some(Value::TestPage(h)), ..) => Some(crate::pages::st_of(h).borrow().object as usize),
             (Some(Value::TestControl(c)), ..) => Some(crate::pages::control_of(c).page.borrow().object as usize),
-            (None, PageOp::PageRunStatic, Some(Value::Integer(id))) => u32::try_from(*id)
-                .ok()
-                .filter(|&id| id > 0)
-                .and_then(|id| self.compiled_page(id)),
+            (None, PageOp::PageRunStatic, Some(Value::Integer(id))) => {
+                u32::try_from(*id).ok().and_then(|id| self.compiled_page(id))
+            }
             _ => None,
         }
     }
