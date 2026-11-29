@@ -41,7 +41,35 @@ pub(super) struct ArgFields<'a> {
     pub(super) table: Option<&'a TableDef>,
 }
 
-impl ArgFields<'_> {
+impl<'a> ArgFields<'a> {
+    /// The facts of table `table`, from the facts of each table's fields and the schema of each table.
+    pub(super) fn of(
+        table: u32,
+        field_facts: &'a [Vec<FieldFacts>],
+        tables: &'a [Option<std::sync::Arc<TableDef>>],
+    ) -> ArgFields<'a> {
+        ArgFields {
+            facts: field_facts.get(table as usize).map_or(&[][..], Vec::as_slice),
+            table: tables.get(table as usize).and_then(Option::as_deref),
+        }
+    }
+
+    /// The types of the primary key's fields, in key order.
+    pub(super) fn primary_key_types(&self) -> Option<Vec<&'a RtType>> {
+        let t = self.table?;
+        t.keys.first()?.iter().map(|k| t.fields.get(*k).map(|d| &d.ty)).collect()
+    }
+
+    /// The field at position `i` of the primary key.
+    pub(super) fn key_field_at(&self, i: usize) -> Option<usize> {
+        self.table?.keys.first()?.get(i).copied()
+    }
+
+    /// The position of the filter's field in the primary key; `None` for a field outside it.
+    pub(super) fn key_position(&self, f: &FieldFilter) -> Option<usize> {
+        self.table?.keys.first()?.iter().position(|k| *k == f.field)
+    }
+
     fn class(&self, f: &FieldFilter) -> Option<FieldClass> {
         self.facts.get(f.field).map(|x| x.class)
     }
@@ -129,7 +157,7 @@ impl ArgFields<'_> {
     }
 
     /// The date a SetRange from 0D ends at, on a field of FieldClass FlowFilter (`"Date Filter"`, :58 and :94).
-    fn date_range_end(&self, f: &FieldFilter) -> Option<i32> {
+    pub(super) fn date_range_end(&self, f: &FieldFilter) -> Option<i32> {
         match (&f.expr, self.class(f)) {
             (
                 FilterExpr::Range(Some(Value::Date(0, false)), Some(Value::Date(d, false))),

@@ -16,7 +16,8 @@
 //! (`fail_probe_end`): a mark marked again by another variable, a FieldError, a filtered argument, a Commit inside the run.
 //! The record argument is read once, for every entry, by `arg_facts.rs`; the argument shapes these entries serve that no
 //! corpus cell measures yet (al-runner issues 9151, 9157, 9184) also run through `guarded-run-consistent-arg`. Every other
-//! shape is refused.
+//! shape is refused. The posting preview and Post action shapes of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al)
+//! run through `guarded-run-consistent-preview` (`preview_args.rs`).
 //!
 //! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start` and
 //! `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
@@ -36,6 +37,7 @@ use std::rc::{Rc, Weak};
 mod arg_facts;
 mod page_args;
 mod page_view;
+mod preview_args;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
 pub(crate) use page_view::{page_view_copied, page_view_ended};
 
@@ -98,10 +100,7 @@ impl RunArg {
             None => RunArg::None,
             Some(Value::Record(r)) => {
                 let r = r.borrow();
-                let fields = page_args::ArgFields {
-                    facts: field_facts.get(r.table as usize).map_or(&[][..], Vec::as_slice),
-                    table: tables.get(r.table as usize).and_then(Option::as_deref),
-                };
+                let fields = page_args::ArgFields::of(r.table, field_facts, tables);
                 RunArg::Record {
                     table: r.table,
                     temporary: r.temporary,
@@ -536,6 +535,9 @@ impl Session {
         if let Some(entry) = page_end {
             assume(entry);
             facts.assume_if_lifted();
+            return Ok(None);
+        }
+        if self.preview_run_end(&start, &facts, &after, end, top_level) {
             return Ok(None);
         }
         Err(Signal::unsupported(format!(
