@@ -39,12 +39,12 @@ mod page_args;
 mod page_view;
 mod preview_args;
 mod set_site;
-use set_site::SetSite;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
 pub(crate) use page_view::{
     page_view_copied, page_view_ended, page_view_group0_follow, page_view_group0_kept, page_view_into_variant,
     page_view_opened,
 };
+use set_site::SetSite;
 
 /// How the variables of a table have called `Consistent` on its mark.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -386,7 +386,11 @@ impl Session {
         }
         let Some(i) = self.tx.open.inconsistent.iter().position(|m| m.table == table) else {
             if !consistent {
-                let lifted_before = self.tx.guarded_bodies.last().and_then(|b| b.lifted.iter().rfind(|m| m.table == table));
+                let lifted_before = self
+                    .tx
+                    .guarded_bodies
+                    .last()
+                    .and_then(|b| b.lifted.iter().rfind(|m| m.table == table));
                 let site = self.set_site(rec, lifted_before.map(|m| &m.by));
                 self.tx.open.inconsistent.push(ConsistentMark {
                     table,
@@ -426,7 +430,9 @@ impl Session {
                 mark.again_site = Some(site);
             }
             // Consistent(true) by the setter or by the variable that marked it again (steps `txa`, `txc`).
-            (MarkState::MarkedAgainByAnother, _, true) if !temporary && (same || again) => mark.after_again.push((same, site)),
+            (MarkState::MarkedAgainByAnother, _, true) if !temporary && (same || again) => {
+                mark.after_again.push((same, site))
+            }
             // Consistent(true) on the database variable that set the mark, after another one's: lifted
             // (ConsistentGuardedRunEnd.al Commit_FalseOnOneVariable_TrueOnAnother_ThenTrueOnFirst).
             (MarkState::ReleasedByAnother, true, true) if !temporary => {

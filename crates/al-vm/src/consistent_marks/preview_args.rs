@@ -127,7 +127,12 @@ enum Lifted {
 impl Lifted {
     /// `end` are the marks as the run ends; `start_commits` the session's commit count and `caller_frame` the frames below
     /// the run as it started.
-    fn of(lifted: &[ConsistentMark], end: &[ConsistentMark], start_commits: u64, caller_frame: usize) -> Option<Lifted> {
+    fn of(
+        lifted: &[ConsistentMark],
+        end: &[ConsistentMark],
+        start_commits: u64,
+        caller_frame: usize,
+    ) -> Option<Lifted> {
         let by_setter = |m: &ConsistentMark| m.by_database && m.state == MarkState::Marked;
         let setters = |a: &ConsistentMark, b: &ConsistentMark| {
             Setters::of(&a.site, &b.site, Weak::ptr_eq(&a.by, &b.by), caller_frame)
@@ -138,7 +143,8 @@ impl Lifted {
         match (lifted, end) {
             ([], _) => {
                 let interleaved = |m: &ConsistentMark| {
-                    let (Some(again), [(true, by_setter), (false, by_again)]) = (&m.again_site, m.after_again.as_slice())
+                    let (Some(again), [(true, by_setter), (false, by_again)]) =
+                        (&m.again_site, m.after_again.as_slice())
                     else {
                         return false;
                     };
@@ -150,7 +156,12 @@ impl Lifted {
                         && m.state == MarkState::MarkedAgainByAnother
                         && named_at_end(m.table) == 1
                 };
-                let at: Vec<usize> = end.iter().enumerate().filter(|(_, m)| interleaved(m)).map(|(i, _)| i).collect();
+                let at: Vec<usize> = end
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, m)| interleaved(m))
+                    .map(|(i, _)| i)
+                    .collect();
                 match at.as_slice() {
                     [] => Some(Lifted::None),
                     [at] => Some(Lifted::Interleaved { at: *at }),
@@ -257,7 +268,12 @@ impl Session {
         let fields = ArgFields::of(r.table, &self.engine.field_facts, &self.engine.tables);
         let (Some(arg), Some(lifted), Some(caller)) = (
             PreviewArg::of(&r, &fields),
-            Lifted::of(start.lifted, &self.tx.open.inconsistent, start.commits, start.caller_frame),
+            Lifted::of(
+                start.lifted,
+                &self.tx.open.inconsistent,
+                start.commits,
+                start.caller_frame,
+            ),
             self.run_caller(start),
         ) else {
             return false;
@@ -279,7 +295,12 @@ impl Session {
         };
         // The interleaved holders' mark, which BC lifted, is not one of the marks the run ends with.
         let kept = |i: &usize| lifted != Lifted::Interleaved { at: *i };
-        let states: Vec<MarkState> = after.iter().enumerate().filter(|(i, _)| kept(i)).map(|(_, (_, s))| *s).collect();
+        let states: Vec<MarkState> = after
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| kept(i))
+            .map(|(_, (_, s))| *s)
+            .collect();
         let commits = self.commits - start.commits;
         let behavior = self.tx.commit_behavior;
         let preview = caller == RunCaller::Subscriber && behavior == CommitBehavior::Error && commits == 0;
@@ -309,8 +330,9 @@ impl Session {
                 // (Doc_Invoice_AgainLiftedTwoHoldersInterleaved :1401).
                 let invoice_trapped = trapped && ordinal == 2;
                 let lifts = match lifted {
-                    Lifted::None
-                    | Lifted::TwiceOtherTable(Setters::One | Setters::TwoLocals | Setters::TwoHolders) => trapped || tp_filter,
+                    Lifted::None | Lifted::TwiceOtherTable(Setters::One | Setters::TwoLocals | Setters::TwoHolders) => {
+                        trapped || tp_filter
+                    }
                     Lifted::TwiceOtherTable(Setters::TwoLocalsTwoRows) | Lifted::Interleaved { .. } => invoice_trapped,
                     Lifted::OnceEndTable { .. } => false,
                 };

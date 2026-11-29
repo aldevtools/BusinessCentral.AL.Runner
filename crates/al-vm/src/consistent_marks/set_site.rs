@@ -84,13 +84,11 @@ impl Setters {
         let fresh = a.row == SiteRow::Fresh && b.row == SiteRow::Fresh;
         match (same, a.var) {
             (true, SiteVar::Local) => (one_frame && local(a) && fresh).then_some(Setters::One),
-            (false, SiteVar::Local) if one_frame && local(a) && local(b) && b.peer_alive => {
-                match (a.row, b.row) {
-                    (SiteRow::Fresh, SiteRow::Fresh) => Some(Setters::TwoLocals),
-                    (SiteRow::Inserted, SiteRow::Inserted) => Some(Setters::TwoLocalsTwoRows),
-                    _ => None,
-                }
-            }
+            (false, SiteVar::Local) if one_frame && local(a) && local(b) && b.peer_alive => match (a.row, b.row) {
+                (SiteRow::Fresh, SiteRow::Fresh) => Some(Setters::TwoLocals),
+                (SiteRow::Inserted, SiteRow::Inserted) => Some(Setters::TwoLocalsTwoRows),
+                _ => None,
+            },
             (false, SiteVar::HolderGlobal) => {
                 let (fa, fb) = (a.frame?, b.frame?);
                 let holders = b.var == SiteVar::HolderGlobal
@@ -176,10 +174,16 @@ impl Session {
                 let (below_object, holder) = (&objects[b.object], f.object as u32);
                 let below_routine = &below_object.routines[b.routine];
                 let is_holder = |s: &al_ir::Slot| s.ty == RtType::Codeunit(holder);
-                let (bp, bl) = below_routine.locals.split_at(below_routine.params.min(below_routine.locals.len()));
-                let instance_local =
-                    (count(bp, &is_holder), count(&below_object.globals, &is_holder)) == (0, 0) && count(bl, &is_holder) > 0;
-                if instance_local { SiteVar::HolderGlobal } else { SiteVar::Other }
+                let (bp, bl) = below_routine
+                    .locals
+                    .split_at(below_routine.params.min(below_routine.locals.len()));
+                let instance_local = (count(bp, &is_holder), count(&below_object.globals, &is_holder)) == (0, 0)
+                    && count(bl, &is_holder) > 0;
+                if instance_local {
+                    SiteVar::HolderGlobal
+                } else {
+                    SiteVar::Other
+                }
             }
             _ => SiteVar::Other,
         }
