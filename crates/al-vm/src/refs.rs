@@ -640,11 +640,10 @@ impl Session {
         let Some(table) = self.table_object(no) else {
             // A moved table: the open fails with AL:MetadataNotFound (AwTests.al:440). Opened by the test method itself, the
             // text names the test runner (metadata/platform-tables/AwTests.al:434-438 MovedTable_OwnApp_ReadAndWrite).
-            // Opened from a helper or inside a try function it is not pinned. On the TestRunnerHub the test codeunit
-            // (bc-linux issue 140: Linux BC 28.5 and 29.0 on the hub, before the corpus routed this test to runner 130450).
+            // Opened from a helper or inside a try function it is not pinned.
             if self.only_moved_table(no) {
                 if self.in_test_method_itself() {
-                    return Err(self.missing_object_from("Table", no, self.test_method_caller()));
+                    return Err(self.missing_object_from("Table", no, "Test Runner - Mgt"));
                 }
                 return Err(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
                     "AL:MetadataNotFound",

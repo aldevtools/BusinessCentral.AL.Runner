@@ -1031,9 +1031,6 @@ fn run_codeunit_inner(
                         };
                         // Under a runner codeunit its own frames are on the call stack.
                         if !runner.is_al() {
-                            // On the hub the test method has no AL caller (corpus errors/MissingObjectCaller.al Direct_*
-                            // on the hub of BC 27.5, 28.5 and 29.0).
-                            session.set_test_on_hub(scratch.hub_leg);
                             session.set_runner_frames(runner_frames(&lowered.program, engine, scratch.hub_leg));
                         }
                         session.start_sleep_budget(limit);
@@ -1092,7 +1089,6 @@ fn run_codeunit_inner(
                         };
                         let result = runner.rows_touched(session, result);
                         session.set_runner_frames(String::new());
-                        session.set_test_on_hub(false);
                         let timed_out = watchdog.and_then(Watchdog::finish);
                         let slept_out = session.sleep_budget_passed();
                         // A refusal the method's call raised, whose innermost frame is the method: the statement it came

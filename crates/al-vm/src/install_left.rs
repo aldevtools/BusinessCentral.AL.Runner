@@ -86,7 +86,6 @@ impl Session {
             call_stack: _,
             error_raised_in: _,
             runner_frames: _,
-            test_on_hub: _,
             // Diagnostics of the run (`--explain`), set from the caller before any code runs.
             fault_trace: _,
             fault_site: _,

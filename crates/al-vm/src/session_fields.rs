@@ -315,7 +315,6 @@ macro_rules! session_fields {
                 xp_link_hidden => |s: &Session| s.xp_link_hidden.is_empty(),
                 call_stack => |s: &Session| s.call_stack.is_empty(),
                 runner_frames => |s: &Session| s.runner_frames.is_empty(),
-                test_on_hub => |s: &Session| !s.test_on_hub,
                 fault_site => |s: &Session| s.fault_site.is_empty(),
                 fault_site_lost => |s: &Session| !s.fault_site_lost,
                 install_scope => |s: &Session| !s.install_scope,

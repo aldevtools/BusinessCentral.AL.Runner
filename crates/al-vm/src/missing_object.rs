@@ -2,10 +2,9 @@
 //! with that ID does not exist in the current application compiled with emit version <n>." The one owner of its text, of
 //! the object it names as the caller, and of the refusal when the run skipped a dependency app.
 //!
-//! The caller is the object whose code called the routine that makes the call: the object of the frame below the
-//! calling frame. A call the test method makes itself names the test method's caller: Microsoft's runner codeunit
-//! "Test Runner - Mgt" under runner 130450, the test codeunit itself on BC's TestRunnerHub, where the test method has no
-//! AL caller. Entry points: `Session::missing_object`, `Session::missing_object_from`, `Session::test_method_caller`.
+//! The caller BC names is the object of the frame below the calling frame. A call the test method makes itself names
+//! Microsoft's runner codeunit "Test Runner - Mgt", which calls the test method under runner 130450, the runner al-runner
+//! replays. Entry points: `Session::missing_object`, `Session::missing_object_from`.
 
 use al_ir::ObjKind;
 
@@ -25,23 +24,19 @@ impl Session {
 
     /// The object the missing-object error of `kind` names as the caller.
     ///
-    /// - The test method itself makes the call: [`Session::test_method_caller`], for a codeunit, report, page, xmlport
-    ///   and query (errors/error-texts/AzErrorTexts.al:127, :564, :574, :584 under runner 130450; errors/
-    ///   MissingObjectCaller.al Direct_* for all five on both runners).
-    /// - A codeunit routine makes the call and a codeunit routine called it: the object of the calling routine's caller
-    ///   (errors/error-texts/AzErrorTexts.al:596 PYD_MissingCodeunit_TwoHelpersDeep, :606 the OnRun of a codeunit the
-    ///   test runs, :552 a local procedure of the test codeunit; errors/W5MissingObject.al:26 a helper codeunit;
-    ///   errors/MissingObjectCaller.al Helper_All, Nested_All, Deep_All, HelperLocal_Codeunit, Local_*, OnRun_Codeunit for
-    ///   all five kinds).
-    /// - Any other frame (a trigger of a table, page, report or xmlport, an event subscriber below its publisher's
-    ///   frame, code under a test runner codeunit of the apps): the outermost object below the runner, and a page at
-    ///   no try depth names the runner (errors/last-error/P70_06RunModalField.al:232), as before.
+    /// - The test method itself runs a codeunit, report or xmlport: "Test Runner - Mgt" (errors/error-texts/
+    ///   AzErrorTexts.al:127, :564, :574; reports/request-page/P91Run.al:117-165).
+    /// - A codeunit procedure that a codeunit procedure called, both above the test codeunit's procedure, makes the call:
+    ///   the object of the calling procedure's caller ([`Session::nested_codeunit_caller`]).
+    /// - A page at no try depth: the runner (errors/last-error/P70_06RunModalField.al:232).
+    /// - Any other frame: the outermost object below the runner, the test codeunit (errors/W5MissingObject.al:26 a
+    ///   helper codeunit, :52 a try function; errors/error-texts/AzErrorTexts.al:552 a local procedure, :606 the OnRun of
+    ///   a codeunit the test runs). Under a test runner codeunit (ADR-066) its frames are below the test codeunit's.
     fn missing_object_caller(&self, kind: &str) -> &str {
-        let direct = matches!(kind, "CodeUnit" | "Report" | "Page" | "XmlPort" | "Query");
-        if direct && self.in_test_method_itself() {
-            return self.test_method_caller();
+        if matches!(kind, "CodeUnit" | "Report" | "XmlPort") && self.in_test_method_itself() {
+            return TEST_RUNNER_MGT;
         }
-        if let Some(below) = self.codeunit_caller_of_codeunit() {
+        if let Some(below) = self.nested_codeunit_caller(kind) {
             return self.engine.program.objects[below].name.as_str();
         }
         if kind == "Page" && self.tx.try_depth == 0 {
@@ -51,30 +46,55 @@ impl Session {
         self.frames.get(base).map(|&o| self.engine.program.objects[o].name.as_str()).unwrap_or_default()
     }
 
-    /// The object of the calling frame's caller, when both frames are routines of codeunits, neither an event's
-    /// publisher frame, and both stand above the runner's frames.
-    fn codeunit_caller_of_codeunit(&self) -> Option<usize> {
-        let n = self.frames.len();
-        let (calling, below) = (n.checked_sub(1)?, n.checked_sub(2)?);
-        if below < self.test_frame_base() {
+    /// The object of the calling frame's caller, for a call of `kind` at no try depth whose calling frame and the frame
+    /// below it are plain codeunit procedures ([`Session::plain_codeunit_procedure`]) and the frame below is not the
+    /// test codeunit's frame, which stands at the bottom, right above the runner's frames.
+    ///
+    /// Pinned: a codeunit, two codeunit procedures above the test method, each of its own codeunit (errors/error-texts/
+    /// AzErrorTexts.al:596 PYD_MissingCodeunit_TwoHelpersDeep names "LT PYD Missing Outer"). Every other shape that
+    /// passes runs through the assumption `missing-object-caller-nested`.
+    fn nested_codeunit_caller(&self, kind: &str) -> Option<usize> {
+        let base = self.test_frame_base();
+        let calling = self.frames.len().checked_sub(1)?;
+        let below = calling.checked_sub(1)?;
+        let shape = self.tx.try_depth == 0
+            && matches!(kind, "CodeUnit" | "Report" | "Page" | "XmlPort")
+            && below > base
+            && self.test_codeunit_at(base)
+            && (base + 1..=calling).all(|i| self.plain_codeunit_procedure(i));
+        if !shape {
             return None;
         }
-        let codeunit = |i: usize| {
-            self.engine.program.objects[self.frames[i]].kind == ObjKind::Codeunit
-                && self.call_stack.get(i).is_some_and(|f| !f.event)
-        };
-        (codeunit(calling) && codeunit(below)).then(|| self.frames[below])
+        let pinned = kind == "CodeUnit" && calling == base + 2 && self.frames[calling] != self.frames[below];
+        if !pinned {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectCallerNested);
+        }
+        Some(self.frames[below])
     }
 
-    /// The caller of the running test method, as the missing-object error names it: "Test Runner - Mgt" where
-    /// Microsoft's runner 130450 calls it (errors/error-texts/AzErrorTexts.al:127), the test codeunit on the
-    /// TestRunnerHub, where the method has no AL caller (errors/MissingObjectCaller.al Direct_* on the hub of BC 27.5, 28.5 and 29.0).
-    pub(crate) fn test_method_caller(&self) -> &str {
-        if self.test_on_hub {
-            let base = self.test_frame_base();
-            return self.frames.get(base).map(|&o| self.engine.program.objects[o].name.as_str()).unwrap_or_default();
-        }
-        TEST_RUNNER_MGT
+    /// Whether frame `i` runs a procedure of a codeunit that a procedure called by name: no trigger, no event
+    /// publisher's frame, no subscriber an event called and no method an interface call entered.
+    fn plain_codeunit_procedure(&self, i: usize) -> bool {
+        let object = &self.engine.program.objects[self.frames[i]];
+        let (Some(frame), Some(caller)) = (self.call_stack.get(i), i.checked_sub(1).and_then(|c| self.call_stack.get(c)))
+        else {
+            return false;
+        };
+        object.kind == ObjKind::Codeunit
+            && object.routines.get(frame.routine).is_some_and(|r| !r.is_trigger)
+            && !frame.event
+            && !caller.event
+            && !self.iface_frames.contains(&i)
+    }
+
+    /// Whether frame `i` runs a test codeunit (Subtype = Test).
+    fn test_codeunit_at(&self, i: usize) -> bool {
+        self.frames.get(i).is_some_and(|&o| {
+            self.engine.program.objects[o]
+                .properties
+                .iter()
+                .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"))
+        })
     }
 
     /// Whether the running code is the test method itself, outside a try function: the call stack holds only a
@@ -82,12 +102,7 @@ impl Session {
     pub(crate) fn in_test_method_itself(&self) -> bool {
         self.tx.try_depth == 0
             && self.frames.len() == self.test_frame_base() + 1
-            && self.frames.last().is_some_and(|&o| {
-                self.engine.program.objects[o]
-                    .properties
-                    .iter()
-                    .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"))
-            })
+            && self.test_codeunit_at(self.test_frame_base())
     }
 
     /// The missing-object error with the object it names as the caller. The text ends in the emit version of the run's

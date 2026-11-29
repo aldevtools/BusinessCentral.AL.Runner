@@ -56,12 +56,6 @@ impl Session {
         self.runner_frames = frames;
     }
 
-    /// Sets whether the running test is on BC's TestRunnerHub (al-testrun `Scratch::hub_leg`): its
-    /// method has no AL caller, which the missing-object error names (`missing_object.rs`). False outside a test run.
-    pub fn set_test_on_hub(&mut self, on_hub: bool) {
-        self.test_on_hub = on_hub;
-    }
-
     /// `SessionInformation.Callstack`: the live frames, innermost first, a backslash after each,
     /// then the runner's. `None` where a frame has no pinned format (the caller refuses).
     pub(crate) fn live_call_stack(&self) -> Option<String> {
