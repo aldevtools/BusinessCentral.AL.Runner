@@ -1,7 +1,7 @@
-//! The id of a `FieldRef.SetRange`, `FieldRef.SetFilter` or `Record.SetRange` call by how its values are written. BC
-//! converts a value of another type than the field's by it (al-vm `setrange_convert`): a Text into a Guid field raises
-//! the Guid format error when it is written as a Text, and the Evaluate error when it is written as a Variant. The
-//! catalog id stays for every shape that is not listed here; the VM keeps its conversion for it.
+//! The id of a `FieldRef.SetRange`, `FieldRef.SetFilter`, `Record.SetRange` or `Record.SetFilter` call by how its values
+//! are written. BC converts a value of another type than the field's by it (al-vm `setrange_convert`): a Text into a Guid
+//! field raises the Guid format error when it is written as a Text, and the Evaluate error when it is written as a Variant.
+//! The catalog id stays for every shape that is not listed here; the VM keeps its conversion for it.
 
 use super::*;
 
@@ -14,13 +14,29 @@ enum Written {
     Variant,
     /// Plain values and Variants, at least one of each.
     Mixed,
-    /// Anything else: a `FieldRef.Value()` call, a FieldRef, a Label, a type not known, or no value.
+    /// One value, a `FieldRef.Value()` call.
+    FieldRefValue,
+    /// Two values: a Variant, then a `FieldRef.Value()` call.
+    VariantFieldRefValue,
+    /// Anything else: a `FieldRef.Value()` call among other values, a FieldRef, a Label, a type not known, or no value.
     Other,
 }
 
 impl Lowerer<'_> {
     /// How the values `args` are written.
     fn values_written(&self, args: &[SyntaxNode]) -> Written {
+        if let [one] = args
+            && self.is_fieldref_value(one)
+        {
+            return Written::FieldRefValue;
+        }
+        if let [variant, value] = args
+            && !self.is_fieldref_value(variant)
+            && matches!(self.ty_of(variant), Ty::Variant)
+            && self.is_fieldref_value(value)
+        {
+            return Written::VariantFieldRefValue;
+        }
         if args.is_empty() || args.iter().any(|a| self.is_fieldref_value(a)) {
             return Written::Other;
         }
@@ -54,23 +70,36 @@ impl Lowerer<'_> {
     }
 
     /// The id lowering gives the call `id` with arguments `args`, `None` for the catalog id. Only the shapes the corpus
-    /// probe of al-runner issue 8857 measures take another id: `FieldRef.SetRange` with typed, Variant or mixed values,
-    /// `FieldRef.SetFilter` with one typed or Variant value, `Record.SetRange` with one Variant value.
+    /// probes of al-runner issue 8857 (corpus pull requests 1552 and 1677) measure take another id: `FieldRef.SetRange` with
+    /// typed, Variant or mixed values or one `FieldRef.Value()`, `FieldRef.SetFilter` with one typed or Variant value or more
+    /// typed values, `Record.SetRange` with one or two Variant values, one `FieldRef.Value()` or a Variant and a
+    /// `FieldRef.Value()`, `Record.SetFilter` with Variant values.
     pub(super) fn setrange_written_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
         match (id, args.len()) {
             ("FieldRef.SetRange#1", _) => match self.values_written(args) {
                 Written::Typed => Some("FieldRef.SetRangeTyped#1"),
                 Written::Variant => Some("FieldRef.SetRangeVariant#1"),
                 Written::Mixed => Some("FieldRef.SetRangeMixed#1"),
-                Written::Other => None,
+                Written::FieldRefValue => Some("FieldRef.SetRangeFieldRefValue#1"),
+                Written::VariantFieldRefValue | Written::Other => None,
             },
             ("FieldRef.SetFilter#1", 2) => match self.values_written(&args[1..]) {
                 Written::Typed => Some("FieldRef.SetFilterTyped#1"),
                 Written::Variant => Some("FieldRef.SetFilterVariant#1"),
-                Written::Mixed | Written::Other => None,
+                Written::Mixed | Written::FieldRefValue | Written::VariantFieldRefValue | Written::Other => None,
             },
-            ("Record.SetRange#1", 2) => match self.values_written(&args[1..]) {
+            ("FieldRef.SetFilter#1", 3..) => match self.values_written(&args[1..]) {
+                Written::Typed => Some("FieldRef.SetFilterTyped#1"),
+                _ => None,
+            },
+            ("Record.SetRange#1", 2 | 3) => match self.values_written(&args[1..]) {
                 Written::Variant => Some("Record.SetRangeVariant#1"),
+                Written::FieldRefValue => Some("Record.SetRangeFieldRefValue#1"),
+                Written::VariantFieldRefValue => Some("Record.SetRangeVariantFieldRefValue#1"),
+                _ => None,
+            },
+            ("Record.SetFilter#1", 3..) => match self.values_written(&args[2..]) {
+                Written::Variant => Some("Record.SetFilterVariant#1"),
                 _ => None,
             },
             _ => None,
