@@ -1,5 +1,5 @@
-//! `DeleteAll(true)` with OnDelete over a record sorted descending runs the trigger in the scan order (assumption
-//! delete-all-row-code-scan-order, corpus PR 1659, al-runner issue 9401), and with row code that inserts into another
+//! `DeleteAll(true)` with OnDelete over a record sorted descending runs the trigger in the scan order
+//! (record/crud/DeleteAllRowCodeOrder.al, al-runner issue 9401), and with row code that inserts into another
 //! table (RecordPathsUnpinned.al:195-241). Row code that reads a stored row of any table (a record operation, a FlowField,
 //! a Blob through a FieldRef, an XmlPort export, RecordRef.IsDirty), writes a row of the table in any company (inside the
 //! filter or outside it, the row being deleted too), writes another table but by an Insert in the session's company,

@@ -134,7 +134,7 @@ codeunit 50100 C
 "#;
 
 // DeleteAll(true) of two or more rows on a record sorted descending by Ascending(false) runs OnDelete in the scan order
-// (assumption delete-all-row-code-scan-order, corpus PR 1659 record/crud/DeleteAllRowCodeOrder.al:305). SetAscending of
+// (record/crud/DeleteAllRowCodeOrder.al:305). SetAscending of
 // the primary key field is not measured and keeps main's refusal (records/delete_all_order.rs).
 #[test]
 fn delete_all_true_of_two_rows_on_a_descending_record_runs_in_scan_order() {

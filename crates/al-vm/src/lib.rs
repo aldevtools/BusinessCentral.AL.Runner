@@ -129,7 +129,6 @@ mod object_ids;
 pub mod observer_tap;
 mod pages;
 mod partial;
-mod whole_get_row;
 mod permission_bulk_no_match;
 mod permission_shadow;
 mod permission_system_flowfield;
@@ -138,6 +137,7 @@ mod permission_triggers;
 mod permissions;
 mod platform;
 mod profile;
+mod ptr_hash;
 mod queries;
 mod query_cache;
 mod query_date_filter;
@@ -210,6 +210,7 @@ mod view_empty;
 mod view_unknown;
 mod views;
 mod views_cross_enum;
+mod whole_get_row;
 mod xmlports;
 mod xrec_blobs;
 pub use install_left::InstallLeft;
@@ -1176,7 +1177,7 @@ pub struct Session {
     /// The constants of the program that cost something to build (a Decimal parsed from its text, a shared text, an
     /// Option's member list), built the first time a node is evaluated, by the address of the node: the program does not
     /// change while the session runs.
-    constants: std::collections::HashMap<usize, Value, PtrHash>,
+    constants: std::collections::HashMap<usize, Value, ptr_hash::PtrHash>,
     /// Set from another thread to stop the AL code of this session: every loop iteration checks it
     /// and ends the running test with `Signal::Unsupported` (the runner's per-test time limit).
     pub(crate) stop: Arc<std::sync::atomic::AtomicBool>,
@@ -2949,31 +2950,6 @@ fn int(v: &Value) -> Result<i64, Signal> {
 pub(crate) fn value_kind(v: &Value) -> String {
     let d = v.describe();
     d.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("").to_string()
-}
-
-/// Hashes a node address: a multiply, where the default hasher reads eight bytes through SipHash.
-#[derive(Default, Clone, Copy)]
-pub(crate) struct PtrHash(u64);
-
-impl std::hash::BuildHasher for PtrHash {
-    type Hasher = PtrHash;
-    fn build_hasher(&self) -> PtrHash {
-        PtrHash(0)
-    }
-}
-
-impl std::hash::Hasher for PtrHash {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for b in bytes {
-            self.0 = (self.0.rotate_left(8) ^ u64::from(*b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        }
-    }
-    fn write_usize(&mut self, n: usize) {
-        self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
 }
 
 /// How the database stores field `f`: a Code field's `SQLDataType` (record/table-properties/XTableObjects.al:127-129).

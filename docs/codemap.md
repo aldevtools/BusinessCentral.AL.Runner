@@ -399,6 +399,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
+- `ptr_hash.rs`: A hasher for node addresses (`Session::constants`). Entry: `PtrHash`.
 - `debug.rs`: The debugger seam: `DebugHook`, `DebugView`. Entry: `DebugHook`.
 - `ctx.rs`: `Session` as the context natives call back into.
 - `single_track.rs`: The notes of a session that watches SingleInstance…
@@ -414,6 +415,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `permission_system_flowfield.rs`: The read "Published Application"."Tenant Visible"… Entry: `Session::system_flowfield_reads_unchecked`.
 - `license_ceiling.rs`: The license as a ceiling of the permission check. Entry: `Session::license_verdict`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
+- `whole_get_row.rs`: The row a plain whole `Get` read, as a later partial `Get` of it sees it. Entry: `Session::whole_get_hit`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `platform/` (18 files): Row providers for the platform's system tables. Entry: `Providers`. Files: `apps.rs`, `date.rs`, `fields.rs`, `field_relation.rs`, `relation_field_no_readers.rs`, `field_key_lookup.rs`, `host_tables.rs`, `identity.rs`, `ids.rs`, `integer.rs`, `links.rs`, `mat.rs`, `mod.rs`, `objects.rs`, `pages.rs`, `permissions.rs`, `ranges.rs`, `seed.rs`
 - `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
