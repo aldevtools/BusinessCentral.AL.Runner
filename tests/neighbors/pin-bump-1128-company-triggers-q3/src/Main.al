@@ -87,7 +87,7 @@ codeunit 50079 "NB CT Same B"
 }
 
 // Reads at OnCompanyOpen what the dependency app writes at OnCompanyOpenCompleted: two events, no shared event.
-codeunit 50080 "NB CT Main Open Reads Completed"
+codeunit 50080 "NB CT Main Reads Completed"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
     local procedure Open()

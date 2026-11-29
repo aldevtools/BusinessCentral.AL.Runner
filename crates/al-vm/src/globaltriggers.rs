@@ -61,7 +61,9 @@ impl Session {
     /// Raises a `Global Triggers` event. While the SQL counters log record methods, its AL code is not logged: it is part
     /// of the record method that raised it (sqlcount.rs, `SqlCounters::mute_begin`).
     fn raise_global(&mut self, call: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
-        let m = self.sql.mute_begin(self.calls_made);
+        let m = self
+            .sql
+            .mute_begin(self.calls_made, call.event == "getdatabasetabletriggersetup");
         let r = self.raise(call, args);
         self.sql.mute_end(m, self.calls_made);
         r

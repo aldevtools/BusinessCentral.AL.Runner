@@ -231,6 +231,8 @@ pub(crate) struct SqlCounters {
     muted_bad: u64,
     /// Record methods running when the outermost muted event started.
     mute_open: u32,
+    /// The outermost muted event is a table's database trigger setup ask (`GetDatabaseTableTriggerSetup`).
+    mute_setup: bool,
     /// Database tables an Insert into was logged for: a later Insert into one is not the session's first write to it.
     inserted: std::collections::HashSet<u32>,
     /// Database tables written by a logged record method since the last logged read of them.
@@ -349,13 +351,14 @@ impl SqlCounters {
     /// logged: what it does is part of the record method's cost. The buffer rule pins that cost for the code
     /// SkSqlBudget.al:396-449 ran: Base Application's GlobalTriggerManagement, which reads setup tables, and the test's
     /// subscribers, which read only the RecordRef. So the event stays clean only while its code reads records in
-    /// dependency apps alone and touches the store no other way.
-    pub(crate) fn mute_begin(&mut self, calls: u64) -> Option<Muted> {
+    /// dependency apps alone (or asks ReadPermission, [`SqlCounters::leave`]) and touches the store no other way.
+    pub(crate) fn mute_begin(&mut self, calls: u64, setup: bool) -> Option<Muted> {
         if !self.active {
             return None;
         }
         if self.mute == 0 {
             self.mute_open = self.open;
+            self.mute_setup = setup;
         }
         self.mute += 1;
         Some(Muted {
@@ -371,6 +374,7 @@ impl SqlCounters {
         let Some(m) = m else { return };
         self.mute -= 1;
         if self.mute == 0 {
+            self.mute_setup = false;
             self.muted_calls += calls - m.calls;
             let ops = al_data::memory::store_ops() - m.ops;
             if ops != self.muted_rec_ops - m.rec_ops || self.muted_bad != m.bad {
@@ -410,7 +414,11 @@ impl SqlCounters {
                         | RecordOp::DeleteLinks
                         | RecordOp::CopyLinks
                 );
-            if !temp && (writes || !info.dependency_code) {
+            // ReadPermission of a database record in a setup ask, by code of the app under test, adds no statement: the
+            // corpus app's dependency XApp A answers every setup ask with one (al-language-xapp-a/LmXaLoginCaches.al:307-313),
+            // and the plain table's first Insert, whose setup ask runs it, is still one statement (SkSqlBudget.al:419-421, :438).
+            let permission_read = m == RecordOp::ReadPermission && self.mute_setup;
+            if !temp && (writes || !(info.dependency_code || permission_read)) {
                 self.muted_bad += 1;
             }
             if self.open == self.mute_open {
@@ -787,6 +795,7 @@ impl SqlCounters {
             muted_rec_ops,
             muted_bad,
             mute_open,
+            mute_setup,
             inserted,
             written_since_read,
             reads_since_write,
@@ -814,6 +823,7 @@ impl SqlCounters {
             && *muted_rec_ops == 0
             && *muted_bad == 0
             && *mute_open == 0
+            && !*mute_setup
             && inserted.is_empty()
             && written_since_read.is_empty()
             && reads_since_write.is_empty()

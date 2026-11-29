@@ -1,0 +1,15 @@
+{
+  "id": "4d1f6b2a-9c3e-4e8f-a1b2-912811290101",
+  "name": "Neighbors pin-bump-1128 ReadPermission in a setup ask and the SQL counter",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50129
+    }
+  ]
+}
