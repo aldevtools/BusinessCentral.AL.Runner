@@ -471,10 +471,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `transaction_type_saved.rs`: An unknown `CurrentTransactionType` read only to set it back. Entry: `Session::read_saved_for_set_back`.
 - `transactions.rs`: Transactions as AL code sees them. Entry: `TxModel`.
 - `consistent_marks.rs` (+ arg_facts, page_args, page_view): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
-- `ui.rs`: Dialogs and test handlers. Entry: `UiKind`.
-- `ui_shadowed.rs`: Two handlers of one kind bound to one test; handlers left unexecuted. Entry: `Unexecuted`.
+- `ui.rs` (+ ui_shadowed): Dialogs, test handlers. Entry: `UiKind`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
-- `clientless.rs`: What a dialog does in a session without a client.
+- `clientless.rs`: Dialogs in a clientless session.
 - `variant_copy.rs`: A temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
