@@ -164,6 +164,9 @@ impl Session {
                 "{id} of xmlport {n}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
             ));
         }
+        if matches!(id, ids::XMLPORT_EXPORT_1 | ids::XMLPORT_EXPORT_2) {
+            return Err(self.missing_object_of_run(crate::missing_object::RunById::XmlportExport, i64::from(n)));
+        }
         Err(self.missing_object("XmlPort", i64::from(n)))
     }
 

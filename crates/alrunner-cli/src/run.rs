@@ -823,7 +823,11 @@ fn run_emit_version(
     warm: Option<&mut WarmCtx>,
     dependencies: &deps::Dependencies,
 ) -> al_vm::emit_version::EmitVersion {
-    let named = || a.bc_version.as_deref().and_then(|v| al_deps::build::BuildId::parse(v).ok());
+    let named = || {
+        a.bc_version
+            .as_deref()
+            .and_then(|v| al_deps::build::BuildId::parse(v).ok())
+    };
     let Some(run_build) = dependencies.build.as_ref().map(|u| u.build.clone()).or_else(named) else {
         return Default::default();
     };

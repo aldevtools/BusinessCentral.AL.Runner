@@ -592,7 +592,7 @@ impl Session {
                     // The object is resolved before the run begins, so the guarded form raises
                     // too (codeunits/TestCodeunitRunMissing.al). Text and code:
                     // codeunits/TestCodeunitRunErrorTextsAndModels.al:162-196.
-                    return Err(self.missing_object("CodeUnit", i64::from(*n)));
+                    return Err(self.missing_object_of_run(crate::missing_object::RunById::CodeunitRun, i64::from(*n)));
                 };
                 let fresh = self.instance(object);
                 (self.shared_instance(fresh), args.get(1))

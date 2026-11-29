@@ -384,11 +384,18 @@ fn the_emit_version_is_read_from_the_bc_version_build_when_every_dependency_is_o
     let lib_id = "22222222-0000-0000-0000-000000000021";
     std::fs::write(
         pkgs.join("Lib.Source.zip"),
-        zip(&[("app.json", &app_json(lib_id, "Lib", &[])), ("src/L.Codeunit.al", "codeunit 50320 \"Lib L\" { }")]),
+        zip(&[
+            ("app.json", &app_json(lib_id, "Lib", &[])),
+            ("src/L.Codeunit.al", "codeunit 50320 \"Lib L\" { }"),
+        ]),
     )
     .unwrap();
     let app = d.path().join("app");
-    write(&app, "app.json", &app_json("22222222-0000-0000-0000-000000000022", "Emit", &[(lib_id, "Lib")]));
+    write(
+        &app,
+        "app.json",
+        &app_json("22222222-0000-0000-0000-000000000022", "Emit", &[(lib_id, "Lib")]),
+    );
     write(
         &app,
         "T.Codeunit.al",
@@ -396,8 +403,19 @@ fn the_emit_version_is_read_from_the_bc_version_build_when_every_dependency_is_o
     );
     let home = d.path().join("home");
     let o = alrunner_with(
-        &["test", app.to_str().unwrap(), "--package-cache", pkgs.to_str().unwrap(), "--bc-version", build, "--no-download"],
-        &[("HOME", home.to_str().unwrap()), ("USERPROFILE", home.to_str().unwrap())],
+        &[
+            "test",
+            app.to_str().unwrap(),
+            "--package-cache",
+            pkgs.to_str().unwrap(),
+            "--bc-version",
+            build,
+            "--no-download",
+        ],
+        &[
+            ("HOME", home.to_str().unwrap()),
+            ("USERPROFILE", home.to_str().unwrap()),
+        ],
     );
     let t = text(&o);
     assert!(!t.contains("the run has no BC build to read it from"), "{t}");

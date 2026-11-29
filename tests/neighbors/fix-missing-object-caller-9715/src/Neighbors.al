@@ -2,7 +2,8 @@
 // Pinned for a codeunit run by the second of two codeunit procedures (corpus AzErrorTexts.al:596); the report, page
 // and xmlport in that shape, a call three procedures deep and a local procedure of the helper run through the assumption
 // missing-object-caller-nested (corpus probe tests/al-language/errors/MissingObjectCaller.al). Every other frame keeps
-// main's answer: these tests assert main's answer for them, so they pass on both binaries.
+// main's answer. Where the probe measured BC's answer for such a frame the test asserts BC's answer (Helper_Page,
+// Nested_Subscriber: main and head both still miss it); elsewhere it asserts main's answer.
 
 codeunit 50100 "NMO Inner"
 {
@@ -47,6 +48,54 @@ codeunit 50100 "NMO Inner"
     procedure TryRunCodeunit(Id: Integer)
     begin
         Codeunit.Run(Id);
+    end;
+
+    procedure RunReportModal(Id: Integer)
+    begin
+        Report.RunModal(Id);
+    end;
+
+    procedure RunPageModal(Id: Integer)
+    begin
+        Page.RunModal(Id);
+    end;
+
+    procedure CreateTask(Id: Integer)
+    begin
+        TaskScheduler.CreateTask(Id, 0);
+    end;
+
+    procedure ImportXmlPort(Id: Integer)
+    var
+        Blob: Record "NMO Blob" temporary;
+        InS: InStream;
+    begin
+        Blob.Data.CreateInStream(InS);
+        Xmlport.Import(Id, InS);
+    end;
+
+    procedure ExportXmlPortViaLocal(Id: Integer)
+    begin
+        LocalExportXmlPort(Id);
+    end;
+
+    local procedure LocalExportXmlPort(Id: Integer)
+    var
+        Blob: Record "NMO Blob" temporary;
+        OutS: OutStream;
+    begin
+        Blob.Data.CreateOutStream(OutS);
+        Xmlport.Export(Id, OutS);
+    end;
+
+    procedure RunReportViaLocal(Id: Integer)
+    begin
+        LocalRunReport(Id);
+    end;
+
+    local procedure LocalRunReport(Id: Integer)
+    begin
+        Report.Run(Id);
     end;
 }
 
@@ -129,6 +178,34 @@ codeunit 50101 "NMO Outer"
     begin
         Codeunit.Run(Codeunit::"NMO Run Inner");
     end;
+
+    procedure RunReportModal(Id: Integer)
+    var
+        Inner: Codeunit "NMO Inner";
+    begin
+        Inner.RunReportModal(Id);
+    end;
+
+    procedure RunPageModal(Id: Integer)
+    var
+        Inner: Codeunit "NMO Inner";
+    begin
+        Inner.RunPageModal(Id);
+    end;
+
+    procedure CreateTask(Id: Integer)
+    var
+        Inner: Codeunit "NMO Inner";
+    begin
+        Inner.CreateTask(Id);
+    end;
+
+    procedure ImportXmlPort(Id: Integer)
+    var
+        Inner: Codeunit "NMO Inner";
+    begin
+        Inner.ImportXmlPort(Id);
+    end;
 }
 
 codeunit 50102 "NMO Top"
@@ -139,6 +216,46 @@ codeunit 50102 "NMO Top"
     begin
         Outer.RunCodeunit(Id);
     end;
+
+    procedure RunReport(Id: Integer)
+    var
+        Outer: Codeunit "NMO Outer";
+    begin
+        Outer.RunReport(Id);
+    end;
+
+    procedure RunPage(Id: Integer)
+    var
+        Outer: Codeunit "NMO Outer";
+    begin
+        Outer.RunPage(Id);
+    end;
+}
+
+codeunit 50108 "NMO Deepest"
+{
+    procedure RunCodeunit(Id: Integer)
+    var
+        Top: Codeunit "NMO Top";
+    begin
+        Top.RunCodeunit(Id);
+    end;
+}
+
+table 50109 "NMO Blob"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
 }
 
 codeunit 50103 "NMO Publisher"
@@ -277,6 +394,24 @@ codeunit 50110 "NMO Tests"
     end;
 
     [Test]
+    procedure Deep_Report()
+    var
+        Top: Codeunit "NMO Top";
+    begin
+        asserterror Top.RunReport(99999999);
+        ExpectCaller('Report', 99999999, 'NMO Outer');
+    end;
+
+    [Test]
+    procedure HelperLocal_XmlPortExport()
+    var
+        Inner: Codeunit "NMO Inner";
+    begin
+        asserterror Inner.ExportXmlPortViaLocal(99999999);
+        ExpectCaller('XmlPort', 99999999, 'NMO Inner');
+    end;
+
+    [Test]
     procedure Direct_XmlPort()
     begin
         asserterror Xmlport.Run(99999999);
@@ -307,7 +442,8 @@ codeunit 50110 "NMO Tests"
         Inner: Codeunit "NMO Inner";
     begin
         asserterror Inner.RunPage(99999999);
-        ExpectCaller('Page', 99999999, 'Test Runner - Mgt');
+        // BC: the test codeunit (probe Helper_All 'helper page'); main and head: Test Runner - Mgt.
+        ExpectCaller('Page', 99999999, 'NMO Tests');
     end;
 
     [Test]
@@ -335,7 +471,9 @@ codeunit 50110 "NMO Tests"
         Outer: Codeunit "NMO Outer";
     begin
         asserterror Outer.RaiseEvent(99999999);
-        ExpectCaller('CodeUnit', 99999999, 'NMO Tests');
+        // BC: the publisher, the object of the event frame below the subscriber (probe Subscriber_Codeunit names
+        // "MOC Publisher"); main and head: the test codeunit.
+        ExpectCaller('CodeUnit', 99999999, 'NMO Publisher');
     end;
 
     [Test]
@@ -370,5 +508,82 @@ codeunit 50110 "NMO Tests"
     begin
         asserterror Codeunit.Run(Codeunit::"NMO Outer");
         ExpectCaller('CodeUnit', 99999999, 'NMO Tests');
+    end;
+
+    [Test]
+    procedure Nested_ReportRunModal()
+    var
+        Outer: Codeunit "NMO Outer";
+    begin
+        asserterror Outer.RunReportModal(99999999);
+        ExpectCaller('Report', 99999999, 'NMO Tests');
+    end;
+
+    [Test]
+    procedure Nested_PageRunModal()
+    var
+        Outer: Codeunit "NMO Outer";
+    begin
+        asserterror Outer.RunPageModal(99999999);
+        ExpectCaller('Page', 99999999, 'Test Runner - Mgt');
+    end;
+
+    [Test]
+    procedure Nested_CreateTask()
+    var
+        Outer: Codeunit "NMO Outer";
+    begin
+        asserterror Outer.CreateTask(99999999);
+        ExpectCaller('CodeUnit', 99999999, 'NMO Tests');
+    end;
+
+    [Test]
+    procedure Nested_XmlPortImport()
+    var
+        Outer: Codeunit "NMO Outer";
+    begin
+        asserterror Outer.ImportXmlPort(99999999);
+        ExpectCaller('XmlPort', 99999999, 'NMO Tests');
+    end;
+
+    [Test]
+    procedure Deep_Page()
+    var
+        Top: Codeunit "NMO Top";
+    begin
+        asserterror Top.RunPage(99999999);
+        ExpectCaller('Page', 99999999, 'Test Runner - Mgt');
+    end;
+
+    [Test]
+    procedure Deeper_Codeunit()
+    var
+        Deepest: Codeunit "NMO Deepest";
+    begin
+        asserterror Deepest.RunCodeunit(99999999);
+        ExpectCaller('CodeUnit', 99999999, 'NMO Tests');
+    end;
+
+    [Test]
+    procedure HelperLocal_Report()
+    var
+        Inner: Codeunit "NMO Inner";
+    begin
+        asserterror Inner.RunReportViaLocal(99999999);
+        ExpectCaller('Report', 99999999, 'NMO Tests');
+    end;
+
+    [Test]
+    procedure Local_ThenHelperPage()
+    begin
+        asserterror LocalRunPage(99999999);
+        ExpectCaller('Page', 99999999, 'Test Runner - Mgt');
+    end;
+
+    local procedure LocalRunPage(Id: Integer)
+    var
+        Inner: Codeunit "NMO Inner";
+    begin
+        Inner.RunPage(Id);
     end;
 }

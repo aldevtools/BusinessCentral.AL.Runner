@@ -916,6 +916,9 @@ impl Session {
             // test codeunit, errors/W5MissingObject.al:49); Execute only from the test method itself is pinned (P91Run.al:154-165).
             let pinned = matches!(id, ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3)
                 || (id == ids::REPORT_EXECUTE_3 && self.in_test_method_itself());
+            if id == ids::REPORT_RUN_3 {
+                return Err(self.missing_object_of_run(crate::missing_object::RunById::ReportRun, i64::from(*n)));
+            }
             if pinned {
                 return Err(self.missing_object("Report", i64::from(*n)));
             }

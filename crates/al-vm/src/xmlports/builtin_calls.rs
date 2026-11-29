@@ -168,7 +168,7 @@ impl Session {
                     "Xmlport.Run of xmlport {n}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
                 ));
             }
-            return Err(self.missing_object("XmlPort", i64::from(*n)));
+            return Err(self.missing_object_of_run(crate::missing_object::RunById::XmlportRun, i64::from(*n)));
         };
         let import = matches!(args.get(2), Some(Value::Boolean(true)));
         let inst = self.instance(object);
