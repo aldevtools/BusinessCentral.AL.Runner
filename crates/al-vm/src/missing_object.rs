@@ -2,9 +2,11 @@
 //! with that ID does not exist in the current application compiled with emit version <n>." The one owner of its text, of
 //! the object it names as the caller, and of the refusal when the run skipped a dependency app.
 //!
-//! The caller BC names is the object of the frame below the calling frame. A call the test method makes itself names
-//! Microsoft's runner codeunit "Test Runner - Mgt", which calls the test method under runner 130450, the runner al-runner
-//! replays. Entry points: `Session::missing_object`, `Session::missing_object_of_run` (a run by id, [`RunById`]),
+//! The caller is a measured rule, served per layout of the call stack: a call the test method makes itself names
+//! Microsoft's runner codeunit "Test Runner - Mgt", which calls the test method under runner 130450, the runner
+//! al-runner replays; the runs by id of [`RunById`] in the layouts `Session::measured_run_caller` lists name the object of
+//! the frame below the calling frame; every other call names the outermost object below the runner, the test codeunit,
+//! as before. Entry points: `Session::missing_object`, `Session::missing_object_of_run` (a run by id),
 //! `Session::missing_object_from`.
 
 use al_ir::ObjKind;
@@ -13,22 +15,24 @@ use crate::Session;
 use crate::transactions::al_error_code;
 
 /// Microsoft's runner codeunit that calls a test method under runner 130450 (Test Runner app, `RunTests`).
-const TEST_RUNNER_MGT: &str = "Test Runner - Mgt";
+pub(crate) const TEST_RUNNER_MGT: &str = "Test Runner - Mgt";
 
-/// The runs by object id whose missing-object error, in a call nested in codeunit procedures, names the object of the
-/// calling procedure's caller ([`Session::missing_object_of_run`]). Every other call keeps [`Session::missing_object`].
+/// The runs by object id whose caller is served per measured layout ([`Session::missing_object_of_run`]). Every other
+/// raise site keeps [`Session::missing_object`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RunById {
-    /// The static `Codeunit.Run(Number)`, its result used or not.
+    /// The static `Codeunit.Run`, its result used or not.
     CodeunitRun,
-    /// The static `Report.Run(Number)`.
+    /// The static `Report.Run`.
     ReportRun,
-    /// The static `Page.Run(Number)`.
+    /// The static `Page.Run`.
     PageRun,
-    /// The static `Xmlport.Run(Number)`.
+    /// The static `Xmlport.Run`.
     XmlportRun,
-    /// The static `Xmlport.Export(Number, OutStream)`.
+    /// The static `Xmlport.Export`.
     XmlportExport,
+    /// The static `Query.SaveAsXml` with its answer dropped (with the answer used it answers false and raises nothing).
+    QuerySaveAsXml,
 }
 
 impl RunById {
@@ -38,8 +42,26 @@ impl RunById {
             RunById::ReportRun => "Report",
             RunById::PageRun => "Page",
             RunById::XmlportRun | RunById::XmlportExport => "XmlPort",
+            RunById::QuerySaveAsXml => "Query",
         }
     }
+
+    /// The argument count of the form the probe and the pins measure: the number only, and the number and the
+    /// OutStream for `Xmlport.Export` (xmlports/import/XpTStaticAndInstance.al:48) and `Query.SaveAsXml` (corpus PR 1716).
+    fn measured_args(self) -> usize {
+        match self {
+            RunById::XmlportExport | RunById::QuerySaveAsXml => 2,
+            RunById::CodeunitRun | RunById::ReportRun | RunById::PageRun | RunById::XmlportRun => 1,
+        }
+    }
+}
+
+/// The caller a measured layout names.
+enum Named {
+    /// "Test Runner - Mgt".
+    Runner,
+    /// The object of the frame at this index.
+    Frame(usize),
 }
 
 impl Session {
@@ -47,82 +69,146 @@ impl Session {
     /// ([`Session::missing_object_caller`]).
     pub(crate) fn missing_object(&self, kind: &str, id: i64) -> Signal {
         let caller = self.missing_object_caller(kind);
-        self.missing_object_from(kind, id, caller)
+        self.missing_object_named(kind, id, caller)
     }
 
-    /// The missing-object error of a run by id ([`RunById`]): in a call nested in codeunit procedures it names the
-    /// object of the calling procedure's caller ([`Session::nested_codeunit_caller`]), else what
-    /// [`Session::missing_object`] names.
-    pub(crate) fn missing_object_of_run(&self, run: RunById, id: i64) -> Signal {
+    /// The missing-object error of a run by id with `args` arguments: in a layout [`Session::measured_run_caller`] lists,
+    /// the caller it measures, and in that layout with another argument count a text a read of which refuses. Every
+    /// other layout names what [`Session::missing_object`] names; a query there refuses, as no layout but the measured
+    /// ones is known to raise.
+    pub(crate) fn missing_object_of_run(&self, run: RunById, id: i64, args: usize) -> Signal {
         let kind = run.kind();
-        let caller = match self.nested_codeunit_caller(run) {
-            Some(below) => self.engine.program.objects[below].name.as_str(),
+        let caller = match self.measured_run_caller(run) {
+            Some(_) if args != run.measured_args() => Err(format!(
+                "the caller the missing-object error names for this {kind} run with {args} arguments (corpus PR 1716 measures the form with {} only)",
+                run.measured_args()
+            )),
+            Some((named, pinned)) => {
+                if !pinned {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectCallerNested);
+                }
+                Ok(match named {
+                    Named::Runner => TEST_RUNNER_MGT,
+                    Named::Frame(i) => self.engine.program.objects[self.frames[i]].name.as_str(),
+                })
+            }
+            None if run == RunById::QuerySaveAsXml => {
+                return Signal::unsupported(
+                    "Query.SaveAsXml(Number, OutStream) of an unknown id with the answer dropped, from a caller other than the test method, a helper procedure or a nested one (not pinned)",
+                );
+            }
             None => self.missing_object_caller(kind),
         };
-        self.missing_object_from(kind, id, caller)
+        self.missing_object_named(kind, id, caller)
     }
 
-    /// The object the missing-object error of `kind` names as the caller.
+    /// The object the missing-object error of `kind` names as the caller, when no measured layout of a run by id applies.
     ///
-    /// - The test method itself runs a codeunit, report or xmlport: "Test Runner - Mgt" (errors/error-texts/
-    ///   AzErrorTexts.al:127, :564, :574; reports/request-page/P91Run.al:117-165).
-    /// - A page at no try depth: the runner (errors/last-error/P70_06RunModalField.al:232).
+    /// - The test method itself runs a codeunit or report: "Test Runner - Mgt" (errors/error-texts/AzErrorTexts.al:127,
+    ///   :564; reports/request-page/P91Run.al:117-165).
+    /// - A page at no try depth, from the test method itself: the runner (errors/last-error/P70_06RunModalField.al:232,
+    ///   errors/error-texts/AzErrorTexts.al:584). From any other frame not known (a read of the text refuses): corpus PR
+    ///   1716 measures `Page.Run(Number)` from a helper and from a nested procedure only, served as runs by id.
     /// - Any other frame: the outermost object below the runner, the test codeunit (errors/W5MissingObject.al:26 a
     ///   helper codeunit, :52 a try function; errors/error-texts/AzErrorTexts.al:552 a local procedure, :606 the OnRun of
     ///   a codeunit the test runs). Under a test runner codeunit (ADR-066) its frames are below the test codeunit's.
-    fn missing_object_caller(&self, kind: &str) -> &str {
-        if matches!(kind, "CodeUnit" | "Report" | "XmlPort") && self.in_test_method_itself() {
-            return TEST_RUNNER_MGT;
+    fn missing_object_caller(&self, kind: &str) -> Result<&str, String> {
+        if matches!(kind, "CodeUnit" | "Report") && self.in_test_method_itself() {
+            return Ok(TEST_RUNNER_MGT);
         }
         if kind == "Page" && self.tx.try_depth == 0 {
-            return TEST_RUNNER_MGT;
+            return match self.in_test_method_itself() {
+                true => Ok(TEST_RUNNER_MGT),
+                false => Err("the caller the missing-object error names for a page opened at no try depth by a frame other than the test method (corpus PR 1716 measures Page.Run(Number) from the test method, a helper and a nested procedure only)".to_string()),
+            };
         }
         let base = self.test_frame_base();
-        self.frames
+        Ok(self
+            .frames
             .get(base)
             .map(|&o| self.engine.program.objects[o].name.as_str())
-            .unwrap_or_default()
+            .unwrap_or_default())
     }
 
-    /// The object of the calling frame's caller, for a run at no try depth above a test method whose frames, from the
-    /// one above the test method's up to the calling frame, are plain codeunit procedures
-    /// ([`Session::plain_codeunit_procedure`]) of codeunits other than the test codeunit, in a layout measured for `run`.
-    /// `None`: every other call, which keeps [`Session::missing_object`]'s answer.
+    /// The caller of a run by id in a layout measured for `run`, at no try depth above a `[Test]` method; `None`: every
+    /// other call. "Plain" frames are procedures of codeunits other than the test codeunit that a procedure called by
+    /// name ([`Session::plain_codeunit_procedure`]). The layouts, by the frames above the test method:
     ///
-    /// The layouts, by the procedures above the test method:
-    /// - Two, of two codeunits. Pinned for `Codeunit.Run` (errors/error-texts/AzErrorTexts.al:596
-    ///   PYD_MissingCodeunit_TwoHelpersDeep names "LT PYD Missing Outer"); assumed for `Report.Run`, `Page.Run` and
-    ///   `Xmlport.Run`.
-    /// - Two, of one codeunit. Pinned for `Xmlport.Export` (xmlports/import/XpTStaticAndInstance.al:48 names
-    ///   "LT XpT Helper"); assumed for `Codeunit.Run`.
-    /// - Three, of three codeunits: assumed for `Codeunit.Run` and `Report.Run`.
+    /// - None (the test method runs it): the runner, pinned for `Xmlport.Run` (errors/error-texts/AzErrorTexts.al:574),
+    ///   assumed for `Query.SaveAsXml` (probe Direct_Query).
+    /// - One plain frame: the test codeunit, assumed for `Page.Run` and `Query.SaveAsXml` (probe Helper_All).
+    /// - Two plain frames of two codeunits: the first of them, pinned for `Codeunit.Run` (errors/error-texts/
+    ///   AzErrorTexts.al:596 names "LT PYD Missing Outer"), assumed for `Report.Run`, `Page.Run`, `Xmlport.Run` and
+    ///   `Query.SaveAsXml` (probe Nested_All).
+    /// - Two plain frames of one codeunit: the codeunit, pinned for `Xmlport.Export` (xmlports/import/
+    ///   XpTStaticAndInstance.al:48 names "LT XpT Helper"), assumed for `Codeunit.Run` (probe HelperLocal_Codeunit).
+    /// - Three plain frames of three codeunits: the second of them, assumed for `Codeunit.Run` and `Report.Run` (probe
+    ///   Deep_All).
+    /// - A subscriber below its publisher: [`Session::publisher_below_subscriber`], assumed for `Codeunit.Run`.
     ///
-    /// Assumed: the assumption `missing-object-caller-nested` (corpus PR 1716).
-    fn nested_codeunit_caller(&self, run: RunById) -> Option<usize> {
-        use RunById::{CodeunitRun, PageRun, ReportRun, XmlportExport, XmlportRun};
+    /// The flag: pinned. Assumed: the assumption `missing-object-caller-nested` (corpus PR 1716).
+    fn measured_run_caller(&self, run: RunById) -> Option<(Named, bool)> {
+        use RunById::{CodeunitRun, PageRun, QuerySaveAsXml, ReportRun, XmlportExport, XmlportRun};
         let base = self.test_frame_base();
-        let calling = self.frames.len().checked_sub(1)?;
-        let above = base + 1..=calling;
-        let chain = self.tx.try_depth == 0
-            && self.test_codeunit_at(base)
-            && above
-                .clone()
-                .all(|i| self.plain_codeunit_procedure(i) && self.frames[i] != self.frames[base]);
-        if !chain {
+        let test = *self.frames.get(base)?;
+        let in_test_method = self.tx.try_depth == 0 && self.is_test_method(test, self.call_stack.get(base)?.routine);
+        if !in_test_method {
             return None;
         }
-        let mut codeunits: Vec<usize> = above.clone().map(|i| self.frames[i]).collect();
-        codeunits.sort_unstable();
-        codeunits.dedup();
-        let pinned = match (calling - base, codeunits.len(), run) {
-            (2, 2, CodeunitRun) | (2, 1, XmlportExport) => true,
-            (2, 2, ReportRun | PageRun | XmlportRun) | (2, 1, CodeunitRun) | (3, 3, CodeunitRun | ReportRun) => false,
-            _ => return None,
+        let calling = self.frames.len().checked_sub(1)?;
+        let (named, pinned) = if let Some(publisher) = self.publisher_below_subscriber(base, calling) {
+            (run == CodeunitRun).then_some((Named::Frame(publisher), false))?
+        } else {
+            let above = base + 1..=calling;
+            if !above
+                .clone()
+                .all(|i| self.plain_codeunit_procedure(i) && self.frames[i] != test)
+            {
+                return None;
+            }
+            let mut codeunits: Vec<usize> = above.map(|i| self.frames[i]).collect();
+            codeunits.sort_unstable();
+            codeunits.dedup();
+            match (calling - base, codeunits.len(), run) {
+                (0, 0, XmlportRun) => (Named::Runner, true),
+                (0, 0, QuerySaveAsXml) => (Named::Runner, false),
+                (1, 1, PageRun | QuerySaveAsXml) => (Named::Frame(base), false),
+                (2, 2, CodeunitRun) | (2, 1, XmlportExport) => (Named::Frame(calling - 1), true),
+                (2, 2, ReportRun | PageRun | XmlportRun | QuerySaveAsXml)
+                | (2, 1, CodeunitRun)
+                | (3, 3, CodeunitRun | ReportRun) => (Named::Frame(calling - 1), false),
+                _ => return None,
+            }
         };
-        if !pinned {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectCallerNested);
-        }
-        Some(self.frames[calling - 1])
+        Some((named, pinned))
+    }
+
+    /// The index of the publisher's event frame in the layout probe Subscriber_Codeunit measures: above the test method
+    /// at `base`, a plain procedure of codeunit P ([`Session::plain_codeunit_procedure`]), the event frame of an
+    /// `[IntegrationEvent]` of P, and at `calling` its `[EventSubscriber]` in a codeunit other than P and the test codeunit.
+    /// `None`: every other layout.
+    fn publisher_below_subscriber(&self, base: usize, calling: usize) -> Option<usize> {
+        let objects = &self.engine.program.objects;
+        let (test, procedure, event, subscriber) = (base, base + 1, base + 2, base + 3);
+        let has = |i: usize, attribute: &str| {
+            let routine = self.call_stack[i].routine;
+            (objects[self.frames[i]].routines.get(routine))
+                .is_some_and(|r| r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case(attribute)))
+        };
+        let publisher = self.frames.get(procedure).copied()?;
+        let layout = calling == subscriber
+            && self.plain_codeunit_procedure(procedure)
+            && publisher != self.frames[test]
+            && self.call_stack[event].event
+            && self.frames[event] == publisher
+            && has(event, "IntegrationEvent")
+            && !self.call_stack[subscriber].event
+            && objects[self.frames[subscriber]].kind == ObjKind::Codeunit
+            && has(subscriber, "EventSubscriber")
+            && self.frames[subscriber] != publisher
+            && self.frames[subscriber] != self.frames[test]
+            && !self.iface_frames.contains(&subscriber);
+        layout.then_some(event)
     }
 
     /// Whether frame `i` runs a procedure of a codeunit that a procedure called by name: no trigger, no event
@@ -142,17 +228,28 @@ impl Session {
             && !self.iface_frames.contains(&i)
     }
 
-    /// Whether frame `i` runs a test codeunit (`Session::is_test_codeunit`).
-    fn test_codeunit_at(&self, i: usize) -> bool {
-        (self.frames.get(i)).is_some_and(|&o| Self::is_test_codeunit(&self.engine.program.objects[o]))
-    }
-
     /// Whether the running code is the test method itself, outside a try function: the call stack holds only a
     /// test codeunit.
     pub(crate) fn in_test_method_itself(&self) -> bool {
+        let base = self.test_frame_base();
         self.tx.try_depth == 0
-            && self.frames.len() == self.test_frame_base() + 1
-            && self.test_codeunit_at(self.test_frame_base())
+            && self.frames.len() == base + 1
+            && (self.frames.get(base)).is_some_and(|&o| Self::is_test_codeunit(&self.engine.program.objects[o]))
+    }
+
+    /// The missing-object error naming `caller`; `Err`: the caller is not known, and the error is raised with its pinned
+    /// code and a text a read of which refuses, naming why.
+    fn missing_object_named(&self, kind: &str, id: i64, caller: Result<&str, String>) -> Signal {
+        match caller {
+            Ok(caller) => self.missing_object_from(kind, id, caller),
+            Err(why) => match self.missing_may_be_skipped(kind, id) {
+                Some(skipped) => Signal::unsupported(skipped),
+                None => Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
+                    "AL:MetadataNotFound",
+                    &why,
+                ))),
+            },
+        }
     }
 
     /// The missing-object error with the object it names as the caller. The text ends in the emit version of the run's

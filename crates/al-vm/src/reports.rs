@@ -560,7 +560,9 @@ impl Session {
                 // Run_Swap_HandlerB `Sub(91650,Normal,xmlLen=0,in=-1)`, `Sub(91650,RunModal,...)`, corpus master).
                 let mode = if id == ids::REPORT_RUN_3 { 0 } else { 5 };
                 let number = self.substitute_static(args.first(), mode, "")?;
-                let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
+                // A number SubstituteReport set is no form the missing-object caller measures (0 arguments).
+                let run_args = if number.is_none() { args.len() } else { 0 };
+                let (inst, schema) = self.report_by_number_run(id, number.as_ref().or(args.first()), run_args)?;
                 // An explicit RequestWindow decides, in both directions, as UseRequestPage does on a variable: `true` shows the
                 // page of a report declaring `UseRequestPage = false` (reports/PnH2UseRp.al:347-355), `false`
                 // hides it and `CurrReport.UseRequestPage()` answers false
@@ -900,6 +902,17 @@ impl Session {
 
     /// The report that runs after SubstituteReport, for a static call: its instance claims the call's admission.
     fn report_by_number(&mut self, id: al_ir::BuiltinId, arg: Option<&Value>) -> Result<(Inst, Schema), Signal> {
+        self.report_by_number_run(id, arg, 0)
+    }
+
+    /// [`Session::report_by_number`] for a static run with `run_args` arguments, which the missing-object error of
+    /// `Report.Run` reads (`Session::missing_object_of_run`).
+    fn report_by_number_run(
+        &mut self,
+        id: al_ir::BuiltinId,
+        arg: Option<&Value>,
+        run_args: usize,
+    ) -> Result<(Inst, Schema), Signal> {
         let Some(Value::Integer(n)) = arg else {
             return unsupported(format!("{id} with an id that is not an integer"));
         };
@@ -914,7 +927,11 @@ impl Session {
             // Pinned missing-object errors: Run and RunModal from the test method (reports/request-page/P91Run.al:117-139) and
             // from a try function (errors/W5MissingObject.al:49); Execute from the test method only (P91Run.al:154-165).
             if id == ids::REPORT_RUN_3 {
-                return Err(self.missing_object_of_run(crate::missing_object::RunById::ReportRun, i64::from(*n)));
+                return Err(self.missing_object_of_run(
+                    crate::missing_object::RunById::ReportRun,
+                    i64::from(*n),
+                    run_args,
+                ));
             }
             if id == ids::REPORT_RUNMODAL_3 || (id == ids::REPORT_EXECUTE_3 && self.in_test_method_itself()) {
                 return Err(self.missing_object("Report", i64::from(*n)));

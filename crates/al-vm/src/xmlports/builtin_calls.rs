@@ -118,7 +118,7 @@ impl Session {
         let Some(Value::Integer(n)) = args.first() else {
             return unsupported(format!("{id} with an id that is not an integer"));
         };
-        let object = self.xp_static_object(id, *n)?;
+        let object = self.xp_static_object(id, *n, args.len())?;
         let inst = self.instance(object);
         let schema = self.xp_schema(&inst)?;
         let (slot, want) = match dir {
@@ -168,7 +168,11 @@ impl Session {
                     "Xmlport.Run of xmlport {n}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
                 ));
             }
-            return Err(self.missing_object_of_run(crate::missing_object::RunById::XmlportRun, i64::from(*n)));
+            return Err(self.missing_object_of_run(
+                crate::missing_object::RunById::XmlportRun,
+                i64::from(*n),
+                args.len(),
+            ));
         };
         let import = matches!(args.get(2), Some(Value::Boolean(true)));
         let inst = self.instance(object);

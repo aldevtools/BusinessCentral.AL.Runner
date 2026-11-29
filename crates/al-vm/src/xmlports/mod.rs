@@ -146,8 +146,8 @@ impl Schema {
 impl Session {
     /// The xmlport object of a static `Xmlport.Export` or `Xmlport.Import` with the id `n`: an id no xmlport declares is a
     /// missing-object error, also one of another object kind, 0 and 2000000000 (xmlports/shapes-properties/Y83XpMiscTests.al:
-    /// Static_Undeclared_Id, needs the corpus bump); one of a dependency app that was not compiled is refused.
-    fn xp_static_object(&self, id: al_ir::BuiltinId, n: i32) -> Result<usize, Signal> {
+    /// Static_Undeclared_Id, needs the corpus bump); one of a dependency app that was not compiled is refused. `args`: the argument count of the call.
+    fn xp_static_object(&self, id: al_ir::BuiltinId, n: i32, args: usize) -> Result<usize, Signal> {
         let heads = self.engine.program.objects.heads();
         let want = u32::try_from(n).ok();
         if let Some(object) = heads
@@ -165,7 +165,7 @@ impl Session {
             ));
         }
         if matches!(id, ids::XMLPORT_EXPORT_1 | ids::XMLPORT_EXPORT_2) {
-            return Err(self.missing_object_of_run(crate::missing_object::RunById::XmlportExport, i64::from(n)));
+            return Err(self.missing_object_of_run(crate::missing_object::RunById::XmlportExport, i64::from(n), args));
         }
         Err(self.missing_object("XmlPort", i64::from(n)))
     }

@@ -226,7 +226,11 @@ impl Session {
                         ));
                     }
                     if method == PageOp::PageRunStatic {
-                        return Err(self.missing_object_of_run(crate::missing_object::RunById::PageRun, i64::from(n)));
+                        return Err(self.missing_object_of_run(
+                            crate::missing_object::RunById::PageRun,
+                            i64::from(n),
+                            args.len(),
+                        ));
                     }
                     return Err(self.missing_object("Page", i64::from(n)));
                 };

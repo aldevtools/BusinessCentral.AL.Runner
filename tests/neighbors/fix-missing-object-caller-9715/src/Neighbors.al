@@ -1,9 +1,10 @@
-// Neighbors of al-runner issue 9715: the missing-object error names the object of the frame below the calling frame.
-// Pinned for a codeunit run by the second of two codeunit procedures (corpus AzErrorTexts.al:596); the report, page
-// and xmlport in that shape, a call three procedures deep and a local procedure of the helper run through the assumption
-// missing-object-caller-nested (corpus probe tests/al-language/errors/MissingObjectCaller.al). Every other frame keeps
-// main's answer. Where the probe measured BC's answer for such a frame the test asserts BC's answer (Helper_Page,
-// Nested_Subscriber: main and head both still miss it); elsewhere it asserts main's answer.
+// Neighbors of al-runner issue 9715: the missing-object error names the object of the frame below the calling frame, in
+// the layouts corpus probe PR 1716 (tests/al-language/errors/MissingObjectCaller.al) measures. Pinned for a codeunit run
+// by the second of two codeunit procedures (corpus AzErrorTexts.al:596); the report, page and xmlport in that shape, a
+// call three procedures deep, a local procedure of the helper and a page run by a helper run through the assumption
+// missing-object-caller-nested. A page opened at no try depth by a frame other than the test method, outside those
+// layouts, refuses a read of the text (the tests assert main's answer, "Test Runner - Mgt"). Every other frame keeps
+// main's answer.
 
 codeunit 50100 "NMO Inner"
 {
@@ -442,7 +443,7 @@ codeunit 50110 "NMO Tests"
         Inner: Codeunit "NMO Inner";
     begin
         asserterror Inner.RunPage(99999999);
-        // BC: the test codeunit (probe Helper_All 'helper page'); main and head: Test Runner - Mgt.
+        // BC: the test codeunit (probe Helper_All 'helper page'); main: Test Runner - Mgt.
         ExpectCaller('Page', 99999999, 'NMO Tests');
     end;
 
@@ -471,9 +472,9 @@ codeunit 50110 "NMO Tests"
         Outer: Codeunit "NMO Outer";
     begin
         asserterror Outer.RaiseEvent(99999999);
-        // BC: the publisher, the object of the event frame below the subscriber (probe Subscriber_Codeunit names
-        // "MOC Publisher"); main and head: the test codeunit.
-        ExpectCaller('CodeUnit', 99999999, 'NMO Publisher');
+        // One frame more than probe Subscriber_Codeunit measures (test -> Outer -> Publisher -> event -> subscriber; the
+        // probe has no Outer): main's answer, the test codeunit. The probe layout: review-r1 Subscriber_ProbeLayout.
+        ExpectCaller('CodeUnit', 99999999, 'NMO Tests');
     end;
 
     [Test]
