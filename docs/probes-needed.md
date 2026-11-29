@@ -1123,6 +1123,7 @@ ADR-071: a refusal carries a stable key and the probe its shape waits for. Each 
 <!-- refusal-keys:begin (generated from the refusal key lists; al-test-cli --refusals-doc or UPDATE_REFUSALS_DOC=1 on the test refusal_keys rewrites it) -->
 | Key | Area | Probe | Registered in |
 |---|---|---|---|
+| `session.install-events-other-company` | session | runner issue 9470: under --companies without backup data, a dependency app's Company Triggers subscribers (System Application's raise OnAfterInitialization and OnAfterLogin) run only in the session company; corpus PR 1589 (IsInstallSessionTests.al:65) measures them in every company, and serving that needs ADR-046 decision 5 changed (owner decision 2026-11-29: refuse) | `crates/al-vm/src/refusals/session.install-events-other-company.rs` |
 | `xml.sibling.attribute-or-declaration` | xml | wanted (no probe written yet) | `crates/al-builtins/src/refusals/xml.sibling.attribute-or-declaration.rs` |
 <!-- refusal-keys:end -->
 

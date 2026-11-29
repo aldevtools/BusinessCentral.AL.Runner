@@ -518,6 +518,30 @@ fn assume_partner_dependency_company_triggers(
     }
 }
 
+/// Issue 9470 item 2 (owner decision 2026-11-29): in every company the install session of an app under test raises the
+/// Company Triggers, and System Application's subscribers raise OnAfterInitialization and OnAfterLogin there (corpus PR
+/// 1589, IsInstallSessionTests.al:65). Without backup data a dependency app's subscriber runs only in the session company
+/// (decision 5, `install_app_under_test`). When one exists, the tables of the apps under test that their per-company
+/// install code and the installed apps' Company Triggers subscribers write are `InstallFacts::company_open_elsewhere`:
+/// refused in the other declared companies (al-vm `companies.rs`).
+fn refuse_company_open_elsewhere(lowered: &Lowered, events: &al_vm::events::Registry, out: &mut InstallFacts) {
+    if company_open_subscribers(lowered, events, |o| lowered.dependency[o]).is_empty() {
+        return;
+    }
+    let company_roots = plan(lowered, events, false).into_iter().flat_map(|a| a.company);
+    let written: BTreeSet<u32> = company_roots
+        .chain(company_open_subscribers(lowered, events, |_| true))
+        .flat_map(|(o, r)| crate::baseline::tables_written(lowered, o, r))
+        .collect();
+    let under_test = &out.under_test_tables;
+    let elsewhere = written
+        .into_iter()
+        .map(|t| t as usize)
+        .filter(|t| under_test.contains(t))
+        .collect();
+    out.company_open_elsewhere = elsewhere;
+}
+
 /// The facts of `engine`'s program, worked out at the first ask. `AL_INSTALL_FACTS=1` prints them, and the shared
 /// tables the dependency apps' per-company install code writes (ADR-046 decision 4, "Not decided": not refused).
 pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered) -> &'a InstallFacts {
@@ -525,6 +549,9 @@ pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered) -> &'a Ins
         let mut f = facts(lowered, &engine.events);
         assume_by_id_install_tables(engine, lowered, &mut f);
         assume_partner_dependency_company_triggers(lowered, &engine.events, &mut f);
+        if engine.test_data.is_none() {
+            refuse_company_open_elsewhere(lowered, &engine.events, &mut f);
+        }
         if std::env::var_os("AL_INSTALL_FACTS").is_some() {
             print_facts(lowered, &engine.events, &f);
         }

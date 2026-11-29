@@ -933,3 +933,43 @@ fn a_company_install_code_run_once_deleted_starts_empty_in_every_test_codeunit()
     assert!(got.iter().all(|(_, _, o)| *o == Outcome::Pass), "{got:?}");
     assert_eq!(rt.phases.install_runs, 1, "the install code ran once: {got:?}");
 }
+
+// Issue 9470 item 2 (owner decision 2026-11-29): the install session of an app under test raises the Company Triggers in
+// every company, and System Application's subscribers raise OnAfterInitialization and OnAfterLogin there (corpus PR 1589,
+// IsInstallSessionTests.al:65). Without backup data a dependency app's Company Triggers subscriber runs only in the session
+// company (decision 5), so in the other company what the app's per-company install code wrote is refused. Without such a
+// subscriber the other company keeps its answer.
+const EVENTS_MAIN: &str = "table 60901 Seed { fields { field(1; K; Code[20]) { } } }
+    codeunit 60905 Inst { Subtype = Install;
+        trigger OnInstallAppPerCompany() var S: Record Seed; begin S.K := 'X'; S.Insert(); end; }
+    codeunit 60102 T { Subtype = Test;
+        [Test] procedure SeedInTheSessionCompany() var S: Record Seed; begin S.Get('X'); end;
+        [Test] procedure SeedInTheOtherCompany() var S: Record Seed; begin S.ChangeCompany('My Company'); S.Get('X'); end; }";
+
+#[test]
+fn install_rows_in_the_other_company_are_refused_when_a_dependency_subscribes_to_company_open() {
+    let dep = "codeunit 60801 DepSubs {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+        local procedure OnOpen() begin end; }";
+    let main = format!("{COMPANY_TABLE}\n{EVENTS_MAIN}");
+    let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(
+        matches!(&o[1].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("IsInstallSessionTests.al:65")),
+        "{o:?}"
+    );
+}
+
+#[test]
+fn install_rows_in_the_other_company_stay_answered_without_a_dependency_company_open_subscriber() {
+    let main = format!("{COMPANY_TABLE}\n{EVENTS_MAIN}");
+    let o = outcomes_of_apps(&[
+        (
+            "dep",
+            &[],
+            "table 60800 DepSetup { fields { field(1; K; Code[10]) { } } }",
+        ),
+        ("main", &["dep"], &main),
+    ]);
+    all_pass(&o);
+}

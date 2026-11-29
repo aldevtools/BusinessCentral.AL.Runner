@@ -161,6 +161,20 @@ impl Session {
             if !company.is_empty()
                 && company != self.companies[0]
                 && self.companies.iter().any(|c| c == company)
+                && !backed_company
+                && (self.engine.install_facts.get())
+                    .is_some_and(|f| f.company_open_elsewhere.contains(&(t.object as usize)))
+            {
+                return unsupported(al_builtins::refuse!(
+                    crate::refusal::keys::SESSION_INSTALL_EVENTS_OTHER_COMPANY,
+                    "{table} in company {company}: install code wrote it there, in an install session that raises the Company Triggers (and through System Application OnAfterInitialization and OnAfterLogin) to a dependency app's subscribers, which run only in the session company without backup data (ADR-046 decision 5; corpus PR 1589, IsInstallSessionTests.al:65)",
+                    table = t.name,
+                    company = company
+                ));
+            }
+            if !company.is_empty()
+                && company != self.companies[0]
+                && self.companies.iter().any(|c| c == company)
                 && !self
                     .engine
                     .install_facts
