@@ -255,6 +255,7 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         profiler,
         install_footprint,
         footprint_on,
+        stop_left,
     } = c;
     !code_coverage
         && coverage_counts.is_none()
@@ -265,6 +266,7 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         && profiler.is_none()
         && install_footprint.borrow().is_none()
         && !footprint_on
+        && stop_left.is_off()
 }
 
 /// The report state: no report ran and nothing it noted lasts.

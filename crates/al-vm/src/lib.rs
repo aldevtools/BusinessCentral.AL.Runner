@@ -116,6 +116,7 @@ mod install_footprint_row_version;
 mod install_left;
 mod login_image;
 mod raise_watch;
+mod stop_left;
 pub use login_image::{
     BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase,
 };

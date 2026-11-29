@@ -235,20 +235,38 @@ impl RootRun<'_> {
     /// the session is set back to `before` (rows, AutoIncrement counters, isolated storage, number sequences, language and
     /// WorkDate) and to the initial SingleInstance state: main's state, where they never ran. The per-company roots
     /// `company_roots` run as on main (what BC does when one fails there is not measured: issue 9470).
+    ///
+    /// What the subscribers left that no set-back covers (al-vm `stop_left.rs`, issue 9659): a moved `Random` sequence
+    /// marks the session, so later code that draws from it is refused. A call that touched everything (`touched`, the
+    /// watch's first), or manual bindings that outlived the stop, have readers no one site sees: the stop is refused as
+    /// a whole, as outside a partner app's install session; the reason comes back and nothing runs.
     fn open_stopped_in_partner_session(
         &mut self,
         session: &mut Session,
         (company_roots, company): (&[usize], &str),
-        (before, why): (BeforeOpen, &str),
-    ) {
-        before.restore(session);
-        session.reset_single_instances();
+        (before, touched): (BeforeOpen, Option<String>),
+        why: &str,
+    ) -> Option<String> {
+        let change = before.restore(session);
+        if change.random {
+            session.mark_random_left(why);
+        }
+        let left = touched.or_else(|| change.session.map(str::to_string)).or_else(|| {
+            let other = change.number_sequences || change.isolated_storage || !change.singles.is_empty();
+            other.then(|| "session state".to_string())
+        });
+        if let Some(left) = left {
+            return Some(format!(
+                "{why}; before they stopped they reached {left}, which the runner does not set back"
+            ));
+        }
         self.notes.push(format!(
             "Company Triggers in the install session of a partner dependency app could not run, and its install code ran without them: {why}"
         ));
         for &k in company_roots {
             self.run_root_in_company(session, k, company);
         }
+        None
     }
 
     /// The Company Triggers subscribers of the apps installed so far, the ones an install session runs.
@@ -303,6 +321,7 @@ impl RootRun<'_> {
             } else {
                 crate::install::company_open(self.lowered, session, &skipped, true, false)
             };
+            let touched = session.stop_watch_end();
             match open {
                 Ok(()) => {
                     session.commit_transaction();
@@ -311,7 +330,7 @@ impl RootRun<'_> {
                     }
                 }
                 Err(stopped) => {
-                    let why = stopped.why.clone();
+                    let mut why = stopped.why.clone();
                     let mut tables = BTreeSet::new();
                     for (oi, ri) in self.installed_company_open_subscribers(session) {
                         tables.extend(crate::baseline::tables_written_or_loaded(self.lowered, oi, ri));
@@ -332,8 +351,15 @@ impl RootRun<'_> {
                         &refused,
                     );
                     if let Some(before) = before {
-                        self.open_stopped_in_partner_session(session, (&company_roots, &company), (before, &why));
-                        continue;
+                        match self.open_stopped_in_partner_session(
+                            session,
+                            (&company_roots, &company),
+                            (before, touched),
+                            &why,
+                        ) {
+                            None => continue,
+                            Some(left) => why = left,
+                        }
                     }
                     for s in skipped.drain(skipped_before..) {
                         self.stopped.push(StoppedRoot {
@@ -432,10 +458,13 @@ impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
 /// The session before the install session of a partner dependency app raises the Company Triggers in a company: the
 /// committed rows with the isolated storage and the number sequences (`isolation::Checkpoint`), the AutoIncrement
 /// counters, the language and the WorkDate. A stop there sets the session back to it (`RootRun::open_stopped_in_partner_session`).
+/// `left` is the wider stamp (al-vm `LeftStamp`: also the manual bindings and the `Random` sequence) that tells what the
+/// set-back did not cover; taking it starts the watch (al-vm `stop_left.rs`), which `RootRun::run_app` ends.
 struct BeforeOpen {
     data: crate::isolation::Checkpoint,
     auto_increment: al_vm::AutoIncrementCounters,
     carried: al_vm::CarriedState,
+    left: al_vm::LeftStamp,
 }
 
 impl BeforeOpen {
@@ -444,12 +473,19 @@ impl BeforeOpen {
             data: crate::isolation::Checkpoint::take(session),
             auto_increment: session.auto_increment_counters(),
             carried: session.carried_state(),
+            left: {
+                session.stop_watch_start();
+                session.left_stamp()
+            },
         }
     }
 
-    fn restore(self, session: &mut Session) {
+    /// Sets the session back, and to the initial SingleInstance state; gives what still differs from the stamp.
+    fn restore(self, session: &mut Session) -> al_vm::LeftChange {
         self.data.restore_for_runner(session);
         session.restore_auto_increment_counters(self.auto_increment);
         session.restore_carried(self.carried);
+        session.reset_single_instances();
+        self.left.changed(&session.left_stamp())
     }
 }

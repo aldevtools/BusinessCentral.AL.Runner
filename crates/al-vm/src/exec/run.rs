@@ -1143,7 +1143,7 @@ impl Session {
     /// and `run_stream_builtin`.
     #[inline]
     fn builtin_prologue(&self, site: &BuiltinSite, recv: Option<&Value>, values: &mut [Value]) -> Result<(), Signal> {
-        if self.coverage.footprint_on {
+        if self.coverage.footprint_on || self.coverage.stop_left.watching() {
             self.note_footprint_builtin(site.id);
         }
         crate::assigned_audit::own_read_end_for_operands(site.id, values);

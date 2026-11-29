@@ -284,14 +284,6 @@ fn isolated_storage_set_before_the_stop_in_a_partner_dependency_app_keeps_mains_
     assert!(got.starts_with("install;language 1033 key No;"), "{got}");
 }
 
-// Review of PR 9620, round 3: a subscriber whose reach can change session state a stop does not set back (here the
-// `Random` sequence) and that stops: the install code still runs, as on main, and is not refused (issue 9659).
-#[test]
-fn a_stopped_subscriber_that_can_change_state_not_set_back_keeps_mains_install_run() {
-    let stopped = rows("Partner Co", "Randomize(7); GlobalLanguage(-5);");
-    assert!(stopped.starts_with("install;language 1033;"), "{stopped}");
-}
-
 /// The dependency app of [`dependency`] whose install trigger logs `install_text` (an AL Text expression) first.
 fn dependency_logging(fail: &str, install_text: &str) -> String {
     dependency(fail).replacen("Log.Kind := 'install';", &format!("Log.Kind := {install_text};"), 1)
@@ -316,7 +308,10 @@ fn install_code_that_reads_random_after_a_stopped_subscriber_moved_it_is_refused
 // Same stop, install code that does not read Random: it runs, main's answer (the rows of the install code only).
 #[test]
 fn install_code_that_does_not_read_random_after_a_stopped_subscriber_moved_it_runs() {
-    let got = rows("Partner Co", "Randomize(7); if Random(100) > 0 then; GlobalLanguage(-5);");
+    let got = rows(
+        "Partner Co",
+        "Randomize(7); if Random(100) > 0 then; GlobalLanguage(-5);",
+    );
     assert!(got.starts_with("install;language 1033;"), "{got}");
 }
 
@@ -384,4 +379,38 @@ fn an_event_a_binding_left_by_a_stopped_subscriber_would_catch_is_refused() {
         (DEP_ID, &[], "Partner Co", dep),
     ]);
     assert!(matches!(got, Outcome::NotRun(_)), "{got:?}");
+}
+
+// Review of PR 9620, round 3: the stopped subscriber called a builtin that touches everything by the footprint's rules
+// (al-vm `install_footprint.rs`; `Hyperlink` is outside its kept methods). What such a call leaves has readers no one
+// site sees, so the stop is refused as a whole, as outside a partner app's install session: the test that reads the rows
+// is not run (red: the install code ran as on main).
+#[test]
+fn a_stop_after_a_builtin_that_touches_everything_is_refused() {
+    let got = outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (
+            DEP_ID,
+            &[],
+            "Partner Co",
+            dependency("Hyperlink('https://example.com'); GlobalLanguage(-5);"),
+        ),
+    ]);
+    assert!(matches!(got, Outcome::NotRun(_)), "{got:?}");
+}
+
+// Same stop as the Random case, install code that calls `Randomize(seed)` before it draws: the sequence is the seed's
+// (types/TestRandomSeededContracts.al:111-131), so the draw runs, main's answer.
+#[test]
+fn install_code_that_reseeds_random_after_a_stopped_subscriber_moved_it_runs() {
+    let dep = dependency("Randomize(7); if Random(100) > 0 then; GlobalLanguage(-5);").replacen(
+        "        Log.Kind := 'install';",
+        "        Randomize(3);\n        Log.Kind := 'install ' + Format(Random(1000));",
+        1,
+    );
+    let got = log_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", dep),
+    ]);
+    assert!(got.starts_with("install ") && got.contains(";language 1033;"), "{got}");
 }
