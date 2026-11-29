@@ -32,7 +32,8 @@ pub(super) enum Subscribers {
     /// Two, the set of the routes cells with two subscribers (:763, :779, :798, :817; `routes_subscriber_set`): the event
     /// has two `var` parameters, the record and a record of another table (`OnModeElse2` :202-205); the reading subscriber
     /// declares both and receives the event first (a lower codeunit id in the same app); the other one (`XRR Other Subscriber`
-    /// :365-372) declares only the record; the event was raised once since the outermost Validate started.
+    /// :365-372) declares only the record, is the one `local` routine of its codeunit and carries one attribute, this
+    /// `EventSubscriber`; the event was raised once since the outermost Validate started.
     TwoMeasured,
 }
 
@@ -288,12 +289,14 @@ impl Session {
     /// `Subscribers::TwoMeasured`), each fact by equality:
     /// - the publisher has two parameters (`OnModeElse2(var Line; var Number: Record Integer)` :202-205;
     ///   `through_subscriber` checks their kinds);
-    /// - the other subscriber declares only the record (`XRR Other Subscriber` :365-372);
+    /// - the other subscriber declares only the record, and has the facts of `XRR Other Subscriber` (:365-372) that let it
+    ///   run only through a raise of this publisher (`runs_only_as_this_subscriber`);
     /// - both are of one app, and the reading subscriber `reader` (object and routine) is of a codeunit with a lower id (97167
     ///   and 97171), so it receives each raise first (`event_targets` in dispatch.rs: ascending codeunit id inside one app);
     /// - AL code raised the publisher exactly once since the outermost Validate of the record started
     ///   (`ValidateRun::raises`): the cells raise it once (:89 in the Mode trigger, through `CopyFromItem` :158-166 in the
-    ///   nest), so the other subscriber has not run before the read.
+    ///   nest); with the other subscriber's facts above and the reader first, the other subscriber has not run before the
+    ///   read.
     pub(super) fn routes_subscriber_set(
         &self,
         handle: usize,
@@ -320,9 +323,22 @@ impl Session {
             .map(|v| v.raises_of((table, routine)));
         publisher.params == 2
             && self.only_the_record(other, table)
+            && Self::runs_only_as_this_subscriber(other_o, other.routine)
             && reader_o.app == other_o.app
             && reader_o.id.zip(other_o.id).is_some_and(|(r, o)| r < o)
             && raises == Some(1)
+    }
+
+    /// Whether routine `routine` of codeunit `o` can run only as the subscriber `subscribers_of` registered it for, each fact
+    /// by equality with `XRR Other Subscriber` (:365-372): the codeunit declares exactly one routine (no sibling calls it),
+    /// that routine is `local` and not `internal` (no other object calls it), and it carries exactly one attribute, an
+    /// `EventSubscriber` (no second event runs it).
+    fn runs_only_as_this_subscriber(o: &al_ir::Object, routine: usize) -> bool {
+        let r = &o.routines[routine];
+        o.kind == ObjKind::Codeunit
+            && o.routines.len() == 1
+            && (r.local, r.internal) == (true, false)
+            && matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("EventSubscriber"))
     }
 
     /// Whether frame `d` runs a test procedure whose one attribute is `[Test]`, of a test codeunit, called directly.

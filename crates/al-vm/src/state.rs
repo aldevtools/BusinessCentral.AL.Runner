@@ -921,13 +921,7 @@ pub(crate) struct RunStart {
 impl ReportState {
     /// Sets how the report that starts now was started, and answers how the one running before it was (`end_run`).
     pub(crate) fn start_run(&mut self, start: RunStart) -> RunStart {
-        let outer = RunStart {
-            modal: self.run_modal,
-            bare: self.run_bare,
-            by_variable: self.run_by_variable,
-        };
-        self.end_run(start);
-        outer
+        self.set_start(start)
     }
 
     /// `start_run` for `Run` (`modal` false) or `RunModal` on a report variable (`reports.rs`).
@@ -941,11 +935,22 @@ impl ReportState {
 
     /// Restores how the report running before a run was started (`start_run`).
     pub(crate) fn end_run(&mut self, outer: RunStart) {
+        self.set_start(outer);
+    }
+
+    /// Sets `run_modal`, `run_bare` and `run_by_variable` from `start` and answers their values before.
+    fn set_start(&mut self, start: RunStart) -> RunStart {
+        let before = RunStart {
+            modal: self.run_modal,
+            bare: self.run_bare,
+            by_variable: self.run_by_variable,
+        };
         RunStart {
             modal: self.run_modal,
             bare: self.run_bare,
             by_variable: self.run_by_variable,
-        } = outer;
+        } = start;
+        before
     }
 
     /// The `SetTableView` filters of `rec`, if it got any.

@@ -16,6 +16,7 @@ table 97172 "XRN Line"
             var
                 Cfg: Codeunit "XRN Cfg";
                 Helper: Codeunit "XRN Helper";
+                PublicOther: Codeunit "XRN Public Other";
                 Number: Record Integer;
             begin
                 if (Cfg.Get() = '') or Cfg.Guarded() then
@@ -48,6 +49,24 @@ table 97172 "XRN Line"
                             Number.Number := 1;
                             OnModeEvent5(Rec, Number);
                             OnModeEvent5(Rec, Number);
+                        end;
+                    'event6then7':
+                        begin
+                            OnModeEvent6(Rec);
+                            Number.Number := 1;
+                            OnModeEvent7(Rec, Number);
+                        end;
+                    'event6then8':
+                        begin
+                            OnModeEvent6(Rec);
+                            Number.Number := 1;
+                            OnModeEvent8(Rec, Number);
+                        end;
+                    'direct9':
+                        begin
+                            PublicOther.OnModeEvent9(Rec);
+                            Number.Number := 1;
+                            OnModeEvent9(Rec, Number);
                         end;
                     else
                         Helper.Run(Rec, Cfg.Get());
@@ -151,6 +170,30 @@ table 97172 "XRN Line"
     // Two parameters, the reading subscriber first, the other declaring only the record.
     [IntegrationEvent(false, false)]
     local procedure OnModeEvent5(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+    end;
+
+    // Review round 3: raised before OnModeEvent7 or OnModeEvent8; XRN Stacked Other and XRN Sibling Other subscribe.
+    [IntegrationEvent(false, false)]
+    local procedure OnModeEvent6(var Line: Record "XRN Line")
+    begin
+    end;
+
+    // As OnModeEvent5; the other subscriber's routine also subscribes to OnModeEvent6 (XRN Stacked Other).
+    [IntegrationEvent(false, false)]
+    local procedure OnModeEvent7(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+    end;
+
+    // As OnModeEvent5; a sibling routine of the other subscriber calls it (XRN Sibling Other).
+    [IntegrationEvent(false, false)]
+    local procedure OnModeEvent8(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+    end;
+
+    // As OnModeEvent5; the other subscriber is not local and the trigger calls it (XRN Public Other).
+    [IntegrationEvent(false, false)]
+    local procedure OnModeEvent9(var Line: Record "XRN Line"; var Number: Record Integer)
     begin
     end;
 }
@@ -387,6 +430,24 @@ codeunit 97179 "XRN Subscriber"
         Line.TableProcRead('P5');
     end;
 
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent7', '', false, false)]
+    local procedure OnModeEvent7(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+        Line.TableProcRead('P7');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent8', '', false, false)]
+    local procedure OnModeEvent8(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+        Line.TableProcRead('P8');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent9', '', false, false)]
+    local procedure OnModeEvent9(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+        Line.TableProcRead('P9');
+    end;
+
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"XRN Helper", 'OnLineRequested2', '', false, false)]
     local procedure OnLineRequested2(var Line: Record "XRN Line")
     begin
@@ -400,7 +461,7 @@ codeunit 97179 "XRN Subscriber"
     end;
 }
 
-// The second subscriber of OnModeEvent3, OnModeEvent4, OnModeEvent5 and OnLineRequested2; it receives each after XRN Subscriber.
+// The second subscriber of OnModeEvent3, OnModeEvent4 and OnLineRequested2; it receives each after XRN Subscriber.
 codeunit 97180 "XRN Late Subscriber"
 {
     [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent3', '', false, false)]
@@ -413,6 +474,16 @@ codeunit 97180 "XRN Late Subscriber"
     begin
     end;
 
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"XRN Helper", 'OnLineRequested2', '', false, false)]
+    local procedure OnLineRequested2(var Line: Record "XRN Line")
+    begin
+        Line.Validate(Planned, 'P2');
+    end;
+}
+
+// The second subscriber of OnModeEvent5, in a codeunit of its own as XRR Other Subscriber; it receives it after XRN Subscriber.
+codeunit 97181 "XRN Event5 Other"
+{
     [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent5', '', false, false)]
     local procedure OnModeEvent5(var Line: Record "XRN Line")
     var
@@ -421,11 +492,54 @@ codeunit 97180 "XRN Late Subscriber"
         if Cfg.GetOther() = 'assign' then
             Line.Note := 'OTH';
     end;
+}
 
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"XRN Helper", 'OnLineRequested2', '', false, false)]
-    local procedure OnLineRequested2(var Line: Record "XRN Line")
+// Review round 3, route 1: the other subscriber's routine carries a second EventSubscriber attribute, on OnModeEvent6.
+codeunit 97182 "XRN Stacked Other"
+{
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent6', '', false, false)]
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent7', '', false, false)]
+    local procedure OnModeEvent7(var Line: Record "XRN Line")
+    var
+        Cfg: Codeunit "XRN Cfg";
     begin
-        Line.Validate(Planned, 'P2');
+        if Cfg.GetOther() = 'stacked' then
+            Line.Note := 'OTH';
+    end;
+}
+
+// Review round 3, route 2: a sibling subscriber of OnModeEvent6 calls the other subscriber's routine directly.
+codeunit 97183 "XRN Sibling Other"
+{
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent6', '', false, false)]
+    local procedure OnModeEvent6(var Line: Record "XRN Line")
+    var
+        Cfg: Codeunit "XRN Cfg";
+    begin
+        if Cfg.GetOther() = 'sibling' then
+            OnModeEvent8(Line);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent8', '', false, false)]
+    local procedure OnModeEvent8(var Line: Record "XRN Line")
+    var
+        Cfg: Codeunit "XRN Cfg";
+    begin
+        if Cfg.GetOther() = 'sibling' then
+            Line.Note := 'OTH';
+    end;
+}
+
+// Review round 3, route 3: the other subscriber's routine is not local; the Mode trigger calls it directly.
+codeunit 97184 "XRN Public Other"
+{
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent9', '', false, false)]
+    procedure OnModeEvent9(var Line: Record "XRN Line")
+    var
+        Cfg: Codeunit "XRN Cfg";
+    begin
+        if Cfg.GetOther() = 'public' then
+            Line.Note := 'OTH';
     end;
 }
 
@@ -888,6 +1002,44 @@ codeunit 97175 "XRN Tests"
         Cfg.SetOuter('init');
         Line.Validate(Planned, 'P1');
         Check('J x=0/NEW/;T x=0/NEW/;P5 x=0/NEW/;P5 x=0/NEW/;');
+    end;
+
+    // Review round 3, finding 1, route 1: the other subscriber's routine also subscribes to OnModeEvent6, raised first; it
+    // assigns there, then OnModeEvent7 is raised once and the reader reads.
+    [Test]
+    procedure TwoSubs_ReaderFirst_OtherStackedAttribute_Assigns()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        Cfg.SetOther('stacked');
+        ValidateMode(Line, 'event6then7', 'direct');
+        Check('T x=0/NEW/;P7 x=0/NEW/;');
+    end;
+
+    // Route 2: a sibling subscriber of OnModeEvent6 calls the other subscriber's routine, which assigns; then OnModeEvent8
+    // is raised once.
+    [Test]
+    procedure TwoSubs_ReaderFirst_OtherCalledBySibling_Assigns()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        Cfg.SetOther('sibling');
+        ValidateMode(Line, 'event6then8', 'direct');
+        Check('T x=0/NEW/;P8 x=0/NEW/;');
+    end;
+
+    // Route 3: the other subscriber's routine is public; the trigger calls it, it assigns, then OnModeEvent9 is raised once.
+    [Test]
+    procedure TwoSubs_ReaderFirst_OtherPublicCalledDirectly_Assigns()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        Cfg.SetOther('public');
+        ValidateMode(Line, 'direct9', 'direct');
+        Check('T x=0/NEW/;P9 x=0/NEW/;');
     end;
 
     // Review round 1, finding 2: what the outer trigger runs before the nest, from the report and event subscriber callers.
