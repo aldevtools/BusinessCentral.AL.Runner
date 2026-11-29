@@ -402,7 +402,9 @@ impl CodeunitSequences {
         }
         // B1-B4 of PR 1465 (SqCommitFail.al:963-1135, SqReader.al:215-236): a sequence that existed, restarted or deleted
         // by the failed test itself, which reached no table, with or without a Commit(), stays as it is.
-        if !changed.is_empty() && !(body.access.0 == body.access.1 && body.before.unkept_since(&self.start).is_empty())
+        if !changed.is_empty()
+            && !(body.access.0.mains_counts() == body.access.1.mains_counts()
+                && body.before.unkept_since(&self.start).is_empty())
         {
             return None;
         }

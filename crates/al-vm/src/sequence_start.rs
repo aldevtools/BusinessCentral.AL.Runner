@@ -92,6 +92,21 @@ pub struct DataAccess {
     pub unmeasured_kind_calls: u64,
 }
 
+impl DataAccess {
+    /// These counts without the ones only al-testrun `committed_after_insert` reads (`record_writes`, the kinds of
+    /// builtin and page calls, `page_code_effects`): what main's rules compare.
+    pub fn mains_counts(&self) -> DataAccess {
+        DataAccess {
+            record_writes: 0,
+            unmeasured_page_calls: 0,
+            unmeasured_stretch_page_calls: 0,
+            page_code_effects: 0,
+            unmeasured_kind_calls: 0,
+            ..*self
+        }
+    }
+}
+
 /// The counts behind [`DataAccess`] and when each number sequence was inserted ([`Session::sequence_inserted_at`]).
 #[derive(Debug, Default)]
 pub(crate) struct Notes {
