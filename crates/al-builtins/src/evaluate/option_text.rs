@@ -133,7 +133,10 @@ pub(super) fn field(c: &mut dyn Ctx, members: &Arc<[String]>, text: &crate::text
                 && matches!(text.as_str(), "5" | "6" | "7" | "8" | "9" | "10") =>
             {
                 Parsed::RejectedLastError(
-                    format!("'{t}' is not an option. The existing options are: {}", members.join(", ")),
+                    format!(
+                        "'{t}' is not an option. The existing options are: {}",
+                        members.join(", ")
+                    ),
                     crate::native::UNPINNED_ERROR,
                 )
             }

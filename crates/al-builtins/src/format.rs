@@ -1708,8 +1708,14 @@ mod tests {
         refused(1, -5, 2);
         refused(7, 0, 2);
         refused(7, 0, 9);
-        assert_eq!(format(&Value::Option(1, members.clone()), 0, 9, &Ctx), "ReadUncommitted");
-        assert_eq!(format(&Value::Option(1, members.clone()), 0, 2, &Ctx), "ReadUncommitted");
+        assert_eq!(
+            format(&Value::Option(1, members.clone()), 0, 9, &Ctx),
+            "ReadUncommitted"
+        );
+        assert_eq!(
+            format(&Value::Option(1, members.clone()), 0, 2, &Ctx),
+            "ReadUncommitted"
+        );
         assert_eq!(format(&Value::Option(4, members), 5, 9, &Ctx), "UpdLo");
     }
 
