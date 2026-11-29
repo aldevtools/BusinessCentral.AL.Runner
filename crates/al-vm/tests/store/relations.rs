@@ -188,8 +188,9 @@ fn validate_follows_the_arm_the_condition_selects() {
 }
 
 #[test]
-fn record_relation_answers_the_arm_and_refuses_a_field_without_relation() {
-    // corpus record/TestRecordExtended.al:15-40, recordref-fieldref/fieldref/TestFieldRefRelationFieldClass.al:168-190
+fn record_relation_answers_the_arm_and_raises_no_relationship_for_a_field_without_relation() {
+    // corpus record/TestRecordExtended.al:15-40, recordref-fieldref/fieldref/TestFieldRefRelationFieldClass.al:168-190;
+    // a field without a relation raises NoRelationship (FieldRelationFieldNoReaders.al:479)
     let r = run("procedure F(): Text var C: Record \"Rel Child\"; s: Text; begin
             s := Format(C.Relation(Plain));
             C.Kind := C.Kind::B;
@@ -199,7 +200,7 @@ fn record_relation_answers_the_arm_and_refuses_a_field_without_relation() {
     assert_eq!(text(r), "50950/50951");
     let r = run("procedure F(): Integer var C: Record \"Rel Child\"; begin exit(C.Relation(NoRel)); end;");
     assert!(
-        matches!(r, Err(Signal::Unsupported(ref m)) if m.contains("Relation")),
+        matches!(r, Err(Signal::Error(ref e)) if e.code == "NoRelationship"),
         "{r:?}"
     );
 }
