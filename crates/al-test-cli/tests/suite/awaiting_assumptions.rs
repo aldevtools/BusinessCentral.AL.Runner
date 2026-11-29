@@ -146,7 +146,8 @@ fn an_awaited_path_is_refused_with_the_forms() {
 }
 
 /// A landed must-not-compile case is compiled and gets a verdict (issue 9622): a case the front end rejects with the
-/// expected codes says remove the assumption; a listed known gap (other codes on BC 29) says fix the code.
+/// expected codes says remove the assumption; a listed known gap (other codes on BC 29) says fix the code, and names
+/// each version.
 #[test]
 fn a_landed_must_not_compile_case_is_compiled_for_its_verdict() {
     let extra =
@@ -163,7 +164,30 @@ fn a_landed_must_not_compile_case_is_compiled_for_its_verdict() {
     assert_eq!(code, 1, "{out}{err}");
     assert!(
         out.contains("the pin contradicts the assumption: fix the code")
-            && out.contains("must-not-compile:0453-tableconnectiontype-query (expected ["),
+            && out.contains("must-not-compile:0453-tableconnectiontype-query on BC ")
+            && out.contains(" (expected [AL0132], got [])"),
+        "{out}{err}"
+    );
+}
+
+/// A landed test codeunit that only the BC 28 oracle records (the isolation-probe suites have no BC 29 file) is
+/// checked on BC 28: the check fails with a verdict instead of warning that the newest oracle lacks it (review r1 of
+/// PR 9637, HIGH 1).
+#[test]
+fn a_pin_recorded_on_another_version_is_checked_there() {
+    let extra = concat!(
+        "code-coverage-snapshot-while-logging;5806;2020-01-02;corpus",
+        r#"-pr1:"Isol Probe Fixture""#
+    );
+    let (code, out, err) = cli(&["--awaiting-assumptions"], Some(extra));
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("assumption `code-coverage-snapshot-while-logging` (al-runner #5806, waiting since 2020-01-02): "),
+        "{out}{err}"
+    );
+    assert!(out.contains("11 awaited test(s) pass as on real BC"), "{out}{err}");
+    assert!(
+        !err.contains("`code-coverage-snapshot-while-logging` (al-runner #5806): the pin landed"),
         "{out}{err}"
     );
 }
