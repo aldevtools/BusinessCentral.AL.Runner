@@ -43,6 +43,13 @@ codeunit 50993 "AR1 Files"
         exit('<!DOCTYPE html>' + Lf + '<html><head><meta charset="utf-8"><title></title></head><body></body></html>' + Lf);
     end;
 
+    // HtmlHead() and 60 more characters (126): longer than the placeholder page, so a write over a placeholder from its first
+    // byte can leave exactly these bytes.
+    procedure HtmlLong(): Text
+    begin
+        exit(HtmlHead() + PadStr('', 60, 'y'));
+    end;
+
     procedure WriteText(Name: Text; T: Text)
     var
         F: File;

@@ -333,8 +333,7 @@ codeunit 50921 "AR1 Alias Fixture Test"
 }
 
 // DirFileSystem strips a leading '\': \TEMP\lead.html and TEMP\lead.html are one disk file. The save under the second
-// spelling leaves bytes the own write did not write, so the first spelling reads as main does (review of draft PR 9561,
-// round 2).
+// spelling ends own for the file name, so the first spelling reads as main does (review of draft PR 9561, round 2).
 codeunit 50922 "AR1 Alias Lead Test"
 {
     Subtype = Test;
@@ -367,7 +366,7 @@ codeunit 50923 "AR1 Alias Dot Test"
 }
 
 // The own write is the runtime's whole placeholder page, byte for byte, so the save under the other spelling leaves the
-// same bytes: an own file never starts with a whole placeholder image, and the read refuses as on main.
+// same bytes: the save ends own for the file name, and the read refuses as on main.
 codeunit 50924 "AR1 Alias Image Test"
 {
     Subtype = Test;
@@ -383,7 +382,7 @@ codeunit 50924 "AR1 Alias Image Test"
     end;
 }
 
-// The same page written and read under one spelling, no save: main refuses it, and so does head now.
+// The same page written and read under one spelling, no save: main refuses it; head reads back what AL wrote.
 codeunit 50925 "AR1 Own Image Test"
 {
     Subtype = Test;
@@ -395,5 +394,168 @@ codeunit 50925 "AR1 Own Image Test"
     begin
         F.WriteText('img2.html', F.HtmlImage());
         Error('len %1', StrLen(F.ReadText('img2.html')));
+    end;
+}
+
+// Review round 3 of draft PR 9561: own text A under one spelling, a placeholder Html save under another spelling of the
+// same disk file, then A written over that file from its first byte through the save's spelling. The disk holds A again,
+// but BC holds its rendering with its first bytes written over: main refuses the read, and so must head.
+codeunit 50926 "AR1 Hybrid Lead Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Hybrid_OwnLead_SaveNoLead_OverwriteSame_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('\TEMP\hyb.html', F.HtmlLong());
+        F.SaveHtml('TEMP\hyb.html');
+        F.OverwriteStart('TEMP\hyb.html', F.HtmlLong());
+        Error('len %1', StrLen(F.ReadText('\TEMP\hyb.html')));
+    end;
+}
+
+codeunit 50927 "AR1 Hybrid Dot Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Hybrid_OwnDot_SavePlain_OverwriteSame_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('./hybd.html', F.HtmlLong());
+        F.SaveHtml('hybd.html');
+        F.OverwriteStart('hybd.html', F.HtmlLong());
+        Error('len %1', StrLen(F.ReadText('./hybd.html')));
+    end;
+}
+
+// Redesign round: the other spellings the files directory gives one file (repeated separators, a `.` part inside the
+// path, `/` against `\`), and the ones BC on Windows gives one file while the Linux disk keeps two (case, a trailing dot,
+// a short 8.3 name, a drive letter). Each refuses, as on main.
+codeunit 50928 "AR1 Hybrid Sep Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Hybrid_OwnDoubleSep_SaveSingle_OverwriteSame_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('TEMP\\hyb2.html', F.HtmlLong());
+        F.SaveHtml('TEMP\hyb2.html');
+        F.OverwriteStart('TEMP\hyb2.html', F.HtmlLong());
+        Error('len %1', StrLen(F.ReadText('TEMP\\hyb2.html')));
+    end;
+}
+
+codeunit 50929 "AR1 Hybrid Inner Dot Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Hybrid_OwnInnerDot_SavePlain_OverwriteSame_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('TEMP\.\hyb3.html', F.HtmlLong());
+        F.SaveHtml('TEMP\hyb3.html');
+        F.OverwriteStart('TEMP\hyb3.html', F.HtmlLong());
+        Error('len %1', StrLen(F.ReadText('TEMP\.\hyb3.html')));
+    end;
+}
+
+codeunit 50930 "AR1 Hybrid Slash Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Hybrid_OwnSlash_SaveBackslash_OverwriteSame_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('\TEMP/hyb4.html', F.HtmlLong());
+        F.SaveHtml('TEMP\hyb4.html');
+        F.OverwriteStart('TEMP\hyb4.html', F.HtmlLong());
+        Error('len %1', StrLen(F.ReadText('\TEMP/hyb4.html')));
+    end;
+}
+
+codeunit 50931 "AR1 Hybrid Case Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Hybrid_OwnUpper_SaveLower_OverwriteSame_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('HYBC.HTML', F.HtmlLong());
+        F.SaveHtml('hybc.html');
+        F.OverwriteStart('hybc.html', F.HtmlLong());
+        Error('len %1', StrLen(F.ReadText('HYBC.HTML')));
+    end;
+}
+
+codeunit 50932 "AR1 Alias Trailing Dot Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Alias_OwnPlain_SaveTrailingDot_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('hybt.html', F.HtmlLong());
+        F.SaveHtml('hybt.html.');
+        Error('len %1', StrLen(F.ReadText('hybt.html')));
+    end;
+}
+
+codeunit 50933 "AR1 Alias Short Name Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Alias_OwnLong_SaveShortName_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('longfilename.html', F.HtmlLong());
+        F.SaveHtml('LONGFI~1.HTM');
+        Error('len %1', StrLen(F.ReadText('longfilename.html')));
+    end;
+}
+
+codeunit 50934 "AR1 Alias Drive Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Alias_OwnDrive_SaveNoDrive_Read()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('C:\TEMP\drv.html', F.HtmlLong());
+        F.SaveHtml('\TEMP\drv.html');
+        Error('len %1', StrLen(F.ReadText('C:\TEMP\drv.html')));
+    end;
+}
+
+// Two own files of one name in two folders: only the later write is own, so the first reads as on main (refused).
+codeunit 50935 "AR1 Own Same Name Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Own_SameNameTwoFolders_ReadFirst()
+    var
+        F: Codeunit "AR1 Files";
+    begin
+        F.WriteText('samea\same.html', F.HtmlLong());
+        F.WriteText('sameb\same.html', F.HtmlLong());
+        Error('len %1', StrLen(F.ReadText('samea\same.html')));
     end;
 }

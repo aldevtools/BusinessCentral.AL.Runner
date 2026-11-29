@@ -15,3 +15,6 @@ AR1 Over Text Test::Over_LaterSession_Read	REFUSED a read of the content of a pl
 AR1 Over Pdf Test::OverPdf_LaterSession_FirstByte	REFUSED a read of the content of a placeholder text with rendered content, or report output whose content is not held, written outside this session
 # Main flags it strict-after-refused (the 9139 tests before it refused there); head refuses it alone, as main did.
 AR1 Fixture Test::Fixture_Read	REFUSED a read of the content of a placeholder Html written outside this session
+# A whole placeholder page AL wrote itself reads back as written (FileStreams.al:70 pins the write and the read); the flag
+# is the run's strict order after the refusals before it, which main's result carries too.
+AR1 Own Image Test::OwnWholeImage_ReadBack	ASSUMED strict-after-refused FileStreams.al:70 pins the read; the flag comes from the strict order of this app

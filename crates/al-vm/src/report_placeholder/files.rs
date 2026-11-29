@@ -70,13 +70,6 @@ pub fn outside_format(bytes: &[u8]) -> Option<Format> {
         .map(|&(f, _)| f)
 }
 
-/// Whether `bytes` start with the whole placeholder image of a format, as the bytes a placeholder save leaves in a file do
-/// (`Session::fs_write_placeholder`). AL code that wrote such bytes cannot tell them from a save
-/// over them, so they are never its own (`PlaceholderFiles::wrote_own`).
-pub fn starts_with_image(bytes: &[u8]) -> bool {
-    outside_format(bytes).is_some_and(|f| bytes.starts_with(&f.bytes()))
-}
-
 /// The length of the header of `image`, the placeholder of `f` ([`outside_format`]).
 fn header_len(f: Format, image: &[u8]) -> usize {
     let end_of = |part: &[u8]| {
