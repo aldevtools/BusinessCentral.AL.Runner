@@ -269,7 +269,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `report.rs`: The pass-rate report. Entry: `Outcome`.
 - `runner.rs`: The seam between the harness and the runtime. Entry: `Runner`.
 - `select.rs`: Test selection: --codeunit, --test, --area, --file. Entry: `Selection`.
-- `strict_not_run.rs`: The lists of the whole corpus in BC's order (ADR-070 decision 5). Entry: `check`.
+- `strict_not_run.rs`: Whole-corpus lists in BC's order (ADR-070 decision 5). Entry: `check`.
 - `strict_order.rs`: The corpus order probes…
 - `workspace_leg.rs`: The workspace layer's outcomes leg. Entry: `say`.
 
@@ -292,16 +292,17 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `report_render.rs`: The report render process. Entry: `RenderHost`.
 - `report_render_pieces.rs`: The `PrepareFn` of a run. Entry: `prepare`.
 - `explain.rs`: --explain: where a test was refused or failed. Entry: `describe`.
-- `host.rs`: The host the command line gives a session (ADR-006) and the run clock. Entry: `SystemClock`, `RunClock`.
+- `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
 - `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
-- `install.rs`: The install code of each app. Entry: `plan`.
+- `install.rs`: Each app's install code. Entry: `plan`.
 - `install_orders.rs`: Install order of apps with no dependency path. Entry: `split_microsoft`, `install_partner_apps`.
-- `install_proof.rs`: The influence graph of a partner group's installs and its units. Entry: `Graph::of`.
-- `install_subsets.rs`: Runs proving a group's install does not depend on order. Entry: `Proof::settle`.
-- `impact_static.rs`: Static selection: the graph of routines, objects. Entry: `Graph`.
+- `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
+- `install_proof.rs`: A partner group's install graph. Entry: `Graph::of`.
+- `install_subsets.rs`: Runs proving a group's install is order-free. Entry: `Proof::settle`.
+- `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
-- `login_replay.rs`: The check that a replay of the raised login would… Entry: `Key::of`, `StartKey`.
-- `login_replay/` (3 files): What the login replay check's report names. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
+- `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
+- `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
 - `partner_login.rs`: The partner dependency apps' "System… Entry: `subscribers`.
 - `login_ask_cache.rs`: Login setup-ask caches. Entry: `changed_in_own_ask`.
@@ -314,7 +315,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `observe.rs`: Whether a selected test can observe the install… Entry: `may_observe_baseline`.
 - `profiling/mod.rs`: `alcpuprofile.rs`, `summary.rs`, `write.rs`. Entry: `start`.
 - `reach.rs`: The reach report. Entry: `report`.
-- `refusals.rs`: Ranking not-run reasons with names and numbers folded. Entry: `normalise_reason`.
+- `refusals.rs`: Ranks not-run reasons, names and numbers folded. Entry: `normalise_reason`.
 - `stability.rs`: Stability mode: the config (`parse_config`. Entry: `parse_config`.
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
 - `test_suites.rs`: The `--test-suites` file. Entry: `TestSuites`.
@@ -368,8 +369,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `baseline/install_orders.rs`: What installing partner apps in several orders needs. Entry: `install_order_differences`.
 - `install_footprint.rs`: Footprint of a partner app's install session. Entry: `install_footprint_start`.
+- `stop_left.rs`: What stopped partner Company Triggers left. Entry: `before_stop`.
 - `order_trial.rs`: A subscriber whose install order is not known runs… Entry: `trial_start`.
-- `callstack.rs`: The AL call stack of an error and the live stack. Entry: `add_frame`.
+- `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.
 - `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner (open corpus PR 1650). Entry: `uncalled_tree_pair`, `uncalled_tree_path`, `codeunit_run_noting_caller`.
@@ -456,13 +458,13 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
-- `install_left.rs`: `install_left/clients.rs`. Entry: `Session::install_left`.
-- `session_fields.rs`: Every `Session` field in one class of one table. Entry: `Session::at_rest_why`.
-- `login_image.rs`: Session image after the raised login, and a new session made to hold it. Entry: `Session::login_image`.
-- `resource_reads.rs`: App resource files a session read, and if their texts changed. Entry: `Session::resource_reads`, `TextsRead`.
+- `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
+- `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
+- `login_image.rs`: Session image after the raised login; a session holding it. Entry: `Session::login_image`.
+- `resource_reads.rs`: Resource files a session read; changed texts. Entry: `Session::resource_reads`, `TextsRead`.
 - `sqlcount.rs`: The model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `Session::task_scheduler_op`.
-- `temp_blob_impl_field.rs`: Blob fields a Temp Blob or a test's local temp record opened streams on. Entry: `Session::note_temp_blob_impl_field`.
+- `temp_blob_impl_field.rs`: Blob fields a Temp Blob or local temp record streamed. Entry: `Session::note_temp_blob_impl_field`.
 - `tenant_set_delete.rs`: The Delete or DeleteAll of a stored Tenant… Entry: `tenant_set_delete_one`.
 - `testdata.rs`: Restored company rows. Entry: `TestBacking`.
 - `transaction_type.rs`: `Database.CurrentTransactionType`. Entry: `current_transaction_type`.
