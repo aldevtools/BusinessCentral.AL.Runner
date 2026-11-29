@@ -534,4 +534,42 @@ codeunit 98110 "GB Tests"
         if GetLastErrorCode() <> 'TestWrapped:CSide' then
             Error('got %1 (%2)', GetLastErrorText(), GetLastErrorCode());
     end;
+    // ---- review round 3: the outer run of a nested drop, with a record argument ----
+
+    // The outer run takes a database (Temp false) or temporary GB X; the nested run marks X and fails.
+    local procedure OuterThenEnd(Temp: Boolean)
+    var
+        X: Record "GB X";
+        TempX: Record "GB X" temporary;
+        Ok: Boolean;
+    begin
+        if Temp then begin
+            TempX.Id := 1;
+            TempX.Name := 'temp';
+            TempX.Insert();
+            Ok := Codeunit.Run(Codeunit::"GB Outer X", TempX);
+        end else begin
+            X.Get(1);
+            Ok := Codeunit.Run(Codeunit::"GB Outer X", X);
+        end;
+        Error('run=%1;code=%2', Ok, GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure OuterRec_NestedDrop_Fails()
+    begin
+        Initialize('startx,err');
+        asserterror OuterThenEnd(false);
+        if GetLastErrorText() <> 'run=No;code=Dialog' then
+            Error('got %1 (%2)', GetLastErrorText(), GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure OuterTempRec_NestedDrop_Fails()
+    begin
+        Initialize('startx,err');
+        asserterror OuterThenEnd(true);
+        if GetLastErrorText() <> 'run=No;code=Dialog' then
+            Error('got %1 (%2)', GetLastErrorText(), GetLastErrorCode());
+    end;
 }

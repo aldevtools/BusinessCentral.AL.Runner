@@ -364,3 +364,41 @@ page 98117 "GB V Worksheet"
         }
     }
 }
+
+// Runs the steps with no record argument, for the nested run of GB Outer X.
+codeunit 98108 "GB Inner NoRec"
+{
+    trigger OnRun()
+    var
+        Steps: Codeunit "GB Steps";
+        NoX: Record "GB X";
+        NoY: Record "GB Y";
+        NoZ: Record "GB Z";
+    begin
+        Steps.DoSteps(NoX, NoY, NoZ, '');
+    end;
+}
+
+// The outer run of a nested drop, like "GRC Outer" of ConsistentGuardedRunEnd.al (corpus PR 1568), with a record argument:
+// its OnRun runs GB Inner NoRec in a [CommitBehavior(CommitBehavior::Error)] procedure and then raises Error('').
+codeunit 98109 "GB Outer X"
+{
+    TableNo = "GB X";
+
+    trigger OnRun()
+    begin
+        PreviewStart();
+        Error('');
+    end;
+
+    var
+        InnerResult: Boolean;
+
+    [CommitBehavior(CommitBehavior::Error)]
+    local procedure PreviewStart()
+    var
+        Inner: Codeunit "GB Inner NoRec";
+    begin
+        InnerResult := Inner.Run();
+    end;
+}

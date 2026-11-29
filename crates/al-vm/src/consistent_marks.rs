@@ -442,7 +442,8 @@ impl Session {
     ///   nothing (GuardedRunId_InnerMarks*AndFails, GuardedRunInstance*_*AndFails). Inside another guarded run too, but
     ///   only without a record argument, called in a [CommitBehavior(CommitBehavior::Error)] procedure, and when the outer
     ///   run then fails with an `Error` (Preview_OuterGuardedRun_InnerStartsStateAndFails): the drop marks the outer run,
-    ///   whose end checks that shape (`outer_end_after_nested_drop`);
+    ///   whose end checks that shape (`outer_end_after_nested_drop`; an outer run with an argument also runs through
+    ///   `guarded-run-consistent-arg`);
     /// - no mark before, a successful run that leaves marks held or released by another variable: the error naming the
     ///   table marked first (GuardedRunId_InnerMarksRowThenOther_Succeeds, _InnerMarksOtherThenRow_Succeeds,
     ///   _InnerStartsAndStopsState_Succeeds, _InnerMarksTemporary_Succeeds, GuardedRunIdRec_InnerStartsState_Succeeds);
@@ -452,7 +453,8 @@ impl Session {
     ///   unchanged, or with an `Error` after the inner codeunit marked one other table: the error naming the caller's table
     ///   (GuardedRunId_CallerMarks_InnerGetFails, GuardedRunId_CallerMarksOther_InnerStartsStateAndFails).
     ///
-    /// A record argument is taken only as a database record of a table no mark names (`ArgFacts::end_shape`); the shapes of
+    /// Past the outer end after a nested drop, a record argument is taken only as a database record of a table no mark
+    /// names (`ArgFacts::end_shape`); the shapes of
     /// it no cell measures run through `guarded-run-consistent-arg` too (`ArgFacts::end_measured`). Any other shape is refused.
     pub(crate) fn guarded_run_end_marks(&mut self, start: RunStart, end: RunEnd) -> Result<Option<Signal>, Signal> {
         let (before, arg) = (start.marks, start.arg);
@@ -461,7 +463,7 @@ impl Session {
         let top_level = self.tx.guarded_runs.is_empty();
         let no_commit = self.commits == start.commits;
         if start.marks_dropped_inside {
-            self.outer_end_after_nested_drop(top_level && no_commit, before, &after, end)?;
+            self.outer_end_after_nested_drop(top_level && no_commit, arg, before, &after, end)?;
         }
         if before.is_empty() && after.is_empty() {
             return Ok(None);
@@ -547,16 +549,23 @@ impl Session {
     /// run of Preview_OuterGuardedRun_InnerStartsStateAndFails, which is not nested itself, has had no Commit (and no
     /// successful run, which commits) since it started, keeps no mark before or after, and fails with code Dialog (the cell
     /// raises `Error('')`; an `Error` with a text drops the same, GuardedRunId_InnerStartsStateAndFails). `top_level_no_commit`
-    /// is whether no other guarded run is running and nothing committed since this run started.
+    /// is whether no other guarded run is running and nothing committed since this run started. The cell runs the outer
+    /// codeunit without an argument (ConsistentGuardedRunEnd.al:1179 `Outer.Run()`); with one (`arg`) the end runs
+    /// through `guarded-run-consistent-arg` too.
     fn outer_end_after_nested_drop(
         &self,
         top_level_no_commit: bool,
+        arg: RunArg,
         before: &[(u32, MarkState)],
         after: &[(u32, MarkState)],
         end: RunEnd,
     ) -> Result<(), Signal> {
         if top_level_no_commit && before.is_empty() && after.is_empty() && end == RunEnd::Failed("Dialog") {
             assume(Assumption::GuardedRunConsistentEnd);
+            let measured_arg = arg == RunArg::None;
+            if !measured_arg {
+                assume(Assumption::GuardedRunConsistentArg);
+            }
             return Ok(());
         }
         Err(Signal::unsupported(
