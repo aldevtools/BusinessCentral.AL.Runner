@@ -187,9 +187,7 @@ fn run() -> Result<ExitCode, String> {
         return Err("--all-versions cannot be combined with --bc-version or --baseline".into());
     }
     let versions: Vec<&config::VersionEntry> = if args.all_versions {
-        let mut v: Vec<_> = cfg.versions.iter().collect();
-        v.sort_by_key(|v| v.major);
-        v
+        all_versions(&cfg)
     } else {
         vec![cfg.select(args.bc_version.as_deref())?]
     };
@@ -206,8 +204,12 @@ fn run() -> Result<ExitCode, String> {
     }
 
     if args.awaiting_assumptions {
-        let newest = newest_version(&versions);
-        return awaiting_assumptions(&mut args, &root, &oracle_path, &cfg, newest);
+        // Every configured version unless `--bc-version` names one: a pin may be recorded on one major only.
+        let checked: Vec<&config::VersionEntry> = match args.bc_version {
+            Some(_) => versions.clone(),
+            None => all_versions(&cfg),
+        };
+        return awaiting_assumptions(&mut args, &root, &oracle_path, &cfg, &checked);
     }
 
     let mut code = 0u8;
@@ -226,11 +228,11 @@ fn run() -> Result<ExitCode, String> {
 }
 
 /// The newest of `versions` (al-runner issue 7625): `--all-versions` sorts them by ascending major.
-fn newest_version<'a>(versions: &[&'a config::VersionEntry]) -> &'a config::VersionEntry {
-    versions
-        .iter()
-        .max_by_key(|v| v.major)
-        .expect("at least one version is selected")
+/// Every version of the oracle, the oldest major first.
+fn all_versions(cfg: &config::OracleFile) -> Vec<&config::VersionEntry> {
+    let mut v: Vec<_> = cfg.versions.iter().collect();
+    v.sort_by_key(|v| v.major);
+    v
 }
 
 /// `--check-citations` and `--rewrite-citations REV` (ADR-065 amendment 2), against the corpus checkout the oracle
@@ -291,13 +293,14 @@ fn convert_citations(root: &Path, paths: &[PathBuf], dry_run: bool) -> Result<Ex
 }
 
 /// `--awaiting-assumptions`: the assumptions that wait for a corpus pin, against the pinned corpus (`awaiting.rs`).
-/// Runs the codeunits the cases of the entries whose pin landed name, on one version, and fails with one message each.
+/// Runs the codeunits the cases of the entries whose pin landed name, on every selected version, and fails with one
+/// message each.
 fn awaiting_assumptions(
     args: &mut Args,
     root: &Path,
     oracle_path: &Path,
     cfg: &config::OracleFile,
-    version: &config::VersionEntry,
+    versions: &[&config::VersionEntry],
 ) -> Result<ExitCode, String> {
     use al_test_cli::awaiting::{self, Landed, Presence};
     let pin = awaiting::Pin::at_checkout(&root.join(&cfg.corpus_repo))?;
@@ -307,7 +310,19 @@ fn awaiting_assumptions(
         list.push((e, p));
     }
     if args.summary {
-        println!("{}", awaiting::summary(&list));
+        let oracle = oracle_case_ids(oracle_path, versions)?;
+        let mut lacking = std::collections::BTreeMap::new();
+        for (e, p) in &list {
+            if *p == Presence::Landed {
+                let keys = awaiting::keys(&pin, &e.awaiting)?;
+                let ids = oracle.iter().map(|k| (k.codeunit, k.name.as_str()));
+                lacking.insert(e.id, awaiting::without_oracle_case(&keys, ids).len());
+            }
+        }
+        println!(
+            "{}",
+            awaiting::summary(&list, |e| lacking.get(e.id).copied().unwrap_or(0))
+        );
         return Ok(ExitCode::SUCCESS);
     }
     for (e, p) in &list {
@@ -346,15 +361,19 @@ fn awaiting_assumptions(
     args.list_new_cases = None;
     let mut cases = Vec::new();
     // An entry whose cases run nothing (must-not-compile cases, other objects) selects no codeunit: nothing to run.
+    // Every selected version: an oracle recorded on one major only (the isolation-probe suites of BC 28) still decides.
     if args.select.is_active() {
-        run_version_passes(args, root, oracle_path, cfg, version, Some(&mut cases), true)?;
+        for version in versions {
+            run_version_passes(args, root, oracle_path, cfg, version, Some(&mut cases), true)?;
+        }
     }
     println!();
+    let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
     for (e, keys) in &landed {
         let v = awaiting::verdict(e.id, keys, &cases);
-        let m = awaiting::message(e, &v, &version.bc_version);
-        if v == awaiting::Verdict::NoOracleCase {
+        let m = awaiting::message(e, &v, &run.join(", "));
+        if matches!(v, awaiting::Verdict::NoOracleCase { .. }) {
             eprintln!("{m}");
         } else {
             println!("{m}");
@@ -362,6 +381,30 @@ fn awaiting_assumptions(
         }
     }
     Ok(ExitCode::from(u8::from(failed)))
+}
+
+/// The cases of an oracle file of `format`.
+fn parse_oracle(text: &str, format: config::OracleFormat) -> Result<Vec<oracle::OracleCase>, oracle::OracleError> {
+    match format {
+        config::OracleFormat::Junit => oracle::parse_junit(text),
+        config::OracleFormat::Xunit => oracle::parse_xunit(text).map(|v| v.into_iter().map(|c| c.case).collect()),
+    }
+}
+
+/// The case keys of every oracle file (the main JUnit and each suite's) of `versions`.
+fn oracle_case_ids(oracle_path: &Path, versions: &[&config::VersionEntry]) -> Result<Vec<al_testrun::CaseId>, String> {
+    let dir = oracle_path.parent().unwrap_or(Path::new("."));
+    let mut out = Vec::new();
+    for v in versions {
+        let files = std::iter::once((&v.junit, config::OracleFormat::Junit))
+            .chain(v.suites.iter().map(|s| (&s.oracle, s.format)));
+        for (file, format) in files {
+            let path = dir.join(file);
+            let cases = parse_oracle(&read(&path)?, format).map_err(|e| format!("{}: {e}", path.display()))?;
+            out.extend(cases.into_iter().map(|c| c.id));
+        }
+    }
+    Ok(out)
 }
 
 /// `--coverage-map`: which builtin overloads the corpus calls (`coverage.rs`).
@@ -1239,11 +1282,7 @@ fn run_version_inner(
         if suite.format == config::OracleFormat::Junit {
             clocks.extend(oracle::parse_clocks(&text).map_err(|e| format!("{}: {e}", path.display()))?);
         }
-        let cases = match suite.format {
-            config::OracleFormat::Junit => oracle::parse_junit(&text),
-            config::OracleFormat::Xunit => oracle::parse_xunit(&text).map(|v| v.into_iter().map(|c| c.case).collect()),
-        }
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+        let cases = parse_oracle(&text, suite.format).map_err(|e| format!("{}: {e}", path.display()))?;
         let suite_index = corpus::discover(&root.join(&suite.app)).map_err(|e| format!("{}: {e}", suite.app))?;
         suite_data.push((cases, suite_index));
     }
@@ -1739,6 +1778,7 @@ fn run_version_inner(
                     continue;
                 };
                 out.push(al_test_cli::awaiting::AwaitedCase {
+                    bc_version: version.bc_version.clone(),
                     codeunit: c.id.codeunit,
                     codeunit_name: cu.name.clone(),
                     name: c.id.name.clone(),
@@ -2483,19 +2523,6 @@ fn slowest_and_chain_lines(p: &al_testrun::runtime::Phases) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// al-runner issue 7625: under `--all-versions` the versions are sorted ascending; the newest is the last.
-    #[test]
-    fn the_newest_version_is_the_highest_major() {
-        let cfg = config::OracleFile::parse(
-            &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../oracle/oracle.toml")).unwrap(),
-        )
-        .unwrap();
-        let mut v: Vec<&config::VersionEntry> = cfg.versions.iter().collect();
-        v.sort_by_key(|v| v.major);
-        let top = cfg.versions.iter().map(|v| v.major).max().unwrap();
-        assert_eq!(newest_version(&v).major, top);
-    }
 
     /// ADR-065 amendment 1, item 2: a passing case of a suite's base list that the rename map sends to no oracle makes
     /// that suite's target red; the main app's target reports only its own.

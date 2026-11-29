@@ -6,11 +6,12 @@
 //! test, `<kind>:"<object>"` for a file without a test codeunit; `citation.rs`) or `must-not-compile:<stem>` (`mnc.rs`);
 //! `no-open-probe:<stem>` while the probe has no open corpus pull request (it never lands; every run warns).
 //! A citation is present when it resolves as a pinned one at the checkout, by kind and name wherever its file sits, so
-//! a moved file does not leave its entry waiting forever. An entry whose cases are all present has outlived its
-//! reason: `main.rs` `awaiting_assumptions` runs the codeunits they name (by id) and fails with one message per
-//! entry, "the pin landed: remove the assumption" when the pin agrees with the runtime, or "the pin contradicts the
-//! assumption: fix the code" when an awaited test fails. Some present is a warning, and so are landed tests the
-//! oracle of the run's version has no case of (the entry stays). `--summary` prints one line for a
+//! a moved file does not leave its entry waiting forever; a name that two objects of the kind share is an error, not a
+//! case that waits. An entry whose cases are all present has outlived its reason: `main.rs` `awaiting_assumptions`
+//! runs the test codeunits they name (by id) on every selected BC version and fails with one message per entry, "the
+//! pin landed: remove the assumption" when the pin agrees with the runtime, or "the pin contradicts the assumption:
+//! fix the code" when an awaited test fails on any version. Some present is a warning, and so are landed test
+//! codeunits or tests that no oracle of the selected versions has a case of (the entry stays). `--summary` prints one line for a
 //! status report, the oldest entry first. `tools/corpus_bump.sh` prints it after the baselines;
 //! `tests/awaiting_assumptions.rs` runs it in the normal suite (`AL_AWAITING_EXTRA` injects entries for its tests).
 //! Entry points: `with_extra`, `Pin`, `presence`, `keys`, `verdict`, `message`, `summary`.
@@ -184,7 +185,9 @@ impl Landed {
 }
 
 /// Whether awaited `case` is at `pin`, and what it then runs. A citation is there when it resolves as a pinned one
-/// (`citation::resolve`): the object by kind and name, wherever its file sits, and the member when it names one.
+/// (`citation::resolve`): the object by kind and name, wherever its file sits, and the member when it names one. It
+/// runs every test of a test codeunit cited without a member; any other codeunit runs nothing. An error when two
+/// objects of its kind share its name (`Corpus::named`): which one lands is not known.
 pub fn landed(pin: &Pin, case: &str) -> Result<Option<Landed>, String> {
     let c = match parse(case)? {
         Awaited::MustNotCompile(stem) => return Ok(pin.must_not_compile.contains(stem).then_some(Landed::Nothing)),
@@ -195,10 +198,18 @@ pub fn landed(pin: &Pin, case: &str) -> Result<Option<Landed>, String> {
         status: Status::Pinned,
         ..c.clone()
     };
+    if let n @ 2.. = pin.corpus.named(&c.kind, &c.object) {
+        return Err(format!(
+            "awaited case `{case}`: {n} objects of kind {} are named \"{}\" in the pinned corpus",
+            c.kind, c.object
+        ));
+    }
     Ok(match citation::resolve(&pinned, &pin.corpus, &BTreeSet::new()) {
         Err(_) => None,
         Ok(Resolved::Case(k)) => Some(Landed::Case(k)),
-        Ok(Resolved::Object { kind, id: Some(id) }) if kind == "codeunit" && c.member.is_none() => {
+        Ok(Resolved::Object { kind, id: Some(id) })
+            if kind == "codeunit" && c.member.is_none() && pin.corpus.is_test_codeunit(id) =>
+        {
             Some(Landed::Codeunit(id))
         }
         Ok(_) => Some(Landed::Nothing),
@@ -256,6 +267,8 @@ pub fn keys(pin: &Pin, w: &Awaiting) -> Result<Vec<Landed>, String> {
 /// One oracle case of a landed entry's codeunits, as the runtime ran it.
 #[derive(Debug, Clone)]
 pub struct AwaitedCase {
+    /// The BC version whose oracle has the case.
+    pub bc_version: String,
     pub codeunit: u32,
     /// The codeunit's name, for the messages.
     pub codeunit_name: String,
@@ -270,8 +283,8 @@ pub struct AwaitedCase {
 /// What the pinned corpus says about a landed entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    /// Every awaited case ends as on real BC: delete the entry and cite the pin. `through` of `total` cases still
-    /// ran through the assumption.
+    /// Every awaited case ends as on real BC: delete the entry and cite the pin. `through` of `total` cases (by
+    /// codeunit and test name, over every version and suite) still ran through the assumption.
     Remove { total: usize, through: usize },
     /// Awaited cases the runtime ends otherwise than real BC: the assumption is wrong.
     Contradicts { cases: Vec<String> },
@@ -279,40 +292,53 @@ pub enum Verdict {
     NotRun { cases: Vec<String> },
     /// The landed cases run nothing (must-not-compile cases, other objects): the check has nothing to compare.
     NoCases,
-    /// The landed cases name codeunits or tests the oracle of the version has no case of (recorded before the pin, or
-    /// on another major): a warning, and the entry stays until an oracle records them.
-    NoOracleCase,
+    /// Landed test codeunits or tests that no oracle of the selected versions has a case of (recorded before the pin):
+    /// a warning, and the entry stays until an oracle records them. `missing` names them (`without_oracle_case`).
+    NoOracleCase { missing: Vec<String> },
 }
 
-/// The verdict on `id`, from the oracle cases the entry's landed cases `keys` (`keys`) name.
+/// The test codeunits and tests of `keys` that no case of `cases` (codeunit id, test name) is, by codeunit id and test
+/// name.
+pub fn without_oracle_case<'a>(keys: &[Landed], cases: impl Iterator<Item = (u32, &'a str)> + Clone) -> Vec<String> {
+    let has = |cu: u32, test: Option<&str>| {
+        cases
+            .clone()
+            .any(|(c, name)| c == cu && test.is_none_or(|t| t.eq_ignore_ascii_case(name)))
+    };
+    keys.iter()
+        .filter_map(|k| match k {
+            Landed::Codeunit(cu) => (!has(*cu, None)).then(|| format!("codeunit {cu}")),
+            Landed::Case(k) => {
+                (!has(k.codeunit, Some(&k.name))).then(|| format!("codeunit {} test {}", k.codeunit, k.name))
+            }
+            Landed::Nothing => None,
+        })
+        .collect()
+}
+
+/// The verdict on `id`, from the oracle cases of every run version (`cases`) that the entry's landed cases `keys`
+/// (`keys`) name. A failing or not-run case on any version decides first; then a landed key without an oracle case
+/// keeps the entry (`Verdict::NoOracleCase`), so `Remove` speaks only for keys that were compared.
 pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase]) -> Verdict {
+    let names = |k: &Landed, cu: u32, name: &str| match k {
+        Landed::Codeunit(c) => *c == cu,
+        Landed::Case(k) => k.codeunit == cu && k.name.eq_ignore_ascii_case(name),
+        Landed::Nothing => false,
+    };
     let mine: Vec<&AwaitedCase> = cases
         .iter()
-        .filter(|c| {
-            keys.iter().any(|k| match k {
-                Landed::Codeunit(cu) => *cu == c.codeunit,
-                Landed::Case(k) => k.codeunit == c.codeunit && k.name.eq_ignore_ascii_case(&c.name),
-                Landed::Nothing => false,
-            })
-        })
+        .filter(|c| keys.iter().any(|k| names(k, c.codeunit, &c.name)))
         .collect();
-    if mine.is_empty() {
-        return if keys.iter().any(|k| k.codeunit().is_some()) {
-            Verdict::NoOracleCase
-        } else {
-            Verdict::NoCases
-        };
-    }
-    // The case as a pinned citation, so a search finds it in the code.
+    // The case as a pinned citation, so a search finds it in the code, and the version whose oracle has it.
     let label = |c: &AwaitedCase| {
-        Citation {
+        let token = Citation {
             status: Status::Pinned,
             kind: "codeunit".into(),
             object: c.codeunit_name.clone(),
             member: Some(c.name.clone()),
             cell: None,
-        }
-        .to_string()
+        };
+        format!("{token} on BC {}", c.bc_version)
     };
     let wrong: Vec<String> = mine
         .iter()
@@ -334,9 +360,20 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase]) -> Verdict {
     if !not_run.is_empty() {
         return Verdict::NotRun { cases: not_run };
     }
+    let missing = without_oracle_case(keys, mine.iter().map(|c| (c.codeunit, c.name.as_str())));
+    if !missing.is_empty() {
+        return Verdict::NoOracleCase { missing };
+    }
+    if mine.is_empty() {
+        return Verdict::NoCases;
+    }
+    // A case is counted once, whatever number of versions and suites ran it.
+    let key = |c: &&AwaitedCase| (c.codeunit, c.name.to_lowercase());
+    let total: BTreeSet<_> = mine.iter().map(key).collect();
+    let through: BTreeSet<_> = mine.iter().filter(|c| c.marks.contains(&id)).map(key).collect();
     Verdict::Remove {
-        total: mine.len(),
-        through: mine.iter().filter(|c| c.marks.contains(&id)).count(),
+        total: total.len(),
+        through: through.len(),
     }
 }
 
@@ -348,8 +385,9 @@ fn issues(w: &Awaiting) -> String {
     format!("al-runner {}", n.join(", "))
 }
 
-/// The message of a landed entry on BC `bc_version`: a failure, or the warning of `Verdict::NoOracleCase`.
-pub fn message(e: &Entry, v: &Verdict, bc_version: &str) -> String {
+/// The message of a landed entry checked on BC `bc_versions` (joined): a failure, or the warning of
+/// `Verdict::NoOracleCase`.
+pub fn message(e: &Entry, v: &Verdict, bc_versions: &str) -> String {
     let head = format!(
         "assumption `{}` ({}, waiting since {})",
         e.id,
@@ -373,19 +411,14 @@ pub fn message(e: &Entry, v: &Verdict, bc_version: &str) -> String {
         Verdict::NoCases => format!(
             "{head}: the pin's cases are in the corpus ({files}) but they run nothing: check the awaited cases."
         ),
-        Verdict::NoOracleCase => no_oracle_case_warning(e, bc_version),
+        Verdict::NoOracleCase { missing } => format!(
+            "warning: assumption `{}` ({}): the pin landed ({files}) but no oracle of BC {bc_versions} has a case of \
+             {}: the entry stays until an oracle records them",
+            e.id,
+            issues(&e.awaiting),
+            missing.join(", ")
+        ),
     }
-}
-
-/// The warning for a landed entry whose tests the oracle of BC `bc_version` has no case of (`Verdict::NoOracleCase`).
-pub fn no_oracle_case_warning(e: &Entry, bc_version: &str) -> String {
-    format!(
-        "warning: assumption `{}` ({}): the pin landed ({}) but the oracle of BC {bc_version} has no case of them: \
-         the entry stays until an oracle records them",
-        e.id,
-        issues(&e.awaiting),
-        e.awaiting.cases.join(", ")
-    )
 }
 
 /// The warning for an entry whose pin is partly in the corpus.
@@ -399,8 +432,9 @@ pub fn partial_warning(e: &Entry, present: &[&str], missing: &[&str]) -> String 
     )
 }
 
-/// The `--summary` line: how many entries wait, the oldest first, each with its state.
-pub fn summary(entries: &[(Entry, Presence)]) -> String {
+/// The `--summary` line: how many entries wait, the oldest first, each with its state. `lacking` counts the landed
+/// test codeunits and tests of an entry that no oracle has a case of (`without_oracle_case`): such an entry stays.
+pub fn summary(entries: &[(Entry, Presence)], lacking: impl Fn(&Entry) -> usize) -> String {
     if entries.is_empty() {
         return "awaiting assumptions: 0".into();
     }
@@ -412,7 +446,10 @@ pub fn summary(entries: &[(Entry, Presence)]) -> String {
                 Presence::Partial { present, missing } => {
                     format!("{} of {} cases landed", present.len(), present.len() + missing.len())
                 }
-                Presence::Landed => "pin landed, act now".to_string(),
+                Presence::Landed => match lacking(e) {
+                    0 => "pin landed, act now".to_string(),
+                    n => format!("pin landed, {n} of its cases in no oracle yet"),
+                },
             };
             let unopened = match without_probe(&e.awaiting).len() {
                 0 => String::new(),
@@ -456,6 +493,7 @@ mod tests {
 
     fn case(codeunit: u32, outcome: Outcome, bc_failed: bool, marks: &[&'static str]) -> AwaitedCase {
         AwaitedCase {
+            bc_version: "29.1".into(),
             codeunit,
             codeunit_name: format!("Cu {codeunit}"),
             name: "T".into(),
@@ -519,6 +557,29 @@ mod tests {
         assert_eq!(landed(&p, concat!("corpus", r#"-pr2:"Tb X""#)), Ok(None));
         assert_eq!(landed(&p, "must-not-compile:0001-x"), Ok(Some(Landed::Nothing)));
         assert_eq!(landed(&p, "must-not-compile:0002-y"), Ok(None));
+        // A codeunit that is no test codeunit runs nothing either, so its entry fails as one without cases instead of
+        // waiting for an oracle case forever (review r1 of PR 9637, HIGH 2).
+        let p = pin(
+            &["codeunit 50103 \"Cu Helper\"\n{\n    procedure H()\n    begin\n    end;\n}\n"],
+            &[],
+        );
+        let helper = landed(&p, concat!("corpus", r#"-pr2:"Cu Helper""#));
+        assert_eq!(helper, Ok(Some(Landed::Nothing)));
+        assert_eq!(verdict("a", &[Landed::Nothing], &[]), Verdict::NoCases);
+    }
+
+    /// Two objects of the awaited kind and name: an error, not an entry that waits (review r1 of PR 9637, MED 2).
+    #[test]
+    fn an_awaited_name_two_objects_share_is_an_error() {
+        let twin = CU_A.replace("50100", "50109");
+        let p = pin(&[CU_A, &twin], &[]);
+        let r = landed(&p, A.cases[0]);
+        assert!(
+            r.as_ref()
+                .is_err_and(|e| e.contains("2 objects of kind codeunit are named")),
+            "{r:?}"
+        );
+        assert!(presence(&p, &A).is_err());
     }
 
     /// A case without an open probe never lands, and the summary and the warning name it.
@@ -541,7 +602,9 @@ mod tests {
             no_probe_warning(&e, &without_probe(&e.awaiting))
                 .contains("no open corpus probe pull request for no-open-probe:R1Planned")
         );
-        assert!(summary(&[(e, Presence::Waiting)]).contains("since 2026-10-24, waiting, 1 without an open probe)"));
+        assert!(
+            summary(&[(e, Presence::Waiting)], |_| 0).contains("since 2026-10-24, waiting, 1 without an open probe)")
+        );
     }
 
     /// A path, a pinned citation or a malformed token is an error, never a case that waits forever.
@@ -615,8 +678,8 @@ mod tests {
             v,
             Verdict::Contradicts {
                 cases: vec![
-                    concat!("corpus", r#":"Cu 1"/T"#).into(),
-                    concat!("corpus", r#":"Cu 2"/T"#).into()
+                    concat!("corpus", r#":"Cu 1"/T on BC 29.1"#).into(),
+                    concat!("corpus", r#":"Cu 2"/T on BC 29.1"#).into()
                 ]
             }
         );
@@ -635,24 +698,70 @@ mod tests {
         assert_eq!(verdict("a", &[Landed::Nothing], &cases), Verdict::NoCases);
     }
 
-    /// Landed codeunits or tests that the version's oracle has no case of: a warning that names the version, and the
-    /// entry stays (the oracle was recorded before the pin, or on another major).
+    /// Landed codeunits or tests that no oracle of the checked versions has a case of: a warning that names them and
+    /// the versions, and the entry stays (the oracle was recorded before the pin).
     #[test]
-    fn landed_tests_the_oracle_lacks_are_a_warning_that_names_the_version() {
+    fn landed_tests_the_oracles_lack_are_a_warning_that_names_them_and_the_versions() {
         let keys = [Landed::Codeunit(1), Landed::Nothing];
         let other = [case(3, Outcome::Pass, false, &[])];
-        assert_eq!(verdict("a", &keys, &[]), Verdict::NoOracleCase);
-        assert_eq!(verdict("a", &keys, &other), Verdict::NoOracleCase);
-        let w = message(&entry("a", "2026-10-24"), &Verdict::NoOracleCase, "29.1");
+        let none = Verdict::NoOracleCase {
+            missing: vec!["codeunit 1".into()],
+        };
+        assert_eq!(verdict("a", &keys, &[]), none);
+        assert_eq!(verdict("a", &keys, &other), none);
+        let w = message(&entry("a", "2026-10-24"), &none, "27.5, 28.5, 29.1");
         assert!(
-            w.starts_with("warning: assumption `a`") && w.contains("the oracle of BC 29.1 has no case of them"),
+            w.starts_with("warning: assumption `a`")
+                && w.contains("no oracle of BC 27.5, 28.5, 29.1 has a case of codeunit 1"),
             "{w}"
+        );
+    }
+
+    /// A case that only another version's oracle has (the isolation-probe suites of BC 28) decides like any other:
+    /// it fails the check (review r1 of PR 9637, HIGH 1).
+    #[test]
+    fn a_case_of_another_versions_oracle_decides() {
+        let keys = [Landed::Codeunit(1)];
+        let mut c = case(1, Outcome::Fail("e".into()), false, &[]);
+        c.bc_version = "28.5".into();
+        assert_eq!(
+            verdict("a", &keys, &[c]),
+            Verdict::Contradicts {
+                cases: vec![concat!("corpus", r#":"Cu 1"/T on BC 28.5"#).into()]
+            }
+        );
+    }
+
+    /// One landed key without an oracle case keeps the entry: `Remove` speaks only for compared keys (review r1 of
+    /// PR 9637, MED 1).
+    #[test]
+    fn a_landed_key_without_an_oracle_case_keeps_the_entry() {
+        let keys = [Landed::Codeunit(1), Landed::Codeunit(2)];
+        let cases = [case(1, Outcome::Pass, false, &["a"])];
+        assert_eq!(
+            verdict("a", &keys, &cases),
+            Verdict::NoOracleCase {
+                missing: vec!["codeunit 2".into()]
+            }
+        );
+        let keys = [
+            Landed::Codeunit(1),
+            Landed::Case(CaseId {
+                codeunit: 1,
+                name: "U".into(),
+            }),
+        ];
+        assert_eq!(
+            verdict("a", &keys, &cases),
+            Verdict::NoOracleCase {
+                missing: vec!["codeunit 1 test U".into()]
+            }
         );
     }
 
     #[test]
     fn the_summary_counts_and_lists_the_oldest_first() {
-        assert_eq!(summary(&[]), "awaiting assumptions: 0");
+        assert_eq!(summary(&[], |_| 0), "awaiting assumptions: 0");
         let list = sorted(vec![entry("new", "2026-10-24"), entry("old", "2026-10-20")]);
         let with: Vec<(Entry, Presence)> = list
             .into_iter()
@@ -666,8 +775,13 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            summary(&with),
+            summary(&with, |_| 0),
             "awaiting assumptions: 2 (1 with the pin landed), oldest first: old (al-runner #5806, since 2026-10-20, pin landed, act now); new (al-runner #5806, since 2026-10-24, waiting)"
+        );
+        // A landed entry the oracles lack cases of stays: its state says so (review r1 of PR 9637, LOW 3).
+        assert!(
+            summary(&with, |e| usize::from(e.id == "old"))
+                .contains("old (al-runner #5806, since 2026-10-20, pin landed, 1 of its cases in no oracle yet)")
         );
     }
 
