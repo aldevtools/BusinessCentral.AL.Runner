@@ -292,14 +292,14 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `report_render.rs`: The report render process. Entry: `RenderHost`.
 - `report_render_pieces.rs`: The `PrepareFn` of a run. Entry: `prepare`.
 - `explain.rs`: --explain: where a test was refused or failed. Entry: `describe`.
-- `host.rs`: The command line's session host (ADR-006) and run clock. Entry: `SystemClock`, `RunClock`.
+- `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
 - `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
-- `install.rs`: The install code of each app. Entry: `plan`.
+- `install.rs`: Each app's install code. Entry: `plan`.
 - `install_orders.rs`: Install order of apps with no dependency path. Entry: `split_microsoft`, `install_partner_apps`.
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
 - `install_proof.rs`: A partner group's install graph. Entry: `Graph::of`.
 - `install_subsets.rs`: Runs proving a group's install is order-free. Entry: `Proof::settle`.
-- `impact_static.rs`: Static selection: the graph of routines, objects. Entry: `Graph`.
+- `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
@@ -371,7 +371,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install_footprint.rs`: Footprint of a partner app's install session. Entry: `install_footprint_start`.
 - `stop_left.rs`: What stopped partner Company Triggers left. Entry: `before_stop`.
 - `order_trial.rs`: A subscriber whose install order is not known runs… Entry: `trial_start`.
-- `callstack.rs`: The AL call stack of an error and the live stack. Entry: `add_frame`.
+- `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.
 - `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner (open corpus PR 1650). Entry: `uncalled_tree_pair`, `uncalled_tree_path`, `codeunit_run_noting_caller`.
@@ -459,9 +459,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
-- `session_fields.rs`: Every `Session` field in one class of one table. Entry: `Session::at_rest_why`.
-- `login_image.rs`: Session image after the raised login, and a new session made to hold it. Entry: `Session::login_image`.
-- `resource_reads.rs`: App resource files a session read, and if their texts changed. Entry: `Session::resource_reads`, `TextsRead`.
+- `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
+- `login_image.rs`: Session image after the raised login; a session holding it. Entry: `Session::login_image`.
+- `resource_reads.rs`: Resource files a session read; changed texts. Entry: `Session::resource_reads`, `TextsRead`.
 - `sqlcount.rs`: The model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `Session::task_scheduler_op`.
 - `temp_blob_impl_field.rs`: Blob fields a Temp Blob or local temp record streamed. Entry: `Session::note_temp_blob_impl_field`.

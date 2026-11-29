@@ -300,9 +300,14 @@ impl DotNetState {
             kept(&mut cleared.iter().map(|h| (*h, None))),
             kept(&mut entry_streams.iter().map(|h| (*h, None))),
         ];
+        let content = crate::state_render::content;
         format!(
-            "{host_calls} {live_bridges:?} {written:?} {} {sets:?} {password_rng:?}",
-            element_streams.all_gone()
+            "{host_calls} {} {} {} {} {}",
+            content(&live_bridges),
+            content(&written),
+            element_streams.all_gone(),
+            content(&sets),
+            content(password_rng)
         )
     }
 
