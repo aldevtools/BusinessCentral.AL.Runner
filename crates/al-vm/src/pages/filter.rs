@@ -239,9 +239,10 @@ impl Session {
     /// reads its window, and the runner then reads the row it stands on once more, as on a page with OnAfterGetCurrRecord
     /// (pages/triggers/PnF04ListOpenReads.al:165 ListOpen_FilteredView `RRRRC` over two rows). Which step reads which row on the
     /// page with OnAfterGetRecord alone is not measured: main's reads run under assumption
-    /// `testpage-filter-after-get-record-only-reads`. On a page opened with OpenEdit a Last as the test's next call refuses
-    /// (`refuse_last_after_filter_landing`): BC reads `B;C;` over the filter and the Last, the runner `B;C;B;`
-    /// (pages/currpage/ListValidateFilterRefresh.al:934 List_ResetAfterTestFilterUpdateFalse `open`, page 97584).
+    /// `testpage-filter-after-get-record-only-reads`. On the facts of pages/currpage/ListValidateFilterRefresh.al:934
+    /// List_ResetAfterTestFilterUpdateFalse a Last as the test's next call refuses (`refuse_last_after_filter_landing`): BC reads
+    /// `B;C;` over the filter and the Last, the runner `B;C;B;`. Those facts: the test's own OpenEdit (:639), page 97584
+    /// declaring OnAfterGetRecord as its only trigger and only plain properties (:134-190).
     fn filter_landing_after_get_record_only(&self, st: &St, set_filter: bool) {
         let shape = set_filter
             && st.borrow().host.is_none()
@@ -250,8 +251,10 @@ impl Session {
             && self.declares_only_after_get_record(st);
         if shape {
             assume(Assumption::TestpageFilterAfterGetRecordOnlyReads);
-            let edit = st.borrow().mode == PageMode::Edit;
-            st.borrow_mut().filter_landed_after_get_record_only = edit;
+            let cell = st.borrow().mode == PageMode::Edit
+                && st.borrow().opened_by_test
+                && self.page_declares_within(st, &["onaftergetrecord"], &[]);
+            st.borrow_mut().filter_landed_after_get_record_only = cell;
         }
     }
 

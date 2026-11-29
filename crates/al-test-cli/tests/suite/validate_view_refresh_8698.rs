@@ -6,7 +6,7 @@
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use al_builtins::assumptions::Assumption::{
-    ListValidateViewRefresh, TestPageGetFieldControlId, ValidateUpdateFalseRereadsRow,
+    ListValidateViewRefresh, TestPageGetFieldControlId, TestpageFilterAfterGetRecordOnlyReads, ValidateUpdateFalseRereadsRow,
 };
 use al_test_cli::report::Outcome;
 
@@ -255,4 +255,22 @@ fn wide_page_reads_need_their_field_type() {
         let o = outcomes(&src.replacen(read, to, 1), "LT RFU Neighbor Tests");
         refused(&o, "Wide_AsIntegerOnText_BetweenSteps");
     }
+}
+
+/// Last right after a TestPage filter refuses only on the facts of ListValidateFilterRefresh.al:639-643 (the test's own OpenEdit,
+/// page 97584 at :134-190: OnAfterGetRecord its only trigger, plain properties). A page run modally (Microsoft's 137038 "SCM
+/// Transfers" shape), a page with Editable = false and a page with another trigger keep main's answer under the assumption.
+#[test]
+fn filter_last_refuses_only_the_cells_open_and_page() {
+    let src = format!(
+        "{}\n{}",
+        include_str!("../../../../tests/neighbors/pin-bump-pages-8717-filter/src/Neighbors.al"),
+        include_str!("../../../../tests/neighbors/pin-bump-pages-8717-filter/src/ModalNeighbors.al")
+    );
+    let o = outcomes(&src, "NB FL Modal Tests");
+    let bad: Vec<_> = o
+        .iter()
+        .filter(|(_, r, marks)| *r != Outcome::Pass || *marks != [TestpageFilterAfterGetRecordOnlyReads])
+        .collect();
+    assert!(o.len() == 4 && bad.is_empty(), "{bad:#?}");
 }

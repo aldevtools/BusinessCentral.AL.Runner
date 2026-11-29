@@ -7,3 +7,7 @@ NB FL Tests::AgrList_OpenView_SetFilter_Last_Assumed	ASSUMED testpage-filter-aft
 NB FL Tests::AgrList_SetFilter_ReadThenLast_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
 NB FL Tests::AgrList_SetFilter_Next_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
 NB FL Tests::AgrList_SetFilter_CloseReopen_Last_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
+NB FL Modal Tests::ReadOnlyList_RunModal_SetFilter_Last_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
+NB FL Modal Tests::AgrList_RunModal_SetFilter_Last_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
+NB FL Modal Tests::ReadOnlyList_OpenEdit_SetFilter_Last_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
+NB FL Modal Tests::OpenPageList_OpenEdit_SetFilter_Last_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
