@@ -52,12 +52,16 @@ codeunit 97345 "CHM Modal Tests"
     var
         Row: Record "CEM Row";
         Card: Page "CEM Card";
+        Res: Action;
     begin
         Help.Setup('none', 'card', 7);
         Row.Get('R1');
         Card.SetRecord(Row);
         Card.LookupMode(true);
-        asserterror Card.RunModal();
+        asserterror begin
+            Res := Card.RunModal();
+            Error('CEM_NO_ERROR');
+        end;
         Check('CEM handler error', 'Q-card LookupCancel; C-card; ');
     end;
 
@@ -67,11 +71,15 @@ codeunit 97345 "CHM Modal Tests"
     procedure CardStaticRunModal_Filtered_HandlerError()
     var
         Row: Record "CEM Row";
+        Res: Action;
     begin
         Help.Setup('none', 'card', 7);
         Row.Get('R1');
         Row.SetRange("Code", 'R1');
-        asserterror Page.RunModal(Page::"CEM Card", Row);
+        asserterror begin
+            Res := Page.RunModal(Page::"CEM Card", Row);
+            Error('CEM_NO_ERROR');
+        end;
         Check('CEM handler error', 'Q-card LookupCancel; C-card; ');
     end;
 
@@ -81,10 +89,14 @@ codeunit 97345 "CHM Modal Tests"
     procedure ListStaticRunModal_Unfiltered_HandlerError()
     var
         Row: Record "CEM Row";
+        Res: Action;
     begin
         Help.Setup('none', 'list', 7);
         Row.Get('R1');
-        asserterror Page.RunModal(Page::"CEM List", Row);
+        asserterror begin
+            Res := Page.RunModal(Page::"CEM List", Row);
+            Error('CEM_NO_ERROR');
+        end;
         Check('CEM handler error', 'Q-list LookupCancel; C-list; ');
     end;
 
@@ -94,11 +106,15 @@ codeunit 97345 "CHM Modal Tests"
     procedure CardStaticRunModal_Temporary_HandlerError()
     var
         Row: Record "CEM Row" temporary;
+        Res: Action;
     begin
         Help.Setup('none', 'card', 7);
         Row."Code" := 'R1';
         Row.Insert();
-        asserterror Page.RunModal(Page::"CEM Card", Row);
+        asserterror begin
+            Res := Page.RunModal(Page::"CEM Card", Row);
+            Error('CEM_NO_ERROR');
+        end;
         Check('CEM handler error', 'Q-card LookupCancel; C-card; ');
     end;
 
@@ -108,10 +124,14 @@ codeunit 97345 "CHM Modal Tests"
     procedure CardStaticRunModal_HandlerRecordNotFound()
     var
         Row: Record "CEM Row";
+        Res: Action;
     begin
         Help.Setup('none', 'card', 7);
         Row.Get('R1');
-        asserterror Page.RunModal(Page::"CEM Card", Row);
+        asserterror begin
+            Res := Page.RunModal(Page::"CEM Card", Row);
+            Error('CEM_NO_ERROR');
+        end;
         Assert.AreEqual('Q-card LookupCancel; C-card; ', Cfg.Take(), 'the triggers that ran');
         Cfg.Quiet();
     end;
@@ -122,10 +142,14 @@ codeunit 97345 "CHM Modal Tests"
     procedure CardStaticRunModal_HandlerReadsThenError()
     var
         Row: Record "CEM Row";
+        Res: Action;
     begin
         Help.Setup('none', 'card', 7);
         Row.Get('R1');
-        asserterror Page.RunModal(Page::"CEM Card", Row);
+        asserterror begin
+            Res := Page.RunModal(Page::"CEM Card", Row);
+            Error('CEM_NO_ERROR');
+        end;
         Check('CEM handler error', 'Q-card LookupCancel; C-card; ');
     end;
 
@@ -135,11 +159,15 @@ codeunit 97345 "CHM Modal Tests"
     procedure ListStaticRunModal_HandlerError_ClosePageError()
     var
         Row: Record "CEM Row";
+        Res: Action;
     begin
         Help.Setup('close', 'list', 7);
         Row.Get('R1');
         Row.SetRange("Code", 'R1');
-        asserterror Page.RunModal(Page::"CEM List", Row);
+        asserterror begin
+            Res := Page.RunModal(Page::"CEM List", Row);
+            Error('CEM_NO_ERROR');
+        end;
         Check('One or more errors occurred while closing the page.\CEM close page error', 'Q-list LookupCancel; C-list; ');
     end;
 
@@ -147,6 +175,23 @@ codeunit 97345 "CHM Modal Tests"
     [Test]
     [HandlerFunctions('CardRaises')]
     procedure CardStaticRunModal_HandlerError_Pinned()
+    var
+        Row: Record "CEM Row";
+        Res: Action;
+    begin
+        Help.Setup('none', 'card', 7);
+        Row.Get('R1');
+        asserterror begin
+            Res := Page.RunModal(Page::"CEM Card", Row);
+            Error('CEM_NO_ERROR');
+        end;
+        Check('CEM handler error', 'Q-card LookupCancel; C-card; ');
+    end;
+
+    // The result of Page.RunModal not used (the pins assign it to an Action, :37).
+    [Test]
+    [HandlerFunctions('CardRaises')]
+    procedure CardStaticRunModal_ResultNotUsed_HandlerError()
     var
         Row: Record "CEM Row";
     begin
