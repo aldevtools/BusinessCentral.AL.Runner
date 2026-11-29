@@ -270,10 +270,37 @@ impl Session {
             .flatten())
     }
 
-    /// The session facts of every CaptionClassOwnArea.al pin: its one subscriber is static (:65), so no subscription is bound, and
-    /// the session language is the default one (`s` at :622), 1033.
+    /// The session facts of every CaptionClassOwnArea.al pin: its one subscriber is static (:65), so the test binds no
+    /// subscription, and the session language is the default one (`s` at :622), 1033. The pin ran in a session whose login
+    /// bound one subscription of its own: Base Application's codeunit 5153 "API - Upd. Ref. Fields Binder" binds its
+    /// "API - Update Referenced Fields" in OnAfterLogin while ApiServicesEnabled is true (the server default,
+    /// dotnet/server_classes.rs), so a session with that binding alone, or with none, is the pinned one.
     fn own_area_session_pinned(&self) -> bool {
-        self.global_language() == 1033 && self.bound_subscriptions().is_empty()
+        if self.global_language() != 1033 {
+            return false;
+        }
+        let engine = self.engine();
+        let bound: Vec<(String, String)> = self
+            .events
+            .bindings
+            .iter()
+            .filter_map(|b| b.instance.upgrade())
+            .map(|i| {
+                let o = &engine.program.objects[i.borrow().object as usize];
+                let app = engine
+                    .program
+                    .apps
+                    .get(o.app as usize)
+                    .map_or_else(String::new, |a| a.name.clone());
+                (o.name.clone(), app)
+            })
+            .collect();
+        bound.is_empty()
+            || bound
+                == [(
+                    "API - Update Referenced Fields".to_string(),
+                    "Base Application".to_string(),
+                )]
     }
 
     /// Whether the test calls on page `st` since it opened, the running one last, are a prefix of `pinned` and every one before
