@@ -523,7 +523,7 @@ fn assume_partner_dependency_company_triggers(
 /// 1589, IsInstallSessionTests.al:65). Without backup data a dependency app's subscriber runs only in the session company
 /// (decision 5, `install_app_under_test`). When one exists, the tables of the apps under test that their per-company
 /// install code and the installed apps' Company Triggers subscribers write are `InstallFacts::company_open_elsewhere`:
-/// refused in the other declared companies (al-vm `companies.rs`).
+/// refused in the other declared companies outside install code (al-vm `companies.rs`).
 fn refuse_company_open_elsewhere(lowered: &Lowered, events: &al_vm::events::Registry, out: &mut InstallFacts) {
     if company_open_subscribers(lowered, events, |o| lowered.dependency[o]).is_empty() {
         return;

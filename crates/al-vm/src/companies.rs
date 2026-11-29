@@ -162,6 +162,7 @@ impl Session {
                 && company != self.companies[0]
                 && self.companies.iter().any(|c| c == company)
                 && !backed_company
+                && !self.install_scope
                 && (self.engine.install_facts.get())
                     .is_some_and(|f| f.company_open_elsewhere.contains(&(t.object as usize)))
             {

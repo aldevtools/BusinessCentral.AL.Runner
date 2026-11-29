@@ -940,9 +940,12 @@ fn a_company_install_code_run_once_deleted_starts_empty_in_every_test_codeunit()
 // company (decision 5), so in the other company what the app's per-company install code wrote is refused. Without such a
 // subscriber the other company keeps its answer.
 const EVENTS_MAIN: &str = "table 60901 Seed { fields { field(1; K; Code[20]) { } } }
+    table 60902 Shared { DataPerCompany = false; fields { field(1; K; Code[40]) { } } }
     codeunit 60905 Inst { Subtype = Install;
-        trigger OnInstallAppPerCompany() var S: Record Seed; begin S.K := 'X'; S.Insert(); end; }
+        trigger OnInstallAppPerCompany() var S: Record Seed; Sh: Record Shared;
+        begin S.K := 'X'; S.Insert(); if S.Get('X') then; Sh.K := CompanyName(); Sh.Insert(); end; }
     codeunit 60102 T { Subtype = Test;
+        [Test] procedure InstallCodeRanToItsEndInEachCompany() var Sh: Record Shared; begin if Sh.Count() <> 2 then Error('rows %1', Sh.Count()); end;
         [Test] procedure SeedInTheSessionCompany() var S: Record Seed; begin S.Get('X'); end;
         [Test] procedure SeedInTheOtherCompany() var S: Record Seed; begin S.ChangeCompany('My Company'); S.Get('X'); end; }";
 
@@ -954,8 +957,9 @@ fn install_rows_in_the_other_company_are_refused_when_a_dependency_subscribes_to
     let main = format!("{COMPANY_TABLE}\n{EVENTS_MAIN}");
     let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
     assert!(
-        matches!(&o[1].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("IsInstallSessionTests.al:65")),
+        matches!(&o[2].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("IsInstallSessionTests.al:65")),
         "{o:?}"
     );
 }
