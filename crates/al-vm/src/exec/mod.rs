@@ -552,6 +552,7 @@ pub(crate) enum AuxSite {
     /// right side `var_decimal_field::checked_store` names.
     VarDecimal {
         i: u16,
+        store: al_builtins::ops::VarStore,
     },
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {

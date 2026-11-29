@@ -148,6 +148,9 @@ impl Session {
         f: &mut Frame,
     ) -> Result<(), Signal> {
         al_builtins::text::check_unaudited()?;
+        if f.decimal_fields != 0 {
+            self.var_decimal_builtin_back(id, args, values, f)?;
+        }
         if let Some((p, v)) = recv {
             self.write_native_back(p, v, f, id)?;
         }
@@ -991,7 +994,7 @@ impl Session {
             self.events.next_var_codeunits = self.var_codeunits_of(object, routine, args, &values, f);
         }
         if facts.var_decimals {
-            self.events.next_decimal_fields = self.decimal_fields_of(object, routine, &inst, args, f);
+            self.events.next_decimal_fields = self.decimal_fields_of(object, routine, args, f);
         }
         let var_lens = facts.var_lens;
         if var_lens {
@@ -1008,8 +1011,7 @@ impl Session {
             self.watch_var_globals(object, routine, &inst, args, &values, f)
         };
         if try_call {
-            let local_records = self.try_local_records(object, routine, args, f);
-            self.enter_used_try(object, routine, local_records);
+            self.enter_used_try(object, routine);
         }
         // The take below writes back only what this call's routine left as it failed (errors/TestTryFunctionContracts.al:85-95,
         // codeunits/TestScopeIsolationContracts.al:63-77): what an earlier error left, wherever it ended, is not this call's.

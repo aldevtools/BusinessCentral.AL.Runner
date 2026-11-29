@@ -815,8 +815,8 @@ impl Session {
                 }
                 _ => v,
             },
-            AuxSite::VarDecimal { i } => {
-                self.var_decimal_store(f, *i, &v)?;
+            AuxSite::VarDecimal { i, store } => {
+                self.var_decimal_store(f, *i, *store, &v)?;
                 v
             }
             AuxSite::TddStub { stub, ty } => {

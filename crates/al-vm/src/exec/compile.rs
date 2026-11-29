@@ -1436,10 +1436,10 @@ impl<'a> Compiler<'a> {
                 self.emit(Op::StoreVarSectionValue { p, a });
             }
             // The value is checked before the store, which a field bound to the parameter may raise on (`var_decimal_field`).
-            ir::Place::Local(i) if self.var_decimal_checked(*i, e) => {
+            ir::Place::Local(i) if let Some(store) = self.var_decimal_checked(*i, e) => {
                 let i = u16::try_from(*i).map_err(|_| ())?;
                 let a = self.expr_any(e)?;
-                self.aux(AuxSite::VarDecimal { i }, a, a);
+                self.aux(AuxSite::VarDecimal { i, store }, a, a);
                 let pi = self.place(p);
                 self.emit(Op::StoreLocal { i, a, p: pi });
             }
@@ -1465,16 +1465,19 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// `:=` of `e` to local `i` is checked (`AuxSite::VarDecimal`): `i` is a `var` Decimal parameter of a codeunit procedure
-    /// (the callee the cells measure, `Session::decimal_fields_of`) and `e` a right side they measure
-    /// (`var_decimal_field::checked_store`).
-    fn var_decimal_checked(&self, i: usize, e: &ir::Expr) -> bool {
-        !self.trigger
-            && matches!(self.program.objects[self.object].kind, ir::ObjKind::Codeunit)
+    /// The write `:=` of `e` to local `i` is, when it is checked (`AuxSite::VarDecimal`): `i` is a `var` Decimal parameter of
+    /// a procedure of a codeunit or a table (the callees the cells measure, `Session::decimal_fields_of`) and `e` a right side
+    /// they measure (`var_decimal_field::checked_store`).
+    fn var_decimal_checked(&self, i: usize, e: &ir::Expr) -> Option<al_builtins::ops::VarStore> {
+        let measured = !self.trigger
+            && matches!(
+                self.program.objects[self.object].kind,
+                ir::ObjKind::Codeunit | ir::ObjKind::Table
+            )
             && i < self.params
             && self.by_var.get(i) == Some(&true)
-            && matches!(self.locals_ty.get(i), Some(RtType::Decimal))
-            && crate::var_decimal_field::checked_store(e, &self.locals_ty, self.params, self.by_var)
+            && matches!(self.locals_ty.get(i), Some(RtType::Decimal));
+        measured.then(|| crate::var_decimal_field::checked_store(i, e, &self.locals_ty, self.params, self.by_var))?
     }
 
     /// The slot of local `i` for `fieldref_value_temporal`: a parameter (`var` or by value), the named return value, or a local

@@ -4,7 +4,8 @@
 //! BC checks a Decimal field's range, -999,999,999,999,999.99 to 999,999,999,999,999.99, where a value is written, and
 //! raises the range error of `Format` (`format::decimal_range_error`; the value as it is kept to 18 digits, so a compound
 //! assignment shows the computed value) before the field changes. Cells: corpus pull request 1630 (merged,
-//! DecimalOverflowCells.al) and corpus pull request 1669 (open, at c67f59c1, DecimalOverflowMore.al), by cell name.
+//! DecimalOverflowCells.al) and corpus pull request 1669 (merged as cd48874a, not yet in the pin,
+//! DecimalOverflowMore.al), by cell name.
 
 use super::super::Arith;
 use crate::assumptions::{Assumption, assume};
@@ -24,9 +25,25 @@ pub enum FieldWrite {
     FieldRefValue,
     /// `FieldRef.Validate(X)`.
     FieldRefValidate,
-    /// `Param := V` inside a callee whose `var` Decimal parameter is bound to the field, in the shape of assumption
-    /// `decimal-var-field-range` (al-vm `var_decimal_field.rs` owns that shape; BC checks at the assignment, issue 9548).
-    VarArgument,
+    /// A write inside a callee to its `var` Decimal parameter bound to the field, in the shapes of assumption
+    /// `decimal-var-field-range` (al-vm `var_decimal_field.rs` owns the binding; BC checks at the write, issue 9548).
+    VarArgument(VarStore),
+}
+
+/// The write to a `var` Decimal parameter bound to a field (`FieldWrite::VarArgument`), as the cells of corpus pull
+/// request 1669 (DecimalOverflowMore.al, codeunit 73113) tell them apart.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum VarStore {
+    /// `X := V`, `V` a by-value Decimal parameter (`SetTo`).
+    Param,
+    /// `X := 10000000000000000.0` (`SetPastAndBack`, the subscribers of codeunit 73115).
+    Literal,
+    /// `X += V` (`AddTo`).
+    Add,
+    /// `X := V * 10` (`SetTimes10`).
+    Product,
+    /// `L.Get(1, X)` as a statement (`ListGet`).
+    ListGet,
 }
 
 /// The largest Decimal a record field takes, 999,999,999,999,999.99.
@@ -73,7 +90,7 @@ fn out_of_range(d: Decimal, write: FieldWrite, temporary: impl FnOnce() -> Optio
         return Ok(());
     }
     assume(match write {
-        FieldWrite::VarArgument => Assumption::DecimalVarFieldRange,
+        FieldWrite::VarArgument(_) => Assumption::DecimalVarFieldRange,
         _ => Assumption::DecimalFieldAssignRange,
     });
     crate::native::raise(message, &code)
@@ -108,10 +125,16 @@ fn measured(write: FieldWrite, temporary: bool, positive: bool, at_995: bool) ->
         (W::FieldRefValue, false, true) => positive,
         // `fieldref_validate_1e15`.
         (W::FieldRefValidate, false, false) => positive,
-        // 1669 `field_varset_1e16`, `field_varset_back`.
-        (W::VarArgument, false, false) => positive,
-        // 1669 `temp_varset_1e16`.
-        (W::VarArgument, true, false) => positive,
+        // 1669 `field_varset_1e16`, `field_varset_neg1e16`.
+        (W::VarArgument(VarStore::Param), false, false) => true,
+        // `temp_varset_1e16`.
+        (W::VarArgument(VarStore::Param), true, false) => positive,
+        // `field_varset_995`.
+        (W::VarArgument(VarStore::Param), false, true) => positive,
+        // `field_varset_back`, `field_event_1e16`; `field_plusassign_1e16`; `field_times10_1e15`; `field_listget_1e16`.
+        (W::VarArgument(VarStore::Literal | VarStore::Add | VarStore::Product | VarStore::ListGet), false, false) => {
+            positive
+        }
         _ => false,
     }
 }
@@ -166,19 +189,22 @@ mod tests {
     fn a_var_argument_raises_only_past_the_measured_values() {
         let normal = || Some(false);
         let temp = || Some(true);
-        // 1669 `field_varset_1e16`, `temp_varset_1e16`: both record kinds, positive, 1,000,000,000,000,000 and beyond.
-        assert!(range_text(field_write_range(d("1e16"), FieldWrite::VarArgument, normal)).is_some());
-        assert!(range_text(field_write_range(d("1e15"), FieldWrite::VarArgument, temp)).is_some());
-        // No var-argument cell for a negative value or for .995: main's store.
-        assert!(range_text(field_write_range(d("-1e16"), FieldWrite::VarArgument, normal)).is_none());
-        assert!(
-            range_text(field_write_range(
-                d("999999999999999.995"),
-                FieldWrite::VarArgument,
-                normal
-            ))
-            .is_none()
-        );
+        let var = |d, s| field_write_range(d, FieldWrite::VarArgument(s), normal);
+        // 1669 `field_varset_1e16`, `field_varset_neg1e16`, `field_varset_995`.
+        assert!(range_text(var(d("1e16"), VarStore::Param)).is_some());
+        assert!(range_text(var(d("-1e16"), VarStore::Param)).is_some());
+        assert!(range_text(var(d("999999999999999.995"), VarStore::Param)).is_some());
+        // `field_plusassign_1e16`, `field_listget_1e16`: positive only.
+        assert!(range_text(var(d("1e16"), VarStore::Add)).is_some());
+        assert!(range_text(var(d("1e16"), VarStore::ListGet)).is_some());
+        // `temp_varset_1e16`: a temporary record, `X := V`, positive.
+        let temp_var = |d, s| field_write_range(d, FieldWrite::VarArgument(s), temp);
+        assert!(range_text(temp_var(d("1e16"), VarStore::Param)).is_some());
+        // No cell: a negative or .995 value of the other writes, a temporary record of the other writes or negative.
+        assert!(range_text(var(d("-1e16"), VarStore::Literal)).is_none());
+        assert!(range_text(var(d("999999999999999.995"), VarStore::Product)).is_none());
+        assert!(range_text(temp_var(d("-1e16"), VarStore::Param)).is_none());
+        assert!(range_text(temp_var(d("1e16"), VarStore::Literal)).is_none());
         assert!(past_field_range(&d("999999999999999.991")) && !past_field_range(&d("-999999999999999.99")));
     }
 

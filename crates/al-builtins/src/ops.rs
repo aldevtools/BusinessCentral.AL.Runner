@@ -16,7 +16,9 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 mod decimal_overflow;
-pub use decimal_overflow::{FieldWrite, field_write_range, held_at_limit, literal_at_limit, past_field_range};
+pub use decimal_overflow::{
+    FieldWrite, VarStore, field_write_range, held_at_limit, literal_at_limit, past_field_range,
+};
 mod quotient;
 use quotient::whole_quotient;
 

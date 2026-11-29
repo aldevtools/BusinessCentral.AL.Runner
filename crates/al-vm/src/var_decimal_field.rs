@@ -1,63 +1,111 @@
-//! A Decimal field handed to a `var` Decimal parameter (al-runner issue 9548): in the measured shape the field's range check
-//! runs at the `:=` to the parameter inside the callee, so the field keeps its value even when the callee sets an in-range
-//! value later. Assumption `decimal-var-field-range` (open corpus pull request 1669, tests/al-language/types/decimal-integer/
-//! DecimalOverflowMore.al:391-399 the cells, :527-536 the callees, :546-561 the caller `Cell`, :1035-1049
-//! VarArgument_Cells). Every other shape keeps main's store until a cell measures it.
+//! A Decimal field handed to a `var` Decimal parameter (al-runner issue 9548): BC checks the field's range at each write to
+//! the parameter inside the callee, so the field keeps its value even when the callee sets an in-range value later.
+//! Assumption `decimal-var-field-range` (corpus pull request 1669, merged as cd48874a, not yet in the pin:
+//! tests/al-language/types/decimal-integer/DecimalOverflowMore.al, VarArgument_Cells, table 73112 and codeunits 73113-73116).
+//! The value rule (which writes, record kinds and values raise) is al-builtins `ops/decimal_overflow/field_range.rs`'s,
+//! writer `FieldWrite::VarArgument`; this module owns the binding. Every other shape keeps main's store.
 //!
-//! Four parts, one per site:
-//! - [`checked_store`] (the compiler, `exec/compile.rs`): which `:=` to a `var` Decimal parameter gets `AuxSite::VarDecimal`;
-//!   every other one keeps the typed store.
-//! - [`Session::try_local_records`] (called by `finish_call` for a TryFunction whose result is used, kept on its `UsedTry`):
-//!   which of the TryFunction's `var` Record parameters its caller bound to a Record variable of its own `var` section.
-//! - [`Session::decimal_fields_of`] (called by `finish_call`): which parameters of the callee are bound to a field in the
-//!   measured shape; the bits go to the callee's `Frame::decimal_fields`.
-//! - [`Session::var_decimal_store`] (`AuxSite::VarDecimal`): on a measured binding the value goes to the field range rule
-//!   (al-builtins `ops::field_write_range`, writer `FieldWrite::VarArgument`) before the parameter holds it.
+//! Parts, one per site:
+//! - [`checked_store`] (the compiler, `exec/compile.rs`): which `:=` to a `var` Decimal parameter gets `AuxSite::VarDecimal`,
+//!   and as which write; every other one keeps the typed store.
+//! - [`Session::decimal_fields_of`] (called by `finish_call`): which parameters of the callee are bound to a field; the bits
+//!   go to the callee's `Frame::decimal_fields`, or to the subscribers of a publisher ([`Session::subscriber_decimal_fields`]).
+//! - [`Session::var_decimal_store`] (`AuxSite::VarDecimal`) and [`Session::var_decimal_builtin_back`] (a builtin's
+//!   write-back): on a bound parameter the value goes to the field range rule before the parameter holds it.
 
 use crate::{Frame, Session};
+use al_builtins::builtin_id::BuiltinId;
 use al_builtins::native::Signal;
-use al_builtins::ops;
+use al_builtins::ops::{self, VarStore};
 use al_builtins::value::{RtType, Value};
 use al_ir as ir;
-use std::cell::RefCell;
-use std::rc::Rc;
 
-/// Whether a call to routine `r` may bind a field in the measured shape (`RoutineFacts::var_decimals`): the callee of the
-/// cells is a procedure with no attributes (DecimalOverflowMore.al:527-536) that declares a `var` Decimal parameter. Calls to
-/// any other routine skip [`Session::decimal_fields_of`].
+/// Whether a call to routine `r` may bind a field (`RoutineFacts::var_decimals`): a procedure (`is_trigger` false) with the
+/// attributes of a callee, publisher or subscriber the cells measure ([`CALLEE_ATTRIBUTES`], `EventSubscriber`) that declares
+/// a `var` Decimal parameter (DecimalOverflowMore.al codeunits 73113-73115 and table 73112). Calls to any other routine skip
+/// [`Session::decimal_fields_of`].
 pub(crate) fn may_bind_decimal_fields(r: &ir::Routine) -> bool {
     !r.is_trigger
-        && r.attributes.is_empty()
+        && (only_attribute(r, CALLEE_ATTRIBUTES) || only_attribute(r, &["EventSubscriber"]))
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Decimal))
 }
 
-/// Whether `:=` of the right side `e` to a `var` Decimal parameter gets the range check: a by-value Decimal parameter
-/// (`SetTo(var X; V)`, `X := V`, DecimalOverflowMore.al:527-530) or a Decimal literal past the field range
-/// (`SetPastAndBack`, :532-536; which values raise is `ops::field_write_range`'s). Any other right side, and any other
-/// literal, keeps the typed store.
-pub(crate) fn checked_store(e: &ir::Expr, locals_ty: &[RtType], params: usize, by_var: &[bool]) -> bool {
-    let inner = match e {
-        ir::Expr::Convert(RtType::Decimal, x) => x,
-        e => e,
-    };
-    match inner {
-        ir::Expr::Const(c @ ir::Const::Decimal(_)) => {
-            matches!(crate::interp::constant(c), Value::Decimal(d) if ops::past_field_range(&d))
-        }
-        ir::Expr::Load(ir::Place::Local(j)) => {
-            *j < params && by_var.get(*j) == Some(&false) && matches!(locals_ty.get(*j), Some(RtType::Decimal))
-        }
+/// The attributes of a measured callee: none (`SetTo`, `LT DOX Setter`, table 73112 `SetAmount`), `TryFunction`
+/// (`TrySetTo`) or `IntegrationEvent` (`OnSet`, `OnSetBack`; its arguments are [`Session::publisher_decimal_fields`]'s).
+const CALLEE_ATTRIBUTES: &[&str] = &["TryFunction", "IntegrationEvent"];
+
+/// The attributes of a measured caller: none (`PlainCaller`, `PassOn`, `Cell`, `DiscardCell`, `AsserterrorCell`),
+/// `TryFunction` (`TryVar`) or `Test` (codeunit 73116 `Reporter_AsserterrorSetPastAndBack`).
+const CALLER_ATTRIBUTES: &[&str] = &["TryFunction", "Test"];
+
+/// Whether routine `r` has no attribute, or exactly one, named one of `names`.
+fn only_attribute(r: &ir::Routine, names: &[&str]) -> bool {
+    match r.attributes.as_slice() {
+        [] => true,
+        [a] => names.iter().any(|n| a.name.eq_ignore_ascii_case(n)),
         _ => false,
     }
 }
 
-/// The bit of parameter `i` in `Frame::decimal_fields` (bound in the measured shape), for `i` below [`BOUND`]; the bit
-/// `i + BOUND` says the record is temporary.
+/// The write `:=` of the right side `e` to `var` Decimal parameter `i` is, when a cell of codeunit 73113 measures it: a
+/// by-value Decimal parameter (`SetTo`, `X := V`), a Decimal literal past the field range (`SetPastAndBack`; a literal inside
+/// it never raises), `X + V` (`AddTo`, `X += V`) and `V * 10` (`SetTimes10`), `V` a by-value Decimal parameter. Any other right
+/// side keeps the typed store.
+pub(crate) fn checked_store(
+    i: usize,
+    e: &ir::Expr,
+    locals_ty: &[RtType],
+    params: usize,
+    by_var: &[bool],
+) -> Option<VarStore> {
+    let by_value = |e: &ir::Expr| {
+        matches!(bare(e), ir::Expr::Load(ir::Place::Local(j))
+            if *j < params && by_var.get(*j) == Some(&false) && matches!(locals_ty.get(*j), Some(RtType::Decimal)))
+    };
+    match bare(e) {
+        ir::Expr::Const(c @ ir::Const::Decimal(_)) => {
+            matches!(crate::interp::constant(c), Value::Decimal(d) if ops::past_field_range(&d))
+                .then_some(VarStore::Literal)
+        }
+        e if by_value(e) => Some(VarStore::Param),
+        ir::Expr::Binary(ir::BinOp::Add, a, b)
+            if matches!(bare(a), ir::Expr::Load(ir::Place::Local(j)) if *j == i) && by_value(b) =>
+        {
+            Some(VarStore::Add)
+        }
+        ir::Expr::Binary(ir::BinOp::Mul, a, b)
+            if by_value(a) && matches!(bare(b), ir::Expr::Const(ir::Const::Integer(10))) =>
+        {
+            Some(VarStore::Product)
+        }
+        _ => None,
+    }
+}
+
+/// `e` without the conversions around it.
+fn bare(mut e: &ir::Expr) -> &ir::Expr {
+    while let ir::Expr::Convert(_, x) = e {
+        e = x;
+    }
+    e
+}
+
+/// The bit of parameter `i` in `Frame::decimal_fields` (bound), for `i` below [`BOUND`]; the bit `i + BOUND` says the record
+/// is temporary.
 const BOUND: usize = 32;
 
+/// The bits of `bits` for parameter `i`: `Some` with the record's kind when it is bound, `None` when not (or past [`BOUND`]).
+fn binding(bits: u64, i: usize) -> Option<bool> {
+    (i < BOUND && bits & (1 << i) != 0).then(|| bits & (1 << (i + BOUND)) != 0)
+}
+
+/// The bits that bind parameter `i` (below [`BOUND`]) to a field of a record that is `temporary` or not.
+fn bind(i: usize, temporary: bool) -> u64 {
+    (1 << i) | (u64::from(temporary) << (i + BOUND))
+}
+
 impl Session {
-    /// The measured bindings `finish_call` left for the frame of a routine with `var` Decimal parameters; none for any other
-    /// routine.
+    /// The bindings `finish_call` left for the frame of a routine with `var` Decimal parameters; none for any other routine.
     pub(crate) fn take_decimal_fields(&mut self, wanted: bool) -> u64 {
         if wanted {
             std::mem::take(&mut self.events.next_decimal_fields)
@@ -66,76 +114,59 @@ impl Session {
         }
     }
 
-    /// The `var` Record parameters of TryFunction `routine` of `object` that `args` of the calling frame `f` bind to a
-    /// Record variable of the caller's own `var` section, one bit each (parameters past 64 never): the cells' records
-    /// `Row` and `TempRow` are locals of `Cell`, which hands them to `TryCell` (DecimalOverflowMore.al:546-561).
-    pub(crate) fn try_local_records(&self, object: usize, routine: usize, args: &[ir::Arg], f: &Frame) -> u64 {
+    /// The parameters of routine `routine` of `object` that `args` of the calling frame `f` bind to a record field, one bit
+    /// each for the first [`BOUND`] parameters, and one more bit each when the record is temporary. Measured
+    /// (DecimalOverflowMore.al codeunit 73113 `TryVar`, `PlainCaller`, `PassOn`, the callers `Cell`, `GlobalRowCell`,
+    /// `VarRowCell`, `DiscardCell`, `AsserterrorCell`, and codeunit 73116): the caller is a procedure of a codeunit with the
+    /// attributes of [`CALLER_ATTRIBUTES`]; the callee a procedure of a codeunit (its own, another, through an interface, a
+    /// TryFunction, an event publisher) or of a table, with the attributes of [`CALLEE_ATTRIBUTES`]; the parameter is `var`
+    /// Decimal; the argument is a field ([`Session::bound_decimal_field`]) of a Record variable of the caller (its `var`
+    /// section, a global, or a `var` parameter: `LRow`, `GRow`, `Row` of `TryVar` and `VarRowCell`), or a `var` Decimal
+    /// parameter of the caller that is bound itself (`PassOn`).
+    pub(crate) fn decimal_fields_of(&self, object: usize, routine: usize, args: &[ir::Arg], f: &Frame) -> u64 {
         let program = &self.engine.program;
-        let callee = &program.objects[object].routines[routine];
-        let caller = &program.objects[f.object].routines[f.routine];
-        // Parameters, then the named return value, then the `var` section (`ir::Routine::locals`).
-        let declared_from = caller.params + usize::from(caller.ret_local.is_some());
-        let mut bits = 0;
-        for (i, a) in args.iter().enumerate().take(callee.params.min(64)) {
-            if let ir::Arg::Ref(ir::Place::Local(j)) = a
-                && callee.by_var.get(i) == Some(&true)
-                && matches!(callee.locals[i].ty, RtType::Record(..))
-                && *j >= declared_from
-                && matches!(caller.locals.get(*j).map(|l| &l.ty), Some(RtType::Record(..)))
-            {
-                bits |= 1 << i;
-            }
-        }
-        bits
-    }
-
-    /// The parameters of routine `routine` of `object` that `args` bind to a record field in the shape the cells measure,
-    /// one bit each for the first [`BOUND`] parameters, and one more bit each when the record is temporary
-    /// (DecimalOverflowMore.al:391-397, :546-561): the caller is a TryFunction whose result its own caller
-    /// uses, outside `asserterror` (`Session::in_own_used_try`); the callee is a procedure of the caller's codeunit and
-    /// instance with no attributes ([`may_bind_decimal_fields`], the only routines `finish_call` asks for), called directly;
-    /// the parameter is `var` Decimal; the argument is a field of a record that is a `var` parameter of the TryFunction,
-    /// bound to a Record variable of its caller's `var` section ([`Session::try_local_records`]); the field is a stored
-    /// Decimal field the record's table declares, with no properties.
-    pub(crate) fn decimal_fields_of(
-        &self,
-        object: usize,
-        routine: usize,
-        inst: &Rc<RefCell<al_builtins::value::Instance>>,
-        args: &[ir::Arg],
-        f: &Frame,
-    ) -> u64 {
-        let try_locals = self.own_used_try_local_records();
-        let program = &self.engine.program;
-        let callee = &program.objects[object].routines[routine];
-        let own_procedure = try_locals != 0
-            && object == f.object
-            && Rc::ptr_eq(inst, &f.instance)
-            && matches!(program.objects[object].kind, ir::ObjKind::Codeunit)
-            && !self.next_interface_call;
-        if !own_procedure {
+        let caller = &program.objects[f.object];
+        let callee = &program.objects[object];
+        let caller_routine = &caller.routines[f.routine];
+        let callee_routine = &callee.routines[routine];
+        let measured = caller.kind == ir::ObjKind::Codeunit
+            && !caller_routine.is_trigger
+            && only_attribute(caller_routine, CALLER_ATTRIBUTES)
+            && matches!(callee.kind, ir::ObjKind::Codeunit | ir::ObjKind::Table)
+            && only_attribute(callee_routine, CALLEE_ATTRIBUTES);
+        if !measured {
             return 0;
         }
+        // Parameters, then the named return value, then the `var` section (`ir::Routine::locals`).
+        let declared_from = caller_routine.params + usize::from(caller_routine.ret_local.is_some());
+        let record_variable =
+            |j: usize| j >= declared_from || (j < caller_routine.params && caller_routine.by_var.get(j) == Some(&true));
         let mut bits = 0;
-        for (i, a) in args.iter().enumerate().take(callee.params.min(BOUND)) {
-            if let ir::Arg::Ref(ir::Place::Field(base, pos)) = a
-                && let ir::Place::Local(j) = **base
-                && callee.by_var.get(i) == Some(&true)
-                && matches!(callee.locals[i].ty, RtType::Decimal)
-                && j < 64
-                && try_locals & (1 << j) != 0
-                && let Some(temporary) = self.plain_decimal_field(&f.locals[j], *pos)
-            {
-                bits |= (1 << i) | (u64::from(temporary) << (i + BOUND));
+        for (i, a) in args.iter().enumerate().take(callee_routine.params.min(BOUND)) {
+            if callee_routine.by_var.get(i) != Some(&true) || !matches!(callee_routine.locals[i].ty, RtType::Decimal) {
+                continue;
+            }
+            let temporary = match a {
+                ir::Arg::Ref(ir::Place::Field(base, pos)) => match **base {
+                    ir::Place::Local(j) if record_variable(j) => self.bound_decimal_field(&f.locals[j], *pos),
+                    ir::Place::Global(g) => self.bound_decimal_field(&f.instance.borrow().globals[g], *pos),
+                    _ => None,
+                },
+                ir::Arg::Ref(ir::Place::Local(j)) => binding(f.decimal_fields, *j),
+                _ => None,
+            };
+            if let Some(temporary) = temporary {
+                bits |= bind(i, temporary);
             }
         }
         bits
     }
 
-    /// Whether the record is temporary, when field `pos` of the record `rec` holds is the measured field:
-    /// `field(2; Amount; Decimal) { }` of the table itself (DecimalOverflowCells.al of corpus pull request 1630, table
-    /// 73590). `None` for any other field.
-    fn plain_decimal_field(&self, rec: &Value, pos: usize) -> Option<bool> {
+    /// Whether the record is temporary, when field `pos` of the record `rec` holds is a field the cells bind: a stored Decimal
+    /// field the table itself declares, with no properties, or with only `Caption`, or with only `MaxValue = 100` (tables
+    /// 73590 and 73112: `Amount`, `"Cap Amount"`, `"Max Amount"`; BC does not check MaxValue at the write, `prop_max_500`).
+    /// `None` for any other field.
+    fn bound_decimal_field(&self, rec: &Value, pos: usize) -> Option<bool> {
         let Value::Record(rc) = rec else { return None };
         let r = rc.borrow();
         let field = self.engine.program.objects[r.table as usize]
@@ -143,26 +174,93 @@ impl Session {
             .as_ref()?
             .fields
             .get(pos)?;
-        let plain = matches!(field.ty, RtType::Decimal)
+        let properties = match field.properties.as_slice() {
+            [] => true,
+            [(k, _)] if k.eq_ignore_ascii_case("Caption") => true,
+            [(k, v)] => k.eq_ignore_ascii_case("MaxValue") && v.trim() == "100",
+            _ => false,
+        };
+        let bound = matches!(field.ty, RtType::Decimal)
             && field.stored
             && !field.flow_filter
-            && field.properties.is_empty()
+            && properties
             && field.declared_in == Some(r.table);
-        plain.then_some(r.temporary)
+        bound.then_some(r.temporary)
     }
 
-    /// `AuxSite::VarDecimal`: the value `v` about to be stored by `:=` into `var` Decimal parameter `i`. On a measured
-    /// binding ([`Session::decimal_fields_of`]) the field range rule decides, before the parameter holds the value
-    /// (`ops::field_write_range`, writer `FieldWrite::VarArgument`; DecimalOverflowMore.al:1045-1046, :1048). Any other
-    /// binding keeps main's store.
-    pub(crate) fn var_decimal_store(&self, f: &Frame, i: u16, v: &Value) -> Result<(), Signal> {
-        let i = usize::from(i);
-        match v {
-            Value::Decimal(d) if i < BOUND && f.decimal_fields & (1 << i) != 0 => {
-                let temporary = f.decimal_fields & (1 << (i + BOUND)) != 0;
-                ops::field_write_range(*d, ops::FieldWrite::VarArgument, || Some(temporary))
+    /// The bound parameters `publisher` of a publisher call ([`Session::decimal_fields_of`]) that reach its subscribers
+    /// (`publish`): an `IntegrationEvent(false, false)` of a codeunit (DecimalOverflowMore.al codeunit 73113 `OnSet`,
+    /// `OnSetBack`; `field_event_1e16`, `field_event_back`). `0` for every other event.
+    pub(crate) fn publisher_decimal_fields(&self, publisher: u64, event: &crate::events::Publisher) -> u64 {
+        let measured = event.kind == crate::events::EventKind::Integration
+            && self.engine.program.objects[event.object].kind == ir::ObjKind::Codeunit
+            && !event.include_sender
+            && !event.global_var_access
+            && !event.isolated;
+        if measured { publisher } else { 0 }
+    }
+
+    /// The bindings of the parameters of subscriber `subscriber` of a raise whose bound publisher parameters are `publisher`
+    /// ([`Session::publisher_decimal_fields`]); `map` gives the publisher parameter of each subscriber parameter. Measured:
+    /// a subscriber in a codeunit, with the one attribute `EventSubscriber`, and the `var` Decimal parameter (codeunit 73115).
+    /// `0` for any other subscriber.
+    pub(crate) fn subscriber_decimal_fields(
+        &self,
+        publisher: u64,
+        subscriber: (usize, usize),
+        map: &[Option<usize>],
+    ) -> u64 {
+        let program = &self.engine.program;
+        let r = &program.objects[subscriber.0].routines[subscriber.1];
+        let measured =
+            program.objects[subscriber.0].kind == ir::ObjKind::Codeunit && only_attribute(r, &["EventSubscriber"]);
+        if publisher == 0 || !measured {
+            return 0;
+        }
+        let mut bits = 0;
+        for (i, m) in map.iter().enumerate().take(BOUND) {
+            if let Some(temporary) = m.and_then(|j| binding(publisher, j))
+                && r.by_var.get(i) == Some(&true)
+                && matches!(r.locals[i].ty, RtType::Decimal)
+            {
+                bits |= bind(i, temporary);
+            }
+        }
+        bits
+    }
+
+    /// `AuxSite::VarDecimal`: the value `v` about to be stored by the write `store` into `var` Decimal parameter `i`. On a
+    /// bound parameter the field range rule decides before the parameter holds the value (`ops::field_write_range`, writer
+    /// `FieldWrite::VarArgument`). Any other parameter keeps main's store.
+    pub(crate) fn var_decimal_store(&self, f: &Frame, i: u16, store: VarStore, v: &Value) -> Result<(), Signal> {
+        match (v, binding(f.decimal_fields, usize::from(i))) {
+            (Value::Decimal(d), Some(temporary)) => {
+                ops::field_write_range(*d, ops::FieldWrite::VarArgument(store), || Some(temporary))
             }
             _ => Ok(()),
         }
+    }
+
+    /// The values builtin `id` left in its by-reference operands `values` (`args`), before they are written back, in a frame
+    /// with a bound parameter: `L.Get(1, X)` as a statement into a bound `X` goes to the field range rule as
+    /// `VarStore::ListGet` (codeunit 73113 `ListGet`, `field_listget_1e16`, `field_listget_back`). Every other builtin keeps
+    /// main's write-back.
+    pub(crate) fn var_decimal_builtin_back(
+        &self,
+        id: BuiltinId,
+        args: &[ir::Arg],
+        values: &[Value],
+        f: &Frame,
+    ) -> Result<(), Signal> {
+        if id != al_builtins::builtin_id::ids::LIST_GET_2 || self.ret_used {
+            return Ok(());
+        }
+        for (a, v) in args.iter().zip(values) {
+            if let ir::Arg::Ref(ir::Place::Local(i)) = a {
+                let i = u16::try_from(*i).unwrap_or(u16::MAX);
+                self.var_decimal_store(f, i, VarStore::ListGet, v)?;
+            }
+        }
+        Ok(())
     }
 }

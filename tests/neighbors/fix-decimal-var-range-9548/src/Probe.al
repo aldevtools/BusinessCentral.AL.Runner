@@ -18,13 +18,6 @@ table 97960 "NB DVR Row"
 
 interface "NB DVR Setter"
 {
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB DVR Probe", 'OnSetBack', '', false, false)]
-    local procedure SetBackOnEvent(var X: Decimal)
-    begin
-        X := 10000000000000000.0;
-        X := 5;
-    end;
-
     procedure SetIt(var X: Decimal; V: Decimal);
 }
 

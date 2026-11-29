@@ -28,7 +28,7 @@ mod exact;
 mod field_range;
 mod triples;
 
-pub use field_range::{FieldWrite, field_write_range, past_field_range};
+pub use field_range::{FieldWrite, VarStore, field_write_range, past_field_range};
 
 use super::{Arith, keep_18_digits, over_18_digits};
 use crate::assumptions::{Assumption, assume};
