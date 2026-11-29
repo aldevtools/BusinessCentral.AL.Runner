@@ -1090,6 +1090,7 @@ impl Session {
                     }
                     pk = crate::sqltime::rounded_key(&pk);
                 }
+                self.start_plain_get(from_id.is_none() && !get_rounds && args.len() == t.keys[0].len());
                 match self.cached_get(rec, &cx, &t, &pk, args.len(), from_id.is_none() && !get_rounds)? {
                     Some(row) => {
                         self.get_load = true;

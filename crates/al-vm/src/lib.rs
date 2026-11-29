@@ -129,6 +129,7 @@ mod object_ids;
 pub mod observer_tap;
 mod pages;
 mod partial;
+mod whole_get_row;
 mod permission_bulk_no_match;
 mod permission_shadow;
 mod permission_system_flowfield;
@@ -1289,6 +1290,8 @@ pub struct Session {
     pub(crate) ui_caption_translated: Vec<(String, i32)>,
     /// The row `load` is about to read came from `Get` (partial.rs: a `Get` of the row the buffer holds keeps what is loaded).
     pub(crate) get_load: bool,
+    /// The row the last plain whole `Get` read (whole_get_row.rs).
+    pub(crate) whole_get_row: whole_get_row::WholeGetRow,
     /// The row `load` is about to read came from `GetBySystemId` (al-runner issue 5913: a read in the transaction that wrote
     /// the row's version, record/crud/SbStaleOwnModify.al:467-640).
     pub(crate) sysid_load: bool,
@@ -1422,6 +1425,7 @@ impl Session {
             caption_translations: Vec::new(),
             ui_caption_translated: Vec::new(),
             get_load: false,
+            whole_get_row: Default::default(),
             sysid_load: false,
             find_load: false,
             find_through_recordref: false,

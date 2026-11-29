@@ -293,6 +293,7 @@ impl Session {
             caption_translations: _,
             ui_caption_translated: _,
             get_load: _,
+            whole_get_row: _,
             sysid_load: _,
             find_load: _,
             find_through_recordref: _,

@@ -209,6 +209,8 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // A store operation ends what it holds (whole_get_row.rs).
+                whole_get_row,
                 ret_used,
                 exited_with_value,
                 constants,

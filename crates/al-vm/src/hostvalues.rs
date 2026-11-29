@@ -243,14 +243,17 @@ impl Session {
             // SelectLatestVersion drops what CaptionClassTranslate kept (types/PSCaptionClass.al:103-115). In a page background
             // task's worker it also ends the query cache's row entries of the table, or of every table without one
             // (`Session::note_select_latest_version`, open corpus PR 1495, BgTaskQueryCache.al:6730-6845).
+            // A later partial Get no longer takes the row a plain Get read whole (`Session::drop_whole_get`: not measured).
             // `#1` is SelectLatestVersion(), `#2` SelectLatestVersion(Table).
             ids::DATABASE_SELECTLATESTVERSION_1 => {
                 self.caption_translations.clear();
+                self.drop_whole_get();
                 self.note_select_latest_version(None);
                 Ok(Value::Null)
             }
             ids::DATABASE_SELECTLATESTVERSION_2 => {
                 self.caption_translations.clear();
+                self.drop_whole_get();
                 self.note_select_latest_version_of(args.first()).map(|()| Value::Null)
             }
             // corpus types/PSCaptionClass.al:5-8, :58-81 (CaptionClassTranslate_Expressions).

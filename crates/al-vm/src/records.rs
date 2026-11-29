@@ -1860,7 +1860,8 @@ impl Session {
         let via_find = std::mem::take(&mut self.find_load);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
         // AreFieldsLoadedUnfetched.al:174-221, partial_name and partial_qty after FindFirst and Get).
-        if rec.borrow().load.request.is_some() && !rec.borrow().temporary {
+        let partial = rec.borrow().load.request.is_some() && !rec.borrow().temporary;
+        if partial {
             self.note_partial_fetch(rec, &row, via_get)?;
         } else {
             let mut r = rec.borrow_mut();
@@ -1877,6 +1878,9 @@ impl Session {
             r.load.partial = false;
         }
         let pk = t.primary_key_shared(&row);
+        if !partial {
+            self.note_whole_get(rec, via_get, &pk);
+        }
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it
         // (record/TestFindSetSortKeyModify.al:OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow against misc/lt-probes-needed-3/
         // PnC02Filters.al:FindEqual_OutsideFilter and record/crud/RcAMisc.al:MarkedOnly_With_Find_Get_And_Order).

@@ -17,8 +17,8 @@
 //! name from the report itself, a codeunit or a page (al-runner issue 8386, assumption `by-value-
 //! report-procedure`, corpus PR 1450, which also covers a FlowField key with a SetLoadFields before a
 //! read handed from a codeunit), or a procedure of a table or table extension called without a receiver from a
-//! procedure of the same object with a plain local record of the table (`Proc(Local)`, al-runner issue 8596, assumption
-//! `by-value-own-table-local-copy`, corpus PRs 1578 and 1638: the default view for the view facts
+//! procedure of the same object with a plain local record of the table (`Proc(Local)`, al-runner issue 8596,
+//! record/filters/ByValueOwnTableLocalCopy.al and ByValueOwnTableViewFacts.al: the default view for the view facts
 //! `own_table_view_measured` names; `own_local_args`, set by `exec/run.rs` `run_call`)
 //! (`measured_callee`, which names the assumption, from the call's
 //! `ByValueCall`: callee, instance, and `Dispatch` direct, subscriber or interface), the view of a
@@ -111,13 +111,17 @@ pub(crate) struct EventPublisher {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Evidence {
     Pinned,
+    /// A local record handed from a procedure of its own table or table extension to a procedure of the same object: the
+    /// default view whatever view facts `own_table_view_measured` names (record/filters/ByValueOwnTableLocalCopy.al:163-303,
+    /// ByValueOwnTableViewFacts.al:336-967).
+    OwnTableLocal,
     Assumed(Assumption),
 }
 
 impl Evidence {
     fn assumption(self) -> Option<Assumption> {
         match self {
-            Evidence::Pinned => None,
+            Evidence::Pinned | Evidence::OwnTableLocal => None,
             Evidence::Assumed(a) => Some(a),
         }
     }
@@ -505,13 +509,12 @@ impl Session {
     ///   `_FromCodeunit_*` (:1378, :1411-1539), a page action hands a local record in `_FromPageAction` (:1396) and the page's
     ///   own Rec in `_FromPageRec_SourceTableView` (:1620) and `_FromPageRec_UserFilter` (:1636). Base Application's report
     ///   99001026 "Replan Production Order" calls DeleteProdOrders this way (al-runner issue 8386).
-    /// - `by-value-own-table-local-copy` (corpus PR 1578, record/filters/ByValueOwnTableLocalCopy.al, merged, not
-    ///   pinned yet; al-runner issue 8596): a procedure of the parameter's own table, or of a table extension of it,
+    /// - a local record of its own table (record/filters/ByValueOwnTableLocalCopy.al; al-runner issue 8596): a procedure of the parameter's own table, or of a table extension of it,
     ///   called without a receiver from a procedure of the same object with a plain local record as argument `index`:
     ///   `CalleeT(Item, Op)` from `CallerT` (:53-71) and `CalleeX(Item, Op)` from `CallerX` (:134-152), cells :163-303
     ///   (`before op: No.=A1 Net=60 Count=2 ... GetFilters=[] ... FilterGroup()=0` after a caller view of a FlowFilter
     ///   or a Normal-field filter) ([`Session::own_local_args`]), and with the other view facts corpus PR 1638
-    ///   (record/filters/ByValueOwnTableViewFacts.al, merged, not pinned yet) measures
+    ///   (record/filters/ByValueOwnTableViewFacts.al:336-967) measures
     ///   ([`Session::own_table_view_measured`]); the copy gets the default view. Rec, xRec, a global or a parameter as
     ///   the argument, a call on another record, from a trigger or from another object, and the view facts no cell
     ///   measures are not measured.
@@ -535,7 +538,7 @@ impl Session {
             (Dispatch::Direct, ObjKind::Table | ObjKind::TableExtension)
                 if own_table && call.own_local(index) && self.own_table_view_measured(&source.borrow()) =>
             {
-                Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy))
+                Some(Evidence::OwnTableLocal)
             }
             (Dispatch::Direct, ObjKind::Codeunit) => Some(Evidence::Pinned),
             (Dispatch::Direct, ObjKind::Report) => matches!(caller, Some((o, kind))
@@ -557,7 +560,7 @@ impl Session {
     }
 
     /// Whether corpus PR 1578 (record/filters/ByValueOwnTableLocalCopy.al:163-303) and corpus PR 1638
-    /// (record/filters/ByValueOwnTableViewFacts.al, merged, not pinned yet) measure the view facts of `s`, a local
+    /// (record/filters/ByValueOwnTableViewFacts.al:336-967) measure the view facts of `s`, a local
     /// record handed by value from a procedure of its own table or table extension to a procedure of the same object
     /// (issue 8596). In every cell the copy has the default view ([`primary_view`]: `Mark()=No FilterGroup()=0
     /// CurrentKey=No. Ascending=Yes MarkedOnly=No`, no filter in any group from -1 to 6, Net 60 without the caller's
@@ -714,10 +717,7 @@ impl Session {
             }
             // A local record handed from its own table's or extension's procedure (`own_table_view_measured`): the
             // default view, whatever view facts the caller set (corpus PR 1578 and PR 1638, issue 8596).
-            None if measured == Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy)) => {
-                primary_view(&mut c);
-                c.view_assumption = Some(Assumption::ByValueOwnTableLocalCopy);
-            }
+            None if measured == Some(Evidence::OwnTableLocal) => primary_view(&mut c),
             Some(FLOWFIELD_KEY) if plain_view && no_filter && pinned_key && !load_pending => {
                 c.key = 0;
                 c.adhoc = None;
