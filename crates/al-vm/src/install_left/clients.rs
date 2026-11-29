@@ -1,21 +1,28 @@
 //! The session's page, UI, event, coverage and report state after install code ran ([`crate::Session::install_left`]):
 //! each holds what a new session holds. Every field is named: a new one does not compile here until it is decided.
 
+use super::reads::{self, Read};
+use crate::login_image::fields::Canon;
 use crate::state::{CoverageState, EventState, PageClients, ReportState, UiState};
+use crate::state_render::content;
 
 /// The first field (`ui_state.<field>`) of the handler functions and notifications of a test method that does not hold
 /// a new session's value (install code runs outside one); `None` when each does.
-pub(crate) fn ui_why(ui: &UiState) -> Option<&'static str> {
-    [
-        (ui.sent_notifications.is_empty(), "ui_state.sent_notifications"),
-        (!ui.clientless_login_skipped, "ui_state.clientless_login_skipped"),
-        (ui_left_as_new(ui), "ui_state"),
+pub(crate) fn ui_rows(ui: &UiState) -> Vec<Read> {
+    vec![
+        reads::value(ui.sent_notifications.is_empty(), "ui_state.sent_notifications", |s| {
+            content(&s.ui_state.sent_notifications)
+        }),
+        reads::elsewhere(
+            !ui.clientless_login_skipped,
+            "ui_state.clientless_login_skipped",
+            "al-testrun sets it when it skips a clientless login, not AL code",
+        ),
+        reads::as_new(ui_left_as_new(ui), "ui_state"),
     ]
-    .into_iter()
-    .find_map(|(holds, field)| (!holds).then_some(field))
 }
 
-/// [`ui_why`]'s rule without the notifications a handler took and whether the clientless login was skipped: the UI
+/// [`ui_rows`]'s rule without the notifications a handler took and whether the clientless login was skipped: the UI
 /// state a session image holds besides those (al-vm `login_image`).
 pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
     let UiState {
@@ -117,21 +124,36 @@ pub(crate) fn pages_as_new(p: &PageClients) -> bool {
 /// The first field (`events.<field>`) of the event subscriptions, what the Event Subscription table reports and the
 /// install's own event state that does not hold a new session's value; `None` when each does. Not checked:
 /// `caption_context_revision`, the language and the calls of `event_stats` (all carried, `InstallLeft`).
-pub(crate) fn events_why(e: &EventState) -> Option<&'static str> {
-    [
-        (e.bindings.is_empty(), "events.bindings"),
-        (e.event_stats.active.borrow().is_empty(), "events.event_stats.active"),
-        (e.global_setups.is_empty(), "events.global_setups"),
-    ]
-    .into_iter()
-    .find_map(|(holds, field)| (!holds).then_some(field))
-    .or_else(|| events_not_as_new(e))
+pub(crate) fn events_rows(e: &EventState) -> Vec<Read> {
+    let mut rows = vec![
+        reads::elsewhere(
+            e.bindings.is_empty(),
+            "events.bindings",
+            "the LeftStamp's manual bindings",
+        ),
+        reads::value(
+            e.event_stats.active.borrow().is_empty(),
+            "events.event_stats.active",
+            |s| s.events.event_stats.active.borrow().canon(),
+        ),
+        reads::value(e.global_setups.is_empty(), "events.global_setups", |s| {
+            s.global_setups_line()
+        }),
+    ];
+    rows.extend(events_not_as_new_rows(e));
+    rows
 }
 
-/// The first field (`events.<field>`) of [`events_why`] that does not hold a new session's value, without the manual
+/// The first field (`events.<field>`) of [`events_rows`] that does not hold a new session's value, without the manual
 /// bindings, the bound instances per subscriber (`event_stats.active`) and the Global Triggers setups: the event state a
 /// session image holds besides those (al-vm `login_image`).
 pub(crate) fn events_not_as_new(e: &EventState) -> Option<&'static str> {
+    reads::first_not_held(events_not_as_new_rows(e))
+}
+
+/// [`events_not_as_new`]'s rows: the state of a call in progress (no comparable form), and the runner's own install
+/// bookkeeping ([`BOOKKEEPING`]).
+fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
@@ -193,56 +215,67 @@ pub(crate) fn events_not_as_new(e: &EventState) -> Option<&'static str> {
         read,
         guarded,
     } = trial;
-    [
-        (page_held.is_empty(), "events.page_held"),
-        (pages_with_instance.is_empty(), "events.pages_with_instance"),
-        (page_var_runs.is_empty(), "events.page_var_runs"),
-        (
+    vec![
+        reads::as_new(page_held.is_empty(), "events.page_held"),
+        reads::as_new(pages_with_instance.is_empty(), "events.pages_with_instance"),
+        reads::as_new(page_var_runs.is_empty(), "events.page_var_runs"),
+        reads::elsewhere(
             *install_view.borrow() == crate::platform::InstallView::default(),
             "events.event_stats.install_view",
+            BOOKKEEPING,
         ),
-        (!publish_frame, "events.publish_frame"),
-        (only_targets.is_none(), "events.only_targets"),
-        (sender_refused.is_none(), "events.sender_refused"),
-        (var_origins.is_empty(), "events.var_origins"),
-        (next_aliases.is_empty(), "events.next_aliases"),
-        (!next_is_subscriber, "events.next_is_subscriber"),
-        (by_value_publisher.is_none(), "events.by_value_publisher"),
-        (!raise_arg_var_param, "events.raise_arg_var_param"),
-        (next_event_args.is_empty(), "events.next_event_args"),
-        (blob_publisher.is_none(), "events.blob_publisher"),
-        (!next_blob_event, "events.next_blob_event"),
-        (subscriber_stack.is_empty(), "events.subscriber_stack"),
-        (next_var_lens.is_empty(), "events.next_var_lens"),
-        (next_var_codeunits.is_empty(), "events.next_var_codeunits"),
-        (next_decimal_fields.is_none(), "events.next_decimal_fields"),
-        (publisher_decimal_fields.is_none(), "events.publisher_decimal_fields"),
-        (next_option_hops.is_empty(), "events.next_option_hops"),
-        (next_hand_on_origins.is_empty(), "events.next_hand_on_origins"),
-        (next_option_carried.is_empty(), "events.next_option_carried"),
-        (publisher_option_carried.is_empty(), "events.publisher_option_carried"),
-        (next_carried_kept.is_empty(), "events.next_carried_kept"),
-        (publisher_var_lens.is_empty(), "events.publisher_var_lens"),
-        (*unpinned_event_depth == 0, "events.unpinned_event_depth"),
-        (!skip_dependency_subscribers, "events.skip_dependency_subscribers"),
-        (not_installed_apps.is_none(), "events.not_installed_apps"),
-        (order_unknown_apps.is_none(), "events.order_unknown_apps"),
-        (order_unknown_hits.borrow().is_empty(), "events.order_unknown_hits"),
-        (install_written.is_none(), "events.install_written"),
-        (install_rows.is_none(), "events.install_rows"),
-        (setup_no_ops.is_empty(), "events.setup_no_ops"),
-        (db_setup_table.is_none(), "events.db_setup_table"),
-        (raise_watch.is_none(), "events.raise_watch"),
-        (!allowed, "events.trial.allowed"),
-        (picked.is_empty(), "events.trial.picked"),
-        (*depth == 0, "events.trial.depth"),
-        (wrote.is_none(), "events.trial.wrote"),
-        (read.is_empty(), "events.trial.read"),
-        (guarded.is_empty(), "events.trial.guarded"),
+        reads::as_new(!publish_frame, "events.publish_frame"),
+        reads::as_new(only_targets.is_none(), "events.only_targets"),
+        reads::as_new(sender_refused.is_none(), "events.sender_refused"),
+        reads::as_new(var_origins.is_empty(), "events.var_origins"),
+        reads::as_new(next_aliases.is_empty(), "events.next_aliases"),
+        reads::as_new(!next_is_subscriber, "events.next_is_subscriber"),
+        reads::as_new(by_value_publisher.is_none(), "events.by_value_publisher"),
+        reads::as_new(!raise_arg_var_param, "events.raise_arg_var_param"),
+        reads::as_new(next_event_args.is_empty(), "events.next_event_args"),
+        reads::as_new(blob_publisher.is_none(), "events.blob_publisher"),
+        reads::as_new(!next_blob_event, "events.next_blob_event"),
+        reads::as_new(subscriber_stack.is_empty(), "events.subscriber_stack"),
+        reads::as_new(next_var_lens.is_empty(), "events.next_var_lens"),
+        reads::as_new(next_var_codeunits.is_empty(), "events.next_var_codeunits"),
+        reads::as_new(next_decimal_fields.is_none(), "events.next_decimal_fields"),
+        reads::as_new(publisher_decimal_fields.is_none(), "events.publisher_decimal_fields"),
+        reads::as_new(next_option_hops.is_empty(), "events.next_option_hops"),
+        reads::as_new(next_hand_on_origins.is_empty(), "events.next_hand_on_origins"),
+        reads::as_new(next_option_carried.is_empty(), "events.next_option_carried"),
+        reads::as_new(publisher_option_carried.is_empty(), "events.publisher_option_carried"),
+        reads::as_new(next_carried_kept.is_empty(), "events.next_carried_kept"),
+        reads::as_new(publisher_var_lens.is_empty(), "events.publisher_var_lens"),
+        reads::as_new(*unpinned_event_depth == 0, "events.unpinned_event_depth"),
+        reads::elsewhere(
+            !skip_dependency_subscribers,
+            "events.skip_dependency_subscribers",
+            BOOKKEEPING,
+        ),
+        reads::elsewhere(not_installed_apps.is_none(), "events.not_installed_apps", BOOKKEEPING),
+        reads::elsewhere(order_unknown_apps.is_none(), "events.order_unknown_apps", BOOKKEEPING),
+        reads::elsewhere(
+            order_unknown_hits.borrow().is_empty(),
+            "events.order_unknown_hits",
+            BOOKKEEPING,
+        ),
+        reads::elsewhere(install_written.is_none(), "events.install_written", BOOKKEEPING),
+        reads::elsewhere(install_rows.is_none(), "events.install_rows", BOOKKEEPING),
+        reads::elsewhere(setup_no_ops.is_empty(), "events.setup_no_ops", BOOKKEEPING),
+        reads::elsewhere(db_setup_table.is_none(), "events.db_setup_table", BOOKKEEPING),
+        reads::elsewhere(raise_watch.is_none(), "events.raise_watch", BOOKKEEPING),
+        reads::as_new(!allowed, "events.trial.allowed"),
+        reads::as_new(picked.is_empty(), "events.trial.picked"),
+        reads::as_new(*depth == 0, "events.trial.depth"),
+        reads::as_new(wrote.is_none(), "events.trial.wrote"),
+        reads::as_new(read.is_empty(), "events.trial.read"),
+        reads::as_new(guarded.is_empty(), "events.trial.guarded"),
     ]
-    .into_iter()
-    .find_map(|(holds, field)| (!holds).then_some(field))
 }
+
+/// Why the rows of the event state the runner sets around install code, and notes for its own refusals and flags, are
+/// not compared by stopped Company Triggers ([`events_not_as_new_rows`]).
+const BOOKKEEPING: &str = "the runner's install bookkeeping: set around install code by al-testrun, or noted for its own refusals; no AL code reads it";
 
 /// Code coverage, the impact trace and the profiler: all off and nothing recorded; the cell tap off, or on with nothing
 /// recorded (a test takes its record, `Session::take_cell_record`). A run with one of the others on keeps the install code
@@ -271,6 +304,27 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         && install_footprint.borrow().is_none()
         && !footprint_on
         && stop_left.is_off()
+}
+
+/// What AL code reads of the coverage state, in a form equal values share: `CodeCoverageLog()` answers `code_coverage`
+/// (sessionops.rs, codeunits/TestCodeCoverageStartStop.al:30-102), and the Code Coverage tables are written from `recorder` (platform/coverage.rs).
+/// The rest is the runner's own record of the run, which no AL code reads: the statement counts, the impact trace, the
+/// cell tap, the profiler, the install footprint and the mark of stopped Company Triggers (`stop_left.rs`). Stopped
+/// Company Triggers must leave it as they found it (review of PR 9620, round 4).
+pub(crate) fn coverage_read_by_al(c: &CoverageState) -> String {
+    let CoverageState {
+        code_coverage,
+        recorder,
+        coverage_counts: _,
+        impact: _,
+        impact_on: _,
+        cells: _,
+        profiler: _,
+        install_footprint: _,
+        footprint_on: _,
+        stop_left: _,
+    } = c;
+    content(&(code_coverage, recorder))
 }
 
 /// The report state: no report ran and nothing it noted lasts.

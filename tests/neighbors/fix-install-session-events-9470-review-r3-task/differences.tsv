@@ -1,2 +1,2 @@
 # key	entry
-IS R3 Tests::PartnerDependency_CommittedTaskLeftByStop_InstallRow	REFUSED IS R3 P10 Log row not found: the rows a dependency app's install and Company-Initialize create could not be created
+IS R3 Tests::PartnerDependency_CommittedTaskLeftByStop_InstallRow	REFUSED IS R3 P10 Log row not found: the rows a dependency app's install and Company-Initialize create could not be created (ADR-013 decision 5), because IS R3 P10 Install.OnInstallAppPerCompany stopped: Company Triggers before it could not run: GlobalLanguage with Integer -5 (only a positive language id, 0 and -1 are pinned) [in codeunit 53481 "IS R3 P10 Subs".CompanyOpen at IS R3 P10: IS R3 P10/src/P10.al:27:9]; before they stopped they changed session state (tasks)

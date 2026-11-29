@@ -203,18 +203,16 @@ impl RootRun<'_> {
         }
     }
 
-    /// The Company Triggers of app `app`'s install session in `company` (`session_company`: the session company), the
-    /// way `install::install_app_under_test` raises them: a session without a client (`Session::set_install_without_client`),
-    /// a new install session for the group 1 filters, and the `Login` shape in the session company (al-vm
-    /// `group1_sessions.rs`, G1sInstallSessionTests.al:99).
+    /// The Company Triggers of an app's install session in `company` (`session_company`: the session company), the way
+    /// `install::install_app_under_test` raises them: a session without a client (`Session::set_install_without_client`)
+    /// and the `Login` shape in the session company (al-vm `group1_sessions.rs`, G1sInstallSessionTests.al:99). The
+    /// caller began the app's install session ([`RootRun::begin_install_session`]).
     fn open_company(
         &mut self,
         session: &mut Session,
         skipped: &[al_vm::SkippedInstall],
-        app: u32,
         session_company: bool,
     ) -> Result<(), crate::install::Stopped> {
-        self.begin_install_session(session, app);
         session.set_group1_install_shape(if session_company {
             al_vm::group1_sessions::Group1InstallShape::Login(crate::login::after_login_subscribers(
                 self.lowered,
@@ -237,10 +235,12 @@ impl RootRun<'_> {
     /// `company_roots` run as on main (what BC does when one fails there is not measured: issue 9470).
     ///
     /// What the subscribers changed that no set-back covers (al-vm `stop_left.rs`, issue 9659): a moved `Random` sequence
-    /// marks the session, so later code that draws from it is refused. A field of the owner table that the stop changed
-    /// (a task, a file, the .NET host, ...), manual bindings or group 1 filters that outlived it have readers no one site
-    /// sees: the stop is refused as a whole, as outside a partner app's install session; the reason comes back and nothing
-    /// runs. A call that only read leaves nothing and refuses nothing.
+    /// marks the session, so later code that draws from it is refused. A session field that the stop changed (a field of
+    /// the `refuse` class: a task, a file, the .NET host, ...; what AL code reads of code coverage; a row of the table of
+    /// what a later read sees, al-vm `install_left/reads.rs`: the last error, the application areas, ...), manual bindings
+    /// or group 1 filters that outlived it have readers no one site sees: the stop is refused as a whole, as outside a
+    /// partner app's install session; the reason comes back and nothing runs. A call that only read leaves nothing and
+    /// refuses nothing.
     fn open_stopped_in_partner_session(
         &mut self,
         session: &mut Session,
@@ -310,11 +310,17 @@ impl RootRun<'_> {
                 .iter()
                 .map(|root| al_vm::SkippedInstall::new(root.tables.clone(), root.cause.clone()))
                 .collect();
+            // A partner app's install session begins before its Company Triggers, so the group 1 filters of the one before
+            // are gone (al-vm `group1_sessions.rs`) before what its stopped Company Triggers leave is taken (review of PR
+            // 9620, round 4: else the filters that ended there count as a change of the stop).
+            if partner {
+                self.begin_install_session(session, app);
+            }
             // What a partner app's stopped Company Triggers leave is set back to, without backup data.
             let before = (partner && !backup).then(|| BeforeOpen::take(session));
             // Microsoft's, the toolkit's and the late apps' installs in backup companies keep main's call.
             let open = if partner {
-                self.open_company(session, &skipped, app, company == self.company_name)
+                self.open_company(session, &skipped, company == self.company_name)
             } else {
                 crate::install::company_open(self.lowered, session, &skipped, true, false)
             };
@@ -450,7 +456,8 @@ impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
 /// committed rows with the isolated storage and the number sequences (`isolation::Checkpoint`), the AutoIncrement
 /// counters, the language and the WorkDate. A stop there sets the session back to it (`RootRun::open_stopped_in_partner_session`).
 /// `left` is the wider stamp (al-vm `LeftStamp`: also the manual bindings, the `Random` sequence and the group 1 filters)
-/// and `fields` the owner table's fields (al-vm `stop_left.rs` `BeforeStop`): what tells what the set-back did not cover.
+/// and `fields` the session fields (al-vm `stop_left.rs` `BeforeStop`): what tells what the set-back did not cover. It is
+/// taken after the app's install session began (`RootRun::run_app`).
 struct BeforeOpen {
     data: crate::isolation::Checkpoint,
     auto_increment: al_vm::AutoIncrementCounters,
@@ -471,8 +478,8 @@ impl BeforeOpen {
     }
 
     /// Sets the session back, and to the initial SingleInstance state. Gives whether the `Random` sequence moved, and the
-    /// first other state that still differs: the session state of the stamp, then the owner table's fields, then the
-    /// group 1 filters.
+    /// first other state that still differs: the session state of the stamp, then the session fields (`left_by_stop`),
+    /// then the group 1 filters.
     fn restore(self, session: &mut Session) -> (bool, Option<String>) {
         self.data.restore_for_runner(session);
         session.restore_auto_increment_counters(self.auto_increment);

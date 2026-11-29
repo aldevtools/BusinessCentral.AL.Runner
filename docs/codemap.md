@@ -457,7 +457,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_render.rs`: The one owner of how a value reads… Entry: `Render::new`.
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
-- `install_left.rs`: `install_left/clients.rs`. Entry: `Session::install_left`.
+- `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Every `Session` field in one class of one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: The session image after the raised login, and a new session made to hold it. Entry: `Session::login_image`.
 - `resource_reads.rs`: Resource files a session read, text changes. Entry: `Session::resource_reads`, `TextsRead`.

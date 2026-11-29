@@ -467,3 +467,146 @@ fn install_code_that_reseeds_random_after_a_stopped_subscriber_moved_it_runs() {
     ]);
     assert!(got.starts_with("install ") && got.contains(";language 1033;"), "{got}");
 }
+
+// Review of PR 9620, round 4 (H1): the stopped subscriber caught an error, so GetLastErrorText answers it, which the
+// set-back does not cover. The install code after the stop logs it: main's answer ('', the subscriber never ran) or a
+// refusal (red: the install code logged 'boom').
+#[test]
+fn a_stop_after_a_caught_error_keeps_mains_last_error_or_is_refused() {
+    let failer = "codeunit 63110 Failer { trigger OnRun() begin Error('boom'); end; }\n";
+    let dep = dependency_logging(
+        "if not Codeunit.Run(Codeunit::Failer) then; GlobalLanguage(-5);",
+        "'install ' + GetLastErrorText()",
+    ) + failer;
+    let got = outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", dep),
+    ]);
+    match got {
+        Outcome::NotRun(_) => {}
+        Outcome::Fail(rows) => assert!(rows.starts_with("install ;language 1033;"), "{rows}"),
+        other => panic!("expected main's rows or a refusal, got {other:?}"),
+    }
+}
+
+// Same round (H1, scenario B): the stopped subscriber set the application areas; the install code logs them.
+#[test]
+fn a_stop_after_application_area_keeps_mains_areas_or_is_refused() {
+    let dep = dependency_logging(
+        "ApplicationArea('#Suite'); GlobalLanguage(-5);",
+        "'install ' + ApplicationArea()",
+    );
+    let got = outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", dep),
+    ]);
+    match got {
+        Outcome::NotRun(_) => {}
+        Outcome::Fail(rows) => assert!(rows.starts_with("install ;language 1033;"), "{rows}"),
+        other => panic!("expected main's rows or a refusal, got {other:?}"),
+    }
+}
+
+// Same round (H2): the stopped subscriber started code coverage logging, which `CodeCoverageLog()` reads.
+#[test]
+fn a_stop_after_code_coverage_log_keeps_mains_answer_or_is_refused() {
+    let dep = dependency_logging(
+        "CodeCoverageLog(true); GlobalLanguage(-5);",
+        "'install ' + Format(CodeCoverageLog())",
+    );
+    let got = outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", dep),
+    ]);
+    match got {
+        Outcome::NotRun(_) => {}
+        Outcome::Fail(rows) => assert!(rows.starts_with("install No;language 1033;"), "{rows}"),
+        other => panic!("expected main's rows or a refusal, got {other:?}"),
+    }
+}
+
+const A_ID: &str = "a0000000-0000-0000-0000-000000009470";
+
+/// Partner app A (installed before the dependency app, which depends on it): a table, a per-company install trigger
+/// that runs `install` and an OnCompanyOpen subscriber that runs `open` in an install session.
+fn earlier_app(install: &str, open: &str) -> String {
+    format!(
+        r#"
+table 63200 ALog
+{{
+    fields {{ field(1; Id; Integer) {{ }} field(2; Kind; Text[30]) {{ }} }}
+    keys {{ key(PK; Id) {{ Clustered = true; }} }}
+}}
+codeunit 63201 AInstall
+{{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        ALog: Record ALog;
+        T: Guid;
+    begin
+        {install}
+    end;
+}}
+codeunit 63202 ASubs
+{{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure OnOpen()
+    begin
+        if Session.GetExecutionContext() <> ExecutionContext::Install then
+            exit;
+        {open}
+    end;
+}}
+"#
+    )
+}
+
+/// The outcome after partner app A (`earlier_app(a_install, a_open)`) and then the dependency app `dep`, which depends on A.
+fn after_earlier_app((a_install, a_open): (&str, &str), dep: String) -> Outcome {
+    outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (A_ID, &[], "Partner Co", earlier_app(a_install, a_open)),
+        (DEP_ID, &[A_ID], "Partner Co", dep),
+    ])
+}
+
+// Same round (H3): an earlier app's Company Triggers subscriber seeded the Random sequence in its own install session; the
+// stopped subscriber seeds it again without a draw. The install code after the stop draws: main never seeded it, so the
+// draw is refused (red: it drew from seed 7).
+#[test]
+fn a_stop_that_reseeded_random_after_an_earlier_seed_is_refused_on_a_draw() {
+    let dep = dependency_logging("Randomize(7); GlobalLanguage(-5);", "'install ' + Format(Random(1000))");
+    let got = after_earlier_app(("", "Randomize(5);"), dep);
+    assert!(matches!(got, Outcome::NotRun(_)), "{got:?}");
+}
+
+// Same round (H4): an earlier app's install code left a group 1 filter that ends with its install session; the stopped
+// subscriber touched nothing. The install code runs as on main (red: the stop was refused for "group 1 filters").
+#[test]
+fn a_stop_after_an_earlier_apps_group1_filter_keeps_mains_install_run() {
+    let dep = dependency("GlobalLanguage(-5);");
+    let got = after_earlier_app(("ALog.FilterGroup(1); ALog.SetRange(Kind, 'x');", ""), dep);
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+// Same round (L2): an earlier app's install code left a committed task, so the session held state before the stop; whether
+// the stop changed it further cannot be told, so the stop is refused as a whole.
+#[test]
+fn a_stop_after_an_earlier_app_left_a_task_is_refused_as_cannot_tell() {
+    let dep = dependency("GlobalLanguage(-5);");
+    let got = after_earlier_app(
+        (
+            "T := TaskScheduler.CreateTask(Codeunit::AInstall, 0, true); Commit();",
+            "",
+        ),
+        dep,
+    );
+    match got {
+        Outcome::NotRun(why) => assert!(why.contains("which already held state before they ran"), "{why}"),
+        other => panic!("expected the refusal, got {other:?}"),
+    }
+}
