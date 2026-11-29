@@ -946,6 +946,21 @@ pub(crate) fn single_where_const(t: &TableDef, view: &str) -> Option<usize> {
     .flatten()
 }
 
+/// The key of `t` whose fields are, in order, the fields of a view that is exactly one `SORTING(...)` part and nothing else,
+/// read by [`view_parts`]; `None` for every other view and when no key has those fields.
+pub(crate) fn sorting_only_key(t: &TableDef, view: &str) -> Option<usize> {
+    let parts = view_parts(view)?;
+    let [(word, body)] = parts.as_slice() else { return None };
+    if word != "SORTING" {
+        return None;
+    }
+    let fields = split_top(body, ',')
+        .into_iter()
+        .map(|name| field_by_name(t, name.trim()))
+        .collect::<Option<Vec<_>>>()?;
+    t.keys.iter().position(|k| *k == fields)
+}
+
 /// Which of SORTING, ORDER and WHERE a view has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ViewClauses {

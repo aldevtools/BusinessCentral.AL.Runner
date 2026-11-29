@@ -448,7 +448,7 @@ const KEPT_METHODS: &[(&str, &[&str])] = &[
 ///   (`server_classes::keeps_nothing`); what it answers does not depend on what an install did.
 ///
 /// Every other member touches everything (ADR-079 decision 1), every other server class member included.
-fn dotnet_member_kept(clr_type: &str, member: Option<&str>, args: usize) -> bool {
+pub(crate) fn dotnet_member_kept(clr_type: &str, member: Option<&str>, args: usize) -> bool {
     al_host::inproc::lists(clr_type, member, args)
         || member.is_some_and(|m| crate::dotnet::server_classes::keeps_nothing(clr_type, m))
 }

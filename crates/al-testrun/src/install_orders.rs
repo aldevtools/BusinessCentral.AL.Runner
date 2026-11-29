@@ -58,10 +58,18 @@ pub(crate) const SHOWN_DIFFERENCES: usize = 3;
 /// Whether app `app` (index in `Program::apps`) counts as Microsoft's: its manifest's publisher is `Microsoft`, or no
 /// manifest gave a publisher (then the app keeps the rules of amendment 6: no partner rule without the fact).
 fn is_microsoft(lowered: &Lowered, app: u32) -> bool {
-    lowered.program.apps.get(app as usize).is_none_or(|a| {
-        let p = a.publisher.trim();
-        p.is_empty() || p.eq_ignore_ascii_case("Microsoft")
-    })
+    lowered
+        .program
+        .apps
+        .get(app as usize)
+        .is_none_or(|a| is_microsoft_publisher(&a.publisher))
+}
+
+/// [`is_microsoft`] on a manifest's publisher `publisher`, for the compile roots that come before the program
+/// (`runtime/corpus.rs`).
+pub(crate) fn is_microsoft_publisher(publisher: &str) -> bool {
+    let p = publisher.trim();
+    p.is_empty() || p.eq_ignore_ascii_case("Microsoft")
 }
 
 /// Whether app `app` is a partner app: its manifest names a publisher, and it is not Microsoft ([`is_microsoft`]).
@@ -81,6 +89,25 @@ pub(crate) fn split_microsoft(
         .iter()
         .copied()
         .partition(|&a| is_microsoft(lowered, a) || microsoft.iter().any(|&m| view.needs(m, a)))
+}
+
+/// The dependency apps that install before Company-Initialize (every app that is not under test and not in `late`), as
+/// (test-toolkit apps, Microsoft's application apps, partner apps): the three groups of the install baseline, in their
+/// install order (ADR-046 amendments 6 and 7).
+pub(crate) fn dependency_groups(
+    lowered: &Lowered,
+    view: &InstallView,
+    late: &BTreeSet<u32>,
+) -> (BTreeSet<u32>, BTreeSet<u32>, BTreeSet<u32>) {
+    let under_test = crate::install::apps_under_test(lowered);
+    let toolkit = crate::install::test_toolkit_apps(lowered);
+    let early: BTreeSet<u32> = (0..lowered.program.apps.len() as u32)
+        .filter(|a| !under_test.contains(a) && !late.contains(a))
+        .collect();
+    let (toolkit_group, app_group): (BTreeSet<u32>, BTreeSet<u32>) =
+        early.iter().copied().partition(|a| toolkit.contains(a));
+    let (app_group, partner_group) = split_microsoft(lowered, view, &app_group);
+    (toolkit_group, app_group, partner_group)
 }
 
 /// One kind of install run, for [`install_partner_apps`]: the dependency apps' install baseline or the apps under test.
