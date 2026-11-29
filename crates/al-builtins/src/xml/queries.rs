@@ -77,17 +77,18 @@ node_kind!(is_pi, as_pi, "XmlProcessingInstruction");
 
 /// `IsXmlText` is true for a text node only; a CDATA section is not text
 /// (xml/TestXmlRuntimeContracts.al:XmlNode_CDataIsNotText).
-/// An unassigned XmlNode is no text and no document, with no error (xml/XmlNodes.al:331-332 Node_Uninitialized `is_text`,
-/// `is_doc`; IsXmlText also after a SelectSingleNode that found nothing, xml/XmlXPathNamespaces.al:690
-/// SelectSingleNode_Missing_Into_Unassigned). IsXmlElement has its own pin in `is_element`.
+/// A never-assigned XmlNode is no text and no document, with no error (xml/XmlNodes.al:331-332 Node_Uninitialized
+/// `is_text`, `is_doc`; IsXmlText also after a SelectSingleNode that found nothing, xml/XmlXPathNamespaces.al:690
+/// SelectSingleNode_Missing_Into_Unassigned). A cleared one, and IsXmlDocument after a SelectSingleNode that found nothing,
+/// are not measured and answer as before (`emptied`). IsXmlElement has its own pin in `is_element`.
 pub(super) fn is_document(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    if unassigned(&r, "XmlNode") {
+    if emptied::never_assigned(&r) {
         return Ok(Value::Boolean(false));
     }
     is_document_node(c, r, a)
 }
 pub(super) fn is_text(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
-    if unassigned(&r, "XmlNode") {
+    if emptied::never_assigned(&r) || emptied::not_found(&r) {
         return Ok(Value::Boolean(false));
     }
     let h = recv(r)?;

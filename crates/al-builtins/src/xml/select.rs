@@ -117,17 +117,29 @@ pub(super) fn xpath_error_text(why: &str, path: &str) -> Option<String> {
 pub(super) fn select_single_node(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_text_kind_or_uninit(r)?;
     let found = select(c, &h, &arg_text(a, 0)?, None)?;
-    single_result(c, found, a, 1)
+    // The not-found state the corpus measures: XmlDocument.SelectSingleNode(path, N) (xml/XmlXPathNamespaces.al:689).
+    let measured = kind(&h) == "XmlDocument";
+    single_result(c, found, a, 1, measured)
 }
 
-pub(super) fn single_result(c: &mut dyn Ctx, found: Option<Vec<Handle>>, a: &mut [Value], slot: usize) -> NResult {
+/// `measured`: the call is the shape whose not-found result the corpus measures (`emptied::mark_not_found`).
+pub(super) fn single_result(
+    c: &mut dyn Ctx,
+    found: Option<Vec<Handle>>,
+    a: &mut [Value],
+    slot: usize,
+    measured: bool,
+) -> NResult {
     let path = arg_text(a, 0)?;
     match found.and_then(|f| f.into_iter().next()) {
         Some(n) => {
             a[slot] = tagged("XmlNode", n);
             Ok(Value::Boolean(true))
         }
-        None if c.ret_used() => Ok(Value::Boolean(false)),
+        None if c.ret_used() => {
+            emptied::mark_not_found(&a[slot], measured);
+            Ok(Value::Boolean(false))
+        }
         // The statement form raises (xml/lt-xml-cdata-comment-pi-text/P90*Read.al:SelectSingle_Absolute_2 `x2`).
         None => Err(error(
             format!("The XPath query '{path}' does not match any nodes."),
@@ -172,5 +184,5 @@ pub(super) fn select_single_node_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
     let h = recv_text_kind_or_uninit(r)?;
     let prefixes = manager_prefixes(a, 1)?;
     let found = select(c, &h, &arg_text(a, 0)?, Some(&prefixes))?;
-    single_result(c, found, a, 2)
+    single_result(c, found, a, 2, false)
 }

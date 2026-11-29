@@ -410,6 +410,8 @@ codeunit 61940 "XN Xml Node Tests"
         Expect(Format(N.IsXmlComment()), 'No');
     end;
 
+    // A cleared XmlNode and one a SelectSingleNode found nothing for: only IsXmlText after XmlDocument.SelectSingleNode is
+    // measured (XmlXPathNamespaces.al:690). The other states and members keep main's answer.
     [Test]
     procedure Cleared_IsXmlText()
     var
@@ -421,14 +423,104 @@ codeunit 61940 "XN Xml Node Tests"
     end;
 
     [Test]
+    procedure Cleared_IsXmlDocument()
+    var
+        N: XmlNode;
+    begin
+        N := XmlText.Create('t').AsXmlNode();
+        Clear(N);
+        Expect(Format(N.IsXmlDocument()), 'No');
+    end;
+
+    [Test]
+    procedure Cleared_GetParent_ResultUsed()
+    var
+        N: XmlNode;
+        Par: XmlElement;
+    begin
+        N := XmlText.Create('t').AsXmlNode();
+        Clear(N);
+        asserterror Expect(Format(N.GetParent(Par)), 'No');
+        Expect(GetLastErrorCode(), 'NotInitialized');
+    end;
+
+    [Test]
+    procedure Cleared_CopiedTo_IsXmlText()
+    var
+        N: XmlNode;
+        N2: XmlNode;
+    begin
+        N := XmlText.Create('t').AsXmlNode();
+        Clear(N);
+        N2 := N;
+        Expect(Format(N2.IsXmlText()), 'No');
+    end;
+
+    [Test]
+    procedure ClearAll_IsXmlText()
+    var
+        Holder: Codeunit "XN ClearAll Holder";
+    begin
+        Expect(Format(Holder.ClearAllThenIsXmlText()), 'No');
+    end;
+
+    [Test]
     procedure NotFound_IsXmlText()
+    var
+        Doc: XmlDocument;
+        N: XmlNode;
+    begin
+        XmlDocument.ReadFrom('<a><b>1</b></a>', Doc);
+        Expect(Format(Doc.SelectSingleNode('/a/zz', N)), 'No');
+        Expect(Format(N.IsXmlText()), 'No');
+    end;
+
+    [Test]
+    procedure NotFound_IsXmlDocument()
+    var
+        Doc: XmlDocument;
+        N: XmlNode;
+    begin
+        XmlDocument.ReadFrom('<a><b>1</b></a>', Doc);
+        Expect(Format(Doc.SelectSingleNode('/a/zz', N)), 'No');
+        Expect(Format(N.IsXmlDocument()), 'No');
+    end;
+
+    [Test]
+    procedure NotFound_GetParent_ResultUsed()
+    var
+        Doc: XmlDocument;
+        N: XmlNode;
+        Par: XmlElement;
+    begin
+        XmlDocument.ReadFrom('<a><b>1</b></a>', Doc);
+        Expect(Format(Doc.SelectSingleNode('/a/zz', N)), 'No');
+        asserterror Expect(Format(N.GetParent(Par)), 'No');
+        Expect(GetLastErrorCode(), 'NotInitialized');
+    end;
+
+    [Test]
+    procedure NotFound_ElementReceiver_IsXmlText()
     var
         E: XmlElement;
         N: XmlNode;
     begin
         Load('<a/>', E);
-        E.SelectSingleNode('missing', N);
-        Expect(Format(N.IsXmlText()) + Format(N.IsXmlDocument()), 'NoNo');
+        Expect(Format(E.SelectSingleNode('missing', N)), 'No');
+        Expect(Format(N.IsXmlText()), 'No');
+    end;
+
+    [Test]
+    procedure NotFound_NamespaceManager_IsXmlText()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        N: XmlNode;
+    begin
+        XmlDocument.ReadFrom('<a><b>1</b></a>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Expect(Format(Doc.SelectSingleNode('/a/zz', Mgr, N)), 'No');
+        Expect(Format(N.IsXmlText()), 'No');
     end;
 
     // ----- IsEmpty of a parsed <a></a>
@@ -539,5 +631,18 @@ codeunit 61940 "XN Xml Node Tests"
         T[1] := 13;
         T[2] := 10;
         exit(T);
+    end;
+}
+
+codeunit 61941 "XN ClearAll Holder"
+{
+    var
+        N: XmlNode;
+
+    procedure ClearAllThenIsXmlText(): Boolean
+    begin
+        N := XmlText.Create('t').AsXmlNode();
+        ClearAll();
+        exit(N.IsXmlText());
     end;
 }

@@ -336,7 +336,9 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         // node keeps it, and the node stays in its document (corpus branch al-runtime-rs-staging-ul b753d3fb7a,
         // xml/xml/UlClearXmlRef.al:53-86 ClearXmlElement_SecondVariable, :106-142 ClearXmlNode_SecondVariable).
         Value::Library(name, _) if matches!(name.as_str(), "XmlElement" | "XmlNode") => {
-            Value::Library(name.clone(), Default::default())
+            let cleared = Value::Library(name.clone(), Default::default());
+            crate::xml::mark_cleared(&cleared);
+            cleared
         }
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
         // (xml/XmlNodes.al TP_NodeList_Clear).

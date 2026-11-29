@@ -12,10 +12,11 @@ XN Xml Node Tests::AddBeforeSelf_Comment_RootDocumentVariableGone	PINNED tests/a
 # E.Add(E) and Remove of XmlElement.Create(Name) with no content, never attached. Other shapes refuse on both binaries.
 XN Xml Node Tests::SelfAdd_CreatedLone	PINNED tests/al-language/xml/XmlElement.al:460
 XN Xml Node Tests::LoneRemove_CreatedLone	PINNED tests/al-language/xml/XmlElement.al:655
-# Unassigned XmlNode. A cleared XmlNode reads as an unassigned one (UlClearXmlRef.al ClearXmlNode_SecondVariable).
+# Never-assigned XmlNode, and IsXmlText after XmlDocument.SelectSingleNode found nothing. A cleared XmlNode, the other
+# members after a not-found and other SelectSingleNode shapes keep main's answer.
 XN Xml Node Tests::Unassigned_GetParent_ResultUsed	PINNED tests/al-language/xml/XmlNodes.al:335
 XN Xml Node Tests::Unassigned_IsXmlText_IsXmlDocument	PINNED tests/al-language/xml/XmlNodes.al:331
-XN Xml Node Tests::Cleared_IsXmlText	PINNED tests/al-language/xml/xml/UlClearXmlRef.al:120
+XN Xml Node Tests::NotFound_IsXmlText	PINNED tests/al-language/xml/XmlXPathNamespaces.al:690
 # IsEmpty of a parsed root <a></a> without attribute or namespace, no child added. Every other shape keeps main's answer.
 XN Xml Node Tests::IsEmpty_ParsedOpenRoot	PINNED tests/al-language/xml/XmlElement.al:694
 XN Xml Node Tests::IsEmpty_ParsedOpenRoot_DocumentKept	PINNED tests/al-language/xml/XmlElement.al:694

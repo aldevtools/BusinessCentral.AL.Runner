@@ -483,8 +483,9 @@ pub(super) fn get_document(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
 
 pub(super) fn get_parent(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     // GetParent of an unassigned XmlNode raises NotInitialized naming XmlNode (xml/XmlNodes.al:335 Node_Uninitialized
-    // `parent`, :342-343, the result used); the statement form is not pinned.
-    if unassigned(&r, "XmlNode") && c.ret_used() {
+    // `parent`, :342-343, the result used); the statement form, a cleared node and one a SelectSingleNode found nothing for
+    // are not pinned and answer as before (`emptied`).
+    if emptied::never_assigned(&r) && c.ret_used() {
         return Err(uninitialized("XmlNode"));
     }
     let h = recv_or_uninit(r, "XmlNode")?;
