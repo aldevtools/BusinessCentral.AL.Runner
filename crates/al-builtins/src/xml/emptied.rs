@@ -89,7 +89,9 @@ pub(super) fn mark_not_found(v: &Value, measured: bool) {
 
 /// The receiver is an XmlNode that was never assigned: empty and not marked.
 pub(super) fn never_assigned(r: &Option<&mut Value>) -> bool {
-    r.as_deref().and_then(empty_node).is_some_and(|h| emptied_of(h).is_none())
+    r.as_deref()
+        .and_then(empty_node)
+        .is_some_and(|h| emptied_of(h).is_none())
 }
 
 /// The receiver is an XmlNode that was never assigned before an XmlDocument.SelectSingleNode(path, N) that found nothing.
