@@ -1,1 +1,8 @@
 # key	entry
+NB CT Tests::OneApp_TwoSubscribers_SharedTable	ASSUMED install-company-triggers-cross-app-order (probe queued; the main app pair of Company Triggers subscribers marks every test, main: install-company-triggers-all-apps)
+NB CT Tests::OtherApp_SubscriberWrite_ReadByInstallRoutine	ASSUMED install-company-triggers-cross-app-order (probe queued; the main app pair of Company Triggers subscribers marks every test, main: install-company-triggers-all-apps)
+NB CT Tests::OtherApp_SubscriberWrite_ReadByTest	ASSUMED install-company-triggers-cross-app-order (probe queued; the main app pair of Company Triggers subscribers marks every test, main: install-company-triggers-all-apps)
+NB CT Tests::TouchesNoneOfIt	ASSUMED install-company-triggers-cross-app-order (probe queued; the main app pair of Company Triggers subscribers marks every test, main: install-company-triggers-all-apps)
+NB CT Tests::TwoApps_OneEvent_SharedTable_Read	ASSUMED install-company-triggers-cross-app-order (probe queued; the main app pair of Company Triggers subscribers marks every test, main: install-company-triggers-all-apps)
+NB CT Tests::TwoApps_OneEvent_SharedTable_ReaderWrite	ASSUMED install-company-triggers-cross-app-order (probe queued; the main app pair of Company Triggers subscribers marks every test, main: install-company-triggers-all-apps)
+NB CT Tests::TwoApps_TwoEvents_OpenReadsCompleted	ASSUMED install-company-triggers-cross-app-order (probe queued; the main app pair of Company Triggers subscribers marks every test, main: install-company-triggers-all-apps)

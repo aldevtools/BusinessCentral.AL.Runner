@@ -750,9 +750,10 @@ fn the_probe_of_issue_8324_passes_with_its_marks() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The probe of al-runner issue 8606 in corpus pull request 1488 (session-system/TxTypeNextTestMethod.al): a test method starts
-/// with the type the one before it left. Reading a carried Browse, Snapshot or Report carries the mark of the open probe; an
-/// Update report at the start of the test after one that left Update enters no world (the mark of al-runner issue 8324).
+/// The probe of al-runner issue 8606 (session-system/TxTypeNextTestMethod.al:22-145, pinned): a test method starts with the type
+/// the one before it left, which ran to its end. Reading a carried Browse, Snapshot or Report is clean; a Snapshot a Commit kept
+/// keeps that mark, and an Update report at the start of the test after one that left Update keeps the mark of al-runner issue
+/// 8324.
 #[test]
 fn the_probe_of_issue_8606_carries_the_type_into_the_next_test_method() {
     // Over the System app for the probe's report, whose objects come from the 8324 probe; `run` takes the codeunit named T.
@@ -764,17 +765,12 @@ fn the_probe_of_issue_8606_carries_the_type_into_the_next_test_method() {
         include_str!("../fixtures/outside-sc/Assert.al")
     );
     let o = crate::field_extension_package_ids::run(&[(PROBE_APP_ID, AppKind::Workspace, &src)]);
-    let carries = al_builtins::assumptions::by_id("transaction-type-carries-to-next-test").expect("the entry");
     let report = al_builtins::assumptions::by_id("update-report-by-session-type").expect("the entry");
     let commit = al_builtins::assumptions::by_id("commit-keeps-transaction-type").expect("the entry");
     let want = |n: &str| match n {
-        "TxN02_StartsWithThePreviousTestsType"
-        | "TxN04_StartsWithSnapshot"
-        | "TxN06_StartsWithReport"
-        | "TxN08_StartsWithBrowseAfterARead" => vec![carries],
-        // A carried type rests on every assumption it went through: the Snapshot a Commit kept, and the carried Update.
-        "TxN10_StartsWithTheSnapshotACommitKept" => vec![commit, carries],
-        "TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction" => vec![carries, report],
+        // A carried type keeps the marks of how the test before reached it: the Snapshot a Commit kept.
+        "TxN10_StartsWithTheSnapshotACommitKept" => vec![commit],
+        "TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction" => vec![report],
         _ => vec![],
     };
     let wrong: Vec<_> = o

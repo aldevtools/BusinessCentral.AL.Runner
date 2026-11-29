@@ -341,9 +341,9 @@ impl Session {
     }
 
     /// `TxState::transaction_type` as AL code sees it, through the assumptions it rests on (`TxState::type_origin`): a type a
-    /// Commit kept and a type the test method before left are what the open probe of corpus pull request 1488 measures
-    /// (record/TxTypeUpdateReport.al TxU21 to TxU26 and TxU34 to TxU38, `commit-keeps-transaction-type`;
-    /// session-system/TxTypeNextTestMethod.al TxN01 to TxN12, `transaction-type-carries-to-next-test`).
+    /// Commit kept (record/TxTypeUpdateReport.al TxU21 to TxU26 and TxU34 to TxU38, `commit-keeps-transaction-type`); a type
+    /// a test that ran to its end left is pinned (session-system/TxTypeNextTestMethod.al:22-145), one a test that did not
+    /// left is not known (`transaction-type-carries-to-next-test`).
     pub(crate) fn transaction_type_seen(&self) -> Result<i32, Signal> {
         let origin = self.tx.type_origin;
         if origin.unknown {
@@ -394,8 +394,10 @@ impl Session {
 
     /// The type a test method starts with. The first test method of a codeunit starts at UpdateNoLocks, whatever install
     /// code left (session-system/TestClearAllTransactionTypeContracts.al:12-13, read at :261). A later one starts with
-    /// the type the one before left: UpdateNoLocks is read at a test's start after every kind of test before it in the corpus;
-    /// any other type, Update too, rests on `transaction-type-carries-to-next-test`.
+    /// the type the one before left, Browse, Snapshot, Report and Update as well, and the test runner does not put it back
+    /// (session-system/TxTypeNextTestMethod.al:22-40 Browse, :43-58 Snapshot, :61-76 Report, :79-97 Browse after a read,
+    /// :100-119 a Snapshot a Commit kept, :122-145 Update). Only the type a test that did not run to its end left is not
+    /// known (`TypeOrigin::unknown`, `transaction-type-carries-to-next-test`).
     fn start_test_transaction_type(&mut self) {
         let origin = &mut self.tx.type_origin;
         if !self.tx.test_ended {
@@ -405,7 +407,10 @@ impl Session {
         } else if origin.unknown {
         } else if self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS {
             *origin = TypeOrigin::default();
+        } else if matches!(self.tx.transaction_type, UPDATE | BROWSE | SNAPSHOT | REPORT) {
+            // The carried type keeps the marks of how the test before reached it (a Commit that kept it).
         } else {
+            // No other type is measured: main's mark is kept (never a refusal of a shape main ran).
             origin.marks = origin.marks.with(Assumption::TransactionTypeCarriesToNextTest);
         }
         // Before the first test method the runner's own transaction has started (`OpenTx::runner_tx`).
