@@ -591,7 +591,10 @@ fn the_bump_rewrites_the_citations_before_the_first_list_pass() {
     let rewrite = at("--rewrite-citations \"$old\"");
     let first = at("list_pass --list-new-cases HEAD --prune-not-passing");
     let build = at("cargo build --release -q");
-    assert!(build < rewrite && rewrite < first, "the rewrite runs after the release build and before the first list pass");
+    assert!(
+        build < rewrite && rewrite < first,
+        "the rewrite runs after the release build and before the first list pass"
+    );
 }
 
 /// ADR-013 amendment of 2026-11-10: Microsoft's apps come only from the pinned builds in the artifact cache. The bump
