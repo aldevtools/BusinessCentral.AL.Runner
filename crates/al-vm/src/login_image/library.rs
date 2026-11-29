@@ -18,7 +18,8 @@ use al_builtins::value::{
 /// What a library cell holds.
 #[derive(Debug)]
 pub(crate) enum LibraryNode {
-    Empty,
+    /// With the mark of an empty XmlNode cell, kept by the cell in a thread-local side table (al-builtins xml/emptied.rs).
+    Empty(Option<al_builtins::xml::Emptied>),
     ClearedStream,
     XmlNodeOfUnassignedElement,
     ClosedRecordRef,
@@ -109,7 +110,7 @@ impl Walker<'_> {
             w.handle(Holder::Record(r.clone()), 1, format!("{path} record"))
         };
         Ok(match lv {
-            L::Empty => N::Empty,
+            L::Empty => N::Empty(al_builtins::xml::emptied_of(cell)),
             L::ClearedStream => N::ClearedStream,
             L::XmlNodeOfUnassignedElement => N::XmlNodeOfUnassignedElement,
             L::ClosedRecordRef => N::ClosedRecordRef,
@@ -233,7 +234,7 @@ impl Maker<'_> {
         use LibraryNode as N;
         use LibraryValue as L;
         match n {
-            N::Empty => L::Empty,
+            N::Empty(_) => L::Empty,
             N::ClearedStream => L::ClearedStream,
             N::XmlNodeOfUnassignedElement => L::XmlNodeOfUnassignedElement,
             N::ClosedRecordRef => L::ClosedRecordRef,

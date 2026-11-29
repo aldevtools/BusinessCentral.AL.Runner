@@ -392,7 +392,11 @@ impl Render<'_> {
         };
         match &*lv {
             L::Empty if *kind == LibraryKind::RecordRef => Ok("RecordRef (not open)".into()),
-            L::Empty => Ok(format!("{kind} (empty)")),
+            // An empty XmlNode's mark is kept by the cell in a side table (al-builtins xml/emptied.rs).
+            L::Empty => Ok(match al_builtins::xml::emptied_of(cell) {
+                Some(how) => format!("{kind} (empty) {}", content(&how)),
+                None => format!("{kind} (empty)"),
+            }),
             L::ClosedRecordRef => Ok("RecordRef (closed)".into()),
             L::Text(_) if *kind == LibraryKind::SecretText => Err("SecretText (its text is never written out)".into()),
             L::ClearedStream
@@ -556,7 +560,7 @@ impl Render<'_> {
         let own = self.node(kind, lv, depth)?;
         let parent = match lv {
             LibraryValue::Json(c) => c.parent.as_ref().and_then(std::rc::Weak::upgrade),
-            LibraryValue::Xml(c) => c.parent.as_ref().and_then(std::rc::Weak::upgrade),
+            LibraryValue::Xml(c) => c.parent.clone(),
             _ => None,
         };
         match parent {
@@ -618,8 +622,9 @@ impl Render<'_> {
                     attrs,
                     children,
                     open,
+                    filled,
                 } => Ok(format!(
-                    "element {} attributes {} children {} open {open}",
+                    "element {} attributes {} children {} open {open} filled {filled}",
                     content(&(prefix, local, ns)),
                     kids(self, attrs)?,
                     kids(self, children)?
