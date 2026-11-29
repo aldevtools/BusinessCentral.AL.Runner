@@ -29,7 +29,7 @@ pub enum XData {
         ns: String,
         attrs: Vec<Handle>,
         children: Vec<Handle>,
-        /// Parsed from `<a></a>`: written with an end tag although empty (xml/TestProbeXmlContracts.al:
+        /// Parsed from `<a></a>`: written with an end tag although empty (corpus:"PA Xml Contracts":
         /// WriteTo_EmptyElementFromParsedText); `<a/>` and a created element are written `<a />`.
         open: bool,
     },
@@ -47,7 +47,7 @@ pub enum XData {
         data: String,
     },
     /// `XmlDocumentType`. `ready` is false for one made by `Create(Name)` or `Create(Name, Public, System)`: its members raise
-    /// `MemberNotInitialized` (xml/xml/DocTypeCreate.al:Create_NameOnly, Create_ThreeArguments).
+    /// `MemberNotInitialized` (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments).
     DocType {
         name: String,
         public: String,
@@ -62,7 +62,7 @@ pub enum XData {
         encoding: String,
         standalone: String,
         /// Made by `XmlDeclaration.Create`: the encoding and standalone attributes are written even when empty
-        /// (xml/TestProbeXmlContracts.al:WriteTo_DeclarationAndIndent).
+        /// (corpus:"PA Xml Contracts"/WriteTo_DeclarationAndIndent).
         explicit: bool,
     },
 }
@@ -95,7 +95,7 @@ pub(crate) fn uninitialized(nav_type: &str) -> Signal {
 
 /// The node behind a receiver that may be a variable nobody assigned: the node-level methods (`WriteTo`, `Remove`) name
 /// `XmlNode` in the error, the type's own methods name the type. Pinned for a document type and a declaration
-/// (xml/xml/DocTypeErrors.al:Uninitialised_SettersAndMethods, P104WriteDecl.al:340), and for a text, CDATA section, comment
+/// (corpus:"LT P83 DocType Errors"/Uninitialised_SettersAndMethods, corpus:"LT P104 Write Decl"/P104_WriteTo_Uninitialised), and for a text, CDATA section, comment
 /// and processing instruction (xml/xml/P90{Text,CData,Comment,PI}Read.al UninitialisedVariable_2 and _3: Remove, AddAfterSelf,
 /// AddBeforeSelf, GetDocument, GetParent, ReplaceWith, SelectNodes, SelectSingleNode and WriteTo name `XmlNode`; Value,
 /// GetData and SetData name the type; P104TreeB{Text,CData,Comment,PI}.al P104_Remove_Uninitialised).
@@ -137,9 +137,9 @@ pub(super) fn recv_text_kind_or_uninit(r: Option<&mut Value>) -> Result<Handle, 
 }
 
 /// The node behind the receiver of `WriteTo`: an unassigned node of the kinds [`recv_or_uninit`] names, or an unassigned
-/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (xml/xml/P104WriteNode.al:337-355 P104_WriteTo_Uninitialised,
+/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Node"/P104_WriteTo_Uninitialised P104_WriteTo_Uninitialised,
 /// `WriteTo(Text)`, `WriteTo(XmlWriteOptions, Text)`, `WriteTo(OutStream)` and `WriteTo(XmlWriteOptions, OutStream)`; the
-/// same for a document type, P104WriteDocType.al:337-355).
+/// same for a document type, corpus:"LT P104 Write DocType"/P104_WriteTo_Uninitialised).
 pub(super) fn recv_write_to(r: Option<&mut Value>) -> Result<Handle, Signal> {
     if unassigned(&r, "XmlNode") {
         return Err(uninitialized("XmlNode"));
@@ -174,7 +174,7 @@ pub(super) fn node_of(v: &Value) -> Result<Handle, Signal> {
                 Ok(h.clone())
             } else if matches!(&*h.borrow(), LibraryValue::Empty) {
                 // An XmlDocument variable that was never assigned is an empty document
-                // (xml/TestXmlRuntimeContracts.al:XmlDocument_Add_SecondRoot_Throws adds to one).
+                // (corpus:"Probe Xml Contracts"/XmlDocument_Add_SecondRoot_Throws adds to one).
                 if name == "XmlDocument" {
                     *h.borrow_mut() = LibraryValue::Xml(XmlCell {
                         data: XData::Document {

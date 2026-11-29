@@ -7,7 +7,7 @@
 //! runner's instance ([`Steps::Al`]) in place of the four steps `runner_reset.rs` replays by hand ([`Steps::Builtin`]).
 //!
 //! How the platform calls the triggers is pinned by ADR-066 probes P1-P5 and P8 (the isolation-probe app's runners 61330
-//! and 61331 and its reader, corpus tests/al-language-isolation-probe/src/RpReader.Codeunit.al, Windows nightly on BC
+//! and 61331 and its reader, corpus:"LT RP Reader", Windows nightly on BC
 //! 27.5, 28.5 and 29.0): once for the codeunit itself with FunctionName '' around everything, then around a declared
 //! OnRun and each method; their writes are committed and survive the isolation rollback (probe P4).
 
@@ -250,7 +250,7 @@ impl Steps {
     }
 
     /// Before the test codeunit's declared OnRun trigger: the runner gets `OnBeforeTestRun` with FunctionName
-    /// `OnRun` (RpReader.Codeunit.al:56-62 P3; `TestRunnerMgt.Codeunit.al:92-96` answers true for it). An answer of
+    /// `OnRun` (corpus:"LT RP Reader"/P3_DeclaredOnRun P3; `TestRunnerMgt.Codeunit.al:92-96` answers true for it). An answer of
     /// false is not probed and refuses the codeunit.
     pub(crate) fn before_on_run(&self, session: &mut Session, obj: &al_ir::Object) -> Result<(), String> {
         let Steps::Al {
@@ -451,7 +451,7 @@ impl<R> al_vm::TestCodeunitHost for Host<'_, R> {
         let r = (self.body)(session, runner);
         session.in_test_codeunit = false;
         self.ran = Some(r);
-        // The runner's Codeunit.Run raises nothing, whatever the tests did (RpRunnerLogic.Codeunit.al:34-43 P5b, read by
+        // The runner's Codeunit.Run raises nothing, whatever the tests did (corpus:"LT RP Runner Logic"/RunTestCodeunit P5b, read by
         // RpReaderB.Codeunit.al:21-30: `asserterror Codeunit.Run(...)` fails for want of an error).
         Ok(())
     }

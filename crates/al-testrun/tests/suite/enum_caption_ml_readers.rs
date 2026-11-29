@@ -1,10 +1,10 @@
 //! Readers of an enum value's `CaptionML` other than Format and Evaluate (al-runner pull request 7237 made those two read the
-//! session language; corpus format-evaluate/EvalLanguageBoolean.al EL_Enum_* pins only them). A page control, a filter text,
+//! session language; corpus:"LT EL Evaluate Language" EL_Enum_* pins only them). A page control, a filter text,
 //! a key value and a field's members would show the name or the plain caption under another GlobalLanguage, a silent wrong
 //! result, so they refuse the test (hard rule 4) until a corpus probe pins them.
 //!
-//! Filter texts are pinned since corpus format-evaluate/EnumCaptionReaders.al (ECR_FilterTexts_1033 and _2067, :573-662;
-//! ECR_FilterWordsStatus_2067, :738-753): a filter set and read under the same GlobalLanguage shows and accepts the caption of
+//! Filter texts are pinned since corpus:"LT ECR Enum Readers" (ECR_FilterTexts_1033 and _2067, corpus:"LT ECR Enum Readers"/FilterTexts, corpus:"LT ECR Enum Readers"/ECR_FilterTexts_1033, corpus:"LT ECR Enum Readers"/ECR_FilterTexts_2067;
+//! ECR_FilterWordsStatus_2067, corpus:"LT ECR Enum Readers"/ECR_FilterWordsStatus_2067): a filter set and read under the same GlobalLanguage shows and accepts the caption of
 //! that language. A filter set under one language and read under another is not pinned and still refuses.
 
 use al_sema::workspace::AppSource;

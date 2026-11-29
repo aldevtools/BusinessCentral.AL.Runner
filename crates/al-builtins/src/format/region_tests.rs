@@ -1,4 +1,4 @@
-//! The region tables of reports/runtime/BdRegionTests.al: 31 January 2025 14:30:15 and 5 March 2024 09:05:07,
+//! The region tables of corpus:"BD Region Tests": 31 January 2025 14:30:15 and 5 March 2024 09:05:07,
 //! 1234567.891 and -1234.5, as `Format` writes them (TextsCol) and as a dataset column writes them.
 
 use super::*;
@@ -42,7 +42,8 @@ fn time(h: i64, mi: i64, s: i64) -> Value {
     Value::Time((h * 3600 + mi * 60 + s) * 1000 + 1)
 }
 
-/// The ten values of `Fmt()` of BdRegionReports.al / BdRegionFixtures.al, joined with `#`.
+/// The ten values of `Fmt()` of the region reports that corpus:"BD Region Tests" runs (one per region) / corpus:"BD Region Log",
+/// joined with `#`.
 fn texts(region: &'static str, g29: bool) -> Result<String, FormatFail> {
     texts_in(region, g29, 1033)
 }
@@ -91,7 +92,7 @@ fn columns(region: &'static str) -> Option<String> {
 
 #[test]
 fn the_regions_measured_on_every_version() {
-    // BdRegionTests.al:131-132 de-DE, :174-175 and :181-182 fr-FR (U+00A0), :199-200 ja-JP, :311-312 de-CH (U+2019), :328-329 it-IT.
+    // corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat de-DE, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat fr-FR (U+00A0), corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat ja-JP, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat de-CH (U+2019), corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat it-IT.
     for g29 in [false, true] {
         assert_eq!(
             texts("de-DE", g29).unwrap(),
@@ -154,7 +155,7 @@ fn the_regions_first_measured_on_bc_29_are_the_same_on_27_and_28() {
 
 #[test]
 fn a_region_after_a_language_writes_the_month_of_the_language() {
-    // BdRegionTests.al:1712-1912 Y89_Lang_* and :1346-1480 BdSetterLanguage_* (every version): the long date takes the month name
+    // corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_* and corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl, corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl_Run, corpus:"BD Region Tests"/BdSetterLanguage_2057_EnGB, corpus:"BD Region Tests"/BdSetterLanguage_2057_EnGB_Run, corpus:"BD Region Tests"/BdSetterLanguage_1043_NlNL, corpus:"BD Region Tests"/BdSetterLanguage_1043_NlNL_Run, corpus:"BD Region Tests"/BdSetterLanguage_1030_DaDK, corpus:"BD Region Tests"/BdSetterLanguage_1030_DaDK_Run BdSetterLanguage_* (every version): the long date takes the month name
     // of the language in the order of the region; de-AT groups with U+00A0.
     let want = [
         ("da-DK", 1030, "5. marts 2024"),
@@ -189,7 +190,7 @@ fn a_region_after_a_language_writes_the_month_of_the_language() {
 
 #[test]
 fn dataset_columns_of_each_region() {
-    // BdRegionTests.al columns lines: AmtCol;NegCol;D1Col;D2Col;DT1Col;DT2Col;T1Col;T2Col.
+    // corpus:"BD Region Tests" columns lines: AmtCol;NegCol;D1Col;D2Col;DT1Col;DT2Col;T1Col;T2Col.
     let want = [
         (
             "de-DE",
@@ -243,7 +244,7 @@ fn dataset_columns_of_each_region() {
             "nb-NO",
             "1234567,891;-1234,5;31.01.2025;05.03.2024;31.01.2025 14:30:15;05.03.2024 09:05:07;14:30:15;09:05:07",
         ),
-        // Y89_Lang_DeAT_3079_D (BdRegionTests.al:1890).
+        // Y89_Lang_DeAT_3079_D (corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D).
         (
             "de-AT",
             "1234567,891;-1234,5;31.01.2025;05.03.2024;31.01.2025 14:30:15;05.03.2024 09:05:07;14:30:15;09:05:07",

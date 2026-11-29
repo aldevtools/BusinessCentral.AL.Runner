@@ -1,6 +1,6 @@
 //! Al-runner issue 6924: two apps under test with no dependency path between them. While app A installs, app B's
 //! subscriber runs only if BC installed B first, and that order is not known (corpus install-upgrade/install-triggers/
-//! Y79InstallUnrelated.al:6-12: a subscriber of an unrelated app runs during an install exactly when its app was
+//! the file header of corpus:"LT Y79 Install Unrelated": a subscriber of an unrelated app runs during an install exactly when its app was
 //! installed first). B's subscriber here exits unless a row of B's own table "OB Reg" exists. When that table is empty
 //! and no install code of any app under test writes it, the subscriber exits before it does anything in the order where
 //! it runs, so the result is the same in both orders and A's install runs to its end. When B's install code writes the

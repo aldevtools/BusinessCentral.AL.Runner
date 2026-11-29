@@ -59,7 +59,7 @@ A perturbation is allowed only when both hold:
   positive, so any positive value is as correct as 1.
 
 What BC defines deterministically is never perturbed: the sequence after `Randomize(n)` (pinned by
-`types/TestRandomSeededContracts.al`), record order on a key, trigger order, event subscriber order (also across apps), error texts,
+`corpus:"Probe Random Seeded"`), record order on a key, trigger order, event subscriber order (also across apps), error texts,
 transaction behavior, AutoIncrement counters, `Format` results for a given language and region. Changing those makes
 the runtime differ from BC (ADR-009), so a failure under them says nothing about the test.
 
@@ -373,8 +373,8 @@ Implementation choices inside sections 3 and 4; no seam changes.
 ### What BC does, and why the default does not change
 
 1. **BC cannot reset SingleInstance state.** Within one test runner run, a SingleInstance codeunit's globals that
-   test codeunit A left are still there in test codeunit B (P7, `al-language/codeunits/TestCuP7ASetter.al:24-58`,
-   `TestCuP7BReader.al:24-37`; the same on BC 27.5, 28.5 and 29.0). Test isolation (`TestIsolation`,
+   test codeunit A left are still there in test codeunit B (P7, `corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows`,
+   `corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft`; the same on BC 27.5, 28.5 and 29.0). Test isolation (`TestIsolation`,
    `RequiredTestIsolation`) rolls back the database, not SingleInstance globals. No setting, attribute or runner
    option of BC starts a codeunit with fresh SingleInstance state inside one session.
 2. **The default stays BC-exact.** The carry chain walk (ADR-066 amendment 8) gives every chain member the
@@ -609,7 +609,7 @@ Each can be accepted or rejected on its own.
 - `al-testrun` config tests: `isolation.singleInstance` takes `carried` and `fresh` only; a bare `--stability` expands to the
   preset `all` (every safe dimension, `isolation.singleInstance` included); the `microsoft` preset is unchanged.
 - `crates/al-testrun/tests/suite/single_instance_lane.rs` (or a stability suite module): the corpus P7 pair
-  (`TestCuP7ASetter.al`, `TestCuP7BReader.al`) flips under `fresh` with a reason naming the SingleInstance codeunit,
+  (`corpus:"CU P7 A Setter"`, `corpus:"CU P7 B Reader"`) flips under `fresh` with a reason naming the SingleInstance codeunit,
   its global and P7A; a chain member reading a carried value flips and later members keep their base start; a codeunit
   that read nothing carried is not rerun; a fail-fail pair with another message is listed in `readsCarried`; a
   dependency app's SingleInstance codeunit is marked as such.

@@ -5,8 +5,8 @@
 //! request to the session (`Ctx::http_send`), which gives it to the `[HttpClientHandler]` of the running test,
 //! raises the policy error, or refuses.
 //!
-//! Pinned by: corpus http/TestHttpRequestMessage.al and json/W4XmlJsonHttp.al; the staging probes
-//! tests/al-language-onprem/session-system/PZHttpHandler.al and PZHttpBlock.al (BC 29.0.54011.55816) and
+//! Pinned by: corpus:"Test HttpRequestMessage" and corpus:"W4 Http Content Tests"; the staging probes
+//! corpus:"PZ Http Handler" and corpus:"PZ Http Block" (BC 29.0.54011.55816) and
 //! tests/al-language/network/lt-http/*.al (the laptop's HTTP topic, BC 29.0.54011.55816). What those do not
 //! measure is refused or marked in the assumption registry.
 //!
@@ -114,7 +114,7 @@ fn new_content() -> Value {
 }
 
 fn fresh_response() -> HttpResponseState {
-    // The content of a response nobody filled has no Content-Type yet (lt-http-header-rules/P87Content.al:ResponseContentHeaders,
+    // The content of a response nobody filled has no Content-Type yet (corpus:"LT P87 Content Headers"/ResponseContentHeaders,
     // `freshKeys` is `0:`); the first WriteFrom gives it one.
     let content = HttpContentState {
         headers: new_header_list(HeaderKind::Content),
@@ -143,7 +143,7 @@ fn with_response<R>(r: Option<&mut Value>, f: impl FnOnce(&mut HttpResponseState
 }
 
 /// What a handler is given to fill: 200 OK, successful, nothing blocked, an empty body
-/// (http/test-messages/TestHttpMessages.al:FreshTestResponse).
+/// (corpus:"LT HtT Test Messages"/FreshTestResponse).
 pub fn fresh_test_response() -> TestHttpResponseState {
     TestHttpResponseState {
         request_failed: false,
@@ -313,10 +313,10 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
 /// How a real request to `url` fails before any connection is made, as (error text, error code), or None when its outcome
 /// needs the network (the runtime never opens a connection, ADR-027). Two cases are pinned:
 /// - an internal address is refused: 127.x, localhost, [::1], 10.x, 192.168.x, 172.16.x and 169.254.169.254
-///   (http/CzHttpOutbound.al:91-108, BC 27, 28, 29; `http://localhost:1` also in
-///   al-language-onprem/http/client/PyHttpPolicy.al:86-90 and AyHttpHandler.al:Handler_FallThrough_ConnectionRefused);
+///   (corpus:"LT CZ Http Outbound"/InternalAddresses, BC 27, 28, 29; `http://localhost:1` also in
+///   corpus:"LT PY Http Default Policy"/NoHandler_ConnectionRefused and corpus:"LT AY Http Handler"/Handler_FallThrough_ConnectionRefused);
 /// - a host under the `.invalid` top-level domain, which never resolves (RFC 6761), fails with HttpRequest:Socket
-///   (http/client/LtDaSendFailure.al:45-49 `lt-da.invalid`, PyHttpPolicy.al:113-127 `example.invalid`).
+///   (corpus:"LT DA Send Failure"/Get_UnresolvableHost_ReturnsFalse `lt-da.invalid`, corpus:"LT PY Http Default Policy"/Handler_AnswersFalse_Mocked `example.invalid`).
 ///
 /// 0.0.0.0 raises HttpRequest:Argument with a text no test pins: None.
 pub fn failure_without_connection(url: &str) -> Option<(&'static str, &'static str)> {
@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn uris_take_their_normal_form() {
-        // http/HttpRequest.al:SetRequestUriValid, SetRequestUriRelativeAndInvalid, SetRequestUriOtherSchemes.
+        // corpus:"LT HtT Request"/SetRequestUriValid, SetRequestUriRelativeAndInvalid, SetRequestUriOtherSchemes.
         let ok = |i: &str, o: &str| assert_eq!(normalize_uri(i).as_deref(), Ok(o), "{i}");
         ok("https://example.invalid/path?q=1", "https://example.invalid/path?q=1");
         ok("http://example.invalid", "http://example.invalid/");
@@ -456,11 +456,11 @@ mod tests {
 
     #[test]
     fn a_web_scheme_with_nothing_after_the_colon_is_no_uri() {
-        // http/PnD06_SetRequestUri.al:65-67: `http:`, `https:` and `http://` are invalid.
+        // corpus:"LT PnD SetRequestUri"/SetRequestUri_SchemeOnlyAndOddSchemes: `http:`, `https:` and `http://` are invalid.
         for bad in ["http:", "https:", "http://"] {
             assert_eq!(normalize_uri(bad), Err(false), "{bad}");
         }
-        // mailto:a@b.c stays as written (:70); `http:x` is not measured.
+        // mailto:a@b.c stays as written (corpus:"LT PnD SetRequestUri"/SetRequestUri_SchemeOnlyAndOddSchemes); `http:x` is not measured.
         assert_eq!(normalize_uri("mailto:a@b.c").as_deref(), Ok("mailto:a@b.c"));
         assert_eq!(normalize_uri("http:x"), Err(true));
     }
@@ -477,8 +477,8 @@ mod tests {
 
     #[test]
     fn a_user_agent_product_outside_the_pinned_shapes_answers_false() {
-        // Pinned: `A/1 (comment) B/2` and `((((` (P87Values.al:329-336), `a b`, `a/1 b/2`, `Mozilla/5.0 (X11; Linux) Foo/1`
-        // (SeHeaderValues.al:302-311). A product that is not `token` or `token/token` (a lone `/`, spaces around `/`) is not
+        // Pinned: `A/1 (comment) B/2` and `((((` (corpus:"LT P87 Header Values"/KnownHeaderLists_Request_3), `a b`, `a/1 b/2`, `Mozilla/5.0 (X11; Linux) Foo/1`
+        // (corpus:"LT SE Header Values"/SE_Shapes_Authorization_UserAgent). A product that is not `token` or `token/token` (a lone `/`, spaces around `/`) is not
         // measured: .NET may read `a / b` as one product. Refused, not answered with an invented Format error.
         let mut b = HeaderBag::default();
         assert!(add_header(&mut b, "User-Agent", "a/1 b/2", false).is_ok());
@@ -488,7 +488,7 @@ mod tests {
             Err(Signal::Error(_))
         ));
         // Blanks around `/` are dropped; `/`, `a/b/c`, `a@b` raise an error marked with the probe (Add answers false):
-        // UserAgentProductForms.al:110-121.
+        // corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders.
         let mut b = HeaderBag::default();
         assert!(add_header(&mut b, "User-Agent", "A B / C D 365 E", false).is_ok());
         assert_eq!(

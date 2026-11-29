@@ -44,15 +44,15 @@ pub(super) const KNOWN_NAMES: &[&str] = &[
     "Warning",
 ];
 
-/// The name a known header is stored under, whatever case it was added in (lt-http-header-rules/P87Twice.al:NameCaseAndKeys, `accept`
+/// The name a known header is stored under, whatever case it was added in (corpus:"LT P87 Header Twice"/NameCaseAndKeys, `accept`
 /// reads back as `Accept`); a custom header keeps the case of its first Add.
 pub(super) fn canonical_name(name: &str) -> Option<&'static str> {
     KNOWN_NAMES.iter().copied().find(|k| k.eq_ignore_ascii_case(name))
 }
 
 /// The name a header is stored under. A known header written in another case than .NET's canonical form is stored canonically, in
-/// all 39 known names and on request, content and response headers (http/headers/HeaderNameCaseRequest.al,
-/// HeaderNameCaseContent.al, HeaderNameCaseResponse.al: `keys=1:Accept-Charset`); a custom name keeps its first case (CustomNameCase.al).
+/// all 39 known names and on request, content and response headers (corpus:"LT Hdr198 Name Request",
+/// corpus:"LT Hdr198 Name Content", corpus:"LT Hdr198 Name Response": `keys=1:Accept-Charset`); a custom name keeps its first case (corpus:"LT Hdr198 Custom Names").
 pub(super) fn stored_name(items: &[(String, Vec<String>)], name: &str) -> Result<String, Signal> {
     if let Some((n, _)) = find(items, name) {
         return Ok(n.clone());
@@ -108,14 +108,14 @@ pub(super) fn is_entity_tag(item: &str) -> bool {
 }
 
 /// The probe that would pin the error a User-Agent with a product that is not `name` or `name/version` raises as a statement, and
-/// the last error an Add of one sets when its result is used (it answers false: UserAgentProductForms.al:110-121).
+/// the last error an Add of one sets when its result is used (it answers false: corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders).
 pub(super) const UA_BAD_PRODUCT_PROBE: &str = "http-user-agent-bad-product-error";
 
 /// The tokens of a User-Agent (`ua`) or Server: products `name/version` and comments `(...)`, each a value of its own. `Ok(None)`
-/// for an unbalanced comment (`((((`: P87Values.al:330-336). Valid products: SeHeaderValues.al:302-311.
+/// for an unbalanced comment (`((((`: corpus:"LT P87 Header Values"/KnownHeaderLists_Request_3). Valid products: corpus:"LT SE Header Values"/SE_Shapes_Authorization_UserAgent.
 /// User-Agent: blanks around a `/` are dropped (`a / b`, `a /1`, `a/ 1` read `[a/b]`, `[a/1]`; `A B / C D 365 E` reads five values
 /// `[A][B/C][D][365][E]`), and a product that is still not `token` or `token/token` (`/`, `a/b/c`, `a@b`) makes Add answer false
-/// with nothing stored (http/headers/UserAgentProductForms.al:110-121, :132-143, :154-165): an error marked with
+/// with nothing stored (corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders, corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_DefaultRequestHeaders, corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_DefaultRequestHeaders_DirectCall): an error marked with
 /// [`UA_BAD_PRODUCT_PROBE`], whose text and code are not pinned. Server: neither is measured, so such a product is refused.
 pub(super) fn user_agent_parts(v: &str, ua: bool) -> Result<Option<Vec<String>>, Signal> {
     let mut chars: Vec<char> = v.chars().collect();
@@ -183,8 +183,8 @@ pub(super) fn user_agent_parts(v: &str, ua: bool) -> Result<Option<Vec<String>>,
     Ok((!out.is_empty()).then_some(out))
 }
 
-/// The known Cache-Control directives in the order .NET writes them (http/headers/CacheControlPairs.al,
-/// CacheControlTriples.al:P198_AllDirectivesInListOrderAndReverse); extensions follow, in the order added.
+/// The known Cache-Control directives in the order .NET writes them (corpus:"LT Hdr198 Cache Pairs",
+/// corpus:"LT Hdr198 Cache Triples"/P198_AllDirectivesInListOrderAndReverse); extensions follow, in the order added.
 pub(super) const CACHE_CONTROL_ORDER: &[&str] = &[
     "no-store",
     "no-transform",
@@ -281,7 +281,7 @@ pub(super) fn cache_control(existing: &[String], added: &str) -> Result<Option<S
 }
 
 /// What `HttpHeaders.Add` stores for a header .NET types, or `None` for one it accepts as written. The values come from the probes of
-/// lt-http-header-rules/P87Values.al (KnownHeaderLists_*), P87Twice.al and P87Matrix.al; a refused value is `InvalidHeader:Format`.
+/// corpus:"LT P87 Header Values" (KnownHeaderLists_*), corpus:"LT P87 Header Twice" and corpus:"LT P87 Header Matrix"; a refused value is `InvalidHeader:Format`.
 /// A header .NET holds once (`single`) refuses a second Add the same way.
 pub(super) struct Typed {
     pub(super) values: Vec<String>,
@@ -346,8 +346,8 @@ pub(super) fn typed_add(bag: &HeaderBag, name: &str, value: &str) -> Result<Opti
             None => fail(),
         },
         // `unit=first-last, first-last` and `unit=-suffix`, stored as written; a range without a digit is refused
-        // (SeHeaderValues.al:SE_Shapes_Range_Host `bytes=0-9, 20-29`, `bytes=-5`, `items=1-2`, `bytes=x`; P87Values.al:349-350,
-        // AyHeaderAddResult.al:201-203). Other range forms (`5-`, letters around digits) are not measured.
+        // (corpus:"LT SE Header Values"/SE_Shapes_Range_Host `bytes=0-9, 20-29`, `bytes=-5`, `items=1-2`, `bytes=x`; corpus:"LT P87 Header Values"/KnownHeaderLists_Request_4,
+        // corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_1). Other range forms (`5-`, letters around digits) are not measured.
         "range" => match v.split_once('=') {
             Some((unit, rest)) if is_token(unit) && !rest.trim().is_empty() => {
                 let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
@@ -372,7 +372,7 @@ pub(super) fn typed_add(bag: &HeaderBag, name: &str, value: &str) -> Result<Opti
             };
             if !host.is_empty()
                 && !host.contains(char::is_whitespace)
-                // An empty port is accepted as written (SeHeaderValues.al:SE_Shapes_Range_Host `a.example:`).
+                // An empty port is accepted as written (corpus:"LT SE Header Values"/SE_Shapes_Range_Host `a.example:`).
                 && port.is_none_or(|p| p.chars().all(|c| c.is_ascii_digit()))
             {
                 single(vec![v.to_string()])
@@ -403,7 +403,7 @@ pub(super) fn typed_add(bag: &HeaderBag, name: &str, value: &str) -> Result<Opti
                 fail()
             }
         }
-        // Stored as a number: ` 5` and `05` read `5` (SeHeaderValues.al:SE_Shapes_Content); `-1` is refused.
+        // Stored as a number: ` 5` and `05` read `5` (corpus:"LT SE Header Values"/SE_Shapes_Content); `-1` is refused.
         "content-length" => match v.parse::<u64>() {
             Ok(n) if !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()) => single(vec![n.to_string()]),
             _ => fail(),
@@ -416,7 +416,7 @@ pub(super) fn typed_add(bag: &HeaderBag, name: &str, value: &str) -> Result<Opti
             _ => fail(),
         },
         // A media type is written back with "; " between its parameters (.NET's MediaTypeHeaderValue): 'text/plain;charset=utf-8' reads
-        // 'text/plain; charset=utf-8', upper case and quotes stay (lt-http-header-rules/P87ContentType.al:ContentTypeVariantsStayVerbatim).
+        // 'text/plain; charset=utf-8', upper case and quotes stay (corpus:"LT P87 Content Type"/ContentTypeVariantsStayVerbatim).
         "content-type" => {
             if existing.is_some() || !is_media_type(v) {
                 fail()
@@ -446,15 +446,15 @@ pub(super) fn plain_number(v: &str) -> Result<bool, Signal> {
 }
 
 /// A uri header (Referer, Location, Content-Location): a relative uri is stored with its spaces as `%20`
-/// (http/AyHeaderAddResult.al:256, :311, :355 `a%20b`); an absolute one as written when it is already in its normal form
-/// (:255, :354 `https://a.example/x`). Other characters of a relative uri, and an absolute uri .NET would rewrite, are not measured.
+/// (corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_5, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_4, corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_2 `a%20b`); an absolute one as written when it is already in its normal form
+/// (corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_5, corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_2 `https://a.example/x`). Other characters of a relative uri, and an absolute uri .NET would rewrite, are not measured.
 pub(super) fn uri_header(v: &str) -> Result<String, Signal> {
     let has_scheme = v.split_once(':').is_some_and(|(s, _)| {
         s.starts_with(|c: char| c.is_ascii_alphabetic())
             && s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
     });
     // .NET stores the uri's normal form. Measured: one already in it, a scheme and host in upper case (`HTTPS://A.example/x` reads
-    // `https://a.example/x`) and a host with no path (`https://a.example` reads `https://a.example/`): SeHeaderValues.al:
+    // `https://a.example/x`) and a host with no path (`https://a.example` reads `https://a.example/`): corpus:"LT SE Header Values":
     // SE_Shapes_Numbers_Uris `location_4`, `referer_5`. Any other rewrite is not measured.
     if has_scheme {
         let simple = v.split_once("://").map(|(scheme, rest)| {
@@ -484,9 +484,9 @@ pub(super) fn uri_header(v: &str) -> Result<String, Signal> {
     ))
 }
 
-/// `bytes 0-9/10` (AyHeaderAddResult.al:285; lt-http-header-names-cache-control/Hdr198Helper.al `bytes 0-1/2`): a unit, one space, a
-/// range `first-last` and `/length`. `abc` is refused (AyHeaderAddResult.al:297). `bytes */10` (no range, a length) is accepted
-/// (SeHeaderValues.al:SE_Shapes_Numbers_Uris `contentrange_6`); other `*` forms are not measured.
+/// `bytes 0-9/10` (corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_2; corpus:"LT Hdr198 Helper" `bytes 0-1/2`): a unit, one space, a
+/// range `first-last` and `/length`. `abc` is refused (corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_3). `bytes */10` (no range, a length) is accepted
+/// (corpus:"LT SE Header Values"/SE_Shapes_Numbers_Uris `contentrange_6`); other `*` forms are not measured.
 pub(super) fn content_range(v: &str) -> Result<bool, Signal> {
     let Some((unit, rest)) = v.split_once(' ') else {
         return Ok(false);
@@ -505,7 +505,7 @@ pub(super) fn content_range(v: &str) -> Result<bool, Signal> {
     Ok(ok)
 }
 
-/// The typed headers `typed_add` leaves alone, measured by http/AyHeaderAddResult.al (codeunit 80507) on the collection
+/// The typed headers `typed_add` leaves alone, measured by corpus:"LT AY Header Add Result" (codeunit 80507) on the collection
 /// it used: the request headers If-Range, Max-Forwards, Referer and Expect; the content headers Content-Range, Content-MD5,
 /// Content-Location and Allow; the response headers Age, ETag, Location, Retry-After, Vary, WWW-Authenticate and Accept-Ranges.
 /// `None` is a header with no value rule here.
@@ -531,7 +531,7 @@ pub(super) fn typed_add_more(bag: &HeaderBag, name: &str, value: &str) -> Result
         "accept-ranges",
     ];
     let probed_here = match bag.kind {
-        // The client's default headers check like request headers (SeHeaderValues.al:SE_ClientHeaders, corpus bump PR 737).
+        // The client's default headers check like request headers (corpus:"LT SE Header Values"/SE_ClientHeaders, corpus bump PR 737).
         HeaderKind::Request | HeaderKind::Default => request.contains(&lower.as_str()),
         HeaderKind::Content => content.contains(&lower.as_str()),
         HeaderKind::Response => response.contains(&lower.as_str()),
@@ -555,7 +555,7 @@ pub(super) fn typed_add_more(bag: &HeaderBag, name: &str, value: &str) -> Result
         }
     };
     match lower.as_str() {
-        // `abc` refused (:241); `"a"` accepted (Hdr198Helper.al); a date is stored as a date header is (SeHeaderValues.al:
+        // `abc` refused (corpus:"LT Hdr198 Helper"/Mixed); `"a"` accepted (corpus:"LT Hdr198 Helper"); a date is stored as a date header is (corpus:"LT SE Header Values":
         // SE_Shapes_EntityTags `ifrange_5`).
         "if-range" => match () {
             _ if existing => single_unmeasured(),
@@ -565,7 +565,7 @@ pub(super) fn typed_add_more(bag: &HeaderBag, name: &str, value: &str) -> Result
                 None => fail(),
             },
         },
-        // `5` accepted, `five` refused (:242-243); `007` is stored as `7` (SeHeaderValues.al:SE_Shapes_Numbers_Uris `maxforwards_0`).
+        // `5` accepted, `five` refused (corpus:"LT SE Header Values"/SE_ClientHeaders); `007` is stored as `7` (corpus:"LT SE Header Values"/SE_Shapes_Numbers_Uris `maxforwards_0`).
         "max-forwards"
             if !existing
                 && v.len() > 1
@@ -580,7 +580,7 @@ pub(super) fn typed_add_more(bag: &HeaderBag, name: &str, value: &str) -> Result
             _ if plain_number(v)? => one(v.to_string()),
             _ => fail(),
         },
-        // `120` accepted, `later` refused (:367-368); a date is stored as a date header is (SeHeaderValues.al:SE_Shapes_Numbers_Uris
+        // `120` accepted, `later` refused (corpus:"LT SE Header Values"/SE_Shapes_EntityTags); a date is stored as a date header is (corpus:"LT SE Header Values"/SE_Shapes_Numbers_Uris
         // `retryafter_2`).
         "retry-after" => match () {
             _ if existing => single_unmeasured(),
@@ -594,7 +594,7 @@ pub(super) fn typed_add_more(bag: &HeaderBag, name: &str, value: &str) -> Result
             _ if existing => single_unmeasured(),
             _ => one(uri_header(v)?),
         },
-        // `=` refused (:257); `100-continue` accepted (Hdr198Helper.al); `100-continue; a=b` stored as written (SeHeaderValues.al:
+        // `=` refused (corpus:"LT Hdr198 Helper"/ObservationFor); `100-continue` accepted (corpus:"LT Hdr198 Helper"); `100-continue; a=b` stored as written (corpus:"LT SE Header Values":
         // SE_Shapes_Numbers_Uris `expect_7`). Other values or parameters are not measured.
         "expect" => {
             if let Some((head, param)) = v.split_once("; ") {
@@ -655,7 +655,7 @@ pub(super) fn typed_add_more(bag: &HeaderBag, name: &str, value: &str) -> Result
 }
 
 /// The names .NET keeps on request headers only, and on response headers only. On the other kind of message headers they are no
-/// typed headers and are stored as written (SeHeaderValues.al:SE_RequestHeaders_OnResponse, SE_ResponseHeaders_OnRequest, corpus bump
+/// typed headers and are stored as written (corpus:"LT SE Header Values"/SE_RequestHeaders_OnResponse, SE_ResponseHeaders_OnRequest, corpus bump
 /// PR 737).
 pub(super) const REQUEST_ONLY: &[&str] = &[
     "accept",
@@ -754,7 +754,7 @@ pub(super) fn is_quality(p: &str) -> bool {
     })
 }
 
-/// The general and message headers that http/headers/SeHeaderValues.al (corpus bump PR 737) measured and the rules
+/// The general and message headers that corpus:"LT SE Header Values" (corpus bump PR 737) measured and the rules
 /// above leave alone: Accept-Charset, Accept-Language and TE (request), Pragma, Trailer, Upgrade, Via and Warning (request and
 /// response), Server and Proxy-Authenticate (response). `From` is stored as written (`a@b.example`, `not an email`). Value shapes
 /// that file did not measure are refused.
