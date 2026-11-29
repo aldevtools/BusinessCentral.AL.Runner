@@ -10,6 +10,12 @@ table 53610 "IS R6 P33 Log"
     {
         key(PK; K) { Clustered = true; }
     }
+
+    // CurrFieldNo is set by assignment in table code on the implicit Rec.
+    procedure MarkField()
+    begin
+        CurrFieldNo := 1;
+    end;
 }
 
 codeunit 53611 "IS R6 P33 Install"
@@ -20,6 +26,6 @@ codeunit 53611 "IS R6 P33 Install"
     var
         Log: Record "IS R6 P33 Log";
     begin
-        Log.CurrFieldNo(1);
+        Log.MarkField();
     end;
 }

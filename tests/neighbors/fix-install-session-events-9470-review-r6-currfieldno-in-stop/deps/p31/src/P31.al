@@ -11,6 +11,12 @@ table 53600 "IS R6 P31 Log"
     {
         key(PK; K) { Clustered = true; }
     }
+
+    // CurrFieldNo is set by assignment in table code on the implicit Rec.
+    procedure MarkField()
+    begin
+        CurrFieldNo := 1;
+    end;
 }
 
 codeunit 53601 "IS R6 P31 Subs"
@@ -22,7 +28,7 @@ codeunit 53601 "IS R6 P31 Subs"
     begin
         if Session.GetExecutionContext() <> ExecutionContext::Install then
             exit;
-        Log.CurrFieldNo(1);
+        Log.MarkField();
         GlobalLanguage(-5);
     end;
 }

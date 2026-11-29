@@ -6,6 +6,9 @@
 use al_testrun::runtime::{CorpusRuntime, Manifest};
 use al_testrun::{CaseId, Outcome};
 
+#[path = "support/answering_dotnet.rs"]
+mod answering_dotnet;
+
 const DEP_ID: &str = "d0000000-0000-0000-0000-000000009470";
 const MAIN_ID: &str = "e0000000-0000-0000-0000-000000009470";
 
@@ -25,6 +28,7 @@ table 63100 Log
     DataPerCompany = false;
     fields {{ field(1; Id; Integer) {{ AutoIncrement = true; }} field(2; Kind; Text[30]) {{ }} }}
     keys {{ key(PK; Id) {{ Clustered = true; }} }}
+    procedure MarkField() begin CurrFieldNo := 2; end;
 }}
 codeunit 63101 DepInstall
 {{
@@ -103,6 +107,16 @@ fn outcome_of(apps: &[(&str, &[&str], &str, String)]) -> Outcome {
 
 /// [`outcome_of`], with the app at position `k` of `names` named `names[k].1` (the others `app <id prefix>`).
 fn outcome_named(apps: &[(&str, &[&str], &str, String)], names: &[(usize, &str)]) -> Outcome {
+    outcome_with(apps, names, Default::default(), &Default::default())
+}
+
+/// [`outcome_named`] with the .NET host `dotnet` and the run options `opts`.
+fn outcome_with(
+    apps: &[(&str, &[&str], &str, String)],
+    names: &[(usize, &str)],
+    dotnet: al_vm::dotnet::DotNetConfig,
+    opts: &al_testrun::runtime::RunOptions,
+) -> Outcome {
     let sources = (apps.iter().enumerate())
         .map(|(k, (id, deps, _, src))| al_sema::workspace::AppSource {
             id: (*id).into(),
@@ -128,13 +142,15 @@ fn outcome_named(apps: &[(&str, &[&str], &str, String)], names: &[(usize, &str)]
             ..Manifest::default()
         })
         .collect();
-    let rt = CorpusRuntime::run_for_apps(
+    let rt = CorpusRuntime::run_suites_with(
         sources,
         kinds,
         &manifests,
         &Default::default(),
         None,
-        Default::default(),
+        dotnet,
+        &[al_testrun::runtime::SuiteRun::everything()],
+        opts,
     );
     rt.first_outcome(&CaseId {
         codeunit: 64001,
@@ -542,6 +558,7 @@ table 63200 ALog
 {{
     fields {{ field(1; Id; Integer) {{ }} field(2; Kind; Text[30]) {{ }} }}
     keys {{ key(PK; Id) {{ Clustered = true; }} }}
+    procedure MarkField() begin CurrFieldNo := 2; end;
 }}
 codeunit 63201 AInstall
 {{
@@ -743,11 +760,12 @@ fn a_stop_after_a_page_variable_of_its_own_keeps_mains_install_run() {
 }
 
 // Review of PR 9620, round 5 (H1): the `refuse` class the stop compares counts the live entries of its lists of weak
-// references too. The stopped subscriber set CurrFieldNo on a local record; the record is gone when its frame unwinds
+// references too. The stopped subscriber set CurrFieldNo on a local record (`CurrFieldNo :=` in a table procedure, the one
+// assignment AL compiles); the record is gone when its frame unwinds
 // (red: refused as "pages").
 #[test]
 fn a_stop_after_curr_field_no_on_a_local_record_keeps_mains_install_run() {
-    let got = rows_with_var("L: Record Log;", "L.CurrFieldNo(1); GlobalLanguage(-5);", "");
+    let got = rows_with_var("L: Record Log;", "L.MarkField(); GlobalLanguage(-5);", "");
     match got {
         Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
         other => panic!("expected main's install rows, got {other:?}"),
@@ -759,7 +777,7 @@ fn a_stop_after_curr_field_no_on_a_local_record_keeps_mains_install_run() {
 #[test]
 fn a_stop_after_an_earlier_apps_curr_field_no_keeps_mains_install_run() {
     let dep = dependency("GlobalLanguage(-5);");
-    let got = after_earlier_app(("ALog.CurrFieldNo(1);", ""), dep);
+    let got = after_earlier_app(("ALog.MarkField();", ""), dep);
     match got {
         Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
         other => panic!("expected main's install rows, got {other:?}"),
@@ -797,4 +815,185 @@ fn a_stop_after_the_language_of_a_local_report_keeps_mains_install_run() {
         Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
         other => panic!("expected main's install rows, got {other:?}"),
     }
+}
+
+/// A `StringBuilder` declaration for app code; `Append` and the constructor are served in process (al-host `inproc.txt`),
+/// `Insert` is not.
+const STRING_BUILDER: &str = r#"dotnet { assembly("mscorlib") { type("System.Text.StringBuilder"; "Builder") { } } }
+"#;
+
+/// The outcome after `apps`, run on [`answering_dotnet::with_stand_ins`].
+fn on_dotnet(apps: &[(&str, &[&str], &str, String)]) -> Outcome {
+    let dotnet = al_vm::dotnet::DotNetConfig {
+        host: answering_dotnet::with_stand_ins(),
+        ..Default::default()
+    };
+    outcome_with(apps, &[], dotnet, &Default::default())
+}
+
+/// The dependency app whose subscriber declares a StringBuilder `B` and runs `fail`.
+fn dependency_with_builder(fail: &str) -> String {
+    let dep = dependency(fail).replacen(
+        "        Log: Record Log;\n    begin\n        if Session",
+        "        Log: Record Log;\n        B: DotNet Builder;\n    begin\n        if Session",
+        1,
+    );
+    format!("{STRING_BUILDER}{dep}")
+}
+
+fn expect_main_rows(got: Outcome) {
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+// Review of PR 9620, round 6 (audit item 3): the stopped subscriber built a local StringBuilder through members served in
+// process, which touch no lasting resource (al-vm `install_footprint.rs` `dotnet_member_kept`); its handle goes with the
+// frame. The install code runs as on main (red: refused as "dotnet", the host session it opened).
+#[test]
+fn a_stop_after_a_local_string_builder_keeps_mains_install_run() {
+    let got = on_dotnet(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (
+            DEP_ID,
+            &[],
+            "Partner Co",
+            dependency_with_builder("B := B.StringBuilder(); B.Append('x'); GlobalLanguage(-5);"),
+        ),
+    ]);
+    expect_main_rows(got);
+}
+
+// Same audit item: the stopped subscriber made a host call the stand-ins do not serve; what it did to the host, its
+// statics included, is not seen: refused.
+#[test]
+fn a_stop_that_made_a_host_dotnet_call_is_refused() {
+    let got = on_dotnet(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (
+            DEP_ID,
+            &[],
+            "Partner Co",
+            dependency_with_builder("B := B.StringBuilder(); B.Insert(0, 'x'); GlobalLanguage(-5);"),
+        ),
+    ]);
+    match got {
+        Outcome::NotRun(why) => assert!(why.contains("dotnet"), "{why}"),
+        other => panic!("expected the refusal, got {other:?}"),
+    }
+}
+
+// Same audit item, the earlier-app shape: an earlier app's install code made a host call; the stopped subscriber made none,
+// so the host state is the one main has too (red: refused as "dotnet, which already held state before they ran").
+#[test]
+fn a_stop_after_an_earlier_apps_host_dotnet_call_keeps_mains_install_run() {
+    let a = earlier_app("", "").replacen(
+        "        F: File;\n    begin\n",
+        "        F: File;\n        B: DotNet Builder;\n    begin\n        B := B.StringBuilder(); B.Insert(0, 'x');\n",
+        1,
+    );
+    let got = on_dotnet(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (A_ID, &[], "Partner Co", format!("{STRING_BUILDER}{a}")),
+        (DEP_ID, &[A_ID], "Partner Co", dependency("GlobalLanguage(-5);")),
+    ]);
+    expect_main_rows(got);
+}
+
+// Review round 6 (audit item 4): the stopped subscriber wrote a Query as CSV into the Blob of a local temporary record;
+// the record is gone with its frame, so the session's handle on that Blob is the only one left (al-vm
+// `install_left/clients.rs` `report_as_new`). The install code runs as on main (red: refused as "report").
+#[test]
+fn a_stop_after_a_query_csv_into_a_local_blob_keeps_mains_install_run() {
+    let extra = r#"
+table 63150 BlobT
+{
+    TableType = Temporary;
+    fields { field(1; Id; Integer) { } field(2; B; Blob) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+query 63151 LogQ
+{
+    elements { dataitem(L; Log) { column(Kind; Kind) { } } }
+}
+"#;
+    let got = rows_with_var(
+        "TB: Record BlobT; OS: OutStream;",
+        "TB.B.CreateOutStream(OS); Query.SaveAsCsv(Query::LogQ, OS); GlobalLanguage(-5);",
+        extra,
+    );
+    expect_main_rows(got);
+}
+
+// Review round 6 (audit item 5): an earlier app's install code caught a deferred duplicate-key error (Codeunit.Run), which
+// moved the count read only as a difference around one TestPage action. The stopped subscriber changed nothing: the
+// install code runs as on main (red: refused as "tx.deferred_raised, which already held state before they ran").
+#[test]
+fn a_stop_after_an_earlier_apps_caught_deferred_duplicate_keeps_mains_install_run() {
+    let a = format!(
+        "{}{}",
+        earlier_app("Commit(); if not Codeunit.Run(Codeunit::ADup) then;", ""),
+        r#"
+codeunit 63203 ADup
+{
+    trigger OnRun()
+    var
+        ALog: Record ALog;
+    begin
+        ALog.Id := 1;
+        ALog.Insert();
+        ALog.Id := 1;
+        ALog.Insert();
+        ALog.FindFirst();
+    end;
+}
+"#
+    );
+    let got = outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (A_ID, &[], "Partner Co", a),
+        (DEP_ID, &[A_ID], "Partner Co", dependency("GlobalLanguage(-5);")),
+    ]);
+    expect_main_rows(got);
+}
+
+// Review round 6 (audit item 2): the run's company has a resource folder, so every install session reads its files
+// through al-testrun `ResourceFiles`, whose `changed` keeps the trait's answer. The stop compares the count of its writes
+// (`FileSystem::change_count`): the stopped subscriber wrote nothing, so the install code runs as on main (red: refused as
+// "host, which already held state before they ran").
+const BASE_ID: &str = "b0000000-0000-0000-0000-000000009470";
+
+#[test]
+fn a_stop_in_a_company_with_a_resource_folder_keeps_mains_install_run() {
+    const BUILD: &str = r#"
+codeunit 63300 "Build Company"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let apps = [
+        (MAIN_ID, &[DEP_ID, BASE_ID][..], "Main Co", MAIN.to_string()),
+        (BASE_ID, &[][..], "Microsoft", BUILD.to_string()),
+        (DEP_ID, &[][..], "Partner Co", dependency("GlobalLanguage(-5);")),
+    ];
+    let opts = al_testrun::runtime::RunOptions {
+        company_data: Some(al_testrun::company_data::CompanyData {
+            codeunit: 63300,
+            name: "Build Company".into(),
+            resources: Some(dir.path().to_path_buf()),
+            identity: "resource folder".into(),
+            environment: None,
+            installed_first: None,
+            method: None,
+            more_steps: Vec::new(),
+            no_client: false,
+            evaluation_company: false,
+        }),
+        ..Default::default()
+    };
+    expect_main_rows(outcome_with(&apps, &[], Default::default(), &opts));
 }

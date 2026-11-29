@@ -267,7 +267,9 @@ macro_rules! session_fields {
                 // Install code is held to `as_new` (`install_left`); a list of gone handles answers as an empty one.
                 variant_refs [image_only] => |s: &Session| s.variant_refs.holds_no_live_handle(),
                 // The .NET host process is the session's own.
-                dotnet => |s: &Session| s.dotnet.as_new(),
+                dotnet => |s: &Session| s.dotnet.as_new();
+                    // What a later call can still reach; a stop that made a host call differs.
+                    stop => |_| Stop::Value(|s| s.dotnet.stop_form()),
                 sleep_budget => |s: &Session| s.sleep_budget.is_none(),
                 slept_in_test => |s: &Session| s.slept_in_test == 0,
                 // Files and placeholders live outside the session.
