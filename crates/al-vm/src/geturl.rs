@@ -25,6 +25,17 @@ impl Session {
     }
 }
 
+/// The Object Type ordinal of the Web Service and Tenant Web Service tables for an `ObjectType` member that a service can
+/// publish: 5 Codeunit, 8 Page, 9 Query (`Session::web_service_row_names`).
+fn service_row_type(object: Option<&str>) -> Option<i32> {
+    match object {
+        Some("Codeunit") => Some(5),
+        Some("Page") => Some(8),
+        Some("Query") => Some(9),
+        _ => None,
+    }
+}
+
 /// `http://host[:port]/path` with the port set to `port`.
 fn with_port(base: &str, port: u16) -> String {
     let rest = &base["http://".len()..];
@@ -351,13 +362,7 @@ impl Session {
                 // A Web Service or Tenant Web Service row gives the address with its service name in a session with a
                 // client (GetUrlServiceClientRecord.al:311-317); in the web-service session only a codeunit's Tenant Web
                 // Service row is measured (cell codeunit_published), so a published object is refused.
-                let row_type = match obj_kind {
-                    Some(al_ir::ObjKind::Codeunit) => Some(5),
-                    Some(al_ir::ObjKind::Page) => Some(8),
-                    Some(al_ir::ObjKind::Query) => Some(9),
-                    _ => None,
-                };
-                if let (Some(ty), Some(n)) = (row_type, id)
+                if let (Some(ty), Some(n)) = (service_row_type(object.as_deref()), id)
                     && n > 0
                     && self.web_service_row_names(ty, n)?
                 {
@@ -412,13 +417,7 @@ impl Session {
             // `odata_table`).
             // A Web Service or Tenant Web Service row for the object gives an address with the service name
             // (GetUrlServiceClientRecord.al:311-317, ODataV4 and OData of a tenant web service page); that is not built.
-            let row_type = match object.as_deref() {
-                Some("Codeunit") => Some(5),
-                Some("Page") => Some(8),
-                Some("Query") => Some(9),
-                _ => None,
-            };
-            if let (Some(ty), Some(n)) = (row_type, id)
+            if let (Some(ty), Some(n)) = (service_row_type(object.as_deref()), id)
                 && n > 0
                 && self.web_service_row_names(ty, n)?
             {
