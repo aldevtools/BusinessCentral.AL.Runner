@@ -103,8 +103,8 @@ impl Session {
             install_without_client: _,
             // Carried: `Baseline::company_built`.
             company_built: _,
-            // Carried: `Baseline::login_held`.
-            login_held: _,
+            // Carried: `Baseline::held_logins`.
+            held_logins: _,
             // Carried: `Baseline::codeunit_left`.
             codeunit_left: _,
             demo_written: _,
@@ -168,9 +168,11 @@ impl Session {
             validate_events: _,
             validate_site: _,
             validate_sites: _,
+            write_trigger_runs: _,
             plain_proc_xrec: _,
             ext_xrec_triggers: _,
             ext_before_watch: _,
+            row_code_unmeasured: _,
             shared_proc_xrec: _,
             iface_frames: _,
             run_callers: _,
@@ -189,6 +191,7 @@ impl Session {
             in_test_codeunit: _,
             isolation_from_hub: _,
             hub_disabled: _,
+            blob_saves: _,
             iso_min: _,
             runner_permission_step: _,
             runner_host: _,
@@ -364,6 +367,7 @@ impl Session {
                 (!self.in_test_codeunit, "in_test_codeunit"),
                 (!self.isolation_from_hub, "isolation_from_hub"),
                 (!self.hub_disabled, "hub_disabled"),
+                (self.blob_saves.is_default(), "blob_saves"),
                 (self.test_object.is_none(), "test_object"),
                 (self.http_policy.is_none(), "http_policy"),
                 (self.tdd_reached.is_empty(), "tdd_reached"),

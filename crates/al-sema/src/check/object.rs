@@ -899,6 +899,7 @@ impl<'a> Checker<'a> {
                 if plain && self.conv_assign(sc, lhs, target, rhs, source).is_none() {
                     self.al_enum_assignment(sc, rhs, target, source);
                     self.al_integer_text_assignment(sc, rhs, target, source);
+                    self.al_call_result_assignment(sc, rhs, target, source);
                     self.al_scalar_assignment(sc, rhs, target, source);
                     self.al_xmlport_separator_into_char(sc, rhs, target);
                     self.al_enum_decimal_assignment(sc, rhs, target, source);
@@ -909,6 +910,7 @@ impl<'a> Checker<'a> {
                 if al_syntax::ast::significant_green_tokens(node).any(|t| t.kind == SyntaxKind::PlusAssign) {
                     self.conv_compound_add(sc, lhs, target, rhs, source);
                 }
+                self.al_compound_joker(sc, node, lhs, target, rhs);
                 // `X := Target.Missing()` and `X += Target.Missing()`: the type of the target (ADR-051 decision 3).
                 let (target, rhs) = (target.clone(), rhs.clone());
                 self.tdd_settle(sc, &rhs, &target);

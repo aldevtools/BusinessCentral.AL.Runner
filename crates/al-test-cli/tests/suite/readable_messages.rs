@@ -3,8 +3,13 @@
 //! reasons stop grouping in `--top-refusals`. Describe a value with `al_builtins::describe::Describe`.
 //!
 //! This scan covers the production code of every crate (the part of a file before its
-//! `#[cfg(test)]` module). A debug format that stays must be listed in `KEPT` with the reason.
+//! `#[cfg(test)]` module, in a file that is not test code). A debug format that stays must be
+//! listed in `KEPT` with the reason.
 
+#[path = "../rust_scan/test_code.rs"]
+mod test_code;
+
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// `(file suffix, the trimmed source line, why the debug format is fine here)`.
@@ -556,23 +561,29 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn no_message_formats_a_value_with_the_debug_format() {
-    let mut files = Vec::new();
+    // Test code (`rust_scan/test_code.rs`) prints values for a failing test. `al-testkit` is a dev-dependency: its
+    // messages are what a failing test prints about a value.
+    let mut files = BTreeMap::new();
     for k in std::fs::read_dir(root().join("crates")).unwrap().flatten() {
         let src = k.path().join("src");
-        if src.is_dir() {
-            rust_files(&src, &mut files);
+        if !src.is_dir() || k.file_name() == "al-testkit" {
+            continue;
         }
+        let mut paths = Vec::new();
+        rust_files(&src, &mut paths);
+        let texts: BTreeMap<PathBuf, String> = (paths.into_iter())
+            .map(|f| {
+                let t = std::fs::read_to_string(&f).unwrap();
+                (f, t)
+            })
+            .collect();
+        let tests = test_code::test_code_files(&src, &texts);
+        files.extend(texts.into_iter().filter(|(f, _)| !tests.contains(f)));
     }
     assert!(files.len() > 100, "found {} source files", files.len());
     let mut found = Vec::new();
-    for f in &files {
+    for (f, text) in &files {
         let rel = f.strip_prefix(root()).unwrap().to_string_lossy().replace('\\', "/");
-        // Unit test modules (`tests.rs`, `src/**/tests/`) print values for a failing test.
-        // `al-testkit` is a dev-dependency: its messages are what a failing test prints about a value.
-        if rel.ends_with("tests.rs") || rel.contains("/tests/") || rel.starts_with("crates/al-testkit/") {
-            continue;
-        }
-        let text = std::fs::read_to_string(f).unwrap();
         for (i, line) in text.lines().enumerate() {
             if line.starts_with("#[cfg(test)]") {
                 break;
