@@ -1047,6 +1047,7 @@ impl<'a> Compiler<'a> {
 
     /// `foreach var in collection do body`.
     fn foreach(&mut self, var: &'a ir::Place, collection: &'a ir::Expr, body: &'a [ir::Stmt]) -> R<()> {
+        self.var_decimal_loop_mark(var)?;
         let coll = self.expr_copy(collection)?;
         // An error the DotNet member of the header raises is reported at the line of the first statement of the body
         // (al-language-onprem-dotnet/dotnet/zip-create/Y44ZipCreateMode.al:326, :332 and :335, Zip_EntriesInCreateMode `stack_list_create`
@@ -1184,6 +1185,7 @@ impl<'a> Compiler<'a> {
                 down,
                 body,
             } => {
+                self.var_decimal_loop_mark(var)?;
                 let i = self.alloc()?;
                 let end_reg = self.alloc()?;
                 let lid = if self.captured { Some(self.alloc()?) } else { None };
@@ -1435,6 +1437,15 @@ impl<'a> Compiler<'a> {
                 let p = self.place(&rp);
                 self.emit(Op::StoreVarSectionValue { p, a });
             }
+            // The value is checked before the store, which a field bound to the parameter may raise on, and the store marks the
+            // parameter written (`var_decimal_field`).
+            ir::Place::Local(i) if let Some(store) = self.var_decimal_checked(*i, e) => {
+                let i = u16::try_from(*i).map_err(|_| ())?;
+                let a = self.expr_any(e)?;
+                self.aux(AuxSite::VarDecimal { i, store }, a, a);
+                let pi = self.place(p);
+                self.emit(Op::StoreLocal { i, a, p: pi });
+            }
             // A local of a typed kind takes a proven value of that kind straight into its register.
             ir::Place::Local(i)
                 if self.locals_ty.get(*i).and_then(of_rt).is_some_and(|t| {
@@ -1453,6 +1464,42 @@ impl<'a> Compiler<'a> {
                 self.emit(Op::StoreLocal { i, a, p: pi });
             }
             _ => self.store_place(p, e, single)?,
+        }
+        Ok(())
+    }
+
+    /// The write `:=` of `e` to local `i` goes through `AuxSite::VarDecimal` when `i` is a `var` Decimal parameter of a
+    /// procedure of a codeunit or a table (the callees the cells measure, `Session::decimal_fields_of`): `Some` with the write
+    /// when `e` is a right side they measure (`var_decimal_field::checked_store`), `Some(None)` for any other (it marks the
+    /// parameter written). `None` for any other local.
+    fn var_decimal_checked(&self, i: usize, e: &ir::Expr) -> Option<Option<al_builtins::ops::VarStore>> {
+        self.var_decimal_param(i)
+            .then(|| crate::var_decimal_field::checked_store(i, e, &self.locals_ty, self.params, self.by_var))
+    }
+
+    /// Whether local `i` is a `var` Decimal parameter of a procedure of a codeunit or a table (`var_decimal_checked`).
+    fn var_decimal_param(&self, i: usize) -> bool {
+        !self.trigger
+            && matches!(
+                self.program.objects[self.object].kind,
+                ir::ObjKind::Codeunit | ir::ObjKind::Table
+            )
+            && i < self.params
+            && self.by_var.get(i) == Some(&true)
+            && matches!(self.locals_ty.get(i), Some(RtType::Decimal))
+    }
+
+    /// A loop whose variable `var` is a `var` Decimal parameter (`var_decimal_param`) writes it: the parameter is marked
+    /// written before the loop (`Session::var_decimal_store`).
+    fn var_decimal_loop_mark(&mut self, var: &'a ir::Place) -> R<()> {
+        if let ir::Place::Local(i) = var
+            && self.var_decimal_param(*i)
+        {
+            let i = u16::try_from(*i).map_err(|_| ())?;
+            let a = self.alloc()?;
+            let p = self.place(var);
+            self.emit(Op::ReadPlace { d: a, p, value: true });
+            self.aux(AuxSite::VarDecimal { i, store: None }, a, a);
         }
         Ok(())
     }
