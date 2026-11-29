@@ -255,6 +255,13 @@ fn web_service_rows(t: &TableDef, id: u32) -> Vec<Row> {
         .collect()
 }
 
+/// The table of a web service row: Web Service (the system's) or Tenant Web Service (`Session::service_table_row_names`).
+#[derive(Clone, Copy)]
+pub(crate) enum ServiceTable {
+    WebService,
+    TenantWebService,
+}
+
 impl Session {
     /// Whether a Web Service or Tenant Web Service row names the object of `object_type` (the tables' Object Type ordinal:
     /// 5 Codeunit, 8 Page, 9 Query) and `object_id`: the store's rows when the program has the table, else the rows of a
@@ -264,37 +271,42 @@ impl Session {
         object_type: i32,
         object_id: i32,
     ) -> Result<bool, al_builtins::native::Signal> {
+        Ok(self.service_table_row_names(ServiceTable::WebService, object_type, object_id)?
+            || self.service_table_row_names(ServiceTable::TenantWebService, object_type, object_id)?)
+    }
+
+    /// [`Session::web_service_row_names`] for the one table `which`.
+    pub(crate) fn service_table_row_names(
+        &self,
+        which: ServiceTable,
+        object_type: i32,
+        object_id: i32,
+    ) -> Result<bool, al_builtins::native::Signal> {
+        let (table, seed) = match which {
+            ServiceTable::WebService => (WEB_SERVICE, WEB_SERVICES),
+            ServiceTable::TenantWebService => (TENANT_WEB_SERVICE, TENANT_WEB_SERVICES),
+        };
         let heads = self.engine.program.objects.heads();
-        for (table, seed) in [(WEB_SERVICE, WEB_SERVICES), (TENANT_WEB_SERVICE, TENANT_WEB_SERVICES)] {
-            let loaded = heads
-                .iter()
-                .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(table))
-                .and_then(|oi| self.engine.tables[oi].clone());
-            let Some(t) = loaded else {
-                if seed.iter().any(|&(ty, _, id)| ty == object_type && id == object_id) {
-                    return Ok(true);
-                }
-                continue;
-            };
-            let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
-                lang: al_builtins::filter::filter_language(),
-                field: pos(&t, id),
-                expr: al_builtins::filter::FilterExpr::Eq(v),
-                group: 0,
-            };
-            let filters = [
-                eq(3, super::option(&t, 3, object_type)),
-                eq(6, Value::Integer(object_id)),
-            ];
-            if self
-                .store
-                .exists(&self.cx, &t, &filters)
-                .map_err(|e| al_builtins::native::Signal::unsupported(format!("{e}")))?
-            {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        let loaded = heads
+            .iter()
+            .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(table))
+            .and_then(|oi| self.engine.tables[oi].clone());
+        let Some(t) = loaded else {
+            return Ok(seed.iter().any(|&(ty, _, id)| ty == object_type && id == object_id));
+        };
+        let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
+            lang: al_builtins::filter::filter_language(),
+            field: pos(&t, id),
+            expr: al_builtins::filter::FilterExpr::Eq(v),
+            group: 0,
+        };
+        let filters = [
+            eq(3, super::option(&t, 3, object_type)),
+            eq(6, Value::Integer(object_id)),
+        ];
+        self.store
+            .exists(&self.cx, &t, &filters)
+            .map_err(|e| al_builtins::native::Signal::unsupported(format!("{e}")))
     }
 
     /// The seed rows that depend on the program only (All Profile, Web Service, Tenant Web Service), without their

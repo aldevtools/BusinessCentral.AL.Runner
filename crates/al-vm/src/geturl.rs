@@ -2,8 +2,7 @@
 //! every other form is refused (ADR-042). The host part is the server address of the host: for Web the user's own input,
 //! with no assumption mark (owner, 2026-11-04, al-runner issue 6924); the other client types mark what is not pinned
 //! (`geturl-client-host-port` for Phone, Tablet and Desktop, `geturl-current-is-web` for Current with a company or a record). Under
-//! `--no-client` Current follows the web-service session's client type, ODataV4 (`get_url_current_no_client`,
-//! `no-client-current-is-odata-v4`). The query after it is pinned by:
+//! `--no-client` Current follows the web-service session's client type, ODataV4 (`geturl/no_client.rs`). The query after it is pinned by:
 //! - metadata/platform-tables/GetUrlCompany.al:67-77 and session-system/session/GetUrlShape.al:121-130 (company),
 //! - GetUrlObjects.al:62-91 and GetUrlShape.al:152-163 (object type and id),
 //! - GetUrlBookmarkFilter.al (bookmark of the key, filter text, UseFilters), GetUrlRecord.al, GetUrlRecordLayout.al.
@@ -18,10 +17,27 @@ use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{LibraryValue, RtType, Value};
 
+mod no_client;
+
 impl Session {
     /// Whether the program declares an object of `kind` with id `id`.
     fn object_declared(&self, kind: al_ir::ObjKind, id: i32) -> bool {
         (self.engine.program.objects.heads().iter()).any(|o| o.kind == kind && o.id == Some(id as u32))
+    }
+
+    /// The object index of the object of `kind` with id `id` that the program compiled.
+    fn compiled_object(&self, kind: al_ir::ObjKind, id: i32) -> Option<usize> {
+        let program = &self.engine.program;
+        (program.objects.heads().iter())
+            .position(|o| o.kind == kind && o.id == Some(id as u32))
+            .filter(|&p| !program.objects[p].uncompiled)
+    }
+
+    /// Whether the source table of page `page` (an object index) is the table of object index `table`.
+    fn page_source_table_is(&self, page: usize, table: usize) -> bool {
+        let o = &self.engine.program.objects[page];
+        o.rec_slot
+            .is_some_and(|s| matches!(o.globals.get(s).map(|g| &g.ty), Some(RtType::Record(t, _)) if *t as usize == table))
     }
 }
 
@@ -287,94 +303,6 @@ impl Session {
             }
         }
         self.get_url_web(args)
-    }
-
-    /// `GetUrl(ClientType::Current, ...)` in the test session under `--no-client`. ClientType::Current is the client type of the
-    /// session (session-system/session/GetUrlShape.al:414-415); the client type of that web-service session has one owner,
-    /// `Session::no_client_client_type` (ODataV4 in a test method on the measured major, else refused). Measured in a
-    /// web-service session, Current gives what ODataV4 gives: al-runner issue 9707 (the reporter on BC 28.4: alone,
-    /// CompanyName(), and CompanyName() with a page, report, query, table or codeunit) and the probe app
-    /// tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al on 27.5, 28.5 and 29.0 (assumption `no-client-current-is-odata-v4`). Served:
-    /// - alone, or the empty company: the ODataV4 base address (cells plain, company_empty);
-    /// - a company of letters, digits and the characters ` .&/'é`: `/ODataV4/Company('<company>')`, each `'` doubled, then
-    ///   percent-encoded as a query value (cells company_current, company_mycompany, company_chars);
-    /// - CompanyName() or the empty company with a page, report, query, table, codeunit or xmlport id, a page id of zero, or a
-    ///   page without an id: the empty text (cells page to page_no_id, empty_company_page), for an object the app declares
-    ///   that no Web Service or Tenant Web Service row names.
-    ///
-    /// Every other argument list is refused: another company with an object, an object id the app does not declare, a
-    /// published object, a record (the probe measured a filtered record on a Card page only), and every other character.
-    fn get_url_current_no_client(&mut self, args: &[Value]) -> Result<Value, Signal> {
-        let kind = self.no_client_client_type("GetUrl(ClientType::Current)")?;
-        let refuse = |why: &str| {
-            unsupported(format!(
-                "GetUrl(ClientType::Current; the call had {} arguments) in a session without a client (--no-client): {why} is not measured",
-                args.len()
-            ))
-        };
-        let company = match args.get(1) {
-            None => String::new(),
-            Some(Value::Text(t)) | Some(Value::Code(t)) if !t.has_marker() => t.as_str().to_string(),
-            Some(_) => return refuse("a company of this type"),
-        };
-        let answer = match (kind, args.len()) {
-            ("ODataV4", 1 | 2) => {
-                if !company
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || " .&/'é".contains(c))
-                {
-                    return refuse("a company of other characters than letters, digits and .&/'é and space");
-                }
-                let encoded = encode(&company.replace('\'', "''"))?;
-                self.service_address(kind, &encoded, args.len())?
-            }
-            ("ODataV4", 3 | 4) => {
-                let session_company = company == *self.cx.company;
-                match (company.is_empty(), session_company) {
-                    (true, _) | (_, true) => {}
-                    (false, false) => {
-                        return refuse("a company other than CompanyName() or the empty text with an object");
-                    }
-                }
-                let object = member(args.get(2));
-                let id = match args.get(3) {
-                    Some(Value::Integer(n)) => Some(*n),
-                    None => None,
-                    Some(_) => return refuse("an object id that is no Integer"),
-                };
-                // The measured objects: the probe app's own objects of each type and Microsoft's page 21, all of them in the app.
-                let obj_kind = match object.as_deref() {
-                    Some("Page") => Some(al_ir::ObjKind::Page),
-                    Some("Report") => Some(al_ir::ObjKind::Report),
-                    Some("Query") => Some(al_ir::ObjKind::Query),
-                    Some("Table") => Some(al_ir::ObjKind::Table),
-                    Some("Codeunit") => Some(al_ir::ObjKind::Codeunit),
-                    Some("XmlPort") => Some(al_ir::ObjKind::XmlPort),
-                    _ => None,
-                };
-                let measured = match (obj_kind, id) {
-                    (Some(al_ir::ObjKind::Page), None | Some(0)) => true,
-                    (Some(k), Some(n)) => n > 0 && self.object_declared(k, n),
-                    _ => false,
-                };
-                if !measured {
-                    return refuse("this object type or id");
-                }
-                // A Web Service or Tenant Web Service row gives the address with its service name in a session with a
-                // client (GetUrlServiceClientRecord.al:311-317); in the web-service session only a codeunit's Tenant Web
-                // Service row is measured (cell codeunit_published), so a published object is refused.
-                if let (Some(ty), Some(n)) = (service_row_type(object.as_deref()), id)
-                    && n > 0
-                    && self.web_service_row_names(ty, n)?
-                {
-                    return refuse("an object published as a web service");
-                }
-                Value::Text("".into())
-            }
-            _ => return refuse("this argument list"),
-        };
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoClientCurrentIsODataV4);
-        Ok(answer)
     }
 
     /// `GetUrl(ClientType::SOAP | OData | ODataV4 | Api, ...)`: the web address with the service port, then `/WS/Services`, `/ODataV4` or
@@ -668,12 +596,7 @@ impl Session {
         let rec = record_arg(v)?;
         let stored = !rec.borrow().temporary;
         let table = self.table(&rec)?.object as usize;
-        let program = &self.engine.program;
-        let compiled = |kind: al_ir::ObjKind| {
-            (program.objects.heads().iter())
-                .position(|o| o.kind == kind && id.is_some_and(|n| o.id == Some(n as u32)))
-                .filter(|&p| !program.objects[p].uncompiled)
-        };
+        let compiled = |kind: al_ir::ObjKind| id.and_then(|n| self.compiled_object(kind, n));
         if object == Some("Codeunit") {
             // The codeunit is measured with a Record only (GetUrlServiceClientRecord.al:177); a RecordRef refuses.
             let is_record = matches!(v, Some(Value::Record(..)));
@@ -681,13 +604,7 @@ impl Session {
         }
         let list_page = compiled(al_ir::ObjKind::Page)
             .filter(|&p| self.engine.object_facts[p].page_type == Some(al_ir::PageType::List));
-        Ok(stored
-            && list_page.is_some_and(|p| {
-                let o = &program.objects[p];
-                o.rec_slot.is_some_and(
-                    |s| matches!(o.globals.get(s).map(|g| &g.ty), Some(RtType::Record(t, _)) if *t as usize == table),
-                )
-            }))
+        Ok(stored && list_page.is_some_and(|p| self.page_source_table_is(p, table)))
     }
 
     /// The `bookmark=` or `filter=` part for a record: the filters when `use_filters` and there are some, nothing when
