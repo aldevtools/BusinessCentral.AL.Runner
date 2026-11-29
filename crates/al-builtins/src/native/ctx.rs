@@ -20,11 +20,23 @@ pub enum ModuleLookup {
 pub enum CodeunitShape {
     /// No codeunit of the program has this id.
     Missing,
-    /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` or neither.
-    Normal,
+    /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` (`on_run`) or neither.
+    Normal { on_run: bool },
     /// Any other codeunit, and why it is not `Normal`: it declares a `Subtype` (also `Normal`), it has `OnRun` without
     /// `TableNo` or `TableNo` without `OnRun`, or it is a dependency shell that was not compiled.
     Other(&'static str),
+}
+
+/// Whether a codeunit declares a procedure of a name, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProcedureLookup {
+    /// Not known: no compiled codeunit has this id (a missing id, a dependency shell that was not compiled), or the session
+    /// knows no program.
+    Unknown,
+    /// The compiled codeunit declares a procedure (not a trigger) of that name, in any letter case.
+    Declared,
+    /// The compiled codeunit declares no procedure of that name; `own_app`: it is a codeunit of the app under test.
+    NotDeclared { own_app: bool },
 }
 
 impl CodeunitShape {
@@ -395,6 +407,10 @@ pub trait Ctx: FormatCtx {
     /// What codeunit `id` (greater than 0) names in the program.
     fn codeunit_shape(&self, _id: u32) -> CodeunitShape {
         CodeunitShape::UNKNOWN
+    }
+    /// Whether codeunit `id` declares a procedure named `name` (see [`ProcedureLookup`]).
+    fn codeunit_procedure(&self, _id: u32, _name: &str) -> ProcedureLookup {
+        ProcedureLookup::Unknown
     }
     /// Whether table `number` (`Database::"Name"`) is declared in the workspace.
     fn workspace_table(&self, _number: i32) -> bool {
