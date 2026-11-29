@@ -1,14 +1,14 @@
 # key	entry
-Iso Format::Cell	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'; the value read back from Record.ReadIsolation: record/CvReadIsolationState.al:45-47
+Iso Format::Cell	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted' - the value read back from Record.ReadIsolation: record/CvReadIsolationState.al:45-47
 Iso Format Neighbors::ReadUncommittedAllNumbers	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'
 Iso Format Neighbors::ReadUncommittedFormat2	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'
 Iso Format Neighbors::ReadUncommittedFormat9	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'
-Iso Format Neighbors::RecordRefReadUncommittedFormat9	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'; the value read back from RecordRef.ReadIsolation: recordref-fieldref/recordref/P92ReadIsolation.al:21-22
+Iso Format Neighbors::RecordRefReadUncommittedFormat9	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted' - the value read back from RecordRef.ReadIsolation: recordref-fieldref/recordref/P92ReadIsolation.al:21-22
 Iso Format Neighbors::EvaluateOrdinal1Format2	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal'
 Iso Format Neighbors::EvaluateStatement5Text	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal'
 Iso Format Neighbors::EvaluateStatement10Text	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal'
-Iso Format Neighbors::EvaluateStatement5Asserterror	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal'; asserterror reads the same last error as the TryFunction of the pin
-Iso Alone 51026::EvaluateStatement5Uncaught	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal'; the uncaught error shows the same text
+Iso Format Neighbors::EvaluateStatement5Asserterror	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal' - asserterror reads the same last error as the TryFunction of the pin
+Iso Alone 51026::EvaluateStatement5Uncaught	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal' - the uncaught error shows the same text
 Iso Format Neighbors::ReadCommittedFormat9	ASSUMED isolation-level-format-xml-names (corpus PR 1705; the reporter's run on major 28 in al-runner issue 9685)
 Iso Format Neighbors::RepeatableReadFormat9	ASSUMED isolation-level-format-xml-names (corpus PR 1705; the reporter's run on major 28 in al-runner issue 9685)
 Iso Format Neighbors::UpdLockFormat9	ASSUMED isolation-level-format-xml-names (corpus PR 1705; the reporter's run on major 28 in al-runner issue 9685)
