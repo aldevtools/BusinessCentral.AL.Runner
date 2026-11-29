@@ -188,6 +188,14 @@ impl Landed {
             Landed::MustNotCompile(_) | Landed::Nothing => None,
         }
     }
+
+    /// The must-not-compile case the key names, if it names one.
+    pub fn stem(&self) -> Option<&str> {
+        match self {
+            Landed::MustNotCompile(stem) => Some(stem),
+            Landed::Codeunit(_) | Landed::Case(_) | Landed::Nothing => None,
+        }
+    }
 }
 
 /// Whether awaited `case` is at `pin`, and what it then runs. A citation is there when it resolves as a pinned one
@@ -310,14 +318,11 @@ pub fn compiled(
 ) -> Result<Vec<AwaitedCompile>, String> {
     let dir = corpus_root.join(MUST_NOT_COMPILE_DIR);
     keys.iter()
-        .filter_map(|k| match k {
-            Landed::MustNotCompile(stem) => Some(stem),
-            _ => None,
-        })
+        .filter_map(Landed::stem)
         .map(|stem| {
             let case = mnc::read_case(&dir, stem)?;
             Ok(AwaitedCompile {
-                stem: stem.clone(),
+                stem: stem.to_string(),
                 bc_version: bc_version.to_string(),
                 verdict: mnc::run_case(&case, bc_major).verdict,
             })
@@ -366,12 +371,9 @@ pub fn without_oracle_case<'a>(keys: &[Landed], cases: impl Iterator<Item = (u32
 /// every selected major, or none ran), as `must-not-compile:<stem>`.
 fn without_compile(keys: &[Landed], compiles: &[&AwaitedCompile]) -> Vec<String> {
     keys.iter()
-        .filter_map(|k| match k {
-            Landed::MustNotCompile(stem) => {
-                (!compiles.iter().any(|c| c.stem == *stem)).then(|| format!("{MUST_NOT_COMPILE}{stem}"))
-            }
-            _ => None,
-        })
+        .filter_map(Landed::stem)
+        .filter(|stem| !compiles.iter().any(|c| c.stem == *stem))
+        .map(|stem| format!("{MUST_NOT_COMPILE}{stem}"))
         .collect()
 }
 
