@@ -1,1 +1,3 @@
 # key	entry
+NR Rows Tests::AnswersRunnerTableWithoutState	ASSUMED partner-login-wrapper-empty-cache (corpus PR 1571 merged, not pinned; wrapper probe branch probe-login-wrapper-singleinstance-9512)
+NR Rows Tests::ReadsNothing	ASSUMED partner-login-wrapper-empty-cache (corpus PR 1571 merged, not pinned; wrapper probe branch probe-login-wrapper-singleinstance-9512)
