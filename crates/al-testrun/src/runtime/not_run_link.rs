@@ -7,8 +7,8 @@
 //!
 //! - Its OnRun trigger's writes, under every isolation: runner 130450 runs OnRun outside the codeunit isolation
 //!   (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees, the `#else` branches the BC 27 legs run), and Disabled carries
-//!   it with the rest. So do the isolated storage and number sequences its reach changes (testlibraries
-//!   corpus:"LT Y35 A0 Prepare" C301_B1_OnRunCommittedStorage, C301_B1_OnRunSequences).
+//!   it with the rest. So do the isolated storage and number sequences its reach changes (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
+//!   corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences).
 //! - Under Disabled isolation its tests' writes too (QuCommitIsolation.al:695-718), and the session state they change.
 //! - Under Codeunit isolation (runner 130450) not its tests' rows, which are rolled back with the codeunit
 //!   (corpus:"LT RQ Function A"), but the numbers they took from an older number sequence (the file header of corpus:"LT Y35 A0 Prepare",

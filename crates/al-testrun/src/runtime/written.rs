@@ -17,6 +17,8 @@
 //! (calls only, for `login.rs`), `login_subscriber_reach_facts` (a login subscriber's calls, runs,
 //! table triggers and the app's own events), `remainder_reach_facts` (a test a statement of its own
 //! body refused: its writes plus the rest of its body), `settled_flags`.
+//! What a builtin call can change is the closed list of `written/builtin_class.rs` (`class`): a builtin it does not
+//! name counts as session state the analysis does not follow.
 use super::*;
 use al_builtins::value::RtType;
 use al_ir::{Arg, Const, Expr, ObjKind, Place, Stmt};
@@ -25,6 +27,8 @@ use std::sync::OnceLock;
 
 /// Session state that lasts from one test of a codeunit to the next, as bits of [`ReachFacts::state_reads`] and
 /// [`ReachFacts::state_writes`].
+mod builtin_class;
+
 pub(crate) mod state {
     /// The session's `Random` sequence (`Random`, `Randomize`). Whether a later test reads it is what it drew when it
     /// ran (`run.rs`), not its reach.
@@ -248,6 +252,11 @@ impl ReachFacts {
                     "it can write the table {} that this test reads",
                     objs.get(t as usize).map_or("?", |o| o.name.as_str())
                 ));
+            }
+            // A RecordRef, FieldRef or KeyRef of the later test may open any table, which `touched` does not show
+            // (al-runner issue 9005).
+            if later.reads_any && (self.writes_any || !self.writes.is_empty()) {
+                return Some("it can write a table that this test may read through a RecordRef".into());
             }
         }
         None
@@ -1928,45 +1937,51 @@ impl Rec<'_> {
         opened && !other
     }
 
+    /// What builtin call `id` changes, from its [`builtin_class::Class`] and its receiver and arguments.
     fn builtin(&mut self, o: usize, r: usize, id: al_ir::BuiltinId, receiver: Option<&Place>, args: &[Arg]) {
+        use builtin_class::Class;
         use state::*;
         let name = id.name();
         let method = id.method();
         let kind = name.split('.').next().unwrap_or("");
-        let const_id = || match args.first() {
+        let const_arg = |i: usize| match args.get(i) {
             Some(Arg::Value(Expr::Const(Const::Integer(n)))) => Some(*n),
             _ => None,
         };
         let has_args = !args.is_empty();
-        match kind {
-            "Record" => {
-                let op = ops::of(method);
-                if op != 0 {
-                    let (table, temporary) = match receiver.and_then(|p| self.slot_ty(o, r, p)) {
-                        Some(RtType::Record(t, temporary)) => (Some(t), temporary),
-                        _ => (None, false),
-                    };
+        match builtin_class::class(kind, method, has_args, receiver.is_some()) {
+            Class::Neutral => {}
+            Class::State { reads, writes } => {
+                self.out.state_reads |= reads;
+                self.out.state_writes |= writes;
+            }
+            Class::RecordOp(op) => {
+                let (table, temporary) = self.record_table(o, r, receiver);
+                match table {
+                    // An Insert on a record declared temporary adds no row to the table.
+                    Some(t) if op == ops::INSERT && !temporary => self.note_table_insert(t),
+                    _ if op != ops::VALIDATE => self.note_table_write(table),
+                    _ => {}
+                }
+                if let (Some(t), false, true) = (table, temporary, op & ops::KEEPS != 0) {
+                    self.note_persistent_write(Some(t));
+                }
+                if ops::runs_triggers(method, args) {
                     match table {
-                        // An Insert on a record declared temporary adds no row to the table.
-                        Some(t) if op == ops::INSERT && !temporary => self.note_table_insert(t),
-                        _ if op != ops::VALIDATE => self.note_table_write(table),
-                        _ => {}
-                    }
-                    if let (Some(t), false, true) = (table, temporary, op & ops::KEEPS != 0) {
-                        self.note_persistent_write(Some(t));
-                    }
-                    if ops::runs_triggers(method, args) {
-                        match table {
-                            Some(t) => self.table_ops(t as usize, op),
-                            None => self.unknown(|| format!("{name} on a record whose table is not known")),
-                        }
+                        Some(t) => self.table_ops(t as usize, op),
+                        None => self.unknown(|| format!("{name} on a record whose table is not known")),
                     }
                 }
             }
-            "KeyRef" => self.out.reads_any = true,
-            "RecordRef" | "FieldRef" => {
+            // No triggers and no events run (al-vm `autoinc.rs`; a delete event subscriber refuses the call,
+            // corpus:"Test Record Truncate Guards"/Truncate_TableWithDeleteEventSubscriber_IsRefused).
+            Class::RecordTruncate => self.note_table_write(self.record_table(o, r, receiver).0),
+            Class::RecordRefTruncate => {
                 self.out.reads_any = true;
-                let op = ops::of(method);
+                self.note_table_write(None);
+            }
+            Class::RecordRefOp(op) => {
+                self.out.reads_any = true;
                 if op != 0 && op != ops::VALIDATE {
                     self.note_table_write(None);
                 }
@@ -1977,152 +1992,104 @@ impl Rec<'_> {
                     self.unknown(|| format!("{name} runs the triggers of a table that is not known"));
                 }
             }
-            "Media" | "MediaSet" => {
-                if method.starts_with("Import") || matches!(method, "Insert" | "Remove") {
-                    self.note_table_write(None);
+            Class::ReadsAny => self.out.reads_any = true,
+            // Without the Record Link table in the program the VM refuses the call (al-vm `platform/links.rs`): no store
+            // holds a link, so the call notes nothing beyond its RecordRef.
+            Class::LinkWrite { insert, recordref } => {
+                self.out.reads_any |= recordref;
+                match self.platform_table(al_vm::RECORD_LINK) {
+                    Some(t) if insert => self.note_table_insert(t),
+                    Some(t) => self.note_table_write(Some(t)),
+                    None => {}
                 }
             }
-            "DataTransfer" => self.note_table_write(None),
-            "NavApp" => {
-                if matches!(method, "DeleteArchiveData" | "RestoreArchiveData" | "LoadPackageData") {
-                    self.note_table_write(None);
-                }
+            Class::LinkRead { recordref } => {
+                self.out.reads_any |= recordref;
+                self.platform_table(al_vm::RECORD_LINK);
             }
-            // Run by id: the object of that id when the id is a constant.
-            "Codeunit" | "Report" | "Page" | "Xmlport" | "Query"
-                if receiver.is_none()
-                    && (method.starts_with("Run")
-                        || method.starts_with("SaveAs")
-                        || matches!(method, "Execute" | "Print" | "Import" | "Export" | "Open")) =>
-            {
-                let object_kind = match kind {
-                    "Codeunit" => ObjKind::Codeunit,
-                    "Report" => ObjKind::Report,
-                    "Page" => ObjKind::Page,
-                    "Xmlport" => ObjKind::XmlPort,
-                    _ => ObjKind::Query,
-                };
-                match const_id() {
-                    Some(n) => self.enter_by_id(object_kind, n),
+            Class::WritesAnyTable => self.note_table_write(None),
+            Class::ImportsFile => {
+                self.out.state_reads |= FILES;
+                self.note_table_write(None);
+            }
+            Class::RunById { kind, files, imports } => {
+                match const_arg(0) {
+                    Some(n) => self.enter_by_id(kind, n),
                     // `Report.SaveAs` and its kind take the id too; a method without an object id runs nothing.
                     None if has_args => self.unknown(|| format!("{name} with an object id known only at run time")),
                     None => {}
                 }
-                if kind == "Xmlport" {
-                    self.note_table_write(None);
-                }
-                if kind == "Report" && method.starts_with("SaveAs") {
-                    self.out.state_writes |= FILES;
-                    self.out.state_reads |= FILES;
-                }
+                self.report_or_xmlport(files, imports);
             }
-            "Codeunit" => {
+            Class::CodeunitVar => {
                 if let Some(RtType::Codeunit(c)) = receiver.and_then(|p| self.slot_ty(o, r, p)) {
                     self.run_object(c as usize);
                 }
             }
-            "Report" | "Xmlport" => {
-                if kind == "Xmlport" {
-                    self.note_table_write(None);
-                }
-                if method.starts_with("SaveAs") {
-                    self.out.state_writes |= FILES;
-                    self.out.state_reads |= FILES;
-                }
-            }
-            "System" => match method {
-                "Randomize" if has_args => self.out.state_writes |= RANDOM | RANDOM_SEED,
-                "Random" | "Randomize" => self.out.state_writes |= RANDOM,
-                "WorkDate" if has_args => self.out.state_writes |= WORK_DATE,
-                "GlobalLanguage" if has_args => self.out.state_writes |= LANGUAGE,
-                // The text of a DotNet object is its ToString() (al-builtins format_fns.rs `format_1`), a call into the
-                // object that no server-class registry entry answers: Format, and the %n of StrSubstNo, Message and
-                // Error, which format their arguments the same way.
-                "Format" | "StrSubstNo" | "Message" | "Error"
-                    if args.iter().any(|a| {
-                        matches!(a, Arg::Value(Expr::DotNetOperand(x, _))
+            Class::ReportOrXmlportVar { files, imports } => self.report_or_xmlport(files, imports),
+            // The text of a DotNet object is its ToString() (al-builtins format_fns.rs `format_1`), a call into the object
+            // that no server-class registry entry answers: Format, and the %n of StrSubstNo, Message and Error, which format
+            // their arguments the same way.
+            Class::FormatsArguments => {
+                if args.iter().any(|a| {
+                    matches!(a, Arg::Value(Expr::DotNetOperand(x, _))
                         if matches!(&**x, Expr::Load(p) if matches!(self.slot_ty(o, r, p), Some(RtType::DotNet(_)))))
-                    }) =>
-                {
-                    self.out.state_writes |= OTHER
-                }
-                // Clears every global of the object.
-                "ClearAll" => {
-                    let obj = &self.lowered.program.objects[o];
-                    if obj.kind == ObjKind::Codeunit {
-                        let n = obj.globals.len();
-                        self.out.globals_written.extend((0..n).map(|g| (o, g)));
-                        self.out.globals_read.extend((0..n).map(|g| (o, g)));
-                    }
-                }
-                "CreateEncryptionKey"
-                | "DeleteEncryptionKey"
-                | "ImportEncryptionKey"
-                | "ImportObjects"
-                | "CodeCoverageLoad"
-                | "CodeCoverageLog"
-                | "CodeCoverageInclude"
-                | "CodeCoverageRefresh" => self.out.state_writes |= OTHER,
-                _ => {}
-            },
-            "Session" => match method {
-                "BindSubscription" | "UnbindSubscription" => self.out.state_writes |= BINDING,
-                // Under Disabled isolation the session runs its codeunit to its end inside the call (al-vm bgsession.rs):
-                // what that can change is what a run of the codeunit can (a superset: its own session state is not the
-                // caller's). Elsewhere the call raises or is refused and changes nothing.
-                "StartSession" => match args.get(1) {
-                    Some(Arg::Value(Expr::Const(Const::Integer(n)))) => self.enter_by_id(ObjKind::Codeunit, *n),
-                    _ => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
-                },
-                "SetDocumentServiceToken" => self.out.state_writes |= OTHER,
-                _ => {}
-            },
-            "SessionSettings" if method == "RequestSessionUpdate" => self.out.state_writes |= LANGUAGE,
-            "NumberSequence" => {
-                self.out.state_reads |= NUMBER_SEQUENCE;
-                if !matches!(method, "Exists" | "Current") {
-                    self.out.state_writes |= NUMBER_SEQUENCE;
-                }
-            }
-            "IsolatedStorage" => {
-                self.out.state_reads |= ISOLATED_STORAGE;
-                if !matches!(method, "Get" | "Contains") {
-                    self.out.state_writes |= ISOLATED_STORAGE;
-                }
-            }
-            "File" | "FileUpload" => {
-                self.out.state_reads |= FILES;
-                self.out.state_writes |= FILES;
-            }
-            "Database" => {
-                if matches!(
-                    method,
-                    "ChangeUserPassword"
-                        | "SetUserPassword"
-                        | "CopyCompany"
-                        | "ImportData"
-                        | "ExportData"
-                        | "AlterKey"
-                        | "RegisterTableConnection"
-                        | "UnregisterTableConnection"
-                        | "SetDefaultTableConnection"
-                ) || method == "LockTimeout" && has_args
-                {
+                }) {
                     self.out.state_writes |= OTHER;
-                } else if method == "CurrentTransactionType" {
-                    if has_args {
-                        self.out.state_writes |= TRANSACTION_TYPE;
-                    } else {
-                        self.out.state_reads |= TRANSACTION_TYPE;
-                    }
                 }
             }
-            "TaskScheduler" => self.out.state_writes |= OTHER,
-            "HttpClient" => {
-                self.out.state_reads |= HTTP;
-                self.out.state_writes |= HTTP;
+            // Clears every global of the object.
+            Class::ClearAll => {
+                let obj = &self.lowered.program.objects[o];
+                if obj.kind == ObjKind::Codeunit {
+                    let n = obj.globals.len();
+                    self.out.globals_written.extend((0..n).map(|g| (o, g)));
+                    self.out.globals_read.extend((0..n).map(|g| (o, g)));
+                }
             }
-            _ => {}
+            // Under Disabled isolation the session runs its codeunit to its end inside the call (al-vm bgsession.rs): what
+            // that can change is what a run of the codeunit can (a superset: its own session state is not the caller's).
+            // Elsewhere the call raises or is refused and changes nothing.
+            Class::StartSession => match const_arg(1) {
+                Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
+                None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
+            },
+            Class::Task { write, insert } => {
+                self.out.state_writes |= OTHER;
+                match (self.platform_table(al_vm::SCHEDULED_TASK), write, insert) {
+                    (Some(t), true, true) => self.note_table_insert(t),
+                    (Some(t), true, false) => self.note_table_write(Some(t)),
+                    _ => {}
+                }
+            }
+            Class::Unlisted => self.out.state_writes |= OTHER,
+        }
+    }
+
+    /// The table and temporary flag of the record a builtin is called on, when its slot is a record.
+    fn record_table(&self, o: usize, r: usize, receiver: Option<&Place>) -> (Option<u32>, bool) {
+        match receiver.and_then(|p| self.slot_ty(o, r, p)) {
+            Some(RtType::Record(t, temporary)) => (Some(t), temporary),
+            _ => (None, false),
+        }
+    }
+
+    /// The platform table of number `id` when the program holds it, noted as touched (read) by the test.
+    fn platform_table(&mut self, id: u32) -> Option<u32> {
+        let t = *self.index.by_id.get(&(ObjKind::Table, id))? as u32;
+        self.out.touched.insert(t);
+        Some(t)
+    }
+
+    /// What running or using a report or xmlport adds: an xmlport imports into its tables without a record operation in
+    /// AL, a report's `SaveAs` reads and writes files.
+    fn report_or_xmlport(&mut self, files: bool, imports: bool) {
+        if imports {
+            self.note_table_write(None);
+        }
+        if files {
+            self.out.state_writes |= state::FILES;
+            self.out.state_reads |= state::FILES;
         }
     }
 }
@@ -2222,7 +2189,7 @@ pub(crate) fn settled_flags(lowered: &Lowered, object: usize) -> Vec<(usize, boo
 mod tests {
     use super::*;
 
-    fn lowered(src: &str) -> Lowered {
+    pub(super) fn lowered(src: &str) -> Lowered {
         al_sema::lower::compile(
             vec![al_sema::workspace::AppSource {
                 id: "a".into(),
@@ -2235,7 +2202,7 @@ mod tests {
         .1
     }
 
-    fn routine(l: &Lowered, object: &str, name: &str) -> (usize, usize) {
+    pub(super) fn routine(l: &Lowered, object: &str, name: &str) -> (usize, usize) {
         let o = l.program.objects.heads().iter().position(|o| o.name == object).unwrap();
         let r = l.program.objects[o]
             .routines
@@ -2626,5 +2593,27 @@ mod tests {
         let body = format!("G := G.GraphQuery(); U := G.GetCurrentUser(); Q(G); {LOOP}");
         let extra = "procedure Q(var G: DotNet \"GQ\") begin end;";
         assert!(!null_user_of(LOCALS, &body, extra));
+    }
+
+    /// A later test that reads through a RecordRef may open the table an earlier test wrote, which `touched` does not
+    /// show (al-runner issue 9005).
+    #[test]
+    fn a_write_reaches_a_later_test_that_reads_through_a_recordref() {
+        let src = "
+            table 50100 T { fields { field(1; K; Integer) { } } }
+            codeunit 50103 Tests { Subtype = Test;
+                [Test] procedure A() var R: Record T; begin R.Insert(); end;
+                [Test] procedure B() var RR: RecordRef; begin RR.Open(50100); RR.FindFirst(); end;
+                [Test] procedure C() begin end; }";
+        let l = lowered(src);
+        let events = al_vm::events::Registry::build(&l.program);
+        let index = ReachIndex::new(&events, &l);
+        let (o, a) = routine(&l, "Tests", "A");
+        let facts = |name| reach_facts(&events, &l, &index, o, routine(&l, "Tests", name).1);
+        let (fa, fb, fc) = (reach_facts(&events, &l, &index, o, a), facts("B"), facts("C"));
+        assert!(fa.changes_read_by(&fb, true, false, &Default::default(), &l).is_some());
+        // A test that reads nothing, and Function isolation, which restores the tables.
+        assert_eq!(fa.changes_read_by(&fc, true, false, &Default::default(), &l), None);
+        assert_eq!(fa.changes_read_by(&fb, false, false, &Default::default(), &l), None);
     }
 }

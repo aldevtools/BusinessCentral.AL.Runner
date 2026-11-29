@@ -8,9 +8,9 @@ use crate::value::Value;
 use std::sync::Arc;
 
 /// An Option reads an ordinal or a member name (corpus:"PR Option Integer Probe"/Option_InCaseAndLoopBounds: `1` is B, `C` is C).
-/// A variable: an ordinal past the members is kept (`3` of three members formats as `3`, corpus:"LT P86 Eval Option"/Dflt1_Return_FNone,
-/// corpus:"LT P86 Eval Option"/Dflt1_Return_FNone) and one above i32 refuses; a text that is neither an ordinal nor a member name is rejected, and the error names
-/// the members (corpus:"LT P86 Eval Integer", codeunit "LT P86 Eval Option").
+/// A variable: an ordinal past the members is kept (`3` of three members formats as `3`, corpus:"LT P86 Eval Option"/Dflt1_Return_FNone)
+/// and one above i32 refuses; a text that is neither an ordinal nor a member name is rejected, and the error names
+/// the members (corpus:"LT P86 Eval Option").
 pub(super) fn variable(c: &mut dyn Ctx, members: &Arc<[String]>, text: &crate::text::Txt) -> Result<Parsed, Signal> {
     let t = trimmed(text);
     // The empty text, a blank text and NUL name the member declared as " " at any place (format-evaluate/format-matrix/

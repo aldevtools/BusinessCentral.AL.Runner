@@ -1432,8 +1432,12 @@ next are listed in `metrics/strict-order-files.txt` (paths relative to `corpus/t
 runs the test codeunits of the listed files once more, alone, with `strict_order` (`main.rs` `StrictOrder`,
 `al_test_cli::strict_order`), and their cases take that run's outcome (`CorpusRuntime::adopt_cases`). They must pass
 there; they get no not-passing line. A file whose codeunits write the state the probe reads is listed too
-(`corpus:"CU P7 A Setter"` for `corpus:"CU P7 B Reader"`). Listed on 2026-11-09: `corpus:"CU P7 A Setter"`, `corpus:"CU P7 B Reader"`,
-`corpus:"LT Y56 D1 Deletes"`, `corpus:"LT Y35 A0 Prepare"`, `corpus:"LT BI XH Plain"`
-(the seven cases that failed in the default order: P7B, D2/D3/R3, C302_B2, BiXh_Plain_Final and BiXh_Own_Final). The
+(`corpus:"CU P7 A Setter"` for `corpus:"CU P7 B Reader"`). Listed on 2026-11-09, each file with all its test codeunits: the files of `corpus:"CU P7 A Setter"` and
+`corpus:"CU P7 B Reader"`, the file of `corpus:"LT Y56 D1 Deletes"` to `corpus:"LT Y56 R3 Reads"`, the file of
+`corpus:"LT Y35 A0 Prepare"` to `corpus:"LT Y35 B6 Hub Reads"` and the file of `corpus:"LT BI XH Plain"` to
+`corpus:"LT BI XH Reader"` (the seven cases that failed in the default order: `corpus:"CU P7 B Reader"`,
+`corpus:"LT Y56 D2 Reads"`, `corpus:"LT Y56 D3 Reads"`, `corpus:"LT Y56 R3 Reads"`,
+`corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage`, `corpus:"LT BI XH Reader"/BiXh_Plain_Final` and
+`corpus:"LT BI XH Reader"/BiXh_Own_Final`). The
 extra run costs one compile rooted at the listed codeunits per pass (BC 29 `--baseline-diff`: 45 s in all on a loaded
 machine).

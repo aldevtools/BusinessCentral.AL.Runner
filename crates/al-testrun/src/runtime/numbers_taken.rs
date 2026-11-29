@@ -29,8 +29,8 @@ pub(super) fn onrun_left(
         tables: session.store_mut().tables_changed_since(changes_from),
         unfinished: None,
         // Isolated storage and number sequences carry as the rows do, committed and open
-        // (testlibraries corpus:"LT Y35 A0 Prepare" C301_B1_OnRunCommittedStorage,
-        // C301_B1_OnRunSequences, C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
+        // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
+        // corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
         // starts from this baseline (`corpus.rs`, `Carried::everything`).
         storage_why: None,
         everything,

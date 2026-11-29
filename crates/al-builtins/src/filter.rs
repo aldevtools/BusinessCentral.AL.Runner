@@ -739,8 +739,8 @@ pub fn with_date_context<R>(ctx: DateFilterContext, f: impl FnOnce() -> R) -> R 
     r
 }
 
-/// The error of Record.SetFilter and FieldRef.SetFilter on a Text field for the whole filter texts corpus:"LT RcA SetRange":
-/// 640-660 (SetFilter_Text_Invalid) pins, as written: `..` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid `dotsOnly`), `>` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid `opOnly`), and `a&` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid,
+/// The error of Record.SetFilter and FieldRef.SetFilter on a Text field for the whole filter texts
+/// corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid pins, as written: `..` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid `dotsOnly`), `>` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid `opOnly`), and `a&` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid,
 /// corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid `trailingAnd`), read as a term of ASCII letters and digits before `&`. A blank, a placeholder, a wildcard or `@` in the
 /// text, another operator, and every other caller are not pinned: [`parse_filter_with`] refuses these three texts, and their
 /// neighbors keep its answer.
@@ -1063,8 +1063,8 @@ fn tokenize(
             flush(&mut raw, &mut out);
             out.push(Tok::Op(op));
             i += op.len();
-        // A quote opens a literal only where a value starts; inside a word it is a character (corpus:"LT RcA CountMark":
-        // GetView_Field_Types `quote`: `it's`).
+        // A quote opens a literal only where a value starts; inside a word it is a character (corpus:"LT RcA Position View"/GetView_Field_Types#'quote':
+        // `it's`).
         } else if c[i] == '\'' && raw.trim().is_empty() {
             flush(&mut raw, &mut out);
             if let Some(unclosed) = unclosed_quote(&c[i..], &out)? {

@@ -57,7 +57,7 @@ fn outcome(bc: &str, hub_leg: bool) -> Outcome {
 }
 
 // Runner 130450 runs every codeunit that is not on the hub leg (the file header of corpus:"LT RQ Codeunit A"), and under it
-// the six frames show on BC 28 and 29 too (corpus:"LT RF Callstack Frames Plain", the `Handler` cases).
+// the six frames show on BC 28 and 29 too (corpus:"LT RF Callstack Frames Handler", every case).
 #[test]
 fn a_codeunit_under_runner_130450_shows_the_runner_frames_on_bc_28() {
     assert!(matches!(outcome("28.5", false), Outcome::Pass), "BC 28.5");

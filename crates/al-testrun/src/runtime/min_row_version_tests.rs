@@ -4,11 +4,13 @@ use super::*;
 use al_sema::workspace::AppSource;
 
 // Database.MinimumActiveRowVersion across the tests of a test codeunit, as the corpus probe
-// corpus:"MRV Default Tests" (corpus PR 1236) measured it on BC 27.5, 28.5
+// of corpus PR 1236 measured it on BC 27.5, 28.5
 // and 29.0: the value is LastUsedRowVersion() + 1 when the codeunit starts, before any write of the codeunit, and stays the
 // same through an open Insert and Modify, Commit, further writes and a DeleteAll, also in the next test, under
-// RequiredTestIsolation Codeunit and Function alike (lines 4-8, 66-206); the first row inserted after the codeunit starts
-// carries the value as its SystemRowVersion, later rows a greater one; a first read after writes still gets it (lines 208-287).
+// RequiredTestIsolation Codeunit and Function alike (the file header of corpus:"MRV Default Tests"; corpus:"MRV Default Tests",
+// corpus:"MRV Codeunit Isolation Tests", corpus:"MRV Function Isolation Tests"); the first row inserted after the codeunit
+// starts carries the value as its SystemRowVersion, later rows a greater one; a first read after writes still gets it
+// (corpus:"MRV Open First Tests", corpus:"MRV Committed First Tests").
 
 /// The outcomes of test codeunit `test` under `isolation`, through test runner codeunit `runner` or al-runner's own runner,
 /// on BC's TestRunnerHub when `hub`.
