@@ -2,6 +2,15 @@ use super::*;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
+    /// Whether a repeater of the page has ShowAsTree = true.
+    pub(in crate::pages) fn shows_as_tree(&self, st: &St) -> bool {
+        let engine = self.engine();
+        page_of(&engine, st).controls.iter().any(|c| {
+            c.kind == ir::ControlKind::Repeater
+                && matches!(c.prop("showastree"), Some(ir::PropVal::Lit(v)) if unquote(v).eq_ignore_ascii_case("true"))
+        })
+    }
+
     /// The IndentationColumn of the page's repeater when it has ShowAsTree, as written.
     pub(in crate::pages) fn tree_indentation(&self, st: &St) -> Option<String> {
         let engine = self.engine();
