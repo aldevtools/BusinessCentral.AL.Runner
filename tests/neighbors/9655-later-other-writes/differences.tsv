@@ -1,0 +1,7 @@
+# key	entry
+# One to three Modify calls of rows of other tables between the later SetValue's save and its update: the base refused them at
+# the Update(false); the head runs them.
+LT NX3 Tests::NewLine_LaterSetValueWritesFiveTimesBetweenSaveAndUpdate_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-later-other-writes,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1714, open: ListNewLineExtraCodeCodedLaterOtherWrites.al:1267)
+LT NX3 Tests::NewLine_LaterSetValueModifiesOneOtherRowThroughTwoRecordsBetweenSaveAndUpdate_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-later-other-writes,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1714, open: ListNewLineExtraCodeCodedLaterOtherWrites.al:1282)
+LT NX3 Tests::NewLine_LaterSetValueModifiesRowsOfTwoOtherTablesBetweenSaveAndUpdate_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-later-other-writes,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1714, open: ListNewLineExtraCodeCodedLaterOtherWrites.al:1312)
+LT NX3 Tests::NewLine_LaterSetValueModifiesOneOtherRowBetweenSaveAndUpdate_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-later-other-writes,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1714, open: ListNewLineExtraCodeCodedLaterOtherWrites.al:1342)
