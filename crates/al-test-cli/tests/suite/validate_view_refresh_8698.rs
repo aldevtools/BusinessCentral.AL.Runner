@@ -19,6 +19,10 @@ const PROBE_READS: &str =
 const UNMEASURED: &str =
     "a call on a page of ListValidateFilterRefresh.al after the page read its row or the view again";
 
+/// The refusal of CurrPage.Update in a repeater control's OnValidate on a tree List page off the cells.
+const TREE_OFF: &str =
+    "CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside";
+
 /// The refusal of Last right after a TestPage filter on page 97584 (ListValidateFilterRefresh.al:934).
 const FILTER_LAST: &str = "TestPage Last right after a Filter.SetFilter on a List page opened with OpenEdit";
 
@@ -175,7 +179,7 @@ fn read_only_calls_pass_only_where_measured() {
 
 /// Corpus pull request 1535 (ListValidateViewReads.al): on page 97498, the issue's page with controls of every type, the
 /// issue's cell and the As* reads, OptionCount, GetOption and IsExpanded at its points pass under the rule, and so does
-/// GetField by the Name control's id (al-runner issue 8832); the bad SetValue on Qty and the tree page keep main's path.
+/// GetField by the Name control's id (al-runner issue 8832); the bad SetValue on Qty keeps main's path, and the tree page refuses.
 #[test]
 fn wide_page_reads_pass_where_measured() {
     let o = outcomes(PROBE_READS, "LT RVR Tests");
@@ -195,10 +199,15 @@ fn wide_page_reads_pass_where_measured() {
                     "{n}: {r:?} {marks:?}"
                 )
             }
-            // On the tree GetField finds the control too; the tree keeps main's path.
-            _ if n.starts_with("Tree_GetFieldById_") => {
+            // The tree page 97499: CurrPage.Update in its control's OnValidate refuses (al-vm pages/validate_view_refresh.rs
+            // `tree_update_off_cells`); a GetField before the first step found the control first.
+            _ if n.starts_with("Tree_") => {
+                let got_field: &[_] = match n.as_str() {
+                    "Tree_GetFieldById_BeforeFirstStep" => &[TestPageGetFieldControlId],
+                    _ => &[],
+                };
                 assert!(
-                    *r != Outcome::Pass && *marks == [TestPageGetFieldControlId],
+                    matches!(r, Outcome::NotRun(why) if why.starts_with(TREE_OFF)) && *marks == got_field,
                     "{n}: {r:?} {marks:?}"
                 )
             }
