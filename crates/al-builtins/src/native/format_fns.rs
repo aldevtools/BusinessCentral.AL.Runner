@@ -32,6 +32,15 @@ pub(super) fn option_caption_ml(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
     Ok(Value::Option(*o, captions.into()))
 }
 
+/// The value argument of `Format` whose declared type is IsolationLevel (al-sema writes it around the argument): it carries the
+/// shared member list of its type (`sysenum::isolation_level_members`), which `format::isolation_level_text` is gated on.
+pub(super) fn from_isolation_level(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+    match args.first() {
+        Some(Value::Option(o, _)) => Ok(Value::Option(*o, crate::sysenum::isolation_level_members())),
+        _ => unsupported("an IsolationLevel from a value that is no option"),
+    }
+}
+
 /// `Format(Field.Class, Length, Number)`: the Field table's Class column is an Option field, not a FieldClass value. It shows the
 /// member name in formats 0 and 1 and the number in 2 and 9, and an ordinal past the members as its number
 /// (format-evaluate/SoEvaluateSystemOptions.al:3826 FormatOfFieldTableClassColumn, :3843 FieldTableClassColumn_Evaluate

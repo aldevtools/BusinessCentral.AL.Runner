@@ -1492,6 +1492,16 @@ pub fn evaluate_variable(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]
     evaluate_with_max(c, a, false, None, false, Place::Variable)
 }
 
+/// `Evaluate` into an IsolationLevel variable of the routine's `var` section (`System.EvaluateIsolationLevelVariable#1`, al-sema
+/// `evaluate_id`): the target carries the shared member list of its declared type (`sysenum::isolation_level_members`), which
+/// `option_text::field` reads; the rest is [`evaluate`].
+pub fn evaluate_isolation_level_variable(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    if let Some(Value::Option(o, _)) = a.first() {
+        a[0] = Value::Option(*o, crate::sysenum::isolation_level_members());
+    }
+    evaluate(c, r, a)
+}
+
 /// The fifth argument of `System.EvaluateOptionField#1` (al-sema `lower/call.rs`): where the fourth, the captions, comes from.
 /// No fifth argument: the field's plain OptionCaption.
 pub mod option_captions {

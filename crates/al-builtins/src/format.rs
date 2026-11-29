@@ -369,7 +369,8 @@ fn unnamed_member_text(members: &[String], o: i32) -> String {
     crate::system_option_eval::hidden_name(members, o).map_or_else(|| o.to_string(), str::to_string)
 }
 
-/// The text of an IsolationLevel value in standard format 2 or 9 (an arm of [`option_text`]): its member name.
+/// The text of a value whose declared type is IsolationLevel (`sysenum::is_declared_isolation_level`) in standard format 2 or 9 (an
+/// arm of [`option_text`]): its member name. The sources: a literal, a variable, `Record.ReadIsolation` and `RecordRef.ReadIsolation`.
 /// - Format 2 with Length 0, every member: Default, UpdLock, ReadCommitted, RepeatableRead (corpus:"LT PnA PlatformOptions"/IsolationLevel_Members,
 ///   format-evaluate/PnAPlatformOptions.al:81-88), ReadUncommitted (corpus:"LT AX Format Option"/IsolationLevel_Format,
 ///   format-evaluate/AxFormatOption.al:221,226; corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:44).
@@ -406,7 +407,19 @@ fn option_text(o: &i32, members: &Arc<[String]>, standard: i32, length: i32) -> 
         2 | 9 if crate::sysenum::platform_ordinal(members, *o).is_some() => {
             crate::sysenum::platform_ordinal(members, *o).unwrap_or(*o).to_string()
         }
-        2 | 9 if crate::sysenum::is_isolation_level(members) => isolation_level_text(*o, members, standard, length)?,
+        2 | 9 if crate::sysenum::is_declared_isolation_level(members) => {
+            isolation_level_text(*o, members, standard, length)?
+        }
+        // An option with the IsolationLevel members whose declared type is not known here (a user Option with these members, an
+        // IsolationLevel value read back from a Variant) keeps main's arm: the member name, and ReadUncommitted refuses.
+        2 | 9 if crate::sysenum::is_isolation_level(members) => match members.get(*o as usize).map(String::as_str) {
+            Some("ReadUncommitted") | None => {
+                return Err(FormatFail::Unsupported(
+                    "Format 2 of IsolationLevel::ReadUncommitted (not pinned)".into(),
+                ));
+            }
+            Some(m) => m.to_string(),
+        },
         2 | 9 if !crate::sysenum::ordinals_hidden(members, standard) => o.to_string(),
         // `Option` declared without members is the one empty name: it shows the number
         // (corpus:"LT ScT Option"/Option_Defaults `nomembers_len`, `nomembers_3`).
@@ -1693,21 +1706,22 @@ mod tests {
     }
 
     /// The refusals of `isolation_level_text`: ReadUncommitted with a Length under format 2 and 9, and an ordinal no member has.
+    /// A user Option with the same members is no IsolationLevel value: ReadUncommitted under 2 and 9 refuses, as on main.
     #[test]
     fn isolation_level_refuses_unmeasured_shapes() {
-        let members: Arc<[String]> = crate::sysenum::members("IsolationLevel")
-            .unwrap()
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let refused = |o: i32, length: i32, standard: i32| {
-            let e = try_format(&Value::Option(o, members.clone()), length, standard, &Ctx).unwrap_err();
-            assert!(e.to_string().contains("(not pinned)"), "{o} {length} {standard}: {e}");
+        let members = crate::sysenum::isolation_level_members();
+        let refused = |v: Value, length: i32, standard: i32| {
+            let e = try_format(&v, length, standard, &Ctx).unwrap_err();
+            assert!(e.to_string().contains("(not pinned)"), "{v:?} {length} {standard}: {e}");
         };
-        refused(1, 5, 9);
-        refused(1, -5, 2);
-        refused(7, 0, 2);
-        refused(7, 0, 9);
+        refused(Value::Option(1, members.clone()), 5, 9);
+        refused(Value::Option(1, members.clone()), -5, 2);
+        refused(Value::Option(7, members.clone()), 0, 2);
+        refused(Value::Option(7, members.clone()), 0, 9);
+        let same_members: Arc<[String]> = members.iter().cloned().collect();
+        refused(Value::Option(1, same_members.clone()), 0, 2);
+        refused(Value::Option(1, same_members.clone()), 0, 9);
+        assert_eq!(format(&Value::Option(2, same_members), 0, 9, &Ctx), "ReadCommitted");
         assert_eq!(
             format(&Value::Option(1, members.clone()), 0, 9, &Ctx),
             "ReadUncommitted"

@@ -1,7 +1,7 @@
 //! Which implementation `Evaluate` (`System.Evaluate#1`) lowers to, chosen by its target.
 //!
 //! Which builtin `Evaluate` lowers to, by its target (an Option field with captions, a `var` Option
-//! parameter declared without members or an element of a `var` array of them, an Option variable, an Enum variable or field, a Date variable, a
+//! parameter declared without members or an element of a `var` array of them, an IsolationLevel variable, an Option variable, an Enum variable or field, a Date variable, a
 //! bounded Text or Code). Entry points: `evaluate_id`.
 use super::*;
 
@@ -17,6 +17,13 @@ impl Lowerer<'_> {
         }
         if let Some(id) = self.memberless_var_option_parameter(a) {
             return id;
+        }
+        // An IsolationLevel variable of the routine's `var` section: the target carries its declared type, which the reader of the
+        // numbers 5 to 10 measured on such a variable is gated on (al-builtins `option_text::field`,
+        // corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:19-44). A global, a parameter
+        // and an array element keep the plain id.
+        if self.declared_isolation_level(a) && self.declared_local(a) {
+            return "System.EvaluateIsolationLevelVariable#1";
         }
         // Evaluate into an Option variable: a variable has no OptionCaption, so a text that is neither an ordinal nor a
         // member name is a plain rejection (P86Eval.al:Eval Option, `Bet`, `-1`, `1,0`). A field may name a member by its

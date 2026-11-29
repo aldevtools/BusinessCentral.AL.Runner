@@ -975,13 +975,14 @@ impl Lowerer<'_> {
                     // 'Variant' (corpus types/decimal-integer/ScT70052.al): `System.FormatVariant#1` checks the number when it runs,
                     // a literal, a variable or an expression alike.
                     } else if id.starts_with("System.Format#") && i == 0 {
-                        ir::Arg::Value(self.format_option_field(
+                        let value = self.format_option_field(
                             args.len() == 1,
                             args.len() == 3
                                 && args[1].text_string().trim() == "0"
                                 && args[2].text_string().trim() == "9",
                             a,
-                        )?)
+                        )?;
+                        ir::Arg::Value(self.isolation_level_format_arg(&id, a, value)?)
                     // The substituted values of StrSubstNo, Message and Error are `Format`ted: an Option
                     // field shows its caption (corpus xmlports/PWXmlPortFormatEvaluate.al:Import_Xml_Option,
                     // `%3` of a field with OptionCaption).
