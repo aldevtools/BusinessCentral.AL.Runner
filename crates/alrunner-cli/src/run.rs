@@ -1707,13 +1707,7 @@ fn test_inner(
         inputs
             .iter()
             .enumerate()
-            .map(|(i, input)| SuiteRun {
-                name: input.source.name.clone(),
-                app: Some(i),
-                runner: None,
-                driver: None,
-                codeunits: None,
-            })
+            .map(|(i, input)| SuiteRun::of_app(input.source.name.clone(), i))
             .collect()
     } else {
         vec![SuiteRun::everything()]
