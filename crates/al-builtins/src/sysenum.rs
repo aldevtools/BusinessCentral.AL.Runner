@@ -308,14 +308,42 @@ pub fn option_members(name: &str) -> Option<Vec<String>> {
 /// al-sema writes where such a value goes into a Variant): one shared list, so [`is_transaction_type`] tells it by identity from
 /// an Option with the same members (an app Option, the TransactionType field of "XmlPort Metadata").
 pub fn transaction_type_members() -> std::sync::Arc<[String]> {
-    static LIST: std::sync::OnceLock<std::sync::Arc<[String]>> = std::sync::OnceLock::new();
-    LIST.get_or_init(|| option_members("transactiontype").expect("known").into())
-        .clone()
+    transaction_type_list().clone()
+}
+
+fn transaction_type_list() -> &'static std::sync::Arc<[String]> {
+    static LIST: SharedList = SharedList::new();
+    shared_list(&LIST, "transactiontype")
+}
+
+/// The one member list of a platform option whose values are told apart by identity, built once.
+type SharedList = std::sync::OnceLock<std::sync::Arc<[String]>>;
+
+fn shared_list(list: &'static SharedList, name: &str) -> &'static std::sync::Arc<[String]> {
+    list.get_or_init(|| option_members(name).expect("known").into())
 }
 
 /// Whether an option value with these members is a TransactionType value in a Variant (see [`transaction_type_members`]).
 pub fn is_transaction_type(members: &std::sync::Arc<[String]>) -> bool {
-    std::sync::Arc::ptr_eq(members, &transaction_type_members())
+    std::sync::Arc::ptr_eq(members, transaction_type_list())
+}
+
+/// The member list a value whose declared type is IsolationLevel carries into `Format` (al-sema writes
+/// `System.FromIsolationLevel#1` around the value) and into `Evaluate` of a local variable (`System.EvaluateIsolationLevelVariable#1`):
+/// one shared list, so [`is_declared_isolation_level`] tells it by identity from an Option with the same members.
+pub fn isolation_level_members() -> std::sync::Arc<[String]> {
+    isolation_level_list().clone()
+}
+
+fn isolation_level_list() -> &'static std::sync::Arc<[String]> {
+    static LIST: SharedList = SharedList::new();
+    shared_list(&LIST, "isolationlevel")
+}
+
+/// Whether an option value with these members is an IsolationLevel value by its declared type (see [`isolation_level_members`]).
+/// [`is_isolation_level`] compares the member list only, which a user Option with the same members also has.
+pub fn is_declared_isolation_level(members: &std::sync::Arc<[String]>) -> bool {
+    std::sync::Arc::ptr_eq(members, isolation_level_list())
 }
 
 /// The platform enum a value of option type with these members belongs to, when it is one the `Is<Type>` tests of a Variant

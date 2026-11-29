@@ -190,7 +190,8 @@ impl Session {
                         && triggers("onvalidate")
                         && (!related
                             || Self::coded_related_value_field(&engine, c, &table)
-                            || Self::coded_landing_related_field(&engine, c, &table))
+                            || Self::coded_landing_related_field(&engine, c, &table)
+                            || Self::coded_later_related_with_code(&engine, c, &table))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),
                 ir::ControlKind::ActionGroup => wide && props(&[], Place::HostActionGroup) && c.triggers.is_empty(),
@@ -380,6 +381,18 @@ impl Session {
         }
         if extra && !self.landing_relation_controls(st).is_empty() {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingRelation);
+        }
+        // A page that has a control of `coded_later_related_with_code` is measured only as its cells open it.
+        let later_related = extra
+            && self.table(&self.page_rec(st)).is_ok_and(|table| {
+                let engine = self.engine();
+                page_of(&engine, st)
+                    .controls
+                    .iter()
+                    .any(|c| Self::coded_later_related_with_code(&engine, c, &table))
+            });
+        if later_related {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLaterRelationCode);
         }
         st.borrow_mut().coded_line = CodedLine::EmptyOpen;
         let before = self.store.change_counter();
@@ -617,8 +630,22 @@ impl Session {
             .controls
             .get(idx)
             .and_then(|c| c.prop("tablerelation").cloned());
+        // Into a control of `coded_later_related_with_code` BC takes the typed value whatever the related table holds
+        // (ListNewLineExtraCodeCodedLaterRelationCode.al :430 no row, :444 the line's row, :460 an inactive row, :475 another
+        // line's row, :491 the line's row in another case, :507 a row that starts with the typed value).
+        let with_code = self.table(&self.page_rec(&root)).is_ok_and(|table| {
+            let engine = self.engine();
+            page_of(&engine, &root)
+                .controls
+                .get(idx)
+                .is_some_and(|c| Self::coded_later_related_with_code(&engine, c, &table))
+        });
         let measured = match relation {
             None => true,
+            Some(ir::PropVal::Lit(_)) if with_code => {
+                assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLaterRelationCode);
+                true
+            }
             Some(ir::PropVal::Lit(text)) => {
                 self.text_field_control(&root, idx) && self.relation_holds_exactly(&text, args.first())?
             }
@@ -734,7 +761,10 @@ impl Session {
                 .controls
                 .get(idx)
                 .is_some_and(|c| match c.prop("tablerelation") {
-                    Some(_) => Self::coded_related_value_field(&engine, c, &table),
+                    Some(_) => {
+                        Self::coded_related_value_field(&engine, c, &table)
+                            || Self::coded_later_related_with_code(&engine, c, &table)
+                    }
                     None => Self::later_value_field(&engine, c, &table),
                 })
     }
@@ -795,10 +825,8 @@ impl Session {
             && d.ext_after_validate.is_empty()
             && !d.relation
             && inserts;
-        let Some(ir::PropVal::Lit(text)) = control.prop("tablerelation") else {
-            return false;
-        };
-        let Some(((name, Some(target)), conditions)) = super::relation_lookup::relation_with_conditions(text) else {
+        let Some((related, target, conditions)) = super::relation_lookup::control_relation_target(engine, control)
+        else {
             return false;
         };
         let conditions_ok = match conditions.as_slice() {
@@ -806,17 +834,48 @@ impl Session {
             [(_, kind, _)] => kind == "const",
             _ => false,
         };
-        let related = match super::relation_lookup::tables_named(engine, &name).as_slice() {
-            [t] => engine.tables[*t].clone(),
-            _ => None,
-        };
-        let target_ok = related.is_some_and(|r| {
-            r.fields
-                .iter()
-                .position(|d| d.name.eq_ignore_ascii_case(&target))
-                .is_some_and(|p| matches!(r.fields[p].ty, RtType::Text(_)) && !r.keys[0].contains(&p))
-        });
+        let target_ok = matches!(related.fields[target].ty, RtType::Text(_)) && !related.keys[0].contains(&target);
         field_ok && conditions_ok && target_ok
+    }
+
+    /// Whether a control with a TableRelation is the measured relation shape of the later SetValue over a table field with an
+    /// OnValidate of its own (ListNewLineExtraCodeCodedLaterRelationCode.al, corpus pull request 1681, merged, not pinned yet): the field shape
+    /// of `later_value_field` over a Text field whose OnValidate is its own, and exactly the cells' relation (:430-:507,
+    /// review of al-runner PR 9612, 07:42Z): a Text field of the related table's primary key, with a `where` part of two
+    /// `field` conditions, each from a field of the related table's primary key to a field of the page table's primary key,
+    /// and one `const` condition. Another relation, a table field without code (`coded_related_value_field`) and a Code
+    /// field are other shapes. The value typed is never looked up (:430 no row, :460 the row inactive, :475 another line's
+    /// row, :491 the line's row in another case, :507 a row that starts with it: BC shows and saves what was typed).
+    fn coded_later_related_with_code(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
+        let ir::Binding::Field(f) = control.binding else {
+            return false;
+        };
+        let own_code = engine.program.objects[table.object as usize]
+            .table
+            .as_ref()
+            .and_then(|t| t.fields.get(f))
+            .is_some_and(|d| d.on_validate.is_some());
+        let text = matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)));
+        if !(own_code && text && Self::later_value_field(engine, control, table)) {
+            return false;
+        }
+        let Some((related, target, conditions)) = super::relation_lookup::control_relation_target(engine, control)
+        else {
+            return false;
+        };
+        let named = |def: &al_data::TableDef, n: &str| def.fields.iter().position(|d| d.name.eq_ignore_ascii_case(n));
+        let in_key = |def: &al_data::TableDef, n: &str| named(def, n).is_some_and(|p| def.keys[0].contains(&p));
+        let key_link = |(field, kind, value): &super::relation_lookup::RelationCondition| {
+            kind == "field" && in_key(&related, field) && in_key(table, value)
+        };
+        let constant = |(field, kind, _): &super::relation_lookup::RelationCondition| {
+            kind == "const" && named(&related, field).is_some()
+        };
+        let measured = conditions.len() == 3
+            && conditions.iter().filter(|c| key_link(c)).count() == 2
+            && conditions.iter().filter(|c| constant(c)).count() == 1;
+        let target_ok = matches!(related.fields[target].ty, RtType::Text(_)) && related.keys[0].contains(&target);
+        measured && target_ok
     }
 
     /// Whether a control with a TableRelation is the measured relation shape of the later SetValue: the same field shape as
