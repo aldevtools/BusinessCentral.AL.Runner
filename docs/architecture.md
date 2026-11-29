@@ -59,8 +59,8 @@ The IR is compiled to register bytecode per routine on its first call (ADR-034);
   Filter text quotes literal comparison characters, including `>`, and doubles embedded
   apostrophes. `SetView` at run time reads those quoted Text/Code values as literals; in an object
   property (`SourceTableView`, `SubPageView`, ...) a quoted `'>B'` still compares (corpus
-  `record/filters/W4Filters.al`, `record/TestFilterQuotedLiterals.al` and
-  `record/filters/UcQuotedValues.al`).
+  `corpus:"W4 Filter Tests"`, `corpus:"Test Filter Quoted Literals"` and
+  `corpus:"LT UC Quoted Values"`).
 - **Test runner semantics** (pinned by the corpus):
   - One session and one fresh store per test codeunit; install codeunits run first. A test
     codeunit is the **isolation unit** (`al-test-cli/src/isolation.rs`): its methods share the

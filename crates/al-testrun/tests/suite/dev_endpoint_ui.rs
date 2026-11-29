@@ -1,7 +1,7 @@
 //! `--dev-endpoint-ui` (al-runner issue 3697, `RunOptions::dev_endpoint_ui`): a UI call no handler takes gets the
 //! answer Business Central's dev-endpoint test runner gives it, for the shapes measured there, and the pass is flagged
 //! `dev-endpoint-ui` with the answered calls on the result. Off, and for a shape not measured, the call fails with
-//! "Unhandled UI" as under Microsoft's Test Runner app (errors/TestUnhandledUiAndDialogDefaults.al:68-107).
+//! "Unhandled UI" as under Microsoft's Test Runner app (corpus:"Probe Unhandled Ui").
 
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppSource;
@@ -335,7 +335,7 @@ fn off_a_ui_call_without_a_handler_fails() {
     }
 }
 
-/// Confirm answers its default; an omitted default is No (UiHandlerModes.al:129-144, BC 28.5 dev endpoint).
+/// Confirm answers its default; an omitted default is No (corpus:"LT UiMode Tests"/DevEndpointTestRunner_MeasuredValues, BC 28.5 dev endpoint).
 #[test]
 fn confirm_answers_its_default() {
     let rt = run(true);
@@ -344,7 +344,7 @@ fn confirm_answers_its_default() {
     assert_eq!(answered(&rt, "Confirm_DefaultFalse"), vec!["Confirm Go on?: false"]);
 }
 
-/// StrMenu answers its default, 1 when omitted (UiHandlerModes.al:129-144). Default 0 was not measured.
+/// StrMenu answers its default, 1 when omitted (corpus:"LT UiMode Tests"/DevEndpointTestRunner_MeasuredValues). Default 0 was not measured.
 #[test]
 fn strmenu_answers_its_default() {
     let rt = run(true);
@@ -358,7 +358,7 @@ fn strmenu_answers_its_default() {
     );
 }
 
-/// Message and Hyperlink return and the code goes on (UiHandlerModes.al:129-144).
+/// Message and Hyperlink return and the code goes on (corpus:"LT UiMode Tests"/DevEndpointTestRunner_MeasuredValues).
 #[test]
 fn message_and_hyperlink_go_on() {
     let rt = run(true);
@@ -369,7 +369,7 @@ fn message_and_hyperlink_go_on() {
     );
 }
 
-/// Page.RunModal(Id) answers Action::None and Page.Run(Id) returns, and no page trigger runs (UiHandlerModes.al:138-139). A page with an OnInit trigger was not measured.
+/// Page.RunModal(Id) answers Action::None and Page.Run(Id) returns, and no page trigger runs (corpus:"LT UiMode Tests"/DevEndpointTestRunner_MeasuredValues). A page with an OnInit trigger was not measured.
 #[test]
 fn a_static_page_run_answers_without_opening_the_page() {
     let rt = run(true);
@@ -386,7 +386,7 @@ fn a_static_page_run_answers_without_opening_the_page() {
     );
 }
 
-/// Report.RunModal skips the request page and runs the report (UiHandlerModes.al:129-144).
+/// Report.RunModal skips the request page and runs the report (corpus:"LT UiMode Tests"/DevEndpointTestRunner_MeasuredValues).
 #[test]
 fn a_report_run_modal_skips_its_request_page() {
     let rt = run(true);
@@ -404,7 +404,7 @@ fn a_report_run_modal_skips_its_request_page() {
 }
 
 /// A declared handler that never ran still fails the test, and a bound handler still answers
-/// (UiHandlerModes.al:129-144).
+/// (corpus:"LT UiMode Tests"/DevEndpointTestRunner_MeasuredValues).
 #[test]
 fn handlers_keep_their_rules() {
     let (off, on) = (run(false), run(true));

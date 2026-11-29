@@ -229,7 +229,7 @@ pub(super) fn end_run(engine: &Engine, installs: &RunInstalls) -> RunEnd {
 }
 
 /// The install code of the apps under test runs once per run, not once per test codeunit (al-runner issue 8144), in a
-/// session of its own, as publishing the app runs it (record/BfInstallTests.al:142-144; the install baseline does the same,
+/// session of its own, as publishing the app runs it (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; the install baseline does the same,
 /// `baseline.rs`). `session`, the codeunit's new session, starts from what it left: the data (`Baseline`) and the rest
 /// `Session::install_left` names (language, WorkDate, clock and the counters a later read compares with), which it returns
 /// only when every other field of that session still holds what a new session holds. Returned are the routines that could

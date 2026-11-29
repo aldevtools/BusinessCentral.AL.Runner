@@ -1,9 +1,9 @@
-//! Members of an XmlElement nothing assigned (or cleared: a cleared one is an unassigned one, xml/xml/UlClearXmlRef.al:90-102)
+//! Members of an XmlElement nothing assigned (or cleared: a cleared one is an unassigned one, corpus:"LT UL Clear Xml Ref"/ClearXmlElement_NeverAssigned)
 //! that tests/al-language/xml/UhUnassignedXmlElement.al:94-221 measures (codeunit 66992; al-runner issue 7760). Every other
 //! member, form and argument goes on to its native, which refuses an unassigned element (`dom.rs` `node_of`).
 //!
 //! `AsXmlNode` is not in [`measured`]: the probe's step (:45-50, test :134) is `N := E.AsXmlNode(); N.WriteTo(T)`, so it
-//! does not show which call raised; xml/xml/UhAsXmlNodeUnassignedElement.al measures that `AsXmlNode` returns. See
+//! does not show which call raised; corpus:"LT UH AsXmlNode Unassigned" measures that `AsXmlNode` returns. See
 //! [`as_xml_node`].
 
 use super::*;
@@ -57,8 +57,8 @@ pub(super) fn check(r: &Option<&mut Value>, member: Member, a: &[Value], used: b
 /// `N := E.AsXmlNode()` on an unassigned XmlElement `r` (the result used, no arguments): the XmlNode it returns, which holds
 /// [`LibraryValue::XmlNodeOfUnassignedElement`]. `None` for any other receiver or form, which goes on as before.
 ///
-/// Pinned by xml/xml/UhAsXmlNodeUnassignedElement.al: the call returns, directly (:78, test :79-80), in a TryFunction (:30, test
-/// :89-90) and on a cleared element (:52-55, test :129-130), the same on every supported major.
+/// Pinned by corpus:"LT UH AsXmlNode Unassigned": the call returns, directly (corpus:"LT UH AsXmlNode Unassigned"/AsXmlNode_Unassigned_Direct, test corpus:"LT UH AsXmlNode Unassigned"/AsXmlNode_Unassigned_Direct), in a TryFunction (corpus:"LT UH AsXmlNode Unassigned"/Try, test
+/// corpus:"LT UH AsXmlNode Unassigned"/AsXmlNode_Unassigned) and on a cleared element (corpus:"LT UH AsXmlNode Unassigned"/Try, test corpus:"LT UH AsXmlNode Unassigned"/AsXmlNode_Cleared), the same on every supported major.
 pub(super) fn as_xml_node(r: &Option<&mut Value>, a: &[Value], used: bool) -> Option<Value> {
     if !(unassigned(r, "XmlElement") && used && a.is_empty()) {
         return None;
@@ -81,7 +81,7 @@ fn is_its_node(r: &Option<&mut Value>) -> bool {
 }
 
 /// `B := N.IsXmlElement()` on the node [`as_xml_node`] returned (the result used; the overload has no arguments): Yes
-/// (xml/xml/UhAsXmlNodeUnassignedElement.al:35-36, test :99-100, the same on every supported major). `None` for any other receiver or the statement form, which goes on as before (refused, `dom.rs`).
+/// (corpus:"LT UH AsXmlNode Unassigned"/Try, test corpus:"LT UH AsXmlNode Unassigned"/AsXmlNode_Unassigned_IsXmlElement, the same on every supported major). `None` for any other receiver or the statement form, which goes on as before (refused, `dom.rs`).
 pub(super) fn is_xml_element(r: &Option<&mut Value>, used: bool) -> Option<Value> {
     if !(is_its_node(r) && used) {
         return None;
@@ -90,7 +90,7 @@ pub(super) fn is_xml_element(r: &Option<&mut Value>, used: bool) -> Option<Value
 }
 
 /// `N.WriteTo(T)` as a statement on the node [`as_xml_node`] returned: `NotInitialized` naming `XmlNode`
-/// (xml/xml/UhAsXmlNodeUnassignedElement.al:46-47, test :120). `Ok` for every other receiver. The used form
+/// (corpus:"LT UH AsXmlNode Unassigned"/Try, test corpus:"LT UH AsXmlNode Unassigned"/AsXmlNode_Unassigned_WriteTo). `Ok` for every other receiver. The used form
 /// (`Ok := N.WriteTo(T)`) is refused: not measured.
 pub(super) fn write_to_text(r: &Option<&mut Value>, used: bool) -> Result<(), Signal> {
     if !is_its_node(r) {
@@ -115,7 +115,7 @@ mod tests {
         )
     }
 
-    /// The statement raises NotInitialized (UhAsXmlNodeUnassignedElement.al:120); the used form is refused.
+    /// The statement raises NotInitialized (corpus:"LT UH AsXmlNode Unassigned"/AsXmlNode_Unassigned_WriteTo); the used form is refused.
     #[test]
     fn write_to_text_raises_and_refuses_the_used_form() {
         let mut n = node();

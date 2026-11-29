@@ -3,6 +3,8 @@
 //! A range names every member it touches, or the codeunit when it spans most of its tests. Entry points: `File`,
 //! `File::targets`.
 
+use super::prose::Prose;
+use crate::citation_old::OldCite;
 use al_testrun::discover::objects::{self, ObjectDecl};
 
 /// A range that spans more than this many tests, and at least half the tests of the codeunit, cites the codeunit.
@@ -42,12 +44,26 @@ impl<'a> File<'a> {
         }
     }
 
-    /// The object a file citation without lines names: the first test codeunit, else the first object.
-    pub fn main_object(&self) -> Option<usize> {
-        self.objects
-            .iter()
-            .position(|o| o.test_codeunit)
-            .or((!self.objects.is_empty()).then_some(0))
+    /// The object a file citation without lines (or its header) names: the first test codeunit, else the file's one
+    /// object. A file of several objects without a test codeunit is a fixture file whose first object is often not what
+    /// the text means (an install codeunit, a page, the header; review r1 of #9567, HIGH 1): an error, for a hand fix.
+    pub fn main_object(&self) -> Result<usize, String> {
+        match (self.objects.iter().position(|o| o.test_codeunit), self.objects.len()) {
+            (Some(o), _) => Ok(o),
+            (None, 1) => Ok(0),
+            (None, 0) => Err("the file has no object".into()),
+            (None, n) => Err(format!("a file of {n} objects without a test codeunit")),
+        }
+    }
+
+    /// The object a whole-file citation (no line, no member) names: `main_object`, except that a file of several test
+    /// codeunits is an error, for a hand fix. Such a text is often about all of them, and a token of the first one
+    /// cites less (review r1 of #9567, MED 1; owner, 2026-11-29). The header form keeps `main_object`.
+    pub fn whole_file_object(&self) -> Result<usize, String> {
+        match self.objects.iter().filter(|o| o.test_codeunit).count() {
+            n @ 2.. => Err(format!("a file of {n} test codeunits")),
+            _ => self.main_object(),
+        }
     }
 
     /// Whether any member of the file is named `name` (AL names ignore case), also when members of two objects are:
@@ -188,6 +204,60 @@ impl<'a> File<'a> {
             .cloned()
     }
 
+    /// Issue #9453: an error when a line citation with `targets` has a line that names a member the file has elsewhere.
+    /// A bare line after a citation by name must be in a member that citation names; and each member name of the file
+    /// among the citation's own words ([`Prose::own`]) must be a target, or a target of another citation of the line
+    /// that cites this file
+    /// (`File.al:7 Name_A, :13 Name_B`, `Name_B (File.al:13), Other_C (File.al:19)`).
+    pub fn prose_elsewhere(&self, targets: &[Target], prose: &Prose) -> Result<(), String> {
+        let has = |n: &str| self.has_name(n);
+        if let Some(Ok(names)) = prose.by_name_parent.map(|p| p.names(has)) {
+            let named = |t: &Target| match t {
+                Target::Member { object, member, .. } => {
+                    let m = &self.objects[*object].members[*member].name;
+                    names.iter().any(|n| n.eq_ignore_ascii_case(m))
+                }
+                Target::Object(_) | Target::Header(_) => false,
+            };
+            if let Some(t) = targets.iter().find(|t| !named(t)) {
+                return Err(format!(
+                    "the line after the citation by name is in {}, not in a member the citation by name names",
+                    self.target_name(t)
+                ));
+            }
+        }
+        let mut cited = targets.to_vec();
+        for o in &prose.others {
+            cited.extend(self.cited_by(o));
+        }
+        match self.quoted_elsewhere(&cited, &prose.own_names(has)) {
+            Some(n) => Err(format!(
+                "the citing line names {n}, a member of the file that no citation of the line cites"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// What another citation of the line names in this file; nothing when that cannot be told.
+    fn cited_by(&self, o: &OldCite) -> Vec<Target> {
+        if o.member.is_some() {
+            let names = o.names(|n| self.has_name(n)).unwrap_or_default();
+            names.iter().filter_map(|n| self.named(n).ok()).collect()
+        } else if o.lines.is_empty() {
+            self.main_object().map(Target::Object).into_iter().collect()
+        } else {
+            self.targets(&o.lines).unwrap_or_default()
+        }
+    }
+
+    /// A target's name for a note: the member's, or the object's.
+    fn target_name(&self, t: &Target) -> String {
+        match t {
+            Target::Member { object, member, .. } => self.objects[*object].members[*member].name.clone(),
+            Target::Object(o) | Target::Header(o) => format!("{} \"{}\"", self.objects[*o].kind, self.objects[*o].name),
+        }
+    }
+
     /// The targets of one range: members over objects over the header, the codeunit for most of its tests.
     fn narrow(&self, here: Vec<Target>) -> Vec<Target> {
         let mut members: Vec<Target> = Vec::new();
@@ -236,10 +306,7 @@ impl<'a> File<'a> {
             .position(|o| self.line_of(o.span.start) <= line && line <= self.line_of(o.span.end.saturating_sub(1)))
         else {
             return match self.objects.first() {
-                Some(first) if line < self.line_of(first.span.start) => self
-                    .main_object()
-                    .map(Target::Header)
-                    .ok_or_else(|| "the file has no object".into()),
+                Some(first) if line < self.line_of(first.span.start) => self.main_object().map(Target::Header),
                 Some(_) => Err(format!("line {line} is outside every object")),
                 None => Err("the file has no object".into()),
             };
@@ -312,6 +379,46 @@ table 50101 \"LT Place Table\"
             member,
             cell: cell.map(str::to_string),
         }
+    }
+
+    /// Review r1 of #9567, HIGH 1: a file without a test codeunit is a fixture file, and its first object is often not
+    /// what a whole-file citation means (an install codeunit, a page, the header). Only its one object is told.
+    #[test]
+    fn a_fixture_file_of_several_objects_has_no_main_object() {
+        let two = "table 50100 \"T\"\n{\n}\n\ncodeunit 50101 \"Install\"\n{\n    Subtype = Install;\n}\n";
+        let f = File::new(two);
+        assert_eq!(
+            f.main_object(),
+            Err("a file of 2 objects without a test codeunit".into())
+        );
+        // Its header line names no object either.
+        assert_eq!(
+            File::new(&format!("// header\n{two}")).targets(&[(1, 1)]),
+            Err("a file of 2 objects without a test codeunit".into())
+        );
+        assert_eq!(File::new("table 50100 \"T\"\n{\n}\n").main_object(), Ok(0));
+        assert_eq!(File::new(SRC).main_object(), Ok(0));
+        assert_eq!(
+            File::new("// nothing\n").main_object(),
+            Err("the file has no object".into())
+        );
+    }
+
+    /// Review r1 of #9567, MED 1 (owner, 2026-11-29): a whole-file citation of a file with several test codeunits
+    /// cites more than its first one, so it is a hand fix. The header of such a file still names the first one.
+    #[test]
+    fn a_whole_file_citation_of_several_test_codeunits_is_a_hand_fix() {
+        let two =
+            "codeunit 50100 \"A\"\n{\n    Subtype = Test;\n}\n\ncodeunit 50101 \"B\"\n{\n    Subtype = Test;\n}\n";
+        let f = File::new(two);
+        assert_eq!(f.whole_file_object(), Err("a file of 2 test codeunits".into()));
+        assert_eq!(f.main_object(), Ok(0));
+        assert_eq!(
+            File::new(&format!("// header\n{two}")).targets(&[(1, 1)]),
+            Ok(vec![Target::Header(0)])
+        );
+        assert_eq!(File::new(SRC).whole_file_object(), Ok(0));
+        assert_eq!(File::new("table 50100 \"T\"\n{\n}\n").whole_file_object(), Ok(0));
     }
 
     #[test]

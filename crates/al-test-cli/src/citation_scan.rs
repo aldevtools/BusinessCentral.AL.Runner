@@ -1,7 +1,8 @@
 //! The files of the corpus citation check (ADR-065 amendment 2): the corpus sources at the checkout or at a revision,
-//! the repository texts that cite them (`crates/`, `docs/`), and the corpus pull requests the assumption registry
-//! names. `citation.rs` owns what a citation means. Entry points: `check` (`--check-citations`), `rewrite_all`
-//! (`--rewrite-citations REV`, run by the corpus bump).
+//! the repository texts that cite them (`crates/`, `docs/`, the strict-order list, the `differences.tsv` of each
+//! neighbor folder), and the corpus pull requests the assumption registry names. `citation.rs` owns what a citation
+//! means. Entry points: `check` (`--check-citations`), `rewrite_all` (`--rewrite-citations REV`, run by the corpus
+//! bump).
 
 use crate::citation::{self, Corpus};
 use crate::config::OracleFile;
@@ -12,6 +13,12 @@ use std::process::{Command, Stdio};
 
 /// The folders whose texts may cite the corpus.
 const CITING: &[&str] = &["crates", "docs"];
+/// The single files outside them that cite the corpus: the strict-order list names its codeunits by token.
+const CITING_FILES: &[&str] = &[crate::strict_order::LIST];
+/// The folder of the neighbor apps (`tests/neighbors/README.md`), and the file of each that cites the corpus: its
+/// PINNED entries name their cases by token.
+const NEIGHBORS: &str = "tests/neighbors";
+const NEIGHBOR_ENTRIES: &str = "differences.tsv";
 /// The folder of `tests/` that holds no app: the must-not-compile cases (`mnc.rs`), each compiled alone, keyed by
 /// their file stem, not by a codeunit.
 const NOT_AN_APP: &str = "must-not-compile";
@@ -138,8 +145,8 @@ fn corpus_prs(text: &str) -> Vec<u32> {
     out
 }
 
-/// Every citation in `crates/` and `docs/` of `root` that does not resolve at the checkout `corpus`, as
-/// `path:line: token: reason`, and the number of citations read.
+/// Every citation in the citing texts of `root` (`citing_texts`) that does not resolve at the checkout
+/// `corpus`, as `path:line: token: reason`, and the number of citations read.
 pub fn check(root: &Path, corpus: &Path) -> Result<(Vec<String>, usize), String> {
     let pinned = corpus_at_checkout(corpus)?;
     let prs = registry_prs();
@@ -166,8 +173,8 @@ pub fn check(root: &Path, corpus: &Path) -> Result<(Vec<String>, usize), String>
     Ok((errors, read))
 }
 
-/// Rewrites the citations of `crates/` and `docs/` from the corpus at revision `old_rev` to the checkout `corpus`
-/// (`citation::rewrite`, the rename map of the checkout). Returns the files it wrote and the notes.
+/// Rewrites the citations of the citing texts (`citing_texts`) from the corpus at revision `old_rev` to the
+/// checkout `corpus` (`citation::rewrite`, the rename map of the checkout). Returns the files it wrote and the notes.
 pub fn rewrite_all(root: &Path, cfg: &OracleFile, old_rev: &str) -> Result<(Vec<PathBuf>, Vec<String>), String> {
     let corpus = root.join(&cfg.corpus_repo);
     let old = corpus_at_rev(&corpus, old_rev)?;
@@ -185,12 +192,20 @@ pub fn rewrite_all(root: &Path, cfg: &OracleFile, old_rev: &str) -> Result<(Vec<
     Ok((written, notes))
 }
 
-/// The UTF-8 files under `crates/` and `docs/` of `root` that hold `corpus` (paths relative to `root`), build output
-/// and hidden folders skipped.
+/// The UTF-8 files under `crates/` and `docs/` of `root`, the `CITING_FILES` that exist and the `differences.tsv` of
+/// each neighbor folder, that hold `corpus` (paths relative to `root`), build output and hidden folders skipped.
 fn citing_texts(root: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     let mut files = Vec::new();
     for dir in CITING {
         walk(&root.join(dir), &mut files)?;
+    }
+    files.extend(CITING_FILES.iter().map(|f| root.join(f)).filter(|f| f.is_file()));
+    if let Ok(folders) = std::fs::read_dir(root.join(NEIGHBORS)) {
+        let mut entries: Vec<_> = folders
+            .filter_map(|e| Some(e.ok()?.path().join(NEIGHBOR_ENTRIES)))
+            .collect();
+        entries.sort();
+        files.extend(entries.into_iter().filter(|f| f.is_file()));
     }
     let mut out = Vec::new();
     for f in files {
@@ -205,7 +220,7 @@ fn citing_texts(root: &Path) -> Result<Vec<(PathBuf, String)>, String> {
 }
 
 /// Every file under `dir`, sorted; `target` and hidden folders skipped.
-pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(Result::ok)
@@ -231,6 +246,40 @@ pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Corpus-detach step 4: the strict-order list names codeunits by token, so the check resolves it and a bump
+    /// rewrites it like a citation of `crates/` or `docs/`.
+    #[test]
+    fn the_strict_order_list_is_a_citing_text() {
+        let d = tempfile::tempdir().unwrap();
+        for dir in ["crates", "docs", "metrics"] {
+            std::fs::create_dir_all(d.path().join(dir)).unwrap();
+        }
+        let list = format!("{}:\"CU P7 B Reader\"\n", citation::PREFIX);
+        std::fs::write(d.path().join(crate::strict_order::LIST), &list).unwrap();
+        let texts = citing_texts(d.path()).unwrap();
+        assert_eq!(texts, vec![(PathBuf::from(crate::strict_order::LIST), list)]);
+    }
+
+    /// Corpus-detach step 4: a neighbor folder's `differences.tsv` names its PINNED cases by token, so the check
+    /// resolves them and a bump rewrites them. The apps of the folders are not read.
+    #[test]
+    fn the_neighbor_differences_files_are_citing_texts() {
+        let d = tempfile::tempdir().unwrap();
+        for dir in ["crates", "docs"] {
+            std::fs::create_dir_all(d.path().join(dir)).unwrap();
+        }
+        let folder = d.path().join(NEIGHBORS).join("topic");
+        std::fs::create_dir_all(folder.join("src")).unwrap();
+        let row = format!("P::A\tPINNED {}:\"CU P7 B Reader\"/ReadsTheFlag\n", citation::PREFIX);
+        std::fs::write(folder.join(NEIGHBOR_ENTRIES), &row).unwrap();
+        std::fs::write(folder.join("src/Test.al"), "// see corpus:\"Other\"\n").unwrap();
+        let texts = citing_texts(d.path()).unwrap();
+        assert_eq!(
+            texts,
+            vec![(PathBuf::from("tests/neighbors/topic/differences.tsv"), row)]
+        );
+    }
 
     #[test]
     fn only_a_pull_request_named_as_a_corpus_one_is_read() {

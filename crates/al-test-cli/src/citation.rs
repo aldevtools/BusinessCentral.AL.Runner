@@ -15,7 +15,8 @@
 //! `carry`), a citation resolved at the old pin goes to the new pin: a test through the rename map (`rename_map.rs`);
 //! a codeunit and its other members by its id, unless the map moves the codeunit's tests to other codeunits and none
 //! stays (then to the one codeunit they all go to, else left with a note); any other object by its kind and id.
-//! Entry points: `find`, `Corpus`, `resolve`, `canonical`, `rewrite`, `carry`.
+//! A test reads a corpus file by an object it holds (`Corpus::file_of`), not by its path.
+//! Entry points: `find`, `Corpus`, `Corpus::file_of`, `resolve`, `canonical`, `rewrite`, `carry`.
 
 use crate::oracle::CaseId;
 use crate::rename_map::RenameMap;
@@ -281,6 +282,22 @@ impl Corpus {
             })
     }
 
+    /// The text of the source file that holds the object pinned citation `c` names: a test reads a corpus file by an
+    /// object it holds, not by its path (corpus-detach step 4). An error when `c` is pending, names a member, or does
+    /// not resolve.
+    pub fn file_of(&self, c: &Citation) -> Result<&str, String> {
+        if let Status::Pending(n) = c.status {
+            return Err(format!(
+                "{c} is pending (corpus PR {n}): its file is not in the pinned corpus"
+            ));
+        }
+        if c.member.is_some() {
+            return Err(format!("{c} names a member: name the object whose file is read"));
+        }
+        let (o, _) = lookup(c, self)?;
+        Ok(&self.texts[o.file])
+    }
+
     /// The `[Test]` procedures of codeunit `id` at this pin.
     fn tests_of(&self, id: u32) -> Vec<String> {
         self.by_id
@@ -540,6 +557,17 @@ mod tests {
             let f = find(&cite(bad));
             assert!(f.len() == 1 && f[0].citation.is_err(), "{bad}: {f:?}");
         }
+    }
+
+    #[test]
+    fn a_pinned_object_citation_gives_the_text_of_its_file() {
+        let a = src(50100, "LT A", &["First"]);
+        let c = corpus(&[("app", a.clone()), ("app", src(50101, "LT B", &["Second"]))]);
+        let file = |t: &str| c.file_of(&one(&cite(t)));
+        assert_eq!(file(":\"lt a\""), Ok(a.as_str()));
+        assert!(file(":\"LT A\"/First").unwrap_err().contains("names a member"));
+        assert!(file("-pr12:\"LT A\"").unwrap_err().contains("pending"));
+        assert!(file(":\"LT C\"").unwrap_err().contains("no codeunit is named"));
     }
 
     #[test]

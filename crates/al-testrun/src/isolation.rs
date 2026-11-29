@@ -14,7 +14,7 @@
 //! test codeunit's `RequiredTestIsolation` instead (`RunOptions::required_isolation`). There a `Commit()` inside a test
 //! is an inner commit: Function still returns the next test to the start, Codeunit still undoes everything when the
 //! codeunit ends, and Disabled keeps everything for the later codeunits (corpus
-//! codeunits/run-onrun/QuCommitIsolation.al:25-39).
+//! the file header of corpus:"LT QU Codeunit A").
 //!
 //! Under every value the test codeunit's instance is reused across its methods: AL globals and
 //! single-instance codeunits keep their values from one test to the next (probe `T2` to `T4`), and
@@ -101,7 +101,7 @@ pub fn runner_isolation(lowered: &al_sema::lower::Lowered, runner: u32) -> Resul
         Some(v) => TestIsolation::parse(v)
             .ok_or_else(|| format!("test runner {runner} {}: unknown TestIsolation `{v}`", o.name)),
         // A runner without the property gave exactly the rows of the Disabled runner on BC 27.5, 28.5 and 29.0 (corpus PR
-        // 735, tests/al-language-isolation-probe/src/IsolProbeRunnerNoProperty.Codeunit.al, runner 61305 against 61304;
+        // 735, corpus:"LT DJ Isol Runner No Property", runner 61305 against 61304;
         // measured on Windows containers by writer SD; the nightly does not run it yet).
         None => Ok(TestIsolation::Disabled),
     }
@@ -133,7 +133,7 @@ impl Checkpoint {
 
     /// [`Checkpoint::restore`] as a test runner codeunit with TestIsolation = Function does it: the isolated storage and
     /// the number sequences go back too. Measured for a new key's `IsolatedStorage.Set` and a new sequence's
-    /// `NumberSequence.Insert` (corpus PR 735, tests/al-language-isolation-probe/src/IsolProbeAfterRollback.Codeunit.al
+    /// `NumberSequence.Insert` (corpus PR 735, corpus:"LT DJ Isol After Rollback"
     /// S7-S9 fail under runner 61300), while AutoIncrement counters and row versions are not reset (S5, S6 pass: the
     /// store's counters are not part of the snapshot). `None`: neither changed; otherwise the keys and sequences that
     /// were there before the test and changed, which the probe does not measure.
@@ -176,7 +176,7 @@ pub fn after_test(
             return;
         }
         // A new key's IsolatedStorage.Set and a new NumberSequence.Insert are rolled back
-        // (IsolProbeAfterRollback.Codeunit.al S1-S9 under runner 61300).
+        // (corpus:"LT DJ Isol After Rollback" S1-S9 under runner 61300).
         let Some(unkept) = cp.restore_for_runner(session) else {
             return;
         };
@@ -238,7 +238,7 @@ mod tests {
         assert_eq!(runner_isolation(&l, 61300), Ok(TestIsolation::Function));
         assert_eq!(runner_isolation(&l, 61301), Ok(TestIsolation::Codeunit));
         assert_eq!(runner_isolation(&l, 61304), Ok(TestIsolation::Disabled));
-        // IsolProbeRunnerNoProperty.Codeunit.al (corpus PR 735): the rows of the Disabled runner.
+        // corpus:"LT DJ Isol Runner No Property" (corpus PR 735): the rows of the Disabled runner.
         assert_eq!(runner_isolation(&l, 61305), Ok(TestIsolation::Disabled));
         assert!(runner_isolation(&l, 61306).unwrap_err().contains("not a test runner"));
         assert!(
