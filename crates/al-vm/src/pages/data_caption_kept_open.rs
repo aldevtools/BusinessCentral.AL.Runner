@@ -219,16 +219,16 @@ impl Session {
     }
 
     /// The page's properties next to `PLAIN_PROPERTIES`, when they are one of `KeptProperties`, every value compared.
-    fn kept_properties(&mut self, st: &St) -> Option<KeptProperties> {
+    fn kept_properties(&self, st: &St) -> Option<KeptProperties> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let mut rest: std::collections::BTreeMap<String, String> = engine.program.objects[object]
             .properties
             .iter()
-            .map(|(k, v)| (k.to_ascii_lowercase(), v.trim().to_string()))
+            .map(|(k, v)| (k.to_ascii_lowercase(), v.trim().to_ascii_lowercase()))
             .filter(|(k, _)| !PLAIN_PROPERTIES.contains(&k.as_str()))
             .collect();
-        let mut take = |k: &str| rest.remove(k).map(|v| v.to_ascii_lowercase());
+        let mut take = |k: &str| rest.remove(k);
         let base = take("datacaptionexpression").is_some()
             && take("sourcetabletemporary").as_deref() == Some("true")
             && take("insertallowed").as_deref() == Some("false");
@@ -236,17 +236,17 @@ impl Session {
             return None;
         }
         let keys: Vec<&str> = rest.keys().map(String::as_str).collect();
-        let value = |k: &str| rest.get(k).map(|v| v.to_ascii_lowercase());
+        let value = |k: &str| rest.get(k).map(String::as_str);
         match keys.as_slice() {
             [] => Some(KeptProperties::Base),
             ["additionalsearchterms", "deleteallowed", "modifyallowed", "savevalues"]
-                if value("deleteallowed").as_deref() == Some("false")
-                    && value("modifyallowed").as_deref() == Some("false")
-                    && value("savevalues").as_deref() == Some("true") =>
+                if value("deleteallowed") == Some("false")
+                    && value("modifyallowed") == Some("false")
+                    && value("savevalues") == Some("true") =>
             {
                 Some(KeptProperties::Search)
             }
-            ["refreshonactivate", "sourcetableview"] if value("refreshonactivate").as_deref() == Some("true") => {
+            ["refreshonactivate", "sourcetableview"] if value("refreshonactivate") == Some("true") => {
                 let view = crate::views::property_view(rest.get("sourcetableview")?);
                 let t = self.table(&self.page_rec(st)).ok()?;
                 let key = crate::views::sorting_only_key(&t, &view)?;
