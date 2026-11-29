@@ -35,9 +35,22 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         [a, b, c] if a.parent.is_none() && b.parent.is_none() && c.parent.is_none() => DataItems::ThreeTopLevel,
         _ => DataItems::Other,
     };
+    // `ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout, no layout property and no layout section (al-sema
+    // `reports::default_layout`), so a lone WordLayout property or a rendering section without DefaultRenderingLayout is a
+    // layout of its own.
+    let own_layout = report.layout != al_ir::ReportLayout::None;
     let extensions = match report.extensions.as_slice() {
         [] => Extensions::None,
         [e] if adds_columns_only(program, *e) => Extensions::OneAddingColumns,
+        // To a report with no layout of its own and a data item with a column (SaveAsTriggerErrors.al "SAE No Layout Rpt",
+        // `column(N; Number)`; without a column `no_valid_layout` gives no ReportNoLayout either).
+        [e] if adds_nothing_to_the_run(program, *e)
+            && report.extension_layouts == ["word"]
+            && !own_layout
+            && report.items.iter().any(|i| !i.columns.is_empty()) =>
+        {
+            Extensions::OneAddingWordLayout
+        }
         _ => Extensions::Other,
     };
     let triggers = if report.on_post.is_some() {
@@ -48,13 +61,9 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         Triggers::None
     };
     // corpus pull request 1579 (reports/layouts-saveas/SaveAsTriggerErrors.al): its reports have no OnInitReport and no request
-    // page; the Word, RDLC and Excel ones declare one layout, "SAE Processing Rpt" declares none. The processing-only report of
-    // streams/PnH6SaveAs.al:32 declares no layout, no OnInitReport and no request page; the Html hash cells (`html_cell`) one
-    // layout.
-    // `ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout, no layout property and no layout section (al-sema
-    // `reports::default_layout`), so a lone WordLayout property or a rendering section without DefaultRenderingLayout is a
-    // layout of its own.
-    let own_layout = report.layout != al_ir::ReportLayout::None;
+    // page; the Word, RDLC and Excel ones declare one layout, "SAE Processing Rpt" and "SAE No Layout Rpt" declare none. The
+    // processing-only report of streams/PnH6SaveAs.al:32 declares no layout, no OnInitReport and no request page; the Html hash
+    // cells (`html_cell`) one layout.
     let sole_layout = report.layout_properties.is_empty()
         && report.rendering_layouts.len() == 1
         && report.extension_layouts.is_empty();
@@ -99,16 +108,29 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     }
 }
 
-/// Whether the reportextension (object index) only adds columns to the report's data items: no trigger, data item, label or
-/// `modify`.
+/// Whether the reportextension (object index) only adds columns to the report's data items.
 fn adds_columns_only(program: &al_ir::Program, ext: usize) -> bool {
+    changes_no_trigger_item_or_label(program, ext, |x| !x.adds.is_empty())
+}
+
+/// Whether the reportextension adds no column either: what it adds then is layouts (`ir::Report::extension_layouts`).
+fn adds_nothing_to_the_run(program: &al_ir::Program, ext: usize) -> bool {
+    changes_no_trigger_item_or_label(program, ext, |x| x.adds.is_empty())
+}
+
+/// The reportextension has no trigger, data item, label or `modify`, and `adds` holds for its `add(Item)` blocks.
+fn changes_no_trigger_item_or_label(
+    program: &al_ir::Program,
+    ext: usize,
+    adds: impl Fn(&al_ir::ReportExt) -> bool,
+) -> bool {
     program.objects[ext].report_ext.as_ref().is_some_and(|x| {
         x.on_pre.is_none()
             && x.on_post.is_none()
             && x.modifies.is_empty()
             && x.added.is_empty()
             && x.labels.is_empty()
-            && !x.adds.is_empty()
+            && adds(x)
     })
 }
 
