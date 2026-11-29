@@ -94,6 +94,7 @@ canon_by_debug!(
     crate::blob_transfer::Sources,
     crate::EncryptionKey,
     crate::HeldLogins,
+    crate::records::blob_saves::BlobSaves,
     crate::records::demo_written::DemoWritten,
 );
 

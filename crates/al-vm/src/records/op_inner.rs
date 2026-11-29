@@ -599,16 +599,7 @@ impl Session {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }
                     }
-                    let r = self.fail_unique(&t, unique_key, &row);
-                    // The flag hides the values of a unique index an Insert into a table with a Blob field breaks
-                    // (errors/last-error/InsertDuplicateKeyExcludeFlag.al:121). Other tables are not pinned.
-                    if self.has_blob_field(&t) && !rec.borrow().temporary {
-                        return r.map_err(|s| redact_error(s, format!(
-                            "There is already a record in table {} that has the same values in a unique index for the following fields: <redacted>",
-                            self.caption(&t)
-                        )));
-                    }
-                    return r;
+                    return self.fail_unique_insert(rec, &t, unique_key, &row);
                 }
                 let mut view = self.stored_view(&t, &row);
                 // A temporary row keeps the FlowFilter values the Insert wrote (`flow_filter_positions`).
@@ -630,7 +621,7 @@ impl Session {
                     return self.insert_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
                 let empty_blob = Self::temp_insert_blobs(rec, &stored);
-                Self::mark_blobs_inserted(rec, &stored, true);
+                let never_loaded = self.blobs_to_insert(rec, &mut stored);
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
@@ -645,39 +636,11 @@ impl Session {
                             self.sql.pre_insert(t.object, plain, ops);
                             self.sql.pre_inserted(al_data::memory::store_ops());
                         }
-                        self.note_insert(rec, &t, before);
+                        self.note_insert(rec, &t, before, run);
                         self.queue_stored_row(rec, &t);
-                        Self::note_empty_blob_insert(rec, &t, empty_blob);
-                        Self::clear_blob_written(rec);
+                        Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
                         rec.borrow_mut().inserted = true;
-                        if !rec.borrow().temporary {
-                            let company = rec.borrow().company.clone();
-                            if !self
-                                .tx
-                                .open
-                                .tables_inserted
-                                .iter()
-                                .any(|(o, c)| *o == t.object && *c == company)
-                            {
-                                self.tx.open.tables_inserted.push((t.object, company));
-                            }
-                        }
-                        let version = t
-                            .fields
-                            .iter()
-                            .position(|f| f.id == 2_000_000_005)
-                            .map(|i| rec.borrow().fields[i].clone());
-                        if let Some(Value::BigInteger(v)) = version {
-                            self.set_own_insert_origin(&t, rec, v);
-                        }
-                        // The Blob content an Insert of a temporary record stored is persisted, as one a Modify stored (see Rename).
-                        if rec.borrow().temp_id.is_some() {
-                            for v in &rec.borrow().fields {
-                                if let Value::Blob(b) = v {
-                                    b.borrow_mut().persisted = true;
-                                }
-                            }
-                        }
+                        self.note_inserted_row(&t, rec);
                         if let (Some(a), false) = (auto, taken) {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }
@@ -936,7 +899,8 @@ impl Session {
                     let shape = (caller, stored_row.is_some(), run);
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
-                Self::mark_blobs_inserted(rec, &stored, false);
+                self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
+                let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
                 match self
                     .store_for(rec)?
@@ -944,21 +908,9 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     WriteOutcome::Done => {
-                        self.note_write(rec, &t, crate::state::TxWriteKind::Modify, &pk, before);
+                        self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
-                        // A variable whose SystemId is null (a guarded Insert failed on the existing key) holds the stored row's SystemId
-                        // after the Modify; the row keeps its own (events/table-events/UfFailedInsertSystemId.al:61-70
-                        // `entry sysid = stored` Yes, :86-95 the `if not Insert then Modify` idiom; al-runner issue 6153). Another id in
-                        // the buffer stays as it was (record/TestRecordSystemId.al:176-215 pins only the stored row).
-                        let temporary = rec.borrow().temporary;
-                        let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
-                        let null_id =
-                            id_slot.is_some_and(|i| matches!(rec.borrow().fields[i], Value::Guid(g) if g == [0; 16]));
-                        if let (Some(old), false, true, Some(i)) = (stored_row.as_deref(), temporary, null_id, id_slot)
-                        {
-                            // Pinned by events/table-events/UfFailedInsertSystemId.al (was assumption `failed-insert-null-system-id`).
-                            rec.borrow_mut().fields[i] = old[i].clone();
-                        }
+                        Self::take_stored_system_id(rec, &t, stored_row.as_deref());
                         if !rec.borrow().temporary {
                             self.note_own_modify(&t, rec);
                             self.set_own_modify_origin(rec, version_before);
@@ -1025,8 +977,9 @@ impl Session {
                 self.delete_one(&cx, &t, rec, run)
             }
             RecordOp::DeleteAll => {
-                let at = self.note_bulk_write(rec, &t, crate::state::TxWriteKind::DeleteAll, &[]);
-                let r = arg_bool(args, 0).and_then(|run| self.delete_all(&t, rec, &cx, run));
+                let run = arg_bool(args, 0)?;
+                let at = self.note_delete_all_write(rec, &t, run);
+                let r = self.delete_all(&t, rec, &cx, run);
                 self.note_bulk_end(at);
                 r
             }
@@ -1915,9 +1868,10 @@ impl Session {
                             "AL:Overflow",
                         );
                     }
+                    // The range of a Decimal field is checked before the relation and OnValidate.
                     Some(v) => {
                         crate::recmeta::tdd_fits(field, v)?;
-                        Some(ops::convert(v.clone(), &field.ty)?)
+                        Some(self.range_checked(entry.1.as_ref(), rec, pos, ops::convert(v.clone(), &field.ty)?)?)
                     }
                     None => None,
                 };
@@ -1970,7 +1924,7 @@ impl Session {
                 if rec.borrow().temp_id.is_some() {
                     for (i, v) in new.iter_mut().enumerate() {
                         if let Value::Blob(b) = v {
-                            let kept = al_builtins::stream::copy_blob(b, false);
+                            let kept = Self::renamed_row_blob(b);
                             *b = match self.default_value(&t.fields[i].ty) {
                                 Value::Blob(empty) if b.borrow().persisted => empty,
                                 _ => kept,
@@ -2164,7 +2118,7 @@ impl Session {
                                 .iter()
                                 .enumerate()
                                 .filter(|(_, v)| matches!(v, Value::Blob(_)))
-                                .map(|(i, _)| (i, self.default_value(&t.fields[i].ty)))
+                                .map(|(i, _)| (i, self.renamed_blob(&old_fields, &t, i)))
                                 .collect();
                             let mut r = rec.borrow_mut();
                             for (i, empty) in own {
@@ -2263,6 +2217,7 @@ impl Session {
         let mut r = rec.borrow_mut();
         r.fields = fresh;
         r.assigned = false;
+        r.fields_from_other = false;
         r.inserted = false;
         r.filters.clear();
         r.filter_group = 0;
@@ -2332,6 +2287,31 @@ fn valid_find_direction(which: &str) -> bool {
 }
 
 impl Session {
+    /// After an Insert stored the row of `rec`: the open transaction notes the table (and company) it inserted into, and
+    /// the record takes its row version as its own Insert's (`set_own_insert_origin`).
+    fn note_inserted_row(&mut self, t: &TableDef, rec: &Rec) {
+        if !rec.borrow().temporary {
+            let company = rec.borrow().company.clone();
+            if !self
+                .tx
+                .open
+                .tables_inserted
+                .iter()
+                .any(|(o, c)| *o == t.object && *c == company)
+            {
+                self.tx.open.tables_inserted.push((t.object, company));
+            }
+        }
+        let version = t
+            .fields
+            .iter()
+            .position(|f| f.id == 2_000_000_005)
+            .map(|i| rec.borrow().fields[i].clone());
+        if let Some(Value::BigInteger(v)) = version {
+            self.set_own_insert_origin(t, rec, v);
+        }
+    }
+
     /// The marks `record_op_inner` checks before a method runs, and the page view mark a method ends
     /// (`consistent_marks/page_view.rs`): the view of a by-value copy (`records/by_value_view.rs`
     /// `by_value_view_marks`); and Copy, CopyFilters, TransferFields and the like from a record `copy_refused_mark` names, which
@@ -2351,5 +2331,21 @@ impl Session {
             }
         }
         Ok(())
+    }
+}
+
+impl Session {
+    /// After a Modify: a variable whose SystemId is null (a guarded Insert failed on the existing key) holds the stored row's
+    /// SystemId; the row keeps its own (events/table-events/UfFailedInsertSystemId.al:61-70 `entry sysid = stored` Yes, :86-95
+    /// the `if not Insert then Modify` idiom; al-runner issue 6153; was assumption `failed-insert-null-system-id`). Another id
+    /// in the buffer stays as it was (record/TestRecordSystemId.al:176-215 pins only the stored row). `stored` is the row
+    /// before the Modify.
+    pub(super) fn take_stored_system_id(rec: &Rec, t: &TableDef, stored: Option<&[Value]>) {
+        let temporary = rec.borrow().temporary;
+        let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
+        let null_id = id_slot.is_some_and(|i| matches!(rec.borrow().fields[i], Value::Guid(g) if g == [0; 16]));
+        if let (Some(old), false, true, Some(i)) = (stored, temporary, null_id, id_slot) {
+            rec.borrow_mut().fields[i] = old[i].clone();
+        }
     }
 }

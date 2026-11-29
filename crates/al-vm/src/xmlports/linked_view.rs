@@ -266,7 +266,8 @@ fn expr_names_global(e: &ir::Expr, slot: usize) -> bool {
         | Expr::TddStub { .. }
         | Expr::TddFit { .. }
         | Expr::FitOrRefuse { .. }
-        | Expr::VarSectionValue(_) => false,
+        | Expr::VarSectionValue(_)
+        | Expr::CompoundFieldValue(_) => false,
     }
 }
 
