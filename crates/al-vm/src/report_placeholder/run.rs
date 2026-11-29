@@ -86,7 +86,11 @@ impl Session {
         bare: bool,
         run: impl FnOnce(&mut Self) -> Result<(), Signal>,
     ) -> Result<(), Signal> {
-        let outer = self.report.start_run((modal, bare, false));
+        let outer = self.report.start_run(crate::state::RunStart {
+            modal,
+            bare,
+            by_variable: false,
+        });
         let printer = matches!(printer, Some(Value::Boolean(true)));
         let outer_printer = std::mem::replace(&mut self.report.system_printer, printer);
         let ran = run(self);

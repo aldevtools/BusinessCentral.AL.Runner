@@ -910,20 +910,44 @@ pub(crate) struct ReportState {
     pub(crate) dataset: Option<crate::dataset::Dataset>,
 }
 
-/// How the report running now was started: `run_modal`, `run_bare`, `run_by_variable` of [`ReportState`].
-pub(crate) type RunStart = (bool, bool, bool);
+/// How the report running now was started: `run_modal`, `run_bare` and `run_by_variable` of [`ReportState`].
+#[derive(Clone, Copy)]
+pub(crate) struct RunStart {
+    pub(crate) modal: bool,
+    pub(crate) bare: bool,
+    pub(crate) by_variable: bool,
+}
+
+impl RunStart {
+    /// `Run` (`modal` false) or `RunModal` on a report variable (`reports.rs`).
+    pub(crate) fn on_variable(modal: bool) -> Self {
+        Self {
+            modal,
+            bare: false,
+            by_variable: true,
+        }
+    }
+}
 
 impl ReportState {
     /// Sets how the report that starts now was started, and answers how the one running before it was (`end_run`).
     pub(crate) fn start_run(&mut self, start: RunStart) -> RunStart {
-        let outer = (self.run_modal, self.run_bare, self.run_by_variable);
-        (self.run_modal, self.run_bare, self.run_by_variable) = start;
+        let outer = RunStart {
+            modal: self.run_modal,
+            bare: self.run_bare,
+            by_variable: self.run_by_variable,
+        };
+        self.end_run(start);
         outer
     }
 
     /// Restores how the report running before a run was started (`start_run`).
     pub(crate) fn end_run(&mut self, outer: RunStart) {
-        (self.run_modal, self.run_bare, self.run_by_variable) = outer;
+        RunStart {
+            modal: self.run_modal,
+            bare: self.run_bare,
+            by_variable: self.run_by_variable,
+        } = outer;
     }
 
     /// The `SetTableView` filters of `rec`, if it got any.
