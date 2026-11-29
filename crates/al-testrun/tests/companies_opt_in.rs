@@ -1,6 +1,6 @@
 //! ADR-046 step B: the `--companies` opt-in. The run declares the companies of its database; the per-company install code
 //! of the apps under test runs once in each, the session company first, then the per-database part
-//! (record/BfInstallTests.al:125-140; install-upgrade/install-order/AvInstallOrder.al:56-67). The
+//! (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; corpus:"LT AV Install Order"/InstallCodeunit_PerDatabaseAndPerCompany_OrderAndCount). The
 //! company list is a setting of the process (`al_testrun::host::set_companies`), so these tests have a binary of their own,
 //! and every test in it declares the same list.
 
@@ -157,8 +157,8 @@ fn all_pass(o: &[(String, Outcome)]) {
 }
 
 // Step 1 (A6): one Company row per declared company, in key order; the other company's Evaluation Company is No and its
-// Display Name empty (BfInstallTests.al:47-64). Without test data the run models the corpus CI database, whose session
-// company is an evaluation company (BfInstallTests.al:61, amendment 4).
+// Display Name empty (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder). Without test data the run models the corpus CI database, whose session
+// company is an evaluation company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder, amendment 4).
 #[test]
 fn the_company_table_holds_the_declared_companies() {
     let o = outcomes(&format!(
@@ -178,7 +178,7 @@ fn the_company_table_holds_the_declared_companies() {
 
 // Step 4a and 4b: the per-company install code of the app under test runs in each declared company, session company
 // first, with CompanyName() that company; then the per-database part once, with CompanyName() empty
-// (BfInstallTests.al:125-140, AvInstallOrder.al:56-67). A shared table the per-company code writes is answered under the
+// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, corpus:"LT AV Install Order"/InstallCodeunit_PerDatabaseAndPerCompany_OrderAndCount). A shared table the per-company code writes is answered under the
 // opt-in (decision 4c does not apply), and a per-company table of the app holds its row in each company.
 #[test]
 fn per_company_install_code_runs_in_each_declared_company_then_per_database() {
@@ -265,7 +265,7 @@ fn each_test_codeunit_starts_with_fresh_single_instance_state() {
 }
 
 // Dependency installs on a selected backup use each selected company, but Company-Initialize remains in the session
-// company (record/BfInstallTests.al:74-95; ADR-046 decision 2).
+// company (corpus:"LT BF Install Tests"/Companies_BaseTableRows_ReadFromATest; ADR-046 decision 2).
 #[test]
 fn dependency_install_code_runs_per_selected_company_and_company_initialize_stays_in_session() {
     let dep = r#"
@@ -398,7 +398,7 @@ const BASE_TABLES: &str = "table 7200 \"CDS Connection Setup\" { fields { field(
     table 77 \"Report Selections\" { fields { field(1; Usage; Integer) { } field(2; Sequence; Code[10]) { } } }";
 
 // ADR-046 amendment 4: "My Company" of the corpus CI database holds no CDS Connection Setup row
-// (record/BfInstallTests.al, SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany, corpus PR
+// (corpus:"LT BF Install Tests", SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany, corpus PR
 // 804). Under the opt-in, a run without test data answers the table there as empty: what install code and tests write
 // there is what it holds. A Base Application table that holds rows of unpinned content there stays refused.
 #[test]
@@ -553,7 +553,7 @@ impl al_host::testdata::TableProvider for CompanyInfo {
 
 // al-runner issue 6507 (comment of 2026-10-31, the reporter's repro): install code copies the session company; the copy
 // holds the restored database's Company Information row as it is (corpus
-// session-system/company/Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows), and a test reads and modifies it
+// corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows), and a test reads and modifies it
 // there, as report 357 Copy Company does.
 #[test]
 fn a_copy_of_the_session_company_holds_its_restored_company_information() {
@@ -807,8 +807,8 @@ fn deleted_company_tests(id: u32) -> String {
 }
 
 // Issue 9233: install code deletes a company whose rows the restored database holds. BC: ChangeCompany to it answers false,
-// and a company inserted again under its name starts empty (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352,
-// :356, :449, :456). Every copy of the install baseline a test session starts from gives that answer: the captured one (the
+// and a company inserted again under its name starts empty (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt,
+// corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty). Every copy of the install baseline a test session starts from gives that answer: the captured one (the
 // install thread), the thawed shared one (the other test threads) and the one read back from its bytes (a thread's own
 // copy, the baseline cache).
 #[test]
@@ -871,8 +871,8 @@ fn install_code_that_renames_a_selected_company_answers_alike_on_every_baseline_
 }
 
 // Review of PR 9235: install code copies the session company and renames the copy. The renamed company takes the copy's
-// data with it (record/TestChangeCompanyFiltersCopyDeleteContracts.al:345-347), and the copy holds the restored session
-// company's rows (session-system/company/Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows). A Rename moves the
+// data with it (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt), and the copy holds the restored session
+// company's rows (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows). A Rename moves the
 // name in `Session::full_copies` (al-vm `records/op_inner.rs`), and `restore_baseline` links each full copy to the
 // session company's restored rows again, so a copy read back from bytes reads them too.
 #[test]
@@ -897,7 +897,7 @@ fn install_code_that_renames_a_copy_of_the_session_company_keeps_its_rows_on_eve
 
 // Issue 9233, install code of the app under test, run once for the run (al-testrun `install_once.rs`): each test codeunit's
 // session starts from what it left, frozen and thawed, and finds the company it deleted empty when made again
-// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352, :356, :449, :456).
+// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty).
 #[test]
 fn a_company_install_code_run_once_deleted_starts_empty_in_every_test_codeunit() {
     al_testrun::host::set_companies(al_host::Companies::List(vec![SESSION.into(), OTHER.into()]));

@@ -1,5 +1,5 @@
 //! The partner dependency apps' login subscribers in the test session (al-runner issue 8115, scenario s09;
-//! `partner_login.rs`; pinned: G1sInstallSessionTests.al:98, :103 and PlLoginSingleTests.al:54-128).
+//! `partner_login.rs`; pinned: corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode and PlLoginSingleTests.al:54-128).
 use super::app_outcomes_tests::{OutcomesAndHits, outcomes_and_hits_with};
 use super::*;
 
@@ -19,7 +19,7 @@ fn sys(isolated: bool) -> String {
 }
 
 /// A partner dependency app (`dep2`): table `Other`, a SingleInstance `Cache` of the measured shape (two Integers, a list of
-/// Text and a Text, PlXaLoginSingles.al:12-27), SingleInstance codeunits of other shapes: `Counter` (one Integer), `Wider`
+/// Text and a Text, corpus:"LT PL XA Singles"), SingleInstance codeunits of other shapes: `Counter` (one Integer), `Wider`
 /// (the measured globals and one Text more), `Flags` (a Boolean and a record global) and `Env Memo` (two Booleans, filled
 /// on first use as Environment Information Impl. keeps IsSaaS),
 /// a manual subscriber `Hook`, and the OnAfterLogin subscriber with body `login`.
@@ -54,7 +54,7 @@ fn partner(login: &str) -> String {
 /// A row of `Other` with a key of its own in each session (the install sessions raise the login too).
 const INSERTS: &str = "var G: Record Other; begin G.No := Format(G.Count()); if G.Insert() then; end;";
 
-/// Scenario s09 (G1sXaInstall.al:116-124): a group 1 filter on `Other`.
+/// Scenario s09 (corpus:"LT G1S XA Log"/OnAfterLogin): a group 1 filter on `Other`.
 const SETS_FILTER: &str =
     "var G: Record Other; begin G.FilterGroup(1); G.SetRange(Blocked, true); G.FilterGroup(0); end;";
 
@@ -105,7 +105,7 @@ fn clean(hits: &[(String, Vec<&'static str>)]) -> bool {
     hits.iter().all(|(_, h)| h.is_empty())
 }
 
-// Scenario s09: the partner subscriber's group 1 filter is in the test session (G1sInstallSessionTests.al:103). On main the
+// Scenario s09: the partner subscriber's group 1 filter is in the test session (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode). On main the
 // test counted 2 rows and failed; the filter another record set is now there, and the runtime refuses a record without it
 // (al-vm group1_sessions.rs `Session::group1_use`). The tests that do not touch the table pass clean.
 #[test]
@@ -150,7 +150,7 @@ fn a_test_that_touches_a_table_the_partner_subscriber_wrote_is_not_run() {
     assert!(clean(&hits), "{hits:?}");
 }
 
-// A SingleInstance global of the measured shape the subscriber sets is in the test session (PlLoginSingleTests.al:54-74):
+// A SingleInstance global of the measured shape the subscriber sets is in the test session (corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne):
 // the test that reads it sees 10, clean.
 #[test]
 fn a_test_that_reads_a_single_instance_global_the_partner_subscriber_set_sees_it() {
@@ -595,7 +595,7 @@ fn a_partner_subscriber_error_refuses_the_codeunit() {
 }
 
 // In an isolated OnAfterLogin (as System Application declares it) the error is rolled back and the session goes on
-// (codeunits/TestIsolatedEventSubscriberError.al): the tests run as on main.
+// (corpus:"Test Isolated Event Sub Error"): the tests run as on main.
 #[test]
 fn a_partner_subscriber_error_in_an_isolated_event_is_rolled_back() {
     let (o, _) = run_with(
@@ -829,7 +829,7 @@ fn run_counts(tests: &str, codeunit: &str) -> OutcomesAndHits {
 }
 
 // The value the login left carries from test to test of the codeunit: the next test after `Cnt += 1` reads 11
-// (PlLoginSingleTests.al:79-98), and a list keeps the login's entry.
+// (corpus:"LT PL Login Singles A"/PlA_T2_AfterCntPlusOne), and a list keeps the login's entry.
 #[test]
 fn the_login_value_carries_to_the_later_tests_of_the_codeunit() {
     let tests = "codeunit 60951 A { Subtype = Test;
@@ -854,7 +854,7 @@ fn company_open_completed(body: &str) -> String {
     )
 }
 
-// The app's own session-open code after the login reads the login's value (PlLoginSingleTests.al:66-74: it reads 10) and
+// The app's own session-open code after the login reads the login's value (corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne: it reads 10) and
 // copies it into its own SingleInstance codeunit.
 #[test]
 fn own_session_open_code_after_the_login_reads_its_global() {

@@ -968,8 +968,8 @@ fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEn
 }
 
 /// The test codeunits of a pass that run once more with `--strict-order` (ADR-066 amendment 12, owner decision of
-/// 2026-11-09; `al_test_cli::strict_order`): those of the selected cases whose file `metrics/strict-order-files.txt`
-/// lists.
+/// 2026-11-09; `al_test_cli::strict_order`): those of the selected cases whose codeunit
+/// `metrics/strict-order-codeunits.txt` lists.
 struct StrictOrder {
     /// As `RunOptions::only` numbers them: (app index, codeunit id).
     only: Vec<(usize, u32)>,
@@ -989,13 +989,13 @@ impl StrictOrder {
         suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
         suite_cases: &[Vec<oracle::OracleCase>],
     ) -> Result<StrictOrder, String> {
-        let files = al_test_cli::strict_order::load(root)?.files;
+        let names = al_test_cli::strict_order::load(root)?.codeunits;
         let mut s = StrictOrder {
             only: Vec::new(),
             listed: Default::default(),
         };
         let mut add = |run: &str, app: usize, ix: &corpus::CorpusIndex, cases: &[oracle::OracleCase]| {
-            for id in al_test_cli::strict_order::codeunits(&files, ix, cases.iter().map(|c| c.id.codeunit)) {
+            for id in al_test_cli::strict_order::codeunits(&names, ix, cases.iter().map(|c| c.id.codeunit)) {
                 s.only.push((app, id));
                 s.listed.insert((run.to_string(), id));
             }
@@ -1012,10 +1012,10 @@ impl StrictOrder {
     }
 }
 
-/// ADR-070 decision 5, second rule (al-runner issue 8943): a file of `metrics/strict-order-files.txt` whose every case
-/// passes in the default order and in BC's order may not be on the list. Prints one line per such file; 1 when there is
-/// one. A run in BC's order (`AL_STRICT_ORDER_ALL`) adopts nothing, so it has no default outcome and decides nothing.
-fn strict_files_in_both(
+/// ADR-070 decision 5, second rule (al-runner issue 8943): a codeunit of `metrics/strict-order-codeunits.txt` whose every
+/// case passes in the default order and in BC's order may not be on the list. Prints one line per such codeunit; 1 when
+/// there is one. A run in BC's order (`AL_STRICT_ORDER_ALL`) adopts nothing, so it has no default outcome and decides nothing.
+fn strict_codeunits_in_both(
     root: &Path,
     index: &corpus::CorpusIndex,
     main: bool,
@@ -1024,20 +1024,20 @@ fn strict_files_in_both(
     suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
     rt: &runtime::CorpusRuntime,
 ) -> Result<u8, String> {
-    let files = al_test_cli::strict_order::load(root)?;
+    let list = al_test_cli::strict_order::load(root)?;
     let mut found = Vec::new();
     if main {
         let default = |c: &oracle::CaseId| rt.default_order_recorded(None, c);
         let strict = |c: &oracle::CaseId| rt.first_recorded(c);
         found.extend(al_test_cli::strict_order::passing_in_both(
-            &files, index, all_cases, &default, &strict,
+            &list, index, all_cases, &default, &strict,
         ));
     }
     for (suite, (all, ix)) in version.suites.iter().zip(suite_data) {
         let default = |c: &oracle::CaseId| rt.default_order_recorded(Some(&suite.name), c);
         let strict = |c: &oracle::CaseId| rt.recorded_in(&suite.name, c);
         found.extend(al_test_cli::strict_order::passing_in_both(
-            &files, ix, all, &default, &strict,
+            &list, ix, all, &default, &strict,
         ));
     }
     found.iter().for_each(|f| {
@@ -1565,7 +1565,7 @@ fn run_version_inner(
     // The suite apps of this pass alone: the other passes have every other app of this one.
     let own: Vec<usize> = app_index.iter().map(|(_, a)| *a).collect();
     let target = Some(&chosen.target);
-    // ADR-066 amendment 12: the order probes of `metrics/strict-order-files.txt` run once more in BC's order.
+    // ADR-066 amendment 12: the order probes of `metrics/strict-order-codeunits.txt` run once more in BC's order.
     let strict = StrictOrder::of(
         root,
         index,
@@ -1931,7 +1931,7 @@ fn run_version_inner(
     } else {
         check_lists(args, root, &targets, Some((&renderer, render_note)))?
     };
-    let both = strict_files_in_both(root, index, pass.main, &all_cases, version, &suite_data, &rt)?;
+    let both = strict_codeunits_in_both(root, index, pass.main, &all_cases, version, &suite_data, &rt)?;
     Ok(VersionRun {
         code: if args.no_ratchet { 0 } else { code.max(both) },
         oracle: oracle_ok,
@@ -2206,8 +2206,8 @@ struct StrictList {
     path: PathBuf,
     text: String,
     check: al_test_cli::strict_not_run::StrictCheck,
-    /// The files of `metrics/strict-order-files.txt`, for the note on a default-list case that passes here.
-    files: Vec<String>,
+    /// `metrics/strict-order-codeunits.txt`, for the note on a default-list case that passes here.
+    strict_list: al_test_cli::strict_order::List,
 }
 
 impl StrictList {
@@ -2219,12 +2219,12 @@ impl StrictList {
         };
         let strict = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         let check = al_test_cli::strict_not_run::check(list, &strict, t.all, &*t.selected, &*t.recorded);
-        let files = al_test_cli::strict_order::load(root)?.files;
+        let strict_list = al_test_cli::strict_order::load(root)?;
         Ok(StrictList {
             path,
             text,
             check,
-            files,
+            strict_list,
         })
     }
 
@@ -2246,8 +2246,8 @@ impl StrictList {
                 passing.len()
             );
             for x in passing {
-                let file = al_test_cli::strict_order::default_passing_file(&self.files, t.index, x.codeunit);
-                eprintln!("  {} {}{file}", x.codeunit, x.name);
+                let note = al_test_cli::strict_order::default_passing_note(&self.strict_list, t.index, x.codeunit);
+                eprintln!("  {} {}{note}", x.codeunit, x.name);
             }
         }
     }

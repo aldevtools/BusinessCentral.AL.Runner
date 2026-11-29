@@ -180,13 +180,19 @@ main_sidecar() {
     echo shared || echo own
 }
 
-# A folder the pull request does not change already has its change on main: its stale entries are a note. Anything else
-# is strict: the app is outside the repository (physical path), or a git command fails or prints a change.
+# A folder the pull request does not change already has its change on main: its stale entries are a note. So has a
+# folder whose only change is its differences.tsv rewritten in citation tokens only (a corpus bump renames a cited
+# codeunit; tools/citations_only.py). Anything else is strict: the app is outside the repository (physical path), or a
+# git command fails or prints another change.
 stale_mode() {
   local rel changed
   case "$1" in "$root"/*) rel="${1#"$root"/}" ;; *) echo strict; return ;; esac
   changed="$(git diff --name-only "$base" -- "$rel")" || { echo strict; return; }
-  [ -z "$changed" ] || { echo strict; return; }
+  if [ -n "$changed" ]; then
+    [ "$changed" = "$rel/differences.tsv" ] &&
+      git diff -U0 --no-color "$base" -- "$rel/differences.tsv" | python3 "$here/citations_only.py" ||
+      { echo strict; return; }
+  fi
   changed="$(git ls-files --others --exclude-standard -- "$rel")" || { echo strict; return; }
   [ -z "$changed" ] && echo note || echo strict
 }

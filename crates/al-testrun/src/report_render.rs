@@ -106,6 +106,9 @@ pub struct RenderHost {
     epoch: Instant,
     /// The most a successful first call is charged ([`FIRST_CALL_CHARGE_CAP`]; a field for the tests).
     first_call_cap: Duration,
+    /// How many [`RenderHost::lock`] calls read `startups`: a test waits on it to know a thread queued for the lock.
+    #[cfg(test)]
+    queued: std::sync::atomic::AtomicUsize,
 }
 
 impl RenderHost {
@@ -132,12 +135,16 @@ impl RenderHost {
             last_end_ns: AtomicU64::new(0),
             epoch: Instant::now(),
             first_call_cap: FIRST_CALL_CHARGE_CAP,
+            #[cfg(test)]
+            queued: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
     /// The state; the wait is charged as start-up when a start-up ended during it.
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         let (seen, began) = (self.startups.load(Ordering::SeqCst), Instant::now());
+        #[cfg(test)]
+        self.queued.fetch_add(1, Ordering::SeqCst);
         let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if self.startups.load(Ordering::SeqCst) != seen {
             // Only up to the end of the start-up: what the thread waited after it is other threads' warm calls.
@@ -480,6 +487,7 @@ fn reply_of(v: Value, id: u64) -> Result<Value, CallError> {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{OnceLock, mpsc};
 
     /// Answers like the render process: a probe with merge available and pdf missing a piece; a merge echoes the layout;
     /// `die_on_merge` merges end the process.
@@ -759,6 +767,11 @@ mod tests {
         );
     }
 
+    /// A `render_probe` answer with every need available.
+    fn all_available() -> Value {
+        json!({"merge": {"ok": true}, "merge_pictures": {"ok": true}, "pdf": {"ok": true}, "html": {"ok": true}})
+    }
+
     /// Answers every call after `delay`, the render process's first-call cost (module text).
     struct Slow(Duration);
 
@@ -766,10 +779,7 @@ mod tests {
         fn request(&mut self, req: Value) -> Result<Value, CallError> {
             std::thread::sleep(self.0);
             match req["op"].as_str().unwrap() {
-                "render_probe" => Ok(
-                    json!({"merge": {"ok": true}, "merge_pictures": {"ok": true}, "pdf": {"ok": true},
-                    "html": {"ok": true}}),
-                ),
+                "render_probe" => Ok(all_available()),
                 _ => Ok(json!({"bytes": req["layout"]})),
             }
         }
@@ -799,65 +809,129 @@ mod tests {
         assert!(crate::dotnet::take_start_time() >= 2 * delay);
     }
 
+    /// A process whose `render_probe` (its start-up) tells the test it holds the lock and waits for the test's go, and
+    /// whose merges fail (time that is not start-up) after holding the lock longer than the queued thread has waited.
+    struct Gated {
+        held: mpsc::Sender<()>,
+        go: Arc<Mutex<mpsc::Receiver<()>>>,
+        queued_at: Arc<OnceLock<Instant>>,
+        merged_at: Arc<OnceLock<Instant>>,
+    }
+
+    impl Transport for Gated {
+        fn request(&mut self, req: Value) -> Result<Value, CallError> {
+            if req["op"] == "render_probe" {
+                self.held.send(()).unwrap();
+                self.go.lock().unwrap().recv().unwrap();
+                return Ok(all_available());
+            }
+            self.merged_at.set(Instant::now()).unwrap();
+            let queued_at = *self.queued_at.get().expect("a thread queued before the start-up ended");
+            std::thread::sleep(queued_at.elapsed() + Duration::from_millis(1));
+            Err(CallError::Failed(RenderFailure::Refused(
+                "MergeWordDocument overload not found".into(),
+            )))
+        }
+    }
+
+    /// A host of [`Gated`] processes and the test's ends of the gate: the order of the threads is fixed by the channels
+    /// and the host's `queued` count, never by a sleep (issue 9665).
+    struct Gate {
+        h: Arc<RenderHost>,
+        held: mpsc::Receiver<()>,
+        go: mpsc::Sender<()>,
+        queued_at: Arc<OnceLock<Instant>>,
+        merged_at: Arc<OnceLock<Instant>>,
+    }
+
+    impl Gate {
+        fn new() -> Gate {
+            let ((held_tx, held), (go, go_rx)) = (mpsc::channel(), mpsc::channel());
+            let go_rx = Arc::new(Mutex::new(go_rx));
+            let (queued_at, merged_at) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
+            let (q, m) = (queued_at.clone(), merged_at.clone());
+            let start = move || -> Result<Box<dyn Transport>, String> {
+                Ok(Box::new(Gated {
+                    held: held_tx.clone(),
+                    go: go_rx.clone(),
+                    queued_at: q.clone(),
+                    merged_at: m.clone(),
+                }))
+            };
+            let h = Arc::new(RenderHost::with_transport(
+                Box::new(start),
+                Box::new(RenderPieces::default),
+            ));
+            Gate {
+                h,
+                held,
+                go,
+                queued_at,
+                merged_at,
+            }
+        }
+
+        /// Once a probe holds the lock: a thread that asks for the lock and answers the start-up it was charged,
+        /// returned when it read the start-up count (it is queued behind the probe).
+        fn queue_waiter(&self) -> std::thread::JoinHandle<Duration> {
+            self.held.recv().unwrap();
+            let before = self.h.queued.load(Ordering::SeqCst);
+            let (h, at) = (self.h.clone(), self.queued_at.clone());
+            let waiter = std::thread::spawn(move || {
+                at.set(Instant::now()).unwrap();
+                crate::dotnet::take_start_time();
+                h.probed(&[RenderNeed::Merge]);
+                crate::dotnet::take_start_time()
+            });
+            while self.h.queued.load(Ordering::SeqCst) == before {
+                std::thread::yield_now();
+            }
+            waiter
+        }
+    }
+
     /// A thread that waits for the lock while another thread's start-up runs is charged its wait.
     #[test]
     fn a_wait_for_another_threads_start_up_counts_as_start_up_time() {
-        let delay = Duration::from_millis(200);
-        let h = Arc::new(RenderHost::with_transport(
-            Box::new(move || Ok(Box::new(Slow(delay)) as Box<dyn Transport>)),
-            Box::new(RenderPieces::default),
-        ));
-        let merge = WordMerge {
-            layout: b"PK".to_vec(),
-            ..WordMerge::default()
+        let g = Gate::new();
+        let holder = {
+            let h = g.h.clone();
+            std::thread::spawn(move || h.probe().unwrap())
         };
-        let first = {
-            let (h, m) = (h.clone(), merge.clone());
-            std::thread::spawn(move || h.merge_word(&m).unwrap())
-        };
+        let waiter = g.queue_waiter();
+        let queued = Instant::now();
+        // How long the start-up runs while the thread waits; the order of the threads does not depend on it.
         std::thread::sleep(Duration::from_millis(50));
-        crate::dotnet::take_start_time();
-        h.merge_word(&merge).unwrap();
-        first.join().unwrap();
-        // It waited for the probe and the first merge, then made a warm call.
-        assert!(crate::dotnet::take_start_time() >= delay);
+        let waited = queued.elapsed();
+        g.go.send(()).unwrap();
+        holder.join().unwrap();
+        // It began to wait before `queued`, and the start-up ended after `waited`.
+        let charge = waiter.join().unwrap();
+        assert!(charge >= waited, "{charge:?} {waited:?}");
     }
 
-    /// A queued thread is charged only up to the end of the start-up it waited for, not for the warm calls of other
-    /// threads that ran after it (review of draft PR 8614, LOW-2).
+    /// A queued thread is charged only up to the end of the start-up it waited for, not for the calls that ran after it
+    /// (review of draft PR 8614, LOW-2): here a first call that fails, which holds the lock longer than the thread waited
+    /// before the end, so a charge up to the time the thread got the lock would pass the bound.
     #[test]
-    fn a_waiter_is_not_charged_for_warm_calls_that_ran_after_the_start_up_ended() {
-        let delay = Duration::from_millis(200);
-        let h = Arc::new(RenderHost::with_transport(
-            Box::new(move || Ok(Box::new(Slow(delay)) as Box<dyn Transport>)),
-            Box::new(RenderPieces::default),
-        ));
-        let merge = WordMerge {
-            layout: b"PK".to_vec(),
-            ..WordMerge::default()
+    fn a_waiter_is_not_charged_for_calls_that_ran_after_the_start_up_ended() {
+        let g = Gate::new();
+        // The first process: its probe is kept for the run, so the merge below starts the second without a probe call.
+        g.go.send(()).unwrap();
+        g.h.probe().unwrap();
+        g.held.recv().unwrap();
+        g.h.lock().proc = None;
+        let holder = {
+            let h = g.h.clone();
+            std::thread::spawn(move || h.merge_word(&WordMerge::default()).unwrap_err())
         };
-        let first = {
-            let (h, m) = (h.clone(), merge.clone());
-            std::thread::spawn(move || h.merge_word(&m).unwrap())
-        };
-        let waiters: Vec<_> = [50u64, 60]
-            .into_iter()
-            .map(|at| {
-                let (h, m) = (h.clone(), merge.clone());
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(at));
-                    crate::dotnet::take_start_time();
-                    h.merge_word(&m).unwrap();
-                    crate::dotnet::take_start_time()
-                })
-            })
-            .collect();
-        first.join().unwrap();
-        let charges: Vec<Duration> = waiters.into_iter().map(|w| w.join().unwrap()).collect();
-        // The start-up (probe and first merge) ends 400 ms in; the last waiter gets the lock about 600 ms in.
-        for c in &charges {
-            assert!(*c < Duration::from_millis(420), "{charges:?}");
-        }
+        let waiter = g.queue_waiter();
+        g.go.send(()).unwrap();
+        holder.join().unwrap();
+        let charge = waiter.join().unwrap();
+        // The start-up ended before the merge began, and the thread began to wait after `queued_at`.
+        let bound = *g.merged_at.get().unwrap() - *g.queued_at.get().unwrap();
+        assert!(charge > Duration::ZERO && charge <= bound, "{charge:?} {bound:?}");
     }
 
     /// A first call that fails is not start-up (review of draft PR 8614, LOW-3).
@@ -868,8 +942,7 @@ mod tests {
             fn request(&mut self, req: Value) -> Result<Value, CallError> {
                 std::thread::sleep(self.0);
                 match req["op"].as_str().unwrap() {
-                    "render_probe" => Ok(json!({"merge": {"ok": true}, "merge_pictures": {"ok": true},
-                        "pdf": {"ok": true}, "html": {"ok": true}})),
+                    "render_probe" => Ok(all_available()),
                     _ => Err(CallError::Gone("no answer in time".into())),
                 }
             }

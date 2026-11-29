@@ -8,7 +8,8 @@ pub(super) const XML_URI: &str = "http://www.w3.org/XML/1998/namespace";
 #[derive(Debug)]
 pub struct XmlCell {
     pub data: XData,
-    pub parent: Option<Weak<RefCell<LibraryValue>>>,
+    /// Held strongly, as BC keeps a node's document alive (`cycles` frees the cycle this makes).
+    pub parent: Option<Handle>,
     /// Set the first time the node gets a parent and never cleared: a node taken off its parent is not a new one
     /// (`never_attached`).
     pub had_parent: bool,
@@ -29,9 +30,12 @@ pub enum XData {
         ns: String,
         attrs: Vec<Handle>,
         children: Vec<Handle>,
-        /// Parsed from `<a></a>`: written with an end tag although empty (xml/TestProbeXmlContracts.al:
+        /// Parsed from `<a></a>`: written with an end tag although empty (corpus:"PA Xml Contracts":
         /// WriteTo_EmptyElementFromParsedText); `<a/>` and a created element are written `<a />`.
         open: bool,
+        /// A child was inserted into it (`edit::insert`). IsEmpty answers from `open` only while this is false: an open
+        /// element that got a child is not measured and keeps the answer of an element without children.
+        filled: bool,
     },
     Attribute {
         prefix: String,
@@ -47,7 +51,7 @@ pub enum XData {
         data: String,
     },
     /// `XmlDocumentType`. `ready` is false for one made by `Create(Name)` or `Create(Name, Public, System)`: its members raise
-    /// `MemberNotInitialized` (xml/xml/DocTypeCreate.al:Create_NameOnly, Create_ThreeArguments).
+    /// `MemberNotInitialized` (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments).
     DocType {
         name: String,
         public: String,
@@ -62,7 +66,7 @@ pub enum XData {
         encoding: String,
         standalone: String,
         /// Made by `XmlDeclaration.Create`: the encoding and standalone attributes are written even when empty
-        /// (xml/TestProbeXmlContracts.al:WriteTo_DeclarationAndIndent).
+        /// (corpus:"PA Xml Contracts"/WriteTo_DeclarationAndIndent).
         explicit: bool,
     },
 }
@@ -95,7 +99,7 @@ pub(crate) fn uninitialized(nav_type: &str) -> Signal {
 
 /// The node behind a receiver that may be a variable nobody assigned: the node-level methods (`WriteTo`, `Remove`) name
 /// `XmlNode` in the error, the type's own methods name the type. Pinned for a document type and a declaration
-/// (xml/xml/DocTypeErrors.al:Uninitialised_SettersAndMethods, P104WriteDecl.al:340), and for a text, CDATA section, comment
+/// (corpus:"LT P83 DocType Errors"/Uninitialised_SettersAndMethods, corpus:"LT P104 Write Decl"/P104_WriteTo_Uninitialised), and for a text, CDATA section, comment
 /// and processing instruction (xml/xml/P90{Text,CData,Comment,PI}Read.al UninitialisedVariable_2 and _3: Remove, AddAfterSelf,
 /// AddBeforeSelf, GetDocument, GetParent, ReplaceWith, SelectNodes, SelectSingleNode and WriteTo name `XmlNode`; Value,
 /// GetData and SetData name the type; P104TreeB{Text,CData,Comment,PI}.al P104_Remove_Uninitialised).
@@ -137,9 +141,9 @@ pub(super) fn recv_text_kind_or_uninit(r: Option<&mut Value>) -> Result<Handle, 
 }
 
 /// The node behind the receiver of `WriteTo`: an unassigned node of the kinds [`recv_or_uninit`] names, or an unassigned
-/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (xml/xml/P104WriteNode.al:337-355 P104_WriteTo_Uninitialised,
+/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Node"/P104_WriteTo_Uninitialised P104_WriteTo_Uninitialised,
 /// `WriteTo(Text)`, `WriteTo(XmlWriteOptions, Text)`, `WriteTo(OutStream)` and `WriteTo(XmlWriteOptions, OutStream)`; the
-/// same for a document type, P104WriteDocType.al:337-355).
+/// same for a document type, corpus:"LT P104 Write DocType"/P104_WriteTo_Uninitialised).
 pub(super) fn recv_write_to(r: Option<&mut Value>) -> Result<Handle, Signal> {
     if unassigned(&r, "XmlNode") {
         return Err(uninitialized("XmlNode"));
@@ -174,7 +178,7 @@ pub(super) fn node_of(v: &Value) -> Result<Handle, Signal> {
                 Ok(h.clone())
             } else if matches!(&*h.borrow(), LibraryValue::Empty) {
                 // An XmlDocument variable that was never assigned is an empty document
-                // (xml/TestXmlRuntimeContracts.al:XmlDocument_Add_SecondRoot_Throws adds to one).
+                // (corpus:"Probe Xml Contracts"/XmlDocument_Add_SecondRoot_Throws adds to one).
                 if name == "XmlDocument" {
                     *h.borrow_mut() = LibraryValue::Xml(XmlCell {
                         data: XData::Document {
@@ -216,23 +220,18 @@ pub(super) fn with<T>(h: &Handle, f: impl FnOnce(&mut XData) -> T) -> T {
 
 pub(super) fn parent_of(h: &Handle) -> Option<Handle> {
     match &*h.borrow() {
-        LibraryValue::Xml(c) => c.parent.as_ref().and_then(Weak::upgrade),
+        LibraryValue::Xml(c) => c.parent.clone(),
         _ => None,
-    }
-}
-
-/// Whether `h` had a parent that no variable references any more.
-pub(super) fn parent_dropped(h: &Handle) -> bool {
-    match &*h.borrow() {
-        LibraryValue::Xml(c) => c.parent.as_ref().is_some_and(|w| w.upgrade().is_none()),
-        _ => false,
     }
 }
 
 pub(super) fn set_parent(child: &Handle, parent: Option<&Handle>) {
     if let LibraryValue::Xml(c) = &mut *child.borrow_mut() {
-        c.parent = parent.map(Rc::downgrade);
+        c.parent = parent.cloned();
         c.had_parent |= parent.is_some();
+    }
+    if parent.is_some() {
+        super::cycles::note(child);
     }
 }
 
@@ -244,8 +243,7 @@ pub(super) fn attribute_without_namespace(h: &Handle) -> bool {
     )
 }
 
-/// Whether `h` was made by a Create (or a copy) and never had a parent: neither attached now nor taken off one, nor left by a
-/// parent no variable references any more.
+/// Whether `h` was made by a Create (or a copy) and never had a parent: neither attached now nor taken off one.
 pub(super) fn never_attached(h: &Handle) -> bool {
     match &*h.borrow() {
         LibraryValue::Xml(c) => c.parent.is_none() && !c.had_parent,
@@ -305,6 +303,7 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
             attrs,
             children,
             open,
+            filled,
         } => XData::Element {
             prefix: prefix.clone(),
             local: local.clone(),
@@ -312,6 +311,7 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
             attrs: attrs.iter().map(deep_clone).collect(),
             children: children.iter().map(deep_clone).collect(),
             open: *open,
+            filled: *filled,
         },
         XData::Attribute {
             prefix,

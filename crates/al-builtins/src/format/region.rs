@@ -1,10 +1,10 @@
 //! The format regions whose texts the corpus pins, and what `Format` and a dataset column write in each.
 //!
 //! Values: reports/runtime/YReportPropsTests.al:34-148 (de-DE, en-GB, fr-FR, ja-JP, zz-ZZ), misc/lt-probes-needed-8/
-//! PnH4CurrReport.al:241-249 (de-DE, fr-FR, da-DK) and reports/runtime/BdRegionTests.al (all of them, with 5 March 2024
+//! corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat (de-DE, fr-FR, da-DK) and corpus:"BD Region Tests" (all of them, with 5 March 2024
 //! 09:05:07 as the one-digit day and hour). en-GB, da-DK, nl-NL, es-ES, sv-SE and nb-NO, first asserted under `#if BC29PLUS`, give
-//! the same texts on BC 27 and 28 (BdRegionTests.al:1506-1710 Y89_Old_Property_* and Y89_Old_Setter_*), so no text depends on the
-//! version. de-AT is pinned after `CurrReport.Language := 3079` (:1886-1912 Y89_Lang_DeAT_3079_*).
+//! the same texts on BC 27 and 28 (corpus:"BD Region Tests"/Y89_Old_Property_Gb, corpus:"BD Region Tests"/Y89_Old_Property_Dk, corpus:"BD Region Tests"/Y89_Old_Property_Nl, corpus:"BD Region Tests"/Y89_Old_Property_Es, corpus:"BD Region Tests"/Y89_Old_Property_Se, corpus:"BD Region Tests"/Y89_Old_Property_No, corpus:"BD Region Tests"/Y89_Old_Setter_EnGB_D, corpus:"BD Region Tests"/Y89_Old_Setter_EnGB_R, corpus:"BD Region Tests"/Y89_Old_Setter_NlNL_D, corpus:"BD Region Tests"/Y89_Old_Setter_NlNL_R, corpus:"BD Region Tests"/Y89_Old_Setter_SvSE_D, corpus:"BD Region Tests"/Y89_Old_Setter_SvSE_R, corpus:"BD Region Tests"/Y89_Old_Setter_DaDK_D, corpus:"BD Region Tests"/Y89_Old_Setter_DaDK_R Y89_Old_Property_* and Y89_Old_Setter_*), so no text depends on the
+//! version. de-AT is pinned after `CurrReport.Language := 3079` (corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_DeAT_3079_*).
 
 use super::{Value, civil_from_day};
 
@@ -17,20 +17,20 @@ pub enum Region {
     JaJP,
     DaDK,
     /// `en-US` as a report's `FormatRegion` property: the session's own texts, in a column as in `Format` (`1/31/2025 2:30:15 PM`,
-    /// BdRegionTests.al:267).
+    /// corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat).
     EnUS,
     /// `zz-ZZ`, a region no culture has: en-US texts, but `MM/dd/yyyy` dates and a 24-hour clock in a dataset column
-    /// (reports/runtime/YReportPropsTests.al:FormatRegion_UnknownRegion_XmlOrError).
+    /// (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError).
     ZzZZ,
     NlNL,
     DeCH,
     ItIT,
     EsES,
-    /// `es-ES_tradnl`: the texts of es-ES, measured on every version (BdRegionTests.al:1348, :1484).
+    /// `es-ES_tradnl`: the texts of es-ES, measured on every version (corpus:"BD Region Tests"/BdSetterLanguage_1034_EsEsTradnl, corpus:"BD Region Tests"/BdSetter_EsEsTradnl).
     EsTradnl,
     SvSE,
     NbNO,
-    /// `de-AT`, measured after `CurrReport.Language := 3079` (BdRegionTests.al:1890, :1906).
+    /// `de-AT`, measured after `CurrReport.Language := 3079` (corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R).
     DeAT,
 }
 
@@ -58,7 +58,7 @@ impl Region {
     }
 
     /// The region `CurrReport.FormatRegion := name` names: the regions of [`Region::parse`], and `de-de`, which the platform takes as
-    /// de-DE and reads back as typed (reports/runtime/BdRegionTests.al:890 BdSetter_Lower).
+    /// de-DE and reads back as typed (corpus:"BD Region Tests"/BdSetter_Lower BdSetter_Lower).
     pub fn parse_setter(name: &str) -> Option<Region> {
         match name {
             "de-de" => Some(Region::DeDE),
@@ -67,7 +67,7 @@ impl Region {
     }
 
     /// The group separator and the decimal separator of an amount. fr-FR groups with U+00A0 on BC 27, 28 and 29
-    /// (reports/PnH4CurrReport.al:247,311, reports/runtime/YReportPropsTests.al:74; corpus bump 62, where
+    /// (reports/PnH4CurrReport.al:247,311, corpus:"LT Y Report Props Tests"/FormatRegion_FrFR_XmlAndFormat; corpus bump 62, where
     /// the corpus CI's newer Linux image stopped giving U+202F on BC 27 and 28). de-CH groups with U+2019 (BdRegionTests.al:311),
     /// sv-SE, nb-NO and de-AT with U+00A0 (:371, :398, :1906).
     pub(super) fn separators(self) -> (char, char) {
@@ -80,13 +80,13 @@ impl Region {
     }
 
     /// Ja-JP and es-ES write the hour of a Time without a leading zero: ` 9:05:07` in `Format`, `9:05:07` in a column
-    /// (BdRegionTests.al:199, :344); every other region writes two digits.
+    /// (corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat); every other region writes two digits.
     fn hour_unpadded(self) -> bool {
         matches!(self, Region::JaJP | Region::EsES | Region::EsTradnl)
     }
 
     /// A date as `Format` (two-digit year) or a dataset column (four-digit year) writes it, `None` when the shape is not pinned.
-    /// Day and month are padded in `Format` in every region and in a column except nl-NL (`31-1-2025`, `5-3-2024`: BdRegionTests.al:283).
+    /// Day and month are padded in `Format` in every region and in a column except nl-NL (`31-1-2025`, `5-3-2024`: corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat).
     pub(super) fn date(self, y: i32, m: u32, d: u32, column: bool) -> Option<String> {
         if !(1000..=9999).contains(&y) {
             return None;
@@ -109,7 +109,7 @@ impl Region {
             Region::DaDK | Region::NlNL => format!("{dd}-{mm}-{year}"),
             Region::JaJP => format!("{year}/{mm}/{dd}"),
             Region::SvSE => format!("{year}-{mm}-{dd}"),
-            // The column of zz-ZZ is `MM/dd/yyyy` on BC 27, 28 and 29 (YReportPropsTests.al:128 `01/31/2025`, BdRegionTests.al:213,220
+            // The column of zz-ZZ is `MM/dd/yyyy` on BC 27, 28 and 29 (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError `01/31/2025`, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat
             // `03/05/2024`; corpus bump 43); its `Format` is en-US's, which the caller writes.
             Region::ZzZZ if column => format!("{mm}/{dd}/{year}"),
             Region::ZzZZ | Region::EnUS => return None,
@@ -117,7 +117,7 @@ impl Region {
     }
 
     /// `Format(Date, 0, 4)`: the month name in the report's language (en-US unless a trigger set one), the order of the region
-    /// (YReportPropsTests.al:40-96: `31. January 2025`, `31 January 2025`, `2025年1月31日`; BdRegionTests.al:131-398 with the 5th:
+    /// (corpus:"LT Y Report Props Tests"/FormatRegion_DeDE_XmlAndFormat, corpus:"LT Y Report Props Tests"/FormatRegion_EnGB_XmlAndFormat, corpus:"LT Y Report Props Tests"/FormatRegion_FrFR_XmlAndFormat, corpus:"LT Y Report Props Tests"/FormatRegion_JaJP_XmlAndFormat: `31. January 2025`, `31 January 2025`, `2025年1月31日`; corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat with the 5th:
     /// `5. March 2024`, en-GB `05 March 2024`, `5 March 2024`, `5 de March de 2024`, `den 5 March 2024`).
     pub(super) fn long_date(self, y: i32, m: u32, d: u32, month: &str) -> Option<String> {
         Some(match self {
@@ -131,7 +131,7 @@ impl Region {
         })
     }
 
-    /// The 12-hour clock of a column in en-US (`2:30:15 PM`, `9:05:07 AM`: BdRegionTests.al:267).
+    /// The 12-hour clock of a column in en-US (`2:30:15 PM`, `9:05:07 AM`: corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat).
     fn clock_12(ms: i64) -> String {
         let (h, mi, s) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60);
         format!(
@@ -157,7 +157,7 @@ impl Region {
     }
 
     /// `Format(DateTime)`: the short date, a space and the 24-hour time without seconds, two digits for the hour in every region
-    /// (BdRegionTests.al `09:05`). zz-ZZ keeps en-US's text, which the caller writes.
+    /// (corpus:"BD Region Tests" `09:05`). zz-ZZ keeps en-US's text, which the caller writes.
     pub(super) fn date_time_text(self, ms_since_epoch_start: i64) -> Option<String> {
         let of_day = ms_since_epoch_start.rem_euclid(86_400_000);
         let (h, mi) = (of_day / 3_600_000, of_day / 60_000 % 60);
@@ -167,7 +167,7 @@ impl Region {
 }
 
 /// The month name `Format(Date, 0, 4)` writes in a region after `CurrReport.Language := language`, `None` when it is not pinned.
-/// English, German and French for every month (types/TestFormatEvaluateTextContracts.al, format-evaluate/AxLanguageFormats.al:
+/// English, German and French for every month (corpus:"Probe Format Eval Text", corpus:"LT AX Language Formats":
 /// 52-132: the names do not depend on the region). The others for March only, the month BdRegionTests.al formats (Y89_Lang_*
 /// :1712-1912, BdSetterLanguage_* :1082, :1346-1480); another month in those languages is refused (January in de-AT may be
 /// `Jänner`).
@@ -188,11 +188,11 @@ pub(super) fn long_month(language: i32, m: u32) -> Option<&'static str> {
 }
 
 /// The text of a dataset column under the report's `FormatRegion` (reports/runtime/YReportPropsTests.al:34-148 and
-/// reports/runtime/BdRegionTests.al), `None` when the shape is not pinned: a Date, a DateTime with seconds and a Time
+/// corpus:"BD Region Tests"), `None` when the shape is not pinned: a Date, a DateTime with seconds and a Time
 /// in the region's order, and a Decimal with the region's decimal separator and no grouping (`1234567,891`, `-1234,5`).
 pub fn region_column(r: Region, v: &Value) -> Option<String> {
     if r == Region::EnUS {
-        // `1/31/2025`, `3/5/2024 9:05:07 AM`, `2:30:15 PM` (BdRegionTests.al:267, every version).
+        // `1/31/2025`, `3/5/2024 9:05:07 AM`, `2:30:15 PM` (corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, every version).
         return match v {
             Value::Date(day, false) if *day != 0 => {
                 let (y, m, d) = civil_from_day(*day);
@@ -223,7 +223,7 @@ pub fn region_column(r: Region, v: &Value) -> Option<String> {
             let clock = r.clock(of_day, true)?;
             Some(format!("{} {clock}", r.date(y, m, d, true)?))
         }
-        // A Time column: `14:30:15`, `09:05:07` (BdRegionTests.al:131), ja-JP and es-ES `9:05:07`.
+        // A Time column: `14:30:15`, `09:05:07` (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat), ja-JP and es-ES `9:05:07`.
         Value::Time(t) if *t != 0 => r.clock(t - 1, true),
         Value::Decimal(d) => {
             // The decimal separator does not depend on the version.

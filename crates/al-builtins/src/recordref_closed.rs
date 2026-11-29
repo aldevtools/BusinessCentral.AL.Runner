@@ -22,7 +22,7 @@ pub fn not_open(l: &LibraryValue) -> bool {
 }
 
 /// What `Clear` leaves in a new handle for the RecordRef (`record_ref`) or KeyRef that held `old`: a RecordRef that was open and
-/// a KeyRef that held a key are the states corpus PR 1411 measured (UhUntouchedStreamsAfter.al, codeunit 66996); any other is
+/// a KeyRef that held a key are the states corpus PR 1411 measured (corpus:"LT UH RecordRef After Calls"); any other is
 /// kept apart from them.
 pub fn cleared(record_ref: bool, old: &LibraryValue) -> LibraryValue {
     LibraryValue::EmptiedRef(match (record_ref, old) {
@@ -34,7 +34,7 @@ pub fn cleared(record_ref: bool, old: &LibraryValue) -> LibraryValue {
 }
 
 /// The handle a variable assigned from the KeyRef handle `h` gets: a KeyRef cleared after it held a key is the state corpus PR 1411
-/// measured only on the cleared variable itself (UhUntouchedStreamsAfter.al:285-299 `TryKeyRef`), so a copy gets a handle of its
+/// measured only on the cleared variable itself (corpus:"LT UH RecordRef After Calls"/TryKeyRef `TryKeyRef`), so a copy gets a handle of its
 /// own that holds a KeyRef emptied by another sequence. `None`: any other handle is assigned as it is.
 pub fn keyref_assigned_copy(h: &LibraryValue) -> Option<LibraryValue> {
     matches!(h, LibraryValue::EmptiedRef(EmptiedRef::ClearedAssignedKeyRef))

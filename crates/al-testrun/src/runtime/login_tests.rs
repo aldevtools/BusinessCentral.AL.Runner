@@ -1,7 +1,7 @@
 // The scans of production code stop at the first `#[cfg(test)]` of a file; a test module in a file of its own starts with one.
 #![cfg(test)]
 //! The login of the test session (`login.rs`, al-runner issue 7343), mirroring corpus master
-//! events/platform-triggers/LgnLoginChecklistTests.al (corpus PR 1231). The dependency app stands in for System
+//! corpus:"LGN Login Checklist Tests" (corpus PR 1231). The dependency app stands in for System
 //! Application's "System Initialization" (150) and "System Initialization Impl." (151), "Guided Experience" (1990) and
 //! Base Application's "Checklist Events" (1997), in the shape of their code: the Company Triggers OnCompanyOpenCompleted
 //! subscriber raises OnAfterLogin, whose subscriber raises OnRegisterAssistedSetup for a Web client.
@@ -170,7 +170,7 @@ codeunit 51021 "Repro Row Test"
 }
 
 // A test codeunit that reads only what the subscribers of events raised inside the login subscriber's calls write runs
-// without the login (corpus Y64InstallSubscribers.al reads a table a telemetry logger subscriber of another app writes):
+// without the login (corpus:"LT Y64 Install Subscribers" reads a table a telemetry logger subscriber of another app writes):
 // what counts is what the login subscriber writes through its own calls, not the event fan-out of its reach, which in
 // Microsoft's apps covers most of Base Application. Here the dependency's login code stops with an error, so a codeunit
 // that raised the login would not run.
@@ -328,7 +328,7 @@ fn a_test_that_reads_the_row_only_through_the_page_it_opens_sees_it() {
 
 // A test codeunit that inserts the row itself before the page reads it runs without the login: here the dependency's
 // login code stops with an error, so a codeunit that raised the login would not run. The app's own login subscriber
-// registered the row before the first test (LgnLoginChecklistTests.al:137-138), so the test finds it and does not
+// registered the row before the first test (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw), so the test finds it and does not
 // insert it again.
 #[test]
 fn a_test_that_registers_the_row_itself_before_the_page_reads_it_runs_without_the_login() {
@@ -361,7 +361,7 @@ codeunit 1991 "Guided Experience Events"
 // The standard wizard (al-runner issue 7605, and the review of issue 7574 before it): its Finish action calls
 // `Guided Experience.CompleteAssistedSetup`, which modifies the row the login registered (System Application: FindSet,
 // then ModifyAll(Completed, true)). A Modify cannot create the row, so the test still has it only from the login:
-// LgnLoginChecklistTests.al:137-138 pins that it is there before the first test. The page and the first two tests are
+// corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw pins that it is there before the first test. The page and the first two tests are
 // the reporter's repro of issue 7605 (both pass on BC 29.0), which never invokes Finish; the third test invokes it.
 const FINISH_WIZARD: &str = r#"
 page 51150 "Repro Finish Wizard"
@@ -490,7 +490,7 @@ fn a_wizard_whose_finish_action_completes_the_row_sees_the_row_the_login_registe
 }
 
 // The review of the fix for issue 7605: variants of the reporter's wizard. Each adds code the tests never run; the row
-// is there before the first test whatever the test does (LgnLoginChecklistTests.al:137-138), so all of them pass on BC.
+// is there before the first test whatever the test does (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw), so all of them pass on BC.
 
 /// `dep_with_complete` plus a Base Application table whose event subscriber registers an assisted setup, as Microsoft's
 /// apps do somewhere behind the events of most of their tables, and the `Global Triggers` subscriber.
@@ -580,7 +580,7 @@ fn a_temporary_record_or_page_source_of_the_login_table_keeps_the_login() {
 
 // A test that reads and completes the row only in the subscriber of an event it raises. Its own calls do not touch the
 // table and its reach writes it, so the login is not raised; the app's own login subscriber ran in the test session, so
-// the row is there (LgnLoginChecklistTests.al:137-138). Until al-runner issue 7717 this read was refused.
+// the row is there (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw). Until al-runner issue 7717 this read was refused.
 #[test]
 fn a_test_that_reads_the_row_only_in_an_event_subscriber_sees_it_without_the_login() {
     let main = r#"
@@ -628,7 +628,7 @@ codeunit 51163 "Guard Test"
 
 // al-runner issue 7717: the cases where a wrong "no login" decision still gave a wrong result, from the variant apps of
 // the second review of the fix for issue 7605. BC raises the login before the first test, so the login's rows are there
-// (LgnLoginChecklistTests.al:137-138).
+// (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw).
 
 /// The outcomes and the assumption ids of test codeunit `codeunit` of `main` over the dependency `dep`.
 fn outcomes_and_hits(main: &str, dep: &str, codeunit: &str) -> super::app_outcomes_tests::OutcomesAndHits {
@@ -654,7 +654,7 @@ codeunit 51200 "Own Insert Registration"
 
 // Gap 1: tests of the codeunit insert into the table the login adds rows to, so the codeunit runs without the login.
 // The app's login subscriber ran in the test session, so its row (object 51200) is there, as on BC
-// (LgnLoginChecklistTests.al:137-138): the count is 3 (the login's row and two of the codeunit's own) and the insert of the login's key fails, as they do on BC. On main
+// (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw): the count is 3 (the login's row and two of the codeunit's own) and the insert of the login's key fails, as they do on BC. On main
 // the first test failed, and the count and the insert of the login's key passed.
 #[test]
 fn a_test_codeunit_that_inserts_into_the_login_table_itself_sees_the_logins_row() {
@@ -1126,7 +1126,7 @@ fn a_test_sees_what_the_login_subscriber_wrote_through_codeunit_run_and_a_table_
 
 // Round three of the review of issue 7717: the cases where the round-two design (the login subscribers alone in a copy
 // of the session, operations that address their rows refused) still gave a wrong result, from the review's probe apps.
-// The app's login subscribers run in the test session itself before the first test (LgnLoginChecklistTests.al:131-147:
+// The app's login subscribers run in the test session itself before the first test (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw:
 // both events, in the test session, before the first test; their row is there in both tests), so what they leave is
 // there in every form: rows, AutoIncrement counters, the session language, what an event they raise leaves.
 
@@ -1585,7 +1585,7 @@ fn with_the_checklist_set_up_the_registration_event_is_not_raised() {
 
 /// MEDIUM 1 (probes p8, p9): an `OnAfterLogin` subscriber that inserts a row and then raises an error. OnAfterLogin is an
 /// isolated event: the error is rolled back with the insert and the session goes on
-/// (codeunits/TestIsolatedEventSubscriberError.al).
+/// (corpus:"Test Isolated Event Sub Error").
 const FAILING_AFTER_LOGIN: &str = r#"
 table 51895 "U Row" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 codeunit 51895 "U Login"

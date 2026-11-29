@@ -1,11 +1,11 @@
 //! The login subscribers of the partner dependency apps in the test session (al-runner issue 8115, scenario s09).
 //!
 //! BC raises "System Initialization".`OnAfterLogin` in every session, the test session too, and a dependency app's
-//! subscriber runs there: a group 1 filter its body sets is there in the test (G1sInstallSessionTests.al:98, :103, the
-//! subscriber at G1sXaInstall.al:116-124, a dependency app whose publisher is "AL Language"), and so are the globals it
-//! sets on a SingleInstance codeunit of its own app, an Integer, a List of [Text] and a Text (PlXaLoginSingles.al:12-27;
-//! the first test reads them, PlLoginSingleTests.al:54-74, the next test reads what the first left, :79-98, and the
-//! session-open code after the login reads them, :66-74). Where the test session raises the login through Microsoft's
+//! subscriber runs there: a group 1 filter its body sets is there in the test (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode, the
+//! subscriber at corpus:"LT G1S XA Log"/OnAfterLogin, a dependency app whose publisher is "AL Language"), and so are the globals it
+//! sets on a SingleInstance codeunit of its own app, an Integer, a List of [Text] and a Text (corpus:"LT PL XA Singles";
+//! the first test reads them, corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne, the next test reads what the first left, corpus:"LT PL Login Singles A"/PlA_T2_AfterCntPlusOne, and the
+//! session-open code after the login reads them, corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne). Where the test session raises the login through Microsoft's
 //! code (`login::Login::Raise`) that code runs them. Otherwise ([`subscribers`]) they run here, at the place
 //! "System Initialization Impl." raises the login, together with the apps under test's own (`install::own_login`, in the
 //! order the event reaches them, [`steps`]), and what they leave is watched ([`raise`]): the measured filter and globals
@@ -13,10 +13,10 @@
 //! SingleInstance codeunit of another shape refuses every read of its globals; rows refuse their readers; other session
 //! state refuses the codeunit or its readers. In the default order each test codeunit starts with fresh SingleInstance
 //! state and its own login (ADR-066 amendment 12); in BC's order the single instances moved in from the codeunit before
-//! replace the ones this login made (`Session::adopt_single_instances`; PlLoginSingleTests.al:109-128).
+//! replace the ones this login made (`Session::adopt_single_instances`; corpus:"LT PL Login Singles B"/PlB_T1_FirstRead_SecondCodeunit).
 //!
 //! The partner dependency apps' "System Initialization" `OnAfterLogin` subscribers in the test
-//! session (al-runner issue 8115; pinned G1sInstallSessionTests.al, PlLoginSingleTests.al): which run
+//! session (al-runner issue 8115; pinned corpus:"LT G1S Install Session Tests", corpus:"LT PL Login Singles A", corpus:"LT PL Login Singles B"): which run
 //! (`subscribers`: off the Raise path, a session with a client and Codeunit isolation, a dependency
 //! app whose publisher is not Microsoft), merged with the apps under test's own in the event's order
 //! (`steps`, run by `install::own_login`), and what they leave (`raise`: tables they wrote refuse
@@ -26,7 +26,11 @@
 //! (two Integer, a List of [Text], a Text), and pinned by P2LoginMemoTests.al (corpus PR 1490) for the
 //! measured shapes (a dependency app's codeunit of the subscriber's app or one it
 //! depends on, measured global types or Microsoft's 3702/3703, at most two subscribers of different
-//! apps that change different globals; the own subscribers' changes are noted by `own_step` and
+//! apps that change different globals), through the entries of corpus PR 1571 for Microsoft's
+//! measured caches and 3702 filled by two subscribers of one app (`login_memo.rs`), through entry
+//! `partner-login-setup-ask-cache` for a partner codeunit filled only in the setup ask of a subscriber's write by a
+//! setup-ask subscriber of its own app (`login_ask_cache.rs`; each subscriber
+//! runs under al-vm's watch of the `Global Triggers` raises that changed a global of those codeunits); the own subscribers' changes are noted by `own_step` and
 //! refuse a codeunit a partner subscriber changed too), otherwise marked so that every read of one of
 //! its globals is refused, from any code (al-vm `single_unmeasured.rs`; al-runner issue 8239), the
 //! session language, WorkDate and the bindings refuse the codeunit, session-open code after them that
@@ -36,6 +40,7 @@
 //! `PartnerLogin`.
 
 use crate::login::OwnEvent;
+use al_builtins::assumptions::Assumption;
 use al_sema::lower::Lowered;
 use al_vm::Session;
 use std::collections::BTreeMap;
@@ -46,7 +51,7 @@ use std::collections::BTreeSet;
 pub(crate) struct PartnerLogin {
     /// The tables they wrote: a test or an OnRun that reads or writes one is not run.
     pub tables: BTreeSet<u32>,
-    /// The tables whose group 1 filters they changed: the filter stays for the session (G1sInstallSessionTests.al:103).
+    /// The tables whose group 1 filters they changed: the filter stays for the session (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode).
     pub group1: BTreeSet<u32>,
     /// The first of `tables` and `group1` that code after them in the session open read or wrote, while the window
     /// ([`PartnerLogin::watch_after`]) was open on fewer tables than now.
@@ -65,6 +70,57 @@ struct Change {
     app: Option<u32>,
     /// The globals (index) it changed.
     globals: BTreeSet<usize>,
+    /// It changed each of them outside any `Global Triggers` raise only ([`By::outside_raises_only`]).
+    outside_only: bool,
+    /// [`kept`] judged it a setup-ask cache fill (`login_ask_cache::changed_in_own_ask`).
+    in_ask: bool,
+}
+
+/// One partner login subscriber's change of a SingleInstance codeunit, as [`kept`] judges it.
+pub(crate) struct By<'a> {
+    /// The subscriber's app.
+    pub app: u32,
+    /// The globals (index) it changed.
+    pub globals: &'a BTreeSet<usize>,
+    /// Global -> where it changed (al-vm `RaiseChanges`: the `Global Triggers` raises running there, or the empty name
+    /// outside any raise); `None` for a codeunit the watch did not stamp, no entry for a global it did not stamp
+    /// (`login_memo::raise_watched`).
+    pub raises: Option<&'a BTreeMap<usize, BTreeSet<String>>>,
+    /// Global -> the setup-ask subscriber routines that changed it (al-vm `WatchNotes::askers`); `None` when it changed
+    /// in no setup ask.
+    pub askers: Option<&'a BTreeMap<usize, BTreeSet<(usize, usize)>>>,
+    /// Global -> the subscriber routines whose write made the nested setup ask it changed in (al-vm
+    /// `WatchNotes::nested_by`); `None` when it changed in no nested ask.
+    pub nested_by: Option<&'a BTreeMap<usize, BTreeSet<(usize, usize)>>>,
+}
+
+/// The routines `notes` holds for global `g`.
+fn routines(notes: Option<&BTreeMap<usize, BTreeSet<(usize, usize)>>>, g: usize) -> Vec<(usize, usize)> {
+    (notes.and_then(|a| a.get(&g)).into_iter().flatten()).copied().collect()
+}
+
+impl By<'_> {
+    /// Where global `g` changed; empty for a codeunit or global the watch did not stamp.
+    pub fn raised(&self, g: usize) -> Vec<&str> {
+        (self.raises.and_then(|r| r.get(&g)).into_iter().flatten())
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// The setup-ask subscriber routines that changed global `g`; empty when none did.
+    pub fn asked_by(&self, g: usize) -> Vec<(usize, usize)> {
+        routines(self.askers, g)
+    }
+
+    /// The subscriber routines whose write made a nested setup ask that changed global `g`; empty when none did.
+    pub fn nested_by(&self, g: usize) -> Vec<(usize, usize)> {
+        routines(self.nested_by, g)
+    }
+
+    /// Whether the watch stamped each changed global and each changed outside any raise only.
+    pub fn outside_raises_only(&self) -> bool {
+        self.globals.iter().all(|&g| self.raised(g) == [""])
+    }
 }
 
 impl PartnerLogin {
@@ -124,9 +180,9 @@ impl PartnerLogin {
 /// The partner dependency apps' login subscribers the test session runs itself, or none. Every fact the probe measured,
 /// by equality: the login is not raised through Microsoft's code (`raised` false, `own_watched` none: no login subscriber
 /// of an app under test, or `Login::Own` in the measured session); a session with a client and Codeunit isolation
-/// (`session_watched` none: not `--no-client`, not Disabled; the corpus test session, G1sInstallSessionTests.al:31-34);
+/// (`session_watched` none: not `--no-client`, not Disabled; the corpus test session, corpus:"LT G1S Install Session Tests");
 /// the automatic subscribers to "System Initialization".`OnAfterLogin` of a dependency app whose publisher is known and is
-/// not Microsoft (`install_orders::is_partner`; G1sXaInstall.al:116, the app "AL Language"). A subscriber the compile left
+/// not Microsoft (`install_orders::is_partner`; corpus:"LT G1S XA Log"/OnAfterLogin, the app "AL Language"). A subscriber the compile left
 /// out is not in the registry: it is not run, as on main.
 pub(crate) fn subscribers(
     lowered: &Lowered,
@@ -234,12 +290,22 @@ pub(crate) fn raise(
     let since = session.store_mut().change_counter();
     let (po, pr) = step.publisher;
     // The SingleInstance codeunits each subscriber changed, with the globals it changed, in the order they ran.
-    let mut singles_by: Vec<((usize, usize), Singles)> = Vec::new();
+    // With the `Global Triggers` events whose raise changed each global (al-vm `RaiseChanges`).
+    let mut singles_by: Vec<((usize, usize), Singles, al_vm::WatchNotes)> = Vec::new();
+    let mut watched = crate::login_memo::raise_watched(lowered);
+    watched.extend(crate::login_ask_cache::ask_watched(lowered, &session.engine));
     crate::install::call_before_first_test(lowered, session, who, |s| {
-        for sub in s.subscriber_order(po, step.event, &step.subscribers)? {
-            let at = s.left_stamp();
-            s.raise_to(po, pr, &[sub])?;
-            singles_by.push((sub, at.changed(&s.left_stamp()).singles));
+        let order = s.subscriber_order(po, step.event, &step.subscribers)?;
+        // What one subscriber left is where the next one starts: nothing runs between them.
+        let mut at = s.left_stamp();
+        for sub in order {
+            s.watch_global_trigger_changes(watched.clone());
+            let raised = s.raise_to(po, pr, &[sub]);
+            let raises = s.take_global_trigger_changes();
+            raised?;
+            let end = s.left_stamp();
+            singles_by.push((sub, at.changed(&end).singles, raises));
+            at = end;
         }
         Ok(())
     })?;
@@ -265,17 +331,27 @@ pub(crate) fn raise(
         )
         .into());
     }
-    for (sub, singles) in singles_by {
+    for (sub, singles, raises) in singles_by {
         let app = lowered.program.objects[sub.0].app;
         for (o, globals) in singles.iter() {
             let earlier = left.changed_by.entry(*o).or_default();
-            let verdict = kept(lowered, session, step, *o, (app, globals), singles.len(), earlier);
+            let by = By {
+                app,
+                globals,
+                raises: raises.places.get(o),
+                askers: raises.askers.get(o),
+                nested_by: raises.nested_by.get(o),
+            };
+            let verdict = kept(lowered, session, step, *o, &by, singles.len(), earlier);
             earlier.push(Change {
                 app: Some(app),
                 globals: globals.clone(),
+                outside_only: by.outside_raises_only(),
+                in_ask: verdict == Kept::Assumed(Assumption::PartnerLoginSetupAskCache),
             });
             match verdict {
                 Kept::Pinned => {}
+                Kept::Assumed(a) => session.mark_single_assumed(*o, a),
                 Kept::Refused(what) => refuse_reads(lowered, session, *o, &what),
             }
         }
@@ -303,8 +379,14 @@ fn refuse_reads(lowered: &Lowered, session: &mut Session, memo: usize, what: &st
 pub(crate) fn own_step(lowered: &Lowered, session: &mut Session, singles: Singles, left: &mut PartnerLogin) {
     for (o, globals) in singles {
         let earlier = left.changed_by.entry(o).or_default();
-        let partner_before = earlier.iter().any(|c| c.app.is_some());
-        earlier.push(Change { app: None, globals });
+        // A setup-ask fill before it keeps its mark (`partner-login-setup-ask-cache`).
+        let partner_before = earlier.iter().any(|c| c.app.is_some() && !c.in_ask);
+        earlier.push(Change {
+            app: None,
+            globals,
+            outside_only: false,
+            in_ask: false,
+        });
         if partner_before {
             let what = "a subscriber of an app under test changed it after a partner subscriber did";
             refuse_reads(lowered, session, o, what);
@@ -317,14 +399,16 @@ pub(crate) fn own_step(lowered: &Lowered, session: &mut Session, singles: Single
 enum Kept {
     /// What the subscribers left, pinned.
     Pinned,
+    /// What the subscribers left, through this assumption entry.
+    Assumed(Assumption),
     /// Refused: the fact no probe measured, for the reason text.
     Refused(String),
 }
 
 /// What the test session gives a read of a global of SingleInstance codeunit `memo` after a partner subscriber of step
-/// `step`, of app `by.0`, changed its globals `by.1` and `changed` codeunits in all; `earlier` are the changes of the
+/// `step`, of app `by.app`, changed its globals `by.globals` and `changed` codeunits in all; `earlier` are the changes of the
 /// login subscribers that ran before it, partner and own ([`own_step`]). The facts, by equality:
-/// - Pinned (PlXaLoginSingles.al:12-27, the subscriber at :56-62; read at PlLoginSingleTests.al:54-98): the step has one
+/// - Pinned (corpus:"LT PL XA Singles", the subscriber at corpus:"LT PL XA Login Subs"; read at corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne, corpus:"LT PL Login Singles A"/PlA_T2_AfterCntPlusOne): the step has one
 ///   subscriber, it changes one SingleInstance codeunit, of its own app, no subscriber changed it before, and that
 ///   codeunit's globals are two Integers, one List of [Text] and one Text.
 /// - Pinned too (P2LoginMemoTests.al:13-21, P2A_02 to P2A_14 and P2B_01, :388-424): the codeunit
@@ -335,18 +419,29 @@ enum Kept {
 ///   (Environment Information Impl. and Server Setting Impl., filled by the XApp A subscriber's IsSaaS() call, P2A_06,
 ///   P2A_11), or of an app of another publisher with globals that are all Boolean, Integer, Text or List of [Text]
 ///   (P2XaLoginMemos.al codeunits 98490 to 98494).
+/// - Assumed through the entries of corpus PR 1571 (al-runner issue 8945, LmLoginCacheTests.al, LmLoginCacheTlTests.al):
+///   `partner-login-env-info-pair`, 3702 changed by two subscribers of the same app, IsSandbox() first and IsSaaS() second,
+///   both outside any `Global Triggers` raise (`login_memo::env_info_pair`, cell E1); `partner-login-microsoft-cache`, a
+///   Microsoft cache codeunit other than 3702 and 3703 that no subscriber changed before, by id, exactly the changed globals
+///   and the raise each changed in (`login_memo::microsoft_cache_measured`, cells M1 to M4).
+/// - Assumed (`partner-login-setup-ask-cache`, open corpus PR 1662; al-runner issue 8945): a codeunit of a partner app,
+///   dependency or under test, whose every changed global changed only in the outermost setup ask of the subscriber's write
+///   or in the ask nested in its insert raise that an insert subscriber of the codeunit's app made (cell E4), by a setup-ask
+///   subscriber of the codeunit's own app, every earlier change of it such a fill or a change by a login
+///   subscriber of an app under test (`login_ask_cache::changed_in_own_ask`). A later change of another kind is judged by the other facts as if the fills
+///   had not happened, and the fills' mark stays.
 fn kept(
     lowered: &Lowered,
-    session: &Session,
+    session: &mut Session,
     step: &Step,
     memo: usize,
-    by: (u32, &BTreeSet<usize>),
+    by: &By,
     changed: usize,
     earlier: &[Change],
 ) -> Kept {
     use al_builtins::value::RtType;
     let objs = &lowered.program.objects;
-    let (sub_app, memo_app) = (by.0, objs[memo].app);
+    let (sub_app, memo_app) = (by.app, objs[memo].app);
     let globals = &objs[memo].globals;
     let count = |ty: &RtType| globals.iter().filter(|g| g.ty == *ty).count();
     let list_of_text = RtType::List(Box::new(RtType::Text(None)));
@@ -360,6 +455,15 @@ fn kept(
     {
         return Kept::Pinned;
     }
+    let events = &session.engine.events;
+    // Every earlier change a fill, or a change by a login subscriber of an app under test (`own_step`).
+    let fill_or_own = |c: &Change| c.in_ask || c.app.is_none();
+    if earlier.iter().all(fill_or_own) && crate::login_ask_cache::changed_in_own_ask(lowered, events, memo, by) {
+        return Kept::Assumed(Assumption::PartnerLoginSetupAskCache);
+    }
+    // After setup-ask fills, the facts below judge this change as if the fills had not happened; their mark stays.
+    let earlier: Vec<Change> = earlier.iter().filter(|c| !c.in_ask).cloned().collect();
+    let earlier = &earlier[..];
     if !lowered.dependency[memo] {
         return Kept::Refused("it is a codeunit of an app under test".into());
     }
@@ -377,11 +481,23 @@ fn kept(
     // P2A_05: XApp A's subscriber and XApp B's change other globals of XApp A's memo.
     match earlier {
         [] => {}
-        [Change { app: Some(a), .. }] if *a == sub_app => {
-            return Kept::Refused("two subscribers of the same app changed it".into());
+        [
+            Change {
+                app: Some(a),
+                globals: first,
+                outside_only,
+                ..
+            },
+        ] if *a == sub_app => {
+            let pair = *outside_only && by.outside_raises_only();
+            return if pair && crate::login_memo::env_info_pair(lowered, memo, first, by.globals) {
+                Kept::Assumed(Assumption::PartnerLoginEnvInfoPair)
+            } else {
+                Kept::Refused("two subscribers of the same app changed it".into())
+            };
         }
         [e @ Change { app: Some(a), .. }] if *a == memo_app || sub_app == memo_app => {
-            if let Some(&g) = e.globals.intersection(by.1).next() {
+            if let Some(&g) = e.globals.intersection(by.globals).next() {
                 let name = globals.get(g).map_or("?", |g| g.name.as_str());
                 return Kept::Refused(format!(
                     "two subscribers changed its global {name}: the order of two subscribers whose changes do not commute is not measured"
@@ -395,8 +511,14 @@ fn kept(
     if microsoft {
         return if crate::login_memo::microsoft_login_memo(lowered, memo) {
             Kept::Pinned
+        } else if earlier.is_empty() && crate::login_memo::microsoft_cache_measured(lowered, memo, by) {
+            Kept::Assumed(Assumption::PartnerLoginMicrosoftCache)
         } else {
-            Kept::Refused("it is a codeunit of an app published by Microsoft other than 3702 and 3703".into())
+            Kept::Refused(
+                "it is a codeunit of an app published by Microsoft other than 3702 and 3703 and not one of the caches \
+                 changed as measured"
+                    .into(),
+            )
         };
     }
     let measured_type =

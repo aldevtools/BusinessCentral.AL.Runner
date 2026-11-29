@@ -15,7 +15,7 @@ pub enum FilterExpr {
     Eq(Value),
     /// A range typed as text whose two ends are the same value (`SetFilter(D, '010126..010126')`): it finds what `Eq` finds, and
     /// `GetFilter` writes it back as `a..a`, where `SetRange(D, a, a)` gives `a` (record/load-fields/
-    /// P81DateFilters.al:SetFilter_Date_RangeForms `r15`, SetFilter_Date_Placeholders_TwoDates `range_same`).
+    /// corpus:"LT P81 Date Filters"/SetFilter_Date_RangeForms `r15`, SetFilter_Date_Placeholders_TwoDates `range_same`).
     RangeSame(Value),
     Ne(Value),
     Lt(Value),
@@ -27,17 +27,17 @@ pub enum FilterExpr {
     /// `*` / `?` wildcards on text; `@` makes it case-insensitive.
     Like(String, bool),
     /// `<>` before a wildcard pattern: the texts the pattern does not match. `<>*` keeps no row, not even the blank one
-    /// (record/filters/WildcardGetFilter.al:106-173, Forms_CodeField and Forms_TextField).
+    /// (corpus:"LT BL Wildcard GetFilter"/Forms_CodeField, corpus:"LT BL Wildcard GetFilter"/Forms_TextField, Forms_CodeField and Forms_TextField).
     NotLike(String, bool),
     /// `@` alone keeps every row; `<>@` alone keeps none (`true`). Pinned on a Text field of a temporary record (record/filters/
-    /// WcInvalidFilterExpr.al:84-90 `@`, :93-111 `<>@`); a row of the database answers otherwise (`filter_at_sign::AtSignRows`).
+    /// corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `@`, corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed, corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_NotEqualCaseInsensitive `<>@`); a row of the database answers otherwise (`filter_at_sign::AtSignRows`).
     AtSignAlone(bool),
     /// `@` alone on a Code field, or `<>@` alone (`true`), from a place `filter_at_sign` lists: answered only by a reader that
     /// knows how BC reads its rows (`filter_at_sign::AtSignRows`); any other reader refuses it ([`FilterExpr::unpinned_match`]),
     /// as main refused it.
     AtSignAloneCode(bool),
     /// An empty value in a view's `1()` or `FILTER()`: BC keeps every row and writes the filter back as `==`
-    /// (record/views/Y51SetViewShapes.al:141-154, SetView_EmptyFilterValue, on Text, Date and Integer fields).
+    /// (corpus:"LT Y51 SetView Shapes"/SetView_EmptyFilterValue, SetView_EmptyFilterValue, on Text, Date and Integer fields).
     EmptyViewValue,
     /// Built by a store for a Code field the database stores as a number (`SQLDataType` Integer, BigInteger or Variant), never
     /// by the language: `inner` holds BigInteger bounds and is applied to the number the field's text is (a text that is no
@@ -49,12 +49,12 @@ pub enum FilterExpr {
     UnpinnedMatch(Box<FilterExpr>, String),
     /// A filter that selects rows as `inner` does, but whose text (GetFilter, GetFilters, a view) is not pinned: a wildcard text
     /// written as a literal value (`=A*B`, `>A*B`, `A*B..AXB`, `..A*`). Only the placeholder and SetRange forms of such a value
-    /// read back pinned (record/filters/PlaceholderWildcardValue.al:249-262, :300-325, :413).
+    /// read back pinned (corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_TwoPlaceholders_WildcardValues, corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues).
     UnpinnedText(Box<FilterExpr>),
 }
 
 /// Characters whose presence in a text value makes `GetFilter` quote the whole value (record/
-/// TestSetFilterSpecialTextContracts.al, record/filters/W4Filters.al:174-191), and `..`.
+/// corpus:"Probe SetFilter Special Text", corpus:"W4 Filter Tests"/SetFilterPercent1_GreaterThanAndDoubleQuote), and `..`.
 pub fn needs_quotes(s: &str) -> bool {
     s.contains(['|', '&', '<', '>', '=', '(', ')']) || s.contains("..")
 }
@@ -94,7 +94,7 @@ impl FilterExpr {
     /// the read once, then checks each row). Values that cannot be compared do not pass.
     pub fn matches_checked(&self, v: &Value) -> bool {
         // A text of spaces only is blank to a filter: `SetRange(Txt, ' ')` finds the rows holding '', ' ' and '  ', and
-        // `<> ' '` finds the others (record/filters/W4Filters.al:BlankOnlyFilterValues_MatchOnlyBlankRows, BC 27.5 and 29.0).
+        // `<> ' '` finds the others (corpus:"W4 Filter Tests"/BlankOnlyFilterValues_MatchOnlyBlankRows, BC 27.5 and 29.0).
         // Other trailing spaces are not pinned.
         if let Value::Blob(b) = v {
             return crate::filter_blob::matches(self, b);
@@ -106,7 +106,7 @@ impl FilterExpr {
             crate::ops::hyphen_filter_order(v, &x).or_else(|| compare(v, &x).ok())
         };
         // A Text field's value against a bound of a range or a comparison: the collation order of the keys, letters without
-        // regard to case first (record/filters/UcQuotedValues.al SetView_FilterGreaterB `view_txt_plain_ids`,
+        // regard to case first (corpus:"LT UC Quoted Values" SetView_FilterGreaterB `view_txt_plain_ids`,
         // PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>). Equality stays exact.
         let ord = |x: &Value| match (v, x) {
             (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => Some(
@@ -247,7 +247,7 @@ pub(crate) fn blank_if_spaces(v: &Value) -> std::borrow::Cow<'_, Value> {
             Cow::Owned(Value::Code(String::new().into()))
         }
         // Trailing blanks do not count in a filter comparison: `SetRange(K, 'abc  ')` finds the row 'abc' (record/keys-sorting/
-        // TableKeyCaseTrailingBlank.al:P184_TextKey_Get_And_Filter_OtherCase_Blanks `range blanks count = 1`).
+        // corpus:"LT KCB Key Case Blank"/P184_TextKey_Get_And_Filter_OtherCase_Blanks `range blanks count = 1`).
         Value::Text(s) if s.ends_with(' ') => Cow::Owned(Value::Text(s.trim_end_matches(' ').to_string().into())),
         Value::Code(s) if s.ends_with(' ') => Cow::Owned(Value::Code(s.trim_end_matches(' ').to_string().into())),
         other => Cow::Borrowed(other),
@@ -313,7 +313,7 @@ pub fn parse_filter(text: &str, args: &[crate::value::Value], ty: &crate::value:
 /// so that filters on enum fields can name members.
 /// Prefix of the parse error for a word a Boolean filter does not accept; the rest is the word.
 pub const INVALID_BOOLEAN: &str = "invalid Boolean filter value: ";
-/// The prefix of the error for a text no Guid filter reads (types/date-time/P143Guid_Filters.al:P143_GuidInvalid).
+/// The prefix of the error for a text no Guid filter reads (corpus:"LT P143 GuidInvalid"/P143_GuidInvalid).
 pub const INVALID_GUID: &str = "invalid Guid filter value: ";
 /// The prefix of the error for a negative number as the value of an Option filter; the value as the token holds it follows. The
 /// caller decides whether the text is a shape it answers (al-vm `option_negative_error`); every other caller refuses it.
@@ -324,13 +324,13 @@ pub const OPTION_NEGATIVE: &str = "Option filter value that is a negative number
 /// refuses it.
 pub const OPTION_NOT_MEMBER: &str = "Option filter word that is no member: ";
 /// The prefix of the error for a date text no Date filter reads; the failing value follows (types/date-time/
-/// P143Date_DePlain.al: `Das Format Date „17.01.27“ ...`).
+/// corpus:"LT P143 DePlain": `Das Format Date „17.01.27“ ...`).
 pub const INVALID_DATE: &str = "invalid Date filter value: ";
 /// The prefix of the error for a Date filter text with an empty side; the English message follows (record/load-fields/
-/// P81DateFilters.al:SetFilter_Date_RangeForms `..`, SetFilter_Date_InvalidTexts `|`, `&`, `||`).
+/// corpus:"LT P81 Date Filters"/SetFilter_Date_RangeForms `..`, SetFilter_Date_InvalidTexts `|`, `&`, `||`).
 pub const FILTER_SYNTAX: &str = "invalid Date filter syntax: ";
 /// Follows [`FILTER_SYNTAX`] in the errors of an Option filter: the filter text is shown as written, blanks kept
-/// (FMOptionBlankField.al `flt_neg`); the Date errors keep the trimmed text.
+/// (corpus:"LT OB Field" `flt_neg`); the Date errors keep the trimmed text.
 pub const AS_WRITTEN: &str = "\u{1}";
 
 /// The error for a filter text with an empty term the parser does not answer (al-vm `setfilter_empty_or_side` answers some).
@@ -341,18 +341,18 @@ pub const LEFT_OF_OR_EMPTY: &str = "The left side of '|' operators cannot be emp
 pub const RIGHT_OF_OR_EMPTY: &str = "The right side of '|' operators cannot be empty.";
 
 /// The prefix of the error for a filter value BC cannot evaluate into the field's type: the type's name, a tab, the value
-/// (`The value "abc" can't be evaluated into type Integer.`, record/crud/RcAFilters.al:SetFilter_Integer_Invalid,
-/// events/platform-triggers/PtObserve.al:Bad_Int, Bad_Decimal, Bad_Time).
+/// (`The value "abc" can't be evaluated into type Integer.`, corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid,
+/// corpus:"LT W Pt Observe"/Bad_Int, Bad_Decimal, Bad_Time).
 pub const NOT_EVALUATED: &str = "filter value not evaluated: ";
 
 /// The prefix of the error for a number filter that starts with a placeholder kept as written; the filter text follows
-/// (`The variable "%1*" was not understood.`, record/filters/W4Filters.al:694 `num_star_after`).
+/// (`The variable "%1*" was not understood.`, corpus:"W4 Filter Tests"/SetFilterPercent1_WildcardsAroundThePlaceholder_BQ `num_star_after`).
 pub const VARIABLE_NOT_UNDERSTOOD: &str = "filter variable not understood: ";
 
-/// The parse error of a Text filter with an unclosed `(` (record/filters/WcInvalidFilterExpr.al:66-90 `((*`, `(`, `((x`, `(c-a`).
+/// The parse error of a Text filter with an unclosed `(` (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `((*`, `(`, `((x`, `(c-a`).
 const MISSING_PARENTHESIS: &str = "A ')' is missing.";
 
-/// The parse error of a Text filter with `)` or `<>` where it cannot stand (WcInvalidFilterExpr.al:71-87 `c-a)`, `@<>C-A`, `@<>`).
+/// The parse error of a Text filter with `)` or `<>` where it cannot stand (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `c-a)`, `@<>C-A`, `@<>`).
 fn did_not_expect(what: &str) -> String {
     format!(
         "{FILTER_SYNTAX}An error occurred while interpreting the filter: Did not expect '{what}'.\\\\For more information, see https://go.microsoft.com/fwlink/?linkid=2158058."
@@ -360,7 +360,7 @@ fn did_not_expect(what: &str) -> String {
 }
 
 /// The upper case of a Code filter value. Under Turkish or Azerbaijani a value with `i` is not pinned (only an assignment to a Code
-/// is, text/text-methods/CaseConv.Codeunit.al:280-310) and is refused.
+/// is, corpus:"LT TxB CaseConv"/PYC_CodeAssign_Turkish) and is refused.
 fn filter_upper(s: &str) -> Result<String, String> {
     if crate::ops::turkic_code() && s.contains('i') {
         return Err("a Code filter value with `i` under Turkish or Azerbaijani (not pinned)".into());
@@ -368,7 +368,7 @@ fn filter_upper(s: &str) -> Result<String, String> {
     Ok(s.to_uppercase())
 }
 
-/// A Duration filter value (al-runner issue 7388; recordref-fieldref/fieldref/TestFieldRefFilter.al FieldRef_SetFilter_Zero_Duration,
+/// A Duration filter value (al-runner issue 7388; corpus:"Test FieldRef Filter" FieldRef_SetFilter_Zero_Duration,
 /// _DurationTexts, corpus PR 1248): a whole number, with blanks around it and a minus, counts hours as Evaluate reads it (`0`,
 /// ` 0 `, `1000` is 41 days 16 hours, `-1` is -1 hour); a number with `S` is seconds and with `M` minutes (`1S`, `0S`, `1M`);
 /// a number, a blank and a unit word is what Evaluate reads (`1 minute`). The milliseconds, or `None` for another text.
@@ -408,14 +408,14 @@ pub fn not_evaluated_value(e: &str) -> Option<&str> {
 }
 
 /// Whether `text` is one word of ASCII letters, the only text a Decimal, Time or DateTime filter is pinned to refuse with the
-/// evaluate error (PtObserve.al: `abc`).
+/// evaluate error (corpus:"LT W Pt Observe": `abc`).
 pub fn letters_only(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_ascii_alphabetic())
 }
 
 /// Whether `text` is one word of ASCII letters and hyphens (`NOT-A-NUMBER`, `-`, `abc`): the texts a Decimal, BigInteger, Duration
-/// and Time filter are pinned to refuse with the evaluate error (record/filters/InvalidDecimalFilter.al:71, :96,
-/// :110, :134-137).
+/// and Time filter are pinned to refuse with the evaluate error (corpus:"LT BL Invalid Decimal Filter"/Repro_InvalidDecimalFilter, corpus:"LT BL Invalid Decimal Filter"/Decimal_Forms,
+/// corpus:"LT BL Invalid Decimal Filter"/Decimal_Forms, corpus:"LT BL Invalid Decimal Filter"/Other_Types).
 pub fn letters_or_hyphens(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_ascii_alphabetic() || c == '-')
 }
@@ -430,7 +430,7 @@ fn digit_groups(text: &str, sep: char, n: usize) -> bool {
 }
 
 /// How a Decimal filter value reads: `Some(Ok)` the value, `Some(Err)` the evaluate error, `None` a text no corpus test pins.
-/// record/filters/InvalidDecimalFilter.al:92-126 (Decimal_Forms): letters and hyphens (`abc`, `x`, `-`,
+/// corpus:"LT BL Invalid Decimal Filter"/Decimal_Forms (Decimal_Forms): letters and hyphens (`abc`, `x`, `-`,
 /// `NOT-A-NUMBER`), `*`, `1;5` and `1.2.3` raise the error; `1,5` reads as 15 (the comma is dropped) and `1e3` as 1000.
 fn decimal_filter_text(text: &str) -> Option<Result<rust_decimal::Decimal, ()>> {
     if let Ok(d) = text.parse() {
@@ -447,7 +447,7 @@ fn decimal_filter_text(text: &str) -> Option<Result<rust_decimal::Decimal, ()>> 
     if digit_groups(text, ',', 2) {
         return text.replace(',', "").parse().ok().map(Ok);
     }
-    // A thousands comma before a fraction: `1,234.5` is 1234.5 (events/table-events/BdFilterEvents.al:BdFilter_Decimal_8).
+    // A thousands comma before a fraction: `1,234.5` is 1234.5 (corpus:"BD Filter Event Tests"/BdFilter_Decimal_8).
     if let Some((int, frac)) = text.split_once('.') {
         let digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
         if let Some((th, rest)) = int.split_once(',') {
@@ -463,7 +463,7 @@ fn decimal_filter_text(text: &str) -> Option<Result<rust_decimal::Decimal, ()>> 
     None
 }
 
-/// `12:mm:ss`: the only Time text a filter is pinned to read (PtObserve.al:Bad_Time, `12:00:00`).
+/// `12:mm:ss`: the only Time text a filter is pinned to read (corpus:"LT W Pt Observe"/Bad_Time, `12:00:00`).
 fn is_noon_text(t: &str) -> bool {
     let b = t.as_bytes();
     b.len() == 8
@@ -475,7 +475,7 @@ fn is_noon_text(t: &str) -> bool {
 }
 
 /// Two digit groups split by one blank (`1 000`, `1 2`) or a minus sign, a blank and digits (`- 1`): texts an Integer or
-/// Decimal filter is pinned to refuse with the evaluate error (events/table-events/BdFilterEvents.al:BdFilter_Int_4,
+/// Decimal filter is pinned to refuse with the evaluate error (corpus:"BD Filter Event Tests"/BdFilter_Int_4,
 /// BdFilter_Decimal_6, BdFilter_Decimal_7). Other texts with blank space in them are not pinned.
 pub fn spaced_number(text: &str) -> bool {
     let digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
@@ -486,7 +486,7 @@ pub fn spaced_number(text: &str) -> bool {
 }
 
 /// The Time a filter text names in an English session, for the forms the corpus pins (events/table-events/
-/// BdFilterEvents.al:BdFilter_Time_1 to _10): an hour of one digit (`1`), a digit, a dot and a digit for the hour and the
+/// corpus:"BD Filter Event Tests"/BdFilter_Time_1, corpus:"BD Filter Event Tests"/BdFilter_Time_2, corpus:"BD Filter Event Tests"/BdFilter_Time_3, corpus:"BD Filter Event Tests"/BdFilter_Time_4, corpus:"BD Filter Event Tests"/BdFilter_Time_5, corpus:"BD Filter Event Tests"/BdFilter_Time_6, corpus:"BD Filter Event Tests"/BdFilter_Time_7, corpus:"BD Filter Event Tests"/BdFilter_Time_8, corpus:"BD Filter Event Tests"/BdFilter_Time_9, corpus:"BD Filter Event Tests"/BdFilter_Time_10): an hour of one digit (`1`), a digit, a dot and a digit for the hour and the
 /// minutes (`1.5` is 1:05), `H:MM` (`9:00`), `HH:MM:SS` (`13:00:00`, `09:05:07`), `12:MM:SS PM`, four digits for the hour and the
 /// minutes (`1300`) and six with the seconds (`120000`). `None` for any other text, and for an hour, minute or second out of range.
 fn time_filter_text(t: &str) -> Option<Value> {
@@ -525,7 +525,7 @@ fn time_filter_text(t: &str) -> Option<Value> {
     (h < 24 && m < 60 && s < 60).then_some(Value::Time(((h * 60 + m) * 60 + s) * 1000 + 1))
 }
 
-/// The DateTime a filter text names in an English session, for the forms the corpus pins (types/P136Filter.al:
+/// The DateTime a filter text names in an English session, for the forms the corpus pins (corpus:"LT P136 Filter":
 /// 326-380 on corpus master, TV_SetView_DateTime_GetViewRoundTrip and TV_SetView_DateTime_LiteralTexts): `MM/DD/YY` and a clock of
 /// `HH:MM`, `HH:MM:SS` or `HH:MM:SS.f` with one to three digits as tenths, hundredths or milliseconds (`.8`, `.08`, `.033`), then
 /// ` PM` or ` AM` with the hour 12 (`12:00 AM` is midnight, from GetView of a range), or no suffix with the hour 12
@@ -542,7 +542,7 @@ fn datetime_filter_text(t: &str) -> Option<Value> {
             .then(|| p.parse().ok())
             .flatten()
     };
-    // The form a view writes, `yyyy-mm-ddThh:mm:ss[.f]Z` in UTC, reads back (P136Filter.al TV_SetView_DateTime_GetViewRoundTrip
+    // The form a view writes, `yyyy-mm-ddThh:mm:ss[.f]Z` in UTC, reads back (corpus:"LT P136 Filter" TV_SetView_DateTime_GetViewRoundTrip
     // `same view=Yes`, with the view text of UN_DateTimeFilter_* types/P136Filter.al:447-586).
     if let Some((d, c)) = t.strip_suffix('Z').and_then(|r| r.split_once('T')) {
         let p: Vec<&str> = d.split('-').collect();
@@ -616,7 +616,7 @@ fn datetime_filter_text(t: &str) -> Option<Value> {
 }
 
 /// The day a DateTime filter text names when it is a date alone, in an English session: `MM/DD/YY`, `M/DD/YY` or `YYYY-MM-DD`
-/// (P136Filter.al UN_DateTimeFilter_DateAlone* types/P136Filter.al:447-586). A date alone stands for the
+/// (corpus:"LT P136 Filter" UN_DateTimeFilter_DateAlone* types/P136Filter.al:447-586). A date alone stands for the
 /// whole day, from 00:00:00 to 23:59:59 (a row at 23:59:59.999 is not matched). `None` for any other text.
 fn datetime_filter_day(t: &str) -> Option<i32> {
     let ctx = DATE_CONTEXT.with(std::cell::Cell::get)?;
@@ -695,7 +695,7 @@ pub const ACCOUNTING_PERIOD_DEMO_END: (i32, u32, u32) = (2027, 12, 31);
 
 /// The fiscal year `Y` stands for, from the Accounting Period rows: `rows` are the starting dates of the rows with New Fiscal
 /// Year. The year runs from the latest such row on or before `work_date` to the day before the next one, or to 9999-12-31 after
-/// the last (types/Y81DateFilterLetters.al:126 Y81_Y_FiscalYearOfWorkDate; needs corpus bump). `None` when the
+/// the last (corpus:"LT Y81 Date Filter Letters"/Y81_Y_FiscalYearOfWorkDate Y81_Y_FiscalYearOfWorkDate; needs corpus bump). `None` when the
 /// answer could depend on the demo rows, or when no row is on or before the work date (BC raises an error whose text depends on
 /// the demo data).
 pub fn fiscal_year_of(rows: &[i32], work_date: i32) -> Option<(i32, i32)> {
@@ -714,7 +714,7 @@ pub fn fiscal_year_of(rows: &[i32], work_date: i32) -> Option<(i32, i32)> {
 }
 
 /// The Tuesday of ISO week `week` (1 to 7) of the ISO year of `work_date`, which `T-<week>D` stands for in a Date filter; `T-D`
-/// (`week` 0) is the Tuesday of the week of the work date itself (types/Y81DateFilterLetters.al:274
+/// (`week` 0) is the Tuesday of the week of the work date itself (corpus:"LT Y81 Date Filter Letters"/Y81_Letters_TFamily
 /// Y81_Letters_TFamily; needs corpus bump).
 fn tuesday_of_iso_week(work_date: i32, week: i32) -> i32 {
     // 2024-01-01 was a Monday.
@@ -739,9 +739,9 @@ pub fn with_date_context<R>(ctx: DateFilterContext, f: impl FnOnce() -> R) -> R 
     r
 }
 
-/// The error of Record.SetFilter and FieldRef.SetFilter on a Text field for the whole filter texts record/crud/RcAFilters.al:
-/// 640-660 (SetFilter_Text_Invalid) pins, as written: `..` (:646, :658 `dotsOnly`), `>` (:644, :656 `opOnly`), and `a&` (:642,
-/// :654 `trailingAnd`), read as a term of ASCII letters and digits before `&`. A blank, a placeholder, a wildcard or `@` in the
+/// The error of Record.SetFilter and FieldRef.SetFilter on a Text field for the whole filter texts
+/// corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid pins, as written: `..` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid `dotsOnly`), `>` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid `opOnly`), and `a&` (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid,
+/// corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid `trailingAnd`), read as a term of ASCII letters and digits before `&`. A blank, a placeholder, a wildcard or `@` in the
 /// text, another operator, and every other caller are not pinned: [`parse_filter_with`] refuses these three texts, and their
 /// neighbors keep its answer.
 pub fn set_filter_text_error(text: &str, ty: &crate::value::RtType) -> Option<&'static str> {
@@ -790,7 +790,7 @@ pub(crate) fn parse_filter_any(
         }
     }
     // `@` (case-insensitive) makes no sense for a Guid: `@{1A2B...}` raises the Guid format error (record/filters/
-    // Y77GuidFilter.al Record_Shapes5To6 `shape5`; pinned for a braced Guid after the `@`).
+    // corpus:"LT Y77 Guid Filter" Record_Shapes5To6 `shape5`; pinned for a braced Guid after the `@`).
     if matches!(ty, crate::value::RtType::Guid)
         && text.trim().strip_prefix('@').is_some_and(|rest| {
             rest.starts_with('{') && crate::evaluate::read_text(&crate::value::RtType::Guid, rest.trim()).is_some()
@@ -803,8 +803,8 @@ pub(crate) fn parse_filter_any(
         return crate::filter_blob::parse(text);
     }
     // A DateFormula field takes no formula in angle brackets (`<1M>`, `<-CM+2D>`: the lexer does not expect the closing `>`), a text
-    // of letters with one that is no unit needs a time unit, and `*M` needs a number (types/P136Filter.al:241-258
-    // `oneMAngles`, `oneDAngles`, `garbage`, `wildcardM`; record/filters/Y77GuidFilter.al DateFormula_TextFilter_*). The
+    // of letters with one that is no unit needs a time unit, and `*M` needs a number (corpus:"LT P136 Filter"/P136_SetFilter_DateFormula
+    // `oneMAngles`, `oneDAngles`, `garbage`, `wildcardM`; corpus:"LT Y77 Guid Filter" DateFormula_TextFilter_*). The
     // formulas that are valid are refused below.
     if matches!(ty, crate::value::RtType::DateFormula) {
         let t = text.trim();
@@ -825,7 +825,7 @@ pub(crate) fn parse_filter_any(
             return Err(format!("{FILTER_SYNTAX}The date formula '*M' should include a number."));
         }
     }
-    // Three dots in a Date filter read as two (P81DateFilters.al:SetFilter_Date_InvalidTexts, `010126...020126`).
+    // Three dots in a Date filter read as two (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts, `010126...020126`).
     let dots;
     let text = if matches!(ty, crate::value::RtType::Date)
         && DATE_CONTEXT
@@ -841,7 +841,7 @@ pub(crate) fn parse_filter_any(
         text
     };
     // `<>` as the whole filter on a Code or Text field raises the filter error (recordref-fieldref/fieldref/
-    // FieldRefFilterMatrix.al:1140 `bare.Code`, :1310 `bare.Text`). With blank space around it the filter is not pinned.
+    // corpus:"LT FRM Text Tests"/Filter_Code_Empty#'bare.Code' `bare.Code`, corpus:"LT FRM Text Tests"/Filter_Text_Empty#'bare.Text' `bare.Text`). With blank space around it the filter is not pinned.
     if matches!(ty, crate::value::RtType::Text(_) | crate::value::RtType::Code(_)) && text.trim() == "<>" {
         return Err(if text == "<>" {
             format!("{FILTER_SYNTAX}A value is expected after the '<>'.")
@@ -854,8 +854,8 @@ pub(crate) fn parse_filter_any(
     let mut missing_placeholder = None;
     let mut unclosed_after_at = false;
     // The text `?` alone in a placeholder is the literal text only where the corpus pins it: `%1`, `=%1`, `<>%1`, `>%1` and
-    // `<=%1` as the whole filter on a Text or Code field (record/filters/PlaceholderWildcardValue.al:225, :242, :259, :276,
-    // :293, :434-502; FieldRef :650). Elsewhere it stays a wildcard, as before.
+    // `<=%1` as the whole filter on a Text or Code field (corpus:"REC PhWild Tests"/Text_NotEqualPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_PlainPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_GreaterPlaceholder_WildcardValues,
+    // corpus:"REC PhWild Tests"/Text_LessOrEqualPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Code_NotEqualPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Code_PlainPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Code_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Code_GreaterPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Code_LessOrEqualPlaceholder_WildcardValues; FieldRef corpus:"REC PhWild Tests"/FieldRef_Text_Placeholders_WildcardValues). Elsewhere it stays a wildcard, as before.
     let question_literal = matches!(ty, crate::value::RtType::Text(_) | crate::value::RtType::Code(_))
         && matches!(text, "%1" | "=%1" | "<>%1" | ">%1" | "<=%1");
     let toks = tokenize(
@@ -868,9 +868,9 @@ pub(crate) fn parse_filter_any(
         &mut unclosed_after_at,
     )?;
     // A placeholder without an argument: on a Code and a Text field it is the text `%n` (`<>%1` keeps the blank row and leaves out
-    // the row `%1`; record/filters/PlaceholderWithoutArgument.al:95-132, :155-168); on an Integer and a Decimal field BC raises
-    // `The variable "%1" was not understood.` (record/crud/RcAFilters.al:446,464; PlaceholderWithoutArgument.al:135-145). Other
-    // types are not pinned (on a Date field it reads back as a date of the session, :8-9).
+    // the row `%1`; corpus:"LT R6 Placeholder No Arg"/Code_NoArgument, corpus:"LT R6 Placeholder No Arg"/Text_NoArgument, corpus:"LT R6 Placeholder No Arg"/Code_LiteralNoArgument); on an Integer and a Decimal field BC raises
+    // `The variable "%1" was not understood.` (corpus:"LT RcA SetFilter"/SetFilter_Placeholders; corpus:"LT R6 Placeholder No Arg"/Decimal_NoArgument). Other
+    // types are not pinned (on a Date field it reads back as a date of the session, the file header of corpus:"LT R6 Placeholder No Arg").
     if let Some(var) = missing_placeholder {
         match ty {
             crate::value::RtType::Text(_) | crate::value::RtType::Code(_) => {}
@@ -887,7 +887,7 @@ pub(crate) fn parse_filter_any(
         ));
     }
     // A placeholder kept as written next to a wildcard (see `tokenize`) is pinned on a Text, a Code and an Integer field only
-    // (record/filters/W4Filters.al:661-695): on an Integer field `%1*` raises `The variable "%1*" was not understood.` and `*%1` the
+    // (corpus:"W4 Filter Tests"/SetFilterPercent1_WildcardsAroundThePlaceholder_BQ): on an Integer field `%1*` raises `The variable "%1*" was not understood.` and `*%1` the
     // evaluate error.
     if kept_placeholder {
         match ty {
@@ -941,7 +941,7 @@ pub(crate) fn parse_filter_any(
 
 /// Whether `e` on a Media or MediaSet field orders Guids: a range or `<`, `<=`, `>`, `>=`. BC orders them otherwise than by
 /// their text: on a MediaSet field the range `{11F319D9-...-6E725A266949}..{F1F319D9-...-6E725A266949}` keeps no row that
-/// holds a new media id (recordref-fieldref/fieldref/FieldRefFilterMediaGuidText.al:244, :383), which the text order would keep
+/// holds a new media id (corpus:"RRF MediaGuid Tests"/MediaSet_SetFilter_FixedGuidText, corpus:"RRF MediaGuid Tests"/Media_SetFilter_FixedGuidText), which the text order would keep
 /// most of the time, and `<` and `>` against such an id change from run to run (`gt` and `lt` are ignored there). That order is
 /// not pinned, so it is refused on both types until it is probed (owner decision 2026-11-11; Record.SetRange with two values
 /// is refused for the same reason, al-vm records/op_inner.rs).
@@ -1053,7 +1053,7 @@ fn tokenize(
                 '(' => Some("("),
                 ')' => Some(")"),
                 // `@` makes the value case-insensitive only where a value starts; after the first character of a value it is a
-                // normal character (record/filters/W4Filters.al UN_SetView_AtSignInValue_Text, _Text_2, _TextMore_2, _TextMore_3 on
+                // normal character (corpus:"W4 Filter Tests" UN_SetView_AtSignInValue_Text, _Text_2, _TextMore_2, _TextMore_3 on
                 // writer UN's corpus branch, commit d3bcc580: `a@b.dk`, `@a@b.dk`, `*@b*`, `ab@`, Code `AT1@`; assumption
                 // `filter-at-sign-in-value`).
                 '@' if raw.trim().is_empty() => Some("@"),
@@ -1063,8 +1063,8 @@ fn tokenize(
             flush(&mut raw, &mut out);
             out.push(Tok::Op(op));
             i += op.len();
-        // A quote opens a literal only where a value starts; inside a word it is a character (record/crud/RcAMisc.al:
-        // GetView_Field_Types `quote`: `it's`).
+        // A quote opens a literal only where a value starts; inside a word it is a character (corpus:"LT RcA Position View"/GetView_Field_Types#'quote':
+        // `it's`).
         } else if c[i] == '\'' && raw.trim().is_empty() {
             flush(&mut raw, &mut out);
             if let Some(unclosed) = unclosed_quote(&c[i..], &out)? {
@@ -1076,7 +1076,7 @@ fn tokenize(
             let mut lit = String::new();
             i += 1;
             // A placeholder is replaced inside quotes only when it is the whole quoted text: `'%1'` takes the argument, `'x%1y'` and
-            // `'%1%2'` stay as written (record/filters/FilterPlaceholderInQuotes.al:P169_QuotedPlaceholder_InsideLongerQuotedText;
+            // `'%1%2'` stay as written (corpus:"LT FPQ Tests"/P169_QuotedPlaceholder_InsideLongerQuotedText;
             // the filter text of Gen. Jnl.-Show CT Entries filters a blank currency as a quoted blank). A text or an Integer argument is put
             // in as it reads; any other type is not pinned.
             loop {
@@ -1116,8 +1116,8 @@ fn tokenize(
         } else if c[i] == '%' && c.get(i + 1).is_some_and(|d| d.is_ascii_digit()) {
             let n = c[i + 1].to_digit(10).expect("digit") as usize;
             // A placeholder right next to a wildcard is not put in: the filter keeps `%1` as written. Pinned: `<>%1*` with `A` reads
-            // back as `<>%1*` and keeps every row (record/filters/WildcardGetFilter.al:188, :198); `%1*`, `*%1*`,
-            // `@*%1*`, `*%1` and `?%1` on a Text and a Code field read back as written and keep no row (record/filters/W4Filters.al:661-695,
+            // back as `<>%1*` and keeps every row (corpus:"LT BL Wildcard GetFilter"/Placeholders); `%1*`, `*%1*`,
+            // `@*%1*`, `*%1` and `?%1` on a Text and a Code field read back as written and keep no row (corpus:"W4 Filter Tests"/SetFilterPercent1_WildcardsAroundThePlaceholder_BQ,
             // SetFilterPercent1_WildcardsAroundThePlaceholder_BQ). A placeholder after other text and a wildcard (`x%1*`, `**%1`) is
             // not pinned.
             let wild = |w: &char| matches!(w, '*' | '?');
@@ -1128,7 +1128,7 @@ fn tokenize(
             let start = before.is_empty() && (out.is_empty() || matches!(out.last(), Some(Tok::Op("<>"))));
             // `@` right before a placeholder: the placeholder is not put in either. Pinned for the whole filter `@%1` on a Text
             // field: a value that differs from the row only in case keeps no row (onprem metadata/platform-tables/
-            // Y35StoredTables.al:194-195, :210). The read-back `@%1` follows `@*%1*` (record/filters/W4Filters.al:662, :682; a
+            // corpus:"LT Y35 Webhook Tables"/C303_Webhook_RowsAndWrites). The read-back `@%1` follows `@*%1*` (corpus:"W4 Filter Tests"/SetFilterPercent1_WildcardsAroundThePlaceholder_BQ; a
             // probes-needed row). Inside a longer filter or on a field other than a Text it is refused.
             if before.is_empty() && matches!(out.last(), Some(Tok::Op("@"))) {
                 if out.len() != 1 || i + 2 != c.len() {
@@ -1154,7 +1154,7 @@ fn tokenize(
             }
             flush(&mut raw, &mut out);
             // A placeholder with no argument stays as written: on a Code and a Text field `<>%1` is the text `%1`
-            // (record/filters/PlaceholderWithoutArgument.al:95-132, staging r6980); the caller decides per field type.
+            // (corpus:"LT R6 Placeholder No Arg"/Code_NoArgument, corpus:"LT R6 Placeholder No Arg"/Text_NoArgument, staging r6980); the caller decides per field type.
             let Some(arg) = args.get(n.wrapping_sub(1)).cloned() else {
                 missing_placeholder.get_or_insert_with(|| format!("%{n}"));
                 out.push(Tok::Raw(format!("%{n}")));
@@ -1163,14 +1163,14 @@ fn tokenize(
             };
             // A text substituted for a placeholder is TEXT, not a filter, except that `*` and `?` stay
             // wildcards and a leading `@` ignores case. `&`, `|`, `(`, `)`, `<`, `=` and `..` in it make
-            // BC quote the whole value (record/TestSetFilterSpecialTextContracts.al, BC 27.5);
-            // `>` is also quoted (record/filters/W4Filters.al:174-191), with a leading `@` too: `'@a>b@x.com'`
-            // ignores case (format-evaluate/Y14Small.al:309, corpus master). A text with both a wildcard and one of those is
-            // quoted and keeps the wildcard (record/filters/W4Filters.al SetFilterPercent1_WildcardTogetherWithOperators: `a*&b` reads back
+            // BC quote the whole value (corpus:"Probe SetFilter Special Text", BC 27.5);
+            // `>` is also quoted (corpus:"W4 Filter Tests"/SetFilterPercent1_GreaterThanAndDoubleQuote), with a leading `@` too: `'@a>b@x.com'`
+            // ignores case (corpus:"LT Y14 SM Tests"/SetFilter_Percent_GreaterAndAt, corpus master). A text with both a wildcard and one of those is
+            // quoted and keeps the wildcard (corpus:"W4 Filter Tests" SetFilterPercent1_WildcardTogetherWithOperators: `a*&b` reads back
             // `'a*&b'` and matches `a&b`); the text `*` alone is the literal text, not a wildcard (`star_alone`: `='*'`, no row).
             if let Value::Text(t) | Value::Code(t) = &arg {
                 // A lone `@` is the text `@`, quoted: GetFilters reads `'@'` and it matches only that value
-                // (format-evaluate/Y14Small.al:309 `@`, corpus master).
+                // (corpus:"LT Y14 SM Tests"/SetFilter_Percent_GreaterAndAt `@`, corpus master).
                 if t == "@" {
                     out.push(Tok::Typed(arg.clone()));
                     i += 2;
@@ -1187,7 +1187,7 @@ fn tokenize(
                     ));
                 }
                 // The text `?` alone is the literal text too in the pinned shapes (`question_literal`): `%1` reads back `='?'`
-                // and keeps only the row `?`, `<>%1` reads back `<>'?'` (record/filters/PlaceholderWildcardValue.al:225, :242).
+                // and keeps only the row `?`, `<>%1` reads back `<>'?'` (corpus:"REC PhWild Tests"/Text_NotEqualPlaceholder_WildcardValues#'?', corpus:"REC PhWild Tests"/Text_PlainPlaceholder_WildcardValues#'?').
                 if t == "*" || (t == "?" && question_literal) {
                     out.push(Tok::Typed(arg.clone()));
                     i += 2;
@@ -1209,7 +1209,7 @@ fn tokenize(
             out.push(Tok::Typed(arg));
             i += 2;
         } else {
-            // Pinned by record/filters/W4Filters.al UN_SetView_AtSignInValue_Text, UN_SetView_AtSignInValue_Text_2 (was assumption `filter-at-sign-in-value`).
+            // Pinned by corpus:"W4 Filter Tests" UN_SetView_AtSignInValue_Text, UN_SetView_AtSignInValue_Text_2 (was assumption `filter-at-sign-in-value`).
             raw.push(c[i]);
             i += 1;
         }
@@ -1296,22 +1296,22 @@ impl Parser<'_> {
         let from_arg = matches!(t, Tok::Arg(_));
         let text = match t {
             // An Enum value given for an Option column through SetFilter's %1 filters by its ordinal and shows under the Enum's own name
-            // (types/duration/B_EnumOptionVariant.al:Filter_OptionColumn_SetRange_EnumValue, `filter_green_filter`
+            // (corpus:"LT P85 Enum Option Var"/Filter_OptionColumn_SetRange_EnumValue, `filter_green_filter`
             // is `Green`; SetRange shows the Option's member, `range_green_filter` is `One`).
             Tok::Typed(v @ Value::Enum(..)) if matches!(self.ty, T::Option(_)) => return Ok(v),
             Tok::Typed(v) => return crate::ops::convert(v, self.ty).map_err(|e| e.describe()),
-            // A quoted empty text is the blank date (corpus record/load-fields/P81DateFilters.al:193-194,
-            // :308). The unquoted empty text stays refused.
+            // A quoted empty text is the blank date (corpus:"LT P81 Date Filters"/SetFilter_Date_EmptyAndZeroForms,
+            // corpus:"LT P81 Date Filters"/SetFilter_Date_Placeholders_TwoDates). The unquoted empty text stays refused.
             Tok::Quoted(s) if s.is_empty() && matches!(self.ty, T::Date) => return Ok(Value::Date(0, false)),
             // A quoted empty text on a DateTime field is the blank DateTime (types/P136Filter.al:361, corpus
             // master, TV_SetView_DateTime_LiteralTexts `empty` keeps only the row with no DateTime).
             Tok::Quoted(s) if s.is_empty() && matches!(self.ty, T::DateTime) => return Ok(Value::DateTime(0)),
             // A quoted empty text on a Time field is the undefined Time, after every operator, as a range end and in an OR list
-            // (corpus master 3eb812ed, record/filters/TimeFilterEmptyText.al:104-128, al-runner
+            // (corpus master 3eb812ed, corpus:"REC Time Filter Empty Tests"/SetFilter_TimeField_QuotedEmptyText, al-runner
             // issue 6900).
             Tok::Quoted(s) if s.is_empty() && matches!(self.ty, T::Time) => return Ok(Value::Time(0)),
             // On a Media field a quoted empty text, alone or after `<>`, raises the Guid format error
-            // (streams/media/SoMediaFilter.al:143-147, SO_MediaFilter_EmptyAndQuoted).
+            // (corpus:"LT SO Media Filter"/SO_MediaFilter_EmptyAndQuoted, SO_MediaFilter_EmptyAndQuoted).
             Tok::Quoted(s)
                 if s.is_empty() && matches!(self.ty, T::Library(crate::library_kind::LibraryKind::Media)) =>
             {
@@ -1333,7 +1333,7 @@ impl Parser<'_> {
         Ok(match self.ty {
             T::Text(_) => Value::Text(text.into()),
             T::Code(_) => Value::Code(filter_upper(text.trim())?.into()),
-            // Any text that is no Integer: letters, a range end `x`, `1.5`, a number past the range (RcAFilters.al:392-414, PtObserve.al:277).
+            // Any text that is no Integer: letters, a range end `x`, `1.5`, a number past the range (corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid, corpus:"LT W Pt Observe"/Bad_Int).
             // A text with blank space in it is not pinned.
             T::Integer => Value::Integer(text.parse().map_err(|_| {
                 if text.contains(char::is_whitespace) && !spaced_number(&text) {
@@ -1342,7 +1342,7 @@ impl Parser<'_> {
                     not_evaluated("Integer", &text)
                 }
             })?),
-            // A word of letters and hyphens raises the evaluate error (record/filters/InvalidDecimalFilter.al:134,
+            // A word of letters and hyphens raises the evaluate error (corpus:"LT BL Invalid Decimal Filter"/Other_Types,
             // Other_Types `NOT-A-NUMBER`); other texts that are no BigInteger are not pinned.
             T::BigInteger => Value::BigInteger(text.parse().map_err(|_| {
                 if letters_or_hyphens(&text) {
@@ -1356,15 +1356,15 @@ impl Parser<'_> {
                 Some(Err(())) => return Err(not_evaluated("Decimal", &text)),
                 None => return Err(format!("`{text}` is not a Decimal")),
             },
-            // InvalidDecimalFilter.al:135 (Other_Types): `NOT-A-NUMBER` on a Duration field. Other Duration texts are not pinned.
+            // corpus:"LT BL Invalid Decimal Filter"/Other_Types (Other_Types): `NOT-A-NUMBER` on a Duration field. Other Duration texts are not pinned.
             T::Duration if letters_or_hyphens(text.trim()) => return Err(not_evaluated("Duration", text.trim())),
-            // `<>''` is every Duration but zero (TestFieldRefFilter.al FieldRef_SetFilter_Zero_Duration `dur_ne_empty`).
+            // `<>''` is every Duration but zero (corpus:"Test FieldRef Filter" FieldRef_SetFilter_Zero_Duration `dur_ne_empty`).
             T::Duration if text.trim().is_empty() => Value::Duration(0),
             T::Duration if duration_filter_value(text.trim()).is_some() => {
                 Value::Duration(duration_filter_value(text.trim()).expect("checked"))
             }
-            // A Time filter of letters raises the evaluate error (PtObserve.al:262), also with hyphens (InvalidDecimalFilter.al:137,
-            // `NOT-A-NUMBER`); `12:00:00` is noon (PtObserve.al:268, the text the MakeTimeFilter subscriber writes). Other times are not pinned.
+            // A Time filter of letters raises the evaluate error (corpus:"LT W Pt Observe"/Bad_Time), also with hyphens (corpus:"LT BL Invalid Decimal Filter"/Other_Types,
+            // `NOT-A-NUMBER`); `12:00:00` is noon (corpus:"LT W Pt Observe"/Bad_Time, the text the MakeTimeFilter subscriber writes). Other times are not pinned.
             T::Time if letters_or_hyphens(text.trim()) => return Err(not_evaluated("Time", text.trim())),
             T::Time if is_noon_text(text.trim()) => {
                 let t = text.trim();
@@ -1375,7 +1375,7 @@ impl Parser<'_> {
                 time_filter_text(text.trim()).unwrap_or(Value::Time(0))
             }
             T::DateTime if letters_only(text.trim()) => return Err(not_evaluated("DateTime", text.trim())),
-            // A dotted date in an English session, alone or with a clock, is no DateTime (P136Filter.al UN_DateTimeFilter_DateAlone,
+            // A dotted date in an English session, alone or with a clock, is no DateTime (corpus:"LT P136 Filter" UN_DateTimeFilter_DateAlone,
             // _MoreHourForms_3 `15.01.25`, `15.01.25 08:30` types/P136Filter.al:447-586).
             T::DateTime if dotted_datetime_text(text.trim()) => {
                 return Err(not_evaluated("DateTime", text.trim()));
@@ -1392,7 +1392,7 @@ impl Parser<'_> {
             }
             // Format(false) = 'No' is used as a filter value in the corpus. The words BC accepts,
             // in any case, are Yes, True, 1 and No, False, 0
-            // (record/TestFilterTextBooleanFindContracts.al:103, SetFilter_BooleanField_AcceptedWords).
+            // (corpus:"Probe Filter Text Bool Find"/SetFilter_BooleanField_AcceptedWords, SetFilter_BooleanField_AcceptedWords).
             T::Boolean => match crate::filter_boolean_words::boolean_filter_word(
                 DATE_CONTEXT.with(std::cell::Cell::get).map(|c| c.language),
                 &text,
@@ -1401,7 +1401,7 @@ impl Parser<'_> {
                 None => return Err(format!("{INVALID_BOOLEAN}{text}")),
             },
             // The matcher trims both sides and skips zero-length member names (corpus
-            // types/TestEnumBlankOptionFilterTests.Codeunit.al:122,188).
+            // corpus:"EBF Blank Option Filter Tests"/EnumFilter_MemberNameWithSurroundingSpaces_IsTrimmed, corpus:"EBF Blank Option Filter Tests"/OptionFilter_ZeroLengthNamedMember_IsNotMatchedByTheEmptyString).
             T::Option(m) => match m
                 .iter()
                 .position(|x| !x.is_empty() && x.trim().eq_ignore_ascii_case(text.trim()))
@@ -1428,7 +1428,7 @@ impl Parser<'_> {
             },
             T::Enum(id) => {
                 // The list holds the captions first, then the names, so a caption wins over a name that spells the same
-                // (corpus record/filters/EnumFilterByCaption.al: SetFilter_CaptionEqualsOtherName_Result).
+                // (corpus:"LT EFCap Filter": SetFilter_CaptionEqualsOtherName_Result).
                 let named = (self.enums)(*id)?
                     .into_iter()
                     .find(|(_, n)| !n.is_empty() && n.trim().eq_ignore_ascii_case(text.trim()))
@@ -1440,32 +1440,32 @@ impl Parser<'_> {
             }
             // A Guid filter value is braced or plain, with dashes, or the 32 digits alone, in any case; it shows as the braced upper
             // case form. A braced text without dashes, a missing brace, a wrong length, a non-hex digit, a number and a wildcard raise
-            // the Guid format error (P143Guid_Filters.al:P143_GuidBraced, P143_GuidInvalid, P143_GuidEmpty).
+            // the Guid format error (corpus:"LT P143 GuidBraced"/P143_GuidBraced, P143_GuidInvalid, P143_GuidEmpty).
             T::Guid if !text.trim().is_empty() => match crate::evaluate::read_text(self.ty, text.trim()) {
                 Some(v) if !text.trim().starts_with('(') => v,
                 _ => return Err(format!("{INVALID_GUID}{text}")),
             },
-            // A date in a filter (types/date-time/P143Date_EnPlain.al, _EnRanges.al, _EnFormulas.al, _DePlain.al,
+            // A date in a filter (corpus:"LT P143 EnPlain", _EnRanges.al, _EnFormulas.al, _DePlain.al,
             // _DeRanges.al, _DeFormulas.al): month, day and year in that order with `/` (and `.` when the language is German), a closing date
             // as `C` and a date, `T` and `W` (any case) for today and the work date, and in English `CD` the closing date of today, `cd` and
             // `0D` today. The empty text is no filter. A text that is none of these is an error in German (its text is pinned there);
             // in any other language it is refused.
             T::Date if !text.trim().is_empty() && !text.contains(['<', '>']) => date_filter_value(text.trim())?,
             // The empty text is the empty formula: `''` keeps the row without a formula, `<>''` the rows with one
-            // (record/Y70Probes.al:218-262, FilterDateFormula_EmptyText `filter_two_quotes`, `filter_ne_two_quotes`).
+            // (corpus:"LT Y70 Probes"/FilterDateFormula_EmptyText, corpus:"LT Y70 Probes"/GuidAsText_OtherFunctions, FilterDateFormula_EmptyText `filter_two_quotes`, `filter_ne_two_quotes`).
             T::DateFormula if text.trim().is_empty() => Value::DateFormula(String::new()),
             // The empty text on a RecordId field is the empty RecordId: `''` keeps the rows without one, `<>''` the rows with one
-            // (recordref-fieldref/fieldref/FieldRefFilterEmptyText.al:153-190, `neq_text_same_field`, `eq_text_same_field`;
+            // (corpus:"LT FRF Filter Empty Text"/FieldRef_SetRange_EmptyDateFormula_GetFilterText, corpus:"LT FRF Filter Empty Text"/FieldRef_SetRange_EmptyRecordId_GetFilterText, `neq_text_same_field`, `eq_text_same_field`;
             // al-runner issue 7437).
             T::Library(crate::library_kind::LibraryKind::RecordId) if text.trim().is_empty() => {
                 Value::default_for(self.ty)
             }
             // A formula without brackets is the stored formula: `1M` keeps the row of `<1M>`, `<=1M` and `<>1M` compare the
-            // stored texts (record/filters/DateFormulaOperatorFilterText.al:116-134, staging r6980). Pinned for a number and an
+            // stored texts (corpus:"LT R6 Date Formula Filter"/SetFilter_DateFormula_OperatorAndFormula, staging r6980). Pinned for a number and an
             // upper-case unit.
             T::DateFormula if date_formula_step(text.trim()) => Value::DateFormula(format!("<{}>", text.trim())),
             // A date (a formatted Date, `'<=' + Format(D)`) is no formula: BC raises the time-unit error of the value without
-            // its operator (DateFormulaOperatorFilterText.al:95-113, al-runner issue 6998).
+            // its operator (corpus:"LT R6 Date Formula Filter"/SetFilter_DateFormula_OperatorAndDate, al-runner issue 6998).
             T::DateFormula
                 if text.trim().contains('/') && text.trim().bytes().all(|c| c.is_ascii_digit() || c == b'/') =>
             {
@@ -1475,7 +1475,7 @@ impl Parser<'_> {
                 ));
             }
             // A Guid text on a Media field compares with the field's media id, braced or plain, with `=` or `<>` before it: an empty
-            // field equals the null Guid (al-runner issue 5991: streams/media/SoMediaFilter.al SO_MediaFilter_NullGuidForms,
+            // field equals the null Guid (al-runner issue 5991: corpus:"LT SO Media Filter" SO_MediaFilter_NullGuidForms,
             // SO_MediaFilter_MediaIdOfFilledRow, SO_MediaFilter_FieldRefReproShape). Letters, `*` and a number raise the Guid format
             // error, as on a Guid field (SO_MediaFilter_InvalidText `abc`, `star`, `0`).
             T::Library(crate::library_kind::LibraryKind::Media) if !text.trim().is_empty() => {
@@ -1488,12 +1488,12 @@ impl Parser<'_> {
                 }
             }
             // A Guid text on a MediaSet field compares with the field's set id: an empty set equals the null Guid, so `<>` keeps no
-            // empty row (streams/media/SoMediaFilter.al:246-250, SO_MediaSetFilter_NullGuidForms). Any other Guid, braced, bare,
+            // empty row (corpus:"LT SO Media Filter"/SO_MediaSetFilter_NullGuidForms, SO_MediaSetFilter_NullGuidForms). Any other Guid, braced, bare,
             // in lower case or quoted, with `=`, `<>`, `|`, `..` and `&`, the id of the stored set and that of the item inside it,
-            // which matches no row (recordref-fieldref/fieldref/FieldRefFilterMediaGuidText.al:227-251, :288-365;
+            // which matches no row (corpus:"RRF MediaGuid Tests"/MediaSet_SetFilter_FixedGuidText, corpus:"RRF MediaGuid Tests"/MediaSet_SetFilterAndSetRange_FixedGuidArguments, corpus:"RRF MediaGuid Tests"/MediaSet_Filter_IdOfTheStoredSet, corpus:"RRF MediaGuid Tests"/MediaSet_Filter_IdOfTheItemInTheSet, corpus:"RRF MediaGuid Tests"/Media_SetFilter_FixedGuidText;
             // al-runner issue 7461). GetFilter writes the Guid braced in upper case. A text that is no Guid, and a Guid other than
             // the null Guid in a text placeholder argument (`SetFilter(MS, '%1', Format(G))`; the FieldRef form raises the
-            // conversion error, FieldRefFilterMediaGuidText.al:258-296), are not pinned on a MediaSet field: refused.
+            // conversion error, corpus:"RRF MediaGuid Tests"/MediaSet_SetFilterAndSetRange_FixedGuidArguments, corpus:"RRF MediaGuid Tests"/MediaSet_Filter_IdOfTheStoredSet), are not pinned on a MediaSet field: refused.
             T::Library(crate::library_kind::LibraryKind::MediaSet) if !text.trim().starts_with('(') => {
                 match crate::evaluate::read_text(&T::Guid, text.trim()) {
                     Some(Value::Guid(g)) if from_arg && g != [0; 16] => {
@@ -1520,14 +1520,14 @@ impl Parser<'_> {
     fn single(&mut self, t: Tok, case_insensitive: bool) -> Result<FilterExpr, String> {
         use crate::value::RtType as T;
         // `@` and wildcards stay active inside a quoted expression; only the filter operators
-        // are literal there (record/TestFilterQuotedLiterals.al).
+        // are literal there (corpus:"Test Filter Quoted Literals").
         if let (Tok::Quoted(q), T::Text(_) | T::Code(_)) = (&t, self.ty) {
             let (body, ci) = match q.strip_prefix('@') {
                 Some(b) => (b, true),
                 None => (q.as_str(), case_insensitive),
             };
             if body.contains(['*', '?']) || ci {
-                // A Code filter shows upper case with `@` too (types/TestProbeScalarContracts.al:SetFilter_CodeFieldUpperCases).
+                // A Code filter shows upper case with `@` too (corpus:"PA Scalar Contracts"/SetFilter_CodeFieldUpperCases).
                 let body = if matches!(self.ty, T::Code(_)) {
                     filter_upper(body)?
                 } else {
@@ -1549,7 +1549,7 @@ impl Parser<'_> {
         Ok(FilterExpr::Eq(self.typed(t)?))
     }
 
-    /// `<>` before a wildcard pattern on a Text or Code field (record/filters/WildcardGetFilter.al:106-202):
+    /// `<>` before a wildcard pattern on a Text or Code field (corpus:"LT BL Wildcard GetFilter"/Forms_CodeField, corpus:"LT BL Wildcard GetFilter"/Forms_TextField, corpus:"LT BL Wildcard GetFilter"/Placeholders):
     /// `<>A*`, `<>*`, `<>?` and `<>@a*` keep the texts the pattern does not match; a placeholder that holds exactly `*` or `?` is
     /// the literal text (`<>%1` with `*` reads back as `<>'*'` and keeps every row; substituted as a typed value). A placeholder
     /// holding another wildcard text, and the pattern written in quotes, are the pattern too and read back without quotes
@@ -1577,9 +1577,9 @@ impl Parser<'_> {
                 Ok(Some(FilterExpr::NotLike(p, ci)))
             }
             // On a Text field `<>@` before a value without a wildcard keeps the rows that do not equal it without regard to case,
-            // and `<>@` alone keeps none (WcInvalidFilterExpr.al:93-111 `<>@C-A`, `<>@c-b`, `<>@`). A placeholder value that starts
+            // and `<>@` alone keeps none (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed, corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_NotEqualCaseInsensitive `<>@C-A`, `<>@c-b`, `<>@`). A placeholder value that starts
             // with `@` (`'<>%1', '@NO PRINT'`) is the same filter, and on a Code field the value is upper-cased first
-            // (record/filters/PlaceholderAtSignValue.al, staging r6980; al-runner issue 7034).
+            // (corpus:"LT R6 Placeholder At Sign", staging r6980; al-runner issue 7034).
             Some(Tok::Raw(s) | Tok::Arg(s)) if ci && matches!(self.ty, T::Text(_) | T::Code(_)) => {
                 let p = if matches!(self.ty, T::Code(_)) {
                     filter_upper(s)?
@@ -1684,7 +1684,7 @@ impl Parser<'_> {
                 if matches!(self.ty, crate::value::RtType::Code(_)) && self.toks.len() == 1 {
                     return Ok(FilterExpr::AtSignAloneCode(false));
                 }
-                // On a Text field (WcInvalidFilterExpr.al:66-90): `@` alone keeps every row, `@<>` raises, and `@@C-A` reads the
+                // On a Text field (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed): `@` alone keeps every row, `@<>` raises, and `@@C-A` reads the
                 // second `@` as the value's first character (no row holds `@C-A`; GetFilter writes `@@C-A`).
                 if matches!(self.ty, crate::value::RtType::Text(_)) {
                     match (self.toks.get(self.i), self.toks.get(self.i + 1)) {
@@ -1708,7 +1708,7 @@ impl Parser<'_> {
                         return Ok(e);
                     }
                 }
-                // `<` before a date alone on a DateTime field is before the start of that day (P136Filter.al
+                // `<` before a date alone on a DateTime field is before the start of that day (corpus:"LT P136 Filter"
                 // UN_DateTimeFilter_MoreHourForms_3 `<01/15/25`); the other operators before a date alone are not pinned.
                 if let Some(day) = self.toks.get(self.i).and_then(|t| self.day_alone(t)) {
                     if op != "<" {
@@ -1729,7 +1729,7 @@ impl Parser<'_> {
                         Value::Text(String::new().into())
                     }
                     // `<>` alone on a Time, Date or DateTime field raises the filter error (corpus
-                    // master 3eb812ed, record/filters/TimeFilterEmptyText.al:124, :148, :171 `ne alone`).
+                    // master 3eb812ed, corpus:"REC Time Filter Empty Tests"/SetFilter_TimeField_QuotedEmptyText#'ne alone', corpus:"REC Time Filter Empty Tests"/SetFilter_DateField_QuotedEmptyText#'ne alone', corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText#'ne alone' `ne alone`).
                     None if op == "<>"
                         && matches!(
                             self.ty,
@@ -1738,7 +1738,7 @@ impl Parser<'_> {
                     {
                         return Err(format!("{FILTER_SYNTAX}A value is expected after the '<>'."));
                     }
-                    // The same on an Option field (FMOptionBlankField.al `flt_neg`, all eleven tables).
+                    // The same on an Option field (corpus:"LT OB Field" `flt_neg`, all eleven tables).
                     None if op == "<>" && matches!(self.ty, crate::value::RtType::Option(_)) => {
                         return Err(format!(
                             "{FILTER_SYNTAX}{AS_WRITTEN}A value is expected after the '<>'."
@@ -1746,7 +1746,7 @@ impl Parser<'_> {
                     }
                     None => return Err(format!("value expected after `{op}`")),
                 };
-                // `=*` keeps the read-back `='*'` it had, the text of `%1` with `*` (record/filters/W4Filters.al `star_alone`).
+                // `=*` keeps the read-back `='*'` it had, the text of `%1` with `*` (corpus:"W4 Filter Tests" `star_alone`).
                 if op == "=" && matches!(&v, Value::Text(t) | Value::Code(t) if &**t == "*") {
                     self.written_wildcard = before;
                 }
@@ -1761,7 +1761,7 @@ impl Parser<'_> {
             }
             Some("..") => {
                 self.i += 1;
-                // `..` alone on a Date (P81DateFilters.al:149).
+                // `..` alone on a Date (corpus:"LT P81 Date Filters"/SetFilter_Date_RangeForms).
                 if self.date() && self.i == self.toks.len() && self.i == 1 {
                     return Err(format!(
                         "{FILTER_SYNTAX}Both sides of the range ('..') cannot be empty."
@@ -1792,7 +1792,7 @@ impl Parser<'_> {
                         None => None,
                     };
                     // An Integer range with the same two ends shows as `5..5` too (events/table-events/
-                    // BdFilterEvents.al:BdFilter_Int_8 m3, the text a MakeIntFilter subscriber repaired to `5..5`).
+                    // corpus:"BD Filter Event Tests"/BdFilter_Int_8 m3, the text a MakeIntFilter subscriber repaired to `5..5`).
                     if (self.date() || matches!(self.ty, crate::value::RtType::Integer))
                         && hi
                             .as_ref()
@@ -1801,7 +1801,7 @@ impl Parser<'_> {
                         return Ok(FilterExpr::RangeSame(lo));
                     }
                     // GetFilter writes a range of one wildcard text as SetRange does (`='A*B'`, record/filters/
-                    // PlaceholderWildcardValue.al:413); whether a written range with two equal ends reads back the same is not
+                    // corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues); whether a written range with two equal ends reads back the same is not
                     // pinned.
                     if matches!(&lo, Value::Text(t) | Value::Code(t) if t.contains(['*', '?']))
                         && hi
@@ -1817,8 +1817,8 @@ impl Parser<'_> {
                 }
                 // A quoted empty text alone on a DateTime field is the blank DateTime as a range of one value: GetFilter(s) shows
                 // `''..''`, also next to `|`, while `=''`, a range end and the blank DateTime given as %1 show `''` (corpus master
-                // 3eb812ed, record/filters/TimeFilterEmptyText.al:160-172 `empty`, `eq empty`, `range from empty`, `empty or arg`;
-                // record/views/Y71SetViewDateTime.al:125-127 dt_empty_or).
+                // 3eb812ed, corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText `empty`, `eq empty`, `range from empty`, `empty or arg`;
+                // corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText dt_empty_or).
                 if matches!(&lo, Tok::Quoted(q) if q.is_empty()) && matches!(self.ty, crate::value::RtType::DateTime) {
                     return Ok(FilterExpr::RangeSame(Value::DateTime(0)));
                 }
@@ -1829,7 +1829,7 @@ impl Parser<'_> {
 }
 
 /// Whether the wildcard text `s` holds no filter operator, quote or leading `@`: the pattern forms that
-/// record/filters/PlaceholderWildcardValue.al pins after `<>` (`Parser::not_pattern`).
+/// corpus:"REC PhWild Tests" pins after `<>` (`Parser::not_pattern`).
 fn plain_pattern(s: &str) -> bool {
     !s.contains(['&', '|', '(', ')', '<', '>', '=', '\'', '"', '@']) && !s.contains("..")
 }
@@ -1923,7 +1923,7 @@ pub fn filter_language() -> i32 {
 
 /// The filter group `FilterGroup(-1)` writes to: its filters on different fields are alternatives
 /// (a row passes when it matches any of them), while the filters of every other group all have to
-/// match (corpus record/PWFilterGroupOr.al).
+/// match (corpus:"PW FilterGroup Or Probe").
 pub const OR_GROUP: i32 = -1;
 
 /// The refusal of a read that selects rows through `filters`, when one of them has a matching that is not pinned.
@@ -1990,7 +1990,7 @@ pub fn key_cmp(a: &[Value], b: &[Value]) -> Ordering {
 }
 
 /// A Date filter text that is one of the letters `M`, `D`, `CM` or `Y` alone, in an English session
-/// (record/filters/DateFilterLettersWorkDates.al, five work dates): `M` is the Monday of the week of the
+/// (corpus:"LT AD Date Filter Letters", five work dates): `M` is the Monday of the week of the
 /// work date and `D` the work date; `CM` is the last day of the month of Today; `Y` runs from the work date to the end of its year
 /// when that is the year of Today (the work date 2026-01-01). `Y` in another year is refused: it gave `01/01/27..12/31/9999` for
 /// the work date 2030-05-15, which no rule the corpus pins explains.
@@ -2072,7 +2072,7 @@ fn date_filter_value(t: &str) -> Result<Value, String> {
     }
     // The dotted spelling reads like the slashed one in German: `1.1.2027` is the first of January, `17.01.27` has no month 17.
     let slashed;
-    // In an English session `03.01.2020` reads as `03/01/2020` too (record/crud/RcAFilters.al:689, SetFilter_Decimal_Date_
+    // In an English session `03.01.2020` reads as `03/01/2020` too (corpus:"LT RcA SetFilter"/SetFilter_Decimal_Date_Boolean_Option_Enum, SetFilter_Decimal_Date_
     // Boolean_Option_Enum `dateDotted`); pinned for two digits, two digits and four digits only.
     let english_dotted = english && {
         let p: Vec<&str> = t.split('.').collect();
@@ -2091,8 +2091,8 @@ fn date_filter_value(t: &str) -> Result<Value, String> {
     if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, text) {
         return Ok(v);
     }
-    // Dashes read like slashes in an English session when the year has four digits (P81DateFilters.al:SetFilter_Date_InvalidTexts
-    // `01-01-2026`), and with two-digit numbers throughout (record/lt-date-text-forms/DateFilterTextForms.al:
+    // Dashes read like slashes in an English session when the year has four digits (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts
+    // `01-01-2026`), and with two-digit numbers throughout (corpus:"LT DTF Tests":
     // GetRange_DateTextForms_English `separators_short_year` `02-01-26`, GetRange_DayAboveTwelve_English `mm_dd_yy_separators`).
     let dashed_short = t.split('-').count() == 3
         && t.split('-')
@@ -2113,9 +2113,9 @@ fn date_filter_value(t: &str) -> Result<Value, String> {
         }
     }
     // Six digits read as month, day, year in an English or a German session: `020126` is 2026-02-01 and `040126` is 2026-04-01
-    // (recordref-fieldref/fieldref/RangeMinMaxTypes.al:389-565, filters of a Date field; DateFilterTextForms.al:
-    // GetRange_SixDigits_German). Eight digits read the same way with a four-digit year in both (DateFilterTextForms.al:
-    // GetRange_SixDigits_German `eight_digits`); seven digits in an English session (P81DateFilters.al:SetFilter_Date_RangeForms
+    // (corpus:"LT RMM Range MinMax Types"/GetRange_Date_Record_Closed, corpus:"LT RMM Range MinMax Types"/GetRange_Date_FieldRef_Closed, corpus:"LT RMM Range MinMax Types"/GetRange_Date_Record_Open, corpus:"LT RMM Range MinMax Types"/GetRange_Date_FieldRef_Open, filters of a Date field; corpus:"LT DTF Tests":
+    // GetRange_SixDigits_German). Eight digits read the same way with a four-digit year in both (corpus:"LT DTF Tests":
+    // GetRange_SixDigits_German `eight_digits`); seven digits in an English session (corpus:"LT P81 Date Filters"/SetFilter_Date_RangeForms
     // `01012026`, SetFilter_Date_InvalidTexts `0101202`).
     let digits_only = text.bytes().all(|b| b.is_ascii_digit());
     if (english || german) && digits_only {
@@ -2139,7 +2139,7 @@ fn date_filter_value(t: &str) -> Result<Value, String> {
             _ => {}
         }
     }
-    // Four digits are month and day, the year is the work date's (DateFilterTextForms.al:GetRange_DateTextForms_English
+    // Four digits are month and day, the year is the work date's (corpus:"LT DTF Tests"/GetRange_DateTextForms_English
     // `four_digits` 0201 with work date 2031 gives 2031-02-01, GetRange_FourDigits_OtherWorkDate with 2038 gives 2038; German
     // :GetRange_SixDigits_German `four_digits`; `0113` reads, `1301` does not).
     if (english || german) && text.len() == 4 && digits_only {
@@ -2160,8 +2160,8 @@ fn date_filter_value(t: &str) -> Result<Value, String> {
         return read.map_err(|()| format!("{INVALID_DATE}{t}"));
     }
     // The texts the corpus pins as invalid: a number of 4 to 8 digits that is no date, `0`, a text with a letter no
-    // date formula uses (P81DateFilters.al:SetFilter_Date_InvalidTexts, EmptyAndZeroForms `0`, `000000`), and three two-digit
-    // numbers split by dashes (DateFilterTextForms.al:GetRange_DayAboveTwelve_English `dd_mm_yy_separators`).
+    // date formula uses (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts, EmptyAndZeroForms `0`, `000000`), and three two-digit
+    // numbers split by dashes (corpus:"LT DTF Tests"/GetRange_DayAboveTwelve_English `dd_mm_yy_separators`).
     let invalid_shape = (digits_only && matches!(text.len(), 4..=8))
         || dashed_short
         || text == "0"
@@ -2186,7 +2186,7 @@ fn date_formula_step(t: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// record/filters/W4Filters.al UN_SetView_AtSignInValue_* (writer UN's corpus branch, commit d3bcc580): an `@` after the first
+    /// corpus:"W4 Filter Tests" UN_SetView_AtSignInValue_* (writer UN's corpus branch, commit d3bcc580): an `@` after the first
     /// character of a value is a normal character; `@` where a value starts still ignores case.
     #[test]
     fn an_at_sign_inside_a_value_is_a_character() {
@@ -2208,7 +2208,7 @@ mod tests {
         assert!(m(&e, "AT1@") && !m(&e, "AT1"));
     }
 
-    /// record/crud/RcAFilters.al:SetFilter_Integer_Invalid and events/platform-triggers/PtObserve.al:Bad_Int, Bad_Decimal,
+    /// corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid and corpus:"LT W Pt Observe"/Bad_Int, Bad_Decimal,
     /// Bad_Time: the value that fails is named with its type; texts the corpus does not pin stay refused.
     #[test]
     fn a_value_that_does_not_evaluate_names_its_type() {
@@ -2222,7 +2222,7 @@ mod tests {
         );
         assert_eq!(err("abc", &T::Decimal), format!("{NOT_EVALUATED}Decimal\tabc"));
         assert_eq!(err("abc", &T::Time), format!("{NOT_EVALUATED}Time\tabc"));
-        // InvalidDecimalFilter.al:118: `1,5` reads as 15.
+        // corpus:"LT BL Invalid Decimal Filter"/Decimal_Forms: `1,5` reads as 15.
         assert!(parse_filter("1,5", &[], &T::Decimal).is_ok());
         assert!(!err("1,5,6", &T::Decimal).starts_with(NOT_EVALUATED));
         assert!(!err("13:00:00", &T::Time).starts_with(NOT_EVALUATED));
@@ -2232,7 +2232,7 @@ mod tests {
 
     /// Microsoft's Tests-SCM and Tests-ERM filter Date and Guid fields with text they built with `Format`
     /// (`SetFilter("Posting Date", '..' + Format(D))`, `SetFilter(SystemId, Format(G))`): the text reads as `Evaluate`
-    /// reads it (pinned by types/date-time/P143Date_EnPlain.al and the Guid tests); a
+    /// reads it (pinned by corpus:"LT P143 EnPlain" and the Guid tests); a
     /// formula or an empty text stays refused.
     #[test]
     fn a_date_or_guid_filter_reads_formatted_text_as_evaluate_does() {
@@ -2250,7 +2250,7 @@ mod tests {
         assert!(closing.matches_checked(&Value::Date(crate::format::day_from_civil(2027, 1, 17), true)));
         assert!(!closing.matches_checked(&d), "the closing date is not the date");
         assert!(parse_filter("1M", &[], &T::Date).is_err(), "a formula stays refused");
-        // T and W need the session's dates (P143Date_EnFormulas.al).
+        // T and W need the session's dates (corpus:"LT P143 EnFormulas").
         assert!(parse_filter("T", &[], &T::Date).is_err());
         let today = crate::format::day_from_civil(2026, 10, 15);
         let ctx = DateFilterContext {
@@ -2271,7 +2271,7 @@ mod tests {
         });
     }
 
-    /// events/table-events/BdFilterEvents.al: the Time texts an English session reads, the Integer and Decimal texts with a
+    /// corpus:"BD Filter Event Tests": the Time texts an English session reads, the Integer and Decimal texts with a
     /// types/P136Filter.al:354-380 (corpus master, TV_SetView_DateTime_LiteralTexts): a DateTime filter text in
     /// an English session reads `MM/DD/YY HH:MM[:SS[.f]] [AM|PM]`, `''` is the blank DateTime; a date alone stays refused.
     #[test]
@@ -2431,7 +2431,7 @@ mod tests {
         ));
     }
 
-    /// `@` before a braced Guid is the Guid format error (record/filters/Y77GuidFilter.al Record_Shapes5To6 `shape5`).
+    /// `@` before a braced Guid is the Guid format error (corpus:"LT Y77 Guid Filter" Record_Shapes5To6 `shape5`).
     #[test]
     fn a_guid_filter_with_an_at_sign_before_the_guid_is_invalid() {
         use crate::value::RtType as T;
@@ -2441,21 +2441,21 @@ mod tests {
     }
 
     /// Microsoft's Library - ERM `GetDiscountPaymentTerm` filters a DateFormula field with `<>` and the empty text: there the
-    /// empty text is the empty formula (record/Y70Probes.al:218-262, FilterDateFormula_EmptyText).
+    /// empty text is the empty formula (corpus:"LT Y70 Probes"/FilterDateFormula_EmptyText, corpus:"LT Y70 Probes"/GuidAsText_OtherFunctions, FilterDateFormula_EmptyText).
     #[test]
     fn a_date_formula_filter_reads_the_empty_text_as_the_empty_formula() {
         use crate::value::RtType as T;
         let not_blank = parse_filter("<>''", &[], &T::DateFormula).expect("<> the empty formula");
         assert!(!not_blank.matches_checked(&Value::DateFormula(String::new())));
         assert!(not_blank.matches_checked(&Value::DateFormula("<1M>".into())));
-        // A formula without brackets is the stored formula (record/filters/DateFormulaOperatorFilterText.al:116-134, staging r6980).
+        // A formula without brackets is the stored formula (corpus:"LT R6 Date Formula Filter"/SetFilter_DateFormula_OperatorAndFormula, staging r6980).
         let one_month = parse_filter("1M", &[], &T::DateFormula).expect("a formula without brackets");
         assert!(one_month.matches_checked(&Value::DateFormula("<1M>".into())));
         assert!(!one_month.matches_checked(&Value::DateFormula("<1D>".into())));
     }
 
     /// An angle-bracketed formula is no DateFormula filter: the closing `>` is not expected (errors/lt-ms-refusals-136/
-    /// P136Filter.al:P136_SetFilter_DateFormula `oneMAngles`, `oneDAngles`; record/Y70Probes.al:249-258).
+    /// corpus:"LT P136 Filter"/P136_SetFilter_DateFormula `oneMAngles`, `oneDAngles`; corpus:"LT Y70 Probes"/FilterDateFormula_EmptyText).
     #[test]
     fn a_date_formula_filter_in_angle_brackets_does_not_expect_the_closing_bracket() {
         use crate::value::RtType as T;
@@ -2463,9 +2463,9 @@ mod tests {
             let e = parse_filter(text, &[], &T::DateFormula).expect_err(text);
             assert_eq!(e, did_not_expect(">"), "{text}");
         }
-        // An open bracket is a less-than filter on a formula, as `<=1M` is (DateFormulaOperatorFilterText.al:130).
+        // An open bracket is a less-than filter on a formula, as `<=1M` is (corpus:"LT R6 Date Formula Filter"/SetFilter_DateFormula_OperatorAndFormula).
         assert!(parse_filter("<1M", &[], &T::DateFormula).is_ok());
-        // A text of letters that is no unit needs a time unit (Y77GuidFilter.al DateFormula_TextFilter_SetFilterOther `sf_plain`).
+        // A text of letters that is no unit needs a time unit (corpus:"LT Y77 Guid Filter" DateFormula_TextFilter_SetFilterOther `sf_plain`).
         let e = parse_filter("abc", &[], &T::DateFormula).unwrap_err();
         assert!(
             e.contains(
@@ -2476,8 +2476,8 @@ mod tests {
     }
 
     /// A quoted empty text in a Date filter is the blank date: `''` finds the blank rows, `<>''` the others
-    /// (corpus record/load-fields/P81DateFilters.al:193-194, z9 and z10), and `''..01/01/26` is the range
-    /// from the blank date (same file, :294 and :308, where %1 holds 0D). Item's GetFilter("Date Filter") gives that text back
+    /// (corpus:"LT P81 Date Filters"/SetFilter_Date_EmptyAndZeroForms, z9 and z10), and `''..01/01/26` is the range
+    /// from the blank date (same file, corpus:"LT P81 Date Filters"/SetFilter_Date_Placeholders_TwoDates, where %1 holds 0D). Item's GetFilter("Date Filter") gives that text back
     /// to SetFilter in Transfer Line.FilterLinesWithItemToPlan.
     #[test]
     fn a_date_filter_reads_a_quoted_empty_text_as_the_blank_date() {
@@ -2510,7 +2510,7 @@ mod tests {
         assert!(!FilterExpr::Ne(Value::Text("a".into())).matches_checked(&Value::Text("a".into())));
     }
 
-    // record/filters/UcQuotedValues.al SetView_FilterGreaterB `view_txt_plain_ids` and PageAndQuery_FilterGreaterB
+    // corpus:"LT UC Quoted Values" SetView_FilterGreaterB `view_txt_plain_ids` and PageAndQuery_FilterGreaterB
     // `page_txt_ids`: `>B` on a Text field keeps C, zzz and Diana's (Meals), not a>b or a> (the collation order, letters
     // without regard to case first).
     #[test]
@@ -2572,7 +2572,7 @@ mod tests {
         parse_filter(text, &[], &RtType::Option(m.into()))
     }
 
-    // types/TestEnumBlankOptionFilterTests.Codeunit.al: option member names match with both
+    // corpus:"EBF Blank Option Filter Tests": option member names match with both
     // sides trimmed and case ignored, zero-length member names are skipped, and only then
     // is the text read as an ordinal.
     #[test]
@@ -2668,7 +2668,7 @@ mod tests {
         (0..4).filter(|v| f.matches_checked(&Value::Enum(7, *v))).collect()
     }
 
-    // corpus record/TestCalcFormulaQuotedFilterHeader.Table.al:21-52: member names with
+    // corpus:table:"CFQ Header": member names with
     // spaces, parentheses and a blank member, once the quotes are single quotes.
     #[test]
     fn enum_filters_take_member_names_and_ordinals() {
@@ -2711,7 +2711,7 @@ mod tests {
 
     #[test]
     fn option_filter_matches_member_names_trimmed_case_blind_and_skips_zero_length_members() {
-        // corpus types/TestEnumBlankOptionFilterTests.Codeunit.al:1-12, :187-205
+        // corpus the file header of corpus:"EBF Blank Option Filter Tests", corpus:"EBF Blank Option Filter Tests"/OptionFilter_ZeroLengthNamedMember_IsNotMatchedByTheEmptyString
         let members: Vec<String> = vec!["".into(), "Draft".into(), " ".into()];
         let ty = RtType::Option(members.into());
         let ord = |f: &FilterExpr| {
@@ -2732,7 +2732,7 @@ mod tests {
 
     #[test]
     fn at_and_wildcards_stay_active_inside_a_quoted_expression() {
-        // record/TestFilterQuotedLiterals.al: `'@*Smith & Sons*'` ("quote so &, (, ), =, | are literal,
+        // corpus:"Test Filter Quoted Literals": `'@*Smith & Sons*'` ("quote so &, (, ), =, | are literal,
         // and keep @ and * active"): a case-insensitive "contains" filter on a value with operators in it.
         let f = pf("'@*Smith & Sons*'", &[], RtType::Text(None));
         assert!(f.matches_checked(&Value::Text("Mr smith & sons LLC".into())));
@@ -2863,7 +2863,7 @@ mod compare_error_tests {
         assert!(crate::assumptions::take_hits().is_empty());
     }
 
-    /// The filter errors of a Text field pinned by record/crud/RcAFilters.al:640-660 (SetFilter_Text_Invalid), by whole filter
+    /// The filter errors of a Text field pinned by corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid (SetFilter_Text_Invalid), by whole filter
     /// text (`set_filter_text_error`, for Record.SetFilter and FieldRef.SetFilter). Every other caller refuses these texts; the
     /// blank, placeholder and wildcard variants and a Code field keep main's answers; an ordered operator without a value on a
     /// Text field refuses (review of al-runner PR 8220, probe fe-obs E04-E09, E27-E39).

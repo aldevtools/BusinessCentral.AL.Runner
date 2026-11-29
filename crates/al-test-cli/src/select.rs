@@ -92,6 +92,7 @@ mod tests {
                 id,
                 TestCodeunit {
                     id,
+                    name: format!("Test {id}"),
                     area: area.into(),
                     file: PathBuf::from(file),
                     tests: vec![],

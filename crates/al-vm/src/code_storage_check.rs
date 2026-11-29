@@ -1,4 +1,5 @@
-//! The values a Code field the database stores as a number (`SQLDataType`) takes on Insert, Modify and Rename.
+//! How the database stores a Code field (`code_storage`), and the values a Code field it stores as a number (`SQLDataType`)
+//! takes on Insert, Modify and Rename.
 
 use crate::Session;
 use al_builtins::native::{Signal, unsupported};
@@ -232,5 +233,26 @@ impl Session {
             ),
             number.1,
         ))
+    }
+}
+
+/// How the database stores field `f`: a Code field's `SQLDataType` (record/table-properties/XTableObjects.al:127-129).
+/// `Varchar` and no property store it as text; any other value that is no Integer or BigInteger is `Other`.
+pub(crate) fn code_storage(f: &al_ir::Field) -> al_data::CodeStorage {
+    if !matches!(f.ty, RtType::Code(_)) {
+        return al_data::CodeStorage::Text;
+    }
+    match f
+        .properties
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("SQLDataType"))
+        .map(|(_, v)| v.trim())
+    {
+        Some(v) if v.eq_ignore_ascii_case("Integer") => al_data::CodeStorage::Integer,
+        Some(v) if v.eq_ignore_ascii_case("BigInteger") => al_data::CodeStorage::BigInteger,
+        Some(v) if v.eq_ignore_ascii_case("Variant") => al_data::CodeStorage::Variant,
+        Some(v) if v.eq_ignore_ascii_case("Varchar") => al_data::CodeStorage::Text,
+        Some(_) => al_data::CodeStorage::Other,
+        None => al_data::CodeStorage::Text,
     }
 }

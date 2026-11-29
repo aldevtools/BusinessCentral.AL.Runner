@@ -1,12 +1,12 @@
 //! `Format(Value, Length, FormatString)`: format strings with `<...>` codes.
 //!
 //! The format-string language is large. Only the codes a corpus test uses are understood, with the
-//! widths they are used with: `<Standard Format,N>` (types/TestFormatBooleanContracts.al:36,44),
+//! widths they are used with: `<Standard Format,N>` (corpus:"Test Format Boolean Contracts"/Format_True_StandardFormat2_Returns1, corpus:"Test Format Boolean Contracts"/Format_False_StandardFormat2_Returns0),
 //! `<Integer>`, `<Integer,N>`, `<Integer Thousand>`, `<Decimals,N>`, `<Sign>`, `<Sign,N>`,
 //! `<Filler Character,C>` and `<Precision,A:B>` on numbers, and `<Year>`, `<Year4>`, `<Month>`,
 //! `<Month,2>`, `<Month Text>`, `<Day>`, `<Day,2>`, `<Weekday Text>`, `<Closing>`, `<Hours24,2>`,
 //! `<Hours12,2>`, `<Minutes,2>`, `<Seconds,2>` and `<AM/PM>` on dates and times
-//! (types/TestDateRoundFormatStringContracts.al:Format_PictureCodes; testpage/TestPageTemporalSetValue_Page.al:47-65).
+//! (corpus:"Probe Date Round Format"/Format_PictureCodes; corpus:page:"ALT Temporal Globals").
 //! Any other code, or one of these on another type or in another width, is refused.
 //!
 //! Entry points: `format_with_string`.
@@ -59,7 +59,7 @@ const WEEKDAYS: [&str; 7] = [
 ];
 
 /// Marks an error string of [`format_with_string`] as the platform's "invalid field or attribute" error (the caller
-/// raises it; text/TestProbeTextDateFormatContracts.al:Format_FormatStrings_Number, Format_OptionFieldAndOptionVariable).
+/// raises it; corpus:"PA Text Date Format"/Format_FormatStrings_Number, Format_OptionFieldAndOptionVariable).
 pub const INVALID_FORMAT_MARK: &str = "\u{1}invalid-format:";
 
 /// What the codes that come after a number's digits need to know from the whole string.
@@ -75,8 +75,8 @@ struct Numeric {
     precision_single: bool,
     /// The precision code comes after a `<Standard Format,N>` code.
     precision_after_std: bool,
-    /// A negative number `<Precision,0:3>` rounded to zero: `<Sign>` still shows `-` (FormatPrecision03Comma.al:59 `-0.0004` is
-    /// `-0`). Pinned for 0:3 and 2:5 (FormatCommaFormatString.al:Vq_Precision25_SignPositions_Integer, `-0.000001` is `-0.00`).
+    /// A negative number `<Precision,0:3>` rounded to zero: `<Sign>` still shows `-` (corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Sign_Integer_Decimals_Comma `-0.0004` is
+    /// `-0`). Pinned for 0:3 and 2:5 (corpus:"LT FCF Format Comma String"/Vq_Precision25_SignPositions_Integer, `-0.000001` is `-0.00`).
     negative_zero: bool,
 }
 
@@ -105,7 +105,7 @@ const CODE_NAMES: [&str; 22] = [
     "Quarter",
 ];
 
-/// `name` is a leading part of `Filler Character` shorter than it, in any case (Y70Probes.al:31-79).
+/// `name` is a leading part of `Filler Character` shorter than it, in any case (corpus:"LT Y70 Probes"/FormatCode_FillerChar, corpus:"LT Y70 Probes"/FormatCode_FillerCharPrefixes).
 fn is_short_filler(name: &str) -> bool {
     const FULL: &str = "Filler Character";
     !name.is_empty() && name.len() < FULL.len() && FULL[..name.len()].eq_ignore_ascii_case(name)
@@ -114,7 +114,7 @@ fn is_short_filler(name: &str) -> bool {
 /// The codes of `template` spelled as this module knows them: a code name in any case, and blanks after the comma and before the
 /// closing bracket of its argument (`<precision, 2:2><standard format,0>`, `<Precision,2:2 >`). A blank around the name itself makes
 /// the code invalid (`< Sign >`, `<Sign ><Integer >`, `<Sign , 1>`), which is left for the code to reject
-/// (format-evaluate/P144FormatCodes.al:P144_Int_SignInteger, P144_Int_Precision, P144_Dec_*).
+/// (corpus:"LT P144 Format Codes"/P144_Int_SignInteger, P144_Int_Precision, P144_Dec_*).
 /// A leading part of `Filler Character` stands for it (`is_short_filler`); `None` when the template needs no change.
 fn canonical_template(template: &str, decimal: bool) -> Option<String> {
     let mut out = String::with_capacity(template.len());
@@ -132,11 +132,11 @@ fn canonical_template(template: &str, decimal: bool) -> Option<String> {
             Some((n, a)) => (n, Some(a)),
             None => (code, None),
         };
-        // `<Decimal,3>` is read as `<Decimals,3>` (format-evaluate/FormatCurrencyPrefix.al:P157_NotAtStart `beforeSign`,
+        // `<Decimal,3>` is read as `<Decimals,3>` (corpus:"LT Fmt Currency Prefix"/P157_NotAtStart `beforeSign`,
         // `integerDecimal`: `1234.5` shows `1,234.50` and `1234.50`). The bare `<Decimal>` is `<Decimals>` on a Decimal
-        // (language/R6901DecimalFieldFormat.al, `R6901_Decimal_*`: the plain field and the variable); on other
+        // (corpus:"LT R6901 Dec Field Format", `R6901_Decimal_*`: the plain field and the variable); on other
         // types it is not pinned and stays invalid.
-        // `<Int,4>` is `<Integer,4>` (record/Y70Probes.al:65 `int_int` is `0005`).
+        // `<Int,4>` is `<Integer,4>` (corpus:"LT Y70 Probes"/FormatCode_FillerCharPrefixes `int_int` is `0005`).
         let bare_decimal = decimal && name.eq_ignore_ascii_case("Decimal") && arg.is_none();
         let name = if name.eq_ignore_ascii_case("Decimal") && (arg.is_some() || bare_decimal) {
             "Decimals"
@@ -147,7 +147,7 @@ fn canonical_template(template: &str, decimal: bool) -> Option<String> {
         };
         // Any leading part of `Filler Character` names it (`Filler Char`, `Filler`, `Fil`, `F`, in any case); a longer name
         // (`Filler Charx`, `Filler Characters`) and a blank after the comma of a short spelling (`<Filler Char, 0>`) are invalid
-        // (record/Y70Probes.al:31-79 FormatCode_FillerChar, FormatCode_FillerCharPrefixes).
+        // (corpus:"LT Y70 Probes"/FormatCode_FillerChar, corpus:"LT Y70 Probes"/FormatCode_FillerCharPrefixes FormatCode_FillerChar, FormatCode_FillerCharPrefixes).
         let short_filler = is_short_filler(name) && !arg.is_some_and(|a| a.starts_with(' '));
         let known = CODE_NAMES
             .iter()
@@ -156,7 +156,7 @@ fn canonical_template(template: &str, decimal: bool) -> Option<String> {
             Some(c) => {
                 let arg = arg.map(|a| {
                     // A blank is a filler character of its own: `<Filler Character, >` pads with blanks (types/decimal-integer/
-                    // ScT70052.al:84,94).
+                    // corpus:"LT ScT Fmt Integer"/Integer_Strings).
                     if *c == "Filler Character" && a == " " {
                         a
                     } else if *c == "Filler Character" {
@@ -189,9 +189,9 @@ pub fn format_with_string(v: &Value, length: i32, template: &str, ctx: &dyn Form
 
 /// `format_with_string` of a Decimal field's value already rounded to the field's most places, where `<Decimals>` shows at
 /// least the field's fewest places (DecimalPlaces 2:2 writes `.00` for 5, 0:5 nothing; types/lt-at-partner-gaps/
-/// AtPrecisionStandardFormat2.al:969-1047, RO_FieldFormatStrings_DecimalPlacesFields_*). A `<Decimals,N>` keeps its own width.
+/// corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_DeDe, RO_FieldFormatStrings_DecimalPlacesFields_*). A `<Decimals,N>` keeps its own width.
 /// `negative_zero`: the field's value was negative and rounded to zero, which `<Sign>` still shows as `-`
-/// (language/R6901DecimalFieldFormat.al, `R6901_SignIntegerDecimal_C` v8).
+/// (corpus:"LT R6901 Dec Field Format", `R6901_SignIntegerDecimal_C` v8).
 pub fn format_with_field_places(
     v: &Value,
     length: i32,
@@ -203,8 +203,8 @@ pub fn format_with_field_places(
     if matches!(v, Value::DateFormula(_)) {
         crate::format::date_formula_length(length).map_err(fail)?;
     }
-    // `<Text>` alone on a TextBuilder is its text, padded on the right to the length like a plain Format (TxCTextBuilderEdit.al:
-    // 716-733 `text_string`, `length8_text_string`). Other codes on it are not pinned.
+    // `<Text>` alone on a TextBuilder is its text, padded on the right to the length like a plain Format (corpus:"LT TxC TB Text Interop"/Format_TextBuilder_LengthAndFormatString
+    // `text_string`, `length8_text_string`). Other codes on it are not pinned.
     if template == "<Text>" && matches!(v, Value::Library(crate::library_kind::LibraryKind::TextBuilder, _)) {
         return format_value(v, length, 0, ctx).map_err(fail);
     }
@@ -231,7 +231,7 @@ fn format_codes(
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     // A Guid takes no format string without codes: the platform asks for the standard format number -1
-    // (types/decimal-integer/ScT70054.al:Guid_FormatStrings `af79`).
+    // (corpus:"LT ScT Guid"/Guid_FormatStrings `af79`).
     if matches!(v, Value::Guid(_)) && !template.contains('<') {
         return Err(format!(
             "{RAISE_MARK}InvalidStandardFormat{RAISE_MARK}Standard format number -1 does not exist for the type 'GUID'."
@@ -257,7 +257,7 @@ fn format_codes(
         let after = &rest[open + 1..];
         let Some(close) = after.find('>') else {
             // `<Precision,2:2` on a Decimal is the invalid-format error (format-evaluate/
-            // P86FormatDecimal.al:Str_Mid_5 `s46`); on other types it is not pinned.
+            // corpus:"LT P86 Format Decimal"/Str_Mid_5 `s46`); on other types it is not pinned.
             if matches!(v, Value::Decimal(_) | Value::Integer(_) | Value::BigInteger(_)) {
                 return Err(format!("{INVALID_FORMAT_MARK}{template}"));
             }
@@ -268,7 +268,7 @@ fn format_codes(
     }
     pieces.push((false, rest));
     // A Duration takes no date, time or number code: `<Integer Thousand>` and `<Hours24,2>:<Minutes,2>` are the invalid-format
-    // error (types/duration/DurationSumTyped.al:86,95 `af74`; types/date-time/Format.al:473,499 `af279`).
+    // error (corpus:"LT DurSum Typed"/Sum_FormatWithFormatString `af74`; corpus:"LT DtT Format"/Duration_Format `af279`).
     // Other codes on a Duration are not pinned.
     if matches!(v, Value::Duration(_))
         && pieces.iter().any(|(c, _)| *c)
@@ -278,11 +278,11 @@ fn format_codes(
     {
         return Err(format!("{INVALID_FORMAT_MARK}{template}"));
     }
-    // A code the type does not take (format-evaluate/format-matrix/FMDateTime.al, corpus PR 1250; `code_invalid_on`).
+    // A code the type does not take (corpus:"LT FM Date Time", corpus PR 1250; `code_invalid_on`).
     if pieces.iter().any(|(c, t)| *c && code_invalid_on(v, t)) {
         return Err(format!("{INVALID_FORMAT_MARK}{template}"));
     }
-    // `<Integer,6><Filler Character,0>` on a Byte is the invalid-format error (types/decimal-integer/ScT70052.al:182,197).
+    // `<Integer,6><Filler Character,0>` on a Byte is the invalid-format error (corpus:"LT ScT Fmt Integer"/Byte_Format).
     if matches!(v, Value::Byte(_))
         && pieces.iter().any(|(c, _)| *c)
         && pieces
@@ -296,7 +296,7 @@ fn format_codes(
     if matches!(v, Value::Option(_, m) if crate::sysenum::is_field_class(m)) && template == "<Text>" {
         return Err(format!("{INVALID_FORMAT_MARK}{template}"));
     }
-    // A filler after the `<Text,N>` on a Text stays with `text_template` (AxFillerBuilderAutoFormat.al:101-136).
+    // A filler after the `<Text,N>` on a Text stays with `text_template` (corpus:"LT AX Filler Builder AutoFmt"/FillerChar_Text, corpus:"LT AX Filler Builder AutoFmt"/FillerChar_DirectFormatCalls).
     let filler_after_text = pieces
         .iter()
         .filter(|(c, _)| *c)
@@ -314,14 +314,14 @@ fn format_codes(
         }
     }
     // The undefined Date and DateTime format as the empty text, literal text and separators too, for every code that is valid on
-    // the type: the same string on a defined value tells which codes are valid (format-evaluate/P144DateTextWidth.al
+    // the type: the same string on a defined value tells which codes are valid (corpus:"LT P144 Date Text Width"
     // Format_UndefinedDate_IssueStrings, _SingleCodes, _TextAndStandardCodes, _FormatStrings_De, corpus PR 1247, al-runner issue
-    // 7378; format-evaluate/format-matrix/FMDateTime.al:100-221, :2044-2180, corpus PR 1250: `<Day Text>`, `<Hours24>`,
+    // 7378; corpus:"LT FM Date Time"/Format_Date_0D_1, corpus:"LT FM Date Time"/Format_Date_0D_2, corpus:"LT FM Date Time"/Format_Date_20260309D_1, corpus:"LT FM Date Time"/Format_DateTime_0DT_1, corpus:"LT FM Date Time"/Format_DateTime_0DT_2, corpus:"LT FM Date Time"/Format_DateTime_0DT_3, corpus PR 1250: `<Day Text>`, `<Hours24>`,
     // `<Integer>` and `<Text>` on 0D, `<Closing>` and `<Text>` on 0DT are the invalid-format error; every standard format code
-    // on 0DT is the empty text). Earlier pins: types/date-time/Format.al QR_DateTime_Format_StampStrings_Undefined,
+    // on 0DT is the empty text). Earlier pins: corpus:"LT DtT Format" QR_DateTime_Format_StampStrings_Undefined,
     // QR_Date_Format_StampStrings.
     // `<Hours24,2>:<Minutes,2>` on 0D is the invalid-format error, with and without a length (format-evaluate/format-length/
-    // FormatLengthStrings.al:858-860). The same string on a defined Date is not pinned.
+    // corpus:"FLN Fmt Strings"/UndefinedDateTime_Hours24Minutes_Length). The same string on a defined Date is not pinned.
     if matches!(v, Value::Date(0, false)) && template == crate::format::length::TIME_HOURS_MINUTES {
         return Err(format!("{INVALID_FORMAT_MARK}{template}"));
     }
@@ -344,7 +344,7 @@ fn format_codes(
             }
             Err(e) if e.starts_with(INVALID_FORMAT_MARK) || e.starts_with(RAISE_MARK) => Err(e),
             // The defined value's text is not pinned here (a German weekday name), the code is valid on the type all the same
-            // (FMDateTime.al:988-989, :1045 `<Weekday Text>` on 0D under 1031; :2069 `<Weekday>` on 0DT).
+            // (corpus:"LT FM Date Time"/Format_Date_0D_de_1, corpus:"LT FM Date Time"/Format_Date_0D_de_2 `<Weekday Text>` on 0D under 1031; corpus:"LT FM Date Time"/Format_DateTime_0DT_1 `<Weekday>` on 0DT).
             Err(_) if pieces.iter().all(|(c, t)| !c || valid_on_undefined(v, t)) => {
                 Ok(crate::format::pad(String::new(), length))
             }
@@ -368,9 +368,9 @@ fn format_codes(
     let mut out = String::new();
     let temporal = matches!(v, Value::Date(..) | Value::Time(_) | Value::DateTime(_));
     // `<Filler Character,0>` right after a code: on a Time it pads `<Hours24,2>` and `<Hours12,2>` with zeros instead of
-    // blanks (types/date-time/Format.al:QR_Time_Format_StampStrings `t1`, `t4`, `t5`, `z1`, `z4`, `z5`); after the other
+    // blanks (corpus:"LT DtT Format"/QR_Time_Format_StampStrings `t1`, `t4`, `t5`, `z1`, `z4`, `z5`); after the other
     // codes of a date or time it changes nothing (QR_DateTime_Format_StampStrings_Morning `m1`, `m2`, `m11`). Before a code it
-    // does not apply (format-evaluate/AjScalars.al:Format_FillerCharacter_OnTime_3 `    900007`).
+    // does not apply (corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_3 `    900007`).
     let filler_after = |i: usize| {
         temporal
             && pieces.get(i + 1).is_some_and(|(c, t)| !c && t.is_empty())
@@ -378,7 +378,7 @@ fn format_codes(
     };
     for (i, &(is_code, text)) in pieces.iter().enumerate() {
         // At the start of the string the filler characters `#` and `*` change nothing on a date or time: `<Filler Character,#><Day,4>`
-        // is `0005` on a Date, `<Filler Character,*><Hours12,4>` `   9` on a Time (format-evaluate/AjScalars.al:269-270,
+        // is `0005` on a Date, `<Filler Character,*><Hours12,4>` `   9` on a Time (corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDateTime,
         // 292, 323). Other characters are not pinned.
         if is_code
             && temporal
@@ -409,8 +409,8 @@ fn format_codes(
             })?;
             match (v, text) {
                 (Value::Time(_), "Hours24,2" | "Hours12,2") => out.push_str(&part.replace(' ', "0")),
-                // `<Day,4>` and `<Month,4>` of a Date or DateTime pad with zeros already (AjScalars.al:266,272,282,295).
-                // `<Year4,N>` and `<Year,N>` too (FormatDateCodeWidths.al Date_Format_IssueStrings, corpus branch
+                // `<Day,4>` and `<Month,4>` of a Date or DateTime pad with zeros already (corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDateTime, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_1, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_2).
+                // `<Year4,N>` and `<Year,N>` too (corpus:"DT Format Date Code Width" Date_Format_IssueStrings, corpus branch
                 // al-runtime-rs-staging-r6963: `<Filler Character,0><Year4,6>` is 002016, `<Filler Character,0><Year,4>` 0016).
                 (Value::Date(..) | Value::DateTime(_), t)
                     if ["Day,", "Month,", "Year4,", "Year,"].iter().any(|p| t.starts_with(p)) =>
@@ -445,13 +445,13 @@ fn format_codes(
             out.push_str(text);
         }
     }
-    // A result longer than the length is cut to it (P86FormatDecimal.al:1091 `l4`; a Date: types/date-time/Format.al:537
-    // `date len 5 custom`; a Time: Format.al:912, :918 TU_Time_Format_CodeNames). Which values take a length: `format::length`
+    // A result longer than the length is cut to it (corpus:"LT P86 Format Decimal"/Len_WithFormatString#'l4' `l4`; a Date: corpus:"LT DtT Format"/Format_Length_Truncation
+    // `date len 5 custom`; a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames TU_Time_Format_CodeNames). Which values take a length: `format::length`
     // (`cuts_to_length`, the gate's own type list). An Integer or BigInteger is cut the same, and an Integer in a negative length
     // is cut to its first |length| characters too (format-evaluate/format-length/FormatLengthIntegerString.al:34, :36, :39,
     // :204); a Date, a Time and a DateTime in either sign: `cuts_to_length`. The cut
     // also reaches the lone `<Standard Format,0>` gate (`lone_standard_format`): an Integer or BigInteger longer than a positive
-    // length now passes clean, pinned at format-evaluate/format-length/FormatLengthNeighbors.al:413 (BigInteger) and :453
+    // length now passes clean, pinned at corpus:"FLN Length Neighbors"/StandardFormatString_Length_3 (BigInteger) and corpus:"FLN Length Neighbors"/StandardFormatString_Length_4
     // (Integer).
     let cut = crate::format::length::cuts_to_length(v, length);
     if cut && out.chars().count() > length.unsigned_abs() as usize {
@@ -493,12 +493,12 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
         "<Sign><Integer><Decimals><Comma,,>",
         "<Sign><Integer><Decimals><Comma>",
         "<Decimals><Comma,.>",
-        // format-evaluate/FormatCommaMore.al (an Integer value; the same strings on a Decimal read below).
+        // corpus:"LT FCM Tests" (an Integer value; the same strings on a Decimal read below).
         "<Integer><Comma,,><Decimals>",
         "<Integer Thousand><Comma,.><Decimals,3>",
     ];
     // The strings that read on a Decimal as the same string without the `<Comma,..>` element, the decimal point staying a point
-    // (FormatCommaMore.al:Format_CommaBeforeDecimals_Decimal, :Format_CommaWithThousandAndWidth_Decimal).
+    // (corpus:"LT FCM Tests"/Format_CommaBeforeDecimals_Decimal, corpus:"LT FCM Tests"/Format_CommaWithThousandAndWidth_Decimal).
     const COMMA_DROPPED: [(&str, &str); 7] = [
         ("<Integer><Comma,,><Decimals>", "<Integer><Decimals>"),
         ("<Integer Thousand><Comma,,><Decimals>", "<Integer Thousand><Decimals>"),
@@ -524,7 +524,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
         Value::Decimal(_) => {
             let (plain, point) = match template {
                 "<Sign><Integer><Decimals><Comma,.>" => (SIGN_INT_DEC, '.'),
-                // format-evaluate/FormatCommaMore.al Format_SignIntegerDecimalsWidth3Comma_Lang1033/_Lang2055/_Lang1031
+                // corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_Lang1033/_Lang2055/_Lang1031
                 // (BC 27, 28, 29): width 3 includes the point; a longer fraction is `***`, not rounded. Only Length 0 is pinned.
                 "<Sign><Integer><Decimals,3><Comma,.>" if length == 0 => ("<Sign><Integer><Decimals,3>", '.'),
                 "<Integer><Comma,.><Decimals>" => ("<Integer><Decimals>", '.'),
@@ -548,7 +548,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                 "<Precision,3:3><Sign><Integer><Decimals><Comma,,>" => {
                     ("<Precision,3:3><Sign><Integer><Decimals>", ',')
                 }
-                // Corpus master (corpus PR 871: json/Np4FormatJson.al NP4_Format_Precision33_CommaDot,
+                // Corpus master (corpus PR 871: corpus:"LT NP4 Format Json" NP4_Format_Precision33_CommaDot,
                 // _OtherCommaChars): the character after `Comma,` is
                 // the decimal point, whatever it is (`1234;568`, `1234 568`, `1234x568`).
                 t @ ("<Precision,3:3><Sign><Integer><Decimals><Comma,.>"
@@ -561,7 +561,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                     let cut = t.len() - "<Comma,.>".len();
                     (&t[..cut], t[cut + "<Comma,".len()..].chars().next().unwrap_or('.'))
                 }
-                // Corpus master (corpus PR 886) format-evaluate/FormatPrecision03Comma.al:68, :87, :106: with
+                // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Sign_IntegerThousand_Decimals_Comma, corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Integer_Decimals_Comma, corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Comma_First_Prec03: with
                 // `<Integer Thousand>`, without `<Sign>`, and with `<Comma,.>` first, which reads as the strings without it.
                 "<Precision,0:3><Sign><Integer Thousand><Decimals><Comma,.>" => {
                     ("<Precision,0:3><Sign><Integer Thousand><Decimals>", '.')
@@ -613,7 +613,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                 ))
             }
         }
-        // A BigInteger, a Duration and a DateTime (FormatCommaMore.al:Format_CommaOnOtherTypes, :Format_CommaWithoutDecimals_OtherTypes):
+        // A BigInteger, a Duration and a DateTime (corpus:"LT FCM Tests"/Format_CommaOnOtherTypes, corpus:"LT FCM Tests"/Format_CommaWithoutDecimals_OtherTypes):
         // the element alone writes nothing; `<Integer Thousand>` before it reads on a BigInteger and is invalid on the others;
         // a `<Decimals>` after it is invalid on all three.
         Value::BigInteger(_) | Value::Duration(_) | Value::DateTime(_) => match template {
@@ -641,7 +641,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
     }
 }
 
-/// `<Comma,x>` in a format string of a Time or a DateTime (types/date-time/FormatSecondDecComma.al, corpus branch
+/// `<Comma,x>` in a format string of a Time or a DateTime (corpus:"DT Format Second Dec Comma", corpus branch
 /// al-runtime-rs-staging-r6963, Time_Format_SecondDecComma, _More, DateTime_Format_SecondDecComma): the element writes nothing.
 /// Right after `<Second dec>` or `<Second dec.>` (without a width) it sets the character that code writes before the fraction
 /// (`143059,123` for `<Comma,,>`); before it, after `<Seconds,2>`, or with `<Thousands>` it changes nothing. Pinned only with the
@@ -730,7 +730,7 @@ fn numeric_of(
             let (Some(f), None) = (it.next(), it.next()) else {
                 return Err(format!("code `<{text}>`"));
             };
-            // A filler before the integer code pads with blanks (P86FormatDecimal.al:Str_Mid_3 `s24`, `<Filler Character,#><Integer,8>`);
+            // A filler before the integer code pads with blanks (corpus:"LT P86 Format Decimal"/Str_Mid_3 `s24`, `<Filler Character,#><Integer,8>`);
             // after it, the character is used (`s23`, and the other corpus tests).
             if seen_integer {
                 n.filler = f;
@@ -738,7 +738,7 @@ fn numeric_of(
         } else if let Some(p) = text.strip_prefix("Precision,") {
             n.precision_after_std = seen_std;
             // Letters are an invalid format; digits and colons are accepted and a form that is not `A:B` shows nothing
-            // (P86FormatDecimal.al:Str_Mid_1 `<Precision,2>`, `<Precision,:2>`, Str_Mid_6 `<Precision,a:b>`).
+            // (corpus:"LT P86 Format Decimal"/Str_Mid_1 `<Precision,2>`, `<Precision,the file header of corpus:"LT P86 Format Decimal">`, Str_Mid_6 `<Precision,a:b>`).
             if !p.bytes().all(|b| b.is_ascii_digit() || b == b':') {
                 return Err(INVALID_FORMAT_MARK.to_string());
             }
@@ -764,7 +764,7 @@ fn numeric_of(
     }
     // `<Precision,A:B>` as the first code, without a standard format: the value is rounded half away from zero to B decimals and
     // `<Decimals>` shows at least A (corpus branches al-runtime-rs-staging-pub-tp and -tq, format-evaluate/
-    // FormatCommaFormatString.al TP_Format_PrecisionStrings, TQ_Format_PrecisionComma: `<Precision,2:2><Sign><Integer><Decimals>` of -1234.567 is `-1234.57`,
+    // corpus:"LT FCF Format Comma String" TP_Format_PrecisionStrings, TQ_Format_PrecisionComma: `<Precision,2:2><Sign><Integer><Decimals>` of -1234.567 is `-1234.57`,
     // of 12 `12.00`; assumption format-precision-first-code). After another code it changes nothing (`signfirst`:
     // `<Sign><Precision,2:2><Integer><Decimals>` of -1234.567 is `-1234.567`).
     let first_code = pieces.iter().find(|(is_code, _)| *is_code).map(|(_, t)| *t);
@@ -790,16 +790,16 @@ fn numeric_of(
             || rounded.is_sign_negative() != n.value.is_sign_negative()
             || (decimals && (rounded != n.value || min > n.value.fract().normalize().scale()));
         if seen {
-            // Pinned for 0:0, 1:3 and 3:3 by TQ_Format_PrecisionComma, 2:2 by TP_Format_PrecisionStrings (FormatCommaFormatString.al),
-            // 0:3 by corpus master (corpus PR 886) format-evaluate/FormatPrecision03Comma.al:49-106 (`0.0005` is
+            // Pinned for 0:0, 1:3 and 3:3 by TQ_Format_PrecisionComma, 2:2 by TP_Format_PrecisionStrings (corpus:"LT FCF Format Comma String"),
+            // 0:3 by corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma" (`0.0005` is
             // `0.001`, `-0.0004` with `<Sign>` is `-0`).
-            // 2:4 with `<Integer>` and `<Decimal>` and no `<Sign>`: language/R6901DecimalFieldFormat.al:810-850 (R6901_PrecisionControl_A to _C:
+            // 2:4 with `<Integer>` and `<Decimal>` and no `<Sign>`: corpus:"LT R6901 Dec Field Format"/R6901_PrecisionControl_A, corpus:"LT R6901 Dec Field Format"/R6901_PrecisionControl_B, corpus:"LT R6901 Dec Field Format"/R6901_PrecisionControl_C (R6901_PrecisionControl_A to _C:
             // 1.23456 is `1.2346`, 99999.99999 is `100000.00`, -3.5 is `3.50`, -0.00001 is `0.00`; every field and a Decimal variable alike).
             let precision_2_4 =
                 (min, max) == (2, 4) && !pieces.iter().any(|(is_code, t)| *is_code && t.starts_with("Sign"));
-            // 2:5 (with and without `<Sign>`) and, without `<Sign>`, 0:5, 1:5 and 4:6: format-evaluate/FormatCommaFormatString.al:717-1105
-            // (Vq_Precision25_IntegerDecimals :779, _Precision05 :805, _Precision15 :831, _Precision46 :857, _SignPositions_Integer :883,
-            // _SignPositions_IntegerThousand :918, the VariableAndFields tests :995 on). Other pairs stay refused.
+            // 2:5 (with and without `<Sign>`) and, without `<Sign>`, 0:5, 1:5 and 4:6: corpus:"LT FCF Format Comma String"/VqShow, corpus:"LT FCF Format Comma String"/VqFmtOf, corpus:"LT FCF Format Comma String"/VqObserve, corpus:"LT FCF Format Comma String"/Vq_Precision25_IntegerDecimals, corpus:"LT FCF Format Comma String"/Vq_Precision05_IntegerDecimals, corpus:"LT FCF Format Comma String"/Vq_Precision15_IntegerDecimals, corpus:"LT FCF Format Comma String"/Vq_Precision46_IntegerDecimals, corpus:"LT FCF Format Comma String"/Vq_Precision25_SignPositions_Integer, corpus:"LT FCF Format Comma String"/Vq_Precision25_SignPositions_IntegerThousand, corpus:"LT FCF Format Comma String"/VqFieldFormats, corpus:"LT FCF Format Comma String"/TryFormatVar, corpus:"LT FCF Format Comma String"/TryFormatPlain, corpus:"LT FCF Format Comma String"/TryFormatDec5, corpus:"LT FCF Format Comma String"/TryFormatAmt, corpus:"LT FCF Format Comma String"/Vq_Precision25_VariableAndFields_A, corpus:"LT FCF Format Comma String"/Vq_Precision25_VariableAndFields_B, corpus:"LT FCF Format Comma String"/Vq_Precision46_VariableAndFields_A, corpus:"LT FCF Format Comma String"/Vq_Precision46_VariableAndFields_B
+            // (Vq_Precision25_IntegerDecimals corpus:"LT FCF Format Comma String"/Vq_Precision25_IntegerDecimals, _Precision05 corpus:"LT FCF Format Comma String"/Vq_Precision05_IntegerDecimals, _Precision15 corpus:"LT FCF Format Comma String"/Vq_Precision15_IntegerDecimals, _Precision46 corpus:"LT FCF Format Comma String"/Vq_Precision46_IntegerDecimals, _SignPositions_Integer corpus:"LT FCF Format Comma String"/Vq_Precision25_SignPositions_Integer,
+            // _SignPositions_IntegerThousand corpus:"LT FCF Format Comma String"/Vq_Precision25_SignPositions_IntegerThousand, the VariableAndFields tests corpus:"LT FCF Format Comma String"/Vq_Precision25_VariableAndFields_A on). Other pairs stay refused.
             let has_sign = pieces.iter().any(|(is_code, t)| *is_code && t.starts_with("Sign"));
             let vq_pinned = (min, max) == (2, 5) || (!has_sign && matches!((min, max), (0, 5) | (1, 5) | (4, 6)));
             if !precision_2_4 && !vq_pinned && !matches!((min, max), (0, 0) | (0, 3) | (1, 3) | (2, 2) | (3, 3)) {
@@ -821,7 +821,7 @@ fn numeric_of(
 fn width(code: &str, name: &str) -> Result<Option<usize>, String> {
     match code.strip_prefix(name).and_then(|r| r.strip_prefix(',')) {
         None => Ok(None),
-        // `<Integer,5,>` is an invalid format on a number (P86FormatDecimal.al:Str_Mid_6 `s51`).
+        // `<Integer,5,>` is an invalid format on a number (corpus:"LT P86 Format Decimal"/Str_Mid_6 `s51`).
         Some(w) => w.parse().map(Some).map_err(|_| INVALID_FORMAT_MARK.to_string()),
     }
 }
@@ -853,7 +853,7 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
     }
     if code == "Integer" || code.starts_with("Integer,") {
         let w = width(code, "Integer")?.unwrap_or(0);
-        // A number that does not fit shows stars (P86FormatDecimal.al:Str_NegBig_3 `s22`).
+        // A number that does not fit shows stars (corpus:"LT P86 Format Decimal"/Str_NegBig_3 `s22`).
         if w > 0 && int.len() > w {
             return Ok("*".repeat(w));
         }
@@ -869,9 +869,9 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
             None => grouped,
         });
     }
-    // `<Decimals>` on an Integer is the invalid-format error (types/decimal-integer/ScT70052.al:85,96 `af52`), and so is every
+    // `<Decimals>` on an Integer is the invalid-format error (corpus:"LT ScT Fmt Integer"/Integer_Strings `af52`), and so is every
     // decimals code with a width on an Integer and every decimals code on a BigInteger (format-evaluate/format-matrix/
-    // FMNumeric.al:76-125, :783-833, corpus PR 1249).
+    // corpus:"LT FM Numeric"/Format_Integer_0_1, corpus:"LT FM Numeric"/Format_Integer_0_2, corpus:"LT FM Numeric"/Format_BigInteger_0_1, corpus:"LT FM Numeric"/Format_BigInteger_0_2, corpus PR 1249).
     if (code == "Decimals" || code.starts_with("Decimals,")) && matches!(v, Value::Integer(_) | Value::BigInteger(_)) {
         return Err(INVALID_FORMAT_MARK.to_string());
     }
@@ -886,7 +886,7 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
         return Ok(frac.strip_prefix('0').map(str::to_string).unwrap_or_default());
     }
     if let Some(w) = width(code, "Decimals")? {
-        // `<Decimals,1>` of a value with decimals is one star (types/decimal-integer/ScT70051.al:105,115: 1234567.891 is
+        // `<Decimals,1>` of a value with decimals is one star (corpus:"LT ScT Fmt Decimal Str"/FormatString_Integer: 1234567.891 is
         // `1234567*`); of a whole number it is not pinned.
         if w == 1 && !abs.fract().is_zero() {
             return Ok("*".into());
@@ -907,16 +907,16 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
     }
     if let Some(std) = code.strip_prefix("Standard Format,") {
         let std: i32 = std.trim().parse().map_err(|_| format!("code `<{code}>`"))?;
-        // A Precision does not change an Integer (format-evaluate/RandomFormat.al:Format_Integer).
+        // A Precision does not change an Integer (corpus:"LT SyT Format Basic"/Format_Integer).
         if let (Some((min, max)), Value::Decimal(_)) = (n.precision, v) {
             return precision_standard(n, (min, max), std, code, v, ctx);
         }
         return format_value(v, 0, std, ctx).map_err(fail);
     }
     // A name that is no code at all (`<Decimal Separator>`, `<1000 Separator>`, `<Unknown>`, `<Standard Format>`) is an invalid
-    // format (P86FormatDecimal.al:Str_Mid_2 to Str_Mid_5).
+    // format (corpus:"LT P86 Format Decimal"/Str_Mid_2 to Str_Mid_5).
     let name = code.split_once(',').map_or(code, |(n, _)| n);
-    // `<Day>` and `<Hours24>` on a number are the invalid-format error (format-evaluate/format-matrix/FMNumeric.al:139-140,
+    // `<Day>` and `<Hours24>` on a number are the invalid-format error (corpus:"LT FM Numeric"/Format_Integer_0_2,
     // corpus PR 1249).
     if !CODE_NAMES.contains(&name) || code == "Standard Format" || matches!(code, "Day" | "Hours24") {
         return Err(INVALID_FORMAT_MARK.to_string());
@@ -924,20 +924,20 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
     refuse()
 }
 
-/// The `<Precision,A:B>` forms above 18 decimals the corpus pins (format-evaluate/FormatCommaFormatString.al:
+/// The `<Precision,A:B>` forms above 18 decimals the corpus pins (corpus:"LT FCF Format Comma String":
 /// TP_Format_PrecisionStrings `2:26`; TV_Format_Precision0To26_* and TV_Format_PrecisionAbove18_Forms on corpus master: `0:19`,
 /// `0:26`, `0:28`, `26:26`). Alone, `0:26` writes nothing, as every Precision code does.
 const WIDE_PRECISIONS: [(u32, u32); 5] = [(2, 26), (0, 19), (0, 26), (0, 28), (26, 26)];
 
 /// `<Precision,A:B>` then `<Standard Format,N>` on a Decimal: the value rounded half away from zero to B decimals, written in
-/// standard format N, with zeros added up to A decimals (format-evaluate/FormatPrecStdEn.al:43-150, codeunit
+/// standard format N, with zeros added up to A decimals (corpus:"LT P175 Prec Std En", codeunit
 /// 71576, the same under GlobalLanguage 1031 in FormatPrecStdDe.al, codeunit 71577): format 0 groups thousands, 1, 2 and 9 do
 /// not, 3 and 4 are 0 and 1 with the sign behind the number (`1,234.50 `, `0.50-`), 5 to 8 raise the error of `Format(x, 0, N)`
-/// (:52-55); and format-evaluate/AtPrecisionStandardFormat2.al:105-660 (QS_P22S*, QS_P2S* for formats 0, 1, 2, 9 on 18
+/// (:52-55); and corpus:"LT AT Precision Std Format 2" (QS_P22S*, QS_P2S* for formats 0, 1, 2, 9 on 18
 /// values). Other precisions under format 9: `0:0` gives `1235` and `-1`, `2:5` `1234.50`, `0:3` `1234.5`, `7:7` `0.0000001`
-/// (FormatPrecStdEn.al:154-191). `<Precision,N>` acts as `N:N`: N = 2 under formats 0, 1, 2, 9 (AtPrecisionStandardFormat2.al
-/// QS_P2S0/1/2/9, `0` gives `0.00`) and N = 3 under format 9 (FormatPrecStdEn.al:161 `1234.500`); another N or format with a
-/// value of fewer decimals is refused. A precision after the standard format code changes nothing under format 9 (:163
+/// (corpus:"LT P175 Prec Std En"/P175_PrecStd9_OtherPrecisions). `<Precision,N>` acts as `N:N`: N = 2 under formats 0, 1, 2, 9 (corpus:"LT AT Precision Std Format 2"
+/// QS_P2S0/1/2/9, `0` gives `0.00`) and N = 3 under format 9 (corpus:"LT P175 Prec Std En"/P175_PrecStd9_OtherPrecisions `1234.500`); another N or format with a
+/// value of fewer decimals is refused. A precision after the standard format code changes nothing under format 9 (corpus:"LT P175 Prec Std En"/P175_PrecStd9_OtherPrecisions
 /// `1234.5`); under another format that is refused. A negative value that rounds to zero is not pinned and is refused.
 fn precision_standard(
     n: &Numeric,
@@ -961,7 +961,7 @@ fn precision_standard(
     }
     // `<Precision,2:26>` (more than 18 decimals) is pinned by TP_Format_PrecisionStrings with standard formats 2 and 4
     // (`1234.50 `, `-1234.567`) and TQ_Format_PrecisionStd_* with standard formats 0, 2 and 9
-    // (format-evaluate/FormatCommaFormatString.al).
+    // (corpus:"LT FCF Format Comma String").
     // `0:26` with standard formats 0, 2 and 9, and `0:19`, `0:28` and `26:26` with format 2: TV_Format_Precision0To26_Values,
     // _OtherValues and TV_Format_PrecisionAbove18_Forms in the same file (corpus master, corpus PR 788): the value as format N
     // writes it, `1.5` with `26:26` padded to 26 decimals. Other formats with these precisions are not pinned.
@@ -1014,13 +1014,13 @@ pub const RAISE_MARK: char = '\u{2}';
 fn fail(f: crate::format::FormatFail) -> String {
     match f {
         crate::format::FormatFail::Unsupported(s) => s,
-        // `<Standard Format,6>` raises the error of `Format(x, 0, 6)` (P86FormatDecimal.al:Str_Mid_3 `s30`).
+        // `<Standard Format,6>` raises the error of `Format(x, 0, 6)` (corpus:"LT P86 Format Decimal"/Str_Mid_3 `s30`).
         crate::format::FormatFail::Error { message, code } => format!("{RAISE_MARK}{code}{RAISE_MARK}{message}"),
     }
 }
 
-/// The code names the matrix shows as valid, writing nothing, on the undefined Date and DateTime (FMDateTime.al:100-221,
-/// :2044-2180, corpus PR 1250).
+/// The code names the matrix shows as valid, writing nothing, on the undefined Date and DateTime (corpus:"LT FM Date Time"/Format_Date_0D_1, corpus:"LT FM Date Time"/Format_Date_0D_2, corpus:"LT FM Date Time"/Format_Date_20260309D_1,
+/// corpus:"LT FM Date Time"/Format_DateTime_0DT_1, corpus:"LT FM Date Time"/Format_DateTime_0DT_2, corpus:"LT FM Date Time"/Format_DateTime_0DT_3, corpus PR 1250).
 fn valid_on_undefined(v: &Value, code: &str) -> bool {
     let name = code.split_once(',').map_or(code, |(n, _)| n);
     let date = matches!(
@@ -1057,8 +1057,8 @@ fn valid_on_undefined(v: &Value, code: &str) -> bool {
     }
 }
 
-/// The codes the matrix shows as the invalid-format error on a type (format-evaluate/format-matrix/FMDateTime.al, corpus PR 1250):
-/// on a Date `<Hours24>`, `<Integer>`, `<Text>` and `<Day Text>` (also P144DateTextWidth.al `z_day_text`); on a Time `<Day>` and
+/// The codes the matrix shows as the invalid-format error on a type (corpus:"LT FM Date Time", corpus PR 1250):
+/// on a Date `<Hours24>`, `<Integer>`, `<Text>` and `<Day Text>` (also corpus:"LT P144 Date Text Width" `z_day_text`); on a Time `<Day>` and
 /// `<Text>`; on a DateTime `<Text>`; on a Duration `<Days>`, `<Hours>`, `<Minutes>`, `<Seconds>`, `<Thousands>`, `<Day>`,
 /// `<Hours24>`, `<Integer>`, `<Decimals>`, `<Sign>` and `<Text>`.
 fn code_invalid_on(v: &Value, code: &str) -> bool {
@@ -1086,9 +1086,9 @@ fn code_invalid_on(v: &Value, code: &str) -> bool {
 
 fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -> Result<String, String> {
     // `<C,GBP>`: the currency code Base Application's Amount Auto Format puts in front of a format string. Format accepts it
-    // and writes nothing for it (corpus format-evaluate/FormatCurrencyPrefix.al: P157_Gbp_AmountAutoFormatShape,
-    // P157_Gbp_PrefixPlusOtherTags).
-    // An empty code is accepted too (`<C,>`; FormatCurrencyPrefix.al:P157_UnknownAndEmptyCurrency `empty`, `emptyOnly`).
+    // and writes nothing for it (corpus:"LT Fmt Currency Prefix"/P157_Gbp_AmountAutoFormatShape,
+    // corpus:"LT Fmt Currency Prefix"/P157_Gbp_PrefixPlusOtherTags).
+    // An empty code is accepted too (`<C,>`; corpus:"LT Fmt Currency Prefix"/P157_UnknownAndEmptyCurrency `empty`, `emptyOnly`).
     // `<C>` alone reads as no code at all too (`noComma`), while `<CGBP>` is an invalid format.
     if code.starts_with("C,") || code == "C" {
         return Ok(String::new());
@@ -1103,10 +1103,10 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
     if let Some(n) = code.strip_prefix("Standard Format,") {
         return match n.trim().parse::<i32>() {
             // The undefined Time is midnight here: `12:00:00 AM`, `000000T`, `00:00:00` (format-evaluate/format-matrix/
-            // FMDateTime.al:1161-1166, corpus PR 1250).
+            // corpus:"LT FM Date Time"/Format_Time_0T_2, corpus PR 1250).
             Ok(n) if matches!(v, Value::Time(0)) => format_value(&Value::Time(1), 0, n, ctx).map_err(fail),
-            // On a DateTime `<Standard Format,3>` is format 0 with the seconds (`03/09/26 01:45:12 PM`, FMDateTime.al:2295,
-            // :2443, :2591, :2739, :2887, :3049).
+            // On a DateTime `<Standard Format,3>` is format 0 with the seconds (`03/09/26 01:45:12 PM`, corpus:"LT FM Date Time"/Format_DateTime_20260309D_134512_123T_2#'<Standard Format,3>',
+            // corpus:"LT FM Date Time"/Format_DateTime_20260309D_000000T_2, corpus:"LT FM Date Time"/Format_DateTime_20261231D_235959_999T_2, corpus:"LT FM Date Time"/Format_DateTime_20260309D_120000T_2, corpus:"LT FM Date Time"/Format_DateTime_20260309D_0T_2, corpus:"LT FM Date Time"/Format_DateTime_20260309D_134512_123T_de_2).
             Ok(3) if matches!(v, Value::DateTime(t) if *t > 0) => {
                 let Value::DateTime(t) = v else { unreachable!() };
                 let plain = format_value(v, 0, 0, ctx).map_err(fail)?;
@@ -1123,7 +1123,7 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         };
     }
     // `<Text,5>` on an Enum shows its caption cut to 5 characters: `Two Words Caption` is `Two W` (types/enum-option/
-    // EnumToTextFieldRef.al:170,180). A caption shorter than the width is not pinned.
+    // corpus:"LT Enum To Text FieldRef"/FormatVsEnumAssignmentToText). A caption shorter than the width is not pinned.
     if let (Value::Enum(..), Some(w)) = (v, code.strip_prefix("Text,")) {
         if let Ok(w) = w.parse::<usize>() {
             let caption = format_value(v, 0, 0, ctx).map_err(fail)?;
@@ -1132,7 +1132,7 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
             }
         }
     }
-    // `<Text>` on a RecordId is an invalid format (types/operators-expressions/P79RecordId.al:405,417).
+    // `<Text>` on a RecordId is an invalid format (corpus:"LT P79 RId Format Numbers"/CustomFormatStrings).
     if code == "Text" && matches!(v, Value::Library(crate::library_kind::LibraryKind::RecordId, _)) {
         return Err(INVALID_FORMAT_MARK.to_string());
     }
@@ -1147,7 +1147,7 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         Value::DateTime(t) if *t > 0 => (Some((t - 1).div_euclid(86_400_000) as i32 + 1), false),
         _ => (None, false),
     };
-    // The undefined Time formats as midnight for the codes the corpus pins (types/date-time/Format.al:
+    // The undefined Time formats as midnight for the codes the corpus pins (corpus:"LT DtT Format":
     // QR_Time_Format_StampStrings `z1`-`z5`); `<Hours24,2>` pads it with a blank (`z2` ` 0-00-00`).
     if matches!(v, Value::Time(0)) {
         return match code {
@@ -1156,7 +1156,7 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
             "Minutes,2" | "Seconds,2" => Ok("00".into()),
             "Hours12,2" => Ok("12".into()),
             "AM/PM" => Ok("AM".into()),
-            // FMDateTime.al:1099-1110: `<Hours12>` 12, `<Minutes>`, `<Seconds>`, `<Thousands>` 0, `<Thousands,3>` `  0`,
+            // corpus:"LT FM Date Time"/Format_Time_0T_1: `<Hours12>` 12, `<Minutes>`, `<Seconds>`, `<Thousands>` 0, `<Thousands,3>` `  0`,
             // `<AM/PM,1>` A (corpus PR 1250).
             "Hours12" => Ok("12".into()),
             "Minutes" | "Seconds" | "Thousands" => Ok("0".into()),
@@ -1171,13 +1171,13 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         Value::DateTime(t) if *t > 0 => Some((t - 1).rem_euclid(86_400_000)),
         _ => None,
     };
-    // `<Closing>` on a DateTime is the invalid-format error (FMDateTime.al:2215-2216, :2317, corpus PR 1250).
+    // `<Closing>` on a DateTime is the invalid-format error (corpus:"LT FM Date Time"/Format_DateTime_20260309D_134512_123T_1, corpus:"LT FM Date Time"/Format_DateTime_20260309D_134512_123T_3, corpus PR 1250).
     if code == "Closing" && matches!(v, Value::DateTime(_)) {
         return Err(INVALID_FORMAT_MARK.to_string());
     }
     if code == "Closing" {
         return match day_no {
-            // The mark of `format::closing_mark` (English `C`, types/date-time/Format.al:172-175).
+            // The mark of `format::closing_mark` (English `C`, corpus:"LT DtT Format"/Date_Format_Custom).
             Some(_) if closing => crate::format::closing_mark(None, ctx.language()).map(String::from),
             Some(_) => Ok(String::new()),
             None => Err(format!("code `<Closing>` on {}", v.describe())),
@@ -1193,13 +1193,13 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         }
     };
     // `<Month Text,N>` and `<Weekday Text,N>`: the name cut to N characters and padded with spaces to N when it is shorter;
-    // N = 0 is the whole name (format-evaluate/P144DateTextWidth.al: P144_MonthText_March,
+    // N = 0 is the whole name (corpus:"LT P144 Date Text Width": P144_MonthText_March,
     // P144_MonthText_December, P144_WeekdayText_Monday).
     if let Some((base, width)) = code.split_once(',') {
         if matches!(base, "Month Text" | "Weekday Text") {
             if let (Ok(w), Some(_)) = (width.trim().parse::<usize>(), date) {
                 // The Dutch names cut or padded to a width are not pinned (only `<Month Text> <Weekday Text>`,
-                // reports/runtime/ReportLanguageNotRunFormats.al:242).
+                // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067).
                 if ctx.language() == 2067 {
                     return Err(format!("{base},{w} in the language 2067 (not pinned)"));
                 }
@@ -1212,8 +1212,8 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
             }
         }
     }
-    // Widths on dates and times (format-evaluate/AjScalars.al:225-327): `<Day,4>` and `<Month,4>` of a Date or DateTime pad
-    // with zeros (`0005`, `0003`; `<Day,3>` of a Date `005`: types/date-time/Format.al:142,173); the clock codes of a DateTime pad
+    // Widths on dates and times (corpus:"LT AJ Scalars"/ObserveFiller, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDateTime, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_1, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_2, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_1, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_3, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_2): `<Day,4>` and `<Month,4>` of a Date or DateTime pad
+    // with zeros (`0005`, `0003`; `<Day,3>` of a Date `005`: corpus:"LT DtT Format"/Date_Format_Custom); the clock codes of a DateTime pad
     // with zeros (`<Hours24,5>` `00009`, `<Minutes,5>` `00007`, `<Hours12,4>` `0009`), those of a Time pad the hour with blanks and
     // the minutes with zeros (`    9`, `00007`, `   9`). `<Hours24,5>` and `<Hours12,4>` on a Date and `<Day,4>` on a Time are the
     // invalid-format error (`<Day,2>` on a Time too: the template `<Filler Character,0><Day,2><Month,4><Year4>` raises,
@@ -1256,41 +1256,41 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         ("Day", Some((_, _, d)), _) => format!("{d}"),
         ("Day,2", Some((_, _, d)), _) => format!("{d:02}"),
         ("Weekday Text", Some(_), _) => date_name(v, "Weekday Text", date, day_no, None, ctx)?,
-        // A Time with an hour of 1 to 9 is padded with a space: 09:00 is ` 9` (errors/PnBDateFormat.al:
-        // PictureCodes_Numbers `hours24`). A DateTime keeps the zero (types/date-time RoundTrip_AndFormatCodes,
+        // A Time with an hour of 1 to 9 is padded with a space: 09:00 is ` 9` (corpus:"LT PnB Format Round Power"/PictureCodes_Numbers#'hours24')
+        // . A DateTime keeps the zero (types/date-time RoundTrip_AndFormatCodes,
         // codeunit 70120: `02:30:00`); midnight of a Time is not pinned and stays `00`.
-        // Midnight is ` 0` too (types/date-time/VariantTextTimeEnumFilter.al:105,120).
+        // Midnight is ` 0` too (corpus:"LT Variant Time Enum"/Format_Time_Hours24AndMinutes).
         ("Hours24,2", _, Some(ms)) if matches!(v, Value::Time(_)) => format!("{:>2}", ms / 3_600_000),
         ("Hours24,2", _, Some(ms)) => format!("{:02}", ms / 3_600_000),
         ("Hours24", _, Some(ms)) => format!("{}", ms / 3_600_000),
-        // No padding on a Time (`0`, `5`, `9`: VariantTextTimeEnumFilter.al:113-115,128-130) nor on a DateTime (`0`, `5`, `9`,
+        // No padding on a Time (`0`, `5`, `9`: corpus:"LT Variant Time Enum"/Format_Time_Hours24AndMinutes) nor on a DateTime (`0`, `5`, `9`,
         // `10`: types/date-time/Format.al:938-955 Y36_DateTime_Format_Minutes_NoWidth, and the stamp of Microsoft's Quality
         // Management test library `260305972`: :978-1000 Y36_DateTime_Format_QltyStamp).
         ("Minutes", _, Some(ms)) => format!("{}", ms / 60_000 % 60),
         // The twelve-hour clock pads the hour with a space (:Format_PictureCodes).
-        // On a DateTime it pads with a zero: 13:45 is `01` (types/date-time/Format.al:420,430).
+        // On a DateTime it pads with a zero: 13:45 is `01` (corpus:"LT DtT Format"/DateTime_Format_Custom).
         ("Hours12,2", _, Some(ms)) if matches!(v, Value::DateTime(_)) => format!("{:02}", hour12(ms)),
         ("Hours12,2", _, Some(ms)) => format!("{:>2}", hour12(ms)),
-        // `<Hours12>` is the hour without padding; midnight and noon are 12 (types/date-time/Format.al:Time_Format_Custom).
+        // `<Hours12>` is the hour without padding; midnight and noon are 12 (corpus:"LT DtT Format"/Time_Format_Custom).
         ("Hours12", _, Some(ms)) => format!("{}", hour12(ms)),
         ("Minutes,2", _, Some(ms)) => format!("{:02}", ms / 60_000 % 60),
         ("Seconds,2", _, Some(ms)) => format!("{:02}", ms / 1000 % 60),
-        // Corpus types/date-time/Format.al:Time_Format_Custom (134506.078T): `<Seconds>` 6, `<Thousands>` 78,
+        // corpus:"LT DtT Format"/Time_Format_Custom (134506.078T): `<Seconds>` 6, `<Thousands>` 78,
         // `<Thousands,3>` ` 78`, `<Second dec>` .078, `<Second dec,3>` ***. On a DateTime no padding either: `<Seconds>` 0, 5, 9
         // and `<Thousands>` 0, 5, 78 (Format.al:958-975, 1004-1023, Y36_DateTime_Format_Seconds_NoWidth, _Thousands_NoWidth).
         ("Seconds", _, Some(ms)) => format!("{}", ms / 1000 % 60),
         ("Thousands", _, Some(ms)) => format!("{}", ms % 1000),
-        // On a DateTime it pads with zeros: `078` (types/date-time/Format.al:419,429).
+        // On a DateTime it pads with zeros: `078` (corpus:"LT DtT Format"/DateTime_Format_Custom).
         ("Thousands,3", _, Some(ms)) if matches!(v, Value::DateTime(_)) => format!("{:03}", ms % 1000),
         ("Thousands,3", _, Some(ms)) => format!("{:>3}", ms % 1000),
-        // On a DateTime with no milliseconds it is empty (types/date-time/Format.al:QR_DateTime_Format_StampStrings_Afternoon
+        // On a DateTime with no milliseconds it is empty (corpus:"LT DtT Format"/QR_DateTime_Format_StampStrings_Afternoon
         // `a15`, `a16`); on a Time that is not pinned.
         // The ISO 8601 week of a Date, without padding: 2024-03-05 is `10` (QR_Date_Format_StampStrings `d9`), 2021-01-04 `1`,
         // 2024-01-17 `3`, 2021-01-03 `53` and 2024-12-30 `1` (the ISO year is not shown: `<Week>.<Year4>` is `53.2021`, `1.2024`).
-        // `<Week,2>` pads with a zero: `01` (format-evaluate/FormatWeekCodeIso.al:21-123; types/date-time/
-        // DateFuncs.al:427). The code on a DateTime and other widths are not pinned.
+        // `<Week,2>` pads with a zero: `01` (corpus:"LT FmtWeek Iso"; types/date-time/
+        // corpus:"LT DtT DateFuncs"/Date_Parts). The code on a DateTime and other widths are not pinned.
         ("Week" | "Week,2", Some(_), _) if matches!(v, Value::Date(..)) => {
-            // Every day from 2020-12-28 to 2022-01-09 gives Date2DWY's week (record/Y70Probes.al:84-121).
+            // Every day from 2020-12-28 to 2022-01-09 gives Date2DWY's week (corpus:"LT Y70 Probes"/FormatCode_WeekIsIso, corpus:"LT Y70 Probes"/EvaluateTime_DigitForms).
             let week = iso_week(day_no.unwrap_or(1));
             if code == "Week,2" {
                 format!("{week:02}")
@@ -1298,26 +1298,26 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
                 week.to_string()
             }
         }
-        // `<Weekday>` is the ISO day number, Monday 1 to Sunday 7: 2024-01-17 is `3` (types/date-time/DateFuncs.al:415,425),
-        // 2021-01-03 `7` (FormatWeekCodeIso.al:121,128). On a DateTime it is not pinned.
-        // On a DateTime the same (FMDateTime.al:2217 `1` for 2026-03-09, :2513 `4` for 2026-12-31, corpus PR 1250).
+        // `<Weekday>` is the ISO day number, Monday 1 to Sunday 7: 2024-01-17 is `3` (corpus:"LT DtT DateFuncs"/Date_Parts),
+        // 2021-01-03 `7` (corpus:"LT FmtWeek Iso"/Week_CombinedWithYearAndDay_Result). On a DateTime it is not pinned.
+        // On a DateTime the same (corpus:"LT FM Date Time"/Format_DateTime_20260309D_134512_123T_1 `1` for 2026-03-09, corpus:"LT FM Date Time"/Format_DateTime_20261231D_235959_999T_1 `4` for 2026-12-31, corpus PR 1250).
         ("Weekday", Some(_), _) if matches!(v, Value::Date(..) | Value::DateTime(_)) => {
-            // Every weekday is Date2DWY's day (record/Y70Probes.al:84-121).
+            // Every weekday is Date2DWY's day (corpus:"LT Y70 Probes"/FormatCode_WeekIsIso, corpus:"LT Y70 Probes"/EvaluateTime_DigitForms).
             let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7) + 1;
             format!("{weekday}")
         }
         // `<Quarter>` is 1 to 4, a closing date shows the quarter of its day, `<quarter>` is read too
-        // (types/date-time/FormatQuarterDuration.al:30-110). On a DateTime it is not pinned.
+        // (corpus:"LT Quarter Duration"/FormatDate_Quarter_EachQuarter, corpus:"LT Quarter Duration"/FormatDate_Quarter_QuarterEdges, corpus:"LT Quarter Duration"/FormatDate_QuarterSlashYear4_EachQuarter, corpus:"LT Quarter Duration"/FormatDate_Quarter_WithOtherTokens). On a DateTime it is not pinned.
         ("Quarter", Some((_, m, _)), _) if matches!(v, Value::Date(..)) => format!("{}", (m - 1) / 3 + 1),
         ("AM/PM", _, Some(ms)) => (if ms / 3_600_000 < 12 { "AM" } else { "PM" }).to_string(),
-        // `<AM/PM,1>` is the first letter (FMDateTime.al:1230, :1590, corpus PR 1250).
+        // `<AM/PM,1>` is the first letter (corpus:"LT FM Date Time"/Format_Time_123456T_1, corpus:"LT FM Date Time"/Format_Time_000000_001T_1, corpus PR 1250).
         ("AM/PM,1", _, Some(ms)) => (if ms / 3_600_000 < 12 { "A" } else { "P" }).to_string(),
         // A name that is no code at all is an invalid format, as for a number: only the pinned names (`invalid_time_code`).
         _ if matches!(v, Value::Time(_)) && invalid_time_code(code) => {
             return Err(INVALID_FORMAT_MARK.to_string());
         }
-        // On a Date and a DateTime too: `<Day Text>` and `<Foo>` (types/date-time/Format.al:157-158,186,191 on a Date,
-        // :424,436 on a DateTime). A name the documentation lists as a code but this module does not build stays refused.
+        // On a Date and a DateTime too: `<Day Text>` and `<Foo>` (corpus:"LT DtT Format"/Date_Format_Custom on a Date,
+        // corpus:"LT DtT Format"/DateTime_Format_Custom on a DateTime). A name the documentation lists as a code but this module does not build stays refused.
         _ if matches!(v, Value::Date(..) | Value::DateTime(_)) && !is_documented_code(code) => {
             return Err(INVALID_FORMAT_MARK.to_string());
         }
@@ -1326,8 +1326,8 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
     Ok(part)
 }
 
-/// The code names on a Time that are the invalid-format error: `<Foo>` (types/date-time/Format.al:Time_Format_Custom, error
-/// InvalidFormatString), `<Hourz>`, `<Hours24x,2>` and `<Hours 24>` (writer TU's branch al-runtime-rs-staging-tu, Format.al
+/// The code names on a Time that are the invalid-format error: `<Foo>` (corpus:"LT DtT Format"/Time_Format_Custom, error
+/// InvalidFormatString), `<Hourz>`, `<Hours24x,2>` and `<Hours 24>` (writer TU's branch al-runtime-rs-staging-tu, corpus:"LT DtT Format"
 /// TU_Time_Format_CodeNames). BC also accepts short names (`<Ho>`, `<Min>`), so another name that is no code is not pinned and is
 /// refused.
 fn invalid_time_code(code: &str) -> bool {
@@ -1336,7 +1336,7 @@ fn invalid_time_code(code: &str) -> bool {
 }
 
 /// The short and other names of the clock codes BC accepts on a Time (writer TU's branch al-runtime-rs-staging-tu,
-/// types/date-time/Format.al TU_Time_Format_CodeNames; former assumption `format-time-code-names` (pinned on corpus master since bump 1030)): `<Hours>`, `<Hour>`, `<Ho>` and `<H>`
+/// corpus:"LT DtT Format" TU_Time_Format_CodeNames; former assumption `format-time-code-names` (pinned on corpus master since bump 1030)): `<Hours>`, `<Hour>`, `<Ho>` and `<H>`
 /// are the 24-hour hour (9, 13), `<Minute>` and `<Min>` the minutes, `<Second>` and `<Sec>` the seconds, `<Thou>` the
 /// milliseconds, all without padding, in any case. `<Hours,N>` pads with blanks to N (` 9`, `  9`, ` 13`), `*` when the hour is
 /// longer (`<Hours,1>` of 13), N = 0 is no width; on a DateTime `<Hours,2>` pads with a zero (`09`). Other widths, the other names
@@ -1357,9 +1357,9 @@ fn time_code_alias(v: &Value, code: &str) -> Result<Option<String>, String> {
     let ms = match v {
         Value::DateTime(t) if *t > 0 => {
             let ms = (t - 1).rem_euclid(86_400_000);
-            // `<Hours,2>`: types/date-time/Format.al TU_Time_Format_CodeNames. `<Hour,2>` and `<Hour>` are the 24-hour hour, the
+            // `<Hours,2>`: corpus:"LT DtT Format" TU_Time_Format_CodeNames. `<Hour,2>` and `<Hour>` are the 24-hour hour, the
             // first with a zero to two digits; `<Minute,2>` and `<Second,2>` two digits (format-evaluate/format-matrix/
-            // FMDateTime.al:2288-2299, :2436-2447, corpus PR 1250; al-runner issue 7393).
+            // corpus:"LT FM Date Time"/Format_DateTime_20260309D_134512_123T_2, corpus:"LT FM Date Time"/Format_DateTime_20260309D_000000T_2, corpus PR 1250; al-runner issue 7393).
             return match (lname.as_str(), width) {
                 ("hours" | "hour", Some("2")) => Ok(Some(format!("{:02}", ms / 3_600_000))),
                 ("hour", None) => Ok(Some((ms / 3_600_000).to_string())),
@@ -1369,7 +1369,7 @@ fn time_code_alias(v: &Value, code: &str) -> Result<Option<String>, String> {
             };
         }
         Value::Time(0) => {
-            // `<Hours,2>`: TU_Time_Format_CodeNames; `<Hour,2>`, `<Hour>`, `<Minute,2>`, `<Second,2>`: FMDateTime.al:1177-1180.
+            // `<Hours,2>`: TU_Time_Format_CodeNames; `<Hour,2>`, `<Hour>`, `<Minute,2>`, `<Second,2>`: corpus:"LT FM Date Time"/Format_Time_0T_2.
             return match (lname.as_str(), width) {
                 ("hours" | "hour", Some("2")) => Ok(Some(" 0".into())),
                 ("hour", None) => Ok(Some("0".into())),
@@ -1391,21 +1391,21 @@ fn time_code_alias(v: &Value, code: &str) -> Result<Option<String>, String> {
         ("minute" | "min", None) => (ms / 60_000 % 60).to_string(),
         ("second" | "sec", None) => (ms / 1000 % 60).to_string(),
         ("thou", None) => (ms % 1000).to_string(),
-        // `<Hour,2>` pads with a blank as `<Hours,2>` does; `<Minute,2>` and `<Second,2>` are two digits (FMDateTime.al:1297-1300,
-        // :1657-1660, :1897-1900).
+        // `<Hour,2>` pads with a blank as `<Hours,2>` does; `<Minute,2>` and `<Second,2>` are two digits (corpus:"LT FM Date Time"/Format_Time_123456T_2,
+        // corpus:"LT FM Date Time"/Format_Time_000000_001T_2, corpus:"LT FM Date Time"/Format_Time_000500T_2).
         ("hour", Some("2")) => format!("{hour:>2}"),
         ("minute", Some("2")) => format!("{:02}", ms / 60_000 % 60),
         ("second", Some("2")) => format!("{:02}", ms / 1000 % 60),
         _ => return refuse(),
     };
-    // Pinned by types/date-time/Format.al TU_Time_Format_CodeNames (was assumption `format-time-code-names`).
+    // Pinned by corpus:"LT DtT Format" TU_Time_Format_CodeNames (was assumption `format-time-code-names`).
     Ok(Some(part))
 }
 
 /// A Text formatted with the pinned forms of `<Text>`: `<Text>` alone is the text (text/text-methods/
-/// TextFormatEvaluate.Codeunit.al:48,67, text/textbuilder-bigtext/TxCLabel.al:632,639); `<Text,N>` pads a shorter text with
+/// corpus:"LT TxB TextFormatEvaluate"/FormatTextCode, text/textbuilder-bigtext/TxCLabel.al:632,639); `<Text,N>` pads a shorter text with
 /// blanks to N, and a `<Filler Character,C>` right after it pads with C instead (format-evaluate/
-/// AxFillerBuilderAutoFormat.al:101-136: `ab` with `<Text,5>` is `ab   `, with `<Filler Char,0>` `ab000`, with `*` `ab***`).
+/// corpus:"LT AX Filler Builder AutoFmt"/FillerChar_Text, corpus:"LT AX Filler Builder AutoFmt"/FillerChar_DirectFormatCalls: `ab` with `<Text,5>` is `ab   `, with `<Filler Char,0>` `ab000`, with `*` `ab***`).
 /// A text longer than N, and `<Text>` with literal text or other codes, are not pinned. `Ok(None)`: no `<Text>` code.
 fn text_template(t: &str, pieces: &[(bool, &str)]) -> Result<Option<String>, String> {
     let codes: Vec<&str> = pieces.iter().filter(|(c, _)| *c).map(|(_, t)| *t).collect();
@@ -1443,9 +1443,9 @@ fn text_template(t: &str, pieces: &[(bool, &str)]) -> Result<Option<String>, Str
 
 /// Whether the name of `code` is one of the codes of the Format documentation (or this module), whatever the value type.
 /// What `<Year>` shows without a width: two digits for the years 1950 to 2049, four for the others, on a Date and a DateTime
-/// (types/date-time/FormatDateCodeWidths.al Date_Format_YearWindow_*, corpus branch al-runtime-rs-staging-r6963: 1900, 1949,
+/// (corpus:"DT Format Date Code Width" Date_Format_YearWindow_*, corpus branch al-runtime-rs-staging-r6963: 1900, 1949,
 /// 2050, 2065, 2100 four, 1950, 1965, 1997, 2000, 2001, 2032, 2049 two; also the years 5, 999 and 9999 as `0005`: Date_Format_YearWidth_*).
-/// The years pinned before agree (text/TestProbeTextDateFormatContracts.al:Format_FormatStrings_Date, types/date-time/
+/// The years pinned before agree (corpus:"PA Text Date Format"/Format_FormatStrings_Date, types/date-time/
 /// Format.al:1026-1060 Y36_DateTime_Format_Hours_Year_NoWidth).
 fn year_natural(y: i32) -> String {
     if (1950..=2049).contains(&y) {
@@ -1455,7 +1455,7 @@ fn year_natural(y: i32) -> String {
     }
 }
 
-/// `<Day,N>`, `<Month,N>`, `<Year,N>` and `<Year4,N>` of a Date or DateTime (types/date-time/FormatDateCodeWidths.al, corpus
+/// `<Day,N>`, `<Month,N>`, `<Year,N>` and `<Year4,N>` of a Date or DateTime (corpus:"DT Format Date Code Width", corpus
 /// branch al-runtime-rs-staging-r6963, every test; widths 0 to 6, years 5, 999, 2016 and 9999): the number the code shows
 /// without a width (`<Year4>` with four digits, `<Year>` as `year_natural`) padded with zeros on the left to N characters, or N
 /// stars when it has more characters than N; width 0 is the number as is. `None` for any other code, or a width that is not a
@@ -1500,7 +1500,7 @@ fn iso_week(day: i32) -> i32 {
     (thursday - crate::format::day_from_civil(y, 1, 1)) / 7 + 1
 }
 
-/// The month and weekday names pinned in localization/global-language/GlobalLanguageMonthWeekday.al:107-363: March and August
+/// The month and weekday names pinned in corpus:"LT GL Month Weekday": March and August
 /// under 1030, 1036, 1044 and 1053, Friday and Tuesday under those and 1031. `weekday` counts from Monday = 0.
 fn reported_name(base: &str, month: u32, weekday: i32, language: i32) -> Option<&'static str> {
     Some(match (base, language, month, weekday) {
@@ -1522,7 +1522,7 @@ fn reported_name(base: &str, month: u32, weekday: i32, language: i32) -> Option<
 
 /// The name `<Month Text>` or `<Weekday Text>` (`width` `None`) or `<Month Text,N>` / `<Weekday Text,N>` (`Some(N)`, before the cut)
 /// shows of `v`. The names of [`reported_name`] are pinned on a plain Date, with no width and
-/// with the widths 3 (a month) and 2 (a weekday) (GlobalLanguageMonthWeekday.al:61, :87); another width of these names
+/// with the widths 3 (a month) and 2 (a weekday) (corpus:"LT GL Month Weekday"/Months, corpus:"LT GL Month Weekday"/Weekdays); another width of these names
 /// refuses, and a DateTime or a closing date takes the pinned names of [`code_name`] only.
 fn date_name(
     v: &Value,
@@ -1559,7 +1559,7 @@ fn code_name(
     language: i32,
     dutch: bool,
 ) -> Result<String, String> {
-    // The month names follow `GlobalLanguage`: German is pinned (metadata/platform-tables/PlTSession.al:
+    // The month names follow `GlobalLanguage`: German is pinned (corpus:"LT PlT Session":
     // GlobalLanguage_SetAndRestore, `März`); Dutch only as a report's language (below); another language is not.
     if !(matches!(language, 1033 | 1031) || language == 2067 && dutch) {
         return Err(format!("{base} in the language {language} (not pinned)"));
@@ -1567,7 +1567,7 @@ fn code_name(
     let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7);
     Ok(match (base, date) {
         // Dutch (Belgium): December `december` and Wednesday `woensdag` are pinned (reports/runtime/
-        // ReportLanguageNotRunFormats.al:242 `mw=december woensdag`); the other months and days are not.
+        // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067 `mw=december woensdag`); the other months and days are not.
         ("Month Text", Some((_, 12, _))) if language == 2067 => "december".to_string(),
         ("Weekday Text", Some(_)) if language == 2067 && weekday == 2 => "woensdag".to_string(),
         (_, Some((_, m, _))) if language == 2067 => {
@@ -1578,7 +1578,7 @@ fn code_name(
         }
         ("Month Text", Some((_, m, _))) if language == 1031 => MONTHS_DE[m as usize - 1].to_string(),
         // German weekday names: Monday `Montag` and Thursday `Donnerstag` are pinned (format-evaluate/
-        // P144DateTextWidth.al:165-180); the other days are not.
+        // corpus:"LT P144 Date Text Width"/P144_TextCodes_German); the other days are not.
         (_, Some(_)) if language == 1031 => match weekday {
             0 => "Montag".to_string(),
             3 => "Donnerstag".to_string(),
@@ -1606,7 +1606,7 @@ mod tests {
         call("System.Format#2", vec![v, Value::Integer(0), t(template)])
     }
 
-    /// Corpus master (corpus PR 886) format-evaluate/FormatPrecision03Comma.al:49-106.
+    /// Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma".
     #[test]
     fn precision_0_3_with_comma_dot() {
         use rust_decimal::Decimal;
@@ -1651,7 +1651,7 @@ mod tests {
         }
     }
 
-    // format-evaluate/FormatCommaMore.al Format_SignIntegerDecimalsWidth3Comma_Lang1033,
+    // corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_Lang1033,
     // _Lang2055 and _Lang1031 (BC 27, 28, 29): Format(Value, 0, '<Sign><Integer><Decimals,3><Comma,.>').
     #[test]
     fn decimal_sign_integer_decimals_width_three_comma_dot() {
@@ -1707,7 +1707,7 @@ mod tests {
         );
     }
 
-    // Only Length 0 is pinned (FormatCommaMore.al Format_SignIntegerDecimalsWidth3Comma_*); a nonzero Length is refused.
+    // Only Length 0 is pinned (corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_*); a nonzero Length is refused.
     #[test]
     fn decimal_sign_integer_decimals_width_three_comma_dot_with_length_is_refused() {
         struct Context;
@@ -1774,7 +1774,7 @@ mod tests {
 
     #[test]
     fn standard_format_code() {
-        // types/TestFormatBooleanContracts.al:36,44.
+        // corpus:"Test Format Boolean Contracts"/Format_True_StandardFormat2_Returns1, corpus:"Test Format Boolean Contracts"/Format_False_StandardFormat2_Returns0.
         assert_eq!(text(fmt(Value::Boolean(true), "<Standard Format,2>")), "1");
         assert_eq!(text(fmt(Value::Boolean(false), "<Standard Format,2>")), "0");
     }
@@ -1789,13 +1789,13 @@ mod tests {
 
     #[test]
     fn integer_code() {
-        // json/TestJsonXmlDeepContracts.al:71.
+        // corpus:"Test Json Xml Deep Contracts"/JsonObject_EscapeChars_RoundTrip.
         assert_eq!(text(fmt(Value::Integer(10), "<Integer>")), "10");
     }
 
     #[test]
     fn date_and_time_codes() {
-        // testpage/TestPageTemporalSetValue_Page.al:47-65.
+        // corpus:page:"ALT Temporal Globals".
         let day = day_from_civil(2024, 3, 7);
         assert_eq!(
             text(fmt(Value::Date(day, false), "<Year4>-<Month,2>-<Day,2>")),
@@ -1827,7 +1827,7 @@ mod tests {
             (day.clone(), "<Seconds,2>"),
             (day.clone(), "<Day,7>"),
             (day.clone(), "<Year4"),
-            // Widths no corpus test pins (AjScalars.al:225-327 and FormatDateCodeWidths.al pin 0 to 6 for the date numbers, 5 and 4
+            // Widths no corpus test pins (corpus:"LT AJ Scalars"/ObserveFiller, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDateTime, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_1, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_2, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_1, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_3, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_2 and corpus:"DT Format Date Code Width" pin 0 to 6 for the date numbers, 5 and 4
             // for the hours).
             (day.clone(), "<Hours24,2>"),
             (day.clone(), "<Hours12,5>"),
@@ -1847,7 +1847,7 @@ mod tests {
 
     #[test]
     fn the_picture_codes_the_probe_pins() {
-        // types/TestDateRoundFormatStringContracts.al:Format_PictureCodes.
+        // corpus:"Probe Date Round Format"/Format_PictureCodes.
         let day = Value::Date(day_from_civil(2024, 3, 5), false);
         assert_eq!(text(fmt(day.clone(), "<Day>/<Month>/<Year>")), "5/3/24");
         assert_eq!(text(fmt(day.clone(), "<Month Text> <Day> <Year4>")), "March 5 2024");
@@ -1911,14 +1911,14 @@ mod tests {
         );
         assert_eq!(
             text(fmt(Value::Time(1), "<Hours24,2>:<Minutes,2>:<Seconds,2>")),
-            // types/date-time/VariantTextTimeEnumFilter.al:105,120: midnight of a Time is ` 0`.
+            // corpus:"LT Variant Time Enum"/Format_Time_Hours24AndMinutes: midnight of a Time is ` 0`.
             " 0:00:00"
         );
     }
 
     #[test]
     fn an_undefined_datetime_or_date_formats_empty_and_an_undefined_time_as_midnight() {
-        // types/date-time/Format.al:QR_DateTime_Format_StampStrings_Undefined, QR_Date_Format_StampStrings `z*`,
+        // corpus:"LT DtT Format"/QR_DateTime_Format_StampStrings_Undefined, QR_Date_Format_StampStrings `z*`,
         // QR_Time_Format_StampStrings `z*`.
         assert_eq!(
             text(fmt(Value::DateTime(0), "<Year4>-<Month,2>-<Day,2>T<Hours24,2>")),
@@ -1942,13 +1942,13 @@ mod tests {
         // `<Thousands>` on 0DT writes nothing (types/date-time/Format.al:1293 `0DT thousands`, corpus
         // master 3eb812ed). Codes the corpus does not pin on an undefined value stay refused.
         assert_eq!(text(fmt(Value::DateTime(0), "<Thousands>")), "");
-        // `<Thousands>` on 0T is `0` (format-matrix/FMDateTime.al:1105), `<Closing>` on 0D the empty text
-        // (P144DateTextWidth.al Format_UndefinedDate_SingleCodes `z_closing`).
+        // `<Thousands>` on 0T is `0` (corpus:"LT FM Date Time"/Format_Time_0T_1), `<Closing>` on 0D the empty text
+        // (corpus:"LT P144 Date Text Width" Format_UndefinedDate_SingleCodes `z_closing`).
         assert_eq!(text(fmt(Value::Time(0), "<Thousands>")), "0");
         assert_eq!(text(fmt(Value::Date(0, false), "<Closing>")), "");
     }
 
-    // types/date-time/Format.al:QR_DateTime_Format_StampStrings_Morning, _Afternoon, QR_Time_Format_StampStrings,
+    // corpus:"LT DtT Format"/QR_DateTime_Format_StampStrings_Morning, corpus:"LT DtT Format"/QR_DateTime_Format_StampStrings_Afternoon, QR_Time_Format_StampStrings,
     // QR_Date_Format_StampStrings.
     #[test]
     fn stamp_strings() {
@@ -1985,8 +1985,8 @@ mod tests {
             Err(Signal::Unsupported(_))
         ));
     }
-    // format-evaluate/FormatWeekCodeIso.al:21-123 and types/date-time/DateFuncs.al:415-433 (`<Week>`, `<Weekday>`),
-    // types/date-time/FormatQuarterDuration.al:30-110 (`<Quarter>`).
+    // corpus:"LT FmtWeek Iso" and corpus:"LT DtT DateFuncs"/Date_Parts (`<Week>`, `<Weekday>`),
+    // corpus:"LT Quarter Duration"/FormatDate_Quarter_EachQuarter, corpus:"LT Quarter Duration"/FormatDate_Quarter_QuarterEdges, corpus:"LT Quarter Duration"/FormatDate_QuarterSlashYear4_EachQuarter, corpus:"LT Quarter Duration"/FormatDate_Quarter_WithOtherTokens (`<Quarter>`).
     #[test]
     fn week_weekday_and_quarter_codes() {
         let d = |y, m, dd| Value::Date(day_from_civil(y, m, dd), false);
@@ -1999,7 +1999,7 @@ mod tests {
         assert_eq!(text(fmt(d(2021, 1, 3), "<Week>-<Weekday>")), "53-7");
         assert_eq!(text(fmt(d(2024, 1, 17), "<Weekday>")), "3");
         assert_eq!(text(fmt(d(2024, 1, 17), "<Week>")), "3");
-        // Y70Probes.al:84-121: every week and weekday follows the ISO rule, with no flag.
+        // corpus:"LT Y70 Probes"/FormatCode_WeekIsIso, corpus:"LT Y70 Probes"/EvaluateTime_DigitForms: every week and weekday follows the ISO rule, with no flag.
         use crate::assumptions::take_hits;
         take_hits();
         assert_eq!(text(fmt(d(2022, 2, 14), "<Week>")), "7");
@@ -2017,18 +2017,18 @@ mod tests {
         );
     }
 
-    // text/text-methods/TextFormatEvaluate.Codeunit.al:48,67; text/textbuilder-bigtext/TxCLabel.al:632,639;
-    // format-evaluate/AxFillerBuilderAutoFormat.al:101-136.
+    // corpus:"LT TxB TextFormatEvaluate"/FormatTextCode; text/textbuilder-bigtext/TxCLabel.al:632,639;
+    // corpus:"LT AX Filler Builder AutoFmt"/FillerChar_Text, corpus:"LT AX Filler Builder AutoFmt"/FillerChar_DirectFormatCalls.
     #[test]
     fn text_code_on_a_text() {
         assert_eq!(text(fmt(t("a b"), "<Text>")), "a b");
         assert_eq!(text(fmt(t("ab"), "<Text,5>")), "ab   ");
         assert_eq!(text(fmt(t("ab"), "<Text,5><Filler Character,0>")), "ab000");
         assert_eq!(text(fmt(t("ab"), "<Text,5><Filler Character,*>")), "ab***");
-        // A longer text is cut (format-matrix/FMText.al:250 `Hello World` with `<Text,10>` is `Hello Worl`).
+        // A longer text is cut (corpus:"LT FM Text"/Format_Text_Hello_World_1 `Hello World` with `<Text,10>` is `Hello Worl`).
         assert_eq!(text(fmt(t("abcdefg"), "<Text,5>")), "abcde");
     }
-    // record/Y70Probes.al:31-79: any leading part of `Filler Character` names it, in any case; a longer
+    // corpus:"LT Y70 Probes"/FormatCode_FillerChar, corpus:"LT Y70 Probes"/FormatCode_FillerCharPrefixes: any leading part of `Filler Character` names it, in any case; a longer
     // name, or a blank after the comma of a short spelling, is invalid.
     #[test]
     fn short_spellings_of_filler_character() {
@@ -2061,7 +2061,7 @@ mod tests {
         }
     }
     // types/date-time/Format.al:134-199 (`<Day,3>`, `<Day Text>`, `<Foo>`), :412-445 (`<Foo>` on a DateTime), :473,499 and
-    // types/duration/DurationSumTyped.al:86,95 (codes on a Duration).
+    // corpus:"LT DurSum Typed"/Sum_FormatWithFormatString (codes on a Duration).
     #[test]
     fn day_width_three_and_invalid_codes_on_dates_and_durations() {
         let d = Value::Date(day_from_civil(2024, 3, 5), false);
@@ -2083,7 +2083,7 @@ mod tests {
             );
         }
     }
-    // Writer TU's branch al-runtime-rs-staging-tu, types/date-time/Format.al TU_Time_Format_CodeNames: code names on a Time.
+    // Writer TU's branch al-runtime-rs-staging-tu, corpus:"LT DtT Format" TU_Time_Format_CodeNames: code names on a Time.
     #[test]
     fn time_code_names_of_writer_tu() {
         let tm = |h: i64, m: i64, s: i64, ms: i64| Value::Time((h * 3600 + m * 60 + s) * 1000 + ms + 1);
@@ -2143,7 +2143,7 @@ mod tests {
             );
         }
     }
-    // format-evaluate/AjScalars.al:225-327 (Format_FillerCharacter_On*): widths and fillers on a Date, a DateTime and a Time.
+    // corpus:"LT AJ Scalars"/ObserveFiller, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDateTime, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_1, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_2, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_1, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_3, corpus:"LT AJ Scalars"/Format_FillerCharacter_OnTime_2 (Format_FillerCharacter_On*): widths and fillers on a Date, a DateTime and a Time.
     #[test]
     fn widths_and_fillers_on_dates_datetimes_and_times() {
         let day = day_from_civil(2024, 3, 5);
@@ -2185,7 +2185,7 @@ mod tests {
         );
         assert_eq!(text(fmt(tm.clone(), "<Filler Character,*><Hours12,4>")), "   9");
     }
-    // types/date-time/VariantTextTimeEnumFilter.al:101-135; types/decimal-integer/ScT70052.al:182,197.
+    // corpus:"LT Variant Time Enum"/Format_Time_Hours24AndMinutes; corpus:"LT ScT Fmt Integer"/Byte_Format.
     #[test]
     fn hours_and_minutes_of_a_time_and_codes_on_a_byte() {
         let at = |h: i64, m: i64| Value::Time((h * 60 + m) * 60_000 + 1);
@@ -2226,7 +2226,7 @@ mod tests {
         assert_eq!(text(fmt(at(1998, 3, 5, 12, 0, 0, 0), "<Year>")), "98");
         assert_eq!(text(fmt(at(2099, 3, 5, 12, 0, 0, 0), "<Year>")), "2099");
     }
-    // P144DateTextWidth.al:165-180: German weekday names.
+    // corpus:"LT P144 Date Text Width"/P144_TextCodes_German: German weekday names.
     #[test]
     fn german_weekday_names_that_are_pinned() {
         use super::code_name;
@@ -2242,7 +2242,7 @@ mod tests {
         );
         assert!(code_name("Weekday Text", Some((2027, 3, 16)), Some(tue), 1031, false).is_err());
     }
-    // GlobalLanguageMonthWeekday.al: the German Tuesday and Friday of a plain Date; Wednesday stays refused.
+    // corpus:"LT GL Month Weekday": the German Tuesday and Friday of a plain Date; Wednesday stays refused.
     #[test]
     fn german_weekday_names_the_reporter_measured() {
         use super::reported_name;
@@ -2250,7 +2250,7 @@ mod tests {
         assert_eq!(reported_name("Weekday Text", 3, 4, 1031), Some("Freitag"));
         assert_eq!(reported_name("Weekday Text", 3, 2, 1031), None);
     }
-    // reports/runtime/ReportLanguageNotRunFormats.al:242: Dutch December and Wednesday as a report's language; the other months
+    // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language; the other months
     // and days, and 2067 that is not a report's language, are refused.
     #[test]
     fn dutch_names_that_are_pinned() {
@@ -2271,13 +2271,13 @@ mod tests {
     }
     #[test]
     fn decimals_of_width_one_on_a_value_with_decimals_is_a_star() {
-        // types/decimal-integer/ScT70051.al:105,115.
+        // corpus:"LT ScT Fmt Decimal Str"/FormatString_Integer.
         let d = Value::Decimal("1234567.891".parse().unwrap());
         assert_eq!(text(fmt(d, "<Integer><Decimals,1>")), "1234567*");
     }
     #[test]
     fn a_blank_filler_character_pads_with_blanks() {
-        // types/decimal-integer/ScT70052.al:83-84,93-94.
+        // corpus:"LT ScT Fmt Integer"/Integer_Strings.
         assert_eq!(
             text(fmt(Value::Integer(1234567), "<Integer,10><Filler Character, >")),
             "   1234567"
@@ -2288,7 +2288,7 @@ mod tests {
         );
     }
 
-    /// The widths of the date numbers on a Date (types/date-time/FormatDateCodeWidths.al, corpus branch
+    /// The widths of the date numbers on a Date (corpus:"DT Format Date Code Width", corpus branch
     /// al-runtime-rs-staging-r6963, Date_Format_*Width_* and Date_Format_ErrorText).
     #[test]
     fn date_number_widths() {
@@ -2387,7 +2387,7 @@ mod tests {
         }
     }
 
-    /// The same widths on a DateTime (FormatDateCodeWidths.al DateTime_Format_*Width).
+    /// The same widths on a DateTime (corpus:"DT Format Date Code Width" DateTime_Format_*Width).
     #[test]
     fn date_time_number_widths() {
         let dt = Value::DateTime((i64::from(day_from_civil(2016, 12, 14)) - 1) * 86_400_000 + 12 * 3_600_000 + 1);
@@ -2405,7 +2405,7 @@ mod tests {
         }
     }
 
-    /// AL Runner issue 7019: the window of two-digit years of `<Year>` (FormatDateCodeWidths.al Date_Format_YearWindow_*,
+    /// AL Runner issue 7019: the window of two-digit years of `<Year>` (corpus:"DT Format Date Code Width" Date_Format_YearWindow_*,
     /// _IssueString).
     #[test]
     fn year_two_digit_window() {
@@ -2441,7 +2441,7 @@ mod tests {
         }
     }
 
-    /// AL Runner issue 6966: `<Year4,4>` in a date format string (FormatDateCodeWidths.al Date_Format_IssueStrings).
+    /// AL Runner issue 6966: `<Year4,4>` in a date format string (corpus:"DT Format Date Code Width" Date_Format_IssueStrings).
     #[test]
     fn year4_with_width_four() {
         let d = Value::Date(day_from_civil(2016, 12, 14), false);
@@ -2459,7 +2459,7 @@ mod tests {
         }
     }
 
-    /// FormatSecondDecComma.al (corpus branch al-runtime-rs-staging-r6963) Time_Format_SecondDecComma, _More and
+    /// corpus:"DT Format Second Dec Comma" (corpus branch al-runtime-rs-staging-r6963) Time_Format_SecondDecComma, _More and
     /// DateTime_Format_SecondDecComma.
     #[test]
     fn comma_with_second_dec_and_thousands() {

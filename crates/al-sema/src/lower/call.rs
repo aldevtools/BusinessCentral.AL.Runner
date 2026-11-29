@@ -369,7 +369,9 @@ impl Lowerer<'_> {
             // (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:532-597).
             "TestField.SetValue#1" if variant(0) => Some("TestField.SetValueVariant#1"),
             // A value of another type than the field's converts by how it is written (al-vm `setrange_convert`).
-            "FieldRef.SetRange#1" | "FieldRef.SetFilter#1" | "Record.SetRange#1" => self.setrange_written_id(id, args),
+            "FieldRef.SetRange#1" | "FieldRef.SetFilter#1" | "Record.SetRange#1" | "Record.SetFilter#1" => {
+                self.setrange_written_id(id, args)
+            }
             _ => None,
         }
     }

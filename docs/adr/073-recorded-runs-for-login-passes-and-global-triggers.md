@@ -135,7 +135,7 @@ What a test can observe of the login, and where the replay gets it from:
 | WorkDate, language, `Random` position, clock position, last error text and call stack | Session image |
 | Whether a later first write to a table asks the Global Triggers setup again | Session image (the setups already asked) |
 | `SqlStatementsExecuted` and `SqlRowsRead` | Session image |
-| That the subscribers ran once, in order (`LgnLoginChecklistTests.al:131-148`, `:159-163`) | Only through what they left: rows and globals, both restored |
+| That the subscribers ran once, in order (`corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw`, `:159-163`) | Only through what they left: rows and globals, both restored |
 | A flagged pass (assumption marks of the login) | Replayed marks, as `LoginMemo` does |
 | The tables the apps' subscribers wrote (the watch of `CompanyOpenWrites`) | Kept with the login start |
 

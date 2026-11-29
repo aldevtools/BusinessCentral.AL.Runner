@@ -1188,7 +1188,7 @@ impl Session {
                 if self.permission_checks() {
                     self.permission_gate_record(RecordOp::GetBySystemId, &rec, args, RecordCaller::RecordRef)?;
                 }
-                self.get_by_system_id(&rec, &t, args)
+                self.get_by_system_id(&rec, &t, args, RecordCaller::RecordRef)
             }
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
                 self.record_links(record_method(method), &rec, &t, args)

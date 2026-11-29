@@ -1,5 +1,5 @@
 //! `JsonObject.WriteToYaml` and `JsonObject.ReadFromYaml`. Citations are relative to `corpus/tests/al-language/json/`:
-//! P88 `json/P88ObjectPathYaml.al`, PnA `PnAJsonYaml.al`, Dc `DcJsonLeads.al`, Probe `TestProbeJsonContracts.al`.
+//! P88 `corpus:"LT P88 Object Path Yaml"`, PnA `corpus:"LT PnA Json Yaml"`, Dc `corpus:"LT DC Json Leads"`, Probe `corpus:"PA Json Contracts"`.
 //!
 //! `JsonObject.WriteToYaml` and `ReadFromYaml` (the call forms: what a failed read answers, the depth
 //! limits, which shapes read marked). `json/yaml/read/` is the one YAML reader: `scan.rs` cuts the

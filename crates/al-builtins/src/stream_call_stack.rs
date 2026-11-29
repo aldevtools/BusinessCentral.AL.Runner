@@ -1,12 +1,12 @@
 //! The call stack text of an error in a stream (al-runner issue 6853). The runtime's call stack text is the tracked frames, one
 //! per line, and the mark `native::CALL_STACK_MARK` for the untracked frames below them: their text, their length and their line
 //! breaks are not known. The corpus pins, for the call stack of a collected error and of the last error on the default, UTF-8,
-//! UTF-16, Windows and MS-DOS encodings (tests/al-language/errors/WdCallStackWriteText.al, BC 27, 28, 29):
-//! - `OutStream.WriteText` and `OutStream.Write` are never refused (:126-133); the stream then holds StrLen bytes of the text,
-//!   2 x StrLen on UTF-16, and Write adds a line break (:136);
-//! - `InStream.ReadText` returns the first line and the stream is not at its end after it (:138-141, :541);
-//! - `InStream.Read` into a Text returns the whole text (:148-149);
-//! - a ReadText loop to EOS returns the lines of the text, how many depends on the untracked frames (:151-159: 3 on Windows,
+//! UTF-16, Windows and MS-DOS encodings (corpus:"LT WD Call Stack Write Text", BC 27, 28, 29):
+//! - `OutStream.WriteText` and `OutStream.Write` are never refused (corpus:"LT WD Call Stack Write Text"/RoundTrip); the stream then holds StrLen bytes of the text,
+//!   2 x StrLen on UTF-16, and Write adds a line break (corpus:"LT WD Call Stack Write Text"/RoundTrip);
+//! - `InStream.ReadText` returns the first line and the stream is not at its end after it (corpus:"LT WD Call Stack Write Text"/RoundTrip, corpus:"LT WD Call Stack Write Text"/WD_ReporterShapes);
+//! - `InStream.Read` into a Text returns the whole text (corpus:"LT WD Call Stack Write Text"/RoundTrip);
+//! - a ReadText loop to EOS returns the lines of the text, how many depends on the untracked frames (corpus:"LT WD Call Stack Write Text"/RoundTrip: 3 on Windows,
 //!   9 on Linux);
 //! - a JSON text of the call stack has no line break of its own and ReadText reads it back equal (:518-530).
 //!

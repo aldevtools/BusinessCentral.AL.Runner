@@ -1089,10 +1089,16 @@ fn json_parser_edge_cases() {
         "Ok := A.ReadFrom('{}'); exit(Format(Ok));",
     );
     assert_eq!(t, "No");
-    // Duplicate keys in the input are refused (the winner is not pinned).
+    // A key repeated as the last member: the later value wins (json/JsonReadFrom.al:131, :142).
+    let t = text_of(
+        "J: JsonObject; S: Text; Ok: Boolean;",
+        "Ok := J.ReadFrom('{\"a\":1,\"a\":2}'); J.WriteTo(S); exit(Format(Ok) + ' ' + S);",
+    );
+    assert_eq!(t, "Yes {\"a\":2}");
+    // A key repeated after another member is not measured: still refused.
     assert!(unsupported(
         "J: JsonObject;",
-        "J.ReadFrom('{\"a\":1,\"a\":2}'); exit('');"
+        "J.ReadFrom('{\"a\":1,\"b\":2,\"a\":3}'); exit('');"
     ));
 }
 

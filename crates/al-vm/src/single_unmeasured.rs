@@ -11,8 +11,8 @@
 //! `Instance::unmeasured` holds a `SingleMark`; `mark_single_unmeasured` (Refused) makes every read
 //! of one of their globals by name (`interp.rs` `global_value`, through `read`) refused, a write
 //! runs; `mark_single_assumed` (Assumed, only on an unmarked instance) makes every such read mark the
-//! assumption entry. The mark moves with the instance to a later session. Set by al-testrun
-//! `partner_login::raise`.
+//! assumption entry. The mark moves with the
+//! instance to a later session. Set by al-testrun `partner_login::raise`.
 
 use crate::Session;
 use al_builtins::assumptions::Assumption;
