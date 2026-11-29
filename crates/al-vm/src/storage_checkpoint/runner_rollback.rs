@@ -4,8 +4,8 @@
 //!
 //! Corpus PR 1624 (merged, not in the pin; assumption `runner-function-storage`), tests/al-language-isolation-probe/src/
 //! SqNextFunction.al, read on the corpus's Windows nightly on BC 28.4 under runner 61300. In each cell test a is the
-//! codeunit's first test and the first to write the key; OnRun only read it; test a runs one AL Commit() (Initialize) and
-//! then its one write; test b, the next test, reads it. The helper argument `CompanyWide` is NumberSequence's
+//! codeunit's first test (served only then: [`Facts::first_test`]); OnRun only read it; test a runs one AL Commit()
+//! (Initialize) and then its one write; test b, the next test, reads it. The helper argument `CompanyWide` is NumberSequence's
 //! CompanySpecific: `false` (every company) in E1, E3, E4, E5, F1, F4, O1, `true` (the company) in E2, O2. Kept: a `Next`
 //! on a sequence of every company (E1 :127; E3 :259 with a Commit() after it; F1 :655 where test a fails) or of the
 //! company (E2 :193). Put back: a `Restart` (E4 :326; F4 :722 fails) or `Delete` (E5 :392) of a sequence of every company,
@@ -14,7 +14,7 @@
 //! [`Left::Unmeasured`]. Entry points: `Log`, `left`, `TestEnd`.
 
 use crate::sessionops::Sequence;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 type Key = (String, String);
 
@@ -29,7 +29,7 @@ pub enum TestEnd {
 }
 
 /// A key's kind: a number sequence (company or '' for every company, name) or an isolated storage slot (scope, key).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Kind {
     Sequence,
     Storage,
@@ -70,15 +70,15 @@ pub(crate) fn writes(kind: Kind, method: &str) -> bool {
     }
 }
 
-/// The calls of a test codeunit under a runner codeunit's Function isolation: its OnRun's, the running test's, the keys
-/// an earlier test wrote, and the sequences an earlier test kept.
+/// The calls of a test codeunit under a runner codeunit's Function isolation: its OnRun's, the running test's, how many
+/// tests of the codeunit ended, and the sequences an earlier test kept.
 #[derive(Debug, Default)]
 pub(crate) struct Log {
     on_run: Stretch,
     test: Stretch,
     in_tests: bool,
-    /// The keys an earlier test of the codeunit wrote, whatever the end of that test left of them.
-    written: BTreeSet<(Kind, Key)>,
+    /// The tests of the codeunit that ended, whatever their end left.
+    tests_ended: u32,
     /// The sequences an earlier test kept, by exact key: their state as kept and at the checkpoint.
     kept_values: HashMap<Key, (Sequence, Sequence)>,
 }
@@ -118,21 +118,18 @@ impl Log {
         std::mem::take(&mut self.test)
     }
 
-    /// The keys `test` (an ended test's calls) wrote are written by an earlier test for the tests after it.
-    pub(crate) fn note_written(&mut self, test: &Stretch) {
-        let written = test
-            .calls
-            .iter()
-            .filter(|((kind, _), calls)| calls.iter().any(|c| writes(*kind, c.method)));
-        self.written.extend(written.map(|(k, _)| k.clone()));
+    /// A test of the codeunit ended: the tests after it are not the codeunit's first.
+    pub(crate) fn note_ended(&mut self) {
+        self.tests_ended += 1;
     }
 
     pub(crate) fn on_run(&self) -> &Stretch {
         &self.on_run
     }
 
-    pub(crate) fn written_before(&self, kind: Kind, key: &Key) -> bool {
-        self.written.contains(&(kind, key.clone()))
+    /// The test that ends now is the codeunit's first: no test ended before it ([`Log::note_ended`]).
+    pub(crate) fn first_test(&self) -> bool {
+        self.tests_ended == 0
     }
 
     /// `key` is kept as `now`; `then`: its state at the checkpoint.
@@ -173,8 +170,8 @@ pub(crate) struct Facts<'a> {
     /// a SecretText).
     pub module_scope: bool,
     pub plain: bool,
-    /// An earlier test of the codeunit wrote it ([`Log::note_written`]).
-    pub written_before: bool,
+    /// The test that ended is the codeunit's first ([`Log::first_test`]), as test a of every cell.
+    pub first_test: bool,
     pub end: TestEnd,
 }
 
@@ -184,7 +181,7 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
     let on_run_writes: Vec<&str> = on_run.writes(f.kind, f.key).iter().map(|c| c.method).collect();
     let test_writes = test.writes(f.kind, f.key);
     // The one write of the test, and the AL Commit() statements of the test before and after it.
-    let ([only], false) = (test_writes.as_slice(), f.written_before) else {
+    let ([only], true) = (test_writes.as_slice(), f.first_test) else {
         return Left::Unmeasured;
     };
     let (before, after) = (only.commits_before, test.commits - only.commits_before);
@@ -248,7 +245,7 @@ mod tests {
             company: "c",
             module_scope: true,
             plain: true,
-            written_before: false,
+            first_test: true,
             end,
         }
     }
@@ -270,7 +267,7 @@ mod tests {
         assert_eq!(left(&facts(seq, &all, p), &found(&all), &next(&all, 2)), Left::Kept);
         assert_eq!(left(&facts(seq, &own, p), &found(&own), &next(&own, 1)), Left::Kept);
         // Flipped: F1, E3 of the company; F1 with a Commit() after; another company; no Commit() before; two before;
-        // two Nexts; a Range; an earlier test wrote it; OnRun took a Next; OnRun committed; a test refused.
+        // two Nexts; a Range; not the codeunit's first test; OnRun took a Next; OnRun committed; a test refused.
         unmeasured(&facts(seq, &own, f), &found(&own), &next(&own, 1));
         unmeasured(&facts(seq, &own, p), &found(&own), &next(&own, 2));
         unmeasured(&facts(seq, &all, f), &found(&all), &next(&all, 2));
@@ -296,11 +293,11 @@ mod tests {
             &found(&all),
             &stretch(seq, &all, &[("Range", 1)], 1),
         );
-        let written = Facts {
-            written_before: true,
+        let later = Facts {
+            first_test: false,
             ..facts(seq, &all, p)
         };
-        unmeasured(&written, &found(&all), &next(&all, 1));
+        unmeasured(&later, &found(&all), &next(&all, 1));
         unmeasured(
             &facts(seq, &all, p),
             &stretch(seq, &all, &[("Next", 0)], 0),
@@ -316,7 +313,7 @@ mod tests {
         let (all, own) = (key(""), key("c"));
         let found = |k: &Key| stretch(seq, k, &[("Exists", 0)], 0);
         let (p, f) = (TestEnd::Passed, TestEnd::FailedTrusted);
-        // E4, F4, E5 (every company): put back. Flipped: the company; a failed Delete; a Commit() after; written before.
+        // E4, F4, E5 (every company): put back. Flipped: the company; a failed Delete; a Commit() after; not the first test.
         let restart = |k: &Key| stretch(seq, k, &[("Restart", 1)], 1);
         let delete = |k: &Key| stretch(seq, k, &[("Delete", 1)], 1);
         assert_eq!(left(&facts(seq, &all, p), &found(&all), &restart(&all)), Left::Restored);
@@ -331,11 +328,11 @@ mod tests {
             &found(&all),
             &stretch(seq, &all, &[("Restart", 1)], 2),
         );
-        let written = Facts {
-            written_before: true,
+        let later = Facts {
+            first_test: false,
             ..facts(seq, &all, p)
         };
-        unmeasured(&written, &found(&all), &restart(&all));
+        unmeasured(&later, &found(&all), &restart(&all));
         // O1 (every company), O2 (the company): put back. Flipped: a Commit() in the test; OnRun's Insert alone; a failed
         // test.
         let fresh = |k: &Key| stretch(seq, k, &[("Exists", 0), ("Delete", 0), ("Insert", 0)], 0);
@@ -368,18 +365,18 @@ mod tests {
         assert_eq!(left(&facts(st, &k, f), &found, &set), Left::Restored);
         assert_eq!(left(&facts(st, &k, p), &found, &delete), Left::Restored);
         // Flipped: a failed Delete; another scope; an encrypted or secret value at the checkpoint; SetEncrypted; a Set of
-        // a value that is not a Text; no Commit() before; a Commit() after; OnRun set it; an earlier test wrote it.
+        // a value that is not a Text; no Commit() before; a Commit() after; OnRun set it; not the codeunit's first test.
         unmeasured(&facts(st, &k, f), &found, &delete);
-        let flip = |module_scope, plain, written_before| Facts {
+        let flip = |module_scope, plain, first_test| Facts {
             module_scope,
             plain,
-            written_before,
+            first_test,
             ..facts(st, &k, p)
         };
-        unmeasured(&flip(false, true, false), &found, &set);
-        unmeasured(&flip(true, false, false), &found, &set);
-        unmeasured(&flip(true, false, false), &found, &delete);
-        unmeasured(&flip(true, true, true), &found, &set);
+        unmeasured(&flip(false, true, true), &found, &set);
+        unmeasured(&flip(true, false, true), &found, &set);
+        unmeasured(&flip(true, false, true), &found, &delete);
+        unmeasured(&flip(true, true, false), &found, &set);
         unmeasured(&facts(st, &k, p), &found, &stretch(st, &k, &[("SetEncrypted", 1)], 1));
         unmeasured(&facts(st, &k, p), &found, &stretch(st, &k, &[("SetNotText", 1)], 1));
         unmeasured(&facts(st, &k, p), &found, &stretch(st, &k, &[("Set", 0)], 0));
@@ -388,16 +385,14 @@ mod tests {
     }
 
     #[test]
-    fn a_key_any_ended_test_wrote_is_written_before() {
+    fn only_the_test_before_any_ended_test_is_the_first() {
         let mut log = Log::default();
-        let (all, other) = (key(""), key("c"));
         log.begin_tests();
-        log.call(Kind::Sequence, "Current", other.clone());
-        log.call(Kind::Sequence, "Restart", all.clone());
-        let test = log.end_test();
-        log.note_written(&test);
-        assert!(log.written_before(Kind::Sequence, &all));
-        assert!(!log.written_before(Kind::Sequence, &other));
-        assert!(!log.written_before(Kind::Storage, &all));
+        assert!(log.first_test());
+        // A test that only read a sequence ended: the next test is not the first.
+        log.call(Kind::Sequence, "Current", key(""));
+        log.end_test();
+        log.note_ended();
+        assert!(!log.first_test());
     }
 }

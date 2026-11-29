@@ -163,8 +163,8 @@ impl Session {
                 self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test);
             }
         }
-        if let (Some(log), Some(test)) = (&mut self.unmeasured.runner_log, &test) {
-            log.note_written(test);
+        if let Some(log) = &mut self.unmeasured.runner_log {
+            log.note_ended();
         }
         self.isolated_storage = cp.isolated.clone();
         self.isolated_committed = cp.isolated.clone();
@@ -196,7 +196,7 @@ impl Session {
                 company: &company,
                 module_scope,
                 plain,
-                written_before: log.written_before(kind, &loose),
+                first_test: log.first_test(),
                 end,
             };
             runner_rollback::left(&facts, log.on_run(), test)

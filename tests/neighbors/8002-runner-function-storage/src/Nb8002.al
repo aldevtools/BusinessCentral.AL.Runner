@@ -10,7 +10,7 @@ codeunit 50800 "Nb8002 Install"
         Name: Text;
     begin
         // Every company (CompanySpecific = false), as E1, E3, E4, E5, F1, F4 and O1.
-        Names.AddRange('NBE1', 'NBE3', 'NBF1', 'NBE4', 'NBF4', 'NBE5', 'NBO1', 'NBT1', 'NBT4', 'NBY1', 'NBY2', 'NBY3');
+        Names.AddRange('NBE1', 'NBE3', 'NBF1', 'NBE4', 'NBF4', 'NBE5', 'NBO1', 'NBT1', 'NBT4', 'NBY1', 'NBY2', 'NBY3', 'NBZ1');
         foreach Name in Names do begin
             NumberSequence.Insert(Name, 100, 1, false);
             if NumberSequence.Next(Name, false) = 0 then;
@@ -32,6 +32,8 @@ codeunit 50800 "Nb8002 Install"
         IsolatedStorage.SetEncrypted('NBY8', 'v0', DataScope::Module);
         IsolatedStorage.Set('NBY9', 'v0', DataScope::Module);
         IsolatedStorage.Set('NBYA', 'v0', DataScope::Module);
+        IsolatedStorage.Set('NBZ2', 'v0', DataScope::Module);
+        IsolatedStorage.Set('NBZ3', 'v0', DataScope::Module);
     end;
 }
 
@@ -845,7 +847,8 @@ codeunit 50829 "Nb8002 Two Commits Before"
 }
 
 
-// Neighbor: E4, then test b takes a Next after a Commit() (served: test b's calls), then test c reads: main's refusal (an earlier test wrote it).
+// Neighbor W1 (asked on corpus PR 1624): E4 puts the Restart back, then test b takes a Next after a Commit() (it reads
+// the state E4 measured, through the entry), then test c reads: main's refusal (test b is not the codeunit's first test).
 codeunit 50830 "Nb8002 Restart Then Next"
 {
     Subtype = Test;
@@ -1105,6 +1108,73 @@ codeunit 50837 "Nb8002 Key Set Secret"
         Value: Text;
     begin
         if not IsolatedStorage.Get('NBYA', DataScope::Module, Value) then
+            Value := 'missing';
+        if Value <> 'v0' then
+            Error('value %1', Value);
+    end;
+}
+
+
+// Neighbor (asked on corpus PR 1624): E1, but a test that only reads the sequence runs before test a. In every cell test a
+// is the codeunit's first test: main's result.
+codeunit 50838 "Nb8002 Read Before E1"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NBZ1', false) then;
+    end;
+
+    var
+        Base: BigInteger;
+
+    [Test]
+    procedure A_ReadsOnly()
+    begin
+        Base := NumberSequence.Current('NBZ1', false);
+    end;
+
+    [Test]
+    procedure B_Changes()
+    begin
+        Commit();
+        if NumberSequence.Next('NBZ1', false) = 0 then;
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        if NumberSequence.Current('NBZ1', false) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBZ1', false), Base);
+    end;
+}
+
+
+// Neighbor (asked on corpus PR 1624): K1, but a test that sets another key runs before test a: main's result.
+codeunit 50839 "Nb8002 Other Key Before K1"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_SetsOtherKey()
+    begin
+        IsolatedStorage.Set('NBZ3', 'v1', DataScope::Module);
+    end;
+
+    [Test]
+    procedure B_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NBZ2', 'v1', DataScope::Module);
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        Value: Text;
+    begin
+        if not IsolatedStorage.Get('NBZ2', DataScope::Module, Value) then
             Value := 'missing';
         if Value <> 'v0' then
             Error('value %1', Value);
