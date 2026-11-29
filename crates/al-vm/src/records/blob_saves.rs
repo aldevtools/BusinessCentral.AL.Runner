@@ -182,7 +182,10 @@ impl Session {
     /// it answers HasValue Yes, reads empty and gives its Length; CalcFields loads it empty (corpus pull request 1670,
     /// BlobInsertUnloadedTemp.al:110, :151). After a new key and Insert, or after a Modify, the row answers HasValue
     /// Yes before CalcFields and No and empty after it, and the record reads empty (1654 T1, T2; 1670 :174 FindFirst,
-    /// :195 FindSet and Next, :362 FindLast, :383, :404, :425 Find, :264 and :447 GetBySystemId).
+    /// :195 FindSet and Next, :362 FindLast, :383, :404, :425 Find, :264 and :447 GetBySystemId; corpus pull request
+    /// 1676, open, BlobInsertUnloadedTempReads.al T1_FindLess, T1_FindGreater, T1_NextWithoutFindSet,
+    /// T1_RecordRefFindFirst, T1_RecordRefGet). Not measured, and served the same: Find('=') without a key, FindSet
+    /// without Next, and RecordRef reads other than FindFirst or Get by RecordId.
     pub(crate) fn renamed_blob(&mut self, old: &[Value], t: &TableDef, i: usize) -> Value {
         match &old[i] {
             Value::Blob(b) if Self::unloaded_content(&old[i]) && b.borrow().temp_row => {
@@ -201,7 +204,9 @@ impl Session {
 
     /// The Blob the renamed row of a temporary record stores, from the record's Blob `b` before the Rename: its copy,
     /// as before. A Blob a temporary read handed out unloaded is marked `never_loaded_insert`, so the renamed row
-    /// answers HasValue Yes until CalcFields loads it empty (corpus pull request 1670, BlobInsertUnloadedTemp.al:478).
+    /// answers HasValue Yes until CalcFields loads it empty (corpus pull request 1670, BlobInsertUnloadedTemp.al:478,
+    /// after Get; corpus pull request 1676, open, BlobInsertUnloadedTempReads.al R1d_FindFirst, R1d_FindSetNext,
+    /// R1d_FindLast and R1d_GetBySystemIdGiven, after the other reads).
     pub(crate) fn renamed_row_blob(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
         let kept = al_builtins::stream::copy_blob(b, false);
         if b.borrow().temp_row && Self::unloaded_content(&Value::Blob(b.clone())) {
