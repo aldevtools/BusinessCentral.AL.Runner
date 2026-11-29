@@ -211,6 +211,7 @@ fn every_registered_id_is_in_the_catalog() {
         "FieldRef.SetRangeFieldRefValue#1",
         "Record.SetRangeVariant#1",
         "Record.SetRangeFieldRefValue#1",
+        "Record.SetRangeVariantFieldRefValue#1",
         "Record.SetFilterVariant#1",
         "TestField.SetValueVariant#1",
         "Record.ValidateVariant#1",

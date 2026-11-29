@@ -516,6 +516,74 @@ codeunit 50151 "NB SR Int Code Tests"
         RR.Field(2).SetFilter('%1', B);
         Check(RR.Field(2).GetFilter(), '123456789');
     end;
+
+    [Test]
+    procedure RecFilterGroup3()
+    var
+        Rec: Record "NB SR Int Code Row";
+        RR: RecordRef;
+        Src: RecordRef;
+        V: Variant; I: Integer;
+    begin
+        I := 5; V := I;
+        Rec.FilterGroup(3);
+        Rec.SetRange(Cod, V);
+        Check(Rec.GetFilter(Cod), '5');
+    end;
+
+    [Test]
+    procedure RecDecimalSetFilterPct1()
+    var
+        Rec: Record "NB SR Int Code Row";
+        RR: RecordRef;
+        Src: RecordRef;
+        V: Variant; D: Decimal;
+    begin
+        D := 1.25; V := D;
+        Rec.SetFilter(Cod, '%1', V);
+        Check(Rec.GetFilter(Cod), '1.25');
+    end;
+
+    [Test]
+    procedure RefRangeVariantFieldRefValue()
+    var
+        Rec: Record "NB SR Int Code Row";
+        RR: RecordRef;
+        Src: RecordRef;
+        V: Variant; I: Integer;
+    begin
+        Src := Seed();
+        RR.Open(Database::"NB SR Int Code Row");
+        I := 1; V := I;
+        RR.Field(2).SetRange(V, Src.Field(5).Value());
+        Check(RR.Field(2).GetFilter(), '1..5');
+    end;
+
+    [Test]
+    procedure RecTextSetFilterNotEqual()
+    var
+        Rec: Record "NB SR Int Code Row";
+        RR: RecordRef;
+        Src: RecordRef;
+        V: Variant; I: Integer;
+    begin
+        I := 5; V := I;
+        Rec.SetFilter(Txt, '<>%1', V);
+        Check(Rec.GetFilter(Txt), '<>5');
+    end;
+
+    [Test]
+    procedure RecBigIntegerPastSetFilterPct1()
+    var
+        Rec: Record "NB SR Int Code Row";
+        RR: RecordRef;
+        Src: RecordRef;
+        V: Variant; B: BigInteger;
+    begin
+        B := 123456791L; V := B;
+        Rec.SetFilter(Cod, '%1', V);
+        Check(Rec.GetFilter(Cod), '123456791');
+    end;
 }
 
 // Filter group 1 is the global group: a filter set there reaches the later tests of the same codeunit, so this shape has

@@ -35,6 +35,9 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Record.SetRangeFieldRefValue#1", |c, r, a| {
         c.record_setrange_fieldref_value(r, a)
     }),
+    ("Record.SetRangeVariantFieldRefValue#1", |c, r, a| {
+        c.record_setrange_variant_fieldref_value(r, a)
+    }),
     ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
     // `TestField.SetValue(V)` with a Variant argument (lowering picks it): an Enum or Option control reads a Text in it by

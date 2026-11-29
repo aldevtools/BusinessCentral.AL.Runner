@@ -89,7 +89,7 @@ fn every_other_shape_keeps_the_catalog_id() {
         ("", "F.SetFilter('a');", "FieldRef.SetFilter#1"),
         ("X: Date;", "Rec.SetRange(D, X);", "Record.SetRange#1"),
         ("", "Rec.SetRange(D);", "Record.SetRange#1"),
-        ("V: Variant;", "Rec.SetRange(D, V, F2.Value());", "Record.SetRange#1"),
+        ("V: Variant;", "Rec.SetRange(D, F2.Value(), V);", "Record.SetRange#1"),
         ("X: Date;", "Rec.SetFilter(D, '%1', X);", "Record.SetFilter#1"),
         (
             "V: Variant;",
@@ -110,7 +110,8 @@ fn every_other_shape_keeps_the_catalog_id() {
 
 /// The shapes corpus PR 1677 adds (SrcIntegerIntoCodeShapes.al): `Record.SetRange` with two Variants (rec_setrange_range),
 /// `Record.SetFilter` with Variants (rec_setfilter_pct1, rec_setfilter_range, rec_setfilter_ne), `FieldRef.SetFilter` with more
-/// typed values (fr_setfilter_or) and one `FieldRef.Value()` as the value (rec_fieldref_value, fr_value_of_integer_field).
+/// typed values (fr_setfilter_or), one `FieldRef.Value()` as the value (rec_fieldref_value, fr_value_of_integer_field) and a
+/// range of a Variant and a `FieldRef.Value()` in `Record.SetRange` (rec_range_variant_fieldrefvalue).
 #[test]
 fn the_shapes_of_corpus_pr_1677_take_their_ids() {
     for (vars, body, id) in [
@@ -129,6 +130,12 @@ fn the_shapes_of_corpus_pr_1677_take_their_ids() {
         ("", "Rec.SetRange(D, F2.Value());", "Record.SetRangeFieldRefValue#1"),
         ("", "F.SetRange(F2.Value());", "FieldRef.SetRangeFieldRefValue#1"),
         ("", "F.SetRange(F2.Value);", "FieldRef.SetRangeFieldRefValue#1"),
+        // rec_range_variant_fieldrefvalue
+        (
+            "V: Variant;",
+            "Rec.SetRange(D, V, F2.Value());",
+            "Record.SetRangeVariantFieldRefValue#1",
+        ),
     ] {
         assert_eq!(first_call_id(vars, body), id, "{body}");
     }

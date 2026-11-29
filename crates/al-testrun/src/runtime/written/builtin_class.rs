@@ -217,6 +217,7 @@ const NEUTRAL_RECORD: &[&str] = &[
     "SetRange",
     "SetRangeFieldRefValue",
     "SetRangeVariant",
+    "SetRangeVariantFieldRefValue",
     "SetRecFilter",
     "SetView",
     "TableCaption",
