@@ -58,13 +58,13 @@ impl Session {
     /// Before OnInit of page `st`, opened in `mode` by the test itself (`test_open`) or by AL code: refuses a page with a control
     /// expression with arithmetic unless every such expression, the route and the major are what the probe measured, and marks
     /// the assumption then. Measured: Visible, Editable and Enabled of a field control bound to a field of the source record
-    /// (`arithmetic_place`) and Enabled of an action of a Card, on a page with no extension. A Visible that reads (29) on a
-    /// Card: OpenView, OpenEdit and OpenNew of a TestPage, a Trap of `Page.Run(Id, Rec)` and a ModalPageHandler of the
-    /// statement `Page.RunModal(Id, Rec)`; in a List repeater: OpenView and OpenEdit. What fails the open (an Editable or
-    /// Enabled; a Visible before 29): OpenEdit (with a Card's page triggers among OnInit, OnOpenPage, OnAfterGetRecord,
-    /// OnAfterGetCurrRecord and OnClosePage for an Editable or Enabled, page 82052); on a Card an Editable or Visible of a field
-    /// also OpenView, OpenNew and a Trap of `Page.Run(Id, Rec)`, in a List repeater a Visible also OpenView; otherwise the page
-    /// triggers are only OnInit, and no part.
+    /// (`arithmetic_place`) and Enabled of an action of a Card, on a page with no extension and no part, no control of issue
+    /// 8660's rule, and not both kinds at once. A Visible that reads (29) on a Card: OpenView, OpenEdit and OpenNew of a
+    /// TestPage, a Trap of `Page.Run(Id, Rec)` and a ModalPageHandler of the statement `Page.RunModal(Id, Rec)`; in a List
+    /// repeater: OpenView and OpenEdit. What fails the open (an Editable or Enabled; a Visible before 29, on a Card only):
+    /// OpenEdit; on a Card an Editable or Visible of a field also OpenView, OpenNew and a Trap of `Page.Run(Id, Rec)`. The page
+    /// triggers are OnInit only, or for a Card logged as page 82052 (an Editable, OpenEdit) or 82053 (a Visible, OpenView) also
+    /// OnOpenPage, OnAfterGetRecord, OnAfterGetCurrRecord and OnClosePage.
     pub(super) fn client_arithmetic_gate(&self, st: &St, mode: PageMode, test_open: bool) -> Result<(), Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
@@ -123,35 +123,52 @@ impl Session {
         if !route {
             return refuse("on a page opened this way".into());
         }
-        if raises {
-            // Which page triggers run before the failure is measured with a Card's own triggers logged: for an Editable after
-            // OpenEdit (page 82052, OnInit to OnAfterGetCurrRecord), for a Visible before 29 after OpenView (page 82053, OnInit
-            // and OnOpenPage). Both on one page is not measured.
-            let any_visible = with
-                .iter()
-                .any(|&i| page.controls[i].client_arithmetic.iter().any(|p| p == "visible"));
-            let visible_raises = any_visible && !visible_reads;
-            if visible_raises && !visible_only {
-                return refuse("in Visible and in Editable or Enabled on one page".into());
-            }
-            let logged = card && test_open && mode == if visible_raises { PageMode::View } else { PageMode::Edit };
-            let allowed: &[&str] = if logged {
-                &[
-                    "oninit",
-                    "onopenpage",
-                    "onaftergetrecord",
-                    "onaftergetcurrrecord",
-                    "onclosepage",
-                ]
-            } else {
-                &["oninit"]
-            };
-            if !page.triggers.iter().all(|(t, _)| allowed.contains(&t.as_str())) {
-                return refuse("that fails the open, on a page with other triggers".into());
-            }
-            if page.controls.iter().any(|c| c.kind == ir::ControlKind::Part) {
-                return refuse("that fails the open, on a page with a part".into());
-            }
+        // Which page triggers run is measured with a Card's own triggers logged: an Editable that fails OpenEdit (page 82052,
+        // OnInit to OnAfterGetCurrRecord), a Visible after OpenView (page 82053: on 29 every trigger as usual, before 29 the
+        // open fails after OnOpenPage). Every other cell's page has OnInit only, no part, and no control of al-runner issue
+        // 8660's rule (`visible_row_field`), whose error would compete before 29. Both kinds on one page are not measured.
+        let any_visible = with
+            .iter()
+            .any(|&i| page.controls[i].client_arithmetic.iter().any(|p| p == "visible"));
+        if any_visible && !visible_only {
+            return refuse("in Visible and in Editable or Enabled on one page".into());
+        }
+        if any_visible && !visible_reads && !card {
+            // The List cells stood on a row; before 29 the open fails before any row is read, so an empty view is not told
+            // apart.
+            return refuse("in a List repeater before 29".into());
+        }
+        let logged = card
+            && test_open
+            && mode
+                == if raises && !any_visible {
+                    PageMode::Edit
+                } else {
+                    PageMode::View
+                };
+        let allowed: &[&str] = if logged {
+            &[
+                "oninit",
+                "onopenpage",
+                "onaftergetrecord",
+                "onaftergetcurrrecord",
+                "onclosepage",
+            ]
+        } else {
+            &["oninit"]
+        };
+        if !page.triggers.iter().all(|(t, _)| allowed.contains(&t.as_str())) {
+            return refuse("on a page with other triggers".into());
+        }
+        if page
+            .controls
+            .iter()
+            .any(|c| c.kind == ir::ControlKind::Part || c.visible_row_field.is_some())
+        {
+            return refuse(
+                "on a page with a part or with a control whose Visible names a field of a record it is not bound to"
+                    .into(),
+            );
         }
         assume(Assumption::ControlExprArithmetic);
         Ok(())
@@ -178,28 +195,36 @@ impl Session {
     /// After the first row's OnAfterGetCurrRecord: an Editable or Enabled with arithmetic fails the open with code
     /// Expression:Parse, before OnClosePage would run (ControlExpressionArithmetic.al
     /// EditableDivTrue_CardLogged_OpenEdit_RaisesAfterFirstRowTriggers; EditableDivZero_Card_OpenEdit_RaisesParseError and the
-    /// other `_RaisesParseError` cells). Every cell stood on its one row; no row is not measured.
+    /// other `_RaisesParseError` cells). Every cell stood on its one row, a new one for OpenNew; only a Card's Visible was also
+    /// opened by OpenView on an empty table (VisibleDivZero_CardGroupNoRow_OpenView_ReadsYesFrom29): any other page that opens
+    /// on no row is refused here.
     pub(super) fn client_arithmetic_open_error(&self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
-        let raises = page_of(&engine, st)
+        let page = page_of(&engine, st);
+        if page.controls.iter().all(|c| c.client_arithmetic.is_empty()) {
+            return Ok(());
+        }
+        let raises = page
             .controls
             .iter()
             .any(|c| c.client_arithmetic.iter().any(|p| p != "visible"));
-        if !raises {
-            return Ok(());
-        }
+        let card = engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
         let s = st.borrow();
         let on_row = if s.mode == PageMode::New {
             s.draft
         } else {
             s.cursor == Cursor::Row && !s.draft
         };
-        if !on_row {
+        let empty_card_view = !raises && card && s.mode == PageMode::View && s.cursor == Cursor::None;
+        if !on_row && !empty_card_view {
             return unsupported(format!(
-                "a control expression with a binary arithmetic operator in Editable or Enabled on a page that opens on no row, which the probe did not measure ({PROBE})"
+                "a control expression with a binary arithmetic operator on a page that opens on no row, which the probe did not measure ({PROBE})"
             ));
         }
-        Err(parse_error())
+        if raises {
+            return Err(parse_error());
+        }
+        Ok(())
     }
 }
 

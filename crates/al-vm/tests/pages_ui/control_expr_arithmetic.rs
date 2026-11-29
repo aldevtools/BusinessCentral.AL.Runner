@@ -85,8 +85,21 @@ fn a_cards_visible_with_arithmetic_is_not_evaluated_and_reads_yes() {
     assert!(take_hits().contains(&Assumption::ControlExprArithmetic));
 }
 
-/// VisibleDivTrue_ListRepeater_OpenView_ReadsNo, VisibleDivZero_ListRepeater_OpenEdit_ReadsNo: No in a List repeater,
-/// whatever the value; the control's value still reads.
+/// VisibleDivZero_CardGroupNoRow_OpenView_ReadsYesFrom29: a Card's Visible on an empty table reads Yes too.
+#[test]
+fn a_cards_visible_with_arithmetic_on_an_empty_table_reads_yes() {
+    let s = src(
+        "Card",
+        true,
+        "Visible = (Rec.Id div Zero) >= 0;",
+        "",
+        "R.Delete(); P.OpenView(); exit(Format(P.D.Visible()));",
+    );
+    assert_eq!(text(run(&s)), "Yes");
+}
+
+/// VisibleDivTrue_ListRepeater_OpenView_ReadsNoFrom29, VisibleDivZero_ListRepeater_OpenEdit_ReadsNoFrom29: No in a List
+/// repeater, whatever the value; the control's value still reads.
 #[test]
 fn a_list_repeaters_visible_with_arithmetic_reads_no() {
     let s = src("List", false, "Visible = (Rec.Id div One) >= 0;", "", READ_VISIBLE);
@@ -221,6 +234,27 @@ fn shapes_the_probe_did_not_measure_are_refused() {
             &OPEN_EDIT_CODE.replace("OpenEdit", "OpenView"),
         ),
         src("Card", true, "Editable = (Rec.Id div One) >= 0;", "", OPEN_EDIT_CODE).replace("R.Insert();", ""),
+        // Review round: a Visible that reads on 29 keeps the trigger and part limits; issue 8660's control on the same page;
+        // both kinds on one page; a List that opens on no row.
+        src(
+            "Card",
+            true,
+            "Visible = (Rec.Id div One) < 0;",
+            "trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;",
+            READ_VISIBLE,
+        ),
+        src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE).replace(
+            "field(N; Rec.N)",
+            "field(X; Rec.Id + 1) { Visible = Rec.Id > 0; } field(N; Rec.N)",
+        ),
+        src(
+            "Card",
+            true,
+            "Visible = (Rec.Id div One) < 0; Editable = (Rec.Id + One) > 0;",
+            "",
+            READ_VISIBLE,
+        ),
+        src("List", false, "Visible = (Rec.Id div One) >= 0;", "", READ_VISIBLE).replace("R.Insert();", ""),
     ];
     for s in cases {
         refused(&s);
@@ -280,6 +314,17 @@ fn before_29_a_visible_with_arithmetic_fails_the_open_and_an_unmeasured_major_re
         text(on("28.5", &view.replace("asserterror", "R.Delete(); asserterror"))),
         "Expression:Parse/OnInit"
     );
+    // A List before 29: its cells stood on a row, and the open fails before any row is read.
+    let list = src("List", false, "Visible = (Rec.Id div One) >= 0;", "", &view);
+    let mut built = al_testkit::Built::with(al_testkit::compile(&list), |e| {
+        e.target = Some(al_version::Target::for_bc(
+            al_version::BcVersion::parse("27.5").unwrap(),
+        ));
+    });
+    match built.run_in("C", "Run") {
+        Err(Signal::Unsupported(why)) => assert!(why.into_reason().contains("in a List repeater before 29")),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
     match on("30.0", READ_VISIBLE) {
         Err(Signal::Unsupported(why)) => assert!(why.into_reason().contains("on this BC version")),
         other => panic!("expected a refusal, got {other:?}"),
