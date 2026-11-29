@@ -2101,7 +2101,7 @@ impl Session {
         let null_field_rows = self.engine.program.objects[t.object as usize].id == Some(2_000_000_041)
             && !self.has(al_version::Gate::FieldRowSystemIdFrom28);
         let found = if *g == [0; 16] && !null_field_rows {
-            None
+            self.temp_null_system_id_first_row(rec, t, i)?
         } else {
             let filters = [al_builtins::filter::FieldFilter {
                 lang: al_builtins::filter::filter_language(),
@@ -2164,6 +2164,47 @@ impl Session {
                 })))
             }
         }
+    }
+
+    /// `GetBySystemId` of the null Guid on a temporary record whose rows all hold the null SystemId (a temporary
+    /// Insert() keeps it, record/lt-blob-field-assign/BlobInsertUnloadedTemp.al:243-258 TS_TempSystemIds): it finds the
+    /// first row of the primary key (:217-238 T1_GetBySystemIdNull and :307-328 T12_GetBySystemIdNull read T0). Every
+    /// other null Guid read keeps main's miss: a database record (record/PnD04_GetBySystemId.al:111-124), an empty
+    /// temporary table, and one where a row holds a SystemId given by Insert(false, true) (not measured).
+    fn temp_null_system_id_first_row(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        system_id: usize,
+    ) -> Result<Option<al_data::Row>, Signal> {
+        if !rec.borrow().temporary {
+            return Ok(None);
+        }
+        let cx = self.cx.clone();
+        let mut scan = |filters: &[al_builtins::filter::FieldFilter]| {
+            self.store_for(rec)?
+                .next(
+                    &cx,
+                    t,
+                    &al_data::Scan {
+                        key: 0,
+                        filters,
+                        ascending: true,
+                        after: None,
+                    },
+                )
+                .map_err(|e| Signal::unsupported(format!("{e}")))
+        };
+        let given = [al_builtins::filter::FieldFilter {
+            lang: al_builtins::filter::filter_language(),
+            field: system_id,
+            expr: al_builtins::filter::FilterExpr::Ne(Value::Guid([0; 16])),
+            group: 0,
+        }];
+        if scan(&given)?.is_some() {
+            return Ok(None);
+        }
+        scan(&[])
     }
 
     /// `ModifyAll(Field, Value [, RunTrigger])`: every row passing the filters, as they stand when

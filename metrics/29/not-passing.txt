@@ -1373,7 +1373,6 @@
 73784 R1c_TempFindFirstRenameReads
 73784 R1d_TempGetRenameStored
 73784 T12_FindFirst
-73784 T12_GetBySystemIdNull
 73784 T1_FindEquals
 73784 T1_FindFirst
 73784 T1_FindLast
@@ -1382,7 +1381,6 @@
 73784 T1_FindSetNext
 73784 T1_FromDatabaseRowBySystemId
 73784 T1_GetBySystemIdGiven
-73784 T1_GetBySystemIdNull
 73800 Invalid_Formula_Evaluate
 73800 WD_Numbers
 73800 Weeks

@@ -1285,8 +1285,6 @@
 73709 P132_SetView_Guid_Texts
 73783 F1_GuardedInsertThenModify
 73783 M7_ChangeCompanyModify
-73784 T12_GetBySystemIdNull
-73784 T1_GetBySystemIdNull
 73800 Invalid_Formula_Evaluate
 73800 WD_Numbers
 73800 Weeks
