@@ -358,10 +358,9 @@ pub struct InstallFacts {
     /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
     /// table outside install code is a flagged pass, through each of them.
     pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// Without backup data, when a dependency app has a Company Triggers subscriber: the tables of the apps under test
-    /// their per-company install code and the Company Triggers subscribers of the installed apps write. Under the
-    /// opt-in, refused in a declared company other than the session company, where that subscriber does not run
-    /// (decision 5) but BC raises the events (issue 9470, al-testrun `install::refuse_company_open_elsewhere`).
+    /// Tables of the apps under test refused in a declared company other than the session company: there a dependency
+    /// app's Company Triggers subscriber does not run without backup data (decision 5), and BC raises the events (issue
+    /// 9470, al-testrun `install::refuse_company_open_elsewhere`).
     pub company_open_elsewhere: std::collections::HashSet<usize>,
 }
 
