@@ -1,5 +1,5 @@
 //! `Record.GetBySystemId` of the null Guid on a temporary record reads the first row in primary key order whose SystemId is
-//! null, whatever the filters, key and order (BlobInsertUnloadedTemp.al T1_GetBySystemIdNull of corpus pull request 1670,
+//! null, whatever the view (BlobInsertUnloadedTemp.al T1_GetBySystemIdNull of corpus pull request 1670,
 //! merged at 06dc758f, not pinned yet; TestRecordGetBySystemIdTempNull.al of corpus pull request 1675, open: assumption
 //! `temp-getbysystemid-null-first-row`, issue 9563). The unmeasured shapes next to it keep the miss main gives.
 
@@ -101,8 +101,8 @@ codeunit 50130 C
         Seed(T);
         Clear(T);
         T.FilterGroup(2);
-        asserterror T.GetBySystemId(Id);
-        exit(GetLastErrorCode());
+        T.GetBySystemId(Id);
+        exit(T."No.");
     end;
 
     procedure Marked(): Text
@@ -114,8 +114,8 @@ codeunit 50130 C
         T.Get('B1');
         T.Mark(true);
         T.MarkedOnly(true);
-        asserterror T.GetBySystemId(Id);
-        exit(GetLastErrorCode());
+        T.GetBySystemId(Id);
+        exit(T."No.");
     end;
 
     procedure Empty(): Text
@@ -127,7 +127,7 @@ codeunit 50130 C
         exit(GetLastErrorCode());
     end;
 
-    procedure ThroughRef(): Boolean
+    procedure ThroughRef(): Text
     var
         T: Record "Nul Row" temporary;
         R: RecordRef;
@@ -137,7 +137,19 @@ codeunit 50130 C
         Clear(T);
         R.GetTable(T);
         R.GetBySystemId(Id);
-        exit(true);
+        exit(Format(R.Field(1).Value));
+    end;
+
+    procedure ThroughRefBoolean(): Boolean
+    var
+        T: Record "Nul Row" temporary;
+        R: RecordRef;
+        Id: Guid;
+    begin
+        Seed(T);
+        Clear(T);
+        R.GetTable(T);
+        exit(R.GetBySystemId(Id));
     end;
 
     procedure Database(): Text
@@ -167,6 +179,9 @@ fn the_measured_shapes_read_the_first_null_row_flagged() {
         ("KeySet", "B0"),
         ("Filtered", "B0"),
         ("Mixed", "B0"),
+        ("FilterGroup", "B0"),
+        ("Marked", "B0"),
+        ("ThroughRef", "B0"),
         ("BooleanForm", "Yes B0"),
     ] {
         let (r, flagged) = run(routine);
@@ -177,12 +192,15 @@ fn the_measured_shapes_read_the_first_null_row_flagged() {
 
 #[test]
 fn the_unmeasured_neighbors_keep_the_miss_unflagged() {
-    for routine in ["FilterGroup", "Marked", "Empty", "Database"] {
+    for routine in ["Empty", "Database"] {
         let (r, flagged) = run(routine);
         assert_eq!(al_testkit::text(r), "DB:RecordNotFound", "{routine}");
         assert!(!flagged, "{routine}");
     }
-    let (r, flagged) = run("ThroughRef");
-    assert!(r.is_err(), "a RecordRef keeps the miss");
+    let (r, flagged) = run("ThroughRefBoolean");
+    assert!(
+        !al_testkit::boolean(r),
+        "the Boolean form through a RecordRef keeps the miss"
+    );
     assert!(!flagged);
 }

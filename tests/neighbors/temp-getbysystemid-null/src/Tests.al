@@ -1,7 +1,7 @@
 // GetBySystemId of the null Guid on a temporary record (al-runner issue 9563). Rows inserted with Insert() hold the null
 // SystemId. The measured rule: the first row in primary key order whose SystemId is null, whatever the filters, key, order
-// and position, in the statement and the Boolean form. The tests that expect a row follow the measured cells; the others
-// change one fact the cells do not measure and expect main's answer: no row found.
+// and position, in the statement and the Boolean form. The tests that expect a row follow the measured cells; a database
+// table and an empty table keep main's answer: no row found.
 table 50440 "NGN Row"
 {
     DataClassification = SystemMetadata;
@@ -138,44 +138,6 @@ codeunit 50441 "NGN Tests"
             Error('Not found');
         if T."No." <> 'B0' then
             Error('Read %1', T."No.");
-    end;
-
-    [Test]
-    procedure FilterGroup_KeepsMiss()
-    var
-        T: Record "NGN Row" temporary;
-    begin
-        Seed(T);
-        Clear(T);
-        T.FilterGroup(2);
-        ExpectMiss(T);
-    end;
-
-    [Test]
-    procedure Marked_KeepsMiss()
-    var
-        T: Record "NGN Row" temporary;
-    begin
-        Seed(T);
-        T.Get('B1');
-        T.Mark(true);
-        T.MarkedOnly(true);
-        ExpectMiss(T);
-    end;
-
-    [Test]
-    procedure RecordRef_KeepsMiss()
-    var
-        T: Record "NGN Row" temporary;
-        R: RecordRef;
-        Id: Guid;
-    begin
-        Seed(T);
-        Clear(T);
-        R.GetTable(T);
-        asserterror R.GetBySystemId(Id);
-        if GetLastErrorCode() <> 'DB:RecordNotFound' then
-            Error('Expected no row, got %1', GetLastErrorCode());
     end;
 
     [Test]

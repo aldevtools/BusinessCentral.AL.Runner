@@ -2070,8 +2070,8 @@ impl Session {
     /// `false` and leaves the buffer. A miss with the result unused raises, for a Record
     /// (record/PnD04_GetBySystemId.al:36-47, :111-124 the null Guid) and a RecordRef
     /// (types/PXEnumRecordRef.al:199-301). The null Guid is a miss, except on the Field table without
-    /// `Gate::FieldRowSystemIdFrom28` and in the shape [`Session::null_system_id_measured`] names. `caller` says whether
-    /// a Record variable or a RecordRef calls.
+    /// `Gate::FieldRowSystemIdFrom28` and on a temporary record ([`Session::null_system_id_measured`]). `caller` says
+    /// whether a Record variable or a RecordRef calls.
     pub(crate) fn get_by_system_id(
         &mut self,
         rec: &Rec,
@@ -2167,29 +2167,26 @@ impl Session {
         }
     }
 
-    /// GetBySystemId of the null Guid on a temporary record, through a Record variable, reads the first row in primary
-    /// key order whose SystemId is null, as a row an Insert() of a buffer with the null SystemId leaves
-    /// (record/PnASystemFields.al:50, record/TestSystemFieldStampsContracts.al:115). It skips rows with another SystemId
-    /// and ignores the filters of filter group 0, the current key, its order and the position; the statement form and
-    /// the Boolean form alike. Measured by record/lt-blob-field-assign/BlobInsertUnloadedTemp.al T1_GetBySystemIdNull,
-    /// T12_GetBySystemIdNull and TS_TempSystemIds of corpus pull request 1670 (merged at 06dc758f, not pinned yet) and by
-    /// record/system-fields/TestRecordGetBySystemIdTempNull.al of corpus pull request 1675 (open: Statement_OneRow,
-    /// Statement_ThreeRows, Boolean_TwoRows, Boolean_ThreeRows, Filter_SetRangeT2, Filter_NoMatch,
-    /// Sort_DescendingPrimaryKey, Sort_SecondaryKeyByName, Mixed_FirstKeyRowGivenId, Mixed_OthersGivenId,
-    /// After_DeleteFirstKeyRow, After_ModifyFirstKeyRow, After_RenameToFirstKey, Positioned_OnT2_NoClear): assumption
-    /// `temp-getbysystemid-null-first-row`. Not measured, so the miss main gives: another filter group, marks, an ad hoc
-    /// key, a per-field SetAscending, a RecordRef.
+    /// GetBySystemId of the null Guid on a temporary record reads the first row in primary key order whose SystemId is
+    /// null, as a row an Insert() of a buffer with the null SystemId leaves (record/PnASystemFields.al:50,
+    /// record/TestSystemFieldStampsContracts.al:115). It skips rows with another SystemId and ignores the record's view
+    /// (filters of every filter group, marks and MarkedOnly, the key, ad hoc or declared, and the order) and its
+    /// position, in the statement form and the Boolean form through a Record and in the statement form through a
+    /// RecordRef (the Boolean form through a RecordRef is not measured and keeps the miss), for a variable declared
+    /// temporary, a table declared TableType = Temporary and a page Rec with SourceTableTemporary. Measured by
+    /// record/lt-blob-field-assign/BlobInsertUnloadedTemp.al T1_GetBySystemIdNull, T12_GetBySystemIdNull and
+    /// TS_TempSystemIds of corpus pull request 1670 (merged at 06dc758f, not pinned yet) and by every test of
+    /// record/system-fields/TestRecordGetBySystemIdTempNull.al of corpus pull request 1675 (open), among them
+    /// TableTypeTemporary_ThreeRows, SourceTableTemporary_PageRec, FilterGroup2_WithFilter, MarkedOnly_NoMarks,
+    /// MarkedOnly_T2Marked, AdHocKey_Amount, SetAscending_IdFalse and RecordRef_GetTableThenGetBySystemId: assumption
+    /// `temp-getbysystemid-null-first-row`. A database record keeps the miss
+    /// (events/binding-senders/DbtSystemFields.al:311-321).
     fn null_system_id_measured(&self, rec: &Rec, caller: RecordCaller) -> bool {
-        let r = rec.borrow();
-        r.temporary
-            && caller == RecordCaller::Record
-            && r.filter_group == 0
-            && r.filters.iter().all(|f| f.group == 0)
-            && r.decimal_cut_filters.iter().all(|f| f.group == 0)
-            && r.marks.is_empty()
-            && !r.marked_only
-            && r.adhoc.is_none()
-            && r.field_descending == 0
+        rec.borrow().temporary
+            && matches!(
+                (caller, self.ret_used),
+                (RecordCaller::Record, _) | (RecordCaller::RecordRef, false)
+            )
     }
 
     /// The first row in primary key order whose field `field` passes `expr`, the record's own view left aside.
