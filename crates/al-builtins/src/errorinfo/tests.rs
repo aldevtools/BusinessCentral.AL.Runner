@@ -80,22 +80,25 @@ fn a_session_without_a_program_refuses_run() {
 /// The procedures of codeunit 73027 of the probe's test app (EnTErrorInfoRaise.al:9).
 const PROBE_PROCEDURES: &[&str] = &["DoAction", "Other"];
 
+const BARE: Option<CodeunitShape> = Some(CodeunitShape::Normal { on_run: false });
+
 fn add(shape: Option<CodeunitShape>, method: &str, description: bool) -> Result<Value, Signal> {
-    add_on(shape, Some(PROBE_PROCEDURES), method, description)
+    add_on(shape, Some((PROBE_PROCEDURES, true)), 73027, method, description)
 }
 
 fn add_on(
     shape: Option<CodeunitShape>,
-    own_procedures: Option<&'static [&'static str]>,
+    procedures: Option<(&'static [&'static str], bool)>,
+    codeunit: i32,
     method: &str,
     description: bool,
 ) -> Result<Value, Signal> {
     let mut c = TestCtx::default();
     c.codeunit_shape = shape;
-    c.own_procedures = own_procedures;
+    c.procedures = procedures;
     let mut args = vec![
         Value::Text("Fix it".to_string().into()),
-        Value::Integer(73027),
+        Value::Integer(codeunit),
         Value::Text(method.to_string().into()),
     ];
     if description {
@@ -108,11 +111,17 @@ fn add_on(
     add_action(&mut c, Some(&mut info), &mut args)
 }
 
+fn refused(r: Result<Value, Signal>) -> String {
+    match r {
+        Err(Signal::Unsupported(why)) => why.to_string(),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
 /// The five member names BC refuses at AddAction, on a codeunit with neither OnRun nor TableNo (corpus PR 1601,
 /// EnTErrorInfoRunAction.al RunCell_DotNetToString, RunCell_PlatformMemberNames_1 and _2).
 #[test]
 fn measured_member_names_raise_the_unknown_type_error() {
-    let bare = Some(CodeunitShape::Normal { on_run: false });
     for (name, ty) in [
         ("ToString", "Microsoft.Dynamics.Nav.Runtime.NavSession"),
         ("RunAsync", "Microsoft.Dynamics.Nav.Types.DataError"),
@@ -120,7 +129,7 @@ fn measured_member_names_raise_the_unknown_type_error() {
         ("CompareTo", "Microsoft.Dynamics.Nav.Runtime.NavValue"),
         ("StoreToBytes", "System.IO.BinaryWriter"),
     ] {
-        match add(bare, name, false) {
+        match add(BARE, name, false) {
             Err(Signal::Error(e)) => {
                 assert_eq!(e.message, format!("The type {ty} is unknown."), "{name}");
                 assert_eq!(e.code, "NotSupportedType", "{name}");
@@ -130,36 +139,93 @@ fn measured_member_names_raise_the_unknown_type_error() {
     }
 }
 
-/// Shapes the cells do not measure keep main's answer (the action is taken): another letter case, a description, a codeunit
-/// with OnRun and TableNo, a codeunit of another shape, a missing codeunit and a session without a program.
+/// The five names in every shape no cell measures refuse (main took the action): another letter case, a description, a
+/// codeunit with OnRun and TableNo, another shape, a missing codeunit, codeunit 0, a codeunit that declares the name, one of a
+/// dependency app, one that was not compiled.
 #[test]
-fn member_names_outside_the_measured_shape_take_the_action() {
-    let bare = Some(CodeunitShape::Normal { on_run: false });
-    assert!(add(bare, "tostring", false).is_ok());
-    assert!(add(bare, "ToString", true).is_ok());
-    assert!(add(Some(CodeunitShape::Normal { on_run: true }), "ToString", false).is_ok());
-    assert!(
+fn refused_member_names_outside_the_measured_shape_refuse() {
+    let dep = Some((PROBE_PROCEDURES, false));
+    for r in [
+        add(BARE, "tostring", false),
+        add(BARE, "ToString", true),
+        add(Some(CodeunitShape::Normal { on_run: true }), "ToString", false),
         add(
             Some(CodeunitShape::Other("a codeunit that declares a Subtype")),
             "CompareTo",
+            false,
+        ),
+        add_on(Some(CodeunitShape::Missing), None, 73027, "RunAsync", false),
+        add_on(None, None, 0, "RunAsync", false),
+        add_on(BARE, Some((&["ToString"], true)), 73027, "ToString", false),
+        add_on(BARE, dep, 73027, "CreateHandle", false),
+        add_on(BARE, None, 73027, "StoreToBytes", false),
+    ] {
+        let why = refused(r);
+        assert!(why.starts_with("ErrorInfo.AddAction with the method '"), "{why}");
+    }
+}
+
+/// Names BC takes on codeunit 73027 (no Subtype, no OnRun, no TableNo, of the app under test, the name not declared):
+/// pinned NoSuchMethod and the empty name (EnTErrorInfoRaise.al:152, :154), the names of corpus PR 1601.
+#[test]
+fn measured_taken_names_take_the_action() {
+    for name in [
+        "NoSuchMethod",
+        "",
+        "Equals",
+        "ToText",
+        "OnRun",
+        "Run ",
+        "GetSqlWritableValue",
+        "ToInt32",
+    ] {
+        assert!(add(BARE, name, false).is_ok(), "{name}");
+    }
+}
+
+/// A declared procedure (any app, any letter case), codeunit 0, a missing id and a codeunit that was not compiled take the
+/// action (EnTErrorInfoRaise.al:121-128, :148, :150; TestErrorInfoType.al:536; main's answer for the rest).
+#[test]
+fn declared_procedures_and_unknown_codeunits_take_the_action() {
+    assert!(add(BARE, "DoAction", false).is_ok());
+    assert!(add(BARE, "other", true).is_ok());
+    assert!(
+        add_on(
+            Some(CodeunitShape::Other("a codeunit that declares a Subtype")),
+            Some((&["Fix"], false)),
+            61100,
+            "Fix",
             false
         )
         .is_ok()
     );
-    assert!(add(Some(CodeunitShape::Missing), "RunAsync", false).is_ok());
-    assert!(add(None, "StoreToBytes", false).is_ok());
-    // Names BC takes (RunCell_DotNetEquals, RunCell_PlatformMemberNames_1 and _2) keep main's answer.
-    assert!(add(bare, "Equals", false).is_ok());
-    assert!(add(bare, "ToText", false).is_ok());
+    assert!(add_on(None, None, 0, "DoAction", false).is_ok());
+    assert!(add_on(Some(CodeunitShape::Missing), None, 99999999, "DoAction", false).is_ok());
+    assert!(
+        add_on(
+            Some(CodeunitShape::Other(
+                "a codeunit of a dependency app that was not compiled"
+            )),
+            None,
+            61100,
+            "Fix",
+            false
+        )
+        .is_ok()
+    );
 }
 
-/// A codeunit that declares a procedure of the member's name (in any letter case), and a codeunit outside the app under test,
-/// are measured by no cell: main's answer stays (the action is taken).
+/// An undeclared name no cell measures, and a measured name in a shape no cell measures, refuse (main took the action).
 #[test]
-fn member_names_on_a_codeunit_that_declares_them_or_of_a_dependency_take_the_action() {
-    let bare = Some(CodeunitShape::Normal { on_run: false });
-    assert!(add_on(bare, Some(&["ToString"]), "ToString", false).is_ok());
-    assert!(add_on(bare, Some(&["compareto"]), "CompareTo", false).is_ok());
-    assert!(add_on(bare, None, "RunAsync", false).is_ok());
-    assert!(add_on(bare, Some(&["ToString"]), "StoreToBytes", false).is_err());
+fn unmeasured_undeclared_names_refuse() {
+    for r in [
+        add(BARE, "NoSuchMethodTwo", false),
+        add(BARE, "equals", false),
+        add(BARE, "Equals", true),
+        add(Some(CodeunitShape::Normal { on_run: true }), "NoSuchMethod", false),
+        add_on(BARE, Some((PROBE_PROCEDURES, false)), 61100, "Equals", false),
+    ] {
+        let why = refused(r);
+        assert!(why.starts_with("ErrorInfo.AddAction with the method '"), "{why}");
+    }
 }

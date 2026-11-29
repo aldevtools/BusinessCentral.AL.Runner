@@ -334,9 +334,8 @@ fn add_action(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let method = text(a, 2)?;
     if method.eq_ignore_ascii_case("Run") {
         add_run_action(c, codeunit, &method)?;
-    } else if let Some(ty) = refused_member_type(c, codeunit, &method, a.len()) {
-        crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
-        return crate::native::raise(format!("The type {ty} is unknown."), "NotSupportedType");
+    } else {
+        add_named_action(c, codeunit, &method, a.len())?;
     }
     set(r, |_| ())
 }
@@ -352,21 +351,73 @@ const REFUSED_MEMBERS: [(&str, &str); 5] = [
     ("StoreToBytes", "System.IO.BinaryWriter"),
 ];
 
-/// The type BC's error names when `AddAction(Caption, CodeunitId, Method)` names one of `REFUSED_MEMBERS`, as the cells
-/// measure it: the three-argument call, the name spelled as listed, on a compiled codeunit of the app under test of no Subtype
-/// with neither an OnRun trigger nor TableNo that declares no procedure of that name (73027, EnTErrorInfoRaise.al:9, declares
-/// only `DoAction` and `Other`). Every other shape keeps main's answer: the action is taken.
-fn refused_member_type(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Option<&'static str> {
-    use crate::native::CodeunitShape;
-    let ty = REFUSED_MEMBERS
+/// Names the codeunit does not declare that AddAction takes, pinned: EnTErrorInfoRaise.al:152 (`NoSuchMethod`), :154 (empty).
+const PINNED_TAKEN: [&str; 2] = ["NoSuchMethod", ""];
+
+/// Names the codeunit does not declare that AddAction takes (assumption `errorinfo-add-action-run`, corpus PR 1601
+/// EnTErrorInfoRunAction.al RunAction_OnRunName, RunCell_TrailingSpace, RunCell_DotNetEquals, _GetHashCode, _GetType,
+/// _Dispose, RunCell_PlatformMemberNames_1 and _2).
+const ASSUMED_TAKEN: [&str; 18] = [
+    "OnRun",
+    "Run ",
+    "Equals",
+    "GetHashCode",
+    "GetType",
+    "Dispose",
+    "RunCodeunit",
+    "Invoke",
+    "InvokeRun",
+    "Clear",
+    "BindSubscription",
+    "TryInvoke",
+    "HasPublicMethod",
+    "SetGlobalVariable",
+    "ToText",
+    "GetBytes",
+    "GetSqlWritableValue",
+    "ToInt32",
+];
+
+/// `AddAction` whose method is not `Run` in any letter case. The cells of an undeclared name all use the three-argument call,
+/// the name spelled as listed, on a compiled codeunit of the app under test of no Subtype with neither an OnRun trigger nor
+/// TableNo (73027, EnTErrorInfoRaise.al:9, declares only `DoAction` and `Other`): there one of `REFUSED_MEMBERS` raises its
+/// unknown-type error and a name of `PINNED_TAKEN` or `ASSUMED_TAKEN` takes the action. A procedure the codeunit declares takes
+/// it (EnTErrorInfoRaise.al:121-128, TestErrorInfoType.al:536), and so does codeunit 0 or an id no codeunit has
+/// (EnTErrorInfoRaise.al:148, :150); on a codeunit whose procedures are not known (a dependency shell that was not compiled,
+/// a negative id) main's answer stays, the action is taken. Every other shape refuses: a `REFUSED_MEMBERS` name in any other
+/// shape (main took the action), and an undeclared name in any other shape or not listed.
+fn add_named_action(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Result<(), Signal> {
+    use crate::native::{CodeunitShape, ProcedureLookup};
+    let id = u32::try_from(codeunit).ok().filter(|&id| id > 0);
+    let shape = id.map(|id| c.codeunit_shape(id));
+    let lookup = id.map_or(ProcedureLookup::Unknown, |id| c.codeunit_procedure(id, method));
+    let measured_shape = args == 3
+        && shape == Some(CodeunitShape::Normal { on_run: false })
+        && lookup == ProcedureLookup::NotDeclared { own_app: true };
+    let refused = REFUSED_MEMBERS
         .iter()
-        .find(|(name, _)| *name == method)
-        .map(|(_, ty)| *ty)?;
-    let id = u32::try_from(codeunit).ok().filter(|&id| id > 0)?;
-    (args == 3
-        && c.codeunit_shape(id) == CodeunitShape::Normal { on_run: false }
-        && c.own_codeunit_declares(id, method) == Some(false))
-    .then_some(ty)
+        .find(|(name, _)| name.eq_ignore_ascii_case(method));
+    let taken = match (refused, codeunit, shape, lookup) {
+        (Some((name, ty)), ..) if measured_shape && *name == method => {
+            crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
+            return crate::native::raise(format!("The type {ty} is unknown."), "NotSupportedType");
+        }
+        (Some(_), ..) => false,
+        (None, 0, ..) | (None, _, Some(CodeunitShape::Missing), _) => true,
+        (None, _, _, ProcedureLookup::Declared | ProcedureLookup::Unknown) => true,
+        (None, _, _, ProcedureLookup::NotDeclared { .. }) if measured_shape && PINNED_TAKEN.contains(&method) => true,
+        (None, _, _, ProcedureLookup::NotDeclared { .. }) if measured_shape && ASSUMED_TAKEN.contains(&method) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
+            true
+        }
+        (None, _, _, ProcedureLookup::NotDeclared { .. }) => false,
+    };
+    if taken {
+        return Ok(());
+    }
+    unsupported(format!(
+        "ErrorInfo.AddAction with the method '{method}' on codeunit {codeunit}, a name and codeunit no cell measures (not measured)"
+    ))
 }
 
 /// `AddAction` whose method is `Run` (assumption `errorinfo-add-action-run`, corpus PR 1601

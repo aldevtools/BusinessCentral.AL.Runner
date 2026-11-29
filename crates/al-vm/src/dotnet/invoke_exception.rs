@@ -17,13 +17,12 @@
 //! (al-runner issue 7924): the pinned text and code only for the pinned calls (`MEASURED_CALLS`), an
 //! error with an unpinned text for ArgumentException of the X509Certificate2 constructor
 //! (`CERTIFICATE_CONSTRUCTOR`), only for a call that sent no stream, and the
-//! NavNCLDotNetInvokeException `GetLastErrorObject` answers. `workbook_open_in_try` answers the WorkbookReader.Open exception
-//! one TryFunction catches (assumption `dotnet-workbook-open-in-try`, al-runner issue 8251). Entry points: `signal`
-//! (which asks `workbook_open_in_try` first), `outer_type`, `inner_type`.
+//! NavNCLDotNetInvokeException `GetLastErrorObject` answers. Entry points: `signal`, `outer_type`,
+//! `inner_type`.
 
+use super::Target;
 use super::last_error::{get_type, member, message};
 use super::registry::{MemberKind, Pin, RegistryType};
-use super::{StreamBook, Target};
 use crate::Session;
 use al_builtins::dotnet_sigs::{DOTNET_INVOKE_INNER_EXCEPTION, NCL_DOTNET_INVOKE_EXCEPTION, RUNTIME_TYPE};
 use al_builtins::native::{AlError, EXC_CODE, EXC_MESSAGE, ExceptionKind, Signal, unpinned_error_for, unsupported};
@@ -112,19 +111,15 @@ const CERTIFICATE_CONSTRUCTOR: (&str, &str) = (
 );
 
 /// The AL error of the exception `e` thrown by `clr_type.member`, or `None` when the call is not a pinned one (the caller then
-/// refuses). The call must have sent no InStream or OutStream (`book`), except the WorkbookReader.Open call
-/// `workbook_open_in_try` answers (`only_used_try`: the session's `only_used_try_catches`).
+/// refuses). The call must have sent no InStream or OutStream.
 pub(super) fn signal(
     kind: MemberKind,
     target: &Target,
-    (clr_type, member, book): (&str, &str, &StreamBook),
+    clr_type: &str,
+    member: &str,
+    streams: usize,
     e: &DotNetException,
-    only_used_try: bool,
 ) -> Option<Signal> {
-    if let Some(error) = workbook_open_in_try(kind, target, (clr_type, member, book), e, only_used_try) {
-        return Some(error);
-    }
-    let streams = book.ins.len() + book.outs.len();
     // The pinned calls send no InStream or OutStream: an object, a Text, nothing, an Integer (DotNetExceptionOutcome.al:66,
     // :71, :76, :79). What .NET read from or wrote to a stream before it threw is not in the reply of a failed call. A member
     // with a ref or out parameter has no `bound` (the sidecar's `PlainParameters`), so `shape` answers `None` for it.
@@ -157,52 +152,6 @@ pub(super) fn signal(
         ))));
     }
     None
-}
-
-/// The call an outside reporter measured inside a TryFunction (al-runner issue 8251, BC 29.0): Excel Buffer's
-/// `GetSheetsNameListFromStream` of a stream that holds plain text, whose `WorkbookReader.Open(Stream)` throws
-/// InvalidOperationException. The try function returns false; the report does not read the error text.
-const WORKBOOK_OPEN: (&str, &str, &str) = (
-    "Microsoft.Dynamics.Nav.OpenXml.Spreadsheet.WorkbookReader",
-    "Open",
-    "System.InvalidOperationException",
-);
-
-/// The inner exception of the measured call: the stream holds plain text, so the package reader finds no zip.
-const WORKBOOK_OPEN_INNER: &str = "System.IO.FileFormatException";
-
-/// The AL error, with a text that is not pinned, of the exception `e` thrown by the measured `WorkbookReader.Open` call
-/// (assumption `dotnet-workbook-open-in-try`), or `None`. Each fact as the report has it: the static method sent one InStream
-/// and no OutStream, the exception is InvalidOperationException around one FileFormatException, and the only code that catches
-/// it is one TryFunction whose result its caller uses (`only_used_try`: no asserterror body, no guarded Codeunit.Run, no other
-/// TryFunction). A read of the text refuses. What the package reader read of the InStream before it threw is not in the reply,
-/// so the stream is marked: every later use of it refuses (`stream::mark_position_unmeasured`).
-fn workbook_open_in_try(
-    kind: MemberKind,
-    target: &Target,
-    (clr_type, member, book): (&str, &str, &StreamBook),
-    e: &DotNetException,
-    only_used_try: bool,
-) -> Option<Signal> {
-    let measured = only_used_try
-        && book.ins.len() == 1
-        && book.outs.is_empty()
-        && shape(kind, target, &e.bound) == Some(Shape::StaticMethod)
-        && (clr_type, member, e.clr_type.as_str()) == WORKBOOK_OPEN
-        && !e.folded
-        && e.inner
-            .iter()
-            .map(|(class, _)| class.as_str())
-            .eq([WORKBOOK_OPEN_INNER]);
-    measured.then(|| {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DotnetWorkbookOpenInTry);
-        for (_, h, _) in &book.ins {
-            al_builtins::stream::mark_position_unmeasured(h, "a WorkbookReader.Open call that threw");
-        }
-        Signal::Error(Box::new(unpinned_error_for(
-            "al-runner issue 8251 measures only that the try function returns false",
-        )))
-    })
 }
 
 /// The text before the .NET message in the error text (DotNetExceptionOutcome.al:234).

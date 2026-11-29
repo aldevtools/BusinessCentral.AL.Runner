@@ -90,10 +90,7 @@ pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [
     // ReadFrom_Stream_Encodings, `ok=Yes eos=No`).
     let bytes = match a.first() {
         Some(Value::Library(_, h)) => match &*h.borrow() {
-            LibraryValue::InStream(s) => {
-                crate::stream::refuse_unmeasured(s)?;
-                s.rest()
-            }
+            LibraryValue::InStream(s) => s.rest(),
             _ => return unsupported("XmlDocument.ReadFrom of something that is not an InStream"),
         },
         other => return unsupported(format!("XmlDocument.ReadFrom of {}", other.describe())),

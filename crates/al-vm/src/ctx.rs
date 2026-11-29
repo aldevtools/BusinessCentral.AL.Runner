@@ -566,19 +566,26 @@ impl al_builtins::native::Ctx for Session {
             (Some(_), _) => CodeunitShape::Other("a codeunit that declares a Subtype"),
         }
     }
-    fn own_codeunit_declares(&self, id: u32, name: &str) -> Option<bool> {
-        let o = self.engine.compiled_codeunit(Some(id))?;
+    fn codeunit_procedure(&self, id: u32, name: &str) -> al_builtins::native::ProcedureLookup {
+        use al_builtins::native::ProcedureLookup;
+        let Some(o) = self.engine.compiled_codeunit(Some(id)) else {
+            return ProcedureLookup::Unknown;
+        };
         let obj = &self.engine.program.objects[o];
-        self.engine
+        if obj
+            .routines
+            .iter()
+            .any(|r| !r.is_trigger && r.name.eq_ignore_ascii_case(name))
+        {
+            return ProcedureLookup::Declared;
+        }
+        let own_app = self
+            .engine
             .program
             .apps
             .get(obj.app as usize)
-            .filter(|a| !a.dependency)?;
-        Some(
-            obj.routines
-                .iter()
-                .any(|r| !r.is_trigger && r.name.eq_ignore_ascii_case(name)),
-        )
+            .is_some_and(|a| !a.dependency);
+        ProcedureLookup::NotDeclared { own_app }
     }
     fn workspace_table(&self, number: i32) -> bool {
         self.engine

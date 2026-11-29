@@ -70,7 +70,7 @@ codeunit 51303 "NB AddAction Tests"
         ExpectRefused('StoreToBytes', 'System.IO.BinaryWriter');
     end;
 
-    // Neighbors: each changes one fact of the measured shape; main's answer (the action is taken) stays.
+    // Neighbors of the five names: each changes one fact of the measured shape. No cell: head refuses (main took the action).
     [Test]
     procedure Neighbor_LowerCaseName()
     begin
@@ -107,7 +107,7 @@ codeunit 51303 "NB AddAction Tests"
         ExpectTaken(Codeunit::"NB AddAction Bare", 'Equals', false);
     end;
 
-    // A codeunit that declares a procedure of the member's name: no cell; main's answer (the action is taken) stays.
+    // A codeunit that declares a procedure of the member's name: no cell; head refuses.
     [Test]
     procedure Neighbor_CodeunitDeclaresToString()
     begin
@@ -120,11 +120,99 @@ codeunit 51303 "NB AddAction Tests"
         ExpectTaken(Codeunit::"NB AddAction Declares ToString", 'CompareTo', false);
     end;
 
-    // A codeunit of a dependency app: no cell; main's answer stays.
+    // A codeunit of a dependency app: no cell; head refuses.
     [Test]
     procedure Neighbor_DependencyCodeunit()
     begin
         ExpectTaken(Codeunit::"NB AddAction Dep Bare", 'ToString', false);
+    end;
+
+    // Undeclared names BC takes on a bare codeunit of the app under test.
+    [Test]
+    procedure Taken_NoSuchMethod_Pinned()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'NoSuchMethod', false);
+    end;
+
+    [Test]
+    procedure Taken_TrailingSpaceRun()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'Run ', false);
+    end;
+
+    [Test]
+    procedure Taken_OnRunName()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'OnRun', false);
+    end;
+
+    // Neighbors of the taken names: no cell; head refuses (main took the action).
+    [Test]
+    procedure Neighbor_UnlistedUndeclaredName()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'NoSuchMethodTwo', false);
+    end;
+
+    [Test]
+    procedure Neighbor_TakenNameLowerCase()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'equals', false);
+    end;
+
+    [Test]
+    procedure Neighbor_TakenNameWithDescription()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'Equals', true);
+    end;
+
+    [Test]
+    procedure Neighbor_TakenNameOnRunTableNoCodeunit()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction OnRun TableNo", 'NoSuchMethod', false);
+    end;
+
+    [Test]
+    procedure Neighbor_TakenNameDependencyCodeunit()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Dep Bare", 'Equals', false);
+    end;
+
+    [Test]
+    procedure Neighbor_UndeclaredNameTestCodeunit()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Tests", 'NoSuchMethod', false);
+    end;
+
+    // Main's answer stays (the action is taken): a declared procedure, also of a dependency app and in another letter case;
+    // codeunit 0 and a missing id with a name that is not one of the five.
+    [Test]
+    procedure Main_DeclaredProcedure()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'Fix', true);
+    end;
+
+    [Test]
+    procedure Main_DeclaredProcedureLowerCase()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Bare", 'fix', false);
+    end;
+
+    [Test]
+    procedure Main_DependencyDeclaredProcedure()
+    begin
+        ExpectTaken(Codeunit::"NB AddAction Dep Bare", 'Fix', false);
+    end;
+
+    [Test]
+    procedure Main_CodeunitZero()
+    begin
+        ExpectTaken(0, 'Equals', false);
+    end;
+
+    [Test]
+    procedure Main_MissingCodeunit()
+    begin
+        ExpectTaken(51319, 'Fix', false);
     end;
 
     local procedure ExpectRefused(MethodName: Text; TypeName: Text)

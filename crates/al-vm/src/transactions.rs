@@ -394,15 +394,6 @@ impl Session {
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
     }
 
-    /// The only code on the stack that catches an error raised now is one TryFunction call whose result its caller uses: no
-    /// other TryFunction, no `asserterror` body, no guarded `Codeunit.Run` (the shape of al-runner issue 8251).
-    pub(crate) fn only_used_try_catches(&self) -> bool {
-        self.tx.try_depth == 1
-            && self.tx.used_tries.len() == 1
-            && self.tx.assert_depth == 0
-            && self.tx.guarded_runs.is_empty()
-    }
-
     /// Whether routine `r` of object `o` is a `[Test]` method of a test codeunit.
     pub(crate) fn is_test_method(&self, o: usize, r: usize) -> bool {
         self.declared_subtype(o).is_some_and(|s| s.eq_ignore_ascii_case("Test"))

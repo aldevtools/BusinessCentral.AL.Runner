@@ -742,8 +742,8 @@ impl Session {
                     &values,
                     &e,
                 )?;
-                let call = (clr_type.as_str(), member.as_str(), &book);
-                if let Some(error) = invoke_exception::signal(kind, &target, call, &e, self.only_used_try_catches()) {
+                let streams = book.ins.len() + book.outs.len();
+                if let Some(error) = invoke_exception::signal(kind, &target, &clr_type, &member, streams, &e) {
                     return Err(error);
                 }
                 let inner: String = e.inner.iter().map(|(t, m)| format!(" <- {t}: {m}")).collect();
@@ -1293,10 +1293,7 @@ impl Session {
                     return unsupported(format!("DotNet {clr_type}: {why}"));
                 }
                 let bytes = match &*h.borrow() {
-                    LibraryValue::InStream(st) => {
-                        al_builtins::stream::refuse_unmeasured(st)?;
-                        st.rest()
-                    }
+                    LibraryValue::InStream(st) => st.rest(),
                     other => return unsupported(format!("CopyStream from {} into a DotNet stream", other.describe())),
                 };
                 self.dotnet_ready(&clr_type, "Write")?;
@@ -1639,12 +1636,10 @@ impl Session {
                 // A stream at its start sends its bytes; one that stands further on sends all its bytes and its position, since
                 // .NET may seek back before it (DotNetValue::InStreamAt, al-runner issue 7134).
                 LibraryValue::InStream(st) if st.pos == 0 => {
-                    al_builtins::stream::refuse_unmeasured(st)?;
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStream(st.rest())
                 }
                 LibraryValue::InStream(st) => {
-                    al_builtins::stream::refuse_unmeasured(st)?;
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstreamDotnetSeekBack);
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStreamAt {

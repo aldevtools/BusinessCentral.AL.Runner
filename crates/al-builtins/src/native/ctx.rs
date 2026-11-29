@@ -27,6 +27,18 @@ pub enum CodeunitShape {
     Other(&'static str),
 }
 
+/// Whether a codeunit declares a procedure of a name, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProcedureLookup {
+    /// Not known: no compiled codeunit has this id (a missing id, a dependency shell that was not compiled), or the session
+    /// knows no program.
+    Unknown,
+    /// The compiled codeunit declares a procedure (not a trigger) of that name, in any letter case.
+    Declared,
+    /// The compiled codeunit declares no procedure of that name; `own_app`: it is a codeunit of the app under test.
+    NotDeclared { own_app: bool },
+}
+
 impl CodeunitShape {
     /// What a session that knows no program answers (the default of `Ctx::codeunit_shape`).
     pub const UNKNOWN: Self = Self::Other("no program in this session");
@@ -379,10 +391,9 @@ pub trait Ctx: FormatCtx {
     fn codeunit_shape(&self, _id: u32) -> CodeunitShape {
         CodeunitShape::UNKNOWN
     }
-    /// For a compiled codeunit `id` of the app under test, whether it declares a procedure named `name` in any letter case;
-    /// `None` for any other codeunit, and when the program is not known.
-    fn own_codeunit_declares(&self, _id: u32, _name: &str) -> Option<bool> {
-        None
+    /// Whether codeunit `id` declares a procedure named `name` (see [`ProcedureLookup`]).
+    fn codeunit_procedure(&self, _id: u32, _name: &str) -> ProcedureLookup {
+        ProcedureLookup::Unknown
     }
     /// Whether table `number` (`Database::"Name"`) is declared in the workspace.
     fn workspace_table(&self, _number: i32) -> bool {
