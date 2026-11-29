@@ -59,8 +59,8 @@ impl Tasks {
     }
 }
 
-/// Table "Scheduled Task" (al-builtins platform.rs).
-const SCHEDULED_TASK: u32 = 2_000_000_175;
+/// Table "Scheduled Task" (al-builtins platform.rs); the reach walk of al-testrun names it too.
+pub const SCHEDULED_TASK: u32 = 2_000_000_175;
 
 impl Session {
     /// A TaskScheduler builtin, or `None` for any other id.

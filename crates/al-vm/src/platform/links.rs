@@ -17,7 +17,8 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 
-const RECORD_LINK: u32 = 2_000_000_068;
+/// Table "Record Link" (al-builtins platform.rs); the reach walk of al-testrun names it too.
+pub const RECORD_LINK: u32 = 2_000_000_068;
 
 impl Session {
     /// A rename moves the record's links to its new key: the current company's rows of a
