@@ -1,3 +1,9 @@
 # key	entry
-NB FL Tests::AgrList_SetFilter_RowsRemain_Refused	REFUSED TestPage Filter.SetFilter on a List page whose row trigger is OnAfterGetRecord alone
-NB FL Tests::AgrList_OpenView_SetFilter_Refused	REFUSED TestPage Filter.SetFilter on a List page whose row trigger is OnAfterGetRecord alone
+NB FL Tests::AgrList_SetFilter_RowsRemain_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
+NB FL Tests::AgrList_OpenView_SetFilter_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
+NB FL Tests::AgrList_SetFilter_Last_Refused	REFUSED TestPage Last right after a Filter.SetFilter on a List page opened with OpenEdit
+NB FL Tests::AgrList_SetFilterTwice_Last_Refused	REFUSED TestPage Last right after a Filter.SetFilter on a List page opened with OpenEdit
+NB FL Tests::AgrList_OpenView_SetFilter_Last_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
+NB FL Tests::AgrList_SetFilter_ReadThenLast_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
+NB FL Tests::AgrList_SetFilter_Next_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)
+NB FL Tests::AgrList_SetFilter_CloseReopen_Last_Assumed	ASSUMED testpage-filter-after-get-record-only-reads (probe queued, al-runner issue 8717)

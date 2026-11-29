@@ -1,5 +1,7 @@
-// Neighbors of the refusal of a TestPage Filter.SetFilter on a top-level List whose row trigger is OnAfterGetRecord alone,
-// when rows remain (al-vm pages/filter.rs `refuse_filter_landing_after_get_record_only`; ListValidateFilterRefresh.al:934).
+// Neighbors of a TestPage Filter.SetFilter on a top-level List whose row trigger is OnAfterGetRecord alone, when rows remain:
+// main's reads under assumption testpage-filter-after-get-record-only-reads, and the refusal of Last as the next call on an
+// OpenEdit page (al-vm pages/filter.rs `filter_landing_after_get_record_only`, `refuse_last_after_filter_landing`;
+// ListValidateFilterRefresh.al:934).
 // Rows A (G0), B (G1), C (G1). Each page logs its row triggers; each test asserts the runner's log of main.
 table 99580 "NB FL Line"
 {
@@ -210,9 +212,9 @@ codeunit 99581 "NB FL Tests"
             Error('Expected %1, got %2', Expected, Actual);
     end;
 
-    // The pin's shape: refused.
+    // The filter alone: main's reads, assumed.
     [Test]
-    procedure AgrList_SetFilter_RowsRemain_Refused()
+    procedure AgrList_SetFilter_RowsRemain_Assumed()
     var
         P: TestPage "NB FL AGR List";
     begin
@@ -223,9 +225,9 @@ codeunit 99581 "NB FL Tests"
         Expect('R(B);R(C);R(B);', Log.Take());
     end;
 
-    // OpenView: refused too.
+    // OpenView: assumed too.
     [Test]
-    procedure AgrList_OpenView_SetFilter_Refused()
+    procedure AgrList_OpenView_SetFilter_Assumed()
     var
         P: TestPage "NB FL AGR List";
     begin
@@ -315,5 +317,113 @@ codeunit 99581 "NB FL Tests"
         H.Lines.Filter.SetFilter("Group Code", 'G1');
         Log.Take();
         Expect('B', H.Lines.Name.Value());
+    end;
+
+    // The pin's shape: OpenEdit, the filter, then Last: refused.
+    [Test]
+    procedure AgrList_SetFilter_Last_Refused()
+    var
+        P: TestPage "NB FL AGR List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Filter.SetFilter("Group Code", 'G1');
+        P.Last();
+        Expect('C', P.Name.Value());
+    end;
+
+    // OpenView, the filter, then Last: assumed (main's answer).
+    [Test]
+    procedure AgrList_OpenView_SetFilter_Last_Assumed()
+    var
+        P: TestPage "NB FL AGR List";
+    begin
+        Seed();
+        P.OpenView();
+        P.Filter.SetFilter("Group Code", 'G1');
+        P.Last();
+        Expect('C', P.Name.Value());
+    end;
+
+    // A control read between the filter and Last ends the mark: assumed.
+    [Test]
+    procedure AgrList_SetFilter_ReadThenLast_Assumed()
+    var
+        P: TestPage "NB FL AGR List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Filter.SetFilter("Group Code", 'G1');
+        Expect('B', P.Name.Value());
+        P.Last();
+        Expect('C', P.Name.Value());
+    end;
+
+    // Next after the filter: assumed.
+    [Test]
+    procedure AgrList_SetFilter_Next_Assumed()
+    var
+        P: TestPage "NB FL AGR List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Filter.SetFilter("Group Code", 'G1');
+        P.Next();
+        Expect('C', P.Name.Value());
+    end;
+
+    // A second filter sets the mark again: Last after it refuses.
+    [Test]
+    procedure AgrList_SetFilterTwice_Last_Refused()
+    var
+        P: TestPage "NB FL AGR List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Filter.SetFilter("Group Code", 'G1');
+        P.Filter.SetFilter(Name, 'B|C');
+        P.Last();
+        Expect('C', P.Name.Value());
+    end;
+
+    // Close and a new open end the mark: Last on the reopened page is main's.
+    [Test]
+    procedure AgrList_SetFilter_CloseReopen_Last_Assumed()
+    var
+        P: TestPage "NB FL AGR List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Filter.SetFilter("Group Code", 'G1');
+        P.Close();
+        P.OpenEdit();
+        P.Last();
+        Expect('C', P.Name.Value());
+    end;
+
+    // No row left, then Last: main.
+    [Test]
+    procedure AgrList_SetFilter_NoRow_Last_Main()
+    var
+        P: TestPage "NB FL AGR List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Filter.SetFilter("Group Code", 'G9');
+        P.Last();
+        Expect('', P.Name.Value());
+    end;
+
+    // OnAfterGetCurrRecord too, the filter, then Last: main.
+    [Test]
+    procedure BothList_SetFilter_Last_Main()
+    var
+        P: TestPage "NB FL Both List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Filter.SetFilter("Group Code", 'G1');
+        P.Last();
+        Expect('C', P.Name.Value());
     end;
 }

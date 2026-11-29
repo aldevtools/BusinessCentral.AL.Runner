@@ -19,6 +19,9 @@ const PROBE_READS: &str =
 const UNMEASURED: &str =
     "a call on a page of ListValidateFilterRefresh.al after the page read its row or the view again";
 
+/// The refusal of Last right after a TestPage filter on page 97584 (ListValidateFilterRefresh.al:934).
+const FILTER_LAST: &str = "TestPage Last right after a Filter.SetFilter on a List page opened with OpenEdit";
+
 /// The reporter's test passes: the SetValue reads the row first, the refresh reads it again from the table (the typed name is
 /// gone) and then the row before it in the filtered view, the second SetValue's refresh reads again, and First lands on B.
 /// Main kept the typed name and read only it (`T.V(C2);P.AGR(C2);`).
@@ -56,8 +59,9 @@ fn issue_8717_repro_passes() {
 
 /// Every cell on the issue's page (97583) and on page 97584 passes under list-validate-view-refresh, and every cell on the
 /// List with both row triggers, the List with OnAfterGetCurrRecord only, the Card and the Card of issue 8717 under
-/// validate-update-false-rereads-row. The cell that starts with the test's own filter (:934) keeps main's path (its open
-/// reads differ before the rule could run), and the List without row triggers needs no rule (main gave BC's answer).
+/// validate-update-false-rereads-row. The cell that starts with the test's own filter and Last (:934) refuses at the Last
+/// (al-vm pages/filter.rs `refuse_last_after_filter_landing`: its open reads differ before the rule could run), and the List
+/// without row triggers needs no rule (main gave BC's answer).
 #[test]
 fn probe_cells_pass_on_the_measured_pages() {
     let o = outcomes(PROBE, "LT RFU Tests");
@@ -74,6 +78,9 @@ fn probe_cells_pass_on_the_measured_pages() {
         .iter()
         .filter(|(n, r, marks)| match mark(n) {
             Some(m) => *r != Outcome::Pass || *marks != [m],
+            None if n == "List_ResetAfterTestFilterUpdateFalse" => {
+                !matches!(r, Outcome::NotRun(why) if why.starts_with(FILTER_LAST))
+            }
             None => !marks.is_empty(),
         })
         .collect();
