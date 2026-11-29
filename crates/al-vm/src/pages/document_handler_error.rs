@@ -9,7 +9,8 @@
 //! OnClosePage error at a close by an action or the platform, and a ListPart line the table refused
 //! at the platform's close. A handler that caught an error first closes the page as one that caught
 //! none (assumption `page-handler-caught-error-close`). Entry points: `document_close_pinned`,
-//! `close_document_after_handler_error` (by `close_modal_after_handler_error`),
+//! `close_document_after_handler_error` (by `close_modal_after_handler_error`), `close_after_own_handler_error` (by it and,
+//! for CEM Card and CEM List, by `close_modal_after_handler_error`),
 //! `document_close_page_error`, `document_part_save_error` (by `close_with`).
 
 use super::pinned_shape::{TestCall, TreeCall};
@@ -257,11 +258,11 @@ impl Session {
     ///
     /// Every case above runs a handler of `CemDocModal` (:925-975), which catches no error. A handler that caught one first
     /// closes the page in the same way: every test of CemDocumentTests.al gives its answer again with a handler that first
-    /// catches an error (corpus PR 1531, CemDocumentCaughtTests.al), and so do six ways of catching before a handler error
-    /// (corpus PR 1524, CemHandlerCaughtErrors.al:398-:433). Such a close runs through the assumption
-    /// `page-handler-caught-error-close`. The flag does not tell who caught the error: any error the session caught since
+    /// catches an error (CemDocumentCaughtTests.al), and so do six ways of catching before a handler error
+    /// (CemHandlerCaughtErrors.al:398-:433). The flag does not tell who caught the error: any error the session caught since
     /// the handler started counts (the count of caught_errors.rs moved from `caught_before`), the handler's, a page
-    /// trigger's or the code they call; only the handler's catches are measured.
+    /// trigger's or the code they call; a catch by a trigger is not measured, so such a close runs through the assumption
+    /// `page-handler-caught-error-close`.
     pub(super) fn close_document_after_handler_error(
         &mut self,
         st: &St,
@@ -304,18 +305,37 @@ impl Session {
         }
         // The handler's own error is pinned only for a handler that made no call (mode 7); a value typed before it keeps
         // main's refusal (al-runner PR 7816 review, round 3).
-        if !calls.is_empty() || st.borrow().dirty || st.borrow().draft {
+        self.close_after_own_handler_error(st, &["MissingUIHandler", "TestWrapped"], caught)
+    }
+
+    /// The handler of a pinned page raised its own error and made no call on the page: the platform asks the close with
+    /// LookupCancel, OnQueryClosePage and OnClosePage run, and the handler's error comes out; an error of that close whose
+    /// code is in `close_codes` comes out instead (CemDocumentTests.al:185, :457; CemModalHandlerTests.al:139, :440, :738,
+    /// :873, :1180, :1435). A call made, an unsaved row, a refused close or another error of the close is refused.
+    /// `caught`: an error was caught since the handler started (assumption `page-handler-caught-error-close`).
+    pub(super) fn close_after_own_handler_error(
+        &mut self,
+        st: &St,
+        close_codes: &[&str],
+        caught: bool,
+    ) -> Result<(), Signal> {
+        if !st.borrow().tree_calls.is_empty() || st.borrow().dirty || st.borrow().draft {
             return unsupported(
                 "a page left open by a ModalPageHandler that raised an error, with an unsaved row or a hidden part (not pinned)",
             );
         }
+        let note_caught = || {
+            if caught {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageHandlerCaughtErrorClose);
+            }
+        };
         let a = self.unattended_action(st);
         match self.close_with(st, a, false, false) {
             Ok(_) if !st.borrow().open => {
                 note_caught();
                 Ok(())
             }
-            Err(Signal::Error(q)) if q.code == "MissingUIHandler" || q.code == "TestWrapped" => {
+            Err(Signal::Error(q)) if close_codes.contains(&q.code.as_str()) => {
                 self.mark_closed(st);
                 note_caught();
                 Err(Signal::Error(q))
