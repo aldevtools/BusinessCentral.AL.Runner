@@ -54,6 +54,16 @@ impl<'a> File<'a> {
         }
     }
 
+    /// The object a whole-file citation (no line, no member) names: `main_object`, except that a file of several test
+    /// codeunits is an error, for a hand fix. Such a text is often about all of them, and a token of the first one
+    /// cites less (review r1 of #9567, MED 1; owner, 2026-11-29). The header form keeps `main_object`.
+    pub fn whole_file_object(&self) -> Result<usize, String> {
+        match self.objects.iter().filter(|o| o.test_codeunit).count() {
+            n @ 2.. => Err(format!("a file of {n} test codeunits")),
+            _ => self.main_object(),
+        }
+    }
+
     /// Whether any member of the file is named `name` (AL names ignore case), also when members of two objects are:
     /// a reading of a citation's more names counts then, and `named` gives the hand fix (review r1 of #9554, LOW 1).
     pub fn has_name(&self, name: &str) -> bool {
@@ -336,6 +346,23 @@ table 50101 \"LT Place Table\"
             File::new("// nothing\n").main_object(),
             Err("the file has no object".into())
         );
+    }
+
+    /// Review r1 of #9567, MED 1 (owner, 2026-11-29): a whole-file citation of a file with several test codeunits
+    /// cites more than its first one, so it is a hand fix. The header of such a file still names the first one.
+    #[test]
+    fn a_whole_file_citation_of_several_test_codeunits_is_a_hand_fix() {
+        let two =
+            "codeunit 50100 \"A\"\n{\n    Subtype = Test;\n}\n\ncodeunit 50101 \"B\"\n{\n    Subtype = Test;\n}\n";
+        let f = File::new(two);
+        assert_eq!(f.whole_file_object(), Err("a file of 2 test codeunits".into()));
+        assert_eq!(f.main_object(), Ok(0));
+        assert_eq!(
+            File::new(&format!("// header\n{two}")).targets(&[(1, 1)]),
+            Ok(vec![Target::Header(0)])
+        );
+        assert_eq!(File::new(SRC).whole_file_object(), Ok(0));
+        assert_eq!(File::new("table 50100 \"T\"\n{\n}\n").whole_file_object(), Ok(0));
     }
 
     #[test]
