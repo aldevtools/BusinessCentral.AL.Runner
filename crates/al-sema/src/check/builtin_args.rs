@@ -57,18 +57,12 @@ impl Checker<'_> {
             // 2628:21: a bare call of the codeunit's own procedure returning Integer. 2640:7,18: a call of another
             // codeunit's procedure returning array[2] of Guid. Other return types and call forms are not measured.
             SyntaxKind::CallExpr => {
-                let r = arg.text_range();
-                let proc = matches!(
-                    self.resolutions
-                        .get(&(sc.file, r.start().into(), r.end().into()))
-                        .map(Res::inner),
-                    Some(Res::Proc { .. })
-                );
-                let callee = arg.children().next().map(|c| c.kind());
-                let guids = Ty::Array(vec![2], Box::new(Ty::Guid));
-                proc && match callee {
+                let proc = matches!(self.res_at(sc, arg), Some(Res::Proc { .. }));
+                proc && match arg.children().next().map(|c| c.kind()) {
                     Some(SyntaxKind::NameRef) => *ty == Ty::Integer,
-                    Some(SyntaxKind::MemberExpr) => *ty == guids,
+                    Some(SyntaxKind::MemberExpr) => {
+                        matches!(ty, Ty::Array(dims, el) if dims.as_slice() == [2] && **el == Ty::Guid)
+                    }
                     _ => false,
                 }
             }
