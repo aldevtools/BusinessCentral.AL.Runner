@@ -87,7 +87,8 @@ pub(crate) struct Resolved {
 /// so that the first takes every call and the second is reported as not executed (al-vm `ui_shadowed.rs`; assumption
 /// `shadowed-ui-handler`, corpus PR 1710, tests/al-language-isolation-probe/src/RpP9TwoHandlers.al:50-97): a Message or a
 /// Confirm pair, listed as `'A,B'` (no space, the names as the procedures are declared) in the test's only
-/// `[HandlerFunctions]` attribute, which lists nothing else. Neither name is part of the other: with such names BC does not
+/// `[HandlerFunctions]` attribute, which lists nothing else, each handler's first parameter a Text[1024] as in the cells
+/// (:107, :114, :121, :127). Neither name is part of the other: with such names BC does not
 /// report the handler it did not run (pages/background-tasks/BjNoClientRecords.al:14). Anything else keeps main's refusal.
 fn shadowed_pair(test: &al_ir::Routine, obj: &al_ir::Object, kind: UiKind, first: usize, second: usize) -> bool {
     let (a, b) = (&obj.routines[first].name, &obj.routines[second].name);
@@ -99,8 +100,19 @@ fn shadowed_pair(test: &al_ir::Routine, obj: &al_ir::Object, kind: UiKind, first
         (Some(list), None) => list.args.as_slice() == [al_ir::Const::Text(format!("{a},{b}"))],
         _ => false,
     };
+    let text_1024 = |r: usize| {
+        matches!(
+            obj.routines[r].locals.first().map(|l| &l.ty),
+            Some(al_builtins::value::RtType::Text(Some(1024)))
+        )
+    };
     let (la, lb) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
-    matches!(kind, UiKind::Message | UiKind::Confirm) && only && !la.contains(&lb) && !lb.contains(&la)
+    matches!(kind, UiKind::Message | UiKind::Confirm)
+        && only
+        && text_1024(first)
+        && text_1024(second)
+        && !la.contains(&lb)
+        && !lb.contains(&la)
 }
 
 /// The handler functions test routine `test` of `object` declares with
@@ -220,8 +232,7 @@ pub(crate) fn refuse_unmeasured_shadowed_end<T>(
     isolation: TestIsolation,
     model: al_vm::TxModel,
 ) -> Result<T, Signal> {
-    let measured =
-        matches!(result, Ok(_)) && isolation == TestIsolation::Codeunit && model == al_vm::TxModel::AutoCommit;
+    let measured = result.is_ok() && isolation == TestIsolation::Codeunit && model == al_vm::TxModel::AutoCommit;
     if !unexecuted.shadowed() || matches!(result, Err(Signal::Unsupported(_))) {
         return result;
     }

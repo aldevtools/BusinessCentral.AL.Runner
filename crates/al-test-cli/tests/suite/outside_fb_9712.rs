@@ -104,6 +104,7 @@ fn issue_9712_neighbors_keep_main() {
     refused("PairWithASpace", both);
     refused("PairInOtherCasing", both);
     refused("OneNamePartOfTheOther", "Msg and Msg2 are both Message handlers");
+    refused("PairTakingPlainText", "PlainA and PlainB are both Message handlers");
     let caller = "raised other than from the test method or a local procedure of the test codeunit it calls";
     refused("MessageFromAnotherCodeunit", caller);
     refused("MessageTwoCallsDown", caller);

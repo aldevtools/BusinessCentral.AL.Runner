@@ -88,6 +88,14 @@ codeunit 97121 "THK Neighbors"
         RaiseLocal();
     end;
 
+    // The pair takes the message as a Text without a length.
+    [Test]
+    [HandlerFunctions('PlainA,PlainB')]
+    procedure PairTakingPlainText()
+    begin
+        RaiseLocal();
+    end;
+
     // The Message comes from another codeunit.
     [Test]
     [HandlerFunctions('MsgH1,MsgH2')]
@@ -164,6 +172,18 @@ codeunit 97121 "THK Neighbors"
 
     [MessageHandler]
     procedure Msg2(Text: Text[1024])
+    begin
+        Hits += 10;
+    end;
+
+    [MessageHandler]
+    procedure PlainA(Text: Text)
+    begin
+        Hits += 1;
+    end;
+
+    [MessageHandler]
+    procedure PlainB(Text: Text)
     begin
         Hits += 10;
     end;
