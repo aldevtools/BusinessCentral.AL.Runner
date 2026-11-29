@@ -163,7 +163,7 @@ impl Session {
         let routine = &object.routines[f.routine];
         let is_table = |s: &al_ir::Slot| matches!(s.ty, RtType::Record(t, _) if t == table);
         let count = |slots: &[al_ir::Slot], is: &dyn Fn(&al_ir::Slot) -> bool| slots.iter().filter(|s| is(s)).count();
-        let (params, locals) = routine.locals.split_at(routine.params.min(routine.locals.len()));
+        let (params, locals) = params_and_locals(routine);
         let globals = count(&object.globals, &is_table);
         match (count(params, &is_table), count(locals, &is_table), globals, object.kind) {
             (0, 1.., 0, _) => SiteVar::Local,
@@ -174,9 +174,7 @@ impl Session {
                 let (below_object, holder) = (&objects[b.object], f.object as u32);
                 let below_routine = &below_object.routines[b.routine];
                 let is_holder = |s: &al_ir::Slot| s.ty == RtType::Codeunit(holder);
-                let (bp, bl) = below_routine
-                    .locals
-                    .split_at(below_routine.params.min(below_routine.locals.len()));
+                let (bp, bl) = params_and_locals(below_routine);
                 let instance_local = (count(bp, &is_holder), count(&below_object.globals, &is_holder)) == (0, 0)
                     && count(bl, &is_holder) > 0;
                 if instance_local {
@@ -188,4 +186,9 @@ impl Session {
             _ => SiteVar::Other,
         }
     }
+}
+
+/// A routine's parameter slots and its declared locals (`Routine::locals` holds the parameters first).
+fn params_and_locals(routine: &al_ir::Routine) -> (&[al_ir::Slot], &[al_ir::Slot]) {
+    routine.locals.split_at(routine.params.min(routine.locals.len()))
 }
