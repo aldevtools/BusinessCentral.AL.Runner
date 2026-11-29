@@ -76,11 +76,17 @@ enum Cover {
 impl Session {
     /// Called before the run of a SaveAs: no report trigger has failed yet. Returns the write mark, which
     /// [`FailedSave::changes`] carries.
-    pub(super) fn start_save_run(&mut self) -> WriteMark {
+    pub(super) fn start_save_run(&mut self, report: usize) -> WriteMark {
         self.clear_trigger_origin();
         // The report body the SaveAs is about to start counts one.
+        let expected = self.report.reports_started + 1;
+        self.report.save_run = Some(crate::state::SaveRun {
+            report,
+            expected,
+            page_trigger: None,
+        });
         WriteMark {
-            reports: self.report.reports_started + 1,
+            reports: expected,
             ..self.save_write_mark()
         }
     }
@@ -125,8 +131,56 @@ impl Session {
         schema: &Schema,
         seed: Option<&str>,
     ) -> Result<bool, Signal> {
-        self.report.reports_started += 1;
+        match self.measured_request_page(inst, schema, seed) {
+            Some(kind) => {
+                if let Some(run) = self.report.save_run.as_mut() {
+                    run.page_trigger = Some(kind);
+                }
+            }
+            None => self.report.reports_started += 1,
+        }
+        self.report.request_page_ran.retain(|w| w.strong_count() > 0);
+        self.report.request_page_ran.push(Rc::downgrade(inst));
         Ok(seed.is_none() && self.report_handler_answers(inst, schema)?)
+    }
+
+    /// The trigger of the SaveAs report that runs this RunRequestPage, when the call is the shape corpus pull request 1687
+    /// measures (reports/layouts-saveas/SaveAsTriggerRequestPage.al, codeunit 77423 SaveAsReqPage_OnPreReport_HandlerError,
+    /// _OnPreReport_TriggerError, _OnPostReport_HandlerError, _OnPostReport_TriggerError): during a SaveAs run in which no
+    /// other report started, from the SaveAs report's own OnPreReport or OnPostReport, with no parameters, the first
+    /// RunRequestPage of the run, on a variable of another report that was cleared and then used (a procedure call) but did
+    /// not run, show its request page or RunRequestPage before (the reuse states ObjectHasAlreadyBeenRun and
+    /// FormAlreadyOpened are not measured), and whose request page has no trigger of its own, no control trigger and no
+    /// extension. Then the error may only come from the request page handler or from that trigger (`trigger_error_cover`).
+    fn measured_request_page(&self, inst: &Inst, schema: &Schema, seed: Option<&str>) -> Option<TrigKind> {
+        let run = self.report.save_run?;
+        let (_, kind) = self.report.report_trigger?;
+        let is = |list: &[std::rc::Weak<RefCell<al_builtins::value::Instance>>]| {
+            list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+        };
+        let page_plain = self.engine.program.objects[schema.object]
+            .page
+            .as_ref()
+            .is_some_and(|p| {
+                p.triggers.is_empty()
+                    && p.ext_triggers.is_empty()
+                    && p.extensions.is_empty()
+                    && p.controls
+                        .iter()
+                        .all(|c| c.triggers.is_empty() && c.ext_triggers.is_empty())
+            });
+        let measured = seed.is_none()
+            && run.page_trigger.is_none()
+            && run.expected == self.report.reports_started
+            && schema.object != run.report
+            && matches!(kind, TrigKind::Pre | TrigKind::PostReport)
+            && inst.borrow().initialized
+            && schema.report().extensions.is_empty()
+            && page_plain
+            && !is(&self.report.report_executed)
+            && !is(&self.report.report_run_modal_done)
+            && !is(&self.report.request_page_ran);
+        measured.then_some(kind)
     }
 
     fn save_write_mark(&self) -> WriteMark {
@@ -260,6 +314,13 @@ impl Session {
         let Some((_, kind)) = site.filter(|(object, _)| *object == schema.object) else {
             return Cover::Not;
         };
+        // A measured RunRequestPage of another report's variable (`measured_request_page`): the error comes from its handler or
+        // from the trigger that ran it, so it leaves that same trigger.
+        if let Some(page_kind) = self.report.save_run.and_then(|r| r.page_trigger)
+            && page_kind != kind
+        {
+            return Cover::Not;
+        }
         let literal = e.code == "Dialog" && e.exception == ExceptionKind::Dialog;
         let measured_pair = match kind {
             TrigKind::Pre | TrigKind::Row | TrigKind::PostReport => literal,

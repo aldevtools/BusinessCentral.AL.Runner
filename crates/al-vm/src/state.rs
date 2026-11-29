@@ -829,6 +829,12 @@ pub(crate) struct ReportState {
     /// body and each RunRequestPage counts one (`reports/save_trigger_error.rs`). Read only as a difference over one SaveAs run: another report that
     /// ran during it leaves the cells' shape.
     pub(crate) reports_started: u64,
+    /// The SaveAs run the trigger-error gate reads (`reports/save_trigger_error.rs`), set by `start_save_run`; read only while
+    /// `reports_started` still holds the count it expects.
+    pub(crate) save_run: Option<SaveRun>,
+    /// Report instances whose RunRequestPage ran (`request_page_only_starts`): a second one on the same instance is not the
+    /// measured shape.
+    pub(crate) request_page_ran: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
     /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction
@@ -911,6 +917,17 @@ impl ReportState {
 }
 
 /// One report run in progress (`ReportState::report_running`).
+/// A SaveAs run, for the RunRequestPage its trigger may run (corpus pull request 1687, `reports/save_trigger_error.rs`).
+#[derive(Clone, Copy)]
+pub(crate) struct SaveRun {
+    /// The report the SaveAs runs (object index).
+    pub(crate) report: usize,
+    /// The count of reports started that the run expects: its own report body, and no other.
+    pub(crate) expected: u64,
+    /// The report trigger of the SaveAs report that ran the one measured RunRequestPage of another report's variable.
+    pub(crate) page_trigger: Option<crate::reports::TrigKind>,
+}
+
 pub(crate) struct RunningReport {
     pub(crate) inst: std::rc::Weak<RefCell<Instance>>,
     /// Started by Run or RunModal (not Execute): a RunModal of the instance raises ObjectHasAlreadyBeenRun (see `reports.rs`,
