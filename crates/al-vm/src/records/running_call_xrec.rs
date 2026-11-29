@@ -639,7 +639,9 @@ impl Session {
         let handle = Rc::as_ptr(rc) as usize;
         let chain = CellChain::Subscriber(match two_subscribers {
             false => Subscribers::One,
-            true if self.routes_subscriber_set(pub_o, publisher, (cu, sub_frame.routine)) => Subscribers::TwoMeasured,
+            true if self.routes_subscriber_set(handle, (pub_o, pub_frame.routine), (cu, sub_frame.routine)) => {
+                Subscribers::TwoMeasured
+            }
             true => Subscribers::Two,
         });
         if self.sole_validate_from_al_at(handle, n - 3) {
@@ -687,7 +689,7 @@ impl Session {
     }
 
     /// Whether subscriber `s` declares one parameter, a record of table `table`.
-    fn only_the_record(&self, s: &crate::events::Subscriber, table: usize) -> bool {
+    pub(super) fn only_the_record(&self, s: &crate::events::Subscriber, table: usize) -> bool {
         Self::one_record_param_of(&self.engine.program.objects[s.object].routines[s.routine], table)
     }
 
@@ -705,31 +707,6 @@ impl Session {
         self.engine
             .events
             .subscribers_at(publisher_o, &publisher.name.to_lowercase())
-    }
-
-    /// Whether the two subscribers `subscribers_measured` took are the set of the routes cells with two subscribers
-    /// (record/validate/XRecTableProcRoutes.al, corpus PR 1583, merged, not pinned yet; assumption `xrec-table-proc-routes`;
-    /// `Subscribers::TwoMeasured`), each fact by equality: the event `publisher` of table `table` has two parameters
-    /// (`OnModeElse2(var Line; var Number: Record Integer)` :202-205; `through_subscriber` checks their kinds); the other
-    /// subscriber declares only the record (`XRR Other Subscriber` :365-372); both are of one app and the reading subscriber
-    /// `reader` is of a codeunit with a lower id (97167 and 97171), so it receives the event first (`event_targets` in
-    /// dispatch.rs: ascending codeunit id inside one app) and no code of the other ran before the read.
-    fn routes_subscriber_set(&self, table: usize, publisher: &Routine, reader: (usize, usize)) -> bool {
-        let objects = &self.engine.program.objects;
-        let subscribers = self.subscribers_of(table, publisher);
-        let Some([a, b]) = subscribers.map(Vec::as_slice) else {
-            return false;
-        };
-        let other = match ((a.object, a.routine) == reader, (b.object, b.routine) == reader) {
-            (true, false) => b,
-            (false, true) => a,
-            _ => return false,
-        };
-        let (reader_o, other_o) = (&objects[reader.0], &objects[other.object]);
-        publisher.params == 2
-            && self.only_the_record(other, table)
-            && reader_o.app == other_o.app
-            && reader_o.id.zip(other_o.id).is_some_and(|(r, o)| r < o)
     }
 
     /// Whether `publisher` is marked `[IntegrationEvent(false, false)]`, the publisher record/validate/

@@ -32,7 +32,7 @@ pub(super) enum Subscribers {
     /// Two, the set of the routes cells with two subscribers (:763, :779, :798, :817; `routes_subscriber_set`): the event
     /// has two `var` parameters, the record and a record of another table (`OnModeElse2` :202-205); the reading subscriber
     /// declares both and receives the event first (a lower codeunit id in the same app); the other one (`XRR Other Subscriber`
-    /// :365-372) declares only the record.
+    /// :365-372) declares only the record; the event was raised once since the outermost Validate started.
     TwoMeasured,
 }
 
@@ -281,6 +281,55 @@ impl Session {
             }
         });
         validates && !other
+    }
+
+    /// Whether the two subscribers `subscribers_measured` took, of the event that publisher `publisher` (object and routine)
+    /// raised on the record at `handle`, are the set of the routes cells with two subscribers (:763, :779, :798, :817;
+    /// `Subscribers::TwoMeasured`), each fact by equality:
+    /// - the publisher has two parameters (`OnModeElse2(var Line; var Number: Record Integer)` :202-205;
+    ///   `through_subscriber` checks their kinds);
+    /// - the other subscriber declares only the record (`XRR Other Subscriber` :365-372);
+    /// - both are of one app, and the reading subscriber `reader` (object and routine) is of a codeunit with a lower id (97167
+    ///   and 97171), so it receives each raise first (`event_targets` in dispatch.rs: ascending codeunit id inside one app);
+    /// - AL code raised the publisher exactly once since the outermost Validate of the record started
+    ///   (`ValidateRun::raises`): the cells raise it once (:89 in the Mode trigger, through `CopyFromItem` :158-166 in the
+    ///   nest), so the other subscriber has not run before the read.
+    pub(super) fn routes_subscriber_set(
+        &self,
+        handle: usize,
+        publisher: (usize, usize),
+        reader: (usize, usize),
+    ) -> bool {
+        let objects = &self.engine.program.objects;
+        let (table, routine) = publisher;
+        let publisher = &objects[table].routines[routine];
+        let subscribers = self.subscribers_of(table, publisher);
+        let Some([a, b]) = subscribers.map(Vec::as_slice) else {
+            return false;
+        };
+        let other = match ((a.object, a.routine) == reader, (b.object, b.routine) == reader) {
+            (true, false) => b,
+            (false, true) => a,
+            _ => return false,
+        };
+        let (reader_o, other_o) = (&objects[reader.0], &objects[other.object]);
+        let raised_once = self
+            .validate_sites
+            .iter()
+            .find(|v| v.handle == handle)
+            .is_some_and(|outermost| {
+                outermost
+                    .raises
+                    .iter()
+                    .find(|(o, r, _)| (*o, *r) == (table, routine))
+                    .map(|(_, _, n)| *n)
+                    == Some(1)
+            });
+        publisher.params == 2
+            && self.only_the_record(other, table)
+            && reader_o.app == other_o.app
+            && reader_o.id.zip(other_o.id).is_some_and(|(r, o)| r < o)
+            && raised_once
     }
 
     /// Whether frame `d` runs a test procedure whose one attribute is `[Test]`, of a test codeunit, called directly.

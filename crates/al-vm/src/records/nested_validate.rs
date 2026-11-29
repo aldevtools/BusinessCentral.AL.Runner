@@ -115,6 +115,9 @@ pub(crate) struct ValidateRun {
     /// The source of the row version the record's buffer held when the Validate started (`HeldVersion::source`): a nested
     /// Validate shares the xRec only while the buffer still holds it (`Session::nested_validate_xrec`).
     pub(crate) version_at_start: Option<Rc<VersionSource>>,
+    /// The event publishers (object, routine) AL code raised since the Validate started, each with how often
+    /// (`Session::note_raise_under_validate`); read by `routes_subscriber_set` (xrec_route_cells.rs).
+    pub(crate) raises: Vec<(usize, usize, u32)>,
 }
 
 /// How many touches a `ValidateRun` keeps: one more than the longest sequence a cell measured (`xrec_route_cells.rs`
@@ -218,6 +221,7 @@ impl Session {
             kept_by_before_event: false,
             whole_write: false,
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
+            raises: Vec::new(),
         });
         let r = hooks(self);
         self.validate_sites.pop();
@@ -337,6 +341,17 @@ impl Session {
             self.mark_validates_touched(&rc, None, None);
         }
         Ok(())
+    }
+
+    /// Notes that AL code raised the event publisher `routine` of object `object` (`dispatch.rs` `publish`), on every running
+    /// Validate of any record.
+    pub(crate) fn note_raise_under_validate(&mut self, object: usize, routine: usize) {
+        for v in &mut self.validate_sites {
+            match v.raises.iter_mut().find(|(o, r, _)| (*o, *r) == (object, routine)) {
+                Some((_, _, n)) => *n = n.saturating_add(1),
+                None => v.raises.push((object, routine, 1)),
+            }
+        }
     }
 
     /// Notes that `CalcFields` loaded a Blob field of `rec` from its stored row (`flowfields.rs` `calc_fields_asked`): a
