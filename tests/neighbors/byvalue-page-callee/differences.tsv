@@ -1,0 +1,8 @@
+# key	entry
+BVPG Tests::CardPart_OwnLocalProc_Flagged	ASSUMED by-value-page-rec (open corpus PR 1691: ByValuePageProcedureView.al)
+BVPG Tests::ListPart_FieldOnValidate_OwnLocalProc_Flagged	ASSUMED by-value-page-rec (open corpus PR 1691: ByValuePageProcedureView.al)
+BVPG Tests::List_SecondaryKeyGroup0_OwnLocalProc_Flagged	ASSUMED by-value-page-rec (open corpus PR 1691: ByValuePageProcedureView.al)
+BVPG Tests::Worksheet_RowProcRow_Group2_Flagged	ASSUMED by-value-page-rec (open corpus PR 1691: ByValuePageProcedureView.al)
+BVPG Tests::Worksheet_RowProcRow_NewLine_Flagged	ASSUMED by-value-page-rec (open corpus PR 1691: ByValuePageProcedureView.al)
+BVPG Tests::Worksheet_Action_RowProcRow_Flagged	ASSUMED by-value-page-rec (open corpus PR 1691: ByValuePageProcedureView.al)
+BVPG Tests::TemporaryAdHocKey_ToStoredParameter_Flagged	ASSUMED by-value-temporary-adhoc-key (open corpus PR 1691: ByValuePageProcedureView.al ByValue_TemporaryAdHocKey_ToStoredParameter)

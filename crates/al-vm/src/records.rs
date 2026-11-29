@@ -51,7 +51,7 @@ pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSit
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
-pub(crate) use by_value_view::{ByValueCall, EventArg, by_value_mark, primary_view};
+pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
 mod op_inner;
 mod own_rolled_back_modify;
 mod platform_rows;
