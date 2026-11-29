@@ -1,0 +1,6 @@
+# key	entry
+# A SourceTableView that sorts, ascending: the base kept main's way at the open and refused the landing's refresh; the head
+# runs the page-with-code steps.
+LT NZ2 Tests::NewLine_ViewSortedOnFieldNoKeyBeginsWith_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1679, open: ListNewLineExtraCodeCodedSortedView.al:976)
+LT NZ2 Tests::NewLine_ViewSortedOnSecondaryKey_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1679, open: ListNewLineExtraCodeCodedSortedView.al:1004)
+LT NZ2 Tests::NewLine_ViewSortedOnPrimaryKeyWrittenOut_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1679, open: ListNewLineExtraCodeCodedSortedView.al:1032)
