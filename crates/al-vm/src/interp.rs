@@ -352,7 +352,7 @@ impl Session {
         };
         keep.extend(self.clear_all_in_place(object, &site, &keep)?);
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
-        let fresh = self.slot_defaults(&o.globals);
+        let fresh = self.cleared_slot_defaults(&o.globals);
         let mut inst = f.instance.borrow_mut();
         for (i, v) in fresh.into_iter().enumerate() {
             if !keep.contains(&i) {
@@ -395,7 +395,7 @@ impl Session {
                         .collect();
                     let ext_globals = ext.borrow().globals.clone();
                     self.clear_all_bound_globals(&ext_globals, &keep, false)?;
-                    let fresh = self.slot_defaults(&eo.globals);
+                    let fresh = self.cleared_slot_defaults(&eo.globals);
                     let mut ei = ext.borrow_mut();
                     for (i, v) in fresh.into_iter().enumerate() {
                         if keep.contains(&i) {
@@ -459,7 +459,7 @@ impl Session {
                         .into(),
                 ));
             }
-            let fresh = self.slot_defaults(&o.globals);
+            let fresh = self.cleared_slot_defaults(&o.globals);
             let mut b = rc.borrow_mut();
             for (k, nv) in fresh.into_iter().enumerate() {
                 if k < b.globals.len() {
@@ -508,7 +508,7 @@ impl Session {
         }
         for (o, inst) in others {
             let keep = slots(o);
-            let fresh = self.slot_defaults(&objects[o].globals);
+            let fresh = self.cleared_slot_defaults(&objects[o].globals);
             let mut i = inst.borrow_mut();
             for (g, v) in fresh.into_iter().enumerate() {
                 if keep.contains(&g) {
