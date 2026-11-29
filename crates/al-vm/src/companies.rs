@@ -564,7 +564,7 @@ impl Session {
         else {
             return unsupported("Database.CopyCompany of a company that has no row in the Company table");
         };
-        let at = |id: u32| t.fields.iter().position(|f| f.id == id);
+        let at = |id: u32| crate::hostvalues::position_of(&t, id);
         let (Some(name_at), Some(evaluation_at), Some(_)) = (at(1), at(2), at(8000)) else {
             return unsupported("Database.CopyCompany on a Company table without Name, Evaluation Company and Id");
         };
@@ -632,7 +632,7 @@ impl Session {
     /// (:244, :276-279). The probe's subscriber reads and changes only `Rec` and logs in memory (:13): one that reaches a
     /// table of the database or commits, or changes another field, refuses.
     fn copy_company_before_insert(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        let Some(id_at) = t.fields.iter().position(|f| f.id == 8000) else {
+        let Some(id_at) = crate::hostvalues::position_of(t, 8000) else {
             return unsupported("Database.CopyCompany on a Company table without Id");
         };
         if self.listened(t, "onbeforeinsertevent", None)? {
