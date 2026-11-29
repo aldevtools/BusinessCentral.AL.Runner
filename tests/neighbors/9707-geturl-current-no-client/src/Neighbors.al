@@ -4,6 +4,7 @@ table 50100 "NG Row"
     keys { key(PK; "No.") { Clustered = true; } }
 }
 page 50101 "NG Card" { PageType = Card; SourceTable = "NG Row"; layout { area(Content) { field(No; Rec."No.") { } } } }
+page 50109 "NG List" { PageType = List; SourceTable = "NG Row"; layout { area(Content) { repeater(Rows) { field(No; Rec."No.") { } } } } }
 report 50102 "NG Report" { ProcessingOnly = true; dataset { dataitem(Row; "NG Row") { } } }
 query 50103 "NG Query" { elements { dataitem(Row; "NG Row") { column(No; "No.") { } } } }
 xmlport 50104 "NG Xmlport" { schema { textelement(Root) { tableelement(Row; "NG Row") { fieldelement(No; Row."No.") { } } } } }
@@ -42,9 +43,6 @@ codeunit 50110 "NG Tests"
     [Test] procedure ObjPageZero() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 0)); end;
     [Test] procedure ObjPageNoId() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page)); end;
     [Test] procedure EmptyCompanyPage() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page, Page::"NG Card")); end;
-    [Test] procedure PageRecord() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
-    [Test] procedure PageRecordFiltersFalse() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R, false)); end;
-    [Test] procedure PageRecordFiltersTrue() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R, true)); end;
     [Test] procedure InCalledCodeunit() var H: Codeunit "NG Helper"; begin Show(H.Current()); end;
     [Test] procedure InSubscriber() var Url: Text; begin OnUrl(Url); Show(Url); end;
     [Test] procedure ExplicitWeb() begin Show(GetUrl(ClientType::Web)); end;
@@ -54,18 +52,12 @@ codeunit 50110 "NG Tests"
     [Test] procedure UndeclaredPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 50199)); end;
     [Test] procedure ObjPageNegative() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, -1)); end;
     [Test] procedure CompanyPercent() begin Show(GetUrl(ClientType::Current, 'A%B')); end;
-    [Test] procedure PublishedPage()
-    var
-        Ws: Record "Tenant Web Service";
-    begin
-        Ws."Object Type" := Ws."Object Type"::Page;
-        Ws."Service Name" := 'NGCard';
-        Ws."Object ID" := Page::"NG Card";
-        Ws.Published := true;
-        Ws.Insert();
-        Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card"));
-    end;
     [Test] procedure CurrentClientTypeRead() begin Show(Format(CurrentClientType())); end;
+    [Test] procedure CompanyDigits() begin Show(GetUrl(ClientType::Current, 'Company 2')); end;
+    [Test] procedure EmptyCompanyReport() begin Show(GetUrl(ClientType::Current, '', ObjectType::Report, Report::"NG Report")); end;
+    [Test] procedure EmptyCompanyXmlport() begin Show(GetUrl(ClientType::Current, '', ObjectType::XmlPort, Xmlport::"NG Xmlport")); end;
+    [Test] procedure EmptyCompanyPageZero() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page, 0)); end;
+    [Test] procedure EmptyCompanyPageNoId() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page)); end;
 }
 
 // GetUrl(ClientType::Current) in the test codeunit's OnRun, outside a test method.
@@ -76,12 +68,15 @@ codeunit 50111 "NG OnRun Tests"
     trigger OnRun()
     begin
         CurrentInOnRun := GetUrl(ClientType::Current);
+        ClientTypeInOnRun := Format(CurrentClientType());
     end;
 
     var
         CurrentInOnRun: Text;
+        ClientTypeInOnRun: Text;
 
     [Test] procedure InOnRun() begin Error('URL %1', CurrentInOnRun); end;
+    [Test] procedure ClientTypeOnRun() begin Error('TYPE %1', ClientTypeInOnRun); end;
 }
 
 // GetUrl(ClientType::Current) in install code (a session of its own, not the test session).
@@ -106,4 +101,106 @@ codeunit 50112 "NG Install Tests"
 {
     Subtype = Test;
     [Test] procedure InInstallCode() var Row: Record "NG Install Url"; begin Row.Get(1); Error('URL %1', Row.Url); end;
+}
+
+// One codeunit per shape that writes or may be refused after a write: a refusal mid-test leaves its codeunit untrusted.
+codeunit 50113 "NG PageRecord"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+}
+codeunit 50114 "NG PageRecordFiltersFalse"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R, false)); end;
+}
+codeunit 50115 "NG PageRecordFiltersTrue"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R, true)); end;
+}
+codeunit 50116 "NG PageRecordFiltered"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+}
+codeunit 50117 "NG PageRecordFilteredFalse"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R, false)); end;
+}
+codeunit 50118 "NG PageRecordRefFiltered"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; Ref: RecordRef; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Ref.GetTable(R); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", Ref)); end;
+}
+codeunit 50119 "NG PageRecordNotInserted"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; begin R."No." := 'A'; R.SetRange("No.", 'A'); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+}
+codeunit 50120 "NG PageRecordOtherValue"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'B'); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+}
+codeunit 50121 "NG PageRecordTemporary"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row" temporary; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+}
+codeunit 50122 "NG PageRecordRefUseFilters"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; Ref: RecordRef; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Ref.GetTable(R); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", Ref, true)); end;
+}
+codeunit 50123 "NG ListPageRecord"
+{
+    Subtype = Test;
+    [Test] procedure Run() var R: Record "NG Row"; begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG List", R)); end;
+}
+codeunit 50124 "NG PublishedPage"
+{
+    Subtype = Test;
+    [Test] procedure Run()
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Ws."Object Type" := Ws."Object Type"::Page;
+        Ws."Service Name" := 'NGCard';
+        Ws."Object ID" := Page::"NG Card";
+        Ws.Published := true;
+        Ws.Insert();
+        Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card"));
+    end;
+}
+codeunit 50125 "NG PublishedCodeunit"
+{
+    Subtype = Test;
+    [Test] procedure Run()
+    var
+        Ws: Record "Tenant Web Service";
+    begin
+        Ws."Object Type" := Ws."Object Type"::Codeunit;
+        Ws."Service Name" := 'NGHelper';
+        Ws."Object ID" := Codeunit::"NG Helper";
+        Ws.Published := true;
+        Ws.Insert();
+        Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Helper"));
+    end;
+}
+codeunit 50126 "NG SystemPublishedCodeunit"
+{
+    Subtype = Test;
+    [Test] procedure Run()
+    var
+        Ws: Record "Web Service";
+    begin
+        Ws."Object Type" := Ws."Object Type"::Codeunit;
+        Ws."Service Name" := 'NGHelperSystem';
+        Ws."Object ID" := Codeunit::"NG Helper";
+        Ws.Published := true;
+        Ws.Insert();
+        Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Codeunit, Codeunit::"NG Helper"));
+    end;
 }

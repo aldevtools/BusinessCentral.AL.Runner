@@ -1,78 +1,129 @@
 # key	entry	version
-# BC 28: the web-service session is measured there (no-client-session); Current gives the ODataV4 address of the probe and the reporter.
-NG Tests::CompanyChars	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::CompanyCurrent	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::CompanyEmpty	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::CompanyMy	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::EmptyCompanyPage	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::InCalledCodeunit	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::InSubscriber	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjCodeunit	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjPage	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjPageNoId	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjPageZero	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjQuery	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjReport	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjTable	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjXmlport	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::Plain	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::CompanyPercent	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company of other characters	28
-NG Tests::ObjPageNegative	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object type or id	28
-NG Tests::OtherCompanyPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): a company other than CompanyName()	28
-NG Tests::PageRecord	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this argument list	28
-NG Tests::PageRecordFiltersFalse	REFUSED GetUrl(ClientType::Current; the call had 6 arguments) in a session without a client (--no-client): this argument list	28
-NG Tests::PageRecordFiltersTrue	REFUSED GetUrl(ClientType::Current; the call had 6 arguments) in a session without a client (--no-client): this argument list	28
-NG Tests::PublishedPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object published as a web service	28
-NG Tests::UndeclaredPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object type or id	28
-NG OnRun Tests::InOnRun	REFUSED OnRun: GetUrl(ClientType::Current) outside a test method in a session without a client	28
-# BC 27 and 29: the web-service session is served on 28 only (no-client-session; the probe's local legs on 27 and 29 gave the same cells), so Current is refused.
-NG Tests::CompanyChars	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::CompanyCurrent	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::CompanyEmpty	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::CompanyMy	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::CompanyPercent	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::EmptyCompanyPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::InCalledCodeunit	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::InSubscriber	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::ObjCodeunit	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::ObjPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::ObjPageNegative	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::ObjPageNoId	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::ObjPageZero	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::ObjQuery	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::ObjReport	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::ObjTable	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::ObjXmlport	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::OtherCompanyPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::PageRecord	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::PageRecordFiltersFalse	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::PageRecordFiltersTrue	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::Plain	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::PublishedPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::UndeclaredPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG OnRun Tests::InOnRun	REFUSED OnRun: GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
-NG Tests::CompanyChars	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::CompanyCurrent	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::CompanyEmpty	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::CompanyMy	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::CompanyPercent	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::EmptyCompanyPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::InCalledCodeunit	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::InSubscriber	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::ObjCodeunit	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::ObjPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::ObjPageNegative	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::ObjPageNoId	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::ObjPageZero	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::ObjQuery	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::ObjReport	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::ObjTable	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::ObjXmlport	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::OtherCompanyPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::PageRecord	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::PageRecordFiltersFalse	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::PageRecordFiltersTrue	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::Plain	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::PublishedPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG Tests::UndeclaredPage	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
-NG OnRun Tests::InOnRun	REFUSED OnRun: GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	29
+# Generated from the neighbor-diff run on BC 27.5, 28.5 and 29.0 (head column). Served cells run through
+# no-client-current-is-odata (and no-client-session in a test method on 28); refusals are the shapes the probe did not measure.
+NG ListPageRecord::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this page w	27
+NG ListPageRecord::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this page w	28
+NG ListPageRecord::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this page w	29
+NG OnRun Tests::ClientTypeOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG OnRun Tests::ClientTypeOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG OnRun Tests::ClientTypeOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG OnRun Tests::InOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG OnRun Tests::InOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG OnRun Tests::InOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG PageRecord::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	27
+NG PageRecord::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	28
+NG PageRecord::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	29
+NG PageRecordFiltered::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG PageRecordFiltered::Run	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG PageRecordFiltered::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG PageRecordFilteredFalse::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG PageRecordFilteredFalse::Run	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG PageRecordFilteredFalse::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG PageRecordFiltersFalse::Run	REFUSED GetUrl(ClientType::Current; the call had 6 arguments) in a session without a client (--no-client): this record	27
+NG PageRecordFiltersFalse::Run	REFUSED GetUrl(ClientType::Current; the call had 6 arguments) in a session without a client (--no-client): this record	28
+NG PageRecordFiltersFalse::Run	REFUSED GetUrl(ClientType::Current; the call had 6 arguments) in a session without a client (--no-client): this record	29
+NG PageRecordFiltersTrue::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG PageRecordFiltersTrue::Run	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG PageRecordFiltersTrue::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG PageRecordNotInserted::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	27
+NG PageRecordNotInserted::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	28
+NG PageRecordNotInserted::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	29
+NG PageRecordOtherValue::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	27
+NG PageRecordOtherValue::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	28
+NG PageRecordOtherValue::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	29
+NG PageRecordRefFiltered::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG PageRecordRefFiltered::Run	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG PageRecordRefFiltered::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG PageRecordRefUseFilters::Run	REFUSED GetUrl(ClientType::Current; the call had 6 arguments) in a session without a client (--no-client): this argume	27
+NG PageRecordRefUseFilters::Run	REFUSED GetUrl(ClientType::Current; the call had 6 arguments) in a session without a client (--no-client): this argume	28
+NG PageRecordRefUseFilters::Run	REFUSED GetUrl(ClientType::Current; the call had 6 arguments) in a session without a client (--no-client): this argume	29
+NG PageRecordTemporary::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	27
+NG PageRecordTemporary::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	28
+NG PageRecordTemporary::Run	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this record	29
+NG PublishedCodeunit::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG PublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG PublishedCodeunit::Run	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG PublishedPage::Run	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object p	27
+NG PublishedPage::Run	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object p	28
+NG PublishedPage::Run	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object p	29
+NG SystemPublishedCodeunit::Run	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object p	27
+NG SystemPublishedCodeunit::Run	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object p	28
+NG SystemPublishedCodeunit::Run	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object p	29
+NG Tests::CompanyChars	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::CompanyChars	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::CompanyChars	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::CompanyCurrent	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::CompanyCurrent	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::CompanyCurrent	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::CompanyDigits	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company o	27
+NG Tests::CompanyDigits	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company o	28
+NG Tests::CompanyDigits	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company o	29
+NG Tests::CompanyEmpty	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::CompanyEmpty	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::CompanyEmpty	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::CompanyMy	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::CompanyMy	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::CompanyMy	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::CompanyPercent	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company o	27
+NG Tests::CompanyPercent	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company o	28
+NG Tests::CompanyPercent	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company o	29
+NG Tests::CurrentClientTypeRead	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::CurrentClientTypeRead	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::CurrentClientTypeRead	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::EmptyCompanyPage	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::EmptyCompanyPage	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::EmptyCompanyPage	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::EmptyCompanyPageNoId	REFUSED GetUrl(ClientType::Current; the call had 3 arguments) in a session without a client (--no-client): the empty c	27
+NG Tests::EmptyCompanyPageNoId	REFUSED GetUrl(ClientType::Current; the call had 3 arguments) in a session without a client (--no-client): the empty c	28
+NG Tests::EmptyCompanyPageNoId	REFUSED GetUrl(ClientType::Current; the call had 3 arguments) in a session without a client (--no-client): the empty c	29
+NG Tests::EmptyCompanyPageZero	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): the empty c	27
+NG Tests::EmptyCompanyPageZero	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): the empty c	28
+NG Tests::EmptyCompanyPageZero	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): the empty c	29
+NG Tests::EmptyCompanyReport	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): the empty c	27
+NG Tests::EmptyCompanyReport	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): the empty c	28
+NG Tests::EmptyCompanyReport	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): the empty c	29
+NG Tests::EmptyCompanyXmlport	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): the empty c	27
+NG Tests::EmptyCompanyXmlport	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): the empty c	28
+NG Tests::EmptyCompanyXmlport	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): the empty c	29
+NG Tests::InCalledCodeunit	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::InCalledCodeunit	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::InCalledCodeunit	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::InSubscriber	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::InSubscriber	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::InSubscriber	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::ObjCodeunit	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::ObjCodeunit	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::ObjCodeunit	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::ObjPage	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::ObjPage	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::ObjPage	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::ObjPageNegative	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object	27
+NG Tests::ObjPageNegative	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object	28
+NG Tests::ObjPageNegative	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object	29
+NG Tests::ObjPageNoId	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::ObjPageNoId	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::ObjPageNoId	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::ObjPageZero	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::ObjPageZero	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::ObjPageZero	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::ObjQuery	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::ObjQuery	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::ObjQuery	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::ObjReport	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::ObjReport	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::ObjReport	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::ObjTable	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::ObjTable	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::ObjTable	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::ObjXmlport	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::ObjXmlport	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::ObjXmlport	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::OtherCompanyPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): a company o	27
+NG Tests::OtherCompanyPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): a company o	28
+NG Tests::OtherCompanyPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): a company o	29
+NG Tests::Plain	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	27
+NG Tests::Plain	ASSUMED no-client-current-is-odata,no-client-session (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	28
+NG Tests::Plain	ASSUMED no-client-current-is-odata (al-runner issue 9707; probe: corpus branch probe-geturl-current-noclient-9707, local commit 506785a2f, not pushed yet)	29
+NG Tests::UndeclaredPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object	27
+NG Tests::UndeclaredPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object	28
+NG Tests::UndeclaredPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object	29
