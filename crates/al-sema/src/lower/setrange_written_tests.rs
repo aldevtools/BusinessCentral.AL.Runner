@@ -82,16 +82,60 @@ fn a_variant_and_a_typed_value_take_the_mixed_id() {
 fn every_other_shape_keeps_the_catalog_id() {
     for (vars, body, id) in [
         ("", "F.SetRange();", "FieldRef.SetRange#1"),
-        ("", "F.SetRange(F2.Value());", "FieldRef.SetRange#1"),
-        ("", "F.SetRange(F2.Value);", "FieldRef.SetRange#1"),
         ("V: Variant;", "F.SetRange(V, F2.Value());", "FieldRef.SetRange#1"),
         ("", "F.SetRange(F2);", "FieldRef.SetRange#1"),
         ("V: Variant;", "F.SetFilter('%1|%2', V, V);", "FieldRef.SetFilter#1"),
         ("", "F.SetFilter('%1', F2.Value());", "FieldRef.SetFilter#1"),
         ("", "F.SetFilter('a');", "FieldRef.SetFilter#1"),
         ("X: Date;", "Rec.SetRange(D, X);", "Record.SetRange#1"),
-        ("V: Variant;", "Rec.SetRange(D, V, V);", "Record.SetRange#1"),
         ("", "Rec.SetRange(D);", "Record.SetRange#1"),
+        ("V: Variant;", "Rec.SetRange(D, F2.Value(), V);", "Record.SetRange#1"),
+        ("X: Date;", "Rec.SetFilter(D, '%1', X);", "Record.SetFilter#1"),
+        (
+            "V: Variant;",
+            "Rec.SetFilter(D, '%1|%2', V, 20240101D);",
+            "Record.SetFilter#1",
+        ),
+        ("", "Rec.SetFilter(D, '%1', F2.Value());", "Record.SetFilter#1"),
+        ("", "Rec.SetFilter(D, 'a');", "Record.SetFilter#1"),
+        (
+            "X: Integer;",
+            "F.SetFilter('%1|%2', X, F2.Value());",
+            "FieldRef.SetFilter#1",
+        ),
+    ] {
+        assert_eq!(first_call_id(vars, body), id, "{body}");
+    }
+}
+
+/// The shapes corpus PR 1677 adds (SrcIntegerIntoCodeShapes.al): `Record.SetRange` with two Variants (rec_setrange_range),
+/// `Record.SetFilter` with Variants (rec_setfilter_pct1, rec_setfilter_range, rec_setfilter_ne), `FieldRef.SetFilter` with more
+/// typed values (fr_setfilter_or), one `FieldRef.Value()` as the value (rec_fieldref_value, fr_value_of_integer_field) and a
+/// range of a Variant and a `FieldRef.Value()` in `Record.SetRange` (rec_range_variant_fieldrefvalue).
+#[test]
+fn the_shapes_of_corpus_pr_1677_take_their_ids() {
+    for (vars, body, id) in [
+        ("V: Variant;", "Rec.SetRange(D, V, V);", "Record.SetRangeVariant#1"),
+        ("V: Variant;", "Rec.SetFilter(D, '%1', V);", "Record.SetFilterVariant#1"),
+        (
+            "V: Variant;",
+            "Rec.SetFilter(D, '%1..%2', V, V);",
+            "Record.SetFilterVariant#1",
+        ),
+        (
+            "X: Integer;",
+            "F.SetFilter('%1|%2', X, X);",
+            "FieldRef.SetFilterTyped#1",
+        ),
+        ("", "Rec.SetRange(D, F2.Value());", "Record.SetRangeFieldRefValue#1"),
+        ("", "F.SetRange(F2.Value());", "FieldRef.SetRangeFieldRefValue#1"),
+        ("", "F.SetRange(F2.Value);", "FieldRef.SetRangeFieldRefValue#1"),
+        // rec_range_variant_fieldrefvalue
+        (
+            "V: Variant;",
+            "Rec.SetRange(D, V, F2.Value());",
+            "Record.SetRangeVariantFieldRefValue#1",
+        ),
     ] {
         assert_eq!(first_call_id(vars, body), id, "{body}");
     }

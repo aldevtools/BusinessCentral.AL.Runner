@@ -606,7 +606,8 @@ fn root() -> PathBuf {
         .unwrap()
 }
 
-fn host() -> Option<Arc<SidecarHost>> {
+/// The real sidecar, or `None` (a visible skip) without a usable .NET; shared with other suites that run AL through it.
+pub(crate) fn host() -> Option<Arc<SidecarHost>> {
     let h = Arc::new(SidecarHost::new(SidecarConfig {
         source_root: Some(root()),
         cache_dir: Some(Path::new(env!("CARGO_TARGET_TMPDIR")).join("dotnet-sidecar-cache")),
