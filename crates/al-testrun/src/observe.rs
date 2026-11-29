@@ -636,9 +636,10 @@ impl Walk<'_> {
                 args.iter().try_for_each(|a| self.arg(a))
             }
             // A stub (ADR-051) touches nothing; the value it yields is a slot of its type.
-            Expr::TddFit { inner, .. } | Expr::FitOrRefuse { inner, .. } | Expr::VarSectionValue(inner) => {
-                self.expr(inner)
-            }
+            Expr::TddFit { inner, .. }
+            | Expr::FitOrRefuse { inner, .. }
+            | Expr::VarSectionValue(inner)
+            | Expr::CompoundFieldValue(inner) => self.expr(inner),
             Expr::TddStub { args, ty, .. } => {
                 if let Some(t) = ty {
                     self.slot(t)?;

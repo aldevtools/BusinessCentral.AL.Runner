@@ -1,9 +1,12 @@
 //! A small Rust source scanner shared by the code ratchets (`fn_length_ratchet.rs`,
-//! `os_access_ratchet.rs`). Not a parser: it blanks comments and literals, then finds `fn`
-//! items and brace spans in what is left. Good enough for counting; its rules are unit-tested in
+//! `os_access_ratchet.rs`, `outside_session_state.rs`); `test_code.rs` says which files are test
+//! code. Not a parser: it blanks comments and literals, then finds `fn` items and brace spans in
+//! what is left. Good enough for counting; its rules are unit-tested in
 //! `fn_length_ratchet.rs`.
 
 #![allow(dead_code)] // each test binary uses a different part
+
+pub mod test_code;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -43,6 +46,22 @@ pub fn rust_files(dir: &Path, root: &Path) -> Vec<(String, String)> {
     }
     out.sort();
     out
+}
+
+/// The [`rust_files`] of `crates/<krate>/src` that are not test code (`test_code.rs`), paths relative to `root`.
+pub fn production_files(root: &Path, krate: &str) -> Vec<(String, String)> {
+    let src = Path::new("crates").join(krate).join("src");
+    without_test_code(&src, rust_files(&root.join(&src), root))
+}
+
+/// `files` (the [`rust_files`] of the crate folder `src`) without the ones that are test code (`test_code.rs`).
+pub fn without_test_code(src: &Path, files: Vec<(String, String)>) -> Vec<(String, String)> {
+    let by_path: BTreeMap<PathBuf, String> = files.iter().map(|(p, t)| (PathBuf::from(p), t.clone())).collect();
+    let tests = test_code::test_code_files(src, &by_path);
+    files
+        .into_iter()
+        .filter(|(p, _)| !tests.contains(Path::new(p)))
+        .collect()
 }
 
 /// The source with every comment replaced by spaces and every string, byte string, raw string
