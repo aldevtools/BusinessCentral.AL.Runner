@@ -35,10 +35,10 @@ fn issue_9605_probe_cells() {
     }
 }
 
-/// An insert of another table's row, two modifies, a delete, the row written too, a field of Rec set after the modify, a
+/// An insert of another table's row, a delete, the row written too, a field of Rec set after the modify, a
 /// modify of a row the table field inserted before the save, a Rename, a ModifyAll, a RecordRef's Modify, a Modify and a
 /// Commit, and a Modify a bound subscriber sees keep the refusal at the Update(false); a row the control inserted before its
-/// save keeps the earlier refusal at the save. BC runs each (the neighbor app holds its answer).
+/// save keeps the earlier refusal at the save. Two modifies of the row through two records run, under the entry of\n/// ListNewLineExtraCodeCodedLandingOtherWrites.al:1120 (corpus pull request 1712, open). BC runs each (the neighbor app holds its answer).
 #[test]
 fn issue_9605_neighbors_are_refused() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ1 Nb Tests");
@@ -50,6 +50,10 @@ fn issue_9605_neighbors_are_refused() {
             }
             _ => "a field of Rec set, or another table written, between CurrPage.SaveRecord",
         };
+        if name == "NewLine_LandingModifiesAnotherTableRowTwice" {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            continue;
+        }
         match r {
             Outcome::NotRun(why) => assert!(why.starts_with(reason), "{name}: {why}"),
             _ => panic!("{name}: {r:?}"),
