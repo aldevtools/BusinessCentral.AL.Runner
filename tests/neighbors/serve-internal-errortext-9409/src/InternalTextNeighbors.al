@@ -50,6 +50,12 @@ codeunit 77410 "NB EIT Neighbors"
             Error('id form %1, expected %2', IdForm(GetLastErrorText()), Expected);
     end;
 
+    local procedure CheckText(Expected: Text)
+    begin
+        if GetLastErrorText() <> Expected then
+            Error('text %1, expected %2', GetLastErrorText(), Expected);
+    end;
+
     [Test]
     procedure Measured_Reference_Bare()
     begin
@@ -224,7 +230,8 @@ codeunit 77410 "NB EIT Neighbors"
     begin
         R.Id := 2;
         asserterror R.TestField(Name, Internal());
-        Check(IdForm(GetLastErrorText()));
+        // The TestField text, no correlation id: the form corpus tests/al-language/record/crud/RcBTestField.al:376 pins.
+        CheckText('Name must have a value in NB EIT Row: Id=2. It cannot be zero or empty.');
     end;
 
     [Test]
@@ -234,7 +241,9 @@ codeunit 77410 "NB EIT Neighbors"
     begin
         R.Id := 3;
         asserterror R.FieldError(Name, Internal());
-        Check(IdForm(GetLastErrorText()));
+        // The ErrorInfo's Message in the FieldError text, no correlation id: the form corpus
+        // tests/al-language/record/crud/RcBTestField.al:602 pins.
+        CheckText('Name neighbor internal in NB EIT Row Id=''3''.');
     end;
 
     [Test]
