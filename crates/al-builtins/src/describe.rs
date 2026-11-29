@@ -209,6 +209,7 @@ impl Describe for Scalar {
             Scalar::Null => "a JSON null".into(),
             Scalar::Undefined => "an undefined JSON value".into(),
             Scalar::Raw(t) => format!("the JSON number {t}"),
+            Scalar::Infinite { .. } => "an infinite JSON number".into(),
             Scalar::Val(v) => v.describe(),
         }
     }
