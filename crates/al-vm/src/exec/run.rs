@@ -487,12 +487,8 @@ impl Session {
                 Op::DotNet { s, d } => self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?,
                 Op::ThisInstance { d } => Self::op_this(f, d),
                 Op::BaseInstance { d } => self.op_base(f, d)?,
-                // A store into a `var` Decimal parameter of a frame with no bound field: nothing to check or mark, the value
-                // stays in its register (`var_decimal_field`; the compiler emits it with `d == a`).
-                Op::Aux { s, d, a }
-                    if d == a
-                        && f.decimal_fields.is_none()
-                        && matches!(chunk.aux[s as usize], AuxSite::VarDecimal { .. }) => {}
+                // An unbound `var` Decimal store: the value stays in its register (`unbound_var_decimal`).
+                Op::Aux { s, d, a } if d == a && unbound_var_decimal(&chunk.aux[s as usize], f) => {}
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from } => pc = self.op_assert(chunk, f, pc, stop as usize, from)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
@@ -1627,4 +1623,12 @@ fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(
     al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {
         matches!(site.args.get(i), Some(ir::Arg::Ref(_)))
     })
+}
+
+/// Whether `site` is the store of a `var` Decimal parameter into a frame with no bound field: nothing to check or mark
+/// (`Session::var_decimal_store` returns at once there), so the op loop skips the aux call. The compiler emits it with
+/// `d == a`, so the value stays in its register.
+#[inline]
+fn unbound_var_decimal(site: &AuxSite, f: &Frame) -> bool {
+    f.decimal_fields.is_none() && matches!(site, AuxSite::VarDecimal { .. })
 }
