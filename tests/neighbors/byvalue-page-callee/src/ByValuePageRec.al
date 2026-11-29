@@ -31,6 +31,22 @@ table 50481 "BVPG Row"
         exit(Callee.Describe(Copy));
     end;
 
+    // Neighbor: Rec.Proc(Rec, X), a table procedure with a second parameter.
+    procedure DescribeTagged(Copy: Record "BVPG Row"; Tag: Text): Text
+    var
+        Callee: Codeunit "BVPG Callee";
+    begin
+        exit(Tag + Callee.Describe(Copy));
+    end;
+
+    // Neighbor: the group 2 filter on the second primary key field.
+    procedure SelectLine(Group: Integer)
+    begin
+        FilterGroup(Group);
+        SetRange("Line No.", 10000);
+        FilterGroup(0);
+    end;
+
     procedure SelectBatch(Group: Integer)
     begin
         FilterGroup(Group);
@@ -446,6 +462,48 @@ page 50495 "BVPG Journal Group0"
     end;
 }
 
+// Neighbor: Rec.Proc(Rec, X) from OnAfterGetCurrRecord with the group 2 filter, no cell (every cell's procedure takes
+// one parameter).
+page 50503 "BVPG Journal Two Params"
+{
+    PageType = Worksheet;
+    SourceTable = "BVPG Row";
+    layout { area(Content) { repeater(Lines) { field(Amount; Rec.Amount) { } } } }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SelectBatch(2);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Callee: Codeunit "BVPG Callee";
+    begin
+        Callee.Put('two_params', Rec.DescribeTagged(Rec, 'x'));
+    end;
+}
+
+// Neighbor: Rec.Proc(Rec) from OnAfterGetCurrRecord with the group 2 filter on "Line No.", the second primary key field,
+// no cell (every cell filters "Head No.").
+page 50504 "BVPG Journal Line Filter"
+{
+    PageType = Worksheet;
+    SourceTable = "BVPG Row";
+    layout { area(Content) { repeater(Lines) { field(Amount; Rec.Amount) { } } } }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SelectLine(2);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Callee: Codeunit "BVPG Callee";
+    begin
+        Callee.Put('line_filter', Rec.Describe(Rec));
+    end;
+}
+
 codeunit 50494 "BVPG Tests"
 {
     Subtype = Test;
@@ -660,6 +718,36 @@ codeunit 50494 "BVPG Tests"
         Callee.Expect(Callee.AdHoc(Temp), 'temp=No key=Kind,Line No. view=VERSION(1) SORTING(Kind,Line No.)');
     end;
 
+    // Neighbor: the test codeunit's own local procedure as the callee, no cell (every cell calls another codeunit): main's
+    // answer, the caller's ad hoc key.
+    [Test]
+    procedure TemporaryAdHocKey_TestCodeunitOwnLocal_KeepsMain()
+    var
+        Temp: Record "BVPG Row" temporary;
+    begin
+        Callee.Seed();
+        AddTemp(Temp);
+        Callee.Expect(LocalAdHoc(Temp), 'temp=No key=Note view=VERSION(1) SORTING(Note)');
+    end;
+
+    local procedure LocalAdHoc(R: Record "BVPG Row"): Text
+    begin
+        exit('temp=' + Format(R.IsTemporary()) + ' key=' + R.CurrentKey() + ' view=' + R.GetView());
+    end;
+
+    // Neighbor: an ad hoc key on "Line No.", a field of the primary key, no cell (every cell's ad hoc key is on Note, a
+    // field in no key): main's answer.
+    [Test]
+    procedure TemporaryAdHocKeyOnKeyField_ToStoredParameter_KeepsMain()
+    var
+        Temp: Record "BVPG Row" temporary;
+    begin
+        Callee.Seed();
+        AddTemp(Temp);
+        Temp.SetCurrentKey("Line No.");
+        Callee.Expect(Callee.AdHoc(Temp), 'temp=No key=Line No. view=VERSION(1) SORTING(Line No.)');
+    end;
+
     local procedure AddTemp(var Temp: Record "BVPG Row" temporary)
     begin
         Temp."Head No." := 'T';
@@ -797,6 +885,44 @@ codeunit 50501 "BVPG N Local Rec"
         Callee.Seed();
         Jnl.OpenEdit();
         Callee.Expect(Callee.Got('local_row'), '');
+        Jnl.Close();
+    end;
+}
+
+codeunit 50505 "BVPG N Two Params"
+{
+    Subtype = Test;
+
+    var
+        Callee: Codeunit "BVPG Callee";
+
+    [Test]
+    procedure Worksheet_RowProcRowTwoParams_Refused()
+    var
+        Jnl: TestPage "BVPG Journal Two Params";
+    begin
+        Callee.Seed();
+        Jnl.OpenEdit();
+        Callee.Expect(Callee.Got('two_params'), '');
+        Jnl.Close();
+    end;
+}
+
+codeunit 50506 "BVPG N Line Filter"
+{
+    Subtype = Test;
+
+    var
+        Callee: Codeunit "BVPG Callee";
+
+    [Test]
+    procedure Worksheet_RowProcRowSecondKeyFieldFilter_Refused()
+    var
+        Jnl: TestPage "BVPG Journal Line Filter";
+    begin
+        Callee.Seed();
+        Jnl.OpenEdit();
+        Callee.Expect(Callee.Got('line_filter'), '');
         Jnl.Close();
     end;
 }

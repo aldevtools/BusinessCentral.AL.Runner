@@ -35,10 +35,19 @@ fn the_page_rec_shapes_no_cell_measures_keep_the_refusal() {
         ("BVPG N Action G0", "Worksheet_Action_Group0_RowProcRow_Refused", false),
         ("BVPG N Action Via", "Worksheet_ActionViaPageProc_Refused", false),
         ("BVPG N Local Rec", "Worksheet_LocalRecord_Refused", false),
+        ("BVPG N Two Params", "Worksheet_RowProcRowTwoParams_Refused", false),
+        (
+            "BVPG N Line Filter",
+            "Worksheet_RowProcRowSecondKeyFieldFilter_Refused",
+            false,
+        ),
     ];
-    for (codeunit, name, flagged) in neighbors {
-        check(&run(SRC, codeunit), &[(name, VIEW_REFUSED, flagged)]);
-    }
+    let outcomes: Vec<_> = neighbors.iter().flat_map(|(codeunit, ..)| run(SRC, codeunit)).collect();
+    let want: Vec<_> = neighbors
+        .iter()
+        .map(|&(_, name, flagged)| (name, VIEW_REFUSED, flagged))
+        .collect();
+    check(&outcomes, &want);
 }
 
 #[test]
@@ -57,6 +66,8 @@ fn a_temporary_record_with_an_ad_hoc_key_gives_a_stored_parameter_the_primary_ke
             false,
         ),
         ("TemporaryDeclaredKey_ToStoredParameter_KeepsMain", PASS, false),
+        ("TemporaryAdHocKey_TestCodeunitOwnLocal_KeepsMain", PASS, false),
+        ("TemporaryAdHocKeyOnKeyField_ToStoredParameter_KeepsMain", PASS, false),
     ];
     check(&o, &want);
 }

@@ -392,14 +392,23 @@ enum PageKey {
     Declared,
 }
 
+/// The parameters of the callee in a cell ([`PageCell`]): exactly one, the by-value Record (every cell's `OwnLocal(Copy)`
+/// and `Describe(Copy)`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CalleeParams {
+    Record,
+}
+
 /// The facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5, open) that
-/// differ between the cells: the page type (lower case), the page code that makes the call, the filter group of the
-/// `Rec`'s one filter (`None`: no filter) and its key. [`Session::page_cell`] requires one row by equality.
+/// differ between the cells: the page type (lower case), the page code that makes the call, the `Rec`'s one filter as
+/// its filter group and the position of its field in the primary key (`None`: no filter; every cell filters the first
+/// field, `"Head No."`), its key, and the callee's parameters. [`Session::page_cell`] requires one row by equality.
 struct PageCell {
     page_type: &'static str,
     caller: PageCaller,
-    group: Option<i32>,
+    filter: Option<(i32, usize)>,
     key: PageKey,
+    params: CalleeParams,
 }
 
 /// Shape 1 of al-runner issue 8596: the page's `Rec` to a local procedure of the same page, one row per cell.
@@ -409,43 +418,49 @@ const OWN_PROCEDURE_CELLS: &[PageCell] = &[
     PageCell {
         page_type: "cardpart",
         caller: PageCaller::Trigger("OnAfterGetRecord", None),
-        group: Some(4),
+        filter: Some((4, 0)),
         key: PageKey::Primary,
+        params: CalleeParams::Record,
     },
     // `_FromOnOpenPage` :563.
     PageCell {
         page_type: "cardpart",
         caller: PageCaller::Trigger("OnOpenPage", None),
-        group: None,
+        filter: None,
         key: PageKey::Primary,
+        params: CalleeParams::Record,
     },
     // `_ViaPageProc` :784 (the Base Application factbox's CalcNoOfRecords).
     PageCell {
         page_type: "cardpart",
         caller: PageCaller::ProcFrom("OnAfterGetRecord"),
-        group: Some(4),
+        filter: Some((4, 0)),
         key: PageKey::Primary,
+        params: CalleeParams::Record,
     },
     // `_ViaPageProc_FromOnOpenPage` :799.
     PageCell {
         page_type: "cardpart",
         caller: PageCaller::ProcFrom("OnOpenPage"),
-        group: None,
+        filter: None,
         key: PageKey::Primary,
+        params: CalleeParams::Record,
     },
     // `ByValue_ListPartLink_PageFieldOnValidate_OwnLocalProc` :578.
     PageCell {
         page_type: "listpart",
         caller: PageCaller::Trigger("OnValidate", Some("field")),
-        group: Some(4),
+        filter: Some((4, 0)),
         key: PageKey::Primary,
+        params: CalleeParams::Record,
     },
     // `ByValue_PageRec_Group0_OwnLocalProc` :612: Page.Run of a record on the key ByKind with a group 0 filter.
     PageCell {
         page_type: "list",
         caller: PageCaller::Trigger("OnAfterGetRecord", None),
-        group: Some(0),
+        filter: Some((0, 0)),
         key: PageKey::Declared,
+        params: CalleeParams::Record,
     },
 ];
 
@@ -455,29 +470,33 @@ const ROW_PROC_CELLS: &[PageCell] = &[
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::Trigger("OnAfterGetCurrRecord", None),
-        group: Some(2),
+        filter: Some((2, 0)),
         key: PageKey::Primary,
+        params: CalleeParams::Record,
     },
     // `_Group0` :691.
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::Trigger("OnAfterGetCurrRecord", None),
-        group: Some(0),
+        filter: Some((0, 0)),
         key: PageKey::Primary,
+        params: CalleeParams::Record,
     },
     // `ByValue_PageAction_RowProcRow_Group2` :706.
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::Trigger("OnAction", Some("action")),
-        group: Some(2),
+        filter: Some((2, 0)),
         key: PageKey::Primary,
+        params: CalleeParams::Record,
     },
     // `ByValue_PageTrigger_ProcNoReceiver_Group2` :722.
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::ProcFrom("OnAfterGetCurrRecord"),
-        group: Some(2),
+        filter: Some((2, 0)),
         key: PageKey::Primary,
+        params: CalleeParams::Record,
     },
 ];
 
@@ -655,7 +674,7 @@ impl Session {
     ///   procedure whose parameter is a record of another table, called on a record of that table from a codeunit
     ///   (`Buffer.DescribeEntry(Entry)` from the test codeunit, :286-662, and from `BVT Caller`, a codeunit that is not a test
     ///   codeunit, :342-361) or from the procedure or trigger of a third table (`BVT Holder`.CollectFromTable and OnInsert,
-    ///   :672-696; OnValidate, OnModify and OnDelete of `BVT Trigger Holder`, :784-833), on a record of a TableType =
+    ///   :672-696; OnValidate, OnModify and OnDelete of `BVT Trigger Holder`, :785-833), on a record of a TableType =
     ///   Temporary table (`BVT Buffer`), of a normal table (`BVT Holder`, :632) and on a temporary record of it (:652), with a
     ///   filter on a FlowField too (:699); the source a global record of a codeunit (:718), a var parameter (:730), Rec of a
     ///   codeunit with TableNo (:748) and an event subscriber's var parameter, the subscriber the caller (:766). Every cell:
@@ -734,12 +753,14 @@ impl Session {
         }
     }
 
-    /// The page whose code makes the call, when the page's `Rec` `s` and that code are one row of `cells` ([`PageCell`]),
-    /// every fact by equality: the page type; the caller routine, and for [`PageCaller::ProcFrom`] the routine that called
-    /// it, a trigger of the same page (the frame below; the callee's frame is not pushed yet); the filter group of the one
-    /// filter, or no filter; the key. The rest of the view is that of every cell ([`page_rec_view`]).
-    fn page_cell(&self, s: &RecordState, cells: &[PageCell]) -> Option<usize> {
+    /// The page whose code makes the call, when the page's `Rec` `s`, that code and the callee of `call` are one row of
+    /// `cells` ([`PageCell`]), every fact by equality: the page type; the caller routine, and for [`PageCaller::ProcFrom`]
+    /// the routine that called it, a trigger of the same page (the frame below; the callee's frame is not pushed yet); the
+    /// filter group of the one filter and the position of its field in the primary key, or no filter; the key; the
+    /// callee's parameter count. The rest of the view is that of every cell ([`page_rec_view`]).
+    fn page_cell(&self, s: &RecordState, call: &ByValueCall, cells: &[PageCell]) -> Option<usize> {
         let objects = &self.engine.program.objects;
+        let table = objects[s.table as usize].table.as_ref();
         let frame = |back: usize| {
             let i = self.frames.len().checked_sub(back + 1)?;
             let (o, f) = (self.frames[i], self.call_stack.get(i)?);
@@ -747,10 +768,17 @@ impl Session {
         };
         let (page, r, _) = frame(0)?;
         let page_type = self.engine.object_facts[page].page_type_lower();
-        let group = match s.filters.as_slice() {
+        let filter = match s.filters.as_slice() {
             [] => None,
-            [f] => Some(f.group),
+            [f] => Some((
+                f.group,
+                table.and_then(|t| t.keys.first())?.iter().position(|&k| k == f.field)?,
+            )),
             _ => return None,
+        };
+        let callee = &objects[call.callee].routines[call.routine];
+        let params = |p: CalleeParams| match p {
+            CalleeParams::Record => callee.params == 1,
         };
         let key = if s.key == 0 {
             PageKey::Primary
@@ -768,24 +796,23 @@ impl Session {
         };
         (objects[page].kind == ObjKind::Page
             && self.page_rec_view(s)
-            && cells
-                .iter()
-                .any(|c| c.page_type == page_type && c.group == group && c.key == key && caller(c.caller)))
+            && cells.iter().any(|c| {
+                c.page_type == page_type && c.filter == filter && c.key == key && params(c.params) && caller(c.caller)
+            }))
         .then_some(page)
     }
 
     /// `by-value-page-rec`, shape 1 (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5,
     /// open; al-runner issue 8596): a page hands its own `Rec` (argument `index`, [`ArgOrigin::CallerPageRec`]) to a `local`
-    /// procedure of the same page with exactly one parameter, not an event publisher, called without a receiver (the
+    /// procedure of the same page, not an event publisher, called without a receiver (the
     /// callee's instance holds `source` as its `Rec`), in a row of [`OWN_PROCEDURE_CELLS`].
     fn page_rec_own_procedure(&self, call: &ByValueCall, source: &Rec, index: usize) -> bool {
         let page = &self.engine.program.objects[call.callee];
         let callee = &page.routines[call.routine];
-        self.page_cell(&source.borrow(), OWN_PROCEDURE_CELLS) == Some(call.callee)
+        self.page_cell(&source.borrow(), call, OWN_PROCEDURE_CELLS) == Some(call.callee)
             && call.origin(index) == ArgOrigin::CallerPageRec
             && call.rec_is(page.rec_slot, source)
             && callee.local
-            && callee.params == 1
             && !self.engine.routine_facts(call.callee, call.routine).publisher
     }
 
@@ -794,20 +821,18 @@ impl Session {
     /// table, `source` the page's own `Rec` (argument `index`, [`ArgOrigin::CallerPageRec`]), in a row of
     /// [`ROW_PROC_CELLS`].
     fn page_rec_row_proc(&self, source: &Rec, index: usize, call: &ByValueCall) -> bool {
-        self.page_cell(&source.borrow(), ROW_PROC_CELLS).is_some() && call.origin(index) == ArgOrigin::CallerPageRec
+        self.page_cell(&source.borrow(), call, ROW_PROC_CELLS).is_some()
+            && call.origin(index) == ArgOrigin::CallerPageRec
     }
 
     /// The view of `s` in every page cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit
-    /// 837ebca5, open), every fact by equality: each filter on a Normal field of the primary key (`"Head No."`); the caller
-    /// standing in group 0; no ad hoc key; ascending, no field sorted descending, no marks, MarkedOnly off, no SetLoadFields,
-    /// and the state [`plain_state`] names. The filter's group and the key are a cell's own ([`PageCell`]).
+    /// 837ebca5, open), every fact by equality: each filter on a Normal field; the caller standing in group 0; no ad hoc
+    /// key; ascending, no field sorted descending, no marks, MarkedOnly off, no SetLoadFields, and the state
+    /// [`plain_state`] names. The filter's group and field and the key are a cell's own ([`PageCell`]).
     fn page_rec_view(&self, s: &RecordState) -> bool {
         let table = self.engine.program.objects[s.table as usize].table.as_ref();
-        let primary_key_normal = |field: usize| {
-            table.and_then(|t| t.fields.get(field)).is_some_and(|f| f.stored)
-                && table.and_then(|t| t.keys.first()).is_some_and(|k| k.contains(&field))
-        };
-        s.filters.iter().all(|f| primary_key_normal(f.field))
+        let normal = |field: usize| table.and_then(|t| t.fields.get(field)).is_some_and(|f| f.stored);
+        s.filters.iter().all(|f| normal(f.field))
             && s.filter_group == 0
             && s.adhoc.is_none()
             && s.ascending
@@ -828,7 +853,7 @@ impl Session {
     /// filter on a Normal field or a FlowFilter (PR 1578), two Normal-field filters (:800), two FlowFilters and
     /// CalcFields before the hand-off (:380), a global callee (:422), a filter in group 2 (:464) or -1 (:506), the
     /// caller standing in group 2 (:548), a declared secondary key with and without a filter (:590, :632), Ascending
-    /// false (:673), marks with MarkedOnly on (:716), a key the table does not define (:926), and all of these together
+    /// false (:674), marks with MarkedOnly on (:716), a key the table does not define (:926), and all of these together
     /// with a filter in group 4 (:884). Not measured, so the call keeps main's answer: a filter in group 1, 3, 5, 6 or
     /// 7 (no cell's caller sets one there; the copy reading every group empty says nothing of them) or on a FlowField,
     /// the caller in another group, a field sorted descending by SetAscending, marks with MarkedOnly off, MarkedOnly on
@@ -1039,7 +1064,7 @@ impl Session {
     /// (`lastTotal=0 lastCount=0`), while the caller still calculates them (:270-730: a codeunit procedure :289-382, through a
     /// Variant to RecordRef.GetTable :383-418, `Buffer.Proc(Head)` :419-456 and :475-499, `Head.Proc(Head)` :457-474 and
     /// :500-523; a Get of the copy :524, Copy of it :542, its own SetAutoCalcFields :560, a FlowFilter formula :578,
-    /// `Buffer.Proc(Head)` from a third table's OnInsert :597). Every fact the cells share, by equality: one or
+    /// `Buffer.Proc(Head)` from a third table's OnInsert :598). Every fact the cells share, by equality: one or
     /// one to three FlowFields with a CalcFormula of any method (Sum and Count, and Min, Max, Average, Exist and Lookup, one
     /// of them a Min a table extension declares, :627-730), every filter on a Normal field in
     /// group 0 or 2,
@@ -1134,8 +1159,9 @@ impl Session {
 
     /// Whether `st`, the copy of a temporary record for a stored parameter of the procedure of `call`, called by name, has
     /// the facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5, open;
-    /// al-runner issue 9662), every fact by equality: a codeunit's procedure called from a test codeunit; an ad hoc key on
-    /// one Normal field, which `st` stands on (`SetCurrentKey(Note)`); no filter
+    /// al-runner issue 9662), every fact by equality: a procedure of a codeunit of Subtype Normal called from a test codeunit
+    /// (another object); an ad hoc key on one Normal field that is in no key of the table, which `st` stands on
+    /// (`SetCurrentKey(Note)`); no filter
     /// (`ByValue_TemporaryAdHocKey_ToStoredParameter` :754), or one filter in group 0 on a Normal field of the primary key
     /// (`ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter` :815, `SetRange("Line No.", 2, 3)`) or on the ad hoc key's
     /// field (`ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter` :838, `SetRange(Note, 'a')`); the caller standing
@@ -1151,7 +1177,18 @@ impl Session {
         let Some((key, [adhoc_field])) = st.adhoc.as_ref().map(|(k, fields)| (*k, fields.as_slice())) else {
             return false;
         };
-        objects[call.callee].kind == ObjKind::Codeunit
+        // The cells' callee, `REC BVPage Callee`, states no Subtype: a codeunit of Subtype Normal, so another object than
+        // the test codeunit that calls it.
+        let normal_codeunit = |o: &ir::Object| {
+            o.kind == ObjKind::Codeunit
+                && o.properties
+                    .iter()
+                    .filter(|(k, _)| k.eq_ignore_ascii_case("Subtype"))
+                    .all(|(_, v)| v.trim().eq_ignore_ascii_case("Normal"))
+        };
+        // Every cell's ad hoc key is on Note, a field in no key of the table.
+        let in_no_key = |field: usize| table.is_some_and(|t| t.keys.iter().all(|k| !k.contains(&field)));
+        normal_codeunit(&objects[call.callee])
             && self.frames.last().is_some_and(|&o| Self::is_test_codeunit(&objects[o]))
             && match st.filters.as_slice() {
                 [] => true,
@@ -1160,6 +1197,7 @@ impl Session {
             }
             && key == st.key
             && normal(*adhoc_field)
+            && in_no_key(*adhoc_field)
             && st.filter_group == 0
             && st.ascending
             && st.field_descending == 0
