@@ -1,0 +1,13 @@
+# key	entry
+Iso Format::Cell	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'
+Iso Format Neighbors::ReadUncommittedAllNumbers	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'
+Iso Format Neighbors::ReadUncommittedFormat2	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'
+Iso Format Neighbors::ReadUncommittedFormat9	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'
+Iso Format Neighbors::RecordRefReadUncommittedFormat9	PINNED corpus:"LT AX Format Option"/IsolationLevel_Format#'ReadUncommitted'
+Iso Format Neighbors::EvaluateOrdinal1Format2	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal'
+Iso Format Neighbors::EvaluateStatement5Text	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal'
+Iso Format Neighbors::EvaluateStatement10Text	PINNED corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate#'isolationlevel_by_ordinal'
+Iso Format Neighbors::ReadCommittedFormat9	ASSUMED isolation-level-format-xml-names (corpus branch probe-isolationlevel-format-9685; the reporter's BC 28.4 run in al-runner issue 9685)
+Iso Format Neighbors::RepeatableReadFormat9	ASSUMED isolation-level-format-xml-names (corpus branch probe-isolationlevel-format-9685; the reporter's BC 28.4 run in al-runner issue 9685)
+Iso Format Neighbors::UpdLockFormat9	ASSUMED isolation-level-format-xml-names (corpus branch probe-isolationlevel-format-9685; the reporter's BC 28.4 run in al-runner issue 9685)
+Iso Format Neighbors::RecordReadCommittedFormat9	ASSUMED isolation-level-format-xml-names (corpus branch probe-isolationlevel-format-9685; the reporter's BC 28.4 run in al-runner issue 9685)
