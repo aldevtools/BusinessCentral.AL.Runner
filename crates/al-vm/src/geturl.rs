@@ -294,7 +294,7 @@ impl Session {
     /// `Session::no_client_client_type` (ODataV4 in a test method on the measured major, else refused). Measured in a
     /// web-service session, Current gives what ODataV4 gives: al-runner issue 9707 (the reporter on BC 28.4: alone,
     /// CompanyName(), and CompanyName() with a page, report, query, table or codeunit) and the probe app
-    /// tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al on 28.5 (assumption `geturl-current-no-client`). Served:
+    /// tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al on 27.5, 28.5 and 29.0 (assumption `geturl-current-no-client`). Served:
     /// - alone, or the empty company: the ODataV4 base address (cells plain, company_empty);
     /// - a company of letters, digits and the characters ` .&/'é`: `/ODataV4/Company('<company>')`, each `'` doubled, then
     ///   percent-encoded as a query value (cells company_current, company_mycompany, company_chars);

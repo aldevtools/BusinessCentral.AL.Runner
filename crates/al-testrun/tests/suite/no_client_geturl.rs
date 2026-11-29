@@ -117,7 +117,7 @@ fn not_run(rt: &CorpusRuntime, test: &str, text: &str) {
     }
 }
 
-// The probe's cells (tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al, BC 28.5): an xmlport, a page without an id,
+// The probe's cells (tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al, BC 27.5, 28.5 and 29.0): an xmlport, a page without an id,
 // and a company with & / ' and a non-ASCII letter, its quote doubled.
 #[test]
 fn the_probes_other_cells_are_served_and_flagged() {
