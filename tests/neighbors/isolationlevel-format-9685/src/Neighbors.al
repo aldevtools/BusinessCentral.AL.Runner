@@ -480,3 +480,20 @@ codeunit 51026 "Iso Alone 51026"
         Evaluate(V, '5');
     end;
 }
+
+// A local IsolationLevel variable after Evaluate, copied into a Variant: the Variant does not carry the declared type, main's answer.
+codeunit 51027 "Iso Alone 51027"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure EvaluatedIntoVariantFormat2()
+    var
+        V: IsolationLevel;
+        X: Variant;
+    begin
+        Evaluate(V, '1');
+        X := V;
+        Error('V:[%1]', Format(X, 0, 2));
+    end;
+}
