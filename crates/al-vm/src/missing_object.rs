@@ -102,6 +102,23 @@ impl Session {
         self.missing_object_named(kind, id, caller)
     }
 
+    /// The missing-object error of the static report call `id` of the id `n`, with `args` arguments, that no report
+    /// declares. Pinned: Run and RunModal from the test method (reports/request-page/P91Run.al:117-139) and from a try
+    /// function (errors/W5MissingObject.al:49), Run through [`Session::missing_object_of_run`]; Execute from the test
+    /// method only (P91Run.al:154-165). Every other call is refused.
+    pub(crate) fn missing_report(&self, id: al_ir::BuiltinId, n: i32, args: usize) -> Signal {
+        use al_builtins::builtin_id::ids;
+        if id == ids::REPORT_RUN_3 {
+            return self.missing_object_of_run(RunById::ReportRun, i64::from(n), args);
+        }
+        if id == ids::REPORT_RUNMODAL_3 || (id == ids::REPORT_EXECUTE_3 && self.in_test_method_itself()) {
+            return self.missing_object("Report", i64::from(n));
+        }
+        Signal::unsupported(format!(
+            "{id} of id {n}, which no report declares (error text not pinned)"
+        ))
+    }
+
     /// The object the missing-object error of `kind` names as the caller, when no measured layout of a run by id applies.
     ///
     /// - The test method itself runs a codeunit or report: "Test Runner - Mgt" (errors/error-texts/AzErrorTexts.al:127,
