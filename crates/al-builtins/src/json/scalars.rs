@@ -68,15 +68,20 @@ pub(super) fn as_boolean(s: &Scalar) -> Result<Value, Signal> {
             // Pinned by json/JsonValueGetters.al UN_BooleanTextGetters, UN_BooleanTextGetters_5 (was assumption `json-boolean-text-spellings`).
             Ok(Value::Boolean(*n == 1))
         }
-        Scalar::Val(Value::BigInteger(n @ (0 | 1))) => {
-            // Pinned by json/JsonValueGetters.al UN_BooleanTextGetters, UN_BooleanTextGetters_5 (was assumption `json-boolean-text-spellings`).
-            Ok(Value::Boolean(*n == 1))
-        }
+        // A whole number read from JSON text: 0 reads No, 1 and 42 read Yes (json/JsonValueGetters.al UN_BooleanTextGetters_5
+        // `number 0`, `number 1`; NumberGetters :92 `int_asboolean`). A negative one is not pinned.
+        Scalar::Val(Value::BigInteger(n @ 0..)) => Ok(Value::Boolean(*n != 0)),
         other => unsupported(format!(
             "reading {} as Boolean (conversion not pinned yet)",
             other.describe()
         )),
     }
+}
+
+/// `d` rounded to a whole number, a tie to the even one.
+fn whole_nearest_even(d: Decimal) -> i128 {
+    let r = d.round_dp_with_strategy(0, rust_decimal::RoundingStrategy::MidpointNearestEven);
+    r.mantissa() / 10i128.pow(r.scale())
 }
 
 pub(super) fn as_integer(s: &Scalar) -> Result<Value, Signal> {
@@ -104,10 +109,16 @@ pub(super) fn as_integer(s: &Scalar) -> Result<Value, Signal> {
     if let Scalar::Val(Value::Decimal(d)) = s
         && !d.fract().is_zero()
     {
-        let r = d.round_dp_with_strategy(0, rust_decimal::RoundingStrategy::MidpointNearestEven);
-        return i32::try_from(r.mantissa() / 10i128.pow(r.scale()))
+        return i32::try_from(whole_nearest_even(*d))
             .map(Value::Integer)
             .or_else(|_| unsupported("number out of Integer range"));
+    }
+    // A whole number above the Integer range raises the conversion error (json/JsonValueGetters.al:100 `big_asinteger`,
+    // 9223372036854775807); one below it is not pinned.
+    if let Scalar::Val(Value::BigInteger(n)) = s
+        && *n > i64::from(i32::MAX)
+    {
+        return Err(conversion(NAV_JSON_VALUE, "System.Int32"));
     }
     i32::try_from(as_i64(s)?)
         .map(Value::Integer)
@@ -137,6 +148,19 @@ pub(super) fn digit_text(s: &Scalar) -> Option<Option<i64>> {
 }
 
 pub(super) fn as_biginteger(s: &Scalar) -> Result<Value, Signal> {
+    // A number with a fraction: 1.5 reads 2 (json/JsonValueGetters.al:95 `dec_asbiginteger`). Taken only where every rounding
+    // that gives 2 for 1.5 (to the nearest with a tie to even, away from zero or up, and rounding up) agrees: a positive number
+    // whose nearest-even rounding is its ceiling. 2.5, 1.3 and negative numbers are not pinned.
+    if let Scalar::Val(Value::Decimal(d)) = s
+        && !d.fract().is_zero()
+    {
+        let r = whole_nearest_even(*d);
+        if d.is_sign_positive() && Decimal::from_i128_with_scale(r, 0) == d.ceil() {
+            return i64::try_from(r)
+                .map(Value::BigInteger)
+                .or_else(|_| unsupported("number out of BigInteger range"));
+        }
+    }
     match digit_text(s) {
         Some(Some(n)) => return Ok(Value::BigInteger(n)),
         Some(None) => {
@@ -219,6 +243,13 @@ pub(super) fn as_decimal(s: &Scalar) -> Result<Value, Signal> {
         Scalar::Raw(t) if t.parse::<Decimal>().is_ok() && t.bytes().all(|b| b.is_ascii_digit() || b == b'-') => {
             Ok(Value::Decimal(t.parse::<Decimal>().expect("checked")))
         }
+        // A whole number beyond the 96 bits of a .NET decimal raises the conversion error (json/JsonValueGetters.al:143
+        // `huge_asdecimal`, 30 digits).
+        Scalar::Raw(t) if all_digits(t) && t.parse::<Decimal>().is_err() => {
+            Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.Decimal18"))
+        }
+        // JSON `true` reads 1 (json/JsonValueGetters.al:230 `true_asdecimal`); `false` is not pinned.
+        Scalar::Val(Value::Boolean(true)) => Ok(Value::Decimal(Decimal::ONE)),
         // The shapes of a text and what they read as: `json/text_number.rs`.
         Scalar::Val(Value::Text(t) | Value::Code(t)) => decimal_from_text(t),
         other => unsupported(format!(
@@ -314,8 +345,14 @@ pub(super) fn as_date(s: &Scalar) -> Result<Value, Signal> {
         },
         // A Time or DateTime held reads as no Date (json/json/P88DateTimeReadback.al:121-210, Time_Readback and
         // DateTime_Readback `_asdate`).
+        // JSON `false` reads as no Date either (json/JsonValueGetters.al:234 `false_asdate`); `true` is not pinned.
         Scalar::Val(
-            Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Time(_) | Value::DateTime(_),
+            Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Decimal(_)
+            | Value::Time(_)
+            | Value::DateTime(_)
+            | Value::Boolean(false),
         ) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDate")),
         other => unsupported(format!(
             "reading {} as Date (conversion not pinned yet)",

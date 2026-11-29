@@ -4,6 +4,7 @@
 //! reader and per type (`Reader`, `ReadInto`); every other shape refuses. Entry points: `parse`, `parse_read_from`, `parse_at`.
 
 use super::read_string::StringAt;
+use super::tolerant::Tolerated;
 use super::{Handle, JsonNode, Scalar, adopt_children, error, new_handle, with_node};
 use crate::native::{Signal, unsupported};
 use crate::value::Value;
@@ -133,11 +134,28 @@ impl Parser<'_> {
             Some(b't') if self.lit("true") => new_handle(JsonNode::Scalar(Scalar::Val(Value::Boolean(true)))),
             Some(b'f') if self.lit("false") => new_handle(JsonNode::Scalar(Scalar::Val(Value::Boolean(false)))),
             Some(b'n') if self.lit("null") => new_handle(JsonNode::Scalar(Scalar::Null)),
-            Some(b'-' | b'0'..=b'9') => self.number()?,
-            // `NaN` reads as the text "NaN" (ReadFrom_Invalid `nan`); Infinity and the like are not pinned.
+            // `Infinity` and `-Infinity` where `tolerant.rs` measured them; elsewhere `-Infinity` is no number and
+            // `Infinity` is refused, as before.
+            Some(b'-')
+                if self.s[self.i + 1..].starts_with(b"Infinity")
+                    && self.tolerated(Tolerated::InfinityWord, Some(at)) =>
+            {
+                self.i += 1 + "Infinity".len();
+                new_handle(JsonNode::Scalar(Scalar::Infinite { negative: true }))
+            }
+            Some(b'-' | b'0'..=b'9') => self.number(at)?,
+            Some(b'.') if self.tolerated(Tolerated::LeadingDot, Some(at)) => self.number(at)?,
+            Some(b'u') if self.tolerated(Tolerated::UndefinedWord, Some(at)) && self.lit("undefined") => {
+                new_handle(JsonNode::Scalar(Scalar::Undefined))
+            }
+            // `NaN` reads as the text "NaN" (ReadFrom_Invalid `nan`).
             Some(b'N') if self.lit("NaN") => new_handle(JsonNode::Scalar(Scalar::Val(Value::Text("NaN".into())))),
             Some(b'I') if self.s[self.i..].starts_with(b"Infinity") => {
-                return Err(ParseError::Unsupported("JSON Infinity (not pinned)"));
+                if !self.tolerated(Tolerated::InfinityWord, Some(at)) {
+                    return Err(ParseError::Unsupported("JSON Infinity (not pinned)"));
+                }
+                self.i += "Infinity".len();
+                new_handle(JsonNode::Scalar(Scalar::Infinite { negative: false }))
             }
             _ => return Err(ParseError::Invalid),
         };
@@ -148,7 +166,7 @@ impl Parser<'_> {
     pub(super) fn object(&mut self) -> PResult<Handle> {
         self.i += 1;
         let mut kids: Vec<(String, Handle)> = Vec::new();
-        self.ws();
+        self.ws_at(Tolerated::CommentBeforeFirstKey);
         if !self.eat(b'}') {
             loop {
                 self.ws();
@@ -179,10 +197,14 @@ impl Parser<'_> {
                 self.colon_form_feed();
                 let v = self.value(StringAt::Member)?;
                 if kids.iter().any(|(e, _)| *e == k) {
-                    return Err(ParseError::Unsupported("duplicate keys in a JSON object"));
+                    match kids.last_mut() {
+                        Some((last, old)) if *last == k && self.tolerated(Tolerated::RepeatedLastKey, None) => *old = v,
+                        _ => return Err(ParseError::Unsupported("duplicate keys in a JSON object")),
+                    }
+                } else {
+                    kids.push((k, v));
                 }
-                kids.push((k, v));
-                self.ws();
+                self.ws_at(Tolerated::CommentAfterMember);
                 if self.eat(b',') {
                     continue;
                 }
@@ -203,15 +225,19 @@ impl Parser<'_> {
         self.ws();
         if !self.eat(b']') {
             loop {
-                kids.push(self.value(StringAt::Element)?);
+                if self.s.get(self.i) == Some(&b',') && self.tolerated(Tolerated::EmptyElement, None) {
+                    kids.push(new_handle(JsonNode::Scalar(Scalar::Undefined)));
+                } else {
+                    kids.push(self.value(StringAt::Element)?);
+                }
                 self.ws();
                 if self.eat(b',') {
                     // `[1,]` is `[1]` (json/JsonReadFrom.al:ArrayReadFromErrors `trailing_comma`).
-                    self.ws();
+                    self.ws_at(Tolerated::CommentAfterComma);
                     if self.eat(b']') {
                         break;
                     }
-                    if self.s.get(self.i) == Some(&b',') {
+                    if self.s.get(self.i) == Some(&b',') && !self.tolerated(Tolerated::EmptyElement, None) {
                         return Err(ParseError::Unsupported("an empty element in a JSON array (not pinned)"));
                     }
                     continue;
@@ -227,7 +253,7 @@ impl Parser<'_> {
         Ok(h)
     }
 
-    pub(super) fn number(&mut self) -> PResult<Handle> {
+    pub(super) fn number(&mut self, at: StringAt) -> PResult<Handle> {
         let start = self.i;
         self.eat(b'-');
         let int_start = self.i;
@@ -235,15 +261,48 @@ impl Parser<'_> {
             self.i += 1;
         }
         let int_len = self.i - int_start;
-        if int_len == 0 {
+        // `.5` stands only where `value` checked `Tolerated::LeadingDot`.
+        if int_len == 0 && !(start == int_start && self.s.get(self.i) == Some(&b'.')) {
             return Err(ParseError::Invalid);
         }
-        // `007` reads as 7 (json/json/P88ValueReadFrom.al:ReadFrom_Invalid `leading_zero`); what a leading zero
-        // does in front of a fraction or an exponent is not pinned.
+        if start == int_start
+            && int_len == 1
+            && self.s[int_start] == b'0'
+            && self.s.get(self.i) == Some(&b'x')
+            && self.tolerated(Tolerated::HexNumber, Some(at))
+        {
+            let from = self.i + 1;
+            let n = self.s[from..].iter().take_while(|b| b.is_ascii_hexdigit()).count();
+            let digits = std::str::from_utf8(&self.s[from..from + n]).map_err(|_| ParseError::Invalid)?;
+            let v = i64::from_str_radix(digits, 16)
+                .map_err(|_| ParseError::Unsupported("a hexadecimal JSON number beyond a BigInteger (not pinned)"))?;
+            self.i = from + n;
+            return Ok(new_handle(JsonNode::Scalar(Scalar::Val(Value::BigInteger(v)))));
+        }
+        // `007` reads as 7 (json/json/P88ValueReadFrom.al:ReadFrom_Invalid `leading_zero`). In front of a fraction or an
+        // exponent, a leading zero is read where `tolerant.rs` measured it; elsewhere it is refused.
         if int_len > 1 && self.s[int_start] == b'0' && matches!(self.s.get(self.i), Some(b'.' | b'e' | b'E')) {
-            return Err(ParseError::Unsupported(
-                "a JSON number with leading zeros and a fraction or exponent (not pinned)",
-            ));
+            let negative = start != int_start;
+            let fraction_only = self.s.get(self.i) == Some(&b'.') && {
+                let after = self.s[self.i + 1..]
+                    .iter()
+                    .position(|b| !b.is_ascii_digit())
+                    .map_or(self.s.len(), |n| self.i + 1 + n);
+                after > self.i + 1 && !matches!(self.s.get(after), Some(b'e' | b'E'))
+            };
+            let small_e = self.s.get(self.i) == Some(&b'e');
+            if negative && fraction_only && self.tolerated(Tolerated::NegativeLeadingZeroFraction, Some(at)) {
+                // `-01.5` is read as -1.5 below.
+            } else if !negative
+                && (fraction_only || small_e)
+                && self.tolerated(Tolerated::PositiveLeadingZeroFraction, Some(at))
+            {
+                return Err(ParseError::Invalid);
+            } else {
+                return Err(ParseError::Unsupported(
+                    "a JSON number with leading zeros and a fraction or exponent (not pinned)",
+                ));
+            }
         }
         let mut is_int = true;
         if self.eat(b'.') {
@@ -252,9 +311,17 @@ impl Parser<'_> {
             while self.s.get(self.i).is_some_and(u8::is_ascii_digit) {
                 self.i += 1;
             }
-            if self.i == f {
+            let trailing_dot = self.i == f
+                && int_len > 0
+                && !matches!(self.s.get(self.i), Some(b'e' | b'E'))
+                && self.tolerated(Tolerated::TrailingDot, Some(at));
+            if self.i == f && !trailing_dot {
                 return Err(ParseError::Invalid);
             }
+        }
+        if int_len == 0 && self.i == int_start + 1 {
+            // A lone `.` is no number.
+            return Err(ParseError::Invalid);
         }
         if matches!(self.s.get(self.i), Some(b'e' | b'E')) {
             is_int = false;
@@ -285,6 +352,9 @@ impl Parser<'_> {
             // way .NET writes a double: `1.0`, `100.0` for `1e2`, `0.1`
             // (json/TestJsonRuntimeContracts.al:JsonObject_ReadFrom_NumbersKeepTheirWrittenForm).
             let f: f64 = text.parse().map_err(|_| ParseError::Invalid)?;
+            if f == f64::INFINITY && self.tolerated(Tolerated::NumberBeyondDouble, Some(at)) {
+                return Ok(new_handle(JsonNode::Scalar(Scalar::Infinite { negative: false })));
+            }
             if !f.is_finite() {
                 return Err(ParseError::Unsupported("a JSON number outside the double range"));
             }
@@ -347,7 +417,7 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
         Ok(h) => {
             // A form feed after the value is text after it, which is ignored like any other (below).
             let form_feed = p.form_feed;
-            p.ws();
+            p.ws_at(Tolerated::CommentAfterRoot);
             if p.line_comment {
                 return unsupported("a // comment in JSON text (not pinned)");
             }

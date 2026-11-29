@@ -26,6 +26,7 @@ use parse::{PResult, ParseError, Parser, ReadInto, Reader, parse_at, parse_by, p
 mod read_stream;
 mod read_string;
 mod scalars;
+mod tolerant;
 use scalars::*;
 mod text_number;
 mod used_return;
@@ -61,6 +62,12 @@ pub enum Scalar {
     /// A number the way .NET writes it, when no AL value holds it: an exponent form, `-0.0`, an integer beyond a
     /// Decimal (json/TestProbeJsonContracts.al:ExponentNumbers_ReadAndWrite). Written as it is; no AL read of it is pinned.
     Raw(String),
+    /// A double beyond the range of numbers (`Infinity`, `1e400`), written as the text `"Infinity"` or `"-Infinity"`
+    /// (json/JsonReadFrom.al:204-206, json/AyJsonReadFromTolerant.al:123-137). Only writing it and asking its kind are
+    /// pinned; every typed getter refuses.
+    Infinite {
+        negative: bool,
+    },
 }
 
 fn error(message: impl Into<String>, code: &str) -> Signal {
@@ -319,8 +326,27 @@ fn write_string(out: &mut String, s: &str) {
 }
 
 /// Compact JSON (no whitespace); the corpus only pins `{}`, `[]` and that keys appear quoted
-/// (json/TestJsonXmlDeepContracts.al, TestJsonObject.al JsonObject_WriteTo_SerializesJSON).
+/// (json/TestJsonXmlDeepContracts.al, TestJsonObject.al JsonObject_WriteTo_SerializesJSON). An undefined value and an
+/// infinite number are refused: only `WriteTo(Text)` was measured with them (`write_to_text`).
 fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
+    write_by(h, out, Writer::Other)
+}
+
+/// Who writes a JSON text: an undefined value and an infinite number were measured in `WriteTo(Text)` only.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Writer {
+    /// `WriteTo(Text)` of a JsonObject, JsonArray, JsonValue or JsonToken.
+    WriteToText,
+    /// Every other writer: `WriteTo(OutStream)`, `Format`, `GetText` of a container, `WriteToYaml`, `WriteWithSecretsTo`.
+    Other,
+}
+
+/// The written text of an infinite number: .NET writes the double as a string.
+pub(crate) fn infinite_text(negative: bool) -> &'static str {
+    if negative { "\"-Infinity\"" } else { "\"Infinity\"" }
+}
+
+fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> {
     enum Step {
         Object(Vec<(String, Handle)>),
         Array(Vec<Handle>),
@@ -340,7 +366,7 @@ fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
                 }
                 write_string(out, k);
                 out.push(':');
-                write(c, out)?;
+                write_by(c, out, writer)?;
             }
             out.push('}');
         }
@@ -350,12 +376,21 @@ fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
                 if i > 0 {
                     out.push(',');
                 }
-                write(c, out)?;
+                write_by(c, out, writer)?;
             }
             out.push(']');
         }
         Step::Scalar(Scalar::Null) => out.push_str("null"),
+        // `undefined`, alone and inside an object or an array (json/JsonValueSetters.al:53, :81, :83; json/JsonReadFrom.al:228-229).
+        Step::Scalar(Scalar::Undefined) if writer == Writer::WriteToText => out.push_str("undefined"),
         Step::Scalar(Scalar::Undefined) => return unsupported("serialising an undefined JsonValue"),
+        // json/JsonReadFrom.al:204-206, json/AyJsonReadFromTolerant.al:123-137.
+        Step::Scalar(Scalar::Infinite { negative }) if writer == Writer::WriteToText => {
+            out.push_str(infinite_text(negative))
+        }
+        Step::Scalar(Scalar::Infinite { .. }) => {
+            return unsupported("writing an infinite JSON number here (not pinned)");
+        }
         Step::Scalar(Scalar::Raw(t)) => out.push_str(&t),
         Step::Scalar(Scalar::Val(v)) => match v {
             Value::Boolean(b) => out.push_str(if b { "true" } else { "false" }),
@@ -673,6 +708,7 @@ fn token_type_name(h: &Handle) -> Result<&'static str, Signal> {
             other => unsupported(format!("the JSON type name of {}", other.describe())),
         },
         JsonNode::Scalar(Scalar::Undefined) => unsupported("the JSON type name of an undefined value"),
+        JsonNode::Scalar(Scalar::Infinite { .. }) => unsupported("the JSON type name of an infinite number"),
         JsonNode::Scalar(Scalar::Raw(_)) => Ok("Float"),
     })
 }
@@ -901,8 +937,7 @@ fn array_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<
 /// `IndexOf(Value)`: the index of the first element that is the value, -1 when there is none. A typed value compares by value
 /// (P101ArrayIndexOf.al:P101_IndexOf_Boolean `dup_first`, `empty`); a JsonObject or JsonArray is found only when the array holds that
 /// very object, never an equal copy (:P101_IndexOf_JsonObject, :P101_IndexOf_JsonArray). A typed value against an element of
-/// another type, and a JsonToken or JsonValue that holds a scalar (BC finds the token it was added as, which a copied scalar
-/// cannot show), are refused.
+/// another type is refused, and so is a JsonToken or JsonValue that holds a scalar outside `scalar_token_found_alone`.
 fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let kids: Vec<Handle> = with_node(&h, |n| match n {
@@ -910,9 +945,19 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
         _ => unsupported("JsonArray.IndexOf on a JSON value that is not an array"),
     })?;
     let needle = &a[0];
+    // A JsonToken never assigned is in no array that holds no null (json/JsonArrayBasics.al:229/:245 `indexof_foreign` -1).
+    let unassigned_token = matches!(needle, Value::Library(name, h)
+        if name.eq_ignore_ascii_case("jsontoken") && matches!(&*h.borrow(), LibraryValue::Empty));
+    if unassigned_token
+        && !kids
+            .iter()
+            .any(|k| with_node(k, |n| matches!(n, JsonNode::Scalar(Scalar::Null))))
+    {
+        return Ok(Value::Integer(-1));
+    }
     let found = if matches!(needle, Value::Library(..)) {
         let target = handle_of(needle)?;
-        if with_node(&target, |n| matches!(n, JsonNode::Scalar(_))) {
+        if with_node(&target, |n| matches!(n, JsonNode::Scalar(_))) && !scalar_token_found_alone(&kids, &target) {
             return unsupported(
                 "JsonArray.IndexOf of a JsonToken or JsonValue holding a scalar (which element it names is not modelled)",
             );
@@ -970,6 +1015,8 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
                         }
                     }
                 }
+                // Whether an infinite number matches anything is not pinned.
+                JsonNode::Scalar(Scalar::Infinite { .. }) => None,
                 _ => Some(false),
             });
             match same {
@@ -986,6 +1033,29 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
         at
     };
     Ok(Value::Integer(found.map_or(-1, |i| i as i32)))
+}
+
+/// Whether `IndexOf` of a token holding a scalar is the token's own place in the array: the token is an element of this
+/// array (taken with `Get`, or a copy of such a token), and every element before it is a number while the token holds a
+/// text, or it is the first element (json/JsonArrayBasics.al:225 `indexof_two` 1 after the number 1, :232 `indexof_alias`
+/// 0). Whether BC compares such a token by value or by place is not pinned, so every other array refuses.
+fn scalar_token_found_alone(kids: &[Handle], target: &Handle) -> bool {
+    let Some(at) = kids.iter().position(|k| Rc::ptr_eq(k, target)) else {
+        return false;
+    };
+    let number = |h: &Handle| {
+        with_node(h, |n| {
+            matches!(
+                n,
+                JsonNode::Scalar(Scalar::Val(
+                    Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)
+                ))
+            )
+        })
+    };
+    at == 0
+        || (with_node(target, |n| matches!(n, JsonNode::Scalar(Scalar::Val(Value::Text(_)))))
+            && kids[..at].iter().all(number))
 }
 
 /// The tokens of a JsonArray as `JsonToken` values, for `foreach`: in order, and as the array was when the
@@ -1230,7 +1300,7 @@ fn value_read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> R
 fn write_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let mut out = String::new();
-    write(&h, &mut out)?;
+    write_by(&h, &mut out, Writer::WriteToText)?;
     a[0] = Value::Text(out.into());
     Ok(Value::Boolean(true))
 }
@@ -2113,6 +2183,27 @@ mod tests {
             "{r:?}"
         );
         assert!(parse("{\"a\":\"\\ud83d\\ude00\"}").is_ok());
+    }
+
+    /// An undefined value and an infinite number are written only by `WriteTo(Text)` (json/JsonValueSetters.al:53,
+    /// json/JsonReadFrom.al:204-206); every other writer (`WriteTo(OutStream)`, Format, WriteToYaml) refuses.
+    #[test]
+    fn undefined_and_infinite_are_written_only_by_write_to_text() {
+        for node in [Scalar::Undefined, Scalar::Infinite { negative: true }] {
+            let arr = new_handle(JsonNode::Array(vec![new_handle(JsonNode::Scalar(node))]));
+            let mut text = String::new();
+            assert!(write_by(&arr, &mut text, Writer::WriteToText).is_ok());
+            assert!(text == "[undefined]" || text == "[\"-Infinity\"]", "{text}");
+            let r = write(&arr, &mut String::new());
+            assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
+        }
+    }
+
+    /// The JSON type name of an infinite number is not pinned.
+    #[test]
+    fn the_type_name_of_an_infinite_number_refuses() {
+        let h = new_handle(JsonNode::Scalar(Scalar::Infinite { negative: false }));
+        assert!(matches!(token_type_name(&h), Err(Signal::Unsupported(_))));
     }
 
     /// A text above the Decimal range whose 18-digit form is below 1,000,000,000,000,000 refuses (not pinned); the
