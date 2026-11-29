@@ -148,6 +148,9 @@ impl Session {
         f: &mut Frame,
     ) -> Result<(), Signal> {
         al_builtins::text::check_unaudited()?;
+        if f.decimal_fields.is_some() {
+            self.var_decimal_builtin_back(id, args, values, f)?;
+        }
         if let Some((p, v)) = recv {
             self.write_native_back(p, v, f, id)?;
         }
@@ -990,6 +993,9 @@ impl Session {
         if facts.var_codeunits {
             self.events.next_var_codeunits = self.var_codeunits_of(object, routine, args, &values, f);
         }
+        if facts.var_decimals {
+            self.events.next_decimal_fields = self.decimal_fields_of((object, routine), args, &values, try_call, f);
+        }
         let var_lens = facts.var_lens;
         if var_lens {
             self.events.next_var_lens = self.var_lens_of(object, routine, args, f);
@@ -1032,6 +1038,8 @@ impl Session {
         if facts.var_codeunits {
             self.events.next_var_codeunits.clear();
         }
+        // A call refused before its frame was made leaves them behind.
+        self.events.next_decimal_fields = None;
         if var_lens {
             self.events.next_var_lens.clear();
         } else if facts.publisher {
@@ -1278,6 +1286,7 @@ impl Session {
         kept: &[usize],
         f: &mut Frame,
     ) -> Result<(), Signal> {
+        crate::var_decimal_field::mark_written_back(f, args);
         for (i, (a, v)) in args.iter().zip(finals).enumerate() {
             if let ir::Arg::Ref(p) = a
                 && !kept.contains(&i)
@@ -1724,7 +1733,8 @@ impl Session {
         let assign = how.assigns();
         self.connection_check(rc)?;
         // The range check of the measured writers (`ops::field_write_range`); a `var` argument's write-back
-        // (`Store::CallBack`; BC checks inside the callee, issue 9548) and a builtin's keep main's store.
+        // (`Store::CallBack`; BC checks at the `:=` inside the callee, `FieldWrite::VarArgument` in
+        // `var_decimal_field.rs`) and a builtin's keep main's store.
         if let Value::Decimal(d) = &v {
             let write = match how {
                 Store::Assign => Some(ops::FieldWrite::Assign),

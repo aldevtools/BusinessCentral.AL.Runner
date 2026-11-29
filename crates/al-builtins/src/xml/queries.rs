@@ -9,7 +9,7 @@ pub(super) fn as_xml_node(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
     if let Some(node) = unassigned_element::as_xml_node(&r, a, c.ret_used()) {
         return Ok(node);
     }
-    // An unassigned document type or declaration converts to an unassigned node (DocTypeErrors.al:Uninitialised_SettersAndMethods).
+    // An unassigned document type or declaration converts to an unassigned node (corpus:"LT P83 DocType Errors"/Uninitialised_SettersAndMethods).
     if let Some(Value::Library(name, h)) = r.as_deref() {
         if matches!(&*h.borrow(), LibraryValue::Empty) && matches!(name.as_str(), "XmlDocumentType" | "XmlDeclaration")
         {
@@ -30,7 +30,7 @@ macro_rules! node_kind {
             if kind(&h) == $kind {
                 Ok(tagged($kind, h))
             } else {
-                // xml/TestProbeXmlContracts.al:XPath_CountsForPaths (AsXmlElement on an attribute and on a text).
+                // corpus:"PA Xml Contracts"/XPath_CountsForPaths (AsXmlElement on an attribute and on a text).
                 Err(error(
                     format!(
                         "Unable to convert from Microsoft.Dynamics.Nav.Runtime.Nav{} to Microsoft.Dynamics.Nav.Runtime.Nav{}.",
@@ -52,20 +52,20 @@ node_kind!(is_document, as_document, "XmlDocument");
 node_kind!(is_element_node, as_element_node, "XmlElement");
 
 /// An unassigned or cleared XmlNode is no element, and AsXmlElement of it raises a Conversion error (corpus branch
-/// al-runtime-rs-staging-ul b753d3fb7a, xml/xml/UlClearXmlRef.al:106-142 ClearXmlNode_SecondVariable).
+/// al-runtime-rs-staging-ul b753d3fb7a, corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable ClearXmlNode_SecondVariable).
 pub(super) fn is_element(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if let Some(yes) = unassigned_element::is_xml_element(&r, c.ret_used()) {
         return Ok(yes);
     }
     if unassigned(&r, "XmlNode") {
-        // Pinned by xml/xml/UlClearXmlRef.al (was assumption `clear-xml-ref`).
+        // Pinned by corpus:"LT UL Clear Xml Ref" (was assumption `clear-xml-ref`).
         return Ok(Value::Boolean(false));
     }
     is_element_node(c, r, a)
 }
 pub(super) fn as_element(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if unassigned(&r, "XmlNode") {
-        // Pinned by xml/xml/UlClearXmlRef.al (was assumption `clear-xml-ref`).
+        // Pinned by corpus:"LT UL Clear Xml Ref" (was assumption `clear-xml-ref`).
         return Err(error(
             "Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavXmlNode to Microsoft.Dynamics.Nav.Runtime.NavXmlElement.",
             "Conversion",
@@ -76,7 +76,7 @@ pub(super) fn as_element(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
 node_kind!(is_pi, as_pi, "XmlProcessingInstruction");
 
 /// `IsXmlText` is true for a text node only; a CDATA section is not text
-/// (xml/TestXmlRuntimeContracts.al:XmlNode_CDataIsNotText).
+/// (corpus:"Probe Xml Contracts"/XmlNode_CDataIsNotText).
 pub(super) fn is_text(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     let h = recv(r)?;
     Ok(Value::Boolean(kind(&h) == "XmlText"))
@@ -115,7 +115,7 @@ pub(super) fn is_empty(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) 
 }
 
 pub(super) fn inner_text_fn(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
-    // xml/XmlElement.al:824 Default_Element_Uninitialized `inner`.
+    // corpus:"LT XmT Element"/Default_Element_Uninitialized Default_Element_Uninitialized `inner`.
     if unassigned(&r, "XmlElement") {
         return Err(uninitialized("XmlElement"));
     }

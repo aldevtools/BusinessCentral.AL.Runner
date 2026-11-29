@@ -32,7 +32,7 @@ fn error(message: String, code: &str) -> Signal {
     }))
 }
 
-/// The Evaluate error of a text that is no Date (Y67FieldRefValidateVariant.al:585 `biginteger`; fieldref-value-convert in
+/// The Evaluate error of a text that is no Date (corpus:"LT Y67 FV Tests"/Validate_Into_D_A#'biginteger' `biginteger`; fieldref-value-convert in
 /// `fieldref_value_temporal::fieldref_value_into_temporal`).
 pub(crate) fn date_settings_error(f: &str) -> String {
     format!(
@@ -75,7 +75,7 @@ pub fn nav_of(v: &Value) -> Option<&'static str> {
 
 /// The error of the text `s`, which is no number, put into a field of type `t` (Integer, BigInteger, Decimal, Boolean, Option,
 /// Duration): from BC 28 (`from28`) its Evaluate error, code Evaluate:Format; before, `The type Nav<Type> is unknown.`, code
-/// NotSupportedType (Y67FieldRefValidateVariant.al `text abc`; also al-vm `setrange_convert`). `None` for another type.
+/// NotSupportedType (corpus:"LT Y67 FV Tests" `text abc`; also al-vm `setrange_convert`). `None` for another type.
 pub fn text_evaluate_error(s: &str, t: &RtType, from28: bool) -> Option<Signal> {
     if matches!(t, RtType::Date | RtType::Time | RtType::DateTime | RtType::Guid) {
         return None;
@@ -112,7 +112,7 @@ pub fn temporal_value_error(nav: &str, text: &str, t: &RtType, from28: bool) -> 
 
 /// The error of a Variant holding a value that is no Guid, `text` its Format text, put into a Guid field: from BC 28
 /// (`from28`) the Evaluate error, code Evaluate:Argument; before, the conversion error of a NavVariant, code Argument
-/// (Y67FieldRefValidateVariant.al Validate_Into_G_B; al-vm `setrange_convert`).
+/// (corpus:"LT Y67 FV Tests" Validate_Into_G_B; al-vm `setrange_convert`).
 pub fn variant_guid_error(text: &str, from28: bool) -> Signal {
     if from28 {
         error(

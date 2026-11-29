@@ -1,6 +1,6 @@
 //! `Report.RunRequestPage(Id, Parameters)` with a parameters string whose root has no name and id seeds the request page from
-//! its Options (reports/request-page/ReportParametersBareRoot.al:343-360). A data item view under such a root is pinned for
-//! SaveAs and Execute only (:279-291): given to RunRequestPage it is refused before the handler runs.
+//! its Options (corpus:"LT RPB Bare Root"/RPB_RunRequestPage_BareRoot_FieldSelfClosingUnknown). A data item view under such a root is pinned for
+//! SaveAs and Execute only (corpus:"LT RPB Bare Root"/RPB_BareRoot_DataItemsView): given to RunRequestPage it is refused before the handler runs.
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};

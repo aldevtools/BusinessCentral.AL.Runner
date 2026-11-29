@@ -9,6 +9,7 @@
 
 mod history;
 mod place;
+mod prose;
 
 use crate::citation::{self, Citation, Corpus, Resolved, Status};
 use crate::citation_old as old;
@@ -16,6 +17,7 @@ use crate::rename_map::RenameMap;
 use history::{At, First, Next, Repo};
 use old::line_of;
 use place::{File, Target};
+use prose::Prose;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -262,45 +264,37 @@ fn spliced<'n>(before: &str, new: &'n str) -> (usize, &'n str) {
     }
 }
 
-/// The quoted names of a citing line: AL literals as written (`'cell'`; an apostrophe inside a word opens or closes
-/// none) and the text in backticks without its double quotes (`` `"First Test"` `` gives `First Test`).
-fn quotes(line: &str) -> Vec<String> {
-    let b = line.as_bytes();
-    let word = |i: Option<usize>| i.and_then(|i| b.get(i)).is_some_and(u8::is_ascii_alphanumeric);
-    let marks: Vec<usize> = (0..b.len())
-        .filter(|&i| b[i] == b'\'' && !(word(i.checked_sub(1)) && word(Some(i + 1))))
-        .collect();
-    let mut out: Vec<String> = Vec::new();
-    let mut k = 0;
-    while k + 1 < marks.len() {
-        let (open, close) = (marks[k], marks[k + 1]);
-        if word(open.checked_sub(1)) || word(Some(close + 1)) {
-            k += 1;
-            continue;
-        }
-        if close > open + 1 {
-            out.push(line[open..=close].to_string());
-        }
-        k += 2;
-    }
-    // The text between a pair of backticks: every odd part, when a backtick closes it.
-    let parts: Vec<&str> = line.split('`').collect();
-    for q in (1..parts.len().saturating_sub(1))
-        .step_by(2)
-        .map(|k| parts[k].trim_matches('"'))
-    {
-        if !q.is_empty() {
-            out.push(q.to_string());
-        }
-    }
-    out
-}
-
-/// Whether the quoted names of a citing line hold cell literal `cell` (`'x'`), as an AL literal or in backticks.
-fn quoted(quotes: &[String], cell: &str) -> bool {
-    quotes
+/// The prose of citation `c`'s line: its quotes, its own words ([`Prose::own`]), the other citations of the line that
+/// cite the same file, and a bare continuation's parent when that cites by name.
+fn prose_of<'a>(c: &'a old::OldCite, cites: &'a [old::OldCite], text: &'a str) -> Prose<'a> {
+    let line = c.line_in(text);
+    let line_start = text[..c.at.start].rfind('\n').map_or(0, |i| i + 1);
+    let start = c.at.start - line_start;
+    let next = cites
         .iter()
-        .any(|q| q == cell || q.as_str() == cell.trim_matches('\''))
+        .map(|o| o.at.start)
+        .filter(|&s| s > c.at.start && s < line_start + line.len())
+        .min()
+        .map_or(line.len(), |s| s - line_start);
+    let after = (c.at.end - line_start).min(next)..next;
+    let mine = cited_file(c, cites);
+    let others = cites
+        .iter()
+        .filter(|o| !std::ptr::eq(*o, c) && line_of(text, o.at.start) == line_of(text, c.at.start))
+        .filter(|o| cited_file(o, cites) == mine)
+        .collect();
+    let by_name_parent = c
+        .parent
+        .filter(|_| c.bare)
+        .map(|p| &cites[p])
+        .filter(|p| p.member.is_some());
+    Prose {
+        line,
+        own: [prose::name_before_paren(&line[..start]), after],
+        quotes: prose::quotes(line),
+        others,
+        by_name_parent,
+    }
 }
 
 /// The UTF-8 files under `paths` that may hold an old citation (`.al` in the text), generated files skipped.
@@ -362,7 +356,7 @@ impl Ctx<'_> {
                 None => Err((Class::Orphan, String::new())),
                 Some(cited) => {
                     let parent = c.bare.then(|| c.parent.map(|p| &f.pins[p])).flatten();
-                    self.checked(&other_pins(pins, parent), pins, cited, c, &quotes(c.line_in(text)))
+                    self.checked(&other_pins(pins, parent), pins, cited, c, &prose_of(c, cites, text))
                 }
             })
             .collect();
@@ -424,17 +418,10 @@ impl Ctx<'_> {
     /// that changed the file, with the file and pin read; a hand fix otherwise, also when one of those pins cannot be read
     /// (review r1 of PR 9454, M1). A member cited by name is read at the first pin only: a name does not drift with the
     /// lines, and a later rename is what `citation::carry` follows.
-    fn checked(
-        &self,
-        others: &[(&str, &str)],
-        pins: &Pins,
-        cited: &str,
-        c: &old::OldCite,
-        quotes: &[String],
-    ) -> Outcome {
+    fn checked(&self, others: &[(&str, &str)], pins: &Pins, cited: &str, c: &old::OldCite, prose: &Prose) -> Outcome {
         let first = pins.first.as_ref().map_err(|why| (Class::HandFix, why.clone()))?;
         let at = self.at(first, cited)?;
-        let (token, class) = self.one(at, c, quotes)?;
+        let (token, class) = self.one(at, c, prose)?;
         if c.member.is_some() {
             return Ok((token, class, format!("read at {} at {}", at.path, short(&at.pin))));
         }
@@ -463,7 +450,7 @@ impl Ctx<'_> {
             }
         }
         for (what, o) in read {
-            let t = match self.one(o, c, quotes) {
+            let t = match self.one(o, c, prose) {
                 Ok((t, _)) => t,
                 Err((_, e)) => format!("nothing ({e})"),
             };
@@ -482,8 +469,9 @@ impl Ctx<'_> {
     }
 
     /// The tokens for what citation `c` names in the file at `at` (its lines, its members, or the file); a hand fix when
-    /// the citing text quotes a name the file has outside the lines.
-    fn one(&self, at: &At, c: &old::OldCite, quotes: &[String]) -> Result<(String, Class), (Class, String)> {
+    /// the citing text quotes a name the file has outside the lines, or a line citation's prose names a member elsewhere
+    /// ([`File::prose_elsewhere`]).
+    fn one(&self, at: &At, c: &old::OldCite, prose: &Prose) -> Result<(String, Class), (Class, String)> {
         let hand = |e: String| (Class::HandFix, format!("{} at {}: {e}", at.path, short(&at.pin)));
         let file = &self.parsed[at];
         let mut targets = if c.member.is_some() {
@@ -494,23 +482,24 @@ impl Ctx<'_> {
                 .collect::<Result<_, _>>()
                 .map_err(hand)?
         } else if c.lines.is_empty() {
-            vec![Target::Object(
-                file.main_object().ok_or_else(|| hand("no object".into()))?,
-            )]
+            vec![Target::Object(file.whole_file_object().map_err(hand)?)]
         } else {
             file.targets(&c.lines).map_err(hand)?
         };
-        if let Some(q) = file.quoted_elsewhere(&targets, quotes) {
+        if let Some(q) = file.quoted_elsewhere(&targets, &prose.quotes) {
             return Err(hand(format!(
                 "the citing text quotes {q}, which the file has outside the cited lines"
             )));
+        }
+        if c.member.is_none() && !c.lines.is_empty() {
+            file.prose_elsewhere(&targets, prose).map_err(hand)?;
         }
         // A cell only when the citing text quotes its literal: a line off by one names the next cell of the same test.
         for t in &mut targets {
             if let Target::Member {
                 cell: cell @ Some(_), ..
             } = t
-                && !cell.as_deref().is_some_and(|c| quoted(quotes, c))
+                && !cell.as_deref().is_some_and(|c| prose::quoted(&prose.quotes, c))
             {
                 *cell = None;
             }
@@ -677,19 +666,5 @@ mod tests {
             (0, "the file header of corpus:\"X\"")
         );
         assert_eq!(spliced("(see ", "corpus:\"X\""), (0, "corpus:\"X\""));
-    }
-
-    #[test]
-    fn a_citing_line_quotes_cells_and_names() {
-        assert_eq!(
-            quotes("// T.al:9 checks 'one cell' in `\"First Test\"`, not `Helper"),
-            ["'one cell'", "First Test"]
-        );
-        assert!(quotes("// T.al:9, nothing quoted").is_empty());
-        // An apostrophe inside a word opens no literal.
-        assert_eq!(
-            quotes("// the test's cell 'one' and the row's 'two'."),
-            ["'one'", "'two'"]
-        );
     }
 }

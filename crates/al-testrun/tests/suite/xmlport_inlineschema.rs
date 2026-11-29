@@ -1,6 +1,6 @@
 //! XmlPort `InlineSchema = true`: the export writes an XSD inside the root element, then the rows without
 //! indentation (corpus xmlports/shapes-properties/YXmlPortProps.al:563 InlineSchema_Export_ContainsSchema, a root text
-//! element with one table element of an Integer and a Text field), and xmlports/shapes-properties/BdXmlPort.al:425-492
+//! element with one table element of an Integer and a Text field), and corpus:"BD XmlPort Tests"/BdInlineSchema_FieldTypes, corpus:"BD XmlPort Tests"/BdInlineSchema_FieldTypesEmptyValues, corpus:"BD XmlPort Tests"/BdInlineSchema_NoRows, corpus:"BD XmlPort Tests"/BdInlineSchema_NoRowsAttributes, corpus:"BD XmlPort Tests"/BdInlineSchema_Attributes, corpus:"BD XmlPort Tests"/BdInlineSchema_AttributesEmptyValues
 //! (more field types, attributes, an optional text element, an optional table element without rows). Other shapes are refused.
 
 use al_sema::workspace::AppSource;

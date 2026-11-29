@@ -121,7 +121,8 @@ impl Session {
     ///   ListNewLineExtraCodeCodedTableTriggers.al);
     /// - its controls: a repeater without a property; fields of Rec or of a variable with no property but ApplicationArea,
     ///   Editable as false and, on a control the later SetValue may write (`later_value_field`), a TableRelation
-    ///   (ListNewLineExtraCodeCodedSecondSetValue.al:859), and no trigger but OnValidate; actions with no property but
+    ///   (ListNewLineExtraCodeCodedSecondSetValue.al:859), or on the landing control (`coded_landing_related_field`, issue
+    ///   9604), and no trigger but OnValidate; actions with no property but
     ///   ApplicationArea and no trigger but OnAction; three part controls (`coded_extra_parts`).
     pub(super) fn coded_extra_shape(&self, st: &St) -> Result<bool, Signal> {
         let page_object = st.borrow().object as usize;
@@ -172,7 +173,9 @@ impl Session {
                     matches!(c.binding, ir::Binding::Field(_) | ir::Binding::Var(_))
                         && props(&["applicationarea", "editable", "tablerelation"])
                         && triggers("onvalidate")
-                        && (!related || Self::coded_related_value_field(&engine, c, &table))
+                        && (!related
+                            || Self::coded_related_value_field(&engine, c, &table)
+                            || Self::coded_landing_related_field(&engine, c, &table))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"]) && triggers("onaction"),
                 ir::ControlKind::Part => c.triggers.is_empty(),
@@ -331,6 +334,9 @@ impl Session {
         }
         st.borrow_mut().coded_objects = objects;
         coded_assume(st);
+        if extra && !self.landing_relation_controls(st).is_empty() {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingRelation);
+        }
         st.borrow_mut().coded_line = CodedLine::EmptyOpen;
         let before = self.store.change_counter();
         self.with_blank_landing(st, |s| s.sync_parts_at_open(st))?;
@@ -424,10 +430,15 @@ impl Session {
     /// Whether the first write of control `idx` of host `st` may land as the cells' does: on the probe's and the repro's pages
     /// always (their code is compared line for line); on a page of their shape (`CodedObjects::Extra`) when the control's
     /// OnValidate calls `CurrPage.SaveRecord()` itself and the OnValidate of the table field it shows calls Insert itself
-    /// (`routine_calls`).
+    /// (`routine_calls`). A control with a TableRelation lands only in the shape of `coded_landing_related_field`, and on a
+    /// page that has such a control only that control lands (issue 9604).
     fn coded_write_may_land(&self, st: &St, idx: usize) -> bool {
         if st.borrow().coded_objects != super::state::CodedObjects::Extra {
             return true;
+        }
+        let landing_related = self.landing_relation_controls(st);
+        if !landing_related.iter().all(|&i| i == idx) {
+            return false;
         }
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -437,7 +448,7 @@ impl Session {
         let ir::Binding::Field(field) = control.binding else {
             return false;
         };
-        if control.prop("tablerelation").is_some() {
+        if control.prop("tablerelation").is_some() && landing_related != [idx] {
             return false;
         }
         let saves = control
@@ -682,6 +693,86 @@ impl Session {
                     Some(_) => Self::coded_related_value_field(&engine, c, &table),
                     None => Self::later_value_field(&engine, c, &table),
                 })
+    }
+
+    /// The controls of host `st` whose TableRelation `coded_extra_shape` takes only as the landing control's
+    /// (`coded_landing_related_field`): the cells land through that control, so its page is flagged from the open on
+    /// (`coded_open_on_empty_view`), and a landing through another control keeps main's way (`coded_write_may_land`).
+    fn landing_relation_controls(&self, st: &St) -> Vec<usize> {
+        let Ok(table) = self.table(&self.page_rec(st)) else {
+            return Vec::new();
+        };
+        let engine = self.engine();
+        page_of(&engine, st)
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                c.prop("tablerelation").is_some()
+                    && !Self::coded_related_value_field(&engine, c, &table)
+                    && Self::coded_landing_related_field(&engine, c, &table)
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Whether a control with a TableRelation is the measured relation shape of the landing control
+    /// (ListNewLineExtraCodeCodedLandingRelation.al, corpus pull request 1680, open): a field control of Rec with an
+    /// OnValidate of its own and no extension trigger, over a Text field outside the primary key, without TableRelation
+    /// or extension trigger, whose OnValidate inserts the line (`routine_calls`); its TableRelation names a Text field
+    /// outside the primary key of one table, with no `where` part (:618) or one `const` condition (:559-603, :633). A
+    /// `filter` condition, two conditions, another target and a related value are the neighbors; the value typed is
+    /// never looked up (:574 no row, :588 the row filtered out, :603 the row in another case, :633 a row that starts
+    /// with it: BC shows and saves what was typed).
+    fn coded_landing_related_field(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
+        let ir::Binding::Field(f) = control.binding else {
+            return false;
+        };
+        let Some(d) = engine.program.objects[table.object as usize]
+            .table
+            .as_ref()
+            .and_then(|t| t.fields.get(f))
+        else {
+            return false;
+        };
+        let inserts = d.on_validate.is_some_and(|(o, r)| {
+            Self::routine_calls(
+                engine,
+                o,
+                r,
+                &[ids::RECORD_INSERT_1, ids::RECORD_INSERT_2, ids::RECORD_INSERT_3],
+            )
+        });
+        let field_ok = control.trigger("onvalidate").is_some()
+            && control.ext_triggers.is_empty()
+            && !table.keys[0].contains(&f)
+            && matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)))
+            && d.ext_before_validate.is_empty()
+            && d.ext_after_validate.is_empty()
+            && !d.relation
+            && inserts;
+        let Some(ir::PropVal::Lit(text)) = control.prop("tablerelation") else {
+            return false;
+        };
+        let Some(((name, Some(target)), conditions)) = super::relation_lookup::relation_with_conditions(text) else {
+            return false;
+        };
+        let conditions_ok = match conditions.as_slice() {
+            [] => true,
+            [(_, kind, _)] => kind == "const",
+            _ => false,
+        };
+        let related = match super::relation_lookup::tables_named(engine, &name).as_slice() {
+            [t] => engine.tables[*t].clone(),
+            _ => None,
+        };
+        let target_ok = related.is_some_and(|r| {
+            r.fields
+                .iter()
+                .position(|d| d.name.eq_ignore_ascii_case(&target))
+                .is_some_and(|p| matches!(r.fields[p].ty, RtType::Text(_)) && !r.keys[0].contains(&p))
+        });
+        field_ok && conditions_ok && target_ok
     }
 
     /// Whether a control with a TableRelation is the measured relation shape of the later SetValue: the same field shape as

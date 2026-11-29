@@ -1,0 +1,4 @@
+# key	entry
+TS Tests::Discarded	ASSUMED decimal-var-field-range (corpus PR 1669, VarArg_TryResultDiscarded discard_field_varset_1e16_error)
+TS Tests::InAssertError	ASSUMED decimal-var-field-range (corpus PR 1669, VarArg_CallerAndRecordOrigin asserterror_field_varset_1e16)
+TS Tests::UsedGlobal	ASSUMED decimal-var-field-range (corpus PR 1669, VarArg_CallerAndRecordOrigin globalrow_field_varset_1e16)

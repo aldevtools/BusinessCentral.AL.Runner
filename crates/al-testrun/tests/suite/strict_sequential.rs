@@ -1,6 +1,6 @@
 //! ADR-070: the plain sequential strict run (`RunOptions::strict_order`, `--strict-order`).
 //! Every test codeunit of a BC session runs one after the other in BC's order on one thread; the single instances, rows,
-//! number sequence values and storage move along (P7: codeunits/TestCuP7BReader.al:24-37 against TestCuP7ASetter.al:24-58).
+//! number sequence values and storage move along (P7: corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows).
 //! BC sessions are the suite and hub leg, or each line of `--test-suites`. A later codeunit of a session that ran after a
 //! test refused while it ran is flagged (`Assumption::StrictAfterRefused`).
 
@@ -128,7 +128,7 @@ fn assert_all_pass_clean(rt: &CorpusRuntime) {
 
 /// The three codeunits of al-runner issues 8695 and 8696: `TC First` sets the flag, `TC Second` reads it (`second`: its
 /// test body) and sets its own, `TC Third` reads that. BC runs them in one session in id order, so each sees what the one
-/// before it left (P7: codeunits/TestCuP7BReader.al:24-37 against TestCuP7ASetter.al:24-58).
+/// before it left (P7: corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows).
 fn issue_chain(second: &str) -> String {
     format!(
         r#"

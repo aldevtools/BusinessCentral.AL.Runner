@@ -56,8 +56,7 @@ If a check is red or still running, hand back `CI RED` with the failing check na
 - **LOW**: stale text, a missing test for a refusal, a duplicate owner, small cleanups.
 
 From round 2 on (owner, 2026-11-13), only these block: HIGH, and code that contradicts its own assumption text
-(the entry states a fact the gate does not check). An unmeasured neighbor that now passes flagged where main refused
-goes into the follow-up list, like LOW findings, not into another round. A review after round 1 checks only the listed
+(the entry states a fact the gate does not check). An unmeasured shape is never a follow-up: it is HIGH ("probably the same" is not evidence). The fix narrows the gate or measures it. A review after round 1 checks only the listed
 findings and the gates; it does not hunt for new neighbors.
 
 ## Hand-back
