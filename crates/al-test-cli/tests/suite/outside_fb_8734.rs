@@ -3,13 +3,21 @@
 //! page with OnAfterGetRecord, OnAfterGetCurrRecord and a CardPart FactBox (`al-vm` pages/code_inserted_new_line.rs,
 //! `Triggers::FactboxExtra`). The probe is read from its copy in the neighbor app.
 
-use al_builtins::assumptions::Assumption::HostSaveRecordRefreshesLinkedParts;
+use al_builtins::assumptions::Assumption::{HostSaveRecordRefreshesLinkedParts, TransactionTypeCarriesToNextTest};
 use al_test_cli::report::Outcome;
 
 /// The marks a cell may carry: the CardPart FactBox read again after the save runs through the kept entry
 /// `host-save-record-refreshes-linked-parts` (`al-vm` pages/parts.rs), which this pin does not measure.
 fn only_part_refresh(marks: &[al_builtins::assumptions::Assumption]) -> bool {
     marks.iter().all(|m| *m == HostSaveRecordRefreshesLinkedParts)
+}
+
+/// The marks a neighbor that runs may carry besides the part refresh: the transaction type an earlier refused test of its
+/// codeunit left (kept entry `transaction-type-carries-to-next-test`), which this pin does not measure either.
+fn only_part_refresh_or_carried_type(marks: &[al_builtins::assumptions::Assumption]) -> bool {
+    marks
+        .iter()
+        .all(|m| *m == HostSaveRecordRefreshesLinkedParts || *m == TransactionTypeCarriesToNextTest)
 }
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
@@ -45,7 +53,8 @@ fn issue_8734_probe_cells() {
 /// OnAfterGetCurrRecord setting a field of the new line at New(), and OnAfterGetCurrRecord setting a filter on Rec in the
 /// refresh, and after a save without an Update: a primary-key field of Rec set, Rec moved to another row, or a key field set
 /// with a write of another table. The save without an Update after it, with a row before, Rec read again by its key after
-/// it, and a row of another table modified after it run as the cells :701, :713 and :816 measure them, flagged at most by the part refresh.
+/// it, and a row of another table modified after it run as the cells :701, :713 and :816 measure them, flagged at most by the part refresh and the carried transaction type
+/// ([`only_part_refresh_or_carried_type`]).
 #[test]
 fn issue_8734_neighbors_are_refused() {
     let mut o = super::outside_fb_8712::outcomes(NEIGHBORS, "LT NG Tests");
@@ -70,7 +79,7 @@ fn issue_8734_neighbors_are_refused() {
             "NewLine_SaveRecordWithoutUpdate_RowBefore_ShowsAndSavesTheRow"
             | "NewLine_RecFoundAgainAfterSaveRecordWithoutUpdate_KeepsTheRow"
             | "NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdate_ShowsAndSavesTheRow" => {
-                !(*r == Outcome::Pass && only_part_refresh(marks))
+                !(*r == Outcome::Pass && only_part_refresh_or_carried_type(marks))
             }
             _ => !matches!(r, Outcome::NotRun(_)),
         })

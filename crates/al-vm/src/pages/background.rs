@@ -9,8 +9,7 @@
 //! error collection and count of caught errors, pin pages/background-tasks/BgTaskWorkerFilterGroup1.al and
 //! pages/background-tasks/BgTaskWorkerLastError.al; al-runner issues 7342, 8670, 8697); a failing worker's error is the
 //! test session's last error once it leaves a routine of the test session. Entry points: `BgWorker`,
-//! `Session::bg_note_last_error_read` (by `Ctx::last_error`), `bg_note_worker_collection` (by
-//! `errorcollect.rs`), `bg_error_left_routine` (by `callstack.rs` `add_leaving_frame`),
+//! `Session::bg_note_last_error_read` (by `Ctx::last_error`), `bg_error_left_routine` (by `callstack.rs` `add_leaving_frame`),
 //! `bg_catch_keeps_last_error` (by `catch_error`), `bg_worker_without_error` (by
 //! `Ctx::session_without_error`, GetLastErrorObject).
 
@@ -24,11 +23,6 @@ use al_builtins::value::Value as V;
 pub(crate) struct BgWorker {
     params: V,
     result: Option<V>,
-    /// The test session held a last error when the worker started: what the worker reads of its own last error differs from
-    /// what it read before issue 8697, when it shared the test session's (`Session::bg_note_last_error_read`).
-    test_had_last_error: bool,
-    /// The test session collected errors when the worker started (`Session::bg_note_worker_collection`).
-    test_collecting: bool,
     /// The worker runs for a part of the page with code (`code_inserted_coded.rs`), whose worker is the probe's line for line: a
     /// read of a table the test session changed and has not committed is refused (`bg_watched_read`).
     watch: bool,
@@ -172,8 +166,6 @@ impl Session {
         self.pages.bg_worker = Some(BgWorker {
             params,
             result: None,
-            test_had_last_error: false,
-            test_collecting: false,
             watch,
         });
         self.sync_no_client_test_session();
@@ -209,11 +201,6 @@ impl Session {
     fn bg_enter_child_session(&mut self) -> ChildParked {
         let id = self.next_background_session_id();
         let last_error = std::mem::take(&mut self.last_error);
-        let collecting = self.collect_error_if_collecting();
-        if let Some(w) = self.pages.bg_worker.as_mut() {
-            w.test_had_last_error = last_error != AlError::default();
-            w.test_collecting = collecting;
-        }
         ChildParked {
             singletons: std::mem::take(&mut self.singletons),
             si_track: self.si_track.take(),
@@ -246,21 +233,15 @@ impl Session {
     }
 
     /// A read of the last error (GetLastErrorText, GetLastErrorCode, GetLastErrorCallStack and the rest of
-    /// `Ctx::last_error`) that the worker's own last error decides: a worker's that has set none of its own yet while the test
-    /// session held one, or the test session's after a worker set its own, until it changes (the first read of another
-    /// error ends it). It runs through the assumption.
+    /// `Ctx::last_error`) in the test session: the last error a worker's end gave back is kept until the first read of
+    /// another one, which ends it (`bg_kept_last_error`).
     pub(crate) fn bg_note_last_error_read(&self) {
-        let in_worker = (self.pages.bg_worker.as_ref()).is_some_and(|w| w.test_had_last_error)
-            && self.last_error == AlError::default();
-        let kept = self.pages.bg_worker.is_none() && {
+        if self.pages.bg_worker.is_none() {
             let mut kept = self.pages.bg_kept_last_error.borrow_mut();
-            let same = kept.as_ref() == Some(&self.last_error);
-            if !same {
+            if kept.as_ref() != Some(&self.last_error) {
                 *kept = None;
             }
-            same
-        };
-        if in_worker || kept {}
+        }
     }
 
     /// The code runs in a page background task's worker that has had no error of its own: `GetLastErrorObject` answers null,
@@ -268,13 +249,6 @@ impl Session {
     /// through the assumption.
     pub(crate) fn bg_worker_without_error(&self) -> bool {
         self.pages.bg_worker.is_some() && self.last_error == AlError::default()
-    }
-
-    /// An error-collection call of the worker, or a collectible error it raises, while the test session collects: the worker
-    /// is outside any collecting scope, where it shared the test session's before issue 8697. It runs through the
-    /// assumption.
-    pub(crate) fn bg_note_worker_collection(&self) {
-        if self.pages.bg_worker.as_ref().is_some_and(|w| w.test_collecting) {}
     }
 
     /// An error left a routine: a failing worker's error that `RunPageBackgroundTask` raised is the test session's last error

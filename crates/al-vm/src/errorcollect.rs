@@ -83,7 +83,6 @@ impl Session {
     /// ErrorInfo asks it too (records/recmeta.rs); in a page background task's worker the test session's scope is not open,
     /// so the worker's TestField fails the task (corpus PR 1516, BgTaskWorkerSessionShapes.al:98).
     pub(crate) fn collect_error_if_collecting(&self) -> bool {
-        self.bg_note_worker_collection();
         !self.error_scopes.starts.is_empty()
     }
 
@@ -96,7 +95,6 @@ impl Session {
 
     /// `Error(ErrorInfo)` of a collectible error: kept when a scope is open.
     pub(crate) fn collect_error(&mut self, info: &Value) -> bool {
-        self.bg_note_worker_collection();
         if self.error_scopes.starts.is_empty() {
             return false;
         }
@@ -196,7 +194,6 @@ impl Session {
             }
             _ => return None,
         };
-        self.bg_note_worker_collection();
         Some(result)
     }
 }

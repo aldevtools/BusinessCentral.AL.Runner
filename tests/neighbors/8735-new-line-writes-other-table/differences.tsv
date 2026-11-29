@@ -6,9 +6,9 @@ LT NW Tests::NewLine_ControlWritesAnotherTableAndTheLineBeforeSaveRecord_SaveWri
 LT NW Tests::NewLine_ControlWritesTheLineThenAnotherTableBeforeSaveRecord_SaveWritesRecOverTheLine	ASSUMED list-new-line-writes-other-table (corpus PR 1536, open: ListNewLineWritesOtherTable.al)
 # The table field calls Modify on another table in the rewritten line's slice; the measured cells admit only at most one
 # other-table Insert there.
-LT NX Tests::NewLine_TableFieldModifiesAnotherTableThenControlRewritesTheLine_SaveWritesRecOverTheLine	REFUSED CurrPage.Update on a page that shows no row
 # The Copilot review of the train for #8878 (unchanged other-table Modify and Commit before the insert; temporary Inserts
-# before the rewrite; a Commit after New()): every such neighbor gives main's result on head, so none has a row here.
+# before the rewrite): every such neighbor gives main's result on head, so none has a row here. A Commit after New() runs
+# through list-new-line-commit-since-new (rows below).
 # Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
 LT NW Tests::NewLine_AnotherTableAndTheLineWrittenBeforeSaveRecord_SaveWritesRecOverTheLine	ASSUMED list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)
 LT NW Tests::NewLine_ControlModifiesAnotherTableBeforeSaveRecord_ShowsAndSavesTheRow	ASSUMED list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)
@@ -28,3 +28,5 @@ LT NW Tests::NewLine_TableFieldWritesAnotherTableThenUpdateTrue_ShowsAndSavesThe
 LT NX Tests::NewLine_FlowFieldOverTheWrittenTable_ShowsTheCount	ASSUMED list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)
 LT NX Tests::NewLine_TableFieldAndControlWriteAnotherTable_ShowsAndSavesTheRow	ASSUMED list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)
 LT NX Tests::NewLine_TableFieldInsertsATemporaryRowThenControlRewritesTheLine_SaveWritesRecOverTheLine	ASSUMED list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)
+LT NX Tests::NewLine_TableFieldInsertsAndCommitsThenControlRewritesTheLine_SaveWritesRecOverTheLine	ASSUMED list-new-line-commit-since-new (corpus issue 1702, open); main carried list-new-line-extra-code, deleted by the corpus bump
+LT NX Tests::NewLine_TableFieldCommitsThenInsertsThenControlRewritesTheLine_SaveWritesRecOverTheLine	ASSUMED list-new-line-commit-since-new (corpus issue 1702, open); main carried list-new-line-extra-code, deleted by the corpus bump

@@ -32,7 +32,8 @@
 //! (pin pages/background-tasks/BgTaskWorkerFilterGroup1.al). Entry
 //! points: `Session::set_global_group_filter`, `group1_use`, `with_group1`,
 //! `end_group1_install_routine`, `end_group1_install_session`, `Group1Filters::enter_worker`,
-//! `leave_worker`, `worker_owns_group1` (the query cache's key of a worker's own group 1 filters).
+//! `leave_worker`, `worker_owns_group1` (the query cache's key of a worker's own group 1 filters),
+//! `worker_owns_group1_beside_login` (its assumption `bg-task-worker-group-one-beside-own-entry`).
 
 mod worker;
 
@@ -187,6 +188,10 @@ pub(crate) struct Group1Filters {
     /// A worker runs and the test session held, when it started, exactly the group 1 entries its login left
     /// (`enter_worker`): what is in group 1 now on another table is the worker's.
     worker_alone: bool,
+    /// A worker runs and the test session held, when it started, the group 1 filters its login left and exactly one more
+    /// table's (`enter_worker`): the query cache's reads of the worker's own group 1 filters run through the assumption
+    /// `bg-task-worker-group-one-beside-own-entry` (corpus issue 1703).
+    worker_beside_login: bool,
     /// The test session's entries when its login ended ([`Session::note_group1_login_entries`]): the corpus's
     /// "System Initialization".OnAfterLogin subscriber sets one in every session (G1sXaInstall.al:116-124).
     login_entries: Vec<(u32, String)>,
@@ -212,6 +217,7 @@ impl Group1Filters {
             worker_filtered,
             worker_ended,
             worker_alone,
+            worker_beside_login,
             sharing,
             login_entries,
         } = self;
@@ -221,6 +227,7 @@ impl Group1Filters {
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
             && !worker_alone
+            && !worker_beside_login
             && !sharing
             && login_entries.is_empty()
     }
@@ -236,6 +243,7 @@ impl Group1Filters {
             worker_filtered,
             worker_ended,
             worker_alone,
+            worker_beside_login,
             sharing,
             // Noted after the login's image is taken (`open_company`), and again in the session that thaws it.
             login_entries: _,
@@ -245,6 +253,7 @@ impl Group1Filters {
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
             && !worker_alone
+            && !worker_beside_login
             && !sharing;
         if !alone {
             return None;
@@ -307,6 +316,12 @@ impl Group1Filters {
     pub(crate) fn enter_worker(&mut self) -> Filters {
         let parked = std::mem::take(&mut self.filters);
         self.worker_alone = parked.signatures() == self.login_entries;
+        let held = |entries: &[(u32, String)]| -> Vec<(u32, String)> {
+            entries.iter().filter(|(_, s)| !s.is_empty()).cloned().collect()
+        };
+        let (held_now, held_at_login) = (held(&parked.signatures()), held(&self.login_entries));
+        self.worker_beside_login =
+            held_now.len() == held_at_login.len() + 1 && held_at_login.iter().all(|e| held_now.contains(e));
         self.worker_kept_aside = (parked.by_table.iter())
             .filter(|(_, e)| !e.signature.is_empty())
             .map(|(&t, e)| (t, e.worker))
@@ -319,6 +334,7 @@ impl Group1Filters {
     /// "G1N Worker Clears", Business Central 29.1). Later calls on those tables run through the assumption.
     pub(crate) fn leave_worker(&mut self, parked: Filters) {
         self.worker_alone = false;
+        self.worker_beside_login = false;
         self.worker_kept_aside.clear();
         let worker = std::mem::replace(&mut self.filters, parked);
         let filtered = std::mem::take(&mut self.worker_filtered);
@@ -336,6 +352,15 @@ impl Group1Filters {
         self.worker_alone && !self.sharing
     }
 
+    /// The read running is a worker's, of table `table`, on a record whose group 1 filters it set itself while the test
+    /// session held the group 1 filters of its login and exactly one more table's, none of them of `table`: not cached, the
+    /// rows read as they are, as main read them (assumption `bg-task-worker-group-one-beside-own-entry`, corpus issue 1703).
+    /// With the test session's entry of `table` kept aside the worker's calls are `worker.rs`'s (BgTaskWorkerFilterGroup1.al
+    /// :489, :556).
+    pub(crate) fn worker_owns_group1_beside_login(&self, table: u32) -> bool {
+        self.worker_beside_login && !self.sharing && self.kept_aside(table).is_none()
+    }
+
     /// What the worker may do on table `table`, when the worker runs without the test session's entry of it.
     fn kept_aside(&self, table: u32) -> Option<WorkerReads> {
         (self.worker_kept_aside.iter())
@@ -349,12 +374,6 @@ impl Group1Filters {
         if self.kept_aside(table).is_some() && !self.worker_filtered.contains(&table) {
             self.worker_filtered.push(table);
         }
-    }
-
-    /// A call on table `table` in group 1 that the worker's session of its own decides: a worker's on a table whose test
-    /// session entry it runs without, or a later one on a table whose filter a worker set. It runs through the assumption.
-    fn note_worker_session(&self, table: u32) {
-        if self.kept_aside(table).is_some() || self.worker_ended.contains(&table) {}
     }
 
     /// The group 1 filters of every table that holds some, as text to compare (al-vm `state_stamp.rs`).
@@ -652,7 +671,6 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.worker_set_measured(rec, table, method, args)?;
-        self.global_group1.note_worker_session(table);
         self.global_group1.note_worker_filter(table);
         let set = self.group1_set(rec, table, method, args)?;
         let by_record = self.is_al_record_call(method, rec);
@@ -834,9 +852,6 @@ impl Session {
     /// shape is refused.
     pub(crate) fn group1_use(&self, rec: &Rec, table: u32, op: Group1Op, args: &[Value]) -> Result<Group1Use, Signal> {
         self.worker_call_measured(rec, table, op, args)?;
-        if !op.is_filter_group() {
-            self.global_group1.note_worker_session(table);
-        }
         let Some(entry) = self.global_group1.filters.by_table.get(&table) else {
             return Ok(Group1Use::Own);
         };

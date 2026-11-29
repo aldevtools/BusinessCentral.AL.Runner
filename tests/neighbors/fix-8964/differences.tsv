@@ -34,19 +34,3 @@ CKW Whse Shape Test::WhseRegister_OneEntry_Run	PINNED tests/al-language/codeunit
 CKW Whse Shape Test::WhseRegister_NeverUsed_Run	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseRegister.al:363
 CKW Whse Shape Test::WhseRegister_Primed_DirectCall	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseRegister.al:384
 CKW Whse Shape Test::WhseRegister_Primed_NestedHandle	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseRegister.al:405
-CKT Register Test::TableNoReg_Primed_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::TableNoReg_Peeked_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::TableNoReg_NeverCalled_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::TableNoReg_RunBeforeShare_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::TableNoReg_RunThenPrimed_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::TableNoReg_Primed_PlainOwner	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::TableNoReg_NeverCalled_PlainOwner	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::TableNoReg_RunBeforeShare_PlainOwner	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::DeepReg_Primed_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::DeepReg_Peeked_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::DeepReg_NeverCalled_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::DeepReg_RunBeforeShare_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::CycReg_Primed_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::CycReg_Peeked_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::CycReg_NeverCalled_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)
-CKT Register Test::CycReg_RunBeforeShare_OwnerRun	ASSUMED clear-all-tableno-register (merged corpus PR 1596)

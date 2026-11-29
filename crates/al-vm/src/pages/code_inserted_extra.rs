@@ -36,8 +36,8 @@
 //! Every other open, view and page keeps main's refusal (`UNMEASURED_CODE`).
 //!
 //! Code that is not a pinned page's around `CurrPage.SaveRecord()` and `CurrPage.Update` on the page
-//! without triggers of `code_inserted_new_line.rs` (al-runner issues 8712 and 8713; assumption `list-
-//! new-line-extra-code`): the gate is what the code did, not its lines.
+//! without triggers of `code_inserted_new_line.rs` (al-runner issues 8712 and 8713; pin
+//! pages/currpage/ListNewLineExtraCode.al): the gate is what the code did, not its lines.
 //! Before the save only the table field's insert wrote the store (`extra_code_cell`, by
 //! `code_inserted_cell` when `code_inserted_code` finds no pin); the save writes Rec as it is;
 //! between the save and `Update(false)` the row may change through another record or Rec may change,
@@ -58,9 +58,6 @@ use super::code_inserted_new_line::{Leave, Opened, UNMEASURED_CODE, View};
 use super::state::{CodeInsertedSave, SavedView};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-
-/// A step of the effect gate runs under its assumption.
-pub(super) fn extra_code_assume() {}
 
 impl Session {
     /// The SaveRecord or Update(true) cell `leave` on page `st` without triggers, opened as `opened` with the line in `view`, runs
@@ -95,7 +92,6 @@ impl Session {
             if !(measured && only_the_insert && !rewritten && self.no_record_trigger(st)) {
                 return Err(Signal::unsupported(UNMEASURED_CODE));
             }
-            extra_code_assume();
             st.borrow_mut().code_inserted_extra = true;
             return Ok(());
         }
@@ -150,7 +146,6 @@ impl Session {
                 self.record_op(al_builtins::record_op::RecordOp::Modify, &rec, &mut [])?;
             }
         }
-        extra_code_assume();
         st.borrow_mut().code_inserted_extra = true;
         Ok(())
     }
@@ -235,7 +230,6 @@ impl Session {
         if !only_the_insert {
             assume(Assumption::ListNewLineWritesOtherTable);
         }
-        extra_code_assume();
         st.borrow_mut().code_inserted_extra = true;
         Ok(())
     }
@@ -335,7 +329,6 @@ impl Session {
             return Err(Signal::unsupported(UNMEASURED_CODE));
         }
         st.borrow_mut().coded_typed_save_at = Some((self.store.change_counter(), self.last_stamp));
-        extra_code_assume();
         st.borrow_mut().code_inserted_extra = true;
         Ok(())
     }
@@ -424,7 +417,6 @@ impl Session {
                  line onto the row the table field inserted, and the CurrPage.Update(true) after it (not measured)",
             );
         }
-        extra_code_assume();
         // The page writes Rec over the row as stored (:476); the table has no OnModify (`no_record_trigger`), so the write is
         // the page's whole save. Rec and xRec are then the same, and the save that follows writes nothing more.
         let rec = self.page_rec(st);
