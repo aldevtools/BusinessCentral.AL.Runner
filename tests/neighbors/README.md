@@ -56,10 +56,13 @@ LT PR Tests::PartRefill_Guarded	REFUSED First() on a part	29.1
 An entry is one of. The check reads every fact it states; an entry that does not hold counts as missing.
 
 - `PINNED token`: a pinned citation token (`corpus:...`, ADR-065 amendment 2) of the corpus case that pins the head
-  result, then optional text for the reader. The head result is a clean pass or fail (no assumption id). The al-test-cli
+  result, then nothing or optional text for the reader after a space. The token has the full form: an optional kind,
+  the object name in double quotes (not a `"<placeholder>"`), an optional member and cell; anything else after
+  `PINNED corpus:` is a malformed entry. The head result is a clean pass or fail (no assumption id). The al-test-cli
   test `every_citation_by_name_resolves_at_the_pinned_corpus` resolves the tokens of every `differences.tsv` at the
-  pin, and a corpus bump rewrites them (`--rewrite-citations`). A pending token (`corpus-pr<N>:`) is no entry. Write
-  new rows this way.
+  pin. A corpus bump rewrites them (`--rewrite-citations`) and the bump bot commits that rewrite; a folder whose only
+  change is such a rewrite keeps its stale entries as notes. A pending token (`corpus-pr<N>:`) is no entry. Write new
+  rows this way.
 - `PINNED file:line`: the old form, accepted while open pull requests still write it. `file` is relative to the corpus
   root (`corpus/`): letters, digits, `_`, `.`, `-` and `/`, no leading `/`, no `..`, and it stays under `corpus/`
   after symlinks. That file has the line. The head result is a clean pass or fail.

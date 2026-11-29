@@ -50,8 +50,13 @@ def outcomes(path):
 
 BASELINE = "<baseline>"
 ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-# How a pinned corpus citation token starts (al-test-cli citation.rs PREFIX); a pending one (`corpus-pr<N>:`) is no pin.
-PINNED_TOKEN = "corpus:"
+# A PINNED entry by token: a pinned corpus citation (al-test-cli citation.rs: an optional kind, the object name in double
+# quotes and not a `<placeholder>`, an optional member and cell), then nothing or a note after white space. A pending
+# one (`corpus-pr<N>:`) is no pin. The suite test `every_pinned_token_the_gate_accepts_is_a_citation_the_check_reads`
+# keeps this grammar inside the one `citation::find` reads.
+PINNED_TOKEN = re.compile(
+    r"""corpus:(?:[a-z]+:)?"[^"<\n][^"\n]*"(?:/(?:"[^"\n]+"|[A-Za-z_]\w*))?(?:#'(?:[^'\n]|'')*')?(?:\s.*)?""", re.S
+)
 
 
 def states_head(entry, head, root, main_ids=""):
@@ -60,8 +65,8 @@ def states_head(entry, head, root, main_ids=""):
     REFUSED text: the head does not run the test, with a message that starts with text.
     ASSUMED id[,id]: the head ran through exactly the ids the entry names or the main run already had, and each
     named id is an assumption registry entry (al-builtins build.rs: the file name is the id).
-    PINNED token: the head passes or fails clean, and the entry starts with a pinned citation token (`corpus:`); the
-    al-test-cli citation check resolves it (citation_scan.rs reads every differences.tsv).
+    PINNED token: the head passes or fails clean, and the entry is a pinned citation token (`PINNED_TOKEN`), then
+    nothing or a note after white space; the al-test-cli citation check resolves it (citation_scan.rs reads every differences.tsv).
     PINNED file:line (the old form, while open pull requests still write it): the head passes or fails clean, and
     corpus/<file> has that line.
     """
@@ -79,8 +84,8 @@ def states_head(entry, head, root, main_ids=""):
             and all(a in flags for a in named)
             and all(f in named or f in old for f in flags)
         )
-    if kind == "PINNED" and rest.startswith(PINNED_TOKEN):
-        return len(rest) > len(PINNED_TOKEN) and not ids and status in ("pass", "fail")
+    if kind == "PINNED" and rest.startswith("corpus:"):
+        return bool(PINNED_TOKEN.fullmatch(rest)) and not ids and status in ("pass", "fail")
     if kind == "PINNED":
         m = re.fullmatch(r"([\w.-]+(?:/[\w.-]+)*):([1-9]\d*)(\s.*)?", rest)
         if not m or ids or status not in ("pass", "fail") or ".." in m.group(1).split("/"):
