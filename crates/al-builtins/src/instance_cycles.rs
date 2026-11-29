@@ -25,8 +25,9 @@
 //! `corpus.rs` `run_compiled_kept`, and by each worker thread for its life, `threads.rs` and
 //! `single_lane.rs`) clears, when it drops, the globals of every instance its thread made that is
 //! still alive, also those in a cycle `collect` cannot see, so the next variant of a stability run
-//! starts with none (al-runner issue 6924). `live` counts live instances (tests read it). Page values
-//! are walked through al-vm `pages/state/mod.rs` `page_instance`.
+//! starts with none (al-runner issue 6924). `live` counts live instances (tests read it);
+//! `for_each_live` visits them, read-only. Page values are walked through al-vm
+//! `pages/state/mod.rs` `page_instance`.
 
 use crate::page_handle::PageHandle;
 use crate::value::{Instance, Value};
@@ -106,6 +107,16 @@ pub fn shared(instance: Instance) -> Shared {
         }
     });
     r
+}
+
+/// Calls `f` for each instance made on this thread that is alive now, one at a time. Read-only: the registry is not
+/// changed, and only the instance `f` gets is held while it runs (al-vm `clear_shared_codeunit/self_tree.rs` counts
+/// where the references to an instance sit).
+pub fn for_each_live(mut f: impl FnMut(&Shared)) {
+    let noted: Vec<Weak<RefCell<Instance>>> = MADE.with(|m| m.borrow().clone());
+    for r in noted.iter().filter_map(Weak::upgrade) {
+        f(&r);
+    }
 }
 
 fn set_prune_at(entries: usize) {

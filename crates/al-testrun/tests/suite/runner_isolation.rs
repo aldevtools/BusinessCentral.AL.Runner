@@ -602,7 +602,8 @@ fn start_session_fails_under_a_function_runner_and_runs_the_session_under_a_disa
 }
 
 // What no probe measures is refused: a start while the test holds an uncommitted write (whether the new session waits for
-// it, and what it sees), an error in the new session, and what a new session reads of the session state (here WorkDate).
+// it, and what it sees), an error in the new session, what a new session reads of the session state (here WorkDate), and
+// a session started from a started session.
 // A new session has its own SingleInstance codeunits and no manual subscriptions of the test (both are per session).
 const START_SESSION_HELPERS: &str = r#"
 codeunit 50740 "Session Writer" { trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION'; if R.Insert() then; end; }
@@ -613,6 +614,7 @@ codeunit 50753 "Single Writer"
 {
     trigger OnRun() var S: Codeunit "Single"; R: Record "Row"; begin R.K := Format(S.Bump()); R.Insert(); end;
 }
+codeunit 50755 "Nested Starter" { trigger OnRun() var Id: Integer; begin Session.StartSession(Id, Codeunit::"Session Writer"); end; }
 "#;
 
 /// One test codeunit `body` with the helpers, run on its own under the Disabled runner: the outcome of test `U`.
@@ -633,6 +635,10 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
     assert!(not_run(&o, "an error in the new session"), "{o:?}");
     let o = start_unpinned("var Id: Integer; begin Session.StartSession(Id, Codeunit::\"WorkDate Reader\"); end;");
     assert!(not_run(&o, "WorkDate"), "{o:?}");
+    // A session started from a started session: no probe measures its id or what it sees (al-runner issue 9504). The
+    // started session is not a test run, so StartSession refuses there (al-builtins native/session_fns.rs).
+    let o = start_unpinned("var Id: Integer; begin Session.StartSession(Id, Codeunit::\"Nested Starter\"); end;");
+    assert!(not_run(&o, "a second session is not modelled"), "{o:?}");
     // A new session has SingleInstance codeunits of its own: they are per session.
     let o = start_unpinned(
         "var S: Codeunit \"Single\"; Id: Integer; begin S.Bump(); S.Bump(); Session.StartSession(Id, Codeunit::\"Single Writer\"); \

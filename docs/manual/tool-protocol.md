@@ -187,7 +187,10 @@ lines on stderr. Start options are the request-independent options of `al-runner
 `--protocol 2` is accepted. An APP and the options that select tests or write reports (`--filter`, `--test`,
 `--codeunit`, `--test-exact`, `--exclude-test`, `--exclude-test-exact`, `--isolation`, `--junit`, `--output-json`, `--coverage*`, `--explain`)
 are an error at start-up (exit 2). So are `--recipe microsoft` and `--impact-of`: a request runs the tests once, the
-plain way, and these make a run of another kind.
+plain way, and these make a run of another kind. A value of `ALRUNNER_LOGIN_REPLAY_MAX_IMAGES` or `ALRUNNER_LOGIN_REPLAY_MAX_MB` that
+is not a whole number in the allowed range (ADR-073, 2026-11-26 amendment) stops the server before the `{"ready":true}` line: the error is on stderr
+and the exit code is 2. The server reads both once, at start (al-runner issue 9174). A byte cap that is not below a request's
+`maxMemory` is an error of that request; the server stays up.
 
 | Command | v3 |
 |---|---|
