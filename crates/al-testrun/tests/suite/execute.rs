@@ -22,6 +22,7 @@ fn execute(apps: Vec<AppSource>) -> CorpusRuntime {
             app: Some(a),
             runner: None,
             driver: None,
+            codeunits: None,
         })
         .collect();
     CorpusRuntime::try_run_suites_with(

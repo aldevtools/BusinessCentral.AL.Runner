@@ -961,6 +961,9 @@ pub struct SuiteRun {
     pub runner: Option<u32>,
     /// The driver the suite's oracle was recorded with (ADR-074); `None`: the run's (`RunOptions::test_driver`).
     pub driver: Option<super::TestDriver>,
+    /// The ids of the test codeunits the run selects (BcContainerHelper's `-testCodeunitRange`); its discovery pass runs the
+    /// OnRun triggers of these only (corpus .github/workflows/nightly-windows.yml:996-1002). `None`: every test codeunit.
+    pub codeunits: Option<std::ops::RangeInclusive<u32>>,
 }
 
 impl SuiteRun {
@@ -971,6 +974,7 @@ impl SuiteRun {
             app: None,
             runner: None,
             driver: None,
+            codeunits: None,
         }
     }
 }
