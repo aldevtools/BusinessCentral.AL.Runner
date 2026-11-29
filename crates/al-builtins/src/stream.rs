@@ -115,6 +115,15 @@ pub struct BlobBuf {
     /// ([`unread_content_blob`]): `Format` shows `*` (corpus:"LT Y49 FieldRef Text"/TbAppend_FieldIndexValue_AllTypes) and a comparison
     /// sees a Blob with content (`blob_compare`). A copy does not keep it.
     pub unread_content: bool,
+    /// An Insert did not store this Blob the record never loaded (al-vm `records/blob_saves.rs`, assumption
+    /// `blob-never-loaded-not-stored`, issue 9286, corpus pull request 1631): the bytes stay, so it answers HasValue
+    /// Yes. A temporary row's buffer loads empty at `CalcFields` (T12, T13, I1); a database record's own keeps it (I4).
+    /// A stream write clears it; a copy does not keep it.
+    pub never_loaded_insert: bool,
+    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId or FindFirst handed out (al-vm
+    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286 of corpus pull request 1670), or the unloaded Blob a
+    /// temporary Rename kept (`Session::renamed_blob`). Other temporary reads keep main's answer. A copy does not keep it.
+    pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding
     /// (corpus:"LT PnE Stream Read"/TO_ReadText_NonAscii_NoTerminator `utf16` and `utf16terminated` read `4|w` of 77 00 F6 00 72 00, corpus:"LT PnE Stream Read"/ReadTextLength_Encodings `utf16len4`
@@ -448,6 +457,8 @@ pub fn new_blob() -> BlobRef {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
+        never_loaded_insert: false,
+        temp_read: false,
         assigned_unsaved: false,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
@@ -475,32 +486,15 @@ pub fn unread_content_blob() -> BlobRef {
 
 pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
     let b = b.borrow();
+    // The marks a copy keeps; every other field starts as a buffer's default (not written, not a row's, no stream).
     std::sync::Arc::new(BlobCell::new(BlobBuf {
         bytes: b.bytes.clone(),
-        write_pos: 0,
         loaded,
         fetched: loaded,
-        refetch: false,
-        persisted: false,
-        temp_row: false,
-        uncompressed: false,
-        written: false,
-        written_base: None,
         render_pending: b.render_pending.clone(),
         inserted: b.inserted,
-        temp_inserted: false,
-        db_row: false,
-        first_write_truncates: false,
-        file: false,
-        dotnet_view: 0,
-        dotnet_rewritten: false,
-        unread_content: false,
-        assigned_unsaved: false,
-        assigned_write: AssignedWrite::No,
         utf16_binary: b.utf16_binary,
-        unicode_read: None,
-        content_edits: 0,
-        line_breaks: Default::default(),
+        ..Default::default()
     }))
 }
 
@@ -515,6 +509,8 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.dotnet_rewritten = false;
     copy.temp_inserted = false;
     copy.assigned_unsaved = false;
+    copy.never_loaded_insert = false;
+    copy.temp_read = false;
     copy.line_breaks = crate::stream_line_breaks::LineBreakHistory::cleared(copy.content_edits);
     std::sync::Arc::new(BlobCell::new(copy))
 }
@@ -565,6 +561,7 @@ fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
     buf.assigned_write = AssignedWrite::No;
+    buf.never_loaded_insert = false;
     if !buf.written {
         buf.written_base = Some(buf.bytes.clone());
     }
@@ -632,7 +629,7 @@ pub(crate) const CP437_HIGH: [char; 128] = [
 
 /// What the Windows tier reads for the code page 437 bytes whose character code page 1252 does not have (corpus
 /// corpus:"LT StT Encodings"/CrossEncodingUtf8ToOthers and CrossEncodingWindowsToOthers, corpus:"W7 Stream Read":
-/// ReadTextWithLength_Utf8Sequences, corpus:"PE Option Enum Probe"): and corpus:"Probe RP SaveAsXml"/FileText (EF BB BF): and corpus:"LT StT Encodings"/RoundTripSameEncoding (B1 is the euro sign): XmlPort byte order mark FF FE (xmlports/import, corpus:"LT PnC XmlPort Format"): only these fifteen bytes are pinned.
+/// ReadTextWithLength_Utf8Sequences, corpus:"PE BigText Probe"): and corpus:"Probe RP SaveAsXml"/FileText (EF BB BF): and corpus:"LT StT Encodings"/RoundTripSameEncoding (B1 is the euro sign): XmlPort byte order mark FF FE (xmlports/import, corpus:"LT PnC XmlPort Format", corpus:"LT PnC XmlPort Triggers"): only these fifteen bytes are pinned.
 const CP437_AS_READ: [(u8, char); 18] = [
     (0xFE, '\u{FE}'),
     (0xB1, '\u{20AC}'),
@@ -1246,6 +1243,8 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
+        never_loaded_insert: false,
+        temp_read: false,
         assigned_unsaved: false,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
@@ -2344,8 +2343,8 @@ pub(crate) fn read_serialised_text(stream: &mut Value) -> Result<String, Signal>
                 "reading bytes with NUL characters (UTF-16 text?) from an InStream as UTF-8 (not pinned)".into(),
             ));
         }
-        // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams":
-        // ReadFrom_RestOfStream, `eosAfter` = No), as for `XmlDocument.ReadFrom`.
+        // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams"/ReadFrom_RestOfStream,
+        // `eosAfter` = No), as for `XmlDocument.ReadFrom`.
         Ok(text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text))
     })
 }

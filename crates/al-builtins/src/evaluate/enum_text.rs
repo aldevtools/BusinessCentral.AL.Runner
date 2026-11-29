@@ -30,7 +30,7 @@ pub(super) fn enum_text(
         .then(|| digits.parse::<i32>().ok())
         .flatten();
     // A sign is allowed before the digits and an ordinal no member has is kept, with format 9 too
-    // (corpus:"LT P86 Eval Integer", codeunit "LT P86 Eval Enum": `+5`, `00`, `11`).
+    // (corpus:"LT P86 Eval Enum": `+5`, `00`, `11`).
     // The captions a translation file could change in the language in force are refused (ADR-053 step 1).
     if let Some(why) = c.enum_caption_refused(*id, None) {
         return unsupported(why);

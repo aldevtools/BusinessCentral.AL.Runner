@@ -582,6 +582,18 @@ fn the_bump_regenerates_golden_prunes_again_checks_gates_and_prints_a_todo_list(
     assert!(!script.contains("sed -i") || !script.contains("gates.rs"));
 }
 
+/// The citations by name move to the new pin before the first list pass: the strict-order list
+/// (`metrics/strict-order-codeunits.txt`) holds citation tokens, and a list pass reads it.
+#[test]
+fn the_bump_rewrites_the_citations_before_the_first_list_pass() {
+    let script = std::fs::read_to_string(root().join("tools/corpus_bump.sh")).unwrap();
+    let at = |needle: &str| script.find(needle).unwrap_or_else(|| panic!("missing: {needle}"));
+    let rewrite = at("--rewrite-citations \"$old\"");
+    let first = at("list_pass --list-new-cases HEAD --prune-not-passing");
+    let build = at("cargo build --release -q");
+    assert!(build < rewrite && rewrite < first, "the rewrite runs after the release build and before the first list pass");
+}
+
 /// ADR-013 amendment of 2026-11-10: Microsoft's apps come only from the pinned builds in the artifact cache. The bump
 /// fills the cache after the build and before the first list pass and the golden files, and a fetch that fails stops
 /// it there: a list pass without the apps would record every case that needs one, and the golden files would be

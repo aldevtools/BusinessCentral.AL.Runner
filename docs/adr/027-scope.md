@@ -241,12 +241,13 @@ it needs no session, network or service and a corpus test pins what AL sees. Per
 - **`AzureMLHelper`** (Base Application "Azure ML Connector"): stays refused. It calls Azure ML over the network (row 17).
 - **`AzureKeyVaultClientHelper`** (System Application "Azure Key Vault") and Microsoft's test provider
   **`MockAzureKeyVaultSecretProvider`**: served (`al-vm/src/dotnet/key_vault.rs`, 2026-11-02) as corpus writer Y58 pinned
-  them (`corpus:"LT Y58 Azure Key Vault"`): with no provider both getters raise "Azure key vault has not
+  them (`corpus:"LT Y58 Azure Key Vault"`, `corpus:"LT Y58 Key Vault Helper"`): with no provider both getters raise "Azure key vault has not
   been set up", with the test provider the mapped value or ''; `AllowedApplicationSecrets` is not checked. No real vault is
   ever reached (row 9). Certificates read through "Azure Key Vault" stay refused where the X509 code meets a .NET
   `FormatException` (not pinned; Y58 holds that value as a Linux suspect).
 - **`PasswordGenerator`**, **`VSCodeRequestHelper`**, **`ALSearch.IsItemSearchReady`**: served
-  (`al-vm/src/dotnet/server_helpers.rs`, 2026-11-02; `corpus:"LT Y58 PasswordGenerator"`). The other
+  (`al-vm/src/dotnet/server_helpers.rs`, 2026-11-02; `corpus:"LT Y58 PasswordGenerator"`,
+  `corpus:"LT Y58 VSCodeRequestHelper"`, `corpus:"LT Y58 ALSearch"`). The other
   ALSearch members (`FindItems`, `EnableItemSearch`) stay refused: FindItems is a Linux suspect, EnableItemSearch is not probed.
 - **`MockGraphQuery`**, **`NavPageSummaryALFunctions`** / **`NavPageActionALFunctions`**: pinned by Y58 but not served yet.
   Page summary needs the table's field groups in the IR and page control tooltips; GetActions lists platform actions whose

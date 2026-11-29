@@ -81,12 +81,12 @@ fn date_start(d: i32) -> Value {
 
 /// A whole number as `Evaluate` reads it into an Integer. Spaces around it are dropped, one sign is allowed and the
 /// digits are ASCII; number 0 also reads properly grouped thousands (`1,234`), number 9 does not. Everything else is
-/// rejected, an overflow too (corpus:"LT P86 Eval Integer", codeunit "LT P86 Eval Integer":
+/// rejected, an overflow too (corpus:"LT P86 Eval Integer":
 /// `+1`, `007`, `-0`, `1 234`, `1.5`, `1e3`, `0x1F`, Arabic digits, `1-`, `--1`, `2147483648`).
 fn integer(text: &str, number: i64) -> Result<Parsed, Signal> {
     // Number 0 reads the text as a Decimal and takes it when it is whole: `1,5` is 15, `1,000` is 1000, `1.0` is 1 and `1E3` is
     // 1000, while `1.5` is rejected (corpus:"LT ScT Evaluate Num"/EvaluateInteger_Invalid `comma`, `thousand`, `exp`,
-    // `decimal0`, `decimal`, `hex`, `two_signs`, `bigval`; corpus:"LT P86 Eval Integer" "LT P86 Eval Integer").
+    // `decimal0`, `decimal`, `hex`, `two_signs`, `bigval`; corpus:"LT P86 Eval Integer").
     // A tab around the number is dropped and a no-break space rejects, as for a Decimal (format-evaluate/
     // corpus:"LT Evaluate Decimal"/QR_Evaluate_Integer_OddCharacters `int tab`, `int nbsp`).
     if number == 0 && text.contains(['\u{A0}', '\u{202F}']) {
@@ -691,7 +691,7 @@ fn byte_or_char(target: &Value, text: &str) -> Result<Parsed, Signal> {
 /// docs/probes-needed.md); a two-digit year below 50 is 20yy and from 50 on 19yy. Number 9: ISO `yyyy-MM-dd`.
 /// `today` is the host's current day, for the text `T`.
 ///
-/// Pinned by corpus:"LT P86 Eval Integer", codeunit "LT P86 Eval Date": number 0 reads
+/// Pinned by corpus:"LT P86 Eval Date": number 0 reads
 /// `yyyy-mm-dd`, `m/d/yyyy`, `m/d/yy` and `T`; it rejects `15.01.2024`, `150124`, `15012024`, `20240115`,
 /// `2024-01-15T00:00:00Z`, `0D` and `15-01-2024`. Number 9 reads `yyyy-mm-dd` with spaces around it and the empty text
 /// (which leaves the date empty) and rejects everything else, `T` and the slash forms included.
@@ -1058,7 +1058,7 @@ fn dezember_date_text(text: &str) -> bool {
 
 /// A time of day, as a `Value::Time` holds it (milliseconds since midnight, plus one).
 ///
-/// Pinned by corpus:"LT P86 Eval Integer", codeunit "LT P86 Eval Time". Number 0 reads
+/// Pinned by corpus:"LT P86 Eval Time". Number 0 reads
 /// `h:m[:s[.f]]` with one or two digits per part, `h.m.s`, `hhmm`, and `h:m[:s] AM|PM`; it rejects hours from 24, minutes
 /// or seconds from 60, a minus sign, a trailing `Z` and `0T`. Number 9 reads exactly `hh:mm:ss[.f]` with an optional `Z`
 /// and rejects everything else. Spaces around the text are dropped and the empty text leaves the time empty in both.
@@ -1150,7 +1150,7 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
     }
     // AM or PM after a blank, after a narrow no-break space (U+202F; Format itself writes a blank) or right after the
     // number, in any case, and a narrow no-break space after it (corpus:"LT AJ Scalars"/QR_Evaluate_Time_NarrowNoBreakSpace:
-    // `12:00:00~PM`, `12:00:00~pm`, `12:00:00PM`, `12:00:00 PM`, `12:00:00~PM~`; corpus:"LT P86 Eval Integer" `h:m[:s] AM|PM`).
+    // `12:00:00~PM`, `12:00:00~pm`, `12:00:00PM`, `12:00:00 PM`, `12:00:00~PM~`; corpus:"LT P86 Eval Time" `h:m[:s] AM|PM`).
     let designated = t.strip_suffix('\u{202F}').unwrap_or(t);
     let (body, meridiem) = match designated
         .len()
@@ -1295,7 +1295,7 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
 
 /// A date and time in UTC (`Value::DateTime`).
 ///
-/// Pinned by corpus:"LT P86 Eval Integer", codeunit "LT P86 Eval DateTime". Number 9 reads
+/// Pinned by corpus:"LT P86 Eval DateTime". Number 9 reads
 /// `yyyy-mm-dd[Thh:mm:ss[.f][Z|+hh:mm]]` (no zone means UTC) and the empty text, and rejects everything else. Number 0
 /// reads the same with `Z` or an offset, the empty text, `m/d/y h:mm[:ss] [AM|PM]` and the forms of `datetime_forms`; it
 /// rejects a time past 23:59:59, a day that does not exist and `0D`, `0T`, `0DT`. Not read: the ISO form without a zone in
@@ -2656,7 +2656,7 @@ mod tests {
         }
     }
 
-    // corpus:"LT P86 Eval Integer", codeunit "LT P86 Eval Integer"
+    // corpus:"LT P86 Eval Integer"
     #[test]
     fn integers_read_spaces_signs_and_grouping_by_format_number() {
         let int = |s: &str, n: i64| value(integer(s, n)).map(|v| matches!(v, Value::Integer(_)));

@@ -18,7 +18,7 @@
 //! - the stream forms read all bytes of the InStream / write the decoded bytes to the OutStream.
 //!
 //! System.app has `Base64Convert` only from BC 28; System Application 27 converts in AL through DotNet, so these
-//! natives run on BC 28 and later. Corpus PR 1394 (corpus:"B64 LineBreaks InStream", not pinned yet: assumption
+//! natives run on BC 28 and later. Corpus PR 1394 (corpus:"B64 LineBreaks InStream" and corpus:"B64 FromBase64 Encodings", not pinned yet: assumption
 //! `base-encode-stream-line-breaks-code-pages`) measured on 28.5 and 29.0 the InStream forms with `InsertLineBreaks` (CR LF
 //! after each 76 characters; the whole stream, a second call gives the same text; where the stream stands after the call is
 //! not measured and the stream refuses other uses until ResetPosition or `Position :=`) and more `FromBase64` code pages (`from_base64_encoding`).
@@ -374,7 +374,7 @@ fn from_base64_encoding(encoding_arg: &Value, codepage: &Value, windows_text: bo
         ("windows", 1200) => Ok((Enc::Utf16, true)),
         ("windows" | "msdos", 850) => Ok((Enc::Ibm850, true)),
         ("msdos", 437) => Ok((Enc::Ibm437, true)),
-        // Held cells (corpus:"B64 LineBreaks InStream" header, the file header of corpus:"B64 LineBreaks InStream"): BC 28 and 29 fail the test itself with an exception that
+        // Held cells of corpus:"B64 FromBase64 Encodings" (the file header of corpus:"B64 LineBreaks InStream"): BC 28 and 29 fail the test itself with an exception that
         // asserterror and TryFunction do not catch.
         ("windows" | "msdos", 99999 | 70000) => unsupported(format!(
             "FromBase64 with code page {cp} and TextEncoding::{name}: real BC raises an unexpected CLR exception no AL code catches"
@@ -605,7 +605,7 @@ fn to_base64_stream_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a
 fn from_base64_text(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let (enc, new_cell) = from_base64_encoding(&a[1], &a[2], c.gate(al_version::Gate::Base64TextIsWindows1252From28))?;
     let bytes = b64_decode(&text_arg(&a[0])?)?;
-    // corpus:"B64 LineBreaks InStream" decodes `E4 F6 FC` and ASCII only; what real BC does with a byte order mark there is not measured.
+    // corpus:"B64 FromBase64 Encodings" decodes `E4 F6 FC` and ASCII only; what real BC does with a byte order mark there is not measured.
     if new_cell
         && (bytes.starts_with(&[0xFF, 0xFE])
             || bytes.starts_with(&[0xFE, 0xFF])
@@ -825,7 +825,8 @@ mod tests {
         ));
     }
 
-    // ---- ToBase64 of an InStream and FromBase64 code pages (corpus PR 1394, corpus:"B64 LineBreaks InStream")
+    // ---- ToBase64 of an InStream and FromBase64 code pages (corpus PR 1394, corpus:"B64 LineBreaks InStream",
+    // corpus:"B64 FromBase64 Encodings")
 
     use crate::assumptions::take_hits;
     use crate::library_kind::LibraryKind;
@@ -1336,7 +1337,7 @@ mod tests {
     }
 
     // Code pages above 65535 with Windows or MSDos: BC 28 and 29 fail the test with an exception no AL code catches (held cells
-    // of corpus:"B64 LineBreaks InStream", header the file header of corpus:"B64 LineBreaks InStream"). Code pages nobody measured (1361) and 70000 with UTF16 are refused too.
+    // of corpus:"B64 FromBase64 Encodings", the file header of corpus:"B64 LineBreaks InStream"). Code pages nobody measured (1361) and 70000 with UTF16 are refused too.
     #[test]
     fn from_base64_unmeasured_code_pages_are_refused() {
         for (name, cp) in [

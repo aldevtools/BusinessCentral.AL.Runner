@@ -1629,7 +1629,8 @@ impl Default for HttpRequestState {
     }
 }
 
-/// What an `HttpContent` holds (corpus:"Test HttpRequestMessage"/HttpRequestMessage_SetContentAndHeaders_DoesNotThrow, corpus:"LT HtT Content Text").
+/// What an `HttpContent` holds (corpus:"Test HttpRequestMessage"/HttpRequestMessage_SetContentAndHeaders_DoesNotThrow, corpus:"LT HtT Content Text",
+/// corpus:"LT HtT Content Stream").
 #[derive(Debug, Clone)]
 pub struct HttpContentState {
     /// The body as bytes (text is written as UTF-8).
@@ -1816,8 +1817,22 @@ pub struct ErrorInfoState {
     pub page_no: i32,
     /// The dictionary the test assigned, held by reference.
     pub custom_dimensions: Option<Value>,
+    /// How many actions `AddAction` and `AddNavigationAction` added; they are never run.
+    pub actions: u32,
     /// How the ErrorInfo was built, for `GetLastErrorText(true)` after `FieldError(Field, ErrorInfo)`.
     pub built: ErrorInfoBuilt,
+    /// Set only on the copy a measured collection of an Internal ErrorInfo collects (al-builtins
+    /// `errorinfo::collect_measured`, from `Error` and `TestField`); every copy keeps it.
+    pub collected_internal: Option<CollectedInternal>,
+}
+
+/// What a measured collection of an Internal ErrorInfo collected: the collected Message (bare id), and the Message main
+/// collected in its place (braced id, or the ErrorInfo's own Message for TestField), which the readers the probes did not
+/// measure get.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CollectedInternal {
+    pub message: String,
+    pub main_message: String,
 }
 
 /// How an `ErrorInfo` was built: `Create()` and nothing set after it, `Create('literal')` with one string literal and

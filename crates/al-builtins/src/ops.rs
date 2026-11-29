@@ -35,7 +35,7 @@ pub fn convert_plain(v: Value, t: &RtType) -> Result<Value, Signal> {
 }
 
 /// The ordinal a BigInteger gives an Option or an Enum: one beyond Integer raises ConversionCast
-/// (types/enum-option/BigIntToEnumOption.al:123-145, corpus:"LT P79 Big To Option" `v2147483648`).
+/// (types/enum-option/BigIntToEnumOption.al:123-145, corpus:"LT P79 Big To Option"/Assign_BigToOption#'v2147483648').
 fn bigint_ordinal(n: i64) -> Result<i32, Signal> {
     i32::try_from(n).or_else(|_| {
         raise(
@@ -507,7 +507,7 @@ fn fit_txt(s: crate::text::Txt, max: Option<u32>) -> Result<crate::text::Txt, Si
 }
 
 /// The value an over-long text error shows: the first 200 characters and `...` after them (corpus:"LT RfT Values":
-/// Value_Truncation_And_Length `text250_over`, corpus:"LT SyT Error Forms" `af235`).
+/// Value_Truncation_And_Length `text250_over`, corpus:"LT SyT Message"/Message_Long#'af235').
 pub fn shown_in_length_error(s: &str) -> String {
     if s.chars().count() > 200 {
         format!("{}...", s.chars().take(200).collect::<String>())
@@ -1032,8 +1032,8 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         {
             let ms = match n {
                 V::Decimal(d) if d.fract().is_zero() => d.to_i64(),
-                // A subtraction names the negated amount (corpus:"LT Y31 Ar Integer", LT Y31 Ar DateTime
-                // `DateTime_Decimal`: DT - 1.5 names -1.5).
+                // A subtraction names the negated amount (corpus:"LT Y31 Ar DateTime"/DateTime_Decimal:
+                // DT - 1.5 names -1.5).
                 V::Decimal(d) => return crate::conv::datetime_fraction_error(op, *d),
                 other => int_of(other),
             };
@@ -1065,8 +1065,8 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             };
             // A BigInteger beyond the Int32 range raises the conversion error with the signed amount moved
             // (corpus:"LT P170 Time BigInt"/P170_TimePlusMinusBigInteger `plus_over_int32`, `minus_over_int32`).
-            // A Duration beyond the Int32 range likewise when added (corpus:"LT P85 Duration Convert":
-            // 463-474 `af373`: 100000T + 5000000000 ms). Subtracting one is not pinned.
+            // A Duration beyond the Int32 range likewise when added (corpus:"LT P85 Duration Arith"/TimePlusDuration#'af373':
+            // 100000T + 5000000000 ms). Subtracting one is not pinned.
             if matches!(n, V::Duration(_)) && i32::try_from(ms).is_err() && op == Arith::Sub {
                 return unsupported("Time minus a Duration beyond the Integer range (not pinned)".to_string());
             }

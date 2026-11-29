@@ -1,5 +1,7 @@
 //! `TestHandlerContext` and `DataSourceContext` (BC 29, runtime 18.0) on a variable the test framework did not hand
-//! over: a fresh variable of the type (corpus:"LT AC Contexts DsCodeunit"). A context the runner hands to an `ITestDataSource`
+//! over: a fresh variable of the type (corpus:"LT AC Contexts DsCodeunit", corpus:"LT AC Contexts ThCodeunitId",
+//! corpus:"LT AC Contexts ThCodeunitName", corpus:"LT AC Contexts ThProcName", corpus:"LT AC Contexts ThCaseName",
+//! corpus:"LT AC Contexts ThSuccess", corpus:"LT AC Contexts Skip"). A context the runner hands to an `ITestDataSource`
 //! callback (`LibraryValue::HandedContext`, ADR-059) has its members refused: on BC a call of one there ends the session
 //! (the file header of corpus:"LT BI DD Calls", corpus PR 861).
 

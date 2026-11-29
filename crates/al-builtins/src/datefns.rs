@@ -1761,7 +1761,7 @@ mod tests {
             e.message
                 .ends_with("The current value is: 4. The permitted range is: from 1 to 3.")
         );
-        // Date2DMY of the undefined date raises for part 1 (corpus:"LT PnB Date2DWY Create", undefinedDmy); the
+        // Date2DMY of the undefined date raises for part 1 (corpus:"LT PnB Date2DWY Create"/Date2DWY_PartsOutOfRange#'undefinedDmy'); the
         // other parts are not pinned.
         let Err(Signal::Error(e)) = call("System.Date2DMY#1", vec![Value::Date(0, false), Value::Integer(1)]) else {
             panic!("0D must raise");

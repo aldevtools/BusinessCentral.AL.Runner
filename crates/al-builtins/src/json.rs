@@ -2383,7 +2383,7 @@ fn select_token(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Resu
 
 // ----------------------------------------------------------- SelectTokens
 
-/// One step of a `SelectTokens` path. Only the forms corpus:"LT S Array SelectTokens",
+/// One step of a `SelectTokens` path. Only the forms corpus:"LT S Array SelectTokens", corpus:"LT S Object SelectTokens",
 /// corpus:"LT AY JsonToken SelectTokens" and corpus:"LT DC Token SelectTokens"/Item59_TokenSelectTokens pin.
 enum ManySeg {
     Key(String),
