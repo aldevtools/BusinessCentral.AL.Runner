@@ -737,12 +737,20 @@ fn company_triggers_subscribers_of_two_dependency_apps_that_share_a_table_flag_w
         codeunit 60912 T { Subtype = Test;
             [Test] procedure ReadsWhatTheInstallSaw() var L: Record Log; begin L.Get('L'); if not L.Seen then Error('not seen'); end;
             [Test] procedure TouchesNoneOfIt() var O: Record Other; begin O.K := 'X'; O.Insert(); end; }";
-    let apps: [(&str, &[&str], &str); 3] = [("dep_a", &[], dep_a), ("dep_b", &["dep_a"], dep_b), ("main", &["dep_a", "dep_b"], main)];
+    let apps: [(&str, &[&str], &str); 3] = [
+        ("dep_a", &[], dep_a),
+        ("dep_b", &["dep_a"], dep_b),
+        ("main", &["dep_a", "dep_b"], main),
+    ];
     let (o, hits) = outcomes_and_hits_of_apps(&apps, "T");
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
     let of = |n: &str| hits.iter().find(|(t, _)| t == n).map(|(_, h)| h.clone());
-    assert_eq!(of("ReadsWhatTheInstallSaw"), Some(vec!["install-company-triggers-cross-app-order"]), "{hits:?}");
+    assert_eq!(
+        of("ReadsWhatTheInstallSaw"),
+        Some(vec!["install-company-triggers-cross-app-order"]),
+        "{hits:?}"
+    );
     assert_eq!(of("TouchesNoneOfIt"), None, "{hits:?}");
 }
 
@@ -774,7 +782,11 @@ fn company_triggers_subscribers_of_two_apps_that_share_a_table_are_a_flagged_pas
         Some(vec!["install-company-triggers-cross-app-order"]),
         "{hits:?}"
     );
-    assert_eq!(of("TouchesNoneOfIt"), Some(vec!["install-company-triggers-cross-app-order"]), "{hits:?}");
+    assert_eq!(
+        of("TouchesNoneOfIt"),
+        Some(vec!["install-company-triggers-cross-app-order"]),
+        "{hits:?}"
+    );
 }
 
 // ADR-046 amendment 1, A4 item 4: when a Company Triggers subscriber of any installed app cannot run in this runtime, the

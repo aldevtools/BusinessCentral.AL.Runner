@@ -410,7 +410,8 @@ impl Session {
         } else if matches!(self.tx.transaction_type, UPDATE | BROWSE | SNAPSHOT | REPORT) {
             // The carried type keeps the marks of how the test before reached it (a Commit that kept it).
         } else {
-            origin.unknown = true;
+            // No other type is measured: main's mark is kept (never a refusal of a shape main ran).
+            origin.marks = origin.marks.with(Assumption::TransactionTypeCarriesToNextTest);
         }
         // Before the first test method the runner's own transaction has started (`OpenTx::runner_tx`).
         self.tx.open.runner_tx = !self.tx.test_ended;

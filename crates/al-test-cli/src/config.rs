@@ -164,7 +164,10 @@ impl SuiteEntry {
         };
         let bad = || format!("suite {}: test_codeunits `{text}` is not `from..to`", self.name);
         let (from, to) = text.split_once("..").ok_or_else(bad)?;
-        let (from, to): (u32, u32) = (from.trim().parse().map_err(|_| bad())?, to.trim().parse().map_err(|_| bad())?);
+        let (from, to): (u32, u32) = (
+            from.trim().parse().map_err(|_| bad())?,
+            to.trim().parse().map_err(|_| bad())?,
+        );
         if from > to {
             return Err(bad());
         }
@@ -283,7 +286,9 @@ impl OracleFile {
             let mut names = std::collections::BTreeSet::new();
             for suite in &v.suites {
                 suite.settings().map_err(|e| format!("version {}: {e}", v.major))?;
-                suite.codeunit_range().map_err(|e| format!("version {}: {e}", v.major))?;
+                suite
+                    .codeunit_range()
+                    .map_err(|e| format!("version {}: {e}", v.major))?;
                 if !names.insert(suite.name.as_str()) {
                     return Err(format!("version {}: suite `{}` is listed twice", v.major, suite.name));
                 }
