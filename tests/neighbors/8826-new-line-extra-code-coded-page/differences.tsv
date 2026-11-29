@@ -2,5 +2,5 @@
 # The entries of the fix of #8834 are gone since it merged: main has that behavior.
 # An action Caption and a part page's Editable = false are property kinds ListNewLineExtraCodeCodedPageProperties.al measures
 # (al-runner issue 9602): the base refused the landing's refresh; the head runs the page-with-code steps.
-LT NG3 Action Tests::NewLine_ActionProperty_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1346)
-LT NG3 Locked Part Tests::NewLine_PartPageProperty_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1360)
+LT NG3 Action Tests::NewLine_ActionProperty_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, merged, not pinned yet: ListNewLineExtraCodeCodedPageProperties.al:1346)
+LT NG3 Locked Part Tests::NewLine_PartPageProperty_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, merged, not pinned yet: ListNewLineExtraCodeCodedPageProperties.al:1360)

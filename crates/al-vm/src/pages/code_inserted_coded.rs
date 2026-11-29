@@ -259,7 +259,7 @@ impl Session {
                 // trigger, which no measured call runs (:1304, :1360).
                 let binding = match c.binding {
                     ir::Binding::Field(_) | ir::Binding::Var(_) => true,
-                    ir::Binding::Expr(r) => wide && Self::pure_routine(&engine, part_object, r),
+                    ir::Binding::Expr(r) => wide && Self::measured_expression(&engine, part_object, r),
                     _ => false,
                 };
                 own && props
@@ -871,8 +871,10 @@ impl Session {
 // flags the cells set as the literal they set (Editable = true on the page and false on its parts, Extensible = false,
 // BlankZero = true, DrillDown and Lookup = false, MultiLine = true, ShowCaption = false, IndentationColumn = 0, Style = Strong,
 // ObsoleteState = Pending, UpdatePropagation = SubPart); an expression (Visible, Editable and Enabled on a control,
-// CaptionClass) only as one that calls nothing (`pure_routine`), as the cells' variables, array elements, fields of Rec and
-// comparisons of them with a literal are; and StyleExpr only as a name. A systempart is no control of the page (`al-sema`\n// pages.rs).
+// CaptionClass) only in the cells' forms (`measured_expression`): a variable, an array element at a constant index, a field
+// of Rec or of a record variable, or one comparison of such a value with a constant; StyleExpr only as the name of a
+// variable or a field of Rec (`style_name`); IndentationColumn only as the literal 0. At each call the cells' Visible,
+// Editable and Enabled expressions are true; a false one there is refused (`coded_expressions_true`). A systempart is no control of the page (`al-sema`\n// pages.rs).
 /// Which properties `coded_extra_shape` takes: the cells' plain ones, or also those of ListNewLineExtraCodeCodedPageProperties.al.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PropertyKinds {
@@ -929,14 +931,15 @@ impl Session {
         name: &str,
         value: &ir::PropVal,
     ) -> bool {
-        let pure = || matches!(value, ir::PropVal::Routine(r) if Self::pure_routine(engine, object, *r));
+        let pure = || matches!(value, ir::PropVal::Routine(r) if Self::measured_expression(engine, object, *r));
         let text = || matches!(value, ir::PropVal::Lit(_));
         // BC compiles StyleExpr on the client when the page opens, and the runner does not evaluate it: the cells name a variable
-        // or a field of Rec (:1332, :1360); an expression there fails on BC (the neighbor NewLine_StyleExprAsAnExpression).
-        let named = || matches!(value, ir::PropVal::Lit(v) if !v.contains(['(', ')', '[', ']', '+', '-', '*', '/', '<', '>', '=']));
+        // of the page or a field of Rec (:1332, :1360); an expression there fails on BC (the neighbor
+        // NewLine_StyleExprAsAnExpression), and a bare procedure name is no cell's (review of al-runner PR 9617, 11:37Z).
+        let named = || matches!(value, ir::PropVal::Lit(v) if Self::style_name(engine, object, v));
         match (place, name) {
             (Place::HostRepeater, "caption") => text(),
-            (Place::HostRepeater, "indentationcolumn") => lit(value, "0") || pure(),
+            (Place::HostRepeater, "indentationcolumn") => lit(value, "0"),
             (Place::HostField, "applicationarea" | "caption" | "tooltip" | "obsoletetag" | "obsoletereason") => text(),
             (Place::HostField, "editable") => lit(value, "false") || pure(),
             (Place::HostField, "styleexpr") => named(),
@@ -960,24 +963,110 @@ impl Session {
         }
     }
 
-    /// Whether routine `routine` of object `object` (a property expression or a read-only binding) calls nothing: every
-    /// expression is a constant, a load, an operator, a conversion or a field of a record (`for_each_expr_post`).
-    pub(super) fn pure_routine(engine: &crate::Engine, object: usize, routine: usize) -> bool {
+    /// Whether routine `routine` of object `object` (a property expression or a read-only binding) is one of the forms the
+    /// cells use (:1304-:1360; review of al-runner PR 9617, 11:37Z): `exit` of a variable of the page, an element of an array
+    /// variable at a constant index, a field of Rec or of a record variable (a temporary record), or one `=` or `<>`
+    /// comparison of such a value with a constant. Arithmetic, which BC may fail on when it evaluates the expression, and any
+    /// call are other forms.
+    pub(super) fn measured_expression(engine: &crate::Engine, object: usize, routine: usize) -> bool {
         let Some(r) = engine.program.objects.get(object).and_then(|o| o.routines.get(routine)) else {
             return false;
         };
-        let mut pure = true;
-        al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| {
-            pure &= matches!(
-                e,
-                ir::Expr::Const(_)
-                    | ir::Expr::Load(_)
-                    | ir::Expr::Unary(..)
-                    | ir::Expr::Binary(..)
-                    | ir::Expr::Convert(..)
-                    | ir::Expr::FieldOf(..)
+        let [ir::Stmt::Exit(Some(e))] = r.body.stmts().as_slice() else {
+            return false;
+        };
+        fn global(p: &ir::Place) -> bool {
+            matches!(p, ir::Place::Global(_))
+        }
+        fn value(e: &ir::Expr) -> bool {
+            match e {
+                ir::Expr::Convert(_, x) => value(x),
+                ir::Expr::Load(ir::Place::Global(_)) => true,
+                ir::Expr::Load(ir::Place::Index(base, index)) => {
+                    global(base) && matches!(index.as_slice(), [ir::Expr::Const(_)])
+                }
+                ir::Expr::Load(ir::Place::Field(base, _)) => global(base),
+                ir::Expr::FieldOf(x, _) => matches!(**x, ir::Expr::Load(ir::Place::Global(_))),
+                _ => false,
+            }
+        }
+        fn constant(e: &ir::Expr) -> bool {
+            match e {
+                ir::Expr::Convert(_, x) => constant(x),
+                ir::Expr::Const(_) => true,
+                _ => false,
+            }
+        }
+        match e {
+            ir::Expr::Binary(ir::BinOp::Eq | ir::BinOp::Ne, a, b) => {
+                (value(a) && constant(b)) || (constant(a) && value(b))
+            }
+            _ => value(e),
+        }
+    }
+
+    /// Whether StyleExpr text `text` of object `object` names a variable of the object or a field of its source table as
+    /// `Rec.<field>`.
+    fn style_name(engine: &crate::Engine, object: usize, text: &str) -> bool {
+        let Some(o) = engine.program.objects.get(object) else {
+            return false;
+        };
+        let text = text.trim();
+        let Some(field) = text.strip_prefix("Rec.") else {
+            return o.globals.iter().any(|g| g.name.eq_ignore_ascii_case(text));
+        };
+        let field = field.trim().trim_matches('"');
+        let Some((_, source)) = o.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case("SourceTable")) else {
+            return false;
+        };
+        match super::relation_lookup::tables_named(engine, source.trim().trim_matches('"')).as_slice() {
+            [t] => engine.tables[*t]
+                .as_ref()
+                .is_some_and(|d| d.fields.iter().any(|f| f.name.eq_ignore_ascii_case(field))),
+            _ => false,
+        }
+    }
+
+    /// At a TestPage call on control `control` of page `st` while the page-with-code steps of a host of their shape with other
+    /// code run: the cells act only on controls whose Visible, Editable and Enabled expressions are true then (the header of
+    /// ListNewLineExtraCodeCodedPageProperties.al; review of al-runner PR 9617, 11:37Z). A read of a control whose Visible
+    /// expression is false, and a SetValue or an Invoke of one whose Editable or Enabled expression is false, are refused.
+    pub(super) fn coded_expressions_true(
+        &mut self,
+        st: &St,
+        control: Option<usize>,
+        call: Option<TestCall>,
+    ) -> Result<(), Signal> {
+        let Some(idx) = control else {
+            return Ok(());
+        };
+        let active = {
+            let (root, _) = Self::tree_root(st);
+            let r = root.borrow();
+            r.coded_objects == super::state::CodedObjects::Extra && r.coded_line != CodedLine::Off
+        };
+        if !active {
+            return Ok(());
+        }
+        let expression = |s: &Self, name: &str| {
+            matches!(
+                page_of(&s.engine(), st).controls.get(idx).and_then(|c| c.prop(name)),
+                Some(ir::PropVal::Routine(_))
+            )
+        };
+        let acts = matches!(
+            call,
+            Some(TestCall::Write(_)) | Some(TestCall::Other(PageMethod::Invoke))
+        );
+        let refused = (expression(self, "visible") && !self.control_visible(st, idx)?)
+            || (acts && expression(self, "editable") && !self.control_editable(st, idx)?)
+            || (acts && expression(self, "enabled") && !self.control_enabled(st, idx)?);
+        if refused {
+            return unsupported(
+                "a call on a control of a List page of the shape of the page with code whose Visible, Editable or Enabled \
+                 expression is false at the call (not measured)",
             );
-        });
-        pure
+        }
+        Ok(())
     }
 }
