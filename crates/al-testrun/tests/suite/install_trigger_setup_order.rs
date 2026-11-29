@@ -1,6 +1,6 @@
 //! al-runner issue 6718: two apps under test with no dependency path between them. While app A installs, app B's
 //! subscriber to `Global Triggers.GetDatabaseTableTriggerSetup` runs only if BC installed B first (ADR-046 amendment 6:
-//! InstallOrderSubscriberTests.al:66-79, :104-117), and that order is not known. When B's subscriber leaves every flag
+//! corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps, corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers), and that order is not known. When B's subscriber leaves every flag
 //! as it gets it for the table asked about, the outcome is the same in both orders, so A's install code runs. A subscriber
 //! that sets a flag for the table, or does more than set its flags, still stops it.
 

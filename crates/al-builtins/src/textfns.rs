@@ -1,9 +1,9 @@
 //! Text functions and methods, TextBuilder and BigText.
 //!
 //! Positions are 1-based and count UTF-16 code units, like AL. Every behaviour
-//! cites the corpus test that pins it (text/TestStringMethodContracts.al,
-//! TestTextExtended.al, TestTextOperations.al, TestTextProcessingContracts.al,
-//! TestTextBuilder.al, TestBigText.al); cases outside the pinned ones, and every
+//! cites the corpus test that pins it (corpus:"Test String Method Contracts",
+//! corpus:"Test Text Extended", corpus:"Test Text Operations", corpus:"Test Text Processing Contracts",
+//! corpus:"Test TextBuilder", corpus:"Test BigText"); cases outside the pinned ones, and every
 //! error whose text is not pinned, raise `Signal::Unsupported`.
 //!
 //! Entry points: `secret_or_text`, `native_for`.
@@ -22,7 +22,7 @@ fn u16s(s: &str) -> Vec<u16> {
 }
 
 /// The text of `u`, or a refusal naming `op` when `u` holds half of a surrogate pair. Real BC keeps the half in the text
-/// (text/lt-cr-text-leads/CrTextLeads.al:414-439, types/lt-text-char-index/TextCharIndexAssignEdges.al:88-116); this runtime
+/// (corpus:"LT CR Text Leads"/Utf16_SurrogatePairs, corpus:"LT TextIdx Assign"/TextIndex_CharacterValues); this runtime
 /// cannot hold it until ADR-068 is built, and U+FFFD in its place would be a guessed value (hard rule 4).
 fn from_u16(u: &[u16], op: &str) -> Result<String, Signal> {
     String::from_utf16(u)
@@ -30,7 +30,7 @@ fn from_u16(u: &[u16], op: &str) -> Result<String, Signal> {
 }
 
 /// `Text.Substring` and `Text.Remove` through a pair keep the half (ADR-068); the corpus reads the length of the result
-/// (text/text-methods/Index1.Codeunit.al:189 and :192, `'😀a'.Substring(1, 1)` has length 1, `.Remove(1, 1)` length 2).
+/// (corpus:"LT TxA Index 1"/Index_Unicode, `'😀a'.Substring(1, 1)` has length 1, `.Remove(1, 1)` length 2).
 /// A reader that is not audited refuses on the half (ADR-068 item 3).
 fn from_u16_length_pinned(u: &[u16]) -> crate::text::Txt {
     crate::text::Txt::from_units(u)
@@ -63,9 +63,9 @@ fn text(a: &[Value], i: usize) -> Result<crate::text::Txt, Signal> {
 }
 
 /// A Text argument that may be a Guid: the Guid's upper-case text form, as in an assignment. Pinned for the functions that
-/// call this (types/guid/GuidAsTextArgument.al:108-146, Guid_AsTextArgument_MoreStringFunctions: DelStr,
+/// call this (corpus:"LT Guid As Text Argument"/Guid_AsTextArgument_MoreStringFunctions, Guid_AsTextArgument_MoreStringFunctions: DelStr,
 /// PadStr, ConvertStr, IncStr, SelectStr, InsStr, DelChr, Contains, IndexOf, StartsWith, Replace; and
-/// record/Y70Probes.al:264-311, GuidAsText_OtherFunctions: EndsWith, LastIndexOf, Split, TrimStart, TrimEnd,
+/// corpus:"LT Y70 Probes"/GuidAsText_OtherFunctions, GuidAsText_OtherFunctions: EndsWith, LastIndexOf, Split, TrimStart, TrimEnd,
 /// IndexOfAny). Other text functions keep refusing a Guid.
 fn text_or_guid(a: &[Value], i: usize) -> Result<crate::text::Txt, Signal> {
     if let Some(Value::Guid(g)) = a.get(i) {
@@ -92,7 +92,7 @@ fn int(a: &[Value], i: usize) -> Result<i64, Signal> {
         Some(Value::Byte(n)) => Ok(i64::from(*n)),
         // An Option converts to its ordinal (`SelectStr(Target, Text)` with an Option parameter in Base Application's
         // Calculate Standard Cost); the same conversion as `I := OptionValue` (ops::convert).
-        // (corpus text/OptCopyStr_risky.al, OptPadStr_risky.al, OptSelectStr_risky.al)
+        // (corpus:"LT P98 OptCopyStr", corpus:"LT P98 OptPadStr", corpus:"LT P98 OptSelectStr")
         Some(Value::Option(o, _)) => Ok(i64::from(*o)),
         other => unsupported(format!("integer argument {i} of type {}", other.describe())),
     }
@@ -151,7 +151,7 @@ fn contains(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult 
         return v;
     }
     let (s, sub) = (recv_text(&r)?, text_or_guid(a, 0)?);
-    // An empty text is found (types/TestFormatEvaluateTextContracts.al:Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne).
+    // An empty text is found (corpus:"Probe Format Eval Text"/Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne).
     Ok(Value::Boolean(s.contains(sub.as_str())))
 }
 
@@ -167,17 +167,17 @@ fn starts_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
         return v;
     }
     let (s, sub) = (recv_text(&r)?, text_or_guid(a, 0)?);
-    // types/TestFormatEvaluateTextContracts.al:Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne.
+    // corpus:"Probe Format Eval Text"/Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne.
     Ok(Value::Boolean(s.starts_with(sub.as_str())))
 }
 
 fn ends_with(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let (s, sub) = (recv_text(&r)?, text_or_guid(a, 0)?);
-    // types/TestFormatEvaluateTextContracts.al:Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne.
+    // corpus:"Probe Format Eval Text"/Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne.
     Ok(Value::Boolean(s.ends_with(sub.as_str())))
 }
 
-/// The .NET argument errors of the string methods (text/TestProbeTextDateFormatContracts.al:Text_SubstringBounds,
+/// The .NET argument errors of the string methods (corpus:"PA Text Date Format"/Text_SubstringBounds,
 /// Text_IndexOfAndTextBuilderEdges).
 fn out_of_range(msg: &str) -> Signal {
     crate::native::raise::<()>(msg.to_string(), "ArgumentOutOfRange").unwrap_err()
@@ -231,7 +231,7 @@ fn find_ascii(hay: &[u8], needle: &[u8]) -> Option<usize> {
     None
 }
 
-/// 1-based, 0 when absent (TestTextExtended.al TextIndexOf_*).
+/// 1-based, 0 when absent (corpus:"Test Text Extended" TextIndexOf_*).
 fn index_of(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if let Some(v) = crate::marked_text::dispatch(
         crate::marked_text::Kind::Find,
@@ -265,11 +265,11 @@ fn index_of(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult 
         ));
     }
     // Unit by unit, so a lone half is searched as itself (ADR-068; the corpus's Probe Observer searches every observed
-    // text, _fixtures/ProbeObserver.Codeunit.al:105, on the values of types/text-code-char/TextCharIndexAssignEdges.al:116).
+    // text, corpus:"Probe Observer"/ReplaceBetween, on the values of corpus:"LT TextIdx Assign"/TextIndex_CharacterValues).
     let (s, sub) = (st.units(), sb.units());
     let from = if a.len() > 1 {
         let n = int(a, 1)?;
-        // A start outside 1 to the length plus one raises (text/TestProbeTextDateFormatContracts.al:Text_IndexOfAndTextBuilderEdges).
+        // A start outside 1 to the length plus one raises (corpus:"PA Text Date Format"/Text_IndexOfAndTextBuilderEdges).
         if n < 1 || n as usize > s.len() + 1 {
             return Err(out_of_range(
                 "Index was out of range. Must be non-negative and less than or equal to the size of the collection. (Parameter 'startIndex')",
@@ -279,7 +279,7 @@ fn index_of(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult 
     } else {
         0
     };
-    // The empty text is found at the start (types/TestFormatEvaluateTextContracts.al:Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne: IndexOf('') = 1),
+    // The empty text is found at the start (corpus:"Probe Format Eval Text"/Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne: IndexOf('') = 1),
     // at the start index with one (Text_IndexOfAndTextBuilderEdges).
     if sub.is_empty() {
         return Ok(Value::Integer(from as i32 + 1));
@@ -290,18 +290,18 @@ fn index_of(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult 
 /// `LastIndexOf(Value [, StartIndex])`. The empty text is found one past the end
 /// (`'hello'.LastIndexOf('') = 6`); with a 1-based start index the match lies within the first
 /// `StartIndex` characters (`'hello'.LastIndexOf('l', 3) = 3`), both in
-/// types/TestFormatEvaluateTextContracts.al:Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne.
+/// corpus:"Probe Format Eval Text"/Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne.
 fn last_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let (st, sb) = (recv_text(&r)?, text_or_guid(a, 0)?);
     // A start index is valid from 1 to one past the end (corpus
-    // text/text-methods/Search1.Codeunit.al:LastIndexOf_StartIndex: 10 of 9 characters is
-    // allowed, 0, -1 and 100 are not; text/PnATextFunctions.al:LastIndexOf_Cases).
+    // corpus:"LT TxA Search 1"/LastIndexOf_StartIndex: 10 of 9 characters is
+    // allowed, 0, -1 and 100 are not; corpus:"LT PnA Text Functions"/LastIndexOf_Cases).
     // The empty text is found one past the start index (`'abcabcabc'.LastIndexOf('', 5) = 6`).
     let ascii = st.is_ascii() && sb.is_ascii();
     let len = if ascii { st.len() } else { u16s(&st).len() };
     // On an empty text a start index of 0 or 1 finds nothing, and the empty text at 1
-    // (text/text-methods/Search1.Codeunit.al:351,353,355: `E.LastIndexOf('', 1) = 1`, `('a', 1) = 0`, `('a', 0) = 0`,
-    // no error), and `E.LastIndexOf('', 0)` is 1 too (Search1.Codeunit.al:466-487 PW_LastIndexOf_EmptyValue_StartZero).
+    // (corpus:"LT TxA Search 1"/LastIndexOf_StartIndex_Empty: `E.LastIndexOf('', 1) = 1`, `('a', 1) = 0`, `('a', 0) = 0`,
+    // no error), and `E.LastIndexOf('', 0)` is 1 too (corpus:"LT TxA Search 1"/PW_LastIndexOf_EmptyValue_StartZero PW_LastIndexOf_EmptyValue_StartZero).
     if len == 0 && a.len() > 1 && matches!(int(a, 1)?, 0 | 1) {
         return Ok(Value::Integer(if sb.is_empty() { 1 } else { 0 }));
     }
@@ -317,7 +317,7 @@ fn last_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NRe
         len + 1
     };
     // With a start index the empty text is found one past it, but never past the end: `'hello'.LastIndexOf('', 5)` and `('', 6)`
-    // are both 6 (Search1.Codeunit.al:473-484).
+    // are both 6 (corpus:"LT TxA Search 1"/PW_LastIndexOf_EmptyValue_StartZero).
     if sb.is_empty() {
         return Ok(Value::Integer(
             if a.len() > 1 { (start + 1).min(len + 1) } else { start } as i32,
@@ -338,10 +338,10 @@ fn last_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NRe
 fn index_of_any(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let s = u16s(&recv_text(&r)?);
     // The 1-based start index counts in the text: `'Hello, World'.IndexOfAny(['o', ','], 6)` is 6
-    // (types/variant/LTP89TextConst.al:IndexOfAny_Overloads). A start outside the text is not pinned.
+    // (corpus:"LT P89 TextConst Methods"/IndexOfAny_Overloads). A start outside the text is not pinned.
     let from = if a.len() > 1 {
         let n = int(a, 1)?;
-        // One past the end finds nothing and raises nothing (text/text-methods/Search1.Codeunit.al:418-443 `any_start12`).
+        // One past the end finds nothing and raises nothing (corpus:"LT TxA Search 1"/IndexOfAny_StartIndex `any_start12`).
         if n >= 1 && n as usize == s.len() + 1 {
             return Ok(Value::Integer(0));
         }
@@ -375,8 +375,8 @@ fn index_of_any(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NRes
 }
 
 /// `Remove(StartIndex [, Count])`: 1-based, `'Hello, World'.Remove(6)` is `Hello` and `Remove(6, 3)` is `Helloorld`
-/// (types/variant/LTP89TextConst.al:Edit_1). The errors outside the text follow text/text-methods/
-/// Edit1.Codeunit.al:216-330 (Remove_OneArg, Remove_TwoArgs): with one argument a start below 1 is `StartIndex cannot be less
+/// (corpus:"LT P89 TextConst Methods"/Edit_1). The errors outside the text follow text/text-methods/
+/// corpus:"LT TxA Edit 1"/Remove_OneArg, corpus:"LT TxA Edit 1"/Remove_TwoArgs (Remove_OneArg, Remove_TwoArgs): with one argument a start below 1 is `StartIndex cannot be less
 /// than 1.`, one just past the end removes nothing and one further is `startIndex cannot be larger than length of string.`; with
 /// two a start below 1 or a negative count is the non-negative error of `startIndex` (start - 1) or `count`, and a count past the
 /// end is `count ('C') must be less than or equal to 'R'.`. Two arguments with a start further than just past the end are not
@@ -422,7 +422,7 @@ fn remove(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
         }
         if from > len {
             // GetLastErrorText(true): the text for an error without a privacy classification
-            // (errors/last-error/LastErrorFlagRuntimeCodes.al TextSites_ExcludeFlag `textremove_true`; corpus pull request 1327).
+            // (corpus:"ERR LastErr Codes Test" TextSites_ExcludeFlag `textremove_true`; corpus pull request 1327).
             return crate::native::with_origin(
                 Err(out_of_range(
                     "startIndex cannot be larger than length of string. (Parameter 'startIndex')",
@@ -480,7 +480,7 @@ fn trim_with(r: &Option<&mut Value>, a: &[Value], start: bool, end: bool) -> NRe
         ),
         None => None,
     };
-    // An empty set trims white space like no set (text/TestProbeTextDateFormatContracts.al:Text_TrimWithCharacterSet).
+    // An empty set trims white space like no set (corpus:"PA Text Date Format"/Text_TrimWithCharacterSet).
     let strip = |c: char| {
         set.as_ref()
             .filter(|cs| !cs.is_empty())
@@ -519,14 +519,14 @@ fn replace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     }
     let (s, old, new) = (recv_text(&r)?, text_or_guid(a, 0)?, text(a, 1)?);
     if old.utf16_len() == 0 {
-        // types/TestFormatEvaluateTextContracts.al:Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne.
+        // corpus:"Probe Format Eval Text"/Text_EmptyArguments_ContainsStartsEndsAreTrueIndexOfIsOne.
         return raise(
             "The value cannot be an empty string. (Parameter 'oldValue')",
             "Argument",
         );
     }
     // A text with half of a surrogate pair is replaced in unit by unit (ADR-068; the Probe Observer replaces in every
-    // observed text, _fixtures/ProbeObserver.Codeunit.al:32, on the values of TextCharIndexAssignEdges.al:116).
+    // observed text, corpus:"Probe Observer"/Observe, on the values of corpus:"LT TextIdx Assign"/TextIndex_CharacterValues).
     if s.has_lone() || old.has_lone() || new.has_lone() {
         return Ok(Value::Text(crate::text::Txt::from_units(&replace_units(
             &s.units(),
@@ -557,8 +557,8 @@ fn substring(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult
     let start = int(a, 0)?;
     let count = if a.len() > 1 { Some(int(a, 1)?) } else { None };
     if start > len as i64 + 1 {
-        // types/TestFormatEvaluateTextContracts.al:Text_OutOfRangeArguments. GetLastErrorText(true) of `Substring(Start)`: the
-        // text for an error without a privacy classification (errors/last-error/LastErrorFlagRuntimeCodes.al:164, :171); with
+        // corpus:"Probe Format Eval Text"/Text_OutOfRangeArguments. GetLastErrorText(true) of `Substring(Start)`: the
+        // text for an error without a privacy classification (corpus:"ERR LastErr Codes Test"/ArgumentOutOfRange_ExcludeFlag); with
         // a length it is not measured.
         let r = raise(
             "startIndex cannot be larger than length of string. (Parameter 'startIndex')",
@@ -578,7 +578,7 @@ fn substring(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult
     let from = start as usize - 1;
     let to = match count {
         Some(c) if c < 0 => return Err(start_error("length", c)),
-        // A count past the end is clamped (types/TestFormatEvaluateTextContracts.al:Text_OutOfRangeArguments:
+        // A count past the end is clamped (corpus:"Probe Format Eval Text"/Text_OutOfRangeArguments:
         // 'hello'.Substring(2, 10) = 'ello').
         Some(c) => len.min(from + c as usize),
         None => len,
@@ -600,13 +600,13 @@ fn pad(r: &Option<&mut Value>, a: &[Value], left: bool) -> NResult {
     let (Some(f), None) = (it.next(), it.next()) else {
         return unsupported("PadLeft/PadRight with a fill that is not one character");
     };
-    // text/text-methods/Edit1.Codeunit.al:41-63,114-136; text/textconst-label/P103TextConstEdit.al:98-126.
+    // corpus:"LT TxA Edit 1"/PadLeft_Basic, corpus:"LT TxA Edit 1"/PadRight_Basic; corpus:"LT P103 TC Edge"/P103_TcPadRemove_Edge.
     if width < 0 {
         let e = Err(out_of_range(&format!(
             "totalWidth ('{width}') must be a non-negative value. (Parameter 'totalWidth')\\Actual value was {width}."
         )));
         // GetLastErrorText(true) of PadLeft and PadRight: the text for an error without a privacy classification
-        // (errors/last-error/LastErrorFlagRuntimeCodes.al:166, :174; PadRight: TextSites_ExcludeFlag `padright_true`, corpus
+        // (corpus:"ERR LastErr Codes Test"/ArgumentOutOfRange_ExcludeFlag; PadRight: TextSites_ExcludeFlag `padright_true`, corpus
         // pull request 1327).
         return crate::native::with_origin(
             e,
@@ -632,7 +632,7 @@ fn pad_right(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult
 
 /// Separators are whole strings, tried in the order given at each position; a list of
 /// characters separates at each character; no separator splits on white space. Empty parts
-/// are kept (TestTextExtended.al TextSplit_*).
+/// are kept (corpus:"Test Text Extended" TextSplit_*).
 fn split(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let s = u16s(&recv_text(&r)?);
     let seps: Vec<Vec<u16>> = match a {
@@ -656,7 +656,7 @@ fn split(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
             .collect::<Result<_, _>>()?,
     };
     // An empty separator never matches; a list of only empty separators does not split at all
-    // (types/TestFormatEvaluateTextContracts.al:Text_Split_TriesSeparatorsInOrderAndKeepsEmptyParts:
+    // (corpus:"Probe Format Eval Text"/Text_Split_TriesSeparatorsInOrderAndKeepsEmptyParts:
     // 'hello'.Split('') has one part).
     let whitespace = seps.is_empty();
     let seps: Vec<Vec<u16>> = seps.into_iter().filter(|s| !s.is_empty()).collect();
@@ -685,7 +685,7 @@ fn split(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
 // -------------------------------------------------------- functions
 
 /// Simultaneous mapping: each character of `FromCharacters` becomes the character at the same
-/// position of `ToCharacters` (TestTextProcessingContracts.al ConvertStr_Swap_IsSimultaneous).
+/// position of `ToCharacters` (corpus:"Test Text Processing Contracts" ConvertStr_Swap_IsSimultaneous).
 fn convert_str(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if let Some(v) = crate::marked_text::dispatch(
         crate::marked_text::Kind::Map,
@@ -699,7 +699,7 @@ fn convert_str(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     }
     let (s, from, to) = (text_or_guid(a, 0)?, u16s(&text(a, 1)?), u16s(&text(a, 2)?));
     if from.len() != to.len() {
-        // types/TestFormatEvaluateTextContracts.al:Text_OutOfRangeArguments.
+        // corpus:"Probe Format Eval Text"/Text_OutOfRangeArguments.
         return raise(
             format!(
                 "ALConvertStr expects 2 strings in the conversion to be of equal length: Converting from {} to {}.",
@@ -717,7 +717,7 @@ fn convert_str(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
 }
 
 /// `DelChr(String [, Where [, Which]])`: `Where` is `<` (leading), `>` (trailing), `<>` (both) or
-/// `=` (all); `Which` is the set of characters (a space when omitted: TestTextExtended.al
+/// `=` (all); `Which` is the set of characters (a space when omitted: corpus:"Test Text Extended"
 /// DelChr_TrimLeadingAndTrailingSpaces).
 fn del_chr(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let s = text_or_guid(a, 0)?;
@@ -729,9 +729,9 @@ fn del_chr(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     };
     let strip = |c: char| which.contains(&c);
     // Where is up to three of `=`, `<`, `>` in any order: an `=` deletes everywhere, else `<` and `>` trim that end
-    // (text/text-methods/P136Text.al:P136_DelChr_ThreeCharWhere and P136_DelChr_DoubledAndOddWhere: `=<>`, `<=>`,
+    // (corpus:"LT P136 DelChr"/P136_DelChr_ThreeCharWhere and P136_DelChr_DoubledAndOddWhere: `=<>`, `<=>`,
     // `=>`, `<<`, `>>`, `==`, `<>>`, `<<>`, `><`). An empty Where changes nothing; any other character is an error.
-    // Four and five characters read the same way (EvaluateDelChrEdges.al:DelChr_WhereLongerThanOne `=<>=`, `<<<<`, `<>=<`, `=<>=<`); longer texts are not pinned.
+    // Four and five characters read the same way (corpus:"LT Evaluate DelChr Edges"/DelChr_WhereLongerThanOne `=<>=`, `<<<<`, `<>=<`, `=<>=<`); longer texts are not pinned.
     if wh.chars().any(|c| !matches!(c, '=' | '<' | '>')) {
         return raise("Incorrect use of the where parameter.", "ALSystemString");
     }
@@ -751,8 +751,8 @@ fn del_chr(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
 }
 
 /// Increments the last block of digits, keeping its width; no digit gives an empty text
-/// (TestTextExtended.al IncStr_*, TestTextProcessingContracts.al IncStr_*; digits that are not at
-/// the end: types/TestFormatEvaluateTextContracts.al:IncStr_IncrementsTheLastDigitBlock,
+/// (corpus:"Test Text Extended" IncStr_*, corpus:"Test Text Processing Contracts" IncStr_*; digits that are not at
+/// the end: corpus:"Probe Format Eval Text"/IncStr_IncrementsTheLastDigitBlock,
 /// `IncStr('A1B') = 'A2B'`).
 fn inc_str(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let by: i128 = if a.len() > 1 { i128::from(int(a, 1)?) } else { 1 };
@@ -768,13 +768,13 @@ fn inc_str(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let (head, rest) = chars.split_at(first);
     let (num, tail) = rest.split_at(last + 1 - first);
     // The digit block plus the increment, keeping the width of the block (`A099` gives `A100`, `A9` gives `A10`);
-    // a negative increment subtracts (text/TestProbeTextDateFormatContracts.al:Text_IncStrAndConvertStr).
+    // a negative increment subtracts (corpus:"PA Text Date Format"/Text_IncStrAndConvertStr).
     let digits: String = num.iter().collect();
     let Ok(value) = digits.parse::<i128>() else {
         return unsupported("IncStr of a digit block beyond 38 digits (not pinned)");
     };
     let sum = value + by;
-    // text/text-methods/IncStr.Codeunit.al:141-219; the BigInteger increment: BM_IncStr_BigIntegerIncrement `big_neg_below_zero`.
+    // corpus:"LT TxB IncStr"/IncStrIncrement, corpus:"LT TxB IncStr"/IncStrIncrementErrors; the BigInteger increment: BM_IncStr_BigIntegerIncrement `big_neg_below_zero`.
     if sum < 0 {
         return raise("The result of incrementing cannot be negative.", "InvalidOperation");
     }
@@ -789,7 +789,7 @@ fn pad_str(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let len = int_or_decimal(a, 1)?;
     let fill = if a.len() > 2 { text(a, 2)? } else { " ".into() };
     let mut it = fill.chars();
-    // A fill that is not one character and a negative length are range errors (text/text-methods/PadStr.Codeunit.al:
+    // A fill that is not one character and a negative length are range errors (corpus:"LT TxB PadStr":
     // 37-73, 100-118). Both at once is not pinned.
     let (Some(f), None) = (it.next(), it.next()) else {
         if len < 0 {
@@ -801,7 +801,7 @@ fn pad_str(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
         return Err(permitted("PADSTR", 2, len, "0", INT_MAX));
     };
     let u = u16s(&s);
-    // Shorter than the text truncates (TestTextProcessingContracts.al PadStr_LengthLessThanStringLen_Truncates).
+    // Shorter than the text truncates (corpus:"Test Text Processing Contracts" PadStr_LengthLessThanStringLen_Truncates).
     if want <= u.len() {
         return Ok(Value::Text(from_u16(&u[..want], "PadStr")?.into()));
     }
@@ -810,8 +810,8 @@ fn pad_str(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     Ok(Value::Text(out.into()))
 }
 
-// A cut through a pair keeps the half, and a half of the text stays (ADR-068; text/CrTextLeads.al:428,442 `delstr_2_1`,
-// text/text-methods/Index1.Codeunit.al:371,380).
+// A cut through a pair keeps the half, and a half of the text stays (ADR-068; corpus:"LT CR Text Leads"/Utf16_SurrogatePairs#'delstr_2_1' `delstr_2_1`,
+// corpus:"LT TxA Index 1"/LT_BU_Index_SurrogatePairs).
 fn del_str(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if let Some(v) = crate::marked_text::dispatch(
         crate::marked_text::Kind::Delete,
@@ -825,7 +825,7 @@ fn del_str(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     }
     let s = text_or_guid(a, 0)?.units();
     let pos = int_or_decimal(a, 1)?;
-    // text/TestProbeTextDateFormatContracts.al:Text_DelStrInsStr: the position must be 1 or more (the upper bound the
+    // corpus:"PA Text Date Format"/Text_DelStrInsStr: the position must be 1 or more (the upper bound the
     // message names is 2048 without a length and the largest Integer with one); a length must be 0 or more.
     if pos < 1 {
         return Err(permitted(
@@ -842,7 +842,7 @@ fn del_str(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
             return Err(permitted("DELSTR", 3, n, "0", INT_MAX));
         }
     }
-    // A position past the end deletes nothing (types/TestFormatEvaluateTextContracts.al:Text_OutOfRangeArguments).
+    // A position past the end deletes nothing (corpus:"Probe Format Eval Text"/Text_OutOfRangeArguments).
     if pos as usize > s.len() {
         return Ok(Value::Text(crate::text::Txt::from_units(&s)));
     }
@@ -864,7 +864,7 @@ fn ins_str(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if pos < 1 {
         return Err(permitted("INSSTR", 3, pos, "1", INT_MAX));
     }
-    // A position past the end appends (types/TestFormatEvaluateTextContracts.al:Text_OutOfRangeArguments).
+    // A position past the end appends (corpus:"Probe Format Eval Text"/Text_OutOfRangeArguments).
     let at = (pos as usize - 1).min(s.len());
     let mut out = s[..at].to_vec();
     out.extend_from_slice(&sub);
@@ -873,7 +873,7 @@ fn ins_str(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
 }
 
 /// An index outside the list raises with the text and code of
-/// types/TestFormatEvaluateTextContracts.al:SelectStr_IndexOutsideTheList_Throws (indexes 4, 0 and -1).
+/// corpus:"Probe Format Eval Text"/SelectStr_IndexOutsideTheList_Throws (indexes 4, 0 and -1).
 fn select_str(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if let Some(v) = crate::marked_text::dispatch_select_str(select_str, c, a) {
         return v;
@@ -908,7 +908,7 @@ fn secret_content(v: &Value) -> Result<String, Signal> {
             _ => unsupported("SecretText holding something else"),
         },
         // A Text or Code variable is taken as its content where a SecretText is expected
-        // (types/text-code-char/SecretTextFromText.al:SecretStrSubstNo_TextArgument, SecretText_TextToParameter).
+        // (corpus:"LT SecretText From Text"/SecretStrSubstNo_TextArgument, SecretText_TextToParameter).
         Value::Text(t) | Value::Code(t) if !t.has_marker() => Ok(t.to_string()),
         other => unsupported(format!("{} used as a SecretText", other.describe())),
     }
@@ -922,7 +922,7 @@ pub fn secret_or_text(v: &Value) -> Result<String, Signal> {
     }
 }
 
-/// Emptiness is zero length: a single space is content (types/TestSecretText.al).
+/// Emptiness is zero length: a single space is content (corpus:"Test SecretText").
 fn secret_is_empty(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     match r {
         Some(v) => Ok(Value::Boolean(secret_content(v)?.is_empty())),
@@ -931,7 +931,7 @@ fn secret_is_empty(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> N
 }
 
 /// `Unwrap()`: the text the secret carries, "the one API that returns the plain text"
-/// (types/TestSecretText.al:43); a never-assigned secret is empty.
+/// (the file header of corpus:"Test SecretText"); a never-assigned secret is empty.
 fn secret_unwrap(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     match r {
         Some(v) => Ok(Value::Text(secret_content(v)?.into())),
@@ -974,7 +974,7 @@ fn with_string<T>(h: &Rc<RefCell<LibraryValue>>, f: impl FnOnce(&mut crate::text
 }
 
 /// A TextBuilder whose text outgrew its capacity takes the larger of the length it needs and twice the capacity it had (types/
-/// lt-format-codes-textbuilder-pagerun-labels/P144TextBuilderCapacity.al:P144_Growth_ByAppend: 16, 32, 64, 128, then 1000 for an append
+/// corpus:"LT P144 TB Capacity"/P144_Growth_ByAppend: 16, 32, 64, 128, then 1000 for an append
 /// that needs 1000; P144_Growth_BigAppendAtOnce: 40, 500, then 1000 for the 503 an AppendLine needs).
 fn grow_capacity(h: &Rc<RefCell<LibraryValue>>) {
     let (len, cap) = match &*h.borrow() {
@@ -1002,8 +1002,8 @@ fn text_len_over(s: &str, cap: i64) -> i64 {
 
 /// A Text argument of a TextBuilder method. A call stack text (it holds `CALL_STACK_MARK`) is carried into the builder
 /// and out of `ToText` like `+` carries it; no text function reads it (al-runner issue 6310; corpus
-/// errors/last-error/WdCallStackToBlob.al, codeunit 90742: the call stack text round-trips and is not empty).
-/// A Guid is its upper-case braced text, also inside a Variant (text/textbuilder-bigtext/Y49TextBuilderGuid.al:60-219:
+/// corpus:"LT WD Call Stack To Blob", codeunit 90742: the call stack text round-trips and is not empty).
+/// A Guid is its upper-case braced text, also inside a Variant (corpus:"LT Y49 TB Guid"/TbAppendGuid_Field_Filter, corpus:"LT Y49 TB Guid"/TrySetFilter, corpus:"LT Y49 TB Guid"/TbAppendGuid_Parameter, corpus:"LT Y49 TB Guid"/TbAppendLineGuid_Insert, corpus:"LT Y49 TB Guid"/TbAppendGuid_Case, corpus:"LT Y49 TB Guid"/TbAppendGuid_Variant, corpus:"LT Y49 TB Guid"/TryAppendVariant:
 /// Append, AppendLine, Insert, both texts of Replace).
 fn tb_text(a: &[Value], i: usize) -> Result<crate::text::Txt, Signal> {
     match a.get(i) {
@@ -1033,8 +1033,8 @@ fn tb_append(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult
 /// `Append` of a Variant (lowering picks this for an argument that is a Variant variable or parameter): a Variant holding an Integer, BigInteger, Decimal, Boolean, Date, Time or DateTime raises the
 /// Variant-to-Text conversion error and appends nothing; a Text or Code appends. Pinned for Date (also blank), DateTime (also blank),
 /// Time, Decimal, Boolean and Integer, and for the fields of every such type through `RecordRef.FieldIndex(i).Value()`
-/// (text/textbuilder-bigtext/TextBuilderAppendVariant.al:Variant_Dates, Variant_Decimals, Variant_OtherTypes, RecordRef_FieldIndexValue;
-/// format-evaluate/NumberToTextIsFormat.al:193-216, TextBuilderAppend_VariantNumber_Result). Other kinds keep the plain
+/// (corpus:"LT TBV Tests"/Variant_Dates, Variant_Decimals, Variant_OtherTypes, RecordRef_FieldIndexValue;
+/// corpus:"LT NumTxt Format"/TextBuilderAppend_VariantNumber_Result, TextBuilderAppend_VariantNumber_Result). Other kinds keep the plain
 /// `Append`. A `FieldRef.Value()` written directly as the argument stays on `tb_append`, which refuses a number (only the form through
 /// a Variant parameter is pinned).
 pub fn tb_append_variant(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -1056,7 +1056,7 @@ pub fn tb_append_variant(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
 
 /// `Append(FieldRef.Value())` written directly as the argument appends the value as `Format` shows it, for the field types the
 /// corpus pins: Integer, Decimal, Boolean, Date (blank and set) and Code
-/// (text/textbuilder-bigtext/TextBuilderAppendFieldDirect.al, through `FieldRef` and `RecordRef.FieldIndex(i)`), and
+/// (corpus:"LT TBD Tests", through `FieldRef` and `RecordRef.FieldIndex(i)`), and
 /// Enum and Option (caption), BigInteger, Time, DateTime, Duration, DateFormula, Guid, Blob (`*`, one space when empty), Media,
 /// MediaSet and RecordId, set and blank (text/text-methods/Y49FieldRefIntoText.al:356-470).
 /// Other kinds are refused.
@@ -1091,8 +1091,8 @@ pub fn tb_append_field_value(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     }
 }
 
-/// The line terminator is a carriage return and a line feed (types/TestFormatEvaluateTextContracts.al:
-/// TextBuilder_AppendLine_EndsWithNewLineOnly, text/TestTextBuilder.al:TextBuilder_AppendLine_AddsNewline).
+/// The line terminator is a carriage return and a line feed (corpus:"Probe Format Eval Text":
+/// TextBuilder_AppendLine_EndsWithNewLineOnly, corpus:"Test TextBuilder"/TextBuilder_AppendLine_AddsNewline).
 fn tb_append_line(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     let t = if a.is_empty() {
@@ -1126,7 +1126,7 @@ fn tb_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResul
         start
     };
     if start < 1 || count < 0 || (start as usize - 1) + count as usize > u.len() {
-        // Outside the text BC raises no error (TxCTextBuilderEdit.al:333-363 ToText_Errors, ToText_EmptyBuilder: a negative
+        // Outside the text BC raises no error (corpus:"LT TxC TB ToText"/ToText_Errors, corpus:"LT TxC TB ToText"/ToText_EmptyBuilder ToText_Errors, ToText_EmptyBuilder: a negative
         // start or count, a count past the end, a start past the end); what text it gives is not pinned, so the result is
         // a value every read of which is refused.
         return Ok(Value::Unknown(
@@ -1160,8 +1160,8 @@ fn tb_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
 }
 
 /// `Length(N)` cuts the text to N characters or extends it with NUL characters, and the capacity grows to hold it
-/// (text/textbuilder-bigtext/TxCTextBuilderBasics.al:230-257 Length_Getter_Setter; TxCTextBuilderEdit.al:556-567
-/// Length_Larger_Than_Capacity); above the largest capacity it overflows (TxCTextBuilderBasics.al:267-270). A negative length,
+/// (corpus:"LT TxC TB Clear Len"/Length_Getter_Setter Length_Getter_Setter; corpus:"LT TxC TB MaxCap"/Length_Larger_Than_Capacity
+/// Length_Larger_Than_Capacity); above the largest capacity it overflows (corpus:"LT TxC TB Clear Len"/Length_Errors). A negative length,
 /// and the answer of the setter, are not pinned.
 fn tb_set_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
@@ -1185,7 +1185,7 @@ fn tb_set_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> N
 
 /// `Replace(Old, New, StartIndex, Count)` replaces within the Count characters from StartIndex (1-based): `aXaXaXaX` with `X`
 /// to `-` from 2 for 4 is `a-a-aXaX`, `aX` to `-` from 1 for 4 is `--aXaX`. A start below 1, a negative count, or a range past
-/// the end is the argument error and leaves the text (text/textbuilder-bigtext/TxCTextBuilderEdit.al:235-304, from 0, -1 and
+/// the end is the argument error and leaves the text (corpus:"LT TxC TB Replace"/Replace_StartCount, corpus:"LT TxC TB Replace"/Replace_StartCount_Errors, from 0, -1 and
 /// `5, 5` of six characters); an empty range just past the end changes nothing. The answer of the call is not pinned.
 fn tb_replace_range(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
@@ -1222,13 +1222,13 @@ fn tb_replace_range(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
 
 fn tb_clear(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     let h = string_of(r)?;
-    // Clear keeps the capacity (text/textbuilder-bigtext/TxCTextBuilderBasics.al:Clear_Basics `capKept`).
+    // Clear keeps the capacity (corpus:"LT TxC TB Clear Len"/Clear_Basics `capKept`).
     let cap = capacity_of(&h);
     *h.borrow_mut() = LibraryValue::TextCap(Default::default(), cap);
     Ok(Value::Null)
 }
 
-/// The capacity of a TextBuilder: 16 until it is set (TxCTextBuilderBasics.al:Capacity_Defaults, also after `Append('abc')`),
+/// The capacity of a TextBuilder: 16 until it is set (corpus:"LT TxC TB Capacity"/Capacity_Defaults, also after `Append('abc')`),
 /// then the set value; it grows by doubling when the text outgrows it (only "at least the length" is pinned:
 /// Capacity_GrowsWithAppend, Length_Larger_Than_Capacity; docs/probes-needed.md "TextBuilder.Capacity").
 fn capacity_of(h: &Rc<RefCell<LibraryValue>>) -> i32 {
@@ -1238,7 +1238,7 @@ fn capacity_of(h: &Rc<RefCell<LibraryValue>>) -> i32 {
     }
 }
 
-/// `Capacity()` reads and `Capacity(N)` sets the capacity (TxCTextBuilderBasics.al:Capacity_Setter: `Capacity(100)` reads 100;
+/// `Capacity()` reads and `Capacity(N)` sets the capacity (corpus:"LT TxC TB Capacity"/Capacity_Setter: `Capacity(100)` reads 100;
 /// `Capacity(6)` on six characters reads 6). A capacity below the length is not pinned.
 fn tb_capacity(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
@@ -1260,8 +1260,8 @@ fn tb_capacity(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     Ok(Value::Integer(n as i32))
 }
 
-/// `Insert(Position, Text)` puts the text before 1-based `Position` (TestTextBuilder.al
-/// TextBuilder_Insert_InsertsAtPosition, TestTextProcessingContracts.al TextBuilder_Insert_AtOne_Prepends).
+/// `Insert(Position, Text)` puts the text before 1-based `Position` (corpus:"Test TextBuilder"
+/// TextBuilder_Insert_InsertsAtPosition, corpus:"Test Text Processing Contracts" TextBuilder_Insert_AtOne_Prepends).
 fn tb_insert(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     let (pos, t) = (int(a, 0)?, tb_text(a, 1)?);
@@ -1291,7 +1291,7 @@ fn tb_insert(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult
     Ok(Value::Boolean(true))
 }
 
-/// `Remove(StartIndex, Count)`: 1-based start (TestTextBuilder.al TextBuilder_Remove_RemovesChars).
+/// `Remove(StartIndex, Count)`: 1-based start (corpus:"Test TextBuilder" TextBuilder_Remove_RemovesChars).
 fn tb_remove(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     let (start, count) = (int(a, 0)?, int(a, 1)?);
@@ -1311,7 +1311,7 @@ fn tb_remove(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult
 }
 
 /// `EnsureCapacity(N)` makes the capacity at least N and answers true; N above the maximum is an overflow; zero and a negative N
-/// change nothing (TxCTextBuilderBasics.al:EnsureCapacity_Basics).
+/// change nothing (corpus:"LT TxC TB Capacity"/EnsureCapacity_Basics).
 fn tb_ensure_capacity(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     let n = int(a, 0)?;
@@ -1319,9 +1319,9 @@ fn tb_ensure_capacity(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value])
         return crate::native::raise("Arithmetic operation resulted in an overflow.", "AL:Overflow");
     }
     // A negative capacity whose answer is used answers false and changes nothing, on an empty builder and on one holding 'abc',
-    // with capacity 16 and 50 (format-evaluate/AxFillerBuilderAutoFormat.al:156-185, `Ret := TB.EnsureCapacity(-1)`
-    // in a TryFunction; TxCTextBuilderBasics.al:356 raises nothing either). Called as a statement on a builder that holds text it
-    // is an argument error (format-evaluate/P144TextBuilderCapacity.al:160-173: 'abc' appended,
+    // with capacity 16 and 50 (corpus:"LT AX Filler Builder AutoFmt"/EnsureCapacityMinus1_EmptyBuilders, corpus:"LT AX Filler Builder AutoFmt"/EnsureCapacityMinus1_AbcBuilders, `Ret := TB.EnsureCapacity(-1)`
+    // in a TryFunction; corpus:"LT TxC TB Capacity"/EnsureCapacity_Basics raises nothing either). Called as a statement on a builder that holds text it
+    // is an argument error (corpus:"LT P144 TB Capacity"/P144_EnsureCapacity_Negative: 'abc' appended,
     // capacity 16). Called as a statement on an empty builder is not pinned.
     if n < 0 {
         if ctx.ret_used() {
@@ -1367,7 +1367,7 @@ fn tb_replace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResul
 }
 
 /// `AddText(Text or BigText [, Position])`: appends; with a position the text goes in before that character, at the end when the
-/// position is past it, and a position below 1 is the range error of INSSTR (format-evaluate/P93BigText.al:
+/// position is past it, and a position below 1 is the range error of INSSTR (corpus:"LT P93 BigText":
 /// 95-235, a BigText added to itself included).
 fn bt_add_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
@@ -1398,7 +1398,7 @@ fn bt_add_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
 }
 
 /// `Read(InStream)`: answers true and REPLACES the text the BigText holds
-/// (corpus types/PEOptionEnumBigText.al:463-512).
+/// (corpus:"PE BigText Probe"/Read_Utf8BytesAsWindows1252, corpus:"PE BigText Probe"/Read_IntoBigTextThatHasText_ReplaceOrAppend, corpus:"PE BigText Probe"/Read_EmptyStream_AndTwice).
 fn bt_read(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     // A whole read of rendered report content gives its mark (ADR-040 amendment 2026-11-12, A2; `rendered_text`).
@@ -1423,11 +1423,11 @@ fn bt_length(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult
     Ok(Value::Integer(with_string(&h, |s| Value::text_len(s)) as i32))
 }
 
-/// 1-based position of the first occurrence, 0 when absent (session-system/TestSystemExtended.al BigTextTextPos_*).
+/// 1-based position of the first occurrence, 0 when absent (corpus:"Test System Extended" BigTextTextPos_*).
 fn bt_text_pos(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     let (hay, needle) = (with_string(&h, |s| u16s(s)), u16s(&text(a, 0)?));
-    // An empty text is not found, in an empty BigText and in one with text (streams/StTBigText.al:39 `textpos-empty`, :198 `empty`).
+    // An empty text is not found, in an empty BigText and in one with text (corpus:"LT StT BigText"/EmptyBigText#'textpos-empty' `textpos-empty`, corpus:"LT StT BigText"/TextPosForms#'empty' `empty`).
     if needle.is_empty() {
         return Ok(Value::Integer(0));
     }
@@ -1437,7 +1437,7 @@ fn bt_text_pos(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
 /// `GetSubText(var Text, Position [, Length])`; returns the number of characters.
 /// `GetSubText(var Text or BigText, Position [, Length])` answers the number of characters it gives: from the position to the end,
 /// or at most Length; a position past the end gives nothing. A position below 1 and a negative length are the range errors of
-/// COPYSTR (format-evaluate/P93BigText.al:237-347). Both at once, and an empty part into a BigText that holds
+/// COPYSTR (corpus:"LT P93 BigText"). Both at once, and an empty part into a BigText that holds
 /// text, are not pinned.
 fn bt_get_sub_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
@@ -1504,7 +1504,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("Text" | "Label", "Substring", _) => substring,
         ("Text" | "Label", "PadLeft", _) => pad_left,
         ("Text" | "Label", "PadRight", _) => pad_right,
-        // A Label has Split like a Text (corpus types/PVLabelSplitForeach.al, staging 8217373).
+        // A Label has Split like a Text (corpus:"PV Label Foreach Probe", staging 8217373).
         ("Text" | "Label", "Split", _) => split,
         ("Text", "ConvertStr", [_, _, _]) => convert_str,
         ("Text", "DelChr", _) => del_chr,

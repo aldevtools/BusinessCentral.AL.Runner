@@ -20,17 +20,17 @@ fn dec(v: &Value) -> Option<Decimal> {
 }
 
 /// `Round(Number, Precision, Direction)`: the nearest multiple of `Precision`, halves away from
-/// zero (session-system/TestSystemComplete.al:88-113, types/TestArithmeticContracts.al:126-130);
-/// `'='` is the default direction (TestArithmeticContracts.al:108-115), `'>'` rounds away from zero and
-/// `'<'` towards it, on negative numbers too (TestArithmeticContracts.al:82-97,
-/// types/TestDateRoundFormatStringContracts.al:Round_DefaultPrecision_Directions_AndPrecisions). The
-/// default precision is 0.01 (same test). A precision of 0 or -1 raises (types/TestProbeScalarContracts.al:477-528),
+/// zero (corpus:"Test System Complete"/System_Round_HalfValue_RoundsHalfUp, corpus:"Test System Complete"/System_Round_WithPrecision, corpus:"Test System Complete"/System_Round_NegativeValue_RoundsHalfAwayFromZero, corpus:"Test Arithmetic Contracts"/Round_DefaultDirection_IsHalfAwayFromZero);
+/// `'='` is the default direction (corpus:"Test Arithmetic Contracts"/Round_Nearest_BankersRounding), `'>'` rounds away from zero and
+/// `'<'` towards it, on negative numbers too (corpus:"Test Arithmetic Contracts"/Round_HalfUp_UsesGreaterDirection, corpus:"Test Arithmetic Contracts"/Round_HalfDown_UsesLessDirection,
+/// corpus:"Probe Date Round Format"/Round_DefaultPrecision_Directions_AndPrecisions). The
+/// default precision is 0.01 (same test). A precision of 0 or -1 raises (corpus:"PA Scalar Contracts"/Round_PrecisionAndPower),
 /// a smaller one is refused.
 ///
 /// A Duration rounds its milliseconds the same way and gives a Decimal (types/duration/BcRoundDuration.al:51-143: zero,
 /// positive and negative durations by 1, 1000 with each direction, 0.5 and 60000; no precision; the result type). Its errors are
 /// pinned for a precision of 0 and -1000 (shown as `1,000`) and the direction `x` (:91-109). Any direction text other than `=`, `>`
-/// and `<` raises InvalidValue (types/decimal-integer/Round.al:118-138, :435-505; BcRoundDuration.al:163-190).
+/// and `<` raises InvalidValue (corpus:"LT SyT Round"/Round_InvalidDirection, corpus:"LT SyT Round"/RO_Round_InvalidDirection_Texts, corpus:"LT SyT Round"/RO_Round_InvalidDirection_CodeunitRun; BcRoundDuration.al:163-190).
 fn round(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if let (Value::SqlCount(_), 2) = (&a[0], a.len()) {
         return crate::sqlcount::round_whole(&a[0], a.get(1))
@@ -51,7 +51,7 @@ fn round(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
             None => return unsupported(format!("Round with a Precision of {}", p.describe())),
         },
     };
-    // types/TestProbeScalarContracts.al:Round_PrecisionAndPower, `round_prec_neg` (-1) and `round_prec_zero` (0):
+    // corpus:"PA Scalar Contracts"/Round_PrecisionAndPower, `round_prec_neg` (-1) and `round_prec_zero` (0):
     // the shown "current value" of -1 is 1; other non-positive precisions are not measured.
     if precision <= Decimal::ZERO {
         let shown = if precision.is_zero() {
@@ -61,7 +61,7 @@ fn round(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         } else if precision == Decimal::from(-1000) && duration {
             "1,000"
         } else if precision > Decimal::NEGATIVE_ONE && !duration {
-            // -0.1 shows 0.1 (errors/PnBDateFormat.al:387-407, Round_Precision `precisionNegative`).
+            // -0.1 shows 0.1 (corpus:"LT PnB Format Round Power"/Round_Precision, Round_Precision `precisionNegative`).
             return crate::native::raise(
                 format!(
                     "The value of ROUND parameter 2 is outside of the permitted range. The current value is: {}. The permitted range is: from 1 to 2,147,483,647.",
@@ -100,7 +100,7 @@ fn round(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     // The result (the rounded steps times the precision as written) keeps the decimals of the precision, zeros included:
     // `Round(2.5, 0.01)` is `2.50`, `Round(3, 0.25)` is `3.00`, `Round(1, 0.01)` is `1.00` (shown as `1` in the dataset,
     // `decimal_scale.rs`, but `Round(1, 0.01) * 2.50` is `2.5000`): tests/al-language/reports/dataset/
-    // DatasetDecimalRoundScale.al:29-183 and DatasetDecimalRoundScaleSources.al:35-90, :470-615.
+    // corpus:"RPT DecRound Tests" and corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_WholeNumberWithOneDecimal_PowerOfTen, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_WholeNumberWithMoreDecimals_PowerOfTen, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_WholeNumberWithOneDecimal_QuarterPrecision, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_OneDecimal_HalfPrecisionWrittenWithZero, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_OneDecimal_PrecisionWrittenWithZero, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_ProductOfLiteralWithTrailingZero, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_RoundOfWholeNumberToHundredths, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_RoundWithDecimalsToOne, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_RoundToMinusOne, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_RoundToZero, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_LiteralOneWithOneDecimal, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_LiteralMinusOne, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_LiteralZero, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_LiteralTen, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_DifferenceIsOne, corpus:"RPT DecRound Source Tests"/Dataset_Decimal_RoundScale_One_ProductIsOneThenTimesDecimal.
     match whole.checked_mul(precision) {
         Some(r) => Ok(Value::Decimal(r)),
         None => unsupported("Round outside the Decimal range"),
@@ -108,15 +108,15 @@ fn round(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 /// A result that no Decimal holds: a too large result, zero to a negative power, a negative base to a fractional power
-/// (types/TestProbeScalarContracts.al:Round_PrecisionAndPower, `power_2_100`, `power_0_neg1`, `power_neg2_0_5`, `power_2_1000`;
+/// (corpus:"PA Scalar Contracts"/Round_PrecisionAndPower, `power_2_100`, `power_0_neg1`, `power_neg2_0_5`, `power_2_1000`;
 /// a product, `ops/decimal_overflow.rs`).
 pub(crate) fn overflow() -> Out {
     crate::native::raise("Value was either too large or too small for a Decimal.", "AL:Overflow")
 }
 
 /// `Power(Number, Power)` with a whole exponent: `Power(2, 3)`, `(5, 0)`, `(1, 100)`, `(0, 0) = 1`,
-/// `(2, -1) = 0.5`, `(2, 10)` (session-system/TestSystemComplete.al:124-144,
-/// types/TestArithmeticContracts.al:46-73, types/TestDateRoundFormatStringContracts.al:Power_NonWholeAndNegativeExponents:
+/// `(2, -1) = 0.5`, `(2, 10)` (corpus:"Test System Complete"/System_Power_CalculatesPower, corpus:"Test System Complete"/System_Power_PowerOfZero, corpus:"Test System Complete"/System_Power_BaseOfOne,
+/// corpus:"Test Arithmetic Contracts"/Power_ZeroToZero_ReturnsOne, corpus:"Test Arithmetic Contracts"/Power_TwoToNegativeOne_ReturnsHalf, corpus:"Test Arithmetic Contracts"/Power_PositiveExponent_Correct, corpus:"Probe Date Round Format"/Power_NonWholeAndNegativeExponents:
 /// `(-8, 3) = -512`). Any other exponent is computed in floating point and read back as a Decimal
 /// of 15 significant digits, as .NET converts a double (`Power(2, 0.5)` is `1.4142135623731`, same
 /// test); a result that is not a finite number is refused, as is zero to a negative power.
@@ -125,8 +125,8 @@ fn power(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported(format!("Power of {} and {}", a[0].describe(), a[1].describe()));
     };
     // A fraction, a huge or a negative exponent goes through a double, 15 significant digits: `Power(3, -1)` is
-    // 0.333333333333333 (types/decimal-integer/DecimalDigits.al:151,162), `Power(10, -10)` 0.0000000001
-    // (errors/PnBDateFormat.al:425,439).
+    // 0.333333333333333 (corpus:"LT P163 Decimal Digits"/P163_Decimal_PowerAndRound), `Power(10, -10)` 0.0000000001
+    // (corpus:"LT PnB Format Round Power"/Power_ExactAndFractional).
     if exp.fract() != Decimal::ZERO || exp.abs() > Decimal::from(10_000) || exp.is_sign_negative() {
         use rust_decimal::prelude::ToPrimitive;
         let (Some(b), Some(e)) = (base.to_f64(), exp.to_f64()) else {
@@ -153,7 +153,7 @@ fn power(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         };
     }
     // A result keeps 18 significant digits: `Power(2, 62)` into a BigInteger is 4611686018427387900
-    // (types/decimal-integer/Round.al:LT_BU_Power_LargeResultPrecision, types/CqOddLeads.al:419-446).
+    // (corpus:"LT SyT Round"/LT_BU_Power_LargeResultPrecision, corpus:"LT CQ Odd Leads"/Item40_PowerPrecision).
     Ok(Value::Decimal(crate::ops::keep_18_digits(result.normalize())))
 }
 
@@ -177,11 +177,11 @@ mod tests {
 
     #[test]
     fn round_half_away_from_zero() {
-        // session-system/TestSystemComplete.al:88,100,112; types/TestArithmeticContracts.al:126-130.
+        // corpus:"Test System Complete"/System_Round_HalfValue_RoundsHalfUp, corpus:"Test System Complete"/System_Round_WithPrecision, corpus:"Test System Complete"/System_Round_NegativeValue_RoundsHalfAwayFromZero; corpus:"Test Arithmetic Contracts"/Round_DefaultDirection_IsHalfAwayFromZero.
         is_dec(call("System.Round#1", vec![d("2.5"), Value::Integer(1)]), "3");
         is_dec(call("System.Round#1", vec![d("-2.5"), Value::Integer(1)]), "-3");
         is_dec(call("System.Round#1", vec![d("3.14159"), d("0.01")]), "3.14");
-        // record/TestSalesQuoteVatRounding.al:45-47.
+        // corpus:"Test Quote Vat Rounding"/Decimal_QuoteRoundTrip_At10PercentVat_IsACentAboveThePlainSum.
         is_dec(call("System.Round#1", vec![d("8.437"), d("0.01")]), "8.44");
         is_dec(call("System.Round#1", vec![d("7.337"), d("0.01")]), "7.34");
         is_dec(call("System.Round#1", vec![d("14.3454"), d("0.01")]), "14.35");
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn round_directions() {
-        // types/TestArithmeticContracts.al:82-115.
+        // corpus:"Test Arithmetic Contracts"/Round_HalfUp_UsesGreaterDirection, corpus:"Test Arithmetic Contracts"/Round_HalfDown_UsesLessDirection, corpus:"Test Arithmetic Contracts"/Round_Nearest_BankersRounding.
         is_dec(call("System.Round#1", vec![d("2.5"), Value::Integer(1), t(">")]), "3");
         is_dec(call("System.Round#1", vec![d("2.5"), Value::Integer(1), t("<")]), "2");
         is_dec(call("System.Round#1", vec![d("2.6"), Value::Integer(1), t("=")]), "3");
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn round_and_power_raise_what_the_probe_pins() {
-        // types/TestProbeScalarContracts.al:Round_PrecisionAndPower.
+        // corpus:"PA Scalar Contracts"/Round_PrecisionAndPower.
         raised(
             call("System.Round#1", vec![d("2.5"), Value::Integer(0)]),
             "The value of ROUND parameter 2 is outside of the permitted range. The current value is: 0. The permitted range is: from 1 to 2,147,483,647.",
@@ -275,7 +275,7 @@ mod tests {
         is_dec(p(1, 100), "1");
         is_dec(p(0, 0), "1");
         is_dec(p(2, -1), "0.5");
-        // A negative exponent goes through a double: 15 significant digits (types/decimal-integer/DecimalDigits.al:151,162).
+        // A negative exponent goes through a double: 15 significant digits (corpus:"LT P163 Decimal Digits"/P163_Decimal_PowerAndRound).
         is_dec(p(3, -1), "0.333333333333333");
         is_dec(p(10, -10), "0.0000000001");
         is_dec(p(2, 10), "1024");
@@ -314,7 +314,7 @@ mod tests {
             !take_hits().is_empty()
         };
         // A result that needs every digit, and the zeros of the precision kept, those of one and minus one too
-        // (reports/dataset/DatasetDecimalRoundScale.al, DatasetDecimalRoundScaleSources.al).
+        // (corpus:"RPT DecRound Tests", corpus:"RPT DecRound Source Tests").
         for (n, p) in [
             ("1.234567", "0.00001"),
             ("1", "0.00001"),
@@ -335,7 +335,7 @@ mod tests {
             Ok(Value::Decimal(d)) => d.to_string(),
             other => panic!("{other:?}"),
         };
-        // Pinned: a result that needs every digit keeps them (reports/dataset/DatasetDecimalPlacesValueOrigins.al:425-450).
+        // Pinned: a result that needs every digit keeps them (corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_VariableTimesOne, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_ArrayElement, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_UnaryMinus).
         assert_eq!(text("1.234567", d("0.00001")), "1.23457");
         assert_eq!(text("2.5", Value::Integer(1)), "3");
         // Measured on BC 27.5, 28.5 and 29.0 by corpus pull requests 1380 (run 43173667684) and 1377, and al-runner issue 7958.

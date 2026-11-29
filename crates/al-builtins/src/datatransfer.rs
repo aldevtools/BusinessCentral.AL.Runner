@@ -1,8 +1,8 @@
 //! `DataTransfer`: copies table data during upgrade and install code only. The corpus pins what it
-//! does anywhere else (install-upgrade/TestDataTransferContracts.al): `SetTables` is accepted and staged;
+//! does anywhere else (corpus:"Test DataTransfer Contracts"): `SetTables` is accepted and staged;
 //! a call before it asks for `SetTables`; a call after it says the type is for upgrade and install
 //! code. Inside install code each staging and copying call goes to the VM (`Ctx::ref_op`, al-vm `datatransfer`), which keeps
-//! the staged [`Plan`] in the variable and runs the copy (install-upgrade/AsDtInstaller.al, AsDtInstallRead.al).
+//! the staged [`Plan`] in the variable and runs the copy (corpus:"LT AS DT Installer", corpus:"LT AS DT Install Read").
 //!
 //! DataTransfer (install and upgrade code only). Entry points: `native_for`.
 
@@ -28,7 +28,7 @@ pub struct Plan {
     /// `AddJoin`: (source field, destination field).
     pub joins: Vec<(i32, i32)>,
     /// `SetTables` ran again on this variable without a `Clear` between. The field mappings stay
-    /// (install-upgrade/AsDtInstallRead.al:182-195, C2); what happens to the rest of the plan is not pinned.
+    /// (corpus:"LT AS DT Install Read"/Install_SetTablesTwice_NoClear_CopyRows, C2); what happens to the rest of the plan is not pinned.
     pub restaged: bool,
 }
 
@@ -51,7 +51,7 @@ pub fn before_set_tables<T>() -> Result<T, Signal> {
 }
 
 /// `AddFieldValue` onto a destination field a mapping already writes, after a second `SetTables`
-/// (install-upgrade/AsDtInstallRead.al:191, the text is BC's, with its spelling).
+/// (corpus:"LT AS DT Install Read"/Install_SetTablesTwice_NoClear_CopyRows, the text is BC's, with its spelling).
 pub fn same_destination_twice<T>() -> Result<T, Signal> {
     error("Not possible to add the same field as destionation field twice.")
 }
@@ -59,7 +59,7 @@ pub fn same_destination_twice<T>() -> Result<T, Signal> {
 fn error<T>(message: &str) -> Result<T, Signal> {
     Err(Signal::Error(Box::new(AlError {
         message: message.to_string(),
-        // xmlports/import/XpTDataTransfer.al, install-upgrade/W5DataTransferOutside.al: the code is DB:Ok.
+        // corpus:"LT XpT DataTransfer", corpus:"W5 DataTransfer Tests": the code is DB:Ok.
         code: "DB:Ok".into(),
         call_stack: String::new(),
         ..Default::default()
@@ -95,8 +95,8 @@ fn other_call(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
 }
 
 /// `UpdateAuditFields(Value)` and `UpdateAuditFields := Value`: accepted after `SetTables` even outside upgrade and install code,
-/// where the other staging calls raise (install-upgrade/W5DataTransferOutside.al:SetTables_Twice_AndUpdateAuditFields,
-/// errors/PnBErrorsCollections.al:DataTransfer_OutsideInstall `op6`). Before `SetTables` and inside install code
+/// where the other staging calls raise (corpus:"W5 DataTransfer Tests"/SetTables_Twice_AndUpdateAuditFields,
+/// corpus:"LT PnB Module Transfer"/DataTransfer_OutsideInstall `op6`). Before `SetTables` and inside install code
 /// it is not pinned.
 fn update_audit_fields(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let Some(Value::Library(_, cell)) = r else {

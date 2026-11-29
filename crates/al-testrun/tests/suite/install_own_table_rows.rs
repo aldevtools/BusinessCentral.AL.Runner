@@ -1,5 +1,5 @@
 //! Al-runner issue 6971: two apps under test with no dependency path between them. While app A installs, app B's trigger setup
-//! subscriber runs only if BC installed B first (corpus install-upgrade/install-triggers/Y79InstallUnrelated.al:6-12), and
+//! subscriber runs only if BC installed B first (corpus the file header of corpus:"LT Y79 Install Unrelated"), and
 //! that order is not known. B's subscriber decides from B's own setup table, which B's own install code fills. In the order
 //! where the subscriber runs, the table holds the rows B's install code inserted; when those rows are known from constants
 //! and none matches the filters the subscriber sets for A's table, it exits before it sets a flag, so the result is the same

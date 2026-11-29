@@ -10,7 +10,7 @@ pub(super) fn int_arg(args: &[Value], i: usize) -> Option<i64> {
         Value::BigInteger(n) => Some(*n),
         Value::Byte(n) => Some(i64::from(*n)),
         Value::Char(n) => Some(i64::from(*n)),
-        // An Option takes the place of an Integer (text/OptCopyStr_risky.al: CopyStr('abcdef', Opt)).
+        // An Option takes the place of an Integer (corpus:"LT P98 OptCopyStr": CopyStr('abcdef', Opt)).
         Value::Option(n, _) => Some(i64::from(*n)),
         _ => None,
     }
@@ -30,7 +30,7 @@ pub fn text_of(v: &Value) -> Option<crate::text::Txt> {
 /// Like [`text_of`], and a call stack text (it holds `CALL_STACK_MARK`) is carried: for a builtin that only stores or writes its
 /// text argument and never looks at its characters, so the mark travels on with the text and every later read of it is refused
 /// (al-runner issue 6853; the corpus pins that the call stack text of a collected error is not empty and round-trips through a
-/// stream, error-handling/lt-wd/WdCallStackToBlob.al:96-102). Text that carries unread bytes (`CARRIED_TEXT_MARK`) is still refused.
+/// stream, corpus:"LT WD Call Stack To Blob"/WD_CallStack_Collected_ToWindowsBlob). Text that carries unread bytes (`CARRIED_TEXT_MARK`) is still refused.
 pub fn text_of_carrying_call_stack(v: &Value) -> Option<crate::text::Txt> {
     match v {
         Value::Text(s) | Value::Code(s)
@@ -48,8 +48,8 @@ pub fn text_of_carrying_call_stack(v: &Value) -> Option<crate::text::Txt> {
 
 pub(super) fn text_arg(args: &[Value], i: usize) -> Result<crate::text::Txt, Signal> {
     // A Guid where a Text is expected is its text form, as in an assignment (types/guid/
-    // GuidAsTextArgument.al: CopyStr, StrLen, UpperCase, StrPos, Notification.SetData and more; record/
-    // Y70Probes.al:264-343: EndsWith, LastIndexOf, Split, TextBuilder, Trim*, IndexOfAny, Replace, StrSubstNo).
+    // corpus:"LT Guid As Text Argument": CopyStr, StrLen, UpperCase, StrPos, Notification.SetData and more; record/
+    // corpus:"LT Y70 Probes"/GuidAsText_OtherFunctions, corpus:"LT Y70 Probes"/GuidAsText_RecordAndFormat, corpus:"LT Y70 Probes"/RecordGet_BooleanOnTextKey: EndsWith, LastIndexOf, Split, TextBuilder, Trim*, IndexOfAny, Replace, StrSubstNo).
     if let Some(Value::Guid(g)) = args.get(i) {
         return Ok(crate::format::format_guid(g).into());
     }

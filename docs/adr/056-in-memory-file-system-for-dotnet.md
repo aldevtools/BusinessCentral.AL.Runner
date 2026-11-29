@@ -49,7 +49,7 @@ temporary folders, which always exist (`\TEMP\`, what `TemporaryPath()`
 returns, and `temp/`, where `File.CreateTempFile` and so
 `FileManagement.ServerTempFileName` name their files). A folder path reads `/`
 as `\` and drops closing separators (`Directory.Exists(Path + '/')` is Yes,
-QxDotNetDemoShapes.al:288). File paths match exactly, as AL's `File` already
+corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static). File paths match exactly, as AL's `File` already
 does.
 
 ### 2. Lifetime: one store per session, that is per test codeunit
@@ -81,12 +81,12 @@ rules):
 
 | Call | Answer | Pinned by |
 |---|---|---|
-| `File.Exists(path)` | Yes for a file the run wrote and did not delete; No for every other path | No after a delete: QxDotNetDemoShapes.al:328, :334. Yes: assumption `dotnet-file-exists-sees-run-files` |
-| `File.Delete(path)` of an existing file | deletes it | :326-328 (through File Management.DeleteServerFile) |
-| `Directory.Exists(path)` | Yes for a temporary folder and a folder AL created; No for a missing folder, a file, the empty text | :279-302 |
-| `Directory.CreateDirectory(path)` | creates it and the folders above it; returns a value whose use is refused | :286-287, :313-314 |
-| `Directory.Delete(path[, recursive])` | removes a folder AL created; recursively its files and folders | :293-294, :317-327 |
-| `XmlDocument.Save(path)` | .NET saves into an AL stream; the bytes become the file | :370-377 (as in the company build) |
+| `File.Exists(path)` | Yes for a file the run wrote and did not delete; No for every other path | No after a delete: corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations. Yes: assumption `dotnet-file-exists-sees-run-files` |
+| `File.Delete(path)` of an existing file | deletes it | corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations (through File Management.DeleteServerFile) |
+| `Directory.Exists(path)` | Yes for a temporary folder and a folder AL created; No for a missing folder, a file, the empty text | corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static |
+| `Directory.CreateDirectory(path)` | creates it and the folders above it; returns a value whose use is refused | corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static, corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations |
+| `Directory.Delete(path[, recursive])` | removes a folder AL created; recursively its files and folders | corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static, corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations |
+| `XmlDocument.Save(path)` | .NET saves into an AL stream; the bytes become the file | corpus:"LT QX DotNet Demo Shapes"/RD_ServerTempFileName_XmlSave_Compress (as in the company build) |
 | `XmlDocument.Load(path)` | .NET loads from a stream over the file's bytes | .NET reads the same bytes from a file stream |
 | `WorkbookWriter.Create(path)` (OpenXml) | the stream form of `Create` writes into an AL stream; the file exists from `Create`, a look at it is refused until the writer's `Close` or `Dispose`, which make the stream's bytes the file | Excel Buffer.CreateBook/CloseBook, then SaveToStream reads the file (added 2026-10-29, NP Retail lane) |
 | `WorkbookReader.Open(path)` (OpenXml) | the stream form of `Open` reads a stream over the file's bytes | Excel Buffer.OpenBook |
@@ -153,10 +153,10 @@ paths outside the temporary folders: `File.Exists('C:\Windows\win.ini')` is No.
 - `crates/al-host/src/lib.rs`
   `the_memory_file_system_keeps_folders_and_removes_them_with_their_files`.
 - `crates/al-vm/tests/dotnet.rs`, section "ADR-056": the corpus pins of
-  QxDotNetDemoShapes.al on the in-memory store, the assumption marker, the
+  corpus:"LT QX DotNet Demo Shapes" on the in-memory store, the assumption marker, the
   refusals (near matches, unserved members, path constructors, `--files-dir`), and
   `XmlDocument.Save` and `Load` through a stream.
-- Corpus onprem-dotnet `dotnet/dotnet/QxDotNetDemoShapes.al` (`RD_*`) runs on the
+- Corpus onprem-dotnet `corpus:"LT QX DotNet Demo Shapes"` (`RD_*`) runs on the
   in-memory store.
 
 ## Open points for the owner

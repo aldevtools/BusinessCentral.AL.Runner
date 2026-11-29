@@ -90,7 +90,7 @@ The corpus CI defines the symbols per leg, cumulatively: 27.x gets
 |---|---|
 | `crates/al-vm/src/flowfields.rs:140-146` | A FlowField Sum or Average must have the very same type as its source field (`Integer` into `BigInteger` is refused with "The following fields must have the same type"). The comment says "BC 29 relaxes Integer/BigInteger; the oracle is BC 27.5". This is the first known version difference in the code. |
 | Error texts in `al-vm` and `al-builtins` | At least 20 `error(...)` call sites carry literal texts. Each text is pinned by a 27.5 oracle case. Nothing checks them on 28 or 29. |
-| Platform values | ADR-013 lists identity values (user id, company, culture). A few platform values contain the build, for example `Object Metadata."Emit Version"` is `<major><3-digit build counter>` (`corpus/tests/al-language-onprem/record/TestObjectMetadataSystemTable.al:157`). These must come from the target, not a constant. |
+| Platform values | ADR-013 lists identity values (user id, company, culture). A few platform values contain the build, for example `Object Metadata."Emit Version"` is `<major><3-digit build counter>` (`corpus:"Test Object Metadata Sys Table"/ObjectMetadata_EmitVersion_EveryRow_CarriesTheBuildsEmitVersion`). These must come from the target, not a constant. |
 
 ### 1.5 CI, reports, perf, docs
 
@@ -215,15 +215,15 @@ authors write a `#if BCnnPLUS` guard wherever a leg disagrees.
   uses of `BC27PLUS` or `BC28PLUS` in test code
   (`grep -rn "BC2[789]PLUS" corpus/tests --include=*.al`).
 - **Many comments record "identical on 27.0 through 28.4"** (for example
-  `testpage/TestPageActionRunObjectNoHandler_Tests.al:16`,
-  `pages/filterpagebuilder/TestFilterPageBuilder.al:679`, `format-evaluate/autoformat/TestAutoFormat.al:52`).
+  `the file header of corpus:"TPARONH Tests"`,
+  `corpus:"Test Filter Page Builder"/FilterPageBuilder_Assignment_ViewOnCopyDoesReachOriginal`, `corpus:"ALT AutoFormat Tests"/AutoFormat_PlainControl_FallsToTheTwoDecimalDefault`).
 - **The three known BC 29 differences:**
 
 | Change in BC 29 | Corpus guard | Runtime code today |
 |---|---|---|
-| A FlowField Sum over an `Integer` field into a `BigInteger` FlowField is accepted (27 and 28 refuse it with "The following fields must have the same type") | `record/TestCalcFormulaValidationTests.Codeunit.al:205,227` | `al-vm/src/flowfields.rs:140-146` |
-| `max()` and `min()` FlowFields over `SystemRowVersion` are refused (27 and 28 calculate them) | `record/TestCalcFormulaSystemFieldsTests.Codeunit.al:298,306,353` | not implemented |
-| Looking up the `SUPER` or `SECURITY` Metadata Permission Set under any App ID finds the null-App-ID row (27 and 28 key on the App ID) | `permissions/TestMetadataPermissionSet.al:98,106` | not implemented |
+| A FlowField Sum over an `Integer` field into a `BigInteger` FlowField is accepted (27 and 28 refuse it with "The following fields must have the same type") | `corpus:"CFM Validation Tests"/Record_CalcFields_Sum_IntegerSourceIntoBigInteger_Throws` | `al-vm/src/flowfields.rs:140-146` |
+| `max()` and `min()` FlowFields over `SystemRowVersion` are refused (27 and 28 calculate them) | `corpus:"CFSF Tests"/Record_CalcFields_AggregatesSystemRowVersion, corpus:"CFSF Tests"/Record_CalcFields_SystemRowVersionNarrowedBySystemIdArm` | not implemented |
+| Looking up the `SUPER` or `SECURITY` Metadata Permission Set under any App ID finds the null-App-ID row (27 and 28 key on the App ID) | `corpus:"Test Metadata Perm. Set"/MetadataPermissionSet_AppIdIsPartOfThePrimaryKey` | not implemented |
 
 So the measured rate is: three behaviour changes between BC 27.0 and BC 29.0,
 all at the major boundary 28 to 29, none inside a major. This is a small
@@ -340,9 +340,9 @@ does.
 1. **A gate is a named fact, in one table.** `al-version/src/gates.rs`:
 
    ```text
-   Gate::FlowFieldSumIntegerIntoBigInteger   since BC 29   pinned by record/TestCalcFormulaValidationTests.Codeunit.al:205,227
-   Gate::FlowFieldMinMaxOverRowVersionRefused since BC 29   pinned by record/TestCalcFormulaSystemFieldsTests.Codeunit.al:298,353
-   Gate::SuperPermissionSetIgnoresAppId       since BC 29   pinned by permissions/TestMetadataPermissionSet.al:98,106
+   Gate::FlowFieldSumIntegerIntoBigInteger   since BC 29   pinned by corpus:"CFM Validation Tests"/Record_CalcFields_Sum_IntegerSourceIntoBigInteger_Throws
+   Gate::FlowFieldMinMaxOverRowVersionRefused since BC 29   pinned by corpus:"CFSF Tests"/Record_CalcFields_AggregatesSystemRowVersion, corpus:"CFSF Tests"/Record_CalcFields_SystemRowVersionNarrowedBySystemIdArm
+   Gate::SuperPermissionSetIgnoresAppId       since BC 29   pinned by corpus:"Test Metadata Perm. Set"/MetadataPermissionSet_AppIdIsPartOfThePrimaryKey
    ```
 
    Code asks `target.has(Gate::X)`. It is `true` when `target.bc.major >= since`.
@@ -519,7 +519,7 @@ those pseudo-cases (3.5).
 write `introduced` (from the docs history) and `until` (the deprecated-until
 number). Optional phase 2: each leg runs a step that dumps the AL compiler's
 member tables for the built-in types to `al-surface-<build>.json`
-(the corpus already does something close: `TestPageActionReachability_Tests.al:43`
+(the corpus already does something close: `the file header of corpus:"TPAR Tests"`
 lists the TestPage member table from `Microsoft.Dynamics.Nav.CodeAnalysis.dll`).
 The dump is the truth for "exists in this version"; the docs stay the source
 of parameter names and descriptions.
