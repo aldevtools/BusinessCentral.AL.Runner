@@ -1,0 +1,187 @@
+//! Where a record variable stood when it called `Record.Consistent` on a mark (`ConsistentMark::site`, `lift_site`,
+//! `again_site`): its frame, the frame below, how the variable belongs to that frame and its row. `preview_args.rs` reads
+//! it to tell apart the variable relations the cells of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al at
+//! 6c97a626e) measure: one local variable of the step procedure `GRV Steps.DoSteps` (Doc_Order_AgainLifted :941), two
+//! of its locals (Doc_Order_AgainLiftedTwoVars :1251), and the globals of two `GRV W Holder` instances that are its
+//! locals (Doc_Order_AgainLiftedTwoHolders :1266).
+//!
+//! Entry points: `Session::set_site` (by `Session::set_consistent`); `Setters::of` (by `preview_args.rs`).
+
+use crate::Session;
+use crate::records::Rec;
+use al_builtins::value::{RecordState, RtType};
+use std::cell::RefCell;
+use std::rc::Weak;
+
+/// One frame: its instance's address (the frame keeps the instance alive while it runs), its object and routine.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct FrameKey {
+    instance: usize,
+    object: usize,
+    routine: usize,
+}
+
+/// How the variable belongs to the frame that called `Consistent`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SiteVar {
+    /// A declared local: the routine declares a local Record of the table and no parameter of it, its object no global
+    /// of it (`WA`, `WB` of `DoSteps`).
+    Local,
+    /// The one global Record of the table of a codeunit instance whose routine declares no local or parameter of the
+    /// table, the instance a declared local of the frame below: that routine declares a local of the codeunit and no
+    /// parameter of it, its object no global of it (`W` of `GRV W Holder`, the instances `HA`, `HB` of `DoSteps`).
+    HolderGlobal,
+    /// Any other variable.
+    Other,
+}
+
+/// The variable's row as it called `Consistent`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SiteRow {
+    /// Never written, read or inserted.
+    Fresh,
+    /// It inserted its row since the last `Init` (steps `iwa1`, `iwb2`).
+    Inserted,
+    Other,
+}
+
+/// Where a variable called `Consistent` on a mark.
+#[derive(Clone, Debug)]
+pub(crate) struct SetSite {
+    /// `Session::frames` length: the frame is at index `depth - 1`.
+    depth: usize,
+    frame: Option<FrameKey>,
+    below: Option<FrameKey>,
+    var: SiteVar,
+    row: SiteRow,
+    /// The peer variable `Session::set_consistent` named was alive: the setter of the last mark of the table a running
+    /// guarded run saw lifted, or the setter of the mark this call marked again.
+    peer_alive: bool,
+}
+
+/// How the variables of a run's marks relate, as the cells measure them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Setters {
+    /// One local of the step procedure, fresh (the one-variable cells: steps `fwa,twa,fwa,twa`, `fwa,twa,fwa`).
+    One,
+    /// Two fresh locals of one running step procedure (steps `fwa,twa,fwb,twb`, `fwa,twa,fwb`).
+    TwoLocals,
+    /// Two locals of one running step procedure, each on the row it inserted (steps `iwa1,iwb2,fwa,twa,fwb,twb`).
+    TwoLocalsTwoRows,
+    /// The globals of two instances of one codeunit, each instance a local of one running step procedure (steps
+    /// `hfa,hta,hfb,htb`, `hfa,hta,hfb`, `hfa,hfb,hta,htb`).
+    TwoHolders,
+}
+
+impl Setters {
+    /// The relation of the variable that called `Consistent` at `a` and the one at `b` (`same`: one variable), for a guarded
+    /// run whose caller is at `Session::frames` index `caller_frame - 1`; `None` for any other relation. The step procedure
+    /// runs at index `caller_frame + 1` (OnRun, then `DoSteps`), a holder's routine at `caller_frame + 2`.
+    pub(super) fn of(a: &SetSite, b: &SetSite, same: bool, caller_frame: usize) -> Option<Setters> {
+        let steps = caller_frame + 2;
+        let one_frame = a.frame.is_some() && a.frame == b.frame && a.below == b.below && a.depth == b.depth;
+        let local = |s: &SetSite| s.var == SiteVar::Local && s.depth == steps;
+        let fresh = a.row == SiteRow::Fresh && b.row == SiteRow::Fresh;
+        match (same, a.var) {
+            (true, SiteVar::Local) => (one_frame && local(a) && fresh).then_some(Setters::One),
+            (false, SiteVar::Local) if one_frame && local(a) && local(b) && b.peer_alive => {
+                match (a.row, b.row) {
+                    (SiteRow::Fresh, SiteRow::Fresh) => Some(Setters::TwoLocals),
+                    (SiteRow::Inserted, SiteRow::Inserted) => Some(Setters::TwoLocalsTwoRows),
+                    _ => None,
+                }
+            }
+            (false, SiteVar::HolderGlobal) => {
+                let (fa, fb) = (a.frame?, b.frame?);
+                let holders = b.var == SiteVar::HolderGlobal
+                    && a.depth == steps + 1
+                    && b.depth == a.depth
+                    && (fa.object, fa.routine) == (fb.object, fb.routine)
+                    && fa.instance != fb.instance
+                    && a.below.is_some()
+                    && a.below == b.below
+                    && b.peer_alive;
+                (holders && fresh).then_some(Setters::TwoHolders)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `lift`, where the variable that set the mark at `set` called `Consistent(true)`, is a lift the cells
+    /// measure: a local lifts in the frame that set it (`twa`), a holder's global in another routine of the same
+    /// instance called by the same frame (`hta`).
+    pub(super) fn lifted_there(self, set: &SetSite, lift: &SetSite) -> bool {
+        let (Some(fs), Some(fl)) = (set.frame, lift.frame) else {
+            return false;
+        };
+        let around = lift.var == set.var && lift.depth == set.depth && lift.below == set.below;
+        match self {
+            Setters::One | Setters::TwoLocals | Setters::TwoLocalsTwoRows => around && fl == fs,
+            Setters::TwoHolders => around && (fl.instance, fl.object) == (fs.instance, fs.object),
+        }
+    }
+}
+
+impl Session {
+    /// Where `rec` calls `Consistent` now; `peer` the variable whose liveness `SetSite::peer_alive` keeps.
+    pub(super) fn set_site(&self, rec: &Rec, peer: Option<&Weak<RefCell<RecordState>>>) -> SetSite {
+        let depth = self.frames.len();
+        let key = |i: usize| {
+            let call = self.call_stack.get(i)?;
+            let object = *self.frames.get(i)?;
+            Some(FrameKey {
+                instance: call.instance as usize,
+                object,
+                routine: call.routine,
+            })
+        };
+        let aligned = self.call_stack.len() == depth;
+        let frame = depth.checked_sub(1).filter(|_| aligned).and_then(key);
+        let below = depth.checked_sub(2).filter(|_| aligned).and_then(key);
+        let r = rec.borrow();
+        let var = self.site_var(r.table, frame, below);
+        let row = match (r.inserted, r.touched, r.assigned, &r.position) {
+            (false, false, false, None) => SiteRow::Fresh,
+            (true, ..) => SiteRow::Inserted,
+            _ => SiteRow::Other,
+        };
+        SetSite {
+            depth,
+            frame,
+            below,
+            var,
+            row,
+            peer_alive: peer.is_some_and(|p| p.upgrade().is_some()),
+        }
+    }
+
+    /// How a variable of the table with object index `table` belongs to `frame` (`below` the frame under it).
+    fn site_var(&self, table: u32, frame: Option<FrameKey>, below: Option<FrameKey>) -> SiteVar {
+        let objects = &self.engine.program.objects;
+        let Some(f) = frame else {
+            return SiteVar::Other;
+        };
+        let object = &objects[f.object];
+        let routine = &object.routines[f.routine];
+        let is_table = |s: &al_ir::Slot| matches!(s.ty, RtType::Record(t, _) if t == table);
+        let count = |slots: &[al_ir::Slot], is: &dyn Fn(&al_ir::Slot) -> bool| slots.iter().filter(|s| is(s)).count();
+        let (params, locals) = routine.locals.split_at(routine.params.min(routine.locals.len()));
+        let globals = count(&object.globals, &is_table);
+        match (count(params, &is_table), count(locals, &is_table), globals, object.kind) {
+            (0, 1.., 0, _) => SiteVar::Local,
+            (0, 0, 1, al_ir::ObjKind::Codeunit) => {
+                let Some(b) = below else {
+                    return SiteVar::Other;
+                };
+                let (below_object, holder) = (&objects[b.object], f.object as u32);
+                let below_routine = &below_object.routines[b.routine];
+                let is_holder = |s: &al_ir::Slot| s.ty == RtType::Codeunit(holder);
+                let (bp, bl) = below_routine.locals.split_at(below_routine.params.min(below_routine.locals.len()));
+                let instance_local =
+                    (count(bp, &is_holder), count(&below_object.globals, &is_holder)) == (0, 0) && count(bl, &is_holder) > 0;
+                if instance_local { SiteVar::HolderGlobal } else { SiteVar::Other }
+            }
+            _ => SiteVar::Other,
+        }
+    }
+}

@@ -8,6 +8,7 @@
 
 use super::page_args::ArgFields;
 use super::page_view::PageRecFacts;
+use super::set_site::Setters;
 use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, RunArg, RunEnd, RunStart};
 use crate::Session;
 use crate::transactions::CommitBehavior;
@@ -102,40 +103,71 @@ impl PreviewArg {
     }
 }
 
-/// The marks a `Consistent(true)` lifted while the run ran (`RunStart::lifted`), by the cells' steps. One variable (`WA`
-/// of `GRV Steps.DoSteps`) sets and lifts every lifted mark, and in the Post cells it also sets the mark held at the end.
+/// The marks a `Consistent(true)` lifted while the run ran (`RunStart::lifted`), by the cells' steps, and how the variables
+/// that set and lifted them relate (`Setters`: one local `WA` of `GRV Steps.DoSteps`, two locals `WA`, `WB`, or the globals
+/// of two `GRV W Holder` instances `HA`, `HB`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lifted {
     /// None.
     None,
-    /// Two marks of one table no mark at the end names, both set by one database variable and each lifted by it (the
-    /// `_AgainLifted` cells, steps `fwa,twa,fwa,twa`).
-    TwiceOtherTable,
-    /// One mark of the table of the one mark at the end, set by a database variable and lifted by it, and the end mark set by
-    /// that variable (the Post cells, steps `fwa,twa,fwa`), the lifted mark set after this many Commits of the run.
-    OnceEndTable { commits_before: u64 },
+    /// Two marks of one table no mark at the end names, each lifted by the variable that set it, in the frame the cells
+    /// measure (`_AgainLifted` steps `fwa,twa,fwa,twa`; `_AgainLiftedTwoVars` `fwa,twa,fwb,twb`; `_AgainLiftedTwoHolders`
+    /// `hfa,hta,hfb,htb`; `_AgainLiftedTwoVarsTwoRows` `iwa1,iwb2,fwa,twa,fwb,twb`).
+    TwiceOtherTable(Setters),
+    /// One mark of the table of the one mark at the end, lifted by the variable that set it, and the end mark set by that
+    /// variable or by the related one (the Post cells, steps `fwa,twa,fwa`, `fwa,twa,fwb`, `hfa,hta,hfb`), the lifted mark
+    /// set after this many Commits of the run.
+    OnceEndTable { commits_before: u64, setters: Setters },
+    /// No lift as the runtime keeps marks, and the end mark at index `at`, of a table no other end mark names, set by one
+    /// holder's global, marked again by another's, then lifted by the setter and by the other in that order
+    /// (`_AgainLiftedTwoHoldersInterleaved` steps `hfa,hfb,hta,htb`): BC ends the run as when both lifted.
+    Interleaved { at: usize },
 }
 
 impl Lifted {
-    /// `end` are the marks as the run ends; `start_commits` is the session's commit count as the run started.
-    fn of(lifted: &[ConsistentMark], end: &[ConsistentMark], start_commits: u64) -> Option<Lifted> {
+    /// `end` are the marks as the run ends; `start_commits` the session's commit count and `caller_frame` the frames below
+    /// the run as it started.
+    fn of(lifted: &[ConsistentMark], end: &[ConsistentMark], start_commits: u64, caller_frame: usize) -> Option<Lifted> {
         let by_setter = |m: &ConsistentMark| m.by_database && m.state == MarkState::Marked;
-        let same_setter = |a: &ConsistentMark, b: &ConsistentMark| Weak::ptr_eq(&a.by, &b.by);
-        let named_at_end = |table: u32| end.iter().any(|m| m.table == table);
+        let setters = |a: &ConsistentMark, b: &ConsistentMark| {
+            Setters::of(&a.site, &b.site, Weak::ptr_eq(&a.by, &b.by), caller_frame)
+        };
+        let lifted_there =
+            |s: Setters, m: &ConsistentMark| m.lift_site.as_ref().is_some_and(|l| s.lifted_there(&m.site, l));
+        let named_at_end = |table: u32| end.iter().filter(|m| m.table == table).count();
         match (lifted, end) {
-            ([], _) => Some(Lifted::None),
-            ([a, b], _)
-                if a.table == b.table
-                    && by_setter(a)
-                    && by_setter(b)
-                    && same_setter(a, b)
-                    && !named_at_end(a.table) =>
-            {
-                Some(Lifted::TwiceOtherTable)
+            ([], _) => {
+                let interleaved = |m: &ConsistentMark| {
+                    let (Some(again), [(true, by_setter), (false, by_again)]) = (&m.again_site, m.after_again.as_slice())
+                    else {
+                        return false;
+                    };
+                    let s = Setters::of(&m.site, again, false, caller_frame);
+                    s == Some(Setters::TwoHolders)
+                        && Setters::TwoHolders.lifted_there(&m.site, by_setter)
+                        && Setters::TwoHolders.lifted_there(again, by_again)
+                        && m.by_database
+                        && m.state == MarkState::MarkedAgainByAnother
+                        && named_at_end(m.table) == 1
+                };
+                let at: Vec<usize> = end.iter().enumerate().filter(|(_, m)| interleaved(m)).map(|(i, _)| i).collect();
+                match at.as_slice() {
+                    [] => Some(Lifted::None),
+                    [at] => Some(Lifted::Interleaved { at: *at }),
+                    _ => None,
+                }
             }
-            ([a], [m]) if a.table == m.table && by_setter(a) && same_setter(a, m) => Some(Lifted::OnceEndTable {
-                commits_before: a.commits_at_set.checked_sub(start_commits)?,
-            }),
+            ([a, b], _) if a.table == b.table && by_setter(a) && by_setter(b) && named_at_end(a.table) == 0 => {
+                let s = setters(a, b)?;
+                (lifted_there(s, a) && lifted_there(s, b)).then_some(Lifted::TwiceOtherTable(s))
+            }
+            ([a], [m]) if a.table == m.table && by_setter(a) && by_setter(m) => {
+                let s = setters(a, m)?;
+                lifted_there(s, a).then_some(Lifted::OnceEndTable {
+                    commits_before: a.commits_at_set.checked_sub(start_commits)?,
+                    setters: s,
+                })
+            }
             _ => None,
         }
     }
@@ -178,8 +210,11 @@ impl Session {
     /// another), with no Commit since the start unless noted:
     /// - DocView with the member Order, Invoice, Credit Memo or Return Order, and without the No. filter, on a Record.Copy of
     ///   the Rec of a Document page that AL code ran with a record and a Trap caught, or Invoice with the No. filter of one
-    ///   TestPage filter on such a page the test opened with OpenEdit; M A; fails with code Dialog; no lift or two lifts of
-    ///   another table by one variable (Doc_Order_Again :926 to Doc_InvoiceTpFilter_AgainLifted :1061);
+    ///   TestPage filter on such a page the test opened with OpenEdit; M A; fails with code Dialog; no lift, or two lifts of
+    ///   another table, each by the variable that set it: one local of the step procedure, two of its locals, or the
+    ///   globals of two holder instances that are its locals (Doc_Order_Again :926 to Doc_InvoiceTpFilter_AgainLifted
+    ///   :1061, Doc_Order_AgainLiftedTwoVars :1251 to Doc_InvoiceTpFilter_AgainLiftedTwoHolders :1386); on the Invoice
+    ///   page under Trap also two locals each on the row it inserted (:1416) and two holders interleaved (:1401);
     /// - ThreeKey with Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld :1076,
     ///   A3_ThreeKeyInvt_ReleasedThenHeld :1091);
     /// - CodeKeyFirst, A M, fails with code Dialog (S2_KeyFirst_AgainThenHeld :1106, _StartAgainThenHeld :1121);
@@ -189,7 +224,8 @@ impl Session {
     /// each from an event subscriber under CommitBehavior Error, without a lift unless noted; and
     /// - DocView with Invoice and without the No. filter, on the Rec itself of a Document page the test opened with OpenEdit,
     ///   M, fails with code NCLCSRTS:TableErrorStr (a FieldError), one lift of the end mark's table by the variable that set
-    ///   the end mark, from a table procedure under CommitBehavior Allow, with one Commit since the start,
+    ///   it, the end mark set by that variable, by another local of the step procedure or by another holder (:1431-:1506),
+    ///   from a table procedure under CommitBehavior Allow, with one Commit since the start,
     ///   before the lifted mark was set (Post_InvoiceCard_CommitThenFieldError :1151), or two, both before it
     ///   (_TwoCommitsThenFieldError :1166) or one before and one after the lift (_CommitAfterLiftThenFieldError :1181).
     pub(super) fn preview_run_end(
@@ -221,7 +257,7 @@ impl Session {
         let fields = ArgFields::of(r.table, &self.engine.field_facts, &self.engine.tables);
         let (Some(arg), Some(lifted), Some(caller)) = (
             PreviewArg::of(&r, &fields),
-            Lifted::of(start.lifted, &self.tx.open.inconsistent, start.commits),
+            Lifted::of(start.lifted, &self.tx.open.inconsistent, start.commits, start.caller_frame),
             self.run_caller(start),
         ) else {
             return false;
@@ -241,7 +277,9 @@ impl Session {
                     action: true,
                 })
         };
-        let states: Vec<MarkState> = after.iter().map(|(_, s)| *s).collect();
+        // The interleaved holders' mark, which BC lifted, is not one of the marks the run ends with.
+        let kept = |i: &usize| lifted != Lifted::Interleaved { at: *i };
+        let states: Vec<MarkState> = after.iter().enumerate().filter(|(i, _)| kept(i)).map(|(_, (_, s))| *s).collect();
         let commits = self.commits - start.commits;
         let behavior = self.tx.commit_behavior;
         let preview = caller == RunCaller::Subscriber && behavior == CommitBehavior::Error && commits == 0;
@@ -260,12 +298,23 @@ impl Session {
                 // Credit Memo or Return Order (Doc_Order_Again :926 to Doc_ReturnOrder_AgainLifted :1031); OpenEdit and the
                 // TestPage filter No. = 1, member Invoice (Doc_InvoiceTpFilter_Again :1046, _AgainLifted :1061).
                 let no_field = fields.enum_code_key().map(|(_, k2)| k2);
-                let member = match (ordinal, no_filter, no_field) {
-                    (1 | 2 | 3 | 5, false, _) => page_measured(PageViewOpen::RunTrapped, false, &[]),
-                    (2, true, Some(k2)) => page_measured(PageViewOpen::TestOpenEdit, false, &[k2]),
-                    _ => false,
+                let (trapped, tp_filter) = match (ordinal, no_filter, no_field) {
+                    (1 | 2 | 3 | 5, false, _) => (page_measured(PageViewOpen::RunTrapped, false, &[]), false),
+                    (2, true, Some(k2)) => (false, page_measured(PageViewOpen::TestOpenEdit, false, &[k2])),
+                    _ => (false, false),
                 };
-                preview && member && matches!(lifted, Lifted::None | Lifted::TwiceOtherTable) && doc_view(date_end)
+                // Every such page: one variable, two locals or two holders, each lifting its own mark (Doc_*_AgainLifted
+                // :941-:1061, Doc_*_AgainLiftedTwoVars and _TwoHolders :1251-:1386); the Invoice page under Trap only: two
+                // locals on two rows (Doc_Invoice_AgainLiftedTwoVarsTwoRows :1416), two holders interleaved
+                // (Doc_Invoice_AgainLiftedTwoHoldersInterleaved :1401).
+                let invoice_trapped = trapped && ordinal == 2;
+                let lifts = match lifted {
+                    Lifted::None
+                    | Lifted::TwiceOtherTable(Setters::One | Setters::TwoLocals | Setters::TwoHolders) => trapped || tp_filter,
+                    Lifted::TwiceOtherTable(Setters::TwoLocalsTwoRows) | Lifted::Interleaved { .. } => invoice_trapped,
+                    Lifted::OnceEndTable { .. } => false,
+                };
+                preview && lifts && doc_view(date_end)
             }
             (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog"))
             | (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog"))
@@ -279,7 +328,13 @@ impl Session {
                 [M],
                 RunEnd::Failed("NCLCSRTS:TableErrorStr"),
             ) => {
-                let Lifted::OnceEndTable { commits_before } = lifted else {
+                // The end mark set by the variable that set the lifted one, by another local or by another holder
+                // (Post_InvoiceCard_* :1151-:1181, *OtherVariable and *OtherHolder :1431-:1506).
+                let Lifted::OnceEndTable {
+                    commits_before,
+                    setters: Setters::One | Setters::TwoLocals | Setters::TwoHolders,
+                } = lifted
+                else {
                     return false;
                 };
                 // Commits since the start, and before the lifted mark was set: (1, 1) commit,fwa,twa,fwa; (2, 2)

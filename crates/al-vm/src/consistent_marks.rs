@@ -38,6 +38,8 @@ mod arg_facts;
 mod page_args;
 mod page_view;
 mod preview_args;
+mod set_site;
+use set_site::SetSite;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
 pub(crate) use page_view::{
     page_view_copied, page_view_ended, page_view_group0_follow, page_view_group0_kept, page_view_into_variant,
@@ -77,6 +79,13 @@ pub(crate) struct ConsistentMark {
     /// The session's commit count when the mark was set (`Session::commits`): `consistent_marks/preview_args.rs` reads
     /// whether a lifted mark was set after a Commit of the run.
     pub(crate) commits_at_set: u64,
+    /// Where the setter called `Consistent(false)` (`set_site.rs`), and where it called `Consistent(true)` that lifted it.
+    site: SetSite,
+    lift_site: Option<SetSite>,
+    /// Where the variable that gave `MarkedAgainByAnother` called it, then each later `Consistent(true)` that left the mark
+    /// so (`true`: by the setter, `false`: by that variable) and where (read only by `preview_args.rs`).
+    again_site: Option<SetSite>,
+    after_again: Vec<(bool, SetSite)>,
 }
 
 /// The record a guarded `Codeunit.Run` hands to OnRun, as the end-of-run check reads it.
@@ -377,6 +386,8 @@ impl Session {
         }
         let Some(i) = self.tx.open.inconsistent.iter().position(|m| m.table == table) else {
             if !consistent {
+                let lifted_before = self.tx.guarded_bodies.last().and_then(|b| b.lifted.iter().rfind(|m| m.table == table));
+                let site = self.set_site(rec, lifted_before.map(|m| &m.by));
                 self.tx.open.inconsistent.push(ConsistentMark {
                     table,
                     by: Rc::downgrade(rec),
@@ -385,15 +396,21 @@ impl Session {
                     again_by: Weak::new(),
                     state: MarkState::Marked,
                     commits_at_set: self.commits,
+                    site,
+                    lift_site: None,
+                    again_site: None,
+                    after_again: Vec::new(),
                 });
             }
             return Ok(());
         };
+        let setter = self.tx.open.inconsistent[i].by.clone();
+        let site = self.set_site(rec, Some(&setter));
         let mark = &mut self.tx.open.inconsistent[i];
         let is = |w: &Weak<RefCell<RecordState>>| w.upgrade().is_some_and(|b| Rc::ptr_eq(&b, rec));
         let (same, releaser, again) = (is(&mark.by), is(&mark.released_by), is(&mark.again_by));
         match (mark.state, same, consistent) {
-            (MarkState::Marked, true, true) => self.lift_mark(i),
+            (MarkState::Marked, true, true) => self.lift_mark(i, site),
             (MarkState::Marked, true, false) => {}
             (MarkState::Marked, false, true) if !temporary => {
                 mark.state = MarkState::ReleasedByAnother;
@@ -406,14 +423,15 @@ impl Session {
             {
                 mark.state = MarkState::MarkedAgainByAnother;
                 mark.again_by = Rc::downgrade(rec);
+                mark.again_site = Some(site);
             }
             // Consistent(true) by the setter or by the variable that marked it again (steps `txa`, `txc`).
-            (MarkState::MarkedAgainByAnother, _, true) if !temporary && (same || again) => {}
+            (MarkState::MarkedAgainByAnother, _, true) if !temporary && (same || again) => mark.after_again.push((same, site)),
             // Consistent(true) on the database variable that set the mark, after another one's: lifted
             // (ConsistentGuardedRunEnd.al Commit_FalseOnOneVariable_TrueOnAnother_ThenTrueOnFirst).
             (MarkState::ReleasedByAnother, true, true) if !temporary => {
                 assume(Assumption::GuardedRunConsistentEnd);
-                self.lift_mark(i);
+                self.lift_mark(i, site);
             }
             _ => mark.state = MarkState::Unmeasured,
         }
@@ -421,8 +439,9 @@ impl Session {
     }
 
     /// `Consistent(true)` lifts the mark at index `i`: each guarded run that is running keeps it (`GuardedBody::lifted`).
-    fn lift_mark(&mut self, i: usize) {
-        let mark = self.tx.open.inconsistent.remove(i);
+    fn lift_mark(&mut self, i: usize, site: SetSite) {
+        let mut mark = self.tx.open.inconsistent.remove(i);
+        mark.lift_site = Some(site);
         for body in &mut self.tx.guarded_bodies {
             body.lifted.push(mark.clone());
         }
