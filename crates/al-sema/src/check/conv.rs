@@ -508,11 +508,15 @@ impl<'a> Checker<'a> {
 
     /// AL0133 for a local codeunit variable that implements the interface, passed as argument `i` (0-based) of a bare call to a
     /// `var` parameter of that interface type `p` (the assumption `codeunit-to-var-interface`: must-not-compile
-    /// 3833-codeunit-to-var-interface-parameter.al:1, 25 on corpus pull request 1564). True when it reported.
+    /// 3833-codeunit-to-var-interface-parameter.al:1, 26 on corpus pull request 1564). True when it reported.
     fn al_codeunit_to_var_interface(&mut self, sc: &Scope, i: usize, arg: &SyntaxNode, ty: &Ty, p: K) -> bool {
         let (Ty::Object(ObjKind::Codeunit, cu), K::Interface(iface)) = (ty, p) else {
             return false;
         };
+        // BC compiled the dependency apps.
+        if self.ws.is_dependency(sc.oi) {
+            return false;
+        }
         // A bare call `Take(C)` of a procedure of the same object, as in 3833.
         let bare_call = arg
             .parent()

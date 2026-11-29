@@ -99,6 +99,22 @@ fn clear_of_a_constant_or_expression_is_al0130() {
 }
 
 #[test]
+fn clear_of_a_procedure_result_of_an_unmeasured_type_keeps_compiling() {
+    // 2628:21 measures an own procedure returning Integer, 2640:18 another codeunit's procedure returning
+    // array[2] of Guid. Every other return type, and each type on the other call form, is not measured.
+    let src = "table 50110 T { fields { field(1; F; Integer) { } } } \
+        interface I { procedure M(); } \
+        codeunit 50111 Prov { procedure GetInt(): Integer begin end; procedure GetText(): Text begin end; } \
+        codeunit 50100 C { procedure GetRec(): Record T begin end; procedure GetText(): Text begin end; \
+        procedure GetCu(): Codeunit Prov begin end; procedure GetIface(): Interface I begin end; \
+        procedure GetDec(): Decimal begin end; procedure GetGuids(): array[2] of Guid begin end; \
+        procedure P() var Pv: Codeunit Prov; begin Clear(GetRec()); Clear(GetText()); Clear(GetCu()); Clear(GetIface()); \
+        Clear(GetDec()); Clear(GetGuids()); Clear(Pv.GetInt()); Clear(Pv.GetText()); end; }";
+    let got = diags(&[src]);
+    assert!(!got.iter().any(|d| d.starts_with("AL0130")), "{got:?}");
+}
+
+#[test]
 fn xmldocument_readfrom_an_outstream_is_al0133_issue_9586_repro() {
     let src = "codeunit 50501 \"Sample Xml ReadFrom OutStream\" { Subtype = Test; \
         [Test] procedure ReadFromOutStream() var OutS: OutStream; XD: XmlDocument; B: Boolean; begin B := XmlDocument.ReadFrom(OutS, XD); end; }";

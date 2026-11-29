@@ -1,9 +1,10 @@
 //! Arguments of builtin calls the AL compiler rejects, judged only in the measured shapes.
 //!
 //! - `Clear` of a constant or an expression: AL0130 (must-not-compile 2628-clear-of-constant-or-expression.al:1-5,
-//!   18-22: a global Label, a global TextConst, an Integer literal, a call of the codeunit's own procedure, `I + 1`;
-//!   2640-clear-of-array-procedure-result.al:1,18: a call of another codeunit's procedure; 2718-clear-this-keyword.al:1,10:
-//!   the keyword `this`). Any other argument (a local Label, a text literal, a builtin's result, another operator)
+//!   18-22: a global Label, a global TextConst, an Integer literal, a bare call of the codeunit's own procedure that
+//!   returns Integer, `I + 1`; 2640-clear-of-array-procedure-result.al:1,7,18: a call of another codeunit's procedure
+//!   that returns array[2] of Guid; 2718-clear-this-keyword.al:1,10: the keyword `this`). Any other argument (a local
+//!   Label, a text literal, a builtin's result, a procedure result of another type or call form, another operator)
 //!   compiles as before.
 //! - `XmlDocument.ReadFrom` with an OutStream as its first argument: AL0133 (the assumption
 //!   `xmldocument-readfrom-outstream`, al-runner issue 9586): two arguments, a local OutStream and a local XmlDocument,
@@ -18,23 +19,26 @@ impl Checker<'_> {
         if node.kind() != SyntaxKind::CallExpr || self.ws.is_dependency(sc.oi) {
             return;
         }
-        let arg_nodes: Vec<SyntaxNode> = node
-            .children()
-            .nth(1)
-            .filter(|l| l.kind() == SyntaxKind::ArgList)
-            .map(|l| l.children().collect())
-            .unwrap_or_default();
-        if arg_nodes.len() != args.len() {
-            return;
-        }
+        // The id is matched first: most builtin calls are none of these, and they collect no argument nodes.
+        let arg_nodes = || -> Option<Vec<SyntaxNode>> {
+            let list = node.children().nth(1).filter(|l| l.kind() == SyntaxKind::ArgList)?;
+            let nodes: Vec<SyntaxNode> = list.children().collect();
+            (nodes.len() == args.len()).then_some(nodes)
+        };
         match id {
             "System.Clear#1" | "System.Clear#2" if args.len() == 1 => {
-                self.al_clear_constant(sc, &arg_nodes[0], &args[0])
+                if let Some(nodes) = arg_nodes() {
+                    self.al_clear_constant(sc, &nodes[0], &args[0])
+                }
             }
             "XmlDocument.ReadFrom#1"
             | "XmlDocument.ReadFrom#2"
             | "XmlDocument.ReadFrom#3"
-            | "XmlDocument.ReadFrom#4" => self.al_xml_read_from_outstream(sc, node, &arg_nodes, args),
+            | "XmlDocument.ReadFrom#4" => {
+                if let Some(nodes) = arg_nodes() {
+                    self.al_xml_read_from_outstream(sc, node, &nodes, args)
+                }
+            }
             _ => {}
         }
     }
@@ -50,15 +54,23 @@ impl Checker<'_> {
             SyntaxKind::NameRef => *ty == Ty::Label && global(&name()),
             // 2628:20.
             SyntaxKind::Literal => literal_text(arg, SyntaxKind::Integer).is_some(),
-            // 2628:21 (own procedure) and 2640:18 (another codeunit's procedure).
+            // 2628:21: a bare call of the codeunit's own procedure returning Integer. 2640:7,18: a call of another
+            // codeunit's procedure returning array[2] of Guid. Other return types and call forms are not measured.
             SyntaxKind::CallExpr => {
                 let r = arg.text_range();
-                matches!(
+                let proc = matches!(
                     self.resolutions
                         .get(&(sc.file, r.start().into(), r.end().into()))
                         .map(Res::inner),
                     Some(Res::Proc { .. })
-                )
+                );
+                let callee = arg.children().next().map(|c| c.kind());
+                let guids = Ty::Array(vec![2], Box::new(Ty::Guid));
+                proc && match callee {
+                    Some(SyntaxKind::NameRef) => *ty == Ty::Integer,
+                    Some(SyntaxKind::MemberExpr) => *ty == guids,
+                    _ => false,
+                }
             }
             // 2628:22: `I + 1`, a variable plus an Integer literal.
             SyntaxKind::BinExpr => {

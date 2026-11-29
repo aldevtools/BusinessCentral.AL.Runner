@@ -214,7 +214,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0130",
-        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for a literal or option member passed to a `var` parameter of a procedure without overloads; and for the argument of `Clear` that is a global Label or TextConst, an Integer literal, a call of a procedure, a variable plus an Integer literal or the keyword `this` (check/builtin_args.rs; cases 2628, 2640, 2718); other expressions are not decided.",
+        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for a literal or option member passed to a `var` parameter of a procedure without overloads; and for the argument of `Clear` that is a global Label or TextConst, an Integer literal, a bare call of an own procedure returning Integer, a call of another codeunit's procedure returning array[2] of Guid, a variable plus an Integer literal or the keyword `this` (check/builtin_args.rs; cases 2628, 2640, 2718); other expressions are not decided.",
     ),
     (
         "AL0133",
