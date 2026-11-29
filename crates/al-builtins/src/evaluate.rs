@@ -1496,7 +1496,11 @@ pub fn evaluate_variable(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]
 /// `evaluate_id`): the target carries the shared member list of its declared type (`sysenum::isolation_level_members`), which
 /// `option_text::field` reads; the rest is [`evaluate`]. The shared list lives only during the call: the variable keeps its own,
 /// so a copy of it (into a Variant) is told apart as before.
-pub fn evaluate_isolation_level_variable(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+pub fn evaluate_isolation_level_variable(
+    c: &mut dyn Ctx,
+    r: Option<&mut Value>,
+    a: &mut [Value],
+) -> Result<Value, Signal> {
     let own = match a.first() {
         Some(Value::Option(o, members)) => {
             let own = members.clone();

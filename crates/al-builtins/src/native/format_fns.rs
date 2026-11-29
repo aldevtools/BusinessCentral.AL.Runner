@@ -34,7 +34,11 @@ pub(super) fn option_caption_ml(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
 
 /// The value argument of `Format` whose declared type is IsolationLevel (al-sema writes it around the argument): it carries the
 /// shared member list of its type (`sysenum::isolation_level_members`), which `format::isolation_level_text` is gated on.
-pub(super) fn from_isolation_level(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+pub(super) fn from_isolation_level(
+    _: &mut dyn Ctx,
+    _: Option<&mut Value>,
+    args: &mut [Value],
+) -> Result<Value, Signal> {
     match args.first() {
         Some(Value::Option(o, _)) => Ok(Value::Option(*o, crate::sysenum::isolation_level_members())),
         _ => unsupported("an IsolationLevel from a value that is no option"),
