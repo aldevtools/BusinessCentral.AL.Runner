@@ -483,6 +483,7 @@ impl Session {
             rows: Some(self.extra_code_rows(st)?),
             extra: true,
             rec_free: false,
+            noted_counter: self.store.change_counter(),
         })
     }
 
@@ -532,9 +533,10 @@ impl Session {
 
     /// Whether, between the save and `CurrPage.Update(false)` on a page of the shape of the page with code
     /// (`CodedObjects::Extra`), the validation did only what the cells do there: nothing (ListNewLineExtraCodeCodedPage.al:785)
-    /// or one modify of the row through another record (:773, :797). Rec stays as the save left it, and the store took no
-    /// write, or one that gave the row its row version, and no delete. A field of Rec set, or another table written, there is
-    /// not measured (review of al-runner PR 8834, 21:06Z).
+    /// or one modify of the row through another record (:773, :797), or one modify of an existing row of another table, with
+    /// Rec read again after it or not (`extra_coded_other_row_modified`). Rec stays as the save left it, and the store took no
+    /// write, or that one write, and no delete. A field of Rec set, or another table written otherwise, there is not measured
+    /// (review of al-runner PR 8834, 21:06Z).
     pub(super) fn extra_coded_between_kept(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         if !Self::same_values(&rec.borrow().fields, &at.rec.fields) {
@@ -548,7 +550,54 @@ impl Session {
             return Ok(false);
         };
         let table = self.table(&rec)?;
-        Ok(mark == (at.writes.0 + 1, at.writes.1) && crate::stale_rename::row_version(&table, &stored) == Some(mark.0))
+        if mark != (at.writes.0 + 1, at.writes.1) {
+            return Ok(false);
+        }
+        if crate::stale_rename::row_version(&table, &stored) == Some(mark.0) {
+            return Ok(true);
+        }
+        self.extra_coded_other_row_modified(st, at)
+    }
+
+    /// Whether the one write since the save at `at` modified a row of a table other than the page's that was stored before the
+    /// page opened: its SystemRowVersion is newer than the save's mark, its SystemCreatedAt is not later than the last stamp at
+    /// the open (`PageState::open_stamp`), and it is the only row of any table written since the save
+    /// (ListNewLineExtraCodeCodedOtherRowModify.al, corpus pull request 1678, open: a codeunit modifies the row then reads Rec
+    /// again with GetBySystemId :598, the page modifies it only :613; the test inserts the row before the page opens). An insert
+    /// there, a row stored after the open, and a write of the page's table, are not measured. The path runs under
+    /// `list-new-line-extra-code-coded-other-row`.
+    fn extra_coded_other_row_modified(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
+        let page_table = self.page_rec(st).borrow().table;
+        let Value::DateTime(opened) = crate::hostvalues::datetime_of_unix_millis(st.borrow().open_stamp) else {
+            return Ok(false);
+        };
+        let cx = self.cx.clone();
+        let mut modified = 0;
+        for table in self.store.tables_changed_since(at.noted_counter) {
+            if table == page_table {
+                return Ok(false);
+            }
+            let Some(def) = self.engine().tables.get(table as usize).cloned().flatten() else {
+                return Ok(false);
+            };
+            let Some(created) = crate::hostvalues::position_of(&def, crate::hostvalues::SYSTEM_CREATED_AT) else {
+                return Ok(false);
+            };
+            for row in self.all_rows(&cx, &def)? {
+                if crate::stale_rename::row_version(&def, &row).is_none_or(|v| v <= at.writes.0) {
+                    continue;
+                }
+                match &row[created] {
+                    Value::DateTime(c) if *c <= opened => modified += 1,
+                    _ => return Ok(false),
+                }
+            }
+        }
+        if modified != 1 {
+            return Ok(false);
+        }
+        assume(Assumption::ListNewLineExtraCodeCodedOtherRow);
+        Ok(true)
     }
 
     /// Whether Rec's fields `rec` and the stored row `stored` changed since the save left both as `saved` as measured: the row
