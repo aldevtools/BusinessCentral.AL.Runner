@@ -301,6 +301,7 @@ impl Session {
     /// - CompanyName() or the empty company with a page, report, query, table, codeunit or xmlport id, a page id of zero, or a
     ///   page without an id: the empty text (cells page to page_no_id, empty_company_page), for an object the app declares
     ///   that no Web Service or Tenant Web Service row names.
+    ///
     /// Every other argument list is refused: another company with an object, an object id the app does not declare, a
     /// published object, a record (the probe measured a filtered record on a Card page only), and every other character.
     fn get_url_current_no_client(&mut self, args: &[Value]) -> Result<Value, Signal> {
