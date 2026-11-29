@@ -1,0 +1,13 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-96060000a001",
+  "name": "Neighbors 9606 a later SetValue into a filtered TableRelation over a field with code",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 83580, "to": 83599 }
+  ],
+  "dependencies": []
+}
