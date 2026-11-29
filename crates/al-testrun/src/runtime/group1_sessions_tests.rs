@@ -1,6 +1,6 @@
 //! A filter in filter group 1 across install sessions (al-runner issue 8071; pinned by
 //! tests/al-language/install-upgrade/G1sInstallSessionTests.al, owner al-vm `group1_sessions.rs`).
-use super::tests::outcomes_and_hits_of_apps;
+use super::app_outcomes_tests::outcomes_and_hits_of_apps;
 use super::*;
 
 /// System Application's login, as the install session raises it: "System Initialization Impl." subscribes to Company
@@ -43,7 +43,7 @@ const APP_B_READS: &str = "table 60960 Setup { fields { field(1; K; Code[10]) { 
         [Test] procedure InstallRan() var S: Record Setup; begin S.Get(); end; }";
 
 /// The outcomes and hits of B's tests, with the dependency app `DEP` and the apps under test A and B.
-fn run(a: &str, b: &str) -> super::tests::OutcomesAndHits {
+fn run(a: &str, b: &str) -> super::app_outcomes_tests::OutcomesAndHits {
     outcomes_and_hits_of_apps(&[("dep", &[], DEP), ("a", &["dep"], a), ("b", &["a"], b)], "T")
 }
 
