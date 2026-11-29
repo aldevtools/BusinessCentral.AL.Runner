@@ -289,6 +289,14 @@ pub(super) fn assert_clean_pass(o: &[(String, Outcome, Vec<Assumption>)], names:
     }
 }
 
+pub(super) fn assert_assumed(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
+    for n in names {
+        let (_, r, hits) = outcome(o, n);
+        assert_eq!(*r, Outcome::Pass, "{n}: {r:?}");
+        assert_eq!(hits, &[Assumption::RelationFieldNoKeyShapes], "{n}");
+    }
+}
+
 pub(super) fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
     for n in names {
         let r = &outcome(o, n).1;
@@ -327,9 +335,10 @@ fn issue_8249_relation_without_field_reads_field_no_zero() {
             "GuidToUserWithWhere",
             "IntegerKeyWithWhere",
             "TemporarySource",
-            "FieldIsPrimaryKey",
         ],
     );
+    // A field that is its table's whole Code[20] key: corpus PR 1688, through the assumption.
+    assert_assumed(&o, &["FieldIsPrimaryKey"]);
     assert_clean_pass(
         &o,
         &[
