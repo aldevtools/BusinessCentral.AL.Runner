@@ -182,7 +182,8 @@ impl Session {
     /// it answers HasValue Yes, reads empty and gives its Length; CalcFields loads it empty (corpus pull request 1670,
     /// BlobInsertUnloadedTemp.al:110, :151). After a new key and Insert, or after a Modify, the row answers HasValue
     /// Yes before CalcFields and No and empty after it, and the record reads empty (1654 T1, T2; 1670 :174 FindFirst,
-    /// :195 FindSet and Next, :362 FindLast, :383, :404, :425 Find, :264 and :447 GetBySystemId; corpus pull request
+    /// :195 FindSet and Next, :362 FindLast, :383, :404, :425 Find, :264, :447 and :217 GetBySystemId, the last of the
+    /// null Guid through assumption `temp-getbysystemid-null-first-row`; corpus pull request
     /// 1676, open, BlobInsertUnloadedTempReads.al T1_FindLess, T1_FindGreater, T1_NextWithoutFindSet,
     /// T1_RecordRefFindFirst, T1_RecordRefGet, T1_FindEqualsKeyNotSet, T1_FindSetNoNext, T1_RecordRefFindSet; the
     /// record's own Blob right after the Rename: R1_FindSetNext, R1_FindLast, R1_FindLess, R1_FindGreater,
@@ -210,7 +211,8 @@ impl Session {
     /// after Get; corpus pull request 1676, open, BlobInsertUnloadedTempReads.al R1d_FindFirst, R1d_FindSetNext,
     /// R1d_FindLast, R1d_GetBySystemIdGiven, R1d_FindMinus, R1d_FindPlus, R1d_FindEquals, R1d_FindLess,
     /// R1d_FindGreater, R1d_NextWithoutFindSet, R1d_RecordRefFindFirst, R1d_RecordRefGet, R1d_FindEqualsKeyNotSet,
-    /// R1d_FindSetNoNext and R1d_RecordRefFindSet, after the other reads).
+    /// R1d_FindSetNoNext and R1d_RecordRefFindSet, after the other reads; R1d_GetBySystemIdNull after GetBySystemId of
+    /// the null Guid, which reads the first row through assumption `temp-getbysystemid-null-first-row`).
     pub(crate) fn renamed_row_blob(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
         let kept = al_builtins::stream::copy_blob(b, false);
         if b.borrow().temp_row && Self::unloaded_content(&Value::Blob(b.clone())) {
