@@ -181,7 +181,11 @@ impl Session {
             }
         });
         // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
-        let base = engine.tables.get(table.object as usize).and_then(Option::as_ref).unwrap_or(&table);
+        let base = engine
+            .tables
+            .get(table.object as usize)
+            .and_then(Option::as_ref)
+            .unwrap_or(&table);
         let pinned = properties
             .iter()
             .all(|p| super::code_inserted_new_line::pinned_property(p) || Self::coded_sorting_view(p, base));
@@ -229,11 +233,11 @@ impl Session {
         let Some(view) = engine.program.objects[st.borrow().object as usize]
             .properties
             .iter()
-            .find(|p| Self::coded_sorting_view(p, &table))
+            .find(|p| Self::coded_sorting_view(p, table))
         else {
             return Ok(false);
         };
-        let Some((fields, true)) = crate::views::sorting_only(&table, &view.1) else {
+        let Some((fields, true)) = crate::views::sorting_only(table, &view.1) else {
             return Ok(false);
         };
         let r = rec.borrow();
