@@ -4,9 +4,9 @@
 //! `held_at_limit`, `field_write_range`.
 //!
 //! Pinned: `Dec := 79228162514264337593543950335.0` (the largest .NET Decimal) holds [`MAX18`]
-//! (json/JsonValueSetters.al:161-165, :193 `decimal_big`), and that Decimal times the Integer 10 raises
-//! `Value was either too large or too small for a Decimal.` (AL:Overflow; errors/PnBErrorsCollections.al:564-566,
-//! :585-586 `decimalOverflow`). The rest is measured on every supported major by corpus pull request 1630 (merged as
+//! (corpus:"LT JsT Value Setters"/SetValueNumbers, corpus:"LT JsT Value Setters"/SetValueNumbers#'decimal_big' `decimal_big`), and that Decimal times the Integer 10 raises
+//! `Value was either too large or too small for a Decimal.` (AL:Overflow; corpus:"LT PnB Runtime Errors"/Arithmetic_ErrorTexts,
+//! corpus:"LT PnB Runtime Errors"/Arithmetic_ErrorTexts `decimalOverflow`). The rest is measured on every supported major by corpus pull request 1630 (merged as
 //! 3eeda76e, tests/al-language/types/decimal-integer/DecimalOverflowCells.al) and corpus pull request 1669 (open, at
 //! c67f59c1, tests/al-language/types/decimal-integer/DecimalOverflowMore.al), cited by cell name because the open
 //! file's lines may move. It runs through three assumption entries:
@@ -37,7 +37,7 @@ use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
 
 /// The largest Decimal of 18 significant digits, 79228162514264337500000000000: the value BC holds for the literal
-/// 79228162514264337593543950335.0 (json/JsonValueSetters.al:161-165, :193 `decimal_big`).
+/// 79228162514264337593543950335.0 (corpus:"LT JsT Value Setters"/SetValueNumbers, corpus:"LT JsT Value Setters"/SetValueNumbers#'decimal_big' `decimal_big`).
 const MAX18: Decimal = Decimal::from_parts(0x3858_9800, 0xffff_ffea, 0xffff_ffff, false, 0);
 
 /// `l op r` for `+`, `-` or `*` where `l` and `r` (values `a` and `b`) are a Decimal and a Decimal or an Integer: the
@@ -119,7 +119,7 @@ fn measured_round_down(op: Arith, (l, a): (&Value, Decimal), (r, b): (&Value, De
 }
 
 /// The Decimal that a literal holds when its 18-digit round-up passes the largest .NET Decimal: [`MAX18`]. Measured for
-/// `Dec := literal` (json/JsonValueSetters.al:161-165, :193 `decimal_big`, pinned; 1630 `literal_19_digits`; 1669
+/// `Dec := literal` (corpus:"LT JsT Value Setters"/SetValueNumbers, corpus:"LT JsT Value Setters"/SetValueNumbers#'decimal_big' `decimal_big`, pinned; 1630 `literal_19_digits`; 1669
 /// `literal_assign`) and a literal in an expression (1669 `literal_times_1`, `literal_plus_0`, `literal_neg_times_1`,
 /// `literal_minus_varmax18`). al-vm builds a constant once for every use, a field InitValue and a filter constant too,
 /// so every use runs through the assumption.
@@ -154,7 +154,7 @@ fn rounded_down(d: Decimal) -> Decimal {
 #[cold]
 #[inline(never)]
 pub(super) fn past_decimal_range(op: Arith, l: (&Value, Decimal), r: (&Value, Decimal)) -> Signal {
-    // The pinned cell: the largest .NET Decimal literal times the Integer 10 (errors/PnBErrorsCollections.al:564-566),
+    // The pinned cell: the largest .NET Decimal literal times the Integer 10 (corpus:"LT PnB Runtime Errors"/Arithmetic_ErrorTexts),
     // the literal held as MAX18 or, as main holds it from other routes, as the .NET maximum.
     let pinned = matches!((op, l.0, r.0), (Arith::Mul, Value::Decimal(d), Value::Integer(10)) if *d == MAX18 || *d == Decimal::MAX);
     if pinned || triples::measured_overflow(op, l, r) {

@@ -5,8 +5,8 @@ use crate::native::Signal;
 use crate::value::Value;
 use rust_decimal::Decimal;
 
-/// A Duration as `Evaluate` reads it (types/date-time/Evaluate.al:380-447 Duration_Evaluate, :566-605 BT_Duration_UnitAbbreviations,
-/// :640-670 BT_Duration_BeyondTimeSpan; types/duration/D_Duration.al:421-443). Only the pinned forms are
+/// A Duration as `Evaluate` reads it (corpus:"LT DtT Evaluate"/Duration_Evaluate Duration_Evaluate, corpus:"LT DtT Evaluate"/BT_Duration_UnitAbbreviations BT_Duration_UnitAbbreviations,
+/// corpus:"LT DtT Evaluate"/FormatDurationErr, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan BT_Duration_BeyondTimeSpan; corpus:"LT P85 Duration Arith"/Duration_Evaluate). Only the pinned forms are
 /// read; every other text is refused.
 /// - Format 0: the empty text is 0; a plain whole number counts hours (`1500` is 62 days 12 hours, `-1500`, numbers beyond an
 ///   Integer), and so does an unsigned decimal (`1.5` is 90 minutes). Otherwise terms of a number and a unit, in any order, with or
@@ -15,16 +15,16 @@ use rust_decimal::Decimal;
 ///   hours and of seconds (`1.5 hours`, `3.7 seconds`); a minus before a single hour or second term (`-1 hour`, `-1 second`). A plain
 ///   number may have blanks around it (`  7 `). Rejected: the same unit word twice (`1 hour 1 hour`), the words `mins`, `ms`, `week`
 ///   and `abc` (`12abc`), a fraction of milliseconds, a text of lower-case letters only (`abc`), a plus sign (`+5`), a comma or an
-///   exponent in a number (`1,5`, `1e3`) (types/P131EvalScalars.al:144-226).
+///   exponent in a number (`1,5`, `1e3`) (corpus:"LT P131 Eval Dur"/P131_EvaluateDuration_PlainNumbers, corpus:"LT P131 Eval Dur"/P131_EvaluateDuration_FormatRoundTrip).
 /// - Formats 1 to 3: a plain unsigned whole number, read as with format 0.
 /// - Format 9: the form Format 9 gives (`P0DT1H30M0.0S`), unsigned. Rejected: the empty text, a text that starts with a digit or
 ///   with `-` and a digit, and a text of lower-case letters only.
 ///
-/// The matrix of corpus master format-evaluate/format-matrix/FMEvalDuration.al (corpus PR 1250) adds: with format 9 a blank, NUL
-/// and `?` are rejected (:68, :271, :274); with format 0 NUL, `?`, `1T` and the format 9 forms `P1DT2H` and `PT1.5S` are rejected
-/// (:267-281); a minus before a text of terms negates the whole (`-1 millisecond`, `-1 day 2 hours` :88, :195); `Second` (:219);
+/// The matrix of corpus master corpus:"LT FM Eval Duration" (corpus PR 1250) adds: with format 9 a blank, NUL
+/// and `?` are rejected (corpus:"LT FM Eval Duration"/Evaluate_Duration_1, corpus:"LT FM Eval Duration"/Evaluate_Duration_4); with format 0 NUL, `?`, `1T` and the format 9 forms `P1DT2H` and `PT1.5S` are rejected
+/// (corpus:"LT FM Eval Duration"/Evaluate_Duration_4); a minus before a text of terms negates the whole (`-1 millisecond`, `-1 day 2 hours` corpus:"LT FM Eval Duration"/Evaluate_Duration_1, corpus:"LT FM Eval Duration"/Evaluate_Duration_3); `Second` (corpus:"LT FM Eval Duration"/Evaluate_Duration_3);
 /// a value beyond the range of a Duration is rejected (`9223372036854775807` and `9223372036854775808` hours, `999999999999 days`
-/// :285-333). Under GlobalLanguage 1031 the English unit words are rejected (:373-433); other words are not pinned there.
+/// corpus:"LT FM Eval Duration"/Evaluate_Duration_4, corpus:"LT FM Eval Duration"/Evaluate_Duration_5). Under GlobalLanguage 1031 the English unit words are rejected (corpus:"LT FM Eval Duration"/Evaluate_Duration_de_1, corpus:"LT FM Eval Duration"/Evaluate_Duration_de_2); other words are not pinned there.
 pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed, Signal> {
     let refuse = || {
         unsupported(format!(
@@ -47,7 +47,7 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
             .and_then(ms_of)
         {
             Some(ms) => Ok(Parsed::Value(Value::Duration(ms))),
-            // A whole number of hours beyond the range (FMEvalDuration.al:285, :328).
+            // A whole number of hours beyond the range (corpus:"LT FM Eval Duration"/Evaluate_Duration_4, corpus:"LT FM Eval Duration"/Evaluate_Duration_5).
             None if digits(t.trim_start_matches('-')) => Ok(Parsed::Rejected),
             None => refuse(),
         }
@@ -55,7 +55,7 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
     if number == 9 {
         if let Some(body) = text.strip_prefix('P') {
             // `P<d>DT<h>H<m>M<s>S` as Format 9 gives it, and with parts left out: `P1DT2H`, `PT1.5S` (format-evaluate/format-matrix/
-            // FMEvalDuration.al:277, :280, corpus PR 1250). Each part once, in this order; the seconds may have a fraction.
+            // corpus:"LT FM Eval Duration"/Evaluate_Duration_4, corpus PR 1250). Each part once, in this order; the seconds may have a fraction.
             let parse = || -> Option<Decimal> {
                 let (date_part, time_part) = match body.split_once('T') {
                     Some((d, t)) if !t.is_empty() => (d, t),
@@ -98,7 +98,7 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
         return if rejected { Ok(Parsed::Rejected) } else { refuse() };
     }
     if number != 0 {
-        // Formats 1 to 3: `1500` only (Evaluate.al:440-446).
+        // Formats 1 to 3: `1500` only (corpus:"LT DtT Evaluate"/Duration_Evaluate).
         return if digits(text) { hours(text) } else { refuse() };
     }
     if text.is_empty() {
@@ -204,14 +204,14 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
         terms += 1;
         total += n * Decimal::from(per);
     }
-    // A minus before the first term negates the whole text: `-1 millisecond`, `-1 day 2 hours` (FMEvalDuration.al:88, :195) and
-    // the text Format gives for a negative Duration, `-1 day 1 hour 1 minute 1 second 1 millisecond` (format-matrix/FMFields.al
+    // A minus before the first term negates the whole text: `-1 millisecond`, `-1 day 2 hours` (corpus:"LT FM Eval Duration"/Evaluate_Duration_1, corpus:"LT FM Eval Duration"/Evaluate_Duration_3) and
+    // the text Format gives for a negative Duration, `-1 day 1 hour 1 minute 1 second 1 millisecond` (corpus:"LT FM Fields Tests"
     // FieldRef_FormatThenEvaluate_Roundtrip_1, corpus PR 1256; al-runner issue 7471).
     if rejected {
         return Ok(Parsed::Rejected);
     }
     let Some(ms) = ms_of(total) else {
-        // Beyond the range of a Duration (`999999999999 days`, FMEvalDuration.al:331).
+        // Beyond the range of a Duration (`999999999999 days`, corpus:"LT FM Eval Duration"/Evaluate_Duration_5).
         return if total.fract().is_zero() {
             Ok(Parsed::Rejected)
         } else {

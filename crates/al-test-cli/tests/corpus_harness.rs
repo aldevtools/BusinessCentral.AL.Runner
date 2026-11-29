@@ -870,11 +870,11 @@ fn list_changes_refuses_a_line_added_to_the_strict_list() {
     assert_eq!(code, 0, "{md}");
 }
 
-// ADR-070 decision 5, second rule (al-runner issue 8943): a listed file whose every case passes in the default order and
-// in BC's order fails the run with the line to delete. The CLI wiring is under test: the main pass, the suite mapping
-// and the exit code. A run that lists no such file, or a file with a failing case, exits 0.
+// ADR-070 decision 5, second rule (al-runner issue 8943): a listed codeunit whose every case passes in the default order
+// and in BC's order fails the run with the line to delete. The CLI wiring is under test: the main pass, the suite mapping
+// and the exit code. A run that lists no such codeunit exits 0.
 #[test]
-fn a_listed_file_that_passes_in_both_orders_fails_the_run_and_says_to_delete_its_line() {
+fn a_listed_codeunit_that_passes_in_both_orders_fails_the_run_and_says_to_delete_its_line() {
     let root = fake_root(|fixture| {
         std::fs::write(
             fixture.join("tests/app/Only.al"),
@@ -890,14 +890,18 @@ fn a_listed_file_that_passes_in_both_orders_fails_the_run_and_says_to_delete_its
     std::fs::write(&junit, text).unwrap();
     let list = |text: &str| {
         std::fs::create_dir_all(root.path().join("metrics")).unwrap();
-        std::fs::write(root.path().join("metrics/strict-order-files.txt"), text).unwrap();
+        std::fs::write(root.path().join(al_test_cli::strict_order::LIST), text).unwrap();
     };
-    for (text, code) in [("", 0), ("app/Only.al\n", 1)] {
+    // The token is built here, so this file holds no token the citation check reads.
+    let only = format!("{}:\"Harness Only\"\n", al_test_cli::citation::PREFIX);
+    for (text, code) in [("", 0), (only.as_str(), 1)] {
         list(text);
         let (got, _, err) = run_fixture(root.path(), "60900 FailsOnPurpose\n", &[]);
         assert_eq!(got, code, "{text:?}: {err}");
         assert_eq!(
-            err.contains("every case of app/Only.al passes in the default order and in BC's order; delete its line"),
+            err.contains(
+                "every case of codeunit \"Harness Only\" passes in the default order and in BC's order; delete its line"
+            ),
             code == 1,
             "{text:?}: {err}"
         );

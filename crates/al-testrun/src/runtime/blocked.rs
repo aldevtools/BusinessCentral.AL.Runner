@@ -124,7 +124,7 @@ pub(crate) fn tables_touched(lowered: &Lowered, object: usize, routine: usize) -
 }
 
 /// [`tables_touched`] without the records declared temporary: a record declared temporary reads only its own rows, and its
-/// Insert and Modify leave the stored table as it was (record/temporary/QdStoredToTempParam.al:123, :127-135). A record
+/// Insert and Modify leave the stored table as it was (corpus:"LT QD Stored To Temp Param"/StoredRecord_ToTemporaryParameter). A record
 /// variable not declared temporary counts, also when it is handed a temporary record. For install code that did not run to
 /// its end (`install::touched`).
 pub(crate) fn tables_touched_not_temporary(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
@@ -343,7 +343,7 @@ pub(crate) fn refusal_after_denial(
     let index = reach_index.get_or_insert_with(|| engine.derived(|| ReachIndex::new(&engine.events, lowered)));
     // Only a report the runtime refuses counts. Any other unknown part of the reach (a routine of a dependency app that no code
     // reached while compiling) does not say that a report is coming: refusing the first denied read for it left the shared state
-    // of Y24PermReads.al half written and made its later tests untrusted.
+    // of corpus:"LT Y24 Perm Reads" half written and made its later tests untrusted.
     report_that_cannot_run(&engine.events, lowered, index, object, r)
 }
 

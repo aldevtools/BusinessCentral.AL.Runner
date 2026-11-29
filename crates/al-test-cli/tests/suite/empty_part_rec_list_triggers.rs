@@ -4,20 +4,18 @@
 //! with the corpus's Probe Observer. The host triggers are pinned there, and the List-host cells by
 //! tests/al-language/pages/parts/EmptyPartRecLinkList.al.
 
+use crate::corpus_file::probe_observer;
 use al_builtins::assumptions::Assumption;
 use al_testkit::{blocked, compile};
 use al_testrun::Outcome;
 use al_testrun::isolation::TestIsolation;
-
-/// The corpus's Probe Observer (codeunits 69160 and 69163).
-const OBSERVER: &str = include_str!("../../../../corpus/tests/al-language/_fixtures/ProbeObserver.Codeunit.al");
 
 /// The assumption the tests' own `Error(...)` of a procedure result goes through; not one of the runtime paths under test.
 const HARNESS: Assumption = Assumption::ErrorTextProcedureResult;
 
 /// Each test of the codeunits named `codeunit`, its outcome and whether it went through an assumption other than `HARNESS`.
 fn run(src: &str, codeunit: &str) -> Vec<(String, Outcome, bool)> {
-    let l = compile(&format!("{src}\n{OBSERVER}"));
+    let l = compile(&format!("{src}\n{}", probe_observer()));
     let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
     let mut hits = Vec::new();
     let mut o = Vec::new();

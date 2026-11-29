@@ -202,7 +202,7 @@ mod tests {
         // Code 0: a Text cannot hold it in BC (the probe's `text1_after_c1_0`); a stream's NUL is refused before the parser.
         assert!(refused("{\"a\":\"x\u{0}y\"}", T, Object));
         assert!(refused("{\"a\":\"x\u{0}y\"}", S, Object));
-        // Between tokens a form feed is a blank and character 1 is not JSON (json/JsonReadFrom.al ReadFromRawControlOtherPlaces).
+        // Between tokens a form feed is a blank and character 1 is not JSON (corpus:"LT JsT ReadFrom" ReadFromRawControlOtherPlaces).
         assert!(matches!(
             parse_read_from("{\"a\":\u{c}\"v\"}", Some("object")),
             Ok(Some(_))

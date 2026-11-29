@@ -104,7 +104,7 @@ finds the next neighbor shape. Write the gate in allowlist form:
     collections and other valid input. Check every fact of the pinned line (key, value, position) before the error
     (al-runner PR 8017).
   - a "same value, nothing to do" shortcut: skipping the write also skips the validation. The corpus pins that SetValue of
-    the held value still runs OnValidate (testpage/TestPageRuntimeContracts.al:199). Require no control, field or extension
+    the held value still runs OnValidate (corpus:"Probe TestPage Contracts"/TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate). Require no control, field or extension
     validate trigger and no subscriber before the shortcut (al-runner PR 8029).
   - `page_declares_within` checks page triggers, properties, extensions and subscribers, not control triggers and not table
     code. A gate whose text says "no trigger" needs the control check (`controls_are_rec_fields`) and the table check
@@ -121,7 +121,7 @@ finds the next neighbor shape. Write the gate in allowlist form:
     number and place of its fields) and the call that opened and closed the page are pinned facts too. Require the base
     object's shape, and name the measured open and close calls (al-runner PR 8053).
   - a page property the gate requires, read from the page's own declaration: a page extension can set InsertAllowed,
-    ModifyAllowed, DeleteAllowed, Editable and DataCaptionExpression, and BC applies its value (pages/extensions/UPageProps.al:275,
+    ModifyAllowed, DeleteAllowed, Editable and DataCaptionExpression, and BC applies its value (corpus:"LT U Page Props Tests"/PageExt_PageLevel_Editable_And_DataCaptionExpression,
     BdPageExtTwice.al:30-35). Read the property through `effective_prop`, or require that no extension declares it (al-runner
     PR 8147). This is the reverse of the row before.
   - the rows of a pinned table checked by key only: the other field values are what the page's code reads (a caption
@@ -374,7 +374,7 @@ they read. Before hand-back, grep those tests for the step text you changed and 
 
 An assumption entry lists what its evidence measured, what the code assumes beyond it and what is still to measure. When
 a corpus bump pins the probe and the entry is deleted, the gate must narrow to the pinned cell: every fact of the cell by
-equality. The by-value subscriber cell (record/filters/ByValueRecordView.al:964-978) has one publisher parameter, one
+equality. The by-value subscriber cell (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter) has one publisher parameter, one
 local subscriber with skip flags false, and a caller record with one group-0 filter on a Normal field that read no row.
 The first version of the bump kept `EventArg::Measured` as wide as the old entry ("any publisher, any argument"), so
 two subscribers, a publisher with more parameters and a record that had read a row ran unmarked. Read the deleted entry's
@@ -420,7 +420,14 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
   1595 (BC 29.0) and issue 1614 (BC 28.5, even with the commits added later) showed test b reading the sequence as
   missing now and then. The fix refuses every sequence OnRun inserted until reworked cells are pinned.
 
-## 39. A TryFunction in the shape, gated without whether its result is used (al-runner PR 9564 rounds 1 and 3)
+## 39. A served shape the cited probe does not measure, filed as a follow-up (three reviews, 2026-11-29)
+
+- PR 9501: four `GetLastErrorObject` raise shapes were served but not measured. Measured on a local BC, all four
+  matched.
+- PR 9572: an earlier read-only test before test a was served. The gate was narrowed to the measured shape.
+- PR 9568: a refused Disabled codeunit was served without a measurement (issue 9579).
+
+## 40. A TryFunction in the shape, gated without whether its result is used (al-runner PR 9564 rounds 1 and 3)
 
 - Round 1 H1: the caller gate accepted any TryFunction caller. Its cells used the result (`if TryVar(...) then`). A
   discarded result and `asserterror` around the call let the error go on, and BC answered differently there. Fix: cells

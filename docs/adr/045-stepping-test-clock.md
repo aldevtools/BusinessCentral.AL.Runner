@@ -44,9 +44,9 @@ every read, and by n milliseconds on `Sleep(n)`.
 ## Conformance
 
 - Corpus pins that must still pass (all rely on order, not on equality or exact differences):
-  `session-system/W5SessionFacts.al:37-40` (and :52, Sleep moves the clock by at least n), `session-system/TestProbeSessionMiscContracts.al:784-786`,
-  `session-system/TestSessionFunctions.al:39-65`, `record/TestSystemFieldStampsContracts.al:60-97`, `record/TestRecordLinkColumns.al:104-106`,
-  `record/TestRecordSystemId.al:510-764`, `record/TestXRecStampFields.al:168-179`, `record/system-fields/W6SystemFieldStamps.al`.
+  `corpus:"W5 Session Facts Tests"/Clock_ReadingsAgree` (and corpus:"W5 Session Facts Tests"/Identity_Relations, Sleep moves the clock by at least n), `corpus:"PA Misc Contracts"/Clock_TodayTimeNow_Consistency`,
+  `corpus:"Test Session Functions"`, `corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert, corpus:"Probe System Field Stamps"/Modify_StampsOnlyWhenAStoredFieldChanges_BlobCountsByContent`, `corpus:"Test Record Link Columns"/RecordLinkColumns_AddLink_StampsCreatedWithTheCurrentDateTime`,
+  `corpus:"Test Record SystemId"/Record_Modify_AfterKeySetToAnotherRow_TargetGetsAFreshSystemModifiedAt, corpus:"Test Record SystemId"/InsertTwoRowsApart, corpus:"Test Record SystemId"/InsertTwoRows, corpus:"Test Record SystemId"/AssertRowsKeepTheirSystemIds, corpus:"Test Record SystemId"/Record_Rename_MovesSystemModifiedAtPastItsPreRenameValue, corpus:"Test Record SystemId"/Record_Rename_StampsSystemModifiedByWithUserSecurityId, corpus:"Test Record SystemId"/Record_Rename_KeepsSystemCreatedAtAndSystemId, corpus:"Test Record SystemId"/RecordRef_Rename_MovesSystemModifiedAtPastItsPreRenameValue, corpus:"Test Record SystemId"/Record_Modify_WithNoFieldChanged_LeavesSystemModifiedAt, corpus:"Test Record SystemId"/Record_Modify_FieldAssignedItsCurrentValue_LeavesSystemModifiedAt, corpus:"Test Record SystemId"/Record_Modify_WithAChangedField_MovesSystemModifiedAt, corpus:"Test Record SystemId"/Record_Rename_ToTheSameKey_MovesSystemModifiedAt`, `corpus:"Test xRec Stamp Fields"/XRecStamp_Modify_RecModifiedAtNotYetRestampedInOnModify`, `corpus:"W6 System Field Stamps"`.
 - `crates/al-vm/tests/store/hostvalues.rs`: `every_read_of_the_clock_is_one_millisecond_later_than_the_last`,
   `sleep_moves_the_clock_by_the_time_waited`, `sleep_of_zero_is_allowed_and_a_negative_wait_is_refused`.
 - `crates/al-vm/tests/dotnet.rs`: `datetime_now_is_the_host_clock_and_needs_no_dotnet_host`.
@@ -83,9 +83,9 @@ every read, and by n milliseconds on `Sleep(n)`.
 1. **A stamp later than the clock moves the clock to the stamp.** Stamps are strictly increasing (item 4), so more writes than
    milliseconds between two reads put the stamps ahead of the clock: a partner app's test inserted a row and read
    `CurrentDateTime() - SystemCreatedAt` as negative. Item 4 says a stamp written between two reads lies between them, and
-   `SystemCreatedAt` is the current time (record/TestSystemFieldStampsContracts.al:67). The clock now answers at least the last
+   `SystemCreatedAt` is the current time (corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert). The clock now answers at least the last
    stamp (`Session::stamp_millis`). A stamp still never steps the clock past itself, so a run with few writes is unchanged.
-2. **A stamp is a value the SQL datetime column holds.** The column keeps 1/300 s (P130DateFilters.al:162-183), so a stamp's
+2. **A stamp is a value the SQL datetime column holds.** The column keeps 1/300 s (corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite, corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds), so a stamp's
    millisecond part is one of 0, 3, 7, 10, 13, 17, ... (the next such value at or after the instant above). Whether a record's
    buffer holds a stamp rounded is not pinned; with such a value it reads the same either way, so a stamp copied into a
    DateTime field and read back is still equal.
@@ -118,11 +118,11 @@ every read, and by n milliseconds on `Sleep(n)`.
    0 to 3 ms). That sentence was already only half true, because the move onto the grid changed runs with few writes too.
 5. **What still holds.**
    - A stamp written between two reads lies between them, and the clock never reads earlier than the last stamp (item 4;
-     record/TestSystemFieldStampsContracts.al:67).
-   - Stamps are strictly increasing (record/TestRecordSystemId.al:449, TestXRecStampFields.al:179).
+     corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
+   - Stamps are strictly increasing (corpus:"Test Record SystemId"/Record_Modify_AfterKeySetToAnotherRow_TargetKeepsItsOwnSystemCreatedAt, corpus:"Test xRec Stamp Fields"/XRecStamp_Modify_RecModifiedAtNotYetRestampedInOnModify).
    - `SystemCreatedAt = SystemModifiedAt` on insert, and a stamp copied into a DateTime field reads back equal: the stamp
      itself does not change.
-   - The rounding of a value written to a Time or DateTime column does not change (record/filters/P130DateFilters.al
+   - The rounding of a value written to a Time or DateTime column does not change (corpus:"LT P130 Date Filters"
      `BT_DateTimeAndTime_MillisecondsAfterWrite`, `RH_TimeKey_Milliseconds_ModifyRenameDelete`).
    - `ALRUNNER_REAL_CLOCK=1` keeps its meaning; the catch-up offset is added on top of the wall clock as before.
 6. **What does not match BC, and why it is accepted.** On BC whether a read right after a write is on the grid depends on the

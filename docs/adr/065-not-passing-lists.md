@@ -268,7 +268,9 @@ Citations for people (code comments, assumption entries, docs; step 2 of the pla
 the test name (the token: amendment 2). The runner resolves the name to the id at a pin from the corpus sources
 (`citation::Corpus`). Machine files (oracle, not-passing lists, strict-order lists) stay keyed by id. A codeunit
 rename keeps the id; a renumber needs a map line, and `citation::rewrite` follows both forms (name to id at the old
-pin, the id through the map, the id to its name at the new pin).
+pin, the id through the map, the id to its name at the new pin). A Rust test reads a pinned corpus file by a token
+of an object the file holds (`citation::Corpus::file_of`), never by its path (a suite test fails on an
+`include_str!` of a corpus path).
 
 **Reading the map.** Each line by its first two tab-separated columns, as the corpus's own facts check reads it
 (`.github/scripts/facts.py`), and only for a base key that is gone. Two differences: facts.py follows no chains and
@@ -328,7 +330,8 @@ so a search for the printed token finds every citation of it.
 
 **Which form to write.** A line inside a test cites the test, and the cell when one cell holds the fact. A helper
 procedure or a trigger of the object cites the member. A helper object, a table or a page cites the object. A file
-header cites the file's first test codeunit at object level ("the file header of corpus:"<Name>""), but only when no
+header cites the file's first test codeunit at object level ("the file header of corpus:"<Name>""; a file without a
+test codeunit: its one object; a file of several objects without a test codeunit is cited by hand), but only when no
 test holds the fact: prefer the test and cell that the header's "Measured" line names (the header form checks only that
 the codeunit exists). The forms without a member token:
 
@@ -336,7 +339,8 @@ the codeunit exists). The forms without a member token:
   depth 1 of its object): cite the object and name the field or control in prose, or cite the test that runs it.
 - An object whose name two corpus apps share (codeunit "LT SN Shared" in `al-language-xapp-a` and `-b`) has no token:
   cite the test that uses it.
-- A whole file without a line cites the file's first test codeunit at object level (else its first object).
+- A whole file without a line cites the file's first test codeunit at object level (else its one object; a file of
+  several objects without a test codeunit is cited by hand: the object the text means).
 - A must-not-compile case (`tests/must-not-compile/<stem>.al`) is keyed by its stem, not by a codeunit: it keeps the
   old form by its stem (`<stem>.al`), and step 3 does not make that form fail.
 - Old texts of `docs/adr/` and `docs/history/` are converted like code, and the old-form check covers them (owner,
