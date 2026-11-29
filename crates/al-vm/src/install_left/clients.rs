@@ -1,7 +1,7 @@
 //! The session's page, UI, event, coverage and report state after install code ran ([`crate::Session::install_left`]):
 //! each holds what a new session holds. Every field is named: a new one does not compile here until it is decided.
 
-use super::reads::{self, Read, Weaks};
+use super::reads::{self, Read, Stop, Weaks};
 use crate::login_image::fields::Canon;
 use crate::state::{CoverageState, EventState, PageClients, ReportState, UiState};
 use crate::state_render::content;
@@ -40,8 +40,9 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
 }
 
 /// What the TestPage client keeps between calls: install code opened no page whose state lasts. `weaks` counts the
-/// lists of weak references (`CurrFieldNo` per record; the pages whose close was refused at open, which a reader passes
-/// over once closed, `pages/code_close_veto.rs` `blank_after_open_veto`).
+/// lists of weak references (`CurrFieldNo` per record; the pages whose close was refused at open,
+/// `pages/code_close_veto.rs` `blank_after_open_veto`, which drops an entry whose page is gone or closed when it runs: a
+/// page alive and closed then can still be open again by that time, so an entry counts while its page lives).
 pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     let PageClients {
         action_tally,
@@ -118,7 +119,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && trigger_kinds.is_empty()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
-        && weaks.none(open_vetoed, |w| w.upgrade().is_some_and(|p| p.borrow().open))
+        && weaks.none(open_vetoed, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
 }
@@ -344,6 +345,24 @@ pub(crate) fn coverage_read_by_al(c: &CoverageState) -> String {
 /// The report state: no report ran and nothing it noted lasts. `weaks` counts the lists of weak references (of report
 /// instances, and the records `SetTableView` gave a view).
 pub(crate) fn report_as_new(r: &ReportState, weaks: Weaks) -> bool {
+    report_rest_as_new(r, weaks) && !r.print_only_if_detail && !r.zero_date_view_failed
+}
+
+/// The report stop form (`session_fields.rs`, stopped Company Triggers, `stop_left.rs`): what code can still reach of the
+/// lists of weak references, and `print_only_if_detail` and `zero_date_view_failed` by value. Each of the two stays as a
+/// report run left it until the next run start (reports.rs `CurrReport.PrintOnlyIfDetail` set in OnPreReport, cleared at a
+/// run start; reports/item_view.rs `const(0D)`), so an earlier app's run leaves main's own value (review of PR 9620, round
+/// 6). With the rest not as new, whether the stop changed it cannot be told.
+pub(crate) fn report_stop(r: &ReportState) -> Stop {
+    if report_rest_as_new(r, Weaks::Live) {
+        Stop::Value(|s| content(&(s.report.print_only_if_detail, s.report.zero_date_view_failed)))
+    } else {
+        Stop::AsNew(false)
+    }
+}
+
+/// [`report_as_new`] without `print_only_if_detail` and `zero_date_view_failed`.
+fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
     let ReportState {
         rebind_after_run,
         curr_report_language,
@@ -367,7 +386,8 @@ pub(crate) fn report_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_methods_ran: _,
         flow_unwind,
         request_only_page,
-        zero_date_view_failed,
+        // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
+        zero_date_view_failed: _,
         report_executed,
         execute_parameters,
         report_run_modal_done,
@@ -375,7 +395,7 @@ pub(crate) fn report_as_new(r: &ReportState, weaks: Weaks) -> bool {
         excel_sheets,
         report_running,
         request_captions,
-        print_only_if_detail,
+        print_only_if_detail: _,
         csv_written,
         report_save_tried,
         prepared,
@@ -405,7 +425,6 @@ pub(crate) fn report_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && report_flow.is_none()
         && flow_unwind.is_none()
         && !request_only_page
-        && !zero_date_view_failed
         && weaks.none(report_executed, reads::lives)
         && execute_parameters.is_none()
         && weaks.none(report_run_modal_done, reads::lives)
@@ -413,7 +432,6 @@ pub(crate) fn report_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && excel_sheets.is_idle()
         && report_running.is_empty()
         && weaks.none(request_captions, |(w, ..)| reads::lives(w))
-        && !print_only_if_detail
         // The stream the last `Query.SaveAsCsv` wrote: its one reader compares it with the stream of the next one
         // (queries.rs `query_save_csv`, reports/request-page/P105QryCsv.al:290-316), which no code can name once the
         // session holds its only reference.
@@ -432,4 +450,23 @@ pub(crate) fn report_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !system_printer
         && weaks.none(set_view_filters, |(w, _)| reads::lives(w))
         && dataset.is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::RefCell, rc::Rc};
+
+    // Review of PR 9620, round 6 (L2): a page whose close was refused at open, alive and closed, can be open again by the
+    // time its reader runs (`pages/code_close_veto.rs` `blank_after_open_veto`), so the stop counts its entry while it
+    // lives (red: a closed live page counted as gone).
+    #[test]
+    fn a_closed_live_page_of_open_vetoed_counts_for_the_stop() {
+        let page = Rc::new(RefCell::new(crate::pages::PageState::default()));
+        let mut p = PageClients::default();
+        p.open_vetoed.push(Rc::downgrade(&page));
+        assert!(!pages_as_new(&p, Weaks::Live));
+        drop(page);
+        assert!(pages_as_new(&p, Weaks::Live));
+    }
 }

@@ -241,7 +241,8 @@ macro_rules! session_fields {
                     stop => |_| Stop::Value(|s| s.tasks.stop_form()),
                 sessions_started => |s: &Session| s.sessions_started == 0;
                     stop => |_| Stop::Value(|s| crate::state_render::content(&s.sessions_started)),
-                crm_stores => |s: &Session| s.crm_stores.is_empty(),
+                crm_stores => |s: &Session| s.crm_stores.is_empty();
+                    stop => |_| Stop::Value(|s| s.crm_stop_form()),
                 // Set by al-testrun after install code ran (`start_singles`), not held of it.
                 si_track [image_only] => |s: &Session| s.si_track.is_none(),
                 singles_unclaimed => |s: &Session| s.singles_unclaimed.is_empty(),
@@ -298,10 +299,8 @@ macro_rules! session_fields {
                     // What AL code reads of it; the runner's own records keep the rest from a new session's value.
                     stop => |_| Stop::Value(|s| crate::install_left::clients::coverage_read_by_al(&s.coverage)),
                 report => |s: &Session| crate::install_left::clients::report_as_new(&s.report, crate::install_left::reads::Weaks::All);
-                    // What code can still reach of its lists of weak references.
-                    stop => |s: &Session| {
-                        Stop::AsNew(crate::install_left::clients::report_as_new(&s.report, crate::install_left::reads::Weaks::Live))
-                    },
+                    // What code can still reach of its lists of weak references, and two flags by value.
+                    stop => |s: &Session| crate::install_left::clients::report_stop(&s.report),
             }
             rest {
                 depth => |s: &Session| s.depth == 0,

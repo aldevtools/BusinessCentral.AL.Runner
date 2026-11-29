@@ -997,3 +997,195 @@ codeunit 63300 "Build Company"
     };
     expect_main_rows(outcome_with(&apps, &[], Default::default(), &opts));
 }
+
+/// Partner app A's report objects: a processing-only report whose OnPreReport sets `CurrReport.PrintOnlyIfDetail`
+/// (only a later run start clears it, al-vm reports.rs), and a report whose `DataItemTableView` holds `const(0D)` on a
+/// Date field, whose run fails before OnPreReport (record/P136Report.al:331-351), run by a codeunit for a caller to catch.
+const A_REPORTS: &str = r#"
+report 63204 APrintDetail
+{
+    ProcessingOnly = true;
+    dataset { dataitem(L; ALog) { } }
+    trigger OnPreReport()
+    begin
+        CurrReport.PrintOnlyIfDetail := true;
+    end;
+}
+table 63206 ADated
+{
+    fields { field(1; Id; Integer) { } field(2; D; Date) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+report 63207 AZeroView
+{
+    ProcessingOnly = true;
+    dataset { dataitem(X; ADated) { DataItemTableView = where(D = const(0D)); } }
+}
+codeunit 63208 ARunZero
+{
+    trigger OnRun()
+    begin
+        Report.Run(Report::AZeroView, false);
+    end;
+}
+"#;
+
+/// The outcome after partner app A (its install code runs `a_install`, with [`A_REPORTS`] and `a_extra`) and the
+/// dependency app `dep`.
+fn after_earlier_app_with(a_install: &str, a_extra: &str, dep: String) -> Outcome {
+    outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (
+            A_ID,
+            &[],
+            "Partner Co",
+            format!("{}{A_REPORTS}{a_extra}", earlier_app(a_install, "")),
+        ),
+        (DEP_ID, &[A_ID], "Partner Co", dep),
+    ])
+}
+
+/// The refusal of the stop, which names the session field `field` that changed.
+fn expect_refused_for(got: Outcome, field: &str) {
+    let field = &format!("session state ({field}");
+    match got {
+        Outcome::NotRun(why) => assert!(why.contains(field), "{why}"),
+        other => panic!("expected the refusal for {field}, got {other:?}"),
+    }
+}
+
+// Review of PR 9620, round 6 (H1): an earlier app's install code ran a report whose OnPreReport set PrintOnlyIfDetail,
+// which stays set until the next run start. Main has that value too, and the stop compares it by value: the stopped
+// subscriber ran no report, so the install code runs as on main (red: refused as "report, which already held state
+// before they ran").
+#[test]
+fn a_stop_after_an_earlier_apps_print_only_if_detail_keeps_mains_install_run() {
+    let got = after_earlier_app_with(
+        "Report.Run(Report::APrintDetail, false);",
+        "",
+        dependency("GlobalLanguage(-5);"),
+    );
+    expect_main_rows(got);
+}
+
+// Same finding: an earlier app's install code caught the failed run of a `const(0D)` view (`zero_date_view_failed`)
+// (red: refused as "report, which already held state before they ran").
+#[test]
+fn a_stop_after_an_earlier_apps_failed_zero_date_view_keeps_mains_install_run() {
+    let got = after_earlier_app_with(
+        "Commit(); if not Codeunit.Run(Codeunit::ARunZero) then;",
+        "",
+        dependency("GlobalLanguage(-5);"),
+    );
+    expect_main_rows(got);
+}
+
+// Same finding (L3): the stopped subscriber ran the report itself, so the flag is not main's: refused.
+#[test]
+fn a_stop_that_set_print_only_if_detail_is_refused() {
+    let dep = dependency("Report.Run(Report::APrintDetail, false); GlobalLanguage(-5);");
+    expect_refused_for(after_earlier_app_with("", "", dep), "report");
+}
+
+// Same finding (L3): the stopped subscriber's own `const(0D)` view run failed, which stops it: refused.
+#[test]
+fn a_stop_by_a_failed_zero_date_view_is_refused() {
+    let dep = dependency("Report.Run(Report::AZeroView, false);");
+    expect_refused_for(after_earlier_app_with("", "", dep), "report");
+}
+
+/// Partner app A's `TableType = CRM` table, over the platform's test connection (session-system/
+/// TestDatabaseTableConnectionCrm.al:128-170).
+const A_CRM: &str = r#"
+table 63205 ACrm
+{
+    TableType = CRM;
+    ExternalName = 'a_entity';
+    fields
+    {
+        field(1; EntityId; Guid) { ExternalName = 'a_entityid'; ExternalType = 'Uniqueidentifier'; ExternalAccess = Insert; }
+        field(2; Name; Text[100]) { ExternalName = 'a_name'; ExternalType = 'String'; }
+    }
+    keys { key(PK; EntityId) { Clustered = true; } }
+}
+"#;
+
+/// A's install code: registers the CRM test connection and makes it the default.
+const A_REGISTERS_CRM: &str = "RegisterTableConnection(TableConnectionType::CRM, 'ATEST', '@@test@@'); \
+     SetDefaultTableConnection(TableConnectionType::CRM, 'ATEST');";
+
+// Review of PR 9620, round 6 (H2): an earlier app's install code registered a CRM connection and wrote nothing. The stop
+// compares the CRM stores by value (change counter and flags per connection): the stopped subscriber touched no CRM table,
+// so the install code runs as on main (red: refused as "crm_stores, which already held state before they ran").
+#[test]
+fn a_stop_after_an_earlier_apps_crm_registration_keeps_mains_install_run() {
+    let got = after_earlier_app_with(A_REGISTERS_CRM, A_CRM, dependency("GlobalLanguage(-5);"));
+    expect_main_rows(got);
+}
+
+// Same finding (L3): the stopped subscriber wrote a row through the earlier app's connection: refused.
+#[test]
+fn a_stop_that_wrote_a_crm_row_is_refused() {
+    let dep = dependency("C.Name := 'x'; C.Insert(); GlobalLanguage(-5);").replacen(
+        "        Log: Record Log;\n    begin\n        if Session",
+        "        Log: Record Log;\n        C: Record ACrm;\n    begin\n        if Session",
+        1,
+    );
+    expect_refused_for(after_earlier_app_with(A_REGISTERS_CRM, A_CRM, dep), "crm_stores");
+}
+
+// Review of PR 9620, round 6 (H3): the stopped subscriber bound a local manual subscriber, whose instance dies with its
+// frame. The live bound instances are the same after the stop as before, so the Event Subscription table's count is put
+// back to main's (al-vm `stop_left.rs`) and the install code runs as on main (red: refused as "events.event_stats.active").
+#[test]
+fn a_stop_after_a_local_binding_keeps_mains_install_run() {
+    let dep = dependency("BindSubscription(S); GlobalLanguage(-5);").replacen(
+        "        Log: Record Log;\n    begin\n        if Session",
+        "        Log: Record Log;\n        S: Codeunit ManualSub;\n    begin\n        if Session",
+        1,
+    ) + BINDING_OBJECTS;
+    expect_main_rows(outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", dep),
+    ]));
+}
+
+/// A table whose primary key is one Date field, as record/filters/SqlDateFloor1753.al:2468 renames it.
+const DATE_KEY: &str = r#"
+table 63110 DateKey
+{
+    DataPerCompany = false;
+    fields { field(1; Dk; Date) { } field(2; V; Integer) { } }
+    keys { key(PK; Dk) { Clustered = true; } }
+}
+"#;
+
+// Review of PR 9620, round 6 (H3): the stopped subscriber's Rename to a Date its SQL column cannot hold raised the
+// platform's error (record/filters/SqlDateFloor1753.al:2468-2500), which stopped it; the renamed record died with its
+// frame, so no catch can reach it (`tx.failed_sql_rename` compares what still lives). The install code runs as on main
+// (red: refused as "tx.failed_sql_rename").
+#[test]
+fn a_stop_by_a_sql_range_rename_of_a_local_record_keeps_mains_install_run() {
+    let dep = dependency("D.Dk := 20240102D; D.Insert(); D.Get(20240102D); D.Rename(17530102D);").replacen(
+        "        Log: Record Log;\n    begin\n        if Session",
+        "        Log: Record Log;\n        D: Record DateKey;\n    begin\n        if Session",
+        1,
+    ) + DATE_KEY;
+    expect_main_rows(outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", dep),
+    ]));
+}
+
+// Review of PR 9620, round 6 (L3): an earlier app's install code wrote a file and closed it; the stopped subscriber opened
+// it and its frame dropped the File without Close, so the count of open Files (`placeholder_files`) is not main's: refused.
+#[test]
+fn a_stop_that_dropped_an_open_file_is_refused() {
+    let dep = dependency("F.Open('a.txt'); GlobalLanguage(-5);").replacen(
+        "        Log: Record Log;\n    begin\n        if Session",
+        "        Log: Record Log;\n        F: File;\n    begin\n        if Session",
+        1,
+    );
+    let a_install = "F.TextMode(true); F.Create('a.txt'); F.Write('x'); F.Close();";
+    expect_refused_for(after_earlier_app_with(a_install, "", dep), "placeholder_files");
+}
