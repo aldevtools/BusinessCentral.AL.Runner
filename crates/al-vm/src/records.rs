@@ -22,10 +22,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod blob_filter;
+pub(crate) mod blob_saves;
 mod boolean_filter_error;
 mod delete_all;
 mod delete_all_flow;
 pub(crate) mod delete_all_order;
+pub(crate) mod demo_written;
 mod empty_find_origin;
 mod filter_error;
 mod flowfield_key;
@@ -46,7 +48,7 @@ mod validate_event_xrec;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-pub(crate) use running_call_xrec::{XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
+pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
 pub(crate) use by_value_view::{ByValueCall, EventArg, by_value_mark, primary_view};
@@ -67,6 +69,7 @@ pub(crate) use initial::{InitialFields, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
+mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
 
@@ -818,18 +821,12 @@ impl Session {
                 .iter()
                 .find(|&&e| self.object_app_order_unknown(e) && self.ext_trigger_matters(e, name))
         {
-            self.note_order_unknown_hit(self.engine.program.objects[e].app);
-            return unsupported(format!(
-                "{name} of table {}: a table extension in app {} while an app installs that it has no dependency path to; the \
-                 install order of the two is not known",
-                self.engine.program.objects[t.object as usize].name,
-                self.engine
-                    .program
-                    .apps
-                    .get(self.engine.program.objects[e].app as usize)
-                    .map(|a| a.name.as_str())
-                    .unwrap_or("?")
-            ));
+            let objects = &self.engine.program.objects;
+            let what = format!(
+                "{name} of table {}: {} \"{}\" in app",
+                objects[t.object as usize].name, objects[e].kind, objects[e].name
+            );
+            return unsupported(self.order_unknown_refusal(&what, objects[e].app, None));
         }
         for (o, r) in self.ext_triggers(t, name) {
             self.run_trigger(o, r, rec, xrec)?;
@@ -1262,7 +1259,14 @@ impl Session {
         {
             WriteOutcome::Done => {
                 self.deletes += 1;
-                self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before);
+                self.note_write(
+                    rec,
+                    t,
+                    crate::state::TxWriteKind::Delete,
+                    &pk,
+                    before,
+                    (None, Vec::new()),
+                );
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;
                 }
@@ -1396,6 +1400,24 @@ impl Session {
                     .iter()
                     .any(|f| matches!(&f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob)))
             })
+    }
+
+    /// [`Session::fail_unique`] of an Insert. The flag hides the values of a unique index an Insert into a database table with
+    /// a Blob field breaks (errors/last-error/InsertDuplicateKeyExcludeFlag.al:121). Other tables are not pinned.
+    fn fail_unique_insert(&mut self, rec: &Rec, t: &TableDef, key: usize, row: &[Value]) -> Result<Value, Signal> {
+        let r = self.fail_unique(t, key, row);
+        if self.has_blob_field(t) && !rec.borrow().temporary {
+            return r.map_err(|s| {
+                redact_error(
+                    s,
+                    format!(
+                        "There is already a record in table {} that has the same values in a unique index for the following fields: <redacted>",
+                        self.caption(t)
+                    ),
+                )
+            });
+        }
+        r
     }
 
     /// The refusal of a unique index; only the start of BC's message is pinned.
@@ -1619,9 +1641,13 @@ impl Session {
         xrec: Option<&Rec>,
     ) -> Result<(), Signal> {
         let entered = !self.dirty_frames.is_empty() && self.dirty_trigger_enter(rec, xrec);
+        let stamped = self.write_trigger_starts(object, routine, rec);
         let r = self
             .call_on_record(object, routine, rec.clone(), xrec, Vec::new())
             .map(|_| ());
+        if stamped {
+            self.write_trigger_runs.pop();
+        }
         self.dirty_trigger_exit(entered);
         r
     }
@@ -1844,16 +1870,24 @@ impl Session {
         if rec.borrow().temp_id.is_none() {
             for (pos, v) in row.iter_mut().enumerate() {
                 if let Value::Blob(b) = v {
+                    // A row an Insert stored with no Blob through the assumption (`records/blob_saves.rs`): its read is flagged.
+                    if b.borrow().never_loaded_insert {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored,
+                        );
+                    }
                     *b = self.copy_blob_db_row(&t, pos, b);
                 }
             }
         } else {
             // A Blob a Modify persisted reads empty after a Get until CalcFields, as a database record's does; one still being
             // written keeps its content (record/PnABlobAssignRename.al:Assign_Temporary `regot-source = ''`).
+            let measured = self.measured_temp_read();
             for v in &mut row {
                 if let Value::Blob(b) = v {
                     if b.borrow().persisted {
                         *b = al_builtins::stream::copy_blob_temp_row(b);
+                        b.borrow_mut().temp_read = measured;
                     }
                 }
             }
@@ -1887,7 +1921,7 @@ impl Session {
         // PnC02Filters.al:FindEqual_OutsideFilter and record/crud/RcAMisc.al:MarkedOnly_With_Find_Get_And_Order).
         let passes = self.row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
-        let origin = self.load_origin(version, [via_get, via_sysid, via_find]);
+        let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
         let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
@@ -1911,16 +1945,6 @@ impl Session {
         }
         self.note_replayed_load(rec);
         self.auto_calculate(rec)
-    }
-
-    /// Marks the Blobs that hold content, in the stored row and in the record, as stored by an `Insert` (`inserted`) or not (a `Modify`).
-    fn mark_blobs_inserted(rec: &Rec, stored: &[Value], inserted: bool) {
-        for v in stored.iter().chain(rec.borrow().fields.iter()) {
-            if let Value::Blob(b) = v {
-                let mut b = b.borrow_mut();
-                b.inserted = inserted && !b.bytes.is_empty();
-            }
-        }
     }
 
     /// The Date, Time and DateTime values of a database table's row as its SQL columns hold them (`sqltime`), and its Decimal
@@ -2020,6 +2044,15 @@ impl Session {
                     .get(&cx, &t, &pk)
                     .map_err(|e| Signal::unsupported(format!("{e}")))?;
             }
+            // A database record whose Insert did not store its Blob never loaded keeps answering HasValue Yes and reading
+            // empty while the row's Blob is (`records/blob_saves.rs`, I4 of corpus pull request 1631, S1 to S6 of 1654).
+            if !temporary
+                && buf.borrow().never_loaded_insert
+                && self.unloaded_view_kept(rec, stored.as_ref().map(|r| &r[pos]))
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
+                continue;
+            }
             // A row this variable inserted and that is gone (an error inside ASSERTERROR rolled the Insert back) leaves the Blob empty, whatever a
             // stream wrote since (recordref-fieldref/PnE08RecordMisc.al:TestField_Blob `af219`).
             // A buffer that holds no unsaved write and differs from the stored row was left behind by another variable's
@@ -2073,6 +2106,14 @@ impl Session {
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (types/ProbeTypeFormsAndFilters.al:FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
             let (bytes, pending, inserted) = match stored.as_ref().map(|row| row[pos].clone()) {
+                // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
+                // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
+                // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
+                // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
+                Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
+                    (Vec::new(), None, false)
+                }
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
                     (src.bytes.clone(), src.render_pending.clone(), src.inserted)
@@ -2434,9 +2475,7 @@ impl Session {
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec);
         }
-        if !self.ext_before_watch.borrow().is_empty() {
-            self.note_ext_before_touch(Some(method), rec);
-        }
+        self.note_record_touch(Some(method), rec);
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);

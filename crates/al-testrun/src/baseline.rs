@@ -451,7 +451,7 @@ pub fn run_traced_halting(
             let written = crate::install::tables_install_code_of_may_write(lowered, engine, |o| {
                 partner_group.contains(&objs[o].app)
             });
-            session.set_install_written_tables(written);
+            session.set_install_written_tables(Some(written));
             crate::install_orders::install_partner_apps(lowered, &mut session, &group, &mut inst);
             session.set_install_written_tables(None);
             k = early_installs;
@@ -798,9 +798,10 @@ impl WriteWalk<'_> {
             | Expr::Fail { .. }
             | Expr::ControlAddInCall { .. } => {}
             Expr::TddStub { args, .. } => args.iter().for_each(|a| self.expr(a)),
-            Expr::TddFit { inner, .. } | Expr::FitOrRefuse { inner, .. } | Expr::VarSectionValue(inner) => {
-                self.expr(inner)
-            }
+            Expr::TddFit { inner, .. }
+            | Expr::FitOrRefuse { inner, .. }
+            | Expr::VarSectionValue(inner)
+            | Expr::CompoundFieldValue(inner) => self.expr(inner),
             Expr::Load(p) => self.place(p),
             Expr::Unary(_, a) | Expr::Convert(_, a) | Expr::DotNetCoerce(_, a) | Expr::DotNetOperand(a, _) => {
                 self.expr(a)

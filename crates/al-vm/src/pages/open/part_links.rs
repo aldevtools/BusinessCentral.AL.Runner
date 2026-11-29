@@ -529,7 +529,8 @@ impl Session {
             (None, _) if starts_low && !burned => step,
             // An empty grid burns one interval on the blank placeholder row.
             (None, _) => D::from(20000),
-            // Appended after the last line (testpage/TestPageAutoSplitKeyMoreShapes.al:104-117,
+            // Appended after the last line
+            // (corpus:"Probe ASK More Shapes"/TestPage_New_AppendAfterASingleLine_NegativeZeroAndPositive,
             // corpus testpage/TestPageAutoSplitKeyRanges_Tests.al): last + 10000. After a negative
             // line the corpus pins exactly these values; the rule behind them is not known, so
             // any other negative last line is refused.

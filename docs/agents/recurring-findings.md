@@ -5,7 +5,7 @@ checks its diff against this list before hand-back; the reviewer checks it first
 numbers: `recurring-findings-examples.md`. Read an item's examples when your change touches it. A finding seen in two
 or more pull requests gets an item here and there, in the change that fixes it.
 
-1. **A new rule runs on shapes no case pins** (29). One allowlist predicate at the owner: every pinned fact by equality, each cited. Flip one fact at a time, one test each, in a neighbor app run by `tools/neighbor-diff.sh`.
+1. **A new rule runs on shapes no case pins** (29). One allowlist predicate at the owner: every pinned fact by equality, each cited. Flip one fact at a time, one test each, in a neighbor app run by `tools/neighbor-diff.sh`. A rule over the write log requires the exact write sequence of each pinned cell and a read newer than its newest write.
 2. **A shape main answered now refuses or answers differently** (13). Neighbors keep main's result (a neighbor app and Rust tests). A refusal is only as wide as its reason.
 3. **Text that does not match the code or CI** (comments 13, PR body or ADR 9). Read comments, PR body and area table against the final diff and the real CI run.
 4. **More than one owner** (10). Put a rule at the one site its pin covers. Call the owner. Match by kind or raise site, not text.

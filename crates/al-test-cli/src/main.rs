@@ -96,7 +96,7 @@ fn run() -> Result<ExitCode, String> {
         }
         Parsed::Run(a) => *a,
     };
-    args.strict_order_all = std::env::var_os("AL_STRICT_ORDER_ALL").is_some();
+    args.strict_order_all = al_test_cli::strict_not_run::switch(std::env::var_os("AL_STRICT_ORDER_ALL").as_deref())?;
     if args.strict_order_all && args.list_new_cases.is_some() {
         return Err("--list-new-cases cannot run with AL_STRICT_ORDER_ALL: new cases go to the default lists".into());
     }
@@ -121,13 +121,20 @@ fn run() -> Result<ExitCode, String> {
         al_test_cli::host::set_environment(env);
     }
     // The corpus pins that real BC's web address in its CI is http, has a port and the path /BC, and that its host is
-    // not `localhost` (session-system/session/GetUrlShape.al:283); the host name itself is masked there and stays the
-    // host setting of ADR-042. So the corpus tool runs with an address of that shape instead of al-runner's default.
+    // not `localhost` (corpus:"LT GetUrl Shape"/QA_GetUrl_Web_NoArgument_Whole#'web alone'); the host name itself
+    // is masked there and stays the host setting of ADR-042. So the corpus tool runs with an address of that shape
+    // instead of al-runner's default.
     al_test_cli::host::set_server_url(Some(CORPUS_SERVER_URL.into()));
     if let Some(dir) = &args.files_dir {
         al_test_cli::host::set_files_dir(dir.clone());
     }
     let root = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
+    if args.check_citations || args.rewrite_citations.is_some() {
+        return citations(&root, args.rewrite_citations.as_deref());
+    }
+    if !args.convert_citations.is_empty() {
+        return convert_citations(&root, &args.convert_citations, args.dry_run);
+    }
     if args.assumptions_doc || args.refusals_doc {
         let path = root.join("docs/probes-needed.md");
         let text = read(&path)?;
@@ -224,6 +231,63 @@ fn newest_version<'a>(versions: &[&'a config::VersionEntry]) -> &'a config::Vers
         .iter()
         .max_by_key(|v| v.major)
         .expect("at least one version is selected")
+}
+
+/// `--check-citations` and `--rewrite-citations REV` (ADR-065 amendment 2), against the corpus checkout the oracle
+/// names.
+fn citations(root: &Path, rewrite_from: Option<&str>) -> Result<ExitCode, String> {
+    let oracle_path = root.join("oracle/oracle.toml");
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    if let Some(rev) = rewrite_from {
+        let (written, notes) = al_test_cli::citation_scan::rewrite_all(root, &cfg, rev)?;
+        for p in &written {
+            println!("rewrote {}", p.display());
+        }
+        for n in &notes {
+            println!("not rewritten: {n}");
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    let (errors, read) = al_test_cli::citation_scan::check(root, &root.join(&cfg.corpus_repo))?;
+    for e in &errors {
+        eprintln!("{e}");
+    }
+    println!("{read} corpus citations by name, {} do not resolve", errors.len());
+    Ok(if errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+/// `--convert-citations PATH` (step 3 of the corpus-detach plan): converts, or with `--dry-run` only reports, the old
+/// citations under the paths; prints the summary table, then one tab-separated row per citation.
+fn convert_citations(root: &Path, paths: &[PathBuf], dry_run: bool) -> Result<ExitCode, String> {
+    use al_test_cli::citation_convert;
+    let oracle_path = root.join("oracle/oracle.toml");
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    let map = al_test_cli::base_oracle::rename_map_at_head(root, &cfg)?;
+    let rows = citation_convert::convert(
+        root,
+        &root.join(&cfg.corpus_repo),
+        &map,
+        paths,
+        citation_convert::PATH_REWRITES,
+        dry_run,
+    )?;
+    print!("{}", citation_convert::summary(&rows));
+    for r in &rows {
+        let new = r.new.as_deref().unwrap_or("-");
+        println!(
+            "{}:{}\t{}\t{}\t{new}\t{}",
+            r.path.display(),
+            r.line,
+            r.class.name(),
+            r.old,
+            r.note
+        );
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// `--awaiting-assumptions`: the assumptions that wait for a corpus pin, against the pinned corpus (`awaiting.rs`).
@@ -342,19 +406,22 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     let mut grown = false;
     for v in &cfg.versions {
         let rel = al_test_cli::strict_not_run::path(v.major);
-        let now = read_list(&root.join(&rel))?;
+        let path = root.join(&rel);
+        let text = read_or_empty(&path)?;
+        let now = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         // A line the bump moved to a renamed case's new key is not added (ADR-065 amendment 1).
         let base_list = match (base.list_opt(&rel)?, carries.get(&v.major)) {
             (Some(l), Some(c)) => Some(c.translate_set(&l)?),
             (l, _) => l,
         };
-        let added = al_test_cli::strict_not_run::added(base_list.as_ref(), &now);
+        let added = al_test_cli::strict_not_run::added(base_list.as_ref(), &now, &text);
         if !added.is_empty() {
             grown = true;
-            println!(
-                "\n### Lines added to `{rel}` ({}): this list may only shrink\n",
-                added.len()
-            );
+            let why = match base_list {
+                Some(_) => "this list may only shrink",
+                None => "a new list's case lines need a `# not run:` paragraph that names `issue <number>`",
+            };
+            println!("\n### Lines added to `{rel}` ({}): {why}\n", added.len());
             added.iter().for_each(|c| println!("- {} {}", c.codeunit, c.name));
         }
     }
@@ -368,10 +435,15 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
 
 /// The not-passing list at `path`, empty when the file does not exist.
 fn read_list(path: &Path) -> Result<std::collections::BTreeSet<oracle::CaseId>, String> {
-    if !path.exists() {
-        return Ok(Default::default());
+    not_passing::parse(&read_or_empty(path)?).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The text at `path`, empty when the file does not exist.
+fn read_or_empty(path: &Path) -> Result<String, String> {
+    match path.exists() {
+        true => read(path),
+        false => Ok(String::new()),
     }
-    not_passing::parse(&read(path)?).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn coverage_map(root: &Path, dir: Option<&Path>) -> Result<ExitCode, String> {
@@ -917,7 +989,7 @@ impl StrictOrder {
         suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
         suite_cases: &[Vec<oracle::OracleCase>],
     ) -> Result<StrictOrder, String> {
-        let files = al_test_cli::strict_order::load(root)?;
+        let files = al_test_cli::strict_order::load(root)?.files;
         let mut s = StrictOrder {
             only: Vec::new(),
             listed: Default::default(),
@@ -938,6 +1010,44 @@ impl StrictOrder {
         s.only.dedup();
         Ok(s)
     }
+}
+
+/// ADR-070 decision 5, second rule (al-runner issue 8943): a file of `metrics/strict-order-files.txt` whose every case
+/// passes in the default order and in BC's order may not be on the list. Prints one line per such file; 1 when there is
+/// one. A run in BC's order (`AL_STRICT_ORDER_ALL`) adopts nothing, so it has no default outcome and decides nothing.
+fn strict_files_in_both(
+    root: &Path,
+    index: &corpus::CorpusIndex,
+    main: bool,
+    all_cases: &[oracle::OracleCase],
+    version: &config::VersionEntry,
+    suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
+    rt: &runtime::CorpusRuntime,
+) -> Result<u8, String> {
+    let files = al_test_cli::strict_order::load(root)?;
+    let mut found = Vec::new();
+    if main {
+        let default = |c: &oracle::CaseId| rt.default_order_recorded(None, c);
+        let strict = |c: &oracle::CaseId| rt.first_recorded(c);
+        found.extend(al_test_cli::strict_order::passing_in_both(
+            &files, index, all_cases, &default, &strict,
+        ));
+    }
+    for (suite, (all, ix)) in version.suites.iter().zip(suite_data) {
+        let default = |c: &oracle::CaseId| rt.default_order_recorded(Some(&suite.name), c);
+        let strict = |c: &oracle::CaseId| rt.recorded_in(&suite.name, c);
+        found.extend(al_test_cli::strict_order::passing_in_both(
+            &files, ix, all, &default, &strict,
+        ));
+    }
+    found.iter().for_each(|f| {
+        eprintln!(
+            "BC {}: {}",
+            version.bc_version,
+            al_test_cli::strict_order::passing_in_both_line(f)
+        )
+    });
+    Ok(u8::from(!found.is_empty()))
 }
 
 /// The apps a pass compiles (`run_pass_compile`).
@@ -1408,7 +1518,7 @@ fn run_version_inner(
         // The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub, which takes its isolation from
         // the codeunit's RequiredTestIsolation, on BC 28 and later; on BC 27 it runs every codeunit under Microsoft's runner
         // 130450 (TestIsolation = Codeunit), where the property has no effect. A difference of the CI's harness, not of
-        // the platform (corpus codeunits/run-onrun/QuCommitIsolation.al:10-16 and 36-39).
+        // the platform (the file header of corpus:"LT QU Codeunit A").
         required_isolation: chosen
             .target
             .has(al_version::Gate::TestRunnerHubRequiredIsolationFrom28),
@@ -1764,7 +1874,7 @@ fn run_version_inner(
         cases: &cases,
         all: &all_cases,
         recorded: Box::new(|c| rt.first_recorded(c)),
-        area_of: Box::new(|cu| index.area_of(cu).map(str::to_string)),
+        index,
         selected: Box::new(|c| match &explained {
             Some((_, e)) => *c == e.id,
             None => !args.select.is_active() || args.select.matches(c, index),
@@ -1787,7 +1897,7 @@ fn run_version_inner(
             cases: suite_cases,
             all: suite_all,
             recorded: Box::new(|c| rt.recorded_in(&suite.name, c)),
-            area_of: Box::new(|cu| suite_index.area_of(cu).map(str::to_string)),
+            index: suite_index,
             selected: Box::new(|c| match &explained {
                 Some((_, e)) => *c == e.id,
                 None => !args.select.is_active() || args.select.matches(c, suite_index),
@@ -1799,7 +1909,7 @@ fn run_version_inner(
             let in_scope = |id: &oracle::CaseId| {
                 args.top_refusals_area
                     .as_ref()
-                    .is_none_or(|a| (t.area_of)(id.codeunit).is_some_and(|x| x.eq_ignore_ascii_case(a)))
+                    .is_none_or(|a| t.index.area_of(id.codeunit).is_some_and(|x| x.eq_ignore_ascii_case(a)))
             };
             let outcome = |c: &oracle::CaseId| {
                 (t.recorded)(c).unwrap_or_else(|| {
@@ -1819,8 +1929,9 @@ fn run_version_inner(
     } else {
         check_lists(args, root, &targets, Some((&renderer, render_note)))?
     };
+    let both = strict_files_in_both(root, index, pass.main, &all_cases, version, &suite_data, &rt)?;
     Ok(VersionRun {
-        code: if args.no_ratchet { 0 } else { code },
+        code: if args.no_ratchet { 0 } else { code.max(both) },
         oracle: oracle_ok,
         passing,
         rep: Some(rep),
@@ -1856,7 +1967,8 @@ struct Target<'a> {
     all: &'a [oracle::OracleCase],
     /// The outcome the run recorded, `None` when it recorded none.
     recorded: Box<Recorded<'a>>,
-    area_of: Box<dyn Fn(u32) -> Option<String> + 'a>,
+    /// The corpus index of the app (areas and files of its codeunits).
+    index: &'a corpus::CorpusIndex,
     /// Whether the selection picks a case (every case when nothing is selected).
     selected: Box<dyn Fn(&oracle::CaseId) -> bool + 'a>,
 }
@@ -1886,7 +1998,7 @@ fn check_lists(
     let mut writes: Vec<(PathBuf, String, Vec<String>)> = Vec::new();
     for t in targets {
         let Some(path) = &t.list_path else { continue };
-        let text = if path.exists() { read(path)? } else { String::new() };
+        let text = read_or_empty(path)?;
         let mut list = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut notes = Vec::new();
         if let Some(base) = &base {
@@ -1940,7 +2052,10 @@ fn check_lists(
         if args.baseline_diff {
             println!(
                 "\n{}",
-                not_passing::render_diff(&format!("BC {}", t.label), c, &*t.area_of)
+                not_passing::render_diff(&format!("BC {}", t.label), c, &|cu| t
+                    .index
+                    .area_of(cu)
+                    .map(str::to_string))
             );
         }
         if args.no_ratchet {
@@ -2089,6 +2204,8 @@ struct StrictList {
     path: PathBuf,
     text: String,
     check: al_test_cli::strict_not_run::StrictCheck,
+    /// The files of `metrics/strict-order-files.txt`, for the note on a default-list case that passes here.
+    files: Vec<String>,
 }
 
 impl StrictList {
@@ -2100,7 +2217,13 @@ impl StrictList {
         };
         let strict = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         let check = al_test_cli::strict_not_run::check(list, &strict, t.all, &*t.selected, &*t.recorded);
-        Ok(StrictList { path, text, check })
+        let files = al_test_cli::strict_order::load(root)?.files;
+        Ok(StrictList {
+            path,
+            text,
+            check,
+            files,
+        })
     }
 
     /// The lists a case may be on, for the regression line.
@@ -2120,7 +2243,10 @@ impl StrictList {
                 t.label,
                 passing.len()
             );
-            passing.iter().for_each(|x| eprintln!("  {} {}", x.codeunit, x.name));
+            for x in passing {
+                let file = al_test_cli::strict_order::default_passing_file(&self.files, t.index, x.codeunit);
+                eprintln!("  {} {}{file}", x.codeunit, x.name);
+            }
         }
     }
 }
@@ -2393,7 +2519,7 @@ mod tests {
                 cases: &[],
                 all: &[],
                 recorded: Box::new(|_| None),
-                area_of: Box::new(|_| None),
+                index: &corpus::CorpusIndex::default(),
                 selected: Box::new(|_| true),
             };
             let (mut list, mut notes, mut writes) = Default::default();
@@ -2424,6 +2550,7 @@ mod tests {
             },
             bc_failed: false,
         }];
+        let index = corpus::CorpusIndex::default();
         let target = |path: &Path| Target {
             label: "27.5".into(),
             major: 27,
@@ -2432,7 +2559,7 @@ mod tests {
             cases: &all,
             all: &all,
             recorded: Box::new(|_| Some(report::Outcome::Pass)),
-            area_of: Box::new(|_| None),
+            index: &index,
             selected: Box::new(|_| true),
         };
         let args = Args {

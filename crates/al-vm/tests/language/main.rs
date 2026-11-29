@@ -37,6 +37,7 @@ mod clear_enum;
 mod clear_errorinfo;
 mod clear_shared_codeunit;
 mod clear_shared_codeunit_cycle;
+mod clear_shared_codeunit_self;
 mod clear_shared_codeunit_shapes;
 mod clear_shared_codeunit_share;
 mod clear_shared_codeunit_single;

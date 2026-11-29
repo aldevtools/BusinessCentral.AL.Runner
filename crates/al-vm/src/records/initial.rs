@@ -1,5 +1,6 @@
 //! The field values of a fresh record (`Session::initial_fields`): each field's `InitValue` where declared, else its type's
-//! default, worked out once per table and session (`InitialFields`), the state of a fresh record variable
+//! default, worked out once per table and session (`InitialFields`; not for a table with an InitValue at the limit of a
+//! Decimal, whose assumption each build marks), the state of a fresh record variable
 //! (`Session::fresh_record`), and a record state built around given field values (`state_with_fields`).
 //!
 //! the field values of a fresh record (moved out of `records.rs`): each field's `InitValue` where
@@ -47,6 +48,13 @@ impl Session {
             return Fields::default();
         };
         let fields: Vec<Value> = t.fields.iter().map(|f| self.initial_field(f)).collect();
+        // An InitValue that is a Decimal literal at the limit is built for every record, so each test that builds one marks
+        // its assumption (`ops::held_at_limit`, as `Session::constant_cached` does for a literal in code).
+        if fields.iter().any(ops::held_at_limit) {
+            let mut fields = fields.into();
+            self.clear_uninstalled_init_values(table, &mut fields);
+            return fields;
+        }
         let fresh: Rc<[usize]> = fields
             .iter()
             .enumerate()
@@ -149,6 +157,7 @@ impl Session {
             touched: false,
             assigned: false,
             inserted: false,
+            fields_from_other: false,
             dirty_base: None,
             is_dirty_base: al_builtins::value::DirtyBase::Fresh,
             last_modify: None,

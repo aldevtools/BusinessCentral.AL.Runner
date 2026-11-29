@@ -115,7 +115,7 @@ macro_rules! session_fields {
                 // The session's baseline bookkeeping (`restore_baseline`).
                 company_built: bool,
                 // What the session's own code wrote or resolved (lib.rs).
-                demo_written: HashSet<u32>,
+                demo_written: crate::records::demo_written::DemoWritten,
                 gl_setup_written: bool,
                 setup_caption_read_early: bool,
                 table_connections: HashSet<(i32, String)>,
@@ -167,12 +167,15 @@ macro_rules! session_fields {
                 in_test_codeunit,
                 isolation_from_hub,
                 hub_disabled,
+                // TestIsolation = Codeunit, and the Find method whose load runs (`records/blob_saves.rs`).
+                blob_saves,
                 // The login replay key holds it in a field of its own (al-testrun `Key::test_codeunit`), not in the
                 // state lines, so the check can compare the logins of two test codeunits.
                 test_object [own_key_field],
-                // The run's one login a Disabled codeunit on the hub carried (`held_login.rs`): set by al-testrun
-                // `open_company` and carried by the baselines; an image keeps the target's own.
-                login_held,
+                // The run's one login a Disabled codeunit on the hub carried, and the login of the session runner 130450
+                // runs its codeunits in after it (`held_login.rs` `HeldLogins`): set by al-testrun `open_company` and
+                // carried by the baselines; an image keeps the target's own.
+                held_logins,
                 // The session's data is what a test codeunit left (`Baseline::codeunit_left`): set by the baseline.
                 codeunit_left,
             }
@@ -311,6 +314,7 @@ macro_rules! session_fields {
                 validate_events => |s: &Session| s.validate_events.is_empty(),
                 validate_site => |s: &Session| s.validate_site.is_none(),
                 validate_sites => |s: &Session| s.validate_sites.is_empty(),
+                write_trigger_runs => |s: &Session| s.write_trigger_runs.is_empty(),
                 plain_proc_xrec => |s: &Session| s.plain_proc_xrec.is_empty(),
                 ext_xrec_triggers => |s: &Session| s.ext_xrec_triggers == 0,
                 ext_before_watch => |s: &Session| s.ext_before_watch.borrow().is_empty(),
@@ -485,4 +489,4 @@ macro_rules! image_check {
 session_fields!(session_classes);
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
