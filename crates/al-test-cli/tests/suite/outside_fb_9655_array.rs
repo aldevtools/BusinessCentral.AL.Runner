@@ -1,0 +1,51 @@
+//! The corpus probe of the item of al-runner issue 9655 on a field control bound to an array element (corpus pull request 1693,
+//! open: tests/al-language/pages/currpage/ListNewLineExtraCodeCodedArrayElementControl.al:688-726, measured on BC 29.1, 3 of 3
+//! green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
+//! pages/code_inserted_coded.rs `coded_array_element_binding`), a read-only field control bound to `Extra[1]`. The probe and
+//! the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
+
+use al_builtins::assumptions::Assumption::{
+    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedArrayElementControl,
+};
+use al_test_cli::report::Outcome;
+
+/// The probe, whole, as the neighbor app holds it.
+const PROBE: &str =
+    include_str!("../../../../tests/neighbors/9655-array-element-control/src/ProbeArrayElementControl.al");
+
+/// The neighbor just past the cells, with BC's answer (BC 29.1).
+const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-array-element-control/src/Neighbors.al");
+
+/// Every cell passes, flagged with the new entry: the repro, the control without its CaptionClass, and the element set in
+/// OnAfterGetRecord, which the control shows.
+#[test]
+fn issue_9655_array_element_cells() {
+    let o = super::outside_fb_8712::outcomes(PROBE, "LT NZ7 Tests");
+    assert_eq!(o.len(), 3);
+    for (name, r, marks) in &o {
+        assert_eq!(*r, Outcome::Pass, "{name}");
+        for id in [
+            ListNewLineExtraCodeCodedArrayElementControl,
+            ListNewLineExtraCodeCoded,
+            ListNewLineExtraCode,
+        ] {
+            assert!(marks.contains(&id), "{name}: {marks:?}");
+        }
+    }
+}
+
+/// The element at a variable index keeps main's refusal at the landing's refresh.
+#[test]
+fn issue_9655_array_element_neighbors() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ7 Nb Tests");
+    assert_eq!(o.len(), 1);
+    for (name, r, _) in &o {
+        match r {
+            Outcome::NotRun(why) => assert!(
+                why.starts_with("CurrPage.Update on a page that shows no row"),
+                "{name}: {why}"
+            ),
+            _ => panic!("{name}: {r:?}"),
+        }
+    }
+}

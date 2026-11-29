@@ -189,6 +189,7 @@ mod outside_fb_8842;
 mod outside_fb_8843;
 mod outside_fb_8848;
 mod outside_fb_9602;
+mod outside_fb_9655_array;
 mod outside_fb_repros;
 mod outside_id_repros;
 mod outside_rt_pages;

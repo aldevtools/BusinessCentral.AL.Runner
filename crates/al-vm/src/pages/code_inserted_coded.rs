@@ -182,6 +182,12 @@ impl Session {
             let related = c.prop("tablerelation").is_some();
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
+                // A read-only control bound to an element of an array of the page has only its setter (issue 9655).
+                ir::ControlKind::Field if wide && Self::coded_array_element_binding(&engine, object, c) => {
+                    props(&["applicationarea", "editable"], Place::HostField)
+                        && triggers("__sourceset")
+                        && c.prop("tablerelation").is_none()
+                }
                 ir::ControlKind::Field => {
                     matches!(c.binding, ir::Binding::Field(_) | ir::Binding::Var(_))
                         && props(&["applicationarea", "editable", "tablerelation"], Place::HostField)
@@ -373,6 +379,17 @@ impl Session {
         // their assumption from its open on.
         if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
+        }
+        let array_element = {
+            let engine = self.engine();
+            let object = st.borrow().object as usize;
+            page_of(&engine, st)
+                .controls
+                .iter()
+                .any(|c| Self::coded_array_element_binding(&engine, object, c))
+        };
+        if extra && array_element {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedArrayElementControl);
         }
         st.borrow_mut().coded_line = CodedLine::EmptyOpen;
         let before = self.store.change_counter();
@@ -918,6 +935,27 @@ impl Session {
             "editable" | "extensible" => value.trim().eq_ignore_ascii_case("false"),
             _ => false,
         }
+    }
+
+    /// Whether field control `control` of page `object` is bound, read-only, to an element of an array variable of the page at a
+    /// constant index, as the control of ListNewLineExtraCodeCodedArrayElementControl.al is (`Extra[1]`, corpus pull request
+    /// 1693, open, al-runner issue 9655: the repro :688, without its CaptionClass :702, the element set in OnAfterGetRecord
+    /// :716): its binding loads `Global[<constant>]` and calls nothing (`pure_routine`). A page with such a control runs under
+    /// `list-new-line-extra-code-coded-array-element-control` from its open on.
+    pub(super) fn coded_array_element_binding(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
+        let ir::Binding::Expr(r) = control.binding else {
+            return false;
+        };
+        let Some(routine) = engine.program.objects.get(object).and_then(|o| o.routines.get(r)) else {
+            return false;
+        };
+        let mut element = false;
+        al_ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
+            if let ir::Expr::Load(ir::Place::Index(base, index)) = e {
+                element |= matches!(**base, ir::Place::Global(_)) && matches!(index.as_slice(), [ir::Expr::Const(_)]);
+            }
+        });
+        element && Self::pure_routine(engine, object, r)
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the

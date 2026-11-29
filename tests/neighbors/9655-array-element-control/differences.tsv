@@ -1,0 +1,6 @@
+# key	entry
+# A field control bound to an element of an array of the page: the base kept main's way and refused the landing's refresh;
+# the head runs the page-with-code steps.
+LT NZ7 Tests::NewLine_ControlBoundToAnArrayElement_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-array-element-control,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1693, open: ListNewLineExtraCodeCodedArrayElementControl.al:688)
+LT NZ7 Tests::NewLine_ControlBoundToAnArrayElementWithoutCaptionClass_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-array-element-control,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1693, open: ListNewLineExtraCodeCodedArrayElementControl.al:702)
+LT NZ7 Tests::NewLine_ControlBoundToAnArrayElementSetInOnAfterGetRecord_ShowsTheElement	ASSUMED list-new-line-extra-code-coded-array-element-control,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1693, open: ListNewLineExtraCodeCodedArrayElementControl.al:716)
