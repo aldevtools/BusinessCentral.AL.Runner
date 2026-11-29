@@ -33,8 +33,7 @@ fn the_page_rec_shapes_no_cell_measures_keep_the_refusal() {
         ("BVPG N Card RowProc", "Card_RowProcRow_Refused", false),
         ("BVPG N List PK", "List_PrimaryKeyGroup0_OwnLocalProc_Refused", false),
         ("BVPG N Action G0", "Worksheet_Action_Group0_RowProcRow_Refused", false),
-        // Flagged: the page's OnAfterGetCurrRecord runs the served cells before the action.
-        ("BVPG N Action Via", "Worksheet_ActionViaPageProc_Refused", true),
+        ("BVPG N Action Via", "Worksheet_ActionViaPageProc_Refused", false),
         ("BVPG N Local Rec", "Worksheet_LocalRecord_Refused", false),
     ];
     for (codeunit, name, flagged) in neighbors {

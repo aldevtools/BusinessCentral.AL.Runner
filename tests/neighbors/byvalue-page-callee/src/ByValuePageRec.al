@@ -290,16 +290,6 @@ page 50490 "BVPG Journal"
                     Callee.Put('action', Rec.Describe(Rec));
                 end;
             }
-            // Neighbor: the page procedure of `ByValue_PageTrigger_ProcNoReceiver_Group2` called from OnAction, no cell.
-            action(ViaAction)
-            {
-                trigger OnAction()
-                var
-                    Callee: Codeunit "BVPG Callee";
-                begin
-                    Callee.Put('action_via', DescribeViaPage());
-                end;
-            }
         }
     }
 
@@ -391,6 +381,40 @@ page 50493 "BVPG Local Journal"
         Callee: Codeunit "BVPG Callee";
     begin
         exit(Callee.Describe(Copy));
+    end;
+}
+
+// Neighbor: the page procedure of `ByValue_PageTrigger_ProcNoReceiver_Group2` called from OnAction, not from
+// OnAfterGetCurrRecord, no cell. The page has no OnAfterGetCurrRecord, so only the action hands Rec on.
+page 50502 "BVPG Journal Via Action"
+{
+    PageType = Worksheet;
+    SourceTable = "BVPG Row";
+    layout { area(Content) { repeater(Lines) { field(Amount; Rec.Amount) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ViaAction)
+            {
+                trigger OnAction()
+                var
+                    Callee: Codeunit "BVPG Callee";
+                begin
+                    Callee.Put('action_via', DescribeViaPage());
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SelectBatch(2);
+    end;
+
+    local procedure DescribeViaPage(): Text
+    begin
+        exit(Rec.Describe(Rec));
     end;
 }
 
@@ -747,7 +771,7 @@ codeunit 50500 "BVPG N Action Via"
     [Test]
     procedure Worksheet_ActionViaPageProc_Refused()
     var
-        Jnl: TestPage "BVPG Journal";
+        Jnl: TestPage "BVPG Journal Via Action";
     begin
         Callee.Seed();
         Jnl.OpenEdit();
