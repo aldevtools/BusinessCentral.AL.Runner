@@ -140,7 +140,7 @@ impl ChainWalk<'_> {
         // Per suite, in id order: the codeunit id and what it left, with the tables of every one before it.
         let mut carried: Vec<Carry> = Vec::new();
         // The sequential walk keeps the SingleInstance state from member to member of a BC session (suite and hub leg),
-        // as BC's one test-runner session does (P7: `TestCuP7BReader.al:24-37`); `run.rs` `LANE_SINGLES` moves it. The
+        // as BC's one test-runner session does (P7: `corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft`); `run.rs` `LANE_SINGLES` moves it. The
         // default walk starts each member with fresh single instances.
         let keep = self.sequential;
         let mut singles = KeptSingles::default();

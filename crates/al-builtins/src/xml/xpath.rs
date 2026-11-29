@@ -6,10 +6,10 @@ use super::*;
 
 /// Why an XPath did not produce a node set.
 pub(super) enum XFail {
-    /// `Expression must evaluate to a node-set.` (xml/TestXmlRuntimeContracts.al:XmlDocument_SelectNodes_NotANodeSet_Throws).
+    /// `Expression must evaluate to a node-set.` (corpus:"Probe Xml Contracts"/XmlDocument_SelectNodes_NotANodeSet_Throws).
     NotNodeSet,
     /// Not valid XPath, or a prefix nobody declared: a call whose result is used answers false
-    /// (xml/TestProbeXmlContracts.al:XPath_MalformedStatement, XPath_NamespaceManager); the statement form is refused.
+    /// (corpus:"PA Xml Contracts"/XPath_MalformedStatement, XPath_NamespaceManager); the statement form is refused.
     Malformed(String),
     Signal(Signal),
 }
@@ -41,10 +41,10 @@ pub(super) enum Axis {
     FollowingSibling,
     PrecedingSibling,
     /// Every node after the context node in document order, without its descendants (xml/lt-ay-xml/
-    /// AyXPathAxesVariables.al:101 XPath_Axes_3).
+    /// corpus:"LT AY XPath Axes Variables"/XPath_Axes_3 XPath_Axes_3).
     Following,
     /// Every node before the context node in document order, without its ancestors; positions count from the
-    /// nearest node (AyXPathAxesVariables.al:116 XPath_Axes_4, :176 XPath_Axes_8).
+    /// nearest node (corpus:"LT AY XPath Axes Variables"/XPath_Axes_4 XPath_Axes_4, corpus:"LT AY XPath Axes Variables"/XPath_Axes_8 XPath_Axes_8).
     Preceding,
     Attribute,
 }
@@ -52,7 +52,7 @@ pub(super) enum Axis {
 #[derive(Debug, Clone)]
 pub(super) enum Test {
     /// `prefix:local` or `local`. An unprefixed name matches only nodes in no namespace
-    /// (XPath 1.0; xml/TestXmlRuntimeContracts.al:XmlDocument_SelectNodes_DefaultNamespace_NeedsAPrefixedName).
+    /// (XPath 1.0; corpus:"Probe Xml Contracts"/XmlDocument_SelectNodes_DefaultNamespace_NeedsAPrefixedName).
     Name(Option<String>, String),
     Any,
     Text,
@@ -287,7 +287,7 @@ impl XParser<'_> {
         }
     }
 
-    /// Why a predicate has no `]`: the path ended (the pinned "not a node set", P90CDataRead.al `/r/a[`), or another token
+    /// Why a predicate has no `]`: the path ended (the pinned "not a node set", corpus:"LT P90 CData Read" `/r/a[`), or another token
     /// stands there (not pinned).
     fn unclosed_bracket(&mut self) -> &'static str {
         self.ws();
@@ -415,7 +415,7 @@ impl XParser<'_> {
                             "attribute" => Axis::Attribute,
                             "following" => Axis::Following,
                             "preceding" => Axis::Preceding,
-                            // AyXPathAxesVariables.al:161 XPath_Axes_7 pins only the names of the namespace nodes
+                            // corpus:"LT AY XPath Axes Variables"/XPath_Axes_7 XPath_Axes_7 pins only the names of the namespace nodes
                             // (`xmlns:p`, `xmlns:xml`), not what they are (value, owner element, identity with the
                             // declaring attribute, order of several declarations).
                             "namespace" => {
@@ -438,7 +438,7 @@ impl XParser<'_> {
             } else {
                 // A name may hold one `:`.
                 let Some(first) = self.name() else {
-                    // A character no XPath token starts with is an invalid token (xml/XmlXPathNamespaces.al:640
+                    // A character no XPath token starts with is an invalid token (corpus:"LT XmT XPath Namespaces"/SelectNodes_Backslash_Path
                     // SelectNodes_Backslash_Path `\\contract`); anything else is a missing step.
                     if self.peek().is_some_and(|c| !is_xpath_token_char(c)) {
                         return malformed("an invalid token");
@@ -480,7 +480,7 @@ impl XParser<'_> {
                         return malformed("a prefixed name needs a namespace manager");
                     }
                     // A prefix the manager does not know is an error whether or not a node is tested against it
-                    // (xml/xml/P104SelCData.al:P104_Nodes_WithManager `zz:r` answers No).
+                    // (corpus:"LT P104 Sel CData"/P104_Nodes_WithManager `zz:r` answers No).
                     if let (Some(p), Some(m)) = (&pre, self.prefixes) {
                         if !m.iter().any(|(q, _)| q == p) {
                             return malformed(format!("prefix {p} is not declared"));
@@ -616,7 +616,7 @@ pub(super) fn node_matches(h: &Handle, test: &Test, principal_attr: bool, ctx: &
     Ok(match test {
         Test::Name(pre, n) => {
             let want = wanted(pre)?;
-            // `prefix:*` is every element of that namespace (xml/XmlXPathNamespaces.al:344 SelectNodes_WithNamespaceManager
+            // `prefix:*` is every element of that namespace (corpus:"LT XmT XPath Namespaces"/SelectNodes_WithNamespaceManager SelectNodes_WithNamespaceManager
             // `x_star`); on the attribute axis it is not pinned.
             let any_local = pre.is_some() && n == "*";
             if any_local && principal_attr {
@@ -690,7 +690,7 @@ pub(super) fn axis_nodes(node: &Handle, step: &Step, ctx: &XCtx) -> XRes<Vec<Han
             }
         }
         Axis::Following | Axis::Preceding => {
-            // Pinned only from an element (AyXPathAxesVariables.al:93-180); from an attribute the axes would also
+            // Pinned only from an element (corpus:"LT AY XPath Axes Variables"/XPath_Axes_3, corpus:"LT AY XPath Axes Variables"/XPath_Axes_4, corpus:"LT AY XPath Axes Variables"/XPath_Axes_5, corpus:"LT AY XPath Axes Variables"/XPath_Axes_6, corpus:"LT AY XPath Axes Variables"/XPath_Axes_7, corpus:"LT AY XPath Axes Variables"/XPath_Axes_8); from an attribute the axes would also
             // reach the owner's children, which no corpus test shows.
             if with(node, |d| matches!(d, XData::Attribute { .. })) {
                 return Err(XFail::Signal(Signal::Unsupported(

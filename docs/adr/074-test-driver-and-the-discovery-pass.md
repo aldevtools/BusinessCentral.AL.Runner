@@ -5,7 +5,9 @@
 - Date: 2026-11-12
 - Amends: ADR-055 (OnRun rows), ADR-066 decision 2 and owner decision 2 (native rows, discovery "only if
   P6 shows the extra OnRun is observable"), ADR-070 (what a test codeunit starts from).
-- Source: corpus PR 1314 (`tests/al-language-isolation-probe/src/SwOnRunRunner.al`), corpus Windows nightly run
+- Source: corpus PR 1314 (`corpus:"LT SW OnRun Writes"`, `corpus:"LT SW OnRun Raises Discovery"`,
+  `corpus:"LT SW OnRun Raises"`, `corpus:"LT SW OnRun Quiet"`, `corpus:"LT SW OnRun Calls Test"`,
+  `corpus:"LT SW OnRun Reader"`), corpus Windows nightly run
   43058375098 (BC 28.4, artifact 13889917561), the pinned Linux oracles `oracle/<major>/junit.xml`, and the Test Runner
   app source of BC 29.0 (`Test Runner.Source.zip` in the artifact cache, not committed).
 
@@ -19,19 +21,19 @@ Tool" in one client session. Setting the codeunit range discovers every test cod
 Get Methods" runs each test codeunit and answers true for `OnRun` (`TestRunnerGetMethods.Codeunit.al:36-46`). Then
 `RunNextTest` runs one codeunit per call through runner 130450. There is no TestRunnerHub. Measured:
 
-- `SwOnRunRunner.al:10-26`, observed on BC 27.5, 28.5 and 29.0 (and in the nightly's `xunit-onrun-runner.xml`, all five
+- `the file header of corpus:"LT SW OnRun Writes"`, observed on BC 27.5, 28.5 and 29.0 (and in the nightly's `xunit-onrun-runner.xml`, all five
   reader tests pass): each test codeunit's OnRun runs once in the discovery pass, in the test session, without test
   isolation. Its writes stay (row 1 of "LT SW OnRun Writes"), and SingleInstance state it changed is still there when
   the run starts. The run calls OnRun again, inside 130450's codeunit isolation: its row 2 is seen by the test and rolled
   back after the codeunit. An OnRun that raises only in the discovery pass leaves the codeunit with no method rows (no
   result rows at all); one that raises only in the run is Skipped with its methods listed as not executed.
-- `codeunits/run-onrun/RqIsolationModes.al` in the same nightly (`xunit-al-language.xml`): `RQ_C02_SecondTest`,
-  `RQ_F02_SecondTest` and `RQ_D02_SecondTest` fail with "expected [notes = 6] but was [notes = 8]": the OnRun of the A
+- In the same nightly (`xunit-al-language.xml`): `corpus:"LT RQ Codeunit A"/RQ_C02_SecondTest`,
+  `corpus:"LT RQ Function A"/RQ_F02_SecondTest` and `corpus:"LT RQ Disabled A"/RQ_D02_SecondTest` fail with "expected [notes = 6] but was [notes = 8]": the OnRun of the A
   codeunit ran twice in the session. `RQ_C11` and `RQ_F11` see OnRun's committed row (the discovery row).
 
 **The corpus Linux legs (bc-linux's runner; the main oracle).** On BC 28 and later a test codeunit without
 `[HandlerFunctions]` and with `TestPermissions = Disabled` runs on the TestRunnerHub, every other one under 130450.
-Measured (`RqIsolationModes.al:22-41`, passing in `oracle/27`, `28` and `29/junit.xml`): OnRun runs once in the test
+Measured (`the file header of corpus:"LT RQ Codeunit A"`, passing in `oracle/27`, `28` and `29/junit.xml`): OnRun runs once in the test
 session (`onrun_calls` 1, `notes` 6, `:300-308`). Under 130450 (every codeunit on BC 27) OnRun's writes reach the next
 codeunit (`:357-369` `#else`); on the hub they are rolled back.
 
@@ -96,7 +98,8 @@ Not pinned under `bccontainerhelper`, refused or kept as today until a probe lan
 ## Conformance
 
 - `crates/al-test-cli/tests/suite/isolation_probe.rs`: the `onrun-runner` suite against `xunit-onrun-runner.xml`.
-- The Linux oracles stay green: `RqIsolationModes.al` `RQ_C02`, `RQ_F02`, `RQ_D02` on BC 27, 28, 29.
+- The Linux oracles stay green: `corpus:"LT RQ Codeunit A"/RQ_C02_SecondTest`, `corpus:"LT RQ Function A"/RQ_F02_SecondTest`,
+  `corpus:"LT RQ Disabled A"/RQ_D02_SecondTest` on BC 27, 28, 29.
 
 ## Decision (owner, 2026-11-12)
 
@@ -119,10 +122,10 @@ One owner module, `al-testrun` `runtime/discovery.rs`:
   isolated storage) is where the codeunits of the session start; a codeunit that reads a table it changed runs again
   from it, as after a Disabled codeunit. Under `--strict-order` the session runs as one walk (`strict_walk.rs`) and
   the single instances the pass left move into the first codeunit.
-- `TestDriver::run_onrun_carries`: the run's call of OnRun carries no rows (SwOnRunRunner.al:21-23); a codeunit whose
+- `TestDriver::run_onrun_carries`: the run's call of OnRun carries no rows (the file header of corpus:"LT SW OnRun Writes"); a codeunit whose
   OnRun can change a number sequence or isolated storage, or whose tests take numbers, stays in the chain, starting the
   later codeunits from the state before its OnRun (`discovery::run_onrun_left`).
-- A codeunit whose OnRun raised in the pass reports no method rows; the run still calls its OnRun (SwOnRunRunner.al:24-26).
+- A codeunit whose OnRun raised in the pass reports no method rows; the run still calls its OnRun (the file header of corpus:"LT SW OnRun Writes").
 
 Refused under `bccontainerhelper` until a probe pins them:
 - A codeunit whose reach touches a table that a later codeunit's OnRun changed in the pass, or, when its reach opens
@@ -137,7 +140,7 @@ Refused under `bccontainerhelper` until a probe pins them:
   compares every case with it.
 - Without `--strict-order`: a codeunit whose reach reads a SingleInstance global the pass changed (each codeunit starts
   with fresh single instances there, ADR-066 amendment 12). `al-runner` and `serve` never run `bccontainerhelper` that
-  way: the pass and the run are one session (SwOnRunRunner.al:18-20), so they always take BC's order
+  way: the pass and the run are one session (the file header of corpus:"LT SW OnRun Writes"), so they always take BC's order
   (`TestDriver::one_session`). Only the harness's isolation suites run it in the default order.
 - A pass whose OnRun raised after it changed the database or session state, was refused, stopped by the time limit or
   went through an unprobed assumption: the codeunits that read what it may have written.

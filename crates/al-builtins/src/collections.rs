@@ -47,14 +47,14 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Get#1", |_, r, a| {
         let i = index(&a[0])?;
         // GetLastErrorText(true) of this site: the text for an error without a privacy classification
-        // (errors/last-error/LastErrorFlagRuntimeCodes.al:161, :168). The `Get(Index, var Value)` form is not measured.
+        // (corpus:"ERR LastErr Codes Test"/ArgumentOutOfRange_ExcludeFlag). The `Get(Index, var Value)` form is not measured.
         crate::native::with_origin(
             read_list(r, |l| l.get(i).cloned().map_or_else(list_get_error, Ok)),
             not_classified(),
         )
     }),
     ("List.Get#2", |c, r, a| {
-        // An index below 1 answers false like one past the end (collections/ListInt.al:Int_AddCountGet `get 0 ret`).
+        // An index below 1 answers false like one past the end (corpus:"LT ClT List Int"/Int_AddCountGet `get 0 ret`).
         let got = match &a[0] {
             Value::Integer(n) if *n < 1 && c.ret_used() => None,
             other => {
@@ -69,7 +69,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             }
             None if c.ret_used() => {
                 // Past the end the list error is left as the last error, and GetLastErrorText(true) gives the text for an
-                // error without a privacy classification (errors/last-error/LastErrorFlagRuntimeCodes.al ListSites_ExcludeFlag
+                // error without a privacy classification (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag
                 // `listgetvar`; corpus pull request 1327). An index below 1 is not measured for the last error.
                 if !matches!(&a[0], Value::Integer(n) if *n < 1)
                     && let Err(Signal::Error(e)) = crate::native::with_origin(list_get_error::<()>(), not_classified())
@@ -119,7 +119,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         let dictionary = matches!(a[0], Value::Dictionary(_));
         with_list(r, |l| {
             refuse_unmeasured_search(l, &a[0], "Remove")?;
-            // A Dictionary is found by identity, any other one cannot be compared (CsCollections.al:DictionaryList_ContainsAndIndexOf).
+            // A Dictionary is found by identity, any other one cannot be compared (corpus:"LT CS Collections"/DictionaryList_ContainsAndIndexOf).
             let at = if dictionary {
                 position_checked(l, &a[0])?
             } else {
@@ -134,7 +134,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             }))
         })
     }),
-    // With the result used a bad index or range answers false and removes nothing (collections/ListInt.al:Int_Remove
+    // With the result used a bad index or range answers false and removes nothing (corpus:"LT ClT List Int"/Int_Remove
     // `removeat 10 ret`, Int_RemoveRange `removerange 4,3`); the statement form raises.
     ("List.RemoveAt#1", |c, r, a| {
         if c.ret_used() {
@@ -145,7 +145,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             with_list(r, |l| {
                 if i >= l.len() {
                     // GetLastErrorText(true): the text for an error without a privacy classification
-                    // (errors/last-error/LastErrorFlagRuntimeCodes.al ListSites_ExcludeFlag `listremoveat_true`; corpus pull
+                    // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listremoveat_true`; corpus pull
                     // request 1327).
                     return crate::native::with_origin(out_of_range(), not_classified());
                 }
@@ -186,7 +186,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
                 Ok(Value::Boolean(true))
             }
             // GetLastErrorText(true): the text for an error without a privacy classification
-            // (errors/last-error/LastErrorFlagRuntimeCodes.al ListSites_ExcludeFlag `listset_true`; corpus pull request 1327).
+            // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listset_true`; corpus pull request 1327).
             None => crate::native::with_origin(out_of_range(), not_classified()),
         })
     }),
@@ -201,8 +201,8 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         })
     }),
     // `Set(Index, NewValue, var OldValue)`: the item is replaced and OldValue gets what it held; an index outside the list
-    // raises ArgumentOutOfRange and leaves OldValue (collections/P107Collections.al:138-176,
-    // P107_ListSetOld; :178-195, P107_ListSetOldInteger). The Boolean result is not pinned.
+    // raises ArgumentOutOfRange and leaves OldValue (corpus:"LT P107 Collections"/P107_ListSetOld,
+    // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result is not pinned.
     ("List.Set#2", |c, r, a| {
         refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
         let i = index(&a[0])?;
@@ -215,7 +215,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         Ok(Value::Null)
     }),
     // `GetRange(Index, Count, var Result)`: Result holds the items and nothing else, also when it is the list itself; the
-    // errors are those of the other form, and an error leaves Result (P107Collections.al:67-113, P107_ListGetRangeVar; :115-136,
+    // errors are those of the other form, and an error leaves Result (corpus:"LT P107 Collections"/P107_ListGetRangeVar, P107_ListGetRangeVar; corpus:"LT P107 Collections"/P107_ListGetRangeVarSelf,
     // P107_ListGetRangeVarSelf). A range of no items that starts past the end, and the Boolean result, are not pinned.
     ("List.GetRange#2", |c, r, a| {
         refuse_result(c.ret_used(), "List.GetRange(Index, Count, var Result)")?;
@@ -242,7 +242,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
                 return if ret_used {
                     Ok(Value::Boolean(false))
                 } else {
-                    // GetLastErrorText(true) leaves the text (LastErrorFlagRuntimeCodes.al:213, :218).
+                    // GetLastErrorText(true) leaves the text (corpus:"ERR LastErr Codes Test"/Dictionary_ExcludeFlag).
                     crate::native::with_origin(
                         error_code("An item with the same key has already been added.", "Argument"),
                         crate::native::ErrorOrigin::SameText,
@@ -262,7 +262,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("Dictionary.Get#1", |_, r, a| {
         with_dict(r, |d| {
             find_key(d, &a[0], "Get")?.map(|i| d[i].1.clone()).map_or_else(
-                // GetLastErrorText(true): LastErrorFlagRuntimeCodes.al:210, :215. The `Get(Key, var Value)` form is not measured.
+                // GetLastErrorText(true): corpus:"ERR LastErr Codes Test"/Dictionary_ExcludeFlag. The `Get(Key, var Value)` form is not measured.
                 || crate::native::with_origin(key_not_found(), not_classified()),
                 Ok,
             )
@@ -299,7 +299,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             Ok(Value::Boolean(match found {
                 Some(p) => {
                     // The slot is freed, not closed up: a key added next takes the slot freed last (.NET Dictionary; collections/
-                    // DictBasic.al:Dict_SetRemove, `keys after re-add` [a,b,c] after removing b and adding b again).
+                    // corpus:"LT ClT Dict Basic"/Dict_SetRemove, `keys after re-add` [a,b,c] after removing b and adding b again).
                     let seq = d.iter().filter_map(tombstone).max().unwrap_or(0) + 1;
                     d[p] = (Value::Null, Value::Integer(seq));
                     true
@@ -318,7 +318,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         })
     }),
     // `Set(Key, Value, var OldValue)`: an existing key gets the value and OldValue what it held; a missing key is added and
-    // OldValue is left (P107Collections.al:14-39, P107_DictionarySetOld; :41-64, P107_DictionarySetOldText). The Boolean result
+    // OldValue is left (corpus:"LT P107 Collections"/P107_DictionarySetOld, P107_DictionarySetOld; corpus:"LT P107 Collections"/P107_DictionarySetOldText, P107_DictionarySetOldText). The Boolean result
     // is not pinned.
     ("Dictionary.Set#2", |c, r, a| {
         refuse_result(c.ret_used(), "Dictionary.Set(Key, Value, var OldValue)")?;
@@ -469,7 +469,7 @@ fn eq(a: &Value, b: &Value) -> Result<bool, Signal> {
 }
 
 /// `Contains` and `IndexOf`: a list of interfaces does not support them, and two lists are the same list or cannot be compared
-/// (collections/ListComplex.al:Interface_List `af33`, `af35`, Nested_ListOfList, Nested_ListOfListEquality).
+/// (corpus:"LT ClT List Complex"/Interface_List `af33`, `af35`, Nested_ListOfList, Nested_ListOfListEquality).
 fn position_checked(l: &[Value], v: &Value) -> Result<Option<usize>, Signal> {
     if matches!(v, Value::Codeunit(_)) {
         return error_code(
@@ -492,7 +492,7 @@ fn position_checked(l: &[Value], v: &Value) -> Result<Option<usize>, Signal> {
         }
         return Ok(None);
     }
-    // The same for a Dictionary: the same one is found, any other raises (collections/CsCollections.al:
+    // The same for a Dictionary: the same one is found, any other raises (corpus:"LT CS Collections":
     // DictionaryList_ContainsAndIndexOf, `contains second`, `contains equal contents`).
     if let Value::Dictionary(want) = v {
         for (i, x) in l.iter().enumerate() {
@@ -536,19 +536,19 @@ fn not_classified() -> crate::native::ErrorOrigin {
 
 const LIST_INVALID: &str = "An invalid argument was passed to a 'List' data type method.";
 
-/// `List.Get` with an index past the end, in both forms (collections/TestListTrappableError.al:21-45).
+/// `List.Get` with an index past the end, in both forms (corpus:"Test List Trappable Error"/List_EmptyListGetVar_SurfacesRealOutOfRangeError, corpus:"Test List Trappable Error"/List_EmptyListGet_SurfacesRealOutOfRangeError).
 fn list_get_error<T>() -> Result<T, Signal> {
     error_code(LIST_INVALID, "ArgumentOutOfRange")
 }
 
 /// `Dictionary.Get` of a missing key: pinned for the `Get(Key, var Value)` form
-/// (collections/TestCollectionsDictionary.al:42-55); the value form is only pinned to raise
-/// (collections/TestCollectionContracts.al:188), and is assumed to say the same (probes-needed).
+/// (corpus:"Test Collections Dictionary"/DictAsMethodLocal_GetOnMissingKeyErrors); the value form is only pinned to raise
+/// (corpus:"Test Collection Contracts"/Dictionary_Get_MissingKey_Throws), and is assumed to say the same (probes-needed).
 fn key_not_found<T>() -> Result<T, Signal> {
     error_code("The given key was not present in the dictionary.", "KeyNotFound")
 }
 
-/// An index outside the list (session-system/TestProbeSessionMiscContracts.al:Dictionary_List_ErrorTexts: Get, RemoveAt, Set,
+/// An index outside the list (corpus:"PA Misc Contracts"/Dictionary_List_ErrorTexts: Get, RemoveAt, Set,
 /// Insert and a range starting at 0 or past the count; code ArgumentOutOfRange).
 fn out_of_range<T>() -> Result<T, Signal> {
     error_code(LIST_INVALID, "ArgumentOutOfRange")
@@ -590,9 +590,9 @@ fn list_items(v: &Value) -> Result<Vec<Value>, Signal> {
 }
 
 /// A read does not count as a change, so it may run inside a `foreach` over the same list: IndexOf (misc/lt-u-obsolete-pending/
-/// UObsoletePending.al:35-36), Count, Get, Get(i, var), Contains, LastIndexOf and GetRange (collections/RefSemantics.al:566
-/// PW_Foreach_ListReadsWhileIterating, :594 RW_Foreach_ReadAndAddThroughByValueParam). The changing methods raise "Collection
-/// was modified" (collections/RefSemantics.al:343-408).
+/// corpus:"LT U Obsolete Pending Tests"/Pending_CodeunitInterfaceEnum_StillRun), Count, Get, Get(i, var), Contains, LastIndexOf and GetRange (corpus:"LT ClT Ref Semantics"/PW_Foreach_ListReadsWhileIterating
+/// PW_Foreach_ListReadsWhileIterating, corpus:"LT ClT Ref Semantics"/RW_Foreach_ReadAndAddThroughByValueParam RW_Foreach_ReadAndAddThroughByValueParam). The changing methods raise "Collection
+/// was modified" (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating, corpus:"LT ClT Ref Semantics"/Foreach_ListRemoveWhileIterating, corpus:"LT ClT Ref Semantics"/Foreach_ListSetWhileIterating, corpus:"LT ClT Ref Semantics"/Foreach_ListInsertWhileIterating).
 fn read_list<T>(r: Option<&mut Value>, f: impl FnOnce(&[Value]) -> Result<T, Signal>) -> Result<T, Signal> {
     match r {
         Some(Value::List(l)) => f(&l.borrow()),
@@ -602,7 +602,7 @@ fn read_list<T>(r: Option<&mut Value>, f: impl FnOnce(&[Value]) -> Result<T, Sig
 
 fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut Vec<Value>) -> Result<T, Signal>) -> Result<T, Signal> {
     match r {
-        // CsCollections.al:EnumOrdinals_Mutations (Reverse, Add, RemoveAt, Insert, Set, Remove, RemoveRange), EnumNames_Mutations.
+        // corpus:"LT CS Collections"/EnumOrdinals_Mutations (Reverse, Add, RemoveAt, Insert, Set, Remove, RemoveRange), EnumNames_Mutations.
         Some(Value::List(l)) if l.borrow().read_only => {
             error_code("The requested operation is not supported.", "NotSupportedOperation")
         }

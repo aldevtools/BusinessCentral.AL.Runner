@@ -1,7 +1,7 @@
 //! The `File` data type, on the host file system capability (ADR-006, `al-host::FileSystem`).
 //!
 //! The corpus pins none of this. Its only reach is Base Application report 91 "Export
-//! Consolidation" and the File Management codeunit behind it (reports/TestPrecompiledOptionCaption.al
+//! Consolidation" and the File Management codeunit behind it (corpus:"Precompiled Option Caption"
 //! and four more files run the report), which need the calls to lower. What runs is what Microsoft
 //! Learn's "File data type" page documents plainly, on a file system that is in memory unless the
 //! command line gives a directory; every assumption is a row in docs/probes-needed.md ("File").
@@ -119,7 +119,7 @@ fn open_file_needed(s: &FileState, what: &str) -> Result<(), Signal> {
 }
 
 /// `Create` and `Open` with no file name raise `MissingFileName`, and on a variable whose file is still open `FileAlreadyOpened`
-/// (al-language-onprem/streams/files/file-type/FileErrors.al:P110_InvalidPaths `create_empty_name`, `open_empty_name`, `open_in_missing_dir`;
+/// (corpus:"LT P110 File Errors"/P110_InvalidPaths `create_empty_name`, `open_empty_name`, `open_in_missing_dir`;
 /// P110_CreateTwiceWithoutClose). Which of the two wins when both apply is not pinned: the open file is checked first.
 fn already_open_or_nameless(r: Option<&Value>, name: &str) -> Result<(), Signal> {
     if let Some(Value::Library(_, cell)) = r {
@@ -139,9 +139,9 @@ fn already_open_or_nameless(r: Option<&Value>, name: &str) -> Result<(), Signal>
 }
 
 /// A name in a subfolder of `TemporaryPath()` (`\\TEMP\\`) that does not exist: `Create` and `Open` fail with InvalidPath and
-/// "Could not find a part of the path '<path>'." and no folder is made (al-language-onprem/streams/files/file-type/FileErrors.al:216-241
+/// "Could not find a part of the path '<path>'." and no folder is made (corpus:"LT P110 File Errors"/P110_InvalidPaths
 /// P110_InvalidPaths `create_in_missing_dir`, `open_in_missing_dir`, `exists_in_missing_dir`; Windows BC 29.0). Windows names
-/// the path with `\\` for each `/` (FileErrors.al:236, session-system/database-and-blob-operations/OBlobAndSession.al:154); the Linux image keeps the
+/// the path with `\\` for each `/` (corpus:"LT P110 File Errors"/P110_InvalidPaths, corpus:"LT O Blob File"/O_Blob_Export_InvalidPath_Import_MissingFile); the Linux image keeps the
 /// `/`, a Linux artifact. The in-memory file system has no folders, so every such subfolder is missing there.
 fn missing_folder(c: &dyn Ctx, name: &str) -> Result<(), Signal> {
     let Some(rest) = name.strip_prefix("\\TEMP\\") else {
@@ -228,8 +228,9 @@ fn open(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.writable = s.write_mode;
         s.temp = false;
         s.handle = handle;
-        Ok(())
-    })?;
+        Ok(s.blob.clone())
+    })
+    .map(|blob| c.fs_opened_buffer(&name, &blob))?;
     c.fs_opened(&name);
     Ok(Value::Boolean(true))
 }
@@ -274,6 +275,7 @@ fn close(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
         Ok((
             closed,
             (was && s.writable && !s.temp).then(|| {
+                c.fs_closing_write(&s.blob);
                 let b = s.blob.borrow();
                 (s.name.clone(), b.bytes.clone(), b.render_pending.clone(), b.written)
             }),
@@ -287,13 +289,17 @@ fn close(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
         // A file another session wrote, opened for writing, and nothing written to it: its bytes go back as they were,
         // with no mark, and get the outside mark again when they are read (`Ctx::fs_read_to_open`).
         Some((name, bytes, Some(mark), false)) if crate::placeholder_output::is_outside(&mark) => {
-            c.fs_write(&name, &bytes).map_err(|e| (name, e))
+            c.fs_write_moved(None, &name, &bytes).map_err(|e| (name, e))
         }
         // A placeholder report output copied into the file keeps its mark there.
         Some((name, bytes, Some(mark), _)) if crate::placeholder_output::is_placeholder(&mark) => {
             c.fs_write_placeholder(&name, &bytes, mark).map_err(|e| (name, e))
         }
-        Some((name, bytes, ..)) => c.fs_write(&name, &bytes).map_err(|e| (name, e)),
+        // Content AL code knows.
+        Some((name, bytes, None, _)) => c.fs_write(&name, &bytes).map_err(|e| (name, e)),
+        // Any other mark (a Discard save's report name, an unmeasured .NET write): the bytes go to the file without it, as on
+        // main, but they are no content AL code knows.
+        Some((name, bytes, Some(_), _)) => c.fs_write_moved(None, &name, &bytes).map_err(|e| (name, e)),
         None => Ok(()),
     };
     // After the write, so the context sees the file as this handle left it.
@@ -416,8 +422,8 @@ fn exists(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 
 fn erase(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let name = path(a, 0)?;
-    // The full text is pinned (al-language-onprem/streams/files/file-type/FileEraseAndTempPath.al:Erase_EmptyName_FullErrorText; the shorter
-    // FileErrors.al:P110_InvalidPaths `erase_empty_name` cuts it at the quote).
+    // The full text is pinned (corpus:"LT File Erase And Temp Path"/Erase_EmptyName_FullErrorText; the shorter
+    // corpus:"LT P110 File Errors"/P110_InvalidPaths `erase_empty_name` cuts it at the quote).
     if name.is_empty() {
         return crate::native::raise("The value cannot be an empty string. (Parameter 'path')", "InvalidPath");
     }
@@ -436,7 +442,7 @@ fn copy(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if c.fs_exists(&to)? {
         return unsupported(format!("File.Copy onto the existing file {to} (not pinned)"));
     }
-    match c.fs_write(&to, &bytes) {
+    match c.fs_write_moved(Some(&from), &to, &bytes) {
         Ok(()) => Ok(Value::Boolean(true)),
         Err(e) => fs_failure(c, &format!("File.Copy to {to}: {e}")),
     }
@@ -450,7 +456,7 @@ fn rename(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if c.fs_exists(&to)? {
         return unsupported(format!("File.Rename onto the existing file {to} (not pinned)"));
     }
-    if let Err(e) = c.fs_write(&to, &bytes) {
+    if let Err(e) = c.fs_write_moved(Some(&from), &to, &bytes) {
         return fs_failure(c, &format!("File.Rename to {to}: {e}"));
     }
     c.fs_remove(&from)?;
@@ -459,7 +465,7 @@ fn rename(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 
 /// Yes only where real BC on Windows and the Linux container agree (Windows runs 39125184978 BC 27.5 and 39125190236 BC 29.0 of
 /// the corpus repo): a name under `TemporaryPath()` (`\TEMP\`, without `..`), the empty and blank text, and a relative path with
-/// or without a subfolder (al-language-onprem/streams/files/file-type/FileTemp.al:140-146, FileEraseAndTempPath.al:IsPathTemporary_Paths).
+/// or without a subfolder (corpus:"LT P110 File Temp"/P110_IsPathTemporary, corpus:"LT File Erase And Temp Path"/IsPathTemporary_Paths).
 /// Windows answers No for drive-letter paths, UNC paths and `/`, while the Linux container answers Yes for them: that Yes is a
 /// Linux artifact, not BC behavior, so those forms (and every other absolute path) are refused.
 fn is_path_temporary(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {

@@ -9,7 +9,7 @@
 //!   session would have left with another value (`hints_for`, from `Found::changed`, `Found::last` and
 //!   `SingleOut::read_in`), and the number sequences it took numbers from that an earlier codeunit of its session also
 //!   took from in this run (decision 3, `numbers_hints`, from `Scratch::numbers_taken`, noted by [`note_taken`]). Runner
-//!   130450 does not give taken numbers back (test-framework/onrun-storage/Y35OnRunStorage.al:30-31), so on BC the test
+//!   130450 does not give taken numbers back (the file header of corpus:"LT Y35 A0 Prepare"), so on BC the test
 //!   took later numbers.
 //! * The same reads on a passing test (decision 4): the JUnit property `singleInstanceCarried` and one summary line
 //!   (`ChainReport::run_output_lines`).
@@ -193,7 +193,7 @@ pub(super) fn numbers_unchained(units: &mut [super::Unit], strict: bool) {
 /// codeunit after a codeunit of its BC session that is in the carry chain for the numbers its tests take
 /// (`ChainWhy::TestsTakeNumbers`) is refused, from any code of its session (`Unit::numbers_unmeasured`, al-vm
 /// `storage_checkpoint.rs`). Only runner 130450's Codeunit isolation is measured to leave the taken numbers to the later
-/// codeunits (Y35OnRunStorage.al:30-31); under Function BC's answer is not measured. By default (no `--strict-order`)
+/// codeunits (the file header of corpus:"LT Y35 A0 Prepare"); under Function BC's answer is not measured. By default (no `--strict-order`)
 /// nothing is marked: each codeunit starts from the install baseline's sequence values.
 pub(super) fn mark_unmeasured_numbers(
     lowered: &al_sema::lower::Lowered,

@@ -7,7 +7,7 @@ use crate::json::{Handle, JsonNode, Scalar};
 use crate::value::{LibraryValue, Value};
 
 /// A JSON value formats as its compact text. Pinned: an empty JsonObject is `{}` and a null token `null`
-/// (types/ProbeTypeFormsAndFilters.al:Clear_JsonTypes_GiveFreshUnassigned, BC 27.5); an object or array
+/// (corpus:"Probe Type Forms"/Clear_JsonTypes_GiveFreshUnassigned, BC 27.5); an object or array
 /// gives its compact text; any other value is not pinned.
 pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<String, FormatFail> {
     if let LibraryValue::Json(c) = &*l.borrow() {
@@ -26,11 +26,11 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
     let out = match &*l.borrow() {
         LibraryValue::Json(c) => match &c.node {
             JsonNode::Object(k) if k.is_empty() => "{}".to_string(),
-            // {"a":1} formats as `{"a":1}` (streams/ProbeJsonAndInStreamBytes.al:ReadFrom_InStream_WithBomAndWithout).
+            // {"a":1} formats as `{"a":1}` (corpus:"Probe Json Stream Bytes"/ReadFrom_InStream_WithBomAndWithout).
             JsonNode::Object(_) | JsonNode::Array(_) => String::new(),
             JsonNode::Scalar(Scalar::Null) => "null".to_string(),
-            // A JsonToken holding a whole number formats as its digits (json/AyJsonTokenSelectTokens.al:
-            // 64-66 `1@a[0].n`, :116 `7@`).
+            // A JsonToken holding a whole number formats as its digits (corpus:"LT AY JsonToken SelectTokens":
+            // 64-66 `1@a[0].n`, corpus:"LT AY JsonToken SelectTokens"/SelectTokens_ArrayAndValueToken_2 `7@`).
             JsonNode::Scalar(Scalar::Val(Value::Integer(n))) if name == "JsonToken" && standard == 0 => n.to_string(),
             JsonNode::Scalar(Scalar::Val(Value::BigInteger(n))) if name == "JsonToken" && standard == 0 => {
                 n.to_string()
@@ -42,11 +42,11 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
             }
         },
         LibraryValue::Empty if name == "JsonObject" => "{}".to_string(),
-        // A default JsonArray is `[]` (json/PnE09Platform.al:163,172 JsonValue_NeverTouched); a cleared
-        // one is a fresh default one (types/ProbeTypeFormsAndFilters.al:Clear_JsonTypes_GiveFreshUnassigned). al-runner
+        // A default JsonArray is `[]` (corpus:"LT PnE Platform Probes"/JsonValue_NeverTouched JsonValue_NeverTouched); a cleared
+        // one is a fresh default one (corpus:"Probe Type Forms"/Clear_JsonTypes_GiveFreshUnassigned). al-runner
         // issue 5956.
         LibraryValue::Empty if name == "JsonArray" && standard == 0 => "[]".to_string(),
-        // Standard format 9 of a JsonArray nobody touched raises (json/JsonWriteTo.al FormatOfEmptyJsonArrays
+        // Standard format 9 of a JsonArray nobody touched raises (corpus:"LT JsT WriteTo Streams" FormatOfEmptyJsonArrays
         // `untouched format 9`).
         LibraryValue::Empty if name == "JsonArray" && standard == 9 => {
             return Err(crate::format::no_such_format(9, "JsonArray"));
@@ -60,8 +60,8 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
 /// A JsonValue that holds a value (or was set to null) formats as its WriteTo text at standard formats 0, 1 and 2,
 /// for every kind of value: numbers, Char and Option as numbers, text quoted and escaped, dates and times as JSON
 /// strings; standard format 9 raises InvalidStandardFormat, also for null (json/json/
-/// Y44FormatJsonValue.al FormatJsonValue_Numbers :99-118, _TextLike :147-158, _DateTime :188-199,
-/// _StandardFormats_Scalars :229-244, _StandardFormats_DatesAndNull :263-274). Formats 3 to 8 are not pinned.
+/// corpus:"LT Y44 Format JsonValue" FormatJsonValue_Numbers corpus:"LT Y44 Format JsonValue"/FormatJsonValue_Numbers, _TextLike corpus:"LT Y44 Format JsonValue"/FormatJsonValue_TextLike, _DateTime corpus:"LT Y44 Format JsonValue"/FormatJsonValue_DateTime,
+/// _StandardFormats_Scalars corpus:"LT Y44 Format JsonValue"/FormatJsonValue_StandardFormats_Scalars, _StandardFormats_DatesAndNull corpus:"LT Y44 Format JsonValue"/FormatJsonValue_StandardFormats_DatesAndNull). Formats 3 to 8 are not pinned.
 fn json_value_scalar(l: &Handle, standard: i32) -> Result<String, FormatFail> {
     match standard {
         0..=2 => write(l),

@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestCodeunit {
     pub id: u32,
+    /// As declared (the strict-order list names codeunits, `strict_order.rs`).
+    pub name: String,
     pub area: String,
     pub file: PathBuf,
     pub tests: Vec<String>,
@@ -43,7 +45,11 @@ pub fn discover(app_root: &Path) -> std::io::Result<CorpusIndex> {
     let scanned: Vec<std::io::Result<Vec<_>>> = ix
         .files
         .par_iter()
-        .map(|file| Ok(al_testrun::discover::test_codeunits(&std::fs::read_to_string(file)?)))
+        .map(|file| {
+            Ok(al_testrun::discover::test_codeunits_named(&std::fs::read_to_string(
+                file,
+            )?))
+        })
         .collect();
     for (file, found) in ix.files.iter().zip(scanned) {
         let rel = file.strip_prefix(app_root).unwrap_or(file);
@@ -51,14 +57,15 @@ pub fn discover(app_root: &Path) -> std::io::Result<CorpusIndex> {
             Some(c) if rel.components().count() > 1 => c.as_os_str().to_string_lossy().into_owned(),
             _ => String::new(),
         };
-        for cu in found? {
+        for (id, name, tests) in found? {
             ix.codeunits.insert(
-                cu.0,
+                id,
                 TestCodeunit {
-                    id: cu.0,
+                    id,
+                    name,
                     area: area.clone(),
                     file: file.clone(),
-                    tests: cu.1,
+                    tests,
                 },
             );
         }
@@ -66,7 +73,8 @@ pub fn discover(app_root: &Path) -> std::io::Result<CorpusIndex> {
     Ok(ix)
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+/// The `.al` files under `dir`, in the order the folder lists them.
+pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let p = entry?.path();
         if p.is_dir() {
@@ -116,6 +124,10 @@ mod tests {
         assert_eq!(ix.codeunits.keys().copied().collect::<Vec<_>>(), vec![60100, 60200]);
         assert_eq!(ix.area_of(60100), Some("text"));
         assert_eq!(ix.area_of(60200), Some("record"));
+        assert_eq!(
+            (ix.codeunits[&60100].name.as_str(), ix.codeunits[&60200].name.as_str()),
+            ("Test Text", "TestRec")
+        );
     }
 
     #[test]

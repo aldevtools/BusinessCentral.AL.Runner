@@ -46,7 +46,7 @@ fn dialog_not_open() -> Signal {
 }
 
 /// `Dialog.Open(Template)`: the dialog is open until `Close`; opening an open one is not an error
-/// (pages/run-modal/P82Dialog.al:Dialog_EdgeCases `open-reopen`, `open-empty-template`).
+/// (corpus:"LT P82 Dialog"/Dialog_EdgeCases `open-reopen`, `open-empty-template`).
 pub(super) fn dialog_open(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     if let (Some(Value::Library(_, h)), Some(t)) = (r, a.first().and_then(text_of)) {
         *h.borrow_mut() = LibraryValue::Text(t.to_string().into());
@@ -55,10 +55,10 @@ pub(super) fn dialog_open(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
 }
 
 /// `Dialog.Update(Number, Value, ...)`. An unopened or closed dialog raises, and so does a number that is
-/// no field of the template, naming the template with each field as `%s` (errors/errorinfo/EnTDialogSession.al:
-/// Dialog_Errors, Dialog_UpdateWithoutOpen; pages/run-modal/P82Dialog.al:Dialog_EdgeCases). Only `#` fields have their
+/// no field of the template, naming the template with each field as `%s` (corpus:"LT EnT Dialog Session":
+/// Dialog_Errors, Dialog_UpdateWithoutOpen; corpus:"LT P82 Dialog"/Dialog_EdgeCases). Only `#` fields have their
 /// template text pinned: a failing number against a template with `@` fields is refused. `Update()` is a no-op
-/// on an open dialog (ui-handlers/TestHandlersDialogProgressNoOp.al).
+/// on an open dialog (corpus:"Test Handlers Dialog NoOp").
 pub(super) fn dialog_update(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let template = match r {
         Some(Value::Library(_, h)) => match &*h.borrow() {
@@ -106,11 +106,11 @@ pub(super) fn dialog_update(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
 
 /// `Dialog.HideSubsequentDialogs(Hide)`: a headless session shows no dialog, so it changes nothing that AL sees: Open, Update and
 /// Close and their errors behave the same after `true` and after `false`, also on a dialog opened before and on another Dialog
-/// variable (errors/errorinfo/EnTDialogSession.al UJ_Dialog_HideSubsequent_OpenUpdateClose, UJ_Dialog_HideSubsequent_OpenedBefore,
+/// variable (corpus:"LT EnT Dialog Session" UJ_Dialog_HideSubsequent_OpenUpdateClose, UJ_Dialog_HideSubsequent_OpenedBefore,
 /// corpus branch al-runtime-rs-staging-uj 1dc037a8). Microsoft's code calls it as a statement (System Application, Apply Retention
 /// Policy Impl.). The value it returns is pinned only after `true` (Yes); any other use of the result is an assumption.
 pub(super) fn dialog_hide_subsequent(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    // Pinned by errors/errorinfo/EnTDialogSession.al UJ_Dialog_HideSubsequent_OpenUpdateClose, UJ_Dialog_HideSubsequent_OpenedBefore (was assumption `dialog-hide-subsequent-dialogs-no-headless-effect`).
+    // Pinned by corpus:"LT EnT Dialog Session" UJ_Dialog_HideSubsequent_OpenUpdateClose, UJ_Dialog_HideSubsequent_OpenedBefore (was assumption `dialog-hide-subsequent-dialogs-no-headless-effect`).
     let hide = match a.first() {
         Some(Value::Boolean(b)) => Some(*b),
         None => None,

@@ -121,13 +121,20 @@ fn run() -> Result<ExitCode, String> {
         al_test_cli::host::set_environment(env);
     }
     // The corpus pins that real BC's web address in its CI is http, has a port and the path /BC, and that its host is
-    // not `localhost` (session-system/session/GetUrlShape.al:283); the host name itself is masked there and stays the
-    // host setting of ADR-042. So the corpus tool runs with an address of that shape instead of al-runner's default.
+    // not `localhost` (corpus:"LT GetUrl Shape"/QA_GetUrl_Web_NoArgument_Whole#'web alone'); the host name itself
+    // is masked there and stays the host setting of ADR-042. So the corpus tool runs with an address of that shape
+    // instead of al-runner's default.
     al_test_cli::host::set_server_url(Some(CORPUS_SERVER_URL.into()));
     if let Some(dir) = &args.files_dir {
         al_test_cli::host::set_files_dir(dir.clone());
     }
     let root = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
+    if args.check_citations || args.rewrite_citations.is_some() {
+        return citations(&root, args.rewrite_citations.as_deref());
+    }
+    if !args.convert_citations.is_empty() {
+        return convert_citations(&root, &args.convert_citations, args.dry_run);
+    }
     if args.assumptions_doc || args.refusals_doc {
         let path = root.join("docs/probes-needed.md");
         let text = read(&path)?;
@@ -224,6 +231,63 @@ fn newest_version<'a>(versions: &[&'a config::VersionEntry]) -> &'a config::Vers
         .iter()
         .max_by_key(|v| v.major)
         .expect("at least one version is selected")
+}
+
+/// `--check-citations` and `--rewrite-citations REV` (ADR-065 amendment 2), against the corpus checkout the oracle
+/// names.
+fn citations(root: &Path, rewrite_from: Option<&str>) -> Result<ExitCode, String> {
+    let oracle_path = root.join("oracle/oracle.toml");
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    if let Some(rev) = rewrite_from {
+        let (written, notes) = al_test_cli::citation_scan::rewrite_all(root, &cfg, rev)?;
+        for p in &written {
+            println!("rewrote {}", p.display());
+        }
+        for n in &notes {
+            println!("not rewritten: {n}");
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    let (errors, read) = al_test_cli::citation_scan::check(root, &root.join(&cfg.corpus_repo))?;
+    for e in &errors {
+        eprintln!("{e}");
+    }
+    println!("{read} corpus citations by name, {} do not resolve", errors.len());
+    Ok(if errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+/// `--convert-citations PATH` (step 3 of the corpus-detach plan): converts, or with `--dry-run` only reports, the old
+/// citations under the paths; prints the summary table, then one tab-separated row per citation.
+fn convert_citations(root: &Path, paths: &[PathBuf], dry_run: bool) -> Result<ExitCode, String> {
+    use al_test_cli::citation_convert;
+    let oracle_path = root.join("oracle/oracle.toml");
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    let map = al_test_cli::base_oracle::rename_map_at_head(root, &cfg)?;
+    let rows = citation_convert::convert(
+        root,
+        &root.join(&cfg.corpus_repo),
+        &map,
+        paths,
+        citation_convert::PATH_REWRITES,
+        dry_run,
+    )?;
+    print!("{}", citation_convert::summary(&rows));
+    for r in &rows {
+        let new = r.new.as_deref().unwrap_or("-");
+        println!(
+            "{}:{}\t{}\t{}\t{new}\t{}",
+            r.path.display(),
+            r.line,
+            r.class.name(),
+            r.old,
+            r.note
+        );
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// `--awaiting-assumptions`: the assumptions that wait for a corpus pin, against the pinned corpus (`awaiting.rs`).
@@ -904,8 +968,8 @@ fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEn
 }
 
 /// The test codeunits of a pass that run once more with `--strict-order` (ADR-066 amendment 12, owner decision of
-/// 2026-11-09; `al_test_cli::strict_order`): those of the selected cases whose file `metrics/strict-order-files.txt`
-/// lists.
+/// 2026-11-09; `al_test_cli::strict_order`): those of the selected cases whose codeunit
+/// `metrics/strict-order-codeunits.txt` lists.
 struct StrictOrder {
     /// As `RunOptions::only` numbers them: (app index, codeunit id).
     only: Vec<(usize, u32)>,
@@ -925,13 +989,13 @@ impl StrictOrder {
         suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
         suite_cases: &[Vec<oracle::OracleCase>],
     ) -> Result<StrictOrder, String> {
-        let files = al_test_cli::strict_order::load(root)?.files;
+        let names = al_test_cli::strict_order::load(root)?.codeunits;
         let mut s = StrictOrder {
             only: Vec::new(),
             listed: Default::default(),
         };
         let mut add = |run: &str, app: usize, ix: &corpus::CorpusIndex, cases: &[oracle::OracleCase]| {
-            for id in al_test_cli::strict_order::codeunits(&files, ix, cases.iter().map(|c| c.id.codeunit)) {
+            for id in al_test_cli::strict_order::codeunits(&names, ix, cases.iter().map(|c| c.id.codeunit)) {
                 s.only.push((app, id));
                 s.listed.insert((run.to_string(), id));
             }
@@ -948,10 +1012,10 @@ impl StrictOrder {
     }
 }
 
-/// ADR-070 decision 5, second rule (al-runner issue 8943): a file of `metrics/strict-order-files.txt` whose every case
-/// passes in the default order and in BC's order may not be on the list. Prints one line per such file; 1 when there is
-/// one. A run in BC's order (`AL_STRICT_ORDER_ALL`) adopts nothing, so it has no default outcome and decides nothing.
-fn strict_files_in_both(
+/// ADR-070 decision 5, second rule (al-runner issue 8943): a codeunit of `metrics/strict-order-codeunits.txt` whose every
+/// case passes in the default order and in BC's order may not be on the list. Prints one line per such codeunit; 1 when
+/// there is one. A run in BC's order (`AL_STRICT_ORDER_ALL`) adopts nothing, so it has no default outcome and decides nothing.
+fn strict_codeunits_in_both(
     root: &Path,
     index: &corpus::CorpusIndex,
     main: bool,
@@ -960,20 +1024,20 @@ fn strict_files_in_both(
     suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
     rt: &runtime::CorpusRuntime,
 ) -> Result<u8, String> {
-    let files = al_test_cli::strict_order::load(root)?;
+    let list = al_test_cli::strict_order::load(root)?;
     let mut found = Vec::new();
     if main {
         let default = |c: &oracle::CaseId| rt.default_order_recorded(None, c);
         let strict = |c: &oracle::CaseId| rt.first_recorded(c);
         found.extend(al_test_cli::strict_order::passing_in_both(
-            &files, index, all_cases, &default, &strict,
+            &list, index, all_cases, &default, &strict,
         ));
     }
     for (suite, (all, ix)) in version.suites.iter().zip(suite_data) {
         let default = |c: &oracle::CaseId| rt.default_order_recorded(Some(&suite.name), c);
         let strict = |c: &oracle::CaseId| rt.recorded_in(&suite.name, c);
         found.extend(al_test_cli::strict_order::passing_in_both(
-            &files, ix, all, &default, &strict,
+            &list, ix, all, &default, &strict,
         ));
     }
     found.iter().for_each(|f| {
@@ -1454,7 +1518,7 @@ fn run_version_inner(
         // The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub, which takes its isolation from
         // the codeunit's RequiredTestIsolation, on BC 28 and later; on BC 27 it runs every codeunit under Microsoft's runner
         // 130450 (TestIsolation = Codeunit), where the property has no effect. A difference of the CI's harness, not of
-        // the platform (corpus codeunits/run-onrun/QuCommitIsolation.al:10-16 and 36-39).
+        // the platform (the file header of corpus:"LT QU Codeunit A").
         required_isolation: chosen
             .target
             .has(al_version::Gate::TestRunnerHubRequiredIsolationFrom28),
@@ -1499,7 +1563,7 @@ fn run_version_inner(
     // The suite apps of this pass alone: the other passes have every other app of this one.
     let own: Vec<usize> = app_index.iter().map(|(_, a)| *a).collect();
     let target = Some(&chosen.target);
-    // ADR-066 amendment 12: the order probes of `metrics/strict-order-files.txt` run once more in BC's order.
+    // ADR-066 amendment 12: the order probes of `metrics/strict-order-codeunits.txt` run once more in BC's order.
     let strict = StrictOrder::of(
         root,
         index,
@@ -1865,7 +1929,7 @@ fn run_version_inner(
     } else {
         check_lists(args, root, &targets, Some((&renderer, render_note)))?
     };
-    let both = strict_files_in_both(root, index, pass.main, &all_cases, version, &suite_data, &rt)?;
+    let both = strict_codeunits_in_both(root, index, pass.main, &all_cases, version, &suite_data, &rt)?;
     Ok(VersionRun {
         code: if args.no_ratchet { 0 } else { code.max(both) },
         oracle: oracle_ok,
@@ -2140,8 +2204,8 @@ struct StrictList {
     path: PathBuf,
     text: String,
     check: al_test_cli::strict_not_run::StrictCheck,
-    /// The files of `metrics/strict-order-files.txt`, for the note on a default-list case that passes here.
-    files: Vec<String>,
+    /// `metrics/strict-order-codeunits.txt`, for the note on a default-list case that passes here.
+    strict_list: al_test_cli::strict_order::List,
 }
 
 impl StrictList {
@@ -2153,12 +2217,12 @@ impl StrictList {
         };
         let strict = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         let check = al_test_cli::strict_not_run::check(list, &strict, t.all, &*t.selected, &*t.recorded);
-        let files = al_test_cli::strict_order::load(root)?.files;
+        let strict_list = al_test_cli::strict_order::load(root)?;
         Ok(StrictList {
             path,
             text,
             check,
-            files,
+            strict_list,
         })
     }
 
@@ -2180,8 +2244,8 @@ impl StrictList {
                 passing.len()
             );
             for x in passing {
-                let file = al_test_cli::strict_order::default_passing_file(&self.files, t.index, x.codeunit);
-                eprintln!("  {} {}{file}", x.codeunit, x.name);
+                let note = al_test_cli::strict_order::default_passing_note(&self.strict_list, t.index, x.codeunit);
+                eprintln!("  {} {}{note}", x.codeunit, x.name);
             }
         }
     }

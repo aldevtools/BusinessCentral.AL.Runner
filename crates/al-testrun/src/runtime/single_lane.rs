@@ -1,8 +1,8 @@
 //! SingleInstance state across the test codeunits of a run, in the default isolated mode (ADR-070, al-runner issue 6924).
 //!
 //! BC runs the test codeunits of a run in one session, so the globals of a SingleInstance codeunit that one codeunit
-//! left are what the next one starts with (al-language/codeunits/TestCuP7BReader.al:24-37, against
-//! TestCuP7ASetter.al:24-58). The default mode runs every test codeunit with fresh single instances, in parallel, and
+//! left are what the next one starts with (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft, against
+//! corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows). The default mode runs every test codeunit with fresh single instances, in parallel, and
 //! runs nothing again; `--strict-order` runs BC's order (`strict_walk.rs`). This module only tells the user where the
 //! default deviates:
 //!
