@@ -1,8 +1,8 @@
 //! ADR-062 stage 3, runner issue 6867: a codeunit call from OnOpenPage under a session with wildcard Execute on codeunits (`Permissions
-//! Mock.Set` adds All Objects). Values: corpus `tests/al-language/permissions/permission-sets/Y90PermOpenPage.al:91-118`
+//! Mock.Set` adds All Objects). Values: corpus `corpus:"LT Y90 Perm OpenPage"/Y90_Open_D365BasicPlusAppSet`
 //! (Y90_Open_D365BasicPlusAppSet, branch al-runtime-rs-staging-y90): `Set` plus an assigned set that grants the callee codeunit by name
 //! opens the page. The reporter's repro (OpensUnderBasicPlusAppSet, OpensUnderFullAccess, OpensWithoutMock) is the test codeunit below.
-//! The abort of a codeunit call from OnInit, OnAfterGetRecord and `Codeunit.Run` from OnOpenPage under an exact set: Y90PermOpenPage.al:72-88.
+//! The abort of a codeunit call from OnInit, OnAfterGetRecord and `Codeunit.Run` from OnOpenPage under an exact set: corpus:"LT Y90 Perm OpenPage"/Y90_Open_TriggerKinds.
 
 use super::permission_writes::run_main;
 use al_testrun::Outcome;
@@ -213,8 +213,8 @@ fn an_exact_set_with_system_wildcard_and_the_callee_by_name_opens_the_page() {
 fn the_session_without_a_mock_opens_the_page() {
     assert_eq!(outcome("OpensWithoutMock"), Outcome::Pass);
 }
-/// The callee is granted by the wildcard only: a wildcard applies to every object of the installation (Y93WildScope.al:165-244) and
-/// the call runs (Y93WildScope.al:588-589, q1 `Set('D365 BASIC')`). The page's own `Rec.Insert()` is then checked: `OP Basic` grants
+/// The callee is granted by the wildcard only: a wildcard applies to every object of the installation (corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_A_1, corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_A_2, corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_B_1) and
+/// the call runs (corpus:"LT Y93 Wild Scope"/Y93_OpenPage_Neighbour, q1 `Set('D365 BASIC')`). The page's own `Rec.Insert()` is then checked: `OP Basic` grants
 /// only R on the table.
 #[test]
 fn a_wildcard_alone_granting_the_callee_runs_the_call() {

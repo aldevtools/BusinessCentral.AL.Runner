@@ -1,4 +1,4 @@
-//! Where a query variable stands in the one call sequence that queries/read-lifecycle/QueryClosedAfterLastRow.al:162-182 pins
+//! Where a query variable stands in the one call sequence that corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange pins
 //! for a second `Open` while rows are left. `al-vm` `query_reopen` owns the moves from step to step; this is the state
 //! the variable carries.
 //!
@@ -7,10 +7,10 @@
 
 use crate::native::{Signal, unsupported};
 
-/// The step a query variable reached in the pinned sequence (QueryClosedAfterLastRow.al:42, :165-170).
+/// The step a query variable reached in the pinned sequence (corpus:"LT Query Closed After Last Row"/Seed, corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum ReopenStep {
-    /// New or cleared, and nothing called on it yet (`Clear(Q)`, :42).
+    /// New or cleared, and nothing called on it yet (`Clear(Q)`, corpus:"LT Query Closed After Last Row"/Seed).
     #[default]
     Fresh,
     /// The calls so far are not the pinned sequence: every call takes the usual path.

@@ -13,10 +13,12 @@
 #      oracle/<major>/junit-onprem.xml, junit-dotnet.xml, junit-testlibraries.xml, junit-isolation-disabled.xml and
 #      junit-trywrite-allowed.xml;
 #   5. write the new pin, run and artifact ids into oracle/oracle.toml and oracle/README.md;
-#   6. build release and update the not-passing lists (ADR-065): lines for the new oracle cases that do not pass
-#      (--list-new-cases HEAD), stale lines deleted (--prune-not-passing); al-test-cli exits 1 on a regression and on a
-#      case the corpus rename map renamed that passed and does not pass now (ADR-065 amendment 1); then
-#      print the assumptions whose awaited corpus pin is now in the corpus (al-test-cli --awaiting-assumptions);
+#   6. build release, rewrite the citations by name of crates/, docs/ and metrics/strict-order-codeunits.txt to the
+#      new pin (al-test-cli --rewrite-citations OLD), then update the not-passing lists (ADR-065): lines for the new
+#      oracle cases that do not pass (--list-new-cases HEAD), stale lines deleted (--prune-not-passing); al-test-cli
+#      exits 1 on a regression and on a case the corpus rename map renamed that passed and does not pass now (ADR-065
+#      amendment 1); then print the assumptions whose awaited corpus pin is now in the corpus
+#      (al-test-cli --awaiting-assumptions);
 #   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
 # It never edits a JUnit file and never edits docs/probes-needed.md: it prints the corpus files added
 # since the old pin, and the number of table rows of probes-needed before and after, so the person
@@ -101,6 +103,13 @@ finish() {
 # oracle did not have, and a case it had that does not pass is a regression (exit 1).
 cd "$root"
 cargo build --release -q
+# 6d. The citations by name in crates/ and docs/ (ADR-065 amendment 2): rewritten from the old pin to the new one by
+# object id and the rename map. A citation of a test the map splits or removes is printed as "not rewritten" and left;
+# the citations test (crates/al-test-cli/tests/suite/citations.rs) fails until it is cited by hand. It runs before the
+# first list pass: metrics/strict-order-codeunits.txt holds citations by name, and a list pass reads it.
+echo "citations by name:"
+./target/release/al-test-cli --root . --rewrite-citations "$old" 2>&1 | sed 's/^/  /' \
+  || echo "  WARNING: the citation rewrite failed (lines above)"
 # Problems that need a person are collected and printed at the end as a to-do list; the script exits 1 after the
 # last step then, never in the middle (a bump that stops at the first one leaves the rest undone).
 todo=()

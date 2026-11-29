@@ -8,13 +8,13 @@ pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
 
 /// `XmlDocument.ReadFrom(Text, XmlReadOptions, var XmlDocument)`: the document reads as the form without options
 /// does, whether the options are the default or `PreserveWhitespace` is true or false, for white space inside the
-/// text, around the root and between tags (json/W4XmlJsonHttp.al: W4 Xml Options Tests.ReadFrom_*, BC 27.5 and 29.0).
+/// text, around the root and between tags (corpus:"W4 Xml Options Tests": W4 Xml Options Tests.ReadFrom_*, BC 27.5 and 29.0).
 pub(super) fn read_from_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     read_text_into(c, r, a, 2)
 }
 
 /// `XmlReadOptions.PreserveWhitespace(Value)`: the probes see no difference in what is read, so the setting changes
-/// nothing there; the variable remembers it for the getter (xml/XmlDocReadWrite.al:215-217).
+/// nothing there; the variable remembers it for the getter (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Whitespace_Options).
 pub(super) fn read_options_preserve_whitespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let Some(Value::Library(_, cell)) = r else {
         return unsupported("PreserveWhitespace on something that is not an XmlReadOptions");
@@ -50,7 +50,7 @@ pub(super) fn read_text_into(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
             Ok(Value::Boolean(true))
         }
         Err(f) if c.ret_used() => {
-            // The text stays in GetLastErrorText (xml/XmlDocReadWrite.al:94-95, ReadFrom_Invalid).
+            // The text stays in GetLastErrorText (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid, ReadFrom_Invalid).
             if let Some(f) = f {
                 c.set_last_error(crate::native::AlError {
                     message: format!(
@@ -82,11 +82,11 @@ pub(super) fn read_text_into(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 }
 
 /// `XmlDocument.ReadFrom(InStream, var XmlDocument)`: reads the stream to its end and parses it as
-/// the text form does (xml/TestReportDatasetHelpLink.al:RenderDataset reads what `Report.SaveAs`
+/// the text form does (corpus:"Test Report Dataset HelpLink"/RenderDataset reads what `Report.SaveAs`
 /// wrote, a UTF-8 document with a byte order mark). The encoding is the byte order mark's, else UTF-8;
 /// a UTF-16 document and bytes that are not UTF-8 are refused (not pinned).
 pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // The stream is read from its position without moving it: `EOS` stays false afterwards (xml/TestProbeXmlContracts.al:
+    // The stream is read from its position without moving it: `EOS` stays false afterwards (corpus:"PA Xml Contracts":
     // ReadFrom_Stream_Encodings, `ok=Yes eos=No`).
     let bytes = match a.first() {
         Some(Value::Library(_, h)) => match &*h.borrow() {
@@ -144,9 +144,9 @@ pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [
 }
 
 /// `XmlDocument.ReadFrom(InStream, XmlReadOptions, var XmlDocument)` (al-runner issue 6049): reads as the stream form
-/// without options does. PreserveWhitespace true is pinned (xml/XmlDocReadWrite.al:290-307 ReadFrom_InStream_Options);
+/// without options does. PreserveWhitespace true is pinned (corpus:"LT XmT Doc ReadWrite"/ReadFrom_InStream_Options ReadFrom_InStream_Options);
 /// PreserveWhitespace false and a document that does not parse (false, the text in GetLastErrorText) are pinned by
-/// xml/XmlDocReadWrite.al ReadFrom_InStream_Options_WhitespaceNodes and ReadFrom_InStream_Options_Invalid. The
+/// corpus:"LT XmT Doc ReadWrite" ReadFrom_InStream_Options_WhitespaceNodes and ReadFrom_InStream_Options_Invalid. The
 /// statement form of a read that fails is not pinned and is refused.
 pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     // Both PreserveWhitespace values read as the stream form does.
@@ -168,9 +168,9 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
 }
 
 /// The encoding a declaration names in a UTF-16 document. `None`: no declaration, no encoding or UTF-16; the document
-/// reads as UTF-16 (xml/AyXmlReadFromStream.al:90-98 ReadFrom_le_bom_decl16). With a UTF-16 LE byte order
+/// reads as UTF-16 (corpus:"LT AY Xml ReadFrom Stream"/ReadFrom_le_bom_decl16 ReadFrom_le_bom_decl16). With a UTF-16 LE byte order
 /// mark and exactly `<?xml version="1.0" encoding="utf-8"?>` followed by `<`, BC switches to UTF-8 after the declaration
-/// and meets the zero byte of `<` (AyXmlReadFromStream.al:103-112 ReadFrom_le_bom_decl8, statement form in a
+/// and meets the zero byte of `<` (corpus:"LT AY Xml ReadFrom Stream"/ReadFrom_le_bom_decl8 ReadFrom_le_bom_decl8, statement form in a
 /// TryFunction). Every other shape is refused: no byte order mark, big endian, other text after the declaration, another
 /// declaration or encoding, the form whose result is used.
 pub(super) fn utf16_declared_encoding(c: &mut dyn Ctx, text: &str, le_bom: bool) -> Option<NResult> {

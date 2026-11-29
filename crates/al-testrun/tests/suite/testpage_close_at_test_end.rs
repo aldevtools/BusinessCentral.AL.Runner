@@ -1,6 +1,6 @@
 //! A TestPage local to the test method that is still open when the test ends closes then: OnQueryClosePage runs with the
 //! action OK and then OnClosePage, a Confirm in it goes to the test's ConfirmHandler, and a veto (the trigger answers false)
-//! does not fail the test; a global TestPage is not closed (testpage/lifecycle/Y47CloseAtTestEnd.al;
+//! does not fail the test; a global TestPage is not closed (corpus:"LT Y47 QC Left Open";
 //! al-runner issue 6587). Two pages left open close in reverse order of their declaration.
 
 use al_sema::workspace::AppSource;
@@ -155,7 +155,7 @@ fn an_open_local_testpage_closes_when_the_test_ends() {
         });
         assert_eq!(o, Outcome::Pass, "{name}: {o:?}");
     }
-    // Two pages left open close in reverse order of their declaration (testpageclose/lt-y86-close-order/Y86CloseOrderAtTestEnd.al
+    // Two pages left open close in reverse order of their declaration (corpus:"LT Y86 Close Order"
     // Y86_T01..): the test is a clean pass and the next test reads the log.
     for name in [
         "F_TwoOpenPagesAtTheEndCloseInReverseDeclarationOrder",

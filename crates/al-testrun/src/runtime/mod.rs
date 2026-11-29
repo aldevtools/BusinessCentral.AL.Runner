@@ -111,7 +111,7 @@ fn lexical(path: &std::path::Path) -> Vec<String> {
 }
 
 /// The files the `.al` files of `dir` name with `LayoutFile = '...'` and with the legacy report properties `RDLCLayout` and
-/// `WordLayout` (reports/layouts-saveas/Y17LayoutExportTests.al:105-124 Export_LegacyProperties exports the files of these
+/// `WordLayout` (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties Export_LegacyProperties exports the files of these
 /// two; no corpus case exports the file of a legacy `ExcelLayout`), read where they exist under `dir`: the path is relative
 /// to `dir` (the written path from the app's folder), content bytes.
 fn load_layout_files(dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
@@ -265,7 +265,7 @@ pub struct CorpusRuntime {
     /// How long each test that ran took, keyed like `outcomes`.
     times: std::collections::HashMap<(usize, u32, String), std::time::Duration>,
     /// The outcome each case `adopt_cases` gave a strict run's outcome had in this run, keyed like `outcomes`: the
-    /// default-order outcome of the files of `metrics/strict-order-files.txt` (ADR-070 decision 5, al-runner issue 8943).
+    /// default-order outcome of the codeunits of `metrics/strict-order-codeunits.txt` (ADR-070 decision 5, al-runner issue 8943).
     default_order: std::collections::HashMap<(usize, u32, String), Outcome>,
     suites: Vec<String>,
     pub panics: usize,

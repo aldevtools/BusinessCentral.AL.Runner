@@ -264,6 +264,22 @@ impl al_builtins::native::Ctx for Session {
         let written = Some(crate::setrange_convert::Written::Variant);
         self.al_record(al_builtins::record_op::RecordOp::SetRange, rec, args, written)
     }
+    fn record_setrange_fieldref_value(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::FieldRefValue);
+        self.al_record(al_builtins::record_op::RecordOp::SetRange, rec, args, written)
+    }
+    fn record_setrange_variant_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::VariantFieldRefValue);
+        self.al_record(al_builtins::record_op::RecordOp::SetRange, rec, args, written)
+    }
+    fn record_setfilter_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::Variant);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
     fn page(
         &mut self,
         method: al_builtins::page_op::PageOp,
@@ -301,6 +317,9 @@ impl al_builtins::native::Ctx for Session {
     fn collect_error(&mut self, info: &Value) -> bool {
         Session::collect_error(self, info)
     }
+    fn error_scopes_open_and_held(&self) -> (usize, usize, usize) {
+        Session::error_scopes_open_and_held(self)
+    }
     fn fs_exists(&mut self, path: &str) -> Result<bool, Signal> {
         // Whether a file of carried content exists is no look at it (owner decision 2026-10-23 "Carry bytes unread"), nor
         // whether a placeholder report output does (ADR-040 amendment 2026-11-11).
@@ -311,7 +330,7 @@ impl al_builtins::native::Ctx for Session {
     }
     fn fs_read(&mut self, path: &str) -> Result<Option<Vec<u8>>, Signal> {
         let bytes = self.fs_read_to_move(path)?;
-        if let Some(mark) = bytes.as_deref().and_then(outside_output_mark) {
+        if let Some(mark) = bytes.as_deref().and_then(|b| self.outside_output_mark(path, b)) {
             return Err(al_builtins::stream::render_pending_error(&mark));
         }
         Ok(bytes)
@@ -322,15 +341,18 @@ impl al_builtins::native::Ctx for Session {
     }
     fn fs_write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         // A write by AL over the path ends the mark: the file is what AL wrote.
-        if !self.render_pending_files.is_empty() {
-            self.render_pending_files.remove(&pending_key(path));
-        }
-        self.placeholder_files.written(path);
+        self.end_file_mark(path);
+        self.placeholder_files.wrote_own(path, bytes);
         self.host.files.write(path, bytes)
+    }
+    fn fs_write_moved(&mut self, from: Option<&str>, to: &str, bytes: &[u8]) -> Result<(), String> {
+        self.end_file_mark(to);
+        self.placeholder_files.moved(from, to, bytes);
+        self.host.files.write(to, bytes)
     }
     fn fs_remove(&mut self, path: &str) -> Result<bool, Signal> {
         if self.fs_carried_mark(path).is_some() {
-            self.render_pending_files.remove(&pending_key(path));
+            self.end_file_mark(path);
         } else if !self.forget_placeholder_file(path) {
             self.refuse_pending_file(path)?;
         }
@@ -368,7 +390,7 @@ impl al_builtins::native::Ctx for Session {
         Session::dotnet_clear_is_inert(self, handle, clr_type)
     }
     fn fs_write_placeholder(&mut self, path: &str, bytes: &[u8], mark: Arc<str>) -> Result<(), String> {
-        self.host.files.write(path, bytes)?;
+        self.host.files.write(path, &marked_file_bytes(bytes))?;
         self.render_pending_files.insert(pending_key(path), mark);
         self.placeholder_files.written(path);
         Ok(())
@@ -380,12 +402,28 @@ impl al_builtins::native::Ctx for Session {
     }
     fn fs_read_to_open(&mut self, path: &str) -> Result<Option<al_builtins::native::OpenedFile>, Signal> {
         Ok(self.fs_read_to_move(path)?.map(|bytes| {
-            let mark = outside_output_mark(&bytes);
+            let mark = self.outside_output_mark(path, &bytes);
             (bytes, mark)
         }))
     }
     fn fs_opened(&mut self, path: &str) {
         self.placeholder_files.opened(path);
+    }
+    fn fs_opened_buffer(&mut self, path: &str, buffer: &al_builtins::stream::BlobRef) {
+        let b = buffer.borrow();
+        // An own file opens with no mark (`outside_output_mark`): only such a copy is followed.
+        if b.render_pending.is_some() || !self.placeholder_files.is_own(path, &b.bytes) {
+            return;
+        }
+        let Some(kind) = outside_kind(&b.bytes, true) else {
+            return;
+        };
+        drop(b);
+        let mark = al_builtins::placeholder_output::outside_mark(kind);
+        self.placeholder_files.opened_own(path, buffer, mark);
+    }
+    fn fs_closing_write(&mut self, buffer: &al_builtins::stream::BlobRef) {
+        self.placeholder_files.closing_write(buffer);
     }
     fn fs_closed(&mut self, path: &str, handle: &al_builtins::file::FileHandle) {
         let holds_placeholder = self.placeholder_file_mark(path).is_some();
@@ -393,7 +431,7 @@ impl al_builtins::native::Ctx for Session {
     }
     fn fs_write_unproduced(&mut self, path: &str, mark: &str) -> Result<(), String> {
         self.placeholder_files.written(path);
-        self.host.files.write(path, &[])?;
+        self.host.files.write(path, &marked_file_bytes(&[]))?;
         self.render_pending_files.insert(pending_key(path), mark.into());
         Ok(())
     }
@@ -844,24 +882,62 @@ pub(crate) fn pending_key(path: &str) -> String {
     path.replace('\\', "/").to_lowercase()
 }
 
-/// The placeholder mark of the bytes of a file this session holds no mark for, when they are a report output the runtime
-/// wrote (al-runner issues 8702, 8703): they start with a placeholder's header (`report_placeholder::outside_format`), or
-/// hold the mark of a rendered text (`al_builtins::rendered_text::bytes_hold`). An earlier session or another process wrote
-/// the file, and its mark lived only there; read without it, the placeholder's markup would answer as BC's rendering and the
-/// mark's bytes would form a rendered text past the checks of `rendered_text::read_whole`. `File.Open` gives the open file
-/// this mark (`fs_read_to_open`), so it opens, its size answers as a placeholder's, a copy carries it, and a read of the content
-/// is refused (`al_builtins::placeholder_output`); every other read of the bytes is refused in `fs_read`. A byte copy
-/// (`fs_read_to_move`) keeps the bytes, so the copy gets the same mark when it is read.
-pub(crate) fn outside_output_mark(bytes: &[u8]) -> Option<Arc<str>> {
-    let kind = match crate::report_placeholder::outside_format(bytes) {
-        Some(f) => f.name(),
-        None if al_builtins::rendered_text::bytes_hold(bytes) => al_builtins::rendered_text::WRITTEN_KIND,
-        None => return None,
-    };
-    Some(al_builtins::placeholder_output::outside_mark(kind))
+/// The bytes a file whose content the runtime does not hold is written with: a placeholder report output
+/// (`fs_write_placeholder`), or no bytes for content never produced (`fs_write_unproduced`). That is `bytes`, and a rendered
+/// text's mark after them when they would not show a later session that they are a report output (`Session::outside_output_mark`
+/// finds nothing in them: AL wrote over a placeholder's header or a rendered text's mark in place, or there are no bytes).
+/// While the session holds the file's mark, no read of its content answers and its size answers only a comparison with 0
+/// (a file of content never produced answers no look at all), so the added bytes are seen by no AL code; a later session or
+/// process refuses the content, as it does for every report output it did not write, instead of reading the runtime's
+/// stand-in or an empty file as the file's content (al-runner issue 9138).
+fn marked_file_bytes(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    if outside_kind(bytes, true).is_some() {
+        return bytes.into();
+    }
+    let mark = al_builtins::rendered_text::mark_text(0, al_builtins::rendered_text::Form::Changed);
+    [bytes, mark.as_bytes()].concat().into()
 }
 
+/// The kind of report output the runtime wrote that `bytes` are: a placeholder's, when `header` and they start with its
+/// header (`report_placeholder::outside_format`), or [`MARKED_KIND`], when they hold a rendered text's mark
+/// (`al_builtins::rendered_text::bytes_hold`).
+fn outside_kind(bytes: &[u8], header: bool) -> Option<&'static str> {
+    match crate::report_placeholder::outside_format(bytes).filter(|_| header) {
+        Some(f) => Some(f.name()),
+        None if al_builtins::rendered_text::bytes_hold(bytes) => Some(MARKED_KIND),
+        None => None,
+    }
+}
+
+/// What a file that holds a rendered text's mark is: a text with rendered content, or a file [`marked_file_bytes`] gave
+/// the mark (a report output written over in place, or content never produced).
+const MARKED_KIND: &str = "text with rendered content, or report output whose content is not held,";
+
 impl Session {
+    /// The placeholder mark of the bytes of the file at `path`, which this session holds no mark for, when they are a report
+    /// output the runtime wrote (al-runner issues 8702, 8703; [`outside_kind`]). An earlier session or another process wrote
+    /// the file, and its mark lived only there; read without it, the placeholder's markup would answer as BC's rendering and
+    /// the mark's bytes would form a rendered text past the checks of `rendered_text::read_whole`. `File.Open` gives the open
+    /// file this mark (`fs_read_to_open`), so it opens, its size answers as a placeholder's, a copy carries it, and a read of
+    /// the content is refused (`al_builtins::placeholder_output`); every other read of the bytes is refused in `fs_read`. A
+    /// byte copy (`fs_read_to_move`) keeps the bytes, so the copy gets the same mark when it is read.
+    ///
+    /// A file whose bytes this session wrote itself with content it knows (`PlaceholderFiles::is_own`) is read as it was
+    /// written, as any file AL wrote (streams/files/file-type/FileStreams.al:50-62): a placeholder's header at its start is
+    /// AL's text (al-runner issue 9139). A rendered text's mark in it is still refused: no AL value the session knows holds
+    /// one unmarked.
+    pub(crate) fn outside_output_mark(&self, path: &str, bytes: &[u8]) -> Option<Arc<str>> {
+        let kind = outside_kind(bytes, !self.placeholder_files.is_own(path, bytes))?;
+        Some(al_builtins::placeholder_output::outside_mark(kind))
+    }
+
+    /// A write over `path` ends the file's mark: what was there is gone.
+    fn end_file_mark(&mut self, path: &str) {
+        if !self.render_pending_files.is_empty() {
+            self.render_pending_files.remove(&pending_key(path));
+        }
+    }
+
     /// The mark of a file that holds a placeholder report output (`al_builtins::placeholder_output`).
     pub(crate) fn placeholder_file_mark(&self, path: &str) -> Option<Arc<str>> {
         if self.render_pending_files.is_empty() {
@@ -974,5 +1050,52 @@ mod conformance {
     fn engine_is_send_and_sync() {
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<super::Engine>();
+    }
+}
+
+#[cfg(test)]
+mod file_bytes {
+    use super::{marked_file_bytes, outside_kind};
+    use crate::report_placeholder::Format;
+    use al_builtins::rendered_text::{Form, mark_text};
+
+    /// A placeholder whose header AL wrote over in place gets a rendered text's mark after it, so a later session still
+    /// sees a report output (al-runner issue 9138); one that still shows it is written as it is.
+    #[test]
+    fn a_written_over_placeholder_keeps_bytes_a_later_session_refuses() {
+        let mut pdf = Format::Pdf.bytes();
+        assert_eq!(marked_file_bytes(&pdf).as_ref(), pdf.as_slice());
+        pdf[..5].copy_from_slice(b"XXXXX");
+        assert_eq!(outside_kind(&pdf, true), None);
+        let written = marked_file_bytes(&pdf);
+        assert!(written.starts_with(&pdf));
+        assert!(outside_kind(&written, true).is_some());
+        // Written again after a later write in place: the added mark is found, nothing more is added.
+        assert_eq!(marked_file_bytes(&written).as_ref(), written.as_ref());
+        let rendered = mark_text(3, Form::Whole).into_bytes();
+        assert_eq!(marked_file_bytes(&rendered).as_ref(), rendered.as_slice());
+        let over = marked_file_bytes(b"ABCDEFG");
+        assert!(outside_kind(&over, true).is_some());
+    }
+
+    /// A file whose content was never produced holds bytes a later session refuses, not an empty file it would read as
+    /// empty (the same wrong result as al-runner issue 9138).
+    #[test]
+    fn an_unproduced_file_keeps_bytes_a_later_session_refuses() {
+        let mut s = crate::session_fields::tests::session();
+        al_builtins::native::Ctx::fs_write_unproduced(&mut s, "w.xlsx", al_builtins::stream::WORKBOOK_OPEN).unwrap();
+        let bytes = s.host.files.read("w.xlsx").expect("written");
+        assert!(outside_kind(&bytes, true).is_some());
+    }
+
+    /// A placeholder's header is no report output in a file the session wrote itself (al-runner issue 9139); a rendered
+    /// text's mark still is.
+    #[test]
+    fn a_header_counts_only_when_the_session_did_not_write_the_file() {
+        let html = Format::Html.bytes();
+        assert!(outside_kind(&html, true).is_some());
+        assert_eq!(outside_kind(&html, false), None);
+        let rendered = mark_text(0, Form::Whole).into_bytes();
+        assert!(outside_kind(&rendered, false).is_some());
     }
 }

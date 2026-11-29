@@ -1,7 +1,7 @@
 //! TestPage View() and Edit() on a list without a card (al-runner issues 6977, 8501). On a list opened for edit View switches the
 //! page to view mode and drops the new-row line (testpage/R6977ListViewNext.al:138, :156, :174, :191; R6977ListAfterView.al:125,
 //! :142, :164); Edit then switches it back (R6977ListAfterView.al:187). After that second switch only what the probes read is
-//! measured; the rest is refused here. BC reads the row again on each switch (corpus PR 1467, open): on the list of that probe
+//! measured; the rest is refused here. BC reads the row again on each switch (corpus PR 1467, merged): on the list of that probe
 //! (`reopen_probe_list`) the switch reads it, Edit also switches the list opened for view, and the page opens again after a
 //! Close; on another list the switch runs without a read, as on main, only where `switch_read_unseen` holds.
 //!
@@ -25,7 +25,7 @@ const EDIT_BACK: &str =
 const EDIT_FROM_VIEW: &str =
     "after the built-in Edit switched a list without a card opened for view to edit mode (not pinned)";
 
-/// The lines of the probe's page 75641 "RLS Lines" (`pinned_body::page_lines`; corpus PR 1467, open, at corpus commit 5e238026:
+/// The lines of the probe's page 75641 "RLS Lines" (`pinned_body::page_lines`; corpus PR 1467, merged, at corpus commit 5e238026:
 /// testpage/lifecycle/ReopenAfterListModeSwitch.al:39-88). `«T»` is the table's name.
 const PROBE_PAGE: [&str; 13] = [
     "PageType = List",
@@ -130,7 +130,7 @@ impl Session {
         Ok(switched)
     }
 
-    /// Whether `st` is the list of corpus PR 1467 (open; testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC
+    /// Whether `st` is the list of corpus PR 1467 (merged; testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC
     /// of each supported major): not a part; the page, its source table and the procedure the page calls read line for line as
     /// the probe's (`PROBE_PAGE`, `PROBE_TABLE`, `PROBE_CALLEES`), under any object names, with no extension and no subscriber
     /// of the page, the table or the log codeunit (`pinned_body::page_is`, `table_is`, `callees_are`); Rec in the plain view of
@@ -153,7 +153,7 @@ impl Session {
 
     /// Whether nothing on the list `st` can see its row read again, as on the pinned lists (testpage/R6977ListAfterView.al:32,
     /// R6977ListViewNext.al:31, :52, TestPageModeSwitchAction_Objects.al:175: no trigger, fields of Rec). BC reads the row on the
-    /// switch (corpus PR 1467, open: ReopenAfterListModeSwitch.al `view-1`, `edit-1`); main's switch without a read is kept only
+    /// switch (corpus PR 1467, merged: ReopenAfterListModeSwitch.al `view-1`, `edit-1`); main's switch without a read is kept only
     /// where: the page and its page extensions have no OnAfterGetRecord or OnAfterGetCurrRecord; nothing subscribes to the page's
     /// events; no part; every field control is bound to a Normal field of Rec, a page variable or a caption; and the row the page
     /// stands on is as stored, as the window read it and as the page shows it. Other page triggers (OnFindRecord, OnNextRecord)
@@ -291,7 +291,7 @@ impl Session {
         unsupported(format!("TestPage.{m} {after}"))
     }
 
-    /// The opens of the probe's list after a switch that ReopenAfterListModeSwitch.al measured (corpus PR 1467, open): after View
+    /// The opens of the probe's list after a switch that ReopenAfterListModeSwitch.al measured (corpus PR 1467, merged): after View
     /// and Edit and a clean `TestPage.Close()`, OpenEdit, OpenView and OpenNew open a fresh page (ViewEdit_Close_OpenEdit_Reads,
     /// _Walk, _SwitchAgain, ViewEdit_SetValue_Close_OpenEdit_ShowsValue, ViewEdit_Close_OpenView_Reads, _WalkThenEdit,
     /// ViewEdit_Close_OpenNew_Reads; `list_view` is reset at open); OpenEdit on that page still open raises 'The TestPage is

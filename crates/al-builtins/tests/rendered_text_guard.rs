@@ -188,7 +188,7 @@ fn a_dotnet_call_with_a_marked_argument_refuses_unless_it_is_the_rgba_replace() 
 }
 
 /// The pattern and replacement are System Application's, character for character (corpus pull request 1371,
-/// reports/html-email-body/RxEmailBodyTests.al:5-6).
+/// the file header of corpus:"RX Email Body Tests").
 #[test]
 fn the_rgba_entry_holds_the_pattern_and_replacement_of_email_message_impl() {
     let entry = &rendered_text::DOTNET_ALLOWED[0];

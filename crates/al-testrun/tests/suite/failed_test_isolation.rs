@@ -408,7 +408,7 @@ fn a_sequence_the_failed_body_did_not_change_keeps_mains_refusal() {
 }
 
 // Without any Commit() main's rule drops a new sequence only after a failed test that reached no table, or reached tables
-// through Record reads and writes (pinned for a Get, IsolProbeAfterRollback.Codeunit.al:72-79 S4, :117-123 S8; D5 and D7
+// through Record reads and writes (pinned for a Get, corpus:"LT DJ Isol After Rollback"/S4_CounterRowRolledBack S4, corpus:"LT DJ Isol After Rollback"/S8_NumberSequenceStillExists S8; D5 and D7
 // SqCommitFail.al:918, :1260). Any other access of the failed test is not measured: a temporary record, Init, a RecordRef,
 // IsolatedStorage, a native that reads the database. Its readers are refused.
 const OTHER_ACCESS_NO_COMMIT: &str = r#"
@@ -943,7 +943,7 @@ fn record_findlast_shapes_beside_the_cells_keep_mains_refusal() {
     }
 }
 
-// Under a runner with TestIsolation = Function every new sequence is gone after each test (IsolProbeAfterRollback.Codeunit.al
+// Under a runner with TestIsolation = Function every new sequence is gone after each test (corpus:"LT DJ Isol After Rollback"
 // S3, S8 under runner 61300): the cells of PR 1465 do not apply.
 #[test]
 fn under_a_function_runner_a_failed_test_without_table_access_keeps_mains_result() {

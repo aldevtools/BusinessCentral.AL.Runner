@@ -125,9 +125,10 @@ impl Session {
         Ok(true)
     }
 
-    /// Writes a file a save produced; a write over a path that was pending ends the mark, as a write by AL does.
+    /// Writes a file a save produced; a write over a path that was pending ends the mark, as a write by AL does. The save
+    /// wrote the bytes, not AL code: the file is not the session's own (`placeholder_files.rs`).
     pub(crate) fn write_save_file(&mut self, name: &str, bytes: &[u8]) -> Result<(), Signal> {
-        al_builtins::native::Ctx::fs_write(self, name, bytes).map_err(Signal::unsupported)
+        al_builtins::native::Ctx::fs_write_moved(self, None, name, bytes).map_err(Signal::unsupported)
     }
 }
 
