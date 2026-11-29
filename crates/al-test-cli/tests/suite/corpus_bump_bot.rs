@@ -696,6 +696,52 @@ fn commit_takes_rewritten_citation_lines_and_refuses_other_code_changes() {
     assert!(text(&o).contains("crates/x/src/b.rs"), "{}", text(&o));
 }
 
+/// The citation guard reads the whole change against HEAD, as the bot commits the whole file: a staged code change
+/// under an unstaged citation rewrite is refused, and a fully staged citation rewrite is taken (review of PR 9614).
+#[test]
+fn the_citation_guard_reads_staged_changes_too() {
+    let token = |name: &str| format!("{}:\"{name}\"/A", "corpus");
+    let setup = || {
+        let r = runner();
+        let p = r.dir.path().to_path_buf();
+        put(
+            &p,
+            "crates/x/src/c.rs",
+            &format!("fn c() {{}}\n// {}\n", token("LT Old")),
+        );
+        git(&p, &["add", "-A"]);
+        git(&p, &["commit", "-qm", "cite"]);
+        bump_files(&r);
+        (r, p)
+    };
+    let (r, p) = setup();
+    put(
+        &p,
+        "crates/x/src/c.rs",
+        &format!("fn evil() {{}}\n// {}\n", token("LT Old")),
+    );
+    git(&p, &["add", "--", "crates/x/src/c.rs"]);
+    put(
+        &p,
+        "crates/x/src/c.rs",
+        &format!("fn evil() {{}}\n// {}\n", token("LT New")),
+    );
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("crates/x/src/c.rs"), "{}", text(&o));
+    let (r, p) = setup();
+    put(
+        &p,
+        "crates/x/src/c.rs",
+        &format!("fn c() {{}}\n// {}\n", token("LT New")),
+    );
+    git(&p, &["add", "--", "crates/x/src/c.rs"]);
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(o.status.success(), "{}", text(&o));
+    let files = git(&p, &["show", "--name-only", "--format=", "HEAD"]);
+    assert!(files.lines().any(|l| l == "crates/x/src/c.rs"), "{files}");
+}
+
 #[test]
 fn the_bump_rewrites_the_citations_from_the_old_pin() {
     let script = read("tools/corpus_bump.sh");

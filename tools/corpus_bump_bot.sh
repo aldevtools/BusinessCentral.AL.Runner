@@ -105,12 +105,13 @@ allowed() {
   return 1
 }
 
-# Whether the working tree changed file $2 of repository $1 only in its citation tokens by name (ADR-065 amendment 2;
+# Whether the working tree changed file $2 of repository $1 against HEAD (staged or not: the bot commits the whole
+# file) only in its citation tokens by name (ADR-065 amendment 2;
 # the form `Citation`'s Display in crates/al-test-cli/src/citation.rs writes): each hunk replaces as many lines as it
 # removes, each line holds a token, and each removed line equals its replacement once the tokens are cut out. So a file
 # the citation rewrite of the bump wrote, with no other change on a token's line.
 citations_only() { # repository, path
-  git -C "$1" diff -U0 --no-color -- "$2" | python3 -c '
+  git -C "$1" diff HEAD -U0 --no-color -- "$2" | python3 -c '
 import re, sys
 token = re.compile(r"""corpus(-pr[0-9]+)?:([a-z]+:)?"[^"]*"(/("[^"]*"|[A-Za-z_][A-Za-z0-9_]*))?(#\x27([^\x27]|\x27\x27)*\x27)?""")
 hunks, cur = [], None
