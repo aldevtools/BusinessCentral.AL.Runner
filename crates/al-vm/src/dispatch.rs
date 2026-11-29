@@ -836,13 +836,18 @@ impl Session {
     /// The bound instances per manual subscriber codeunit, for the Event Subscription table.
     pub(crate) fn sync_active_instances(&mut self) {
         self.events.bindings.retain(|b| b.instance.strong_count() > 0);
+        *self.events.event_stats.active.borrow_mut() = self.live_active_instances();
+    }
+
+    /// What [`Session::sync_active_instances`] would write: the bound instances still alive, per subscriber codeunit.
+    pub(crate) fn live_active_instances(&self) -> std::collections::HashMap<usize, i64> {
         let mut active = std::collections::HashMap::new();
         for b in &self.events.bindings {
             if let Some(i) = b.instance.upgrade() {
                 *active.entry(i.borrow().object as usize).or_insert(0) += 1;
             }
         }
-        *self.events.event_stats.active.borrow_mut() = active;
+        active
     }
 
     /// The codeunit instances bound by `BindSubscription` and still alive, as addresses: a test runner compares them

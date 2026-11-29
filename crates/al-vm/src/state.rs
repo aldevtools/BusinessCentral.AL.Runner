@@ -786,6 +786,8 @@ pub(crate) struct CoverageState {
     pub(crate) install_footprint: std::cell::RefCell<Option<Box<crate::install_footprint::Recording>>>,
     /// `install_footprint` is `Some`: the one branch a builtin call costs when no footprint is recorded.
     pub(crate) footprint_on: bool,
+    /// What stopped Company Triggers of a partner app's install session left, and the watch for it (`stop_left.rs`).
+    pub(crate) stop_left: crate::stop_left::StopLeft,
 }
 
 /// `Language` and `FormatRegion` set on a report variable outside a run.
