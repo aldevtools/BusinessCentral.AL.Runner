@@ -187,9 +187,9 @@ pub struct SavedView {
     /// Rec may both have changed since the save, the Update reads the row as stored
     /// (ListNewLineExtraCodeCodedRecModify.al, `update_after_code_inserted_save`).
     pub rec_free: bool,
-    /// The store's change counter when the view was noted: which tables the code wrote after it
+    /// The end of the transaction's write log when the view was noted: what the code wrote after it
     /// (`extra_coded_other_row_modified`).
-    pub noted_counter: u64,
+    pub noted_log: crate::state::WriteLogMark,
 }
 
 /// The calls measured on the FactBox host after the page left its new line for the row (`code_inserted_new_line.rs`).
