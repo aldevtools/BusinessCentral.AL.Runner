@@ -724,6 +724,42 @@ fn commit_takes_a_rewritten_strict_order_list_and_refuses_other_changes() {
     }
 }
 
+/// Corpus-detach step 4c: a neighbor folder's `differences.tsv` names its PINNED cases by token, so the bump rewrites
+/// it too (review r1 of PR 9588, MED 2); the bot commits it when every changed line holds a token, and refuses any
+/// other change of it.
+#[test]
+fn commit_takes_a_rewritten_neighbor_entry_and_refuses_other_changes() {
+    let tsv = "tests/neighbors/topic/differences.tsv";
+    let token = |name: &str| format!("{}:\"{name}\"/T", "corpus");
+    for (after, takes) in [
+        (format!("P::A\tPINNED {}\n", token("LT New")), true),
+        (format!("P::A\tPINNED {}\nP::B\tREFUSED x\n", token("LT Old")), false),
+    ] {
+        let r = runner();
+        let p = r.dir.path();
+        put(p, tsv, &format!("P::A\tPINNED {}\n", token("LT Old")));
+        git(p, &["add", "-A"]);
+        git(p, &["commit", "-qm", "neighbor"]);
+        bump_files(&r);
+        put(p, tsv, &after);
+        let o = commit(&r, &r.corpus.c.clone());
+        assert_eq!(o.status.success(), takes, "{after}: {}", text(&o));
+        if takes {
+            let files = git(p, &["show", "--name-only", "--format=", "HEAD"]);
+            assert!(files.lines().any(|l| l == tsv), "{files}");
+        } else {
+            assert!(text(&o).contains(tsv), "{}", text(&o));
+        }
+    }
+    // Any other file of a neighbor folder is no rewrite: refused.
+    let r = runner();
+    let p = r.dir.path();
+    bump_files(&r);
+    put(p, "tests/neighbors/topic/src/a.al", "codeunit 50100 X { }\n");
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(!o.status.success(), "{}", text(&o));
+}
+
 /// The citation guard reads the whole change against HEAD, as the bot commits the whole file: a staged code change
 /// under an unstaged citation rewrite is refused, and a fully staged citation rewrite is taken (review of PR 9614).
 #[test]
