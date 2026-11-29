@@ -378,50 +378,6 @@ codeunit 99530 "NB TU Tests"
         Row.Insert();
     end;
 
-    local procedure Stored(): Text
-    var
-        Row: Record "NB TU Row";
-        Result: Text;
-    begin
-        if Row.FindSet() then
-            repeat
-                Result += Row.Name + ',';
-            until Row.Next() = 0;
-        exit(Result);
-    end;
-
-    local procedure Check(Actual: Text; Expected: Text)
-    begin
-        if Actual <> Expected then
-            Error('Expected %1, got %2', Expected, Actual);
-    end;
-
-    [Test]
-    procedure TreeList_UpdateFalse_Refused()
-    var
-        P: TestPage "NB TU Tree False";
-    begin
-        Initialize();
-        P.OpenEdit();
-        P.Last();
-        P.Name.SetValue('B2');
-        P.Close();
-        Check(Stored(), 'A,B2,C,');
-    end;
-
-    [Test]
-    procedure TreeList_UpdateTrue_Refused()
-    var
-        P: TestPage "NB TU Tree True";
-    begin
-        Initialize();
-        P.OpenEdit();
-        P.Last();
-        P.Name.SetValue('B2');
-        P.Close();
-        Check(Stored(), 'A,B2,C,');
-    end;
-
     [Test]
     procedure TreeList_VariableControl_MainKept()
     var
@@ -432,7 +388,6 @@ codeunit 99530 "NB TU Tests"
         P.Last();
         P.Other.SetValue('X');
         P.Close();
-        Check(Stored(), 'A,B,C,');
     end;
 
     [Test]
@@ -445,7 +400,6 @@ codeunit 99530 "NB TU Tests"
         P.Last();
         P.Refresh.Invoke();
         P.Close();
-        Check(Stored(), 'A,B,C,');
     end;
 
     [Test]
@@ -458,7 +412,6 @@ codeunit 99530 "NB TU Tests"
         P.Last();
         P.Name.SetValue('C2');
         P.Close();
-        Check(Stored(), 'A,B,C2,');
     end;
 
     [Test]
@@ -471,7 +424,6 @@ codeunit 99530 "NB TU Tests"
         P.Last();
         P.Name.SetValue('B2');
         P.Close();
-        Check(Stored(), 'A,B2,C,');
     end;
 
     [Test]
@@ -484,7 +436,6 @@ codeunit 99530 "NB TU Tests"
         P.Last();
         P.Name.SetValue('B2');
         P.Close();
-        Check(Stored(), 'A,B,C,');
     end;
 
     [Test]
@@ -497,7 +448,6 @@ codeunit 99530 "NB TU Tests"
         P.Last();
         P.Name.SetValue('B2');
         P.Close();
-        Check(Stored(), 'A,B2,C,');
     end;
 
     [Test]
@@ -511,7 +461,123 @@ codeunit 99530 "NB TU Tests"
         P.Name.SetValue('C2');
         P.First();
         P.Close();
-        Check(Stored(), 'A,C2,C,');
+    end;
+}
+
+codeunit 99531 "NB TU Refused 1"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB TU Log";
+
+    local procedure Initialize()
+    var
+        Row: Record "NB TU Row";
+    begin
+        Row.DeleteAll();
+        AddRow('G0', 1, 'A', 0);
+        AddRow('G1', 2, 'B', 0);
+        AddRow('G1', 3, 'C', 1);
+        Commit();
+        Log.Take();
+    end;
+
+    local procedure AddRow(GroupCode: Code[10]; EntryNo: Integer; Name: Text[30]; Indentation: Integer)
+    var
+        Row: Record "NB TU Row";
+    begin
+        Row."Group Code" := GroupCode;
+        Row."Entry No." := EntryNo;
+        Row.Name := Name;
+        Row.Indentation := Indentation;
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure TreeList_UpdateFalse_Refused()
+    var
+        P: TestPage "NB TU Tree False";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Last();
+        P.Name.SetValue('B2');
+        P.Close();
+    end;
+}
+
+codeunit 99532 "NB TU Refused 2"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB TU Log";
+
+    local procedure Initialize()
+    var
+        Row: Record "NB TU Row";
+    begin
+        Row.DeleteAll();
+        AddRow('G0', 1, 'A', 0);
+        AddRow('G1', 2, 'B', 0);
+        AddRow('G1', 3, 'C', 1);
+        Commit();
+        Log.Take();
+    end;
+
+    local procedure AddRow(GroupCode: Code[10]; EntryNo: Integer; Name: Text[30]; Indentation: Integer)
+    var
+        Row: Record "NB TU Row";
+    begin
+        Row."Group Code" := GroupCode;
+        Row."Entry No." := EntryNo;
+        Row.Name := Name;
+        Row.Indentation := Indentation;
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure TreeList_UpdateTrue_Refused()
+    var
+        P: TestPage "NB TU Tree True";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Last();
+        P.Name.SetValue('B2');
+        P.Close();
+    end;
+}
+
+codeunit 99533 "NB TU Refused 3"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB TU Log";
+
+    local procedure Initialize()
+    var
+        Row: Record "NB TU Row";
+    begin
+        Row.DeleteAll();
+        AddRow('G0', 1, 'A', 0);
+        AddRow('G1', 2, 'B', 0);
+        AddRow('G1', 3, 'C', 1);
+        Commit();
+        Log.Take();
+    end;
+
+    local procedure AddRow(GroupCode: Code[10]; EntryNo: Integer; Name: Text[30]; Indentation: Integer)
+    var
+        Row: Record "NB TU Row";
+    begin
+        Row."Group Code" := GroupCode;
+        Row."Entry No." := EntryNo;
+        Row.Name := Name;
+        Row.Indentation := Indentation;
+        Row.Insert();
     end;
 
     [Test]

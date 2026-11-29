@@ -1,0 +1,4 @@
+# key	entry
+NB TU Refused 1::TreeList_UpdateFalse_Refused	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page
+NB TU Refused 2::TreeList_UpdateTrue_Refused	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page
+NB TU Refused 3::IssueTree_FourRows_OffCells_Refused	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page
