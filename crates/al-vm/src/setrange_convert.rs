@@ -4,11 +4,12 @@
 //! `setrange_written`) tells the calls apart by how their values are written: a Text into a Guid field raises another error
 //! when it is written as a Variant. Only the cells corpus PR 1552 measures convert here
 //! (recordref-fieldref/fieldref/SrcSetRangeConvert.al, SrcFilterConvertKinds.al, not yet pinned: assumption
-//! setrange-other-type-convert). A value of a pair of types those cells measure is refused in a shape or of a size they do
-//! not measure; a cell that passes on the conversion `setrange_filter` and the filter parser give keeps it in the measured
-//! shape only (through the same assumption), unless a pin or another assumption covers every shape (`Cell::MainEveryShape`). A Boolean
-//! into a Code or Text field has its own entry (al-runner issues 9026 and 9205, assumption setrange-bool-into-text). A pair of
-//! types they do not measure keeps that conversion.
+//! setrange-other-type-convert), and, for an Integer, BigInteger or Decimal into a Code or Text field, the further rows of
+//! corpus PR 1677 (SrcIntegerIntoCodeShapes.al, open, the same entry; `measured_call`). A value of a pair of types those cells
+//! measure is refused in a shape or of a size they do not measure; a cell that passes on the conversion `setrange_filter` and
+//! the filter parser give keeps it in the measured shape only (through the same assumption), unless a pin or another
+//! assumption covers every shape (`Cell::MainEveryShape`). A Boolean into a Code or Text field has its own entry (al-runner
+//! issues 9026 and 9205, assumption setrange-bool-into-text). A pair of types they do not measure keeps that conversion.
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
@@ -32,6 +33,10 @@ pub(crate) enum Written {
     Variant,
     /// A Variant and a typed value.
     Mixed,
+    /// One value, a `FieldRef.Value()` call.
+    FieldRefValue,
+    /// Two values: a Variant, then a `FieldRef.Value()` call.
+    VariantFieldRefValue,
 }
 
 /// The catalog id of `id` and, for an id lowering gives by how the values are written, that.
@@ -46,6 +51,7 @@ pub(crate) fn catalog_id(id: &str) -> (&str, Option<Written>) {
         ids::FIELDREF_SETRANGETYPED_1 | ids::FIELDREF_SETFILTERTYPED_1 => Some(Written::Typed),
         ids::FIELDREF_SETRANGEVARIANT_1 | ids::FIELDREF_SETFILTERVARIANT_1 => Some(Written::Variant),
         ids::FIELDREF_SETRANGEMIXED_1 => Some(Written::Mixed),
+        ids::FIELDREF_SETRANGEFIELDREFVALUE_1 => Some(Written::FieldRefValue),
         _ => None,
     };
     (b.written_base().name(), written)
@@ -80,14 +86,322 @@ enum Cell {
     Unmeasured,
     /// A value of the pair of this entry that its cells do not measure: refused, the message names this entry.
     Refused(Assumption),
+    /// An Integer, BigInteger or Decimal whose Format text is longer than the Code field: BC raises this string-length error
+    /// in the shapes `Pair::NumberLongerThanCode` measures; refused in another.
+    TooLong(Signal),
 }
 
-/// The measured calls: the routes of the probe (a, aLit, c: typed SetRange; b: Variant SetRange; d1, d2: a Variant and a typed
-/// value; e, eLit: typed SetFilter('%1', X); f: Variant SetFilter('%1', V); gr: Record.SetRange(Field, V)) with their number of
-/// values. Mixed only on a Date, Time or DateTime field (d1 and d2 run on those only).
-fn measured_call(call: Call, written: Option<Written>, values: usize, field: &RtType) -> bool {
+/// What a cell converts, by the shapes its probe measures.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pair {
+    /// A pair of types of corpus PR 1552.
+    Pr1552,
+    /// An Integer, BigInteger or Decimal of this kind into a Code field (`NUMBER_INTO_CODE`).
+    NumberIntoCode(Number),
+    /// The same, with a Format text longer than the field (`NUMBER_LONGER_THAN_CODE`).
+    NumberLongerThanCode(Number),
+    /// An Integer, BigInteger or Decimal of this kind into a Text field (`NUMBER_INTO_TEXT`).
+    NumberIntoText(Number),
+}
+
+/// The kinds and sizes of a number the cells measure (`number_kind`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Number {
+    /// An Integer of 0 to 999,999.
+    Integer,
+    /// An Integer of -999,999 to -1.
+    NegativeInteger,
+    /// A BigInteger of -999,999 to 999,999.
+    BigInteger,
+    /// The BigInteger 123,456,789 (rec_biginteger, fr_biginteger, rec_setfilter_big, fr_setfilter_big, rec_txt_setfilter_big).
+    BigInteger123456789,
+    /// The BigInteger 123,456,790 (rec_setfilter_big_norow, fr_setfilter_big_norow).
+    BigInteger123456790,
+    /// A Decimal under 1,000,000 in size with at most two decimals.
+    Decimal,
+}
+
+/// The kind of the number `v`; `None` for a value that is no number or of a size no cell measures.
+fn number_kind(v: &Value) -> Option<Number> {
+    match v {
+        Value::Integer(n) if (0..1_000_000).contains(n) => Some(Number::Integer),
+        Value::Integer(n) if (-999_999..0).contains(n) => Some(Number::NegativeInteger),
+        Value::BigInteger(n) if (-999_999..1_000_000).contains(n) => Some(Number::BigInteger),
+        Value::BigInteger(123_456_789) => Some(Number::BigInteger123456789),
+        Value::BigInteger(123_456_790) => Some(Number::BigInteger123456790),
+        Value::Decimal(d) if d.abs() < Decimal::from(1_000_000) && d.scale() <= 2 => Some(Number::Decimal),
+        _ => None,
+    }
+}
+
+/// The facts of the Record or RecordRef a call runs on that the cells read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct State {
+    temporary: bool,
+    filter_group: i32,
+}
+
+/// A table that is not temporary, filter group 0.
+const STORED_GROUP_0: State = State {
+    temporary: false,
+    filter_group: 0,
+};
+/// A temporary table, filter group 0.
+const TEMPORARY_GROUP_0: State = State {
+    temporary: true,
+    filter_group: 0,
+};
+/// A table that is not temporary, filter group 1.
+const STORED_GROUP_1: State = State {
+    temporary: false,
+    filter_group: 1,
+};
+/// A table that is not temporary, filter group 2.
+const STORED_GROUP_2: State = State {
+    temporary: false,
+    filter_group: 2,
+};
+
+/// The filter text of a SetFilter call, by the forms the cells measure; `NoText` for a SetRange call.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Filter {
+    NoText,
+    /// `%1`
+    Pct1,
+    /// `%1..%2`
+    Range,
+    /// `<>%1`
+    NotEqual,
+    /// `%1|%2`
+    Or,
+    Other,
+    /// Not read: no row of a number into a Code or Text field applies to the call.
+    NotRead,
+}
+
+impl Filter {
+    fn of(text: Option<&Value>) -> Filter {
+        match crate::filter_text_arg::filter_text(text).as_str() {
+            "%1" => Filter::Pct1,
+            "%1..%2" => Filter::Range,
+            "<>%1" => Filter::NotEqual,
+            "%1|%2" => Filter::Or,
+            _ => Filter::Other,
+        }
+    }
+}
+
+/// A measured call: how it is called, how its values are written, how many there are and its filter text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CallKey {
+    call: Call,
+    written: Written,
+    values: usize,
+    filter: Filter,
+}
+
+const fn key(call: Call, written: Written, values: usize, filter: Filter) -> CallKey {
+    CallKey {
+        call,
+        written,
+        values,
+        filter,
+    }
+}
+
+/// `Record.SetRange(Field, V)`, one Variant.
+const REC_SETRANGE_V: CallKey = key(Call::RecordSetRange, Written::Variant, 1, Filter::NoText);
+/// `Record.SetRange(Field, V1, V2)`, two Variants.
+const REC_SETRANGE_VV: CallKey = key(Call::RecordSetRange, Written::Variant, 2, Filter::NoText);
+/// `Record.SetRange(Field, V, FR.Value())`.
+const REC_SETRANGE_V_FRV: CallKey = key(Call::RecordSetRange, Written::VariantFieldRefValue, 2, Filter::NoText);
+/// `Record.SetRange(Field, FR.Value())`.
+const REC_SETRANGE_FRV: CallKey = key(Call::RecordSetRange, Written::FieldRefValue, 1, Filter::NoText);
+/// `Record.SetFilter(Field, '%1', V)`.
+const REC_SETFILTER_PCT1_V: CallKey = key(Call::RecordSetFilter, Written::Variant, 1, Filter::Pct1);
+/// `Record.SetFilter(Field, '<>%1', V)`.
+const REC_SETFILTER_NE_V: CallKey = key(Call::RecordSetFilter, Written::Variant, 1, Filter::NotEqual);
+/// `Record.SetFilter(Field, '%1..%2', V1, V2)`.
+const REC_SETFILTER_RANGE_VV: CallKey = key(Call::RecordSetFilter, Written::Variant, 2, Filter::Range);
+/// `Record.SetFilter(Field, '%1|%2', V1, V2)`.
+const REC_SETFILTER_OR_VV: CallKey = key(Call::RecordSetFilter, Written::Variant, 2, Filter::Or);
+/// `FieldRef.SetRange(X)`, one typed value.
+const FR_SETRANGE_X: CallKey = key(Call::FieldRefSetRange, Written::Typed, 1, Filter::NoText);
+/// `FieldRef.SetRange(FR.Value())`.
+const FR_SETRANGE_FRV: CallKey = key(Call::FieldRefSetRange, Written::FieldRefValue, 1, Filter::NoText);
+/// `FieldRef.SetFilter('%1', X)`, typed.
+const FR_SETFILTER_PCT1_X: CallKey = key(Call::FieldRefSetFilter, Written::Typed, 1, Filter::Pct1);
+/// `FieldRef.SetFilter('<>%1', X)`, typed.
+const FR_SETFILTER_NE_X: CallKey = key(Call::FieldRefSetFilterOther, Written::Typed, 1, Filter::NotEqual);
+/// `FieldRef.SetFilter('<>%1', V)`, a Variant.
+const FR_SETFILTER_NE_V: CallKey = key(Call::FieldRefSetFilterOther, Written::Variant, 1, Filter::NotEqual);
+/// `FieldRef.SetFilter('%1|%2', X1, X2)`, typed.
+const FR_SETFILTER_OR_XX: CallKey = key(Call::FieldRefSetFilterOther, Written::Typed, 2, Filter::Or);
+
+/// The calls of a measured row.
+#[derive(Clone, Copy)]
+enum Shape {
+    /// The calls of corpus PR 1552 (`pr1552_call`).
+    Pr1552,
+    /// These calls.
+    Calls(&'static [CallKey]),
+}
+
+/// Measured number kinds, in a shape, on a record in a state.
+struct Row {
+    kinds: &'static [Number],
+    shape: Shape,
+    state: State,
+}
+
+/// Every number kind of corpus PR 1552 (SrcFilterConvertKinds.al:452-686, Int5_Cod .. DecNeg125_Txt: 5, 0, 1.5, 1000.5, -1.25).
+const PR1552_KINDS: &[Number] = &[
+    Number::Integer,
+    Number::NegativeInteger,
+    Number::BigInteger,
+    Number::Decimal,
+];
+
+/// The measured rows of a number into a Code field: every (kind, shape, record state) a cell measures; every other one is
+/// refused. The cells are SrcIntegerIntoCodeShapes.al of corpus PR 1677 unless said otherwise.
+const NUMBER_INTO_CODE: &[Row] = &[
+    // Corpus PR 1552 on every route it measures; ValueKinds rec_negative, fr_negative, rec_decimal, fr_decimal run on two of
+    // them.
+    Row {
+        kinds: PR1552_KINDS,
+        shape: Shape::Pr1552,
+        state: STORED_GROUP_0,
+    },
+    // ValueKinds rec_biginteger, fr_biginteger: 123456789.
+    Row {
+        kinds: &[Number::BigInteger123456789],
+        shape: Shape::Calls(&[REC_SETRANGE_V, FR_SETRANGE_X]),
+        state: STORED_GROUP_0,
+    },
+    // ExtraRecordShapes1 rec_setfilter_big, rec_setfilter_big_norow; ExtraFieldRefShapes fr_setfilter_big,
+    // fr_setfilter_big_norow: 123456789 and 123456790.
+    Row {
+        kinds: &[Number::BigInteger123456789, Number::BigInteger123456790],
+        shape: Shape::Calls(&[REC_SETFILTER_PCT1_V, FR_SETFILTER_PCT1_X]),
+        state: STORED_GROUP_0,
+    },
+    // RecordForms, FieldRefForms, FieldRefValueAsValue, ExtraRecordShapes1 (rec_setfilter_or, rec_range_variant_fieldrefvalue)
+    // and ExtraFieldRefShapes (fr_setfilter_ne_variant): the Integers 5 and 12.
+    Row {
+        kinds: &[Number::Integer],
+        shape: Shape::Calls(&[
+            REC_SETRANGE_VV,
+            REC_SETRANGE_V_FRV,
+            REC_SETRANGE_FRV,
+            REC_SETFILTER_PCT1_V,
+            REC_SETFILTER_NE_V,
+            REC_SETFILTER_RANGE_VV,
+            REC_SETFILTER_OR_VV,
+            FR_SETRANGE_FRV,
+            FR_SETFILTER_NE_X,
+            FR_SETFILTER_NE_V,
+            FR_SETFILTER_OR_XX,
+        ]),
+        state: STORED_GROUP_0,
+    },
+    // ExtraFieldRefShapes fr_setfilter_ne_negative: -7.
+    Row {
+        kinds: &[Number::NegativeInteger],
+        shape: Shape::Calls(&[FR_SETFILTER_NE_X]),
+        state: STORED_GROUP_0,
+    },
+    // ExtraRecordShapes1 rec_fieldref_decimal: 1.25 from a Decimal field.
+    Row {
+        kinds: &[Number::Decimal],
+        shape: Shape::Calls(&[REC_SETRANGE_FRV]),
+        state: STORED_GROUP_0,
+    },
+    // TemporaryRecord temp_setrange_int, temp_setfilter_pct1, temp_fr_setrange_int (a RecordRef through GetTable) and
+    // OpenTemporaryRecordRef open_temp_fr_setrange_int (a RecordRef opened with Open(Table, true)): 5, on rows of their own.
+    Row {
+        kinds: &[Number::Integer],
+        shape: Shape::Calls(&[REC_SETRANGE_V, REC_SETFILTER_PCT1_V, FR_SETRANGE_X]),
+        state: TEMPORARY_GROUP_0,
+    },
+    // TemporaryRecord temp_negative: -7.
+    Row {
+        kinds: &[Number::NegativeInteger],
+        shape: Shape::Calls(&[REC_SETRANGE_V]),
+        state: TEMPORARY_GROUP_0,
+    },
+    // Codeunit 57412 (table 57413) FilterGroup1_Record rec_filtergroup1, FilterGroup1_FieldRef fr_filtergroup1: 5.
+    Row {
+        kinds: &[Number::Integer],
+        shape: Shape::Calls(&[REC_SETRANGE_V, FR_SETRANGE_X]),
+        state: STORED_GROUP_1,
+    },
+    // ExtraRecordShapes1 rec_filtergroup2: 5.
+    Row {
+        kinds: &[Number::Integer],
+        shape: Shape::Calls(&[REC_SETRANGE_V]),
+        state: STORED_GROUP_2,
+    },
+];
+
+/// The measured rows of a number whose Format text is longer than the Code field.
+const NUMBER_LONGER_THAN_CODE: &[Row] = &[
+    // Lengths rec_cod3_longer, fr_cod3_longer; ExtraRecordShapes2 rec_setfilter_cod3_longer; ExtraFieldRefShapes
+    // fr_setfilter_cod3_longer: 12345 into a Code[3] field.
+    Row {
+        kinds: &[Number::Integer],
+        shape: Shape::Calls(&[REC_SETRANGE_V, FR_SETRANGE_X, REC_SETFILTER_PCT1_V, FR_SETFILTER_PCT1_X]),
+        state: STORED_GROUP_0,
+    },
+    // ExtraRecordShapes2 rec_decimal_cod3_longer: 1.25 into a Code[3] field.
+    Row {
+        kinds: &[Number::Decimal],
+        shape: Shape::Calls(&[REC_SETRANGE_V]),
+        state: STORED_GROUP_0,
+    },
+];
+
+/// The measured rows of a number into a Text field.
+const NUMBER_INTO_TEXT: &[Row] = &[
+    // Corpus PR 1552 on every route it measures.
+    Row {
+        kinds: PR1552_KINDS,
+        shape: Shape::Pr1552,
+        state: STORED_GROUP_0,
+    },
+    // ExtraRecordShapes2 rec_txt_setfilter_int, rec_txt_setfilter_big: 5 and 123456789 into a Text[30] field.
+    Row {
+        kinds: &[Number::Integer, Number::BigInteger123456789],
+        shape: Shape::Calls(&[REC_SETFILTER_PCT1_V]),
+        state: STORED_GROUP_0,
+    },
+];
+
+/// Whether the call `at` on a record in `state` is a shape the cells of `pair` measure, on a field of type `field`.
+fn measured_call(at: CellAt, field: &RtType, state: State, pair: Pair) -> bool {
+    let (rows, kind) = match pair {
+        Pair::Pr1552 => return state == STORED_GROUP_0 && pr1552_call(at, field),
+        Pair::NumberIntoCode(kind) => (NUMBER_INTO_CODE, kind),
+        Pair::NumberLongerThanCode(kind) => (NUMBER_LONGER_THAN_CODE, kind),
+        Pair::NumberIntoText(kind) => (NUMBER_INTO_TEXT, kind),
+    };
+    let called = at.written.map(|written| key(at.call, written, at.values, at.filter));
+    rows.iter().any(|row| {
+        row.kinds.contains(&kind)
+            && row.state == state
+            && match row.shape {
+                Shape::Pr1552 => pr1552_call(at, field),
+                Shape::Calls(calls) => called.is_some_and(|c| calls.contains(&c)),
+            }
+    })
+}
+
+/// The measured calls of corpus PR 1552: the routes of the probe (a, aLit, c: typed SetRange; b: Variant SetRange; d1, d2: a
+/// Variant and a typed value; e, eLit: typed SetFilter('%1', X); f: Variant SetFilter('%1', V); gr: Record.SetRange(Field, V))
+/// with their number of values. Mixed only on a Date, Time or DateTime field (d1 and d2 run on those only).
+fn pr1552_call(at: CellAt, field: &RtType) -> bool {
     let temporal = matches!(field, RtType::Date | RtType::Time | RtType::DateTime);
-    match (call, written) {
+    let values = at.values;
+    match (at.call, at.written) {
         (Call::FieldRefSetRange, Some(Written::Typed)) => values == 1 || values == 2,
         (Call::FieldRefSetRange, Some(Written::Variant)) => values == 1,
         (Call::FieldRefSetRange, Some(Written::Mixed)) => values == 2 && temporal,
@@ -114,20 +428,29 @@ impl Session {
             LibraryValue::KeyFieldRef(r, p) => (r.clone(), *p, None),
             _ => return Ok(()),
         };
-        let (call, values) = match method {
-            "SetRange" => (Call::FieldRefSetRange, &mut args[..]),
-            "SetFilter" if args.len() == 2 && crate::filter_text_arg::filter_text(args.first()).as_str() == "%1" => {
-                (Call::FieldRefSetFilter, &mut args[1..])
-            }
-            "SetFilter" if args.len() >= 2 => (Call::FieldRefSetFilterOther, &mut args[1..]),
+        let (call, text, values) = match method {
+            "SetRange" => (Call::FieldRefSetRange, None, &mut args[..]),
+            "SetFilter" => match args.split_first_mut() {
+                Some((text, values)) if !values.is_empty() => {
+                    let pct1 = values.len() == 1 && crate::filter_text_arg::filter_text(Some(text)).as_str() == "%1";
+                    let call = if pct1 {
+                        Call::FieldRefSetFilter
+                    } else {
+                        Call::FieldRefSetFilterOther
+                    };
+                    (call, Some(&*text), values)
+                }
+                _ => return Ok(()),
+            },
             _ => return Ok(()),
         };
-        self.setrange_convert(&rec, pos, values, written, call)
+        self.setrange_convert(&rec, pos, values, written, call, text)
     }
 
     /// The same for `Record.SetRange(Field, ...)` and `Record.SetFilter(Field, Text, ...)` (`args`: the field position and the
-    /// rest); `written` is `Some(Variant)` for `Record.SetRange(Field, V)` with `V` written as a Variant, `None` for every other
-    /// shape (lowering keeps the catalog id).
+    /// rest); `written` is `Some(Variant)` for `Record.SetRange` with one or two values and `Record.SetFilter`, each value
+    /// written as a Variant, `Some(FieldRefValue)` for `Record.SetRange(Field, FR.Value())`, `None` for every other shape
+    /// (lowering keeps the catalog id).
     pub(crate) fn record_setrange_convert(
         &mut self,
         call: Call,
@@ -139,14 +462,14 @@ impl Session {
             return Ok(());
         };
         let Ok(pos) = usize::try_from(*p) else { return Ok(()) };
-        let values = match call {
+        let (values, text) = match call {
             Call::RecordSetFilter => match rest.split_first_mut() {
-                Some((_, values)) => values,
+                Some((text, values)) => (values, Some(&*text)),
                 None => return Ok(()),
             },
-            _ => rest,
+            _ => (rest, None),
         };
-        self.setrange_convert(rec, pos, values, written, call)
+        self.setrange_convert(rec, pos, values, written, call, text)
     }
 
     fn setrange_convert(
@@ -156,43 +479,65 @@ impl Session {
         values: &mut [Value],
         written: Option<Written>,
         call: Call,
+        text: Option<&Value>,
     ) -> Result<(), Signal> {
         if values.is_empty() {
             return Ok(());
         }
         let t = self.table(rec)?;
         let Some(f) = t.fields.get(pos) else { return Ok(()) };
-        let state_measured = || {
+        // The filter text of a SetFilter call (`text`) is read only where a number-into-Code or -Text row may apply.
+        let number_rows =
+            matches!(f.ty, RtType::Code(_) | RtType::Text(_)) && values.iter().any(|v| number_kind(v).is_some());
+        let filter = match text {
+            None => Filter::NoText,
+            Some(text) if number_rows => Filter::of(Some(text)),
+            Some(_) => Filter::NotRead,
+        };
+        let state = || {
             let r = rec.borrow();
-            !r.temporary && r.filter_group == 0
+            State {
+                temporary: r.temporary,
+                filter_group: r.filter_group,
+            }
         };
         let at = CellAt {
             call,
             written,
             values: values.len(),
+            filter,
         };
-        // The probe's facts: an en-US session, a stored field of the table's own (no FlowField, FlowFilter or system field)
-        // on a Record or RecordRef that is not temporary, in filter group 0.
+        // The probes' facts: an en-US session, a stored field of the table's own (no FlowField, FlowFilter or system field),
+        // and the call and record state `measured_call` names for the pair.
         // Read only for a cell that runs in the measured shape alone (most values have no cell).
-        let measured = || {
+        let measured = |pair: Pair| {
             self.global_language() == 1033
                 && f.stored
                 && f.id < 2_000_000_000
-                && state_measured()
-                && measured_call(call, written, at.values, &f.ty)
+                && measured_call(at, &f.ty, state(), pair)
         };
         for v in values.iter_mut() {
+            let kind = number_kind(v);
+            let (pair, too_long) = match (&f.ty, kind) {
+                (RtType::Code(_), Some(k)) => (Pair::NumberIntoCode(k), Some(Pair::NumberLongerThanCode(k))),
+                (RtType::Text(_), Some(k)) => (Pair::NumberIntoText(k), None),
+                _ => (Pair::Pr1552, None),
+            };
             match self.setrange_cell(v, &f.ty, at) {
                 None | Some(Cell::MainEveryShape) => {}
                 // Main's answer, measured by the open probe alone.
-                Some(Cell::Main(entry)) if measured() => assume(entry),
-                Some(Cell::MainPinned) if measured() => {}
-                Some(Cell::Convert(converted)) if measured() => {
+                Some(Cell::Main(entry)) if measured(pair) => assume(entry),
+                Some(Cell::MainPinned) if measured(pair) => {}
+                Some(Cell::Convert(converted)) if measured(pair) => {
                     assume(Assumption::SetRangeOtherTypeConvert);
                     *v = converted?;
                 }
-                Some(Cell::Raise(entry, e)) if measured() => {
+                Some(Cell::Raise(entry, e)) if measured(pair) => {
                     assume(entry);
+                    return Err(e);
+                }
+                Some(Cell::TooLong(e)) if too_long.is_some_and(measured) => {
+                    assume(Assumption::SetRangeOtherTypeConvert);
                     return Err(e);
                 }
                 Some(
@@ -200,6 +545,7 @@ impl Session {
                     | Cell::MainPinned
                     | Cell::Convert(_)
                     | Cell::Raise(..)
+                    | Cell::TooLong(_)
                     | Cell::Unmeasured
                     | Cell::Refused(_)),
                 ) => {
@@ -347,6 +693,7 @@ struct CellAt {
     call: Call,
     written: Option<Written>,
     values: usize,
+    filter: Filter,
 }
 
 /// `FieldRef.SetRange(V)`: one value, written as a Variant.
@@ -373,26 +720,27 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
         (Call::FieldRefSetFilter, Some(Written::Typed)) if letters(s) || digits(s) => {
             Cell::Convert(al_builtins::native::invalid_guid_format())
         }
-        (Call::RecordSetRange, None) if at.values == 1 && guid() => Cell::MainEveryShape,
+        // One value written in any way but a Variant: a `FieldRef.Value()` (its own written id since corpus PR 1677) keeps it.
+        (Call::RecordSetRange, None | Some(Written::FieldRefValue)) if at.values == 1 && guid() => Cell::MainEveryShape,
         _ => Cell::Unmeasured,
     }
 }
 
-/// An Integer, BigInteger or Decimal into a Code or Text field: its Format text, of the sizes the probe measures (5, 0, 1.5,
-/// 1000.5, -1.25: at most 999,999 in size, at most two decimals). A text longer than the field is not measured: refused.
+/// An Integer, BigInteger or Decimal into a Code or Text field: its Format text, of the sizes `number_kind` names; which kind
+/// runs in which shape and record state is `NUMBER_INTO_CODE` and `NUMBER_INTO_TEXT`. A Format text longer than a Code field
+/// raises the string-length error with that text (`NUMBER_LONGER_THAN_CODE`) from the one owner of that error,
+/// `ops::number_into_text_field`, which raises it for a text of any length longer than its Code field
+/// (types/TestProbeScalarContracts.al:286 `too_long_11`, text/text-methods/Y49FieldRefIntoText.al:229,263); longer than a
+/// Text field is not measured: refused.
 fn number_into_text(v: &Value, ty: &RtType, ctx: &Session) -> Cell {
-    let limit = Decimal::from(1_000_000);
-    let measured = match v {
-        Value::Integer(n) => n.unsigned_abs() < 1_000_000,
-        Value::BigInteger(n) => n.unsigned_abs() < 1_000_000,
-        Value::Decimal(d) => d.abs() < limit && d.scale() <= 2,
-        _ => false,
-    };
-    if !measured {
+    let code = matches!(ty, RtType::Code(_));
+    if number_kind(v).is_none() {
         return Cell::Unmeasured;
     }
     match al_builtins::ops::number_into_text_field(v, ty, ctx) {
         Some(Ok(text)) => Cell::Convert(Ok(text)),
+        // The one error of a number's Format text into a Code field is the length error of `fit`.
+        Some(Err(e @ Signal::Error(_))) if code => Cell::TooLong(e),
         Some(Err(Signal::Error(_))) => Cell::Unmeasured,
         Some(Err(e)) => Cell::Convert(Err(e)),
         None => Cell::Unmeasured,

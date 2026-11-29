@@ -3,6 +3,8 @@
 //! A range names every member it touches, or the codeunit when it spans most of its tests. Entry points: `File`,
 //! `File::targets`.
 
+use super::prose::Prose;
+use crate::citation_old::OldCite;
 use al_testrun::discover::objects::{self, ObjectDecl};
 
 /// A range that spans more than this many tests, and at least half the tests of the codeunit, cites the codeunit.
@@ -200,6 +202,60 @@ impl<'a> File<'a> {
                 }
             })
             .cloned()
+    }
+
+    /// Issue #9453: an error when a line citation with `targets` has a line that names a member the file has elsewhere.
+    /// A bare line after a citation by name must be in a member that citation names; and each member name of the file
+    /// among the citation's own words ([`Prose::own`]) must be a target, or a target of another citation of the line
+    /// that cites this file
+    /// (`File.al:7 Name_A, :13 Name_B`, `Name_B (File.al:13), Other_C (File.al:19)`).
+    pub fn prose_elsewhere(&self, targets: &[Target], prose: &Prose) -> Result<(), String> {
+        let has = |n: &str| self.has_name(n);
+        if let Some(Ok(names)) = prose.by_name_parent.map(|p| p.names(has)) {
+            let named = |t: &Target| match t {
+                Target::Member { object, member, .. } => {
+                    let m = &self.objects[*object].members[*member].name;
+                    names.iter().any(|n| n.eq_ignore_ascii_case(m))
+                }
+                Target::Object(_) | Target::Header(_) => false,
+            };
+            if let Some(t) = targets.iter().find(|t| !named(t)) {
+                return Err(format!(
+                    "the line after the citation by name is in {}, not in a member the citation by name names",
+                    self.target_name(t)
+                ));
+            }
+        }
+        let mut cited = targets.to_vec();
+        for o in &prose.others {
+            cited.extend(self.cited_by(o));
+        }
+        match self.quoted_elsewhere(&cited, &prose.own_names(has)) {
+            Some(n) => Err(format!(
+                "the citing line names {n}, a member of the file that no citation of the line cites"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// What another citation of the line names in this file; nothing when that cannot be told.
+    fn cited_by(&self, o: &OldCite) -> Vec<Target> {
+        if o.member.is_some() {
+            let names = o.names(|n| self.has_name(n)).unwrap_or_default();
+            names.iter().filter_map(|n| self.named(n).ok()).collect()
+        } else if o.lines.is_empty() {
+            self.main_object().map(Target::Object).into_iter().collect()
+        } else {
+            self.targets(&o.lines).unwrap_or_default()
+        }
+    }
+
+    /// A target's name for a note: the member's, or the object's.
+    fn target_name(&self, t: &Target) -> String {
+        match t {
+            Target::Member { object, member, .. } => self.objects[*object].members[*member].name.clone(),
+            Target::Object(o) | Target::Header(o) => format!("{} \"{}\"", self.objects[*o].kind, self.objects[*o].name),
+        }
     }
 
     /// The targets of one range: members over objects over the header, the codeunit for most of its tests.

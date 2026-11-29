@@ -272,15 +272,7 @@ impl OldCite {
             return Err(format!("no member is named `{first}`"));
         }
         let mut out = vec![first.clone()];
-        let read = |s: &str| -> Result<String, String> {
-            let found: BTreeSet<String> = suffix_readings(first, s).into_iter().filter(|n| has(n)).collect();
-            let mut it = found.iter();
-            match (it.next(), it.next()) {
-                (Some(n), None) => Ok(n.clone()),
-                (None, _) => Err(format!("no member reads as `{first}` ending in `{s}`")),
-                (Some(a), Some(b)) => Err(format!("`{s}` after `{first}` reads as `{a}` or `{b}`")),
-            }
-        };
+        let read = |s: &str| read_suffix(first, s, &has);
         for m in &self.more {
             match m {
                 More::Name(n) => out.push(n.clone()),
@@ -317,6 +309,18 @@ impl OldCite {
             .find('\n')
             .map_or(text.len(), |i| self.at.start + i);
         &text[start..end]
+    }
+}
+
+/// The one name `has` knows that suffix `s` (`_D`) makes of `name` ([`suffix_readings`]); an error when none or several
+/// do.
+pub fn read_suffix(name: &str, s: &str, has: impl Fn(&str) -> bool) -> Result<String, String> {
+    let found: BTreeSet<String> = suffix_readings(name, s).into_iter().filter(|n| has(n)).collect();
+    let mut it = found.iter();
+    match (it.next(), it.next()) {
+        (Some(n), None) => Ok(n.clone()),
+        (None, _) => Err(format!("no member reads as `{name}` ending in `{s}`")),
+        (Some(a), Some(b)) => Err(format!("`{s}` after `{name}` reads as `{a}` or `{b}`")),
     }
 }
 
