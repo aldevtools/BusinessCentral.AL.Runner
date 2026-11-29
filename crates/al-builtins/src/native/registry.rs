@@ -52,6 +52,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.FormatAutoFormatField#1", format_auto_format_field),
     ("System.AutoFormatWriterGuard#1", auto_format_writer_guard),
     ("System.FormatOptionColumn#1", format_option_column),
+    ("System.FromIsolationLevel#1", from_isolation_level),
     ("System.OptionCaptionML#1", option_caption_ml),
     ("System.Evaluate#1", crate::evaluate::evaluate),
     (
@@ -71,6 +72,10 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.EvaluateEnumField#1", crate::evaluate::evaluate_enum_field),
     ("System.EvaluateEnumVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateOptionField#1", crate::evaluate::evaluate_option_field),
+    (
+        "System.EvaluateIsolationLevelVariable#1",
+        crate::evaluate::evaluate_isolation_level_variable,
+    ),
     ("Blob.LengthSign#1", crate::stream::blob_length_sign),
     ("System.Abs#1", abs),
     ("System.AbsFieldValue#1", abs_field_value),
