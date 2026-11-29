@@ -1,5 +1,5 @@
 //! A ModifyAll or DeleteAll whose filter matches no row of a table with rows, in the shapes
-//! tests/al-language/record/Y19PermNoMatchShapes.al:139-269 and record/Y19PermNoMatchTriggers.al:180-303 pin: BC denies
+//! corpus:"LT NM No Match Shapes" and corpus:"LT NT No Match Triggers" pin: BC denies
 //! it as one that matches rows. The OnDelete trigger of the reporter's shape (al-runner issue 8068) on a target with an
 //! Integer primary key is denied, unmarked; each neighbor below differs in one fact the probe did not measure and keeps
 //! main's refusal.

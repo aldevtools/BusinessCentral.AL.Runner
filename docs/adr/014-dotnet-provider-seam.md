@@ -332,7 +332,7 @@ before a request is sent. Every refusal names the type or member and the rule.
    Amended 2026-10-30 (owner decision, issue 6222): `System.Environment.GetEnvironmentVariable(name)` and
    `(name, target)` are a modeled answer, served by the registry before this policy: every variable reads as
    not set, as on a BC container that sets none. The answer is a null string, which AL reads as `''`
-   (corpus `tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al:130-131, :181-190`). The host's
+   (corpus `corpus:"Test DotNet Value Kinds"/ClrResults_ReadAsTheirAlKind, corpus:"Test DotNet Value Kinds"/NullStringResult_IsEmptyInExpressions`). The host's
    environment is never read, so every machine gets the same answer. Every other member of
    `System.Environment` stays refused (`Type.Member`, item 2).
 5. **Clock and randomness that bypass the host**, refused by member in the
@@ -711,7 +711,7 @@ one enabled 'SUPER' user." at the first delete (13 failures). So the server kind
    is requested; when it lands it wins. `docs/probes-needed.md` has the row; the code comments cite the test.
    The assumption registry of rule 3 is not in the code yet; the id gets registered when it is.
 5. In scope with it (same exception): **deleting a User deletes its Access Control rows.** The corpus pins only the
-   User Property cascade (TestUserDeleteCascadeOrder.al:26-84); the same test 134614 needs the roles of the users it
+   User Property cascade (corpus:"Test User Delete Cascade Order"/UserDeleteOrder_OnBeforeDeleteSubscriberStillSeesUserProperty, corpus:"Test User Delete Cascade Order"/UserDeleteOrder_OnAfterDeleteSubscriberNoLongerSeesUserProperty, corpus:"Test User Delete Cascade Order"/UserDeleteOrder_DeleteAllOnBeforeDeleteSubscriberStillSeesUserProperty); the same test 134614 needs the roles of the users it
    deleted to be gone. It was refused before ("the platform deletes them too, which is not pinned"); it now runs
    (`usertable.rs`, `user_after_delete`), and is a second unprobed assumption.
 
@@ -732,8 +732,8 @@ separate findings.
 ## Decided without owner review (2026-10-30, branch `zip-outstream-bytes`): an `OutStream` bridge starts with the Blob's bytes
 
 - Section 4, streams, item 2 said the bridge for an `OutStream` starts empty. BC hands .NET the Blob's own stream, which reads,
-  writes and seeks (`SgDotNetStreams.al:106-126`), so a `ZipArchive` in `Read` mode over an `OutStream` that AL copied a zip into
-  reads that zip (corpus `tests/al-language-onprem-dotnet/dotnet/dotnet/WdZipArchiveOverOutStream.al`, al-runner issue 6317;
+  writes and seeks (`corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_Describe`), so a `ZipArchive` in `Read` mode over an `OutStream` that AL copied a zip into
+  reads that zip (corpus `corpus:"LT WD Zip Over OutStream"`, al-runner issue 6317;
   this is System Application's `Data Compression.OpenZipArchive`).
 - Now, when the AL stream stands at the end of bytes its Blob holds, the host sends them (`DotNetValue::OutStreamWith`, wire
   tag `outs` with a `v`), and the sidecar's bridge starts with them, positioned at their end. Bytes written after them are

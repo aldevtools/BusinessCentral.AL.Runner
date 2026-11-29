@@ -68,7 +68,7 @@ pub(super) enum ParseError {
 }
 
 impl Parser<'_> {
-    /// Blanks and `/* */` comments (json/JsonReadFrom.al:ObjectReadFromErrors `comment`).
+    /// Blanks and `/* */` comments (corpus:"LT JsT ReadFrom"/ObjectReadFromErrors `comment`).
     pub(super) fn ws(&mut self) {
         loop {
             while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
@@ -170,7 +170,7 @@ impl Parser<'_> {
         if !self.eat(b'}') {
             loop {
                 self.ws();
-                // A closing brace after a comma ends the object (`{"a":1,}`: json/JsonReadFrom.al:ObjectReadFromErrors `trailing_comma`).
+                // A closing brace after a comma ends the object (`{"a":1,}`: corpus:"LT JsT ReadFrom"/ObjectReadFromErrors `trailing_comma`).
                 if !kids.is_empty() && self.eat(b'}') {
                     break;
                 }
@@ -279,7 +279,7 @@ impl Parser<'_> {
             self.i = from + n;
             return Ok(new_handle(JsonNode::Scalar(Scalar::Val(Value::BigInteger(v)))));
         }
-        // `007` reads as 7 (json/json/P88ValueReadFrom.al:ReadFrom_Invalid `leading_zero`). In front of a fraction or an
+        // `007` reads as 7 (corpus:"LT P88 Value ReadFrom"/ReadFrom_Invalid `leading_zero`). In front of a fraction or an
         // exponent, a leading zero is read where `tolerant.rs` measured it; elsewhere it is refused.
         if int_len > 1 && self.s[int_start] == b'0' && matches!(self.s.get(self.i), Some(b'.' | b'e' | b'E')) {
             let negative = start != int_start;
@@ -341,7 +341,7 @@ impl Parser<'_> {
         let v = if is_int {
             match text.parse::<i64>() {
                 Ok(n) => Value::BigInteger(n),
-                // An integer beyond a BigInteger keeps its digits when written back (json/TestJsonRuntimeContracts.al:
+                // An integer beyond a BigInteger keeps its digits when written back (corpus:"Probe Json Contracts":
                 // JsonObject_ReadFrom_NumbersKeepTheirWrittenForm, 12345678901234567890; ExponentNumbers_ReadAndWrite, `f`),
                 // while a Decimal set from AL is cut at 18 significant digits (WriteTo_NumberForms). A read as a Decimal
                 // parses the digits.
@@ -350,7 +350,7 @@ impl Parser<'_> {
         } else {
             // A number with a fraction or an exponent is read as a double and written back the
             // way .NET writes a double: `1.0`, `100.0` for `1e2`, `0.1`
-            // (json/TestJsonRuntimeContracts.al:JsonObject_ReadFrom_NumbersKeepTheirWrittenForm).
+            // (corpus:"Probe Json Contracts"/JsonObject_ReadFrom_NumbersKeepTheirWrittenForm).
             let f: f64 = text.parse().map_err(|_| ParseError::Invalid)?;
             if f == f64::INFINITY && self.tolerated(Tolerated::NumberBeyondDouble, Some(at)) {
                 return Ok(new_handle(JsonNode::Scalar(Scalar::Infinite { negative: false })));
@@ -360,7 +360,7 @@ impl Parser<'_> {
             }
             // .NET writes a double in the exponent form `1E-05`, `1.5E+300` when its decimal exponent is below -4
             // or above 16, else in fixed notation with at least one decimal place; `-0.0` keeps its sign
-            // (json/TestProbeJsonContracts.al:ExponentNumbers_ReadAndWrite).
+            // (corpus:"PA Json Contracts"/ExponentNumbers_ReadAndWrite).
             let exp10 = if f == 0.0 { 0 } else { f.abs().log10().floor() as i32 };
             if f.is_sign_negative() && f == 0.0 {
                 return Ok(new_handle(JsonNode::Scalar(Scalar::Raw("-0.0".into()))));
@@ -424,7 +424,7 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
             if form_feed {
                 return unsupported(FORM_FEED);
             }
-            // Text after the first value is ignored (json/TestProbeJsonContracts.al:ReadFrom_Invalid_Statement,
+            // Text after the first value is ignored (corpus:"PA Json Contracts"/ReadFrom_Invalid_Statement,
             // `trailing_garbage`: `{"a":1} trailing` raises nothing).
             Ok(Some((h, p.i == p.s.len())))
         }
@@ -465,7 +465,7 @@ pub(crate) fn read_object(text: &str) -> Result<ObjectRead, Signal> {
 }
 
 /// The error the statement form of `ReadFrom` raises for a text that is no JSON at all
-/// (json/TestJsonRuntimeContracts.al:JsonObject_ReadFrom_InvalidJson_ReturnsFalse_AndStatementFormThrows).
+/// (corpus:"Probe Json Contracts"/JsonObject_ReadFrom_InvalidJson_ReturnsFalse_AndStatementFormThrows).
 pub(crate) fn invalid_json() -> Signal {
     error("The data does not represent a valid JSON token.", "InvalidJsonData")
 }

@@ -1,6 +1,6 @@
 //! al-runner issue 6852: two apps under test with no dependency path between them. App A's subscriber turns the database
 //! insert (modify, delete, rename) event on for A's own table, and A's install code writes it. B's subscriber to the event
-//! runs only if BC installed B first (ADR-046 amendment 6: InstallOrderSubscriberTests.al:66-79, :104-117), and that order
+//! runs only if BC installed B first (ADR-046 amendment 6: corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps, corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers), and that order
 //! is not known. When B's body does nothing for A's table (empty, or guarded by the table number so that it is false for A's
 //! table), the outcome is the same in both orders, so A's install code runs. Anything else still stops it.
 

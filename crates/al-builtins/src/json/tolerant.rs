@@ -45,8 +45,8 @@ impl Parser<'_> {
     /// Whether `shape` was measured at the place the parser stands, standing `at` (for a value) at the current depth.
     /// json/JsonReadFrom.al (ObjectDuplicateAndOrder `dup_keys` :131/:141, NumberTextsRoundtrip `infinity` :181/:204 and
     /// `too_big_exp` :183/:206, ArrayReadFrom `leading_comma` and `double_comma` :217-218/:228-229) and
-    /// json/AyJsonReadFromTolerant.al (ReadFrom_LineComments_1/_2 :84-98, ReadFrom_EmptyElementsAndSpecialNumbers_1/_2
-    /// :116-137, ReadFrom_LeadingZerosWithFraction_1/_2 :145-164); json/JsonReadFrom.al NumberTextsRoundtrip `dot_start`,
+    /// corpus:"LT AY Json ReadFrom Tolerant" (ReadFrom_LineComments_1/_2 corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LineComments_1, ReadFrom_EmptyElementsAndSpecialNumbers_1/_2
+    /// corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2, ReadFrom_LeadingZerosWithFraction_1/_2 corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_LeadingZerosWithFraction_2); json/JsonReadFrom.al NumberTextsRoundtrip `dot_start`,
     /// `dot_end`, `hex` (:178-182/:201-205) and TokenReadFromScalars `undefined` (:254/:272).
     pub(super) fn tolerated(&self, shape: Tolerated, at: Option<StringAt>) -> bool {
         use ReadInto::{Array, Object, Token};

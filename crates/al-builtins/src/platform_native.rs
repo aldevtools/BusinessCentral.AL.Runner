@@ -3,7 +3,7 @@
 //! stays refused (`lower.rs`, "[Native] procedure ... has no AL body").
 //!
 //! `Base64Convert` (System.app codeunit 2000000024, which System Application's "Base64 Convert Impl."
-//! calls) is pinned by the corpus staging branch (al-runtime-rs-staging 8217373), types/PVBase64.al:
+//! calls) is pinned by the corpus staging branch (al-runtime-rs-staging 8217373), corpus:"PV Base64 Probe":
 //! - the text is encoded with UTF-8, UTF-16 (little endian, no byte order mark) or an 8-bit code page,
 //!   and a code page argument decides: 1252 and 28591 give the Latin bytes (`äöü` is `5Pb8`), 65001 UTF-8.
 //!   With code page 0, UTF8, Windows and MSDos all give the UTF-8 bytes (`w6TDtsO8`) and UTF16 the
@@ -18,7 +18,7 @@
 //! - the stream forms read all bytes of the InStream / write the decoded bytes to the OutStream.
 //!
 //! System.app has `Base64Convert` only from BC 28; System Application 27 converts in AL through DotNet, so these
-//! natives run on BC 28 and later. Corpus PR 1394 (tests/al-language/streams/Base64LineBreaks.al, not pinned yet: assumption
+//! natives run on BC 28 and later. Corpus PR 1394 (corpus:"B64 LineBreaks InStream" and corpus:"B64 FromBase64 Encodings", not pinned yet: assumption
 //! `base-encode-stream-line-breaks-code-pages`) measured on 28.5 and 29.0 the InStream forms with `InsertLineBreaks` (CR LF
 //! after each 76 characters; the whole stream, a second call gives the same text; where the stream stands after the call is
 //! not measured and the stream refuses other uses until ResetPosition or `Position :=`) and more `FromBase64` code pages (`from_base64_encoding`).
@@ -190,8 +190,8 @@ pub fn entries() -> impl Iterator<Item = (&'static str, NativeFn)> {
 // ---------------------------------------------------------------- agents and feature access
 
 // "Agent Utilities" (System.app 2000000022) in a session that is not an agent session: task id 0
-// (metadata/session-system/RhAgentSession.al:47 through "Agent Session"; al-language-onprem/metadata/
-// lt-rh-agent-natives/RhAgentNatives.al:82 called directly) and provider type -1 (RhAgentNatives.al:83).
+// (corpus:"LT RH Agent Session"/RH_AgentSession_TaskIdOutsideAgentSession through "Agent Session"; al-language-onprem/metadata/
+// corpus:"LT RH Agent Natives"/RH_AgentUtilities_OutsideAgentSession called directly) and provider type -1 (corpus:"LT RH Agent Natives"/RH_AgentUtilities_OutsideAgentSession).
 fn agent_task_id(_: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Out {
     Ok(Value::Integer(0))
 }
@@ -216,7 +216,7 @@ fn not_microsoft<T>() -> Result<T, Signal> {
 }
 
 // AgentManagementAllowed / AgentTaskManagementPreviewEnabled. From the System Application with ThrowError true it returns
-// without an error ("Agent Task Builder".Initialize and SetExternalId, metadata/session-system/RhAgentSession.al:66-69).
+// without an error ("Agent Task Builder".Initialize and SetExternalId, corpus:"LT RH Agent Session"/RH_AgentTaskBuilder_InitializeAndSetExternalId).
 // The answer is not pinned; every Microsoft caller (System Application and Base Application 29) discards it, so no AL code
 // can read it. Microsoft code with ThrowError false is not pinned: refused.
 fn fam_agent_management_allowed(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Out {
@@ -237,7 +237,7 @@ fn fam_microsoft_only(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value])
     }
 }
 
-// IsSandboxEnvironment answers Yes, with no error, called from a non-Microsoft app (RhAgentNatives.al:156, the corpus CI
+// IsSandboxEnvironment answers Yes, with no error, called from a non-Microsoft app (corpus:"LT RH Agent Natives"/RH_FeatureAccess_Environment, the corpus CI
 // container). From Microsoft code it is not pinned: refused.
 fn fam_is_sandbox(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Out {
     match caller_is_microsoft(ctx) {
@@ -261,7 +261,7 @@ enum Enc {
     Ibm437,
 }
 
-/// Unicode of the code page 850 bytes 0x80..=0xFF, as .NET's code page 850 decodes them (Base64LineBreaks.al:516,539
+/// Unicode of the code page 850 bytes 0x80..=0xFF, as .NET's code page 850 decodes them (corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages, corpus:"B64 FromBase64 Encodings"/FromBase64_MSDos_CodePages
 /// measured E4 F6 FC as U+00F5 U+00F7 U+00B3).
 const CP850_HIGH: [char; 128] = [
     '\u{00C7}', '\u{00FC}', '\u{00E9}', '\u{00E2}', '\u{00E4}', '\u{00E0}', '\u{00E5}', '\u{00E7}', '\u{00EA}',
@@ -292,7 +292,7 @@ fn member_name(v: &Value) -> Result<String, Signal> {
 }
 
 /// `windows_text`: from BC 28 the Windows and MSDos members with code page 0 are code page 1252
-/// (`al_version::Gate::Base64TextIsWindows1252From28`, types/PVBase64.al:83,88).
+/// (`al_version::Gate::Base64TextIsWindows1252From28`, corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings).
 fn encoding(encoding: &Value, codepage: &Value, windows_text: bool) -> Result<Enc, Signal> {
     let Value::Integer(cp) = codepage else {
         return unsupported("a code page that is not an Integer");
@@ -329,23 +329,25 @@ fn to_base64_encoding(encoding_arg: &Value, codepage: &Value, windows_text: bool
     };
     let name = member_name(encoding_arg)?;
     match (name.to_ascii_lowercase().as_str(), *cp) {
-        // types/PVBase64.al:72 (code page 0) and :78 (65001).
+        // corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings (code page 0) and corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings (65001).
         ("utf8", 0 | 65001) => Ok(Enc::Utf8),
-        // types/PVBase64.al:73.
+        // corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings.
         ("utf16", 0) => Ok(Enc::Utf16),
-        // types/PVBase64.al:74-75: code page 1252 from BC 28 (:83, :88), UTF-8 before.
+        // corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings: code page 1252 from BC 28
+        // (corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings#'windows', corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings#'msdos'),
+        // UTF-8 before.
         ("windows" | "msdos", 0) if windows_text => Ok(Enc::Windows1252),
         ("windows" | "msdos", 0) => Ok(Enc::Utf8),
-        // types/PVBase64.al:76 and :77.
+        // corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings.
         ("windows", 1252) => Ok(Enc::Windows1252),
         ("windows", 28591) => Ok(Enc::Latin1),
-        // types/PVBase64ToCodePages.al:44-45, :51, :53 (expected :54-55, :60-61): UTF8 ignores 1252 and 28591.
+        // corpus:"PV Base64 To Code Pages"/ToBase64_EncodingAndCodePage (expected corpus:"PV Base64 To Code Pages"/ToBase64_EncodingAndCodePage): UTF8 ignores 1252 and 28591.
         ("utf8", 1252 | 28591) => Ok(Enc::Utf8),
-        // types/PVBase64ToCodePages.al:46-47 (expected :56-57): MSDos uses the code page given (the tables of the Windows rows,
-        // types/PVBase64.al:76-77).
+        // corpus:"PV Base64 To Code Pages"/ToBase64_EncodingAndCodePage (expected corpus:"PV Base64 To Code Pages"/ToBase64_EncodingAndCodePage): MSDos uses the code page given (the tables of the Windows rows,
+        // corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings).
         ("msdos", 1252) => Ok(Enc::Windows1252),
         ("msdos", 28591) => Ok(Enc::Latin1),
-        // types/PVBase64ToCodePages.al:48-49 (expected :58-59): Windows and MSDos with 65001 write UTF-8.
+        // corpus:"PV Base64 To Code Pages"/ToBase64_EncodingAndCodePage (expected corpus:"PV Base64 To Code Pages"/ToBase64_EncodingAndCodePage): Windows and MSDos with 65001 write UTF-8.
         ("windows" | "msdos", 65001) => Ok(Enc::Utf8),
         _ => unsupported(format!(
             "ToBase64 with code page {cp} and TextEncoding::{name} (not pinned)"
@@ -362,17 +364,17 @@ fn from_base64_encoding(encoding_arg: &Value, codepage: &Value, windows_text: bo
     };
     let name = member_name(encoding_arg)?;
     match (name.to_ascii_lowercase().as_str(), *cp) {
-        // The overload without a code page passes 1252: UTF8 decodes UTF-8 (types/PVBase64.al:137,139) and UTF16 UTF-16 (:141).
+        // The overload without a code page passes 1252: UTF8 decodes UTF-8 (corpus:"PV Base64 Probe"/FromBase64_Text_AndEncodings) and UTF16 UTF-16 (corpus:"PV Base64 Probe"/FromBase64_Text_AndEncodings).
         ("utf8", 1252) => Ok((Enc::Utf8, false)),
         ("utf16", 1252) => Ok((Enc::Utf16, false)),
-        // UTF16 and UTF8 ignore the code page (Base64LineBreaks.al:456-471, :483-491).
+        // UTF16 and UTF8 ignore the code page (corpus:"B64 FromBase64 Encodings"/FromBase64_UTF16_CodePages, corpus:"B64 FromBase64 Encodings"/FromBase64_UTF8_CodePages).
         ("utf16", 65001 | 1200 | 1201 | 28591 | 99999) => Ok((Enc::Utf16, true)),
         ("utf8", 28591 | 1200 | 99999) => Ok((Enc::Utf8, true)),
         // Windows and MSDos decode as the code page says (Base64LineBreaks.al:504-505,515-516; :528-529,539-540).
         ("windows", 1200) => Ok((Enc::Utf16, true)),
         ("windows" | "msdos", 850) => Ok((Enc::Ibm850, true)),
         ("msdos", 437) => Ok((Enc::Ibm437, true)),
-        // Held cells (Base64LineBreaks.al header, :19-22): BC 28 and 29 fail the test itself with an exception that
+        // Held cells of corpus:"B64 FromBase64 Encodings" (the file header of corpus:"B64 LineBreaks InStream"): BC 28 and 29 fail the test itself with an exception that
         // asserterror and TryFunction do not catch.
         ("windows" | "msdos", 99999 | 70000) => unsupported(format!(
             "FromBase64 with code page {cp} and TextEncoding::{name}: real BC raises an unexpected CLR exception no AL code catches"
@@ -430,7 +432,7 @@ fn decode_bytes(b: &[u8], enc: Enc) -> Result<String, Signal> {
 
 /// Bytes of an OEM code page: below 0x80 ASCII, from 0x80 the code page's table.
 fn oem_decode(b: &[u8], high: &[char; 128]) -> Result<String, Signal> {
-    // Only the bytes E4 F6 FC are measured (Base64LineBreaks.al:515-516, :528-529, :539-540).
+    // Only the bytes E4 F6 FC are measured (corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages, corpus:"B64 FromBase64 Encodings"/FromBase64_MSDos_CodePages).
     if let Some(x) = b.iter().find(|x| !matches!(x, 0xE4 | 0xF6 | 0xFC)) {
         return unsupported(format!(
             "FromBase64 with code page 850 or 437: byte {x:02X}; only E4, F6, FC are measured"
@@ -555,11 +557,11 @@ fn to_base64_text_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: 
     Ok(Value::Null)
 }
 
-/// The bytes `ToBase64(InStream, true[, OutStream])` converts on BC 28 and 29, in the shapes Base64LineBreaks.al measured: a
-/// stream `Blob.CreateInStream` made on a Temp Blob (:53-61), every byte of it (10 bytes read before: the whole stream,
-/// :186-193 BC28PLUS). The second InStream-form call of :195-198 is not reached: "Base64 Convert Impl." asks the stream's
+/// The bytes `ToBase64(InStream, true[, OutStream])` converts on BC 28 and 29, in the shapes corpus:"B64 LineBreaks InStream" measured: a
+/// stream `Blob.CreateInStream` made on a Temp Blob (corpus:"B64 LineBreaks InStream"/FillStream), every byte of it (10 bytes read before: the whole stream,
+/// corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall BC28PLUS). The second InStream-form call of corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall is not reached: "Base64 Convert Impl." asks the stream's
 /// Length and EOS before the call, and every use of the stream after a first call refuses (`stream::with_in_core`), so that
-/// case stays listed. The OutStream form is measured only at position 0 (:284-286, :364-367). Where the stream stands after the call is not measured: `stream::line_break_source` marks
+/// case stays listed. The OutStream form is measured only at position 0 (corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend). Where the stream stands after the call is not measured: `stream::line_break_source` marks
 /// it, and refuses every other stream.
 fn line_broken_source(c: &dyn crate::native::Ctx, stream: &mut Value, out_form: bool) -> Result<Vec<u8>, Signal> {
     match crate::stream_line_breaks::line_break_source(c, stream, out_form)? {
@@ -576,11 +578,11 @@ fn to_base64_stream(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &m
     if c.company_build() && crate::stream::carried_mark_of_in(&a[0]).is_some() {
         return Ok(Value::Text(crate::native::CARRIED_TEXT_MARK.to_string().into()));
     }
-    // CR LF after each 76 characters, none after the last line (Base64LineBreaks.al:103-168).
+    // CR LF after each 76 characters, none after the last line (corpus:"B64 LineBreaks InStream"/ToBase64_InStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream114Bytes_TwoFullLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream120Bytes_ThreeLines).
     let bytes = if line_breaks {
         line_broken_source(c, &mut a[0], false)?
     } else {
-        // The bytes from the read position on; the stream moves to its end (types/PVBase64.al:208, from position 0).
+        // The bytes from the read position on; the stream moves to its end (corpus:"PV Base64 Probe"/Base64_Streams, from position 0).
         drain_in(&mut a[0])?
     };
     Ok(Value::Text(b64_encode(&bytes, line_breaks).into()))
@@ -588,7 +590,7 @@ fn to_base64_stream(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &m
 
 fn to_base64_stream_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let line_breaks = flag(&a[1])?;
-    // Appended to what the target holds, CR LF as in the string form (Base64LineBreaks.al:303-348, :385-402).
+    // Appended to what the target holds, CR LF as in the string form (corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream120Bytes_ThreeLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend).
     let bytes = if line_breaks {
         let (source, rest) = a.split_at_mut(1);
         crate::stream_line_breaks::refuse_unmeasured_line_break_target(c, &mut rest[1], &source[0])?;
@@ -603,7 +605,7 @@ fn to_base64_stream_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a
 fn from_base64_text(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let (enc, new_cell) = from_base64_encoding(&a[1], &a[2], c.gate(al_version::Gate::Base64TextIsWindows1252From28))?;
     let bytes = b64_decode(&text_arg(&a[0])?)?;
-    // Base64LineBreaks.al decodes `E4 F6 FC` and ASCII only; what real BC does with a byte order mark there is not measured.
+    // corpus:"B64 FromBase64 Encodings" decodes `E4 F6 FC` and ASCII only; what real BC does with a byte order mark there is not measured.
     if new_cell
         && (bytes.starts_with(&[0xFF, 0xFE])
             || bytes.starts_with(&[0xFE, 0xFF])
@@ -654,7 +656,7 @@ mod tests {
         b64_encode(&encode_text(text, enc(name, cp).ok().unwrap()).ok().unwrap(), false)
     }
 
-    // types/PVBase64.al, ToBase64_Text_AsciiUmlautsEmpty / WithEncodings
+    // corpus:"PV Base64 Probe", ToBase64_Text_AsciiUmlautsEmpty / WithEncodings
     #[test]
     fn encodes_as_the_probe_did() {
         assert_eq!(to("Hello", "UTF8", 0), "SGVsbG8=");
@@ -749,7 +751,7 @@ mod tests {
         Ok((b64_encode(&bytes, false), !take_hits().is_empty()))
     }
 
-    // types/PVBase64ToCodePages.al:44-61: UTF8 ignores the code page, MSDos uses 1252 and 28591, Windows and MSDos with 65001
+    // corpus:"PV Base64 To Code Pages"/ToBase64_EncodingAndCodePage: UTF8 ignores the code page, MSDos uses 1252 and 28591, Windows and MSDos with 65001
     // give UTF-8. No cell runs through an assumption.
     #[test]
     fn to_base64_runs_the_cells_of_the_code_page_probe() {
@@ -773,7 +775,7 @@ mod tests {
         }
     }
 
-    // The pinned cells keep their answer, unflagged (types/PVBase64.al:72-78, :83, :88). Every pair neither corpus file
+    // The pinned cells keep their answer, unflagged (corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings). Every pair neither corpus file
     // measures keeps refusing: other code pages (437, 850, 1200), UTF16 with a code page.
     #[test]
     fn to_base64_keeps_the_pinned_cells_and_refuses_the_unmeasured_pairs() {
@@ -823,7 +825,8 @@ mod tests {
         ));
     }
 
-    // ---- ToBase64 of an InStream and FromBase64 code pages (corpus PR 1394, tests/al-language/streams/Base64LineBreaks.al)
+    // ---- ToBase64 of an InStream and FromBase64 code pages (corpus PR 1394, corpus:"B64 LineBreaks InStream",
+    // corpus:"B64 FromBase64 Encodings")
 
     use crate::assumptions::take_hits;
     use crate::library_kind::LibraryKind;
@@ -836,7 +839,7 @@ mod tests {
         (0..n).map(|i| b'0' + (i % 10) as u8).collect()
     }
 
-    /// The Blob of a Temp Blob as Base64LineBreaks.al:53-61 fills it: one `CreateOutStream` of the default encoding on the empty
+    /// The Blob of a Temp Blob as corpus:"B64 LineBreaks InStream"/FillStream fills it: one `CreateOutStream` of the default encoding on the empty
     /// buffer, then one `WriteText` of `bytes` unless they are empty.
     fn blob_with(bytes: &[u8]) -> BlobRef {
         let b = new_blob();
@@ -979,7 +982,7 @@ mod tests {
         assert!(take_hits().is_empty());
     }
 
-    // Base64LineBreaks.al:103-168: lengths and the codes at 76-78 and 153-157 with and without line breaks.
+    // corpus:"B64 LineBreaks InStream"/ToBase64_InStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream114Bytes_TwoFullLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream120Bytes_ThreeLines: lengths and the codes at 76-78 and 153-157 with and without line breaks.
     #[test]
     fn instream_line_breaks_as_the_probe_measured() {
         for (n, with, without) in [(57, 76, 76), (100, 138, 136), (114, 154, 152), (120, 164, 160)] {
@@ -999,8 +1002,8 @@ mod tests {
         assert!(take_hits().is_empty());
     }
 
-    // Base64LineBreaks.al:186-193 (BC28PLUS): 10 bytes read before the call, the whole stream is converted. The second call of
-    // :195-198 is not reached ("Base64 Convert Impl." uses the stream before it), so a second call refuses.
+    // corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall (BC28PLUS): 10 bytes read before the call, the whole stream is converted. The second call of
+    // corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall is not reached ("Base64 Convert Impl." uses the stream before it), so a second call refuses.
     #[test]
     fn instream_with_line_breaks_converts_the_whole_stream_and_a_second_call_refuses() {
         let s = in_stream(&digits(100));
@@ -1020,7 +1023,7 @@ mod tests {
         matches!(&r, Err(Signal::Unsupported(w)) if w.contains("not measured"))
     }
 
-    // After ToBase64(InStream, true) where the stream stands is not measured (Base64LineBreaks.al uses no stream after the
+    // After ToBase64(InStream, true) where the stream stands is not measured (corpus:"B64 LineBreaks InStream" uses no stream after the
     // call): the false form, the OutStream form, a read and the InStream form again are refused.
     #[test]
     fn stream_after_a_line_break_call_refuses_every_other_use() {
@@ -1069,7 +1072,7 @@ mod tests {
     }
 
     // Without line breaks main's result stays: the bytes from the read position on, and the stream moves to its end
-    // (types/PVBase64.al:208 pins the value from position 0).
+    // (corpus:"PV Base64 Probe"/Base64_Streams pins the value from position 0).
     #[test]
     fn instream_without_line_breaks_keeps_mains_result() {
         let s = in_stream(&digits(100));
@@ -1108,7 +1111,7 @@ mod tests {
         );
     }
 
-    // Base64LineBreaks.al:303-348 (BC28PLUS): the OutStream overload writes the same characters; :351-403 a target that
+    // corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream120Bytes_ThreeLines (BC28PLUS): the OutStream overload writes the same characters; corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend a target that
     // held 'AB' keeps it and gets the text after it.
     #[test]
     fn outstream_overload_writes_the_line_broken_text() {
@@ -1157,7 +1160,7 @@ mod tests {
         refused(run("Base64Convert.ToBase64#stream", &mut [s, Value::Boolean(true)]))
     }
 
-    // Base64LineBreaks.al:53-61, :186-187 measured a Temp Blob stream of the default encoding, written before CreateInStream
+    // corpus:"B64 LineBreaks InStream"/FillStream, corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall measured a Temp Blob stream of the default encoding, written before CreateInStream
     // and moved only by ReadText. A stored row's Blob, a UTF16 stream, a stream moved by Position := and a buffer written
     // after the stream was created are refused.
     #[test]
@@ -1204,7 +1207,7 @@ mod tests {
         assert!(refused(r));
     }
 
-    // Base64LineBreaks.al:351-403 measured an OutStream of the default encoding on another Temp Blob, empty or after 'AB'
+    // corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend measured an OutStream of the default encoding on another Temp Blob, empty or after 'AB'
     // that stream wrote. A UTF16 target, a target on the source's own Blob and a stored row's Blob are refused.
     #[test]
     fn line_breaks_into_an_unmeasured_target_are_refused() {
@@ -1268,7 +1271,7 @@ mod tests {
         assert_eq!(from_cp("QQBCAA==", "UTF16", 1252).ok().unwrap(), "AB");
     }
 
-    // Base64LineBreaks.al:452-493 and types/PVBase64.al:137,139,141: UTF16 and UTF8 ignore the code page.
+    // corpus:"B64 FromBase64 Encodings"/FromBase64_UTF16_CodePages, corpus:"B64 FromBase64 Encodings"/FromBase64_UTF8_CodePages and corpus:"PV Base64 Probe"/FromBase64_Text_AndEncodings: UTF16 and UTF8 ignore the code page.
     #[test]
     fn from_base64_utf16_and_utf8_ignore_the_code_page() {
         for cp in [1252, 0, 65001, 1200, 1201, 28591, 99999] {
@@ -1282,7 +1285,7 @@ mod tests {
         assert_eq!(cps(&from_cp("QQBCAA==", "UTF8", 1200).ok().unwrap()), [65, 0, 66, 0]);
     }
 
-    // Base64LineBreaks.al:496-543: Windows and MSDos decode as the code page says.
+    // corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages, corpus:"B64 FromBase64 Encodings"/FromBase64_MSDos_CodePages: Windows and MSDos decode as the code page says.
     #[test]
     fn from_base64_windows_and_msdos_code_pages() {
         assert_eq!(cps(&from_cp("5Pb8", "Windows", 850).ok().unwrap()), [245, 247, 179]);
@@ -1291,7 +1294,7 @@ mod tests {
         assert_eq!(from_cp("QQBCAA==", "Windows", 1200).ok().unwrap(), "AB");
         assert_eq!(from_cp("5Pb8", "MSDos", 1252).ok().unwrap(), "äöü");
         assert_eq!(from_cp("w6TDtsO8", "MSDos", 65001).ok().unwrap(), "äöü");
-        // Pairs outside the new cells keep main's answer, unflagged: Windows 28591 is Latin-1 (types/PVBase64.al:140).
+        // Pairs outside the new cells keep main's answer, unflagged: Windows 28591 is Latin-1 (corpus:"PV Base64 Probe"/FromBase64_Text_AndEncodings).
         take_hits();
         assert_eq!(from_cp("5Pb8", "Windows", 28591).ok().unwrap(), "äöü");
         assert_eq!(from_cp("5Pb8", "Windows", 1252).ok().unwrap(), "äöü");
@@ -1320,7 +1323,7 @@ mod tests {
         }
     }
 
-    // LOW-3: a byte order mark in the input of a cell the probe did not measure with one is refused; PVBase64.al's cells keep it.
+    // LOW-3: a byte order mark in the input of a cell the probe did not measure with one is refused; corpus:"PV Base64 Probe"'s cells keep it.
     #[test]
     fn from_base64_byte_order_mark_in_a_new_cell_is_refused() {
         // FF FE 41 00, EF BB BF 41
@@ -1334,7 +1337,7 @@ mod tests {
     }
 
     // Code pages above 65535 with Windows or MSDos: BC 28 and 29 fail the test with an exception no AL code catches (held cells
-    // of Base64LineBreaks.al, header :19-22). Code pages nobody measured (1361) and 70000 with UTF16 are refused too.
+    // of corpus:"B64 FromBase64 Encodings", the file header of corpus:"B64 LineBreaks InStream"). Code pages nobody measured (1361) and 70000 with UTF16 are refused too.
     #[test]
     fn from_base64_unmeasured_code_pages_are_refused() {
         for (name, cp) in [

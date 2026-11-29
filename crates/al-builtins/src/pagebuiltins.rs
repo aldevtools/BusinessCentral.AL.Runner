@@ -131,11 +131,11 @@ page_methods! {
     "TestRequestPage.OK#1" => TestPageOK,
     "TestRequestPage.Cancel#1" => TestPageCancel,
     "TestRequestPage.Caption#1" => TestPageCaption,
-    // reports/request-page/YRequestPageTests.al:124-161: New on a request page whose InsertAllowed is false.
+    // corpus:"LT Y Request Page Tests"/TryNewLocked, corpus:"LT Y Request Page Tests"/LockedHandler, corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse: New on a request page whose InsertAllowed is false.
     "TestRequestPage.New#1" => TestPageNew,
-    // reports/PSRequestPageEditable.al: the page-level form answers as TestPage.Editable does.
+    // corpus:"PS Rp Editable Probe": the page-level form answers as TestPage.Editable does.
     "TestRequestPage.Editable#1" => TestPageEditable,
-    // reports/request-page/P105RpNav.al and P105RpFind.al: moves, searches and Expand on a request
+    // corpus:"LT P105 RpNav Tests" and corpus:"LT P105 RpFind Tests": moves, searches and Expand on a request
     // page without a SourceTable (al-vm pages/request.rs `request_page_without_source_op`).
     "TestRequestPage.First#1" => TestPageFirst,
     "TestRequestPage.Last#1" => TestPageLast,

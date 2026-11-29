@@ -2,8 +2,8 @@
 #![cfg(test)]
 //! A subscriber whose publisher is not in the program: the app under test depends on an app that is not loaded (a
 //! `--no-deps` run), so the publisher codeunit is absent and the runtime cannot raise its events. Real BC raises them
-//! (record/table-relation/RenameBlankKeyRelation.al:722-736, Base Application's GlobalTriggerManagement logs
-//! `OnAfterOnDatabaseRename` in DatabaseRenameTrigger_NonBlank, :2104-2112). A test codeunit that can see the subscriber
+//! (corpus:"RBK Db Rename Subscriber"/AfterSetup, corpus:"RBK Db Rename Subscriber"/AfterDbRename, Base Application's GlobalTriggerManagement logs
+//! `OnAfterOnDatabaseRename` in DatabaseRenameTrigger_NonBlank, corpus:"RBK Rename Blank Relations"/DatabaseRenameTrigger_NonBlank). A test codeunit that can see the subscriber
 //! ran is not run; one that cannot see it runs as before.
 
 use super::app_outcomes_tests::outcomes_and_hits_of_apps;

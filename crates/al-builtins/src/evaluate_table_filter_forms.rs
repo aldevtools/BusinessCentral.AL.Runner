@@ -1,6 +1,6 @@
 //! Filter forms of a TableFilter condition that `Evaluate` stores in a form of its own, and the split of the conditions at commas.
 //!
-//! Pinned by format-evaluate/tablefilter-stored/TableFilterStoredText.al (al-runner issues 7188 and 7190, corpus pull request 1181),
+//! Pinned by corpus:"LT TF Stored Test" (al-runner issues 7188 and 7190, corpus pull request 1181),
 //! which gives the stored text, what the page Table Filter and GetFilters show, and the selected rows:
 //! - Text `''` (TableFilter_Text_Empty), `<>''` (_NotEmpty), `?*` (_QuestionStar) and `x*` (_PrefixStar) are kept as typed,
 //!   case as written;
@@ -12,14 +12,14 @@
 //! - an Enum ordinal no member has (2, 7, 10) is kept as the number (TableFilter_Enum_NoMember2, _NoMember7, _NoMember10).
 //!
 //! A Text value in double quotes that holds a comma, `"A,B"`, is kept as written under the assumption
-//! `tablefilter-quoted-comma-text-kept` (TableFilterEnumForms.al:709 pins only the selected row).
-//! The Text `<>` without an operand is the error `A value is expected after the '<>'.` (TableFilterEnumForms.al:780).
+//! `tablefilter-quoted-comma-text-kept` (corpus:"LT R6951 Tests"/TableFilter_Evaluate_QuotedTextComma_SelectsLiteralCommaRow pins only the selected row).
+//! The Text `<>` without an operand is the error `A value is expected after the '<>'.` (corpus:"LT R6951 Tests"/TableFilter_Evaluate_BareNotEqualText_RejectsMissingOperand).
 //! Every other form is `None` (the caller decides).
 
 use crate::value::RtType;
 
 /// The conditions of the text after `<table>:`, split at the commas outside a value in double quotes. A value in double quotes
-/// starts right after the `=` of its condition (:695 `Decimal Field=">=100,000"`, :702 followed by `,Entry No.=303`).
+/// starts right after the `=` of its condition (corpus:"LT R6951 Tests"/TableFilter_Evaluate_QuotedGroupedDecimal_SelectsBoundaryRows `Decimal Field=">=100,000"`, corpus:"LT R6951 Tests"/TableFilter_Evaluate_CompoundQuotedGroupedDecimal_SelectsBoundaryRow followed by `,Entry No.=303`).
 pub(crate) fn split_conditions(rest: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let (mut start, mut seen_eq, mut quoted) = (0, false, false);
@@ -64,7 +64,7 @@ fn group_digits(digits: &str) -> String {
 }
 
 /// True when `condition` is an unquoted Decimal `>=` filter cut at its thousands comma, `Dec=>=100`, and `next` is the group of
-/// three digits that follows (`000`): the text `Dec=>=100,000` (TableFilterStoredText.al TableFilter_Decimal_UnquotedGroupedGE
+/// three digits that follows (`000`): the text `Dec=>=100,000` (corpus:"LT TF Stored Test" TableFilter_Decimal_UnquotedGroupedGE
 /// raises the Evaluate error for it). The condition is the one before the comma.
 pub(crate) fn grouped_split_error(condition: &str, next: &str) -> bool {
     let digits = condition
@@ -156,12 +156,12 @@ pub(crate) fn code_chained_form(v: &str, len: Option<u32>) -> bool {
 }
 
 /// The stored text of a TableFilter condition on a Code or Text field that chains values of capitals, digits and single inner
-/// spaces, or `None` (format-evaluate/tablefilter-neutral/TableFilterSpacedChains.al, al-runner issue 7497; Format and the page
+/// spaces, or `None` (corpus:"FE TfChain Tests", al-runner issue 7497; Format and the page
 /// Table Filter give the text back):
-/// - terms joined by `&` or by `|`, not both: `<>A&<>B`, three `<>` (:169), `A|B`, three alternatives, `A|<>B`, `>A&<B`;
+/// - terms joined by `&` or by `|`, not both: `<>A&<>B`, three `<>` (corpus:"FE TfChain Tests"/TableFilter_Evaluate_CodeSpaced_Chains), `A|B`, three alternatives, `A|<>B`, `>A&<B`;
 /// - a term is a value, `<>` before a value, `>` or `<` before a value inside an `&` chain, a range `A..B`, `..A` or `A..`
-///   (:185), and `''` inside a `|` chain (:219, kept as written);
-/// - a value in single quotes is stored without them (:219);
+///   (corpus:"FE TfChain Tests"/TableFilter_Evaluate_CodeSpaced_RangesAndSingles), and `''` inside a `|` chain (corpus:"FE TfChain Tests"/TableFilter_Evaluate_CodeSpaced_QuotedValues, kept as written);
+/// - a value in single quotes is stored without them (corpus:"FE TfChain Tests"/TableFilter_Evaluate_CodeSpaced_QuotedValues);
 /// - `*` and `?` in an unquoted value alone or after `<>`, not in a range: `BIN E*`, `<>BIN E*`, `* EAST`, `BIN*WEST`, `BIN ?AST`
 ///   (:202);
 /// - `@` before lower-case words alone: `@bin east`, stored in capitals on a Code field and as written on a Text field (:202,
