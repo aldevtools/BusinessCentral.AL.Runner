@@ -1,4 +1,3 @@
-// The corpus probe ListNewLineExtraCodeCodedLaterRelationCode.al of corpus pull request 1681 (al-runner issue 9606), whole.
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/properties/devenv-tablerelation-property
 // Scope: in-scope
 // local object: a List page with page code and three CardPart FactBoxes whose third enqueues a page background task, whose
@@ -8,11 +7,16 @@
 //   codeunit 83592
 // Probe (al-runner issue 9606): the page of ListNewLineExtraCodeCodedRecModify.al's repro, whose Value control declares
 //   TableRelation = "LT NZ4 Choice".Value where("Group Code" = field("Group Code"), "Line Entry No." = field("Entry No."),
-//   Active = const(true)), and whose table field Value has an OnValidate of its own that clears Shown. After the new line lands,
-//   the test types V into Value: with no choice row, with an active choice row V of the line, with an inactive one, and with an
-//   active choice row V of another line. The page is opened with Page.RunModal on a record filtered to one empty group.
-//   Readings: what the page and its parts show after each SetValue, the rows after OK, the detail and stamp tables. Measured on
-//   a local BC 29.1 OnPrem w1 container.
+//   Active = const(true)), and whose table field Value has an OnValidate of its own that clears Shown and sets Checked, a field
+//   only it writes, which the page shows. After the new line lands, the test types V into Value: with no choice row, with an
+//   active choice row V of the line, with an inactive one, with an active choice row V of another line, and with an active
+//   choice row of the line that holds v (another case) or VX (starts with V). The page is opened with Page.RunModal on a record
+//   filtered to one empty group. Readings: what the page and its parts show after each SetValue, the rows after OK, the detail
+//   and stamp tables, and, in the cells with a choice row, whether that row's line is the saved line (same or other). In every
+//   cell the page shows and saves the typed V and the table trigger's Checked. Measured on a local BC 29.1 OnPrem w1
+//   container; CI measured 27.5, 28.5 and 29.0 with the same values.
+// Not measured: a TableRelation on the table field instead of the page control, ValidateTableRelation = false, and a relation
+//   to a field that is not part of the related table's key.
 // BC versions: 27, 28, 29
 table 83580 "LT NZ4 Line"
 {
@@ -38,10 +42,13 @@ table 83580 "LT NZ4 Line"
             trigger OnValidate()
             begin
                 Shown := '';
+                Checked := 'Checked';
             end;
         }
         field(7; Shown; Text[30]) { }
         field(8; Status; Text[10]) { }
+        // Written only by the OnValidate of Value.
+        field(9; Checked; Text[10]) { }
     }
 
     keys
@@ -316,6 +323,7 @@ page 83590 "LT NZ4 Lines"
                 }
                 field(Shown; Rec.Shown) { ApplicationArea = All; }
                 field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Checked; Rec.Checked) { ApplicationArea = All; }
                 field(Kind; Kind) { ApplicationArea = All; Editable = false; }
             }
         }
@@ -425,8 +433,8 @@ codeunit 83592 "LT NZ4 Tests"
     begin
         Initialize();
         Opener.Open('G1');
-        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 ', Shown);
-        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
     end;
@@ -438,12 +446,13 @@ codeunit 83592 "LT NZ4 Tests"
         Opener: Codeunit "LT NZ4 Opener";
     begin
         Initialize();
-        AddChoice(0, true);
+        AddChoice(0, true, 'V');
         Opener.Open('G1');
-        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 ', Shown);
-        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
+        Check('choice', 'same', ChoiceLine());
     end;
 
     [Test]
@@ -453,10 +462,10 @@ codeunit 83592 "LT NZ4 Tests"
         Opener: Codeunit "LT NZ4 Opener";
     begin
         Initialize();
-        AddChoice(0, false);
+        AddChoice(0, false, 'V');
         Opener.Open('G1');
-        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 ', Shown);
-        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
     end;
@@ -468,12 +477,45 @@ codeunit 83592 "LT NZ4 Tests"
         Opener: Codeunit "LT NZ4 Opener";
     begin
         Initialize();
-        AddChoice(1, true);
+        AddChoice(1, true, 'V');
         Opener.Open('G1');
-        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 ', Shown);
-        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
         Check('details', 'A1;A2;', Details());
         Check('stamps', 'Value V;', Stamps());
+        Check('choice', 'other', ChoiceLine());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure NewLine_LaterSetValueRelatedRowOfTheLineInOtherCaseFieldWithCode_KeepsTypedValue()
+    var
+        Opener: Codeunit "LT NZ4 Opener";
+    begin
+        Initialize();
+        AddChoice(0, true, 'v');
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+        Check('choice', 'same', ChoiceLine());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure NewLine_LaterSetValueRelatedRowOfTheLineStartsWithTypedFieldWithCode_KeepsTypedValue()
+    var
+        Opener: Codeunit "LT NZ4 Opener";
+    begin
+        Initialize();
+        AddChoice(0, true, 'VX');
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Checked/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied/Checked;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+        Check('choice', 'same', ChoiceLine());
     end;
 
     [ModalPageHandler]
@@ -484,7 +526,7 @@ codeunit 83592 "LT NZ4 Tests"
         Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
         Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
         Lines.Value.SetValue(TypedValue);
-        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Checked.Value() + '/' + Lines.Kind.Value();
         Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
         Lines.OK().Invoke();
     end;
@@ -512,7 +554,7 @@ codeunit 83592 "LT NZ4 Tests"
         Line.SetRange("Group Code", 'G1');
         if Line.FindSet() then
             repeat
-                Result += Line.Name + '/' + Line.Note + '/' + Line.Mark + '/' + Line.Value + '/' + Line.Shown + '/' + Line.Status + ';';
+                Result += Line.Name + '/' + Line.Note + '/' + Line.Mark + '/' + Line.Value + '/' + Line.Shown + '/' + Line.Status + '/' + Line.Checked + ';';
             until Line.Next() = 0;
     end;
 
@@ -536,9 +578,9 @@ codeunit 83592 "LT NZ4 Tests"
             until Stamp.Next() = 0;
     end;
 
-    // Inserts the choice V for group G1 and the line the next new line becomes plus Offset, active or not: the line's
+    // Inserts the choice Value for group G1 and the line the next new line becomes plus Offset, active or not: the line's
     // AutoIncrement number is read from a row inserted and deleted in another group first.
-    local procedure AddChoice(Offset: Integer; Active: Boolean)
+    local procedure AddChoice(Offset: Integer; Active: Boolean; Value: Text[30])
     var
         Line: Record "LT NZ4 Line";
         Choice: Record "LT NZ4 Choice";
@@ -547,13 +589,26 @@ codeunit 83592 "LT NZ4 Tests"
         Line.Insert();
         Choice."Group Code" := 'G1';
         Choice."Line Entry No." := Line."Entry No." + 1 + Offset;
-        Choice.Value := 'V';
+        Choice.Value := Value;
         Choice.Active := Active;
         Choice.Insert();
         Line.Delete();
         Commit();
     end;
 
+    // Whether the choice row's line is the line the page saved: same or other.
+    local procedure ChoiceLine(): Text
+    var
+        Line: Record "LT NZ4 Line";
+        Choice: Record "LT NZ4 Choice";
+    begin
+        Line.SetRange("Group Code", 'G1');
+        if not (Line.FindFirst() and Choice.FindFirst()) then
+            exit('none');
+        if Choice."Line Entry No." = Line."Entry No." then
+            exit('same');
+        exit('other');
+    end;
 
     local procedure Check(What: Text; Expected: Text; Actual: Text)
     begin
