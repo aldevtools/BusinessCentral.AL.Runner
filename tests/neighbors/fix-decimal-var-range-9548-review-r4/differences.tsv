@@ -1,2 +1,1 @@
 # key	entry
-NB DVR4 Tests::Callee_WriteSameThenPast	ASSUMED decimal-var-field-range (corpus PR 1669, VarArgument_Cells field_varset_1e16: the parameter holds the field value at the raising write)

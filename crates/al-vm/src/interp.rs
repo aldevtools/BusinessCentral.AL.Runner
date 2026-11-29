@@ -1286,6 +1286,7 @@ impl Session {
         kept: &[usize],
         f: &mut Frame,
     ) -> Result<(), Signal> {
+        crate::var_decimal_field::mark_written_back(f, args);
         for (i, (a, v)) in args.iter().zip(finals).enumerate() {
             if let ir::Arg::Ref(p) = a
                 && !kept.contains(&i)

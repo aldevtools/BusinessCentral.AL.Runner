@@ -1,5 +1,4 @@
-// Each test expects main's answer, except Callee_WriteSameThenPast (the measured answer of `field_varset_1e16`: the
-// parameter still holds the field's value at the raising write).
+// Each test expects main's answer.
 codeunit 50543 "NB DVR4 Tests"
 {
     Subtype = Test;
@@ -31,8 +30,7 @@ codeunit 50543 "NB DVR4 Tests"
         Row: Record "NB DVR4 Row";
     begin
         Row.Amount := 1;
-        asserterror Probe.SameThenPast(Row);
-        Check('samethenpast', GetLastErrorCode() + '; after ' + Probe.Show(Row.Amount), 'OutsidePermittedRange; after 1');
+        Check('samethenpast', Probe.SameThenPast(Row), 'ok: big 10 e15');
     end;
 
     [Test]

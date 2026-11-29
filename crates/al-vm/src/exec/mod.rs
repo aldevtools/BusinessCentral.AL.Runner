@@ -548,11 +548,11 @@ pub(crate) enum AuxSite {
         /// The query is a global variable of the routine's object: its slot (`query_reopen`).
         global: Option<usize>,
     },
-    /// The value, checked before `:=` stores it into `var` Decimal parameter `i` (`Session::var_decimal_store`), for a
-    /// right side `var_decimal_field::checked_store` names.
+    /// The value `:=` or a loop stores into `var` Decimal parameter `i` (`Session::var_decimal_store`): checked before the
+    /// store for a right side `var_decimal_field::checked_store` names (`store`), and marking the parameter written.
     VarDecimal {
         i: u16,
-        store: al_builtins::ops::VarStore,
+        store: Option<al_builtins::ops::VarStore>,
     },
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {

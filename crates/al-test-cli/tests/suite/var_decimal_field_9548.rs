@@ -33,6 +33,12 @@ codeunit 50101 "VD Probe"
             'inthenpast': SetInThenPast(Row.Amount, 10000000000000000.0);
             'samethenpast': SetSameThenPast(Row.Amount, 10000000000000000.0);
             'passoninthenpast': PassOnInThenPast(Row.Amount);
+            'samecheckedthenpast': SetCheckedThenPast(Row.Amount, 1, 10000000000000000.0);
+            'evaluatesamethenpast': EvaluateSameThenPast(Row.Amount, 10000000000000000.0);
+            'passonsamethenpast': PassOnSameThenPast(Row.Amount);
+            'foreachsamethenpast': ForeachSameThenPast(Row.Amount, 10000000000000000.0);
+            'clearthenpast': ClearThenPast(Row.Amount, 10000000000000000.0);
+            'twosubscriberssame': OnSetSameTwo(Row.Amount);
             'twosubscribers': OnSetTwo(Row.Amount);
             'listget1': ListGetAt(Row.Amount, 1);
             'listget2': ListGetAt(Row.Amount, 2);
@@ -48,8 +54,20 @@ codeunit 50101 "VD Probe"
     local procedure SetToNonDebuggable(var X: Decimal; V: Decimal) begin X := V; end;
     // A write in range before the raising write: no cell measures the field after the error (round-3 review follow-up).
     local procedure SetInThenPast(var X: Decimal; V: Decimal) begin X := 5; X := V; end;
-    // The earlier write leaves the value the field had (1): the parameter holds the field's value at the raising write.
+    // An earlier write of the value the field has (1), by each write path: no cell measures a write before the raising one.
     local procedure SetSameThenPast(var X: Decimal; V: Decimal) begin X := 1; X := V; end;
+    local procedure SetCheckedThenPast(var X: Decimal; W: Decimal; V: Decimal) begin X := W; X := V; end;
+    local procedure EvaluateSameThenPast(var X: Decimal; V: Decimal) begin Evaluate(X, '1'); X := V; end;
+    local procedure PassOnSameThenPast(var X: Decimal) begin SetTo(X, 1); SetTo(X, 10000000000000000.0); end;
+    local procedure ClearThenPast(var X: Decimal; V: Decimal) begin Clear(X); X := V; end;
+    local procedure ForeachSameThenPast(var X: Decimal; V: Decimal)
+    var
+        L: List of [Decimal];
+    begin
+        L.Add(1);
+        foreach X in L do;
+        X := V;
+    end;
     local procedure PassOnInThenPast(var X: Decimal) begin X := 5; SetTo(X, 10000000000000000.0); end;
     local procedure ListGetAt(var X: Decimal; I: Integer)
     var
@@ -72,6 +90,9 @@ codeunit 50101 "VD Probe"
     [IntegrationEvent(false, false)]
     local procedure OnSetTwo(var X: Decimal) begin end;
 
+    [IntegrationEvent(false, false)]
+    local procedure OnSetSameTwo(var X: Decimal) begin end;
+
     // A TryFunction callee whose result is used: no cell measures it (field_trycallee_1e16 calls it as a statement).
     procedure TryCalleeUsed(): Text
     var
@@ -88,6 +109,8 @@ codeunit 50101 "VD Probe"
         Row: Record "VD Row";
     begin
         Row.Amount := 1;
+        if Name = 'clearthenpast' then
+            Row.Amount := 0;
         if TryCell(Name, Row) then
             exit('ok');
         exit(GetLastErrorCode() + '; after ' + Format(Row.Amount));
@@ -174,6 +197,18 @@ codeunit 50102 "VD Subscriber"
     local procedure SetPastOnEvent(var X: Decimal) begin if X = 5 then X := 10000000000000000.0; end;
 }
 
+// Two subscribers of one event, in either order: the first to run writes the value the field has, the second past the range.
+codeunit 50104 "VD Same Subscribers"
+{
+    SingleInstance = true;
+    var Calls: Integer;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"VD Probe", 'OnSetSameTwo', '', false, false)]
+    local procedure SameOrPastA(var X: Decimal) begin Calls += 1; if Calls mod 2 = 1 then X := 1 else X := 10000000000000000.0; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"VD Probe", 'OnSetSameTwo', '', false, false)]
+    local procedure SameOrPastB(var X: Decimal) begin Calls += 1; if Calls mod 2 = 1 then X := 1 else X := 10000000000000000.0; end;
+}
+
 codeunit 50103 "VD Tests"
 {
     Subtype = Test;
@@ -196,7 +231,13 @@ codeunit 50103 "VD Tests"
     [Test] procedure TryCalleeUsed() begin if Probe.TryCalleeUsed() <> 'ok' then Error('%1', Probe.TryCalleeUsed()); end;
     [Test] procedure ListGet1() begin if Probe.Cell('listget1') <> 'OutsidePermittedRange; after 1' then Error('%1', Probe.Cell('listget1')); end;
     [Test] procedure ListGet2() begin if Probe.Cell('listget2') <> 'ok' then Error('%1', Probe.Cell('listget2')); end;
-    [Test] procedure SameThenPast() begin if Probe.Cell('samethenpast') <> 'OutsidePermittedRange; after 1' then Error('%1', Probe.Cell('samethenpast')); end;
+    [Test] procedure SameThenPast() begin if Probe.Cell('samethenpast') <> 'ok' then Error('%1', Probe.Cell('samethenpast')); end;
+    [Test] procedure SameCheckedThenPast() begin if Probe.Cell('samecheckedthenpast') <> 'ok' then Error('%1', Probe.Cell('samecheckedthenpast')); end;
+    [Test] procedure EvaluateSameThenPast() begin if Probe.Cell('evaluatesamethenpast') <> 'ok' then Error('%1', Probe.Cell('evaluatesamethenpast')); end;
+    [Test] procedure ClearThenPast() begin if Probe.Cell('clearthenpast') <> 'ok' then Error('%1', Probe.Cell('clearthenpast')); end;
+    [Test] procedure ForeachSameThenPast() begin if Probe.Cell('foreachsamethenpast') <> 'ok' then Error('%1', Probe.Cell('foreachsamethenpast')); end;
+    [Test] procedure PassOnSameThenPast() begin if Probe.Cell('passonsamethenpast') <> 'ok' then Error('%1', Probe.Cell('passonsamethenpast')); end;
+    [Test] procedure TwoSubscribersSame() begin if Probe.Cell('twosubscriberssame') <> 'ok' then Error('%1', Probe.Cell('twosubscriberssame')); end;
     [Test] procedure InThenPast() begin Probe.Cell('inthenpast'); end;
     [Test] procedure PassOnInThenPast() begin Probe.Cell('passoninthenpast'); end;
     [Test] procedure TwoSubscribers() begin Probe.Cell('twosubscribers'); end;
@@ -255,9 +296,7 @@ fn a_used_tryfunction_callee_and_another_list_index_keep_main() {
     for test in ["TryCalleeUsed", "ListGet2"] {
         keeps_main(test);
     }
-    for test in ["ListGet1", "SameThenPast"] {
-        served(test);
-    }
+    served("ListGet1");
 }
 
 #[test]
@@ -265,6 +304,24 @@ fn a_write_past_the_range_after_an_earlier_write_keeps_main() {
     // No cell measures the field after the error when the parameter no longer holds the field's value: the callee, the
     // passing-on caller or an earlier subscriber wrote it first.
     for test in ["InThenPast", "PassOnInThenPast", "TwoSubscribers"] {
+        keeps_main(test);
+    }
+}
+
+#[test]
+fn a_write_past_the_range_after_an_earlier_write_of_the_fields_value_keeps_main() {
+    // No cell writes the parameter before the raising write: an earlier write that leaves the field's value (an unchecked
+    // `:=`, a checked `:=`, a builtin's write-back, a loop variable, a callee it was passed on to, an earlier subscriber)
+    // keeps main too.
+    for test in [
+        "SameThenPast",
+        "SameCheckedThenPast",
+        "EvaluateSameThenPast",
+        "ForeachSameThenPast",
+        "ClearThenPast",
+        "PassOnSameThenPast",
+        "TwoSubscribersSame",
+    ] {
         keeps_main(test);
     }
 }

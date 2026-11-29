@@ -12,10 +12,13 @@
 //!   field's value each was bound to ([`Bound`]); it goes to the callee's `Frame::decimal_fields`, or to the subscribers of a
 //!   publisher ([`Session::subscriber_decimal_fields`]).
 //! - [`Session::var_decimal_store`] (`AuxSite::VarDecimal`) and [`Session::var_decimal_builtin_back`] (a builtin's
-//!   write-back): on a bound parameter that still holds the field's value the value goes to the field range rule before the
-//!   parameter holds it. Every cell raises at a write to a parameter that holds it; after an earlier write changed the
-//!   parameter (in the callee, the passing-on caller or an earlier subscriber) the write keeps main's store: no cell
-//!   measures the field after that error.
+//!   write-back): on a bound parameter not written since it was bound the value goes to the field range rule before the
+//!   parameter holds it. In every cell the raising write is the first write to the parameter. Every write marks the
+//!   parameter written ([`Bound::mark`]): each `:=` and loop variable of a `var` Decimal parameter (the compiler), each
+//!   builtin's by-reference operand, each `var` argument a call writes back ([`mark_written_back`]) and each subscriber an
+//!   event's binding reaches ([`Session::subscriber_decimal_fields`]). A later write then keeps main's store, also when the
+//!   earlier write left the field's value: no cell writes the parameter before the raising write (cells
+//!   `field_varset_in_then_past` and `field_varset_same_then_past` asked).
 
 use crate::{Frame, Session};
 use al_builtins::builtin_id::BuiltinId;
@@ -24,6 +27,7 @@ use al_builtins::ops::{self, VarStore};
 use al_builtins::value::{RtType, Value};
 use al_ir as ir;
 use rust_decimal::Decimal;
+use std::cell::Cell;
 
 /// Whether a call to routine `r` may bind a field (`RoutineFacts::var_decimals`): a procedure (`is_trigger` false) with the
 /// attributes of a callee, publisher or subscriber the cells measure ([`CALLEE_ATTRIBUTES`], `EventSubscriber`) that declares
@@ -101,18 +105,28 @@ const BOUND: usize = 32;
 
 /// The parameters of a call bound to a record field (`Frame::decimal_fields`): one bit each for the first [`BOUND`]
 /// parameters, one more bit each (`i + BOUND`) when the record is temporary, and per bound parameter the field's value at
-/// the call that bound it (the origin; passed on and to the subscribers unchanged).
+/// the call that bound it (the origin; passed on and to the subscribers unchanged). `written` has bit `i` once parameter
+/// `i` was written (or handed on) after it was bound.
 #[derive(Debug, Default)]
 pub(crate) struct Bound {
     bits: u64,
     origin: Vec<Decimal>,
+    written: Cell<u32>,
 }
 
 impl Bound {
-    /// Parameter `i`: `Some` with the record's kind and the field's value when it is bound, `None` when not (or past
-    /// [`BOUND`]).
+    /// Parameter `i`: `Some` with the record's kind and the field's value when it is bound and not written since, `None`
+    /// when not (or past [`BOUND`]).
     fn get(&self, i: usize) -> Option<(bool, Decimal)> {
-        (i < BOUND && self.bits & (1 << i) != 0).then(|| (self.bits & (1 << (i + BOUND)) != 0, self.origin[i]))
+        let bound = i < BOUND && self.bits & (1 << i) != 0 && self.written.get() & (1 << i) == 0;
+        bound.then(|| (self.bits & (1 << (i + BOUND)) != 0, self.origin[i]))
+    }
+
+    /// Parameter `i` was written: a later write keeps main's store.
+    fn mark(&self, i: usize) {
+        if i < BOUND {
+            self.written.set(self.written.get() | (1 << i));
+        }
     }
 
     /// Binds parameter `i` (below [`BOUND`]) to a field of a record that is `temporary` or not, holding `origin`.
@@ -133,6 +147,19 @@ impl Bound {
 /// Parameter `i` of `bound`, as [`Bound::get`].
 fn binding(bound: Option<&Bound>, i: usize) -> Option<(bool, Decimal)> {
     bound.and_then(|b| b.get(i))
+}
+
+/// Marks each parameter of frame `f` that `args` of a call hand on by reference written, as the call writes them back
+/// (`Session::write_backs`): the callee may have written them.
+pub(crate) fn mark_written_back(f: &Frame, args: &[ir::Arg]) {
+    let Some(bound) = f.decimal_fields.as_deref() else {
+        return;
+    };
+    for a in args {
+        if let ir::Arg::Ref(ir::Place::Local(i)) = a {
+            bound.mark(*i);
+        }
+    }
 }
 
 impl Session {
@@ -258,55 +285,69 @@ impl Session {
 
     /// The bindings of the parameters of subscriber `subscriber` of a raise whose bound publisher parameters are `publisher`
     /// ([`Session::publisher_decimal_fields`]); `map` gives the publisher parameter of each subscriber parameter. Measured:
-    /// a subscriber in a codeunit, with the one attribute `EventSubscriber`, and the `var` Decimal parameter (codeunit 73115).
-    /// Each keeps the field's value of the publisher's binding. `None` for any other subscriber.
+    /// a subscriber in a codeunit, with the one attribute `EventSubscriber`, and the `var` Decimal parameter (codeunit 73115,
+    /// one subscriber per event). Each keeps the field's value of the publisher's binding. `None` for any other subscriber.
+    /// Called for every subscriber of the raise: each publisher parameter it reaches is marked written, so a later
+    /// subscriber keeps main's store (the earlier one may have written it).
     pub(crate) fn subscriber_decimal_fields(
         &self,
         publisher: Option<&Bound>,
         subscriber: (usize, usize),
         map: &[Option<usize>],
     ) -> Option<Box<Bound>> {
+        let publisher = publisher?;
         let program = &self.engine.program;
         let r = &program.objects[subscriber.0].routines[subscriber.1];
-        let measured =
-            program.objects[subscriber.0].kind == ir::ObjKind::Codeunit && only_attribute(r, &["EventSubscriber"]);
-        if publisher.is_none() || !measured {
-            return None;
-        }
+        let measured = self.engine.routine_facts(subscriber.0, subscriber.1).var_decimals
+            && program.objects[subscriber.0].kind == ir::ObjKind::Codeunit
+            && only_attribute(r, &["EventSubscriber"]);
         let mut bound = Bound::default();
         for (i, m) in map.iter().enumerate().take(BOUND) {
-            if let Some((temporary, origin)) = m.and_then(|j| binding(publisher, j))
+            if let Some((temporary, origin)) = m.and_then(|j| publisher.get(j))
+                && measured
                 && r.by_var.get(i) == Some(&true)
                 && matches!(r.locals[i].ty, RtType::Decimal)
             {
                 bound.bind(i, temporary, origin);
             }
         }
+        for j in map.iter().flatten() {
+            publisher.mark(*j);
+        }
         bound.boxed()
     }
 
-    /// `AuxSite::VarDecimal`: the value `v` about to be stored by the write `store` into `var` Decimal parameter `i`. On a
-    /// bound parameter that holds the field's value (every cell raises at such a write) the field range rule decides before
-    /// the parameter holds the value (`ops::field_write_range`, writer `FieldWrite::VarArgument`). A parameter an earlier
-    /// write changed keeps main's store: no cell measures the field after that error (cell `field_varset_in_then_past`
-    /// asked). Any other parameter keeps main's store too.
-    pub(crate) fn var_decimal_store(&self, f: &Frame, i: u16, store: VarStore, v: &Value) -> Result<(), Signal> {
+    /// `AuxSite::VarDecimal`: the value `v` about to be stored into `var` Decimal parameter `i` by the write `store` (`None`:
+    /// a write no cell measures, or a loop variable). On a bound parameter not written since it was bound (in every cell the
+    /// raising write is the first) the field range rule decides before the parameter holds the value
+    /// (`ops::field_write_range`, writer `FieldWrite::VarArgument`). Then the parameter is marked written: a later write
+    /// keeps main's store, as does any other parameter.
+    pub(crate) fn var_decimal_store(
+        &self,
+        f: &Frame,
+        i: u16,
+        store: Option<VarStore>,
+        v: &Value,
+    ) -> Result<(), Signal> {
         let i = usize::from(i);
-        let (Value::Decimal(d), Some((temporary, origin))) = (v, binding(f.decimal_fields.as_deref(), i)) else {
+        let Some(bound) = f.decimal_fields.as_deref() else {
             return Ok(());
         };
-        let holds_field = f.locals.get(i).is_some_and(|x| x.identical(&Value::Decimal(origin)));
-        if holds_field {
-            ops::field_write_range(*d, ops::FieldWrite::VarArgument(store), || Some(temporary))
-        } else {
-            Ok(())
+        if let (Some(store), Value::Decimal(d), Some((temporary, origin))) = (store, v, bound.get(i)) {
+            // A write path that set no mark keeps main's store too when it changed the value (`Value::identical`: the
+            // same value at the same scale).
+            if f.locals.get(i).is_some_and(|x| x.identical(&Value::Decimal(origin))) {
+                ops::field_write_range(*d, ops::FieldWrite::VarArgument(store), || Some(temporary))?;
+            }
         }
+        bound.mark(i);
+        Ok(())
     }
 
     /// The values builtin `id` left in its by-reference operands `values` (`args`), before they are written back, in a frame
     /// with a bound parameter: `L.Get(1, X)` as a statement, the index 1, into a bound `X` goes to the field range rule as
     /// `VarStore::ListGet` (codeunit 73113 `ListGet`, `field_listget_1e16`, `field_listget_back`). Every other builtin keeps
-    /// main's write-back.
+    /// main's write-back. Each by-reference operand is a write: it marks the parameter written.
     pub(crate) fn var_decimal_builtin_back(
         &self,
         id: BuiltinId,
@@ -317,13 +358,11 @@ impl Session {
         // The site's value arguments are blanked (`BuiltinSite::args`): the index is the value the call read.
         let index_one = matches!(values.first(), Some(Value::Integer(1)));
         let measured = id == al_builtins::builtin_id::ids::LIST_GET_2 && !self.ret_used && index_one;
-        if !measured {
-            return Ok(());
-        }
+        let store = measured.then_some(VarStore::ListGet);
         for (a, v) in args.iter().zip(values) {
             if let ir::Arg::Ref(ir::Place::Local(i)) = a {
                 let i = u16::try_from(*i).unwrap_or(u16::MAX);
-                self.var_decimal_store(f, i, VarStore::ListGet, v)?;
+                self.var_decimal_store(f, i, store, v)?;
             }
         }
         Ok(())
