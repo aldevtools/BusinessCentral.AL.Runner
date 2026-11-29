@@ -119,7 +119,9 @@ impl Session {
 
     /// A test codeunit begins (before its OnRun). Under a test runner codeunit with TestIsolation = Function (`on`) the
     /// NumberSequence and IsolatedStorage calls of its OnRun and of each test are logged until the codeunit ends, for
-    /// [`Session::restore_storage_checkpoint`]; otherwise no log is kept, also none an earlier codeunit left.
+    /// [`Session::restore_storage_checkpoint`]; otherwise no log is kept, also none an earlier codeunit left. The caller
+    /// passes `on` only when the tests that run are the codeunit's `[Test]` methods in declaration order from its first one,
+    /// none left out between them (al-testrun `run.rs` `runs_from_the_first_test`), so test a is the codeunit's first test.
     pub fn begin_runner_log(&mut self, on: bool) {
         self.unmeasured.runner_log = on.then(runner_rollback::Log::default);
     }

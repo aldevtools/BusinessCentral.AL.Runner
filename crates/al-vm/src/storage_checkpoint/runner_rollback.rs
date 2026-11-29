@@ -127,7 +127,9 @@ impl Log {
         &self.on_run
     }
 
-    /// The test that ends now is the codeunit's first: no test ended before it ([`Log::note_ended`]).
+    /// The test that ends now is the codeunit's first: no test ended before it ([`Log::note_ended`]), and the log is kept
+    /// only when the tests that run start with the codeunit's first `[Test]` method, none left out between them
+    /// ([`Session::begin_runner_log`](crate::Session::begin_runner_log)).
     pub(crate) fn first_test(&self) -> bool {
         self.tests_ended == 0
     }
