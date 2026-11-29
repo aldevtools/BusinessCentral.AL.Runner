@@ -5,7 +5,9 @@
 //! with a page background task; `al-vm` pages/code_inserted_coded.rs `CodedObjects::Extra`). The probe is read from its copy in
 //! the neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtraCodeCoded};
+use al_builtins::assumptions::Assumption::{
+    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedPageProperties,
+};
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
@@ -62,11 +64,12 @@ fn issue_8826_neighbors_are_refused() {
 
 /// The review's neighbors, each in a codeunit of its own. Two plain pages main runs (a page with only OnOpenPage, and one whose
 /// code neither inserts nor saves) keep main's way, unflagged. Every fact the cells do not measure keeps main's way or is
-/// refused: a page property, another sort order, fewer page triggers, other part triggers, a part page property, a part
-/// control property, an action property, a part that enqueues no background task, OnOpenPage writing another table, OpenEdit,
+/// refused: a page property, another sort order, fewer page triggers, other part triggers, a part control property, a part
+/// that enqueues no background task, OnOpenPage writing another table, OpenEdit,
 /// a RunModal without a filter and Update(true); a part writing at the open, a field of Rec set or another table written
 /// between the save and the Update, Previous() then Next() or Close() after the Value SetValue, and the logging page whose
-/// control does nothing are refused.
+/// control does nothing are refused. An action Caption and a part page's Editable = false, kinds the cells of
+/// ListNewLineExtraCodeCodedPageProperties.al measure (issue 9602), pass flagged.
 #[test]
 fn issue_8834_review_neighbors() {
     let src = format!("{PROBE}\n{MORE}");
@@ -94,6 +97,15 @@ fn issue_8834_review_neighbors() {
             "LT NG4 Keyed Tests" | "LT NG4 Ad Hoc Tests" => {
                 assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}");
                 assert!(!marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
+            }
+            // An action Caption and a part page's Editable = false are kinds ListNewLineExtraCodeCodedPageProperties.al measures
+            // (:1342, :1356; al-runner issue 9602).
+            "LT NG3 Action Tests" | "LT NG3 Locked Part Tests" => {
+                assert_eq!(*r, Outcome::Pass, "{name}");
+                assert!(
+                    marks.contains(&ListNewLineExtraCodeCodedPageProperties),
+                    "{name}: {marks:?}"
+                );
             }
             _ => assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}"),
         }

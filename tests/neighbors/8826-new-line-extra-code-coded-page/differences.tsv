@@ -24,3 +24,7 @@ LT NG3 Idle Control Tests::NewLine_LoggingPageControlDoesNothing_ShowsAndSavesTh
 LT NG3 Update True Tests::NewLine_UpdateTrue_ShowsAndSavesTheRow	REFUSED CurrPage.Update on a page that shows no row
 # The two plain pages of point 1, the facts the cells do not measure, OpenEdit and a RunModal without a filter keep the
 # base's way, the same on both.
+# An action Caption and a part page's Editable = false are property kinds ListNewLineExtraCodeCodedPageProperties.al measures
+# (al-runner issue 9602): the base refused the landing's refresh; the head runs the page-with-code steps.
+LT NG3 Action Tests::NewLine_ActionProperty_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1342)
+LT NG3 Locked Part Tests::NewLine_PartPageProperty_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1356)
