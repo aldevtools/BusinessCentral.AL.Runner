@@ -39,7 +39,9 @@ pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
 mod hub_sequences;
 mod sequence_start;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use sequence_start::{CommitBy, CommitPlace, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use sequence_start::{
+    CommitBy, CommitPlace, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind,
+};
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
