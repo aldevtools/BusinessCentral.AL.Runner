@@ -46,8 +46,8 @@ fn outcomes_of_apps(apps: &[(&str, &[&str], &str)], codeunit: &str) -> Vec<(Stri
 }
 
 // ADR-046 decision 1: an ordinary codeunit's subscribers to "Extension Triggers" run at its app's install
-// (events/platform-triggers/PeVFixtures.al:395-407, PeVTests.al:284-285): the per-company one in the session company,
-// the per-database one with CompanyName() empty (record/BfInstallTests.al:138-140, `blank`).
+// (corpus:"LT V Subs"/ExtInstallPerCompany, corpus:"LT V Subs"/ExtInstallPerDatabase, corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted): the per-company one in the session company,
+// the per-database one with CompanyName() empty (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, `blank`).
 #[test]
 fn an_extension_triggers_subscriber_of_the_app_runs_per_company_then_per_database() {
     let o = outcomes(
@@ -113,13 +113,13 @@ fn tables_whose_install_rows_depend_on_the_order_of_the_routines_follow_ascendin
     for (n, r) in &o {
         assert_eq!(*r, Outcome::Pass, "{n}: {o:?}");
     }
-    // The order is pinned (install-upgrade/install-order/UrBlockOrderTests.al:59-81): no pass rests on an assumption.
+    // The order is pinned (corpus:"LT UR Block Order Tests"/MainApp_InstallRoutines_OrderAcrossIdBlocks): no pass rests on an assumption.
     for (n, h) in &hits {
         assert!(h.is_empty(), "{n}: {hits:?}");
     }
 }
 
-// ADR-046 amendment 3: ids above 99999 could not be published on the sandbox (UrBlockOrderTests.al:9-11), so the order of
+// ADR-046 amendment 3: ids above 99999 could not be published on the sandbox (the file header of corpus:"LT UR Block Order Tests"), so the order of
 // a routine with such an id against another is the same integer comparison, under assumption
 // `install-order-ids-above-probed-range`.
 #[test]
@@ -160,7 +160,7 @@ fn a_table_two_install_subscribers_of_one_codeunit_write_is_not_known() {
 }
 
 // ADR-046 amendment 1, A2 d (kept by amendment 3 where the order is not pinned): SystemRowVersion orders rows across tables
-// (record/BfInstallTests.al:8-9), so in an app with two install routines in one part in different
+// (the file header of corpus:"LT BF Install Tests"), so in an app with two install routines in one part in different
 // blocks of 65536 ids, the row version of a row install code wrote shows their order. A row
 // the test wrote itself is answered.
 #[test]
@@ -189,8 +189,8 @@ fn the_row_version_of_an_install_row_is_refused_when_the_order_of_the_routines_i
 // ADR-046 amendment 3: install codeunits of one app run in ascending object id in each company and in the per-database
 // part, whatever their names and source order, and a SingleInstance codeunit's state carries from one to the next and
 // starts again per part (corpus PR 807, writer UM, branch al-runtime-rs-staging-pub-um e3b2eedf,
-// tests/al-language/install-upgrade/install-order/UmInstallOrder.al:120-125; fact 5 for subscribers between them,
-// record/BfInstallTests.al:239). Until that file is in the pinned corpus a test that reads what
+// corpus:"LT UM Install Order Tests"/InstallCodeunits_OneApp_RunOrderPerPart; fact 5 for subscribers between them,
+// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder). Until that file is in the pinned corpus a test that reads what
 // they wrote is a flagged pass.
 #[test]
 fn install_routines_of_one_app_run_in_ascending_object_id_and_share_single_instance_state() {
@@ -230,16 +230,16 @@ fn install_routines_of_one_app_run_in_ascending_object_id_and_share_single_insta
     for (n, r) in &o {
         assert_eq!(*r, Outcome::Pass, "{n}: {o:?}");
     }
-    // The order is pinned (install-upgrade/install-order/UrBlockOrderTests.al:59-81): no pass rests on an assumption.
+    // The order is pinned (corpus:"LT UR Block Order Tests"/MainApp_InstallRoutines_OrderAcrossIdBlocks): no pass rests on an assumption.
     for (n, h) in &hits {
         assert!(h.is_empty(), "{n}: {hits:?}");
     }
 }
 
 // ADR-046 amendment 1, A4 items 1 and 2: the install runs in a session of its own, not the test session
-// (record/BfInstallTests.al:142-144), and a SingleInstance codeunit starts again in each company and in
-// the per-database part (`counter=1` in rows #1, #4 and #7, BfInstallTests.al:125-140); the test session does not see the
-// install run's SingleInstance state (events/platform-triggers/PeVTests.al:297).
+// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder), and a SingleInstance codeunit starts again in each company and in
+// the per-database part (`counter=1` in rows #1, #4 and #7, corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder); the test session does not see the
+// install run's SingleInstance state (corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted).
 #[test]
 fn the_install_session_is_its_own_and_single_instance_state_starts_again_per_part() {
     let o = outcomes(
@@ -261,7 +261,7 @@ fn the_install_session_is_its_own_and_single_instance_state_starts_again_per_par
 }
 
 // ADR-046 amendment 1, A3: one app's whole install (per company, then per database) ends before the next app's begins
-// (record/BfInstallTests.al:239, the fixture app's three rows come first), in dependency order.
+// (corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder, the fixture app's three rows come first), in dependency order.
 #[test]
 fn two_apps_under_test_install_one_after_the_other() {
     let dep = "table 60900 DbA { DataPerCompany = false; fields { field(1; K; Code[10]) { } } }
@@ -278,8 +278,8 @@ fn two_apps_under_test_install_one_after_the_other() {
 
 // ADR-046 amendment 1, A4 item 4: the install session raises Company Triggers OnCompanyOpen and OnCompanyOpenCompleted in
 // each company before the install routines run there, and not in the per-database part
-// (record/BfInstallTests.al:125-140, `company open calls=2` and `=0`, subscribers at
-// events/platform-triggers/BfCompanyOpenFixtures.al:51-71).
+// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, `company open calls=2` and `=0`, subscribers at
+// corpus:"LT BF Company Open Subs").
 #[test]
 fn company_triggers_run_in_the_install_session_before_the_per_company_routines() {
     let o = outcomes(
@@ -439,8 +439,8 @@ fn when_another_apps_company_triggers_subscriber_cannot_run_the_per_company_inst
 
 // Al-runner issue 5751: install code runs without a client. A plain Message does not stop it, GuiAllowed() is false,
 // CurrentClientType() is SOAP, StrMenu, Confirm and Page.Run raise CallbackNotAllowed, Dialog, Hyperlink and
-// Notification.Send do nothing (errors/RlInstallUi.al:210-241; Confirm, Page.RunModal with a write open and
-// a Commit in a TryFunction: metadata/CmInstallLeads.al:54-61).
+// Notification.Send do nothing (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage; Confirm, Page.RunModal with a write open and
+// a Commit in a TryFunction: corpus:"LT CM Install Leads"/Item41_InstallCode_CallsInATryFunction).
 #[test]
 fn install_code_runs_without_a_client() {
     let o = outcomes(
@@ -492,7 +492,7 @@ fn install_code_runs_without_a_client() {
 }
 
 // The reporter's shape of al-runner issue 5751: an install codeunit writes its setup row, then shows a Message, plain or
-// behind `if GuiAllowed()` (pins as above, RlInstallUi.al:214-218).
+// behind `if GuiAllowed()` (pins as above, corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi).
 #[test]
 fn an_install_codeunit_that_shows_a_message_keeps_its_setup_row() {
     let o = outcomes(
@@ -513,8 +513,8 @@ fn an_install_codeunit_that_shows_a_message_keeps_its_setup_row() {
 
 // Al-runner issue 5743: when the test session opens the company, Base Application's LogInManagement sets WorkDate to
 // GetDefaultWorkDate() (the last G/L entry's date in a demo company), so OnRun and the first test see that date
-// (test-framework/RlWorkDateAtStart.al:47-52); install code still sees today (errors/
-// RlInstallUi.al:212). Here codeunit 40 stands in for Base Application's.
+// (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart); install code still sees today (errors/
+// corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi). Here codeunit 40 stands in for Base Application's.
 #[test]
 fn the_test_session_starts_on_the_login_work_date() {
     let o = outcomes(

@@ -1,6 +1,6 @@
 //! The name check of XmlElement.Create and XmlAttribute.Create (al-runner issue 7964 item 1). A plain name goes on as before
 //! (`check_name`). A name that is not plain raises BC's error only in the cells the pinned corpus covers, per entry point:
-//! [`pinned`] (xml/XmlElement.al, xml/XmlAttributes.al) and [`measured`] (xml/XmlNameValidity.al:113-241); every other name
+//! [`pinned`] (corpus:"LT XmT Element", corpus:"LT XmT Attributes") and [`measured`] (corpus:"LT XmN Name Validity"); every other name
 //! keeps `check_name`'s refusal.
 
 use super::*;
@@ -37,8 +37,8 @@ fn fault_of(name: &str) -> Option<Fault> {
 }
 
 /// Whether the pinned corpus covers `name`'s fault at `site`: XmlElement.Create(Name) with '', '1a', 'a b', 'a<b', 'a:b',
-/// 'a/b', '-a' and 'a&b' (xml/XmlElement.al:98-141); XmlAttribute.Create(Name, Value) with '', 'a b', '1a', 'a=b' and
-/// 'xml:lang' (xml/XmlAttributes.al:104-131).
+/// 'a/b', '-a' and 'a&b' (corpus:"LT XmT Element"/Create_InvalidNames); XmlAttribute.Create(Name, Value) with '', 'a b', '1a', 'a=b' and
+/// 'xml:lang' (corpus:"LT XmT Attributes"/Attribute_Create_InvalidName).
 fn pinned(fault: Fault, site: Site<'_>) -> bool {
     match site {
         Site::Element => matches!(
@@ -53,11 +53,11 @@ fn pinned(fault: Fault, site: Site<'_>) -> bool {
     }
 }
 
-/// Whether xml/XmlNameValidity.al covers `name`'s fault at `site`: the empty name at every entry point (:113, :162, :194, :226);
-/// '1.0' at every entry point (:113, :162, :194, :226); '9abc' without a namespace (:130, :209); '.a' and ':a' with
-/// XmlElement.Create(Name) (:145); ':' after letters ('urn:Example-Namespace:TEST', 'p:name', 'a:') and ' ' after letters
-/// ('name with space') at every entry point (:113, :130, :145, :162, :177, :194, :209, :226, :241). The namespace forms used
-/// 'urn:x'; XmlElement.Create('p:name', '') (:177) used the empty namespace.
+/// Whether corpus:"LT XmN Name Validity" covers `name`'s fault at `site`: the empty name at every entry point (corpus:"LT XmN Name Validity"/Element_Create_IssueNames, corpus:"LT XmN Name Validity"/Element_Create_WithNamespace, corpus:"LT XmN Name Validity"/Attribute_Create_Names, corpus:"LT XmN Name Validity"/Attribute_Create_WithNamespace);
+/// '1.0' at every entry point (corpus:"LT XmN Name Validity"/Element_Create_IssueNames, corpus:"LT XmN Name Validity"/Element_Create_WithNamespace, corpus:"LT XmN Name Validity"/Attribute_Create_Names, corpus:"LT XmN Name Validity"/Attribute_Create_WithNamespace); '9abc' without a namespace (corpus:"LT XmN Name Validity"/Element_Create_NeighborNames, corpus:"LT XmN Name Validity"/Attribute_Create_NeighborNames); '.a' and ':a' with
+/// XmlElement.Create(Name) (corpus:"LT XmN Name Validity"/Element_Create_ColonAndDotNames); ':' after letters ('urn:Example-Namespace:TEST', 'p:name', 'a:') and ' ' after letters
+/// ('name with space') at every entry point (corpus:"LT XmN Name Validity"/Element_Create_IssueNames, corpus:"LT XmN Name Validity"/Element_Create_NeighborNames, corpus:"LT XmN Name Validity"/Element_Create_ColonAndDotNames, corpus:"LT XmN Name Validity"/Element_Create_WithNamespace, corpus:"LT XmN Name Validity"/Element_Create_WithNamespace_Prefix, corpus:"LT XmN Name Validity"/Attribute_Create_Names, corpus:"LT XmN Name Validity"/Attribute_Create_NeighborNames, corpus:"LT XmN Name Validity"/Attribute_Create_WithNamespace, corpus:"LT XmN Name Validity"/Attribute_Create_WithNamespace_Prefix). The namespace forms used
+/// 'urn:x'; XmlElement.Create('p:name', '') (corpus:"LT XmN Name Validity"/Element_Create_WithNamespace_Prefix) used the empty namespace.
 fn measured(fault: Fault, site: Site<'_>) -> bool {
     let common = matches!(fault, Fault::Empty | Fault::Begins('1') | Fault::Includes(':' | ' '));
     match site {

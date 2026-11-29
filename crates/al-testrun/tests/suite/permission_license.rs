@@ -5,8 +5,8 @@
 //! and Insert, Modify, Delete Indirect, a SUPER user's Insert from code without a `Permissions` property fails with
 //! `Sorry, the current permissions prevented the action. (TableData <id> <name> Insert: <app>)`, code
 //! `DB:ClientInsertDenied`; from a codeunit whose `Permissions` names the table it works; a read works. Modify, Delete and
-//! Read at Indirect reuse the denials the corpus pins for a user-level indirect grant (CpPermLeads.al:91-103,
-//! Y19PermWrites.al:172). A license level that is blank stays refused (ADR-060 decision 6).
+//! Read at Indirect reuse the denials the corpus pins for a user-level indirect grant (corpus:"LT CP Permission Leads"/Indirect_DirectInsert, corpus:"LT CP Permission Leads"/Indirect_DirectModify, corpus:"LT CP Permission Leads"/Indirect_DirectCount,
+//! corpus:"LT Y19 Perm Writes"/Y19_P4_IndirectDeleteAndModify). A license level that is blank stays refused (ADR-060 decision 6).
 
 use super::permission_writes::run_main;
 use al_testrun::Outcome;
@@ -329,7 +329,7 @@ fn a_read_the_license_grants_only_indirectly_needs_the_permissions_property() {
     passes("IndirectReadThroughGrant");
     passes("IndirectReadByFlowField");
     passes("IndirectReadPermission");
-    // CalcSums at an indirect level is not pinned (Y24PermReads.al pins it under a set without Read).
+    // CalcSums at an indirect level is not pinned (corpus:"LT Y24 Perm Reads" pins it under a set without Read).
     refused("IndirectCalcSums", "read shape other than");
 }
 

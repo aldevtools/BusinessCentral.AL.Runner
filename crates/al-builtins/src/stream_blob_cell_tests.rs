@@ -33,8 +33,8 @@ fn a_blob_is_read_by_two_threads() {
     assert!(Value::Blob(b).is_plain());
 }
 
-// streams/TestStreamsRuntimeContracts.al:WriteText_ExplicitEncodings_Bytes, streams/StTEncodings.al:RoundTripSameEncoding and
-/// π is written as `p` on an MS-DOS and a Windows stream (streams/StTEncodings.al:UnmappableCharacters); a box-drawing
+// corpus:"Probe Streams Contracts"/WriteText_ExplicitEncodings_Bytes, corpus:"LT StT Encodings"/RoundTripSameEncoding and
+/// π is written as `p` on an MS-DOS and a Windows stream (corpus:"LT StT Encodings"/UnmappableCharacters); a box-drawing
 /// character of code page 437 is not pinned.
 #[test]
 fn pi_is_written_as_p() {
@@ -76,7 +76,7 @@ fn the_default_encoding_is_code_page_437() {
     // A box-drawing byte nothing pins is not decoded.
     assert!(!Encoding::MsDos.decode_pinned(&[0xC4]));
     // The UTF-8 bytes of U+202F and of `年月日` in a SaveAs Xml dataset read through the default encoding
-    // (reports/runtime/YReportPropsTests.al:80, :96).
+    // (corpus:"LT Y Report Props Tests"/FormatRegion_FrFR_XmlAndFormat, corpus:"LT Y Report Props Tests"/FormatRegion_JaJP_XmlAndFormat).
     let ja = "2025\u{5E74}1\u{6708}31\u{65E5} 1\u{202F}2".as_bytes();
     assert!(Encoding::MsDos.decode_pinned(ja));
     assert_eq!(
@@ -86,7 +86,7 @@ fn the_default_encoding_is_code_page_437() {
 }
 
 // al-runner issue 6853: a call stack text written to a default (code page 437) stream reads back with its mark, as it does
-// from a Windows stream (error-handling/lt-wd/WdCallStackToBlob.al:96-102).
+// from a Windows stream (corpus:"LT WD Call Stack To Blob"/WD_CallStack_Collected_ToWindowsBlob).
 #[test]
 fn the_call_stack_mark_round_trips_through_the_default_encoding() {
     let t = "\"C\"(CodeUnit 50100).Collect line 3\r\n\u{FDD0}";

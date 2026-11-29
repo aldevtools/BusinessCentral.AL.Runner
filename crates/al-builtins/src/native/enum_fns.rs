@@ -1,6 +1,6 @@
 use super::*;
 
-/// `Enum.AsInteger()`: the ordinal (types/TestEnum.al:27-40).
+/// `Enum.AsInteger()`: the ordinal (corpus:"Test Enum"/Enum_Ordinal_ReturnsInteger, corpus:"Test Enum"/Enum_Default_IsFirstValue).
 pub(super) fn enum_as_integer(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     match r {
         Some(Value::Enum(_, o)) => Ok(Value::Integer(*o)),
@@ -25,7 +25,7 @@ pub(super) fn enum_receiver(
 }
 
 /// `Enum.Names()`: every declared name, the blank ordinal included
-/// (types/TestEnumNamesContracts.al:19-60). The order is the declaration order, which matches
+/// (corpus:"Test Enum Names Contracts"). The order is the declaration order, which matches
 /// `Ordinals()` position by position; BC's order is not pinned (docs/probes-needed.md).
 pub(super) fn enum_names(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let (_, members) = enum_receiver(ctx, r, "Enum.Names")?;
@@ -34,7 +34,7 @@ pub(super) fn enum_names(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
     ))
 }
 
-/// The lists of `Enum.Names()` and `Enum.Ordinals()` cannot be changed (collections/CsCollections.al:
+/// The lists of `Enum.Names()` and `Enum.Ordinals()` cannot be changed (corpus:"LT CS Collections":
 /// EnumOrdinals_Mutations, EnumNames_Mutations).
 pub(super) fn read_only_list(items: Vec<Value>) -> Value {
     let mut l: crate::value::ListVec = items.into();
@@ -42,7 +42,7 @@ pub(super) fn read_only_list(items: Vec<Value>) -> Value {
     Value::List(Rc::new(std::cell::RefCell::new(l)))
 }
 
-/// `Enum.Ordinals()` (session-system/TestSystemExtended.al:381-390, types/TestLanguageEdgeCases.al:91-105).
+/// `Enum.Ordinals()` (corpus:"Test System Extended"/EnumOrdinals_ContainsExpectedValues, corpus:"Test Language Edge Cases"/Enum_Ordinals_IncludesBlanks, corpus:"Test Language Edge Cases"/Enum_Ordinals_ContainsAllDefinedValues).
 pub(super) fn enum_ordinals(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let (_, members) = enum_receiver(ctx, r, "Enum.Ordinals")?;
     Ok(read_only_list(
@@ -50,15 +50,15 @@ pub(super) fn enum_ordinals(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [V
     ))
 }
 
-/// `Enum.FromInteger(n)`: any number is carried, declared or not (types/TestEnum.al:83-91,
-/// types/TestEnumDefaultImplTests.Codeunit.al:70).
+/// `Enum.FromInteger(n)`: any number is carried, declared or not (corpus:"Test Enum"/Enum_FromInteger_OutOfRange_ReturnsOrdinal,
+/// corpus:"EDI Default Impl Tests"/EnumInterface_UndeclaredOrdinal_UsesUnknownValueImplementation).
 pub(super) fn enum_from_integer(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let (id, _) = enum_receiver(ctx, r, "Enum.FromInteger")?;
     // An Option argument converts to its ordinal, as any Integer parameter takes it.
     let n = match args.first() {
         Some(Value::Option(o, _)) => Some(*o),
         // A Variant that holds an Enum, a whole Decimal or a Text of digits takes the ordinal or the number
-        // (types/enum-option/EnumFromIntegerVariant.al:FromInteger_VariantHolding asserts the holders Integer, Enum, Decimal and Text; no other holder is added).
+        // (corpus:"LT FI Variant"/FromInteger_VariantHolding asserts the holders Integer, Enum, Decimal and Text; no other holder is added).
         // A fraction or a text that is not a whole number is not pinned.
         Some(Value::Enum(_, o)) => Some(*o),
         Some(Value::Decimal(d)) if d.fract().is_zero() => i32::try_from(d.trunc()).ok(),

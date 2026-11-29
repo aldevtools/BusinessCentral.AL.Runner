@@ -7,8 +7,8 @@
 use crate::value::{RtType, Value};
 
 /// The key shapes whose bookmark GetUrl pins: one Code[10], Code[20] or Code[50] field, one Integer field, a Code[20] and an
-/// Integer field, two Code[20] fields (metadata/session-system/TGetUrl.al:439-447 GetUrl_Web_BookmarkOfCodeKeys), an Enum or
-/// Option field and a Code[20] field (metadata/platform-tables/GetUrlBookmarkEnumKey.al:80-170), or one Enum field.
+/// Integer field, two Code[20] fields (corpus:"LT T GetUrl Tests"/GetUrl_Web_BookmarkOfCodeKeys GetUrl_Web_BookmarkOfCodeKeys), an Enum or
+/// Option field and a Code[20] field (corpus:"LT SC GetUrl Enum Key"), or one Enum field.
 pub fn url_shape_pinned(shape: &[&RtType]) -> bool {
     matches!(
         shape,
@@ -22,8 +22,8 @@ pub fn url_shape_pinned(shape: &[&RtType]) -> bool {
 }
 
 /// The key shapes `Format(RecordId, 0, 10)` and `Evaluate(RecordId, Text, 10)` take: those of GetUrl (the text is the same,
-/// format-evaluate/Y49RecordIdFormat10.al:117-148 `A-1` and `A-1 url`) and an Option, a Code[20] and an
-/// Integer field (:134 `B line`).
+/// corpus:"LT Y49 RecordId Format10"/RecIdFormat10_Shapes `A-1` and `A-1 url`) and an Option, a Code[20] and an
+/// Integer field (corpus:"LT Y49 RecordId Format10"/RecIdFormat10_Shapes `B line`).
 pub fn record_id_shape_pinned(shape: &[&RtType]) -> bool {
     url_shape_pinned(shape) || matches!(shape, [RtType::Option(_), RtType::Code(Some(20)), RtType::Integer])
 }
@@ -34,9 +34,9 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
     let mut data: Vec<u8> = table_id.to_le_bytes().to_vec();
     let mut size = 6usize;
     let two_codes = shape.len() == 2 && matches!(shape[1], RtType::Code(_));
-    // An empty Code after an Enum or Option field is pinned (GetUrlBookmarkEnumKey.al:102, :151).
+    // An empty Code after an Enum or Option field is pinned (corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable, corpus:"LT SC GetUrl Enum Key"/PurchaseHeader_DocumentTypeAndNo).
     let enum_code = shape.len() == 2 && matches!(shape[0], RtType::Enum(_) | RtType::Option(_));
-    // A key of one Code[20] field: every Code that starts with a digit is pinned (GetUrlBookmarkDigitCode.al:117-163,
+    // A key of one Code[20] field: every Code that starts with a digit is pinned (corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_Lengths, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_DigitsThenLetters, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_InsertedRowSameAsNotInserted,
     // corpus master).
     let one_code20 = matches!(shape, [RtType::Code(Some(20))]);
     for v in values {
@@ -49,12 +49,12 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
                 if s.is_empty() && shape.len() > 1 && !two_codes && !enum_code {
                     return Err("GetUrl bookmark of an empty Code in a two-field key (not pinned)".into());
                 }
-                // A non-empty Code is marked 0xff, an empty one 0x00 (TGetUrl.al:446-447 `two second empty`,
-                // `two first empty`). A Code of six digits is marked 0x06 (GetUrlBookmarkEnumKey.al:149-150
+                // A non-empty Code is marked 0xff, an empty one 0x00 (corpus:"LT T GetUrl Tests"/GetUrl_Web_BookmarkOfCodeKeys `two second empty`,
+                // `two first empty`). A Code of six digits is marked 0x06 (corpus:"LT SC GetUrl Enum Key"/PurchaseHeader_DocumentTypeAndNo
                 // `order 106001`); a Code that starts with a digit in another form is not pinned, except in a key of one
                 // Code[20] field: there a Code of digits only is marked with its digit count (`1` 0x01, `007` 0x03, 20
                 // digits 0x14) and digits followed by other characters (`1A`, `12345A`, `1-2`, `1 2`) 0xff
-                // (metadata/platform-tables/GetUrlBookmarkDigitCode.al:117-163, corpus master).
+                // (corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_Lengths, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_DigitsThenLetters, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_InsertedRowSameAsNotInserted, corpus master).
                 let marker = if s.is_empty() {
                     0x00
                 } else if one_code20 && s.starts_with(|c: char| c.is_ascii_digit()) {
@@ -64,9 +64,9 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
                         0xff
                     }
                 } else if s.starts_with(|c: char| c.is_ascii_digit()) {
-                    // All digits, of any length: the digit count (`106001` 0x06 :149, `1234567` 0x07 :175-189, `1`..`12345678` in
-                    // EnumAndCodeKey_OwnTable_NumericAndMixedCodes and PurchaseHeaderOrder_NumericAndMixedNumbers, GetUrlBookmarkEnumKey.al
-                    // :218-229, :253-264); digits and letters `1A`, `1A2` 0xff (:191-206, :230). A digit followed by another
+                    // All digits, of any length: the digit count (`106001` 0x06 corpus:"LT SC GetUrl Enum Key"/PurchaseHeader_DocumentTypeAndNo, `1234567` 0x07 corpus:"LT SC GetUrl Enum Key"/GetUrl_PurchaseHeader_SevenDigits_UsesCompositeBookmark, `1`..`12345678` in
+                    // EnumAndCodeKey_OwnTable_NumericAndMixedCodes and PurchaseHeaderOrder_NumericAndMixedNumbers, corpus:"LT SC GetUrl Enum Key"
+                    // corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable_NumericAndMixedCodes, corpus:"LT SC GetUrl Enum Key"/PurchaseHeaderOrder_NumericAndMixedNumbers); digits and letters `1A`, `1A2` 0xff (corpus:"LT SC GetUrl Enum Key"/GetUrl_PurchaseHeader_SevenDigits_UsesCompositeBookmark, corpus:"LT SC GetUrl Enum Key"/GetUrl_PurchaseHeader_DigitThenLetter_UsesCompositeBookmark, corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable_NumericAndMixedCodes). A digit followed by another
                     // character (`1-2`, `1 2`) is not pinned in a composite key.
                     if s.bytes().all(|b| b.is_ascii_digit()) {
                         s.len() as u8
@@ -89,8 +89,8 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
                 size += 5 + 2 * s.len();
             }
             // An Enum field is marked 0x8b and carries the value's number, an Option field its ordinal
-            // (GetUrlBookmarkEnumKey.al:99-104 `fifth A1` = 5, :168-169 `fifth A1` = 2). An Enum as the only key field: its
-            // zero bytes at the end are dropped like any (`pWQBAACL` for 0, `...AQ==` for 1; GetUrlBookmarkDigitCode.al:166-184,
+            // (corpus:"LT SC GetUrl Enum Key"/EnumAndCodeKey_OwnTable `fifth A1` = 5, corpus:"LT SC GetUrl Enum Key"/OptionAndCodeKey_OwnTable `fifth A1` = 2). An Enum as the only key field: its
+            // zero bytes at the end are dropped like any (`pWQBAACL` for 0, `...AQ==` for 1; corpus:"LT Y6 GetUrl Digit Code"/EnumOnlyKey,
             // corpus master).
             Value::Enum(_, n) | Value::Option(n, _) => {
                 data.extend_from_slice(&[0x00, 0x8b]);
@@ -118,7 +118,7 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
 
 /// What `Evaluate(RecordId, Text, 10)` reads from a text.
 pub enum Read {
-    /// The text has no `;`: it is no bookmark (Y49RecordIdFormat10.al:223-262 `garbage`, `format0 text`).
+    /// The text has no `;`: it is no bookmark (corpus:"LT Y49 RecordId Format10"/RecIdEvaluate10_OtherTexts `garbage`, `format0 text`).
     NotABookmark,
     /// The table number and the bytes after it, padded with zero bytes as far as a key could reach.
     Bookmark { table_id: u32, rest: Vec<u8> },
@@ -148,7 +148,7 @@ pub fn read(text: &str) -> Read {
 }
 
 /// The key values of `shape` the bytes after the table number hold (`Some`), or `None` when they do not match the key.
-/// Missing bytes are zero: a Code whose characters are cut off is empty (Y49RecordIdFormat10.al:236 `bookmark with wrong
+/// Missing bytes are zero: a Code whose characters are cut off is empty (corpus:"LT Y49 RecordId Format10"/RecIdEvaluate10_OtherTexts `bookmark with wrong
 /// length` reads `LT Y49 Bm Code Row: ""`).
 pub fn decode_key(shape: &[&RtType], rest: &[u8]) -> Option<Vec<Value>> {
     let mut at = 0usize;

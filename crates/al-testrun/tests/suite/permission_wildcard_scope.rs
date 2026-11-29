@@ -1,12 +1,12 @@
 //! ADR-062: wildcard grants (`codeunit * = X`, `tabledata * = RIMD`) under a lowered session. Values: corpus
-//! `tests/al-language/permissions/wildcard-scope/Y93WildScope.al` (writer Y93, branch al-runtime-rs-staging-y93, Windows BC
+//! `corpus:"LT Y93 Wild Scope"` (writer Y93, branch al-runtime-rs-staging-y93, Windows BC
 //! 27.5 and 28.5 and Linux 28.5 and 29.0 agree):
-//! - a wildcard applies to every object of the installation, whatever app declares the set (Y93WildScope.al:165-244, `xa cu|W All`,
+//! - a wildcard applies to every object of the installation, whatever app declares the set (corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_A_1, corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_A_2, corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_B_1, `xa cu|W All`,
 //!   `xa td insert|W Data`);
-//! - a page whose OnOpenPage calls a codeunit opens when a wildcard grants the codeunit (Y93WildScope.al:576-599, q1 `Set`, q4 an exact
+//! - a page whose OnOpenPage calls a codeunit opens when a wildcard grants the codeunit (corpus:"LT Y93 Wild Scope"/Y93_OpenPage_Neighbour, q1 `Set`, q4 an exact
 //!   set of wildcards only, q5 `D365 BASIC` alone);
-//! - an explicit lower grant next to a wildcard does not narrow it (Y93WildScope.al:114-140, `mixdata|narrow insert`, `mixcu|M3 explicit x`);
-//! - `ExcludedPermissionSets` takes one object's permission out of a wildcard grant and leaves the others (Y93WildScope.al:142-162).
+//! - an explicit lower grant next to a wildcard does not narrow it (corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_1, `mixdata|narrow insert`, `mixcu|M3 explicit x`);
+//! - `ExcludedPermissionSets` takes one object's permission out of a wildcard grant and leaves the others (corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_2).
 
 use super::permission_writes::run_main;
 use al_testrun::Outcome;
@@ -238,33 +238,33 @@ fn outcome(test: &str) -> Outcome {
         .clone()
 }
 
-/// Y93WildScope.al:588-589 (q1 `Set('D365 BASIC')`), Y90PermOpenPage.al `set_not_exact`.
+/// corpus:"LT Y93 Wild Scope"/Y93_OpenPage_Neighbour (q1 `Set('D365 BASIC')`), corpus:"LT Y90 Perm OpenPage" `set_not_exact`.
 #[test]
 fn a_page_trigger_call_opens_when_the_set_wildcard_grants_the_callee() {
     assert_eq!(outcome("OpensUnderSetWithWildcardOnly"), Outcome::Pass);
 }
-/// Y93WildScope.al:594-597 (q4 an exact set of wildcards, q5 `D365 BASIC` alone, which holds wildcard Execute on every kind).
+/// corpus:"LT Y93 Wild Scope"/Y93_OpenPage_Neighbour (q4 an exact set of wildcards, q5 `D365 BASIC` alone, which holds wildcard Execute on every kind).
 #[test]
 fn a_page_trigger_call_opens_under_an_exact_set_of_wildcards() {
     assert_eq!(outcome("OpensUnderExactWildcardSet"), Outcome::Pass);
 }
-/// Y93WildScope.al:178-181 (`xa cu|W All`), :207-208 (`xa td insert|W Data`): a wildcard reaches the objects of another app.
+/// corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_A_1 (`xa cu|W All`), corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_A_2 (`xa td insert|W Data`): a wildcard reaches the objects of another app.
 #[test]
 fn a_wildcard_reaches_another_apps_codeunit_from_a_page_trigger() {
     assert_eq!(outcome("OpensCallingAnotherAppsCodeunitUnderWildcards"), Outcome::Pass);
 }
-/// Y93WildScope.al:153-160: the excluded Execute and Insert grants are gone, the rest of the wildcard stays.
+/// corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_2: the excluded Execute and Insert grants are gone, the rest of the wildcard stays.
 #[test]
 fn an_excluded_set_takes_one_object_out_of_a_wildcard() {
     assert_eq!(outcome("ExcludedSetTakesOneObjectOutOfTheWildcard"), Outcome::Pass);
 }
-/// Y93WildScope.al:129-138: grants add up, an explicit `R` or `x` next to a wildcard keeps the wildcard's level.
+/// corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_1: grants add up, an explicit `R` or `x` next to a wildcard keeps the wildcard's level.
 #[test]
 fn an_explicit_lower_grant_does_not_narrow_a_wildcard() {
     assert_eq!(outcome("ExplicitLowerGrantDoesNotNarrowTheWildcard"), Outcome::Pass);
 }
 /// Y93WildEffective.al:97-100, 118-121 (`system * = X` gives X on system objects 6110, 5810, 9026; a set without it gives none),
-/// Y90PermSystem.al:234-241 (`wild exact`, `noset`: X on every system object asked).
+/// corpus:"LT Y90 Perm System"/Y90_Sys_Effective (`wild exact`, `noset`: X on every system object asked).
 #[test]
 fn the_effective_permission_on_a_system_object_follows_the_system_wildcard() {
     assert_eq!(outcome("EffectivePermissionOnASystemObject"), Outcome::Pass);

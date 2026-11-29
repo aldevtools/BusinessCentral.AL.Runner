@@ -151,7 +151,7 @@ fn a_failure_after_a_test_that_was_refused_mid_run_is_not_trusted() {
 }
 
 /// A test refused while it ran leaves the session language and WorkDate as they were when it started, as its database
-/// writes are rolled back: corpus reports/runtime/BdRegionTests.al BdSummaryML_1040 sets GlobalLanguage(1040) and
+/// writes are rolled back: corpus:"BD Region Tests" BdSummaryML_1040 sets GlobalLanguage(1040) and
 /// is refused before its own `GlobalLanguage(Original)`; the BdSetterLanguage_* tests after it must not run in 1040.
 #[test]
 fn a_test_refused_while_it_ran_leaves_no_session_language_or_work_date_behind() {
@@ -528,7 +528,7 @@ fn login_code_that_may_change_a_record_global_is_not_replayed() {
 }
 
 // ADR-046 amendment 1, A5: in the per-database part, IsEmpty and FindFirst of a per-company table fail with the text BC
-// gives (record/BfInstallTests.al:138-139; reads in TryFunctions at BfInstallFixtures.al:131-146).
+// gives (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; reads in TryFunctions at corpus:"LT BF Install Writer"/TryIsEmpty, corpus:"LT BF Install Writer"/TryFindFirst).
 // The code BC gave (DB:Ok) is not pinned yet, so a read of it is refused.
 #[test]
 fn a_per_company_read_in_the_per_database_part_fails_with_the_pinned_text() {
@@ -886,7 +886,7 @@ fn page_report_and_other_handlers_are_refused_with_their_kind() {
         "{o:?}"
     );
     assert!(
-        // A [FilterPageHandler] takes `var RecordRef` (pages/filterpagebuilder/W3FilterPageBuilder.al:160); another shape is refused.
+        // A [FilterPageHandler] takes `var RecordRef` (corpus:"W3 FilterPage Probe"/ConfirmHandler); another shape is refused.
         matches!(&o[2].1, Outcome::NotRun(r) if r.contains("not shaped like a FilterPage handler")),
         "{o:?}"
     );
@@ -1134,7 +1134,7 @@ fn modal_and_page_handlers_answer_page_opens() {
     }
 }
 
-// session-system/TestSessionApplicationAreaTestBoundary.al:115-119, :131-134 (A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne,
+// corpus:"Test AppArea Test Runner Reset"/A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne, corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled (A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne,
 // C_NextTest_StartsWithEveryAreaEnabled): every test method starts with every application area enabled.
 #[test]
 fn every_test_starts_with_every_application_area_enabled() {
@@ -1347,7 +1347,7 @@ codeunit 50120 "Lib" { procedure ReadSetup(): Text var S: Record "Setup"; begin 
 
 #[test]
 fn a_shared_log_the_projects_own_install_codeunits_write_in_turn_holds_their_rows_in_order() {
-    // Every OnInstallAppPerCompany, then every OnInstallAppPerDatabase (record/BfInstallTests.al:239);
+    // Every OnInstallAppPerCompany, then every OnInstallAppPerDatabase (corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder);
     // the two per-company triggers run in ascending id, as their ids lie in one block of 65536 (ADR-046 amendment 3), and
     // the default mode models a database with one company (amendment 4), so the shared log holds one write of each.
     let o = outcomes(
@@ -1437,7 +1437,7 @@ fn install_triggers_and_company_initialize_seed_the_rows_every_test_codeunit_sta
 #[test]
 fn per_company_triggers_run_first_in_codeunit_order_then_per_database_with_no_company() {
     // Every OnInstallAppPerCompany, then OnInstallAppPerDatabase, which has no company (a DataPerCompany = false table
-    // works there): record/BfInstallTests.al:138-140, :239. The order of the dependency app's two
+    // works there): corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder. The order of the dependency app's two
     // per-company triggers is not pinned (ADR-046 amendment 1, A2 a); for dependency apps the refusal is not applied
     // (kept, not pinned: it would lose a baseline case, docs/owner-review.md), so program order is what the test sees.
     let outcome = with_baseline(
@@ -1712,7 +1712,7 @@ fn disabled_isolation_keeps_the_database_between_tests() {
 }
 
 // A Commit() inside a test under a runner's TestIsolation = Function is rolled back with the test (corpus PR 735,
-// IsolProbeCommit.Codeunit.al C1-C3 under runner 61300).
+// corpus:"LT DJ Isol Commit" C1-C3 under runner 61300).
 #[test]
 fn a_commit_inside_a_function_isolated_test_is_rolled_back() {
     let src = with_rows(
@@ -2038,7 +2038,7 @@ codeunit 60161 T
 }"#;
 
 // A filter set after the last row and the Read that raises are pinned (errors/lt-ms-refusals-131/
-// P131QuerySetRangeAfterRead.al:141-157), and so is the Open after the last row (queries/read-lifecycle/QueryReadToEnd.al:88-200):
+// corpus:"LT P131 Query SetRange"/P131_Query_SetRangeAfterLastRead_AndAfterClose), and so is the Open after the last row (corpus:"LT Query Read To End"/SetRange_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/SetFilter_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/Open_Twice_AfterLastRow):
 // neither test is flagged.
 #[test]
 fn an_open_after_the_last_row_is_not_flagged() {
@@ -2050,7 +2050,7 @@ fn an_open_after_the_last_row_is_not_flagged() {
 
 // The lowering can mark a statement as resting on an assumption (`Lowerer::assume`, `Stmt::Assume`): the test is flagged only when the
 // statement runs. A Code[30] true branch against a Label false branch rests on `ternary-label-branch` (only Code[20] and Text[10] are
-// pinned, types/TestTernaryContracts.al TI_Ternary_*); a Code[20] true branch does not.
+// pinned, corpus:"Test Ternary Contracts" TI_Ternary_*); a Code[20] true branch does not.
 const TERNARY_LABEL: &str = "codeunit 60170 T
 {
     Subtype = Test;
@@ -2131,18 +2131,17 @@ const HIT_IN_ONRUN: &str = "codeunit 60152 T
     end;
 }";
 
-// Rework counts determinism as observable tooling quality: the marks of a test are those of the code that test ran,
-// whatever ran on the thread before it and however often the same selection runs. (A run of the whole ERM bucket
-// three times gave the same assumption lists for all 9333 tests once main's address-keyed state fixes were in; before
-// them a page event mark moved between the tests of one codeunit from run to run.)
+// Rework counts determinism as observable tooling quality: a test's marks are those of its code and of the OnRun it starts
+// from (issue 8620), whatever ran on the thread before and however often the selection runs. (Three runs of the ERM bucket
+// gave the same lists for all 9333 tests once main's address-keyed state fixes were in.)
 #[test]
 fn the_marks_of_a_test_do_not_depend_on_what_ran_before_it_or_on_the_run() {
     let first = assumptions_of(HIT_IN_ONRUN);
     let of = |hits: &[(String, Vec<&'static str>)], n: &str| hits.iter().find(|(t, _)| t == n).map(|(_, h)| h.clone());
     assert_eq!(
         of(&first, "FirstTestRunsNone"),
-        None,
-        "a mark of OnRun leaked into the first test: {first:?}"
+        Some(vec!["text-digits-to-integer"]),
+        "the mark of the OnRun the test starts from: {first:?}"
     );
     assert_eq!(
         of(&first, "SecondTestRunsAnAssumption"),
@@ -2207,7 +2206,7 @@ fn a_failure_after_a_test_refused_before_it_started_for_a_construct_in_its_reach
 
 // ADR-046 amendment 1, A4 item 10: the test session raises Company Triggers OnCompanyOpen then OnCompanyOpenCompleted to the
 // app's subscribers once, before the first test of the codeunit, and not again for the second test
-// (events/platform-triggers/BfCompanyOpenTests.al:19-38, :40-50). What the runner does with the writes of a subscriber is not
+// (corpus:"LT BF Company Open Tests"/CompanyOpen_FirstTest_WhatTheSubscribersSaw, corpus:"LT BF Company Open Tests"/CompanyOpen_SecondTest_NotRaisedAgain). What the runner does with the writes of a subscriber is not
 // pinned: a test whose reach can read a table one wrote is not run, the other tests run (al-runner issue 5606: the whole
 // codeunit was refused).
 #[test]

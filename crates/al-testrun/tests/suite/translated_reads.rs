@@ -251,7 +251,7 @@ fn the_issues_three_tests_and_other_translatable_reads_are_not_run_when_the_app_
         ),
         (
             // A field control with no Caption of its own takes its source field's caption, so the refusal names the field
-            // (localization/app-xliff/lt-r7144-ext-caption/R7187PageCaption.al, al-runner issue 7187).
+            // (corpus:"LT R7187 Page Caption", al-runner issue 7187).
             "TestPageCaptions_UnderAnotherLanguage",
             "the caption of field No. of table ALR Item",
         ),
@@ -285,7 +285,7 @@ fn reads_in_1033_and_locked_labels_keep_the_source_text() {
 #[test]
 fn an_app_without_a_translation_file_keeps_the_source_text_in_another_language() {
     // What the corpus pins under GlobalLanguage 1031 for its apps, which ship no translation file (for example
-    // record/filters/EnumFilterByCaption.al): the source text.
+    // corpus:"LT EFCap Filter"): the source text.
     let got = run(false);
     assert!(
         matches!(outcome(&got, "Format_Enum_UsesDutchCaption"), Outcome::Fail(m) if m.contains("Released")),
@@ -557,7 +557,7 @@ fn the_issues_three_tests_pass_with_the_apps_translation_file() {
         "Evaluate_Enum_AcceptsDutchCaption",
         "Label_UsesDutchText",
     ] {
-        // Pinned: localization/app-xliff/TaXliff.al TA_Enum_Format_And_Evaluate, TA_Label_Text (al-runner issue 5772).
+        // Pinned: corpus:"LT TA Xliff Tests" TA_Enum_Format_And_Evaluate, TA_Label_Text (al-runner issue 5772).
         let (_, outcome, assumed) = find(&got, test);
         assert_eq!(outcome, &Outcome::Pass, "{test}: {got:?}");
         assert!(assumed.is_empty(), "{test}: {assumed:?}");
@@ -577,7 +577,7 @@ fn a_text_without_a_unit_or_in_1033_keeps_the_source_and_a_field_caption_is_tran
 #[test]
 fn unpinned_reads_under_a_translation_stay_refused() {
     let got = run_translated(vec![dutch()]);
-    // A file for nl-BE only, read under nl-NL: only the nl-NL file under nl-BE is pinned (TaXliff.al:146, :176; ADR-053 P3).
+    // A file for nl-BE only, read under nl-NL: only the nl-NL file under nl-BE is pinned (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate, corpus:"LT TA Xliff Tests"/TA_Label_Text; ADR-053 P3).
     let (_, outcome, _) = find(&got, "Dutch_OfTheNetherlands_IsNotPinned");
     assert!(
         matches!(outcome, Outcome::NotRun(why) if why.contains("the Label 'Hello world'")),
@@ -588,8 +588,8 @@ fn unpinned_reads_under_a_translation_stay_refused() {
 #[test]
 fn the_source_caption_of_a_translated_value_is_rejected_and_a_table_caption_without_a_unit_is_the_source() {
     let got = run_translated(vec![dutch()]);
-    // Pinned: localization/app-xliff/TaXliff.al:140 (`Released` false|0 under 1043) and :216 (the table caption through its
-    // unit; without one the source stays, as for every text: :138, :173).
+    // Pinned: corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate (`Released` false|0 under 1043) and corpus:"LT TA Xliff Tests"/TA_Captions_And_Options (the table caption through its
+    // unit; without one the source stays, as for every text: corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate, corpus:"LT TA Xliff Tests"/TA_Label_Text).
     let (_, outcome, _) = find(&got, "Evaluate_Enum_SourceCaption_IsRejected");
     assert_eq!(outcome, &Outcome::Pass, "{got:?}");
     let (_, outcome, _) = find(&got, "TableCaption_WithoutAUnit_KeepsTheSource");
@@ -618,7 +618,7 @@ fn a_package_gives_its_translation_files_on_demand() {
         vec![read],
     ))));
     let got = run_with(m);
-    // The same as the app folder's file (TaXliff.al TA_Label_Text, TA_Enum_Format_And_Evaluate).
+    // The same as the app folder's file (corpus:"LT TA Xliff Tests" TA_Label_Text, TA_Enum_Format_And_Evaluate).
     for test in ["Format_Enum_UsesDutchCaption", "Label_UsesDutchText"] {
         let (_, outcome, _) = find(&got, test);
         assert_eq!(outcome, &Outcome::Pass, "{test}: {got:?}");
@@ -760,7 +760,7 @@ fn option_captions_run_only_in_the_pinned_shapes() {
         states: Vec::new(),
     }];
     let got = run_src(OPT_APP, OPT_TESTS, m);
-    // TaXliff.al:220: a member name that is also its source caption evaluates.
+    // corpus:"LT TA Xliff Tests"/TA_Captions_And_Options: a member name that is also its source caption evaluates.
     let (_, outcome, _) = find(&got, "MemberNameEqualToItsCaption");
     assert_eq!(outcome, &Outcome::Pass, "{got:?}");
     // Not pinned: a member name that differs from its source caption, and a field a table extension declares.
@@ -773,7 +773,7 @@ fn option_captions_run_only_in_the_pinned_shapes() {
 #[test]
 fn a_language_with_no_file_of_its_kind_keeps_the_source_text() {
     let got = run_translated(vec![dutch()]);
-    // Pinned: localization/app-xliff/TaXliff.al:230 TA_Captions_Language_Without_File.
+    // Pinned: corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File TA_Captions_Language_Without_File.
     let (_, outcome, assumed) = find(&got, "German_HasNoFile_KeepsTheSource");
     assert!(
         matches!(outcome, Outcome::Fail(m) if m.contains("Hello world")),
@@ -938,7 +938,7 @@ fn a_table_extension_field_caption_is_translated_from_the_apps_file() {
             "{test}: a clean pass, R7144ExtFieldCaption.al:9-12, :80-83 and :99-103 pin it (corpus PR 1156)"
         );
     }
-    // An extension of a table of its own app keeps the source caption (R7144ExtFieldCaption.al:83, :103).
+    // An extension of a table of its own app keeps the source caption (corpus:"LT R7144 Ext Field Caption"/R7144_FieldCaption_Dutch, corpus:"LT R7144 Ext Field Caption"/R7144_FieldRefCaption_Dutch).
     let (_, outcome, _) = find(&got, "OwnTableExtensionFieldCaptionInDutch");
     assert!(
         matches!(outcome, Outcome::Fail(m) if m == "Own extension"),
@@ -1005,7 +1005,7 @@ codeunit 50822 "ALR Opt Owner Tests"
 "#;
 
 /// A table of an app with no translation file, extended by an app with a de-DE file: the option field has no unit, so
-/// Format keeps its own caption under 1031 (a value without a unit keeps its source, TaXliff.al:138).
+/// Format keeps its own caption under 1031 (a value without a unit keeps its source, corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate).
 #[test]
 fn an_option_without_a_unit_of_an_extended_table_keeps_its_caption() {
     let mut m = manifest(true);
