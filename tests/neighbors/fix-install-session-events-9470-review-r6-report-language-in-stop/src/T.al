@@ -1,4 +1,4 @@
-codeunit 53620 "IS R6 Report Language Stop Tests"
+codeunit 53620 "IS R6 Report Lang Stop Tests"
 {
     Subtype = Test;
 

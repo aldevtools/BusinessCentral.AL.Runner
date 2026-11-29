@@ -1,4 +1,4 @@
-codeunit 53632 "IS R6 Deferred Dup Earlier Tests"
+codeunit 53632 "IS R6 Deferred Dup Early Tests"
 {
     Subtype = Test;
 

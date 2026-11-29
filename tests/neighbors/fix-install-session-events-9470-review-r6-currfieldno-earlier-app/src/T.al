@@ -1,4 +1,4 @@
-codeunit 53615 "IS R6 CurrFieldNo Earlier Tests"
+codeunit 53615 "IS R6 CurrFieldNo Earlier Test"
 {
     Subtype = Test;
 
