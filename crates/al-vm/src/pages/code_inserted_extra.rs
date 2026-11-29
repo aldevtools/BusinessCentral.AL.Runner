@@ -491,13 +491,7 @@ impl Session {
     /// code after the Update is not measured (a modify through another record, a field set; review of #8720, point 1).
     pub(super) fn extra_code_unchanged(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let rows = self.coded_rows(st)?;
-        let same_rows = match (rows, &at.rows) {
-            (Some(now), Some(then)) => {
-                now.len() == then.len() && now.iter().zip(then).all(|(a, b)| Self::same_values(a, b))
-            }
-            _ => false,
-        };
+        let same_rows = self.rows_as_noted(st, at)?;
         let unchanged =
             self.write_mark() == at.writes && same_rows && Self::same_values(&rec.borrow().fields, &at.rec.fields);
         Ok(unchanged && self.view_kept(st, at)?)
@@ -511,17 +505,8 @@ impl Session {
     /// store do not both change.
     pub(super) fn extra_code_save_kept(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        let same_key = Self::same_key(
-            &table.primary_key(&rec.borrow().fields),
-            &table.primary_key(&at.rec.fields),
-        );
-        let same_rows = match (self.coded_rows(st)?, &at.rows) {
-            (Some(now), Some(then)) => {
-                now.len() == then.len() && now.iter().zip(then).all(|(a, b)| Self::same_values(a, b))
-            }
-            _ => false,
-        };
+        let same_key = self.on_saved_row(&rec, &at.rec)?;
+        let same_rows = self.rows_as_noted(st, at)?;
         let (mark, rec_kept) = (
             self.write_mark(),
             Self::same_values(&rec.borrow().fields, &at.rec.fields),
@@ -549,6 +534,16 @@ impl Session {
         };
         let table = self.table(&rec)?;
         Ok(mark == (at.writes.0 + 1, at.writes.1) && crate::stale_rename::row_version(&table, &stored) == Some(mark.0))
+    }
+
+    /// Whether the stored rows of the page's table are the rows `at` noted, row for row (`coded_rows`).
+    fn rows_as_noted(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
+        Ok(match (self.coded_rows(st)?, &at.rows) {
+            (Some(now), Some(then)) => {
+                now.len() == then.len() && now.iter().zip(then).all(|(a, b)| Self::same_values(a, b))
+            }
+            _ => false,
+        })
     }
 
     /// Whether Rec's fields `rec` and the stored row `stored` changed since the save left both as `saved` as measured: the row

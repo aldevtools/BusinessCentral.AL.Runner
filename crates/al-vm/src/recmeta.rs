@@ -1065,9 +1065,7 @@ impl Session {
                             .collect(),
                     )
                 };
-                if !self.ext_before_watch.borrow().is_empty() {
-                    self.note_ext_before_touch(None, dst);
-                }
+                self.note_record_touch(None, dst);
                 Self::put_copied_filters(dst, to, to_group, copied);
                 Ok(Value::Null)
             }
@@ -1242,6 +1240,9 @@ impl Session {
                                     al_builtins::assumptions::Assumption::TestfieldErrorinfoEmptyMessageCollected,
                                 );
                                 al_builtins::errorinfo::set_message_of(&copy, &e.message);
+                            } else if al_builtins::errorinfo::is_internal(info) {
+                                // An Internal one may get the generic text with a correlation id (al-builtins errorinfo).
+                                al_builtins::errorinfo::testfield_collect_internal(self, info, &copy);
                             }
                             // The collected error names the record it was raised on: Gen. Jnl.-Check Line's callers match it
                             // with the line (ErrInfo.RecordId in Error Message Management.CollectErrors).
