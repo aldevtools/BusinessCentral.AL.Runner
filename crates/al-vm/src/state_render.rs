@@ -392,7 +392,11 @@ impl Render<'_> {
         };
         match &*lv {
             L::Empty if *kind == LibraryKind::RecordRef => Ok("RecordRef (not open)".into()),
-            L::Empty => Ok(format!("{kind} (empty)")),
+            // An empty XmlNode's mark is kept by the cell in a side table (al-builtins xml/emptied.rs).
+            L::Empty => Ok(match al_builtins::xml::emptied_of(cell) {
+                Some(how) => format!("{kind} (empty) {how:?}"),
+                None => format!("{kind} (empty)"),
+            }),
             L::ClosedRecordRef => Ok("RecordRef (closed)".into()),
             L::Text(_) if *kind == LibraryKind::SecretText => Err("SecretText (its text is never written out)".into()),
             L::ClearedStream

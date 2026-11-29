@@ -7,13 +7,16 @@
 //! (xml/xml/UlClearXmlRef.al:120-138 ClearXmlNode_SecondVariable). So `Clear` and `ClearAll` ([`mark_cleared`]) and a
 //! SelectSingleNode that found nothing ([`mark_not_found`]) mark the cell they leave, and those three members answer
 //! only for the state their pin measured ([`never_assigned`], [`not_found`]). The mark is keyed by the cell: a copy that
-//! shares the cell keeps it, a new value clears it.
+//! shares the cell keeps it, a new value clears it, the login image carries it to the new cell ([`emptied_of`],
+//! [`set_emptied_of`]).
 
 use super::*;
 use std::cell::Cell;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Emptied {
+/// Why an empty XmlNode cell holds no node. Kept by the login image (al-vm `login_image/library.rs`) and written by the
+/// state render, so a thaw that lost it differs in the login replay check.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Emptied {
     Cleared,
     /// `measured`: the call was XmlDocument.SelectSingleNode(path, N), the shape xml/XmlXPathNamespaces.al:689 measures.
     NotFound {
@@ -40,6 +43,16 @@ fn mark(cell: &Handle, how: Emptied) {
         }
         e.push((Rc::downgrade(cell), how));
     });
+}
+
+/// The mark of `cell`, an XmlNode cell (none on any other cell).
+pub fn emptied_of(cell: &Handle) -> Option<Emptied> {
+    mark_of(cell)
+}
+
+/// Marks `cell`, the new cell a thaw made for an empty XmlNode whose original carried `how`.
+pub fn set_emptied_of(cell: &Handle, how: Emptied) {
+    mark(cell, how);
 }
 
 fn mark_of(cell: &Handle) -> Option<Emptied> {

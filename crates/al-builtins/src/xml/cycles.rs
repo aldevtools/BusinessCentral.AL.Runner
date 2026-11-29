@@ -11,8 +11,9 @@
 //! registered node that is alive, and its parent, it counts the strong references the other swept nodes hold to it
 //! (children, attributes, the declaration and the parent link, the only handles an [`XData`] holds). A node with more
 //! references than those is held from outside (a variable, a list, a kept value), and so is every node it reaches;
-//! the rest is garbage, and its parent link is cleared, which ends the cycle. Nothing here is observable to AL: a node
-//! this module frees is one no variable can reach.
+//! the rest is garbage, and its parent link is cleared, which ends the cycle. The end of a run sweeps too
+//! (`instance_cycles::RunEnd`, after it cleared the globals), so a thread's last cycles do not outlive it. Nothing here
+//! is observable to AL: a node this module frees is one no variable can reach.
 
 use super::dom::{XData, XmlCell};
 use super::*;
@@ -52,8 +53,9 @@ fn edges(cell: &XmlCell, out: &mut Vec<Handle>) {
 }
 
 /// Clears the parent link of every registered node (and parent) no outside reference reaches. A node some caller
-/// holds borrowed cannot be read, so the sweep then frees nothing and waits for the next threshold.
-pub(super) fn sweep() {
+/// holds borrowed cannot be read, so the sweep then frees nothing and waits for the next threshold. Also called when a
+/// run ends on this thread (`instance_cycles::RunEnd`), for the cycles of the last operations no [`note`] swept.
+pub fn sweep() {
     let noted: Vec<Handle> = NOTED.with(|n| n.borrow().iter().filter_map(Weak::upgrade).collect());
     let mut nodes: Vec<Handle> = Vec::new();
     let mut index: HashMap<*const RefCell<LibraryValue>, usize> = HashMap::new();
@@ -179,6 +181,21 @@ mod tests {
         sweep();
         assert!(weak_root.upgrade().is_none(), "nothing outside holds the pair");
         assert!(weak_child.upgrade().is_none());
+    }
+
+    /// The last XML operations of a run leave cycles below the threshold of [`note`]; the end of the run frees them
+    /// (copilot review of train 9671, comment 2).
+    #[test]
+    fn the_run_end_frees_the_cycles_no_later_note_swept() {
+        let end = crate::instance_cycles::RunEnd::new();
+        let root = element("a");
+        let child = element("b");
+        attach(&root, &child);
+        let (weak_root, weak_child) = (Rc::downgrade(&root), Rc::downgrade(&child));
+        drop((root, child));
+        assert!(weak_root.upgrade().is_some(), "the cycle keeps the pair until a sweep");
+        drop(end);
+        assert!(weak_root.upgrade().is_none() && weak_child.upgrade().is_none());
     }
 
     #[test]

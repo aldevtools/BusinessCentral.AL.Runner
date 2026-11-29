@@ -49,9 +49,10 @@ mod write_to;
 mod xpath;
 
 use attrs::*;
+pub use cycles::sweep as sweep_cycles;
 use dom::*;
 use edit::*;
-pub use emptied::mark_cleared;
+pub use emptied::{Emptied, emptied_of, mark_cleared, set_emptied_of};
 use lists::*;
 use manager::*;
 use names::*;
