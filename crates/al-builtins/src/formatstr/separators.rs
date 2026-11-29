@@ -1,13 +1,13 @@
 //! `<1000Character,x>` and `<Comma,y>` in a format string of a number (al-runner issue 7369). Pinned by corpus master
-//! format-evaluate/FormatCommaMore.al (corpus PR 1247): Format_CommaAfterIntegerAndThousandChar_IssueStrings_En, _Variants1_En,
-//! _Variants2_En, _Variants3_En and _De; and format-evaluate/format-matrix/FMNumeric.al (corpus PR 1249) `<Integer><1000Character,.>`
+//! corpus:"LT FCM Tests" (corpus PR 1247): Format_CommaAfterIntegerAndThousandChar_IssueStrings_En, _Variants1_En,
+//! _Variants2_En, _Variants3_En and _De; and corpus:"LT FM Numeric" (corpus PR 1249) `<Integer><1000Character,.>`
 //! on an Integer, a BigInteger and a Decimal.
 //!
 //! What the cells show, the same under GlobalLanguage 1033 and 1031:
 //! - `<1000Character,x>` groups the digits of `<Integer>` in threes with `x` (`1.234.567`).
 //! - `<Comma,y>` after a decimals code (`<Decimals>`, `<Decimals,N>`, `<Decimal,N>`) is the character before the fraction; before
 //!   it the point stays (`<Sign><Integer><Comma,,><Decimals,3>` is `1234.50`).
-//! - A whole Decimal shows its decimals code as zeros (`0,00`, `1.000,00`, FMNumeric.al:1300, :2126).
+//! - A whole Decimal shows its decimals code as zeros (`0,00`, `1.000,00`, corpus:"LT FM Numeric"/Format_Decimal_0_2, corpus:"LT FM Numeric"/Format_Decimal_1000_2).
 //! - `<Decimals,N>`: N counts the separator; the fraction is padded with zeros to N - 1 digits, and a longer one is N stars (not
 //!   rounded). `<Decimals>`: every digit of the fraction.
 //! - `<Sign>` writes the minus of a negative value; without it no sign is written.
@@ -55,7 +55,7 @@ pub(super) fn format(value: Decimal, whole_number_type: bool, template: &str) ->
                     return None;
                 }
             }
-            // `<Comma>` without its character is the invalid-format error on every number (FMNumeric.al:122, :240, :830).
+            // `<Comma>` without its character is the invalid-format error on every number (corpus:"LT FM Numeric"/Format_Integer_0_2, corpus:"LT FM Numeric"/Format_Integer_1_2, corpus:"LT FM Numeric"/Format_BigInteger_0_2).
             "Comma" => return Some(Err(())),
             c => {
                 let width = c.strip_prefix("Decimals,").or_else(|| c.strip_prefix("Decimal,"))?;
@@ -77,8 +77,8 @@ pub(super) fn format(value: Decimal, whole_number_type: bool, template: &str) ->
     {
         return None;
     }
-    // On an Integer or a BigInteger a decimals code with `<Comma>` or a width is the invalid-format error (FormatCommaMore.al:
-    // the cells `_0` and `_1000`, whose values are Integer literals; FMNumeric.al:76-125, :783-833); `<Decimals>` alone there
+    // On an Integer or a BigInteger a decimals code with `<Comma>` or a width is the invalid-format error (corpus:"LT FCM Tests":
+    // the cells `_0` and `_1000`, whose values are Integer literals; corpus:"LT FM Numeric"/Format_Integer_0_1, corpus:"LT FM Numeric"/Format_Integer_0_2, corpus:"LT FM Numeric"/Format_BigInteger_0_1, corpus:"LT FM Numeric"/Format_BigInteger_0_2); `<Decimals>` alone there
     // with a `<1000Character>` is not pinned.
     if whole_number_type && decimals > 0 {
         let width = codes.iter().any(|c| matches!(c, Code::Decimals(Some(_))));

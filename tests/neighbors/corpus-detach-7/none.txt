@@ -1,0 +1,1 @@
+Harness tests only: three al-test-cli suite tests read the same corpus files by citation token (Corpus::file_of) instead of include_str! paths; no runtime crate changes and no AL behavior changes.

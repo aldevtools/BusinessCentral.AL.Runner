@@ -1,22 +1,22 @@
 //! What code the runner stopped leaves of the session language and WorkDate: a test refused while it ran, and install code
 //! that did not run to its end (al-runner issue 8072). One owner for the roll back and the restore.
 //!
-//! The pin is reports/runtime/BdRegionTests.al:1327-1339 (`BdSummaryML_1040`): the test saves `GlobalLanguage()` first,
+//! The pin is corpus:"BD Region Tests"/BdSummaryML_1040 (`BdSummaryML_1040`): the test saves `GlobalLanguage()` first,
 //! switches, and sets the saved value back after the statement the runner refused; the `BdSetterLanguage_*` tests after it
-//! (:926) run under the language from before it on real BC. A refused test is restored as on main. Install code is restored
+//! (corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS) run under the language from before it on real BC. A refused test is restored as on main. Install code is restored
 //! only in that shape; install code that changed the state in any other shape leaves a state the runner does not know, and
 //! the caller refuses the later code of that install session.
 //!
 //! WorkDate takes the same rule: the restore follows from control flow (BC runs on past the refused statement to the last
 //! set-back), and `V := WorkDate()` / `WorkDate(V)` are pinned in that save, set and set-back shape by
-//! session-system/TestSessionFunctions.al:56-65. A WorkDate never set before the routine stays unset here, where BC sets it
+//! corpus:"Test Session Functions"/Session_SetWorkDate_ChangesWorkDate. A WorkDate never set before the routine stays unset here, where BC sets it
 //! to today; both read as today, and only `--no-client` tells them apart (it flags such a later read).
 //!
 //! What code the runner stopped leaves of the session language and WorkDate (al-runner issue 8072),
 //! the one owner of "roll back and restore": a refused test is restored (`roll_back_refused_test`,
 //! called from `runtime/run.rs`); stopped install code is restored only where it saved the value
 //! first and sets it back as its last statements (`roll_back_stopped_install`,
-//! BdRegionTests.al:1327-1339), else the state is unknown and the callers (`baseline_roots.rs`,
+//! corpus:"BD Region Tests"/BdSummaryML_1040), else the state is unknown and the callers (`baseline_roots.rs`,
 //! `install.rs`) refuse the later install code of that install session. Entry points:
 //! `roll_back_refused_test`, `roll_back_stopped_install`.
 
@@ -32,7 +32,7 @@ fn roll_back_and_restore(session: &mut Session, state: CarriedState) {
 }
 
 /// Ends a test refused while it ran: what it wrote and the language and WorkDate it set go back to `carried`, the state at
-/// its start (BdRegionTests.al:1327-1339: the refusal came before the test's own `GlobalLanguage(Original)`).
+/// its start (corpus:"BD Region Tests"/BdSummaryML_1040: the refusal came before the test's own `GlobalLanguage(Original)`).
 pub(crate) fn roll_back_refused_test(session: &mut Session, carried: CarriedState) {
     roll_back_and_restore(session, carried);
 }
@@ -86,7 +86,7 @@ pub(crate) fn roll_back_stopped_install(
 }
 
 /// Whether routine `root`, stopped in the statement at position `pos`, would have set `part` back to the value it had when
-/// the routine started: the shape of BdRegionTests.al:1327-1339. Each of these is required:
+/// the routine started: the shape of corpus:"BD Region Tests"/BdSummaryML_1040. Each of these is required:
 /// - the routine starts with saves (`V := GlobalLanguage();` / `V := WorkDate();`) and nothing else before any other
 ///   statement, so `V` holds the value at the routine's start; the stopped statement comes after them (other statements
 ///   may sit between, as the pin's `TryGlobalLanguage(1040)` does);

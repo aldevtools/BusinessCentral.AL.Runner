@@ -1,5 +1,5 @@
 //! `Base64Convert.ToBase64(InStream, true[, OutStream])` on BC 28 and 29: the streams and targets
-//! tests/al-language/streams/Base64LineBreaks.al measured, and the refusal of every other one.
+//! corpus:"B64 LineBreaks InStream" measured, and the refusal of every other one.
 
 use crate::native::unsupported;
 use crate::native::{Ctx, Signal};
@@ -46,18 +46,18 @@ const IMPL_USES: u32 = 4;
 /// Who holds the Blob a measured stream reads ([`measured_line_break_stream`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MeasuredHolder {
-    /// A live "Temp Blob Impl." (Base64LineBreaks.al:53-61): pinned.
+    /// A live "Temp Blob Impl." (corpus:"B64 LineBreaks InStream"/FillStream): pinned.
     TempBlob,
     /// A record of a `TableType = Temporary` table in a local variable of a `[Test]` method, never inserted: the repro of
     /// al-runner issue 9322 (BC 28.4), assumption `base-convert-line-breaks-temporary-table-blob`.
     TemporaryTableTestLocal,
 }
 
-/// The stream Base64LineBreaks.al measured (`FillStream`, :53-61): `Blob.CreateInStream` without an encoding, the one InStream
+/// The stream corpus:"B64 LineBreaks InStream" measured (`FillStream`, corpus:"B64 LineBreaks InStream"/FillStream): `Blob.CreateInStream` without an encoding, the one InStream
 /// created on the Blob the temporary record of a live "Temp Blob Impl." holds now, after one `WriteText(Text)` through the one
 /// OutStream of the default encoding opened on that Blob since it was made or cleared, and not opened for writing since; used
-/// by nothing but `ReadText(Text, Length)` calls (:188 reads 10 bytes; the file states that BC 28 and 29 convert the whole
-/// stream whatever was read before, :13-14) before "Base64 Convert Impl." takes it ([`IMPL_USES`]), never given to another
+/// by nothing but `ReadText(Text, Length)` calls (corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall reads 10 bytes; the file states that BC 28 and 29 convert the whole
+/// stream whatever was read before, the file header of corpus:"B64 LineBreaks InStream") before "Base64 Convert Impl." takes it ([`IMPL_USES`]), never given to another
 /// variable by `:=`.
 ///
 /// The same history on the Blob field of a never inserted record of a `TableType = Temporary` table in a local variable of a
@@ -105,7 +105,7 @@ fn measured_line_break_stream(ctx: &dyn Ctx, s: &InState, out_form: bool) -> Opt
 }
 
 /// What happened to a Blob buffer since it was made or cleared, as far as `ToBase64(InStream, true[, OutStream])` asks
-/// (Base64LineBreaks.al:53-61, :284-286, :364-367, :385-389) and the mark of an assigned copy asks
+/// (corpus:"B64 LineBreaks InStream"/FillStream, corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend) and the mark of an assigned copy asks
 /// ([`LineBreakHistory::one_text_write`]). A copy of the buffer starts again ([`LineBreakHistory::cleared`]),
 /// so it is not the measured buffer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -202,7 +202,7 @@ impl LineBreakHistory {
 }
 
 /// The state of the Blob field of a temporary record that was never inserted, read or assigned, holding what streams wrote
-/// to it: the record inside "Temp Blob Impl." (Base64LineBreaks.al:53-61, :351-403), and the record of the repro of al-runner
+/// to it: the record inside "Temp Blob Impl." (corpus:"B64 LineBreaks InStream"/FillStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend), and the record of the repro of al-runner
 /// issue 9322. Who holds the buffer is [`Ctx::held_by_temp_blob_impl`] and [`Ctx::held_by_temporary_table_test_local`].
 fn never_stored_buffer(b: &BlobBuf) -> bool {
     let row = (
@@ -228,9 +228,9 @@ fn never_stored_buffer(b: &BlobBuf) -> bool {
         )
 }
 
-/// The target of `ToBase64(InStream, true, OutStream)` as Base64LineBreaks.al:275-403 measured it: the one OutStream of the
+/// The target of `ToBase64(InStream, true, OutStream)` as corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream120Bytes_ThreeLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend measured it: the one OutStream of the
 /// default encoding on the Blob another live Temp Blob holds, empty or after one `WriteText` of it (`AB`), so it writes at the
-/// end; an InStream created on it before is measured only on the empty Blob and unused (:364-367).
+/// end; an InStream created on it before is measured only on the empty Blob and unused (corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend).
 pub fn refuse_unmeasured_line_break_target(ctx: &dyn Ctx, target: &mut Value, source: &Value) -> Result<(), Signal> {
     let (b, enc) = out_buf(Some(target))?;
     let source_blob = match source {
@@ -260,7 +260,7 @@ pub fn refuse_unmeasured_line_break_target(ctx: &dyn Ctx, target: &mut Value, so
     )
 }
 
-/// Where a `ToBase64(InStream, true ...)` call leaves the stream is not measured (Base64LineBreaks.al moves no stream after it).
+/// Where a `ToBase64(InStream, true ...)` call leaves the stream is not measured (corpus:"B64 LineBreaks InStream" moves no stream after it).
 pub(crate) fn refuse_move_after_call(s: &InState, what: &str) -> Result<(), Signal> {
     if !s.after_line_break_call {
         return Ok(());

@@ -10,13 +10,13 @@ BC 29 (runtime 18.0) adds two test framework features that change the shape of a
 1. **Test handlers.** A test codeunit names handlers in its `TestHandlers` property (values of the system enum
    `TestHandler`, 2000000023, each implementing `ITestHandler`). `TestHandlerContext.Skip(Reason)` called in
    `OnBeforeTestProcedureRun` (or `OnBeforeTestCaseRun`) keeps the test body from running, and the test is
-   reported as skipped (corpus `al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandler.al:7-9`, `:56`, `:125`).
+   reported as skipped (corpus `the file header of corpus:"LT BI TF Tests"`, `:56`, `:125`).
    Our runner has three outcomes: Pass, Fail, NotRun. NotRun means "the runner refused or could not run it". JUnit
    writes NotRun as `<skipped>`, and the corpus ratchet and every count treat it as a gap of the runner.
    A test skipped by a handler is not a gap: real BC skips it too.
 2. **Data-driven tests.** A procedure with `[TestDataSource(Codeunit, DataSet)]` and no `[Test]` runs once per
    case that the data source's `ITestDataSource.ListTestCases` returns (Microsoft's docs; corpus
-   `BiTestDataSource.al:87`, not asserted: on the Linux corpus CI every such codeunit ended its session).
+   `corpus:"LT BI TF DS Tests"/BiTf_Ds_Rows`, not asserted: on the Linux corpus CI every such codeunit ended its session).
    Our result is one row per test procedure (`CaseId` = codeunit id and procedure name). One procedure now has
    many results, and the name of each result row (procedure name, case name, both, index) is not known.
 
@@ -47,8 +47,8 @@ its procedure name (`al-testrun` `runtime/run.rs`, `test_handlers_refusal`, `dat
 
 - `crates/al-test-cli/tests/suite/test_framework_refusals.rs`: the refusals that hold until this ADR is accepted.
 - `crates/al-test-cli/tests/suite/data_driven_tests.rs`: decision 2 as built (2026-10-30). The row shape is
-  `Procedure[identifier]`, pinned by corpus `al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiDataDriven.al` (corpus
-  PR 861: the BC 29 reference run in its header and the result names of the corpus CI on BC 29). No `CaseId` field was
+  `Procedure[identifier]`, pinned by the file header of `corpus:"LT BI DD Calls"` (corpus
+  PR 861: the BC 29 reference run in it) and the result names of the corpus CI on BC 29. No `CaseId` field was
   added: the case name is the test name of the row, so every consumer of the result model works unchanged.
 
 ## Note (2026-10-31): unpinned error texts, opt-in (al-runner issue 6487)

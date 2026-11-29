@@ -83,7 +83,7 @@ impl Admission {
 impl Session {
     /// Every report builtin call: one of [`ENTRIES`] runs with the admission of its own call ([`Session::excel_sheets_admits`],
     /// none for any other call) and the outer one restored after it, whatever it returns; the other calls (`CurrReport` inside a
-    /// run) keep the running call's.
+    /// run) keep the running call's. After any call the instance it ran on is noted (`note_report_method`).
     pub(crate) fn report_call(
         &mut self,
         id: al_ir::BuiltinId,
@@ -91,16 +91,20 @@ impl Session {
         args: &[Value],
         running: super::Inst,
     ) -> Result<Value, Signal> {
-        if !ENTRIES.contains(&id) {
-            return self.report_builtin(id, receiver, args, running);
-        }
-        let admission = Admission {
-            pending: self.excel_sheets_admits(id, args),
-            claimed: None,
+        let (on, inst) = (receiver.clone(), running.clone());
+        let r = if !ENTRIES.contains(&id) {
+            self.report_builtin(id, receiver, args, running)
+        } else {
+            let admission = Admission {
+                pending: self.excel_sheets_admits(id, args),
+                claimed: None,
+            };
+            let outer = std::mem::replace(&mut self.report.excel_sheets, admission);
+            let r = self.report_builtin(id, receiver, args, running);
+            self.report.excel_sheets = outer;
+            r
         };
-        let outer = std::mem::replace(&mut self.report.excel_sheets, admission);
-        let r = self.report_builtin(id, receiver, args, running);
-        self.report.excel_sheets = outer;
+        self.note_report_method(on, &inst);
         r
     }
 

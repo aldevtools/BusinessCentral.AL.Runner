@@ -1,24 +1,24 @@
 //! The values of `SessionInformation.SqlStatementsExecuted()` and `SqlRowsRead()` (issue 5580).
 //!
-//! BC counts real SQL work; the corpus pins properties of the count (session-system/session/SqlCounters.al:4: "only
+//! BC counts real SQL work; the corpus pins properties of the count (the file header of corpus:"LT BL Sql Counters": "only
 //! properties are observed (sign of a difference, equal or not)"), and the size of the change only for the shapes
-//! SqlCounters.al:204-395 measured (issue 5761). The runtime's counters are a model: the VM adds one for each pinned increase between two reads
+//! corpus:"LT BL Sql Counters"/RoReset, corpus:"LT BL Sql Counters"/RoMeasure, corpus:"LT BL Sql Counters"/RoRepeat, corpus:"LT BL Sql Counters"/RoSeries, corpus:"LT BL Sql Counters"/RO_Counters_StatementBudget_Repro, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Reads, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Writes measured (issue 5761). The runtime's counters are a model: the VM adds one for each pinned increase between two reads
 //! (`al-vm/src/sqlcount.rs`). So a value read from a counter is tainted ([`Value::SqlCount`]): it may be stored in a
 //! BigInteger or a Variant, passed on, and subtracted from another read of the same counter, and it may reach a comparison
 //! only where the pins decide the answer:
 //!
-//! - a read against 0 with `>=` / `<` (not negative: SqlCounters.al:74-84, session-system/TestMiscTypes.al:97-114);
+//! - a read against 0 with `>=` / `<` (not negative: corpus:"LT BL Sql Counters"/Counters_NotNegative, corpus:"Test Misc Types"/SessionInformation_SqlStatementsExecuted_NonNegative, corpus:"Test Misc Types"/SessionInformation_SqlRowsRead_NonNegative);
 //! - two reads of the same counter with only classified segments between them (the same epoch), or a difference of two such
 //!   reads against 0 or against another difference whose sign makes the answer certain (the sign of a change:
-//!   SqlCounters.al:51-58, :105-202).
+//!   corpus:"LT BL Sql Counters"/Mark, corpus:"LT BL Sql Counters"/Sign, corpus:"LT BL Sql Counters"/Counters_NothingBetween, corpus:"LT BL Sql Counters"/Counters_TableOperations, corpus:"LT BL Sql Counters"/Counters_TemporaryOperations).
 //!
 //! Two reads of one chain have between them only segments whose size the corpus pins (al-vm `sqlcount.rs`): their
-//! difference is that size, a plain BigInteger (SqlCounters.al:204-395). Where only a lower bound of a segment is pinned
-//! (the first Insert into a table whose Global Triggers setup enables OnDatabaseInsert, SkSqlBudget.al:396-449), the
+//! difference is that size, a plain BigInteger (corpus:"LT BL Sql Counters"/RoReset, corpus:"LT BL Sql Counters"/RoMeasure, corpus:"LT BL Sql Counters"/RoRepeat, corpus:"LT BL Sql Counters"/RoSeries, corpus:"LT BL Sql Counters"/RO_Counters_StatementBudget_Repro, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Reads, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Writes). Where only a lower bound of a segment is pinned
+//! (the first Insert into a table whose Global Triggers setup enables OnDatabaseInsert, corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl, corpus:"LT SZ Sql Budget"/Buffered), the
 //! difference across it is [`SqlForm::AtLeast`]: it answers a comparison with a number only where the bound decides it.
 //!
 //! An Integer or a Decimal holds a read as a BigInteger does, and a Dictionary or List holds it as a value (not a key), with
-//! the type of its slot kept (al-runner issue 6924; SqlCounters.al P6924_Counters_StoredInInteger_NotNegative,
+//! the type of its slot kept (al-runner issue 6924; corpus:"LT BL Sql Counters" P6924_Counters_StoredInInteger_NotNegative,
 //! P6924_Counters_StoredInDecimal_NotNegativeAndWhole, P6924_Counters_DictionaryOfGuidInteger_AddGetAndLaterDifference).
 //! `Format` gives a marked text ([`crate::native::SQL_COUNT_TEXT_MARK`]): it may be passed on and logged
 //! (P6924_Counters_FormattedInTelemetryDimension_NoError), and every text function that reads it refuses (`Txt::has_marker`).
@@ -130,14 +130,14 @@ fn retyped(v: &Value, ty: SqlType) -> Value {
 }
 
 /// A counter value converted to a number type: it stays tainted, with the type of the slot (an Integer or Decimal slot,
-/// SqlCounters.al P6924_Counters_StoredInInteger_NotNegative and P6924_Counters_StoredInDecimal_NotNegativeAndWhole);
+/// corpus:"LT BL Sql Counters" P6924_Counters_StoredInInteger_NotNegative and P6924_Counters_StoredInDecimal_NotNegativeAndWhole);
 /// `None` for any other type.
 pub fn into_number(c: SqlCount, ty: SqlType) -> Value {
     Value::SqlCount(SqlCount { ty, ..c })
 }
 
 /// A counter value `v` (holding `c`) converted for a slot of type `t`: it stays tainted in a Variant and in a number slot, with
-/// the slot's type (SqlCounters.al P6924_Counters_StoredInInteger_NotNegative, P6924_Counters_StoredInDecimal_NotNegativeAndWhole);
+/// the slot's type (corpus:"LT BL Sql Counters" P6924_Counters_StoredInInteger_NotNegative, P6924_Counters_StoredInDecimal_NotNegativeAndWhole);
 /// any other type would show its number, so it is refused.
 pub fn convert(c: SqlCount, v: Value, t: &crate::value::RtType) -> Result<Value, Signal> {
     use crate::value::RtType as T;
@@ -150,7 +150,7 @@ pub fn convert(c: SqlCount, v: Value, t: &crate::value::RtType) -> Result<Value,
     }
 }
 
-/// `Round(x, 1)` of a counter value: a count is whole, so it rounds to itself, a Decimal (SqlCounters.al
+/// `Round(x, 1)` of a counter value: a count is whole, so it rounds to itself, a Decimal (corpus:"LT BL Sql Counters"
 /// P6924_Counters_StoredInDecimal_NotNegativeAndWhole `Stmt = Round(Stmt, 1)`). `None` for any other precision.
 pub fn round_whole(v: &Value, precision: Option<&Value>) -> Option<Value> {
     let one = match precision? {
@@ -205,7 +205,7 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         }
         // Across work whose change no test pins (another epoch): a difference of unknown size and sign, which may only be
         // stored, formatted and logged (al-runner issue 6924, a telemetry helper that logs the statements a process ran;
-        // SqlCounters.al P6924_Counters_FormattedInTelemetryDimension_NoError pins that logging the formatted difference
+        // corpus:"LT BL Sql Counters" P6924_Counters_FormattedInTelemetryDimension_NoError pins that logging the formatted difference
         // raises no error). Every use that reads it is refused ([`Opnd::Other`]).
         (Arith::Sub, Opnd::Read(a, ca, ..), Opnd::Read(b, cb, ..)) if ca == cb => Some(Value::SqlCount(SqlCount {
             n: a - b,

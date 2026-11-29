@@ -26,7 +26,7 @@
 - The license is read (ADR-060 phase 1). The Cronus license of the BC artifacts grants all five permissions directly on
   every object below the system range, so in the corpus CI and in Microsoft's CI it never denies anything.
 - A few permission errors that do not come from permission sets are already raised and pinned: `TestPage.OpenNew` on a
-  page that cannot insert (`pages/draft.rs`, `CfPageLeads.al:169`), writes in a page background task
+  page that cannot insert (`pages/draft.rs`, `corpus:"LT CF Page Leads"/ApiPage_OnInsertRecordInsertsAndReturnsFalse`), writes in a page background task
   (`pages/background.rs`).
 
 ### What this costs (2026-10-31 gap queue, `decision table` row 1)
@@ -55,7 +55,7 @@
 - The test runner (Tests-TestLibraries 130302 "Set State Test Run" -> 132218 "Permission Test Catalog"): a method whose
   TestPermissions is Disabled starts the mock with no set (the user's own permissions); every other value starts it
   with `Set('D365 Full Access')`, then `Assign` of TEST TABLES, D365 BASIC and LOCAL where they exist
-  (`QcRunnerSets.al:4-24`). After the test it stops the mock.
+  (`the file header of corpus:"LT QC Runner Sets Tests"`). After the test it stops the mock.
 - So the runtime needs only four members of the platform class: constructor, `Clear`, `Dispose`,
   `AddEffectivePermissionSet`. Everything else is Microsoft's AL.
 
@@ -64,57 +64,57 @@
 **The model.**
 
 1. With no set assigned (mock not started, started with none, or `ClearAssignments`), the user's own permissions
-   apply, and the test user is SUPER: everything is allowed (`permissions/TestPermissionsMockEnforcement.al:74-97`,
-   `QcRunnerSets.al:299-317`, `session-system/TestSessionCompanyInfoExperienceClose.al:62-90`).
+   apply, and the test user is SUPER: everything is allowed (`corpus:"Test Perm Mock Enforcement"/ClearedAssignments_TheSameInsertIsAllowed`,
+   `corpus:"LT QC Runner Sets Tests"/RunnerSets_TestAppTable_NoMock`, `corpus:"Test Session Comp Info Close"/EffectivePermissions_SuperSession_HoldsTheFourDataRightsButNotExecute`).
 2. With sets assigned, the session has exactly the union of those sets: an access they do not grant raises the
-   permission error, one they grant goes through (`TestPermissionsMockEnforcement.al:28-72`,
-   `lt-permissions-mock-indirect/TestMockBasics.al:20-79`). The runner sets grant what D365 Full Access, D365 Basic and
+   permission error, one they grant goes through (`corpus:"Test Perm Mock Enforcement"/MockedSet_WithoutTheGrant_RefusesInsert, corpus:"Test Perm Mock Enforcement"/MockedSet_WithTheGrant_AllowsInsert`,
+   `corpus:"LT P116 Mock Basics"/P116_ReadOnlySet, corpus:"LT P116 Mock Basics"/P116_FullSet`). The runner sets grant what D365 Full Access, D365 Basic and
    LOCAL name plus Execute on everything, nothing else (`QcRunnerSets.al:14-24, 267-294`).
 3. `Set` of a set that does not exist fails in Microsoft's AL (`"Permission Set".Get`: `The Permission Set does not
-   exist. ...`, DB:RecordNotFound) and leaves the session with All Objects only (`TestMockBasics.al:143-163`). A tenant
-   permission set cannot be assigned this way (`lt-av-permission-filter/AvSetPermissionFilter.al`, header).
+   exist. ...`, DB:RecordNotFound) and leaves the session with All Objects only (`corpus:"LT P116 Mock Basics"/P116_UnknownSet`). A tenant
+   permission set cannot be assigned this way (`corpus:"LT AV Set Permission Filter"`, header).
 4. **Object grants (`Permissions` property).** An object's `Permissions` property lets the code of that object use an
    indirect grant of the user. It applies to code of that object only, not to the objects it calls, and not to
    subscribers of its events:
    - codeunit with `i`, user with nothing: `IndirectInsert` error; codeunit without the property: `Insert` error
-     (`lt-permissions-mock-indirect/TestIndirect.al:80-103`);
+     (`corpus:"LT P116 Indirect"/P116_CodeunitWithPermissionsProperty, corpus:"LT P116 Indirect"/P116_CodeunitWithoutPermissionsProperty`);
    - codeunit with `rim`, user with `rim`: Insert, Modify and Count go through; a direct Insert or Modify from the test
      fails with `Insert`/`Modify`; a codeunit with only `r` fails the Insert with `Insert`
-     (`lt-cp-permission-leads/CpPermLeads.al:65-117`);
+     (`corpus:"LT CP Permission Leads"/Indirect_WriterInsert, corpus:"LT CP Permission Leads"/Indirect_WriterModify, corpus:"LT CP Permission Leads"/Indirect_WriterCount, corpus:"LT CP Permission Leads"/Indirect_ReadOnlyWriterInsert, corpus:"LT CP Permission Leads"/Indirect_DirectInsert, corpus:"LT CP Permission Leads"/Indirect_DirectModify, corpus:"LT CP Permission Leads"/Indirect_DirectCount, corpus:"LT CP Permission Leads"/Indirect_DirectCount_EmptyTable, corpus:"LT CP Permission Leads"/Indirect_EmptySet_WriterInsert`);
    - a subscriber with the property reads; a codeunit it calls without the property fails with `Read`; one with the
-     property reads (`CpPermLeads.al:119-153`);
+     property reads (`corpus:"LT CP Permission Leads"/Subscriber_ReadInSubscriber, corpus:"LT CP Permission Leads"/Subscriber_ReadInCodeunitWithoutPermissions, corpus:"LT CP Permission Leads"/Subscriber_ReadInCodeunitWithPermissions, corpus:"LT CP Permission Leads"/Subscriber_ReadInInherentPermissionsMethod, corpus:"LT CP Permission Leads"/Subscriber_EmptySet_ReadInSubscriber, corpus:"LT CP Permission Leads"/Subscriber_ReaderCalledDirectly`);
    - the publisher table's `Permissions` property does not cover its subscriber; the subscriber's property does when
-     the user has the indirect grant (`lt-co-permission-leads/CoPermissionLeads.al:317-523`);
-   - the same rule for a page action (`RiskyPagePermissions.al:107-158`, code `TestWrapped:Permission` out of `Invoke`)
-     and a report (`RiskyReportQueryXmlport.al:101-138`).
+     the user has the indirect grant (`corpus:"LT CO Permission Leads"/Subscriber_NoPermissionsProperty_UserReadOnly_CO, corpus:"LT CO Permission Leads"/Subscriber_WithPermissionsProperty_UserReadOnly_CO, corpus:"LT CO Permission Leads"/Subscriber_PublisherTableHasPermissions_UserReadOnly_CO, corpus:"LT CO Permission Leads"/Subscriber_NoPermissionsProperty_UserMayModify_CO, corpus:"LT CO Permission Leads"/Subscriber_NoPermissionsProperty_NoMock_CO, corpus:"LT CO Permission Leads"/CreateTaskThenStop, corpus:"LT CO Permission Leads"/TaskScheduler_UnderMock_WithoutTaskRights_CO, corpus:"LT CO Permission Leads"/WildcardPagePermission_MetadataPermissionRows_CO, corpus:"LT CO Permission Leads"/Subscriber_WithPermissionsProperty_UserIndirectModify_CO, corpus:"LT CO Permission Leads"/Subscriber_NoPermissionsProperty_UserIndirectModify_CO`);
+   - the same rule for a page action (`corpus:"LT P116 Page Perms"/P116_PageWithPermissions, corpus:"LT P116 Page Perms"/P116_PageWithoutPermissions`, code `TestWrapped:Permission` out of `Invoke`)
+     and a report (`corpus:"LT P116 Rpt Qry Tests"/P116_ReportWithPermissions, corpus:"LT P116 Rpt Qry Tests"/P116_ReportWithoutPermissions`).
 5. **Inherent permissions.**
    - Table property `InherentPermissions = RIMD` grants; `= R` grants read only; `InherentEntitlements` alone grants
-     nothing; both together grant (`RiskyInherentPerms.al:53-122`, `RiskyInherentEntitlements.al:45-85`).
+     nothing; both together grant (`corpus:"LT P116 Inherent Perms"/P116_InherentRIMD, corpus:"LT P116 Inherent Perms"/P116_InherentR, corpus:"LT P116 Inherent Perms"/P116_NoInherent`, `corpus:"LT P116 Inherent Ents"/P116_InherentEntitlements, corpus:"LT P116 Inherent Ents"/P116_BothInherent`).
    - The `[InherentPermissions]` attribute on a procedure grants for that call and every call made from it, and ends
      when the procedure returns; scope Permissions and Both grant, Entitlements does not; `ReadPermission` and
-     `WritePermission` inside it report it (`CpPermLeads.al:155-189`,
+     `WritePermission` inside it report it (`corpus:"LT CP Permission Leads"/Inherent_PlainMethod, corpus:"LT CP Permission Leads"/Inherent_PlainMethod_EmptyTable, corpus:"LT CP Permission Leads"/Inherent_AttributeMethod, corpus:"LT CP Permission Leads"/Inherent_AttributeThenPlain, corpus:"LT CP Permission Leads"/Inherent_NestedSameCodeunit, corpus:"LT CP Permission Leads"/Inherent_NestedOtherCodeunit`,
      `al-language-testlibraries/test-framework/testpermissions/BiInherentPerms.al:4-12, 172-288`).
-   - `RequiredPermissions` on an external business event has no run-time effect (`BiInherentPerms.al:294-306`).
+   - `RequiredPermissions` on an external business event has no run-time effect (`corpus:"LT BI IP Tests"/BiIp_RequiredPermissionsRaise`).
 6. **FlowFields.** `CalcFields` of a FlowField whose CalcFormula table the user cannot read fails with an
    `IndirectRead` error (code DB:ClientReadDenied), also inside `if`; a user with `r` on that table gets the value
-   (`CpPermLeads.al:29-63`).
+   (`corpus:"LT CP Permission Leads"/CalcField_FieldRefIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_TryFunction_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead_EmptyTable, corpus:"LT CP Permission Leads"/CalcField_IndirectRead, corpus:"LT CP Permission Leads"/CalcField_NoMock`).
 7. **A read of a table with no rows raises no permission error** (Count, CalcFields, a plain read:
    `CpPermLeads.al:12, 47, 107, 161`). With rows, Count and FindFirst fail with `Read`
-   (`CpPermLeads.al:101`, `QcRunnerSets.al:288`). `Get` of an existing row with read granted works
-   (`TestMockBasics.al:33-35`).
+   (`corpus:"LT CP Permission Leads"/Indirect_DirectCount`, `corpus:"LT QC Runner Sets Tests"/RunnerSets_TestAppTable`). `Get` of an existing row with read granted works
+   (`corpus:"LT P116 Mock Basics"/P116_ReadOnlySet`).
 8. `DeleteAll` and `ModifyAll` under a read-only set raise nothing **on an empty table**; with rows they are not pinned
    (`TestMockBasics.al:47-50, 70-71`; the earlier `asserterror` rolled the seed back, `:65`).
 9. **ExcludedPermissionSets** subtracts per permission: Full (RIMD) excluding a set with `R` keeps Insert and loses Read
-   (`CpPermLeads.al:191-212`).
-10. **Wildcards.** `page * = X` is one Metadata Permission row with object id 0 (`CoPermissionLeads.al:461-477`).
+   (`corpus:"LT CP Permission Leads"/Excluded_FullSetCount, corpus:"LT CP Permission Leads"/Excluded_ExclSetCount, corpus:"LT CP Permission Leads"/Excluded_ExclSetInsert, corpus:"LT CP Permission Leads"/Excluded_EmptySetCount`).
+10. **Wildcards.** `page * = X` is one Metadata Permission row with object id 0 (`corpus:"LT CO Permission Leads"/WildcardPagePermission_MetadataPermissionRows_CO`).
 11. **TestPermissions** with Tests-TestLibraries: Default, Restrictive and NonRestrictive give the same D365 Full Access
     session; Disabled (on the codeunit or the method) gives the full session; the method attribute wins
     (`lt-bi-testpermissions/BiTp*.al`). Without Tests-TestLibraries nothing is lowered (the `lt-ba-testpermissions`
-    variant is a Linux suspect and not asserted, `BaTpDefault.al:4-8`).
+    variant is a Linux suspect and not asserted, `the file header of corpus:"LT BA TP Default"`).
 12. **AccessByPermission**: under a read-only set, a guarded field or action is not on the TestPage (`The field with ID
-    = n is not found on the page.`) (`CoPermissionLeads.al:578-599`).
+    = n is not found on the page.`) (`corpus:"LT CO Permission Leads"/AccessByPermission_TestPageControls_CO`).
 13. `ReadPermission`/`WritePermission`: Tenant Media under the runner sets reads Yes/No (only indirect write); a table
-    no set names reads No/No (`QcRunnerSets.al:250-287`).
+    no set names reads No/No (`corpus:"LT QC Runner Sets Tests"/RunnerSets_SystemTable, corpus:"LT QC Runner Sets Tests"/RunnerSets_TestAppTable`).
 
 **Error texts and codes.** One text shape is pinned:
 
@@ -122,10 +122,10 @@
 
 | Part | Pinned values | Where |
 |---|---|---|
-| Kind | `TableData`; `Page` (page insert, not from sets); `System` | `TestMockBasics.al:72`, `CfPageLeads.al:169`, `al-language-onprem/session-system/server-system-functions/PCheckLicenseFile.al:37` |
-| Operation | `Read`, `Insert`, `Modify`, `Delete`, `IndirectRead`, `IndirectInsert`, `IndirectModify`; `Execute` (System only) | `TestMockBasics.al:72-78`, `CpPermLeads.al:31, 115`, `CoPermissionLeads.al:356` |
-| App name | the app whose code makes the access: the test app for its own and system tables, `Base Application` when Base Application code reads Company Information | `QcRunnerSets.al:255`, `reports/runtime/UPropertyTests.al:186` |
-| Code | `DB:ClientReadDenied`, `DB:ClientInsertDenied`, `DB:ClientModifyDenied`, `DB:ClientDeleteDenied`; `DB:ExecuteObjDenied` (System); `TestWrapped:Permission` from a TestPage action | `TestMockBasics.al:73-79`, `PCheckLicenseFile.al:37`, `RiskyPagePermissions.al:129` |
+| Kind | `TableData`; `Page` (page insert, not from sets); `System` | `corpus:"LT P116 Mock Basics"/P116_ReadOnlySet`, `corpus:"LT CF Page Leads"/ApiPage_OnInsertRecordInsertsAndReturnsFalse`, `corpus:"LT P109 CheckLicenseFile"/P109_CheckLicenseFile_UnknownKeys` |
+| Operation | `Read`, `Insert`, `Modify`, `Delete`, `IndirectRead`, `IndirectInsert`, `IndirectModify`; `Execute` (System only) | `corpus:"LT P116 Mock Basics"/P116_ReadOnlySet`, `CpPermLeads.al:31, 115`, `corpus:"LT CO Permission Leads"/Subscriber_WithPermissionsProperty_UserReadOnly_CO` |
+| App name | the app whose code makes the access: the test app for its own and system tables, `Base Application` when Base Application code reads Company Information | `corpus:"LT QC Runner Sets Tests"/RunnerSets_SystemTable`, `corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions` |
+| Code | `DB:ClientReadDenied`, `DB:ClientInsertDenied`, `DB:ClientModifyDenied`, `DB:ClientDeleteDenied`; `DB:ExecuteObjDenied` (System); `TestWrapped:Permission` from a TestPage action | `corpus:"LT P116 Mock Basics"/P116_ReadOnlySet, corpus:"LT P116 Mock Basics"/P116_FullSet`, `corpus:"LT P109 CheckLicenseFile"/P109_CheckLicenseFile_UnknownKeys`, `corpus:"LT P116 Page Perms"/P116_PageWithPermissions` |
 
 The operation word is `Indirect<Op>` when the object whose code runs grants `<Op>` in its `Permissions` property (the
 user lacks even the indirect grant), and `<Op>` otherwise. A FlowField calculation counts as an indirect read.
@@ -279,7 +279,7 @@ today.
 
 ### 6. Probes the corpus needs, by stage
 
-Shape for all: the `CpPermLeads.al` pattern (seed rows, `Permissions Mock.Start` + `Set` or `SetExactPermissionSet`,
+Shape for all: the `corpus:"LT CP Permission Leads"` pattern (seed rows, `Permissions Mock.Start` + `Set` or `SetExactPermissionSet`,
 one operation inside `asserterror` ending with an own `Error('LT .. ok <value>')`, observe text and code, restore the
 mock). Own tables and own permission sets only; `TestPermissions = Disabled` on the codeunit so the runner does not
 lower first. Observe on 27, 28 and 29.
@@ -423,11 +423,11 @@ Stage 1 is on by default: probes P1-P13 are merged in the corpus (master, PR 914
 
 ## Stage 2 (2026-11-02)
 
-Reads is on by default for the shapes the corpus pins (Y24PermReads.al, Y24PermObjectReads.al; BC 27.5, 28.5, 29.0 agree):
+Reads is on by default for the shapes the corpus pins (corpus:"LT Y24 Perm Reads", corpus:"LT Y24 Perm Object Reads"; BC 27.5, 28.5, 29.0 agree):
 
 - **ReadPermission / WritePermission** (`Session::permission_query`) answer from the sets: Read is the Read permission, Write needs
   Insert, Modify and Delete. Y24_P19_ReadWritePermission; the R, RI, RIM, RIMD and RecordRef values come from the Y75 probe
-  (`lt-y75-license/Y75PermReadWrite.al`, corpus PR 1031, not in the pin yet). A false answer for a temporary record, a system
+  (`corpus:"LT Y75 Perm ReadWrite"`, corpus PR 1031, not in the pin yet). A false answer for a temporary record, a system
   table, an extension object's code or a session that is not fully composed refuses the test.
 - **Record reads** (`read_denied`): on a table with rows, Get of an existing key, Find, FindFirst, FindLast, FindSet, IsEmpty,
   Count and CountApprox raise `Read`, CalcSums raises `IndirectRead` (code `DB:ClientReadDenied` for both). Get of a missing key
@@ -440,9 +440,9 @@ Reads is on by default for the shapes the corpus pins (Y24PermReads.al, Y24PermO
   code: without a property it needs Read (`Read` error), with `Permissions = r` the indirect grant (`IndirectRead` error).
 - **A denied read in a test that reaches a part the analysis cannot follow** (a report the runtime refuses, `InherentPermissions` on a
   report for now) is refused at the read, for a test that holds a `Permissions Mock` variable. Going on would refuse the test later,
-  after it changed state a later test of the codeunit reads (reports/runtime/UPropertyTests.al
+  after it changed state a later test of the codeunit reads (corpus:"LT U Property Tests"
   Report_RequestPagePermissions_AndInherentPermissions, then Query_InherentPermissions_UnderTheMock).
-- **A read of an empty table of a dependency app** is refused: BC's Cronus database may hold rows there (Y69SystemGrants.al
+- **A read of an empty table of a dependency app** is refused: BC's Cronus database may hold rows there (corpus:"LT Y69 System Grants"
   Y69_SY_ReporterShapes reads Customer). The empty-table rule is pinned for tables of the app under test only.
 - **Still refused**: reports (P17: BC 29 fails first on a read of Company Information by Base Application code), pages (P18:
   FormAbort:Permission on open, the SetValue save error), reads the runtime makes for validation, relations and lookups, and
@@ -468,7 +468,7 @@ Reads is on by default for the shapes the corpus pins (Y24PermReads.al, Y24PermO
 
 1. **No permissions means no permissions.** A user holds only what its permission sets grant. SUPER is an ordinary set that
    reaches the user through an Access Control row; it is not a property of the test user. The corpus container's session user
-   has exactly one Access Control row, SUPER with scope System (`lt-y90-perm-shapes/Y90PermMore2.al:51-60`, `own_rows`). Pin 1
+   has exactly one Access Control row, SUPER with scope System (`corpus:"LT Y90 Perm More2"/Y90_AccessControl_Tables`, `own_rows`). Pin 1
    of this ADR ("the test user is SUPER") is true only because of that row. The runtime should derive the session's sets from
    the Access Control rows of the user, not assume SUPER. Not measurable in the corpus today: removing the SUPER row in a test
    ends the session ("An error occurred and the transaction is stopped", then a WebSocket time-out; hand-off of writer Y90,
@@ -476,62 +476,62 @@ Reads is on by default for the shapes the corpus pins (Y24PermReads.al, Y24PermO
 2. **Execute applies to every object kind on first touch, tables included.** Under an exact set that grants table data only:
    a table procedure gives `(Table <id> <name> Execute: <app>)`, a codeunit variable call and `Codeunit.Run` give `CodeUnit`, a
    query open `Query`, an xmlport export `XmlPort`, all with `DB:ExecuteObjDenied`; a TestPage open gives `Page <caption> has to
-   close.` with `FormAbort:Permission` (`lt-y90-perm-shapes/Y90PermMore1.al:20-69`). `Report.Run` is denied first on the
-   platform codeunit 44 ReportManagement, with an empty app name (`Y90PermMore1.al:47-48`); a report therefore also needs
-   `codeunit *` or Execute on codeunit 44 (`lt-y93-wildcard-scope/Y93WildScope.al:72-84`, `report|W Report+Cu`).
+   close.` with `FormAbort:Permission` (`corpus:"LT Y90 Perm More1"/Y90_Exec_TableCodeunit, corpus:"LT Y90 Perm More1"/Y90_Exec_ReportPage, corpus:"LT Y90 Perm More1"/Suspect_Exec_ReportRun_FirstReportInSession`). `Report.Run` is denied first on the
+   platform codeunit 44 ReportManagement, with an empty app name (`corpus:"LT Y90 Perm More1"/Y90_Exec_ReportPage`); a report therefore also needs
+   `codeunit *` or Execute on codeunit 44 (`corpus:"LT Y93 Wild Scope"/Y93_Main_PerKind_B_1`, `report|W Report+Cu`).
    **Checked once per session:** the check runs when the session first loads the object. Once loaded, it is not checked
    again, whatever the sets say later. Y93 shows this through codeunit 44: after a report ran once in the session, a report
-   under a set without it names the report itself, not codeunit 44 (`Y93WildScope.al:211-212`, :407-408). Which object a
-   first denial names therefore depends on what ran earlier in the session (`Y93WildScope.al:79-82`, not asserted). The
+   under a set without it names the report itself, not codeunit 44 (`corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_A_2`, corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInXapp_B_2). Which object a
+   first denial names therefore depends on what ran earlier in the session (`corpus:"LT Y93 Wild Scope"/Y93_Main_PerKind_B_1`, not asserted). The
    runtime models "loaded" only for an instance made before the sets were lowered. It does not model loads across test
    codeunits. A first touch whose outcome depends on that (codeunit 44 on a report run, the global trigger subscriber of
    another app on an insert) stays refused.
 3. **Tenant permission sets and changes made on the client or tenant are not modelled.** A set that exists only as Tenant
    Permission Set and Tenant Permission rows cannot be assigned through the mock: `The Permission Set does not exist.`
-   (`Y90PermMore2.al:63-85`). Adding, revoking or reducing permissions through tenant sets is out of scope (section 7).
+   (`corpus:"LT Y90 Perm More2"/Y90_TenantSet_Mock`). Adding, revoking or reducing permissions through tenant sets is out of scope (section 7).
 4. **An object's `Permissions` property only lifts indirect grants.** It never adds a grant the user does not hold at least
    indirectly. Under `tabledata * = rimd` a direct insert is denied for the main app's, another app's and Base Application's
-   tables; a codeunit whose `Permissions` names the table inserts (`Y93WildScope.al:528-573`). Without the indirect grant the
-   codeunit's insert fails with `IndirectInsert` (:570-571). The indirect level can come from the user's sets or from the
+   tables; a codeunit whose `Permissions` names the table inserts (`corpus:"LT Y93 Wild Scope"/Y93_IndirectWildcard_1, corpus:"LT Y93 Wild Scope"/Y93_IndirectWildcard_2`). Without the indirect grant the
+   codeunit's insert fails with `IndirectInsert` (corpus:"LT Y93 Wild Scope"/Y93_IndirectWildcard_2). The indirect level can come from the user's sets or from the
    license.
 5. **The license is a ceiling (owner, 2026-11-03).** The effective level is the lower of the license level and the user's
    level, before the object grant step: `L` caps `U`, then `G` may turn an Indirect into an allowed access. A set that grants
    direct Modify on a table the license grants only indirectly has no effect. Measured so far: SUPER and a set with direct M
    modify G/L Entry directly on the Cronus container license, and an indirect-only set needs the codeunit's `Permissions`
-   (`Y90PermMore2.al:20-48`). No license entry with an indirect-only level was found yet, so the ceiling itself is not
+   (`corpus:"LT Y90 Perm More2"/Y90_License_GLEntryModify`). No license entry with an indirect-only level was found yet, so the ceiling itself is not
    measured. Open: the customer-license probe (sections C2 and C3 of that request).
 6. **`[InherentPermissions]` on a procedure covers only objects of its own extension.** Naming a table of another app does
    not compile: AL0720 (`tests/must-not-compile/cases/2820-inherentpermissions-base-table.al`). On an own table it grants for
-   the call (`Y90PermMore1.al:72-90`; a Linux 27.5 suspect, so a test on BC 28 and up only).
+   the call (`corpus:"LT Y90 Perm More1"/Y90_Exec_QueryXmlPort, corpus:"LT Y90 Perm More1"/Y90_Inherent_Procedure, corpus:"LT Y90 Perm More1"/Suspect_Inherent_Procedure`; a Linux 27.5 suspect, so a test on BC 28 and up only).
 7. **Object-level `InherentPermissions`.** A codeunit with `InherentPermissions = X` runs without an Execute grant, one without
-   it is denied (`Y90PermMore1.al:92-104`). System Application's Base64 Convert runs under any set for the same reason
-   (`Y93WildScope.al:259-262`), and `GetEffectivePermission` reports its Execute under every exact set
-   (`Y93WildEffective.al:35`). The other object kinds with the property are not measured.
+   it is denied (`corpus:"LT Y90 Perm More1"/Suspect_Inherent_Procedure`). System Application's Base64 Convert runs under any set for the same reason
+   (`corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_B_2`), and `GetEffectivePermission` reports its Execute under every exact set
+   (`corpus:"LT Y93 Wild Effective"/Y93_Eff_Exact_1`). The other object kinds with the property are not measured.
 8. **A wildcard applies to the whole installation.** A wildcard grant in a set applies to every object of every app,
    whatever app declares the set: codeunit, page, table, table data, report, query, xmlport, and `system *` on system objects
-   (`Y93WildScope.al:164-477`). Base Application objects included (Calendar Management, Format Address, Units of Measure,
+   (`corpus:"LT Y93 Wild Scope"`). Base Application objects included (Calendar Management, Format Address, Units of Measure,
    Payment Terms). One kind alone works for each kind except reports (point 2).
 9. **Grants add up.** An explicit lower grant next to a wildcard does not narrow it: `tabledata * = RIMD` plus `R` on one
-   table still inserts; `codeunit * = X` plus `x` on one codeunit still calls it (`Y93WildScope.al:113-140`).
+   table still inserts; `codeunit * = X` plus `x` on one codeunit still calls it (`corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_1`).
 10. **`ExcludedPermissionSets` removes one grant from a wildcard.** A set that includes all wildcards at Yes and excludes Execute
     on one codeunit and Insert on one table: that codeunit is denied, that table cannot insert but reads, every other object
-    keeps the wildcard (`Y93WildScope.al:142-162`); `GetEffectivePermission` gives `R-MD` on that table (`Y93WildEffective.al:162-163`).
+    keeps the wildcard (`corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_2`); `GetEffectivePermission` gives `R-MD` on that table (`corpus:"LT Y93 Wild Effective"/Y93_Eff_Exact_7`).
     Measured: a Yes taken from a Yes wildcard. Not measured: an Indirect taken from a wildcard.
 11. **A wildcard in an object's `Permissions` property does not compile** (`tests/must-not-compile/cases/2830-*`, `2831-*`).
 12. **`Set`, `Assign` and `SetExactPermissionSet`.** `Set` adds Execute on all objects (All Objects), not table data; `Assign`
-    adds only the named set; `SetExactPermissionSet` gives only the named set (`Y93WildScope.al:479-525`).
+    adds only the named set; `SetExactPermissionSet` gives only the named set (`corpus:"LT Y93 Wild Scope"/Y93_SetAndAssign_1, corpus:"LT Y93 Wild Scope"/Y93_SetAndAssign_2`).
 13. **D365 BASIC holds wildcard Execute on every object kind**, and table data only for Base Application tables
-    (`Y93WildEffective.al:169-188`). So a page whose OnOpenPage calls a codeunit of the test app opens under `Set('D365
-    BASIC')`, under `SetExactPermissionSet('D365 BASIC')` alone, and with a wildcard set added (`Y93WildScope.al:576-599`;
+    (`corpus:"LT Y93 Wild Effective"/Y93_Eff_MicrosoftSets`). So a page whose OnOpenPage calls a codeunit of the test app opens under `Set('D365
+    BASIC')`, under `SetExactPermissionSet('D365 BASIC')` alone, and with a wildcard set added (`corpus:"LT Y93 Wild Scope"/Y93_OpenPage_Neighbour`;
     runner issue 6867).
-14. **A codeunit call from a page trigger under an exact set without a wildcard** ends the open (`Y84PermExecute.al`
-    Y84_Exec_PageOpen; `Y90PermOpenPage.al:56-68`, `cu_star_only`), even with the callee granted by name, unless the session
-    also holds `codeunit *` or `system *` (`Y90PermOpenPage.al:22-45`, :56-68). The text names the page's Caption
-    (`Y90PermOpenPage.al:36-37`).
-15. **Parts.** An unguarded part needs Execute on the part page and on the part page's source table (`Y90PermParts.al:21-90`,
+14. **A codeunit call from a page trigger under an exact set without a wildcard** ends the open (`corpus:"LT Y84 Perm Execute"`
+    Y84_Exec_PageOpen; `corpus:"LT Y90 Perm OpenPage"/Suspect_Open_CodeunitStarSystemStarSet`, `cu_star_only`), even with the callee granted by name, unless the session
+    also holds `codeunit *` or `system *` (`corpus:"LT Y90 Perm OpenPage"/Y90_Open_CaptionAndGrants, corpus:"LT Y90 Perm OpenPage"/Suspect_Open_CaptionAndGrants`, corpus:"LT Y90 Perm OpenPage"/Suspect_Open_CodeunitStarSystemStarSet). The text names the page's Caption
+    (`corpus:"LT Y90 Perm OpenPage"/Suspect_Open_CaptionAndGrants`).
+15. **Parts.** An unguarded part needs Execute on the part page and on the part page's source table (`corpus:"LT Y90 Perm Parts"/Y90_Part_ExactA, corpus:"LT Y90 Perm Parts"/Suspect_Part_ExactA, corpus:"LT Y90 Perm Parts"/Y90_Part_ExactB, corpus:"LT Y90 Perm Parts"/Suspect_Part_ExactB, corpus:"LT Y90 Perm Parts"/Y90_Part_ExactC, corpus:"LT Y90 Perm Parts"/Y90_Part_Set`,
     BC 28 and up; Windows 27.5 agrees).
 16. **System tables.** Language Selection, Report Layout List and Table Relations Metadata read without a grant; NAV App
-    Installed App needs `R` (`Y90PermSystem.al:22-60`).
+    Installed App needs `R` (`corpus:"LT Y90 Perm System"/Y90_Sys_ExactNone, corpus:"LT Y90 Perm System"/Y90_Sys_ExactR`).
 
 ### What changes in section 1
 
@@ -551,12 +551,12 @@ deny" verdicts that the runtime can prove. Every line was "unknown":
 
 | Unknown | Lines | What this amendment settles |
 |---|---|---|
-| Page open: AccessByPermission on something other than an own field or action | 1,339 | Y90 shows an actionref changes nothing (`Y90PermActionRef.al:20-75`); the runtime still refuses this shape. Next step for stage 4. |
+| Page open: AccessByPermission on something other than an own field or action | 1,339 | Y90 shows an actionref changes nothing (`corpus:"LT Y90 Perm ActionRef"/Y90_ActionRef_NoSetAndNone, corpus:"LT Y90 Perm ActionRef"/Y90_ActionRef_RimdIndirectCodeunit, corpus:"LT Y90 Perm ActionRef"/Y90_ActionRef_NotExact`); the runtime still refuses this shape. Next step for stage 4. |
 | Page open: control and table field both state a guard | 591 | Fixed when the guards are equal (runner PR 6832, merged). |
 | Record: system-table reads | 91 | Three system tables read without a grant, NAV App Installed App needs R (point 16). The rest stays unknown. |
 | Record: read of an empty dependency table | 32 | Not changed. |
 | Record: access the runtime makes itself, other | 23 | Not changed. |
-| FlowField over a system table | 33 | Partly (point 16, `Y90PermSystem.al:44-48`). |
+| FlowField over a system table | 33 | Partly (point 16, `corpus:"LT Y90 Perm System"/Y90_Sys_ExactNone`). |
 | Effective permission | 10 | System objects under wildcards and object-level InherentPermissions (points 7, 8). |
 | WritePermission on a system table | 8 | Not changed. |
 
@@ -583,7 +583,7 @@ zero unexplained lines; (3) the runner reads the session user's Access Control r
 
 ## Stage 3 (2026-11-02)
 
-Execute is on for the shapes Y24PermExecute.al pins (BC 27.5, 28.5, 29.0 agree):
+Execute is on for the shapes corpus:"LT Y24 Perm Execute" pins (BC 27.5, 28.5, 29.0 agree):
 
 - **Codeunit.Run, a call on a codeunit variable, a report run, XmlPort.Export, Query.Open and a call of a table procedure** without
   Execute raise `Sorry, the current permissions prevented the action. (<Kind> <id> <name> Execute: <app of the calling code>)`, code
@@ -595,7 +595,7 @@ Execute is on for the shapes Y24PermExecute.al pins (BC 27.5, 28.5, 29.0 agree):
   exact set that grants it no Execute). `Set` adds All Objects, so Execute is denied only under `SetExactPermissionSet`.
 - **Pages:** opening a page (`Page.Run`, `TestPage.OpenView`, `OpenEdit`, `OpenNew`) without Execute ends with `Page <name> has to close.`,
   code `FormAbort:Permission`.
-- **AccessByPermission** (Y24PermExecute.al Y24_P21_AccessByPermissionPage and ...RequestPage): a field or action of the page's own
+- **AccessByPermission** (corpus:"LT Y24 Perm Execute" Y24_P21_AccessByPermissionPage and ...RequestPage): a field or action of the page's own
   layout (also of a request page) with `AccessByPermission = tabledata T = R`, `= I` or `codeunit C = X` is left off the page when the
   session's level of that permission is blank: `Value`, `Visible` and `Enabled` of it raise `The field|action with ID = n is not
   found on the page.` It is there when the level is Yes (`Set` adds All Objects, so the codeunit guard holds after any `Set` and fails
@@ -629,7 +629,7 @@ unrestricted session too) is checked against the license level.
   counts as granted); otherwise the denial of the existing paths with the operation word without `Indirect`. The Insert
   denial is a license fact (BC 28.5, a customer license, SUPER user, 2026-11-06, owner decision): text
   `Sorry, the current permissions prevented the action. (TableData <id> <name> Insert: <app>)`, code `DB:ClientInsertDenied`.
-  Read, Modify and Delete reuse the user-level indirect pins (CpPermLeads.al:91-103, Y19PermWrites.al:172); the shapes
+  Read, Modify and Delete reuse the user-level indirect pins (corpus:"LT CP Permission Leads"/Indirect_DirectInsert, corpus:"LT CP Permission Leads"/Indirect_DirectModify, corpus:"LT CP Permission Leads"/Indirect_DirectCount, corpus:"LT Y19 Perm Writes"/Y19_P4_IndirectDeleteAndModify); the shapes
   those paths do not pin (CalcSums, empty dependency tables, runtime-made writes) stay refused.
 - Refused: a blank license level (ADR-060 decision 6), an unpinned mask, an inherent permission on the accessed table or
   on the stack meeting a level below Yes, an extension object's code, `--permissions off`.

@@ -56,7 +56,7 @@ The allowed uses form an **allowlist**. Everything not on it counts as observabl
 - overwriting it, and dropping it (scope end, `Clear`);
 - `Session.LogMessage` arguments. This clarifies ADR-009: telemetry the runtime would emit is not observable. The runtime
   emits none. The allowance is for the builtin only. AL subscribers on telemetry events are AL code and follow this
-  rule. Pin for "no error": SqlCounters.al `P6924_Counters_FormattedInTelemetryDimension_NoError`.
+  rule. Pin for "no error": corpus:"LT BL Sql Counters" `P6924_Counters_FormattedInTelemetryDimension_NoError`.
 
 ### 3. How the runtime proves a value cannot reach an observable use
 
@@ -119,7 +119,7 @@ Two choices:
   stored or passed on. 9034 and the NP lazy-init readers stay refused.
 - **B. Track the branch.** Inside a branch on an unmeasured value, every write marks its target, every observable use
   refuses, and the arm not taken must have, by static reach, no observable use and only writes that get marked. Add
-  `Format` of an unmeasured value to a marked text, as `SqlCount` does (pinned: SqlCounters.al
+  `Format` of an unmeasured value to a marked text, as `SqlCount` does (pinned: corpus:"LT BL Sql Counters"
   `P6924_Counters_FormattedInTelemetryDimension_NoError`). Recovers 9034 and other telemetry-only readers. Costs a
   static check of the arm not taken, and a mark on control regions in the VM.
 
@@ -157,5 +157,5 @@ Each step is its own pull request with neighbor apps for each allowed and each r
 - Rust tests in al-vm: per allowlisted use, a marked value passes unchanged; per observable use kind, the refusal.
 - Neighbor apps under `tests/neighbors/observable-use/`: a login memo read and dropped, overwritten, logged (run clean);
   branched on, compared, written to a field, shown in `Message` (refused).
-- No corpus case can pin "not observable"; the corpus pins only the behaviors the allowlist runs (telemetry: SqlCounters.al
+- No corpus case can pin "not observable"; the corpus pins only the behaviors the allowlist runs (telemetry: corpus:"LT BL Sql Counters"
   P6924).

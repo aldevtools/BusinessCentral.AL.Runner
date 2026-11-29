@@ -5,13 +5,13 @@
 //! in BC's order, and different BC sessions run in parallel with each other, as on BC (they never share state there
 //! either). The single instances, the committed rows, the number sequence values and the isolated storage move from
 //! codeunit to codeunit as `chain_walk.rs` carries them (`ChainWalk::sequential`); there is no run ahead and no run
-//! again. The result is exact by construction (P7: `al-language/codeunits/TestCuP7BReader.al:24-37` against
-//! `TestCuP7ASetter.al:24-58`), except after a test the runtime could not run to its end: the later codeunits of that
+//! again. The result is exact by construction (P7: `corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft` against
+//! `corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows`), except after a test the runtime could not run to its end: the later codeunits of that
 //! session are flagged (`Assumption::StrictAfterRefused`), as their state is no longer BC's.
 //!
 //! A suite's hub leg and the codeunits runner 130450 runs share one database in BC, so they are one walk: the hub leg
 //! first, then the rest, the single instances starting fresh at that boundary (`chain_walk.rs` `starts_fresh`). That
-//! the hub leg runs first is not pinned (`RqIsolationModes.al:12` states it in the header only; corpus issue #1559): a
+//! the hub leg runs first is not pinned (`the file header of corpus:"LT RQ Codeunit A"` states it in the header only; corpus issue #1559): a
 //! runner 130450 codeunit that read what a hub-leg writer of unknown place left is refused ([`Unpinned`], [`HubLeft`]).
 //!
 //! `groups` makes one walk per BC session from `single_lane.rs` `keyed_streams` (suite and hub leg, or each
