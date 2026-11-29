@@ -121,15 +121,20 @@ impl Session {
             (false, true) => test_open && (mode == PageMode::Edit || visible_only && mode == PageMode::View),
         };
         if !route {
-            return refuse("on a page opened in a way".into());
+            return refuse("on a page opened this way".into());
         }
         if raises {
-            // The trigger log of a failing open is measured for an Editable on 27, 28 and 29 (page 82052); for a Visible
-            // that fails the open before 29 it waits for the next CI run of the probe (page 82053).
+            // Which page triggers run before the failure is measured with a Card's own triggers logged: for an Editable after
+            // OpenEdit (page 82052, OnInit to OnAfterGetCurrRecord), for a Visible before 29 after OpenView (page 82053, OnInit
+            // and OnOpenPage). Both on one page is not measured.
             let any_visible = with
                 .iter()
                 .any(|&i| page.controls[i].client_arithmetic.iter().any(|p| p == "visible"));
-            let logged = card && test_open && mode == PageMode::Edit && (visible_reads || !any_visible);
+            let visible_raises = any_visible && !visible_reads;
+            if visible_raises && !visible_only {
+                return refuse("in Visible and in Editable or Enabled on one page".into());
+            }
+            let logged = card && test_open && mode == if visible_raises { PageMode::View } else { PageMode::Edit };
             let allowed: &[&str] = if logged {
                 &[
                     "oninit",
@@ -142,10 +147,10 @@ impl Session {
                 &["oninit"]
             };
             if !page.triggers.iter().all(|(t, _)| allowed.contains(&t.as_str())) {
-                return refuse("in Editable or Enabled on a page with other triggers".into());
+                return refuse("that fails the open, on a page with other triggers".into());
             }
             if page.controls.iter().any(|c| c.kind == ir::ControlKind::Part) {
-                return refuse("in Editable or Enabled on a page with a part".into());
+                return refuse("that fails the open, on a page with a part".into());
             }
         }
         assume(Assumption::ControlExprArithmetic);
@@ -153,31 +158,33 @@ impl Session {
     }
 
     /// The Visible a TestPage reads for control `idx` when its own Visible has arithmetic (`client_arithmetic_gate` let the
-    /// page open): Yes on a Card whatever the expression's value (ControlExpressionArithmetic.al
-    /// VisibleDivZero_CardGroup_OpenView_ReadsYes, VisibleDivFalse_Card_OpenView_ReadsYes and the other `_Card_` cells), No in a
-    /// List repeater (VisibleDivTrue_ListRepeater_OpenView_ReadsNo); `None` without arithmetic.
-    pub(super) fn client_arithmetic_visible(&self, st: &St, idx: usize) -> Option<bool> {
+    /// page open): on 29 Yes on a Card whatever the expression's value (ControlExpressionArithmetic.al
+    /// VisibleDivZero_CardGroup_OpenView_ReadsYesFrom29, VisibleDivFalse_Card_OpenView_ReadsYesFrom29 and the other `_Card_`
+    /// cells), No in a List repeater (VisibleDivTrue_ListRepeater_OpenView_ReadsNoFrom29); `None` without arithmetic. Before
+    /// 29 the open fails here, after OnOpenPage and before the first row (their `#else`, VisibleDivZero_CardLogged_OpenView,
+    /// also on an empty table, VisibleDivZero_CardGroupNoRow_OpenView), with the error of `parse_error`.
+    pub(super) fn client_arithmetic_visible(&self, st: &St, idx: usize) -> Result<Option<bool>, Signal> {
         let engine = self.engine();
         let own = page_of(&engine, st).controls[idx]
             .client_arithmetic
             .iter()
             .any(|p| p == "visible");
-        own.then(|| self.arithmetic_place(st, idx) == Some(Place::Card))
+        if own && al_version::control_expr_arithmetic_visible_reads(self.engine.target.as_ref()) != Some(true) {
+            return Err(parse_error());
+        }
+        Ok(own.then(|| self.arithmetic_place(st, idx) == Some(Place::Card)))
     }
 
     /// After the first row's OnAfterGetCurrRecord: an Editable or Enabled with arithmetic fails the open with code
     /// Expression:Parse, before OnClosePage would run (ControlExpressionArithmetic.al
     /// EditableDivTrue_CardLogged_OpenEdit_RaisesAfterFirstRowTriggers; EditableDivZero_Card_OpenEdit_RaisesParseError and the
-    /// other `_RaisesParseError` cells). BC's text quotes the expression as its client rewrites it, by a rule that is not pinned,
-    /// so `GetLastErrorText` refuses. Every cell stood on its one row; no row is not measured.
+    /// other `_RaisesParseError` cells). Every cell stood on its one row; no row is not measured.
     pub(super) fn client_arithmetic_open_error(&self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
-        let visible_reads =
-            al_version::control_expr_arithmetic_visible_reads(self.engine.target.as_ref()) == Some(true);
         let raises = page_of(&engine, st)
             .controls
             .iter()
-            .any(|c| c.client_arithmetic.iter().any(|p| p != "visible" || !visible_reads));
+            .any(|c| c.client_arithmetic.iter().any(|p| p != "visible"));
         if !raises {
             return Ok(());
         }
@@ -192,9 +199,15 @@ impl Session {
                 "a control expression with a binary arithmetic operator in Editable or Enabled on a page that opens on no row, which the probe did not measure ({PROBE})"
             ));
         }
-        Err(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
-            "Expression:Parse",
-            "control-expr-arithmetic",
-        ))))
+        Err(parse_error())
     }
+}
+
+/// The error of an open the client compile fails: code Expression:Parse. BC's text quotes the expression as its client
+/// rewrites it, by a rule no cell pins, so `GetLastErrorText` refuses.
+fn parse_error() -> Signal {
+    Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
+        "Expression:Parse",
+        "control-expr-arithmetic",
+    )))
 }

@@ -1871,7 +1871,7 @@ impl Session {
         let mut frozen = Vec::new();
         for i in 0..page.controls.len() {
             // A Visible with arithmetic is not evaluated (`client_arithmetic.rs`).
-            frozen.push(match self.client_arithmetic_visible(st, i) {
+            frozen.push(match self.client_arithmetic_visible(st, i)? {
                 Some(v) => v,
                 None => self.prop_bool_now(st, i, "visible", true)?,
             });

@@ -262,6 +262,24 @@ fn before_29_a_visible_with_arithmetic_fails_the_open_and_an_unmeasured_major_re
         );
     }
     assert_eq!(text(on("28.5", OPEN_EDIT_CODE)), "Expression:Parse/OnInit");
+    // VisibleDivZero_CardLogged_OpenView `#else`: after OnOpenPage, before the first row's triggers; and on an empty table
+    // (VisibleDivZero_CardGroupNoRow_OpenView `#else`).
+    let logged = "trigger OnOpenPage() begin L.Add('OnOpenPage'); end;
+        trigger OnAfterGetRecord() begin L.Add('OnAfterGetRecord'); end;
+        trigger OnAfterGetCurrRecord() begin L.Add('OnAfterGetCurrRecord'); end;
+        trigger OnClosePage() begin L.Add('OnClosePage'); end;";
+    let view = OPEN_EDIT_CODE.replace("OpenEdit", "OpenView");
+    let s = src("Card", true, "Visible = (Rec.Id div Zero) >= 0;", logged, &view);
+    let mut built = al_testkit::Built::with(al_testkit::compile(&s), |e| {
+        e.target = Some(al_version::Target::for_bc(
+            al_version::BcVersion::parse("27.5").unwrap(),
+        ));
+    });
+    assert_eq!(text(built.run_in("C", "Run")), "Expression:Parse/OnInit,OnOpenPage");
+    assert_eq!(
+        text(on("28.5", &view.replace("asserterror", "R.Delete(); asserterror"))),
+        "Expression:Parse/OnInit"
+    );
     match on("30.0", READ_VISIBLE) {
         Err(Signal::Unsupported(why)) => assert!(why.into_reason().contains("on this BC version")),
         other => panic!("expected a refusal, got {other:?}"),
