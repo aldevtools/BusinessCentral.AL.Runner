@@ -117,9 +117,12 @@ pub(crate) struct ValidateRun {
     pub(crate) version_at_start: Option<Rc<VersionSource>>,
 }
 
-/// How many touches a `ValidateRun` keeps: one more than the longest sequence a cell measured (`running_call_xrec.rs`
+/// How many touches a `ValidateRun` keeps: one more than the longest sequence a cell measured (`xrec_route_cells.rs`
 /// `validated_by_codeunit`), so a longer sequence matches none.
 const TOUCHES_KEPT: usize = 4;
+
+/// A Validate's field position, its call site (`Session::validate_at`) and whether it hands a value (`Touch::validate`).
+pub(crate) type ValidateCall = (usize, Option<ValidateSite>, bool);
 
 /// A record method or a builtin's field write on a record while a Validate of it runs (`ValidateRun::touches`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,8 +134,8 @@ pub(crate) struct Touch {
     pub(crate) depth: usize,
     /// The object and the routine of the frame that called it, and whether that frame runs as an event.
     pub(crate) caller: Option<(usize, usize, bool)>,
-    /// For a Validate: the field's position, the call site (`Session::validate_at`) and whether it hands a value.
-    pub(crate) validate: Option<(usize, Option<ValidateSite>, bool)>,
+    /// For a Validate: what it validates and from where.
+    pub(crate) validate: Option<ValidateCall>,
 }
 
 impl ValidateRun {
@@ -343,12 +346,7 @@ impl Session {
     }
 
     /// Notes the touch `op` (`validate`: the Validate's field, site and value) on each running Validate of `rec`.
-    fn mark_validates_touched(
-        &mut self,
-        rec: &Rec,
-        op: Option<RecordOp>,
-        validate: Option<(usize, Option<ValidateSite>, bool)>,
-    ) {
+    fn mark_validates_touched(&mut self, rec: &Rec, op: Option<RecordOp>, validate: Option<ValidateCall>) {
         let handle = Rc::as_ptr(rec) as usize;
         let depth = self.call_stack.len();
         let caller = self

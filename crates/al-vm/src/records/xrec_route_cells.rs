@@ -245,9 +245,8 @@ impl Session {
     /// `ValidatePlanned` and `RequestLine` (:409-427).
     fn plain_codeunit_procedure_at(&self, d: usize) -> bool {
         let (o, r) = self.routine_at(d);
-        o.kind == ObjKind::Codeunit
+        self.plain_codeunit(self.frames[d])
             && !Self::is_test_codeunit(o)
-            && !self.engine.object_facts[self.frames[d]].single_instance
             && !self.call_stack[d].event
             && !self.iface_frames.contains(&d)
             && !r.is_trigger
@@ -284,13 +283,11 @@ impl Session {
         }
         let (publisher_o, publisher) = (self.frames[base + 2], self.routine_at(base + 2).1);
         let (sub_o, sub) = (self.frames[base + 3], self.routine_at(base + 3).1);
-        let facts = &self.engine.object_facts[sub_o];
         publisher_o == self.frames[base + 1]
             && self.call_stack[base + 2].event
             && Self::integration_event_measured(publisher)
-            && self.engine.program.objects[sub_o].kind == ObjKind::Codeunit
-            && !facts.manual_subscriber
-            && !facts.single_instance
+            && self.plain_codeunit(sub_o)
+            && !self.engine.object_facts[sub_o].manual_subscriber
             && !self.call_stack[base + 3].event
             && matches!(sub.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("EventSubscriber"))
     }
