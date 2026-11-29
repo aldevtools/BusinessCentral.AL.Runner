@@ -1,0 +1,3 @@
+# Runner 130450 under Function isolation (BC 27, no hub): main's plan, the login runs again.
+--isolation
+test
