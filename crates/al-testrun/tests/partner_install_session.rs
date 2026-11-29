@@ -552,6 +552,7 @@ codeunit 63201 AInstall
         T: Guid;
         RR1: RecordRef;
         RR2: RecordRef;
+        F: File;
     begin
         {install}
     end;
@@ -601,10 +602,11 @@ fn a_stop_after_an_earlier_apps_group1_filter_keeps_mains_install_run() {
     }
 }
 
-// Same round (L2): an earlier app's install code left a committed task, so the session held state before the stop; whether
-// the stop changed it further cannot be told, so the stop is refused as a whole.
+// Same round (L2), and review round 6 (audit item 6): an earlier app's install code left a committed task. Main has it
+// too, and the stop compares the tasks by value: the stopped subscriber created none, so the install code runs as on
+// main (red: refused as "tasks, which already held state before they ran").
 #[test]
-fn a_stop_after_an_earlier_app_left_a_task_is_refused_as_cannot_tell() {
+fn a_stop_after_an_earlier_app_left_a_task_keeps_mains_install_run() {
     let dep = dependency("GlobalLanguage(-5);");
     let got = after_earlier_app(
         (
@@ -614,7 +616,30 @@ fn a_stop_after_an_earlier_app_left_a_task_is_refused_as_cannot_tell() {
         dep,
     );
     match got {
-        Outcome::NotRun(why) => assert!(why.contains("which already held state before they ran"), "{why}"),
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+// Review round 6 (audit item 6): an earlier app's install code made a temporary file; the count that names the next one
+// is compared by value, and the stopped subscriber made none (red: refused as "temp_files, which already held state
+// before they ran").
+#[test]
+fn a_stop_after_an_earlier_apps_temp_file_keeps_mains_install_run() {
+    let dep = dependency("GlobalLanguage(-5);");
+    let got = after_earlier_app(("F.CreateTempFile(); F.Close();", ""), dep);
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+// Same audit item: the stopped subscriber made a temporary file itself, so the next file's name is not main's: refused.
+#[test]
+fn a_stop_that_made_a_temp_file_is_refused() {
+    let got = rows_with_var("F: File;", "F.CreateTempFile(); F.Close(); GlobalLanguage(-5);", "");
+    match got {
+        Outcome::NotRun(why) => assert!(why.contains("temp_files"), "{why}"),
         other => panic!("expected the refusal, got {other:?}"),
     }
 }

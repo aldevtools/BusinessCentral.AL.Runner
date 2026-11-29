@@ -471,7 +471,11 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         reads::as_new(deferred_by.is_none(), "tx.deferred_by"),
         reads::as_new(queue_pending.is_none(), "tx.queue_pending"),
         reads::as_new(queue_counted.is_empty(), "tx.queue_counted"),
-        reads::as_new(*deferred_raised == 0, "tx.deferred_raised"),
+        reads::elsewhere(
+            *deferred_raised == 0,
+            "tx.deferred_raised",
+            "a counter read only as a difference around one TestPage action (pages/actions.rs)",
+        ),
         reads::as_new(!immediate_errors, "tx.immediate_errors"),
         reads::as_new(*try_depth == 0, "tx.try_depth"),
         reads::as_new(*assert_depth == 0, "tx.assert_depth"),

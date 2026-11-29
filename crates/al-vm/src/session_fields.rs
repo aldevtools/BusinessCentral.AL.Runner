@@ -237,8 +237,10 @@ macro_rules! session_fields {
                 row_locks => |s: &Session| s.row_locks.as_new(),
                 unmeasured => |s: &Session| s.unmeasured.as_new(),
                 // A task holds code to run.
-                tasks => |s: &Session| s.tasks.as_new(),
-                sessions_started => |s: &Session| s.sessions_started == 0,
+                tasks => |s: &Session| s.tasks.as_new();
+                    stop => |_| Stop::Value(|s| s.tasks.stop_form()),
+                sessions_started => |s: &Session| s.sessions_started == 0;
+                    stop => |_| Stop::Value(|s| crate::state_render::content(&s.sessions_started)),
                 crm_stores => |s: &Session| s.crm_stores.is_empty(),
                 // Set by al-testrun after install code ran (`start_singles`), not held of it.
                 si_track [image_only] => |s: &Session| s.si_track.is_none(),
@@ -269,9 +271,13 @@ macro_rules! session_fields {
                 sleep_budget => |s: &Session| s.sleep_budget.is_none(),
                 slept_in_test => |s: &Session| s.slept_in_test == 0,
                 // Files and placeholders live outside the session.
-                temp_files => |s: &Session| s.temp_files == 0,
-                render_pending_files => |s: &Session| s.render_pending_files.is_empty(),
-                placeholder_files => |s: &Session| s.placeholder_files.as_new(),
+                temp_files => |s: &Session| s.temp_files == 0;
+                    // The count names the next temporary file (`File.CreateTempFile`).
+                    stop => |_| Stop::Value(|s| crate::state_render::content(&s.temp_files)),
+                render_pending_files => |s: &Session| s.render_pending_files.is_empty();
+                    stop => |_| Stop::Value(|s| crate::login_image::fields::Canon::canon(&s.render_pending_files)),
+                placeholder_files => |s: &Session| s.placeholder_files.as_new();
+                    stop => |_| Stop::Value(|s| s.placeholder_files.stop_form()),
                 // What the run saw of a RecordRef over the database Field table lives with its buffer. Not held of
                 // install code, whose RecordRefs end with it.
                 relation_field_no_refs [image_only] => |s: &Session| s.relation_field_no_refs.as_new(),
@@ -382,7 +388,12 @@ macro_rules! session_fields {
                 // The session's own stop flag, set from another thread.
                 stop,
                 // Clock, identity, seeds and files, made from the run's settings; the files are the session's own.
-                host => |s: &Session| !s.host.files.changed(),
+                host => |s: &Session| !s.host.files.changed();
+                    // The writes and removals since the file system was made, where it counts them.
+                    stop => |s: &Session| match s.host.files.change_count() {
+                        Some(_) => Stop::Value(|s| crate::state_render::content(&s.host.files.change_count())),
+                        None => Stop::AsNew(!s.host.files.changed()),
+                    },
                 // Made from the host's identity and the engine's test data.
                 companies,
                 // Made from the shared test-data provider, the same in every session of the run.

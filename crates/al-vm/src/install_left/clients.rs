@@ -414,7 +414,13 @@ pub(crate) fn report_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && report_running.is_empty()
         && weaks.none(request_captions, |(w, ..)| reads::lives(w))
         && !print_only_if_detail
-        && csv_written.is_none()
+        // The stream the last `Query.SaveAsCsv` wrote: its one reader compares it with the stream of the next one
+        // (queries.rs `query_save_csv`, reports/request-page/P105QryCsv.al:290-316), which no code can name once the
+        // session holds its only reference.
+        && match weaks {
+            Weaks::All => csv_written.is_none(),
+            Weaks::Live => csv_written.as_ref().is_none_or(|(b, _)| std::sync::Arc::strong_count(b) == 1),
+        }
         && weaks.none(report_save_tried, reads::lives)
         && weaks.none(prepared, reads::lives)
         && weaks.none(caller_writes, |(w, _)| reads::lives(w))

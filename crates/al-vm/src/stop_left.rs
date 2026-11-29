@@ -10,13 +10,15 @@
 //!   what code can still reach of it, or held to a new session's value when it has no comparable form, or left to the
 //!   owner it names.
 //!   What such a field holds has readers no one site sees, so the caller refuses the stop as a whole;
+//! - the Event Subscription table's count of bound instances (`events.event_stats.active`, a cache): when the live
+//!   bound instances are the same after the stop as before, the cache is put back to main's;
 //! - the `Random` sequence ([`Session::mark_random_left`]): a later `Random` call refuses, until a `Randomize(seed)`
 //!   starts a sequence of its own (hostvalues.rs, types/TestRandomSeededContracts.al:111-131).
 //!
 //! The mark lives until the runner session ends: a test session is a new session from the baseline's data (`baseline.rs`).
 
 use al_builtins::native::{Signal, unsupported};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// The mark (`CoverageState::stop_left`).
 #[derive(Default)]
@@ -40,6 +42,9 @@ impl StopLeft {
 pub struct BeforeStop {
     reads: Vec<Seen>,
     isolated_set: [HashSet<(String, String)>; 2],
+    /// The Event Subscription table's count of bound instances (`events.event_stats.active`, a cache synced at bind,
+    /// unbind and page hold) and the live instances it counts: a stop whose bindings all died leaves main's cache.
+    active: (HashMap<usize, i64>, HashMap<usize, i64>),
 }
 
 /// One row of the table of what a later read sees, as [`BeforeStop`] took it.
@@ -59,6 +64,10 @@ impl crate::Session {
                 self.isolated_set_in_test.clone(),
                 self.isolated_written_in_codeunit.clone(),
             ],
+            active: (
+                self.events.event_stats.active.borrow().clone(),
+                self.live_active_instances(),
+            ),
         }
     }
 
@@ -84,6 +93,10 @@ impl crate::Session {
     /// stop changed it further cannot be told).
     pub fn left_by_stop(&mut self, before: BeforeStop) -> Option<String> {
         [self.isolated_set_in_test, self.isolated_written_in_codeunit] = before.isolated_set;
+        let (cache, live) = before.active;
+        if self.live_active_instances() == live {
+            *self.events.event_stats.active.borrow_mut() = cache;
+        }
         let rows: Vec<_> = self.seen_rows().into_iter().zip(before.reads).collect();
         let changed = rows.iter().find(|((_, now), then)| match (then, now) {
             (Seen::AsNew(held), Seen::AsNew(holds)) => *held && !holds,
