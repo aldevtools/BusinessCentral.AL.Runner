@@ -260,6 +260,14 @@ impl<'a> Compiler<'a> {
 
     /// The register that holds the value of `e`, which may be a local itself: the caller must not let anything write
     /// that local before it reads the register.
+    /// The constant index of `e`, a literal (`interp::literals_at_limit` checked it).
+    fn literal_k(&mut self, e: &'a ir::Expr) -> u32 {
+        let ir::Expr::Const(c) = e else {
+            unreachable!("a literal")
+        };
+        self.k(c)
+    }
+
     fn expr_any(&mut self, e: &'a ir::Expr) -> R<u16> {
         if let ir::Expr::Load(ir::Place::Local(i)) = e {
             return u16::try_from(*i).map_err(|_| ());
@@ -534,6 +542,15 @@ impl<'a> Compiler<'a> {
                 let a = self.expr_any(a)?;
                 self.emit(Op::Un { op: *op, d, a });
             }
+            // Two Decimal literals, one at the limit of a Decimal: BC folds them at full precision before it keeps 18 digits,
+            // and so does main, whose literals keep their digits there. Both keep main's value, not `literal_at_limit`'s.
+            E::Binary(op, l, r) if crate::interp::literals_at_limit(l, r) => {
+                let (a, b) = (self.alloc()?, self.alloc()?);
+                let (kl, kr) = (self.literal_k(l), self.literal_k(r));
+                self.emit(Op::ConstBesideLiteral { d: a, k: kl });
+                self.emit(Op::ConstBesideLiteral { d: b, k: kr });
+                self.emit(Op::Bin { op: *op, d, a, b });
+            }
             E::Binary(op, l, r) if self.typed_binary(*op, l, r, d)? => {}
             E::Binary(op, l, r) => {
                 let (a, b) = self.pair(l, r)?;
@@ -782,7 +799,7 @@ impl<'a> Compiler<'a> {
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
-            E::VarSectionValue(inner) => self.expr_into(inner, d)?,
+            E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,
             E::TddStub { stub, args, ty } => {
                 // The arguments run left to right for what they do, as a call's would; the stub reads none of them.
@@ -1480,7 +1497,15 @@ impl<'a> Compiler<'a> {
             self.emit(Op::SingleWrite { i, kind });
         }
         let fr = matches!(p, ir::Place::Field(..)) && is_fieldref_value(e);
-        self.emit(Op::StorePlace { p: pi, a, fr });
+        // Only the compound form al-sema marks: an explicit `field := field op x` is an ordinary assignment.
+        let own = match e {
+            ir::Expr::CompoundFieldValue(v) => match v.unconverted() {
+                ir::Expr::Binary(op, ..) => Some(*op),
+                _ => None,
+            },
+            _ => None,
+        };
+        self.emit(Op::StorePlace { p: pi, a, fr, own });
         Ok(())
     }
 

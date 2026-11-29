@@ -844,10 +844,31 @@ pub struct ReportColumn {
     pub places_table: Option<usize>,
     #[serde(default)]
     pub places_field: Option<usize>,
-    /// The column takes the `decimalformatter` of its field's AutoFormatType 2 (al-sema `reports::field_unit_amount_measured`,
-    /// assumption `report-column-field-unit-amount-format`).
+    /// The rule of a column shape a probe measures beyond the rules above (al-sema `reports/column_source.rs`).
     #[serde(default)]
-    pub field_unit_amount_format: bool,
+    pub measured_field: MeasuredField,
+}
+
+/// How a report column reads its field in a shape a probe measures where the general rules of [`ReportColumn`] do not give
+/// BC's answer. Each variant is set by one gate in al-sema `reports/column_source.rs` and read by al-vm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MeasuredField {
+    /// The general rules.
+    #[default]
+    None,
+    /// The `decimalformatter` of the field's AutoFormatType 2, `#,##0.00###` (`field_unit_amount_measured`, assumption
+    /// `report-column-field-unit-amount-format`).
+    UnitAmount,
+    /// A field with AutoFormatType 1 beside DecimalPlaces: from BC 28 the `decimalformatter` of AutoFormatType 1, `#,##0.00`;
+    /// before, that of DecimalPlaces. `assumed`: the column runs through the assumption `report-column-field-amount-places-format`
+    /// (`amount_places_measured`); else it is the pinned bare column (`amount_places_pinned`).
+    AmountOverPlaces { assumed: bool },
+    /// A Decimal field of the direct parent data item (`places_table`, `places_field`): its DecimalPlaces, `#,##0.####` for
+    /// AutoFormatType 1 (`parent_field_measured`, assumption `report-column-parent-field-format`).
+    ParentField,
+    /// An Option field written `Item.Field`: the OptionCaption, as a bare Option field shows (`option_caption_measured`,
+    /// assumption `report-column-qualified-option-caption`).
+    OptionCaption,
 }
 
 /// The syntax tree of a report column's source expression, as written: parentheses, operators, indexes and calls with an
@@ -2366,13 +2387,19 @@ pub enum Expr {
     /// of Options declared without members: the run tells it from the value of another place, which may hold another member
     /// list than its declared one (al-sema `memberless_option_array_assign`, al-vm `var_option::element_store`).
     VarSectionValue(Box<Expr>),
+    /// The value of a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field: `inner` is the converted
+    /// `field op x`. It tells the compound form from the explicit `field := field op x`, an ordinary assignment, whose
+    /// range check differs (al-vm `Op::StorePlace` `own`, al-builtins `ops/decimal_overflow/field_range.rs`). Its value is
+    /// `inner`'s.
+    CompoundFieldValue(Box<Expr>),
 }
 
 impl Expr {
     /// The expression without the type conversions the lowering wraps around it (an assigned value, an argument).
     pub fn unconverted(&self) -> &Expr {
         let mut e = self;
-        while let Expr::Convert(_, inner) = e {
+        // The compound marker is no conversion but holds the same value: a reader of the shape sees through it.
+        while let Expr::Convert(_, inner) | Expr::CompoundFieldValue(inner) = e {
             e = inner;
         }
         e
