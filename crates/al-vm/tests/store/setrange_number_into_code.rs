@@ -20,6 +20,8 @@ table 50296 NIC
         field(4; Txt; Text[20]) { }
         field(5; Num; Integer) { }
         field(6; FF; Code[20]) { FieldClass = FlowFilter; }
+        field(7; G; Guid) { }
+        field(8; Cod50; Code[50]) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -254,6 +256,19 @@ codeunit 50297 T
         exit(Rec.GetFilter(Cod));
     end;
 
+    procedure RecGuidCodeFromFieldRefValue(): Text
+    var Rec: Record NIC; Src: Record NIC; R: RecordRef;
+    begin
+        Src.DeleteAll();
+        Src.Id := 1;
+        Src.Cod50 := '1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9';
+        Src.Insert();
+        R.Open(Database::NIC);
+        R.FindFirst();
+        Rec.SetRange(G, R.Field(8).Value());
+        exit(Rec.GetFilter(G));
+    end;
+
     procedure RecCodeVariantFilterPct1(): Text
     var Rec: Record NIC; V: Variant; C: Code[20];
     begin
@@ -363,6 +378,18 @@ fn a_code_into_a_code_field_keeps_main() {
     clear_hits();
     match run_in(SRC, "T", "RecCodeVariantFilterPct1") {
         Ok(Value::Text(s)) => assert_eq!(s.as_str(), "ABC"),
+        other => panic!("expected a filter, got {other:?}"),
+    }
+    assert!(!take_hits().contains(&Assumption::SetRangeOtherTypeConvert));
+}
+
+/// `Record.SetRange(Field, FR.Value())` of a Code that holds a Guid into a Guid field keeps main's answer, the Guid filter,
+/// unflagged: main gives it for one value written in any way but a Variant, and lowering now names this call apart.
+#[test]
+fn a_guid_code_from_fieldref_value_into_a_guid_field_keeps_main() {
+    clear_hits();
+    match run_in(SRC, "T", "RecGuidCodeFromFieldRefValue") {
+        Ok(Value::Text(s)) => assert_eq!(s.as_str(), "{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
         other => panic!("expected a filter, got {other:?}"),
     }
     assert!(!take_hits().contains(&Assumption::SetRangeOtherTypeConvert));

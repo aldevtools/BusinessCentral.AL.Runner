@@ -101,9 +101,9 @@ impl BuiltinId {
         after.split('#').next().unwrap_or(after)
     }
 
-    /// The overload AL code called, for an id lowering picks by how the values of `FieldRef.SetRange`, `FieldRef.SetFilter`
-    /// `Record.SetRange` and `Record.SetFilter` are written (al-sema `setrange_written`); every other id is itself. A reader that matches a call
-    /// by its id or name matches this one.
+    /// The overload AL code called, for an id lowering picks by how the values of `FieldRef.SetRange`, `FieldRef.SetFilter`,
+    /// `Record.SetRange` and `Record.SetFilter` are written (al-sema `setrange_written`); every other id is itself. A reader
+    /// that matches a call by its id or name matches this one.
     pub fn written_base(self) -> BuiltinId {
         match self {
             ids::FIELDREF_SETRANGETYPED_1

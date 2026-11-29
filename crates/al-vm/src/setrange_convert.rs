@@ -5,11 +5,11 @@
 //! when it is written as a Variant. Only the cells corpus PR 1552 measures convert here
 //! (recordref-fieldref/fieldref/SrcSetRangeConvert.al, SrcFilterConvertKinds.al, not yet pinned: assumption
 //! setrange-other-type-convert), and, for an Integer, BigInteger or Decimal into a Code field, the further shapes of corpus
-//! PR 1677 (SrcIntegerIntoCodeShapes.al, open, the same entry). A value of a pair of types those cells measure is refused in a shape or of a size they do
-//! not measure; a cell that passes on the conversion `setrange_filter` and the filter parser give keeps it in the measured
-//! shape only (through the same assumption), unless a pin or another assumption covers every shape (`Cell::MainEveryShape`). A Boolean
-//! into a Code or Text field has its own entry (al-runner issues 9026 and 9205, assumption setrange-bool-into-text). A pair of
-//! types they do not measure keeps that conversion.
+//! PR 1677 (SrcIntegerIntoCodeShapes.al, open, the same entry; `measured_call`). A value of a pair of types those cells
+//! measure is refused in a shape or of a size they do not measure; a cell that passes on the conversion `setrange_filter` and
+//! the filter parser give keeps it in the measured shape only (through the same assumption), unless a pin or another
+//! assumption covers every shape (`Cell::MainEveryShape`). A Boolean into a Code or Text field has its own entry (al-runner
+//! issues 9026 and 9205, assumption setrange-bool-into-text). A pair of types they do not measure keeps that conversion.
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
@@ -239,9 +239,9 @@ impl Session {
     }
 
     /// The same for `Record.SetRange(Field, ...)` and `Record.SetFilter(Field, Text, ...)` (`args`: the field position and the
-    /// rest); `written` is `Some(Variant)` for `Record.SetRange` with one or two values and `Record.SetFilter`, each value written
-    /// as a Variant, `Some(FieldRefValue)` for `Record.SetRange(Field, FR.Value())`, `None` for every other shape (lowering
-    /// keeps the catalog id).
+    /// rest); `written` is `Some(Variant)` for `Record.SetRange` with one or two values and `Record.SetFilter`, each value
+    /// written as a Variant, `Some(FieldRefValue)` for `Record.SetRange(Field, FR.Value())`, `None` for every other shape
+    /// (lowering keeps the catalog id).
     pub(crate) fn record_setrange_convert(
         &mut self,
         call: Call,
@@ -504,7 +504,8 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
         (Call::FieldRefSetFilter, Some(Written::Typed)) if letters(s) || digits(s) => {
             Cell::Convert(al_builtins::native::invalid_guid_format())
         }
-        (Call::RecordSetRange, None) if at.values == 1 && guid() => Cell::MainEveryShape,
+        // One value written in any way but a Variant: a `FieldRef.Value()` (its own written id since corpus PR 1677) keeps it.
+        (Call::RecordSetRange, None | Some(Written::FieldRefValue)) if at.values == 1 && guid() => Cell::MainEveryShape,
         _ => Cell::Unmeasured,
     }
 }

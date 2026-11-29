@@ -9,6 +9,8 @@ table 50150 "NB SR Int Code Row"
         field(4; Txt; Text[20]) { }
         field(5; Num; Integer) { }
         field(6; FF; Code[20]) { FieldClass = FlowFilter; }
+        field(7; G; Guid) { }
+        field(8; Cod50; Code[50]) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -434,6 +436,23 @@ codeunit 50151 "NB SR Int Code Tests"
         RR.Open(Database::"NB SR Int Code Row");
         I := 5; V := I; TempRec.SetFilter(Cod, '%1', V);
         Check(TempRec.GetFilter(Cod), '5');
+    end;
+
+    [Test]
+    procedure RecGuidCodeFromFieldRefValue()
+    var
+        Rec: Record "NB SR Int Code Row";
+        Row: Record "NB SR Int Code Row";
+        Src: RecordRef;
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Cod50 := '1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9';
+        Row.Insert();
+        Src.Open(Database::"NB SR Int Code Row");
+        Src.FindFirst();
+        Rec.SetRange(G, Src.Field(8).Value());
+        Check(Rec.GetFilter(G), '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
     end;
 }
 

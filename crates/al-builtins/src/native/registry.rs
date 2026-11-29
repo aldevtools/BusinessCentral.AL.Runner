@@ -11,8 +11,8 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("RecordRef.GetTableVariant#1", |c, r, a| {
         c.ref_op("RecordRef.GetTableVariant#1", r, a)
     }),
-    // `FieldRef.SetRange`, `FieldRef.SetFilter`, `Record.SetRange` and `Record.SetFilter` by how their values are written (lowering picks them,
-    // al-sema `setrange_written`): the VM converts a value of another type than the field's by it.
+    // `FieldRef.SetRange`, `FieldRef.SetFilter`, `Record.SetRange` and `Record.SetFilter` by how their values are written
+    // (lowering picks them, al-sema `setrange_written`): the VM converts a value of another type than the field's by it.
     ("FieldRef.SetRangeTyped#1", |c, r, a| {
         c.ref_op("FieldRef.SetRangeTyped#1", r, a)
     }),
