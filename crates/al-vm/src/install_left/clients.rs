@@ -1,7 +1,7 @@
 //! The session's page, UI, event, coverage and report state after install code ran ([`crate::Session::install_left`]):
 //! each holds what a new session holds. Every field is named: a new one does not compile here until it is decided.
 
-use super::reads::{self, Read};
+use super::reads::{self, Read, Weaks};
 use crate::login_image::fields::Canon;
 use crate::state::{CoverageState, EventState, PageClients, ReportState, UiState};
 use crate::state_render::content;
@@ -39,8 +39,10 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
     scope.is_none() && *page_handler_depth == 0 && answered.is_empty()
 }
 
-/// What the TestPage client keeps between calls: install code opened no page whose state lasts.
-pub(crate) fn pages_as_new(p: &PageClients) -> bool {
+/// What the TestPage client keeps between calls: install code opened no page whose state lasts. `weaks` counts the
+/// lists of weak references (`CurrFieldNo` per record; the pages whose close was refused at open, which a reader passes
+/// over once closed, `pages/code_close_veto.rs` `blank_after_open_veto`).
+pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     let PageClients {
         action_tally,
         saved_values,
@@ -98,7 +100,7 @@ pub(crate) fn pages_as_new(p: &PageClients) -> bool {
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
         && modify_record_xrec.is_empty()
-        && curr_field_no.is_empty()
+        && weaks.none(curr_field_no, |(w, _)| reads::lives(w))
         && !lenient_bind
         && failed_trigger.is_none()
         && ext_answers.is_empty()
@@ -116,7 +118,7 @@ pub(crate) fn pages_as_new(p: &PageClients) -> bool {
         && trigger_kinds.is_empty()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
-        && open_vetoed.is_empty()
+        && weaks.none(open_vetoed, |w| w.upgrade().is_some_and(|p| p.borrow().open))
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
 }
@@ -339,8 +341,9 @@ pub(crate) fn coverage_read_by_al(c: &CoverageState) -> String {
     content(&(code_coverage, recorder))
 }
 
-/// The report state: no report ran and nothing it noted lasts.
-pub(crate) fn report_as_new(r: &ReportState) -> bool {
+/// The report state: no report ran and nothing it noted lasts. `weaks` counts the lists of weak references (of report
+/// instances, and the records `SetTableView` gave a view).
+pub(crate) fn report_as_new(r: &ReportState, weaks: Weaks) -> bool {
     let ReportState {
         rebind_after_run,
         curr_report_language,
@@ -391,7 +394,7 @@ pub(crate) fn report_as_new(r: &ReportState) -> bool {
     !rebind_after_run
         && curr_report_language.is_none()
         && format_region.is_none()
-        && variable_culture.is_empty()
+        && weaks.none(variable_culture, |c| reads::lives(&c.inst))
         && run_language.is_none()
         && !variable_region
         && !region_property
@@ -403,24 +406,24 @@ pub(crate) fn report_as_new(r: &ReportState) -> bool {
         && flow_unwind.is_none()
         && !request_only_page
         && !zero_date_view_failed
-        && report_executed.is_empty()
+        && weaks.none(report_executed, reads::lives)
         && execute_parameters.is_none()
-        && report_run_modal_done.is_empty()
-        && report_quit_deferred.is_empty()
+        && weaks.none(report_run_modal_done, reads::lives)
+        && weaks.none(report_quit_deferred, reads::lives)
         && excel_sheets.is_idle()
         && report_running.is_empty()
-        && request_captions.is_empty()
+        && weaks.none(request_captions, |(w, ..)| reads::lives(w))
         && !print_only_if_detail
         && csv_written.is_none()
-        && report_save_tried.is_empty()
-        && prepared.is_empty()
-        && caller_writes.is_empty()
-        && rp_init_done.is_empty()
-        && rp_init_by_handler.is_empty()
+        && weaks.none(report_save_tried, reads::lives)
+        && weaks.none(prepared, reads::lives)
+        && weaks.none(caller_writes, |(w, _)| reads::lives(w))
+        && weaks.none(rp_init_done, reads::lives)
+        && weaks.none(rp_init_by_handler, reads::lives)
         && report_preview_pinned.is_empty()
         && !run_modal
         && !run_bare
         && !system_printer
-        && set_view_filters.is_empty()
+        && weaks.none(set_view_filters, |(w, _)| reads::lives(w))
         && dataset.is_none()
 }

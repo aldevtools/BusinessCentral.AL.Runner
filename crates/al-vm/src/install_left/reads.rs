@@ -60,6 +60,38 @@ pub(crate) fn live_as_new(holds: bool, no_live: bool, field: &'static str) -> Re
     }
 }
 
+/// How a predicate counts a list of weak references.
+#[derive(Clone, Copy)]
+pub(crate) enum Weaks {
+    /// Every entry, gone ones included: an empty list, what `install_left` and the session image ask (main's answer).
+    All,
+    /// The live entries only: what stopped Company Triggers compare (`stop_left.rs`). An entry whose owner is gone stays
+    /// until the list's next note, and no reader can reach it: each passes over a gone entry, and a `Weak` keeps its
+    /// allocation, so a new owner never shares a gone one's address.
+    Live,
+}
+
+impl Weaks {
+    /// No entry of `list` counts: `lives` says whether an entry still has a reader (for most lists, [`lives`]).
+    pub(crate) fn none<T>(self, list: &[T], lives: impl Fn(&T) -> bool) -> bool {
+        match self {
+            Weaks::All => list.is_empty(),
+            Weaks::Live => !list.iter().any(lives),
+        }
+    }
+}
+
+/// The owner of a weak reference still lives.
+pub(crate) fn lives<T>(w: &std::rc::Weak<T>) -> bool {
+    w.strong_count() > 0
+}
+
+/// A row of the `refuse` class or of an `own` field with a requirement (`session_fields.rs` `refused_reads`): `holds` its
+/// predicate, `stop` its stop form.
+pub(crate) fn with_stop(holds: bool, field: &'static str, stop: Stop) -> Read {
+    Read { field, holds, stop }
+}
+
 /// A row the stop leaves to `why`, written for the reader of the table.
 pub(crate) fn elsewhere(holds: bool, field: &'static str, _why: &'static str) -> Read {
     Read {

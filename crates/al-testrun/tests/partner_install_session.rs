@@ -716,3 +716,60 @@ fn a_stop_after_a_page_variable_of_its_own_keeps_mains_install_run() {
         other => panic!("expected main's install rows, got {other:?}"),
     }
 }
+
+// Review of PR 9620, round 5 (H1): the `refuse` class the stop compares counts the live entries of its lists of weak
+// references too. The stopped subscriber set CurrFieldNo on a local record; the record is gone when its frame unwinds
+// (red: refused as "pages").
+#[test]
+fn a_stop_after_curr_field_no_on_a_local_record_keeps_mains_install_run() {
+    let got = rows_with_var("L: Record Log;", "L.CurrFieldNo(1); GlobalLanguage(-5);", "");
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+// Same finding: an earlier app's install code set CurrFieldNo on a local record; the stopped subscriber touched nothing
+// (red: refused as "pages, which already held state before they ran").
+#[test]
+fn a_stop_after_an_earlier_apps_curr_field_no_keeps_mains_install_run() {
+    let dep = dependency("GlobalLanguage(-5);");
+    let got = after_earlier_app(("ALog.CurrFieldNo(1);", ""), dep);
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+/// A processing-only report on the dependency app's log, for a subscriber's Report variable.
+const LOG_REPORT: &str = "report 63120 LogReport { ProcessingOnly = true; dataset { dataitem(L; Log) { } } }\n";
+
+// Same finding: the stopped subscriber called SetTableView on a local report with a local record; both are gone when its
+// frame unwinds (red: refused as "report").
+#[test]
+fn a_stop_after_set_table_view_on_a_local_report_keeps_mains_install_run() {
+    let got = rows_with_var(
+        "R: Report LogReport;",
+        "R.SetTableView(Log); GlobalLanguage(-5);",
+        LOG_REPORT,
+    );
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+// Same finding, a list of report instances (`variable_culture`): the stopped subscriber set the language of a local report
+// (red: refused as "report").
+#[test]
+fn a_stop_after_the_language_of_a_local_report_keeps_mains_install_run() {
+    let got = rows_with_var(
+        "R: Report LogReport;",
+        "R.Language(1031); GlobalLanguage(-5);",
+        LOG_REPORT,
+    );
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}

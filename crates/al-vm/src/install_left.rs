@@ -458,7 +458,12 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         reads::as_new(*commit_behavior == fresh.commit_behavior, "tx.commit_behavior"),
         reads::elsewhere(rollback_unpinned.is_none(), "tx.rollback_unpinned", STALE_RULE),
         reads::elsewhere(rollback_kind.is_none(), "tx.rollback_kind", STALE_RULE),
-        reads::as_new(failed_sql_rename.is_none(), "tx.failed_sql_rename"),
+        // Each reader passes over a record that is gone (`caught_errors.rs` `refuse_live_failed_rename`).
+        reads::live_as_new(
+            failed_sql_rename.is_none(),
+            failed_sql_rename.as_ref().is_none_or(|w| !reads::lives(w)),
+            "tx.failed_sql_rename",
+        ),
         reads::as_new(!insert_from_al, "tx.insert_from_al"),
         reads::as_new(!rename_from_al, "tx.rename_from_al"),
         reads::as_new(!get_from_al, "tx.get_from_al"),
