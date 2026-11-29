@@ -1488,7 +1488,7 @@ impl Session {
     fn report_request_only(&mut self, inst: &Inst, schema: &Schema, seed: Option<&str>) -> Result<String, Signal> {
         // A [ReportHandler] answers RunRequestPage as well, and the parameters are empty
         // (reports/reporthandler/AeReportHandler.al:146-158 RunRequestPage_WithReportHandler).
-        if seed.is_none() && self.report_handler_answers(inst, schema)? {
+        if self.request_page_only_starts(inst, schema, seed)? {
             return Ok(String::new());
         }
         let run = self.report_prepare(inst, schema, false)?;
