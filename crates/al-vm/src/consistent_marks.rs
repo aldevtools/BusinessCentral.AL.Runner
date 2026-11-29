@@ -71,6 +71,9 @@ pub(crate) struct ConsistentMark {
     /// The variable whose `Consistent(false)` gave `MarkedAgainByAnother`.
     again_by: Weak<RefCell<RecordState>>,
     pub(crate) state: MarkState,
+    /// The session's commit count when the mark was set (`Session::commits`): `consistent_marks/preview_args.rs` reads
+    /// whether a lifted mark was set after a Commit of the run.
+    pub(crate) commits_at_set: u64,
 }
 
 /// The record a guarded `Codeunit.Run` hands to OnRun, as the end-of-run check reads it.
@@ -378,6 +381,7 @@ impl Session {
                     released_by: Weak::new(),
                     again_by: Weak::new(),
                     state: MarkState::Marked,
+                    commits_at_set: self.commits,
                 });
             }
             return Ok(());

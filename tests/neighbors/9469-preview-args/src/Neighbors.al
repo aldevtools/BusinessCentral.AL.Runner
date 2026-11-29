@@ -762,4 +762,32 @@ codeunit 50109 "NGV Tests"
         asserterror Card.Post.Invoke();
         AssertRunFalse();
     end;
+
+    [Test]
+    procedure Post_InvoiceCard_LiftThenCommitThenFieldError()
+    var
+        Card: TestPage "GRV Invoice Card";
+        D: Record "GRV D";
+    begin
+        Initialize('fwa,twa,commit,fwa,ferr', 'd');
+        D.Get(D."Doc Kind"::Invoice, '1');
+        Card.OpenEdit();
+        Card.GoToRecord(D);
+        asserterror Card.Post.Invoke();
+        AssertRunFalse();
+    end;
+
+    [Test]
+    procedure Post_InvoiceCard_LiftThenTwoCommitsThenFieldError()
+    var
+        Card: TestPage "GRV Invoice Card";
+        D: Record "GRV D";
+    begin
+        Initialize('fwa,twa,commit,commit,fwa,ferr', 'd');
+        D.Get(D."Doc Kind"::Invoice, '1');
+        Card.OpenEdit();
+        Card.GoToRecord(D);
+        asserterror Card.Post.Invoke();
+        AssertRunFalse();
+    end;
 }

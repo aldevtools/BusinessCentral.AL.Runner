@@ -17,7 +17,7 @@ use al_builtins::value::{RecordState, RtType, Value};
 /// The record argument shapes of the cells. Each is a database record in filter group 0, without marked rows or MarkedOnly.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum PreviewArg {
-    /// The Rec of a Document page on a table whose primary key is an Enum field then a Code field (`GRV D`, :95-:110): in
+    /// The Rec of a Document page on a table whose primary key is an Enum field then a Code field (`GRV D`, :120-:154): in
     /// filter group 2 the page's SourceTableView `where("Doc Kind" = filter(<member>))`, an equality on the Enum key field
     /// to the member with this ordinal; in filter group 0 the page's OnOpenPage `SetRange("Date Filter", 0D, WorkDate())`,
     /// on a field of FieldClass FlowFilter, then (`no_filter`) the TestPage filter `"No." = 1`, an equality on the Code key
@@ -98,13 +98,14 @@ enum Lifted {
     /// Two marks of one table no mark at the end names, each set by a database variable and lifted by it (the
     /// `_AgainLifted` cells, steps `fwa,twa,fwa,twa`).
     TwiceOtherTable,
-    /// One mark of the table of the one mark at the end, set by a database variable and lifted by it (the Post cell, steps
-    /// `fwa,twa,fwa`).
-    OnceEndTable,
+    /// One mark of the table of the one mark at the end, set by a database variable and lifted by it (the Post cells, steps
+    /// `fwa,twa,fwa`), set after this many Commits of the run.
+    OnceEndTable { commits_before: u64 },
 }
 
 impl Lifted {
-    fn of(lifted: &[ConsistentMark], after: &[(u32, MarkState)]) -> Option<Lifted> {
+    /// `start_commits` is the session's commit count as the run started.
+    fn of(lifted: &[ConsistentMark], after: &[(u32, MarkState)], start_commits: u64) -> Option<Lifted> {
         let by_setter = |m: &ConsistentMark| m.by_database && m.state == MarkState::Marked;
         let named_at_end = |table: u32| after.iter().any(|(t, _)| *t == table);
         match (lifted, after) {
@@ -112,7 +113,9 @@ impl Lifted {
             ([a, b], _) if a.table == b.table && by_setter(a) && by_setter(b) && !named_at_end(a.table) => {
                 Some(Lifted::TwiceOtherTable)
             }
-            ([a], [(t, _)]) if a.table == *t && by_setter(a) => Some(Lifted::OnceEndTable),
+            ([a], [(t, _)]) if a.table == *t && by_setter(a) => Some(Lifted::OnceEndTable {
+                commits_before: a.commits_at_set.checked_sub(start_commits)?,
+            }),
             _ => None,
         }
     }
@@ -154,18 +157,19 @@ impl Session {
     /// cells (marks at the end in the order set: M held by the setter, R released by another variable, A marked again by
     /// another), with no Commit since the start unless noted:
     /// - DocView with the member Order, Invoice, Credit Memo or Return Order, and without the No. filter, or Invoice with
-    ///   it; M A; fails with code Dialog; no lift or two lifts of another table (Doc_Order_Again :910 to
-    ///   Doc_InvoiceTpFilter_AgainLifted :1045);
-    /// - ThreeKey with Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld :1060,
-    ///   A3_ThreeKeyInvt_ReleasedThenHeld);
-    /// - CodeKeyFirst, A M, fails with code Dialog (S2_KeyFirst_AgainThenHeld, _StartAgainThenHeld);
+    ///   it; M A; fails with code Dialog; no lift or two lifts of another table (Doc_Order_Again :926 to
+    ///   Doc_InvoiceTpFilter_AgainLifted :1061);
+    /// - ThreeKey with Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld :1076,
+    ///   A3_ThreeKeyInvt_ReleasedThenHeld :1091);
+    /// - CodeKeyFirst, A M, fails with code Dialog (S2_KeyFirst_AgainThenHeld :1106, _StartAgainThenHeld :1121);
     /// - NoFilter, M M, fails with code DB:Ok, the error of a Commit under CommitBehavior Error
-    ///   (D_NoFilter_CommitProhibited);
+    ///   (D_NoFilter_CommitProhibited :1136);
     ///
     /// each from an event subscriber under CommitBehavior Error, without a lift unless noted; and
     /// - DocView with Invoice and without the No. filter, M, fails with code NCLCSRTS:TableErrorStr (a FieldError), one
-    ///   Commit since the start and one lift of the end mark's table, from a table procedure under CommitBehavior Allow
-    ///   (Post_InvoiceCard_CommitThenFieldError).
+    ///   lift of the end mark's table, from a table procedure under CommitBehavior Allow, with one Commit since the start,
+    ///   before the lifted mark was set (Post_InvoiceCard_CommitThenFieldError :1151), or two, both before it
+    ///   (_TwoCommitsThenFieldError :1166) or one before and one after the lift (_CommitAfterLiftThenFieldError :1181).
     pub(super) fn preview_run_end(
         &self,
         start: &RunStart,
@@ -195,7 +199,7 @@ impl Session {
         let fields = ArgFields::of(r.table, &self.engine.field_facts, &self.engine.tables);
         let (Some(arg), Some(lifted), Some(caller)) = (
             PreviewArg::of(&r, &fields),
-            Lifted::of(start.lifted, after),
+            Lifted::of(start.lifted, after, start.commits),
             self.run_caller(start),
         ) else {
             return false;
@@ -226,10 +230,15 @@ impl Session {
                 [M],
                 RunEnd::Failed("NCLCSRTS:TableErrorStr"),
             ) => {
+                let Lifted::OnceEndTable { commits_before } = lifted else {
+                    return false;
+                };
+                // Commits since the start, and before the lifted mark was set: (1, 1) commit,fwa,twa,fwa; (2, 2)
+                // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa.
+                let commits_measured = matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1));
                 caller == RunCaller::TableProcedure
                     && behavior == CommitBehavior::Allow
-                    && matches!(commits, 1 | 2)
-                    && lifted == Lifted::OnceEndTable
+                    && commits_measured
                     && doc_view(date_end)
             }
             _ => false,
