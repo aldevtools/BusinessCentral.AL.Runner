@@ -1,0 +1,36 @@
+# key	entry
+Repro Entry Tests::OpenEdit_VisibleDividesByZero_ShowsAndSavesTheRow	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::RunModal_VisibleDividesByZero_ShowsAndSavesTheRow	ASSUMED control-expr-arithmetic (corpus PR 1706)	29
+# Before 29 the open fails before the handler runs (corpus PR 1706, the RunModal cells exist on 29 only): refused.
+Repro Entry Tests::RunModal_VisibleDividesByZero_ShowsAndSavesTheRow	REFUSED a control expression with a binary arithmetic operator on a page opened this way	27
+Repro Entry Tests::RunModal_VisibleDividesByZero_ShowsAndSavesTheRow	REFUSED a control expression with a binary arithmetic operator on a page opened this way	28
+Repro Entry Tests::VisibleDividesByZero_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::VisibleSlashByZero_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::VisibleDivFalseForEveryRow_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::VisiblePlusFalseForEveryRow_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::VisibleTimesFalseForEveryRow_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::ListVisibleDividesByZero_OpensAndControlIsHidden	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::ListVisibleDivTrueForEveryRow_ControlIsHidden	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EditableDividesByZero_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EditableDivTrueForEveryRow_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EditablePlusTrueForEveryRow_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EditableSlashByZero_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EnabledDividesByZero_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EnabledPlusTrueForEveryRow_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::VisibleDivZero_CardGroup_ReadsYesNextToAPlainOne	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::VisibleDivZero_CardGroup_TrapPageRunReadsYes	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::EditableDivOne_Card_OpenViewRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::ActionEnabledPlus_Card_OpenEditRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::EditableDivOne_CardLogged_RaisesAfterTheFirstRow	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Refused::HideValueDiv_Card_OpensAndValueReadRaises	REFUSED a control expression with a binary arithmetic operator in property hidevalue
+Repro Arith Refused::VisibleDivZero_NestedGroup_ReadsYes	REFUSED a control expression with a binary arithmetic operator in property visible of control Description
+Repro Arith Refused::GroupVisibleDivZero_Card_FieldReadsYes	REFUSED a control expression with a binary arithmetic operator in property visible of control General
+Repro Arith Refused::VisibleDivOne_WorksheetRepeater_Read	REFUSED a control expression with a binary arithmetic operator in property visible of control Description
+Repro Arith Refused::VisibleDivOne_ListPartOnCard_ReadsNo	REFUSED a control expression with a binary arithmetic operator in property visible of control Description
+Repro Arith Refused::VisibleDivZero_VariableControl_ReadsYes	REFUSED a control expression with a binary arithmetic operator in property visible of control Shown
+Repro Arith Refused::EditableDivOne_ListOpenView_Raises	REFUSED a control expression with a binary arithmetic operator on a page opened this way
+Repro Arith Refused::EditableDivOne_WithOnFindRecord_Raises	REFUSED a control expression with a binary arithmetic operator that fails the open, on a page with other triggers
+Repro Arith Refused::EditableDivOne_NoRow_Raises	REFUSED a control expression with a binary arithmetic operator in Editable or Enabled on a page that opens on no row
+Repro Arith Refused::ActionVisiblePlus_Card_ReadsYes	REFUSED a control expression with a binary arithmetic operator in property visible of control Go
+Repro Arith Refused::ExtensionControlVisibleDivZero_ReadsYes	REFUSED property visible of control ExtNote of a page extension: a binary arithmetic operator
+Repro Arith Refused::VisibleDivZero_RunModalReturnUsed_ReadsYes	REFUSED a control expression with a binary arithmetic operator on a page opened this way
