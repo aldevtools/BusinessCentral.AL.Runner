@@ -894,6 +894,9 @@ pub(crate) struct ReportState {
     /// The report running now was started by the static `Report.Run` or `Report.RunModal` with the report id as its only
     /// argument and not swapped by SubstituteReport (`run_started_as`): not on a report variable, not another overload.
     pub(crate) run_bare: bool,
+    /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
+    /// (`run_started_as`); read by `report_procedure_caller` (records/xrec_route_cells.rs).
+    pub(crate) run_by_variable: bool,
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).
     pub(crate) system_printer: bool,
@@ -909,7 +912,49 @@ pub(crate) struct ReportState {
     pub(crate) dataset: Option<crate::dataset::Dataset>,
 }
 
+/// How the report running now was started: `run_modal`, `run_bare` and `run_by_variable` of [`ReportState`].
+#[derive(Clone, Copy)]
+pub(crate) struct RunStart {
+    pub(crate) modal: bool,
+    pub(crate) bare: bool,
+    pub(crate) by_variable: bool,
+}
+
 impl ReportState {
+    /// Sets how the report that starts now was started, and answers how the one running before it was (`end_run`).
+    pub(crate) fn start_run(&mut self, start: RunStart) -> RunStart {
+        self.set_start(start)
+    }
+
+    /// `start_run` for `Run` (`modal` false) or `RunModal` on a report variable (`reports.rs`).
+    pub(crate) fn start_variable_run(&mut self, modal: bool) -> RunStart {
+        self.start_run(RunStart {
+            modal,
+            bare: false,
+            by_variable: true,
+        })
+    }
+
+    /// Restores how the report running before a run was started (`start_run`).
+    pub(crate) fn end_run(&mut self, outer: RunStart) {
+        self.set_start(outer);
+    }
+
+    /// Sets `run_modal`, `run_bare` and `run_by_variable` from `start` and answers their values before.
+    fn set_start(&mut self, start: RunStart) -> RunStart {
+        let before = RunStart {
+            modal: self.run_modal,
+            bare: self.run_bare,
+            by_variable: self.run_by_variable,
+        };
+        RunStart {
+            modal: self.run_modal,
+            bare: self.run_bare,
+            by_variable: self.run_by_variable,
+        } = start;
+        before
+    }
+
     /// The `SetTableView` filters of `rec`, if it got any.
     pub(crate) fn view_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&Vec<ViewFilterKey>> {
         self.set_view_filters
