@@ -5,7 +5,7 @@ XliffExactCultureOverSibling => {
     probe: "localization/app-xliff/TlTranslationCells.al TL_DependencyLabels_DutchCultures (`nlbe_both`, `nlnl_both`).",
     awaiting: Awaiting {
         issues: &[],
-        files: &["tests/al-language/localization/app-xliff/TlTranslationCells.al"],
+        cases: &["no-open-probe:TlTranslationCells"],
         since: "2026-11-11",
     },
 }

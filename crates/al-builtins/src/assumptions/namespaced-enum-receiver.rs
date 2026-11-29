@@ -5,7 +5,7 @@ NamespacedEnumReceiver => {
     probe: "A types test that calls `Ns.Sub.\"Enum\".FromInteger(1)` from another namespace as a case selector and into a variable, with and without a using (corpus PR 1363, tests/al-language/types/enum-option/NqReceiverNoUsing.al and NqReceiverUsing.al).",
     awaiting: Awaiting {
         issues: &[7920],
-        files: &["tests/al-language/types/enum-option/NqReceiverNoUsing.al", "tests/al-language/types/enum-option/NqReceiverUsing.al"],
+        cases: &[r#"corpus-pr1363:"NQ Receiver No Using""#, r#"corpus-pr1363:"NQ Receiver Using""#],
         since: "2026-11-12",
     },
 }

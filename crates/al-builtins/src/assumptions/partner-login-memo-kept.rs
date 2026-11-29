@@ -5,11 +5,7 @@ PartnerLoginMemoKept => {
     probe: "Corpus PR 1490 (aldevtools/BusinessCentral.AL.Language.Tests, open), tests/al-language/events/platform-triggers/P2LoginMemoTests.al with the memos and subscribers of tests/al-language-xapp-a/P2XaLoginMemos.al and tests/al-language-xapp-b/P2XbLoginMemos.al, measured on a local BC of each of the three supported majors, the same on each (P2A_01 to P2A_14, P2B_01). Which probe subscriber is a partner one depends on the run: where the run compiles XApp A as an app under test (the corpus run), its subscriber is an app under test's and assumption login-own-memo-alone covers its memo fills, not this entry; this entry's evidence for an XApp A subscriber holds only where XApp A is a dependency app. Still to measure: a memo of the app under test, a memo of another app published by Microsoft, two subscribers of the same app, more than two subscribers, a login subscriber of an app under test next to a partner one, the order of two subscribers whose changes do not commute.",
     awaiting: Awaiting {
         issues: &[8239],
-        files: &[
-            "tests/al-language/events/platform-triggers/P2LoginMemoTests.al",
-            "tests/al-language-xapp-a/P2XaLoginMemos.al",
-            "tests/al-language-xapp-b/P2XbLoginMemos.al",
-        ],
+        cases: &[r#"corpus-pr1490:"LT P2 Login Memo A""#, r#"corpus-pr1490:"LT P2 Login Memo B""#, r#"corpus-pr1490:"LT P2 XA Bool Memo""#, r#"corpus-pr1490:"LT P2 XB Login Subs""#],
         since: "2026-11-21",
     },
 }

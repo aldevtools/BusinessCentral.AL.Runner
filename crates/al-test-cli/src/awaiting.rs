@@ -1,24 +1,27 @@
-//! `--awaiting-assumptions`: the assumptions that wait for a corpus pin (`Info::awaiting` in the registry,
-//! `al-builtins/src/assumptions.rs`), checked against the pinned corpus.
+//! `--awaiting-assumptions [--summary]`: the assumptions that wait for a corpus pin (`Info::awaiting` in
+//! `al-builtins/src/assumptions.rs`; one entry per file in `al-builtins/src/assumptions/<id>.rs`), checked against the
+//! pinned corpus.
 //!
-//! An assumption whose awaited files are all in the pinned corpus has outlived its reason: the check runs those
-//! files and fails with one message per assumption, "the pin landed: remove the assumption" when the pin agrees
-//! with the runtime, or "the pin contradicts the assumption: fix the code" when an awaited test fails. Some files
-//! present is a warning. `--summary` prints one line for a status report, the oldest entry first.
-//!
-//! `--awaiting-assumptions [--summary]`: the assumptions that wait for a corpus pin (`Info::awaiting`
-//! in `al-builtins/src/assumptions.rs`; one entry per file in `al-builtins/src/assumptions/<id>.rs`)
-//! against the pinned corpus. Every awaited file present: `main.rs` `awaiting_assumptions` runs those
-//! files and fails with "the pin landed: remove the assumption" or "the pin contradicts the
-//! assumption: fix the code"; some present is a warning. `tools/corpus_bump.sh` prints it after the
-//! baselines; `tests/awaiting_assumptions.rs` runs it in the normal suite (`AL_AWAITING_EXTRA`
-//! injects entries for its tests). Entry points: `with_extra`, `presence`, `verdict`, `message`,
-//! `summary`.
+//! An awaited case is a key, not a path: a pending citation (`corpus-pr<N>:"<test codeunit>"`, `/<test>` for one
+//! test, `<kind>:"<object>"` for a file without a test codeunit; `citation.rs`) or `must-not-compile:<stem>` (`mnc.rs`);
+//! `no-open-probe:<stem>` while the probe has no open corpus pull request (it never lands; every run warns).
+//! A citation is present when it resolves as a pinned one at the checkout, by kind and name wherever its file sits, so
+//! a moved file does not leave its entry waiting forever. An entry whose cases are all present has outlived its
+//! reason: `main.rs` `awaiting_assumptions` runs the codeunits they name (by id) and fails with one message per
+//! entry, "the pin landed: remove the assumption" when the pin agrees with the runtime, or "the pin contradicts the
+//! assumption: fix the code" when an awaited test fails. Some present is a warning, and so are landed tests the
+//! oracle of the run's version has no case of (the entry stays). `--summary` prints one line for a
+//! status report, the oldest entry first. `tools/corpus_bump.sh` prints it after the baselines;
+//! `tests/awaiting_assumptions.rs` runs it in the normal suite (`AL_AWAITING_EXTRA` injects entries for its tests).
+//! Entry points: `with_extra`, `Pin`, `presence`, `keys`, `verdict`, `message`, `summary`.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use al_testrun::Outcome;
+use crate::citation::{self, Citation, Corpus, Resolved, Status};
+use crate::citation_scan;
 use al_testrun::assumptions::{Assumption, Awaiting};
+use al_testrun::{CaseId, Outcome};
 
 /// An assumption that waits for a corpus pin.
 #[derive(Debug, Clone, Copy)]
@@ -41,12 +44,12 @@ pub fn entries() -> Vec<Entry> {
 }
 
 /// [`entries`] plus the entries of `extra` (the value of `AL_AWAITING_EXTRA`, for the tests of this check):
-/// `id;issue,issue;since;file,file`, entries joined by `|`.
+/// `id;issue,issue;since;case,case`, entries joined by `|`.
 pub fn with_extra(extra: Option<&str>) -> Result<Vec<Entry>, String> {
     let mut v = entries();
     for e in extra.unwrap_or("").split('|').filter(|e| !e.is_empty()) {
-        let bad = || format!("AL_AWAITING_EXTRA: `{e}` is not `id;issue,issue;since;file,file`");
-        let [id, issues, since, files] = e.split(';').collect::<Vec<_>>()[..] else {
+        let bad = || format!("AL_AWAITING_EXTRA: `{e}` is not `id;issue,issue;since;case,case`");
+        let [id, issues, since, cases] = e.split(';').collect::<Vec<_>>()[..] else {
             return Err(bad());
         };
         let issues: Vec<u32> = issues
@@ -54,7 +57,7 @@ pub fn with_extra(extra: Option<&str>) -> Result<Vec<Entry>, String> {
             .map(str::parse)
             .collect::<Result<_, _>>()
             .map_err(|_| bad())?;
-        let files: Vec<&'static str> = files
+        let cases: Vec<&'static str> = cases
             .split(',')
             .map(|f| &*Box::leak(f.to_string().into_boxed_str()))
             .collect();
@@ -62,7 +65,7 @@ pub fn with_extra(extra: Option<&str>) -> Result<Vec<Entry>, String> {
             id: Box::leak(id.to_string().into_boxed_str()),
             awaiting: Awaiting {
                 issues: Box::leak(issues.into_boxed_slice()),
-                files: Box::leak(files.into_boxed_slice()),
+                cases: Box::leak(cases.into_boxed_slice()),
                 since: Box::leak(since.to_string().into_boxed_str()),
             },
         });
@@ -78,62 +81,173 @@ fn sorted(mut v: Vec<Entry>) -> Vec<Entry> {
 /// How much of an entry's pin is in the pinned corpus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Presence {
-    /// No awaited file is there yet.
+    /// No awaited case is there yet.
     Waiting,
     /// Some are: the pin is landing in parts.
     Partial {
         present: Vec<&'static str>,
         missing: Vec<&'static str>,
     },
-    /// Every awaited file is there.
+    /// Every awaited case is there.
     Landed,
 }
 
-/// An awaited entry, `file` or `file::Test` (one test of a file already in the corpus): the file and the test.
-pub fn split(entry: &str) -> (&str, Option<&str>) {
-    match entry.split_once("::") {
-        Some((f, t)) => (f, Some(t)),
-        None => (entry, None),
+/// The first word of an awaited must-not-compile case; the rest is its stem, the case key of `mnc.rs`.
+pub const MUST_NOT_COMPILE: &str = "must-not-compile:";
+/// The first word of an awaited case whose probe has no open corpus pull request (never opened, or closed without
+/// landing); the rest is the file stem the entry planned. It never lands, and every run of the check names it.
+pub const NO_OPEN_PROBE: &str = "no-open-probe:";
+
+/// The pin an awaited case is looked up in: the objects of the corpus sources (`citation.rs`) and the stems of the
+/// must-not-compile cases (`tests/must-not-compile/cases/<stem>.al`, `mnc.rs`).
+#[derive(Debug, Default)]
+pub struct Pin {
+    pub corpus: Corpus,
+    pub must_not_compile: BTreeSet<String>,
+}
+
+impl Pin {
+    /// The pin of the corpus checkout `corpus_root` (the folder holding `tests/`).
+    pub fn at_checkout(corpus_root: &Path) -> Result<Pin, String> {
+        let cases = corpus_root.join("tests/must-not-compile/cases");
+        let must_not_compile = std::fs::read_dir(&cases)
+            .map_err(|e| format!("{}: {e}", cases.display()))?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "al"))
+            .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+            .collect();
+        Ok(Pin {
+            corpus: citation_scan::corpus_at_checkout(corpus_root)?,
+            must_not_compile,
+        })
     }
 }
 
-/// Whether the awaited `entry` is in the corpus under `corpus_root`: its file, and for `file::Test` a procedure of
-/// that name in it (names compare without case, as in AL).
-fn present(corpus_root: &Path, entry: &str) -> bool {
-    let (file, test) = split(entry);
-    let path = corpus_root.join(file);
-    let Some(test) = test else {
-        return path.is_file();
+/// One awaited case, as an entry writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Awaited<'a> {
+    /// A pending citation (`citation.rs`): a test codeunit (all its tests), one test of it, or another object
+    /// (present or not, nothing to run).
+    Citation(Citation),
+    /// A must-not-compile case by its stem.
+    MustNotCompile(&'a str),
+    /// A probe with no open corpus pull request, by the file stem the entry planned.
+    NoOpenProbe(&'a str),
+}
+
+/// `case` read as a pending citation, `must-not-compile:<stem>` or `no-open-probe:<stem>`; anything else is an error
+/// naming the forms.
+pub fn parse(case: &str) -> Result<Awaited<'_>, String> {
+    let stem = |prefix: &str| {
+        case.strip_prefix(prefix)
+            .filter(|s| !s.is_empty() && !s.contains(['/', '\\', ' ']))
     };
-    let test = test.to_ascii_lowercase();
-    std::fs::read_to_string(&path).is_ok_and(|src| {
-        src.lines().any(|l| {
-            let l = l.trim_start().to_ascii_lowercase();
-            l.strip_prefix("procedure ")
-                .and_then(|r| r.trim_start().strip_prefix(test.as_str()))
-                .is_some_and(|r| r.trim_start().starts_with('('))
-        })
+    if let Some(stem) = stem(MUST_NOT_COMPILE) {
+        return Ok(Awaited::MustNotCompile(stem));
+    }
+    if let Some(stem) = stem(NO_OPEN_PROBE) {
+        return Ok(Awaited::NoOpenProbe(stem));
+    }
+    match &citation::find(case)[..] {
+        [f] if f.at == (0..case.len()) => match &f.citation {
+            Ok(c) if matches!(c.status, Status::Pending(_)) => return Ok(Awaited::Citation(c.clone())),
+            Ok(_) => {}
+            Err(e) => return Err(format!("awaited case `{case}`: {e}")),
+        },
+        _ => {}
+    }
+    Err(format!(
+        "awaited case `{case}` is not a pending corpus citation (`{}-pr<N>:\"<codeunit>\"`, `/<test>` for one test) \
+         or `{MUST_NOT_COMPILE}<stem>` (`{NO_OPEN_PROBE}<stem>` while its probe has no open pull request)",
+        citation::PREFIX
+    ))
+}
+
+/// What a landed case runs: every test of a test codeunit, one test, or nothing (an object that is not a test
+/// codeunit, a must-not-compile case).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Landed {
+    Codeunit(u32),
+    Case(CaseId),
+    Nothing,
+}
+
+/// Whether awaited `case` is at `pin`, and what it then runs. A citation is there when it resolves as a pinned one
+/// (`citation::resolve`): the object by kind and name, wherever its file sits, and the member when it names one.
+pub fn landed(pin: &Pin, case: &str) -> Result<Option<Landed>, String> {
+    let c = match parse(case)? {
+        Awaited::MustNotCompile(stem) => return Ok(pin.must_not_compile.contains(stem).then_some(Landed::Nothing)),
+        Awaited::NoOpenProbe(_) => return Ok(None),
+        Awaited::Citation(c) => c,
+    };
+    let pinned = Citation {
+        status: Status::Pinned,
+        ..c.clone()
+    };
+    Ok(match citation::resolve(&pinned, &pin.corpus, &BTreeSet::new()) {
+        Err(_) => None,
+        Ok(Resolved::Case(k)) => Some(Landed::Case(k)),
+        Ok(Resolved::Object { kind, id: Some(id) }) if kind == "codeunit" && c.member.is_none() => {
+            Some(Landed::Codeunit(id))
+        }
+        Ok(_) => Some(Landed::Nothing),
     })
 }
 
-/// Which of `w`'s files (or tests) exist under `corpus_root` (the corpus checkout, the folder holding `tests/`).
-pub fn presence(corpus_root: &Path, w: &Awaiting) -> Presence {
-    let (present, missing): (Vec<&'static str>, Vec<&'static str>) =
-        w.files.iter().partition(|f| present(corpus_root, f));
-    if missing.is_empty() {
+/// Which of `w`'s cases are at `pin`.
+pub fn presence(pin: &Pin, w: &Awaiting) -> Result<Presence, String> {
+    let (mut present, mut missing) = (Vec::new(), Vec::new());
+    for &case in w.cases {
+        match landed(pin, case)? {
+            Some(_) => present.push(case),
+            None => missing.push(case),
+        }
+    }
+    Ok(if missing.is_empty() {
         Presence::Landed
     } else if present.is_empty() {
         Presence::Waiting
     } else {
         Presence::Partial { present, missing }
-    }
+    })
 }
 
-/// One oracle case of an awaited file, as the runtime ran it.
+/// The cases of `w` whose probe has no open corpus pull request (`NO_OPEN_PROBE`).
+pub fn without_probe(w: &Awaiting) -> Vec<&'static str> {
+    w.cases
+        .iter()
+        .copied()
+        .filter(|c| matches!(parse(c), Ok(Awaited::NoOpenProbe(_))))
+        .collect()
+}
+
+/// The warning for an entry with cases whose probe has no open corpus pull request: they never land, so the entry
+/// waits until someone opens the probe (CLAUDE.md hard rule 3).
+pub fn no_probe_warning(e: &Entry, cases: &[&str]) -> String {
+    format!(
+        "warning: assumption `{}` ({}): no open corpus probe pull request for {}: open the probe and write its \
+         pending citation in `awaiting.cases`",
+        e.id,
+        issues(&e.awaiting),
+        cases.join(", ")
+    )
+}
+
+/// What the cases of a landed entry `w` run at `pin`.
+pub fn keys(pin: &Pin, w: &Awaiting) -> Result<Vec<Landed>, String> {
+    let mut out = Vec::new();
+    for &case in w.cases {
+        out.extend(landed(pin, case)?);
+    }
+    Ok(out)
+}
+
+/// One oracle case of a landed entry's codeunits, as the runtime ran it.
 #[derive(Debug, Clone)]
 pub struct AwaitedCase {
-    /// The test codeunit's file, relative to the corpus root.
-    pub file: String,
+    pub codeunit: u32,
+    /// The codeunit's name, for the messages.
+    pub codeunit_name: String,
     pub name: String,
     pub outcome: Outcome,
     /// Real BC failed the case on purpose: the runtime must fail it too.
@@ -152,25 +266,40 @@ pub enum Verdict {
     Contradicts { cases: Vec<String> },
     /// Awaited cases the runtime does not run: the pin cannot be checked yet.
     NotRun { cases: Vec<String> },
-    /// The oracle has no case in the awaited files.
+    /// The landed cases run nothing (must-not-compile cases, other objects): the check has nothing to compare.
     NoCases,
+    /// The landed cases name codeunits or tests the oracle of the version has no case of (recorded before the pin, or
+    /// on another major): a warning, and the entry stays until an oracle records them.
+    NoOracleCase,
 }
 
-/// The verdict on `id`, from the cases of all awaited files.
-pub fn verdict(id: &str, w: &Awaiting, cases: &[AwaitedCase]) -> Verdict {
+/// The verdict on `id`, from the oracle cases the entry's landed cases `keys` (`keys`) name.
+pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase]) -> Verdict {
     let mine: Vec<&AwaitedCase> = cases
         .iter()
         .filter(|c| {
-            w.files.iter().any(|f| match split(f) {
-                (file, None) => file == c.file,
-                (file, Some(t)) => file == c.file && t.eq_ignore_ascii_case(&c.name),
+            keys.iter().any(|k| match k {
+                Landed::Codeunit(cu) => *cu == c.codeunit,
+                Landed::Case(k) => k.codeunit == c.codeunit && k.name.eq_ignore_ascii_case(&c.name),
+                Landed::Nothing => false,
             })
         })
         .collect();
     if mine.is_empty() {
-        return Verdict::NoCases;
+        let runs = keys.iter().any(|k| matches!(k, Landed::Codeunit(_) | Landed::Case(_)));
+        return if runs { Verdict::NoOracleCase } else { Verdict::NoCases };
     }
-    let label = |c: &AwaitedCase| format!("{}::{}", c.file, c.name);
+    // The case as a pinned citation, so a search finds it in the code.
+    let label = |c: &AwaitedCase| {
+        Citation {
+            status: Status::Pinned,
+            kind: "codeunit".into(),
+            object: c.codeunit_name.clone(),
+            member: Some(c.name.clone()),
+            cell: None,
+        }
+        .to_string()
+    };
     let wrong: Vec<String> = mine
         .iter()
         .filter(|c| match c.outcome {
@@ -198,19 +327,22 @@ pub fn verdict(id: &str, w: &Awaiting, cases: &[AwaitedCase]) -> Verdict {
 }
 
 fn issues(w: &Awaiting) -> String {
+    if w.issues.is_empty() {
+        return "no al-runner issue".into();
+    }
     let n: Vec<String> = w.issues.iter().map(|i| format!("#{i}")).collect();
     format!("al-runner {}", n.join(", "))
 }
 
-/// The failure message of a landed entry.
-pub fn message(e: &Entry, v: &Verdict) -> String {
+/// The message of a landed entry on BC `bc_version`: a failure, or the warning of `Verdict::NoOracleCase`.
+pub fn message(e: &Entry, v: &Verdict, bc_version: &str) -> String {
     let head = format!(
         "assumption `{}` ({}, waiting since {})",
         e.id,
         issues(&e.awaiting),
         e.awaiting.since
     );
-    let files = e.awaiting.files.join(", ");
+    let files = e.awaiting.cases.join(", ");
     match v {
         Verdict::Remove { total, through } => format!(
             "{head}: the pin landed: remove the assumption and cite the pin ({files}). {total} awaited test(s) pass as on real BC, {through} of them still run through the assumption."
@@ -225,9 +357,21 @@ pub fn message(e: &Entry, v: &Verdict) -> String {
             cases.join(", ")
         ),
         Verdict::NoCases => format!(
-            "{head}: the pin's files are in the corpus ({files}) but the oracle has no case in them: check the awaited file names."
+            "{head}: the pin's cases are in the corpus ({files}) but they run nothing: check the awaited cases."
         ),
+        Verdict::NoOracleCase => no_oracle_case_warning(e, bc_version),
     }
+}
+
+/// The warning for a landed entry whose tests the oracle of BC `bc_version` has no case of (`Verdict::NoOracleCase`).
+pub fn no_oracle_case_warning(e: &Entry, bc_version: &str) -> String {
+    format!(
+        "warning: assumption `{}` ({}): the pin landed ({}) but the oracle of BC {bc_version} has no case of them: \
+         the entry stays until an oracle records them",
+        e.id,
+        issues(&e.awaiting),
+        e.awaiting.cases.join(", ")
+    )
 }
 
 /// The warning for an entry whose pin is partly in the corpus.
@@ -252,12 +396,16 @@ pub fn summary(entries: &[(Entry, Presence)]) -> String {
             let state = match p {
                 Presence::Waiting => "waiting".to_string(),
                 Presence::Partial { present, missing } => {
-                    format!("{} of {} files landed", present.len(), present.len() + missing.len())
+                    format!("{} of {} cases landed", present.len(), present.len() + missing.len())
                 }
                 Presence::Landed => "pin landed, act now".to_string(),
             };
+            let unopened = match without_probe(&e.awaiting).len() {
+                0 => String::new(),
+                n => format!(", {n} without an open probe"),
+            };
             format!(
-                "{} ({}, since {}, {state})",
+                "{} ({}, since {}, {state}{unopened})",
                 e.id,
                 issues(&e.awaiting),
                 e.awaiting.since
@@ -278,7 +426,10 @@ mod tests {
 
     const A: Awaiting = Awaiting {
         issues: &[5806],
-        files: &["tests/al-language/x/A.al", "tests/al-language/x/B.al"],
+        cases: &[
+            concat!("corpus", r#"-pr1:"Cu A""#),
+            concat!("corpus", r#"-pr1:"Cu B"/T"#),
+        ],
         since: "2026-10-24",
     };
 
@@ -289,9 +440,10 @@ mod tests {
         }
     }
 
-    fn case(file: &str, outcome: Outcome, bc_failed: bool, marks: &[&'static str]) -> AwaitedCase {
+    fn case(codeunit: u32, outcome: Outcome, bc_failed: bool, marks: &[&'static str]) -> AwaitedCase {
         AwaitedCase {
-            file: file.into(),
+            codeunit,
+            codeunit_name: format!("Cu {codeunit}"),
             name: "T".into(),
             outcome,
             bc_failed,
@@ -299,33 +451,130 @@ mod tests {
         }
     }
 
+    fn pin(files: &[&str], must_not_compile: &[&str]) -> Pin {
+        Pin {
+            corpus: Corpus::from_sources(files.iter().map(|t| ("al-language".to_string(), t.to_string()))).unwrap(),
+            must_not_compile: must_not_compile.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    const CU_A: &str =
+        "codeunit 50100 \"Cu A\"\n{\n    Subtype = Test;\n    [Test]\n    procedure T()\n    begin\n    end;\n}\n";
+    const CU_B: &str = "codeunit 50101 \"Cu B\"\n{\n    Subtype = Test;\n    [Test]\n    procedure T()\n    begin\n    end;\n    [Test]\n    procedure U()\n    begin\n    end;\n}\n";
+
     #[test]
     fn presence_says_waiting_partial_or_landed() {
-        let d = tempfile::tempdir().unwrap();
-        assert_eq!(presence(d.path(), &A), Presence::Waiting);
-        std::fs::create_dir_all(d.path().join("tests/al-language/x")).unwrap();
-        std::fs::write(d.path().join("tests/al-language/x/A.al"), "").unwrap();
+        assert_eq!(presence(&pin(&[], &[]), &A), Ok(Presence::Waiting));
         assert_eq!(
-            presence(d.path(), &A),
-            Presence::Partial {
-                present: vec!["tests/al-language/x/A.al"],
-                missing: vec!["tests/al-language/x/B.al"],
-            }
+            presence(&pin(&[CU_A], &[]), &A),
+            Ok(Presence::Partial {
+                present: vec![A.cases[0]],
+                missing: vec![A.cases[1]],
+            })
         );
-        std::fs::write(d.path().join("tests/al-language/x/B.al"), "").unwrap();
-        assert_eq!(presence(d.path(), &A), Presence::Landed);
+        assert_eq!(presence(&pin(&[CU_A, CU_B], &[]), &A), Ok(Presence::Landed));
+    }
+
+    /// A codeunit that is there without the awaited test still waits; the test, once there, runs alone.
+    #[test]
+    fn an_awaited_test_lands_with_the_test_and_runs_alone() {
+        let without = CU_B.replace("procedure T()", "procedure V()");
+        let p = pin(&[CU_A, &without], &[]);
+        assert_eq!(landed(&p, A.cases[1]), Ok(None));
+        let p = pin(&[CU_A, CU_B], &[]);
+        assert_eq!(
+            keys(&p, &A),
+            Ok(vec![
+                Landed::Codeunit(50100),
+                Landed::Case(CaseId {
+                    codeunit: 50101,
+                    name: "T".into()
+                })
+            ])
+        );
+    }
+
+    /// A non-test object and a must-not-compile case are present or not; they run nothing.
+    #[test]
+    fn other_objects_and_must_not_compile_cases_are_presence_only() {
+        let p = pin(&["table 50102 \"Tb X\"\n{\n}\n"], &["0001-x"]);
+        assert_eq!(
+            landed(&p, concat!("corpus", r#"-pr2:table:"Tb X""#)),
+            Ok(Some(Landed::Nothing))
+        );
+        assert_eq!(landed(&p, concat!("corpus", r#"-pr2:"Tb X""#)), Ok(None));
+        assert_eq!(landed(&p, "must-not-compile:0001-x"), Ok(Some(Landed::Nothing)));
+        assert_eq!(landed(&p, "must-not-compile:0002-y"), Ok(None));
+    }
+
+    /// A case without an open probe never lands, and the summary and the warning name it.
+    #[test]
+    fn a_case_without_an_open_probe_never_lands_and_is_named() {
+        let w = Awaiting {
+            cases: &[concat!("corpus", r#"-pr1:"Cu A""#), "no-open-probe:R1Planned"],
+            ..A
+        };
+        assert_eq!(
+            presence(&pin(&[CU_A], &["R1Planned"]), &w),
+            Ok(Presence::Partial {
+                present: vec![A.cases[0]],
+                missing: vec!["no-open-probe:R1Planned"],
+            })
+        );
+        let e = Entry { id: "a", awaiting: w };
+        assert_eq!(without_probe(&e.awaiting), vec!["no-open-probe:R1Planned"]);
+        assert!(
+            no_probe_warning(&e, &without_probe(&e.awaiting))
+                .contains("no open corpus probe pull request for no-open-probe:R1Planned")
+        );
+        assert!(summary(&[(e, Presence::Waiting)]).contains("since 2026-10-24, waiting, 1 without an open probe)"));
+    }
+
+    /// A path, a pinned citation or a malformed token is an error, never a case that waits forever.
+    #[test]
+    fn an_awaited_case_is_a_pending_citation_or_a_must_not_compile_stem() {
+        for bad in [
+            "tests/al-language/x/A.al",
+            "tests/al-language/x/A.al::T",
+            concat!("corpus", r#":"Cu A""#),
+            concat!("corpus", r#"-pr1:"Cu A" and more"#),
+            // Tokens of test code are split (`concat!`) so that the citation check does not read them.
+            concat!("corpus", "-pr1:Cu"),
+            "must-not-compile:",
+            "must-not-compile:cases/0001-x",
+            "no-open-probe:",
+            "no-open-probe:a b",
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    /// Every awaited case of the registry is one of the two forms.
+    #[test]
+    fn every_awaited_case_of_the_registry_parses() {
+        let bad: Vec<String> = entries()
+            .iter()
+            .flat_map(|e| {
+                e.awaiting
+                    .cases
+                    .iter()
+                    .filter_map(|c| parse(c).err().map(|r| format!("{}: {r}", e.id)))
+            })
+            .collect();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     #[test]
     fn passing_awaited_tests_say_remove_the_assumption() {
+        let keys = [Landed::Codeunit(1), Landed::Codeunit(2)];
         let cases = [
-            case("tests/al-language/x/A.al", Outcome::Pass, false, &["a"]),
-            case("tests/al-language/x/B.al", Outcome::Fail("e".into()), true, &[]),
-            case("tests/al-language/other/C.al", Outcome::Fail("e".into()), false, &[]),
+            case(1, Outcome::Pass, false, &["a"]),
+            case(2, Outcome::Fail("e".into()), true, &[]),
+            case(3, Outcome::Fail("e".into()), false, &[]),
         ];
-        let v = verdict("a", &A, &cases);
+        let v = verdict("a", &keys, &cases);
         assert_eq!(v, Verdict::Remove { total: 2, through: 1 });
-        let m = message(&entry("a", "2026-10-24"), &v);
+        let m = message(&entry("a", "2026-10-24"), &v, "29.1");
         assert!(
             m.contains("the pin landed: remove the assumption and cite the pin"),
             "{m}"
@@ -335,36 +584,56 @@ mod tests {
 
     #[test]
     fn a_failing_awaited_test_says_fix_the_code() {
-        let cases = [
-            case("tests/al-language/x/A.al", Outcome::Fail("e".into()), false, &["a"]),
-            case("tests/al-language/x/B.al", Outcome::Pass, true, &[]),
-            case("tests/al-language/x/B.al", Outcome::NotRun("r".into()), false, &[]),
+        let keys = [
+            Landed::Codeunit(1),
+            Landed::Case(CaseId {
+                codeunit: 2,
+                name: "t".into(),
+            }),
         ];
-        let v = verdict("a", &A, &cases);
+        let cases = [
+            case(1, Outcome::Fail("e".into()), false, &["a"]),
+            case(2, Outcome::Pass, true, &[]),
+            case(2, Outcome::NotRun("r".into()), false, &[]),
+        ];
+        let v = verdict("a", &keys, &cases);
         assert_eq!(
             v,
             Verdict::Contradicts {
                 cases: vec![
-                    "tests/al-language/x/A.al::T".into(),
-                    "tests/al-language/x/B.al::T".into()
+                    concat!("corpus", r#":"Cu 1"/T"#).into(),
+                    concat!("corpus", r#":"Cu 2"/T"#).into()
                 ]
             }
         );
-        assert!(message(&entry("a", "2026-10-24"), &v).contains("the pin contradicts the assumption: fix the code"));
+        assert!(
+            message(&entry("a", "2026-10-24"), &v, "29.1").contains("the pin contradicts the assumption: fix the code")
+        );
     }
 
     #[test]
     fn refused_or_missing_awaited_tests_are_named() {
-        let cases = [case(
-            "tests/al-language/x/A.al",
-            Outcome::NotRun("r".into()),
-            false,
-            &[],
-        )];
-        let v = verdict("a", &A, &cases);
+        let keys = [Landed::Codeunit(1), Landed::Nothing];
+        let cases = [case(1, Outcome::NotRun("r".into()), false, &[])];
+        let v = verdict("a", &keys, &cases);
         assert!(matches!(v, Verdict::NotRun { ref cases } if cases.len() == 1));
-        assert!(message(&entry("a", "2026-10-24"), &v).contains("does not run 1 of its test(s)"));
-        assert_eq!(verdict("a", &A, &[]), Verdict::NoCases);
+        assert!(message(&entry("a", "2026-10-24"), &v, "29.1").contains("does not run 1 of its test(s)"));
+        assert_eq!(verdict("a", &[Landed::Nothing], &cases), Verdict::NoCases);
+    }
+
+    /// Landed codeunits or tests that the version's oracle has no case of: a warning that names the version, and the
+    /// entry stays (the oracle was recorded before the pin, or on another major).
+    #[test]
+    fn landed_tests_the_oracle_lacks_are_a_warning_that_names_the_version() {
+        let keys = [Landed::Codeunit(1), Landed::Nothing];
+        let other = [case(3, Outcome::Pass, false, &[])];
+        assert_eq!(verdict("a", &keys, &[]), Verdict::NoOracleCase);
+        assert_eq!(verdict("a", &keys, &other), Verdict::NoOracleCase);
+        let w = message(&entry("a", "2026-10-24"), &Verdict::NoOracleCase, "29.1");
+        assert!(
+            w.starts_with("warning: assumption `a`") && w.contains("the oracle of BC 29.1 has no case of them"),
+            "{w}"
+        );
     }
 
     #[test]

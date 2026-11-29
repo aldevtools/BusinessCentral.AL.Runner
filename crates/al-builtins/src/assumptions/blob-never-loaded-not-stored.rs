@@ -5,11 +5,7 @@ BlobNeverLoadedNotStored => {
     probe: "record/lt-blob-field-assign/BlobInsertUnloaded.al of corpus PR 1631 (merged, not pinned yet): cells C01 to C11, T12, T13, the controls K1 to K4, M1 to M3, I1 to I4, G1 and R1 to R3; record/lt-blob-field-assign/BlobInsertUnloadedOrigin.al of corpus PR 1654 (merged, not pinned yet): O1 to O7, O6b, M4 to M7, T1, T2, F1 to F4, S1 to S6 and S2b; record/lt-blob-field-assign/BlobInsertUnloadedTemp.al of corpus PR 1670 (merged at 06dc758f, not pinned yet): :110 (R1), :131 (R1b), :151 (R1c), :478 (R1d), :174, :195, :362, :383, :404, :425, :264 and :447 (the T1 form after FindFirst, FindSet and Next, FindLast, Find('-'), Find('='), Find('+'), GetBySystemId of a given SystemId and of a row copied from a database row), :286 (T12 after FindFirst) and :332 (O8, a database row read with GetBySystemId) (not :217 and :307: GetBySystemId of the null Guid on a temporary record finds no row, where BC finds the first row; a separate difference tracked in issue #9563). Main's behavior, which the rule does not change: a field assignment of such a Blob, also into another table, gives an empty one (record/flowfields/BlobCalcFieldsLength.al:404, R2); a record copied with := from a record of another company inserts into the session's company (R3). Not served yet, so as before: a Modify after ChangeCompany onto the other company's row, where BC raises DB:RecordChanged (M7) and the runner modifies the row. Still to measure, so as before: the T12 form (a new key and Insert, no Rename) after a temporary FindSet, Next, FindLast or Find; a Modify of a temporary record other than after a Rename; an XMLport pass as a read origin; and the record's own CalcFields after a Commit under another isolation (it reads the row the Insert left without a Blob).",
     awaiting: Awaiting {
         issues: &[9286],
-        files: &[
-            "tests/al-language/record/lt-blob-field-assign/BlobInsertUnloaded.al",
-            "tests/al-language/record/lt-blob-field-assign/BlobInsertUnloadedOrigin.al",
-            "tests/al-language/record/lt-blob-field-assign/BlobInsertUnloadedTemp.al",
-        ],
+        cases: &[r#"corpus-pr1631:"LT BIU Insert Tests""#, r#"corpus-pr1631:"LT BIU More Tests""#, r#"corpus-pr1654:"LT BIU Origin Tests""#, r#"corpus-pr1670:"LT BIU Temp Read Tests""#],
         since: "2026-11-27",
     },
 }

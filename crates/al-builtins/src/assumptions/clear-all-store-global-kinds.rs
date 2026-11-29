@@ -5,11 +5,7 @@ ClearAllStoreGlobalKinds => {
     probe: "Merged corpus pull request 1587 (merge commit 6f3a204f), tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al (86278, every global kind under five ways of sharing and two owners), ClearSharedCodeunitWhseRegister.al (the Sales-Post register shape) and ClearSharedCodeunitLateBinding.al (the Reservation Management shape), green on every BC version of its CI run. Not yet in the runner's corpus pin.",
     awaiting: Awaiting {
         issues: &[8964],
-        files: &[
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al",
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseRegister.al",
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitLateBinding.al",
-        ],
+        cases: &[r#"corpus-pr1587:"CKK Kinds Test""#, r#"corpus-pr1587:"CKW Whse Shape Test""#, r#"corpus-pr1587:"CKL Late Binding Test""#],
         since: "2026-11-25",
     },
 }

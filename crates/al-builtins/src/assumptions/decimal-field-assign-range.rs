@@ -5,10 +5,7 @@ DecimalFieldAssignRange => {
     probe: "Pinned by the corpus bumps that include corpus pull requests 1630 and 1669. Served later (issue 9548): a `var` argument the callee sets past the range (`field_varset_1e16`, `field_varset_back`, `temp_varset_1e16`; BC raises at the assignment inside the callee). Still to measure: a temporary record's other compound forms and its negative .995 and Validate values, FieldRef.Validate negative and at .995, a field with DecimalPlaces, MinValue or MaxValue, a table with TableType = Temporary.",
     awaiting: Awaiting {
         issues: &[9267],
-        files: &[
-            "tests/al-language/types/decimal-integer/DecimalOverflowCells.al",
-            "tests/al-language/types/decimal-integer/DecimalOverflowMore.al",
-        ],
+        cases: &[r#"corpus-pr1630:"LT DOV Overflow Tests""#, r#"corpus-pr1630:"LT DOV Boundary Tests""#, r#"corpus-pr1669:"LT DOX Overflow Tests""#, r#"corpus-pr1669:"LT DOX Var Tests""#],
         since: "2026-11-28",
     },
 }

@@ -5,7 +5,7 @@ EvaluateDateVariableTimeDropped => {
     probe: "Corpus PR 1503 (open), format-evaluate/EvalShortUsDate.al: Date and DateTime targets, locals and parameters, `mm/dd/yy` with each time tail, statement form and result used, en-US, three local BC versions.",
     awaiting: Awaiting {
         issues: &[8644],
-        files: &["tests/al-language/format-evaluate/EvalShortUsDate.al"],
+        cases: &[r#"corpus-pr1503:"FE ShortUsDate Tests""#],
         since: "2026-11-22",
     },
 }

@@ -5,7 +5,7 @@ ValidateUpdateFalseRereadsRow => {
     probe: "Corpus pull request 1518 (merged as 691b244d, not pinned yet), tests/al-language/pages/currpage/ListValidateFilterRefresh.al:1105-:1173 (page 97585), :1190 and :1207 (page 97586), :1258-:1309 (page 97588), :1632 (page 97571, the reporter's steps). Measured on a local Business Central 29.1, 3 runs, and green in the corpus CI on every supported major. The read-only calls: corpus pull request 1529 (open), the same file :2137-:2346 (page 97585), :2365-:2460 (page 97586), :2479-:2688 (page 97588), :2846-:2915 (page 97571), two tests per point, on a local Business Central 29.1, 3 runs. Not measured: other steps or calls, another number of rows, another key, sort, filter group or marks, other page or table code, a part, another open.",
     awaiting: Awaiting {
         issues: &[8717],
-        files: &["tests/al-language/pages/currpage/ListValidateFilterRefresh.al"],
+        cases: &[r#"corpus-pr1518:"LT RFU Tests""#, r#"corpus-pr1518:"LT RFU Edit Tests""#],
         since: "2026-11-22",
     },
 }

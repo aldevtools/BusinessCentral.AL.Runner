@@ -5,7 +5,7 @@ XliffUnitState => {
     probe: "localization/app-xliff/TlTranslationCells.al TL_UnitForms_Dutch (`nlnl_state_*`: every state).",
     awaiting: Awaiting {
         issues: &[6924, 7361],
-        files: &["tests/al-language/localization/app-xliff/TlTranslationCells.al"],
+        cases: &["no-open-probe:TlTranslationCells"],
         since: "2026-11-11",
     },
 }

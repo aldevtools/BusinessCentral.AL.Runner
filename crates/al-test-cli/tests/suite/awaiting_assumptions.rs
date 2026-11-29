@@ -1,6 +1,8 @@
 //! `--awaiting-assumptions`: an assumption that waits for a corpus pin fails the check once the pin is in the
 //! pinned corpus. The first test is the check itself over the real registry and the pinned corpus (cheap while no
-//! awaited file has landed: nothing is compiled); the others inject an entry through `AL_AWAITING_EXTRA`.
+//! awaited case has landed: nothing is compiled); the others inject an entry through `AL_AWAITING_EXTRA`. An awaited
+//! case is a pending citation (`corpus-pr<N>:"<codeunit>"[/<test>]`) or `must-not-compile:<stem>`, found by name at
+//! the pin, wherever its file sits.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,13 +14,15 @@ fn root() -> PathBuf {
         .unwrap()
 }
 
-/// A corpus file of a small test codeunit (60184) that needs no Microsoft app, and one that does not exist.
-const PRESENT: &str = "tests/al-language/types/TestDurationContracts.al";
-const MISSING: &str = "tests/al-language/types/NoSuchAwaitedFile.al";
+/// A small test codeunit (60184) that needs no Microsoft app, and one that does not exist, as awaited cases.
+const PRESENT: &str = concat!("corpus", r#"-pr1:"Test Duration Contracts""#);
+const MISSING: &str = concat!("corpus", r#"-pr1:"No Such Awaited Codeunit""#);
+/// The file of `PRESENT`, for the precondition only.
+const PRESENT_FILE: &str = "tests/al-language/types/TestDurationContracts.al";
 
 fn cli(args: &[&str], extra: Option<&str>) -> (i32, String, String) {
     assert!(
-        root().join("corpus").join(PRESENT).exists(),
+        root().join("corpus").join(PRESENT_FILE).exists(),
         "corpus submodule not checked out: run `git submodule update --init`"
     );
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_al-test-cli"));
@@ -83,18 +87,18 @@ fn the_summary_is_one_line_oldest_first() {
     );
 }
 
-/// An awaited test in a file that is already in the corpus (`file::Test`): the pin lands when the test is there
-/// (al-runner issue 5788, whose pin adds tests to an existing isolation probe file).
+/// An awaited test of a codeunit that is already in the corpus (`"<codeunit>"/<test>`): the pin lands when the test
+/// is there (al-runner issue 5788, whose pin adds tests to an existing isolation probe file).
 #[test]
 fn an_awaited_test_of_a_present_file_waits_until_the_test_is_there() {
-    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{PRESENT}::Duration_NoSuchAwaitedTest");
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{PRESENT}/Duration_NoSuchAwaitedTest");
     let (code, out, err) = cli(&["--awaiting-assumptions", "--summary"], Some(&extra));
     assert_eq!(code, 0, "{out}{err}");
     assert!(
         out.contains("code-coverage-snapshot-while-logging (al-runner #5806, since 2020-01-02, waiting)"),
         "{out}{err}"
     );
-    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{PRESENT}::duration_oneDayIs86400000Ms");
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{PRESENT}/duration_oneDayIs86400000Ms");
     let (code, out, err) = cli(&["--awaiting-assumptions"], Some(&extra));
     assert_eq!(code, 1, "{out}{err}");
     assert!(
@@ -102,4 +106,41 @@ fn an_awaited_test_of_a_present_file_waits_until_the_test_is_there() {
         "{out}{err}"
     );
     assert!(out.contains("1 awaited test(s) pass as on real BC"), "{out}{err}");
+}
+
+/// An awaited case is found by its codeunit's name, not by a path: a file that moved to another folder keeps its
+/// entry landed instead of waiting for a path that will never exist.
+#[test]
+fn an_awaited_codeunit_is_found_by_name_wherever_its_file_is() {
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{PRESENT}");
+    let (code, out, err) = cli(&["--awaiting-assumptions", "--summary"], Some(&extra));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("code-coverage-snapshot-while-logging (al-runner #5806, since 2020-01-02, pin landed, act now)"),
+        "{out}{err}"
+    );
+}
+
+/// A must-not-compile case is awaited by its stem (`mnc.rs`): present when `cases/<stem>.al` is in the corpus.
+#[test]
+fn an_awaited_must_not_compile_case_is_found_by_its_stem() {
+    let extra = "code-coverage-snapshot-while-logging;5806;2020-01-02;must-not-compile:0001-pageext-nonprotected-base-var,must-not-compile:9999-no-such-case";
+    let (code, out, err) = cli(&["--awaiting-assumptions", "--summary"], Some(extra));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("code-coverage-snapshot-while-logging (al-runner #5806, since 2020-01-02, 1 of 2 cases landed)"),
+        "{out}{err}"
+    );
+}
+
+/// An awaited case that is neither form is an error, not an entry that waits forever.
+#[test]
+fn an_awaited_path_is_refused_with_the_forms() {
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{PRESENT_FILE}");
+    let (code, out, err) = cli(&["--awaiting-assumptions", "--summary"], Some(&extra));
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        err.contains("is not a pending corpus citation") && err.contains("must-not-compile:<stem>"),
+        "{out}{err}"
+    );
 }

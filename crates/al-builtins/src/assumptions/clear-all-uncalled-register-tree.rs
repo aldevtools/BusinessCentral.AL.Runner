@@ -5,10 +5,7 @@ ClearAllUncalledRegisterTree => {
     probe: "Corpus pull request 1650. tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNeverCalledTree.al (test codeunit 86900: never called NeverCalled_OwnerClearAll_EveryGlobal :470, sharing both ways :518 :534 :550, runs after the ClearAll :565 :585 :604 :623; written before :494 and run before :645 measured, not served): path (1). tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNeverCalledShapes.al at 03b9f669 (test codeunit 86907; written before :497 :565 :636 :701 :766 :834 measured, not served): path (2) TableNo_NeverCalled_OwnerWritesInOnRun :478 and _OwnerRunsInOnRun_ThenHolderRuns :519; (3) TableNoRun_NeverCalled_* :543 :590; (4) LocalProc_NeverCalled_* :617 :658; (5) LocalOwner_NeverCalled_* :682 :723; (6) Internal_NeverCalled_* :747 :788; (7) Activity_NeverCalled_* :812 :859 and Activity_NeverCalled_OwnerRunsInOnRun_HolderRunsInOnRun :884. Identical on a local BC and in corpus CI on every measured major. Open.",
     awaiting: Awaiting {
         issues: &[8964],
-        files: &[
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNeverCalledTree.al",
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNeverCalledShapes.al",
-        ],
+        cases: &[r#"corpus-pr1650:"CNC Test""#, r#"corpus-pr1650:"CNC Shape Test""#],
         since: "2026-11-28",
     },
 }

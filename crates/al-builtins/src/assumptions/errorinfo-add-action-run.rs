@@ -5,7 +5,7 @@ ErrorInfoAddActionRun => {
     probe: "Corpus PR 1601, tests/al-language/errors/errorinfo/EnTErrorInfoRunAction.al: Run on a codeunit with neither OnRun nor TableNo and on one with both, through asserterror and Codeunit.Run, lower case, with a description, after a proper action, codeunit 0, a missing codeunit, empty message, Internal, collectible in and out of a collecting scope, OnRun, NoSuchMethod.",
     awaiting: Awaiting {
         issues: &[8401],
-        files: &["tests/al-language/errors/errorinfo/EnTErrorInfoRunAction.al"],
+        cases: &[r#"corpus-pr1601:"LT EnT ErrorInfo Run Action""#],
         since: "2026-11-27",
     },
 }

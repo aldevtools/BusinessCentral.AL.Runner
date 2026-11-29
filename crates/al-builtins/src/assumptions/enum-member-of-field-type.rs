@@ -5,10 +5,7 @@ EnumMemberOfFieldType => {
     probe: "Corpus PR 1442 (merged, not pinned yet), tests/al-language/types/enum-option/EnumMemberFieldType_Tests.al:29, :59, :77: a file that finds the name twice, the twin's own namespace, a `using` of it; green 3/3 on every supported major in its CI. Corpus PR 1480 (merged at 3fd40c85, not pinned yet; green on every supported major in its CI), tests/al-language/types/enum-option/EnumMemberFieldTypeShapes_Tests.al: a temporary record :30, a member of an enum extension :41, a field of a table extension :58, a field enum of the global namespace :69 (refused here), Rec and the bare field in a table extension :80 and in a page :93, usings that find the field's enum and a twin :106, usings that find two twins :117, a twin of the global namespace :128; must-not-compile 3290 to 3293. Corpus PR 1492 (merged at ec089104, not pinned yet; green on every supported major in its CI): a global record of a codeunit, with a member (EnumMemberFieldTypeShapes_Tests.al:143, ordinal 1) and without (:154, Format gives the field's member name); green 14/14 on a local Business Central 29.1 OnPrem w1 container.",
     awaiting: Awaiting {
         issues: &[8317],
-        files: &[
-            "tests/al-language/types/enum-option/EnumMemberFieldType_Tests.al",
-            "tests/al-language/types/enum-option/EnumMemberFieldTypeShapes_Tests.al",
-        ],
+        cases: &[r#"corpus-pr1442:"LT EMF Tests""#, r#"corpus-pr1480:"LT EMF Shape Tests""#],
         since: "2026-11-18",
     },
 }

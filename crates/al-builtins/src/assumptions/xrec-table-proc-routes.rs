@@ -5,7 +5,7 @@ XrecTableProcRoutes => {
     probe: "record/validate/XRecTableProcRoutes.al (corpus PR 1583, open): AfterEvent_TriggerAssigns_TableProc, AfterEvent_TriggerAssigns_ExtProc, AfterEvent_TriggerAssigns_HelperTableProc, AfterEvent_TriggerAssigns_HelperExtProc, AfterEvent_TriggerAssignsInProc_TableProc, AfterEvent_SubscriberAssignsRec_TableProc, AfterEvent_TriggerAssigns_HelperRecOnly, AfterEvent_Helper_TableProc, Codeunit_TriggerAssigns_TableProc, IntegrationEvent_TriggerAssigns, the same values on every supported BC major (observation run 45587216685); AfterEvent_TriggerAssignsThroughCodeunit_TableProc, IntegrationEvent_TriggerAndSubscriberAssign, Codeunit_TriggerAssigns_CodeunitAssignsThenTableProc (added after that run, measured by corpus CI run 45600302015 on every supported BC major: all three pass); the reporter's own repro on real BC (issue 8974).",
     awaiting: Awaiting {
         issues: &[8974],
-        files: &["tests/al-language/record/validate/XRecTableProcRoutes.al"],
+        cases: &[r#"corpus-pr1583:"XRR Tests""#],
         since: "2026-11-25",
     },
 }

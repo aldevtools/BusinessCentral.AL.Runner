@@ -291,7 +291,7 @@ fn convert_citations(root: &Path, paths: &[PathBuf], dry_run: bool) -> Result<Ex
 }
 
 /// `--awaiting-assumptions`: the assumptions that wait for a corpus pin, against the pinned corpus (`awaiting.rs`).
-/// Runs the awaited files of the entries whose pin landed, on one version, and fails with one message each.
+/// Runs the codeunits the cases of the entries whose pin landed name, on one version, and fails with one message each.
 fn awaiting_assumptions(
     args: &mut Args,
     root: &Path,
@@ -299,16 +299,13 @@ fn awaiting_assumptions(
     cfg: &config::OracleFile,
     version: &config::VersionEntry,
 ) -> Result<ExitCode, String> {
-    use al_test_cli::awaiting::{self, Presence};
-    let corpus = root.join(&cfg.corpus_repo);
-    let list: Vec<(awaiting::Entry, Presence)> =
-        awaiting::with_extra(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())?
-            .into_iter()
-            .map(|e| {
-                let p = awaiting::presence(&corpus, &e.awaiting);
-                (e, p)
-            })
-            .collect();
+    use al_test_cli::awaiting::{self, Landed, Presence};
+    let pin = awaiting::Pin::at_checkout(&root.join(&cfg.corpus_repo))?;
+    let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
+    for e in awaiting::with_extra(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())? {
+        let p = awaiting::presence(&pin, &e.awaiting).map_err(|r| format!("assumption `{}`: {r}", e.id))?;
+        list.push((e, p));
+    }
     if args.summary {
         println!("{}", awaiting::summary(&list));
         return Ok(ExitCode::SUCCESS);
@@ -317,38 +314,58 @@ fn awaiting_assumptions(
         if let Presence::Partial { present, missing } = p {
             eprintln!("{}", awaiting::partial_warning(e, present, missing));
         }
+        let unopened = awaiting::without_probe(&e.awaiting);
+        if !unopened.is_empty() {
+            eprintln!("{}", awaiting::no_probe_warning(e, &unopened));
+        }
     }
-    let landed: Vec<&awaiting::Entry> = list
-        .iter()
-        .filter(|(_, p)| *p == Presence::Landed)
-        .map(|(e, _)| e)
-        .collect();
+    let mut landed: Vec<(&awaiting::Entry, Vec<Landed>)> = Vec::new();
+    for (e, p) in &list {
+        if *p == Presence::Landed {
+            landed.push((e, awaiting::keys(&pin, &e.awaiting)?));
+        }
+    }
     if landed.is_empty() {
         println!("awaiting assumptions: {}, none with its corpus pin landed", list.len());
         return Ok(ExitCode::SUCCESS);
     }
-    // Run exactly the awaited files of the landed entries; the verdict, not the ratchet, decides.
-    let mut files: Vec<String> = landed
+    // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
+    let mut codeunits: Vec<u32> = landed
         .iter()
-        .flat_map(|e| e.awaiting.files.iter().map(|f| awaiting::split(f).0.to_string()))
+        .flat_map(|(_, keys)| keys)
+        .filter_map(|k| match k {
+            Landed::Codeunit(cu) => Some(*cu),
+            Landed::Case(k) => Some(k.codeunit),
+            Landed::Nothing => None,
+        })
         .collect();
-    files.sort();
-    files.dedup();
+    codeunits.sort();
+    codeunits.dedup();
     args.select = select::Selection {
-        files,
+        codeunits,
         ..Default::default()
     };
     args.no_ratchet = true;
     args.prune_not_passing = false;
     args.list_new_cases = None;
     let mut cases = Vec::new();
-    run_version_passes(args, root, oracle_path, cfg, version, Some(&mut cases), true)?;
-    println!();
-    for e in &landed {
-        let v = awaiting::verdict(e.id, &e.awaiting, &cases);
-        println!("{}", awaiting::message(e, &v));
+    // An entry whose cases run nothing (must-not-compile cases, other objects) selects no codeunit: nothing to run.
+    if args.select.is_active() {
+        run_version_passes(args, root, oracle_path, cfg, version, Some(&mut cases), true)?;
     }
-    Ok(ExitCode::from(1))
+    println!();
+    let mut failed = false;
+    for (e, keys) in &landed {
+        let v = awaiting::verdict(e.id, keys, &cases);
+        let m = awaiting::message(e, &v, &version.bc_version);
+        if v == awaiting::Verdict::NoOracleCase {
+            eprintln!("{m}");
+        } else {
+            println!("{m}");
+            failed = true;
+        }
+    }
+    Ok(ExitCode::from(u8::from(failed)))
 }
 
 /// `--coverage-map`: which builtin overloads the corpus calls (`coverage.rs`).
@@ -641,6 +658,7 @@ fn run_version_passes(
 ) -> Result<VersionRun, String> {
     let all = passes(version);
     let multi = all.len() > 1;
+    let awaiting = awaited.is_some();
     let last = all.len() - 1;
     let mut joined: Option<VersionRun> = None;
     let mut unmatched = Vec::new();
@@ -700,6 +718,9 @@ fn run_version_passes(
                 version.bc_version,
                 args.explain.as_deref().unwrap_or_default()
             );
+            return Ok(VersionRun::empty(0));
+        }
+        if awaiting {
             return Ok(VersionRun::empty(0));
         }
         return Err(unmatched.into_iter().next().unwrap_or_default());
@@ -1280,7 +1301,8 @@ fn run_version_inner(
             version.bc_version,
             args.select.describe()
         );
-        if multi {
+        // `--awaiting-assumptions`: an oracle without the landed codeunits is the verdict's warning, not an error.
+        if multi || awaited.is_some() {
             return Ok(VersionRun {
                 unmatched: Some(why),
                 ..VersionRun::empty(0)
@@ -1713,17 +1735,16 @@ fn run_version_inner(
         rep.suites.push(sr);
         suite_cases.push(cases);
     }
-    // `--awaiting-assumptions`: every selected case with its file relative to the corpus root.
+    // `--awaiting-assumptions`: every selected case with its codeunit's name.
     if let Some(out) = awaited {
-        let corpus = root.join(&cfg.corpus_repo);
         let mut take = |cases: &[oracle::OracleCase], ix: &corpus::CorpusIndex, suite: &str| {
             for c in cases {
                 let Some(cu) = ix.codeunits.get(&c.id.codeunit) else {
                     continue;
                 };
-                let file = cu.file.strip_prefix(&corpus).unwrap_or(&cu.file);
                 out.push(al_test_cli::awaiting::AwaitedCase {
-                    file: file.to_string_lossy().replace('\\', "/"),
+                    codeunit: c.id.codeunit,
+                    codeunit_name: cu.name.clone(),
                     name: c.id.name.clone(),
                     outcome: rt.outcome_in(suite, &c.id),
                     bc_failed: c.bc_failed,

@@ -5,7 +5,7 @@ UpdateReportBySessionType => {
     probe: "record/TxTypeUpdateReport.al of corpus pull request 1488, cells TxU01 to TxU20 and TxU27 to TxU33 (green on a local Business Central container, and in the corpus pull request's CI on every supported major).",
     awaiting: Awaiting {
         issues: &[8324],
-        files: &["tests/al-language/record/TxTypeUpdateReport.al"],
+        cases: &[r#"corpus-pr1488:"TxU Update Report Tx""#],
         since: "2026-11-21",
     },
 }

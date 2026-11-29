@@ -5,7 +5,7 @@ TablefilterQuotedCommaTextKept => {
     probe: "format-evaluate/tablefilter-stored/TableFilterStoredQuotedText.al: a Text case with a quoted value that holds a comma, `Txt=\"A,B\"`: what Evaluate stores and Format gives back.",
     awaiting: Awaiting {
         issues: &[7188],
-        files: &["tests/al-language/format-evaluate/tablefilter-stored/TableFilterStoredQuotedText.al"],
+        cases: &["no-open-probe:TableFilterStoredQuotedText"],
         since: "2026-11-07",
     },
 }

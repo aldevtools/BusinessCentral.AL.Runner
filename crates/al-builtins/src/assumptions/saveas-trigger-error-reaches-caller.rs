@@ -5,7 +5,7 @@ SaveasTriggerErrorReachesCaller => {
     probe: "tests/al-language/reports/layouts-saveas/SaveAsTriggerErrors.al (corpus pull request 1579, merged, not in the pinned corpus yet): codeunit 77388 SaveAs_Word_* (Word layout), SaveAs_Rdlc_* (RDLC layout), the Xml calls of SaveAs_Excel_* (Excel layout) and of SaveAs_NoLayoutExtWord_* (no layout, an extension's Word layout), and codeunit 77395 SaveAs_RdlcExtColumn_*, SaveAs_WordExtColumn_* (a report extension that only adds a column), each site in six calls: Pdf, Word and Xml, as a statement inside Codeunit.Run and in the Boolean form, each followed by GetLastErrorCode and GetLastErrorText.",
     awaiting: Awaiting {
         issues: &[8486],
-        files: &["tests/al-language/reports/layouts-saveas/SaveAsTriggerErrors.al"],
+        cases: &[r#"corpus-pr1579:"SAE SaveAs Trigger Error Tests""#, r#"corpus-pr1579:"SAE Ext Column Tests""#],
         since: "2026-11-27",
     },
 }

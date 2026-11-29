@@ -5,10 +5,7 @@ TreeValidateViewRefresh => {
     probe: "Corpus pull request 1539 (open), tests/al-language/pages/currpage/TreeValidateFilterRefresh.al:761 and :777 (page 97718, the reporter's steps), :794-:921 and :1129 (page 97720), :939-:993 (page 97721), :1012-:1030 (page 97722), :1048-:1084 (page 97723); the dropped row :1146 and :1300-:1324 (page 97720), :1246-:1282 (page 97727), :1347 (page 97718) and :1370-:1390 (page 97714, the reporter's page of 8846, in a TryFunction and under asserterror), the rows in other groups and entries :1424-:1460 (page 97720), from the last row with SetRange on G0 :1472 (page 97720) and :1484 (page 97727), head 4e9aaba6; corpus pull request 1554 (open), tests/al-language/pages/currpage/TreeValidateFilterShapes.al:532-:632 (page 97672, the other rows and the Expand calls), :663-:762 (pages 97672-97675, the first row dropped), :968 and :996 (pages 97678 and 97679), head 070e6275; each on a local Business Central 29.1, 3 runs.",
     awaiting: Awaiting {
         issues: &[8833, 8846, 8882],
-        files: &[
-            "tests/al-language/pages/currpage/TreeValidateFilterRefresh.al",
-            "tests/al-language/pages/currpage/TreeValidateFilterShapes.al",
-        ],
+        cases: &[r#"corpus-pr1539:"LT TVF Tests""#, r#"corpus-pr1554:"LT TVS Tests""#, r#"corpus-pr1554:"LT TVS Drop Tests""#],
         since: "2026-11-23",
     },
 }
