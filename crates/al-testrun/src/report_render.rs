@@ -767,6 +767,11 @@ mod tests {
         );
     }
 
+    /// A `render_probe` answer with every need available.
+    fn all_available() -> Value {
+        json!({"merge": {"ok": true}, "merge_pictures": {"ok": true}, "pdf": {"ok": true}, "html": {"ok": true}})
+    }
+
     /// Answers every call after `delay`, the render process's first-call cost (module text).
     struct Slow(Duration);
 
@@ -774,10 +779,7 @@ mod tests {
         fn request(&mut self, req: Value) -> Result<Value, CallError> {
             std::thread::sleep(self.0);
             match req["op"].as_str().unwrap() {
-                "render_probe" => Ok(
-                    json!({"merge": {"ok": true}, "merge_pictures": {"ok": true}, "pdf": {"ok": true},
-                    "html": {"ok": true}}),
-                ),
+                "render_probe" => Ok(all_available()),
                 _ => Ok(json!({"bytes": req["layout"]})),
             }
         }
@@ -821,10 +823,7 @@ mod tests {
             if req["op"] == "render_probe" {
                 self.held.send(()).unwrap();
                 self.go.lock().unwrap().recv().unwrap();
-                return Ok(
-                    json!({"merge": {"ok": true}, "merge_pictures": {"ok": true}, "pdf": {"ok": true},
-                    "html": {"ok": true}}),
-                );
+                return Ok(all_available());
             }
             self.merged_at.set(Instant::now()).unwrap();
             let queued_at = *self.queued_at.get().expect("a thread queued before the start-up ended");
@@ -943,8 +942,7 @@ mod tests {
             fn request(&mut self, req: Value) -> Result<Value, CallError> {
                 std::thread::sleep(self.0);
                 match req["op"].as_str().unwrap() {
-                    "render_probe" => Ok(json!({"merge": {"ok": true}, "merge_pictures": {"ok": true},
-                        "pdf": {"ok": true}, "html": {"ok": true}})),
+                    "render_probe" => Ok(all_available()),
                     _ => Err(CallError::Gone("no answer in time".into())),
                 }
             }
