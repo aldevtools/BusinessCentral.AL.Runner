@@ -3,12 +3,12 @@
 //! "Checklist Events" subscribes to that for a Web, Windows or Desktop client and, while the checklist is not set up,
 //! calls `Checklist.InitializeGuidedExperienceItems()`, which raises "Guided Experience".`OnRegisterAssistedSetup`.
 //!
-//! Pinned (corpus master events/platform-triggers/LgnLoginChecklistTests.al, corpus PR 1231, measured on BC 27.5, 28.5
-//! and 29.0): the test session is a Web client with GuiAllowed (:135-136, :144-145); before the first test it raised
-//! `OnRegisterAssistedSetup`, then `OnAfterLogin`, once each, in the test session (:131-134, :140-143); the row the app's
+//! Pinned (corpus master corpus:"LGN Login Checklist Tests", corpus PR 1231, measured on BC 27.5, 28.5
+//! and 29.0): the test session is a Web client with GuiAllowed (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw); before the first test it raised
+//! `OnRegisterAssistedSetup`, then `OnAfterLogin`, once each, in the test session (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw); the row the app's
 //! `OnRegisterAssistedSetup` subscriber inserted is there in the first test and still there in the second, without the
-//! test registering it (:137-138, :146-147, :161, :164), the checklist counts as set up (:139, :148), and the second test
-//! sees no further raise (:159-163).
+//! test registering it (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw, corpus:"LGN Login Checklist Tests"/LoginChecklist_SecondTest_NotRaisedAgain), the checklist counts as set up (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw), and the second test
+//! sees no further raise (corpus:"LGN Login Checklist Tests"/LoginChecklist_SecondTest_NotRaisedAgain).
 //!
 //! The runtime models the login in one of two ways ([`decide`]), before the first test, and what it writes stays in the
 //! session, committed:
@@ -166,7 +166,7 @@ use al_ir::LOGIN_EVENTS;
 
 /// The login events whose raise at login no corpus test pins (review of al-runner issue 7717, round four, probes p12,
 /// p12b): a subscriber of an app under test to one of them gets the login raised through Microsoft's code, which
-/// decides. A probe next to LgnLoginChecklistTests.al can let Own raise them (docs/probes-needed.md).
+/// decides. A probe next to corpus:"LGN Login Checklist Tests" can let Own raise them (docs/probes-needed.md).
 const RAISE_ONLY: &[&str] = &["onregistermanualsetup", "onregisterguidedexperienceitem"];
 
 /// Microsoft's facade codeunits whose procedures read the rows of the object they are given
@@ -463,10 +463,10 @@ fn own_events_of_microsoft(lowered: &Lowered, events: &Registry) -> Vec<(usize, 
 /// its whole reach, or in its reach without the subscribers of the database events), or touches through its own calls a
 /// table they add rows to and that its reach cannot insert into, or reads a global of the subscriber's codeunit or of an
 /// app under test's codeunit the subscriber's codeunit holds in a variable (the state of a SingleInstance codeunit,
-/// LgnLoginChecklistTests.al:19-64). The subscribers of the events raised inside the login subscribers' calls in
+/// corpus:"LGN Login State"). The subscribers of the events raised inside the login subscribers' calls in
 /// Microsoft's apps and the database events do not count: in Microsoft's apps that fan-out writes most of Base
 /// Application (Guided Experience's telemetry reaches every telemetry logger subscriber), and a test codeunit that only
-/// reads what it writes is not one the login is modelled for (corpus Y64InstallSubscribers.al reads a table a telemetry
+/// reads what it writes is not one the login is modelled for (corpus:"LT Y64 Install Subscribers" reads a table a telemetry
 /// logger subscriber of a cross-app fixture writes, guarded so that the login writes nothing). Every test codeunit gets
 /// the login raised when the subscribers read what the dependency apps' login code writes before them ([`reads_microsofts_login`],
 /// once per engine). Another test codeunit gets the apps' own subscribers (Own); in a watched session it is refused when
@@ -506,7 +506,7 @@ pub(crate) fn decide(
                 f.unknown = facts.unknown;
             }
             // The codeunits whose state the subscriber keeps: its own, and those its codeunit holds in a variable (the
-            // SingleInstance codeunit of LgnLoginChecklistTests.al:87-89), of the apps under test.
+            // SingleInstance codeunit of corpus:"LGN Login Subs"/Note), of the apps under test.
             left.state.insert(o);
             left.state.extend(held_codeunits(lowered, o));
         }
@@ -573,7 +573,7 @@ fn by_test_reach(
     // the tables the login subscribers write, so a test that reads the login's row only through the page it opens (the
     // page's OnQueryClosePage, an action) looked like one that writes the table itself. What the test writes through
     // its calls, the objects it runs, the table triggers and the other events still counts as its own. That the row is
-    // there before the first test, whoever reads it, is LgnLoginChecklistTests.al:137-138; the read from a page's
+    // there before the first test, whoever reads it, is corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw; the read from a page's
     // triggers is the reporter's repro, which passes on BC 29.0.
     if writes
         .iter()

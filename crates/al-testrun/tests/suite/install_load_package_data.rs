@@ -1,5 +1,5 @@
 //! al-runner issue 6649: `NavApp.LoadPackageData` in install code. An app that ships no package data loads nothing, per
-//! company and per database (corpus metadata/Y64InstallLeads.al:81-96, CmInstallObjects.al:270, :296).
+//! company and per database (corpus metadata/Y64InstallLeads.al:81-96, corpus:"LT Y64 Install"/OnInstallAppPerDatabase, corpus:"LT Y64 Install"/OnInstallAppPerCompany).
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::CorpusRuntime;
@@ -77,7 +77,7 @@ fn load_package_data_of_an_own_table_loads_nothing_in_install_code() {
     assert_eq!(out, Outcome::Pass);
 }
 
-// ---- an app that ships a data file (corpus install-upgrade/install-triggers/Y85PackageData.al, fixtures Y85XaPackageData.al) ----
+// ---- an app that ships a data file (corpus:"LT Y85 Package Data", fixtures: the tables corpus:"LT Y85 Pkg Install" loads) ----
 
 fn string(out: &mut Vec<u8>, s: &str) {
     out.push(s.len() as u8);
@@ -85,7 +85,7 @@ fn string(out: &mut Vec<u8>, s: &str) {
 }
 
 /// A data file of table 50200 with the stored fields `No` (Code, the key), `Desc` (Text), `Amt` (Integer), `Day` (Date):
-/// the layout of Y85XaPackageData.al. Rows: (No, Desc, Amt, ticks of Day, SystemId last byte).
+/// the layout that the file header of corpus:table:"LT Y85 Pkg Company" describes. Rows: (No, Desc, Amt, ticks of Day, SystemId last byte).
 fn data_file(rows: &[(&str, &str, i32, i64, u8)]) -> Vec<u8> {
     let mut f = Vec::new();
     for n in [0xDA7Au32, 1, 50200, 4] {
@@ -232,7 +232,7 @@ codeunit 50203 "LD Event Tests"
 "#;
 
 /// NavApp.LoadPackageData raises no table event; the subscribers still run for ordinary writes (corpus
-/// install-upgrade/install-triggers/Y88PackageData.al, Y88_Events_LoadRaisesNoTableEvent,
+/// corpus:"LT Y88 Package Data", Y88_Events_LoadRaisesNoTableEvent,
 /// Y88_Events_SubscribersWorkForOrdinaryWrites).
 #[test]
 fn load_package_data_raises_no_table_event() {
@@ -311,7 +311,7 @@ codeunit 50201 "LD Tests"
 "#;
 
 /// NavApp.LoadPackageData inside a TryFunction whose result is used loads, also for a table with event subscribers (corpus
-/// Y88PackageData.al: the loads of codeunit 94682 run in TryLoad and log `ok`).
+/// corpus:"LT Y88 Package Data": the loads of codeunit 94682 run in TryLoad and log `ok`).
 #[test]
 fn load_package_data_inside_a_used_try_function_loads() {
     let apps = vec![AppSource {
@@ -381,7 +381,7 @@ fn run_parts(src: String, app: &str) -> Outcome {
 }
 
 /// A shared table loaded from OnInstallAppPerCompany loads its rows into the shared table (corpus
-/// install-upgrade/install-triggers/PkgDataParts.al:40-42, LoadPackageData_SharedTableInCompanyPart: `load returned`,
+/// corpus:"LT PkgParts Probe"/LoadPackageData_SharedTableInCompanyPart, LoadPackageData_SharedTableInCompanyPart: `load returned`,
 /// rows `S1=one;S2=two;`).
 #[test]
 fn a_shared_table_loads_from_the_per_company_part() {
@@ -389,8 +389,8 @@ fn a_shared_table_loads_from_the_per_company_part() {
     assert_eq!(out, Outcome::Pass);
 }
 
-/// A per-company table loaded from OnInstallAppPerDatabase fails the publish of the app on BC (PkgDataParts.al:5,
-/// tests/al-language-xapp-a/PkgDataPartsFixture.al:4); the error text is not pinned, so the install is refused.
+/// A per-company table loaded from OnInstallAppPerDatabase fails the publish of the app on BC (the file header of corpus:"LT PkgParts Probe",
+/// the file header of corpus:table:"LT PkgParts Log"); the error text is not pinned, so the install is refused.
 #[test]
 fn a_per_company_table_from_the_per_database_part_is_refused() {
     let out = run_parts(unguarded(parts_src(false, "OnInstallAppPerDatabase")), "6654");

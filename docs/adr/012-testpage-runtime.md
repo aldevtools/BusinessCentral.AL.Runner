@@ -42,19 +42,19 @@ The behaviours a first model must know:
 
 | Behaviour | Corpus |
 |---|---|
-| `OpenEdit/OpenView/OpenNew` run `OnInit`/`OnOpenPage`, then read the first row of the view | `testpage/TestPageRecordTriggers.al:147` (`OnOpenPage_RunsBeforeThePageIsRead`), `testpage/lifecycle/TestPageClosingActions.al:11-14` (reopen shows the FIRST row) |
-| `OpenNew` runs `OnNewRecord` before any field is set; `OnInsertRecord` returning false suppresses the insert | `TestPageRecordTriggers.al:32`, `:76` |
-| `OK().Invoke()` persists a new row at once; `Close()` on a dirty new Card persists it too | `TestPageRecordTriggers.al:95`, `:125` |
-| On a List the row is inserted once its key is typed, later controls are a Modify; on a Card the insert waits for Close/OK; `DelayedInsert` changes that | `testpage/TestPageBlankKeyInsert.al:1-25`, `testpage/TestPageTriggerEvents.al` (`NewAndInsertRecordEvents_PageDrivenInsert_FireForTheKeyOnly`) |
-| `OnClosePage` runs on `Close()`; `OnAfterGetCurrRecord` runs on every move | `TestPageRecordTriggers.al:187`, `:205` |
-| After `OK`/`Cancel`/`Close` the variable is closed; every call raises `The TestPage is not open.`; an `Open*` on an open variable raises `The TestPage is already open.`; a card/list has no `Cancel` (`The built-in action = Cancel is not found on the page.`) | `testpage/lifecycle/TestPageClosingActions.al:9-24`, `:338-339` |
+| `OpenEdit/OpenView/OpenNew` run `OnInit`/`OnOpenPage`, then read the first row of the view | `corpus:"TRT Tests"/OnOpenPage_RunsBeforeThePageIsRead` (`OnOpenPage_RunsBeforeThePageIsRead`), `testpage/lifecycle/TestPageClosingActions.al:11-14` (reopen shows the FIRST row) |
+| `OpenNew` runs `OnNewRecord` before any field is set; `OnInsertRecord` returning false suppresses the insert | `corpus:"TRT Tests"/OpenNew_RunsOnNewRecordBeforeTheFieldsAreSet`, `:76` |
+| `OK().Invoke()` persists a new row at once; `Close()` on a dirty new Card persists it too | `corpus:"TRT Tests"/OK_PersistsTheNewRowImmediately`, `:125` |
+| On a List the row is inserted once its key is typed, later controls are a Modify; on a Card the insert waits for Close/OK; `DelayedInsert` changes that | `the file header of corpus:"TPBK Tests"`, `corpus:"Test Page Trigger Events"` (`NewAndInsertRecordEvents_PageDrivenInsert_FireForTheKeyOnly`) |
+| `OnClosePage` runs on `Close()`; `OnAfterGetCurrRecord` runs on every move | `corpus:"TRT Tests"/OnClosePage_RunsWhenThePageIsClosed`, `:205` |
+| After `OK`/`Cancel`/`Close` the variable is closed; every call raises `The TestPage is not open.`; an `Open*` on an open variable raises `The TestPage is already open.`; a card/list has no `Cancel` (`The built-in action = Cancel is not found on the page.`) | `the file header of corpus:"TPC Closing Action Tests"`, `:338-339` |
 | An error escaping `OnAfterGetRecord` or a control expression tears the page down; from then on every call raises `The TestPage is not open.` | `testpage/lifecycle/TestPageTeardown.al:3-24` (85 tests) |
-| `Visible` of a control is frozen at open, `Editable`/`Enabled` are live, a group's `Visible` is live | `testpage/TestPageControlPropertyLiveness_Tests.al:56`, `:73` |
-| Control text: each type has its own en-US spelling (`Yes`/`No`, `1,234.50`, short dates, braced Guid, option captions); `AssertEquals` compares the control's text ordinally; `SetValue` of a typed value is spelled the same way and re-parsed | `testpage/TestPageFieldFormats_Tests.al:1-40` (107 tests), `pages/TestPageExtended.al:179` |
-| `GoToKey` returns false for a missing key; `FindFirstField(Field, Variant)` is type-sensitive (`'20'` does not match an Integer field) | `pages/TestPageExtended.al:34`, `testpage/TestPageAdvanced.al:302` |
-| A modal page opened by AL (`Page.RunModal`, a `RunObject` action, `Lookup`) is answered by the test's `[ModalPageHandler]`, synchronously, with a `TestPage` over the running page; OK/Cancel become the `RunModal` result (`LookupOK` in lookup mode); no handler raises `Unhandled UI: ModalPage` | `testpage/TestPageModalHandler_Tests.al:43`, `:83`, `:105`, `:132` |
-| A page-driven save gets the full data-layer treatment (AutoIncrement, `SystemCreatedAt`...) | `pages/record-save/TestPageSaveDataLayer.al:1-30` |
-| The platform raises page events (`OnOpenPageEvent`, `OnModifyRecordEvent`, ...) after the page's own trigger | `testpage/TestPageTriggerEvents.al:1-20` |
+| `Visible` of a control is frozen at open, `Editable`/`Enabled` are live, a group's `Visible` is live | `corpus:"TPCL Tests"/AfterTheGlobalChanges_TheControlsOwnVisibleIsUnchanged`, `:73` |
+| Control text: each type has its own en-US spelling (`Yes`/`No`, `1,234.50`, short dates, braced Guid, option captions); `AssertEquals` compares the control's text ordinally; `SetValue` of a typed value is spelled the same way and re-parsed | `corpus:"TPF Tests"` (107 tests), `corpus:"Test Page Extended"/Page_TestField_AssertEquals_EnumField_MatchesOptionValue` |
+| `GoToKey` returns false for a missing key; `FindFirstField(Field, Variant)` is type-sensitive (`'20'` does not match an Integer field) | `corpus:"Test Page Extended"/Page_GoToKey_MissingRecord_ReturnsFalse`, `corpus:"Test Page Advanced"/Page_FindPreviousField_StringValue_DoesNotMatchIntegerField` |
+| A modal page opened by AL (`Page.RunModal`, a `RunObject` action, `Lookup`) is answered by the test's `[ModalPageHandler]`, synchronously, with a `TestPage` over the running page; OK/Cancel become the `RunModal` result (`LookupOK` in lookup mode); no handler raises `Unhandled UI: ModalPage` | `corpus:"Test Page Modal Handler Tests"/ModalPageHandlerRuns`, `:83`, `:105`, `:132` |
+| A page-driven save gets the full data-layer treatment (AutoIncrement, `SystemCreatedAt`...) | `the file header of corpus:"ALT Page Save Data Layer"` |
+| The platform raises page events (`OnOpenPageEvent`, `OnModifyRecordEvent`, ...) after the page's own trigger | `corpus:"Test Page Trigger Events"` |
 
 Constructs used by the 341 pages and 40 page extensions of the corpus (counted
 inside page objects only): `field` 865, `action` 142, `repeater` 127, `part` 82,
@@ -149,7 +149,7 @@ The project owner accepted the design below and answered the open questions:
   page runs inside `RunModal`.
 * **Record writes use the record layer** (`insert/modify/validate` in
   `records.rs`), so table triggers, system fields, AutoIncrement and
-  `Validate` behave as for AL code (`pages/record-save/TestPageSaveDataLayer.al`).
+  `Validate` behave as for AL code (`corpus:"ALT Page Save Data Layer"`).
 
 ### 2. IR additions (al-ir)
 
@@ -199,19 +199,19 @@ hook next to `Ctx::record`, implemented in `al-vm/src/pages.rs`.
 
 A pure function `control_text(value, &Format, &Culture) -> String` and its
 inverse `parse_control_text` in `al-builtins` (not the VM): the spellings in
-`TestPageFieldFormats_Tests.al:1-40`, and `AutoFormatExpression` parsing
+`corpus:"TPF Tests"`, and `AutoFormatExpression` parsing
 (`<Precision,4:4><Standard Format,0>`). Culture is fixed en-US with the
 space before AM/PM as U+0020 (the corpus test normalises both,
-`TestPageFieldFormats_Tests.al:58`). It is unit-tested against the measured
+`corpus:"TPF Tests"/Plain`). It is unit-tested against the measured
 values and is the only place that spells control text.
 
 ### 5. Property timing is data, not code
 
 A table in `pages.rs` records, per property, when it is evaluated: `Visible`
 of a control at open (frozen), `Editable`/`Enabled` live, group `Visible`
-live (`TestPageControlPropertyLiveness_Tests.al`), `Caption`/format
+live (`corpus:"TPCL Tests"`), `Caption`/format
 expressions at row load (errors there tear the page down,
-`TestPageTeardown.al`). Each entry cites its test.
+`corpus:"TPT Teardown Tests"`). Each entry cites its test.
 
 ### 6. Refusal is static (hard rule 4) and complete
 
@@ -235,13 +235,13 @@ by kind (one per kind). The session owns one registry filled from
 the running instance, calls the handler, then closes the page with the
 action the handler chose (`OK`, `Cancel`, `LookupOK`...) and returns that
 result to the AL that opened it; no handler raises `Unhandled UI: ModalPage
-...` (`TestPageModalHandler_Tests.al:105`). This needs the dialog agent's
+...` (`corpus:"Test Page Modal Handler Tests"/ModalPageWithoutAHandlerIsRefused`). This needs the dialog agent's
 registry to land first.
 
 ### 8. Page platform events
 
 `OnOpenPageEvent`, `OnModifyRecordEvent`, ... are published by the page
-lifecycle after the page's own trigger (`TestPageTriggerEvents.al`). The
+lifecycle after the page's own trigger (`corpus:"Test Page Trigger Events"`). The
 page runtime calls a single `publish_page_event(page, name, args)` seam that
 is a no-op until the events area (another agent) provides a registry; tests
 that subscribe stay refused until then.
@@ -300,7 +300,7 @@ Out (refused explicitly, each with a reason naming the feature):
 4. **Lazy evaluation of control properties on read.** Rejected: it would give
    live `Visible` where BC freezes it, and would raise expression errors at
    the read instead of tearing the page down at the load
-   (`TestPageControlPropertyLiveness_Tests.al`, `TestPageTeardown.al`).
+   (`corpus:"TPCL Tests"`, `corpus:"TPT Teardown Tests"`).
 
 ## Consequences
 
@@ -349,7 +349,7 @@ Out (refused explicitly, each with a reason naming the feature):
 * A Rust test per client rule, each citing the corpus line it comes from
   (`file:line` in a comment), written red first.
 * The formatter has table-driven unit tests whose rows are the measured
-  values of `TestPageFieldFormats_Tests.al`.
+  values of `corpus:"TPF Tests"`.
 * The corpus pass-rate ratchet (ADR-007): no AL test may newly fail.
 
 ## Decided without owner review (2026-10-13/14)
@@ -362,8 +362,8 @@ entry in `docs/probes-needed.md` ("Page extensions") and a line in
    order.** Options: refuse (the table-extension precedent), or run in
    application order. Chosen: run, because two corpus tests count the runs of
    two extensions' OnOpenPage and state no order
-   (`pages/extensions/TestPageExtQualifiedExtends_Tests.al`), and
-   `TestModifiedControlValidateTriggers_Page.al` says the order is the
+   (`corpus:"PXQ Qualified Extends Tests"`), and
+   the file header of `corpus:page:"MCV Card"` says the order is the
    platform's load order. Application order is: dependency app first, then
    object id.
 2. **The page's own trigger runs before the extensions' copies.** No corpus
@@ -377,7 +377,7 @@ entry in `docs/probes-needed.md` ("Page extensions") and a line in
    OnInit, OnFindRecord and OnNextRecord are page-only in BC.
 4. **When extensions `modify` one property, the later extension in application
    order wins**, for every property. Pinned for Caption only
-   (`pages/extensions/TestPageExtensionModifyCaption_Tests.al`).
+   (`corpus:"TP Ext Modify Caption"`).
 5. **Application areas are read when the page opens.** A control the session's
    areas do not enable is not on the page. A control with no area of its own
    takes the page's, unless an extension declared it; with the areas
@@ -396,7 +396,7 @@ Remaining TestPage-client gaps (branch `pages-misc`). Each has rows in `docs/pro
 
 8. **A `Page` variable is constructed at its first use, which runs OnInit once.** Options: leave procedure
    calls on a `Page` variable refused, or construct the page then. Chosen: construct, because
-   `testpage/TestPageOnInit_Tests.al:188` pins "I, then the setter, then OnOpenPage". The open does not run OnInit again.
+   `corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives` pins "I, then the setter, then OnOpenPage". The open does not run OnInit again.
 9. **A list that serves its rows from OnFindRecord/OnNextRecord is walked through the triggers.**
    First, Last, Next, Previous and GoToKey ask the triggers (`-`, `+`, +1, -1); a `CurrPage.Update` leaves the row
    unread until the next move. Options: keep refusing such pages (10 tests), or model the walk. Chosen: model it
@@ -408,7 +408,7 @@ Remaining TestPage-client gaps (branch `pages-misc`). Each has rows in `docs/pro
     page. A value written back by a `true` OnLookup goes through the same path as `SetValue`.
 12. **Page background tasks run synchronously, all of them, before the TestPage call returns**, in a read-only
     worker session. Options: refuse, or model. Chosen: model; the transaction behaviour pinned by
-    `TestPageBgTaskTx_Tests.al` is not modelled and ends the run as unsupported.
+    `corpus:"Test Page BgTask Tx Tests"` is not modelled and ends the run as unsupported.
 13. **`asserterror` around a failing TestPage call** keeps its rollback-to-last-commit rule; a case where BC
     obviously keeps earlier uncommitted rows (a failed lookup) is refused when writes are pending, not
     changed (the transaction area is not this branch's).
@@ -430,7 +430,7 @@ reportextensions that extend a request page merge in like page extensions
 1. **A report with no `requestpage` section opens a request page of its data
    items' filters**, unless `UseRequestPage` is false, the caller passes
    `RequestWindow = false` or the instance called `UseRequestPage(false)`. The
-   reports agent left this open (`record/TestTxModelReportRun.al:11, :60-61` say
+   reports agent left this open (`the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists` say
    a report with a request page defaults to using it; no corpus report without
    a section is run with the page on). Options: refuse such a run, or open the
    page. Chosen: open it, because BC shows the data item filters for any report
@@ -443,7 +443,7 @@ reportextensions that extend a request page merge in like page extensions
 3. **The data items' own views are in force before the request page opens and are
    not applied again after it.** The handler's filter would otherwise be wiped
    by the item's `DataItemTableView`. Pinned in a comment of
-   `reports/TestReportMultiLineDataItemView.al`, not asserted.
+   `corpus:"Rpt Multi-Line DataItem View"`, not asserted.
 4. **`RunRequestPage` returns an XML text of this runtime's own layout**
    (`ReportParameters`, `Options`, `DataItems`), documented in
    `docs/probes-needed.md` with what the corpus pins. It takes the same text
@@ -451,7 +451,7 @@ reportextensions that extend a request page merge in like page extensions
 5. **`Invoke` on an action of a request page raises "The action with ID = N is
    not found on the page." with N derived by FNV-1a over the report id and the
    action name.** The formula is fitted to three corpus ids
-   (`reports/TestReportRequestPageAction.al:31-33`) and gives no other
+   (`corpus:"Test Report ReqPage Action"`) and gives no other
    pinned id. If a probe contradicts it, replace `action_id` in
    `pages/request.rs`.
 6. **A report that renders output (not `ProcessingOnly`, or a layout) is
@@ -462,8 +462,8 @@ reportextensions that extend a request page merge in like page extensions
 7. **`RunRequestPage` commits the transaction world it entered, as `Run`
    does.** No corpus test reads the data afterwards.
 8. **FilterPageBuilder**: `RunModal` and `[FilterPageHandler]` are refused (no
-   corpus test calls them; superseded 2026-10-29: pages/filterpagebuilder/W3FilterPageBuilder.al and
-   metadata/platform-tables/PlTFilterPageBuilder.al pin a one-table builder, see
+   corpus test calls them; superseded 2026-10-29: corpus:"W3 FilterPage Probe" and
+   corpus:"LT PlT FilterPageBuilder" pin a one-table builder, see
    `Session::ui_filter_page`); the default `PageCaption` is `Filter`; `AddRecord`
    and `AddRecordRef` copy the record; error sentences other than the two the
    corpus pins in full are filled in around the control name.

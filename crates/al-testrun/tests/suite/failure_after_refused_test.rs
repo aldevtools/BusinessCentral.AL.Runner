@@ -248,7 +248,7 @@ fn a_refused_test_that_only_draws_random_numbers_does_not_distrust_a_drawing_fai
 }
 
 /// A refused test that can call `Randomize(n)` may have left a sequence that goes on into the next test
-/// (types/TestRandomSeededContracts.al:111-131): a later failure that draws is not trusted, one that does not draw is.
+/// (corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest): a later failure that draws is not trusted, one that does not draw is.
 #[test]
 fn a_refused_test_that_can_seed_random_distrusts_a_drawing_failure_only() {
     let rt = run();

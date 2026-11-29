@@ -706,7 +706,7 @@ fn with_emit_version(mut engine: Arc<Engine>, v: al_vm::emit_version::EmitVersio
 
 // A warm server sets the emit version per request (`set_run_options`, `run_emit_version`: one per build), also on a
 // kept engine, whose starts outlive the request; the missing-object error the login may raise names it
-// (errors/error-texts/AzErrorTexts.al:125). Another build's emit version is another key; the same reader is the same
+// (corpus:"LT AZ Error Texts"/CodeunitRun_MissingId_RawText). Another build's emit version is another key; the same reader is the same
 // key.
 #[test]
 fn another_emit_version_is_another_key() {
@@ -1435,7 +1435,7 @@ fn a_session_whose_login_is_not_raised_is_not_counted_as_no_key() {
 /// [`MAIN`] with the Company table, a table of the apps under test whose rows the database holds in company `Other`
 /// ([`OtherCompanyRows`]), a login subscriber that makes company `Other` and deletes it with its rows, and a test that
 /// makes the company again and reads its table there: a company deleted and made again starts empty
-/// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:204-212; al-vm `store/companies.rs`
+/// (corpus:"Probe Chg Company Arm"/ChangeCompany_TriggerCompany_VariantAndInsertIntoEmptyTable_BQ; al-vm `store/companies.rs`
 /// `deleting_and_recreating_a_selected_backup_company_starts_empty`).
 const DELETES_A_COMPANY: &str = r#"
 table 2000000006 Company { DataPerCompany = false;

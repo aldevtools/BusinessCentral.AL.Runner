@@ -5,12 +5,12 @@
 //! Every node type is a handle onto one node tree (`Rc<RefCell<LibraryValue>>`),
 //! like JSON: `XmlElement.AsXmlNode()`, `XmlNode.AsXmlElement()` and `GetRoot`
 //! return handles to the same node, so an edit through any of them is visible
-//! everywhere (xml/TestXmlDeep.al Remove / ReplaceWith act on nodes fetched from
+//! everywhere (corpus:"Test Xml Deep" Remove / ReplaceWith act on nodes fetched from
 //! node lists). Lists and attribute collections are views. Behaviour the corpus
 //! does not pin raises `Signal::Unsupported` (see docs/probes-needed.md).
 //!
 //! Submodules: `unassigned_element` (members of an unassigned XmlElement measured by
-//! xml/UhUnassignedXmlElement.al), `dom` (node store), `parse`, `write`, `write_to`, `xpath`,
+//! corpus:"LT UH Unassigned XmlElement"), `dom` (node store), `parse`, `write`, `write_to`, `xpath`,
 //! `select`, `queries`, `read`, `read_tree`, `tree`, `edit`, `attrs`, `names`, `node_types`, `lists`,
 //! `manager`, `cycles` (frees the node-parent cycles no variable reaches), `create_names` (the name check of XmlElement.Create and XmlAttribute.Create: the
 //! invalid names xml/XmlNameValidity.al, XmlElement.al and XmlAttributes.al pin raise BC's error; al-
@@ -217,7 +217,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         }
         ("XmlAttribute", "WriteTo", ["OutStream"]) => attribute_write_to_outstream,
         ("XmlDeclaration", "WriteTo", ["OutStream"] | ["XmlWriteOptions", "OutStream"]) => declaration_write_to_outstream,
-        // The byte order mark and the markup, as for an element (xml/xml/P90CDataRead.al:
+        // The byte order mark and the markup, as for an element (corpus:"LT P90 CData Read":
         // WriteTo_OutStream_Attached_AndText, `Ù‹<![CDATA[x]]>`, 16 bytes; the Text, Comment and ProcessingInstruction files pin their own).
         (
             "XmlDocument"
@@ -227,7 +227,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
             | "XmlCData"
             | "XmlComment"
             | "XmlProcessingInstruction"
-            // Pinned like the text kinds (xml/xml/P104WriteDocType.al:199 P104_Stream_Detached,
+            // Pinned like the text kinds (corpus:"LT P104 Write DocType"/P104_Stream_Detached P104_Stream_Detached,
             // `Ù‹<!DOCTYPE r >`, 16 bytes).
             | "XmlDocumentType",
             "WriteTo",
@@ -257,7 +257,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
 }
 
 /// `Format` of an `XmlDocumentType` or `XmlDeclaration`: its markup. An unassigned variable raises `NotInitialized` naming
-/// `XmlNode` (DocTypeErrors.al:FormatOfUninitialisedAndInitialised).
+/// `XmlNode` (corpus:"LT P83 DocType Errors"/FormatOfUninitialisedAndInitialised).
 pub fn format_node(name: &str, h: &Handle) -> Result<String, Signal> {
     if matches!(&*h.borrow(), LibraryValue::Empty) {
         return Err(uninitialized("XmlNode"));

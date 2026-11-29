@@ -17,9 +17,9 @@ pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
             }
             Value::Library(_, h) if is_xml(h) => h.clone(),
             // Text is accepted as content and becomes a text node
-            // (xml/TestXmlRuntimeContracts.al:XmlElement_Add_Text_IsAccepted_AndAdjacentTextsMerge).
+            // (corpus:"Probe Xml Contracts"/XmlElement_Add_Text_IsAccepted_AndAdjacentTextsMerge).
             // The XML tree holds Rust strings: half of a surrogate pair cannot be kept in it (ADR-068). BC raises on
-            // WriteTo of such a text (xml/XmlDocReadWrite.al:876-905); what its other readers give is not pinned.
+            // WriteTo of such a text (corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml); what its other readers give is not pinned.
             Value::Text(t) | Value::Code(t) if t.has_lone() => {
                 return unsupported("a text with half of a surrogate pair as XML content (not pinned)");
             }
@@ -35,7 +35,7 @@ pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
             }
         };
         if with(&h, |d| matches!(d, XData::Document { .. })) {
-            // xml/TestProbeXmlContracts.al:Add_NodeIntoWrongContainer_Error, `document_into_element_via_add_node`.
+            // corpus:"PA Xml Contracts"/Add_NodeIntoWrongContainer_Error, `document_into_element_via_add_node`.
             return Err(nav_argument());
         }
         out.push(if parent_of(&h).is_some() { deep_clone(&h) } else { h });
@@ -79,7 +79,7 @@ pub(super) fn check_fits(
             true
         }
         ("XmlElement", "XmlDocumentType") => return Err(nav_argument()),
-        // An XML declaration added to an element becomes its text (P90CDataEdit.al:AfterSelf_Attached_InvalidKinds `k7`).
+        // An XML declaration added to an element becomes its text (corpus:"LT P90 CData Edit"/AfterSelf_Attached_InvalidKinds `k7`).
         ("XmlElement", "XmlDeclaration") => true,
         ("XmlDocument", "XmlElement") => {
             let has_root = children_of(container)
@@ -87,7 +87,7 @@ pub(super) fn check_fits(
                 .filter(|c| !removed.iter().any(|r| Rc::ptr_eq(r, c)))
                 .any(|c| with(c, |d| matches!(d, XData::Element { .. })));
             if has_root {
-                // xml/TestXmlRuntimeContracts.al:XmlDocument_Add_SecondRoot_Throws
+                // corpus:"Probe Xml Contracts"/XmlDocument_Add_SecondRoot_Throws
                 return Err(error(
                     "The requested operation cannot be performed in this context.",
                     "InvalidOperation",
@@ -104,11 +104,11 @@ pub(super) fn check_fits(
     } else {
         match (c_kind, n_kind) {
             // An empty or blank text at document level is not pinned (.NET takes white space there): every pin below adds a
-            // non-blank text (xml/TestProbeXmlContracts.al:268, xml/XmlDocReadWrite.al:556, xml/PnAXmlNodeAdds.al:38).
+            // non-blank text (corpus:"PA Xml Contracts"/Add_NodeIntoWrongContainer_Error, xml/XmlDocReadWrite.al:556, corpus:"LT PnA Xml NodeAdds"/TryOp).
             ("XmlDocument", "XmlText") if with(node, |d| matches!(d, XData::Text(t) if t.trim().is_empty())) => {
                 unsupported("an empty or blank text added to an XmlDocument (not pinned)")
             }
-            // xml/TestProbeXmlContracts.al:Add_NodeIntoWrongContainer_Error: a text or an attribute into a document.
+            // corpus:"PA Xml Contracts"/Add_NodeIntoWrongContainer_Error: a text or an attribute into a document.
             ("XmlDocument", "XmlText" | "XmlCData" | "XmlAttribute") => Err(nav_argument()),
             _ => unsupported(format!("adding {n_kind} to {c_kind} (error text not pinned yet)")),
         }
@@ -120,7 +120,7 @@ pub(super) fn insert(container: &Handle, at: Option<usize>, nodes: Vec<Handle>) 
     for n in &nodes {
         check_fits(container, n, &[], at)?;
     }
-    // An XML declaration added to an element is written as text: its markup (escaped on output, P90CDataEdit.al `k7`).
+    // An XML declaration added to an element is written as text: its markup (escaped on output, corpus:"LT P90 CData Edit" `k7`).
     let nodes: Vec<Handle> = if kind(container) == "XmlElement" {
         nodes
             .into_iter()
@@ -148,7 +148,7 @@ pub(super) fn insert(container: &Handle, at: Option<usize>, nodes: Vec<Handle>) 
             "XmlAttribute" => {
                 let dup = attrs_of(container).iter().any(|a| same_attr_name(a, &n));
                 if dup {
-                    // xml/TestProbeXmlContracts.al:Add_AttributeTwice_Error (the same name, and the same instance)
+                    // corpus:"PA Xml Contracts"/Add_AttributeTwice_Error (the same name, and the same instance)
                     return Err(error(
                         "The requested operation cannot be performed in this context.",
                         "InvalidOperation",
@@ -213,7 +213,7 @@ pub(super) fn detach(h: &Handle) {
 
 /// A text, CDATA, comment, processing instruction or document type without a parent: every sibling operation and `Remove` on it
 /// raises `InvalidOperation` (xml/lt-xml-cdata-comment-pi-text/P90*Edit.al:AfterSelf_Detached_*, BeforeSelf_Detached_*,
-/// ReplaceWith_Detached_*, Remove_Detached_Twice; xml/xml/DocTypeNode.al). Other kinds are not pinned.
+/// ReplaceWith_Detached_*, Remove_Detached_Twice; corpus:"LT P83 DocType Node"). Other kinds are not pinned.
 pub(super) fn detached_is_invalid(h: &Handle) -> bool {
     with(h, |d| {
         matches!(
@@ -230,11 +230,11 @@ pub(super) fn detached_is_invalid(h: &Handle) -> bool {
 
 /// Why a sibling operation on an element, attribute or document without a parent fails, before its arguments are read.
 /// - A detached attribute raises `InvalidOperation` whatever the arguments are, an unassigned `XmlNode` and an Integer
-///   included (xml/xml/P97AttrEdit.al:AddAfterSelf_Detached_Kinds `k1`..`k18`, *_Detached_Typed).
+///   included (corpus:"LT P97 Attr Edit"/AddAfterSelf_Detached_Kinds `k1`..`k18`, *_Detached_Typed).
 /// - A document raises `InvalidOperation` for every argument kind, except that an unassigned `XmlNode` argument raises
-///   `NotInitialized` first (P97DocEdit.al:*_Kinds `k14`, *_Typed `t1`..`t11`; P97DocMisc.al:Uninitialised_Document_Edits).
-/// - An element without a parent raises `InvalidOperation` for element arguments (xml/XmlElement.al:521
-///   AddAfterSelf_Root_Error `lone_after`, `lone_before`; :601 ReplaceWith_Root_Unparented `lone`); other arguments are
+///   `NotInitialized` first (corpus:"LT P97 Doc Edit":*_Kinds `k14`, *_Typed `t1`..`t11`; corpus:"LT P97 Doc Misc"/Uninitialised_Document_Edits).
+/// - An element without a parent raises `InvalidOperation` for element arguments (corpus:"LT XmT Element"/AddAfterSelf_Root_Error
+///   AddAfterSelf_Root_Error `lone_after`, `lone_before`; corpus:"LT XmT Element"/ReplaceWith_Root_Unparented ReplaceWith_Root_Unparented `lone`); other arguments are
 ///   not pinned.
 pub(super) fn unparented_sibling_error(h: &Handle, args: &[Value]) -> Signal {
     let invalid = || {

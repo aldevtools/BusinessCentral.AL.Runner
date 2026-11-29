@@ -84,8 +84,8 @@ pub(super) fn rfc1123(t: i64) -> String {
     )
 }
 
-/// The date forms http/headers/SeHeaderValues.al:SE_Shapes_Dates measured (corpus bump PR 737), all stored as
-/// RFC 1123 GMT: `Tue, 15 Nov 1994 08:12:31 GMT` (also lt-http-header-rules/P87Values.al, AyHeaderAddResult.al:119), the same with
+/// The date forms corpus:"LT SE Header Values"/SE_Shapes_Dates measured (corpus bump PR 737), all stored as
+/// RFC 1123 GMT: `Tue, 15 Nov 1994 08:12:31 GMT` (also corpus:"LT P87 Header Values", corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_3), the same with
 /// `UTC`, RFC 850 `Tuesday, 15-Nov-94 08:12:31 GMT`, asctime `Tue Nov 15 08:12:31 1994` and `15 Nov 1994 08:12:31 +0100` (the offset
 /// is taken off). `None` for another text.
 /// Writer Y2 (SeHeaderValues.al:530-571, Y2_Shapes_DatesTwoDigitYearsOffsets) measured more of the RFC 1123 form: the weekday and
@@ -169,8 +169,8 @@ pub(super) fn parse_date_forms(v: &str) -> Option<i64> {
 
 /// A date header value: `Ok(Some(stored))`, `Ok(None)` for a refused one (InvalidHeader:Format), or a refusal of a text no probe
 /// measured. Refused: a text without a digit or without a space (`not a date`, `yesterday`, `soon`, `0`, `2020-01-01`,
-/// `1994-11-15T08:12:31Z`: lt-http/HttpHeaders.al:351, AyHeaderAddResult.al:131-132, :231, :315-328, P87Values.al:413-454) and a
-/// date in lower case (SeHeaderValues.al:SE_Shapes_Dates `ifunmodifiedsince_4`).
+/// `1994-11-15T08:12:31Z`: corpus:"LT HtT Headers Errors"/RestrictedSingleValueHeaders, corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_4, corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_3, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_4, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_5, corpus:"LT P87 Header Values"/KnownHeaderLists_Content_3, corpus:"LT P87 Header Values"/KnownHeaderLists_Content_4, corpus:"LT P87 Header Values"/DateHeader_Iso8601_AllKinds) and a
+/// date in lower case (corpus:"LT SE Header Values"/SE_Shapes_Dates `ifunmodifiedsince_4`).
 pub(super) fn http_date(v: &str) -> Result<Option<String>, Signal> {
     if let Some(t) = parse_date_forms(v) {
         let stored = rfc1123(t);

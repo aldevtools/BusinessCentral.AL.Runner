@@ -298,7 +298,7 @@ fn install_code_that_calls_a_procedure_with_a_record_local_runs_once_per_run() {
 
 /// The neighbor of issue 9227: a record in a SingleInstance codeunit's global does not outlive the install code either.
 /// The test session does not see the SingleInstance state of the install run (al-testrun `install.rs`,
-/// events/platform-triggers/PeVTests.al:297),
+/// corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted),
 /// so the install code runs once for the run.
 #[test]
 fn install_code_that_leaves_a_record_in_a_single_instance_runs_once_per_run() {

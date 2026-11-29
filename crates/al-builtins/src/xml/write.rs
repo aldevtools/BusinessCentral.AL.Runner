@@ -17,7 +17,7 @@ pub(crate) fn escape_text(s: &str, out: &mut String) {
 }
 
 /// Text of a DOM node: a carriage return stays as it is, and the writer turns every line end into CR LF
-/// (xml/XmlEntitiesMisc.al:Entities_CharRefs, `&#13;` writes `\r\n`).
+/// (corpus:"LT XmT Entities Misc"/Entities_CharRefs, `&#13;` writes `\r\n`).
 pub(super) fn escape_dom_text(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
@@ -53,7 +53,7 @@ pub(super) fn mapped(scope: &Scope, prefix: &str) -> Option<String> {
 
 /// The state of .NET's indenting text writer, which BC writes through: two spaces per level, LF,
 /// and no indentation inside an element that has text (mixed content). The rules, each pinned by
-/// xml/TestXmlRuntimeContracts.al:XmlDocument_WriteTo_HasDeclarationAndTwoSpaceIndentation,
+/// corpus:"Probe Xml Contracts"/XmlDocument_WriteTo_HasDeclarationAndTwoSpaceIndentation,
 /// :XmlElement_WriteTo_MixedContentIsNotIndented and
 /// :XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot.
 pub(super) struct Writer {
@@ -95,7 +95,7 @@ impl Writer {
     }
 
     /// Every line end the writer is given is written as CR LF, as .NET's writer replaces them (corpus
-    /// xml/TestXmlRuntimeContracts.al, xml/PnAXmlWriteTo.al: `\r\n` where the source has `\n`).
+    /// corpus:"Probe Xml Contracts", corpus:"LT PnA Xml WriteTo": `\r\n` where the source has `\n`).
     fn push_text(&mut self, s: &str) {
         if self.crlf && s.contains(['\n', '\r']) {
             self.out
@@ -112,7 +112,7 @@ impl Writer {
     }
 
     /// White space between the nodes of a document (outside the root): written as it is and not content of any element, so
-    /// it does not make the root's content mixed (xml/TestXmlRuntimeContracts.al:XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot).
+    /// it does not make the root's content mixed (corpus:"Probe Xml Contracts"/XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot).
     fn document_text(&mut self, s: &str) {
         self.push_text(s);
         self.text_end = self.out.len();
@@ -161,17 +161,17 @@ impl Writer {
                 escape_dom_text(t, &mut s);
                 Plan::Text(s)
             }
-            // An end marker inside the text splits the section (xml/XmlNodes.al:CData_Create `contains_end`: `a]]>b` is written
+            // An end marker inside the text splits the section (corpus:"LT XmT Nodes"/CData_Create `contains_end`: `a]]>b` is written
             // `<![CDATA[a]]]]><![CDATA[>b]]>`).
             XData::CData(t) => Plan::CData(format!("<![CDATA[{}]]>", t.replace("]]>", "]]]]><![CDATA[>"))),
-            // Two hyphens in a row are separated by a blank (xml/XmlNodes.al:Comment_Create `double_dash`: `a--b` is written `<!--a- -b-->`).
+            // Two hyphens in a row are separated by a blank (corpus:"LT XmT Nodes"/Comment_Create `double_dash`: `a--b` is written `<!--a- -b-->`).
             XData::Comment(t) => Plan::Markup(format!(
                 "<!--{}{}-->",
                 t.replace("--", "- -"),
                 if t.ends_with('-') { " " } else { "" }
             )),
-            // The end marker inside the data is written `? >` (xml/xml/P90PIRead.al:1989 `pi-end-x`,
-            // :2110 `pi-end-doc`).
+            // The end marker inside the data is written `? >` (corpus:"LT P90 PI Read"/WriteTo_Contents_2#'pi-end-x' `pi-end-x`,
+            // corpus:"LT P90 PI Read"/SetValue_Special_2 `pi-end-doc`).
             XData::Pi { target, data } => Plan::Markup(if data.is_empty() {
                 format!("<?{target}?>")
             } else {
@@ -187,7 +187,7 @@ impl Writer {
             } => {
                 if !*ready {
                     // A type made without a subset (xml/xml/P104WriteDocType.al:146..157,
-                    // P104DocTypeCreate.al `doc1`..`doc3`): `<!DOCTYPE r >` for a name only, `<!DOCTYPE r PUBLIC "pub" "sys">`
+                    // corpus:"LT P104 DocType Create" `doc1`..`doc3`): `<!DOCTYPE r >` for a name only, `<!DOCTYPE r PUBLIC "pub" "sys">`
                     // with a public identifier. An empty public identifier with Create(Name, Public[, System]) is not pinned.
                     if *args == 1 {
                         Plan::Markup(format!("<!DOCTYPE {name} >"))
@@ -197,7 +197,7 @@ impl Writer {
                         Plan::Markup(format!("<!DOCTYPE {name} PUBLIC \"{public}\" \"{system}\">"))
                     }
                 } else if public.contains('"') || system.contains('"') {
-                    // A quote cannot be written inside the quoted identifiers (DocTypeSetters.al:WriteToVariants, af214).
+                    // A quote cannot be written inside the quoted identifiers (corpus:"LT P83 DocType Setters"/WriteToVariants, af214).
                     Plan::Quote
                 } else {
                     Plan::Markup(format!("<!DOCTYPE {name} PUBLIC \"{public}\" \"{system}\"[{subset}]>"))
@@ -238,7 +238,7 @@ impl Writer {
         open: bool,
     ) -> Result<(), Signal> {
         let mark = self.scope.len();
-        // A generated prefix is only pinned for the outermost element (xml/xml/XmlNsPrefixes.al:Attribute_PrefixNumbering).
+        // A generated prefix is only pinned for the outermost element (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering).
         let outermost = self.level == 0;
         let items: Vec<(String, String, String, String)> = attrs // prefix, local, ns, value
             .iter()
@@ -326,13 +326,13 @@ impl Writer {
                 } else if !ap.is_empty() && mapped(&self.scope, ap).as_deref() == Some(ans.as_str()) {
                     ap.clone()
                 } else if ap == "xml" && ans == XML_URI {
-                    // The `xml` prefix is bound without a declaration and written as it is (xml/XmlDocReadWrite.al:259-265
+                    // The `xml` prefix is bound without a declaration and written as it is (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Whitespace_TextNode
                     // ReadFrom_Whitespace_TextNode `xmlspace`: `<a xml:space="preserve">` is written back unchanged).
                     ap.clone()
                 } else if let Some(p) = scope_prefix(&self.scope, ans) {
                     p
                 } else if ap.is_empty() && outermost && eff.is_empty() {
-                    // The writer makes up `p1` and declares it after the attributes (xml/XmlAttributes.al:358 Collection_Set
+                    // The writer makes up `p1` and declares it after the attributes (corpus:"LT XmT Attributes"/Collection_Set Collection_Set
                     // `<e a="2" p1:a="3" xmlns:p1="urn:x" />`; Attribute_PrefixNumbering). A number that is taken is not pinned.
                     let made = format!("p{}", bound.len());
                     if mapped(&self.scope, &made).is_some() {
@@ -357,7 +357,7 @@ impl Writer {
         self.break_line();
         self.level += 1;
         // An element inside mixed content is written inline with everything it holds, as .NET's indenting writer does (the
-        // mixed-content bit is inherited, then restored at the end tag): P90CDataEdit.al:AfterSelf_Attached_ExistingNodes `k12`.
+        // mixed-content bit is inherited, then restored at the end tag): corpus:"LT P90 CData Edit"/AfterSelf_Attached_ExistingNodes `k12`.
         self.saved.push(self.mixed);
         self.out.push('<');
         self.out.push_str(&qname(&eff, local));
@@ -408,8 +408,8 @@ pub(super) fn serialize(h: &Handle) -> Result<String, Signal> {
 }
 
 /// An attribute written on its own: `name="value"` with the value escaped as in an element
-/// (xml/xml/P97AttrWrite.al:86 WriteTo_Text_Kinds `t1`..`t4`, `t9`, `t10`, `newline_tab`;
-/// :261 WriteTo_Detached_And_Removed, attached and removed alike; xml/XmlAttributes.al:56 Attribute_Create). A namespace
+/// (corpus:"LT P97 Attr WriteTo"/WriteTo_Text_Kinds WriteTo_Text_Kinds `t1`..`t4`, `t9`, `t10`, `newline_tab`;
+/// corpus:"LT P97 Attr WriteTo"/WriteTo_Detached_And_Removed WriteTo_Detached_And_Removed, attached and removed alike; corpus:"LT XmT Attributes"/Attribute_Create Attribute_Create). A namespace
 /// declaration is `xmlns:prefix="uri"` (`t7`); a detached attribute with a namespace and no prefix gets `p0` (`t5`, `t6`,
 /// `t8`). Other namespaced shapes (a prefix of its own, attached to an element, `xmlns="uri"`) are not pinned. `None` for a
 /// node that is no attribute.
@@ -452,7 +452,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
             _ => None,
         });
         // A read declaration that names an encoding is written as its own node; one without an encoding is replaced by the
-        // writer's (xml/XmlEntitiesMisc.al:208 `with_nl`, xml/PnAXmlWriteTo.al:90: a line end after
+        // writer's (corpus:"LT XmT Entities Misc"/Declaration_Roundtrip#'with_nl' `with_nl`, corpus:"LT PnA Xml WriteTo"/Layout_Declarations: a line end after
         // `<?xml version="1.0"?>` is written once).
         let has_decl = decl.as_ref().is_some_and(|d| {
             with(
@@ -469,7 +469,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
                     explicit,
                 } => {
                     // A declaration read without an encoding is written with `utf-16` in a document (misc/lt-probes-needed-1/
-                    // PnAXmlWriteTo.al:Layout_Declarations `version-only`, `standalone-no`).
+                    // corpus:"LT PnA Xml WriteTo"/Layout_Declarations `version-only`, `standalone-no`).
                     let encoding = if encoding.is_empty() && !*explicit {
                         "utf-16"
                     } else {
@@ -485,8 +485,8 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
         let kids = children_of(h);
         let has = |f: fn(&XData) -> bool| kids.iter().any(|c| with(c, |d| f(d)));
         if !has(|d| matches!(d, XData::Element { .. })) {
-            // A document without a root element cannot be written (DocTypeInDoc.al:DocumentCreate_WithDocType, af82;
-            // DocTypeRead.al:Read_RootMismatch, af147: the document a failed read left).
+            // A document without a root element cannot be written (corpus:"LT P83 DocType In Doc"/DocumentCreate_WithDocType, af82;
+            // corpus:"LT P83 DocType Read"/Read_RootMismatch, af147: the document a failed read left).
             return Err(error(
                 "The requested operation cannot be performed in this context.",
                 "InvalidOperation",
@@ -499,7 +499,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
             }) {
                 Some(s) => {
                     // A line end read right after the document's own declaration (one that names an encoding) is written on a
-                    // line of its own: the declaration ends its line first (xml/XmlDocReadWrite.al:409-430 WriteTo_OutStream_RoundTrip `reread_out`).
+                    // line of its own: the declaration ends its line first (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip WriteTo_OutStream_RoundTrip `reread_out`).
                     // Other white space there is written as before.
                     if i == 0 && has_decl && s == "\n" {
                         w.push_text("\n");
@@ -520,7 +520,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
 /// The content of `h` without indentation (`InnerXml`).
 pub(super) fn serialize_inner(h: &Handle) -> Result<String, Signal> {
     let mut w = Writer::new(false);
-    // InnerXml keeps the line ends the content has (corpus/tests/al-language/xml/TestProbeXmlContracts.al: WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
+    // InnerXml keeps the line ends the content has (corpus:"PA Xml Contracts": WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
     w.crlf = false;
     for c in children_of(h) {
         w.node(&c)?;

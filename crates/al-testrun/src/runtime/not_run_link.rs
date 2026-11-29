@@ -6,18 +6,18 @@
 //! What it can leave is what the run path would carry had it run (`run.rs`, `numbers_taken.rs`):
 //!
 //! - Its OnRun trigger's writes, under every isolation: runner 130450 runs OnRun outside the codeunit isolation
-//!   (codeunits/run-onrun/RqIsolationModes.al:357-369, the `#else` branches the BC 27 legs run), and Disabled carries
-//!   it with the rest. So do the isolated storage and number sequences its reach changes (testlibraries
-//!   test-framework/onrun-storage/Y35OnRunStorage.al C301_B1_OnRunCommittedStorage, C301_B1_OnRunSequences).
+//!   (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees, the `#else` branches the BC 27 legs run), and Disabled carries
+//!   it with the rest. So do the isolated storage and number sequences its reach changes (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
+//!   corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences).
 //! - Under Disabled isolation its tests' writes too (QuCommitIsolation.al:695-718), and the session state they change.
 //! - Under Codeunit isolation (runner 130450) not its tests' rows, which are rolled back with the codeunit
-//!   (RqIsolationModes.al:396-472), but the numbers they took from an older number sequence (Y35OnRunStorage.al:30-31,
-//!   C302_B2_TestWritesStorage :457), counted through the tests' own calls: a later codeunit that reaches number
+//!   (corpus:"LT RQ Function A"), but the numbers they took from an older number sequence (the file header of corpus:"LT Y35 A0 Prepare",
+//!   C302_B2_TestWritesStorage corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage), counted through the tests' own calls: a later codeunit that reaches number
 //!   sequences or isolated storage is not run.
 //! - Not what the session wrote when it opened the company (the Company Triggers subscribers of the apps under test and
 //!   the login, `install::test_session_company_open`, `login.rs`): the run path commits it before it starts counting
 //!   what the codeunit leaves, and every later codeunit's session opens the company on its own. So a codeunit refused
-//!   inside Microsoft's login code (the BC 27.5 corpus run of LgnLoginChecklistTests.al, al-runner issue 7343) holds
+//!   inside Microsoft's login code (the BC 27.5 corpus run of corpus:"LGN Login Checklist Tests", al-runner issue 7343) holds
 //!   back nothing for its login. (Counting what the login subscribers write through their own calls, Guided
 //!   Experience, Translation and more, held back about 2,100 BC 27.5 corpus cases that pass on BC.)
 //!
@@ -71,7 +71,7 @@ pub(super) fn not_run_link(
     // The numbers its tests and the handler functions they name took: through their own calls ([`call_reach_facts`]). The event fan-out of a walk
     // reaches a number sequence from almost any record of Microsoft's apps, and so does almost every later codeunit's
     // reach (`corpus.rs` `reaches_session_storage`): counting it would hold back nearly the whole run for a codeunit
-    // whose tests take no number (the BC 27.5 corpus run, LgnLoginChecklistTests.al), as `login.rs` does for the login.
+    // whose tests take no number (the BC 27.5 corpus run, corpus:"LGN Login Checklist Tests"), as `login.rs` does for the login.
     if onrun_only {
         storage |= super::handlers::unit_roots(lowered, oi, false).iter().any(|&(_, r)| {
             call_reach_facts(&engine.events, lowered, &index, oi, r).state_writes & state::NUMBER_SEQUENCE != 0

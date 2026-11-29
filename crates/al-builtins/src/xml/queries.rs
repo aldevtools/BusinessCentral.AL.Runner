@@ -9,7 +9,7 @@ pub(super) fn as_xml_node(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
     if let Some(node) = unassigned_element::as_xml_node(&r, a, c.ret_used()) {
         return Ok(node);
     }
-    // An unassigned document type or declaration converts to an unassigned node (DocTypeErrors.al:Uninitialised_SettersAndMethods).
+    // An unassigned document type or declaration converts to an unassigned node (corpus:"LT P83 DocType Errors"/Uninitialised_SettersAndMethods).
     if let Some(Value::Library(name, h)) = r.as_deref() {
         if matches!(&*h.borrow(), LibraryValue::Empty) && matches!(name.as_str(), "XmlDocumentType" | "XmlDeclaration")
         {
@@ -30,7 +30,7 @@ macro_rules! node_kind {
             if kind(&h) == $kind {
                 Ok(tagged($kind, h))
             } else {
-                // xml/TestProbeXmlContracts.al:XPath_CountsForPaths (AsXmlElement on an attribute and on a text).
+                // corpus:"PA Xml Contracts"/XPath_CountsForPaths (AsXmlElement on an attribute and on a text).
                 Err(error(
                     format!(
                         "Unable to convert from Microsoft.Dynamics.Nav.Runtime.Nav{} to Microsoft.Dynamics.Nav.Runtime.Nav{}.",
@@ -52,20 +52,20 @@ node_kind!(is_document_node, as_document, "XmlDocument");
 node_kind!(is_element_node, as_element_node, "XmlElement");
 
 /// An unassigned or cleared XmlNode is no element, and AsXmlElement of it raises a Conversion error (corpus branch
-/// al-runtime-rs-staging-ul b753d3fb7a, xml/xml/UlClearXmlRef.al:106-142 ClearXmlNode_SecondVariable).
+/// al-runtime-rs-staging-ul b753d3fb7a, corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable ClearXmlNode_SecondVariable).
 pub(super) fn is_element(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if let Some(yes) = unassigned_element::is_xml_element(&r, c.ret_used()) {
         return Ok(yes);
     }
     if unassigned(&r, "XmlNode") {
-        // Pinned by xml/xml/UlClearXmlRef.al (was assumption `clear-xml-ref`).
+        // Pinned by corpus:"LT UL Clear Xml Ref" (was assumption `clear-xml-ref`).
         return Ok(Value::Boolean(false));
     }
     is_element_node(c, r, a)
 }
 pub(super) fn as_element(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if unassigned(&r, "XmlNode") {
-        // Pinned by xml/xml/UlClearXmlRef.al (was assumption `clear-xml-ref`).
+        // Pinned by corpus:"LT UL Clear Xml Ref" (was assumption `clear-xml-ref`).
         return Err(error(
             "Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavXmlNode to Microsoft.Dynamics.Nav.Runtime.NavXmlElement.",
             "Conversion",
@@ -76,9 +76,9 @@ pub(super) fn as_element(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
 node_kind!(is_pi, as_pi, "XmlProcessingInstruction");
 
 /// `IsXmlText` is true for a text node only; a CDATA section is not text
-/// (xml/TestXmlRuntimeContracts.al:XmlNode_CDataIsNotText).
-/// A never-assigned XmlNode is no text and no document, with no error (xml/XmlNodes.al:331-332 Node_Uninitialized
-/// `is_text`, `is_doc`; IsXmlText also after a SelectSingleNode that found nothing, xml/XmlXPathNamespaces.al:690
+/// (corpus:"Probe Xml Contracts"/XmlNode_CDataIsNotText).
+/// A never-assigned XmlNode is no text and no document, with no error (corpus:"LT XmT Nodes"/Node_Uninitialized Node_Uninitialized
+/// `is_text`, `is_doc`; IsXmlText also after a SelectSingleNode that found nothing, corpus:"LT XmT XPath Namespaces"/SelectSingleNode_Missing_Into_Unassigned
 /// SelectSingleNode_Missing_Into_Unassigned). A cleared one, and IsXmlDocument after a SelectSingleNode that found nothing,
 /// are not measured and answer as before (`emptied`). IsXmlElement has its own pin in `is_element`.
 pub(super) fn is_document(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -125,7 +125,7 @@ pub(super) fn has_elements(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
 pub(super) fn is_empty(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::IsEmpty, a, c.ret_used())?;
     let h = recv(r)?;
-    // xml/XmlElement.al:692-711 IsEmpty_States: `<a/>` and `<a x="1"/>` are empty, a parsed root `<a></a>` is not. Only
+    // corpus:"LT XmT Element"/IsEmpty_States IsEmpty_States: `<a/>` and `<a x="1"/>` are empty, a parsed root `<a></a>` is not. Only
     // the pin's element answers No: parsed open, no child added later (`filled`), no attribute, no namespace, the root of
     // its document. Every other one is not measured and answers from its children, as every other node.
     let parsed_open = with(&h, |d| {
@@ -136,7 +136,7 @@ pub(super) fn is_empty(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) 
 }
 
 pub(super) fn inner_text_fn(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
-    // xml/XmlElement.al:824 Default_Element_Uninitialized `inner`.
+    // corpus:"LT XmT Element"/Default_Element_Uninitialized Default_Element_Uninitialized `inner`.
     if unassigned(&r, "XmlElement") {
         return Err(uninitialized("XmlElement"));
     }

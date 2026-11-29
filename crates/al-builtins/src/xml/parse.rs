@@ -8,7 +8,7 @@ use super::*;
 pub(super) enum ParseError {
     Invalid,
     /// Not well-formed, with the text and position of the .NET exception BC reports
-    /// (xml/TestXmlRuntimeContracts.al:XmlDocument_ReadFrom_Invalid_ReturnsFalse_AndStatementFormThrows).
+    /// (corpus:"Probe Xml Contracts"/XmlDocument_ReadFrom_Invalid_ReturnsFalse_AndStatementFormThrows).
     Failed {
         message: String,
         line: usize,
@@ -41,7 +41,7 @@ impl Parser<'_> {
         &self.s[self.i..]
     }
     /// A well-formedness error of `XmlDocument.ReadFrom`, worded as .NET words it, at byte offset `at`
-    /// (xml/TestProbeXmlContracts.al:ReadFrom_Invalid_Statement).
+    /// (corpus:"PA Xml Contracts"/ReadFrom_Invalid_Statement).
     fn fail_at<T>(&self, what: &str, at: usize) -> PResult<T> {
         let (line, pos) = self.line_pos(at);
         Err(ParseError::Failed {
@@ -102,7 +102,7 @@ impl Parser<'_> {
         if self.i == start {
             match self.peek() {
                 // .NET names the character that cannot start a name and where it stands
-                // (xml/XmlDocReadWrite.al:ReadFrom_Invalid, badname and lt_in_text).
+                // (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid, badname and lt_in_text).
                 Some(c) => self.fail_at(
                     &format!(
                         "Name cannot begin with the '{c}' character, hexadecimal value 0x{:02X}.",
@@ -144,7 +144,7 @@ impl Parser<'_> {
     }
 
     /// The reference whose `&` precedes byte `i` of `raw`; returns the offset after its `;`. The error texts and places
-    /// are .NET's (xml/XmlEntitiesMisc.al:Entities_CharRefs).
+    /// are .NET's (corpus:"LT XmT Entities Misc"/Entities_CharRefs).
     fn reference(&self, raw: &str, i: usize, base: usize, out: &mut String) -> PResult<usize> {
         let unexpected = |at: usize| match self.s[base + at..].chars().next() {
             Some(x) => self.fail_at(
@@ -173,7 +173,7 @@ impl Parser<'_> {
             }
             let v = u32::from_str_radix(&digits, if hex { 16 } else { 10 }).unwrap_or(u32::MAX);
             let valid = matches!(v, 0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF);
-            // An XmlPort import does not check characters (xmlports/import/XpTEncoding.al:
+            // An XmlPort import does not check characters (corpus:"LT XpT Encoding":
             // Encoding_ImportControlCharacterEntity: `&#1;` reads).
             if !valid && self.dom {
                 // A value past the last code point is reported as the high surrogate .NET computes for it.
@@ -257,7 +257,7 @@ impl Parser<'_> {
             let v = self.quoted()?;
             match n.as_str() {
                 "version" => {
-                    // xml/XmlDocReadWrite.al:ReadFrom_Invalid_Leading (bad_version): the place is the value's first character.
+                    // corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid_Leading (bad_version): the place is the value's first character.
                     if v != "1.0" {
                         return self.fail_at(&format!("Version number '{v}' is invalid."), value_at);
                     }
@@ -268,7 +268,7 @@ impl Parser<'_> {
                 _ => return Err(ParseError::Invalid),
             }
         }
-        // Only version 1.0 reads (xml/TestProbeXmlContracts.al:ReadFrom_Invalid_ResultUsed: 9.9 is refused).
+        // Only version 1.0 reads (corpus:"PA Xml Contracts"/ReadFrom_Invalid_ResultUsed: 9.9 is refused).
         if version != "1.0" {
             return Err(ParseError::Invalid);
         }
@@ -290,7 +290,7 @@ impl Parser<'_> {
         };
         let body = self.s[self.i..self.i + end].to_string();
         if let Some(n) = body.find("--") {
-            // xml/XmlEntitiesMisc.al:Comments_And_PI_Roundtrip (bad_comment): the place is the first of the two hyphens.
+            // corpus:"LT XmT Entities Misc"/Comments_And_PI_Roundtrip (bad_comment): the place is the first of the two hyphens.
             return self.fail_at(
                 "An XML comment cannot contain '--', and '-' cannot be the last character.",
                 self.i + n,
@@ -305,7 +305,7 @@ impl Parser<'_> {
         let target_at = self.i;
         let target = self.name()?;
         if target == "xml" {
-            // xml/XmlDocReadWrite.al:ReadFrom_Invalid_Leading (leading_space_decl): the place is the target's.
+            // corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid_Leading (leading_space_decl): the place is the target's.
             return self.fail_at(
                 "Unexpected XML declaration. The XML declaration must be the first node in the document, and no whitespace characters are allowed to appear before it.",
                 target_at,
@@ -454,10 +454,10 @@ impl Parser<'_> {
                 } else if self.starts("<") {
                     children.push(self.element()?);
                 } else if self.peek().is_none() && self.dom {
-                    // xml/TestProbeXmlContracts.al:ReadFrom_Invalid_Statement (`<a>`): worded as an error at the root.
+                    // corpus:"PA Xml Contracts"/ReadFrom_Invalid_Statement (`<a>`): worded as an error at the root.
                     return self.fail_at("Data at the root level is invalid.", self.root_at);
                 } else if self.peek().is_none() {
-                    // Pinned for an XmlPort import (xmlports/TestXmlPortExportImportContracts.al:
+                    // Pinned for an XmlPort import (corpus:"Probe XmlPort Contracts":
                     // XmlPortImport_MalformedXml_Throws).
                     let (line, pos) = self.line_pos(self.s.len());
                     let names: Vec<&str> = self.open.iter().rev().map(String::as_str).collect();
@@ -478,7 +478,7 @@ impl Parser<'_> {
                         return Err(ParseError::Invalid);
                     }
                     // White space is kept, inside and outside the root
-                    // (xml/TestXmlRuntimeContracts.al:XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot).
+                    // (corpus:"Probe Xml Contracts"/XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot).
                     let text = self.decode(&raw, false, self.i - end)?;
                     children.push(new_node(XData::Text(text)));
                 }
@@ -502,7 +502,7 @@ impl Parser<'_> {
     /// `<!DOCTYPE name ... [ internal subset ] >`.
     fn skip_doctype(&mut self) -> PResult<()> {
         // `<!DOCTYPE name`, then white space and an external id, a `[` or a `>`: the errors are .NET's, with their places
-        // (xml/xml/DocTypeRead.al:Read_Malformed).
+        // (corpus:"LT P83 DocType Read"/Read_Malformed).
         let start = self.i;
         let after_keyword = start + "<!DOCTYPE".len();
         let mut at = after_keyword;
@@ -594,7 +594,7 @@ impl Parser<'_> {
                 return self.fail_at("DTD must be defined before the document root element.", self.i);
             } else if self.starts("<!DOCTYPE") {
                 // A document type is read and dropped: GetDocumentType answers false and WriteTo writes none
-                // (xml/TestProbeXmlContracts.al:DocumentType_ReadWithDoctype).
+                // (corpus:"PA Xml Contracts"/DocumentType_ReadWithDoctype).
                 self.skip_doctype()?;
             } else if self.starts("<") && !root_seen {
                 match self.rest()[1..].chars().next() {
