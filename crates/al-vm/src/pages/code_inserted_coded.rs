@@ -130,7 +130,7 @@ impl Session {
     }
 
     /// `coded_extra_shape` with the properties `kinds` takes: the cells' plain ones, or also the kinds of
-    /// ListNewLineExtraCodeCodedPageProperties.al (`code_inserted_coded_props.rs`, issue 9602).
+    /// ListNewLineExtraCodeCodedPageProperties.al (the section at the end of this file, issue 9602).
     pub(super) fn coded_extra_shape_as(&self, st: &St, kinds: PropertyKinds) -> Result<bool, Signal> {
         let wide = kinds == PropertyKinds::Wide;
         let page_object = st.borrow().object as usize;
@@ -373,6 +373,9 @@ impl Session {
         // their assumption from its open on.
         if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
+        }
+        if extra && Self::coded_literal_control_props(page_of(&self.engine(), st)) {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLiteralProperties);
         }
         st.borrow_mut().coded_line = CodedLine::EmptyOpen;
         let before = self.store.change_counter();
@@ -872,7 +875,12 @@ impl Session {
 // BlankZero = true, DrillDown and Lookup = false, MultiLine = true, ShowCaption = false, IndentationColumn = 0, Style = Strong,
 // ObsoleteState = Pending, UpdatePropagation = SubPart); an expression (Visible, Editable and Enabled on a control,
 // CaptionClass) only as one that calls nothing (`pure_routine`), as the cells' variables, array elements, fields of Rec and
-// comparisons of them with a literal are; and StyleExpr only as a name. A systempart is no control of the page (`al-sema`\n// pages.rs).
+// comparisons of them with a literal are; and StyleExpr only as a name. A systempart is no control of the page (`al-sema`
+// pages.rs). A field control of the host may also carry Editable = true, Visible = false and Style = None as literals
+// (ListNewLineExtraCodeCodedLiteralProperties.al, corpus pull request 1692, open, al-runner issue 9655: the repro :826 and one
+// literal each :840, :854, :868); a page that does runs under `list-new-line-extra-code-coded-literal-properties` from its open
+// on (`coded_literal_control_props`). A control whose Visible is the literal false is not on the test page: a read of it raises
+// BC's error (`controls.rs`, testpage/TestPageFieldVisibleGroup_Tests.al).
 /// Which properties `coded_extra_shape` takes: the cells' plain ones, or also those of ListNewLineExtraCodeCodedPageProperties.al.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PropertyKinds {
@@ -920,6 +928,20 @@ impl Session {
         }
     }
 
+    /// Whether a field control of page `page` carries one of the literals of ListNewLineExtraCodeCodedLiteralProperties.al
+    /// (issue 9655): Editable = true, Visible = false or Style = None.
+    pub(super) fn coded_literal_control_props(page: &ir::Page) -> bool {
+        page.controls.iter().any(|c| {
+            c.kind == ir::ControlKind::Field
+                && c.props.iter().any(|(k, v)| match k.as_str() {
+                    "editable" => lit(v, "true"),
+                    "visible" => lit(v, "false"),
+                    "style" => lit(v, "none"),
+                    _ => false,
+                })
+        })
+    }
+
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
     /// form they carry it.
     pub(super) fn coded_wide_control_prop(
@@ -938,10 +960,13 @@ impl Session {
             (Place::HostRepeater, "caption") => text(),
             (Place::HostRepeater, "indentationcolumn") => lit(value, "0") || pure(),
             (Place::HostField, "applicationarea" | "caption" | "tooltip" | "obsoletetag" | "obsoletereason") => text(),
-            (Place::HostField, "editable") => lit(value, "false") || pure(),
+            // Editable = true, Visible = false and Style = None as literals: ListNewLineExtraCodeCodedLiteralProperties.al
+            // (issue 9655, `coded_literal_control_props`).
+            (Place::HostField, "editable") => lit(value, "false") || lit(value, "true") || pure(),
             (Place::HostField, "styleexpr") => named(),
-            (Place::HostField, "visible" | "captionclass") => pure(),
-            (Place::HostField, "style") => lit(value, "strong"),
+            (Place::HostField, "visible") => lit(value, "false") || pure(),
+            (Place::HostField, "captionclass") => pure(),
+            (Place::HostField, "style") => lit(value, "strong") || lit(value, "none"),
             (Place::HostField, "blankzero") => lit(value, "true"),
             (Place::HostField, "drilldown" | "lookup") => lit(value, "false"),
             (Place::HostField, "obsoletestate") => lit(value, "pending"),
