@@ -1168,6 +1168,173 @@ fn a_left_out_test_codeunit_keeps_its_error_at_the_position_of_a_selected_ones_e
     assert_eq!(apps, [0, 1], "{:?}", r.diagnostics);
 }
 
+/// The AL0122 checks of must-not-compile 3214 and 3215 bind only the pinned name: `Caption`, in a page (3214:4-17), with
+/// a procedure that carries no access modifier (3215:16), or a name no builtin has. A name a builtin shares, or a
+/// procedure with an access modifier, is not measured and keeps main's answer: no error (al-runner PR 9524 review).
+#[test]
+fn own_call_result_checks_skip_builtin_names_and_access_modifiers() {
+    let caller = |page: &str, s: &str| {
+        format!("codeunit 50110 K {{ procedure R() var P: Page \"{page}\"; S: Text; B: Boolean; begin {s} end; }}")
+    };
+    let protected = "page 50100 \"Prot\" { PageType = Card; protected procedure Caption() begin end; }";
+    let editable = "page 50101 \"Edit\" { PageType = Card; procedure Editable() begin end; }";
+    let user_id = "codeunit 50102 U { procedure UserId(): Integer begin exit(5); end; \
+                   procedure Read(): Text var S: Text; begin S := UserId(); exit(S); end; }";
+    let codeunit_caption = "codeunit 50103 V { procedure Caption(): Integer begin exit(5); end; \
+                            procedure Read(): Text var S: Text; begin S := Caption(); exit(S); end; }";
+    for files in [
+        vec![protected.to_string(), caller("Prot", "S := P.Caption();")],
+        vec![editable.to_string(), caller("Edit", "B := P.Editable();")],
+        vec![user_id.to_string()],
+        vec![codeunit_caption.to_string()],
+    ] {
+        let refs: Vec<&str> = files.iter().map(String::as_str).collect();
+        let al0122: Vec<String> = diags(&refs).into_iter().filter(|d| d.starts_with("AL0122")).collect();
+        assert!(al0122.is_empty(), "{files:?}\n{al0122:?}");
+    }
+}
+
+/// The 3214 check fires only in code with no implicit Rec: a page with no SourceTable, a codeunit with no TableNo, outside
+/// a `with`. Where a table procedure of the same name is in scope (the OnRun or another procedure of a TableNo codeunit, a
+/// SourceTable page, for `Caption` too, a report data item, a `with` record) nobody measured which one BC binds: main's
+/// answer, no error (al-runner PR 9524 review round 2).
+#[test]
+fn own_call_result_check_skips_code_with_an_implicit_rec() {
+    let table = |name: &str| {
+        format!(
+            "table 50300 \"R Row\" {{ fields {{ field(1; No; Code[20]) {{ }} }} procedure {name}(): Text begin exit('T'); end; }}"
+        )
+    };
+    let own = |name: &str| format!("procedure {name}(): Integer begin exit(5); end;");
+    let read = |name: &str| {
+        format!(
+            "procedure Read(): Text var S: Text; begin S := {name}(); exit(S); end; {}",
+            own(name)
+        )
+    };
+    let tableno = "codeunit 50301 C { TableNo = \"R Row\";";
+    let srctable = "page 50301 P { PageType = Card; SourceTable = \"R Row\";";
+    let cases = [
+        (
+            "Zqxwv",
+            format!(
+                "{tableno} trigger OnRun() var S: Text; begin S := Zqxwv(); end; {} }}",
+                own("Zqxwv")
+            ),
+        ),
+        (
+            "Zqxwv",
+            format!("{tableno} trigger OnRun() begin end; {} }}", read("Zqxwv")),
+        ),
+        ("Zqxwv", format!("{srctable} {} }}", read("Zqxwv"))),
+        ("Caption", format!("{srctable} {} }}", read("Caption"))),
+        (
+            "Zqxwv",
+            format!(
+                "report 50301 Q {{ dataset {{ dataitem(D; \"R Row\") {{ trigger OnAfterGetRecord() var S: Text; \
+                 begin S := Zqxwv(); end; }} }} {} }}",
+                own("Zqxwv")
+            ),
+        ),
+        (
+            "Zqxwv",
+            format!(
+                "page 50301 P {{ PageType = Card; trigger OnOpenPage() var R: Record \"R Row\"; S: Text; \
+                 begin with R do S := Zqxwv(); end; {} }}",
+                own("Zqxwv")
+            ),
+        ),
+    ];
+    for (name, src) in cases {
+        let t = table(name);
+        let al0122: Vec<String> = diags(&[&t, &src])
+            .into_iter()
+            .filter(|d| d.starts_with("AL0122"))
+            .collect();
+        assert!(al0122.is_empty(), "{src}\n{al0122:?}");
+    }
+}
+
+/// A name no builtin has, in a page with no SourceTable or a codeunit with no TableNo, binds only the own procedure: the
+/// 3214 and 3215 type rules hold for it.
+#[test]
+fn own_call_result_checks_judge_a_name_no_builtin_has() {
+    let page = "page 50100 \"Own\" { PageType = Card; procedure ZzNothing() begin end; \
+                procedure ZzNumber(): Integer begin exit(5); end; \
+                trigger OnOpenPage() var S: Text; begin S := ZzNumber(); end; }";
+    let caller = "codeunit 50110 K { procedure R() var P: Page \"Own\"; S: Text; begin S := P.ZzNothing(); end; \
+                  procedure ZzCount(): Integer begin exit(5); end; procedure T() var S: Text; begin S := ZzCount(); end; }";
+    let al0122: Vec<String> = diags(&[page, caller])
+        .into_iter()
+        .filter(|d| d.starts_with("AL0122"))
+        .collect();
+    assert_eq!(
+        al0122,
+        [
+            "AL0122 Cannot implicitly convert type 'Integer' to 'Text'",
+            "AL0122 Cannot implicitly convert type 'None' to 'Text'",
+            "AL0122 Cannot implicitly convert type 'Integer' to 'Text'"
+        ]
+    );
+}
+
+/// The 3210 check (AL0129) requires every visible candidate of the bare `Caption` to be the page's own procedure. In a
+/// SourceTable page whose table also declares a `Caption` procedure (`Caption(NewCaption: Text)` would make `Caption :=
+/// 'X'` a call) nobody measured the binding: no AL0129, main's answer (al-runner PR 9524 review round 2).
+#[test]
+fn own_text_caption_assignment_check_skips_a_source_table_page() {
+    for table_proc in [
+        "procedure Caption(): Text begin exit('T'); end;",
+        "procedure Caption(NewCaption: Text) begin end;",
+    ] {
+        let table = format!("table 50300 \"R Row\" {{ fields {{ field(1; No; Code[20]) {{ }} }} {table_proc} }}");
+        let page = "page 50301 P { PageType = Card; SourceTable = \"R Row\"; trigger OnOpenPage() begin Caption := 'X'; end; \
+                    procedure Caption(): Text begin exit('Own'); end; }";
+        let al0129: Vec<String> = diags(&[&table, page])
+            .into_iter()
+            .filter(|d| d.starts_with("AL0129"))
+            .collect();
+        assert!(al0129.is_empty(), "{table_proc}\n{al0129:?}");
+    }
+}
+
+/// A dependency's code is not judged: the 3210 shape (AL0129) in a dependency page the app calls gets no error, as the
+/// sibling checks of a dependency get none.
+#[test]
+fn a_dependency_page_assigning_its_own_text_caption_gets_no_al0129() {
+    let app = |id: &str, deps: Vec<String>, src: &str| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps,
+        files: vec![(format!("{id}.al"), src.to_string())],
+    };
+    let w = Workspace::load_apps(
+        vec![
+            app(
+                "dep",
+                vec![],
+                "page 50100 \"Dep\" { PageType = Card; Caption = 'Static'; \
+                 trigger OnOpenPage() begin Caption := 'X'; end; \
+                 procedure Caption(): Text begin exit('Own'); end; \
+                 procedure Show() begin Caption := 'Y'; end; }",
+            ),
+            app(
+                "a",
+                vec!["dep".into()],
+                "codeunit 50110 K { procedure R() var P: Page \"Dep\"; begin P.Show(); P.Run(); end; }",
+            ),
+        ],
+        vec![
+            crate::workspace::AppKind::Dependency,
+            crate::workspace::AppKind::default(),
+        ],
+        &Default::default(),
+    );
+    let m = crate::members::build(&w);
+    let r = check(&w, &m, &Catalog::load());
+    assert!(r.diagnostics.iter().all(|d| d.code != "AL0129"), "{:?}", r.diagnostics);
+}
+
 // Page.Run, Page.RunModal and Report.Run with a RecordRef in the place of the record do not compile (al-runner issue
 // 9280): must-not-compile 1634-page-run-recordref.al:1-3 (runtime 17.1 and 18.0) and 1633-page-run-recordref-bc27.al:1-3
 // (runtime 16.1).
