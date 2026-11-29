@@ -289,9 +289,12 @@ pub(crate) fn page_view_into_variant(from: &RecordState, copy: &Value) {
     }
 }
 
-/// The page `st` ran its OnOpenPage: the group-0 filters of its Rec `rec`, as the open left them, are the page's
-/// (`PageView::group0`).
-pub(crate) fn page_view_opened(st: &Rc<RefCell<PageState>>, rec: &Rec) {
+/// The page `st` ran its OnOpenPage: the group-0 filters of its Rec `rec` (`None`: a page without a source table), as
+/// the open left them, are the page's (`PageView::group0`).
+pub(crate) fn page_view_opened(st: &Rc<RefCell<PageState>>, rec: Option<&Rec>) {
+    let Some(rec) = rec else {
+        return;
+    };
     let open_id = st.borrow().open_id;
     let this_open = rec.borrow().page_view.0.as_ref().is_some_and(|m| m.open_id == open_id);
     page_view_group0_follow(rec, this_open, None);
