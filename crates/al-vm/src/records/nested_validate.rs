@@ -452,8 +452,9 @@ impl Session {
     /// the outer Validate's own handle, so the whole nest has one xRec and every writer (a trigger, a table extension validate
     /// trigger, a validate event subscriber, a table procedure) is seen by every later reader at every level. Pinned for one
     /// nest by record/validate/XRecTableProcThroughSubscriber.al:1042-1083 (assign before the nest :1050, assign in it :1064,
-    /// filter in it :1078); every measured nest runs through assumption `xrec-one-across-nested-validate`, each fact of its
-    /// entry by equality. `None`, the caller's own copy of the outer before-image (`validate_before_image`), for every other
+    /// filter in it :1078) and for every measured nest by record/validate/XRecNestedValidateShapes.al:764-2020 (each fact
+    /// read below by equality; xRec's filter and MarkedOnly also showing on Rec, the *_ReachesRec cells, is not served:
+    /// main's result, al-runner issue 9466). `None`, the caller's own copy of the outer before-image (`validate_before_image`), for every other
     /// nest.
     pub(crate) fn nested_validate_xrec(
         &self,
@@ -486,7 +487,7 @@ impl Session {
             && self.buffer_version_measured(&rec.borrow(), first.depth, &runs)
             && super::XrecView::of(&rec.borrow()).untouched()
             && super::XrecView::of(&first.xrec.borrow()).untouched();
-        (measured && assumptions::hit(Assumption::XrecOneAcrossNestedValidate)).then(|| first.xrec.clone())
+        measured.then(|| first.xrec.clone())
     }
 
     /// Whether the buffer `r` of the nest whose outermost Validate's trigger runs in frame `o` (the nest's Validates `runs`)
@@ -542,7 +543,7 @@ impl Session {
     }
 
     /// Whether the trigger of the outermost Validate of a nest, in frame `o`, is called as record/validate/
-    /// XRecNestedValidateShapes.al measured (assumption `xrec-one-across-nested-validate`): from the `[Test]` procedure of a test
+    /// XRecNestedValidateShapes.al measured: from the `[Test]` procedure of a test
     /// codeunit (also one naming handlers, no other attribute), directly or through one procedure of that codeunit with no
     /// attribute (XRecTableProcThroughSubscriber.al:1049, :518-525), `[TryFunction]` (under no other try scope; its result
     /// used, or as a statement, which the runner does not tell apart) or `[MessageHandler]`; no event or trigger frame between.

@@ -945,8 +945,8 @@ fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
         } else if name.starts_with("RefusedAssign_") {
             outcome.starts_with(&format!("NotRun(\"{ASSIGN_REFUSED}"))
         } else if name.starts_with("OneXrec_") {
-            // The nest `nested_validate_xrec` gives one xRec (assumption xrec-one-across-nested-validate).
-            outcome == "Pass" && hits.as_slice() == [Assumption::XrecOneAcrossNestedValidate]
+            // The nest `nested_validate_xrec` gives one xRec (record/validate/XRecNestedValidateShapes.al, pinned).
+            outcome == "Pass" && hits.is_empty()
         } else if name.starts_with("Assumed_") {
             outcome == "Pass" && hits.as_slice() == [Assumption::XrecTableProcCallersSubscribers]
         } else {

@@ -13,7 +13,6 @@ use super::Schema;
 use crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS as UPDATE_NO_LOCKS;
 use crate::transactions::{TxModel, TxPhase};
 use crate::{Session, Signal};
-use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::unsupported;
 
 /// Members of the TransactionType option (session-system/ProbeSystemEnumMembers.al:60-75).
@@ -269,9 +268,8 @@ impl Session {
     /// The cell of an Update report run without its request page at `moment`, `None` when no corpus cell measures it.
     /// At the start of the test method at UpdateNoLocks, with nothing before the run but writes, it enters a world:
     /// record/TestTxModelReportRun.al:177-211 Test07/Test08, TestTxModelReportExec.al:137-171 Test06/Test07, :213-239
-    /// Test10/Test11 under AutoCommit, :241-257 Test12 under AutoRollback. Every other cell is the open probe of corpus pull
-    /// request 1488 (`update-report-by-session-type`): no world while the session's type is Update, a world for every other
-    /// type.
+    /// Test10/Test11 under AutoCommit, :241-257 Test12 under AutoRollback. Every other cell is pinned by record/TxTypeUpdateReport.al
+    /// (cited at each arm): no world while the session's type is Update, a world for every other type.
     fn update_report_cell(&self, moment: Option<Moment>, variable_run: bool) -> Option<Cell> {
         use MomentStart::{Commit, TestStart};
         use TxPhase::{Fresh, Read, Write};
@@ -319,7 +317,6 @@ impl Session {
         if cell == Cell::NoWorld && self.tx.assert_depth != 0 {
             return None;
         }
-        assumptions::assume(Assumption::UpdateReportBySessionType);
         Some(cell)
     }
 }

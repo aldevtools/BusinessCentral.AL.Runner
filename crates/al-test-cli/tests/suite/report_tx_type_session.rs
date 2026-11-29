@@ -698,10 +698,10 @@ fn an_update_report_without_its_page_runs_at_the_measured_moments_and_is_refused
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The probe of corpus pull request 1488 (record/TxTypeUpdateReport.al): every test passes. The cells after a Commit or a set
-/// carry the mark of the open probe, and a read of a type a Commit kept (other than Update) the mark of al-runner issue 8605.
+/// record/TxTypeUpdateReport.al (pinned): every test passes clean, the Update report cells after a Commit or a set (TxU01 to
+/// TxU20, TxU27 to TxU33) and the reads of a type a Commit kept (TxU21 to TxU26, TxU34 to TxU38).
 #[test]
-fn the_probe_of_issue_8324_passes_with_its_marks() {
+fn the_probe_of_issue_8324_passes_clean() {
     // Over the System app, for the Integer data items; `run` takes the test codeunit named T.
     let src = format!(
         "{}\n{}",
@@ -710,50 +710,17 @@ fn the_probe_of_issue_8324_passes_with_its_marks() {
         include_str!("../fixtures/outside-sc/Assert.al")
     );
     let o = crate::field_extension_package_ids::run(&[(PROBE_APP_ID, AppKind::Workspace, &src)]);
-    let report = al_builtins::assumptions::by_id("update-report-by-session-type");
-    let commit = al_builtins::assumptions::by_id("commit-keeps-transaction-type");
-    let mut wrong = Vec::new();
-    for (name, outcome, marks) in &o {
-        if *outcome != Outcome::Pass {
-            wrong.push(format!("{name}: {outcome:?}"));
-            continue;
-        }
-        // Every cell but the request page shown (TxU16, TxU17, main's path) and the type reads around a Commit.
-        let cell = [
-            "TxU01", "TxU02", "TxU03", "TxU04", "TxU05", "TxU06", "TxU07", "TxU08", "TxU09", "TxU10", "TxU11", "TxU12",
-            "TxU13", "TxU14", "TxU15", "TxU18", "TxU19", "TxU20", "TxU27", "TxU28", "TxU29", "TxU30", "TxU31", "TxU32",
-            "TxU33",
-        ]
+    let wrong: Vec<_> = o
         .iter()
-        .any(|p| name.starts_with(p));
-        let kept = [
-            "TxU01", "TxU02", "TxU07", "TxU08", "TxU19", "TxU20", "TxU21", "TxU23", "TxU24", "TxU25", "TxU34", "TxU35",
-            "TxU36", "TxU37", "TxU38",
-        ]
-        .iter()
-        .any(|p| name.starts_with(p));
-        let mut want = Vec::new();
-        if cell {
-            want.extend(report);
-        }
-        if kept {
-            want.extend(commit);
-        }
-        let mut got = marks.clone();
-        got.sort();
-        want.sort();
-        if got != want {
-            wrong.push(format!("{name}: marks {got:?}, expected {want:?}"));
-        }
-    }
+        .filter(|(_, r, m)| *r != Outcome::Pass || !m.is_empty())
+        .collect();
     assert_eq!(o.len(), 40, "{o:#?}");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The probe of al-runner issue 8606 (session-system/TxTypeNextTestMethod.al:22-145, pinned): a test method starts with the type
-/// the one before it left, which ran to its end. Reading a carried Browse, Snapshot or Report is clean; a Snapshot a Commit kept
-/// keeps that mark, and an Update report at the start of the test after one that left Update keeps the mark of al-runner issue
-/// 8324.
+/// the one before it left, which ran to its end. Every test passes clean: a carried Browse, Snapshot or Report, a Snapshot a
+/// Commit kept (:100-119 TxN10) and an Update report at the start of the test after one that left Update (:122-145 TxN12).
 #[test]
 fn the_probe_of_issue_8606_carries_the_type_into_the_next_test_method() {
     // Over the System app for the probe's report, whose objects come from the 8324 probe; `run` takes the codeunit named T.
@@ -765,17 +732,9 @@ fn the_probe_of_issue_8606_carries_the_type_into_the_next_test_method() {
         include_str!("../fixtures/outside-sc/Assert.al")
     );
     let o = crate::field_extension_package_ids::run(&[(PROBE_APP_ID, AppKind::Workspace, &src)]);
-    let report = al_builtins::assumptions::by_id("update-report-by-session-type").expect("the entry");
-    let commit = al_builtins::assumptions::by_id("commit-keeps-transaction-type").expect("the entry");
-    let want = |n: &str| match n {
-        // A carried type keeps the marks of how the test before reached it: the Snapshot a Commit kept.
-        "TxN10_StartsWithTheSnapshotACommitKept" => vec![commit],
-        "TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction" => vec![report],
-        _ => vec![],
-    };
     let wrong: Vec<_> = o
         .iter()
-        .filter(|(n, r, m)| *r != Outcome::Pass || *m != want(n))
+        .filter(|(_, r, m)| *r != Outcome::Pass || !m.is_empty())
         .collect();
     assert_eq!(o.len(), 12, "{o:#?}");
     assert!(wrong.is_empty(), "{wrong:#?}");

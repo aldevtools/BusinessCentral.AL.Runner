@@ -341,7 +341,7 @@ impl Session {
     }
 
     /// `TxState::transaction_type` as AL code sees it, through the assumptions it rests on (`TxState::type_origin`): a type a
-    /// Commit kept (record/TxTypeUpdateReport.al TxU21 to TxU26 and TxU34 to TxU38, `commit-keeps-transaction-type`); a type
+    /// Commit kept keeps the marks of how it was reached ([`Self::keep_type_at_commit`]); a type
     /// a test that ran to its end left is pinned (session-system/TxTypeNextTestMethod.al:22-145), one a test that did not
     /// left is not known (`transaction-type-carries-to-next-test`).
     pub(crate) fn transaction_type_seen(&self) -> Result<i32, Signal> {
@@ -367,18 +367,14 @@ impl Session {
         !self.tx.type_origin.unknown
     }
 
-    /// A Commit keeps the type. At Update that is pinned (session-system/ProbeSystemEnumMembers.al:94-110, and Update the
-    /// test before left, TestClearAllTransactionTypeContracts.al:274-286), so a carried Update reads clean after it; any
-    /// other type a Commit kept rests on `commit-keeps-transaction-type` as well.
+    /// A Commit keeps the type: at Update (session-system/ProbeSystemEnumMembers.al:94-110, and Update the test before left,
+    /// TestClearAllTransactionTypeContracts.al:274-286), so a carried Update reads clean after it; and at UpdateNoLocks,
+    /// Snapshot, Browse and Report (record/TxTypeUpdateReport.al:568-574 TxU21, :586-596 TxU23, :598-608 TxU24, :610-620
+    /// TxU25, :770-817 TxU34 to TxU38), where the type keeps the marks of how it was reached.
     pub(crate) fn keep_type_at_commit(&mut self) {
         let origin = &mut self.tx.type_origin;
-        if origin.unknown {
-            return;
-        }
-        if self.tx.transaction_type == UPDATE {
+        if !origin.unknown && self.tx.transaction_type == UPDATE {
             origin.marks = Default::default();
-        } else {
-            origin.marks = origin.marks.with(Assumption::CommitKeepsTransactionType);
         }
     }
 

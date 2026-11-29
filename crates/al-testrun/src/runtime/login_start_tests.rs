@@ -332,13 +332,21 @@ fn the_checks_twin_holds_before_its_thaw_what_the_session_held_before_its_login(
     }
 }
 
-/// [`MAIN`] with a login subscriber that commits: at UpdateNoLocks, the type the login runs at, the Commit keeps the
-/// type and marks it `commit-keeps-transaction-type` (al-vm `Session::keep_type_at_commit`, `TxState::type_origin`).
+/// [`MAIN`] with a login subscriber that sets Snapshot, reads, sets Snapshot again (marked `transaction-type-set-after-start`,
+/// al-vm `Session::set_after_start`) and commits: the Commit keeps the type with its marks (al-vm
+/// `Session::keep_type_at_commit`, `TxState::type_origin`).
 const COMMITS_IN_THE_LOGIN: &str = r#"
 codeunit 77491 "RPL Commit Registration"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Guided Experience", 'OnRegisterManualSetup', '', false, false)]
-    local procedure RegisterManualSetup() begin Commit(); end;
+    local procedure RegisterManualSetup()
+    var G: Record "Guided Experience Item";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        if G.FindFirst() then;
+        CurrentTransactionType(TransactionType::Snapshot);
+        Commit();
+    end;
 }
 "#;
 
@@ -352,7 +360,7 @@ fn transaction_line(state: &crate::login_replay::LoginState) -> String {
         .unwrap_or_default()
 }
 
-// Issue 8211, from the #8528 review: a login that commits at a type other than Update leaves the type's origin (the
+// Issue 8211, from the #8528 review: a login that commits a marked type other than Update leaves the type's origin (the
 // mark a later read of CurrentTransactionType before the first test method is flagged by). A replayed session holds the
 // same origin as a real login, in the transaction line the check compares.
 #[test]
