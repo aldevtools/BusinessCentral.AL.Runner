@@ -310,12 +310,19 @@ pub(super) fn read_from_yaml(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut
 /// the default or the UTF-8 encoding with UTF-8 bytes is PR 1515's (JsonYamlUtf8.al `bt1`, `bt4`: no byte order mark).
 fn stream_text(stream: &mut Value) -> Result<Option<String>, Signal> {
     use crate::stream::Encoding;
-    let enc = crate::stream::in_stream_encoding(stream)?;
+    // A Blob an MS-DOS stream wrote U+0301 to is read here only (`stream_msdos_acute`).
+    let (enc, pos, bytes) = match crate::stream_msdos_acute::yaml_stream(stream)? {
+        Some(read) => read,
+        None => (
+            crate::stream::in_stream_encoding(stream)?,
+            crate::stream::in_stream_pos(stream)?,
+            crate::stream::in_stream_rest(stream)?,
+        ),
+    };
     // A read from a position after the start (JsonYamlFinalStreams.al:195-202 `whole-second-read`, `partial-read`).
-    if crate::stream::in_stream_pos(stream)? > 0 {
+    if pos > 0 {
         assume(Assumption::ReadFromYamlFinalShapes);
     }
-    let bytes = crate::stream::in_stream_rest(stream)?;
     if utf16_written(&bytes) {
         assume(Assumption::ReadFromYamlFinalShapes);
         return Ok(None);
