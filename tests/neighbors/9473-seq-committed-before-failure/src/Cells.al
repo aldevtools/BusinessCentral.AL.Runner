@@ -196,7 +196,7 @@ codeunit 52726 "N94 Page After"
     Subtype = Test;
     var Fx: Codeunit "N94 Fx";
     [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('N94PA', 1, 1); Fx.Mixed('PA-B1'); Commit(); end;
-    [Test] [HandlerFunctions('PageClose')] procedure B_Fails() var P: Page "N94 Page"; begin Fx.Put('PA-C1'); P.Run(); Fx.Put('PA-C2'); Error('B deliberate'); end;
+    [Test] [HandlerFunctions('PageClose')] procedure B_Fails() begin Fx.Put('PA-C1'); Page.Run(Page::"N94 Page"); Fx.Put('PA-C2'); Error('B deliberate'); end;
     [PageHandler] procedure PageClose(var P: TestPage "N94 Page") begin P.Close(); end;
     [Test] procedure C_Reads() begin Error('OBS %1', Fx.State('N94PA')); end;
 }

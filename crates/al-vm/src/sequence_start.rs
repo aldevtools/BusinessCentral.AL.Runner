@@ -19,9 +19,11 @@ use al_builtins::value::{LibraryValue, Value};
 use std::collections::{HashMap, HashSet};
 
 mod interval;
+mod page_kinds;
 mod stretch_kinds;
 mod tx_changes;
 pub use interval::{Interval, Reached};
+pub(crate) use page_kinds::PageCallKind;
 pub(crate) use stretch_kinds::of_measured_kind;
 pub(crate) use tx_changes::{RollbackBy, SequenceStep};
 
@@ -74,9 +76,13 @@ pub struct DataAccess {
     pub ref_loads: RefLoads,
     /// Calls of a Page or TestPage method from AL code (counted in no other field).
     pub page_calls: u64,
-    /// The TestPage OpenEdit, OpenNew, OpenView and Trap calls of `page_calls`: a TestPage the test opens itself, which the
-    /// cells of corpus PR 1713 do not have (EG :536 runs its page by Page.Run and a handler).
-    pub test_page_opens: u64,
+    /// The calls of `page_calls` that no TestPage cell makes after the Commit() ([`PageCallKind::after_commit`]).
+    pub unmeasured_page_calls: u64,
+    /// The calls of `page_calls` that no TestPage cell makes between the insert and the Commit() ([`PageCallKind::stretch`]).
+    pub unmeasured_stretch_page_calls: u64,
+    /// Record writes and AL Commit() calls made while code of a page runs, and errors that leave a routine of a page: the
+    /// pages of the TestPage cells have no code ([`page_kinds`]).
+    pub page_code_effects: u64,
     /// Calls from AL code of any other RecordRef, FieldRef or KeyRef method, of one on a temporary RecordRef or one of
     /// another company, of a Query method, and of a session builtin other than NumberSequence and CompanyName
     /// (IsolatedStorage, CompanyProperty, UserId, ...).
@@ -359,6 +365,9 @@ impl Session {
             if matches!(kind, TableCall::Record { temporary: false, .. }) {
                 access.record_writes += written;
             }
+            if written > 0 && self.running_page_code() {
+                self.access_notes.access.page_code_effects += written;
+            }
         }
         out
     }
@@ -454,14 +463,29 @@ impl Session {
         self.access_notes.access.unmeasured_kind_calls += 1;
     }
 
-    /// AL code called a Page or TestPage method ([`DataAccess::page_calls`]).
-    pub(crate) fn note_page_call(&mut self, method: PageOp) {
+    /// AL code called a Page or TestPage method on page object `page` (`None`: not known) ([`DataAccess::page_calls`]).
+    pub(crate) fn note_page_call(&mut self, method: PageOp, page: Option<usize>) {
+        let page_type = page
+            .and_then(|o| self.engine.object_facts.get(o))
+            .and_then(|f| f.page_type.as_ref());
+        let kind = PageCallKind::of(method, page_type);
         let access = &mut self.access_notes.access;
         access.page_calls += 1;
-        access.test_page_opens += u64::from(matches!(
-            method,
-            PageOp::TestPageOpenEdit | PageOp::TestPageOpenNew | PageOp::TestPageOpenView | PageOp::TestPageTrap
-        ));
+        access.unmeasured_page_calls += u64::from(!kind.after_commit);
+        access.unmeasured_stretch_page_calls += u64::from(!kind.stretch);
+    }
+
+    /// An error leaves a routine of `object` ([`DataAccess::page_code_effects`] when it is a page).
+    pub(crate) fn note_error_leaving(&mut self, object: usize) {
+        if self.engine.program.objects.heads()[object].is_kind(al_ir::ObjKind::Page) {
+            self.access_notes.access.page_code_effects += 1;
+        }
+    }
+
+    /// Code of a page runs: a frame of a page object is on the call stack.
+    fn running_page_code(&self) -> bool {
+        let heads = self.engine.program.objects.heads();
+        self.frames.iter().any(|&o| heads[o].is_kind(al_ir::ObjKind::Page))
     }
 
     /// The innermost running frame is code of Microsoft's apps ([`Session::of_microsoft_app`]).
@@ -557,6 +581,9 @@ impl Session {
     pub(crate) fn commit_as(&mut self, by: CommitBy) {
         if by == CommitBy::Statement {
             self.runner_log_commit();
+            if self.running_page_code() {
+                self.access_notes.access.page_code_effects += 1;
+            }
         }
         self.access_notes.commit_by = Some(by);
         self.commit_transaction();

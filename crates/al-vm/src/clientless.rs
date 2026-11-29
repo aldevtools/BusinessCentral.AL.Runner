@@ -372,11 +372,7 @@ impl Session {
                 return Err(self.no_client_refusal("Page.RunModal on a Page variable with a record"));
             }
             (PageOp::PageRunStatic | PageOp::PageRunModalStatic, None, [Value::Integer(id)]) => {
-                let heads = self.engine.program.objects.heads();
-                let found = heads.iter().position(|o| {
-                    o.is_kind(al_ir::ObjKind::Page) && o.id.is_some_and(|i| i64::from(i) == i64::from(*id))
-                });
-                match found {
+                match u32::try_from(*id).ok().and_then(|id| self.compiled_page(id)) {
                     Some(object) => (object, method == PageOp::PageRunModalStatic),
                     // No such page: the error of a session with a client, raised before anything opens.
                     None => return Ok(()),

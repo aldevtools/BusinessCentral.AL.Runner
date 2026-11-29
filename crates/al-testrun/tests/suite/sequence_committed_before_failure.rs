@@ -110,7 +110,7 @@ codeunit 50804 "P9 EG"
     Subtype = Test;
     var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
     [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9EG', 1, 1); NumberSequence.Next('P9EG'); F.Mixed('EG-B1'); Commit(); end;
-    [Test] [HandlerFunctions('PageClose')] procedure B_PageFails() var P: Page "P9 Page"; begin Rows.Put('EG-C1'); P.Run(); Rows.Put('EG-C2'); Error('B deliberate'); end;
+    [Test] [HandlerFunctions('PageClose')] procedure B_PageFails() begin Rows.Put('EG-C1'); Page.Run(Page::"P9 Page"); Rows.Put('EG-C2'); Error('B deliberate'); end;
     [Test] procedure C_EGReads() begin Error('OBS %1', F.State('P9EG')); end;
     [PageHandler] procedure PageClose(var P: TestPage "P9 Page") begin P.Close(); end;
 }
@@ -160,8 +160,7 @@ fn an_untrusted_failure_keeps_mains_refusal() {
 
 // Shapes the cells do not measure keep main's refusal: no Record write between the insert and the Commit() (only a
 // temporary Record), a Page call between the insert and the Commit(), a Commit() inside a guarded Codeunit.Run, a
-// Commit() inside an event subscriber, a TestPage the failed test opens after the Commit() (EG runs its page by Page.Run
-// and a handler), a failed test that writes no row after the Commit() (each cell writes one in the failed test itself),
+// Commit() inside an event subscriber, a failed test that writes no row after the Commit() (each cell writes one in the failed test itself),
 // also when the insert's test writes one after its Commit(), and a builtin of a kind the stretch of the cells does not
 // have between the insert and the Commit() (IsolatedStorage, an unguarded Codeunit.Run).
 const NOT_MEASURED: &str = r#"
@@ -182,14 +181,6 @@ codeunit 50801 "P9 Page Between"
     [Test] procedure B_WritesFails() begin Rows.Put('PB-C1'); Error('B deliberate'); end;
     [Test] procedure C_PBReads() begin Error('OBS %1', F.State('P9PB')); end;
     [PageHandler] procedure PageClose(var P: TestPage "P9 Page") begin P.Close(); end;
-}
-codeunit 50811 "P9 TestPage After"
-{
-    Subtype = Test;
-    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
-    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9TA', 1, 1); NumberSequence.Next('P9TA'); F.Mixed('TA-B1'); Commit(); end;
-    [Test] procedure B_TestPageFails() var P: TestPage "P9 Page"; begin Rows.Put('TA-C1'); P.OpenView(); P.Close(); Rows.Put('TA-C2'); Error('B deliberate'); end;
-    [Test] procedure C_TAReads() begin Error('OBS %1', F.State('P9TA')); end;
 }
 codeunit 50812 "P9 No Write After"
 {
@@ -264,7 +255,6 @@ fn shapes_the_cells_do_not_measure_keep_mains_refusal() {
         "C_PBReads",
         "C_GRReads",
         "C_SBReads",
-        "C_TAReads",
         "C_WAReads",
         "C_WIReads",
         "C_ISReads",
@@ -320,4 +310,217 @@ fn a_commit_outside_the_bodys_own_frame_keeps_mains_refusal_on_every_major() {
             assert!(!r.3.contains(&ID), "{test}: {r:?}");
         }
     }
+}
+
+/// The pages of the TestPage cells (SqTestPageFixture.al page 79585, SqMixedAccessFixture.al page 79523): a card and a list
+/// over one table, with no code of their own.
+const PAGES: &str = r#"
+table 50820 "P9 Desc" { fields { field(1; K; Code[30]) { } field(2; Description; Text[50]) { } } keys { key(PK; K) { Clustered = true; } } }
+page 50820 "P9 Desc Card" { PageType = Card; SourceTable = "P9 Desc"; layout { area(Content) { field(K; Rec.K) { } field(Description; Rec.Description) { } } } }
+page 50821 "P9 Desc List" { PageType = List; SourceTable = "P9 Desc"; layout { area(Content) { repeater(R) { field(K; Rec.K) { } field(Description; Rec.Description) { } } } } }
+codeunit 50822 "P9 Descs"
+{
+    procedure Put(K: Text) var D: Record "P9 Desc"; begin D.K := CopyStr(K, 1, 30); D.Insert(); end;
+    procedure RunCard(K: Text) var D: Record "P9 Desc"; begin D.K := CopyStr(K, 1, 30); D.SetRecFilter(); Page.Run(Page::"P9 Desc Card", D); end;
+}
+"#;
+
+// Corpus PR 1713 (open), commit f9d58561f (unpushed), SqTestPageAfterCommit.al: TestPages between the earlier test's
+// Commit() and the failure keep the sequence. TA card OpenEdit, GoToKey, SetValue, Close; TD card OpenNew; TE card OpenView
+// and Close; TF list OpenView, failure by TestField.AssertEquals; TI the pages in a passing test before the failed one;
+// TK the failed test's own Commit(), a page edit, a number taken, then an AssertEquals failure; TL Trap and Page.Run;
+// TM a card edit between the insert and the Commit().
+const PAGE_CELLS: &str = r#"
+codeunit 50830 "P9 TA"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9TPA', 1, 1); NumberSequence.Next('P9TPA'); D.Put('TA-B1'); F.Mixed('TA-X'); Commit(); D.Put('TA-B2'); end;
+    [Test] procedure B_CardEditFails() var P: TestPage "P9 Desc Card"; begin D.Put('TA-C1'); P.OpenEdit(); P.GoToKey('TA-B1'); P.Description.SetValue('TAb'); P.Close(); D.Put('TA-C2'); Error('B deliberate'); end;
+    [Test] procedure C_TAReads() begin Error('OBS %1', F.State('P9TPA')); end;
+}
+codeunit 50831 "P9 TD"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9TPD', 1, 1); NumberSequence.Next('P9TPD'); D.Put('TD-B1'); F.Mixed('TD-X'); Commit(); end;
+    [Test] procedure B_CardNewFails() var P: TestPage "P9 Desc Card"; begin D.Put('TD-C1'); P.OpenNew(); P.K.SetValue('TD-P1'); P.Description.SetValue('TDb'); P.Close(); D.Put('TD-C2'); Error('B deliberate'); end;
+    [Test] procedure C_TDReads() begin Error('OBS %1', F.State('P9TPD')); end;
+}
+codeunit 50832 "P9 TE"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9TPE', 1, 1); NumberSequence.Next('P9TPE'); D.Put('TE-B1'); F.Mixed('TE-X'); Commit(); end;
+    [Test] procedure B_CardViewFails() var P: TestPage "P9 Desc Card"; begin D.Put('TE-C1'); P.OpenView(); P.GoToKey('TE-B1'); P.Close(); D.Put('TE-C2'); Error('B deliberate'); end;
+    [Test] procedure C_TEReads() begin Error('OBS %1', F.State('P9TPE')); end;
+}
+codeunit 50833 "P9 TF"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9TPF', 1, 1); NumberSequence.Next('P9TPF'); D.Put('TF-B1'); F.Mixed('TF-X'); Commit(); end;
+    [Test] procedure B_ListAssertFails() var P: TestPage "P9 Desc List"; begin D.Put('TF-C1'); P.OpenView(); P.GoToKey('TF-B1'); P.Description.AssertEquals('TFb'); end;
+    [Test] procedure C_TFReads() begin Error('OBS %1', F.State('P9TPF')); end;
+}
+codeunit 50834 "P9 TI"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9TPI', 1, 1); NumberSequence.Next('P9TPI'); D.Put('TI-B1'); F.Mixed('TI-X'); Commit(); end;
+    [Test] procedure B_PagesPass() var P: TestPage "P9 Desc Card"; L: TestPage "P9 Desc List"; begin D.Put('TI-C1'); P.OpenEdit(); P.GoToKey('TI-B1'); P.Description.SetValue('TIb'); P.Close(); L.OpenView(); L.Close(); end;
+    [Test] procedure C_WritesFails() begin D.Put('TI-D1'); Error('C deliberate'); end;
+    [Test] procedure D_TIReads() begin Error('OBS %1', F.State('P9TPI')); end;
+}
+codeunit 50835 "P9 TK"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9TPK', 1, 1); NumberSequence.Next('P9TPK'); D.Put('TK-B1'); F.Mixed('TK-X'); Commit(); end;
+    [Test] procedure B_CommitsPagesTakesFails() var P: TestPage "P9 Desc Card"; L: TestPage "P9 Desc List"; begin D.Put('TK-C1'); Commit(); P.OpenEdit(); P.GoToKey('TK-B1'); P.Description.SetValue('TKb'); P.Close(); NumberSequence.Next('P9TPK'); D.Put('TK-E'); L.OpenView(); L.GoToKey('TK-B1'); L.Description.AssertEquals('TKx'); end;
+    [Test] procedure C_TKReads() begin Error('OBS %1', F.State('P9TPK')); end;
+}
+codeunit 50836 "P9 TL"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9TPL', 1, 1); NumberSequence.Next('P9TPL'); D.Put('TL-B1'); F.Mixed('TL-X'); Commit(); end;
+    [Test] procedure B_TrapRunFails() var P: TestPage "P9 Desc Card"; begin D.Put('TL-C1'); P.Trap(); D.RunCard('TL-B1'); P.Description.SetValue('TLb'); P.Close(); D.Put('TL-C2'); Error('B deliberate'); end;
+    [Test] procedure C_TLReads() begin Error('OBS %1', F.State('P9TPL')); end;
+}
+codeunit 50837 "P9 TM"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsEditsCommits() var P: TestPage "P9 Desc Card"; begin NumberSequence.Insert('P9TPM', 1, 1); NumberSequence.Next('P9TPM'); D.Put('TM-B1'); P.OpenEdit(); P.GoToKey('TM-B1'); P.Description.SetValue('TMa'); P.Close(); Commit(); D.Put('TM-B2'); end;
+    [Test] procedure B_WritesFails() begin D.Put('TM-C1'); Error('B deliberate'); end;
+    [Test] procedure C_TMReads() begin Error('OBS %1', F.State('P9TPM')); end;
+}
+"#;
+
+#[test]
+fn the_testpages_of_the_cells_keep_the_sequence_on_every_major() {
+    for target in majors() {
+        let o = cells_on(&format!("{PAGES}\n{PAGE_CELLS}"), target.as_ref());
+        for test in [
+            "C_TAReads",
+            "C_TDReads",
+            "C_TEReads",
+            "C_TFReads",
+            "D_TIReads",
+            "C_TLReads",
+            "C_TMReads",
+        ] {
+            flagged(&o, test, "OBS cur=1 next=2");
+        }
+        flagged(&o, "C_TKReads", "OBS cur=2 next=3");
+    }
+}
+
+// Page shapes no cell measures keep main's refusal: a ListPart opened as a TestPage (137140 opens a subform), an action
+// invoked, a TestPage Next, Run of a Page variable (EG and TL name the page by id), a page trigger that writes, a page trigger that commits, a failure raised in a page trigger
+// (OnValidate from SetValue), and between the insert and the Commit() a card OpenView or a list page edit (TM edits a
+// card).
+const PAGE_NOT_MEASURED: &str = r#"
+page 50823 "P9 Desc Part" { PageType = ListPart; SourceTable = "P9 Desc"; layout { area(Content) { repeater(R) { field(K; Rec.K) { } } } } }
+page 50824 "P9 Desc Act" { PageType = Card; SourceTable = "P9 Desc"; layout { area(Content) { field(K; Rec.K) { } } } actions { area(Processing) { action(Act) { trigger OnAction() begin end; } } } }
+page 50825 "P9 Desc Writes" { PageType = Card; SourceTable = "P9 Desc"; layout { area(Content) { field(K; Rec.K) { } } } trigger OnOpenPage() var R: Record "Row"; begin R.K := 'PAGE-W'; R.Insert(); end; }
+page 50826 "P9 Desc Commits" { PageType = Card; SourceTable = "P9 Desc"; layout { area(Content) { field(K; Rec.K) { } } } trigger OnOpenPage() begin Commit(); end; }
+page 50827 "P9 Desc Raises" { PageType = Card; SourceTable = "P9 Desc"; layout { area(Content) { field(K; Rec.K) { } field(Description; Rec.Description) { trigger OnValidate() begin Error('page says no'); end; } } } }
+codeunit 50840 "P9 Part"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9NPA', 1, 1); NumberSequence.Next('P9NPA'); D.Put('NPA-B1'); F.Mixed('NPA-X'); Commit(); end;
+    [Test] procedure B_PartFails() var P: TestPage "P9 Desc Part"; begin D.Put('NPA-C1'); P.OpenView(); P.Close(); D.Put('NPA-C2'); Error('B deliberate'); end;
+    [Test] procedure C_NPAReads() begin Error('OBS %1', F.State('P9NPA')); end;
+}
+codeunit 50841 "P9 Action"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9NAC', 1, 1); NumberSequence.Next('P9NAC'); D.Put('NAC-B1'); F.Mixed('NAC-X'); Commit(); end;
+    [Test] procedure B_ActionFails() var P: TestPage "P9 Desc Act"; begin D.Put('NAC-C1'); P.OpenEdit(); P.Act.Invoke(); P.Close(); D.Put('NAC-C2'); Error('B deliberate'); end;
+    [Test] procedure C_NACReads() begin Error('OBS %1', F.State('P9NAC')); end;
+}
+codeunit 50842 "P9 Next"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9NNX', 1, 1); NumberSequence.Next('P9NNX'); D.Put('NNX-B1'); F.Mixed('NNX-X'); Commit(); end;
+    [Test] procedure B_NextFails() var L: TestPage "P9 Desc List"; begin D.Put('NNX-C1'); L.OpenView(); if L.Next() then; L.Close(); D.Put('NNX-C2'); Error('B deliberate'); end;
+    [Test] procedure C_NNXReads() begin Error('OBS %1', F.State('P9NNX')); end;
+}
+codeunit 50843 "P9 Trigger Writes"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9NTW', 1, 1); NumberSequence.Next('P9NTW'); D.Put('NTW-B1'); F.Mixed('NTW-X'); Commit(); end;
+    [Test] procedure B_WritingPageFails() var P: TestPage "P9 Desc Writes"; begin D.Put('NTW-C1'); P.OpenView(); P.Close(); D.Put('NTW-C2'); Error('B deliberate'); end;
+    [Test] procedure C_NTWReads() begin Error('OBS %1', F.State('P9NTW')); end;
+}
+codeunit 50844 "P9 Trigger Commits"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9NTC', 1, 1); NumberSequence.Next('P9NTC'); D.Put('NTC-B1'); F.Mixed('NTC-X'); Commit(); end;
+    [Test] procedure B_CommittingPageFails() var P: TestPage "P9 Desc Commits"; begin D.Put('NTC-C1'); P.OpenView(); P.Close(); D.Put('NTC-C2'); Error('B deliberate'); end;
+    [Test] procedure C_NTCReads() begin Error('OBS %1', F.State('P9NTC')); end;
+}
+codeunit 50845 "P9 Trigger Raises"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9NTR', 1, 1); NumberSequence.Next('P9NTR'); D.Put('NTR-B1'); F.Mixed('NTR-X'); Commit(); end;
+    [Test] procedure B_PageRaises() var P: TestPage "P9 Desc Raises"; begin D.Put('NTR-C1'); P.OpenEdit(); P.GoToKey('NTR-B1'); P.Description.SetValue('x'); end;
+    [Test] procedure C_NTRReads() begin Error('OBS %1', F.State('P9NTR')); end;
+}
+codeunit 50848 "P9 Page Variable"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9NPV', 1, 1); NumberSequence.Next('P9NPV'); D.Put('NPV-B1'); F.Mixed('NPV-X'); Commit(); end;
+    [Test] [HandlerFunctions('CardClose')] procedure B_PageVariableFails() var P: Page "P9 Desc Card"; begin D.Put('NPV-C1'); P.Run(); D.Put('NPV-C2'); Error('B deliberate'); end;
+    [Test] procedure C_NPVReads() begin Error('OBS %1', F.State('P9NPV')); end;
+    [PageHandler] procedure CardClose(var P: TestPage "P9 Desc Card") begin P.Close(); end;
+}
+codeunit 50846 "P9 Stretch View"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsViewsCommits() var P: TestPage "P9 Desc Card"; begin NumberSequence.Insert('P9NSV', 1, 1); NumberSequence.Next('P9NSV'); D.Put('NSV-B1'); P.OpenView(); P.Close(); Commit(); end;
+    [Test] procedure B_WritesFails() begin D.Put('NSV-C1'); Error('B deliberate'); end;
+    [Test] procedure C_NSVReads() begin Error('OBS %1', F.State('P9NSV')); end;
+}
+codeunit 50847 "P9 Stretch List"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsEditsCommits() var L: TestPage "P9 Desc List"; begin NumberSequence.Insert('P9NSL', 1, 1); NumberSequence.Next('P9NSL'); D.Put('NSL-B1'); L.OpenEdit(); L.GoToKey('NSL-B1'); L.Description.SetValue('x'); L.Close(); Commit(); end;
+    [Test] procedure B_WritesFails() begin D.Put('NSL-C1'); Error('B deliberate'); end;
+    [Test] procedure C_NSLReads() begin Error('OBS %1', F.State('P9NSL')); end;
+}
+"#;
+
+#[test]
+fn page_shapes_the_cells_do_not_measure_keep_mains_refusal() {
+    let o = cells_on(&format!("{PAGES}\n{PAGE_NOT_MEASURED}"), None);
+    let served = [
+        "C_NPAReads",
+        "C_NACReads",
+        "C_NNXReads",
+        "C_NPVReads",
+        "C_NTWReads",
+        "C_NTCReads",
+        "C_NTRReads",
+        "C_NSVReads",
+        "C_NSLReads",
+    ]
+    .into_iter()
+    .filter(|test| {
+        let r = row(&o, test);
+        !not_run(&r.2, "number sequence") || r.3.contains(&ID)
+    })
+    .collect::<Vec<_>>();
+    assert!(served.is_empty(), "served: {served:?}\n{o:?}");
 }

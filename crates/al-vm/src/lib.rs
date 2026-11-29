@@ -2739,6 +2739,7 @@ impl Session {
             if e.call_stack.is_empty() {
                 self.error_raised_in = Some(object);
             }
+            self.note_error_leaving(object);
             self.add_leaving_frame(e, object, top);
         }
         self.profile_leave();

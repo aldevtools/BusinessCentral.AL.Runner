@@ -6,8 +6,9 @@
 //! corpus PR 1713 (open) SqEarlierCommit.al EA-EG reaches four kinds beside its Record writes, through
 //! tests/al-language-isolation-probe/src/SqMixedAccessFixture.al: a temporary Record (TempRecord :402), session builtins
 //! (Builtins :416), a Query read (QueryRead :426) and RecordRef calls (RecordRefExtra :439). A builtin on AL values alone
-//! (Format there, text and number functions) reads and writes nothing a transaction holds. Every other builtin, a DotNet
-//! call among them, is a kind no cell has between the insert and the Commit() (a Page, Report, XMLport, Codeunit.Run,
+//! (Format there, text and number functions) reads and writes nothing a transaction holds. A Page or TestPage method is
+//! judged by `page_kinds.rs` (TM edits a card between the insert and the Commit()). Every other builtin, a DotNet call
+//! among them, is a kind no cell has between the insert and the Commit() (a Report, XMLport, Codeunit.Run,
 //! IsolatedStorage, HttpClient, ...).
 
 use al_builtins::builtin_id::{BuiltinId, ids};
@@ -95,7 +96,10 @@ pub(crate) fn of_measured_kind(id: BuiltinId, args: usize) -> bool {
     let name = id.name();
     let (family, method) = name.split_once('.').unwrap_or((name, ""));
     let method = method.split_once('#').map_or(method, |(m, _)| m);
+    // A Page or TestPage method: `Session::note_page_call` counts it by `PageCallKind`.
+    let page = al_builtins::pagebuiltins::REGISTRY.iter().any(|(n, _)| *n == name);
     session
+        || page
         || FAMILIES.contains(&family)
         || (family == "System" && (SYSTEM_VALUES.contains(&method) || method.starts_with("Evaluate")))
 }
@@ -117,12 +121,12 @@ mod tests {
             assert!(measured(name, 0), "{name}");
         }
         assert!(measured("System.WorkDate#1", 0));
+        assert!(measured("Page.Run#2", 0), "judged by page_kinds");
         assert!(!measured("System.WorkDate#1", 1));
         for name in [
             "IsolatedStorage.Set#1",
             "Codeunit.Run#1",
             "Report.Run#1",
-            "Page.Run#1",
             "System.Sleep#1",
         ] {
             assert!(!measured(name, 0), "{name}");

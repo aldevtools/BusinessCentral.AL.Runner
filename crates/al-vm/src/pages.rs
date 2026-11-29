@@ -379,6 +379,14 @@ pub(crate) use state::{
 };
 
 impl Session {
+    /// The object index of the page with id `id`, if the program compiled it.
+    pub(crate) fn compiled_page(&self, id: u32) -> Option<usize> {
+        let heads = self.engine.program.objects.heads();
+        heads
+            .iter()
+            .position(|o| o.is_kind(al_ir::ObjKind::Page) && o.id == Some(id))
+    }
+
     /// `TP.Ctl`: a handle on control `control` of the test page `page`.
     pub(crate) fn page_control(&mut self, page: Value, control: usize, runtime: bool) -> Result<Value, Signal> {
         match page {

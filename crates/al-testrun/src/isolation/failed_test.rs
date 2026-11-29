@@ -314,10 +314,12 @@ impl CodeunitSequences {
     /// (EC :226; ED :298 the control, passing), an asserterror after the failed test's own Commit() (EE :374), two failed
     /// tests after (EF :460) and a Page.Run in the failed test after the Commit() (EG :536). Each cell has the Commit() in
     /// the inserting body's own frame, a failure the runner trusts, and a Record write in the failed test's own body after
-    /// the Commit() (MA's B2, EA-EG's C1 and C2). Not measured: a Commit() in a procedure the body calls, a handler, an
-    /// unguarded or guarded Codeunit.Run or an event subscriber; a Page call or a builtin of another kind between the
-    /// insert and the Commit(); a TestPage the tests open themselves (OpenEdit, OpenNew, OpenView, Trap) between the
-    /// Commit() and the failure; a failed test that writes no Record after the Commit().
+    /// the Commit() (MA's B2, EA-EG's C1 and C2). Corpus PR 1713, commit f9d58561f (not pushed yet),
+    /// SqTestPageAfterCommit.al TA-TM: the TestPage calls al-vm `sequence_start/page_kinds.rs` names, on pages with no
+    /// code, between the Commit() and the failure (TA-TL) and between the insert and the Commit() (TM). Not measured: a
+    /// Commit() in a procedure the body calls, a handler, an unguarded or guarded Codeunit.Run or an event subscriber; a
+    /// builtin of another kind between the insert and the Commit(); another Page or TestPage call or page type; a page's
+    /// code that writes, commits or raises; a failed test that writes no Record after the Commit().
     /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
@@ -352,9 +354,10 @@ impl CodeunitSequences {
                     commit.kind == TxPointKind::Commit(CommitBy::Statement)
                         && session.statement_commit_place(at) == Some(CommitPlace::Body)
                         && commit.access.record_writes > insert.record_writes
-                        && commit.access.page_calls == insert.page_calls
+                        && commit.access.unmeasured_stretch_page_calls == insert.unmeasured_stretch_page_calls
                         && commit.access.unmeasured_kind_calls == insert.unmeasured_kind_calls
-                        && failure.access.test_page_opens == commit.access.test_page_opens
+                        && failure.access.unmeasured_page_calls == commit.access.unmeasured_page_calls
+                        && failure.access.page_code_effects == insert.page_code_effects
                         && failure.access.record_writes > failed_test_writes
                 }) && in_body
             });

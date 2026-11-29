@@ -31,10 +31,13 @@ pub enum Reached {
 impl Reached {
     /// What AL code reached between `from` and `to`.
     pub fn of(from: &DataAccess, to: &DataAccess) -> Reached {
-        // Page calls are read only by `measured_leaves`, the kinds of builtins only by `committed_after_insert`.
+        // Page calls are read only by `measured_leaves`, the kinds of builtins and of page calls and the effects of page
+        // code only by `committed_after_insert`.
         let pages = |a: &DataAccess| DataAccess {
             page_calls: 0,
-            test_page_opens: 0,
+            unmeasured_page_calls: 0,
+            unmeasured_stretch_page_calls: 0,
+            page_code_effects: 0,
             unmeasured_kind_calls: 0,
             ..*a
         };

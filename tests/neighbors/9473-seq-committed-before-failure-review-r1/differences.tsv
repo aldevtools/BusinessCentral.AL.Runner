@@ -1,0 +1,9 @@
+# key	entry	version
+N95 TA Card Edit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TA)
+N95 TD Card New::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TD)
+N95 TF List Assert::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TF)
+N95 TI Pages Pass::D_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TI)
+N95 TK Own Commit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TK)
+N95 TL Trap Run::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TL)
+N95 TM Edit Between::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TM)
+N95 Page Trigger Reads::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TE with page code that only reads: no cell has page code; it reads as the failed test's own code after the Commit() does in EA-EG; writes, commits and raises of page code refuse)
