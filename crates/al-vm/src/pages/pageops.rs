@@ -899,7 +899,10 @@ impl Session {
                         }
                         None => unsupported(format!("CurrPage.Caption with {}", v.describe())),
                     },
-                    None => Ok(Value::Text(self.page_caption(st).into())),
+                    None => {
+                        self.refuse_kept_open_caption(st)?;
+                        Ok(Value::Text(self.page_caption(st).into()))
+                    }
                 }
             }
             // `ObjectId(UseNames)` (CurrPage and a Page variable alike, open or not): `Page <id>`, or with names, the
