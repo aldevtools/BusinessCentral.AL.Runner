@@ -1,2 +1,2 @@
 # key	entry
-IS Companies Tests::OtherCompany_InstallRow_WithDependencyCompanyOpenSubscriber	REFUSED session.install-events-other-company (owner decision 2026-11-29, issue 9470; corpus PR 1589 IsInstallSessionTests.al:65 measures the events in every company)
+IS Companies Tests::OtherCompany_InstallRow_WithDependencyCompanyOpenSubscriber	REFUSED IS Companies Seed in company IS Other Co: install code wrote it there
