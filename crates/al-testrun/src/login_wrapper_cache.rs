@@ -11,7 +11,8 @@
 //!   setup into a temporary record, Clear()s a second temporary record and filters it on "Company Name" = ''. The test
 //!   reads Checked, Activated and Loaded Yes, No, Yes, Disabled No, the first temporary record with no row and no filter,
 //!   the second with no row and the filter "Company Name: ''", in both kinds of session (the first table asked is "User
-//!   Login" 9008, or the login subscriber's own write); BC 29.0 locally, 27-29 by the CI matrix.
+//!   Login" 9008, or the login subscriber's own write); a local BC of the newest supported major, and the CI matrix on the
+//!   three supported majors.
 //! - the wrapper probe, corpus branch `probe-login-wrapper-singleinstance-9512` (commit e5d25ae84, pull request not yet
 //!   opened), LwLoginWrapperTests.al:216 WrapperEmptySetup_AfterLogin (cell W1), with LwXaLoginWrapper.al: the same cache
 //!   reached through a wrapper ("LT LW XA Wrapper" 98904, not SingleInstance, bound automatically) whose subscribers of
