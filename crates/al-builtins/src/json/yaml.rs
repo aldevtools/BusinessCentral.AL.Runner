@@ -2,14 +2,14 @@
 //! P88 `json/P88ObjectPathYaml.al`, PnA `PnAJsonYaml.al`, Dc `DcJsonLeads.al`, Probe `TestProbeJsonContracts.al`.
 //!
 //! `JsonObject.WriteToYaml` and `ReadFromYaml` (the call forms: what a failed read answers, the depth
-//! limits, which texts read unmarked). `json/yaml/read/` is the one YAML reader: `scan.rs` cuts the
+//! limits, which shapes read marked). `json/yaml/read/` is the one YAML reader: `scan.rs` cuts the
 //! tokens the way libyaml does, `mod.rs` parses them and converts the tree to what BC hands on to
 //! JSON (null forms, `(Collection)` keys, duplicate keys, %TAG resolution), and `tags.rs` owns what a
 //! tagged scalar or key reads as (int, float, bool, timestamp, null, str, percent escapes); it
-//! refuses the characters, tags and forms no probe measured. Its rules cite corpus PRs 1493, 1515,
-//! 1519 and 1530 through the assumption `read-from-yaml-probed-shapes`, and PR 1549 through `read-
-//! from-yaml-final-shapes`, until they are pinned. Entry points: `read_from_yaml`, `write_to_yaml`,
-//! `read::document`.
+//! refuses the characters, tags and forms no probe measured. Its rules cite the pinned probes
+//! JsonYamlBlankLines.al, JsonYamlUtf8.al, JsonYamlPunctMatrix.al and JsonYamlRemaining.al (corpus PRs
+//! 1493, 1515, 1519, 1530), and PR 1549 through `read-from-yaml-final-shapes` until it is pinned. Entry
+//! points: `read_from_yaml`, `write_to_yaml`, `read::document`.
 
 use super::{
     Handle, JsonNode, Reader, Scalar, invalid_json, new_handle, read_from, read_text_into, recv, with_node, write,
@@ -201,36 +201,6 @@ pub(super) fn write_to_yaml(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     Ok(Value::Boolean(true))
 }
 
-/// The texts the pinned corpus reads, each with the statement form (`corpus/tests/al-language/json/`): P88:210-224,
-/// PnA:150-155, Dc:189-199, Probe:573-574 (an AL `\n` there is a backslash and an `n`), and `TestJsonRuntimeContracts.al:256`.
-/// Every other read runs through the assumption `read-from-yaml-probed-shapes`.
-const PINNED: [&str; 24] = [
-    "",
-    "{a: 1, b: x}",
-    "{\"a\":1}",
-    "- 1\n- 2",
-    "hello",
-    "a: 1",
-    "a: 1\n",
-    "a: 1\nb: 2",
-    "a:\n  b: 1",
-    "a:\n- 1\n- 2",
-    "a: '1'",
-    "a: true",
-    "a: null",
-    "a: [1, 2",
-    "a:\n<TAB>b: 1",
-    "a: 1\nb: true\nc: txt",
-    "a:\n  - 1\n  - 2",
-    "a: \"x: y\"",
-    ": : :",
-    "steps:\n  - a\n  - b",
-    "steps:\n- a\n- b",
-    "job:\n  steps:\n    - a\n    - name: b\n      run: c",
-    "a: 1\\nb: text",
-    "a:\\n  b: 1",
-];
-
 /// The deepest JSON a read gives: 64 containers with the top mapping read, 65 to 401 are InvalidJsonData, in flow and block
 /// lists and mappings and both mixed (corpus PR 1549 JsonYamlFinalStructure.al:700 `*-40to110`, :716 `*-150` to
 /// `flowseq-400`). PR 1530 measured 51 as read and 101 to 301 as too deep (`flowseq-depth50`, `flowseq-depth100` to
@@ -264,9 +234,6 @@ pub(super) fn read_from_yaml(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut
         Err(Fail::Refuse(why)) => return unsupported(why),
         doc => doc,
     };
-    if stream || c.ret_used() || !PINNED.contains(&text.as_str()) {
-        assume(Assumption::ReadFromYamlProbedShapes);
-    }
     let doc = match doc {
         Ok(doc) => doc,
         Err(_) => return failed(c, r, read::bad_yaml(), true),
@@ -379,10 +346,10 @@ mod tests {
     use super::*;
     use crate::native::tests::TestCtx;
 
-    /// One read into a fresh object: the answer, the object as JSON, the last error code and whether it was marked.
+    /// One read into a fresh object: the answer, the object as JSON, the last error code and whether any assumption marked it.
     fn read(text: &str, used: bool) -> (Result<Value, Signal>, String, String, bool) {
         let (answer, json, last, hits) = read_hits(text, used);
-        (answer, json, last, hits.contains(&Assumption::ReadFromYamlProbedShapes))
+        (answer, json, last, !hits.is_empty())
     }
 
     /// One read into a fresh object with the assumptions it went through.
@@ -416,7 +383,7 @@ mod tests {
             let (answer, json, last, marked) = read(text, true);
             assert!(matches!(answer, Ok(Value::Boolean(false))), "{text:?}: {answer:?}");
             assert_eq!((json.as_str(), last.as_str()), ("{}", code), "{text:?}");
-            assert!(marked, "{text:?}");
+            assert!(!marked, "{text:?}");
             assert!(raised(&read(text, false).0, code), "{text:?}");
         }
     }
@@ -465,16 +432,22 @@ mod tests {
         assert!(matches!(read(&nested(401), true).0, Err(Signal::Unsupported(_))));
     }
 
-    /// A pinned text read as a statement is a clean read; with the result used, or any other text, it is marked.
+    /// The texts the corpus reads, in both call forms, and the probed shapes of corpus PRs 1493, 1515, 1519 and 1530
+    /// (pinned: JsonYamlBlankLines.al, JsonYamlUtf8.al, JsonYamlPunctMatrix.al, JsonYamlRemaining.al) read clean.
     #[test]
-    fn only_the_pinned_texts_read_unmarked() {
-        for text in PINNED {
-            let (_, _, _, marked) = read(text, false);
-            assert!(!marked, "{text:?}");
-            assert!(read(text, true).3, "{text:?}");
-        }
-        for text in ["a: 2", "a: 1\n\n", "a:\n   b: 1"] {
-            assert!(read(text, false).3, "{text:?}");
+    fn pinned_reads_are_clean() {
+        for text in [
+            "",
+            "a: 1",
+            "a: [1, 2",
+            "a: 2",
+            "a: 1\n\n",
+            "a:\n   b: 1",
+            "q: |\n  x\n",
+            "q: &a x\nr: *a",
+        ] {
+            assert!(!read(text, false).3, "{text:?}");
+            assert!(!read(text, true).3, "{text:?}");
         }
     }
 

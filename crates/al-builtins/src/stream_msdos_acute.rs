@@ -5,6 +5,7 @@
 //! `e<U+FFFD>`, length 21). Which byte it is, the corpus does not pin. So:
 //! - the write puts [`PLACEHOLDER`] (a byte that is never UTF-8) in its place and marks the buffer with [`MARK`]
 //!   (`BlobBuf::render_pending`, ADR-040): every other look at the buffer refuses, as for any mark, and copies keep it;
+//!   `Blob.HasValue` reads no byte and answers as for any written content ([`has_value`]);
 //! - `ReadFromYaml` of an InStream on the buffer reads the bytes ([`yaml_rest`]): any byte from 0x80 up between two ASCII
 //!   bytes reads as one U+FFFD, whichever it is.
 //!
@@ -60,6 +61,12 @@ pub(crate) fn mark(b: &BlobRef) -> Result<(), Signal> {
             unsupported("OutStream.WriteText of U+0301 to an MS-DOS stream on a Blob that holds unpinned content")
         }
     }
+}
+
+/// `Blob.HasValue` of a buffer marked [`MARK`]: written content is not empty, whichever byte BC wrote
+/// (streams/TestInOutStream.al:149 InOutStream_WriteText_BlobHasValue). `None` for any other buffer.
+pub(crate) fn has_value(pending: Option<&str>, bytes: &[u8]) -> Option<bool> {
+    (pending == Some(MARK)).then_some(!bytes.is_empty())
 }
 
 /// The refusal for any other look at a marked buffer.

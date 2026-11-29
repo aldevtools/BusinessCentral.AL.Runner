@@ -219,9 +219,9 @@ const GRAPH: &str = "local procedure Graph() var G: DotNet GraphQuery; U: DotNet
     if not IsNull(U) then begin if Format(U.ObjectId()) = '' then; if IsNull(U.Roles()) or IsNull(U.Groups()) then;
     U := G.GetUserByObjectId(''); U := G.GetUser('u'); if G.IsGroupMember('a', 'b') then; {more} end; end;";
 
-// Corpus PR 1612 (assumption graph-no-directory-members): a login memo that reaches only the Graph members the corpus
-// measures runs like one that reaches only the memo members (the walk marks them answer-only). Nothing that runs marks
-// the entry: GetCurrentUser answers null, so the branch with the UserInfo members is skipped.
+// Corpus PR 1612 (Y93GraphNoDirectory.al): a login memo that reaches only the Graph members the corpus
+// measures runs like one that reaches only the memo members (the walk marks them answer-only): GetCurrentUser answers
+// null, so the branch with the UserInfo members is skipped.
 #[test]
 fn a_memo_that_reaches_only_the_measured_graph_members_runs_with_the_subscriber_alone() {
     let (o, hits) = run_graph(
@@ -232,8 +232,8 @@ fn a_memo_that_reaches_only_the_measured_graph_members_runs_with_the_subscriber_
     assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
 }
 
-// Corpus PR 1612 cell "ServicePlanInfo/RoleInfo/GroupInfo members: not reachable on this tier" (assumption
-// graph-no-directory-members): the members of the item of a foreach over AssignedPlans, Roles or Groups of a UserInfo
+// Corpus PR 1612 cell "ServicePlanInfo/RoleInfo/GroupInfo members: not reachable on this tier" (Y93GraphNoDirectory.al):
+// the members of the item of a foreach over AssignedPlans, Roles or Groups of a UserInfo
 // are called only in a body that never runs, as reading the collection raises first. The walk counts them answer-only.
 #[test]
 fn members_of_the_item_of_a_foreach_over_a_user_info_collection_run_with_the_subscriber_alone() {

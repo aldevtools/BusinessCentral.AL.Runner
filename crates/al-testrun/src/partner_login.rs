@@ -9,7 +9,7 @@
 //! code (`login::Login::Raise`) that code runs them. Otherwise ([`subscribers`]) they run here, at the place
 //! "System Initialization Impl." raises the login, together with the apps under test's own (`install::own_login`, in the
 //! order the event reaches them, [`steps`]), and what they leave is watched ([`raise`]): the measured filter and globals
-//! stay, and so do the SingleInstance codeunits of the measured shapes (some through an assumption entry, [`kept`]); a
+//! stay, and so do the SingleInstance codeunits of the measured shapes ([`kept`]); a
 //! SingleInstance codeunit of another shape refuses every read of its globals; rows refuse their readers; other session
 //! state refuses the codeunit or its readers. In the default order each test codeunit starts with fresh SingleInstance
 //! state and its own login (ADR-066 amendment 12); in BC's order the single instances moved in from the codeunit before
@@ -23,8 +23,8 @@
 //! their readers, a group 1 filter stays, the partner subscribers run one at a time in the event's
 //! order (`Session::subscriber_order`) and each SingleInstance codeunit one changed is judged by
 //! `kept`: pinned when it is the one codeunit of the one subscriber's app with the pinned globals
-//! (two Integer, a List of [Text], a Text), kept through assumption `partner-login-memo-kept` (corpus
-//! PR 1490) for the measured shapes (a dependency app's codeunit of the subscriber's app or one it
+//! (two Integer, a List of [Text], a Text), and pinned by P2LoginMemoTests.al (corpus PR 1490) for the
+//! measured shapes (a dependency app's codeunit of the subscriber's app or one it
 //! depends on, measured global types or Microsoft's 3702/3703, at most two subscribers of different
 //! apps that change different globals; the own subscribers' changes are noted by `own_step` and
 //! refuse a codeunit a partner subscriber changed too), otherwise marked so that every read of one of
@@ -36,7 +36,6 @@
 //! `PartnerLogin`.
 
 use crate::login::OwnEvent;
-use al_builtins::assumptions::Assumption;
 use al_sema::lower::Lowered;
 use al_vm::Session;
 use std::collections::BTreeMap;
@@ -277,7 +276,6 @@ pub(crate) fn raise(
             });
             match verdict {
                 Kept::Pinned => {}
-                Kept::Assumed => session.mark_single_assumed(*o, Assumption::PartnerLoginMemoKept),
                 Kept::Refused(what) => refuse_reads(lowered, session, *o, &what),
             }
         }
@@ -301,16 +299,8 @@ fn refuse_reads(lowered: &Lowered, session: &mut Session, memo: usize, what: &st
 /// After a login step of the apps under test's own subscribers (`install::own_login`) that changed `singles` (codeunit ->
 /// globals): notes the changes in `left`, for the partner subscribers after it ([`kept`] refuses), and refuses the reads
 /// of each codeunit a partner subscriber changed before it. No probe has an own subscriber next to a partner one that
-/// changes the same codeunit (corpus PR 1490 has none). With `memo_alone` (`login::Login::Own`, used because
-/// Microsoft's login code refused), a login memo of System Application (`login_memo::microsoft_login_memo`) they
-/// changed marks `login-own-memo-alone` at every read of its globals.
-pub(crate) fn own_step(
-    lowered: &Lowered,
-    session: &mut Session,
-    singles: Singles,
-    left: &mut PartnerLogin,
-    memo_alone: bool,
-) {
+/// changes the same codeunit (P2LoginMemoTests.al has none).
+pub(crate) fn own_step(lowered: &Lowered, session: &mut Session, singles: Singles, left: &mut PartnerLogin) {
     for (o, globals) in singles {
         let earlier = left.changed_by.entry(o).or_default();
         let partner_before = earlier.iter().any(|c| c.app.is_some());
@@ -318,8 +308,6 @@ pub(crate) fn own_step(
         if partner_before {
             let what = "a subscriber of an app under test changed it after a partner subscriber did";
             refuse_reads(lowered, session, o, what);
-        } else if memo_alone && crate::login_memo::microsoft_login_memo(lowered, o) {
-            session.mark_single_assumed(o, Assumption::LoginOwnMemoAlone);
         }
     }
 }
@@ -327,10 +315,8 @@ pub(crate) fn own_step(
 /// What a read of a SingleInstance codeunit a partner login subscriber changed gets ([`kept`]).
 #[derive(Debug, PartialEq)]
 enum Kept {
-    /// What the subscriber left, pinned.
+    /// What the subscribers left, pinned.
     Pinned,
-    /// What the subscribers left, through assumption `partner-login-memo-kept` (corpus PR 1490).
-    Assumed,
     /// Refused: the fact no probe measured, for the reason text.
     Refused(String),
 }
@@ -341,7 +327,7 @@ enum Kept {
 /// - Pinned (PlXaLoginSingles.al:12-27, the subscriber at :56-62; read at PlLoginSingleTests.al:54-98): the step has one
 ///   subscriber, it changes one SingleInstance codeunit, of its own app, no subscriber changed it before, and that
 ///   codeunit's globals are two Integers, one List of [Text] and one Text.
-/// - Assumed (`partner-login-memo-kept`, corpus PR 1490, P2LoginMemoTests.al P2A_02 to P2A_14 and P2B_01): the codeunit
+/// - Pinned too (P2LoginMemoTests.al:13-21, P2A_02 to P2A_14 and P2B_01, :388-424): the codeunit
 ///   is of a dependency app (P2XaLoginMemos.al: XApp A), the subscriber's own app (P2A_02) or an app the subscriber's
 ///   app depends on (P2A_03, P2A_04: XApp B's subscriber, P2XbLoginMemos.al); no subscriber changed it before, or one
 ///   partner subscriber of another app did, one of the two is of the codeunit's own app, and they changed other globals
@@ -408,7 +394,7 @@ fn kept(
     let microsoft = (lowered.program.apps.get(memo_app as usize)).is_some_and(|a| a.publisher.trim() == "Microsoft");
     if microsoft {
         return if crate::login_memo::microsoft_login_memo(lowered, memo) {
-            Kept::Assumed
+            Kept::Pinned
         } else {
             Kept::Refused("it is a codeunit of an app published by Microsoft other than 3702 and 3703".into())
         };
@@ -416,7 +402,7 @@ fn kept(
     let measured_type =
         |ty: &RtType| matches!(ty, RtType::Boolean | RtType::Integer | RtType::Text(None)) || *ty == list_of_text;
     match globals.iter().find(|g| !measured_type(&g.ty)) {
-        None => Kept::Assumed,
+        None => Kept::Pinned,
         Some(other) => Kept::Refused(format!(
             "its global {} is of a type other than Boolean, Integer, Text and List of [Text]",
             other.name

@@ -1270,6 +1270,9 @@ fn blob_has_value(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> 
     if buf.render_pending.as_deref() == Some(QUERY_METADATA) {
         return Ok(Value::Boolean(true));
     }
+    if let Some(has) = crate::stream_msdos_acute::has_value(buf.render_pending.as_deref(), &buf.bytes) {
+        return Ok(Value::Boolean(has));
+    }
     // The stored content of an imported PNG has a value (metadata/W6TenantMedia.al:95-104,
     // onprem streams/media/MediaFiles.al:145-146 `hascontent=Yes`); its bytes are not pinned.
     if buf.render_pending.as_deref() == Some(MEDIA_PNG_STORED_REENCODED) {
