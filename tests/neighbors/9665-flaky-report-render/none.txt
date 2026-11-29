@@ -1,0 +1,1 @@
+Test-only change: two report_render unit tests are ordered by channels instead of sleeps, and RenderHost gets a counter that exists only under cfg(test); no AL code sees a difference

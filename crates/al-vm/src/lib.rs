@@ -205,6 +205,7 @@ mod user_account_keys;
 mod user_email;
 mod user_password;
 mod usertable;
+mod var_decimal_field;
 mod var_option;
 mod variant_copy;
 mod version_entry;
@@ -395,6 +396,9 @@ pub(crate) struct RoutineFacts {
     pub option_carries: bool,
     /// A `var` Codeunit parameter, of a routine that is no publisher (`Frame::var_codeunits`).
     pub var_codeunits: bool,
+    /// A `var` Decimal parameter of a routine that is no trigger (`var_decimal_field::may_bind_decimal_fields`,
+    /// `Frame::decimal_fields`).
+    pub var_decimals: bool,
 }
 
 fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
@@ -421,6 +425,7 @@ fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
     f.var_lens = r.reads_var_max_len && !publisher;
     f.var_codeunits = !publisher
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Codeunit(_)));
+    f.var_decimals = var_decimal_field::may_bind_decimal_fields(r);
     f.option_hops = !publisher && crate::var_option::has_var_option_param(r, false);
     f.option_carries = crate::var_option::has_var_option_param(r, true);
     f
@@ -490,7 +495,7 @@ impl Engine {
                                 name: f.name.clone(),
                                 ty: f.ty.clone(),
                                 stored: f.stored,
-                                code_storage: code_storage(f),
+                                code_storage: code_storage_check::code_storage(f),
                             })
                             .collect(),
                         keys: t.keys.clone(),
@@ -2660,6 +2665,7 @@ impl Session {
             hand_on_origins,
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
+            decimal_fields: self.take_decimal_fields(facts.var_decimals),
         };
         let is_try = facts.is_try;
         // [CommitBehavior] governs the whole dynamic extent of the procedure and ends when it
@@ -2927,6 +2933,8 @@ struct Frame {
     option_carried: Vec<crate::var_option::Carried>,
     /// Per parameter: what a `var` Codeunit parameter got from its caller (set by `finish_call`, `clear_shared_codeunit`).
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
+    /// The `var` Decimal parameters bound to a record field, with the field's value (`var_decimal_field::Bound`).
+    decimal_fields: Option<Box<var_decimal_field::Bound>>,
 }
 
 fn int(v: &Value) -> Result<i64, Signal> {
@@ -2972,26 +2980,5 @@ impl std::hash::Hasher for PtrHash {
     }
     fn write_usize(&mut self, n: usize) {
         self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
-}
-
-/// How the database stores field `f`: a Code field's `SQLDataType` (record/table-properties/XTableObjects.al:127-129).
-/// `Varchar` and no property store it as text; any other value that is no Integer or BigInteger is `Other`.
-fn code_storage(f: &al_ir::Field) -> al_data::CodeStorage {
-    if !matches!(f.ty, RtType::Code(_)) {
-        return al_data::CodeStorage::Text;
-    }
-    match f
-        .properties
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("SQLDataType"))
-        .map(|(_, v)| v.trim())
-    {
-        Some(v) if v.eq_ignore_ascii_case("Integer") => al_data::CodeStorage::Integer,
-        Some(v) if v.eq_ignore_ascii_case("BigInteger") => al_data::CodeStorage::BigInteger,
-        Some(v) if v.eq_ignore_ascii_case("Variant") => al_data::CodeStorage::Variant,
-        Some(v) if v.eq_ignore_ascii_case("Varchar") => al_data::CodeStorage::Text,
-        Some(_) => al_data::CodeStorage::Other,
-        None => al_data::CodeStorage::Text,
     }
 }
