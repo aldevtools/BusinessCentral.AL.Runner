@@ -1,1 +1,3 @@
 # key	entry
+NBQ Tests::Word_RunRequestPage_HandlerError_PdfStatement_Measured	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 1687, open, at 5d0774d3: SaveAsTriggerRequestPage.al:407-423 SaveAsReqPage_OnPreReport_HandlerError_SixCallForms, the statement form)
+NBQ Tests::Word_RunRequestPage_HandlerError_XmlBoolean_Measured	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 1687, open, at 5d0774d3: SaveAsTriggerRequestPage.al:407-423 SaveAsReqPage_OnPreReport_HandlerError_SixCallForms, Xml)
