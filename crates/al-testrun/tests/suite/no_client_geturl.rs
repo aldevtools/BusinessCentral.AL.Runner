@@ -1,7 +1,7 @@
 //! `GetUrl(ClientType::Current, ...)` under `--no-client` (al-runner issue 9707): the test session is a web-service session
 //! whose client type is ODataV4, and GetUrl with ClientType::Current gives that client type's address: the ODataV4 base
 //! address alone, `/ODataV4/Company('...')` with a company, and the empty text with an object. Measured by the reporter on
-//! BC 28.4 and by the probe app tests/al-language-webservice-geturl (assumption `geturl-current-no-client`, each pass flagged
+//! BC 28.4 and by the probe app tests/al-language-webservice-geturl (assumption `no-client-current-is-odata-v4`, each pass flagged
 //! with `no-client-session` too). Shapes neither measures are not run; without the option Current keeps the Web address.
 
 use al_builtins::assumptions::Assumption;
@@ -62,7 +62,7 @@ fn result<'a>(rt: &'a CorpusRuntime, test: &str) -> &'a TestResult {
 
 fn flagged(rt: &CorpusRuntime, test: &str) -> bool {
     let a = &result(rt, test).assumptions;
-    a.contains(&Assumption::NoClientSession) && a.contains(&Assumption::GetUrlCurrentNoClient)
+    a.contains(&Assumption::NoClientSession) && a.contains(&Assumption::NoClientCurrentIsODataV4)
 }
 
 #[test]
@@ -178,6 +178,6 @@ fn without_the_option_current_keeps_the_web_address() {
     assert!(
         !result(&rt, "Plain")
             .assumptions
-            .contains(&Assumption::GetUrlCurrentNoClient)
+            .contains(&Assumption::NoClientCurrentIsODataV4)
     );
 }

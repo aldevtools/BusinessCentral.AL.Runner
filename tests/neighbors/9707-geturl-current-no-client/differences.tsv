@@ -1,21 +1,21 @@
 # key	entry	version
 # BC 28: the web-service session is measured there (no-client-session); Current gives the ODataV4 address of the probe and the reporter.
-NG Tests::CompanyChars	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::CompanyCurrent	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::CompanyEmpty	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::CompanyMy	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::EmptyCompanyPage	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::InCalledCodeunit	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::InSubscriber	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjCodeunit	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjPage	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjPageNoId	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjPageZero	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjQuery	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjReport	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjTable	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::ObjXmlport	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
-NG Tests::Plain	ASSUMED geturl-current-no-client,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::CompanyChars	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::CompanyCurrent	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::CompanyEmpty	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::CompanyMy	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::EmptyCompanyPage	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::InCalledCodeunit	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::InSubscriber	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::ObjCodeunit	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::ObjPage	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::ObjPageNoId	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::ObjPageZero	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::ObjQuery	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::ObjReport	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::ObjTable	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::ObjXmlport	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
+NG Tests::Plain	ASSUMED no-client-current-is-odata-v4,no-client-session (al-runner issue 9707, corpus branch probe-geturl-current-noclient-9707)	28
 NG Tests::CompanyPercent	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company of other characters	28
 NG Tests::ObjPageNegative	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object type or id	28
 NG Tests::OtherCompanyPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): a company other than CompanyName()	28

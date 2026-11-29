@@ -3,7 +3,7 @@
 //! with no assumption mark (owner, 2026-11-04, al-runner issue 6924); the other client types mark what is not pinned
 //! (`geturl-client-host-port` for Phone, Tablet and Desktop, `geturl-current-is-web` for Current with a company or a record). Under
 //! `--no-client` Current follows the web-service session's client type, ODataV4 (`get_url_current_no_client`,
-//! `geturl-current-no-client`). The query after it is pinned by:
+//! `no-client-current-is-odata-v4`). The query after it is pinned by:
 //! - metadata/platform-tables/GetUrlCompany.al:67-77 and session-system/session/GetUrlShape.al:121-130 (company),
 //! - GetUrlObjects.al:62-91 and GetUrlShape.al:152-163 (object type and id),
 //! - GetUrlBookmarkFilter.al (bookmark of the key, filter text, UseFilters), GetUrlRecord.al, GetUrlRecordLayout.al.
@@ -294,7 +294,7 @@ impl Session {
     /// `Session::no_client_client_type` (ODataV4 in a test method on the measured major, else refused). Measured in a
     /// web-service session, Current gives what ODataV4 gives: al-runner issue 9707 (the reporter on BC 28.4: alone,
     /// CompanyName(), and CompanyName() with a page, report, query, table or codeunit) and the probe app
-    /// tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al on 27.5, 28.5 and 29.0 (assumption `geturl-current-no-client`). Served:
+    /// tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al on 27.5, 28.5 and 29.0 (assumption `no-client-current-is-odata-v4`). Served:
     /// - alone, or the empty company: the ODataV4 base address (cells plain, company_empty);
     /// - a company of letters, digits and the characters ` .&/'é`: `/ODataV4/Company('<company>')`, each `'` doubled, then
     ///   percent-encoded as a query value (cells company_current, company_mycompany, company_chars);
@@ -373,7 +373,7 @@ impl Session {
             }
             _ => return refuse("this argument list"),
         };
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlCurrentNoClient);
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoClientCurrentIsODataV4);
         Ok(answer)
     }
 
