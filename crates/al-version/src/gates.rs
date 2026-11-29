@@ -32,6 +32,15 @@ const MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE: &[Evidence] = &[Evidence {
 /// posted from a worksheet opened with Page.Run log one OnNewRecord and OnAfterGetCurrRecord pair less on BC 28
 /// (testpage/R7821JournalPostVariants.al:421 TPV7821_TwoLines_PageRun).
 const THREE_LINE_LEAVES_KEY_EVIDENCE: &[Evidence] = &[
+    // Corpus bump to dd02a9fc: the same one pair less after a post on BC 28 only, with a new line and without subscribers.
+    Evidence {
+        file: "testpage/R7821JournalPostNewLine.al",
+        lines: "218",
+    },
+    Evidence {
+        file: "testpage/R7821JournalPostNoSubs.al",
+        lines: "269,291,595",
+    },
     Evidence {
         file: "pages/RtFilteredGoneRow.al",
         lines: "662,685",
@@ -874,6 +883,11 @@ impl Gate {
             Gate::MediaFieldRefFilterArgumentEvaluateErrorFrom28 => MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE,
             Gate::RecordRefIsDirtyFrom28 => RECORD_REF_IS_DIRTY_EVIDENCE,
             Gate::ReportPartNamePropertiesFrom29 => &[
+                // A layout's Subtype, HeaderFooterPart and ThemePart compile from BC 29 (must-not-compile 0802-0804; corpus bump to dd02a9fc).
+                Evidence {
+                    file: "reports/layouts-saveas/ReportExtLayoutListColumns.al",
+                    lines: "77,135,256",
+                },
                 Evidence {
                     file: "metadata/platform-tables/BaLayoutNoSubtype.al",
                     lines: "40,93,102",
@@ -1090,6 +1104,11 @@ impl Gate {
                 lines: "304-308",
             }],
             Gate::TestRunnerHubRequiredIsolationFrom28 => &[
+                // A number sequence a later test of the codeunit sees under the hub's Function isolation (corpus bump to dd02a9fc).
+                Evidence {
+                    file: "codeunits/run-onrun/SeqNextHubFunction.al",
+                    lines: "278,367,455,465",
+                },
                 Evidence {
                     file: "codeunits/run-onrun/QuCommitIsolation.al",
                     lines: "443,531,724",
@@ -1195,6 +1214,11 @@ impl Gate {
                 lines: "1677,1715,1785,1854,1922,1960,1998,2068,2137,2205",
             }],
             Gate::PlatformMetadataColumnsFrom29 => &[
+                // The Field table lists the system fields 2000000005-8 of a table from BC 29 (corpus bump to dd02a9fc).
+                Evidence {
+                    file: "metadata/platform-tables/FieldRelationFieldNoReaders.al",
+                    lines: "250,273,370",
+                },
                 // The Tenant Report Layout columns "Layout Status" and "Layout Subtype" (corpus bump to bbfbf855).
                 Evidence {
                     file: "reports/runtime/Y6TenantReportLayoutRows.al",
@@ -1336,6 +1360,65 @@ impl Gate {
                 Evidence {
                     file: "record/validate/RecordValidateVariant.al",
                     lines: "373,394,415",
+                },
+                // Corpus bump to dd02a9fc: the same split for FieldRef.Value of a text, number or temporal value into a field of another
+                // type, and for FieldRef.SetRange and SetFilter values that do not convert (recordref-fieldref/fieldref and
+                // fieldref-value-convert).
+                Evidence {
+                    file: "recordref-fieldref/fieldref/FieldRefConvertRefused.al",
+                    lines: "462,502,606",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref/FieldRefFilterTextIntoNumber.al",
+                    lines: "242,277,312",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref/FieldRefTextIntoBlob.al",
+                    lines: "69,74,79",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref/SrcFilterConvertKinds.al",
+                    lines: "736,741,746",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref/SrcSetRangeConvert.al",
+                    lines: "920,925,930",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref-value-convert/FvcBigIntegerField.al",
+                    lines: "42,47,54",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeDigits.al",
+                    lines: "38,50,62",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeShapes.al",
+                    lines: "38,50,62",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeShapesDateTime.al",
+                    lines: "32,42,52",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref-value-convert/FvcDecimalPlacesExit.al",
+                    lines: "219,235,254",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref-value-convert/FvcIntegerField.al",
+                    lines: "48,53,60",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref-value-convert/FvcOtherFields.al",
+                    lines: "93,98,166",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberMore.al",
+                    lines: "305",
+                },
+                Evidence {
+                    file: "recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al",
+                    lines: "549,621,839",
                 },
             ],
             Gate::EnvironmentPreviewRingsFrom28 => &[Evidence {
@@ -1526,6 +1609,21 @@ pub fn platform_table_scopes_known(bc_major: Option<u32>) -> bool {
 
 /// The evidence of [`Gate::ProbedValuesDifferFrom28`], out of `Gate::evidence` to keep that function short.
 const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
+    // Corpus bump to dd02a9fc: the CardPart and Card keyword-member pages are asserted from BC 29 only.
+    Evidence {
+        file: "pages/controls/KeywordMemberExpressions.al",
+        lines: "71,126,199,225",
+    },
+    // Corpus bump to dd02a9fc: a Visible expression naming a record field, asserted from BC 29 only.
+    Evidence {
+        file: "pages/controls/VisibleExpressionSource.al",
+        lines: "320",
+    },
+    // Corpus bump to dd02a9fc: the Pdf SaveAs cells are asserted below BC 29 only.
+    Evidence {
+        file: "reports/layouts-saveas/SaveAsTriggerErrors.al",
+        lines: "520,589,990,1059",
+    },
     Evidence {
         file: "recordref-fieldref/fieldref/Y80UserNameFieldExist.al",
         lines: "54,73,98,130,199",
@@ -1652,6 +1750,31 @@ const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
 ];
 
 const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
+    // Corpus bump to dd02a9fc: the emit version major in the MetadataNotFound text, per major.
+    Evidence {
+        file: "errors/last-error/EmitVersion.al",
+        lines: "63,65,79,85",
+    },
+    // Corpus bump to dd02a9fc: the response of a failed HttpClient call, asserted from BC 28 only.
+    Evidence {
+        file: "http/headers/ContainsEmptyShapes.al",
+        lines: "754",
+    },
+    // Corpus bump to dd02a9fc: the decimal formatter of a dotted data item column differs on BC 27.
+    Evidence {
+        file: "reports/dataset/DataItemNamesDottedQualifier.al",
+        lines: "235,285",
+    },
+    // Corpus bump to dd02a9fc: BC 27.5 converts an InStream from its read position (as Base64LineBreaks.al:200).
+    Evidence {
+        file: "streams/Base64LineBreakHolders.al",
+        lines: "646,815,971",
+    },
+    // Corpus bump to dd02a9fc: TestPage.GetField by a page extension's control id finds the field on BC 27 only.
+    Evidence {
+        file: "testpage/GetFieldByControlId.al",
+        lines: "598,2648,2831",
+    },
     // `Base64Convert.ToBase64(InStream, true)` after a part of the stream was read, and a second call on the same InStream
     // (streams/Base64LineBreaks.al:200,212 ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
     // exist from BC 28 only (:255-405).

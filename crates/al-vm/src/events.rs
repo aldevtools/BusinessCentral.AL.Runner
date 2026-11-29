@@ -14,14 +14,13 @@
 //! Triggers` or `Reporting Triggers` for the event it names, a manual one only while bound
 //! (`Registry::add_by_id_subscriber`, `Missing::bound_only`), except a static subscriber of the app
 //! under test to MakeDateFilter, CaptionClassTranslate or SubstituteReport, registered as the name
-//! form is (`by_id_as_name`, assumption `subscriber-publisher-by-id`); A subscriber that writes any
-//! other publisher as a bare id is bound only in the shapes `by_id_measured` allows (assumption
-//! `subscriber-publisher-by-id`, marked by `note_scope`, and for install subscribers through the
-//! tables al-testrun `install::assume_by_id_install_tables` lists from `is_by_id_install`); every
+//! form is (`by_id_as_name`, SbiSubscriberByIdTests.al:171, :231, :245); A subscriber that writes any
+//! other publisher as a bare id is bound as the name form only in the shapes `by_id_measured` allows
+//! (corpus tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al); every
 //! other bare-id shape refuses its event (`MissingWhy::PublisherByIdNotMeasured`), except a
 //! dependency app's bare-id subscriber to Global Triggers, Caption Class, Company Triggers or
 //! Extension Triggers: registered nowhere, every test refuses (`dependency_platform_by_id`, read by
-//! al-testrun `runtime/run.rs`). `subscribers_at` and `is_subscribed` mark the twin assumption.
+//! al-testrun `runtime/run.rs`).
 //! `dispatch.rs` `Session::receiving_dependency_subscriber` finds a dependency-app subscriber a
 //! runtime-raised platform event would reach, other than the System Application codeunit the runtime
 //! stands in for (`filterevents.rs`, `pages/ui_caption_translate.rs` and `pages/caption_class.rs`
@@ -88,11 +87,6 @@ pub struct Registry {
     /// no code for (`Program::uncompiled_subscribers`, and subscribers whose publisher cannot be
     /// told apart from another object of the same name). Raising such an event is refused.
     pub missing: HashMap<(usize, String), Vec<Missing>>,
-    /// (publisher object, lower-case event name) of the events a subscriber written with a bare publisher id is bound to
-    /// ([`by_id_measured`]): asking for their subscribers marks the assumption `subscriber-publisher-by-id`.
-    by_id_assumed: std::collections::HashSet<(usize, String)>,
-    /// (object, routine) of the `install_subscribers` written with a bare publisher id ([`Registry::is_by_id_install`]).
-    by_id_install: std::collections::HashSet<(usize, usize)>,
     /// (subscriber, bare id) of each dependency app's subscriber to a platform codeunit event of [`platform_by_id_events`] written
     /// with the bare id, in program order ([`Registry::dependency_platform_by_id`]).
     dependency_platform_by_id: Vec<(String, String)>,
@@ -192,8 +186,7 @@ pub enum MissingWhy {
     /// raises to the subscribers that name it ([`Registry::add_by_id_subscriber`]). The third field: the subscriber codeunit
     /// when it declares `EventSubscriberInstance = Manual` ([`Missing::bound_only`]).
     PlatformPublisherById(&'static str, String, Option<usize>),
-    /// The publisher written as a bare id (the first field) in a shape the assumption `subscriber-publisher-by-id` does not cover
-    /// ([`by_id_measured`]). The second field: the subscriber codeunit when it declares `EventSubscriberInstance = Manual`
+    /// The publisher written as a bare id (the first field) in a shape the corpus does not measure ([`by_id_measured`]). The second field: the subscriber codeunit when it declares `EventSubscriberInstance = Manual`
     /// ([`Missing::bound_only`]).
     PublisherByIdNotMeasured(String, Option<usize>),
 }
@@ -255,8 +248,6 @@ impl Default for Registry {
             has_global_triggers: false,
             unavailable_global: Default::default(),
             missing: HashMap::new(),
-            by_id_assumed: Default::default(),
-            by_id_install: Default::default(),
             dependency_platform_by_id: Vec::new(),
             unraised: HashMap::new(),
             absent: Vec::new(),
@@ -548,8 +539,8 @@ fn bare_id(written: &str) -> Option<&str> {
 }
 
 /// Whether a subscriber of object `o` whose publisher is written as the bare id `id` (kind `kind`, bound to `found`) is in a shape
-/// the assumption `subscriber-publisher-by-id` covers: BC binds it as it binds the name form (corpus PR 1466,
-/// tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al, local runs on every verified BC major). The measured
+/// the corpus measures: BC binds it as it binds the name form (tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al;
+/// subscribers of one codeunit run alphabetically by method name whatever the form, :23-:43). The measured
 /// shapes, each fact by equality; every other one refuses (`MissingWhy::PublisherByIdNotMeasured`):
 /// for a subscriber of the app under test only (the probe's subscribers are all in its one app, the app under test; a
 /// dependency app's subscriber is not measured):
@@ -811,11 +802,10 @@ impl Registry {
                                         element: String::new(),
                                     });
                             }
-                            if let Some(id) = by_id {
+                            // A measured bare-id shape is bound as the name form is (`by_id_measured`).
+                            if let (Some(id), false) = (by_id, measured) {
                                 let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
-                                if measured {
-                                    reg.note_by_id((oi, ri), id, found, &event);
-                                } else if let Some(key) = found.or(global.then_some(reg.global_key)) {
+                                if let Some(key) = found.or(global.then_some(reg.global_key)) {
                                     // Bound to no publisher: raising the event it names refuses.
                                     reg.has_global_triggers |= global;
                                     let element = args.get(3).map(|e| unquote(e)).unwrap_or_default();
@@ -1016,7 +1006,6 @@ impl Registry {
     }
 
     pub fn is_subscribed(&self, object: usize, event: &str) -> bool {
-        self.note_by_id_event(object, event);
         self.subscribers
             .get(&(object, event.to_string()))
             .is_some_and(|v| !v.is_empty())
@@ -1025,16 +1014,7 @@ impl Registry {
 
     /// The subscribers of `event` (lower case) of `object`, in the order they receive it.
     pub fn subscribers_at(&self, object: usize, event: &str) -> Option<&Vec<Subscriber>> {
-        self.note_by_id_event(object, event);
         self.subscribers.get(&(object, event.to_string()))
-    }
-
-    /// Marks the assumption `subscriber-publisher-by-id` when one of the subscribers of `event` of `object` is written with a bare
-    /// publisher id (`by_id_assumed`).
-    fn note_by_id_event(&self, object: usize, event: &str) {
-        if !self.by_id_assumed.is_empty() && self.by_id_assumed.contains(&(object, event.to_string())) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubscriberPublisherById);
-        }
     }
 
     /// Lists subscriber routine `name` of object `(oi, o)`, written with the bare publisher id `id` in a shape
@@ -1052,27 +1032,6 @@ impl Registry {
             from: Some(oi),
             why: MissingWhy::PublisherByIdNotMeasured(id.to_string(), is_manual(o).then_some(oi)),
         });
-    }
-
-    /// Subscriber `(object, routine)`, written with the bare publisher id `id` in a shape [`by_id_measured`] covers and bound to
-    /// `found`: every key it receives `event` under marks the assumption (`note_by_id_event`, [`Registry::is_by_id_install`]).
-    fn note_by_id(&mut self, (object, routine): (usize, usize), id: &str, found: Option<usize>, event: &str) {
-        let platform = match id {
-            "2000000002" => Some(self.global_key),
-            "42" => Some(CAPTION_CLASS),
-            "2000000003" => Some(COMPANY_TRIGGERS),
-            "2000000010" => {
-                self.by_id_install.insert((object, routine));
-                None
-            }
-            _ => RAISED_PLATFORM
-                .into_iter()
-                .find(|p| p.codeunit.0.to_string() == id)
-                .map(|p| p.key),
-        };
-        for key in found.into_iter().chain(platform) {
-            self.by_id_assumed.insert((key, event.to_string()));
-        }
     }
 
     /// Lists subscriber routine `name` of object `o` when it is a dependency app's subscriber to an event of
@@ -1105,12 +1064,6 @@ impl Registry {
             "{subscriber} of a dependency app subscribes to the platform codeunit {id} by its bare id; that BC binds it as it \
              binds the name is measured for a subscriber of the app under test only (al-runner issue 8470)"
         ))
-    }
-
-    /// Whether install subscriber `(object, routine)` (`install_subscribers`) is written with the bare id of Extension
-    /// Triggers: the tables it writes mark `subscriber-publisher-by-id` (al-testrun `install::assume_by_id_install_tables`).
-    pub fn is_by_id_install(&self, object: usize, routine: usize) -> bool {
-        self.by_id_install.contains(&(object, routine))
     }
 
     /// The publisher object that subscriber attribute `a` of routine `r` of object `oi` (kind `kind` named in its first argument)

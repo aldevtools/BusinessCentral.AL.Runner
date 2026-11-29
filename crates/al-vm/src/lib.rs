@@ -352,8 +352,7 @@ pub struct InstallFacts {
     pub row_order: std::collections::HashMap<usize, String>,
     /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
     /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
-    /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install
-    /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
+    /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range. A test that touches the
     /// table outside install code is a flagged pass, through each of them.
     pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
 }

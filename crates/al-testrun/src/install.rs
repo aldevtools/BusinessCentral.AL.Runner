@@ -485,8 +485,7 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
 /// tables the dependency apps' per-company install code writes (ADR-046 decision 4, "Not decided": not refused).
 pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered) -> &'a InstallFacts {
     engine.install_facts.get_or_init(|| {
-        let mut f = facts(lowered, &engine.events);
-        assume_by_id_install_tables(engine, lowered, &mut f);
+        let f = facts(lowered, &engine.events);
         if std::env::var_os("AL_INSTALL_FACTS").is_some() {
             print_facts(lowered, &engine.events, &f);
         }
@@ -525,6 +524,16 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, f: &InstallF
         "install facts: {} shared tables written by dependency per-company install code (not refused): {}",
         shared.len(),
         shared.into_iter().collect::<Vec<_>>().join(", ")
+    );
+    let ids = |a: &BTreeSet<al_builtins::assumptions::Assumption>| a.iter().map(|a| a.info().id).collect::<Vec<_>>();
+    let mut assumed: Vec<String> = (f.assumed.iter())
+        .map(|(t, a)| format!("{}: {}", name(*t), ids(a).join(", ")))
+        .collect();
+    assumed.sort();
+    eprintln!(
+        "install facts: {} tables assumed: {}",
+        assumed.len(),
+        assumed.join("; ")
     );
 }
 
@@ -873,23 +882,6 @@ fn with_subscribers(
         tables.extend(of(lowered, so, sr));
     }
     tables
-}
-
-/// Assumption `subscriber-publisher-by-id` for install code: an Extension Triggers install subscriber of an app under test
-/// written with the bare id 2000000010 runs as the one that names the codeunit (corpus PR 1466, SbiSubscriberByIdTests.al:276;
-/// al-vm `Registry::is_by_id_install`; a dependency app's one refuses every test, `Registry::dependency_platform_by_id`). Its
-/// row changes exist only through it, so every table it and the subscribers it reaches insert into, modify, rename or delete
-/// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
-fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, out: &mut InstallFacts) {
-    for app in plan(lowered, &engine.events, false) {
-        let routines = app.company.iter().chain(&app.database);
-        for &(o, r) in routines.filter(|&&(o, r)| engine.events.is_by_id_install(o, r)) {
-            for t in with_subscribers(engine, lowered, (o, r), crate::baseline::tables_changed_or_loaded) {
-                let marks = out.assumed.entry(t as usize).or_default();
-                marks.insert(al_builtins::assumptions::Assumption::SubscriberPublisherById);
-            }
-        }
-    }
 }
 
 /// Whether install code that runs in `in_company` runs in the session company or in the per-database part (`""`).

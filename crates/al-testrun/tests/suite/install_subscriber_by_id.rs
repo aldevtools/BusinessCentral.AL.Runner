@@ -1,10 +1,8 @@
 //! An Extension Triggers install subscriber of the app under test written with the bare id 2000000010 runs as the one that
-//! names the codeunit (assumption `subscriber-publisher-by-id`, corpus PR 1466, SbiSubscriberByIdTests.al:276). A test that
-//! reads a table it inserts into or deletes from is a flagged pass (`install::assume_by_id_install_tables`). The same
-//! subscriber in a dependency app is not measured: every test refuses (`dependency_platform_by_id`). The name form stays an
-//! unflagged pass.
+//! names the codeunit (corpus tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al:276-298): a test that
+//! reads a table it inserts into or deletes from is a clean pass, as with the name form. The same subscriber in a dependency
+//! app is not measured: every test refuses (`dependency_platform_by_id`).
 
-use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
@@ -50,7 +48,7 @@ pub(super) fn app(id: &str, deps: &[&str], src: String) -> AppSource {
     }
 }
 
-/// The outcome of `ReadsRow` and whether it ran through `subscriber-publisher-by-id`; with `dependency` the table and the
+/// The outcome of `ReadsRow` and whether it ran through an unprobed assumption; with `dependency` the table and the
 /// subscriber are in a dependency app, else in the app under test.
 fn run(publisher: &str, dependency: bool) -> (Outcome, bool) {
     let (apps, kinds) = if dependency {
@@ -70,8 +68,8 @@ fn run(publisher: &str, dependency: bool) -> (Outcome, bool) {
     run_apps(apps, kinds, "ReadsRow")
 }
 
-/// The outcome of test `test` of a run of `apps` (of the kinds `kinds`) and whether it ran through
-/// `subscriber-publisher-by-id`.
+/// The outcome of test `test` of a run of `apps` (of the kinds `kinds`) and whether it ran through an unprobed assumption
+/// (a flagged pass).
 pub(super) fn run_apps(apps: Vec<AppSource>, kinds: Vec<al_sema::AppKind>, test: &str) -> (Outcome, bool) {
     let manifests = vec![Manifest::default(); apps.len()];
     let rt = CorpusRuntime::try_run_suites_with(
@@ -91,15 +89,15 @@ pub(super) fn run_apps(apps: Vec<AppSource>, kinds: Vec<al_sema::AppKind>, test:
         .find(|t| t.test == test)
         .expect("the test ran")
         .clone();
-    (r.outcome, r.assumptions.contains(&Assumption::SubscriberPublisherById))
+    (r.outcome, !r.assumptions.is_empty())
 }
 
 const NAME: &str = "Codeunit::\"Extension Triggers\"";
 
 #[test]
-fn a_test_reading_the_row_of_a_bare_id_install_subscriber_of_the_app_under_test_is_flagged() {
+fn a_test_reading_the_row_of_a_bare_id_install_subscriber_of_the_app_under_test_is_a_clean_pass() {
     let (o, flagged) = run("2000000010", false);
-    assert!(matches!(o, Outcome::Pass) && flagged, "{o:?}, flagged {flagged}");
+    assert!(matches!(o, Outcome::Pass) && !flagged, "{o:?}, flagged {flagged}");
 }
 
 /// The probe measured a bare-id subscriber of the app under test only: one of a dependency app refuses every test.
@@ -150,13 +148,13 @@ codeunit 50943 "BI Delete Tests"
 }
 "#;
 
-/// The mark covers the tables the subscriber deletes from too.
+/// A table the subscriber deletes from too.
 #[test]
-fn a_test_reading_a_table_a_bare_id_install_subscriber_emptied_is_flagged() {
+fn a_test_reading_a_table_a_bare_id_install_subscriber_emptied_is_a_clean_pass() {
     let apps = vec![app("test", &["lib"], DELETER.into()), app("lib", &[], SEEDER.into())];
     let kinds = vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency];
     let (o, flagged) = run_apps(apps, kinds, "SeesNoRow");
-    assert!(matches!(o, Outcome::Pass) && flagged, "{o:?}, flagged {flagged}");
+    assert!(matches!(o, Outcome::Pass) && !flagged, "{o:?}, flagged {flagged}");
 }
 
 #[test]
