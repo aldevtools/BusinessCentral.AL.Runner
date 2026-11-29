@@ -1644,7 +1644,7 @@ mod tests {
                 leaf.to_string(),
             ),
             (
-                format!("Direction = Export; Encoding = UTF8; DefaultNamespace = 'urn:o'; UseDefaultNamespace = false; Namespaces = xsd = 'urn:xsd', xsi = 'urn:o';"),
+                "Direction = Export; Encoding = UTF8; DefaultNamespace = 'urn:o'; UseDefaultNamespace = false; Namespaces = xsd = 'urn:xsd', xsi = 'urn:o';".to_string(),
                 leaf.to_string(),
             ),
             (
