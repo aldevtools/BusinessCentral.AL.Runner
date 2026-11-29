@@ -708,6 +708,8 @@ fn run_codeunit_inner(
     // Corpus PR 1465 measured what a failed test leaves under this runner (isolation::failed_test_runner_measured).
     let runner = runner_key(lowered, al_runner_object);
     let measured_runner = crate::isolation::failed_test_runner_measured(isolation, runner, scratch.hub, execute);
+    // Corpus PR 1624 ran under this runner with TestIsolation = Function (isolation::runner_function_measured).
+    let runner_function_measured = crate::isolation::runner_function_measured(runner);
     // The test codeunit run: called here, or from the OnRun of the test runner codeunit `al_runner_object` when it runs
     // the test codeunit (ADR-066 decision 1, `al_runner.rs`). An error is a result that skips what follows below.
     let ends = std::cell::Cell::new(super::Ends::default());
@@ -716,6 +718,9 @@ fn run_codeunit_inner(
      -> Result<super::al_runner::Outcomes, super::al_runner::Outcomes> {
         let instance = session.codeunit_instance(object);
         begin_hub_log(session, isolation, scratch.hub, execute);
+        // A runner codeunit with TestIsolation = Function: the calls of OnRun and of each test decide what the end of a
+        // test leaves of a key or sequence there before (al-vm `storage_checkpoint/runner_rollback.rs`).
+        session.begin_runner_log(runner_function && runs_from_the_first_test(obj, &tests, &data_driven));
         let measured_bindings = measured_runner.then_some((lowered, &instance));
         // The ITestHandler callbacks (BC 29): OnBeforeTestCodeunitRun comes before OnRun (the file header of corpus:"LT BI DD Only", corpus:"LT BI DH Default Only"/BiDh_Z_Observe).
         let th = super::test_handlers::Handlers::begin(session, lowered, object, execute)
@@ -1391,13 +1396,19 @@ fn run_codeunit_inner(
                     &Observed::of_test(session, failure.as_ref(), refused_in),
                 );
             }
+            let ending = match (failed, &outcome) {
+                (true, _) => crate::isolation::TestEnding::Failed {
+                    trusted: ended == Some(Ended::Failed),
+                },
+                (false, Outcome::Pass) => crate::isolation::TestEnding::Passed,
+                (false, _) => crate::isolation::TestEnding::NotRun,
+            };
             crate::isolation::after_test(
                 session,
                 checkpoint.as_ref(),
-                runner_function,
+                runner_function.then_some(runner_function_measured),
                 sequences.as_mut(),
-                failed,
-                ended == Some(Ended::Failed),
+                ending,
                 &routine.name,
             );
             if let (Outcome::Fail(_), Some(e)) = (&outcome, &failure) {
@@ -1704,16 +1715,28 @@ fn test_routines(obj: &al_ir::Object, scratch: &Scratch, execute: bool) -> Vec<u
             if execute {
                 return is_on_run(r);
             }
-            obj.routines[r]
-                .attributes
-                .iter()
-                .any(|a| a.name.eq_ignore_ascii_case("Test"))
+            is_test(&obj.routines[r])
                 && scratch
                     .run_only
                     .as_ref()
                     .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), obj.routines[r].name.to_lowercase())))
         })
         .collect()
+}
+
+/// The tests that run (`tests`, after `--run-selected-only` and a stability run's method order) are the codeunit's
+/// `[Test]` methods in declaration order from its first one, none left out or moved before or between them, and no
+/// data-driven case runs (`data_driven`). Every cell of corpus PR 1624 runs test a as the codeunit's first `[Test]`
+/// method and test b, the next one, right after it (assumption `runner-function-storage`); a test BC's runner skips
+/// before them, or a data-driven case, is a shape no cell measures.
+fn runs_from_the_first_test(obj: &al_ir::Object, tests: &[usize], data_driven: &[usize]) -> bool {
+    let declared: Vec<usize> = (0..obj.routines.len()).filter(|&r| is_test(&obj.routines[r])).collect();
+    (tests.first(), data_driven.first()) == (declared.first(), None) && declared.starts_with(tests)
+}
+
+/// The routine is a `[Test]` method.
+fn is_test(r: &al_ir::Routine) -> bool {
+    r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))
 }
 
 /// A codeunit's session from the install baseline; in the lane with the single instances of the codeunit before.
