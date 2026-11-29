@@ -334,31 +334,33 @@ impl CodeunitSequences {
         }
         let log = session.tx_log()?;
         let failure = &log[failure_at(log)?];
-        let each_committed = new.iter().all(|key| {
-            let (Some(at), Some(insert)) = (session.sequence_inserted_at(key), session.sequence_inserted_access(key))
-            else {
-                return false;
-            };
-            // `log[at]`, the first point after the insert, is the AL Commit() of the same body: no body start or end
-            // lies between.
-            let in_body = log[..at]
-                .iter()
-                .rfind(|p| matches!(p.kind, TxPointKind::BodyStart | TxPointKind::BodyEnd))
-                .is_some_and(|p| p.kind == TxPointKind::BodyStart);
-            log.get(at).is_some_and(|commit| {
-                commit.kind == TxPointKind::Commit(CommitBy::Statement)
-                    && match session.statement_commit_place(at) {
-                        Some(CommitPlace::Body) => true,
-                        Some(CommitPlace::Called) => session.sequence_cells_measured_major(),
-                        Some(CommitPlace::RunOrSubscriber) | None => false,
-                    }
-                    && commit.access.record_writes > insert.record_writes
-                    && commit.access.page_calls == insert.page_calls
-                    && failure.access.test_page_opens == commit.access.test_page_opens
-                    && failure.access.record_writes > commit.access.record_writes
-            }) && in_body
-                && failure.kind == TxPointKind::Rollback
-        });
+        let rolled_back = failure.kind == TxPointKind::Rollback;
+        let each_committed = rolled_back
+            && new.iter().all(|key| {
+                let (Some(at), Some(insert)) =
+                    (session.sequence_inserted_at(key), session.sequence_inserted_access(key))
+                else {
+                    return false;
+                };
+                // `log[at]`, the first point after the insert, is the AL Commit() of the same body: no body start or end
+                // lies between.
+                let in_body = log[..at]
+                    .iter()
+                    .rfind(|p| matches!(p.kind, TxPointKind::BodyStart | TxPointKind::BodyEnd))
+                    .is_some_and(|p| p.kind == TxPointKind::BodyStart);
+                log.get(at).is_some_and(|commit| {
+                    commit.kind == TxPointKind::Commit(CommitBy::Statement)
+                        && match session.statement_commit_place(at) {
+                            Some(CommitPlace::Body) => true,
+                            Some(CommitPlace::Called) => session.sequence_cells_measured_major(),
+                            Some(CommitPlace::RunOrSubscriber) | None => false,
+                        }
+                        && commit.access.record_writes > insert.record_writes
+                        && commit.access.page_calls == insert.page_calls
+                        && failure.access.test_page_opens == commit.access.test_page_opens
+                        && failure.access.record_writes > commit.access.record_writes
+                }) && in_body
+            });
         each_committed.then_some(new)
     }
 
