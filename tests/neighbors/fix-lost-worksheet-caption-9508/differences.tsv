@@ -1,7 +1,9 @@
 # key	entry
+DKN Flip Tests::InitBase_CurrPageCaptionRead	REFUSED CurrPage.Caption after an open in a cell of data-caption-kept-open-triggers: no probe read it there (main refused at the open)
 DKN Flip Tests::InitBase_Rows1	ASSUMED data-caption-kept-open-triggers (corpus PR 1471, merged, not pinned)
+DKN Flip Tests::NavSave_CurrPageCaptionRead	REFUSED CurrPage.Caption after an open in a cell of data-caption-kept-open-wide: no probe read it there (main refused at the open)
 DKN Flip Tests::NavSave_Rows3	ASSUMED data-caption-kept-open-wide (corpus PR 1708, open)
-DKN Flip Tests::OpenCaption_CurrPageCaptionRead	REFUSED the caption of a Worksheet whose DataCaptionExpression did not run at the open
+DKN Flip Tests::Prom_Direct_CurrPageCaptionRead	REFUSED CurrPage.Caption after an open in a cell of data-caption-kept-open-wide: no probe read it there (main refused at the open)
 DKN Flip Tests::Prom_Direct_ThreeNonKey	ASSUMED data-caption-kept-open-wide (corpus PR 1708, open)
 DKN Triggers Tests::LBoth_Pure_Modal_Empty_NoCaption	ASSUMED data-caption-kept-open-triggers (corpus PR 1471, merged, not pinned)
 DKN Triggers Tests::LBoth_Pure_Modal_OneRow_NoCaption	ASSUMED data-caption-kept-open-triggers (corpus PR 1471, merged, not pinned)
