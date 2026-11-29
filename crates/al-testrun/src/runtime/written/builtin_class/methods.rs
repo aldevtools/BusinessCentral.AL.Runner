@@ -61,7 +61,7 @@ const METHODS: &[(&str, &str)] = &[
          GetEnumValueCaptionFromOrdinalValue GetEnumValueName GetEnumValueNameFromOrdinalValue \
          GetEnumValueOrdinal GetFilter GetRangeMax GetRangeMin IsEnum IsOptimizedForTextSearch Length Name \
          Number OptionCaption OptionMembers OptionString Record Relation SetFilter SetFilterTyped \
-         SetFilterVariant SetRange SetRangeMixed SetRangeTyped SetRangeVariant TestField Type Validate \
+         SetFilterVariant SetRange SetRangeFieldRefValue SetRangeMixed SetRangeTyped SetRangeVariant TestField Type Validate \
          Value",
     ),
     (
