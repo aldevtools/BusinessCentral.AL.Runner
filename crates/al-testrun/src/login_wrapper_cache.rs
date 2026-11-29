@@ -11,13 +11,13 @@
 //!   setup into a temporary record, Clear()s a second temporary record and filters it on "Company Name" = ''. The test
 //!   reads Checked, Activated and Loaded Yes, No, Yes, Disabled No, the first temporary record with no row and no filter,
 //!   the second with no row and the filter "Company Name: ''", in both kinds of session (the first table asked is "User
-//!   Login" 9008, or the login subscriber's own write); a local BC of the newest supported major, and the CI matrix on the
-//!   three supported majors.
-//! - the wrapper probe, corpus branch `probe-login-wrapper-singleinstance-9512` (commit e5d25ae84, pull request not yet
+//!   Login" 9008, or a login subscriber's own write) on a local BC 29.0, and by the CI matrix on 27, 28 and 29 in one kind.
+//! - the wrapper probe, corpus branch `probe-login-wrapper-singleinstance-9512` (commit 7cf385767, pull request not yet
 //!   opened), LwLoginWrapperTests.al:216 WrapperEmptySetup_AfterLogin (cell W1), with LwXaLoginWrapper.al: the same cache
 //!   reached through a wrapper ("LT LW XA Wrapper" 98904, not SingleInstance, bound automatically) whose subscribers of
 //!   codeunit 49's OnAfterGetDatabaseTableTriggerSetup, OnAfterOnDatabaseInsert and OnAfterOnDatabaseModify only raise its
-//!   own events; the same values in the first and second test, after the test's writes and in a second codeunit.
+//!   own events; the same values in the first and second test, after the test's writes and in a second codeunit, in both
+//!   kinds of session (the cache loaded on 9008, or on 98456, a login subscriber's write) on local BC 27.5, 28.5 and 29.0.
 //!
 //! [`wrapper_watched`] names the caches the raise watch of `partner_login::raise` stamps; [`empty_fill`] is the gate
 //! `partner_login::kept` asks. Entry points: [`wrapper_watched`], [`empty_fill`].
