@@ -137,10 +137,32 @@ impl Checkpoint {
     /// S7-S9 fail under runner 61300), while AutoIncrement counters and row versions are not reset (S5, S6 pass: the
     /// store's counters are not part of the snapshot). `None`: neither changed; otherwise the keys and sequences that
     /// were there before the test and changed, which the probe does not measure.
-    pub fn restore_for_runner(&self, session: &mut Session) -> Option<al_vm::Unkept> {
+    /// `end`: how the test ended, under a runner corpus PR 1624 ran (`runner_rollback.rs` in al-vm); `None` otherwise.
+    pub fn restore_for_runner(&self, session: &mut Session, end: Option<al_vm::TestEnd>) -> Option<al_vm::Unkept> {
         self.restore(session);
-        session.restore_storage_checkpoint(&self.1)
+        session.restore_storage_checkpoint(&self.1, end)
     }
+}
+
+/// Whether the cells of corpus PR 1624 hold for this runner with TestIsolation = Function: al-runner's own runner
+/// (`None`, `--isolation test`), which replays the steps of runner 130450 around each test (ADR-066 decision 6), as the
+/// probe's runner 61300 is runner 130450 with TestIsolation = Function
+/// (the file header of corpus:"Isol Probe Runner Function"). A runner codeunit of the compiled
+/// apps runs its own AL around the tests, which no body comparison checks here: main's refusal.
+pub fn runner_function_measured(runner: Option<(u32, &str)>) -> bool {
+    runner.is_none()
+}
+
+/// How a test ended, for what its end puts back ([`after_test`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TestEnding {
+    Passed,
+    /// `trusted`: the failure is an error the body raised and is not judged not trusted.
+    Failed {
+        trusted: bool,
+    },
+    /// Refused before or while it ran.
+    NotRun,
 }
 
 /// What the end of a test puts back besides its transaction, by the runner's TestIsolation. Under Function the
@@ -155,14 +177,13 @@ impl Checkpoint {
 pub fn after_test(
     session: &mut Session,
     checkpoint: Option<&Checkpoint>,
-    runner_function: bool,
+    runner_function: Option<bool>,
     sequences: Option<&mut CodeunitSequences>,
-    failed: bool,
-    trusted: bool,
+    ending: TestEnding,
     routine: &str,
 ) {
     if let Some(cp) = checkpoint {
-        if !runner_function {
+        let Some(probe_ran) = runner_function else {
             cp.restore(session);
             // BC's TestRunnerHub: the number sequences the later tests may not use (al-vm `hub_sequences.rs`, issue 9250).
             session.refuse_hub_sequences(|key| {
@@ -174,16 +195,23 @@ pub fn after_test(
                 )
             });
             return;
-        }
+        };
         // A new key's IsolatedStorage.Set and a new NumberSequence.Insert are rolled back
-        // (corpus:"LT DJ Isol After Rollback" S1-S9 under runner 61300).
-        let Some(unkept) = cp.restore_for_runner(session) else {
+        // (corpus:"LT DJ Isol After Rollback" S1-S9 under runner 61300); a key or sequence there before, by the cells of
+        // corpus PR 1624 (al-vm `storage_checkpoint/runner_rollback.rs`).
+        let end = probe_ran.then_some(match ending {
+            TestEnding::Passed => al_vm::TestEnd::Passed,
+            TestEnding::Failed { trusted: true } => al_vm::TestEnd::FailedTrusted,
+            TestEnding::Failed { trusted: false } | TestEnding::NotRun => al_vm::TestEnd::Other,
+        });
+        let Some(unkept) = cp.restore_for_runner(session, end) else {
             return;
         };
         let why = |what: &str, name: &str, only: &str| {
             format!(
                 "an earlier test of this codeunit, {routine}, changed {what} '{name}' that existed before it: what the \
-                 rollback of TestIsolation = Function leaves of it is not measured (only a new {only} is)"
+                 rollback of TestIsolation = Function leaves of it is not measured (only a new {only} and the shapes of \
+                 assumption runner-function-storage are)"
             )
         };
         for slot in &unkept.isolated {
@@ -192,10 +220,18 @@ pub fn after_test(
         for key in &unkept.sequences {
             session.refuse_unmeasured_sequence(key, why("number sequence", &key.1, "NumberSequence.Insert"));
         }
+        // The cells read a served key or sequence in the next test only: from the test after it on, main's refusal.
+        for slot in &unkept.served_isolated {
+            session.refuse_key_after_next_test(slot, why("isolated storage key", &slot.1, "key's IsolatedStorage.Set"));
+        }
+        for key in &unkept.served_sequences {
+            session.refuse_sequence_after_next_test(key, why("number sequence", &key.1, "NumberSequence.Insert"));
+        }
         return;
     }
     if let Some(sequences) = sequences {
-        sequences.after_test(session, failed, trusted, routine);
+        let failed = matches!(ending, TestEnding::Failed { .. });
+        sequences.after_test(session, failed, ending == TestEnding::Failed { trusted: true }, routine);
     }
 }
 
