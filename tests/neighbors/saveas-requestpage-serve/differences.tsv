@@ -1,12 +1,1 @@
 # key	entry
-NBQ Tests::Word_SecondRunRequestPageOfAVariable_HandlerError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::Word_RunRequestPage_HandlerError_PdfStatement_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::Word_RunRequestPage_HandlerError_XmlBoolean_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::WordColumnExt_RunRequestPage_HandlerError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::Word_RunRequestPage_ReportHandlerError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::Word_RunRequestPage_CancelThenTriggerError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::Word_RunRequestPageAfterUseRequestPageFalse_HandlerError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::Word_RunRequestPageAfterSetTableView_HandlerError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::Word_RunRequestPageOfANotProcessingOnlyReport_HandlerError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::Word_RunRequestPageOfASaveValuesReport_HandlerError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
-NBQ Tests::Word_RunRequestPageInPreReport_OnPostReportError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
