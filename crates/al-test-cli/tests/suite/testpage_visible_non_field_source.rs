@@ -802,20 +802,20 @@ fn route_outcomes(codeunit: &str, v: &str) -> Vec<(String, &'static str, bool)> 
 }
 
 #[test]
-fn from_bc_29_every_measured_route_and_shape_reads_yes_flagged() {
+fn from_bc_29_every_measured_route_and_shape_reads_yes_clean() {
     let got = route_outcomes("Repro Route Tests", "29.0");
     let want: Vec<(String, &str, bool)> = [
-        ("OpenView", "Pass", true),
-        ("OpenNew", "Pass", true),
-        ("TrapRun", "Pass", true),
-        ("Modal", "Pass", true),
-        ("ModalLookup", "Pass", true),
-        ("ModalField", "Pass", true),
-        ("ModalTableLookupPage", "Pass", true),
-        ("BoundElsewhere", "Pass", true),
-        ("BoundFirst", "Pass", true),
-        ("NamesKey", "Pass", true),
-        ("OneBound", "Pass", true),
+        ("OpenView", "Pass", false),
+        ("OpenNew", "Pass", false),
+        ("TrapRun", "Pass", false),
+        ("Modal", "Pass", false),
+        ("ModalLookup", "Pass", false),
+        ("ModalField", "Pass", false),
+        ("ModalTableLookupPage", "Pass", false),
+        ("BoundElsewhere", "Pass", false),
+        ("BoundFirst", "Pass", false),
+        ("NamesKey", "Pass", false),
+        ("OneBound", "Pass", false),
         // A route no probe measured: the open runs, and only the Visible read of such a control is refused.
         ("VarModalNoRead", "Pass", false),
         ("VarModalRead", "Refused", false),
@@ -827,16 +827,16 @@ fn from_bc_29_every_measured_route_and_shape_reads_yes_flagged() {
 }
 
 #[test]
-fn before_29_every_measured_route_and_shape_raises_at_the_open_flagged() {
+fn before_29_every_measured_route_and_shape_raises_at_the_open_clean() {
     for v in ["27.5", "28.5"] {
         let got = route_outcomes("Repro Route Old Tests", v);
         let want: Vec<(String, &str, bool)> = [
-            ("TrapRun", "Pass", true),
+            ("TrapRun", "Pass", false),
             ("Modal", "Refused", false),
-            ("BoundElsewhere", "Pass", true),
-            ("BoundFirst", "Pass", true),
-            ("NamesKey", "Pass", true),
-            ("OneBound", "Pass", true),
+            ("BoundElsewhere", "Pass", false),
+            ("BoundFirst", "Pass", false),
+            ("NamesKey", "Pass", false),
+            ("OneBound", "Pass", false),
             // Before 29 an unmeasured route stays refused at the open: BC raises at every open it measured.
             ("VarModalNoRead", "Refused", false),
         ]

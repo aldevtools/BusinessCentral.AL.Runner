@@ -236,11 +236,9 @@ impl Session {
         self.session_id_override = parked.session_id_override;
         self.global_group1.leave_worker(parked.group1);
         self.error_scopes = parked.error_scopes;
-        // A handler's close compares the count from before the handler ran (`caught_errors.rs`); where the worker caught an
-        // error, it takes the cell of a handler that caught none, where the shared count took another path.
-        if std::mem::replace(&mut self.caught_errors, parked.caught_errors) > 0 && self.ui_state.page_handler_depth > 0
-        {
-        }
+        // A handler's close compares the count from before the handler ran (`caught_errors.rs`): where the worker caught an
+        // error, it takes the cell of a handler that caught none (BgTaskWorkerSessionShapes.al:191, :198, :205).
+        self.caught_errors = parked.caught_errors;
         let worker_error = std::mem::replace(&mut self.last_error, parked.last_error);
         if worker_error != AlError::default() && worker_error != self.last_error {
             *self.pages.bg_kept_last_error.borrow_mut() = Some(self.last_error.clone());
@@ -269,9 +267,7 @@ impl Session {
     /// as after ClearLastError (BgTaskWorkerLastErrorObject.al:91, :103), where the test session's would refuse. It runs
     /// through the assumption.
     pub(crate) fn bg_worker_without_error(&self) -> bool {
-        let fresh = self.pages.bg_worker.is_some() && self.last_error == AlError::default();
-        if fresh {}
-        fresh
+        self.pages.bg_worker.is_some() && self.last_error == AlError::default()
     }
 
     /// An error-collection call of the worker, or a collectible error it raises, while the test session collects: the worker

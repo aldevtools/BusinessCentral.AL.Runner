@@ -109,7 +109,12 @@ fn issue_8491_neighbors() {
     // A worker's write raises the read-only error before it reads the store.
     assert_eq!(get("Queued_TaskModify").1, Outcome::Pass);
     assert!(clean("Queued_TaskModify"));
-    // The count of five that a FlowField of the test session started again: the duplicate that is the 5th Insert raises.
-    assert_eq!(get("IndirectSend_FifthInsertDuplicateRaises").1, Outcome::Pass);
-    assert!(clean("IndirectSend_FifthInsertDuplicateRaises"));
+    // A duplicate Insert after a FlowField of the test session started the count of five again: no pin measures when its error
+    // comes out (BgTaskInsertQueue.al:708 measures the count without a duplicate, Y7407DuplicateInsertBuffer.al the duplicate
+    // without the read), so it refuses.
+    let (_, r, _) = get("IndirectSend_FifthInsertDuplicateRaises");
+    assert!(
+        matches!(r, Outcome::NotRun(w) if w.starts_with("a duplicate Insert into IQ Row after a read outside the record methods")),
+        "{r:?}"
+    );
 }

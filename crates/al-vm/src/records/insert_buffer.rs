@@ -33,8 +33,7 @@
 //! insert/Y7407DuplicateInsertBuffer.al): which statement-form Inserts are queued, the 5th row,
 //! Commit and the next access that send it, and where a pending duplicate-key Insert raises. A page
 //! background task's worker does not see the rows the queue holds, and its methods send nothing (al-
-//! runner issue 8491, pin pages/background-tasks/BgTaskInsertQueue.al, not pinned
-//! yet: `hide_queued_from_worker` and `show_queued_to_test_session` around every record method of a
+//! runner issue 8491, pin pages/background-tasks/BgTaskInsertQueue.al: `hide_queued_from_worker` and `show_queued_to_test_session` around every record method of a
 //! worker, from `record_op`, `hide_queued_in_view` around a worker's FlowField in `flowfields.rs`,
 //! and `hide_queued_from_query` around a worker's Query in `queries.rs` `query_rows`, each on a view
 //! of the store without the queued rows, al-data `MemStore::without_rows`; a queued Insert puts its
@@ -404,8 +403,14 @@ impl Session {
             self.tx.open.insert_buffer[i].keys.push(key);
         }
         // Whether this Insert's own error stays pending or comes out with the 5th row hangs on a count of five that a read
-        // outside the record methods started again: not measured.
-        if duplicate && self.tx.open.insert_buffer[i].sent_by_indirect_read {}
+        // outside the record methods started again: BgTaskInsertQueue.al:708 measures the count without a duplicate and
+        // Y7407DuplicateInsertBuffer.al the duplicate without such a read, none both: refused.
+        if duplicate && self.tx.open.insert_buffer[i].sent_by_indirect_read {
+            let name = &self.table(rec)?.name;
+            return unsupported(format!(
+                "a duplicate Insert into {name} after a read outside the record methods sent the test session's insert queue (not measured)"
+            ));
+        }
         let pending = self
             .tx
             .open
@@ -529,7 +534,6 @@ impl Session {
         if self.pages.bg_worker.is_none() || self.tx.open.insert_buffer.is_empty() {
             return Ok(None);
         }
-        let mut queued_any = false;
         let mut view: Option<MemStore> = None;
         for (t, company, cx) in tables {
             let queued: Vec<&InsertQueue> = self
@@ -552,7 +556,6 @@ impl Session {
             if !deferred_measured {
                 self.refuse_read_while_deferred(t.object as usize, read)?;
             }
-            queued_any = true;
             if hidden.is_empty() {
                 continue;
             }
@@ -562,7 +565,6 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?,
             );
         }
-        if queued_any {}
         Ok(view.map(|view| std::mem::replace(&mut self.store, view)))
     }
 

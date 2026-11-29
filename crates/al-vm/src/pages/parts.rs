@@ -1320,7 +1320,7 @@ impl Session {
             let mut fields = Vec::new();
             let mut no_row_chain = false;
             // Pinned by testpage/UjSubPageLink.al (was assumption `subpagelink-const-qualified-enum-value`).
-            for (at, entry) in link.entries.iter().enumerate() {
+            for entry in &link.entries {
                 match entry {
                     ir::LinkEntry::Field(pf, hf) => {
                         fields.push(*pf);
@@ -1397,8 +1397,6 @@ impl Session {
                         }
                     }
                     ir::LinkEntry::Filter(pf, text) => {
-                        // Not blank (pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al).
-                        if link.not_blank.contains(&at) {}
                         // An empty term selects the rows whose field is blank (testpage/AoTests.al:513-560 RunPageLink, :845-887
                         // SubPageLink).
                         fields.push(*pf);
