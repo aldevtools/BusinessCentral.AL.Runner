@@ -1,0 +1,9 @@
+# key	entry
+# Main refused RelationFieldNo of a TableRelation without a field for a source field inside its own (Code[20], Integer) key or
+# its whole Code[20] key. Head answers 0 for the shapes corpus PR 1688 measured, through the assumption. A NotBlank field in a
+# shape measured without NotBlank (corpus PR 1546) now refuses. The other inside-key shapes stay refused on both.
+NB RFN Tests::Measured_FirstOfOwnCodeIntKey	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceFirstOfCodeIntegerKey)
+NB RFN Tests::Measured_FirstOfOwnCodeIntKeyNotBlank	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceFirstOfCodeIntegerKeyNotBlank)
+NB RFN Tests::Measured_SecondOfOwnCodeIntKey	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceSecondOfCodeIntegerKey)
+NB RFN Tests::Measured_WholeOwnKey	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceIsWholeCodeKey)
+NB RFN Tests::Refused_CodeToIntCodeNotBlank	REFUSED the value of field 'RelationFieldNo' of platform table 'Field' is not known

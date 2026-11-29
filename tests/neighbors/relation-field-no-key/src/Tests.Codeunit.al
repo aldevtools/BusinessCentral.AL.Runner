@@ -143,15 +143,91 @@ codeunit 50150 "NB RFN Tests"
         Check(Database::"NB RFN Source Own Two", 2, Database::"NB RFN Int Code", 0);
     end;
 
+    // The inside-key shapes corpus PR 1688 measured.
     [Test]
-    procedure Refused_InsideOwnCodeIntKey()
+    procedure Measured_FirstOfOwnCodeIntKey()
     begin
         Check(Database::"NB RFN Source Code First", 1, Database::"NB RFN One Code", 0);
     end;
 
     [Test]
-    procedure Refused_WholeOwnKey()
+    procedure Measured_FirstOfOwnCodeIntKeyNotBlank()
+    begin
+        Check(Database::"NB RFN Source Code First NB", 1, Database::"NB RFN One Code", 0);
+    end;
+
+    [Test]
+    procedure Measured_SecondOfOwnCodeIntKey()
+    begin
+        Check(Database::"NB RFN Source Code First", 2, Database::"NB RFN One Int", 0);
+    end;
+
+    [Test]
+    procedure Measured_WholeOwnKey()
     begin
         Check(Database::"NB RFN Source Own One", 1, Database::"NB RFN One Code", 0);
+    end;
+
+    // Pinned before this change, a source keyed (Code, Integer): same on both.
+    [Test]
+    procedure Pinned_ControlOutsideCodeIntKey()
+    begin
+        Check(Database::"NB RFN Source Code First", 10, Database::"NB RFN One Code", 0);
+    end;
+
+    // Next to the measured inside-key shapes: refused on both.
+    [Test]
+    procedure Refused_SecondOfOwnCodeIntKeyNotBlank()
+    begin
+        Check(Database::"NB RFN Source Code First NB", 2, Database::"NB RFN One Int", 0);
+    end;
+
+    [Test]
+    procedure Refused_FirstOfOwnCodeCodeKey()
+    begin
+        Check(Database::"NB RFN Source Code Code", 1, Database::"NB RFN One Code", 0);
+    end;
+
+    [Test]
+    procedure Refused_FirstOfOwnThreeFieldKey()
+    begin
+        Check(Database::"NB RFN Source Code Int Int", 1, Database::"NB RFN One Code", 0);
+    end;
+
+    [Test]
+    procedure Refused_FirstOfOwnCode10IntKey()
+    begin
+        Check(Database::"NB RFN Source Code10 Int", 1, Database::"NB RFN One Code10", 0);
+    end;
+
+    [Test]
+    procedure Refused_FirstOfOwnCodeIntKeyOntoTwoFieldKey()
+    begin
+        Check(Database::"NB RFN Source Code Int Two", 1, Database::"NB RFN Code Int", 0);
+    end;
+
+    [Test]
+    procedure Refused_OutsideCodeIntKeyIntToOneCode()
+    begin
+        Check(Database::"NB RFN Source Code First", 11, Database::"NB RFN One Code", 0);
+    end;
+
+    [Test]
+    procedure Refused_WholeOwnKeyNotBlank()
+    begin
+        Check(Database::"NB RFN Source Own One NB", 1, Database::"NB RFN One Code", 0);
+    end;
+
+    [Test]
+    procedure Refused_WholeOwnIntKey()
+    begin
+        Check(Database::"NB RFN Source Own Int", 1, Database::"NB RFN One Int", 0);
+    end;
+
+    // A shape corpus PR 1546 measured, with NotBlank = true, which it did not have: main assumed it, head refuses.
+    [Test]
+    procedure Refused_CodeToIntCodeNotBlank()
+    begin
+        Check(Database::"NB RFN Source", 28, Database::"NB RFN Int Code", 0);
     end;
 }
