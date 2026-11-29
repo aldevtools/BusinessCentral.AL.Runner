@@ -472,6 +472,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `transactions.rs`: Transactions as AL code sees them. Entry: `TxModel`.
 - `consistent_marks.rs` (+ arg_facts, page_args, page_view): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
 - `ui.rs`: Dialogs and test handlers. Entry: `UiKind`.
+- `ui_shadowed.rs`: Two handlers of one kind bound to one test; handlers left unexecuted. Entry: `Unexecuted`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
 - `clientless.rs`: What a dialog does in a session without a client.
 - `variant_copy.rs`: A temporary record going from a Variant into a Variant. Entry: `source_of`.
