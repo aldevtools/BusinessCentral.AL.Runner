@@ -717,8 +717,38 @@ fn company_triggers_of_other_installed_apps_run_in_the_install_session() {
 }
 
 // The order in which the install session raises one Company Triggers event to the subscribers of two different apps is
-// not pinned (`install-company-triggers-cross-app-order`): when one of them writes a table the other reads, what the
-// reader writes is a flagged pass; a test that touches none of it is a clean pass.
+// not pinned (`install-company-triggers-cross-app-order`): when one of them writes a table the other reads, what they and
+// the install routines that read it write is a flagged pass. Here the pair is of two dependency apps, which the test
+// session does not raise OnCompanyOpen to (`open_test_session_company`): a test that touches none of it is a clean pass.
+#[test]
+fn company_triggers_subscribers_of_two_dependency_apps_that_share_a_table_flag_what_reaches_them() {
+    let dep_a = "table 60900 Feature { fields { field(1; K; Code[10]) { } } }
+        codeunit 60901 DepOpen {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+            local procedure Open() var F: Record Feature; begin F.K := 'F'; if F.Insert() then; end; }";
+    let dep_b = "table 60920 Shared { fields { field(1; K; Code[10]) { } field(2; Seen; Boolean) { } } }
+        codeunit 60921 DepBOpen {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+            local procedure Open() var F: Record Feature; S: Record Shared; begin S.K := 'S'; S.Seen := F.Get('F'); if S.Insert() then; end; }";
+    let main = "table 60910 Log { fields { field(1; K; Code[10]) { } field(2; Seen; Boolean) { } } }
+        table 60913 Other { fields { field(1; K; Code[10]) { } } }
+        codeunit 60911 Inst { Subtype = Install;
+            trigger OnInstallAppPerCompany() var S: Record Shared; L: Record Log; begin L.K := 'L'; L.Seen := S.Get('S'); L.Insert(); end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure ReadsWhatTheInstallSaw() var L: Record Log; begin L.Get('L'); if not L.Seen then Error('not seen'); end;
+            [Test] procedure TouchesNoneOfIt() var O: Record Other; begin O.K := 'X'; O.Insert(); end; }";
+    let apps: [(&str, &[&str], &str); 3] = [("dep_a", &[], dep_a), ("dep_b", &["dep_a"], dep_b), ("main", &["dep_a", "dep_b"], main)];
+    let (o, hits) = outcomes_and_hits_of_apps(&apps, "T");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    let of = |n: &str| hits.iter().find(|(t, _)| t == n).map(|(_, h)| h.clone());
+    assert_eq!(of("ReadsWhatTheInstallSaw"), Some(vec!["install-company-triggers-cross-app-order"]), "{hits:?}");
+    assert_eq!(of("TouchesNoneOfIt"), None, "{hits:?}");
+}
+
+// The pair of a dependency app's and the app under test's subscriber: the test session raises OnCompanyOpen to the app
+// under test's subscribers again, before the first test (`open_test_session_company`), and that one touches the shared
+// table, so the company open of every test relies on the order (main's result: every test of the session is flagged).
 #[test]
 fn company_triggers_subscribers_of_two_apps_that_share_a_table_are_a_flagged_pass() {
     let dep = "table 60900 Feature { fields { field(1; K; Code[10]) { } } }
@@ -744,7 +774,7 @@ fn company_triggers_subscribers_of_two_apps_that_share_a_table_are_a_flagged_pas
         Some(vec!["install-company-triggers-cross-app-order"]),
         "{hits:?}"
     );
-    assert_eq!(of("TouchesNoneOfIt"), None, "{hits:?}");
+    assert_eq!(of("TouchesNoneOfIt"), Some(vec!["install-company-triggers-cross-app-order"]), "{hits:?}");
 }
 
 // ADR-046 amendment 1, A4 item 4: when a Company Triggers subscriber of any installed app cannot run in this runtime, the
