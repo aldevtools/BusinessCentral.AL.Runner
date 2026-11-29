@@ -173,19 +173,26 @@ codeunit 97962 "NB DVR Tests"
     [Test]
     procedure Caller_TryFunctionResultDiscarded()
     begin
-        Error('%1', Probe.WrapDiscarded());
+        // Corpus PR 1669 VarArg_TryResultDiscarded `discard_field_varset_1e16_error`: the error leaves the discarded TryFunction.
+        asserterror Probe.WrapDiscarded();
+        if GetLastErrorText() + ' | ' + GetLastErrorCode() <> 'The value of Decimal parameter  is outside of the permitted range. The current value is: 10,000,000,000,000,000. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99. | OutsidePermittedRange' then
+            Error('%1 | %2', GetLastErrorText(), GetLastErrorCode());
     end;
 
     [Test]
     procedure Caller_TryFunctionInAssertError()
     begin
-        Error('%1', Probe.WrapInAssertError());
+        // Corpus PR 1669 VarArg_CallerAndRecordOrigin `asserterror_field_varset_1e16`.
+        if Probe.WrapInAssertError() <> 'OutsidePermittedRange; after 1' then
+            Error('%1', Probe.WrapInAssertError());
     end;
 
     [Test]
     procedure Record_GlobalOfTryFunctionCaller()
     begin
-        Error('%1', Probe.WrapUsedGlobal());
+        // Corpus PR 1669 VarArg_CallerAndRecordOrigin `globalrow_field_varset_1e16`.
+        if Probe.WrapUsedGlobal() <> 'OutsidePermittedRange; after 1' then
+            Error('%1', Probe.WrapUsedGlobal());
     end;
 
     [Test]

@@ -2,7 +2,9 @@
 //! assumption `decimal-var-field-range`, corpus pull request 1669, merged, not yet pinned: DecimalOverflowMore.al
 //! VarArgument_Cells and codeunit 73116). The measured shapes raise, flagged, until the pin includes 1669. Shapes no cell
 //! measures keep main's store, unflagged: a negative literal, `-=`, a caller or callee with an attribute no cell has, a
-//! by-value Record parameter, the field that already held a value past the range. The neighbor apps `tests/neighbors/fix-decimal-var-range-9548*` run every cell on a main and a head binary.
+//! by-value Record parameter, the field that already held a value past the range, a TryFunction callee whose result is
+//! used, `L.Get` at another index, and a write past the range after an earlier write changed the parameter (in the callee,
+//! the caller that passes it on, or an earlier subscriber). The neighbor apps `tests/neighbors/fix-decimal-var-range-9548*` run every cell on a main and a head binary.
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
@@ -28,6 +30,12 @@ codeunit 50101 "VD Probe"
             'negliteral': SetNegative(Row.Amount);
             'sub': SubFrom(Row.Amount, 10000000000000000.0);
             'nondebuggable': SetToNonDebuggable(Row.Amount, 10000000000000000.0);
+            'inthenpast': SetInThenPast(Row.Amount, 10000000000000000.0);
+            'samethenpast': SetSameThenPast(Row.Amount, 10000000000000000.0);
+            'passoninthenpast': PassOnInThenPast(Row.Amount);
+            'twosubscribers': OnSetTwo(Row.Amount);
+            'listget1': ListGetAt(Row.Amount, 1);
+            'listget2': ListGetAt(Row.Amount, 2);
         end;
     end;
 
@@ -38,10 +46,42 @@ codeunit 50101 "VD Probe"
     local procedure SetNegative(var X: Decimal) begin X := -10000000000000000.0; end;
     [NonDebuggable]
     local procedure SetToNonDebuggable(var X: Decimal; V: Decimal) begin X := V; end;
+    // A write in range before the raising write: no cell measures the field after the error (round-3 review follow-up).
+    local procedure SetInThenPast(var X: Decimal; V: Decimal) begin X := 5; X := V; end;
+    // The earlier write leaves the value the field had (1): the parameter holds the field's value at the raising write.
+    local procedure SetSameThenPast(var X: Decimal; V: Decimal) begin X := 1; X := V; end;
+    local procedure PassOnInThenPast(var X: Decimal) begin X := 5; SetTo(X, 10000000000000000.0); end;
+    local procedure ListGetAt(var X: Decimal; I: Integer)
+    var
+        L: List of [Decimal];
+    begin
+        L.Add(10000000000000000.0);
+        L.Add(10000000000000000.0);
+        if I = 1 then
+            L.Get(1, X)
+        else
+            L.Get(2, X);
+    end;
+    [TryFunction]
+    local procedure TrySetTo(var X: Decimal; V: Decimal) begin X := V; end;
     local procedure LeaveIt(var X: Decimal) begin if X = 0 then Error('not reached'); end;
 
     [IntegrationEvent(false, false)]
     local procedure OnSet(var X: Decimal) begin end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnSetTwo(var X: Decimal) begin end;
+
+    // A TryFunction callee whose result is used: no cell measures it (field_trycallee_1e16 calls it as a statement).
+    procedure TryCalleeUsed(): Text
+    var
+        Row: Record "VD Row";
+    begin
+        Row.Amount := 1;
+        if TrySetTo(Row.Amount, 10000000000000000.0) then
+            exit('ok');
+        exit('trapped');
+    end;
 
     procedure Cell(Name: Text): Text
     var
@@ -126,6 +166,12 @@ codeunit 50102 "VD Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"VD Probe", 'OnSet', '', false, false)]
     local procedure SetOnEvent(var X: Decimal) begin X := 10000000000000000.0; end;
+
+    // Two subscribers of one event: the first writes in range, the second past it.
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"VD Probe", 'OnSetTwo', '', false, false)]
+    local procedure SetFiveOnEvent(var X: Decimal) begin if X = 1 then X := 5; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"VD Probe", 'OnSetTwo', '', false, false)]
+    local procedure SetPastOnEvent(var X: Decimal) begin if X = 5 then X := 10000000000000000.0; end;
 }
 
 codeunit 50103 "VD Tests"
@@ -147,6 +193,13 @@ codeunit 50103 "VD Tests"
     [Test] procedure CalleeNonDebuggable() begin if Probe.Cell('nondebuggable') <> 'ok' then Error('%1', Probe.Cell('nondebuggable')); end;
     [Test] procedure CallerNonDebuggable() begin if Probe.CallerNonDebuggable() <> 'ok' then Error('%1', Probe.CallerNonDebuggable()); end;
     [Test] procedure ByValueRecord() var R: Record "VD Row"; begin if Probe.ByValueRecord(R) <> 'ok' then Error('not ok'); end;
+    [Test] procedure TryCalleeUsed() begin if Probe.TryCalleeUsed() <> 'ok' then Error('%1', Probe.TryCalleeUsed()); end;
+    [Test] procedure ListGet1() begin if Probe.Cell('listget1') <> 'OutsidePermittedRange; after 1' then Error('%1', Probe.Cell('listget1')); end;
+    [Test] procedure ListGet2() begin if Probe.Cell('listget2') <> 'ok' then Error('%1', Probe.Cell('listget2')); end;
+    [Test] procedure SameThenPast() begin if Probe.Cell('samethenpast') <> 'OutsidePermittedRange; after 1' then Error('%1', Probe.Cell('samethenpast')); end;
+    [Test] procedure InThenPast() begin Probe.Cell('inthenpast'); end;
+    [Test] procedure PassOnInThenPast() begin Probe.Cell('passoninthenpast'); end;
+    [Test] procedure TwoSubscribers() begin Probe.Cell('twosubscribers'); end;
     [Test] procedure HeldLeave() begin if not Probe.HeldLeave() then Error('changed'); end;
 }
 "#;
@@ -192,6 +245,26 @@ fn the_measured_callers_and_records_raise_flagged() {
 #[test]
 fn unmeasured_writes_and_records_keep_mains_store() {
     for test in ["NegLiteral", "Sub", "HeldLeave"] {
+        keeps_main(test);
+    }
+}
+
+#[test]
+fn a_used_tryfunction_callee_and_another_list_index_keep_main() {
+    // `field_trycallee_1e16` calls the TryFunction as a statement; `field_listget_1e16` reads index 1.
+    for test in ["TryCalleeUsed", "ListGet2"] {
+        keeps_main(test);
+    }
+    for test in ["ListGet1", "SameThenPast"] {
+        served(test);
+    }
+}
+
+#[test]
+fn a_write_past_the_range_after_an_earlier_write_keeps_main() {
+    // No cell measures the field after the error when the parameter no longer holds the field's value: the callee, the
+    // passing-on caller or an earlier subscriber wrote it first.
+    for test in ["InThenPast", "PassOnInThenPast", "TwoSubscribers"] {
         keeps_main(test);
     }
 }

@@ -148,7 +148,7 @@ impl Session {
         f: &mut Frame,
     ) -> Result<(), Signal> {
         al_builtins::text::check_unaudited()?;
-        if f.decimal_fields != 0 {
+        if f.decimal_fields.is_some() {
             self.var_decimal_builtin_back(id, args, values, f)?;
         }
         if let Some((p, v)) = recv {
@@ -994,7 +994,7 @@ impl Session {
             self.events.next_var_codeunits = self.var_codeunits_of(object, routine, args, &values, f);
         }
         if facts.var_decimals {
-            self.events.next_decimal_fields = self.decimal_fields_of(object, routine, args, f);
+            self.events.next_decimal_fields = self.decimal_fields_of((object, routine), args, &values, try_call, f);
         }
         let var_lens = facts.var_lens;
         if var_lens {
@@ -1039,7 +1039,7 @@ impl Session {
             self.events.next_var_codeunits.clear();
         }
         // A call refused before its frame was made leaves them behind.
-        self.events.next_decimal_fields = 0;
+        self.events.next_decimal_fields = None;
         if var_lens {
             self.events.next_var_lens.clear();
         } else if facts.publisher {

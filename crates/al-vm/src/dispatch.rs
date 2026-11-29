@@ -407,7 +407,7 @@ impl Session {
             }
             if engine.routine_facts(s.object, s.routine).var_decimals {
                 self.events.next_decimal_fields =
-                    self.subscriber_decimal_fields(decimal_fields, (s.object, s.routine), &map);
+                    self.subscriber_decimal_fields(decimal_fields.as_deref(), (s.object, s.routine), &map);
             }
             self.events.next_is_subscriber = true;
             self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), &s, &map, subscribers);

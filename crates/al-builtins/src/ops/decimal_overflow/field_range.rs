@@ -42,7 +42,7 @@ pub enum VarStore {
     Add,
     /// `X := V * 10` (`SetTimes10`).
     Product,
-    /// `L.Get(1, X)` as a statement (`ListGet`).
+    /// `L.Get(1, X)` as a statement, the index 1 (`ListGet`).
     ListGet,
 }
 
