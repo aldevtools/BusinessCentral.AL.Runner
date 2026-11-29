@@ -405,7 +405,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
-- `ptr_hash.rs`: A hasher for node addresses (`Session::constants`). Entry: `PtrHash`.
+- `ptr_hash.rs`: Node-address hasher. Entry: `PtrHash`.
 - `debug.rs`: The debugger seam: `DebugHook`, `DebugView`. Entry: `DebugHook`.
 - `ctx.rs`: `Session` as the context natives call back into.
 - `single_track.rs`: The notes of a session that watches SingleInstance…
@@ -421,7 +421,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `permission_system_flowfield.rs`: The read "Published Application"."Tenant Visible"… Entry: `Session::system_flowfield_reads_unchecked`.
 - `license_ceiling.rs`: The license as a ceiling of the permission check. Entry: `Session::license_verdict`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
-- `whole_get_row.rs`: The row a plain whole `Get` read, as a later partial `Get` of it sees it. Entry: `Session::whole_get_hit`.
+- `whole_get_row.rs`: A partial `Get` after a whole `Get` of the row. Entry: `Session::whole_get_hit`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `platform/` (18 files): Row providers for the platform's system tables. Entry: `Providers`. Files: `apps.rs`, `date.rs`, `fields.rs`, `field_relation.rs`, `relation_field_no_readers.rs`, `field_key_lookup.rs`, `host_tables.rs`, `identity.rs`, `ids.rs`, `integer.rs`, `links.rs`, `mat.rs`, `mod.rs`, `objects.rs`, `pages.rs`, `permissions.rs`, `ranges.rs`, `seed.rs`
 - `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
@@ -430,7 +430,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (28 files): Record operations on the store for `Record.*`. Files: `initial.rs`, `op_inner.rs`, `demo_written.rs`, `setfilter_empty_or_side.rs`, `filter_error.rs`, `measured_setfilter.rs`, `placeholder_wildcard_edge.rs`, `option_filter_error.rs`, `boolean_filter_error.rs`, `setrange_filter.rs`, `stale.rs`, `restamped.rs`, `empty_find_origin.rs`, `stale_rule.rs`, `guarded_run_body.rs`, `insert_buffer.rs`, `locking_read_cells.rs`, `sql_range.rs`, `time_rollover.rs`, `delete_all.rs`, `delete_all_order.rs`, `by_value_view.rs`, `nested_validate.rs`, `running_call_xrec.rs`, `xrec_buffer_cells.rs`, `ext_trigger_xrec.rs`, `validate_event_xrec.rs`, `flowfield_key.rs`
+- `records/` (36 files): Record operations on the store for `Record.*`. Entry: `record_op_inner`. Files: `initial.rs`, `op_inner.rs`, `stale.rs`, `stale_rule.rs`, `restamped.rs`, `insert_buffer.rs`, `delete_all.rs`, `delete_all_order.rs`, `by_value_view.rs`, `nested_validate.rs`, `flowfield_key.rs`; filter errors in files named *filter*, xRec views in *xrec* files
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
