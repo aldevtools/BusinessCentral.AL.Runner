@@ -1656,6 +1656,15 @@ fn measured_first_open(s: &crate::pages::PageState) -> bool {
         && calls.next().is_none()
 }
 
+/// Notes whether a record handed to page `st` at its open is in the primary key with no ad hoc sort order
+/// (`PageState::open_handed_primary`, read by `coded_view_sorted`).
+fn note_handed_primary(st: &St, record: Option<&Rec>) {
+    st.borrow_mut().open_handed_primary = record.is_some_and(|r| {
+        let r = r.borrow();
+        r.key == 0 && r.adhoc.is_none()
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1757,13 +1766,4 @@ mod tests {
         twice.insert(3, TestCall::Page(PageMethod::Next));
         assert_eq!(run(&twice, false), kept);
     }
-}
-
-/// Notes whether a record handed to page `st` at its open is in the primary key with no ad hoc sort order
-/// (`PageState::open_handed_primary`, read by `coded_view_sorted`).
-fn note_handed_primary(st: &St, record: Option<&Rec>) {
-    st.borrow_mut().open_handed_primary = record.is_some_and(|r| {
-        let r = r.borrow();
-        r.key == 0 && r.adhoc.is_none()
-    });
 }
