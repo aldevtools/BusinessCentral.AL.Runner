@@ -185,3 +185,50 @@ fn an_integer_literal_product_into_a_biginteger_is_al0371() {
     );
     assert_eq!(diags(&[&src]), ["AL0371 The operation overflows at compile time."]);
 }
+
+#[test]
+fn clear_of_a_procedure_result_in_unmeasured_call_forms_keeps_compiling() {
+    // 2628:21 measures a bare call of the enclosing codeunit's own procedure from a procedure, with no `with`; 2640:18 a
+    // call on a local variable of another codeunit. A `with` around the call, `this.`, a codeunit parameter, a page
+    // variable, a page or table procedure and a codeunit trigger are not measured.
+    let src = "table 50110 T { fields { field(1; F; Integer) { } } procedure TInt(): Integer begin end; \
+        procedure Own(): Integer begin end; procedure P() begin Clear(Own()); end; } \
+        page 50112 Pg { SourceTable = T; procedure PgGuids(): array[2] of Guid begin end; \
+        procedure PgInt(): Integer begin end; procedure P() begin Clear(PgInt()); end; } \
+        codeunit 50111 Prov { procedure GetGuids(): array[2] of Guid begin end; } \
+        codeunit 50100 C { procedure GetGuids(): array[2] of Guid begin end; procedure GetInt(): Integer begin end; \
+        trigger OnRun() begin Clear(GetInt()); end; \
+        procedure P(Pp: Codeunit Prov) var R: Record T; Page1: Page Pg; begin with R do Clear(TInt()); \
+        with R do Clear(GetInt()); Clear(this.GetGuids()); Clear(this.GetInt()); Clear(Pp.GetGuids()); \
+        Clear(Page1.PgGuids()); end; }";
+    let got = diags(&[src]);
+    assert!(!got.iter().any(|d| d.starts_with("AL0130")), "{got:?}");
+}
+
+#[test]
+fn a_codeunit_to_a_var_interface_parameter_in_unmeasured_call_forms_keeps_compiling() {
+    // 3833:26 measures a bare call, from a procedure, of the enclosing codeunit's own procedure with one parameter, with
+    // no `with`. A `with` around the call, a table or page procedure, a codeunit trigger and a second parameter are not
+    // measured.
+    let src = "table 50110 T { fields { field(1; F; Integer) { } } \
+        procedure Take(var I: Interface \"MNC I3833\") begin end; \
+        procedure P() var C: Codeunit \"MNC C3833\"; begin Take(C); end; } \
+        page 50112 Pg { SourceTable = T; procedure TakeP(var I: Interface \"MNC I3833\") begin end; \
+        procedure P() var C: Codeunit \"MNC C3833\"; begin TakeP(C); end; } \
+        codeunit 50172 \"MNC D3833\" { procedure Take(var I: Interface \"MNC I3833\") begin end; \
+        procedure Take2(N: Integer; var I: Interface \"MNC I3833\") begin end; \
+        trigger OnRun() var C: Codeunit \"MNC C3833\"; begin Take(C); end; \
+        procedure Run1() var C: Codeunit \"MNC C3833\"; R: Record T; begin with R do Take(C); Take2(1, C); end; }";
+    let got = diags(&[IFACE, src]);
+    assert!(!got.iter().any(|d| d.starts_with("AL0133")), "{got:?}");
+}
+
+#[test]
+fn clear_of_another_codeunits_array_result_on_a_local_variable_is_al0130() {
+    // The shape of must-not-compile 2640.
+    let src = "codeunit 52640 \"MNC Y66 Array Provider\" { procedure Get(): array[2] of Guid begin end; } \
+        codeunit 52641 \"MNC Y66 Clear Array Result\" { procedure P() var Provider: Codeunit \"MNC Y66 Array Provider\"; \
+        begin Clear(Provider.Get()); end; }";
+    let one = "AL0130 A 'var' argument must be an assignable variable (field, variable, or parameter), not a constant or expression.";
+    assert_eq!(diags(&[src]), [one]);
+}

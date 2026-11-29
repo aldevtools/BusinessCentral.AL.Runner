@@ -1246,6 +1246,17 @@ pub(crate) fn is_this_keyword(node: &SyntaxNode) -> bool {
             .is_some_and(|t| t.kind == SyntaxKind::Ident && t.text.eq_ignore_ascii_case("this"))
 }
 
+/// Whether `node` sits in a procedure (no trigger) of a codeunit, with no `with` statement around it: the call site that
+/// must-not-compile 2628, 2640 and 3833 measure.
+fn in_codeunit_procedure_without_with(ws: &Workspace, sc: &Scope, node: &SyntaxNode) -> bool {
+    ws.objects[sc.oi].kind == ObjKind::Codeunit
+        && sc.withs.is_empty()
+        && node
+            .ancestors()
+            .find_map(ast::Routine::cast)
+            .is_some_and(|r| r.syntax().kind() == SyntaxKind::Procedure)
+}
+
 /// Whether a variable of this name is in scope, whatever frame.
 fn sc_has_var(sc: &Scope, name: &str) -> bool {
     sc.globals.contains_key(name) || sc.vars.iter().any(|frame| frame.contains_key(name))

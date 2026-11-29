@@ -2,9 +2,10 @@
 //!
 //! - `Clear` of a constant or an expression: AL0130 (must-not-compile 2628-clear-of-constant-or-expression.al:1-5,
 //!   18-22: a global Label, a global TextConst, an Integer literal, a bare call of the codeunit's own procedure that
-//!   returns Integer, `I + 1`; 2640-clear-of-array-procedure-result.al:1,7,18: a call of another codeunit's procedure
-//!   that returns array[2] of Guid; 2718-clear-this-keyword.al:1,10: the keyword `this`). Any other argument (a local
-//!   Label, a text literal, a builtin's result, a procedure result of another type or call form, another operator)
+//!   returns Integer, `I + 1`; 2640-clear-of-array-procedure-result.al:1,7,18: a call on a local variable of another
+//!   codeunit of its procedure that returns array[2] of Guid; 2718-clear-this-keyword.al:1,10: the keyword `this`). Both
+//!   procedure results only from a procedure of a codeunit with no `with` around. Any other argument (a local Label, a
+//!   text literal, a builtin's result, a procedure result of another type, receiver or call site, another operator)
 //!   compiles as before.
 //! - `XmlDocument.ReadFrom` with an OutStream as its first argument: AL0133 (the assumption
 //!   `xmldocument-readfrom-outstream`, al-runner issue 9586): two arguments, a local OutStream and a local XmlDocument,
@@ -54,14 +55,22 @@ impl Checker<'_> {
             SyntaxKind::NameRef => *ty == Ty::Label && global(&name()),
             // 2628:20.
             SyntaxKind::Literal => literal_text(arg, SyntaxKind::Integer).is_some(),
-            // 2628:21: a bare call of the codeunit's own procedure returning Integer. 2640:7,18: a call of another
-            // codeunit's procedure returning array[2] of Guid. Other return types and call forms are not measured.
+            // 2628:14,21,25: from a procedure of a codeunit, no `with` around, a bare call of that codeunit's own procedure
+            // returning Integer. 2640:7,14,16,18: the same site, a call on a local variable of another codeunit of that
+            // codeunit's procedure returning array[2] of Guid. Other return types, receivers and call sites are not
+            // measured.
             SyntaxKind::CallExpr => {
-                let proc = matches!(self.res_at(sc, arg), Some(Res::Proc { .. }));
-                proc && match arg.children().next().map(|c| c.kind()) {
-                    Some(SyntaxKind::NameRef) => *ty == Ty::Integer,
-                    Some(SyntaxKind::MemberExpr) => {
-                        matches!(ty, Ty::Array(dims, el) if dims.as_slice() == [2] && **el == Ty::Guid)
+                let owner = match self.res_at(sc, arg) {
+                    Some(Res::Proc { object, .. }) => Some(*object),
+                    _ => None,
+                };
+                let site = super::in_codeunit_procedure_without_with(self.ws, sc, arg);
+                site && match (owner, arg.children().next()) {
+                    (Some(o), Some(c)) if c.kind() == SyntaxKind::NameRef => o == sc.oi && *ty == Ty::Integer,
+                    (Some(o), Some(c)) if c.kind() == SyntaxKind::MemberExpr => {
+                        self.local_codeunit_receiver(sc, &c) == Some(o)
+                            && o != sc.oi
+                            && matches!(ty, Ty::Array(dims, el) if dims.as_slice() == [2] && **el == Ty::Guid)
                     }
                     _ => false,
                 }
@@ -78,6 +87,17 @@ impl Checker<'_> {
         };
         if pinned {
             self.diag(sc, arg, "AL0130", super::conv::VAR_NOT_ASSIGNABLE.into());
+        }
+    }
+
+    /// The codeunit (object index) of the receiver of the member call `callee` when the receiver is a bare local variable
+    /// of a codeunit type, as `Provider` in 2640:16,18.
+    fn local_codeunit_receiver(&self, sc: &Scope, callee: &SyntaxNode) -> Option<usize> {
+        let recv = callee.children().next().filter(super::is_local_var_ref)?;
+        let name = name_of(&recv).to_lowercase();
+        match sc.vars.iter().find_map(|f| f.get(&name))? {
+            Ty::Object(ObjKind::Codeunit, cu) => self.resolve(sc, ObjKind::Codeunit, cu),
+            _ => None,
         }
     }
 
