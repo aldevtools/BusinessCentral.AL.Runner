@@ -22,7 +22,11 @@ enum PreviewArg {
     /// to the member with this ordinal; in filter group 0 the page's OnOpenPage `SetRange("Date Filter", 0D, WorkDate())`,
     /// on a field of FieldClass FlowFilter, then (`no_filter`) the TestPage filter `"No." = 1`, an equality on the Code key
     /// field (the InvoiceTpFilter cells). `date_end` is the date the range ends at, compared with the WorkDate.
-    DocView { ordinal: i32, no_filter: bool, date_end: i32 },
+    DocView {
+        ordinal: i32,
+        no_filter: bool,
+        date_end: i32,
+    },
     /// A record of a table whose primary key is an Enum, a Code and an Integer field (`GRV A3`), with `SetRange("Source
     /// Type", 39)` on an Integer field outside the key, `SetRange("Source No.", 'S1')` on a Code field outside the key, then
     /// `SetRange("Activity Type", <member>)` on the Enum key field, the member with this ordinal (`RecThenEnd` 'ThreeKey'
@@ -51,7 +55,7 @@ impl PreviewArg {
         match (key.as_slice(), group0.as_slice(), group2.as_slice()) {
             (_, [], []) => Some(PreviewArg::NoFilter),
             ([RtType::Enum(_), RtType::Code(_)], [date, rest @ ..], [view]) => {
-                let (k1, k2) = fields.key_field_at(0).zip(fields.key_field_at(1))?;
+                let (k1, k2) = fields.enum_code_key()?;
                 let ordinal = match &view.expr {
                     FilterExpr::Eq(Value::Enum(_, o)) if view.field == k1 && fields.normal(view) => *o,
                     _ => return None,
@@ -59,7 +63,12 @@ impl PreviewArg {
                 let date_end = fields.date_range_end(date)?;
                 let no_filter = match rest {
                     [] => false,
-                    [no] if no.field == k2 && fields.normal(no) && matches!(no.expr, FilterExpr::Eq(Value::Code(_))) => true,
+                    [no] if no.field == k2
+                        && fields.normal(no)
+                        && matches!(no.expr, FilterExpr::Eq(Value::Code(_))) =>
+                    {
+                        true
+                    }
                     _ => return None,
                 };
                 Some(PreviewArg::DocView {
@@ -71,8 +80,8 @@ impl PreviewArg {
             ([RtType::Enum(_), RtType::Code(_), RtType::Integer], [source_type, source_no, kind], []) => {
                 let k1 = fields.key_field_at(0)?;
                 let outside = |f: &FieldFilter| fields.one_value(f) && fields.key_position(f).is_none();
-                let type_39 = outside(source_type)
-                    && matches!(&source_type.expr, FilterExpr::Range(Some(Value::Integer(39)), _));
+                let type_39 =
+                    outside(source_type) && matches!(&source_type.expr, FilterExpr::Range(Some(Value::Integer(39)), _));
                 let code = outside(source_no) && matches!(&source_no.expr, FilterExpr::Range(Some(Value::Code(_)), _));
                 let ordinal = match &kind.expr {
                     FilterExpr::Range(Some(Value::Enum(_, o)), _) if kind.field == k1 && fields.one_value(kind) => *o,
@@ -211,12 +220,17 @@ impl Session {
         let preview = caller == RunCaller::Subscriber && behavior == CommitBehavior::Error && commits == 0;
         let doc_view = |date_end: i32| date_end == self.work_date();
         let measured = match (arg, states.as_slice(), end) {
-            (PreviewArg::DocView { ordinal, no_filter, date_end }, [M, A], RunEnd::Failed("Dialog")) => {
+            (
+                PreviewArg::DocView {
+                    ordinal,
+                    no_filter,
+                    date_end,
+                },
+                [M, A],
+                RunEnd::Failed("Dialog"),
+            ) => {
                 let member = matches!((ordinal, no_filter), (1 | 2 | 3 | 5, false) | (2, true));
-                preview
-                    && member
-                    && matches!(lifted, Lifted::None | Lifted::TwiceOtherTable)
-                    && doc_view(date_end)
+                preview && member && matches!(lifted, Lifted::None | Lifted::TwiceOtherTable) && doc_view(date_end)
             }
             (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog"))
             | (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog"))
