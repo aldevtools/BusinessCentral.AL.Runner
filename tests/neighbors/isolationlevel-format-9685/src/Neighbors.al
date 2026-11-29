@@ -168,6 +168,29 @@ codeunit 51003 "Iso Helpers"
         Evaluate(V, Src);
     end;
 
+    // Evaluate with a format number: W4PlatformOptions.al:23 measures two arguments only.
+    [TryFunction]
+    procedure TryEvalNumber9(Src: Text)
+    var
+        V: IsolationLevel;
+    begin
+        Evaluate(V, Src, 9);
+    end;
+
+    [TryFunction]
+    procedure TryEvalNumber0(Src: Text)
+    var
+        V: IsolationLevel;
+    begin
+        Evaluate(V, Src, 0);
+    end;
+
+    // A return value typed IsolationLevel: not one of the measured sources of Format.
+    procedure Level(L: IsolationLevel): IsolationLevel
+    begin
+        exit(L);
+    end;
+
     [TryFunction]
     procedure TryEvalUserOption(Src: Text)
     var
@@ -495,5 +518,75 @@ codeunit 51027 "Iso Alone 51027"
         Evaluate(V, '1');
         X := V;
         Error('V:[%1]', Format(X, 0, 2));
+    end;
+}
+
+// Format of a return value and of an array element typed IsolationLevel: neither is a measured source, main's answer.
+codeunit 51028 "Iso Alone 51028"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReturnValueReadUncommittedFormat2()
+    var
+        Helpers: Codeunit "Iso Helpers";
+    begin
+        Error('V:[%1]', Format(Helpers.Level(IsolationLevel::ReadUncommitted), 0, 2));
+    end;
+}
+
+codeunit 51029 "Iso Alone 51029"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReturnValueReadCommittedFormat9()
+    var
+        Helpers: Codeunit "Iso Helpers";
+    begin
+        Error('V:[%1]', Format(Helpers.Level(IsolationLevel::ReadCommitted), 0, 9));
+    end;
+}
+
+codeunit 51030 "Iso Alone 51030"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ArrayElementReadUncommittedFormat9()
+    var
+        Levels: array[3] of IsolationLevel;
+    begin
+        Levels[2] := IsolationLevel::ReadUncommitted;
+        Error('V:[%1]', Format(Levels[2], 0, 9));
+    end;
+}
+
+// Evaluate with a format number into a local IsolationLevel variable: main's answer.
+codeunit 51031 "Iso Alone 51031"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure EvaluateStatement5Number9Text()
+    var
+        Helpers: Codeunit "Iso Helpers";
+    begin
+        if Helpers.TryEvalNumber9('5') then;
+        Error('V:[%1]', GetLastErrorText());
+    end;
+}
+
+codeunit 51032 "Iso Alone 51032"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure EvaluateStatement5Number0Text()
+    var
+        Helpers: Codeunit "Iso Helpers";
+    begin
+        if Helpers.TryEvalNumber0('5') then;
+        Error('V:[%1]', GetLastErrorText());
     end;
 }

@@ -8,7 +8,8 @@ use super::*;
 impl Lowerer<'_> {
     /// The builtin id `Evaluate(target, ...)` runs; `field_captions`: the target is an Option field whose captions
     /// `option_field_captions` found.
-    pub(super) fn evaluate_id(&self, target: Option<&SyntaxNode>, field_captions: bool) -> &'static str {
+    /// `arity`: the number of arguments of the call.
+    pub(super) fn evaluate_id(&self, target: Option<&SyntaxNode>, field_captions: bool, arity: usize) -> &'static str {
         let Some(a) = target else {
             return "System.Evaluate#1";
         };
@@ -20,9 +21,9 @@ impl Lowerer<'_> {
         }
         // An IsolationLevel variable of the routine's `var` section: the target carries its declared type, which the reader of the
         // numbers 5 to 10 measured on such a variable is gated on (al-builtins `option_text::field`,
-        // corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:19-44). A global, a parameter
-        // and an array element keep the plain id.
-        if self.declared_isolation_level(a) && self.declared_local(a) {
+        // corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:19-44, two arguments). A global,
+        // a parameter, an array element and a call with a format number keep the plain id.
+        if arity == 2 && self.declared_isolation_level(a) && self.declared_local(a) {
             return "System.EvaluateIsolationLevelVariable#1";
         }
         // Evaluate into an Option variable: a variable has no OptionCaption, so a text that is neither an ordinal nor a

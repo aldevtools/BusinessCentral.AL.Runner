@@ -723,7 +723,8 @@ impl Lowerer<'_> {
                     None
                 };
                 let emit_id = if id == "System.Evaluate#1" {
-                    self.evaluate_id(args.first(), option_captions.is_some()).to_string()
+                    self.evaluate_id(args.first(), option_captions.is_some(), args.len())
+                        .to_string()
                 } else if id == "Dialog.Error#2" && args.first().is_some_and(|a| a.kind() != SyntaxKind::Literal) {
                     self.error_variant_id(args)
                 } else if id.starts_with("ErrorInfo.Create#")

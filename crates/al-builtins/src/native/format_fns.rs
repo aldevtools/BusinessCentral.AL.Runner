@@ -533,6 +533,23 @@ mod tests {
         matches!(r, Err(Signal::Unsupported(_)))
     }
 
+    /// `System.FromIsolationLevel#1` marks an Option value with the shared IsolationLevel members; any other value refuses.
+    #[test]
+    fn from_isolation_level_marks_an_option_and_refuses_any_other_value() {
+        let mut ctx = TestCtx::default();
+        let own: std::sync::Arc<[String]> = crate::sysenum::isolation_level_members().iter().cloned().collect();
+        match call(&mut ctx, "System.FromIsolationLevel#1", vec![Value::Option(1, own)]) {
+            Ok(Value::Option(1, members)) => assert!(crate::sysenum::is_declared_isolation_level(&members)),
+            other => panic!("{other:?}"),
+        }
+        for v in [Value::Integer(1), t("ReadUncommitted")] {
+            assert!(
+                refused(call(&mut ctx, "System.FromIsolationLevel#1", vec![v.clone()])),
+                "{v:?}"
+            );
+        }
+    }
+
     /// Issue 8389: a Decimal field with places, in a standard format or a `<Standard Format,N>` string, takes no length: no
     /// case measures one.
     #[test]
