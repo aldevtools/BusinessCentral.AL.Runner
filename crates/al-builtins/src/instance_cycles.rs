@@ -25,7 +25,7 @@
 //! `corpus.rs` `run_compiled_kept`, and by each worker thread for its life, `threads.rs` and
 //! `single_lane.rs`) clears, when it drops, the globals of every instance its thread made that is
 //! still alive, also those in a cycle `collect` cannot see, so the next variant of a stability run
-//! starts with none (al-runner issue 6924). `live` counts live instances (tests read it);
+//! starts with none (al-runner issue 6924), then sweeps the XML node-parent cycles (`xml/cycles.rs`). `live` counts live instances (tests read it);
 //! `for_each_live` visits them, read-only. Page values are walked through al-vm
 //! `pages/state/mod.rs` `page_instance`.
 
@@ -229,26 +229,32 @@ impl Default for RunEnd {
 impl Drop for RunEnd {
     fn drop(&mut self) {
         GUARDS.with(|g| g.set(g.get() - 1));
-        if !self.clears {
-            return;
+        if self.clears {
+            clear_thread_globals();
         }
-        let alive: Vec<Shared> = MADE
-            .with(|m| std::mem::take(&mut *m.borrow_mut()))
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect();
-        let mut freed = Vec::new();
-        for r in &alive {
-            // An instance still borrowed is one a frame of this thread uses: the run has not ended for it.
-            if let Ok(mut inst) = r.try_borrow_mut() {
-                freed.push((std::mem::take(&mut inst.globals), std::mem::take(&mut inst.exts)));
-            }
-        }
-        // The cleared values drop here, after every borrow above has ended.
-        drop(freed);
-        drop(alive);
-        set_prune_at(0);
+        // The XML node-parent cycles below the next threshold of `xml::cycles` (it frees only what nothing reaches).
+        crate::xml::sweep_cycles();
     }
+}
+
+/// Clears the globals of every instance this thread made that is still alive (a [`RunEnd`] that clears).
+fn clear_thread_globals() {
+    let alive: Vec<Shared> = MADE
+        .with(|m| std::mem::take(&mut *m.borrow_mut()))
+        .iter()
+        .filter_map(Weak::upgrade)
+        .collect();
+    let mut freed = Vec::new();
+    for r in &alive {
+        // An instance still borrowed is one a frame of this thread uses: the run has not ended for it.
+        if let Ok(mut inst) = r.try_borrow_mut() {
+            freed.push((std::mem::take(&mut inst.globals), std::mem::take(&mut inst.exts)));
+        }
+    }
+    // The cleared values drop here, after every borrow above has ended.
+    drop(freed);
+    drop(alive);
+    set_prune_at(0);
 }
 
 /// Calls `f` for every instance reference `inst` holds through values only it owns.

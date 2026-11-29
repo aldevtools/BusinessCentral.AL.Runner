@@ -47,7 +47,8 @@
 //! secondary key or an ad hoc sort order, keeps main's way, a part that writes at the open is refused
 //! (`coded_open_on_empty_view`); only a first SetValue whose control saves and whose table field inserts
 //! takes the steps (`coded_write_may_land`). Then its SaveRecord under the effect gate (`extra_code_coded_cell`), nothing
-//! between the save and the Update but a modify of the row through another record (`extra_coded_between_kept`), its
+//! between the save and the Update but a modify of the row through another record, or of a row of another table stored before
+//! the open (issue 9605, corpus pull request 1678, `extra_coded_between_kept`), its
 //! refresh reading the row as stored first and refusing a trigger that writes (:773), its worker's reads through the query
 //! cache (`bg_drain`), then one SetValue of a control without code and `OK()` (`FactboxStep::CodedExtraTyped`). A row before
 //! the line (:821) and a table with record triggers (:839) keep main's way.
