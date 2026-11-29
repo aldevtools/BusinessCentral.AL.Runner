@@ -22,6 +22,7 @@ table 50296 NIC
         field(6; FF; Code[20]) { FieldClass = FlowFilter; }
         field(7; G; Guid) { }
         field(8; Cod50; Code[50]) { }
+        field(9; Dec; Decimal) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -269,6 +270,68 @@ codeunit 50297 T
         exit(Rec.GetFilter(G));
     end;
 
+    procedure RecBigIntegerFilterPct1(): Text
+    var Rec: Record NIC; V: Variant; B: BigInteger;
+    begin
+        B := 5L; V := B;
+        Rec.SetFilter(Cod, '%1', V);
+        exit(Rec.GetFilter(Cod));
+    end;
+
+    procedure RecDecimalFromFieldRefValue(): Text
+    var Rec: Record NIC; Src: Record NIC; R: RecordRef;
+    begin
+        Src.DeleteAll();
+        Src.Id := 1; Src.Dec := 1.25; Src.Insert();
+        R.Open(Database::NIC);
+        R.FindFirst();
+        Rec.SetRange(Cod, R.Field(9).Value());
+        exit(Rec.GetFilter(Cod));
+    end;
+
+    procedure FrNegativeFilterNe(): Text
+    var R: RecordRef; I: Integer;
+    begin
+        R.Open(Database::NIC);
+        I := -7;
+        R.Field(2).SetFilter('<>%1', I);
+        exit(R.Field(2).GetFilter());
+    end;
+
+    procedure FrBigIntegerLargeFilterPct1(): Text
+    var R: RecordRef; B: BigInteger;
+    begin
+        R.Open(Database::NIC);
+        B := 123456789L;
+        R.Field(2).SetFilter('%1', B);
+        exit(R.Field(2).GetFilter());
+    end;
+
+    procedure FrOpenTemporary(): Text
+    var R: RecordRef; I: Integer;
+    begin
+        R.Open(Database::NIC, true);
+        I := 5;
+        R.Field(2).SetRange(I);
+        exit(R.Field(2).GetFilter());
+    end;
+
+    procedure RecTemporaryNegative(): Text
+    var Rec: Record NIC temporary; V: Variant; I: Integer;
+    begin
+        I := -7; V := I;
+        Rec.SetRange(Cod, V);
+        exit(Rec.GetFilter(Cod));
+    end;
+
+    procedure RecDecimalLongerThanCode3(): Text
+    var Rec: Record NIC; V: Variant; D: Decimal;
+    begin
+        D := 12.25; V := D;
+        Rec.SetRange(Cod3, V);
+        exit(Rec.GetFilter(Cod3));
+    end;
+
     procedure RecCodeVariantFilterPct1(): Text
     var Rec: Record NIC; V: Variant; C: Code[20];
     begin
@@ -306,7 +369,8 @@ fn flagged_filter(routine: &str) -> String {
 }
 
 /// SrcIntegerIntoCodeShapes.al RecordForms, FieldRefForms, ValueKinds (rec_biginteger, fr_biginteger),
-/// TemporaryAndFilterGroup and FieldRefValueAsValue: the Format text, through the entry.
+/// TemporaryAndFilterGroup (temp_setrange_int, rec_filtergroup1, fr_filtergroup1) and FieldRefValueAsValue: the Format text,
+/// through the entry.
 #[test]
 fn a_number_into_a_code_field_in_the_measured_shapes_is_its_format_text() {
     for (routine, expected) in [
@@ -319,7 +383,6 @@ fn a_number_into_a_code_field_in_the_measured_shapes_is_its_format_text() {
         ("RecBigInteger", "123456789"),
         ("FrBigInteger", "123456789"),
         ("RecTemporary", "5"),
-        ("FrTemporary", "5"),
         ("RecFilterGroup1", "5"),
         ("FrFilterGroup1", "5"),
         ("RecFieldRefValue", "5"),
@@ -367,6 +430,27 @@ fn a_number_into_a_code_field_in_another_shape_is_refused() {
         "FrBigIntegerIntoText",
         "RecCod3LongerFilterPct1",
         "RecVariantAndFieldRefValue",
+    ] {
+        refused(routine);
+    }
+}
+
+/// The value kinds the cells use in each shape: a BigInteger, a negative Integer and a Decimal only in the single-value
+/// SetRange forms on a stored record in filter group 0 (ValueKinds), an Integer in the other shapes of corpus PR 1677; the
+/// BigInteger 123456789 only in those single-value forms; the length error only with an Integer (Lengths). A temporary
+/// RecordRef is refused: the cell temp_fr_setrange_int takes it through GetTable of a temporary Record, which the RecordRef
+/// does not tell apart from `Open(Table, true)`.
+#[test]
+fn a_number_kind_no_cell_measures_in_that_shape_is_refused() {
+    for routine in [
+        "RecBigIntegerFilterPct1",
+        "RecDecimalFromFieldRefValue",
+        "FrNegativeFilterNe",
+        "FrBigIntegerLargeFilterPct1",
+        "FrOpenTemporary",
+        "FrTemporary",
+        "RecTemporaryNegative",
+        "RecDecimalLongerThanCode3",
     ] {
         refused(routine);
     }

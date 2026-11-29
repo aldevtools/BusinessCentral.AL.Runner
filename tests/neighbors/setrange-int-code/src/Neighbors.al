@@ -11,6 +11,7 @@ table 50150 "NB SR Int Code Row"
         field(6; FF; Code[20]) { FieldClass = FlowFilter; }
         field(7; G; Guid) { }
         field(8; Cod50; Code[50]) { }
+        field(9; Dec; Decimal) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -453,6 +454,67 @@ codeunit 50151 "NB SR Int Code Tests"
         Src.FindFirst();
         Rec.SetRange(G, Src.Field(8).Value());
         Check(Rec.GetFilter(G), '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+    end;
+
+    [Test]
+    procedure RecBigIntegerSetFilterPct1()
+    var
+        Rec: Record "NB SR Int Code Row";
+        Row: Record "NB SR Int Code Row";
+        RR: RecordRef;
+        Src: RecordRef;
+        V: Variant; B: BigInteger;
+    begin
+        B := 5L; V := B;
+        Rec.SetFilter(Cod, '%1', V);
+        Check(Rec.GetFilter(Cod), '5');
+    end;
+
+    [Test]
+    procedure RecDecimalFromFieldRefValue()
+    var
+        Rec: Record "NB SR Int Code Row";
+        Row: Record "NB SR Int Code Row";
+        RR: RecordRef;
+        Src: RecordRef;
+        
+    begin
+        Row.DeleteAll();
+        Row.Id := 1; Row.Dec := 1.25; Row.Insert();
+        Src.Open(Database::"NB SR Int Code Row");
+        Src.FindFirst();
+        Rec.SetRange(Cod, Src.Field(9).Value());
+        Check(Rec.GetFilter(Cod), '1.25');
+    end;
+
+    [Test]
+    procedure RefOpenTemporary()
+    var
+        Rec: Record "NB SR Int Code Row";
+        Row: Record "NB SR Int Code Row";
+        RR: RecordRef;
+        Src: RecordRef;
+        I: Integer;
+    begin
+        RR.Open(Database::"NB SR Int Code Row", true);
+        I := 5;
+        RR.Field(2).SetRange(I);
+        Check(RR.Field(2).GetFilter(), '5');
+    end;
+
+    [Test]
+    procedure RefBigIntegerLargeSetFilterPct1()
+    var
+        Rec: Record "NB SR Int Code Row";
+        Row: Record "NB SR Int Code Row";
+        RR: RecordRef;
+        Src: RecordRef;
+        B: BigInteger;
+    begin
+        RR.Open(Database::"NB SR Int Code Row");
+        B := 123456789L;
+        RR.Field(2).SetFilter('%1', B);
+        Check(RR.Field(2).GetFilter(), '123456789');
     end;
 }
 
