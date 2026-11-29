@@ -481,7 +481,7 @@ impl BeforeOpen {
     /// first other state that still differs: the session state of the stamp, then the session fields (`left_by_stop`),
     /// then the group 1 filters.
     fn restore(self, session: &mut Session) -> (bool, Option<String>) {
-        self.data.restore_for_runner(session);
+        self.data.restore_for_runner(session, None);
         session.restore_auto_increment_counters(self.auto_increment);
         session.restore_carried(self.carried);
         session.reset_single_instances();
