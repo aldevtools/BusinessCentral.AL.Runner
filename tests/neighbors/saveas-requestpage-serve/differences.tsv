@@ -1,2 +1,1 @@
 # key	entry
-NBQ Tests::Word_RunRequestPageOfAClearedUsedVariable_HandlerError_PdfBoolean_Measured	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 1687, open, SaveAsTriggerRequestPage.al SaveAsReqPage_OnPreReport_HandlerError; main refuses every RunRequestPage during a SaveAs since PR 9601)
