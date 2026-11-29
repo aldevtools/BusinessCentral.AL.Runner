@@ -20,6 +20,8 @@ fn a_page_rec_handed_from_its_page_code_gets_a_fresh_view_in_the_measured_shapes
         ("Worksheet_RowProcRow_Group2_Flagged", PASS, true),
         ("Worksheet_RowProcRow_NewLine_Flagged", PASS, true),
         ("Worksheet_Action_RowProcRow_Flagged", PASS, true),
+        ("Worksheet_RowProcRowIntParam_Flagged", PASS, true),
+        ("Worksheet_RowProcRowSecondKeyField_Flagged", PASS, true),
     ];
     check(&o, &want);
 }
@@ -37,10 +39,11 @@ fn the_page_rec_shapes_no_cell_measures_keep_the_refusal() {
         ("BVPG N Local Rec", "Worksheet_LocalRecord_Refused", false),
         ("BVPG N Two Params", "Worksheet_RowProcRowTwoParams_Refused", false),
         (
-            "BVPG N Line Filter",
-            "Worksheet_RowProcRowSecondKeyFieldFilter_Refused",
+            "BVPG N Line Filter G0",
+            "Worksheet_RowProcRowSecondKeyFieldGroup0_Refused",
             false,
         ),
+        ("BVPG N Three Params", "Worksheet_RowProcRowThreeParams_Refused", false),
     ];
     let outcomes: Vec<_> = neighbors.iter().flat_map(|(codeunit, ..)| run(SRC, codeunit)).collect();
     let want: Vec<_> = neighbors

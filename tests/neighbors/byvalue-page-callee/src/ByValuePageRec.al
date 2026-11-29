@@ -39,7 +39,24 @@ table 50481 "BVPG Row"
         exit(Tag + Callee.Describe(Copy));
     end;
 
-    // Neighbor: the group 2 filter on the second primary key field.
+    // `ByValue_PageTrigger_RowProcRowTwoParams_Group2`: Rec.Proc(Rec, X) with an Integer X.
+    procedure DescribeTwo(Copy: Record "BVPG Row"; Tag: Integer): Text
+    var
+        Callee: Codeunit "BVPG Callee";
+    begin
+        exit(Format(Tag) + Callee.Describe(Copy));
+    end;
+
+    // Neighbor: a third parameter, no cell.
+    procedure DescribeThree(Copy: Record "BVPG Row"; Tag: Integer; Other: Integer): Text
+    var
+        Callee: Codeunit "BVPG Callee";
+    begin
+        exit(Format(Tag + Other) + Callee.Describe(Copy));
+    end;
+
+    // `ByValue_PageTrigger_RowProcRow_Group2_SecondKeyField`, and in group 0 a neighbor: a filter on the second primary key
+    // field.
     procedure SelectLine(Group: Integer)
     begin
         FilterGroup(Group);
@@ -462,8 +479,8 @@ page 50495 "BVPG Journal Group0"
     end;
 }
 
-// Neighbor: Rec.Proc(Rec, X) from OnAfterGetCurrRecord with the group 2 filter, no cell (every cell's procedure takes
-// one parameter).
+// Neighbor: Rec.Proc(Rec, X) with a Text X from OnAfterGetCurrRecord with the group 2 filter, no cell (the cell's X is an
+// Integer).
 page 50503 "BVPG Journal Two Params"
 {
     PageType = Worksheet;
@@ -483,8 +500,8 @@ page 50503 "BVPG Journal Two Params"
     end;
 }
 
-// Neighbor: Rec.Proc(Rec) from OnAfterGetCurrRecord with the group 2 filter on "Line No.", the second primary key field,
-// no cell (every cell filters "Head No.").
+// `ByValue_PageTrigger_RowProcRow_Group2_SecondKeyField`: Rec.Proc(Rec) from OnAfterGetCurrRecord with the group 2
+// filter on "Line No.", the second primary key field.
 page 50504 "BVPG Journal Line Filter"
 {
     PageType = Worksheet;
@@ -501,6 +518,66 @@ page 50504 "BVPG Journal Line Filter"
         Callee: Codeunit "BVPG Callee";
     begin
         Callee.Put('line_filter', Rec.Describe(Rec));
+    end;
+}
+
+// `ByValue_PageTrigger_RowProcRowTwoParams_Group2`: Rec.DescribeTwo(Rec, 7) with the group 2 filter.
+page 50507 "BVPG Journal Int Param"
+{
+    PageType = Worksheet;
+    SourceTable = "BVPG Row";
+    layout { area(Content) { repeater(Lines) { field(Amount; Rec.Amount) { } } } }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SelectBatch(2);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Callee: Codeunit "BVPG Callee";
+    begin
+        Callee.Put('int_param', Rec.DescribeTwo(Rec, 7));
+    end;
+}
+
+// Neighbor: Rec.DescribeThree(Rec, 7, 1), a third parameter, no cell.
+page 50508 "BVPG Journal Three Params"
+{
+    PageType = Worksheet;
+    SourceTable = "BVPG Row";
+    layout { area(Content) { repeater(Lines) { field(Amount; Rec.Amount) { } } } }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SelectBatch(2);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Callee: Codeunit "BVPG Callee";
+    begin
+        Callee.Put('three_params', Rec.DescribeThree(Rec, 7, 1));
+    end;
+}
+
+// Neighbor: the filter on "Line No." in group 0, no cell (the second-key-field cell holds it in group 2).
+page 50509 "BVPG Journal Line Filter G0"
+{
+    PageType = Worksheet;
+    SourceTable = "BVPG Row";
+    layout { area(Content) { repeater(Lines) { field(Amount; Rec.Amount) { } } } }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SelectLine(0);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Callee: Codeunit "BVPG Callee";
+    begin
+        Callee.Put('line_filter0', Rec.Describe(Rec));
     end;
 }
 
@@ -615,6 +692,30 @@ codeunit 50494 "BVPG Tests"
         Jnl.OpenEdit();
         Jnl.DescribeAction.Invoke();
         Callee.Expect(Callee.Got('action'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Jnl.Close();
+    end;
+
+    // ByValue_PageTrigger_RowProcRowTwoParams_Group2.
+    [Test]
+    procedure Worksheet_RowProcRowIntParam_Flagged()
+    var
+        Jnl: TestPage "BVPG Journal Int Param";
+    begin
+        Callee.Seed();
+        Jnl.OpenEdit();
+        Callee.Expect(Callee.Got('int_param'), '7grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Jnl.Close();
+    end;
+
+    // ByValue_PageTrigger_RowProcRow_Group2_SecondKeyField.
+    [Test]
+    procedure Worksheet_RowProcRowSecondKeyField_Flagged()
+    var
+        Jnl: TestPage "BVPG Journal Line Filter";
+    begin
+        Callee.Seed();
+        Jnl.OpenEdit();
+        Callee.Expect(Callee.Got('line_filter'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
         Jnl.Close();
     end;
 
@@ -908,7 +1009,7 @@ codeunit 50505 "BVPG N Two Params"
     end;
 }
 
-codeunit 50506 "BVPG N Line Filter"
+codeunit 50506 "BVPG N Line Filter G0"
 {
     Subtype = Test;
 
@@ -916,13 +1017,32 @@ codeunit 50506 "BVPG N Line Filter"
         Callee: Codeunit "BVPG Callee";
 
     [Test]
-    procedure Worksheet_RowProcRowSecondKeyFieldFilter_Refused()
+    procedure Worksheet_RowProcRowSecondKeyFieldGroup0_Refused()
     var
-        Jnl: TestPage "BVPG Journal Line Filter";
+        Jnl: TestPage "BVPG Journal Line Filter G0";
     begin
         Callee.Seed();
         Jnl.OpenEdit();
-        Callee.Expect(Callee.Got('line_filter'), '');
+        Callee.Expect(Callee.Got('line_filter0'), '');
+        Jnl.Close();
+    end;
+}
+
+codeunit 50510 "BVPG N Three Params"
+{
+    Subtype = Test;
+
+    var
+        Callee: Codeunit "BVPG Callee";
+
+    [Test]
+    procedure Worksheet_RowProcRowThreeParams_Refused()
+    var
+        Jnl: TestPage "BVPG Journal Three Params";
+    begin
+        Callee.Seed();
+        Jnl.OpenEdit();
+        Callee.Expect(Callee.Got('three_params'), '');
         Jnl.Close();
     end;
 }
