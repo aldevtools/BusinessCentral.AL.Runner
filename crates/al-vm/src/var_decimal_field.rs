@@ -15,8 +15,8 @@
 //!   write-back): on a bound parameter not written since it was bound the value goes to the field range rule before the
 //!   parameter holds it. In every cell the raising write is the first write to the parameter. Every write marks the
 //!   parameter written ([`Bound::mark`]): each `:=` and loop variable of a `var` Decimal parameter (the compiler), each
-//!   builtin's by-reference operand, each `var` argument a call writes back ([`mark_written_back`]) and each subscriber an
-//!   event's binding reaches ([`Session::subscriber_decimal_fields`]). A later write then keeps main's store, also when the
+//!   by-reference write of a native pass, a builtin's operand or a DotNet member's `var` argument ([`mark_place_written`]),
+//!   each `var` argument a call writes back ([`mark_written_back`]) and each subscriber an event's binding reaches ([`Session::subscriber_decimal_fields`]). A later write then keeps main's store, also when the
 //!   earlier write left the field's value: no cell writes the parameter before the raising write (cells
 //!   `field_varset_in_then_past` and `field_varset_same_then_past` asked).
 
@@ -152,13 +152,19 @@ fn binding(bound: Option<&Bound>, i: usize) -> Option<(bool, Decimal)> {
 /// Marks each parameter of frame `f` that `args` of a call hand on by reference written, as the call writes them back
 /// (`Session::write_backs`): the callee may have written them.
 pub(crate) fn mark_written_back(f: &Frame, args: &[ir::Arg]) {
-    let Some(bound) = f.decimal_fields.as_deref() else {
-        return;
-    };
     for a in args {
-        if let ir::Arg::Ref(ir::Place::Local(i)) = a {
-            bound.mark(*i);
+        if let ir::Arg::Ref(place) = a {
+            mark_place_written(f, place);
         }
+    }
+}
+
+/// Marks the parameter of frame `f` that `place` names written. The one mark of every by-reference write of a native pass
+/// (`Session::note_by_ref_write`: a builtin's operands and receiver, a DotNet member's `var` arguments) and of a call's
+/// write-back ([`mark_written_back`]).
+pub(crate) fn mark_place_written(f: &Frame, place: &ir::Place) {
+    if let (Some(bound), ir::Place::Local(i)) = (f.decimal_fields.as_deref(), place) {
+        bound.mark(*i);
     }
 }
 
@@ -347,7 +353,7 @@ impl Session {
     /// The values builtin `id` left in its by-reference operands `values` (`args`), before they are written back, in a frame
     /// with a bound parameter: `L.Get(1, X)` as a statement, the index 1, into a bound `X` goes to the field range rule as
     /// `VarStore::ListGet` (codeunit 73113 `ListGet`, `field_listget_1e16`, `field_listget_back`). Every other builtin keeps
-    /// main's write-back. Each by-reference operand is a write: it marks the parameter written.
+    /// main's write-back. `Session::note_by_ref_write` then marks each by-reference operand written.
     pub(crate) fn var_decimal_builtin_back(
         &self,
         id: BuiltinId,
@@ -357,12 +363,13 @@ impl Session {
     ) -> Result<(), Signal> {
         // The site's value arguments are blanked (`BuiltinSite::args`): the index is the value the call read.
         let index_one = matches!(values.first(), Some(Value::Integer(1)));
-        let measured = id == al_builtins::builtin_id::ids::LIST_GET_2 && !self.ret_used && index_one;
-        let store = measured.then_some(VarStore::ListGet);
+        if !(id == al_builtins::builtin_id::ids::LIST_GET_2 && !self.ret_used && index_one) {
+            return Ok(());
+        }
         for (a, v) in args.iter().zip(values) {
             if let ir::Arg::Ref(ir::Place::Local(i)) = a {
                 let i = u16::try_from(*i).unwrap_or(u16::MAX);
-                self.var_decimal_store(f, i, store, v)?;
+                self.var_decimal_store(f, i, Some(VarStore::ListGet), v)?;
             }
         }
         Ok(())

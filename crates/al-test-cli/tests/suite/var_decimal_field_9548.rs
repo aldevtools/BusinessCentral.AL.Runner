@@ -332,3 +332,49 @@ fn a_caller_or_callee_attribute_or_record_origin_no_cell_has_keeps_main() {
         keeps_main(test);
     }
 }
+
+/// A DotNet member writes the parameter by reference (`System.Decimal.TryParse` through the sidecar), leaving the field's
+/// value, before a `:=` past the range (round-6 review): no cell writes the parameter before the raising write, so it keeps
+/// main's store. Neighbor app `tests/neighbors/fix-decimal-var-range-9548-review-r6`.
+const DOTNET_SRC: &str = r#"
+dotnet { assembly("mscorlib") { type("System.Decimal"; VdDnDecimal) { } } }
+
+table 50100 "VD Row" { fields { field(1; Id; Integer) { } field(2; Amount; Decimal) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+codeunit 50101 "VD DotNet"
+{
+    local procedure DotNetSameThenPast(var X: Decimal; V: Decimal)
+    var
+        D: DotNet VdDnDecimal;
+    begin
+        D.TryParse('1', X);
+        X := V;
+    end;
+
+    procedure Cell(): Boolean
+    var
+        Row: Record "VD Row";
+    begin
+        Row.Amount := 1;
+        DotNetSameThenPast(Row.Amount, 10000000000000000.0);
+        exit(Row.Amount = 10000000000000000.0);
+    end;
+}
+"#;
+
+#[test]
+fn a_write_past_the_range_after_a_dotnet_by_reference_write_of_the_fields_value_keeps_main() {
+    let Some(h) = super::dotnet_typed_values::host() else {
+        return;
+    };
+    let l = al_testkit::compile(DOTNET_SRC);
+    let mut cfg = al_vm::dotnet::DotNetConfig::default();
+    cfg.host = h;
+    let oi = l.program.objects.iter().position(|o| o.name == "VD DotNet").unwrap();
+    let ri = l.program.objects[oi].routines.iter().position(|r| r.name == "Cell").unwrap();
+    let engine = al_vm::Engine::with_dotnet(l.program.clone(), al_testkit::blocked(&l), cfg);
+    let mut s = al_vm::Session::new(engine);
+    let inst = s.instance(oi);
+    let got = s.call(oi, ri, inst, vec![]).map(|(v, _)| v);
+    assert!(matches!(got, Ok(al_builtins::value::Value::Boolean(true))), "{got:?}");
+}
