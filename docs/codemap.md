@@ -216,6 +216,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `provided.rs`: Dependency objects whose lowered form comes… Entry: `DepSet`.
 - `own_named_page_methods.rs`: A page method named like one of the page's own… Entry: `save_record_names_platform`.
 - `pages.rs`: Pages for the test client (ADR-012). Entry: `expand`.
+- `pages/client_expr.rs`: What the client compile of a Boolean control expression does that the runtime cannot follow. Entry: `client_expression`.
 - `queries.rs`: Query objects (corpus query/). Entry: `QueryLayout`.
 - `relation.rs`: `TableRelation` property text → arms. Entry: `ParsedArm`.
 - `reports.rs`: Report objects: dataset walk, columns. Entry: `layout`.
