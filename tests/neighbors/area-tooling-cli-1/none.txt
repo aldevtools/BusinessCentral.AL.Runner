@@ -1,0 +1,1 @@
+A tooling change no AL code sees: the build's commit label, the compile cache's executable stamp (a cache miss only), a visibility change of BacpacTable with no behavior change, a test-only guard check and docs

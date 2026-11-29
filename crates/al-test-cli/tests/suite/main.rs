@@ -63,6 +63,7 @@ mod data_caption_open;
 mod data_caption_pure;
 mod data_driven_tests;
 mod data_fixes;
+mod decimal_field_range_kinds;
 mod deferred_insert_at_test_end;
 mod delayed_new_row_blank_key_leave;
 mod dependency_positions;
