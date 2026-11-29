@@ -416,27 +416,20 @@ impl WriteCounts {
     }
 }
 
-/// A position in the open transaction's write log (`OpenTx::writes`), with the transaction it was taken in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WriteLogMark {
-    ended: u64,
-    len: usize,
-}
+pub use al_builtins::value::WriteLogMark;
 
 impl TxState {
     /// The end of the write log now.
     pub(crate) fn write_log_mark(&self) -> WriteLogMark {
-        WriteLogMark {
-            ended: self.ended,
-            len: self.open.writes.len(),
-        }
+        WriteLogMark::new(self.ended, self.open.writes.len())
     }
 
     /// The Record writes noted since `mark`; `None` when the transaction `mark` was taken in has ended since (a Commit or a
     /// rollback emptied the log, so the writes since then are not all in it).
     pub(crate) fn writes_since(&self, mark: WriteLogMark) -> Option<&[TxWrite]> {
-        if mark.ended == self.ended {
-            self.open.writes.get(mark.len..)
+        let (ended, len) = mark.parts();
+        if ended == self.ended {
+            self.open.writes.get(len..)
         } else {
             None
         }
@@ -459,6 +452,21 @@ pub(crate) struct TxWrite {
     pub(crate) through_recordref: bool,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
+    /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
+    /// for other writes.
+    pub(crate) by: Option<WriteBy>,
+    /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
+    /// changed (`Session::modified_fields`). Empty for other writes.
+    pub(crate) changed: Vec<u32>,
+}
+
+/// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WriteBy {
+    /// The record variable that wrote (`Rc::as_ptr` of its state).
+    pub(crate) writer: usize,
+    /// The write's RunTrigger argument.
+    pub(crate) run_trigger: bool,
 }
 
 /// What a bulk Record write's record carried when it wrote (`Session::note_bulk_write`).
