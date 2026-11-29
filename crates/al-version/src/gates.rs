@@ -160,6 +160,102 @@ const NO_CODEUNIT_AFTER_TEST_RUN_EVIDENCE: &[Evidence] = &[
     },
 ];
 
+/// Evidence of [`Gate::FieldRefTextNumberEvaluateErrorFrom28`]; a constant so `Gate::evidence_of_first_gates` stays
+/// under the function length limit.
+const FIELDREF_TEXT_NUMBER_EVALUATE_ERROR_EVIDENCE: &[Evidence] = &[
+    Evidence {
+        file: "record/table-properties/UTableCdsOrdinals.al",
+        lines: "170,175",
+    },
+    // The number types (and Boolean, Date, Guid and Option at :294) set from a text through FieldRef.Value.
+    Evidence {
+        file: "recordref-fieldref/fieldref/TestFieldRefValue.al",
+        lines: "215,242,294",
+    },
+    // FieldRef.Value of an Integer, Text, Date or Guid field into a Blob: the Evaluate error from BC 28, the
+    // conversion error before (al-builtins `fieldref_value_text.rs` fieldref_value_into_blob).
+    Evidence {
+        file: "types/operators-expressions/Y71ValueConversions.al",
+        lines: "501,511,521,531",
+    },
+    // FieldRef.Validate and FieldRef.Value of an Integer field from a FieldRef holding a text.
+    Evidence {
+        file: "recordref-fieldref/recordref/Y47ValidateFieldRef.al",
+        lines: "308,339",
+    },
+    // FieldRef.Validate and FieldRef.Value := of a Variant of each kind into each field type that cannot convert it:
+    // the Variant's Format text evaluated into the field's type from BC 28, a conversion error before (al-builtins
+    // `fieldref_variant_cells.rs`).
+    Evidence {
+        file: "recordref-fieldref/fieldref/Y67FieldRefValidateVariant.al",
+        lines: "368,383,388",
+    },
+    // Record.Validate with a Variant converts as FieldRef.Validate does: the same error texts per version.
+    Evidence {
+        file: "record/validate/RecordValidateVariant.al",
+        lines: "373,394,415",
+    },
+    // Corpus bump to dd02a9fc: the same split for FieldRef.Value of a text, number or temporal value into a field of another
+    // type, and for FieldRef.SetRange and SetFilter values that do not convert (recordref-fieldref/fieldref and
+    // fieldref-value-convert).
+    Evidence {
+        file: "recordref-fieldref/fieldref/FieldRefConvertRefused.al",
+        lines: "462,502,606",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref/FieldRefFilterTextIntoNumber.al",
+        lines: "242,277,312",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref/FieldRefTextIntoBlob.al",
+        lines: "69,74,79",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref/SrcFilterConvertKinds.al",
+        lines: "736,741,746",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref/SrcSetRangeConvert.al",
+        lines: "920,925,930",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref-value-convert/FvcBigIntegerField.al",
+        lines: "42,47,54",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeDigits.al",
+        lines: "38,50,62",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeShapes.al",
+        lines: "38,50,62",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeShapesDateTime.al",
+        lines: "32,42,52",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref-value-convert/FvcDecimalPlacesExit.al",
+        lines: "219,235,254",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref-value-convert/FvcIntegerField.al",
+        lines: "48,53,60",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref-value-convert/FvcOtherFields.al",
+        lines: "93,98,166",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberMore.al",
+        lines: "305",
+    },
+    Evidence {
+        file: "recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al",
+        lines: "549,621,839",
+    },
+];
+
 /// Evidence of [`Gate::PermissionShapeProbesFrom28`]; a constant so `Gate::evidence` stays under its length cap.
 const PERMISSION_SHAPE_PROBES_EVIDENCE: &[Evidence] = &[
     Evidence {
@@ -445,7 +541,9 @@ pub enum Gate {
     /// `Format` of a Decimal field with `AutoFormatType = 1` (an amount) rounds to 2 decimals from BC 28, under the default format
     /// and under `<Standard Format,2>` and format number 2 or 9; BC 27 writes every digit
     /// (format-evaluate/AtPrecisionStandardFormat2.al:684-723, :749-788; corpus bump 49). Consumed by
-    /// `al-builtins` `format_decimal_field` through `FormatCtx::format_gate`, for a type 1 field without AutoFormatExpression.
+    /// `al-builtins` `format_decimal_field` through `FormatCtx::format_gate`, for a type 1 field without AutoFormatExpression, and
+    /// by `al-vm` `column_formatter.rs`: the `decimalformatter` of a report column over a type 1 field with DecimalPlaces 0:3 is
+    /// `#,##0.00` from BC 28 and `#,##0.###` on BC 27 (reports/dataset/ReportColumnFormatsHeaderRest.al:123, :125).
     AutoFormatAmountFieldRoundsFrom28,
     /// Microsoft's test runner leaves six frames below the test procedure in the full call stack text on BC 27.5 and none from
     /// BC 28 (session-system/callstack/CallstackFullText.al:106, corpus bump e01709f4). Corpus bump 1110c adds the per-frame pins
@@ -1275,6 +1373,10 @@ impl Gate {
                     lines: "235,273",
                 },
                 Evidence {
+                    file: "reports/dataset/ReportColumnFormatsHeaderRest.al",
+                    lines: "123,125",
+                },
+                Evidence {
                     file: "format-evaluate/AtPrecisionStandardFormat2.al",
                     lines: "684,697,749,762",
                 },
@@ -1328,99 +1430,7 @@ impl Gate {
                 file: "text/text-methods/Y49FieldRefIntoText.al",
                 lines: "307",
             }],
-            Gate::FieldRefTextNumberEvaluateErrorFrom28 => &[
-                Evidence {
-                    file: "record/table-properties/UTableCdsOrdinals.al",
-                    lines: "170,175",
-                },
-                // The number types (and Boolean, Date, Guid and Option at :294) set from a text through FieldRef.Value.
-                Evidence {
-                    file: "recordref-fieldref/fieldref/TestFieldRefValue.al",
-                    lines: "215,242,294",
-                },
-                // FieldRef.Value of an Integer, Text, Date or Guid field into a Blob: the Evaluate error from BC 28, the
-                // conversion error before (al-builtins `fieldref_value_text.rs` fieldref_value_into_blob).
-                Evidence {
-                    file: "types/operators-expressions/Y71ValueConversions.al",
-                    lines: "501,511,521,531",
-                },
-                // FieldRef.Validate and FieldRef.Value of an Integer field from a FieldRef holding a text.
-                Evidence {
-                    file: "recordref-fieldref/recordref/Y47ValidateFieldRef.al",
-                    lines: "308,339",
-                },
-                // FieldRef.Validate and FieldRef.Value := of a Variant of each kind into each field type that cannot convert it:
-                // the Variant's Format text evaluated into the field's type from BC 28, a conversion error before (al-builtins
-                // `fieldref_variant_cells.rs`).
-                Evidence {
-                    file: "recordref-fieldref/fieldref/Y67FieldRefValidateVariant.al",
-                    lines: "368,383,388",
-                },
-                // Record.Validate with a Variant converts as FieldRef.Validate does: the same error texts per version.
-                Evidence {
-                    file: "record/validate/RecordValidateVariant.al",
-                    lines: "373,394,415",
-                },
-                // Corpus bump to dd02a9fc: the same split for FieldRef.Value of a text, number or temporal value into a field of another
-                // type, and for FieldRef.SetRange and SetFilter values that do not convert (recordref-fieldref/fieldref and
-                // fieldref-value-convert).
-                Evidence {
-                    file: "recordref-fieldref/fieldref/FieldRefConvertRefused.al",
-                    lines: "462,502,606",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref/FieldRefFilterTextIntoNumber.al",
-                    lines: "242,277,312",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref/FieldRefTextIntoBlob.al",
-                    lines: "69,74,79",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref/SrcFilterConvertKinds.al",
-                    lines: "736,741,746",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref/SrcSetRangeConvert.al",
-                    lines: "920,925,930",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref-value-convert/FvcBigIntegerField.al",
-                    lines: "42,47,54",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeDigits.al",
-                    lines: "38,50,62",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeShapes.al",
-                    lines: "38,50,62",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref-value-convert/FvcDateTimeShapesDateTime.al",
-                    lines: "32,42,52",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref-value-convert/FvcDecimalPlacesExit.al",
-                    lines: "219,235,254",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref-value-convert/FvcIntegerField.al",
-                    lines: "48,53,60",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref-value-convert/FvcOtherFields.al",
-                    lines: "93,98,166",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberMore.al",
-                    lines: "305",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al",
-                    lines: "549,621,839",
-                },
-            ],
+            Gate::FieldRefTextNumberEvaluateErrorFrom28 => FIELDREF_TEXT_NUMBER_EVALUATE_ERROR_EVIDENCE,
             Gate::EnvironmentPreviewRingsFrom28 => &[Evidence {
                 file: "types/PVEnvironment.al",
                 lines: "35,55",

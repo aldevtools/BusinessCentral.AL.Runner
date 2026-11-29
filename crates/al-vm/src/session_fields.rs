@@ -163,6 +163,8 @@ macro_rules! session_fields {
                 in_test_codeunit,
                 isolation_from_hub,
                 hub_disabled,
+                // TestIsolation = Codeunit, and the Find method whose load runs (`records/blob_saves.rs`).
+                blob_saves,
                 // The login replay key holds it in a field of its own (al-testrun `Key::test_codeunit`), not in the
                 // state lines, so the check can compare the logins of two test codeunits.
                 test_object [own_key_field],
@@ -310,6 +312,7 @@ macro_rules! session_fields {
                 validate_events => |s: &Session| s.validate_events.is_empty(),
                 validate_site => |s: &Session| s.validate_site.is_none(),
                 validate_sites => |s: &Session| s.validate_sites.is_empty(),
+                write_trigger_runs => |s: &Session| s.write_trigger_runs.is_empty(),
                 plain_proc_xrec => |s: &Session| s.plain_proc_xrec.is_empty(),
                 ext_xrec_triggers => |s: &Session| s.ext_xrec_triggers == 0,
                 ext_before_watch => |s: &Session| s.ext_before_watch.borrow().is_empty(),
@@ -484,4 +487,4 @@ macro_rules! image_check {
 session_fields!(session_classes);
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

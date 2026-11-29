@@ -1,0 +1,3 @@
+# key	entry	version
+OL B After OnRun::B_CodeunitAfterOnRunSeesOneLogin	PINNED tests/al-language/events/platform-triggers/LgnLoginChecklistTests.al:139	27
+OL C After B::C_SecondCodeunitAfterOnRunSeesOneLogin	PINNED tests/al-language/events/platform-triggers/LgnLoginChecklistTests.al:166	27

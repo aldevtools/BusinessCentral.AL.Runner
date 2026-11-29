@@ -52,6 +52,34 @@ pub(super) fn thaw_held(
     Some(opened.taken())
 }
 
+/// BC 27's corpus CI (bc-linux's runner 130450, no TestRunnerHub) logs in once, in the one session it runs every codeunit
+/// in, before the first test: a later codeunit's first test sees that login's calls and the rows it wrote, and no second
+/// login (LgnLoginChecklistTests.al:12-15, :139-141, :166-167; SingleInstance state lasts for the session,
+/// TestCuP7BReader.al:24-37). A codeunit whose OnRun's writes the later codeunits start from (`Scratch::onrun_carry`,
+/// numbers_taken.rs `onrun_left`) carries that login's writes in them. Where a dependency app's login code wrote them
+/// (`wrote.login`) and no Company Triggers subscriber of the apps under test wrote (`wrote.who`), as in the pin (Base
+/// Application's Checklist Events marks the checklist set up, :4-6), its session holds the login (`LoginPlan::HoldOnRun`,
+/// al-vm `Session::hold_onrun_login`) for those later codeunits (`LoginPlan::OnRunShared`).
+pub(super) fn onrun_login_kept(wrote: &crate::install::CompanyOpenWrites) -> bool {
+    wrote.login.is_some() && wrote.who.is_none()
+}
+
+/// The runs [`onrun_login_kept`] covers: BC 27's corpus CI, bc-linux's runner 130450 (`hub` false, `driver` bc-linux).
+fn onrun_run(hub: bool, driver: TestDriver) -> bool {
+    matches!((hub, driver), (false, TestDriver::BcLinux))
+}
+
+/// [`thaw_held`] for the login of [`onrun_login_kept`] (`LoginPlan::OnRunShared`): its writes and marks as that login
+/// noted them, with no mark of its own (pinned). `None`: no image, or the session is not a thaw target.
+pub(super) fn thaw_onrun(
+    session: &mut Session,
+    held: &al_vm::HeldLogin,
+) -> Option<(crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits)> {
+    let opened = held_opened(held)?;
+    session.thaw_held_login(held).ok()?;
+    Some((opened.wrote.clone(), opened.hits))
+}
+
 /// What the runner noted when the held login's session opened the company (`open_company`, `Session::hold_login`).
 fn held_opened(held: &al_vm::HeldLogin) -> Option<&HeldOpened> {
     held.opened.downcast_ref()
@@ -143,20 +171,46 @@ pub(super) enum LoginPlan {
     /// The run's first login on the hub ([`first_login`]): it runs, and the session holds it where
     /// [`login_once_on_hub`] holds (al-vm `Session::hold_login`).
     HoldHub,
+    /// BC 27: the session starts, under Codeunit isolation (the pinned codeunit's), from what an earlier codeunit's OnRun
+    /// left, which holds that codeunit's login ([`onrun_login_kept`]): it takes that login's session state from its image
+    /// ([`thaw_onrun`]) in place of a second login on data that already holds the first one's writes; with no image it
+    /// runs its login as before.
+    OnRunShared { held: std::sync::Arc<al_vm::HeldLogin> },
+    /// BC 27: the session runs its login, and the codeunits after it start from what its OnRun leaves: it holds the login
+    /// where [`onrun_login_kept`] holds.
+    HoldOnRun,
     /// The session runs its login.
     Run,
 }
 
 /// The [`LoginPlan`] of a session (`own_login`: runner 130450 runs it after the held login, [`own_session_id`]).
-pub(super) fn login_plan(session: &Session, own_login: bool, hub: bool, isolation: TestIsolation) -> LoginPlan {
+pub(super) fn login_plan(session: &Session, own_login: bool, run: RunKind, isolation: TestIsolation) -> LoginPlan {
     match (shared_login(session, own_login), own_login) {
         (Some(held), runner) => LoginPlan::Shared { held, runner },
         (None, true) => LoginPlan::HoldRunner,
-        (None, false) => match first_login(hub, isolation, session) {
+        (None, false) => match first_login(run.hub, isolation, session) {
             true => LoginPlan::HoldHub,
-            false => LoginPlan::Run,
+            false => match (
+                onrun_run(run.hub, run.driver),
+                isolation,
+                session.onrun_login(),
+                run.onrun_carry,
+            ) {
+                (true, TestIsolation::Codeunit, Some(held), _) => LoginPlan::OnRunShared { held },
+                (true, _, _, true) => LoginPlan::HoldOnRun,
+                _ => LoginPlan::Run,
+            },
         },
     }
+}
+
+/// What [`login_plan`] reads of the run and the codeunit besides the session: `Scratch::hub`, `Scratch::driver`,
+/// `Scratch::onrun_carry`.
+#[derive(Clone, Copy)]
+pub(super) struct RunKind {
+    pub(super) hub: bool,
+    pub(super) driver: TestDriver,
+    pub(super) onrun_carry: bool,
 }
 
 /// The login a session shares with the codeunits before it in its session, when its data holds it: on the hub the run's

@@ -553,6 +553,37 @@ fn on_after_test_run_of_a_failed_method_reads_the_failure_as_the_last_error() {
     );
 }
 
+// The failure text of an uncaught Internal ErrorInfo, read in OnAfterTestRun, was not measured (cell 8 of corpus PR 1674
+// could not run there; assumption `errorinfo-internal-text`): the runner keeps main's text, the braced id, there, while the
+// test's own failure text has the bare id.
+#[test]
+fn on_after_test_run_reads_main_text_for_an_uncaught_internal_error_info() {
+    let src = checking_runner(60335, "+ +Raises -Raises:No[Yes] -:No[No] RUN:No err=[]").replace(
+        "Log('-' + FunctionName + ':' + Format(IsSuccess));",
+        "Log('-' + FunctionName + ':' + Format(IsSuccess) + '[' + Format(StrPos(GetLastErrorText(), 'Correlation ID: {') > 0) + ']');",
+    ) + "
+codeunit 60335 \"Internal Raises\"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Raises()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('x');
+        EI.ErrorType(ErrorType::Internal);
+        Error(EI);
+    end;
+}
+";
+    let got = outcomes_through(&src, 60335, Some(60331));
+    assert!(
+        matches!(&got[..], [(n, Outcome::Fail(why))] if n == "Raises" && why.contains("Correlation ID: ") && !why.contains('{')),
+        "{got:?}"
+    );
+}
+
 // A runner trigger that reaches an isolated storage key an earlier test changed under TestIsolation = Function is refused at
 // that call, as a test is (al-runner issue 8002): OnBeforeTestRun leaves its test not run; a refused OnAfterTestRun keeps the
 // result of its test, and a later failure is not trusted.

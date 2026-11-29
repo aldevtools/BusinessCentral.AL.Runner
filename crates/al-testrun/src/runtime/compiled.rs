@@ -977,4 +977,13 @@ impl SuiteRun {
             codeunits: None,
         }
     }
+
+    /// Every test codeunit of app `app` (named `name`), under Codeunit isolation.
+    pub fn of_app(name: String, app: usize) -> SuiteRun {
+        SuiteRun {
+            name,
+            app: Some(app),
+            ..SuiteRun::everything()
+        }
+    }
 }

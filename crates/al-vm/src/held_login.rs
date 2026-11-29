@@ -2,10 +2,11 @@
 //! Disabled then carried ([`HeldLogin`], al-testrun runtime/held_login.rs `login_once_on_hub`), and what the login of the
 //! one session runner 130450 runs its codeunits in after it left ([`OwnLogin`], [`Session::hold_runner_login`]; corpus PR
 //! 1657): the session image of that login, the SingleInstance codeunits it left an instance of, and what the runner noted
-//! of the opening. A later session of the same run starts from the carried data with that login's session state thawed
+//! of the opening; on BC 27 the login of a codeunit whose OnRun's writes the later codeunits start from
+//! ([`Session::hold_onrun_login`]). A later session of the same run starts from the carried data with that login's session state thawed
 //! in place of a second login ([`Session::thaw_held_login`]), or, where that is not possible, runs its login and has its
 //! writes undone ([`Session::undo_login_writes`]). Entry points: [`Session::hold_login`], [`Session::login_held`],
-//! [`Session::hold_runner_login`], [`Session::runner_login`].
+//! [`Session::hold_runner_login`], [`Session::runner_login`], [`Session::hold_onrun_login`], [`Session::onrun_login`].
 
 use crate::{Baseline, LoginImage, Session};
 use al_builtins::native::Signal;
@@ -31,12 +32,15 @@ pub struct HeldLogin {
 }
 
 /// The logins whose writes a session's data holds, each with its image: the run's one login on the hub (`hub`,
-/// [`Session::hold_login`]) and the login of the session runner 130450 runs its codeunits in after it (`runner`,
-/// [`Session::hold_runner_login`]). Kept by the session and by the baselines captured from it, not by their bytes.
+/// [`Session::hold_login`]), the login of the session runner 130450 runs its codeunits in after it (`runner`,
+/// [`Session::hold_runner_login`]), and on BC 27 the login of a codeunit whose OnRun's writes the later codeunits start
+/// from (`onrun`, [`Session::hold_onrun_login`]). Kept by the session and by the baselines captured from it, not by their
+/// bytes.
 #[derive(Clone, Debug, Default)]
 pub struct HeldLogins {
     pub hub: Option<Arc<HeldLogin>>,
     pub runner: Option<Arc<HeldLogin>>,
+    pub onrun: Option<Arc<HeldLogin>>,
 }
 
 impl Session {
@@ -97,6 +101,26 @@ impl Session {
         }
         let ran_on = (base.data().filter(|_| image.is_err())).and_then(|b| b.freeze().ok());
         self.held_logins.runner = Some(self.held_now(image, opened, ran_on));
+    }
+
+    /// The session's data now holds what its login wrote, and the codeunits after it start from what its OnRun left (BC
+    /// 27, al-testrun runtime/held_login.rs `onrun_login_kept`): `image` (taken right after the login) is the session
+    /// state a later session that starts from that data takes in place of a second login. A session that already holds
+    /// one keeps the first.
+    pub fn hold_onrun_login(
+        &mut self,
+        image: Result<LoginImage, String>,
+        opened: Box<dyn std::any::Any + Send + Sync>,
+    ) {
+        if self.held_logins.onrun.is_some() {
+            return;
+        }
+        self.held_logins.onrun = Some(self.held_now(image, opened, None));
+    }
+
+    /// See [`Session::hold_onrun_login`].
+    pub fn onrun_login(&self) -> Option<Arc<HeldLogin>> {
+        self.held_logins.onrun.clone()
     }
 
     /// The login the session just ran, with its image and the SingleInstance codeunits it holds now.
