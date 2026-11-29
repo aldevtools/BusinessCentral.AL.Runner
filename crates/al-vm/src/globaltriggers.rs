@@ -31,7 +31,7 @@ use al_builtins::value::Value;
 use al_data::TableDef;
 
 /// What the subscribers of `Global Triggers` answered for one table.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct GlobalSetup {
     /// `GetGlobalTableTriggerMask` has the Rename bit.
     pub global_rename: bool,
@@ -39,6 +39,28 @@ pub(crate) struct GlobalSetup {
     pub modify: bool,
     pub delete: bool,
     pub rename: bool,
+    /// The codeunits whose marked single instance's state the database trigger answer was computed from (`AnswerNote`), in
+    /// object index order.
+    pub answered_from: Vec<usize>,
+}
+
+/// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: whose kept state the answer was computed
+/// from (`Session::call_subscriber`). A subscriber call changed the answer when a `var` argument differs after the call; it
+/// is counted against each codeunit whose marked single instance (`single_unmeasured.rs`) had a global read in that call
+/// itself, not in a subscriber it raised (that one has its own frame); a subscriber of another event raised under the ask
+/// counts too. A change that reads no marked state gives the answer it gives with no mark.
+#[derive(Debug, Default)]
+pub(crate) struct AnswerNote {
+    /// Per subscriber call under way, innermost last: the codeunits of the marked instances whose globals it read.
+    frames: Vec<Vec<usize>>,
+    answered_from: Vec<usize>,
+}
+
+impl AnswerNote {
+    /// No setup is being asked.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.frames.is_empty() && self.answered_from.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +103,7 @@ impl Session {
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
         if let Some(s) = self.events.global_setups.get(&table) {
-            return Ok(*s);
+            return Ok(s.clone());
         }
         let key = self.engine.events.global_key;
         let id = crate::object_ids::declared_id(self.engine.program.objects[table].id)? as i32;
@@ -152,8 +174,13 @@ impl Session {
             };
             self.events.setup_no_ops = self.setup_subscribers_changing_nothing(id);
             let outer = self.events.db_setup_table.replace(table);
+            let outer_note = std::mem::take(&mut self.events.setup_answer);
             let raised = self.raise_global(&call, &mut args);
+            let note = std::mem::replace(&mut self.events.setup_answer, outer_note);
             self.events.db_setup_table = outer;
+            setup.answered_from = note.answered_from;
+            setup.answered_from.sort_unstable();
+            setup.answered_from.dedup();
             self.events.setup_no_ops.clear();
             if let Err(e) = raised {
                 self.events.global_setups.remove(&table);
@@ -165,8 +192,47 @@ impl Session {
             setup.delete = on(&args[3]);
             setup.rename = on(&args[4]);
         }
-        self.events.global_setups.insert(table, setup);
+        self.events.global_setups.insert(table, setup.clone());
         Ok(setup)
+    }
+
+    /// Calls subscriber `routine` of `object` for a raise. While the database trigger setup of a table is asked, notes the
+    /// codeunits whose marked state a call that changed a `var` argument read (`AnswerNote`).
+    pub(crate) fn call_subscriber(
+        &mut self,
+        (object, routine): (usize, usize),
+        inst: std::rc::Rc<std::cell::RefCell<crate::Instance>>,
+        args: Vec<Value>,
+        by_var: &[bool],
+    ) -> Result<(Value, Vec<Value>), Signal> {
+        if self.events.db_setup_table.is_none() {
+            return self.call(object, routine, inst, args);
+        }
+        let before: Vec<(usize, Value)> = (args.iter().enumerate())
+            .filter(|(i, _)| by_var.get(*i).copied().unwrap_or(false))
+            .map(|(i, v)| (i, v.clone()))
+            .collect();
+        self.events.setup_answer.frames.push(Vec::new());
+        let called = self.call(object, routine, inst, args);
+        let by = self.events.setup_answer.frames.pop().unwrap_or_default();
+        if let Ok((_, after)) = &called {
+            let changed = |(i, b): &(usize, Value)| {
+                let a = after.get(*i).unwrap_or(&Value::Null);
+                !(crate::order_trial::plain(a) && crate::order_trial::plain(b) && crate::order_trial::same(a, b))
+            };
+            if before.iter().any(changed) {
+                self.events.setup_answer.answered_from.extend(by);
+            }
+        }
+        called
+    }
+
+    /// A read of a global of the marked single instance of codeunit `object` (`Session::global_value`): noted against the
+    /// subscriber call under way while a database trigger setup is asked (`AnswerNote`).
+    pub(crate) fn setup_answer_read(&mut self, object: usize) {
+        if let Some(top) = self.events.setup_answer.frames.last_mut() {
+            top.push(object);
+        }
     }
 
     /// The first write to `t` asks the subscribers for its setup even when no event follows.

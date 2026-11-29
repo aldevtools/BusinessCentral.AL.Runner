@@ -30,20 +30,25 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the subscribers of `Global Triggers` turn on any database event, or the Rename bit of the global trigger
-    /// mask, for table object `table`: they are asked now, as the first write to the table would ask them (once per
-    /// session, `globaltriggers.rs`), so a write that follows asks nothing more.
-    pub fn database_triggers_on(&mut self, table: usize) -> Result<bool, Signal> {
+    /// The codeunits whose marked single instance's state the subscribers of `Global Triggers` computed their database
+    /// trigger answer for table object `table` from (globaltriggers.rs `AnswerNote`): they are asked now, as the first write to the table would
+    /// ask them (once per session, `globaltriggers.rs`), so a write that follows asks nothing more.
+    pub fn database_setup_answered_from(&mut self, table: usize) -> Result<Vec<usize>, Signal> {
+        Ok((self.database_setup(table)?)
+            .map(|s| s.answered_from)
+            .unwrap_or_default())
+    }
+
+    fn database_setup(&mut self, table: usize) -> Result<Option<crate::globaltriggers::GlobalSetup>, Signal> {
         if !self.engine.events.has_global_triggers {
-            return Ok(false);
+            return Ok(None);
         }
         let rec = self.record_with(table, &[])?;
         let Value::Record(r) = &rec else {
             unreachable!("a record")
         };
         let t = self.table(r)?;
-        let s = self.global_setup(&t)?;
-        Ok(s.insert || s.modify || s.delete || s.rename || s.global_rename)
+        self.global_setup(&t).map(Some)
     }
 
     /// A record variable of table object `table`, initialized, with the fields named by id in `values` set (converted

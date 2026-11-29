@@ -196,7 +196,13 @@ pub(crate) fn empty_fill(lowered: &Lowered, session: &mut al_vm::Session, memo: 
     // the wrapper event `memo` subscribes to (`Session::event_targets` makes the instances of an event's subscribers
     // when the raise begins).
     let ask_subs: BTreeSet<(usize, usize)> = (crate::login_ask_cache::passing_on(lowered))
-        .flat_map(|gtm| events.subscribers.get(&(gtm, SETUP_EVENT.to_string())).into_iter().flatten())
+        .flat_map(|gtm| {
+            events
+                .subscribers
+                .get(&(gtm, SETUP_EVENT.to_string()))
+                .into_iter()
+                .flatten()
+        })
         .map(|x| (x.object, x.routine))
         .collect();
     let first_in_wrapper_ask = by.made.is_some_and(|(at, sub)| {

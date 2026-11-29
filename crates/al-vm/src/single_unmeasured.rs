@@ -39,10 +39,16 @@ impl Session {
         }
     }
 
-    /// Whether a single instance of the session carries the mark of assumption entry `a` (al-testrun `suite_rows.rs`: the
+    /// Whether a single instance of the session carries the mark of assumption entry `a` (al-testrun `al_runner.rs`: the
     /// test runner's rows are written on a setup ask such an instance may have answered).
     pub fn holds_single_assumed(&self, a: Assumption) -> bool {
-        (self.singletons.values()).any(|i| matches!(i.borrow().unmeasured, Some(SingleMark::Assumed(x)) if x == a))
+        (self.singletons.keys()).any(|&o| self.single_holds_assumed(o, a))
+    }
+
+    /// Whether the single instance of codeunit `object`, if the session has one, carries the mark of assumption entry `a`.
+    pub fn single_holds_assumed(&self, object: usize, a: Assumption) -> bool {
+        (self.singletons.get(&object))
+            .is_some_and(|i| matches!(i.borrow().unmeasured, Some(SingleMark::Assumed(x)) if x == a))
     }
 
     /// Marks the single instance of codeunit `object` with assumption entry `to`, if the session has one and its mark is

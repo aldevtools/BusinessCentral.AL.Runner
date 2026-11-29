@@ -37,7 +37,7 @@ impl Session {
     /// only when the table is not in it. By table object index, with the table's id.
     fn global_setups_line(&self) -> String {
         let setups: BTreeMap<usize, (u32, crate::globaltriggers::GlobalSetup)> = (self.events.global_setups.iter())
-            .map(|(&t, &s)| (t, (self.engine.program.objects[t].id.unwrap_or(0), s)))
+            .map(|(&t, s)| (t, (self.engine.program.objects[t].id.unwrap_or(0), s.clone())))
             .collect();
         format!("global setups {}", content(&setups))
     }

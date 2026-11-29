@@ -306,6 +306,9 @@ codeunit 50407 "Plain Writer"
         assert_eq!(notes.made, made);
         b.session.watch_global_trigger_changes(watched);
         b.run_in("Writer", "Run").unwrap();
-        assert!(b.session.take_global_trigger_changes().made.is_empty(), "held when the watch began");
+        assert!(
+            b.session.take_global_trigger_changes().made.is_empty(),
+            "held when the watch began"
+        );
     }
 }

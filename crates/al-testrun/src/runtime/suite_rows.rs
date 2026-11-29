@@ -92,14 +92,16 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     // tables at all (`al_runner.rs` `Steps::rows_touched`, ADR-066 decision 4).
     // A cache kept through entry `partner-login-wrapper-empty-cache` may answer this ask: the wrapper probe measured no
     // answer for these tables (LwLoginWrapperTests.al W4 asks them at most once, not at all before the login, and leaves a
-    // true answer out), so one that turns a database event on refuses the unit.
-    let kept = session.holds_single_assumed(al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache);
+    // true answer out), so an answer computed from a kept cache's state refuses the unit (al-vm `AnswerNote`). An answer
+    // that reads no such state is main's.
+    let kept = al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache;
     for t in [lines, suites] {
-        if session.database_triggers_on(t).map_err(refused)? && kept {
+        let from = session.database_setup_answered_from(t).map_err(refused)?;
+        if let Some(&c) = from.iter().find(|&&c| session.single_holds_assumed(c, kept)) {
             return Err(refused(Signal::unsupported(format!(
-                "the Global Triggers setup of table \"{}\" turns on a database event while a login cache kept through \
-                 assumption partner-login-wrapper-empty-cache is in the session, a shape no probe measured",
-                program.objects[t].name
+                "the Global Triggers setup of table \"{}\" is answered from the state of {}, a login cache kept through \
+                 assumption partner-login-wrapper-empty-cache, a shape no probe measured",
+                program.objects[t].name, program.objects[c].name
             ))));
         }
         session.delete_all_rows(t).map_err(refused)?;

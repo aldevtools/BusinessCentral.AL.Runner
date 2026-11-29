@@ -83,7 +83,7 @@ pub(crate) struct Watch {
 }
 
 /// Whether `v` is a plain value whose equality before and after says whether S changed it.
-fn plain(v: &Value) -> bool {
+pub(crate) fn plain(v: &Value) -> bool {
     matches!(
         v,
         Value::Null
@@ -107,7 +107,7 @@ fn plain(v: &Value) -> bool {
 }
 
 /// Whether two plain values are the same (their encodings agree).
-fn same(a: &Value, b: &Value) -> bool {
+pub(crate) fn same(a: &Value, b: &Value) -> bool {
     let (mut x, mut y) = (Vec::new(), Vec::new());
     al_builtins::value_codec::encode_row(std::slice::from_ref(a), &mut x)
         && al_builtins::value_codec::encode_row(std::slice::from_ref(b), &mut y)

@@ -260,8 +260,8 @@ fn a_counter_difference_in_a_test_is_the_same_whatever_rows_the_reset_deleted() 
     }
 }
 
-/// A SingleInstance cache whose setup ask turns on the insert event of "Test Method Line" (review round 1 of PR 9703), and a
-/// test codeunit for the rows.
+/// A SingleInstance cache whose setup ask turns on the insert event of "Test Method Line" after its Checked latch (review round
+/// 1 of PR 9703), and a test codeunit for the rows.
 const TRUE_FOR_ROWS: &str = r#"
 codeunit 60479 "Rows Cache"
 {
@@ -270,16 +270,17 @@ codeunit 60479 "Rows Cache"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
     begin
-        Checked := true;
+        if not Checked then
+            Checked := true;
         if TableId = Database::"Test Method Line" then
             OnDatabaseInsert := true;
     end;
 }
 "#;
 
-// While a cache kept through entry partner-login-wrapper-empty-cache is in the session, a setup ask that turns on a
-// database event for the Test Runner's tables refuses the unit's rows (the wrapper probe measured no such answer); with no
-// such cache the same answer writes them as before.
+// While a cache kept through entry partner-login-wrapper-empty-cache is in the session, a setup ask of the Test Runner's
+// tables whose answer that cache changes after reading its state refuses the unit's rows (the wrapper probe measured no
+// such answer); with no such cache the same answer writes them as before.
 #[test]
 fn a_kept_wrapper_cache_session_whose_ask_turns_on_runner_table_events_refuses_the_rows() {
     let src = format!("{TRUE_FOR_ROWS}{}", test_codeunit(60480, ""));
@@ -287,16 +288,121 @@ fn a_kept_wrapper_cache_session_whose_ask_turns_on_runner_table_events_refuses_t
     let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60479));
     let mut plain = Session::new(engine.clone());
     assert!(super::suite_rows::write(&mut plain, runner, test, &[]).is_ok());
-    let mut s = Session::new(engine.clone());
-    // The setup ask of another table makes the cache's instance.
-    let spec = (l.program.objects.iter())
-        .position(|o| o.id == Some(60470) && o.kind == al_ir::ObjKind::Table)
-        .unwrap();
-    assert!(!s.database_triggers_on(spec).expect("asked"));
-    s.mark_single_assumed(cache, al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache);
+    let mut s = kept_session(&engine, &l, cache);
     let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
     assert!(
         why.starts_with("writing the test runner's rows was refused") && why.contains("\"Test Method Line\""),
         "{why}"
     );
+}
+
+// A kept cache whose answer for the runner's tables reads none of its state gives the answer main gives: the rows are
+// written.
+#[test]
+fn a_kept_cache_whose_runner_table_answer_reads_no_state_keeps_the_rows() {
+    let src = format!(
+        "{}{}",
+        TRUE_FOR_ROWS.replace("if not Checked then\n", ""),
+        test_codeunit(60480, "")
+    );
+    let (engine, l) = compiled(&src);
+    let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60479));
+    let mut s = kept_session(&engine, &l, cache);
+    assert!(super::suite_rows::write(&mut s, runner, test, &[]).is_ok());
+}
+
+/// A stand-in of Microsoft's Backup Management that turns on every database event of every table, a cache whose setup
+/// subscriber leaves the answer as it gets it, and a codeunit that answers from a cache's procedure.
+const EVERY_TABLE: &str = r#"
+codeunit 60481 "Backup Stand-in"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        OnDatabaseInsert := true;
+        OnDatabaseModify := true;
+        OnDatabaseDelete := true;
+        OnDatabaseRename := true;
+    end;
+}
+codeunit 60482 "Quiet Cache"
+{
+    SingleInstance = true;
+    var Checked: Boolean;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if Checked then
+            exit;
+        Checked := true;
+    end;
+
+    procedure IsOn(): Boolean
+    begin
+        exit(Checked);
+    end;
+}
+"#;
+
+/// A codeunit with no state of its own whose setup subscriber answers from the cache's procedure.
+const GETTER: &str = r#"
+codeunit 60483 "Cache Reader"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var
+        Cache: Codeunit "Quiet Cache";
+    begin
+        if TableId = Database::"Test Method Line" then
+            OnDatabaseDelete := Cache.IsOn();
+    end;
+}
+"#;
+
+/// A session that asked the setup of "Spec Row" (making the single instances) and then marked `cache` kept through entry
+/// partner-login-wrapper-empty-cache, as the login does.
+fn kept_session(engine: &Arc<Engine>, l: &Lowered, cache: usize) -> Session {
+    let mut s = Session::new(engine.clone());
+    let spec = (l.program.objects.iter())
+        .position(|o| o.id == Some(60470) && o.kind == al_ir::ObjKind::Table)
+        .unwrap();
+    s.database_setup_answered_from(spec).expect("asked");
+    s.mark_single_assumed(
+        cache,
+        al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache,
+    );
+    s
+}
+
+// Another app's subscriber that turns on every table's events (as Microsoft's Backup Management may) does not refuse the
+// rows of a session with a kept cache whose own subscriber leaves the answer unchanged: the answer is main's.
+#[test]
+fn a_kept_cache_that_leaves_the_runner_table_answer_unchanged_keeps_the_rows() {
+    let src = format!("{EVERY_TABLE}{}", test_codeunit(60480, ""));
+    let (engine, l) = compiled(&src);
+    let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60482));
+    let mut s = kept_session(&engine, &l, cache);
+    assert!(
+        s.database_setup_answered_from(codeunit_table(&l, 130450))
+            .expect("asked")
+            .is_empty()
+    );
+    assert!(super::suite_rows::write(&mut s, runner, test, &[]).is_ok());
+}
+
+// An answer for the runner's tables that another subscriber takes from the kept cache's state refuses the rows too.
+#[test]
+fn a_runner_table_answer_read_from_a_kept_cache_refuses_the_rows() {
+    let src = format!("{EVERY_TABLE}{GETTER}{}", test_codeunit(60480, "")).replace("OnDatabaseDelete := true;", "");
+    let (engine, l) = compiled(&src);
+    let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60482));
+    let mut s = kept_session(&engine, &l, cache);
+    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    assert!(why.contains("\"Test Method Line\""), "{why}");
+}
+
+fn codeunit_table(l: &Lowered, id: u32) -> usize {
+    (l.program.objects.iter())
+        .position(|o| o.id == Some(id) && o.kind == al_ir::ObjKind::Table)
+        .unwrap()
 }
