@@ -963,7 +963,7 @@ xmlport 50126 "NB XUP Dn No Udn Uri Is Dn"
 }
 
 // Neighbor: a prefix uri equal to BC's own namespace of the port, without default namespace properties.
-xmlport 50127 "NB XUP No Default Uri Is Own Ns"
+xmlport 50127 "NB XUP No Dflt Uri Is Own Ns"
 {
     Direction = Export;
     Format = Xml;
