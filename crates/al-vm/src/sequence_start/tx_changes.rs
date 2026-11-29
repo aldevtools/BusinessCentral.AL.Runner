@@ -1,7 +1,7 @@
 //! What a rollback inside a run (an asserterror, a failed guarded `Codeunit.Run`, a report or XMLport that failed, a
 //! background session) leaves of the number sequences the open transaction restarted or deleted.
 //!
-//! Corpus PR 1573 (open; assumption `existing-sequence-asserterror`), tests/al-language-isolation-probe/src/
+//! Corpus PR 1573 (pinned; assumption `existing-sequence-asserterror`), tests/al-language-isolation-probe/src/
 //! SqExistingRestart.al, measured on BC 29.0 under runners 130450 and 61301 (so the arms answer on BC 29 alone): in a test codeunit under TestIsolation =
 //! Codeunit, a sequence that existed when the tests began is restarted or deleted by a test whose earlier test wrote a row
 //! and committed. An asserterror of an `Error` with a literal text after a Record write undoes the step at once, also in a
