@@ -485,4 +485,4 @@ macro_rules! image_check {
 session_fields!(session_classes);
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
