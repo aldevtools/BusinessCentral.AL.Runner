@@ -1,0 +1,2 @@
+# The in-memory file system (no --files-dir). Each test codeunit runs in a session of its own, in id order.
+--strict-order

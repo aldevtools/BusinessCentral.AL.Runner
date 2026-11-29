@@ -818,7 +818,7 @@ impl Session {
             Some(rows) => {
                 let table = self.table(&rec)?;
                 let key = table.primary_key(&view.rec.fields);
-                let same_row = Self::same_key(&table.primary_key(&rec.borrow().fields), &key);
+                let same_row = self.on_saved_row(&rec, &view.rec)?;
                 let page_object = st.borrow().object as usize;
                 let now = self.coded_rows(st)?;
                 let stored = self.stored_row(&rec)?;
@@ -841,6 +841,15 @@ impl Session {
             }
         };
         Ok(fields_kept && Self::same_view(&rec.borrow(), &view.rec))
+    }
+
+    /// Whether the page's record `rec` stands on the row of `saved`: the same primary key.
+    pub(super) fn on_saved_row(&self, rec: &Rec, saved: &RecordState) -> Result<bool, Signal> {
+        let table = self.table(rec)?;
+        Ok(Self::same_key(
+            &table.primary_key(&rec.borrow().fields),
+            &table.primary_key(&saved.fields),
+        ))
     }
 
     /// Whether records `r` and `v` have the same view: filters, filter group, key, sort order and MarkedOnly.
