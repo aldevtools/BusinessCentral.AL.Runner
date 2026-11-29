@@ -107,20 +107,29 @@ const BOUND: usize = 32;
 /// The parameters of a call bound to a record field (`Frame::decimal_fields`): one bit each for the first [`BOUND`]
 /// parameters, one more bit each (`i + BOUND`) when the record is temporary, and per bound parameter the field's value at
 /// the call that bound it (the origin; passed on and to the subscribers unchanged). `written` has bit `i` once parameter
-/// `i` was written (or handed on) after it was bound.
+/// `i` was written (or handed on) after it was bound. The origins of the first [`INLINE`] parameters are kept in place,
+/// those of the others in `more` (index `i - INLINE`): a call makes one allocation for its bindings.
 #[derive(Debug, Default)]
 pub(crate) struct Bound {
     bits: u64,
-    origin: Vec<Decimal>,
+    origin: [Decimal; INLINE],
+    more: Vec<Decimal>,
     written: Cell<u32>,
 }
+
+/// The parameters whose origin [`Bound`] keeps in place.
+const INLINE: usize = 4;
 
 impl Bound {
     /// Parameter `i`: `Some` with the record's kind and the field's value when it is bound and not written since, `None`
     /// when not (or past [`BOUND`]).
     fn get(&self, i: usize) -> Option<(bool, Decimal)> {
         let bound = i < BOUND && self.bits & (1 << i) != 0 && self.written.get() & (1 << i) == 0;
-        bound.then(|| (self.bits & (1 << (i + BOUND)) != 0, self.origin[i]))
+        let origin = |i: usize| match i.checked_sub(INLINE) {
+            None => self.origin[i],
+            Some(j) => self.more[j],
+        };
+        bound.then(|| (self.bits & (1 << (i + BOUND)) != 0, origin(i)))
     }
 
     /// Parameter `i` was written: a later write keeps main's store.
@@ -130,18 +139,20 @@ impl Bound {
         }
     }
 
-    /// Binds parameter `i` (below [`BOUND`]) to a field of a record that is `temporary` or not, holding `origin`.
-    fn bind(&mut self, i: usize, temporary: bool, origin: Decimal) {
-        self.bits |= (1 << i) | (u64::from(temporary) << (i + BOUND));
-        if self.origin.len() <= i {
-            self.origin.resize(i + 1, Decimal::ZERO);
+    /// Binds parameter `i` (below [`BOUND`]) of `bound` to a field of a record that is `temporary` or not, holding
+    /// `origin`. The first binding makes the bindings: a call that binds no parameter has none.
+    fn bind(bound: &mut Option<Box<Bound>>, i: usize, temporary: bool, origin: Decimal) {
+        let b = bound.get_or_insert_with(Box::default);
+        b.bits |= (1 << i) | (u64::from(temporary) << (i + BOUND));
+        match i.checked_sub(INLINE) {
+            None => b.origin[i] = origin,
+            Some(j) => {
+                if b.more.len() <= j {
+                    b.more.resize(j + 1, Decimal::ZERO);
+                }
+                b.more[j] = origin;
+            }
         }
-        self.origin[i] = origin;
-    }
-
-    /// `Some` when a parameter is bound.
-    fn boxed(self) -> Option<Box<Bound>> {
-        (self.bits != 0).then(|| Box::new(self))
     }
 }
 
@@ -226,7 +237,7 @@ impl Session {
         let declared_from = caller_routine.params + usize::from(caller_routine.ret_local.is_some());
         let record_variable =
             |j: usize| j >= declared_from || (j < caller_routine.params && caller_routine.by_var.get(j) == Some(&true));
-        let mut bound = Bound::default();
+        let mut bound = None;
         for (i, a) in args.iter().enumerate().take(callee_routine.params.min(BOUND)) {
             if callee_routine.by_var.get(i) != Some(&true) || !matches!(callee_routine.locals[i].ty, RtType::Decimal) {
                 continue;
@@ -245,10 +256,10 @@ impl Session {
                 _ => None,
             };
             if let Some((temporary, origin)) = binds {
-                bound.bind(i, temporary, origin);
+                Bound::bind(&mut bound, i, temporary, origin);
             }
         }
-        bound.boxed()
+        bound
     }
 
     /// Whether the record is temporary, when field `pos` of the record `rec` holds is a field the cells bind: a stored Decimal
@@ -311,20 +322,20 @@ impl Session {
         let measured = self.engine.routine_facts(subscriber.0, subscriber.1).var_decimals
             && program.objects[subscriber.0].kind == ir::ObjKind::Codeunit
             && only_attribute(r, &["EventSubscriber"]);
-        let mut bound = Bound::default();
+        let mut bound = None;
         for (i, m) in map.iter().enumerate().take(BOUND) {
             if let Some((temporary, origin)) = m.and_then(|j| publisher.get(j))
                 && measured
                 && r.by_var.get(i) == Some(&true)
                 && matches!(r.locals[i].ty, RtType::Decimal)
             {
-                bound.bind(i, temporary, origin);
+                Bound::bind(&mut bound, i, temporary, origin);
             }
         }
         for j in map.iter().flatten() {
             publisher.mark(*j);
         }
-        bound.boxed()
+        bound
     }
 
     /// `AuxSite::VarDecimal`: the value `v` about to be stored into `var` Decimal parameter `i` by the write `store` (`None`:
@@ -377,5 +388,25 @@ impl Session {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_binding_keeps_each_origin_in_place_and_past_the_inline_ones() {
+        let mut bound = None;
+        Bound::bind(&mut bound, 1, false, Decimal::ONE);
+        Bound::bind(&mut bound, INLINE + 2, true, Decimal::TEN);
+        let b = bound.expect("bound");
+        assert_eq!(b.get(1), Some((false, Decimal::ONE)));
+        assert_eq!(b.get(INLINE + 2), Some((true, Decimal::TEN)));
+        assert_eq!(b.get(0), None);
+        assert_eq!(b.get(INLINE + 1), None);
+        b.mark(INLINE + 2);
+        assert_eq!(b.get(INLINE + 2), None);
+        assert_eq!(b.get(1), Some((false, Decimal::ONE)));
     }
 }

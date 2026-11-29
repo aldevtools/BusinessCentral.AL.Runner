@@ -68,7 +68,8 @@ pub fn field_write_range(
 
 /// Whether `d` is past the range of a record Decimal field, either sign.
 pub fn past_field_range(d: &Decimal) -> bool {
-    d.abs() > FIELD_MAX
+    // A mantissa below 10^15 is below FIELD_MAX at every scale: the comparison, which rescales, is not needed.
+    d.mantissa().unsigned_abs() >= 1_000_000_000_000_000 && d.abs() > FIELD_MAX
 }
 
 #[cold]
@@ -159,6 +160,24 @@ mod tests {
     fn the_bounds_are_the_measured_values() {
         assert_eq!(FIELD_MAX, d("999999999999999.99"));
         assert_eq!(PAST_995, d("999999999999999.995"));
+    }
+
+    #[test]
+    fn the_short_mantissa_exit_answers_as_the_comparison() {
+        for (v, past) in [
+            ("999999999999999", false),
+            ("-999999999999999", false),
+            ("99999999999999.9", false),
+            ("999999999999999.99", false),
+            ("-999999999999999.99", false),
+            ("999999999999999.991", true),
+            ("1000000000000000", true),
+            ("-1000000000000000", true),
+            ("10000000000000.00", false),
+        ] {
+            assert_eq!(past_field_range(&d(v)), past, "{v}");
+            assert_eq!(d(v).abs() > FIELD_MAX, past, "{v}");
+        }
     }
 
     #[test]

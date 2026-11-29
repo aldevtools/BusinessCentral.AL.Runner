@@ -487,8 +487,8 @@ impl Session {
                 Op::DotNet { s, d } => self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?,
                 Op::ThisInstance { d } => Self::op_this(f, d),
                 Op::BaseInstance { d } => self.op_base(f, d)?,
-                // An unbound `var` Decimal store: the value stays in its register (`unbound_var_decimal`).
-                Op::Aux { s, d, a } if d == a && unbound_var_decimal(&chunk.aux[s as usize], f) => {}
+                // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
+                Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from } => pc = self.op_assert(chunk, f, pc, stop as usize, from)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
@@ -1625,10 +1625,18 @@ fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(
     })
 }
 
-/// Whether `site` is the store of a `var` Decimal parameter into a frame with no bound field: nothing to check or mark
-/// (`Session::var_decimal_store` returns at once there), so the op loop skips the aux call. The compiler emits it with
-/// `d == a`, so the value stays in its register.
-#[inline]
-fn unbound_var_decimal(site: &AuxSite, f: &Frame) -> bool {
-    f.decimal_fields.is_none() && matches!(site, AuxSite::VarDecimal { .. })
+impl Session {
+    /// `Some` when `site` is the store of a `var` Decimal parameter, emitted with `d == a` (the value stays in its register):
+    /// `Session::var_decimal_store` reads the value in register `a` where it is, and a frame with no bound field skips the
+    /// call (nothing to check or mark). `None` for any other site.
+    #[inline]
+    fn var_decimal_aux(&self, site: &AuxSite, f: &Frame, d: u16, a: u16) -> Option<Result<(), Signal>> {
+        let (AuxSite::VarDecimal { i, store }, true) = (site, d == a) else {
+            return None;
+        };
+        if f.decimal_fields.is_none() {
+            return Some(Ok(()));
+        }
+        Some(self.var_decimal_store(f, *i, *store, &f.locals[a as usize]))
+    }
 }
