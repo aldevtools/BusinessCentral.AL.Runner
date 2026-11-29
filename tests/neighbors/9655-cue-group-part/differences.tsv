@@ -1,0 +1,10 @@
+# key	entry
+# A cuegroup and a drill-down field in the third FactBox: the base kept main's way and refused the landing's refresh; the head
+# runs the page-with-code steps.
+LT NZ8 Tests::NewLine_FactBoxWithACueGroup_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-cue-group-part,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1694, open: ListNewLineExtraCodeCodedCueGroupPart.al:992)
+LT NZ8 Tests::NewLine_FactBoxWithAPlainCueGroupField_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-cue-group-part,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1694, open: ListNewLineExtraCodeCodedCueGroupPart.al:1006)
+LT NZ8 Tests::NewLine_FactBoxWithADrillDownFieldOutsideACueGroup_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-cue-group-part,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1694, open: ListNewLineExtraCodeCodedCueGroupPart.al:1020)
+LT NZ8 Tests::NewLine_FactBoxWithACaptionedCueGroup_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-cue-group-part,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1694, open: ListNewLineExtraCodeCodedCueGroupPart.al:1034)
+# A drill-down the test invokes on the cue field is no step of the cells: it is refused after the landing, as any call there
+# other than reads, one SetValue, Previous(), Close() or OK() is.
+LT NZ8 Nb Tests::NewLine_CueFieldDrilledDown	REFUSED a call on a List page with a CardPart FactBox, on the row its new line became, other than control reads

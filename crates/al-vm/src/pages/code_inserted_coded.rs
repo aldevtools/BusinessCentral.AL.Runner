@@ -249,7 +249,7 @@ impl Session {
             names.sort_unstable();
             let part_controls = part_page.controls.iter().all(|c| {
                 let place = match c.kind {
-                    ir::ControlKind::Group => Place::PartGroup,
+                    ir::ControlKind::Group | ir::ControlKind::CueGroup => Place::PartGroup,
                     ir::ControlKind::Action => Place::PartAction,
                     _ => Place::PartField,
                 };
@@ -279,6 +279,8 @@ impl Session {
                         }
                         ir::ControlKind::Action => c.triggers.iter().all(|(n, _)| n == "onaction"),
                         ir::ControlKind::Group => wide && c.triggers.is_empty(),
+                        // A cuegroup in the part (issue 9655, `coded_cue_group_part`).
+                        ir::ControlKind::CueGroup => wide && c.triggers.is_empty(),
                         _ => false,
                     }
             });
@@ -377,6 +379,16 @@ impl Session {
         // their assumption from its open on.
         if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
+        }
+        let cue_part = {
+            let engine = self.engine();
+            st.borrow()
+                .parts
+                .iter()
+                .any(|(_, part)| Self::coded_cue_group_part(page_of(&engine, part)))
+        };
+        if extra && cue_part {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedCueGroupPart);
         }
         if extra && !self.landing_relation_controls(st).is_empty() {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingRelation);
@@ -1015,6 +1027,22 @@ impl Session {
         }
     }
 
+    /// Whether a part page `page` has a cuegroup, or a field with DrillDown = true or Style = Unfavorable, as the third FactBox
+    /// of ListNewLineExtraCodeCodedCueGroupPart.al does (corpus pull request 1694, open, al-runner issue 9655: the repro :992,
+    /// a plain cue field :1006, the drill-down field outside a cuegroup :1020, a cuegroup with a Caption :1034; no cell drills
+    /// down). A host with such a part runs under `list-new-line-extra-code-coded-cue-group-part` from its open on.
+    pub(super) fn coded_cue_group_part(page: &ir::Page) -> bool {
+        page.controls.iter().any(|c| {
+            c.kind == ir::ControlKind::CueGroup
+                || (c.kind == ir::ControlKind::Field
+                    && c.props.iter().any(|(k, v)| match k.as_str() {
+                        "drilldown" => lit(v, "true"),
+                        "style" => lit(v, "unfavorable"),
+                        _ => false,
+                    }))
+        })
+    }
+
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
     /// form they carry it.
     pub(super) fn coded_wide_control_prop(
@@ -1050,6 +1078,10 @@ impl Session {
             (Place::PartField, "applicationarea" | "caption" | "tooltip") => text(),
             (Place::PartField, "multiline") => lit(value, "true"),
             (Place::PartField, "showcaption") => lit(value, "false"),
+            // DrillDown = true and Style = Unfavorable on a part's field: ListNewLineExtraCodeCodedCueGroupPart.al (issue 9655,
+            // `coded_cue_group_part`).
+            (Place::PartField, "drilldown") => lit(value, "true"),
+            (Place::PartField, "style") => lit(value, "unfavorable"),
             (Place::PartField, "styleexpr") => named(),
             (Place::PartAction, "applicationarea" | "caption" | "image" | "tooltip") => text(),
             _ => false,
