@@ -911,15 +911,12 @@ impl Session {
                     "{id} of report {n}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
                 ));
             }
-            // Run and RunModal raise the missing-object error, from the test method itself (naming Test Runner - Mgt,
-            // reports/request-page/P91Run.al:117-139 Run_InvalidIds) and from a try function (naming the
-            // test codeunit, errors/W5MissingObject.al:49); Execute only from the test method itself is pinned (P91Run.al:154-165).
-            let pinned = matches!(id, ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3)
-                || (id == ids::REPORT_EXECUTE_3 && self.in_test_method_itself());
+            // Pinned missing-object errors: Run and RunModal from the test method (reports/request-page/P91Run.al:117-139) and
+            // from a try function (errors/W5MissingObject.al:49); Execute from the test method only (P91Run.al:154-165).
             if id == ids::REPORT_RUN_3 {
                 return Err(self.missing_object_of_run(crate::missing_object::RunById::ReportRun, i64::from(*n)));
             }
-            if pinned {
+            if id == ids::REPORT_RUNMODAL_3 || (id == ids::REPORT_EXECUTE_3 && self.in_test_method_itself()) {
                 return Err(self.missing_object("Report", i64::from(*n)));
             }
             return unsupported(format!(
