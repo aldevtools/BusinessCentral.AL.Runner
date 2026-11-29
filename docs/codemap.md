@@ -104,8 +104,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
 - `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue. Entry: `Handle`.
-- `json/parse.rs`: Reading JSON text for `ReadFrom`, `Evaluate` and the runtime. Entry: `parse_read_from`.
-- `json/scalars.rs`: The typed getters (`AsInteger`, `AsBoolean`, ...) of a JSON value. Entry: `scalar_of`.
+- `json/parse.rs`: JSON text to nodes. Entry: `parse_read_from`.
+- `json/tolerant.rs`: Non-JSON shapes ReadFrom(Text) takes. Entry: `Tolerated`.
+- `json/scalars.rs`: The JsonValue `As*` getters. Entry: `scalar_of`.
 - `json/yaml.rs`: `JsonObject.WriteToYaml` and `ReadFromYaml`. Entry: `read_from_yaml`.
 - `lib.rs`: Crate root of the AL standard library: values.
 - `decimal_scale.rs`: The decimals a Decimal shows where its scale is seen. Entry: `shown`.
@@ -299,7 +300,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `impact_static.rs`: Static selection: the graph of routines, objects. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `login_replay.rs`: The check that a replay of the raised login would… Entry: `Key::of`, `StartKey` (the key with the texts the login read).
-- `login_replay/` (3 files): What the login replay check's report names: where two states differ, and the parts a new key differs in, never a value. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
+- `login_replay/` (3 files): Where two login replay states differ, never a value. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
 - `partner_login.rs`: The partner dependency apps' "System… Entry: `subscribers`.
 - `license.rs`: Which BC license a run uses: `--license FILE`. Entry: `LicenseUse`.
@@ -369,7 +370,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `callstack.rs`: The AL call stack of an error and the live stack. Entry: `add_frame`.
 - `caught_errors.rs`: The count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable whose instance another holder shares. Entry: `Session::clear_shared_codeunit`.
-- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner, with its call path and holder (open corpus PR 1650). Entry: `Session::uncalled_tree_pair`, `Session::uncalled_tree_path`, `Session::codeunit_run_noting_caller`.
+- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called tree shared into a TableNo owner. Entry: `Session::uncalled_tree_pair`, `Session::uncalled_tree_path`, `Session::codeunit_run_noting_caller`.
 - `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree (open corpus PR 1672). Entry: `Session::self_tree`.
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: The company a record works in, ChangeCompany. Entry: `find_company`.
@@ -408,7 +409,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `single_track.rs`: The notes of a session that watches SingleInstance…
 - `single_unmeasured.rs`: SingleInstance codeunits whose state the run found…
 - `var_option.rs`: An Option handed to a `var` parameter whose… Entry: `var_binding`.
-- `var_option/carried.rs`: A `var` Option parameter handed on between memberless and member-carrying parameters. Entry: `carried_args`, `hand_on_args`.
+- `var_option/carried.rs`: A `var` Option parameter handed on between parameters. Entry: `carried_args`, `hand_on_args`.
 - `session_language.rs`: The session language and its one writer…
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
 - `pages.rs`: The page test client: shared helpers.
@@ -436,7 +437,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `rename_blank_key.rs`: A Rename of a database record in which a primary…
 - `stale_rename.rs`: A Rename through a stale record.
 - `stale_own_modify.rs`: A Modify through a stale buffer, and the Modify after a failed guarded Insert. Entry: `check_failed_insert_stale`.
-- `version_entry.rs`: Where a buffer's row version came from, for the Modify after a failed Insert (issue 8721). Entry: `version_after_table_write`.
+- `version_entry.rs`: A buffer row's version for Modify after a failed Insert. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
 - `reports/` (4 files): Report objects: Run, SaveAs, data items, layouts. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
@@ -457,7 +458,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `resource_reads.rs`: The app resource files a session read, and whether their texts are unchanged. Entry: `Session::resource_reads`, `TextsRead`.
 - `sqlcount.rs`: The model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `Session::task_scheduler_op`.
-- `temp_blob_impl_field.rs`: Blob fields a Temp Blob, or a `[Test]` method's local temporary-table record, opened streams on. Entry: `Session::note_temp_blob_impl_field`.
+- `temp_blob_impl_field.rs`: Blob fields a Temp Blob or a test's temp record opened streams on. Entry: `Session::note_temp_blob_impl_field`.
 - `tenant_set_delete.rs`: The Delete or DeleteAll of a stored Tenant… Entry: `tenant_set_delete_one`.
 - `testdata.rs`: Restored company rows. Entry: `TestBacking`.
 - `transaction_type.rs`: `Database.CurrentTransactionType`. Entry: `current_transaction_type`.
