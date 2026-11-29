@@ -719,9 +719,7 @@ fn run_codeunit_inner(
         begin_hub_log(session, isolation, scratch.hub, execute);
         // A runner codeunit with TestIsolation = Function: the calls of OnRun and of each test decide what the end of a
         // test leaves of a key or sequence there before (al-vm `storage_checkpoint/runner_rollback.rs`).
-        if runner_function {
-            session.begin_runner_log();
-        }
+        session.begin_runner_log(runner_function);
         let measured_bindings = measured_runner.then_some((lowered, &instance));
         // The ITestHandler callbacks (BC 29): OnBeforeTestCodeunitRun comes before OnRun (BiTestHandlerDefault.al:15, :329).
         let th = super::test_handlers::Handlers::begin(session, lowered, object, execute)

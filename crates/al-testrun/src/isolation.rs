@@ -220,6 +220,13 @@ pub fn after_test(
         for key in &unkept.sequences {
             session.refuse_unmeasured_sequence(key, why("number sequence", &key.1, "NumberSequence.Insert"));
         }
+        // The cells read a served key or sequence in the next test only: from the test after it on, main's refusal.
+        for slot in &unkept.served_isolated {
+            session.refuse_key_after_next_test(slot, why("isolated storage key", &slot.1, "key's IsolatedStorage.Set"));
+        }
+        for key in &unkept.served_sequences {
+            session.refuse_sequence_after_next_test(key, why("number sequence", &key.1, "NumberSequence.Insert"));
+        }
         return;
     }
     if let Some(sequences) = sequences {

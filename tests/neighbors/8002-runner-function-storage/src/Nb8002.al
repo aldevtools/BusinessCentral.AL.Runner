@@ -9,32 +9,42 @@ codeunit 50800 "Nb8002 Install"
         Names: List of [Text];
         Name: Text;
     begin
-        Names.AddRange('NBE1', 'NBE3', 'NBF1', 'NBE4', 'NBF4', 'NBE5', 'NBO1', 'NBX1', 'NBX2', 'NBX3', 'NBX4', 'NBX5', 'NBX6', 'NBX7', 'NBX8');
+        // Every company (CompanySpecific = false), as E1, E3, E4, E5, F1, F4 and O1.
+        Names.AddRange('NBE1', 'NBE3', 'NBF1', 'NBE4', 'NBF4', 'NBE5', 'NBO1', 'NBT1', 'NBT4', 'NBY1', 'NBY2', 'NBY3');
+        foreach Name in Names do begin
+            NumberSequence.Insert(Name, 100, 1, false);
+            if NumberSequence.Next(Name, false) = 0 then;
+        end;
+        // The company (CompanySpecific = true), as E2 and O2.
+        Clear(Names);
+        Names.AddRange('NBE2', 'NBX1', 'NBX2', 'NBX3', 'NBX4', 'NBX5', 'NBX6', 'NBX7', 'NBX8', 'NBX9', 'NBY4', 'NBY5', 'NBY6');
         foreach Name in Names do begin
             NumberSequence.Insert(Name, 100, 1, true);
             if NumberSequence.Next(Name, true) = 0 then;
         end;
-        NumberSequence.Insert('NBE2', 100, 1, false);
-        if NumberSequence.Next('NBE2', false) = 0 then;
-        NumberSequence.Insert('NBX9', 100, 1, false);
-        if NumberSequence.Next('NBX9', false) = 0 then;
         IsolatedStorage.Set('NBK1', 'v0', DataScope::Module);
         IsolatedStorage.Set('NBK2', 'v0', DataScope::Module);
         IsolatedStorage.Set('NBK3', 'v0', DataScope::Module);
         IsolatedStorage.Set('NBX10', 'v0', DataScope::Company);
         IsolatedStorage.Set('NBX11', 'v0', DataScope::Module);
+        IsolatedStorage.Set('NBT5', 'v0', DataScope::Module);
+        IsolatedStorage.Set('NBY7', 'v0', DataScope::Module);
+        IsolatedStorage.SetEncrypted('NBY8', 'v0', DataScope::Module);
+        IsolatedStorage.Set('NBY9', 'v0', DataScope::Module);
+        IsolatedStorage.Set('NBYA', 'v0', DataScope::Module);
     end;
 }
 
 
-// E1 (SqNextFunction.al:127): a Commit(), then one Next on a sequence of the company; the next test sees it kept.
+// E1 (SqNextFunction.al:127): a Commit(), then one Next on a sequence of every company (CompanySpecific = false, :175-177);
+// the next test sees it kept.
 codeunit 50801 "Nb8002 E1 Next Kept"
 {
     Subtype = Test;
 
     trigger OnRun()
     begin
-        if NumberSequence.Exists('NBE1', true) then;
+        if NumberSequence.Exists('NBE1', false) then;
     end;
 
     var
@@ -43,21 +53,21 @@ codeunit 50801 "Nb8002 E1 Next Kept"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBE1', true);
+        Base := NumberSequence.Current('NBE1', false);
         Commit();
-        if NumberSequence.Next('NBE1', true) = 0 then;
+        if NumberSequence.Next('NBE1', false) = 0 then;
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBE1', true) <> Base + 1 then
-            Error('current %1, base %2', NumberSequence.Current('NBE1', true), Base);
+        if NumberSequence.Current('NBE1', false) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBE1', false), Base);
     end;
 }
 
 
-// E2 (:193): the same for a sequence of every company.
+// E2 (:193): the same for a sequence of the company (CompanySpecific = true, :241-243).
 codeunit 50802 "Nb8002 E2 CompanyWide Kept"
 {
     Subtype = Test;
@@ -73,16 +83,16 @@ codeunit 50802 "Nb8002 E2 CompanyWide Kept"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBE2', false);
+        Base := NumberSequence.Current('NBE2', true);
         Commit();
-        if NumberSequence.Next('NBE2', false) = 0 then;
+        if NumberSequence.Next('NBE2', true) = 0 then;
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBE2', false) <> Base + 1 then
-            Error('current %1, base %2', NumberSequence.Current('NBE2', false), Base);
+        if NumberSequence.Current('NBE2', true) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBE2', true), Base);
     end;
 }
 
@@ -103,17 +113,17 @@ codeunit 50803 "Nb8002 E3 Next Commit Kept"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBE3', true);
+        Base := NumberSequence.Current('NBE3', false);
         Commit();
-        if NumberSequence.Next('NBE3', true) = 0 then;
+        if NumberSequence.Next('NBE3', false) = 0 then;
         Commit();
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBE3', true) <> Base + 1 then
-            Error('current %1, base %2', NumberSequence.Current('NBE3', true), Base);
+        if NumberSequence.Current('NBE3', false) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBE3', false), Base);
     end;
 }
 
@@ -134,17 +144,17 @@ codeunit 50804 "Nb8002 F1 Next Fails Kept"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBF1', true);
+        Base := NumberSequence.Current('NBF1', false);
         Commit();
-        if NumberSequence.Next('NBF1', true) = 0 then;
+        if NumberSequence.Next('NBF1', false) = 0 then;
         Error('A fails on purpose');
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBF1', true) <> Base + 1 then
-            Error('current %1, base %2', NumberSequence.Current('NBF1', true), Base);
+        if NumberSequence.Current('NBF1', false) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBF1', false), Base);
     end;
 }
 
@@ -165,16 +175,16 @@ codeunit 50805 "Nb8002 E4 Restart Back"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBE4', true);
+        Base := NumberSequence.Current('NBE4', false);
         Commit();
-        NumberSequence.Restart('NBE4', Base + 1000, true);
+        NumberSequence.Restart('NBE4', Base + 1000, false);
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBE4', true) <> Base + 0 then
-            Error('current %1, base %2', NumberSequence.Current('NBE4', true), Base);
+        if NumberSequence.Current('NBE4', false) <> Base + 0 then
+            Error('current %1, base %2', NumberSequence.Current('NBE4', false), Base);
     end;
 }
 
@@ -195,17 +205,17 @@ codeunit 50806 "Nb8002 F4 Restart Fails Back"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBF4', true);
+        Base := NumberSequence.Current('NBF4', false);
         Commit();
-        NumberSequence.Restart('NBF4', Base + 1000, true);
+        NumberSequence.Restart('NBF4', Base + 1000, false);
         Error('A fails on purpose');
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBF4', true) <> Base + 0 then
-            Error('current %1, base %2', NumberSequence.Current('NBF4', true), Base);
+        if NumberSequence.Current('NBF4', false) <> Base + 0 then
+            Error('current %1, base %2', NumberSequence.Current('NBF4', false), Base);
     end;
 }
 
@@ -226,16 +236,16 @@ codeunit 50807 "Nb8002 E5 Delete Back"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBE5', true);
+        Base := NumberSequence.Current('NBE5', false);
         Commit();
-        NumberSequence.Delete('NBE5', true);
+        NumberSequence.Delete('NBE5', false);
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBE5', true) <> Base + 0 then
-            Error('current %1, base %2', NumberSequence.Current('NBE5', true), Base);
+        if NumberSequence.Current('NBE5', false) <> Base + 0 then
+            Error('current %1, base %2', NumberSequence.Current('NBE5', false), Base);
     end;
 }
 
@@ -247,9 +257,9 @@ codeunit 50808 "Nb8002 O1 OnRun Fresh Back"
 
     trigger OnRun()
     begin
-        if NumberSequence.Exists('NBO1', true) then
-            NumberSequence.Delete('NBO1', true);
-        NumberSequence.Insert('NBO1', 1, 1, true);
+        if NumberSequence.Exists('NBO1', false) then
+            NumberSequence.Delete('NBO1', false);
+        NumberSequence.Insert('NBO1', 1, 1, false);
     end;
 
     var
@@ -258,15 +268,15 @@ codeunit 50808 "Nb8002 O1 OnRun Fresh Back"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBO1', true);
-        if NumberSequence.Next('NBO1', true) = 0 then;
+        Base := NumberSequence.Current('NBO1', false);
+        if NumberSequence.Next('NBO1', false) = 0 then;
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBO1', true) <> Base + 0 then
-            Error('current %1, base %2', NumberSequence.Current('NBO1', true), Base);
+        if NumberSequence.Current('NBO1', false) <> Base + 0 then
+            Error('current %1, base %2', NumberSequence.Current('NBO1', false), Base);
     end;
 }
 
@@ -401,14 +411,14 @@ codeunit 50812 "Nb8002 Delete Fails"
 }
 
 
-// Neighbor: a Restart of a sequence of every company (E4 is of the company): refused.
-codeunit 50813 "Nb8002 Restart Every Company"
+// Neighbor: E4 with a sequence of the company (E4 and F4 measure every company only): main's refusal.
+codeunit 50813 "Nb8002 Restart Company"
 {
     Subtype = Test;
 
     trigger OnRun()
     begin
-
+        if NumberSequence.Exists('NBX9', true) then;
     end;
 
     var
@@ -417,16 +427,16 @@ codeunit 50813 "Nb8002 Restart Every Company"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBX9', false);
+        Base := NumberSequence.Current('NBX9', true);
         Commit();
-        NumberSequence.Restart('NBX9', Base + 1000, false);
+        NumberSequence.Restart('NBX9', Base + 1000, true);
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBX9', false) <> Base + 0 then
-            Error('current %1, base %2', NumberSequence.Current('NBX9', false), Base);
+        if NumberSequence.Current('NBX9', true) <> Base + 0 then
+            Error('current %1, base %2', NumberSequence.Current('NBX9', true), Base);
     end;
 }
 
@@ -517,7 +527,7 @@ codeunit 50816 "Nb8002 Unrelated Reader"
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBE1', true) = 0 then
+        if NumberSequence.Current('NBE1', false) = 0 then
             Error('install sequence missing');
     end;
 }
@@ -530,9 +540,9 @@ codeunit 50817 "Nb8002 O1 With Commit"
 
     trigger OnRun()
     begin
-        if NumberSequence.Exists('NBO1', true) then
-            NumberSequence.Delete('NBO1', true);
-        NumberSequence.Insert('NBO1', 1, 1, true);
+        if NumberSequence.Exists('NBO1', false) then
+            NumberSequence.Delete('NBO1', false);
+        NumberSequence.Insert('NBO1', 1, 1, false);
     end;
 
     var
@@ -541,16 +551,16 @@ codeunit 50817 "Nb8002 O1 With Commit"
     [Test]
     procedure A_Changes()
     begin
-        Base := NumberSequence.Current('NBO1', true);
+        Base := NumberSequence.Current('NBO1', false);
         Commit();
-        if NumberSequence.Next('NBO1', true) = 0 then;
+        if NumberSequence.Next('NBO1', false) = 0 then;
     end;
 
     [Test]
     procedure B_Reads()
     begin
-        if NumberSequence.Current('NBO1', true) <> Base + 0 then
-            Error('current %1, base %2', NumberSequence.Current('NBO1', true), Base);
+        if NumberSequence.Current('NBO1', false) <> Base + 0 then
+            Error('current %1, base %2', NumberSequence.Current('NBO1', false), Base);
     end;
 }
 
@@ -673,6 +683,428 @@ codeunit 50824 "Nb8002 Key Set Without Commit"
         Value: Text;
     begin
         if not IsolatedStorage.Get('NBX11', DataScope::Module, Value) then
+            Value := 'missing';
+        if Value <> 'v0' then
+            Error('value %1', Value);
+    end;
+}
+
+
+// Neighbor: E5 with a sequence of the company (E5 measures every company only): main's refusal.
+codeunit 50825 "Nb8002 Delete Company"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NBY4', true) then;
+    end;
+
+    var
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NBY4', true);
+        Commit();
+        NumberSequence.Delete('NBY4', true);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NBY4', true) <> Base + 0 then
+            Error('current %1, base %2', NumberSequence.Current('NBY4', true), Base);
+    end;
+}
+
+
+// Neighbor: F1 with a sequence of the company (F1 measures every company only): main's refusal.
+codeunit 50826 "Nb8002 Next Fails Company"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NBY5', true) then;
+    end;
+
+    var
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NBY5', true);
+        Commit();
+        if NumberSequence.Next('NBY5', true) = 0 then;
+        Error('A fails on purpose');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NBY5', true) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBY5', true), Base);
+    end;
+}
+
+
+// Neighbor: E3 with a sequence of the company (E3 measures every company only): main's refusal.
+codeunit 50827 "Nb8002 Next Commit Company"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NBY6', true) then;
+    end;
+
+    var
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NBY6', true);
+        Commit();
+        if NumberSequence.Next('NBY6', true) = 0 then;
+        Commit();
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NBY6', true) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBY6', true), Base);
+    end;
+}
+
+
+// Neighbor: F1 with a Commit() after the Next (F1 has none, E3 passes): main's refusal.
+codeunit 50828 "Nb8002 Next Fails Commit"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NBY3', false) then;
+    end;
+
+    var
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NBY3', false);
+        Commit();
+        if NumberSequence.Next('NBY3', false) = 0 then;
+        Commit();
+        Error('A fails on purpose');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NBY3', false) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBY3', false), Base);
+    end;
+}
+
+
+// Neighbor: E1 with two Commit() statements before the Next (the cells run one, in Initialize): main's refusal.
+codeunit 50829 "Nb8002 Two Commits Before"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NBY2', false) then;
+    end;
+
+    var
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NBY2', false);
+        Commit();
+        Commit();
+        if NumberSequence.Next('NBY2', false) = 0 then;
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NBY2', false) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBY2', false), Base);
+    end;
+}
+
+
+// Neighbor: E4, then test b takes a Next after a Commit() (served: test b's calls), then test c reads: main's refusal (an earlier test wrote it).
+codeunit 50830 "Nb8002 Restart Then Next"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NBY1', false) then;
+    end;
+
+    var
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NBY1', false);
+        Commit();
+        NumberSequence.Restart('NBY1', Base + 1000, false);
+    end;
+
+    [Test]
+    procedure B_Next()
+    begin
+        Commit();
+        if NumberSequence.Next('NBY1', false) = 0 then;
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        if NumberSequence.Current('NBY1', false) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBY1', false), Base);
+    end;
+}
+
+
+// Neighbor: E1, test b does not touch the sequence, test c reads (the cells read in test b only): main's refusal.
+codeunit 50831 "Nb8002 E1 Third Test Reads"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NBT1', false) then;
+    end;
+
+    var
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NBT1', false);
+        Commit();
+        if NumberSequence.Next('NBT1', false) = 0 then;
+    end;
+
+    [Test]
+    procedure B_Other()
+    begin
+        if 1 = 0 then
+            Error('never');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        if NumberSequence.Current('NBT1', false) <> Base + 1 then
+            Error('current %1, base %2', NumberSequence.Current('NBT1', false), Base);
+    end;
+}
+
+
+// Neighbor: E4, test b does not touch the sequence, test c reads: main's refusal.
+codeunit 50832 "Nb8002 E4 Third Test Reads"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NBT4', false) then;
+    end;
+
+    var
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NBT4', false);
+        Commit();
+        NumberSequence.Restart('NBT4', Base + 1000, false);
+    end;
+
+    [Test]
+    procedure B_Other()
+    begin
+        if 1 = 0 then
+            Error('never');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        if NumberSequence.Current('NBT4', false) <> Base + 0 then
+            Error('current %1, base %2', NumberSequence.Current('NBT4', false), Base);
+    end;
+}
+
+
+// Neighbor: K1, test b does not touch the key, test c reads: main's refusal.
+codeunit 50833 "Nb8002 K1 Third Test Reads"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NBT5', 'v1', DataScope::Module);
+    end;
+
+    [Test]
+    procedure B_Other()
+    var
+        Value: Text;
+    begin
+        if 1 = 0 then
+            Error('never');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        Value: Text;
+    begin
+        if not IsolatedStorage.Get('NBT5', DataScope::Module, Value) then
+            Value := 'missing';
+        if Value <> 'v0' then
+            Error('value %1', Value);
+    end;
+}
+
+
+// Neighbor: K1, then test b deletes the key after a Commit() (served: test b's calls), then test c reads: main's refusal.
+codeunit 50834 "Nb8002 Set Then Delete"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NBY7', 'v1', DataScope::Module);
+    end;
+
+    [Test]
+    procedure B_Deletes()
+    var
+        Value: Text;
+    begin
+        Commit();
+        if not IsolatedStorage.Delete('NBY7', DataScope::Module) then
+            Error('missing');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        Value: Text;
+    begin
+        if not IsolatedStorage.Get('NBY7', DataScope::Module, Value) then
+            Value := 'missing';
+        if Value <> 'v0' then
+            Error('value %1', Value);
+    end;
+}
+
+
+// Neighbor: K1 over a key set with SetEncrypted (the K cells' v0 is a plain Set): main's refusal.
+codeunit 50835 "Nb8002 Encrypted Key Set"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NBY8', 'v1', DataScope::Module);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    var
+        Value: Text;
+    begin
+        if not IsolatedStorage.Get('NBY8', DataScope::Module, Value) then
+            Value := 'missing';
+        if Value <> 'v0' then
+            Error('value %1', Value);
+    end;
+}
+
+
+// Neighbor: test a sets the key to the value it has (nothing changes), test b sets another value after a Commit(), test c reads: main's refusal (an earlier test wrote it).
+codeunit 50836 "Nb8002 Set Same Then Set"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NBY9', 'v0', DataScope::Module);
+    end;
+
+    [Test]
+    procedure B_Sets()
+    var
+        Value: Text;
+    begin
+        Commit();
+        IsolatedStorage.Set('NBY9', 'v1', DataScope::Module);
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        Value: Text;
+    begin
+        if not IsolatedStorage.Get('NBY9', DataScope::Module, Value) then
+            Value := 'missing';
+        if Value <> 'v0' then
+            Error('value %1', Value);
+    end;
+}
+
+
+// Neighbor: K1 with a SecretText value (K1 sets a Text): main's refusal.
+codeunit 50837 "Nb8002 Key Set Secret"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_Changes()
+    var
+        Secret: SecretText;
+    begin
+        Secret := 'v1';
+        Commit();
+        IsolatedStorage.Set('NBYA', Secret, DataScope::Module);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    var
+        Value: Text;
+    begin
+        if not IsolatedStorage.Get('NBYA', DataScope::Module, Value) then
             Value := 'missing';
         if Value <> 'v0' then
             Error('value %1', Value);

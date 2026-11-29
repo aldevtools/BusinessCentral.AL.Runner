@@ -10,3 +10,5 @@ Nb8002 F4 Restart Fails Back::B_Reads	ASSUMED runner-function-storage (corpus PR
 Nb8002 K1 Set Back::B_Reads	ASSUMED runner-function-storage (corpus PR 1624)	28
 Nb8002 K2 Delete Back::B_Reads	ASSUMED runner-function-storage (corpus PR 1624)	28
 Nb8002 O1 OnRun Fresh Back::B_Reads	ASSUMED runner-function-storage (corpus PR 1624)	28
+Nb8002 Restart Then Next::B_Next	ASSUMED runner-function-storage (corpus PR 1624)	28
+Nb8002 Set Then Delete::B_Deletes	ASSUMED runner-function-storage (corpus PR 1624)	28

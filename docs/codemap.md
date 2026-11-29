@@ -441,6 +441,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.
 - `raise_to.rs`: `Session::raise_to`, an event raised to some…
 - `storage_checkpoint.rs`: The isolated storage and number sequences at a test… Entry: `storage_checkpoint`.
+- `storage_checkpoint/runner_rollback.rs`: What a runner codeunit's Function rollback leaves of a key or sequence there before a test (corpus PR 1624). Entries: `Log`, `left`.
 - `sequence_start.rs`: The number sequences as a test codeunit's tests… Entry: `SequenceStart`.
 - `setrange_convert.rs`: SetRange/SetFilter values of another type. Entries: `fieldref_setrange_convert`, `record_setrange_convert`.
 - `state_stamp.rs`: The session language, WorkDate. Entry: `Session::state_stamp`.
