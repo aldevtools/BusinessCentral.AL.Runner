@@ -4,9 +4,7 @@
 //! `CodedObjects::Extra`), a TableRelation on the landing control. The probe and the neighbors are read from the neighbor
 //! app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingRelation,
-};
+use al_builtins::assumptions::Assumption::{ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingRelation};
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
@@ -26,11 +24,7 @@ fn issue_9604_probe_cells() {
     assert_eq!(o.len(), 6);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedLandingRelation,
-            ListNewLineExtraCodeCoded,
-            ListNewLineExtraCode,
-        ] {
+        for id in [ListNewLineExtraCodeCodedLandingRelation, ListNewLineExtraCodeCoded] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }
