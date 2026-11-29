@@ -259,3 +259,44 @@ fn a_counter_difference_in_a_test_is_the_same_whatever_rows_the_reset_deleted() 
         assert_eq!(run_from(&engine, &l, 60478, Some(&earlier)), none, "{n} earlier lines");
     }
 }
+
+/// A SingleInstance cache whose setup ask turns on the insert event of "Test Method Line" (review round 1 of PR 9703), and a
+/// test codeunit for the rows.
+const TRUE_FOR_ROWS: &str = r#"
+codeunit 60479 "Rows Cache"
+{
+    SingleInstance = true;
+    var Checked: Boolean;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        Checked := true;
+        if TableId = Database::"Test Method Line" then
+            OnDatabaseInsert := true;
+    end;
+}
+"#;
+
+// While a cache kept through entry partner-login-wrapper-empty-cache is in the session, a setup ask that turns on a
+// database event for the Test Runner's tables refuses the unit's rows (the wrapper probe measured no such answer); with no
+// such cache the same answer writes them as before.
+#[test]
+fn a_kept_wrapper_cache_session_whose_ask_turns_on_runner_table_events_refuses_the_rows() {
+    let src = format!("{TRUE_FOR_ROWS}{}", test_codeunit(60480, ""));
+    let (engine, l) = compiled(&src);
+    let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60479));
+    let mut plain = Session::new(engine.clone());
+    assert!(super::suite_rows::write(&mut plain, runner, test, &[]).is_ok());
+    let mut s = Session::new(engine.clone());
+    // The setup ask of another table makes the cache's instance.
+    let spec = (l.program.objects.iter())
+        .position(|o| o.id == Some(60470) && o.kind == al_ir::ObjKind::Table)
+        .unwrap();
+    assert!(!s.database_triggers_on(spec).expect("asked"));
+    s.mark_single_assumed(cache, al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache);
+    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    assert!(
+        why.starts_with("writing the test runner's rows was refused") && why.contains("\"Test Method Line\""),
+        "{why}"
+    );
+}

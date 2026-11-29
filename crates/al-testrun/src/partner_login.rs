@@ -95,6 +95,9 @@ pub(crate) struct By<'a> {
     /// Global -> the insert-event subscriber routines that changed it (al-vm `WatchNotes::inserters`); `None` when it
     /// changed in no insert raise.
     pub inserters: Option<&'a BTreeMap<usize, BTreeSet<(usize, usize)>>>,
+    /// Where the watch first saw the codeunit's instance and the subscriber running there (al-vm `WatchNotes::made`);
+    /// `None` when the session held it before this subscriber ran.
+    pub made: Option<&'a (String, Option<(usize, usize)>)>,
 }
 
 /// The routines `notes` holds for global `g`.
@@ -351,6 +354,7 @@ pub(crate) fn raise(
                 askers: raises.askers.get(o),
                 nested_by: raises.nested_by.get(o),
                 inserters: raises.inserters.get(o),
+                made: raises.made.get(o),
             };
             let verdict = kept(lowered, session, step, *o, &by, singles.len(), earlier);
             earlier.push(Change {

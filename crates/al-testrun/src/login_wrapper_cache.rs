@@ -191,6 +191,29 @@ pub(crate) fn empty_fill(lowered: &Lowered, session: &mut al_vm::Session, memo: 
     let by_wrapper = |routines: Vec<(usize, usize)>, passed: &str| {
         !routines.is_empty() && routines.iter().all(|s| wrapper_sub(s, passed))
     };
+    // No code of `memo` ran in the login before the setup ask that filled it: the watch first saw its instance in a
+    // setup ask that runs in no other raise, while a wrapper's subscriber of codeunit 49's setup ask ran, which raises
+    // the wrapper event `memo` subscribes to (`Session::event_targets` makes the instances of an event's subscribers
+    // when the raise begins).
+    let ask_subs: BTreeSet<(usize, usize)> = (crate::login_ask_cache::passing_on(lowered))
+        .flat_map(|gtm| events.subscribers.get(&(gtm, SETUP_EVENT.to_string())).into_iter().flatten())
+        .map(|x| (x.object, x.routine))
+        .collect();
+    let first_in_wrapper_ask = by.made.is_some_and(|(at, sub)| {
+        at == ASK
+            && sub.is_some_and(|s| {
+                ask_subs.contains(&s)
+                    && wrappers.0.keys().any(|(w, event)| {
+                        *w == s.0
+                            && passed_as(lowered, &wrappers, *w, event, app) == Some(SETUP_EVENT)
+                            && (events.subscribers.get(&(*w, event.clone())).into_iter().flatten())
+                                .any(|x| x.object == memo)
+                    })
+            })
+    });
+    if !first_in_wrapper_ask {
+        return false;
+    }
     let mut asked = Vec::new();
     let mut inserted = Vec::new();
     for &g in by.globals {

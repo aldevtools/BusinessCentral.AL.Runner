@@ -90,8 +90,18 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     // through `GetTestCodeunit`, `GetTestFunction` and `UpdateCodeunitLine`, each filtered on "Test Suite", "Test
     // Codeunit" and that filter (TestRunnerMgt.Codeunit.al:146-158, :215-241). The test's own code may not touch the
     // tables at all (`al_runner.rs` `Steps::rows_touched`, ADR-066 decision 4).
+    // A cache kept through entry `partner-login-wrapper-empty-cache` may answer this ask: the wrapper probe measured no
+    // answer for these tables (LwLoginWrapperTests.al W4 asks them at most once, not at all before the login, and leaves a
+    // true answer out), so one that turns a database event on refuses the unit.
+    let kept = session.holds_single_assumed(al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache);
     for t in [lines, suites] {
-        session.database_triggers_on(t).map_err(refused)?;
+        if session.database_triggers_on(t).map_err(refused)? && kept {
+            return Err(refused(Signal::unsupported(format!(
+                "the Global Triggers setup of table \"{}\" turns on a database event while a login cache kept through \
+                 assumption partner-login-wrapper-empty-cache is in the session, a shape no probe measured",
+                program.objects[t].name
+            ))));
+        }
         session.delete_all_rows(t).map_err(refused)?;
     }
     session

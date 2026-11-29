@@ -279,45 +279,45 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `baseline.rs`: Runs the install baseline. Entry: `BaselineRun`.
 - `baseline_roots.rs`: One root of the dependency baseline. Entry: `RootRun`.
 - `company_data.rs`: A company built by a dependency codeunit… Entry: `CompanyData`.
-- `compile_cache.rs`: The OS side of the compile cache: the key of a run. Entry: `CompileCache`.
+- `compile_cache.rs`: OS side of the compile cache: the key of a run. Entry: `CompileCache`.
 - `cache_gc.rs`: Cleanup of the compile cache folder. Entry: `prune`.
-- `workspace_cache.rs`: The compile cache's workspace layer. Entry: `WorkspaceKey`.
+- `workspace_cache.rs`: Compile cache's workspace layer. Entry: `WorkspaceKey`.
 - `crash.rs`: Names the test a crashed process was running. Entry: `install`.
 - `deps.rs`: Dependency apps for a corpus run (ADR-013). Entry: `Dependencies`.
 - `discover.rs`: Finds test codeunits. Entry: `test_codeunits`.
 - `discover/objects.rs`: Objects of an AL text, members. Entry: `objects`.
-- `dotnet.rs`: The .NET sidecar host: one process per session. Entry: `SidecarConfig`.
+- `dotnet.rs`: .NET sidecar host: one process per session. Entry: `SidecarConfig`.
 - `dotnet_runtime.rs`: Which `Microsoft.NETCore.App` the sidecar runs on. Entry: `ServiceRuntime`.
-- `emit_version.rs`: The emit version of the run's build for al-vm… Entry: `of_build`.
-- `report_render.rs`: The report render process. Entry: `RenderHost`.
+- `emit_version.rs`: Emit version of the run's build for al-vm… Entry: `of_build`.
+- `report_render.rs`: Report render process. Entry: `RenderHost`.
 - `report_render_pieces.rs`: The `PrepareFn` of a run. Entry: `prepare`.
-- `explain.rs`: --explain: where a test was refused or failed. Entry: `describe`.
+- `explain.rs`: --explain: where a test was refused/failed. Entry: `describe`.
 - `host.rs`: Session host from the command line (ADR-006); run clock. Entry: `SystemClock`, `RunClock`.
-- `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
-- `install.rs`: The install code of each app. Entry: `plan`.
+- `impact_trace.rs`: Impact index keys and numbering. Entry: `keys`.
+- `install.rs`: Install code of each app. Entry: `plan`.
 - `install_orders.rs`: Install order of apps with no dependency path. Entry: `split_microsoft`, `install_partner_apps`.
-- `install_proof.rs`: Influence graph of a partner group's installs. Entry: `Graph::of`.
-- `install_subsets.rs`: Runs proving a group's install does not depend on order. Entry: `Proof::settle`.
-- `impact_static.rs`: Static selection: the graph of routines, objects. Entry: `Graph`.
-- `login.rs`: The test session's login. Entry: `decide`.
+- `install_proof.rs`: The influence graph of a partner group's installs and its units. Entry: `Graph::of`.
+- `install_subsets.rs`: Runs proving a group's install is order-independent. Entry: `Proof::settle`.
+- `impact_static.rs`: Static selection: graph of routines, objects. Entry: `Graph`.
+- `login.rs`: Test session's login. Entry: `decide`.
 - `login_replay.rs`: The check that a replay of the raised login would… Entry: `Key::of`, `StartKey`.
-- `login_replay/` (3 files): Report names of the login replay check. Entry: `differences`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
-- `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
+- `login_replay/` (3 files): Report names of the login replay check. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
+- `login_start.rs`: Replays the raised login from a kept start (opt-in). Entry: `replay`.
 - `partner_login.rs`: The partner dependency apps' "System… Entry: `subscribers`.
 - `login_ask_cache.rs`, `login_wrapper_cache.rs`: Login setup-ask and wrapper caches. Entry: `changed_in_own_ask`, `empty_fill`.
-- `license.rs`: Which BC license a run uses: `--license FILE`. Entry: `LicenseUse`.
+- `license.rs`: BC license of a run: `--license FILE`. Entry: `LicenseUse`.
 - `isolation.rs`: TestIsolation of the runner codeunit. Entry: `TestIsolation`.
 - `isolation/failed_test.rs`: What a failed test under TestIsolation = Codeunit… Entry: `CodeunitSequences`.
-- `lib.rs`: Running test codeunits and reading the result. Entry: `Outcome`.
+- `lib.rs`: Runs test codeunits, reads the result. Entry: `Outcome`.
 - `install_reach.rs`: Whether an incremental compile of `al-runner serve`… Entry: `before`.
 - `install_rows.rs`: Rows install code writes. Entry: `install_rows`.
 - `observe.rs`: Whether a selected test can observe the install… Entry: `may_observe_baseline`.
 - `profiling/mod.rs`: `alcpuprofile.rs`, `summary.rs`, `write.rs`. Entry: `start`.
-- `reach.rs`: The reach report. Entry: `report`.
-- `refusals.rs`: Ranking not-run reasons with names and numbers folded. Entry: `normalise_reason`.
+- `reach.rs`: Reach report. Entry: `report`.
+- `refusals.rs`: Ranks not-run reasons, names and numbers folded. Entry: `normalise_reason`.
 - `stability.rs`: Stability mode: the config (`parse_config`. Entry: `parse_config`.
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
-- `test_suites.rs`: The `--test-suites` file. Entry: `TestSuites`.
+- `test_suites.rs`: `--test-suites` file. Entry: `TestSuites`.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`. Files: `mod.rs`, `compiled.rs`, `baseline_key.rs`, `grow.rs`, `corpus.rs`, `chain.rs`, `carry_after.rs`, `discovery.rs`, `chain_walk.rs`, `strict_walk.rs`, `single_lane.rs`, `narrowing.rs`, `not_run_link.rs`, `single_fresh.rs`, `order_hint.rs`, `memory.rs`, `compile_halt.rs`, `threads.rs`, `install_once.rs`, `cache.rs`, `run.rs`, `data_driven.rs`, `test_handlers.rs`, `written.rs`, `runner_reset.rs`, `handlers.rs`, `blocked.rs`, `table_reads.rs`, `workspace_layer.rs`, `stop.rs`
 - `target.rs`: Reads the version fields of an app.json. Entry: `build_query`.
 

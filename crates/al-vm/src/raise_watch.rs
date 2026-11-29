@@ -23,6 +23,10 @@
 //! (al-testrun `login_wrapper_cache.rs`). A partner login raises the insert event once per row it writes to a table a
 //! subscriber turned the event on for, so these boundaries stay as few as its rows.
 //!
+//! The first boundary that finds the instance of a watched codeunit the session did not hold when the watch began notes
+//! where it was made (`WatchNotes::made`): the partner login gate tells a cache whose code first ran in the setup ask of
+//! the write that filled it from one some code ran earlier in the login.
+//!
 //! Entry points: `Session::watch_global_trigger_changes`, `Session::take_global_trigger_changes`; globaltriggers.rs
 //! `raise_global` calls `raise_watch_boundary`, dispatch.rs `raise_to_subscribers` calls `raise_watch_subscriber`.
 
@@ -51,6 +55,11 @@ pub struct WatchNotes {
     /// Which subscriber changed it (the innermost subscriber call running), for a change inside an `OnDatabaseInsert`
     /// raise that is the innermost raise running.
     pub inserters: AskChangers,
+    /// SingleInstance codeunit (object index) -> where the watch first saw its instance: the raises running there, as in
+    /// [`RaiseChanges`], and the innermost subscriber routine running when the stretch ended, inside a setup ask or an
+    /// insert raise that is the innermost raise. No entry for an instance the session held when the watch began, nor for
+    /// one never made.
+    pub made: BTreeMap<usize, (String, Option<(usize, usize)>)>,
 }
 
 /// The raise whose subscriber calls are boundaries ([`Session::raise_watch_subscriber`]), as `RaiseWatch::open` holds it.
@@ -154,6 +163,9 @@ impl Session {
             Some((e, mark)) if e == INSERT => (None, None, innermost(*mark)),
             _ => (None, None, None),
         };
+        for o in now.keys().filter(|o| !w.last.contains_key(o)) {
+            w.noted.made.insert(*o, (at.clone(), asker.or(inserter)));
+        }
         for (o, globals) in singles_changed(&w.last, &now, Some(&w.globals)) {
             let memo = w.noted.places.entry(o).or_default();
             for &g in &globals {
@@ -219,6 +231,10 @@ codeunit 50404 Writer
 {
     procedure Run() var W: Record Watched; M: Codeunit Memo; begin M.Write(); W."No." := 1; W.Insert(); end;
 }
+codeunit 50407 "Plain Writer"
+{
+    procedure Run() var W: Record Watched; begin W."No." := 2; W.Insert(); end;
+}
 "#;
 
     // al-runner issue 8945: the partner login gate tells a global the setup ask changed from one a database event changed,
@@ -267,9 +283,29 @@ codeunit 50404 Writer
             BTreeMap::from([(1, BTreeSet::from([insert])), (3, BTreeSet::from([insert]))]),
         )]);
         assert_eq!(notes.inserters, inserted);
+        // Writer's direct call made Memo's instance, outside any raise; Other is not watched.
+        assert_eq!(notes.made, BTreeMap::from([(memo, (String::new(), None))]));
         assert!(
             b.session.take_global_trigger_changes().places.is_empty(),
             "the take ends the watch"
         );
+    }
+
+    // al-runner issue 9699 (review round 1 of PR 9703): where the watch first saw the instance of a watched codeunit, and the
+    // subscriber running there; nothing for an instance the session held when the watch began.
+    #[test]
+    fn the_watch_notes_where_a_watched_instance_was_first_made() {
+        let mut b = Built::from_source(SRC);
+        let (memo, _) = b.routine_in("Memo", "Ask");
+        let setup = b.routine_in("GT", "Setup");
+        let watched = BTreeMap::from([(memo, BTreeSet::from([0]))]);
+        b.session.watch_global_trigger_changes(watched.clone());
+        b.run_in("Plain Writer", "Run").unwrap();
+        let notes = b.session.take_global_trigger_changes();
+        let made = BTreeMap::from([(memo, ("getdatabasetabletriggersetup".to_string(), Some(setup)))]);
+        assert_eq!(notes.made, made);
+        b.session.watch_global_trigger_changes(watched);
+        b.run_in("Writer", "Run").unwrap();
+        assert!(b.session.take_global_trigger_changes().made.is_empty(), "held when the watch began");
     }
 }

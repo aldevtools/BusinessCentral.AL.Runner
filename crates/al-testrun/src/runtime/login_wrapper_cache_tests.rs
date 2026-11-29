@@ -151,3 +151,19 @@ fn a_wrapper_that_does_more_than_hand_the_ask_on_keeps_the_read_refused() {
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
     assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
 }
+
+// A neighbor (review round 1 of PR 9703): the login subscriber reads the cache before its write fills it. In the measured
+// sessions where Microsoft's login code writes "User Login" first, BC loads the cache before any login subscriber runs,
+// so that read would see it loaded; the runner never measured this read. The gate does not hold; the read is refused as
+// on main.
+#[test]
+fn a_cache_read_in_the_login_before_its_fill_keeps_the_read_refused() {
+    let peek = "var C: Codeunit \"W Cache\"; S: Text; G: Record WLog;
+        begin S := C.State(); G.K := Format(G.Count()); if G.Insert() then; end;";
+    let (o, hits) = run(PASS_ON, peek);
+    let refused =
+        |x: &Outcome| matches!(x, Outcome::NotRun(r) if r.contains("its global TempSetup is of a type other than"));
+    assert!(refused(&o[0].1), "{o:?}");
+    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
+}
