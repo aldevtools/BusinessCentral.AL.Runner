@@ -695,7 +695,8 @@ pub(crate) fn record_table(locals: &[al_ir::Slot], globals: &[al_ir::Slot], p: &
 
 /// The record methods [`tables_written`] counts as writes; `Delete` and `DeleteAll` too when `deletes`.
 pub(crate) fn is_record_write(method: &str, deletes: bool) -> bool {
-    matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll") || (deletes && matches!(method, "Delete" | "DeleteAll"))
+    matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll")
+        || (deletes && matches!(method, "Delete" | "DeleteAll"))
 }
 
 /// The walk of [`tables_written_in`] over one routine body.

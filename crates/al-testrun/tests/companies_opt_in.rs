@@ -1096,9 +1096,8 @@ fn constant_row_app(body: &str) -> String {
 
 #[test]
 fn a_constant_row_beside_a_read_of_the_dependency_flag_keeps_mains_answer_in_the_other_company() {
-    let main = constant_row_app(
-        "Fl.K := 'NOT SET'; if F.IsSet() then Fl.K := 'SET'; Fl.Insert(); C.K := 'X'; C.Insert();",
-    );
+    let main =
+        constant_row_app("Fl.K := 'NOT SET'; if F.IsSet() then Fl.K := 'SET'; Fl.Insert(); C.K := 'X'; C.Insert();");
     let o = outcomes_of_apps(&[("dep", &[], FLAG_DEP), ("main", &["dep"], &main)]);
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }

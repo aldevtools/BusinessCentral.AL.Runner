@@ -15,7 +15,7 @@
 //! variable of another object's instance, counts whole: every table it writes. The tables are those
 //! `baseline::tables_written` counts for the routine.
 
-use crate::install::{closure, Closure};
+use crate::install::{Closure, closure};
 use al_builtins::value::RtType;
 use al_ir::{Arg, BinOp, Expr, Place, SetElem, Stmt, UnOp};
 use al_sema::lower::Lowered;
@@ -130,9 +130,7 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
 
     fn closure_of(&mut self, at: (usize, usize)) -> &Closure {
         let lowered = self.lowered;
-        self.closures
-            .entry(at)
-            .or_insert_with(|| closure(lowered, at.0, at.1))
+        self.closures.entry(at).or_insert_with(|| closure(lowered, at.0, at.1))
     }
 
     /// The variable place `p` reads or writes; `None` (and the routine counts whole) for another object's variable.
@@ -203,12 +201,15 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
         let mut edges = Vec::new();
         self.lowered.calls_into(o, r, &mut edges);
         edges.is_empty()
-            && self.lowered.program.objects[o].routines[r].body.iter().all(|s| match s {
-                Stmt::Exit(Some(e)) => cannot_raise(e),
-                Stmt::Assign(Place::Local(_) | Place::Global(_), e) => cannot_raise(e),
-                Stmt::Exit(None) | Stmt::Pos(_) => true,
-                _ => false,
-            })
+            && self.lowered.program.objects[o].routines[r]
+                .body
+                .iter()
+                .all(|s| match s {
+                    Stmt::Exit(Some(e)) => cannot_raise(e),
+                    Stmt::Assign(Place::Local(_) | Place::Global(_), e) => cannot_raise(e),
+                    Stmt::Exit(None) | Stmt::Pos(_) => true,
+                    _ => false,
+                })
     }
 
     /// A call of routine `at` with tainted inputs `inputs` and the places it gets: whether its result is tainted, and
@@ -321,7 +322,13 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
                 }
                 raising((t, s))
             }
-            Expr::Call { object, routine, instance, args, .. } => {
+            Expr::Call {
+                object,
+                routine,
+                instance,
+                args,
+                ..
+            } => {
                 let (mut t, mut s) = instance.as_ref().map_or((false, false), |i| self.expr(i));
                 for a in args {
                     let (ta, sa) = self.arg(a);
@@ -334,7 +341,11 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
                 let (tc, sc) = self.call((*object, *routine), t, &places);
                 (tc, s || sc)
             }
-            Expr::InterfaceCall { receiver, targets, args } => {
+            Expr::InterfaceCall {
+                receiver,
+                targets,
+                args,
+            } => {
                 let (mut t, mut s) = self.expr(receiver);
                 for a in args {
                     let (ta, sa) = self.arg(a);
@@ -352,7 +363,12 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
                 // An interface call can find no implementer and raise.
                 (out_t, out_s || t || ctl)
             }
-            Expr::Builtin { id, receiver, args, ret_used } => self.builtin(*id, receiver.as_deref(), args, *ret_used),
+            Expr::Builtin {
+                id,
+                receiver,
+                args,
+                ret_used,
+            } => self.builtin(*id, receiver.as_deref(), args, *ret_used),
         }
     }
 
@@ -381,13 +397,14 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
             }
         }
         if t || ctl {
-            receiver.and_then(Self::arg_place).into_iter().for_each(|p| self.taint(p));
+            receiver
+                .and_then(Self::arg_place)
+                .into_iter()
+                .for_each(|p| self.taint(p));
             args.iter().filter_map(Self::arg_place).for_each(|p| self.taint(p));
         }
-        let cannot_meet_a_row = method == "Insert"
-            && args.is_empty()
-            && !ret_used
-            && table.is_some_and(|table| self.sole_insert(table));
+        let cannot_meet_a_row =
+            method == "Insert" && args.is_empty() && !ret_used && table.is_some_and(|table| self.sole_insert(table));
         (t, s || ((t || ctl) && !cannot_meet_a_row))
     }
 
@@ -460,7 +477,9 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
                 w.stops(s);
                 w.under(t, b);
             }),
-            Stmt::For { var, from, to, body, .. } => self.looped(|w| {
+            Stmt::For {
+                var, from, to, body, ..
+            } => self.looped(|w| {
                 let (tf, sf) = w.expr(from);
                 let (tt, st) = w.expr(to);
                 let t = tf || tt;
@@ -478,9 +497,16 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
                 w.stops(s);
                 w.under(t, body);
             }),
-            Stmt::Case { scrutinee, branches, otherwise } => {
+            Stmt::Case {
+                scrutinee,
+                branches,
+                otherwise,
+            } => {
                 let (mut t, mut s) = self.expr(scrutinee);
-                for e in branches.iter().flat_map(|(labels, _)| labels.iter().flat_map(set_exprs)) {
+                for e in branches
+                    .iter()
+                    .flat_map(|(labels, _)| labels.iter().flat_map(set_exprs))
+                {
                     let (te, se) = self.expr(e);
                     (t, s) = (t || te, s || se);
                 }
@@ -525,7 +551,10 @@ fn set_exprs(x: &SetElem) -> Vec<&Expr> {
 }
 
 fn is_arithmetic(op: BinOp) -> bool {
-    matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::IntDiv | BinOp::Mod)
+    matches!(
+        op,
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::IntDiv | BinOp::Mod
+    )
 }
 
 /// An expression that cannot raise an error: constants, variables, `not`, and comparisons and logic over those.

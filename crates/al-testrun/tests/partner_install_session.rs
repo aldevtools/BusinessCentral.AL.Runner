@@ -235,3 +235,57 @@ fn a_partner_dependency_apps_install_session_starts_with_fresh_single_instance_s
     ]);
     assert!(got.starts_with("p1 1;p2 subscriber 1;p2 install 2;"), "{got}");
 }
+
+// Review of PR 9620, round 2, H2: a row the stopped subscriber committed is set back too, with the AutoIncrement number
+// it took: the install code runs on main's data, where the subscriber never ran (its first row gets number 1).
+#[test]
+fn a_row_committed_before_the_stop_in_a_partner_dependency_app_keeps_mains_answer() {
+    let dep = dependency("Log.Kind := 'committed'; Log.Insert(); Commit(); GlobalLanguage(-5);")
+        .replacen(
+            "        Log: Record Log;\n    begin",
+            "        Log: Record Log;\n        LastId: Integer;\n    begin",
+            1,
+        )
+        .replace("Clear(Log);", "LastId := Log.Id; Clear(Log);")
+        .replace(
+            "'language ' + Format(GlobalLanguage())",
+            "'language ' + Format(GlobalLanguage()) + ' id ' + Format(LastId)",
+        );
+    let got = log_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", dep),
+    ]);
+    assert!(got.starts_with("install;language 1033 id 1;"), "{got}");
+    assert!(!got.contains("committed"), "{got}");
+}
+
+// Review of PR 9620, round 2, H2: an isolated storage key the stopped subscriber set and committed is set back too: the
+// install code does not see it, as on main. Without the stop it sees the key.
+#[test]
+fn isolated_storage_set_before_the_stop_in_a_partner_dependency_app_keeps_mains_answer() {
+    let key_log = |fail: &str| {
+        let dep = dependency(fail).replace(
+            "'language ' + Format(GlobalLanguage())",
+            "'language ' + Format(GlobalLanguage()) + ' key ' + Format(IsolatedStorage.Contains('k'))",
+        );
+        log_of(&[
+            (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+            (DEP_ID, &[], "Partner Co", dep),
+        ])
+    };
+    let ran = key_log("IsolatedStorage.Set('k', 'v'); Commit();");
+    assert!(ran.contains("language 1033 key Yes;"), "{ran}");
+    let got = key_log("IsolatedStorage.Set('k', 'v'); Commit(); GlobalLanguage(-5);");
+    assert!(got.starts_with("install;language 1033 key No;"), "{got}");
+}
+
+// Review of PR 9620, round 3: a subscriber whose reach can change session state a stop cannot set back (here the
+// `Random` sequence) keeps main's run of the install code: the install session does not raise the Company Triggers, so
+// a stop never leaves that state, and the install code is not refused.
+#[test]
+fn a_subscriber_that_can_change_state_a_stop_does_not_set_back_keeps_mains_install_run() {
+    let stopped = rows("Partner Co", "Randomize(7); GlobalLanguage(-5);");
+    assert!(stopped.starts_with("install;language 1033;"), "{stopped}");
+    let ran = rows("Partner Co", "Randomize(7);");
+    assert!(ran.starts_with("install;language 1033;"), "{ran}");
+}
