@@ -57,22 +57,22 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 ### al-bcdb-cli
 
-- `cmd.rs`: The al-bcdb commands. Entry: `run`.
-- `main.rs`: The al-bcdb binary: reads BC database backups. Entry: `main`.
+- `cmd.rs`: al-bcdb commands. Entry: `run`.
+- `main.rs`: al-bcdb binary: reads BC database backups. Entry: `main`.
 - `opts.rs`: Option parsing, strict the way bcdb's is. Entry: `command_keys`.
 
 ### al-bcdb-std
 
 - `file.rs`: A file as a byte source, the OS side of `al-bcdb`. Entry: `FileSource`.
-- `lib.rs`: The OS side of `al-bcdb`.
+- `lib.rs`: OS side of `al-bcdb`.
 - `provider.rs`: `BackupProvider` (`open_with_index_dir` keeps… Entry: `BackupProvider`.
 
 ### al-cache
 
-- `format.rs`: The cache entry file: header, dictionary. Entry: `build`.
-- `index.rs`: The index entry: the scan of the dependency sources. Entry: `build_index`.
-- `key.rs`: The compile cache key. Entry: `Key`.
-- `workspace.rs`: The workspace layer file. Entry: `build_workspace`, `open_workspace`.
+- `format.rs`: Cache entry file: header, dictionary. Entry: `build`.
+- `index.rs`: Index entry: the scan of the dependency sources. Entry: `build_index`.
+- `key.rs`: Compile cache key. Entry: `Key`.
+- `workspace.rs`: Workspace layer file. Entry: `build_workspace`, `open_workspace`.
 - `lib.rs`: Crate root of the compile cache format (ADR-022).
 
 ### al-builtins
@@ -93,7 +93,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`. Entry: `evaluate`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
-- `file.rs`: The `File` data type, on the host file system capability. Entry: `FileState`.
+- `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
 - `filter_at_sign.rs`: `@` alone and `<>@` alone answer as BC reads the rows. Entry: `AtSignRows`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
@@ -104,9 +104,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
 - `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue. Entry: `Handle`.
-- `json/yaml.rs`: `JsonObject.WriteToYaml` and `ReadFromYaml`. Entry: `read_from_yaml`.
+- `json/` (4 files): JSON parsing, `As*` getters, YAML. Entry: `parse_read_from`. Files: `parse.rs`, `tolerant.rs`, `scalars.rs`, `yaml.rs`
 - `lib.rs`: Crate root of the AL standard library: values.
-- `decimal_scale.rs`: The decimals a Decimal shows where its scale is seen. Entry: `shown`.
+- `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
 - `mathfns.rs`: Round and Power. Entry: `round`.
 - `media.rs`: `Media` and `MediaSet` fields (corpus media/). Entry: `Id`.
 - `media_export.rs`: Which media `Media.ExportStream` gives back byte for byte. Entry: `exports_unchanged`.
@@ -114,16 +114,16 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
 - `ops.rs`: Value operations: conversion, arithmetic, comparison. Entry: `convert`.
-- `ops/quotient.rs`: The one quotient rule of `/` for a Decimal, an Integer. Entry: `whole_quotient`.
+- `ops/quotient.rs`: One quotient rule of `/` for a Decimal, an Integer. Entry: `whole_quotient`.
 - `option_members.rs`: Memberless Option lists. Entry: `memberless`.
 - `closing_date_days.rs`: A closing date plus or minus a whole number. Entry: `closing_date_moved`.
-- `date_difference.rs`: The difference of two Dates or DateTimes…
+- `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
 - `conv/variant_records.rs`: A Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.
-- `page_handle.rs`: The opaque handles `Value::TestPage`… Entry: `PageHandle`.
+- `page_handle.rs`: Opaque handles `Value::TestPage`… Entry: `PageHandle`.
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.
-- `pagefmt.rs`: The text a page control shows for a value, en-US. Entry: `Blank`.
+- `pagefmt.rs`: Text a page control shows for a value, en-US. Entry: `Blank`.
 - `platform.rs`: Native platform tables. Entry: `Provider`.
 - `query_reopen_step.rs`: A query's reopen state. Entry: `ReopenStep`.
 - `querybuiltins.rs`: `Query` variable methods.
@@ -131,11 +131,11 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recordref_closed.rs`: A RecordRef that is not open, never opened or closed. Entry: `not_open`.
 - `sessionfns.rs`: Builtins that act on session state.
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
-- `sqlcount.rs`: The taint of `Value::SqlCount`. Entry: `arith`.
+- `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
-- `placeholder_output.rs`: The mark of a placeholder report output. Entry: `mark`.
+- `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `rendered_text.rs`: Rendered Html content in a Text value.
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
