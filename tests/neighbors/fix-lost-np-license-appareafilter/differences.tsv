@@ -1,0 +1,4 @@
+# key	entry
+NL Cache Tests::UntouchedList	ASSUMED partner-login-enum-list-cache (probe branch probe-login-cache-unchanged-list-9699, local commit cd31ca222, not yet pushed)
+NL Cache Tests::FilledList	ASSUMED partner-login-enum-list-cache (probe branch probe-login-cache-unchanged-list-9699, local commit cd31ca222, not yet pushed)
+NL Cache Tests B::UntouchedListSecondCodeunit	ASSUMED partner-login-enum-list-cache (probe branch probe-login-cache-unchanged-list-9699, local commit cd31ca222, not yet pushed)

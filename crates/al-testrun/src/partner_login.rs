@@ -318,6 +318,8 @@ pub(crate) fn raise(
     // With the `Global Triggers` events whose raise changed each global (al-vm `RaiseChanges`).
     let mut singles_by: Vec<((usize, usize), Singles, al_vm::WatchNotes)> = Vec::new();
     let mut watched = crate::login_memo::raise_watched(lowered);
+    // First, so that the other rules' own watch of a codeunit replaces this one (the gate then refuses an unstamped global).
+    watched.extend(crate::login_enum_list_cache::watched(lowered));
     watched.extend(crate::login_ask_cache::ask_watched(lowered, &session.engine));
     watched.extend(crate::login_wrapper_cache::wrapper_watched(lowered, &session.engine));
     crate::install::call_before_first_test(lowered, session, who, |s| {
@@ -472,6 +474,10 @@ enum Kept {
 ///   subscriber of the codeunit's own app, every earlier change of it such a fill or a change by a login
 ///   subscriber of an app under test (`login_ask_cache::changed_in_own_ask`). A later change of another kind is judged by the other facts as if the fills
 ///   had not happened, and the fills' mark stays.
+/// - Assumed (`partner-login-enum-list-cache`, probe branch `probe-login-cache-unchanged-list-9699`; al-runner issue
+///   9699): a partner dependency codeunit of the subscriber's own app that no subscriber changed before, whose globals
+///   are Booleans, locked Labels and List of [Enum] of its own app's unextended enums, each changed global changed
+///   outside any raise (`login_enum_list_cache::measured`).
 fn kept(
     lowered: &Lowered,
     session: &mut Session,
@@ -570,6 +576,9 @@ fn kept(
         |ty: &RtType| matches!(ty, RtType::Boolean | RtType::Integer | RtType::Text(None)) || *ty == list_of_text;
     match globals.iter().find(|g| !measured_type(&g.ty)) {
         None => Kept::Assumed(Assumption::PartnerLoginMemoKept),
+        Some(_) if earlier.is_empty() && crate::login_enum_list_cache::measured(lowered, memo, by) => {
+            Kept::Assumed(Assumption::PartnerLoginEnumListCache)
+        }
         Some(other) => Kept::Refused(format!(
             "its global {} is of a type other than Boolean, Integer, Text and List of [Text]",
             other.name
