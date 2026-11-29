@@ -104,10 +104,25 @@ codeunit 97961 "NB DVR Probe"
                 OnSetBack(Row.Amount);
             'int_varset_max':
                 SetToInt(Row.Qty, 2147483647);
+            'field_varset_literal995':
+                SetLiteral995(Row.Amount);
+            'field_varset_param33':
+                SetAt33(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Row.Amount, 10000000000000000.0);
         end;
     end;
 
     local procedure SetTo(var X: Decimal; V: Decimal)
+    begin
+        X := V;
+    end;
+
+    local procedure SetLiteral995(var X: Decimal)
+    begin
+        X := 999999999999999.995;
+    end;
+
+    // The `var` Decimal parameter is the 33rd.
+    local procedure SetAt33(P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17, P18, P19, P20, P21, P22, P23, P24, P25, P26, P27, P28, P29, P30, P31, P32: Integer; var X: Decimal; V: Decimal)
     begin
         X := V;
     end;

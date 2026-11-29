@@ -1,6 +1,7 @@
 //! The bytecode loop. Every instruction calls the helpers of its operation (`ops`, `Session::read`, `write`, ...).
 
 use super::*;
+use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
 use al_builtins::describe::Describe;
@@ -69,14 +70,22 @@ fn release(f: &mut Frame, r: u16, nl: u16) {
 }
 
 impl Session {
-    /// `Op::StorePlace`: `v` written to place `p`.
+    /// `Op::ReadPlace`: the value of place `p` into register `d`.
+    #[inline(always)]
+    fn read_place_into(&mut self, chunk: &Chunk, (d, p, value): (u16, u32, bool), f: &mut Frame) -> Result<(), Signal> {
+        let v = self.read_place(&chunk.places[p as usize], value, f)?;
+        set(&mut f.locals[d as usize], v);
+        Ok(())
+    }
+
+    /// `Op::StorePlace`: `v` written to place `p`; `own` is the operator of the compound form into a record field.
     fn store_place(
         &mut self,
         chunk: &Chunk,
         p: u32,
         v: Value,
         f: &mut Frame,
-        from_fieldref: bool,
+        (from_fieldref, own): (bool, Option<ir::BinOp>),
     ) -> Result<(), Signal> {
         let place = &chunk.places[p as usize];
         let v = if from_fieldref && matches!(v, Value::Option(..)) {
@@ -85,7 +94,11 @@ impl Session {
             v
         };
         mark_assigned_stream(&v);
-        self.write(place, v, f)
+        let how = match own {
+            Some(op) => crate::var_option::Store::AssignCompound(op),
+            None => crate::var_option::Store::Assign,
+        };
+        self.write_as(place, v, f, how)
     }
 
     // Corpus PR 1464, VariantEnumOptionToText.al: FieldRef_Value_OptionToTextAndCode_UsesCaption.
@@ -226,15 +239,13 @@ impl Session {
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::Const { d, k } => set(&mut f.locals[d as usize], self.constant_once(&chunk.consts[k as usize])),
+                Op::ConstBesideLiteral { d, k } => set(&mut f.locals[d as usize], beside(&chunk.consts[k as usize])),
                 Op::LoadGlobal { d, i } => {
                     let v = self.global_value(i as usize, f)?;
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::SingleWrite { i, kind } => self.single_write_op(i as usize, kind, f),
-                Op::ReadPlace { d, p, value } => {
-                    let v = self.read_place(&chunk.places[p as usize], value, f)?;
-                    set(&mut f.locals[d as usize], v);
-                }
+                Op::ReadPlace { d, p, value } => self.read_place_into(chunk, (d, p, value), f)?,
                 Op::StoreLocal { i, a, p } => {
                     let v = take(f, a, nl);
                     // A Blob goes through `write` too: a Variant takes a copy (`blob_transfer::moved`).
@@ -244,7 +255,7 @@ impl Session {
                         set(&mut f.locals[i as usize], v);
                     }
                 }
-                Op::StorePlace { p, a, fr } => self.store_place(chunk, p, take(f, a, nl), f, fr)?,
+                Op::StorePlace { p, a, fr, own } => self.store_place(chunk, p, take(f, a, nl), f, (fr, own))?,
                 Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {

@@ -56,6 +56,18 @@ codeunit 97962 "NB DVR Tests"
     end;
 
     [Test]
+    procedure Value_JustPastLiteral()
+    begin
+        Expect('field_varset_literal995', 'ok: big 0.999999999999999995 e15');
+    end;
+
+    [Test]
+    procedure Param_Past32()
+    begin
+        Expect('field_varset_param33', 'ok: big 10 e15');
+    end;
+
+    [Test]
     procedure Write_CompoundAdd()
     begin
         Expect('field_varadd', 'ok: big 10.000000000000001 e15');
