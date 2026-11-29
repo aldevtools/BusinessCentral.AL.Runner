@@ -41,7 +41,7 @@ pub fn mark(format: &str, report: &str) -> Arc<str> {
     format!("{PREFIX}{format} of report {report}").into()
 }
 
-/// The mark of a file that holds the placeholder `kind` (a format name, or `rendered_text::WRITTEN_KIND`) and that the session
+/// The mark of a file that holds the placeholder `kind` (a format name, or al-vm `ctx::MARKED_KIND`) and that the session
 /// reading it holds no mark for: an earlier session or another process wrote it (al-vm `Session::outside_output_mark`). It
 /// names no report and no render, so no read of the content answers but the PDF's pinned start ([`pdf_read`]).
 pub fn outside_mark(kind: &str) -> Arc<str> {
