@@ -517,9 +517,7 @@ impl Session {
                 } else {
                     match self.report_enter_world(&schema, window, true) {
                         Ok(enters) => {
-                            let outer = self
-                                .report
-                                .start_run(crate::state::RunStart::on_variable(id == ids::REPORT_RUNMODAL_1));
+                            let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
                             let ran = self.report_run_entered(&inst, &schema, Entry::Run, window, enters, None);
                             self.report.end_run(outer);
                             ran

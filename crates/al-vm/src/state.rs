@@ -918,17 +918,6 @@ pub(crate) struct RunStart {
     pub(crate) by_variable: bool,
 }
 
-impl RunStart {
-    /// `Run` (`modal` false) or `RunModal` on a report variable (`reports.rs`).
-    pub(crate) fn on_variable(modal: bool) -> Self {
-        Self {
-            modal,
-            bare: false,
-            by_variable: true,
-        }
-    }
-}
-
 impl ReportState {
     /// Sets how the report that starts now was started, and answers how the one running before it was (`end_run`).
     pub(crate) fn start_run(&mut self, start: RunStart) -> RunStart {
@@ -939,6 +928,15 @@ impl ReportState {
         };
         self.end_run(start);
         outer
+    }
+
+    /// `start_run` for `Run` (`modal` false) or `RunModal` on a report variable (`reports.rs`).
+    pub(crate) fn start_variable_run(&mut self, modal: bool) -> RunStart {
+        self.start_run(RunStart {
+            modal,
+            bare: false,
+            by_variable: true,
+        })
     }
 
     /// Restores how the report running before a run was started (`start_run`).
