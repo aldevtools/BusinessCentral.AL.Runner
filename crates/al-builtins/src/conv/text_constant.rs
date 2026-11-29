@@ -5,9 +5,9 @@
 //! operator (al-vm `interp.rs` `binary_op`).
 //!
 //! - The kind tests read the receiver itself (`Value::is_kind`), and `Format(V)` reads the TextConstant
-//!   (types/variant/VaTTextConst.al:144-151 `format`; :274-289): this module leaves those alone.
-//! - Into a Text or Code variable or parameter the text is read, for both declarations (VaTTextConst.al:144-151
-//!   `to_text`, :274-289 `textParam`, `code`; types/Y81LabelVariant.al, codeunits 94256 to 94258, for a Label). What the
+//!   (corpus:"LT VaT TextConst"/TextConst_In_Variant `format`; corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests): this module leaves those alone.
+//! - Into a Text or Code variable or parameter the text is read, for both declarations (corpus:"LT VaT TextConst"/TextConst_In_Variant
+//!   `to_text`, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests `textParam`, `code`; corpus:"LT Y81 Label Variant 4", corpus:"LT Y81 Label Variant 5" and corpus:"LT Y81 Label Variant 6", for a Label). What the
 //!   slot then does with the text (its length) is the rule for any text.
 //! - Any other reader of a Label gets a Text: the value a Label in a Variant was before the TextConstant existed, kept.
 //!   That includes a comparison or any other operator, and a builtin that takes the Variant by reference (`List.Get`,
@@ -40,7 +40,7 @@ pub enum Reader<'a> {
 
 /// `v` as `reader` gets it: the value itself unless it is a TextConstant (see the module).
 pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
-    // Into another Variant it stays a TextConstant: the copy keeps the kind (`AllFlags(V)`, VariantIsMatrix.al:224-243).
+    // Into another Variant it stays a TextConstant: the copy keeps the kind (`AllFlags(V)`, corpus:"LT VaM Is Matrix"/Simple_Kinds).
     if matches!(reader, Reader::Slot(RtType::Variant)) {
         return Ok(v);
     }
@@ -65,7 +65,7 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
 }
 
 /// Whether builtin `name` given `count` arguments reads a TextConstant argument itself: `Format(V)` with no length or
-/// format (VaTTextConst.al:144-151 `format`), `Clear(V)`, which empties the Variant whatever it holds (al-vm
+/// format (corpus:"LT VaT TextConst"/TextConst_In_Variant `format`), `Clear(V)`, which empties the Variant whatever it holds (al-vm
 /// `exec/run.rs`, `SYSTEM_CLEAR_1`), and `Variant.Into#1`, the lowering's read into a typed slot (`variant_into`).
 fn reads_itself(name: &str, count: usize) -> bool {
     matches!(

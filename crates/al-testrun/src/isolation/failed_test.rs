@@ -28,7 +28,7 @@ use super::TestIsolation;
 type Key = (String, String);
 
 /// The runner codeunit of corpus PR 1465 with TestIsolation = Codeunit (tests/al-language-isolation-probe/src/
-/// IsolProbeRunnerCodeunit.Codeunit.al:10), matched by object id and name.
+/// corpus:"Isol Probe Runner Codeunit"), matched by object id and name.
 const PROBE_CODEUNIT_RUNNER: (u32, &str) = (61_301, "Isol Probe Runner Codeunit");
 
 /// Whether corpus PR 1465 measured what a failed test leaves under this runner: TestIsolation = Codeunit, not on the

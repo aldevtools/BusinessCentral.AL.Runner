@@ -765,7 +765,7 @@ unchanged (ADR-006).
   behaviour, and Base Application's is 59 MB of JSON; the source gives both. May
   still serve as a verifier of the parsed schema in a test.
 - **(d) Keep refusing.** Leaves 516 tests dark, including core language tests
-  that only use `Temp Blob` as a vehicle (`types/TestInterfaceVarCodeunitOut.al`).
+  that only use `Temp Blob` as a vehicle (`corpus:"Test Interface Var CU Out"`).
 - **(e) Pin the Microsoft build in the runtime to the oracle's build.** Rejected
   by the owner's answer 3: the runtime must work for any project.
 - **(f) Whole-workspace compile of dependency apps with a persistent cache first.**
@@ -893,7 +893,7 @@ The project owner accepted this ADR and gave three further answers.
 
 The host-values work (branch `host`) needed these choices. The owner was away; each follows
 AL Runner v2. Decision 9 above is unchanged except for the `SessionId()` row, which codeunit
-60023 (`session-system/TestSessionIdentityValues.al`) corrected after the table was written.
+60023 (`corpus:"Test Session Identity Values"`) corrected after the table was written.
 
 1. **`SessionId()` and `ServiceInstanceId()` are 1, not 0.** Options: keep 0 as the table said;
    answer a positive id. The corpus asserts `> 0` for both and for the Active Session row, and
@@ -916,8 +916,8 @@ AL Runner v2. Decision 9 above is unchanged except for the `SessionId()` row, wh
 5. **`Session.CurrentClientType()` is `Background` (AL Runner) and `DefaultClientType()` is
    `Web`.** AL Runner does not set the second. Nothing in the corpus reads either value.
    Superseded 2026-10-19 by the corpus pins (CLAUDE.md rule 3): the oracle's tests run in a web client session,
-   so `CurrentClientType()` is `Web` and `DefaultClientType()` is `Windows` (session-system/W5SessionFacts.al:135-138), and
-   the Session row's "Login Type" is "Username and Password" (session-system/W6SessionTimeZone.al:22-23).
+   so `CurrentClientType()` is `Web` and `DefaultClientType()` is `Windows` (corpus:"W5 Session Facts Tests"/ClientType_CurrentAndDefault), and
+   the Session row's "Login Type" is "Username and Password" (corpus:"W6 Session TimeZone"/Session_OwnRow_HostColumns).
 6. **`CompanyName()` is `My Company`** (decision 9), replacing the placeholder `CRONUS`.
    There is still no Company row: the Company table is outside the workspace.
 7. **Temporary records are not stamped** with `SystemCreatedAt/By` and `SystemModifiedAt/By`.
@@ -1139,7 +1139,7 @@ table; a report or XML port that a variable runs or `Report::"X"` names in `Repo
 (`Codeunit::Microsoft.Foundation.Company."Company-Initialize"`, 7 in Base Application and System
 Application) attached to nothing, in both compiles. The caption class resolvers attached to the
 compiled `Caption Class` codeunit and not to the key the page client raises (a difference between
-the demand-driven and the eager compile, `format-evaluate/autoformat/TestCaptionClassResolverFailure.al`).
+the demand-driven and the eager compile, `corpus:"AFS Resolver Failure Tests"`).
 `Page.RunModal(0, Rec)` answered "no page has id 0" for a lookup page that was not compiled;
 the report and background task lookups by number name the real reason.
 
@@ -1398,7 +1398,7 @@ Runner v2, `AlRunner/TestRunnerMgtEvents.cs:164-169`, read from the platform; no
 
 `PermissionTestHelper` (the platform object behind the mock) is a registry type (ADR-014): its constructor, `Clear` and
 `Dispose` do nothing, because with no set assigned the user's own permissions apply (corpus
-`permissions/TestPermissionsMockEnforcement.al:74-97`) and every access is granted here. `AddEffectivePermissionSet`
+`corpus:"Test Perm Mock Enforcement"/ClearedAssignments_TheSameInsertIsAllowed`) and every access is granted here. `AddEffectivePermissionSet`
 is refused when it runs.
 
 **Not done.** The Test Runner app's events are not raised, so its other subscribers do not run. In BC 27.5 they are the
@@ -1452,7 +1452,7 @@ higher, and the resolver failed with a version conflict.
 **What BC has.** BC runs tests through Microsoft's Test Runner app, so a BC test environment has it installed although no
 test app declares it. The corpus pins its codeunits 130450-130455 in AllObj on BC 27, 28 and 29, and pins that
 Tests-TestLibraries (130301, 130302, 130440), Permission Test Catalog (132218) and Prevent Metadata Updates (132553) are not
-installed there (`permissions/testpermissions/BaTpEnv.al:28`). Microsoft's own recipe builds and installs the Test
+installed there (`corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits`). Microsoft's own recipe builds and installs the Test
 Runner with the test apps (BCApps `build/projects/Apps W1/.AL-Go/settings.json:120`).
 
 **As built.** `al-testrun/src/deps.rs` (`with_test_environment`) adds the Test Runner app (id
@@ -1477,7 +1477,7 @@ demand-driven. Both the corpus job and `alrunner test` go through this function.
 ### Decided without owner review (2026-10-20)
 
 - Only the Test Runner is added. The other test framework apps are installed in some environments and not in others
-  (Prevent Metadata Updates: in Microsoft's recipe, settings.json:121, not in the corpus environment, BaTpEnv.al:28), and
+  (Prevent Metadata Updates: in Microsoft's recipe, settings.json:121, not in the corpus environment, corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits), and
   whether the corpus environment has Library Assert and Library Variable Storage is not pinned. Adding them would be a
   guess; they come only as declared dependencies.
 - This is not a seam change: no interface changes (`Dependencies`, `AppSource`, `Request` stay as they are). The optional

@@ -1,7 +1,7 @@
 //! The apps under test are not installed while the dependency apps install and Company-Initialize runs: their subscribers
 //! to `OnCompanyInitialize` and to the events Company-Initialize raises (Upgrade Tag `OnGetPerCompanyUpgradeTags`) do not
 //! run there. A freshly installed app's per-company install code sees no row its `OnCompanyInitialize` subscriber writes
-//! and `HasUpgradeTag` = No for its own tag (install-upgrade/BfUpgradeTagInstallTests.al:42-43).
+//! and `HasUpgradeTag` = No for its own tag (corpus:"LT UT Install Tests"/InstallRun_UpgradeTagAndCompanyInitialize_PerCompany).
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::CorpusRuntime;
@@ -136,7 +136,7 @@ fn outcome_of(src: &str, test: &str) -> Outcome {
     })
 }
 
-// BfUpgradeTagInstallTests.al:42-43: has tag before=No, init row exists=No, init rows all companies=0.
+// corpus:"LT UT Install Tests"/InstallRun_UpgradeTagAndCompanyInitialize_PerCompany: has tag before=No, init row exists=No, init rows all companies=0.
 #[test]
 fn install_code_of_the_app_under_test_sees_no_tag_and_no_company_initialize_row() {
     assert_eq!(outcome(), Outcome::Pass);
@@ -190,7 +190,7 @@ codeunit 60104 T
 
 // The app's own subscribers run while its own install code runs: the platform asks the app's trigger setup subscriber
 // once per company during its OnInstallAppPerCompany
-// (install-upgrade/install-triggers/UgInstallTests.al:37-41 TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart).
+// (corpus:"LT UG Install Tests"/TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart).
 // The apps under test install after the baseline (`install::plan` with `dependency` false), when every app is installed:
 // the hold-back covers only the dependency installs, Company-Initialize and the company build. A guard, green before and
 // after the hold-back.

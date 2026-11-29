@@ -1,5 +1,5 @@
 //! `JsonObject.WriteToYaml` and `JsonObject.ReadFromYaml`. Citations are relative to `corpus/tests/al-language/json/`:
-//! P88 `json/P88ObjectPathYaml.al`, PnA `PnAJsonYaml.al`, Dc `DcJsonLeads.al`, Probe `TestProbeJsonContracts.al`.
+//! P88 `corpus:"LT P88 Object Path Yaml"`, PnA `corpus:"LT PnA Json Yaml"`, Dc `corpus:"LT DC Json Leads"`, Probe `corpus:"PA Json Contracts"`.
 //!
 //! `JsonObject.WriteToYaml` and `ReadFromYaml` (the call forms: what a failed read answers, the depth
 //! limits, which texts read unmarked). `json/yaml/read/` is the one YAML reader: `scan.rs` cuts the
@@ -202,7 +202,7 @@ pub(super) fn write_to_yaml(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
 }
 
 /// The texts the pinned corpus reads, each with the statement form (`corpus/tests/al-language/json/`): P88:210-224,
-/// PnA:150-155, Dc:189-199, Probe:573-574 (an AL `\n` there is a backslash and an `n`), and `TestJsonRuntimeContracts.al:256`.
+/// PnA:150-155, Dc:189-199, Probe:573-574 (an AL `\n` there is a backslash and an `n`), and `corpus:"Probe Json Contracts"/JsonObject_Yaml_RoundTripsOnThisTier`.
 /// Every other read runs through the assumption `read-from-yaml-probed-shapes`.
 const PINNED: [&str; 24] = [
     "",

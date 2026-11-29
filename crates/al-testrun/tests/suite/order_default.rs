@@ -4,7 +4,7 @@
 //! the global, the writer and the flag); a failed test that took numbers from a sequence an earlier codeunit of its
 //! session also took from gets a numbers hint (ADR-070 decision 3, which dropped amendment 12's static numbers list).
 //! `--strict-order` (`RunOptions::strict_order`) restores the carry, the chain and the re-run in BC's
-//! order. BC runs all test codeunits in one session: codeunits/TestCuP7ASetter.al:24-58 against TestCuP7BReader.al:24-37.
+//! order. BC runs all test codeunits in one session: corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows against corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -62,7 +62,7 @@ codeunit 60474 "Order Lenient Reader"
 "#;
 
 /// Two codeunits that take a number of the install code's sequence: on BC the second gets 2 (runner 130450 does not
-/// give back numbers a test took: test-framework/onrun-storage/Y35OnRunStorage.al:30-31).
+/// give back numbers a test took: the file header of corpus:"LT Y35 A0 Prepare").
 const NUMBERS: &str = r#"
 codeunit 60475 "Order First Taker"
 {
@@ -176,7 +176,7 @@ fn by_default_a_reader_of_state_an_earlier_codeunit_left_fails_with_a_hint_and_n
 }
 
 /// Test plan 1: with `--strict-order` the reader passes in BC's order (ADR-070: clean, no hint; P7:
-/// codeunits/TestCuP7BReader.al:24-37 against TestCuP7ASetter.al:24-58).
+/// corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows).
 #[test]
 fn with_strict_order_the_reader_runs_in_bcs_order_and_passes() {
     let rt = run(PAIR, &strict());
@@ -352,7 +352,7 @@ fn strict_order_under_function_isolation_refuses_a_later_reader_of_the_numbers()
     assert_eq!(result(&rt, "TakesTwo").outcome, Outcome::Pass);
 }
 
-/// The corpus's order probes (`metrics/strict-order-files.txt`): a default run takes the outcomes of the listed
+/// The corpus's order probes (`metrics/strict-order-codeunits.txt`): a default run takes the outcomes of the listed
 /// codeunits from a `--strict-order` run of them alone.
 #[test]
 fn a_default_run_takes_the_outcomes_of_listed_codeunits_from_a_strict_run() {
@@ -405,7 +405,7 @@ fn strict_after_runs_the_listed_codeunits_again_over_the_same_compile() {
 }
 
 /// al-runner issue 8247: under `--strict-order` with Codeunit isolation a later codeunit reads the numbers an earlier
-/// codeunit took (Y35OnRunStorage.al:30-31) also in a message handler of its test and in a table event behind a RecordRef
+/// codeunit took (the file header of corpus:"LT Y35 A0 Prepare") also in a message handler of its test and in a table event behind a RecordRef
 /// insert: the codeunit joins the chain whichever of its routines reads the sequence.
 #[test]
 fn strict_order_chains_the_numbers_to_a_handler_and_a_recordref_reader() {

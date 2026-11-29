@@ -38,9 +38,9 @@ pub enum Virtual {
     PageControlField,
     TimeZone,
     WindowsLanguage,
-    /// Every row of a fresh tenant is pinned (metadata/platform-tables/PlatformRowsLanguageSelection.al).
+    /// Every row of a fresh tenant is pinned (corpus:"LT AD Plat Rows Language").
     LanguageSelection,
-    /// Two rows are pinned (metadata/platform-tables/PtCloudTables.al:60-76); any other read is refused.
+    /// Two rows are pinned (corpus:"LT PT Cloud Tables"/LicensePermission_InsertModifyDelete); any other read is refused.
     LicensePermission,
     NavAppInstalledApp,
     NavAppExtra,
@@ -51,7 +51,7 @@ pub enum Virtual {
     /// Media live in the session's media store (ADR-017); the table is not a view of it yet.
     TenantMedia,
     /// Media (OnPrem): a read keyed to the null ID finds nothing (the Logo of an app without one, onprem
-    /// session-system/PZPublishedApplicationColumns.al Logo_*, corpus branch al-runtime-rs-staging-ug); any other read is refused.
+    /// corpus:"PZ Published App Columns" Logo_*, corpus branch al-runtime-rs-staging-ug); any other read is refused.
     Media,
     MetadataPermissionSet,
     /// One row per include and exclude of a permission set object (al-vm `platform/permission_set_rel.rs`).
@@ -77,7 +77,7 @@ pub enum Virtual {
     /// A table of the platform app that is not in [`REGISTRY`]: it lowers, a temporary record of it is
     /// an ordinary temporary table, and every read or write of its persistent rows is refused.
     Unprovided,
-    /// No rows (metadata/platform-tables/Y21EnvColumns.al:30-40 Y21_Printer_NoRows).
+    /// No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows Y21_Printer_NoRows).
     Printer,
     /// No rows, and every write refused: Table Synch. Setup (al-language-onprem metadata/TableSynchSetupRows.al:275-304, 98208
     /// TableSynchSetup_RowsAtTestTime; no row at install either, :243-273). Insert and Delete are not measured (:20).
@@ -114,9 +114,9 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
         Provider::Virtual(Virtual::TableMetadata),
     ),
     (2_000_000_041, "Field", Provider::Virtual(Virtual::Field)),
-    // Pinned for BC 27 only (record/TestFieldLenAndFeatureKeyContracts.al, `#if not BC28PLUS`).
+    // Pinned for BC 27 only (corpus:"Probe Field Len Feature Key", `#if not BC28PLUS`).
     (2_000_000_211, "Feature Key", Provider::Virtual(Virtual::FeatureKey)),
-    // Ordinary stored tables that take Insert and Delete (record/TestPlatformTablesWritableContracts.al:
+    // Ordinary stored tables that take Insert and Delete (corpus:"Probe Platform Tables Writable":
     // Tenant License State refuses Delete, in al-vm records.rs).
     (2_000_000_196, "Object Options", Provider::Stored),
     (2_000_000_237, "Privacy Notice", Provider::Stored),
@@ -271,77 +271,78 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     (2_000_000_184, "Tenant Media", Provider::Virtual(Virtual::TenantMedia)),
     (2_000_000_181, "Media", Provider::Virtual(Virtual::Media)),
     // An ordinary table: rows inserted, read by code (also lower case), duplicate Insert false, Count and DeleteAll
-    // (metadata/platform-tables/PtCloudTables.al:303-360 QX_MediaResources_ImportStreamAndBlob). The rows a tenant
-    // holds before any AL runs (:269) and the Tenant Media row of its media (:352) are refused elsewhere.
+    // (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob QX_MediaResources_ImportStreamAndBlob). The rows a tenant
+    // holds before any AL runs (corpus:"LT PT Cloud Tables"/QX_MediaResources_FreshTenantCodes) and the Tenant Media row of its media (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob) are refused elsewhere.
     (2_000_000_182, "Media Resources", Provider::Stored),
     (2_000_000_121, "User Property", Provider::Stored),
     (2_000_000_175, "Scheduled Task", Provider::Stored),
     (2_000_000_096, "API Webhook Notification", Provider::Stored),
     (2_000_000_098, "API Webhook Notification Aggr", Provider::Stored),
-    // Take Insert, Modify and Delete (tests/al-language-onprem/session-system/PZPlatformSurvey.al:178-187). A fresh tenant
+    // Take Insert, Modify and Delete (corpus:"PZ Platform Survey"/PlatformTable_TenantWebService, corpus:"PZ Platform Survey"/PlatformTable_WebService). A fresh tenant
     // holds rows in them that nothing pins: see `UNSEEDED_ROWS`.
     (2_000_000_076, "Web Service", Provider::Stored),
     (2_000_000_168, "Tenant Web Service", Provider::Stored),
-    // Empty on a fresh tenant and ordinary to Insert, Modify and Delete (metadata/platform-tables/PtCloudTables.al:
+    // Empty on a fresh tenant and ordinary to Insert, Modify and Delete (corpus:"LT PT Cloud Tables":
     // EntityText_InsertModifyDelete, ObjectAccessIntentOverride_InsertModifyDelete: `has_rows` No, `first_row` none).
     (2_000_000_132, "Entity Text", Provider::Stored),
     (2_000_000_205, "Object Access Intent Override", Provider::Stored),
     // Empty on a fresh tenant and ordinary to Insert, Modify and Delete, with several rows and a blank App ID (metadata/platform-tables/
-    // PtServicesAppSetting.al: NavAppSetting_Content `count` 0, NavAppSetting_InsertModifyDelete, NavAppSetting_SeveralRowsAndBlankGuid).
+    // corpus:"LT PT Services Content"/NavAppSetting_Content#'count' 0, corpus:"LT PT Nas Mutations"/NavAppSetting_InsertModifyDelete,
+    // corpus:"LT PT Nas Mutations"/NavAppSetting_SeveralRowsAndBlankGuid).
     (2_000_000_201, "NAV App Setting", Provider::Stored),
-    // Empty, and ordinary to Insert, Modify and Delete, also with another key (al-language-onprem/metadata/PtOnPremTables.al:248,
-    // QZ_IntelligentCloud_Read; al-language-onprem/metadata/session-system/Y48IntelligentCloudWrites.al IC_InsertModifyGet,
+    // Empty, and ordinary to Insert, Modify and Delete, also with another key (corpus:"LT PT OnPrem Tables"/QZ_IntelligentCloud_Read,
+    // QZ_IntelligentCloud_Read; corpus:"LT Y48 Intelligent Cloud" IC_InsertModifyGet,
     // IC_Standard).
     (2_000_000_146, "Intelligent Cloud", Provider::Stored),
     // Ordinary tables that a fresh tenant fills with pinned rows (al-vm `platform/seed.rs`): Insert(true) of an existing key
-    // answers false and Modify(true) true (metadata/platform-tables/PtCloudTables.al:378-432 and :435-492).
+    // answers false and Modify(true) true (corpus:"LT PT Cloud Tables"/QX_TenantReportLayoutSelection_RowsAndDemoShape, corpus:"LT PT Cloud Tables"/QX_ODataEdmType_RowsAndEdmXml).
     (2_000_000_233, "Tenant Report Layout Selection", Provider::Stored),
     // A fresh tenant holds rows here that nothing pins (SaaS: 12), none of a report of the app under test; an Insert of a
     // row whose Layout is the report's own RDLC layout is stored as given (reports/runtime/
-    // Y6TenantReportLayoutRows.al, corpus master). What else is pinned: al-vm `tenant_layouts.rs`.
+    // corpus:"LT Y6 Tenant Report Layout", corpus master). What else is pinned: al-vm `tenant_layouts.rs`.
     (2_000_000_232, "Tenant Report Layout", Provider::Stored),
     (2_000_000_179, "OData Edm Type", Provider::Stored),
     // Empty on a fresh tenant; Insert, Modify, Delete and DeleteAll without triggers work (al-language-onprem/session-system/
-    // PZPlatformSurvey.al:142-145, :166-169; record/W4PlatformAndMeta.al:123). Document Service's own insert trigger is
+    // corpus:"PZ Platform Survey"/PlatformTable_DocumentService, corpus:"PZ Platform Survey"/PlatformTable_SignupContext; corpus:"W4 Platform Tests"/PlatformTablesWithoutProvider_ReadCounts). Document Service's own insert trigger is
     // native (al-vm recmeta.rs `document_service_insert`).
     (2_000_000_255, "Signup Context", Provider::Stored),
     (2_000_000_114, "Document Service", Provider::Stored),
-    // An ordinary table, empty on a fresh tenant (al-language-onprem/metadata/PtOnPremTables.al:214-236, session/
-    // PZPlatformSurvey.al:172-175); its rows follow the rename of their tenant profile (al-vm profiles.rs).
+    // An ordinary table, empty on a fresh tenant (corpus:"LT PT OnPrem Tables"/TenantProfilePageMetadata_InsertModifyDelete, session/
+    // corpus:"PZ Platform Survey"/PlatformTable_TenantProfilePageMetadata); its rows follow the rename of their tenant profile (al-vm profiles.rs).
     (2_000_000_187, "Tenant Profile Page Metadata", Provider::Stored),
     // OnPrem tables that a fresh tenant leaves empty and that take Insert, a duplicate Insert (false), Modify, Delete, an Insert
-    // without triggers and DeleteAll (al-language-onprem/metadata/PtOnPremTables.al:57-78, :80-101, :149-170, :192-213).
-    // Tenant Profile reads "Customization Status" Updated after an Insert (:200), its first option and so its default.
+    // without triggers and DeleteAll (corpus:"LT PT OnPrem Tables"/ConfigurationPackageFile_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/DocumentServiceScenario_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/ReportSettingsOverride_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/TenantProfile_InsertModifyDelete).
+    // Tenant Profile reads "Customization Status" Updated after an Insert (corpus:"LT PT OnPrem Tables"/TenantProfile_InsertModifyDelete), its first option and so its default.
     (2_000_000_170, "Configuration Package File", Provider::Stored),
     (2_000_000_115, "Document Service Scenario", Provider::Stored),
     (2_000_000_228, "Report Settings Override", Provider::Stored),
     (2_000_000_177, "Tenant Profile", Provider::Stored),
-    // Empty on a fresh tenant; an Insert raises the license error and stores nothing (PtOnPremTables.al:172-190). Only that
+    // Empty on a fresh tenant; an Insert raises the license error and stores nothing (corpus:"LT PT OnPrem Tables"/Device_InsertModifyDelete). Only that
     // Insert, with triggers, is pinned: the others refuse (al-vm records.rs).
     (2_000_000_130, "Device", Provider::Stored),
     // Empty on the corpus containers, and ordinary stored tables (corpus master metadata/platform-tables/
-    // Y35StoredTables.al, onprem): Webhook Subscription and Webhook Notification take Insert, a duplicate Insert (false),
+    // corpus:"LT Y35 Webhook Tables" and corpus:"LT Y35 MCP Tool Table", onprem): Webhook Subscription and Webhook Notification take Insert, a duplicate Insert (false),
     // filters, Delete(true) and DeleteAll, and keep the rows as written, except that the platform fills a blank
     // "Application ID" of a subscription with 'NAV' (al-vm records.rs `webhook_application_id`). MCP Configuration Tool
     // takes Insert, Get, GetBySystemId, Modify, ModifyAll and Delete without a parent or object check; a Delete of an MCP
     // Configuration with tools differs by major and is refused (al-vm records.rs `stored_platform_check`).
     // Privacy Notice Approval (Cloud, main suite:
-    // metadata/platform-tables/Y35PrivacyApproval.al) is empty, takes Insert, Modify and DeleteAll, leaves
+    // corpus:"LT Y35 Privacy Approval") is empty, takes Insert, Modify and DeleteAll, leaves
     // "Approver User SID" as written and fires its table events; Privacy Notice's FlowFields read it per exact User SID.
     (2_000_000_199, "Webhook Subscription", Provider::Stored),
     (2_000_000_194, "Webhook Notification", Provider::Stored),
     (2_000_000_293, "MCP Configuration Tool", Provider::Stored),
     (2_000_000_238, "Privacy Notice Approval", Provider::Stored),
     // OnPrem; takes Insert, a duplicate Insert (false), Modify, Delete, an Insert without triggers and DeleteAll, and keeps
-    // the Blob File it is given (al-language-onprem/metadata/PtOnPremTables.al Y17_PowerBIBlob_InsertModifyDelete,
-    // Y17_PowerBIBlob_BlobRoundTrip, corpus master 97c29f86). A fresh tenant holds demo rows nothing pins: `UNSEEDED_ROWS`.
+    // the Blob File it is given (corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_InsertModifyDelete,
+    // corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip, corpus master 97c29f86). A fresh tenant holds demo rows nothing pins: `UNSEEDED_ROWS`.
     (2_000_000_144, "Power BI Blob", Provider::Stored),
     // OnPrem; a stored table that sets Default Role Center and Disable Personalization of its profile's All Profile row, with
-    // two Base Application rows on a fresh tenant (al-language-onprem/metadata/platform-tables/Y35StoredTables.al:483-620,
-    // lt-y59-tenant-profile-setting/Y59AllProfileGhostSetting.al; al-vm platform/profile_settings.rs).
+    // two Base Application rows on a fresh tenant (corpus:"LT Y35 Tenant Profile Setting",
+    // corpus:"LT Y59 All Profile Ghost"; al-vm platform/profile_settings.rs).
     (2_000_000_083, "Tenant Profile Setting", Provider::Stored),
     // A stored tenant table: Insert(false), a duplicate Insert (false), Modify(false), key order, filters, any User SID; Date and
-    // Time stay as written (metadata/platform-tables/Y59PageDataPersonalization.al, corpus master 9cf26907).
+    // Time stay as written (corpus:"LT Y59 Page Data Personal.", corpus master 9cf26907).
     (2_000_000_080, "Page Data Personalization", Provider::Stored),
     // OnPrem; a plain stored table: Insert (a blank Id and Context too), a duplicate Insert (false), Get, SetRange, Modify,
     // Rename, Delete and DeleteAll, no validation (al-language-onprem/metadata/PtOnPremTables.al:365, :395, corpus master
@@ -352,11 +353,11 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
 /// Stored tables that a fresh tenant fills with rows no corpus test pins. The runtime starts them empty, so it treats them as
 /// unseeded (`Engine::unseeded`): writes work, and a read of rows that were not written, or a `Get` that finds nothing, is
 /// refused. Web Service and Tenant Web Service are seeded with their pinned rows instead (al-vm `platform/seed.rs`;
-/// PtWebServiceRows.al:39-73, PlatformRowsWebService.al:66-215). Their System Application neighbours are not: Tenant Web
+/// corpus:"LT PT Web Service Rows"/WebService_Content, corpus:"LT AD Plat Rows WebSvc"). Their System Application neighbours are not: Tenant Web
 /// Service OData (6710) holds 29 rows and Tenant Web Service Columns (6711) 402 on a fresh tenant, only the counts are pinned
 /// (onprem metadata/PtWebServiceRows.al:237, :267 'counts before'); what Tenant Web Service Filter (6712) holds is not pinned.
 /// Power BI Blob (2000000144) holds demo rows on a fresh tenant (8 on the Linux CI containers, recorded and not asserted:
-/// PtOnPremTables.al Y17_PowerBIBlob_BlobRoundTrip); once the session's own DeleteAll without filters has emptied it, it is
+/// corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip); once the session's own DeleteAll without filters has emptied it, it is
 /// answered (al-vm `Session::is_unseeded`). Power BI Default Selection (2000000145) likewise (8 demo rows on the Linux CI
 /// containers, Ignored: PtOnPremTables.al:365, corpus master ac3499d6).
 pub const UNSEEDED_ROWS: &[u32] = &[6710, 6711, 6712, 2_000_000_144, 2_000_000_145];
@@ -365,12 +366,12 @@ pub const UNSEEDED_ROWS: &[u32] = &[6710, 6711, 6712, 2_000_000_144, 2_000_000_1
 /// of the first major the corpus pins, `tests/platform_tables.rs`). Ordinary stored tables here, written by install code:
 /// "Agent Install" (System Application "Agent Upgrade") and "MCP Install" insert into them, and without a provider the install
 /// baseline of those majors stopped at them and left tables unseeded. A Cloud-target `RecordRef.Open` of Agent Creation Control
-/// is refused (metadata/platform-tables/AwTests.al:590-616, `al-vm` refs.rs).
+/// is refused (corpus:"LT AW Agent Tests"/AgentCreationControl_Rows, `al-vm` refs.rs).
 pub const LATER_MAJORS: &[(u32, &str, Provider)] = &[
     (2_000_000_297, "Agent Creation Control", Provider::Stored),
     (2_000_000_292, "MCP Configuration", Provider::Stored),
     // BC 29 on. Empty on a fresh tenant and writable; an Insert checks the layout parts it names (al-vm
-    // tenant_layout_cfg.rs; metadata/platform-tables/PtCloudTables.al Y17_TenantReportLayoutCfg_*, corpus master 97c29f86).
+    // tenant_layout_cfg.rs; corpus:"LT PT Cloud Tables" Y17_TenantReportLayoutCfg_*, corpus master 97c29f86).
     (2_000_000_249, "Tenant Report Layout Cfg", Provider::Stored),
     // BC 29 on. Empty on a fresh tenant; Insert, a duplicate Insert (false), Modify, Rename, Delete and DeleteAll, with no
     // validation of the report or the company (metadata/platform-tables/PtCloudTables.al:794, :824, corpus master
@@ -380,7 +381,7 @@ pub const LATER_MAJORS: &[(u32, &str, Provider)] = &[
 
 /// The registered tables of scope OnPrem whose `RecordRef.Open` depends on the target of the app that opens them
 /// (`al-vm` refs/open_target.rs): an OnPrem app opens them; from a Cloud app Document Service Scenario fails from BC 28 on
-/// and opens on BC 27 (al-language-onprem metadata/PtOnPremTables.al:290-312, :467-490 CloudRunner_RefusesOnPremTables),
+/// and opens on BC 27 (al-language-onprem corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip, corpus:"LT PT Cloud Runner OnPrem"/CloudRunner_RefusesOnPremTables CloudRunner_RefusesOnPremTables),
 /// and the others are not pinned and refuse. A new provider of an OnPrem-scope table is added here with its registry row.
 pub const ONPREM_OPEN_BY_TARGET: &[u32] = &[
     2_000_000_112,
@@ -672,7 +673,7 @@ pub const PINNED_ELSEWHERE: &[(u32, &str, &str)] = &[
     // and MIME Type (9) blank for an RDLC, Word or Excel layout, Report Name (12) the name of a
     // report that declares no caption, Layout Publisher (13) "<app> by <publisher>", User Defined (14) No for an RDLC, Word or
     // Excel layout, ReportIsInstalled (15) Yes, Layout Status (18, BC 28+) Approved for a layout without a Subtype
-    // (metadata/platform-tables/UgReportLayoutList.al:94-150; metadata/platform-tables/AwTests.al:220-300).
+    // (metadata/platform-tables/UgReportLayoutList.al:94-150; corpus:"LT AW Layout Tests").
     (
         2_000_000_234,
         "4",
@@ -787,8 +788,8 @@ pub const COVERAGE_TEST_ID: [(u32, u32); 2] = [(2_000_000_289, 1), (2_000_000_28
 
 /// Why `what` (a read of a coverage `Test ID`) is refused. The corpus pins only that the Test ID is the same for the tests
 /// of a recording and for two recordings of one test, that the lookup rows of a test carry it, and that it is not 1
-/// (test-framework/code-coverage/W6CodeCoverageIds.al:111-112, :167-168; codeunits/TestCodeCoveragePerTest.al:116). BC computes the number per
-/// run (codeunits/TestCodeCoveragePerTest.al:14), so any other read would show the runtime's own choice.
+/// (corpus:"W6 Code Coverage Ids"/MethodId_SameBody_DifferentNames_TestsRunRows, corpus:"W6 Code Coverage Ids"/MethodId_SameProcedure_TwoRecordings; corpus:"Test Code Coverage Per Test"/TestLookup_TestStartedWhileRecording_HasTheMethodItRan). BC computes the number per
+/// run (the file header of corpus:"Test Code Coverage Per Test"), so any other read would show the runtime's own choice.
 pub fn coverage_test_id_refusal(what: &str) -> String {
     format!(
         "{what}: the value of the Code Coverage Test ID is not pinned (only that it is equal across rows and recordings and \
