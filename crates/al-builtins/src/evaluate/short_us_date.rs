@@ -185,7 +185,6 @@ pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed
     };
     match cell {
         Cell::DateOnly => {
-            assume(Assumption::EvaluateDateVariableTimeDropped);
             match date(s.date, 0, c.today_day(), c.work_date_day(), true)? {
                 Parsed::Value(Value::Date(d, false)) if datetime => Ok(Parsed::Value(super::date_start(d))),
                 p @ Parsed::Value(Value::Date(_, false)) => Ok(p),
@@ -198,9 +197,7 @@ pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed
             time_dropped,
         } => {
             if time_dropped {
-                assume(Assumption::EvaluateDateVariableTimeDropped);
             }
-            assume(Assumption::EvaluateShortDateRejectedLastError);
             if ret_used {
                 return Ok(Parsed::RejectedUsedCode(code));
             }

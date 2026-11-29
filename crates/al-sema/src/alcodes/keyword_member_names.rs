@@ -16,12 +16,11 @@
 //! AL0107 for one of 32 keywords, unquoted, after `.` or `::` in the code of a procedure or trigger
 //! (`Row.If := 1;`, `K := K::Exit;`) and in the measured property and source expressions
 //! (`EXPRESSIONS`: `Visible = Rec.If > 0;`, pinned by must-not-compile 3500-3556), at the word (al-runner issues 8635
-//! and 8649, assumptions `keyword-member-names` and `keyword-scope-names`; `::In` pinned, issue 7803); type references and
+//! and 8649, pinned by must-not-compile 3410 onwards and 3460 onwards; `::In` pinned, issue 7803); type references and
 //! other properties are not judged
 
 use super::{IDENTIFIER_EXPECTED, push};
 use crate::workspace::{Diagnostic, ObjKind, Workspace};
-use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
 
 /// The words the AL compilers reject as an unquoted member name. Of 99 words measured as a record field written and read
@@ -123,7 +122,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
             .descendants()
             .filter(|n| matches!(n.kind(), SyntaxKind::MemberExpr | SyntaxKind::ScopeExpr));
         for member in members {
-            if let Some((name, _rests_on)) = keyword_member(&member) {
+            if let Some(name) = keyword_member(&member) {
                 push(
                     out,
                     ws,
@@ -213,10 +212,9 @@ fn keyword_tokens(expr: &[SyntaxToken]) -> Vec<SyntaxToken> {
         .collect()
 }
 
-/// The member name token of `member` (`Base.Name` or `Base::Name`) when it is one unquoted word of [`MEMBER_KEYWORDS`], with
-/// the registry entry the rule rests on, or `None` for `::in`, which the corpus pins. A compile refusal ends before any test
-/// runs, so it carries no flagged-pass mark; the gate names the entry so that deleting it at the pin names this check.
-fn keyword_member(member: &SyntaxNode) -> Option<(SyntaxToken, Option<Assumption>)> {
+/// The member name token of `member` (`Base.Name` or `Base::Name`) when it is one unquoted word of [`MEMBER_KEYWORDS`]
+/// (pinned by must-not-compile 3410 onwards for a member, 3460 onwards for a scope, and `::in`).
+fn keyword_member(member: &SyntaxNode) -> Option<SyntaxToken> {
     let name = member.children().nth(1)?;
     let mut toks = name
         .descendants_with_tokens()
@@ -229,10 +227,5 @@ fn keyword_member(member: &SyntaxNode) -> Option<(SyntaxToken, Option<Assumption
     if word.kind() != SyntaxKind::Ident || !MEMBER_KEYWORDS.contains(&lower.as_str()) {
         return None;
     }
-    let rests_on = match member.kind() {
-        SyntaxKind::ScopeExpr if lower == "in" => None,
-        SyntaxKind::ScopeExpr => Some(Assumption::KeywordScopeNames),
-        _ => Some(Assumption::KeywordMemberNames),
-    };
-    Some((word, rests_on))
+    Some(word)
 }

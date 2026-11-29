@@ -486,7 +486,6 @@ impl Session {
             // A Record method control (`Control::rec_method_source`) reads as it is now also after `TestPage.Last`.
             let rec_method = page_of(&self.engine(), st).controls[idx].rec_method_source;
             if rec_method {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageControlRecMethodSource);
             }
             let allowed = DOUBT_KEPT | DOUBT_ASSUMED | DOUBT_LOOKUP | if rec_method { DOUBT_LAST } else { 0 };
             if !internal && doubts & !allowed != 0 {

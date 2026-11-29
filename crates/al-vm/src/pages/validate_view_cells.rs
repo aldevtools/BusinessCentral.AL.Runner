@@ -495,14 +495,14 @@ impl CellPage {
         )
     }
 
-    /// The entry the rule runs under on the page: the pages of TreeValidateFilterRefresh.al, the List 97727 too, run under
-    /// `tree-validate-view-refresh`; the Lists without OnAfterGetCurrRecord of ListValidateFilterRefresh.al under
+    /// The entry the rule runs under on the page: none on the pages of TreeValidateFilterRefresh.al, the List 97727 too
+    /// (TreeValidateFilterRefresh.al and TreeValidateFilterShapes.al, pinned); the Lists without OnAfterGetCurrRecord of ListValidateFilterRefresh.al under
     /// `list-validate-view-refresh`; the other pages under `validate-update-false-rereads-row`.
-    pub(crate) fn assumption(self) -> Assumption {
+    pub(crate) fn assumption(self) -> Option<Assumption> {
         match self {
-            CellPage::Issue | CellPage::Wide | CellPage::Lines => Assumption::ListValidateViewRefresh,
+            CellPage::Issue | CellPage::Wide | CellPage::Lines => Some(Assumption::ListValidateViewRefresh),
             CellPage::Both | CellPage::Curr | CellPage::Card | CellPage::EditCard => {
-                Assumption::ValidateUpdateFalseRereadsRow
+                Some(Assumption::ValidateUpdateFalseRereadsRow)
             }
             CellPage::TreeIssue
             | CellPage::Tree
@@ -512,7 +512,7 @@ impl CellPage {
             | CellPage::TreeDrop
             | CellPage::TreeLines
             | CellPage::TreeDropCollapsed
-            | CellPage::TreeDropCurr => Assumption::TreeValidateViewRefresh,
+            | CellPage::TreeDropCurr => None,
         }
     }
 

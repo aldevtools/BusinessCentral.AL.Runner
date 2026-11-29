@@ -16,7 +16,6 @@ use super::cell::K::Is;
 use super::cell::*;
 use super::cells::{UNSUPPORTED_EVENTS, cell, pin};
 use super::facts::*;
-use al_builtins::assumptions::Assumption;
 
 const SAE: &str = "reports/layouts-saveas/SaveAsTriggerErrors.al";
 
@@ -77,7 +76,6 @@ fn base(answer: AnswerForm, format: Format) -> Key {
 /// Formats_ProcessingOnly_PdfWord), Excel and Html (:217 Formats_ProcessingOnly_ExcelHtmlXml); measured as Word in the
 /// statement form (SaveAsTriggerErrors.al:684-763, the `Word stmt` calls).
 pub(super) fn platform_first_rows(t: &mut Vec<Cell>) {
-    let marks = |p| Evidence::Awaiting(Assumption::SaveasPlatformErrorBeforeTriggers, p);
     for format in [Format::Pdf, Format::Word] {
         let key = Key {
             kind: Is(Kind::Excel),
@@ -92,14 +90,14 @@ pub(super) fn platform_first_rows(t: &mut Vec<Cell>) {
             key,
             Answer::False(ErrorId::UnsupportedFormat),
             Events::NotRaised(UNSUPPORTED_EVENTS),
-            marks(EXCEL),
+            Evidence::Pinned(EXCEL),
         ));
     }
     for (format, answer, evidence) in [
         (Format::Word, AnswerForm::Used, Evidence::Pinned(PROCESSING_PDF_WORD)),
         (Format::Excel, AnswerForm::Used, Evidence::Pinned(PROCESSING_EXCEL_HTML)),
         (Format::Html, AnswerForm::Used, Evidence::Pinned(PROCESSING_EXCEL_HTML)),
-        (Format::Word, AnswerForm::Statement, marks(PROCESSING)),
+        (Format::Word, AnswerForm::Statement, Evidence::Pinned(PROCESSING)),
     ] {
         let key = Key {
             kind: Is(Kind::Other),
@@ -131,7 +129,7 @@ pub(super) fn platform_first_rows(t: &mut Vec<Cell>) {
                 key,
                 Answer::False(ErrorId::NoLayout),
                 Events::NotRaised(&[]),
-                marks(NO_LAYOUT_EXT_WORD),
+                Evidence::Pinned(NO_LAYOUT_EXT_WORD),
             ));
         }
     }

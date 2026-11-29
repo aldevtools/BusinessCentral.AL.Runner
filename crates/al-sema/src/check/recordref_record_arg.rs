@@ -6,15 +6,14 @@
 //! instead (1633-page-run-recordref-bc27.al:1-3, at runtime 16.1). A Variant that holds the RecordRef compiles and runs
 //! (tests/al-language/pages/lt-ce-page-run/CePageRun.al).
 //!
-//! 1633 and 1634 pin a local RecordRef with those three calls. The other forms rest on the assumption
-//! `recordref-as-run-record` (must-not-compile 3862-3868 and 3876 on corpus pull request 1645): a parameter, `var`
+//! 1633 and 1634 pin a local RecordRef with those three calls. Must-not-compile 3862-3868 and 3876 pin the
+//! other forms: a parameter, `var`
 //! parameter, global or named return value RecordRef; `Page.Run` with a field number, `Report.RunModal`,
 //! `Xmlport.Run` and `Codeunit.Run`; and AL0666 at the runtimes from 4.1 to below 17.0 other than 16.1.
 //!
 //! Judged only in the measured shapes: the object given by an Integer (`Page::"X"`), the record a RecordRef variable
 //! or parameter in scope (a local, a parameter, a `var` parameter, a global or a named return value).
 use super::*;
-use al_builtins::assumptions::Assumption;
 
 /// How a call is judged below runtime 17.0.
 #[derive(Clone, Copy, PartialEq)]
@@ -112,9 +111,7 @@ impl Checker<'_> {
         let Some(arg) = arg.filter(|_| others_integer && is_recordref && !self.in_dependency(sc.file)) else {
             return false;
         };
-        // Beyond 1633 and 1634 (a local RecordRef, the three calls at runtime 16.1, 17.1 and 18.0) the forms rest on the
-        // assumption (corpus pull request 1645).
-        let _rests_on = Assumption::RecordrefAsRunRecord;
+        // 1633 and 1634 pin a local RecordRef with the three calls; 3862-3868 and 3876 the other forms.
         // The app's runtime: the one it declares, else the catalog's; neither known is the newest compiler's, AL0133.
         let at = declared.or(self.catalog.runtime());
         // The runtime of the overloads by name the AL compiler tries instead (1633-page-run-recordref-bc27.al:5): those

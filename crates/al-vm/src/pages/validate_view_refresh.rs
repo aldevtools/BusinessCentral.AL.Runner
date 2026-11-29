@@ -311,7 +311,9 @@ impl Session {
             return Ok(());
         }
         if let Some(page) = v.page {
-            assume(page.assumption());
+            if let Some(a) = page.assumption() {
+                assume(a);
+            }
         }
         v.ran = true;
         self.populate_current(st)?;
@@ -677,7 +679,9 @@ impl Session {
         }
         let done = match page {
             CellPage::Issue | CellPage::Wide | CellPage::Lines | CellPage::TreeLines => {
-                assume(page.assumption());
+                if let Some(a) = page.assumption() {
+                assume(a);
+            }
                 self.reread_view_from_row(st, without_curr, without_parts, false)?;
                 // The note `read_list_again_from_row_as` leaves for a refresh without OnAfterGetCurrRecord would end the next
                 // one.
@@ -740,7 +744,6 @@ impl Session {
         without_curr: bool,
         without_parts: bool,
     ) -> Result<bool, Signal> {
-        assume(Assumption::TreeValidateViewRefresh);
         if matches!(page, CellPage::TreeCurr | CellPage::TreeDropCurr) {
             st.borrow_mut().dirty = false;
             return Ok(false);

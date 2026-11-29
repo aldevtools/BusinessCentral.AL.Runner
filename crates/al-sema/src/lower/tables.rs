@@ -524,14 +524,8 @@ impl Lowerer<'_> {
             _ => None,
         };
         let measured = self.ws.objects[setter].kind == ObjKind::TableExtension && field.declared_in == Some(oi);
-        let assumed = |e: usize| {
-            member(e).map(|c| {
-                (
-                    c,
-                    Some(al_builtins::assumptions::Assumption::RelationConditionEnumOfDeclaringFile),
-                )
-            })
-        };
+        // The enum of the field's declaring file (table-objects/extensions/ExtRelationEnumNamespace_Tests.al:49-158).
+        let declaring = |e: usize| member(e).map(|c| (c, None));
         // A dependency's file resolves the enum among the apps it saw (its `using`s included), so that an enum of another
         // namespace is found (Gen. Journal Line."IC Account No.", issue 23).
         match self
@@ -540,10 +534,10 @@ impl Lowerer<'_> {
         {
             Resolution::Found(e) if Some(e) == own => member(e).map(|c| (c, None)),
             Resolution::Found(e) => match own {
-                Some(own) if measured && self.own_namespace_declares(file, e) => assumed(own),
+                Some(own) if measured && self.own_namespace_declares(file, e) => declaring(own),
                 _ => member(e).map(|c| (c, None)),
             },
-            Resolution::Missing => own.filter(|_| measured).and_then(assumed),
+            Resolution::Missing => own.filter(|_| measured).and_then(declaring),
             Resolution::Ambiguous(_) => None,
         }
     }

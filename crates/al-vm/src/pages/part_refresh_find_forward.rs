@@ -135,7 +135,6 @@ impl Session {
         let Some(read) = self.refresh_cell(host, c, st)? else {
             return Ok(false);
         };
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateFirstRowFindForward);
         host.borrow_mut().pinned_end = Some(PinnedEnd {
             reason: "a call of the test after a part with OnFindRecord read its rows again after its own CurrPage.Update(true), \
                      other than a read and Close (not pinned)",

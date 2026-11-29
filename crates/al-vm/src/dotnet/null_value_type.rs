@@ -226,7 +226,6 @@ impl Session {
             && kind == MemberKind::Construct
             && CONSTRUCTORS.iter().any(|(t, w, p)| *t == clr_type && fits(*w, p));
         if method {
-            assume(Assumption::DotnetNullValueTypeArgument);
             for (v, n) in values.iter_mut().zip(&nulls) {
                 if let Some(d) = n.as_ref().and_then(|n| default_of(n.ty)) {
                     *v = d;
@@ -239,7 +238,6 @@ impl Session {
                 "DotNet {member} of {clr_type}: a null argument declared as a .NET value type in a call or place the probe did not measure"
             ));
         }
-        assume(Assumption::DotnetNullValueTypeArgument);
         // The texts of N8268DotNetNullValueType.al:52-56 (BC 28PLUS / BC 27), :90-94 for Regex.
         let assembly = match (major == Some(27), clr_type == REGEX) {
             (false, false) => "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089",

@@ -240,7 +240,6 @@ impl Session {
         // error, it takes the cell of a handler that caught none, where the shared count took another path.
         if std::mem::replace(&mut self.caught_errors, parked.caught_errors) > 0 && self.ui_state.page_handler_depth > 0
         {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerLastError);
         }
         let worker_error = std::mem::replace(&mut self.last_error, parked.last_error);
         if worker_error != AlError::default() && worker_error != self.last_error {
@@ -264,7 +263,6 @@ impl Session {
             same
         };
         if in_worker || kept {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerLastError);
         }
     }
 
@@ -274,7 +272,6 @@ impl Session {
     pub(crate) fn bg_worker_without_error(&self) -> bool {
         let fresh = self.pages.bg_worker.is_some() && self.last_error == AlError::default();
         if fresh {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerLastError);
         }
         fresh
     }
@@ -284,7 +281,6 @@ impl Session {
     /// assumption.
     pub(crate) fn bg_note_worker_collection(&self) {
         if self.pages.bg_worker.as_ref().is_some_and(|w| w.test_collecting) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerLastError);
         }
     }
 
@@ -302,7 +298,6 @@ impl Session {
         if !std::mem::take(&mut self.pages.bg_task_error_unrecorded) {
             return false;
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerLastError);
         true
     }
 

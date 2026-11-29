@@ -124,7 +124,6 @@ impl Session {
         }
         let switched = self.switch_mode(st, to)?;
         if let Some(stored) = row {
-            assume(Assumption::ListModeSwitchReadsRow);
             self.read_row_on_switch(st, stored)?;
         }
         Ok(switched)
@@ -285,7 +284,6 @@ impl Session {
             return Ok(());
         }
         if self.reopen_after_switch_measured(st, m)? {
-            assume(Assumption::ListReopenAfterModeSwitch);
             return Ok(());
         }
         unsupported(format!("TestPage.{m} {after}"))

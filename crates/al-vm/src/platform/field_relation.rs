@@ -97,8 +97,7 @@ pub(super) fn relation_columns(
             _ => NoField::NotMeasured,
         };
         let assumed = match measured {
-            NoField::Pinned => None,
-            NoField::Assumed => Some(Assumption::RelationFieldNoKeyShapes),
+            NoField::Pinned | NoField::KeyShape => None,
             NoField::NotMeasured => {
                 r[pos(t, 22)] = super::unknown(
                     t,
@@ -118,8 +117,8 @@ pub(super) fn relation_columns(
 enum NoField {
     /// A shape the pinned corpus measured.
     Pinned,
-    /// A shape of [`ASSUMED_SHAPES`], through the assumption `relation-field-no-key-shapes`.
-    Assumed,
+    /// A shape of [`ASSUMED_SHAPES`], pinned by FieldRelationFieldNo.al:570-591 (issue 8592).
+    KeyShape,
     /// Any other shape: a read of RelationFieldNo is refused.
     NotMeasured,
 }
@@ -204,7 +203,7 @@ fn assumed_shape(table: &Object, f: &Field, key: &[&RtType]) -> bool {
 ///   Code fields of the same length (Code[10], :93, :62-63), with no where or one `const` where (:96, :97); an Integer field
 ///   onto one keyed by one Integer field (:91, :46), no where; a Guid field onto the platform User table (:118), no where.
 ///
-/// [`NoField::Assumed`] (issue 8592): a shape of [`ASSUMED_SHAPES`], with the facts above but for the keys, narrowed to what
+/// [`NoField::KeyShape`] (issue 8592, pinned by FieldRelationFieldNo.al:570-591): a shape of [`ASSUMED_SHAPES`], with the facts above but for the keys, narrowed to what
 /// the probe had: a Normal field the table itself declares, no where, the target of the table's app.
 fn no_field_measured(
     c: &Catalog,
@@ -278,7 +277,7 @@ fn no_field_measured(
         .is_some_and(|o| o.kind == al_ir::ObjKind::Table && o.app == table.app);
     let normal_field = f.stored && !f.flow_filter;
     if common && normal_field && declared_by_table && no_where && assumed_shape(table, f, &key) {
-        return NoField::Assumed;
+        return NoField::KeyShape;
     }
     NoField::NotMeasured
 }

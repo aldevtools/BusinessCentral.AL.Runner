@@ -323,7 +323,6 @@ impl Session {
                         })
                     });
             if only_queued {
-                assume(Assumption::BgTaskReadIsolationLock);
                 return Ok(());
             }
             return unsupported(format!(
@@ -385,7 +384,6 @@ impl Session {
             }
             _ => return refuse(&format!("{method} under {}", isolation_name(isolation))),
         }
-        assume(Assumption::BgTaskReadIsolationLock);
         Err(lock_timeout(&t.name, "\r\n"))
     }
 

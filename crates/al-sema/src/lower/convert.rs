@@ -422,7 +422,6 @@ impl<'a> Lowerer<'a> {
                     }
                 }
             }
-            self.assume(al_builtins::assumptions::Assumption::ForCharLiteralBounds);
         }
         (from, to)
     }

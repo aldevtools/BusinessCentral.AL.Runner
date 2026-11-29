@@ -61,7 +61,6 @@ use al_builtins::assumptions::{Assumption, assume};
 
 /// A step of the effect gate runs under its assumption.
 pub(super) fn extra_code_assume() {
-    assume(Assumption::ListNewLineExtraCode);
 }
 
 impl Session {
@@ -97,7 +96,6 @@ impl Session {
             if !(measured && only_the_insert && !rewritten && self.no_record_trigger(st)) {
                 return Err(Signal::unsupported(UNMEASURED_CODE));
             }
-            assume(Assumption::ListNewLineExtraCodeFactbox);
             extra_code_assume();
             st.borrow_mut().code_inserted_extra = true;
             return Ok(());

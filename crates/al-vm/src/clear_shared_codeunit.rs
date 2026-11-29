@@ -123,16 +123,19 @@ impl Session {
                             Holding::Written => temp_rows_refusal(),
                         });
                     }
-                    assume(match self.store_kind_in(owner, rc.borrow().object as usize) {
-                        Some(Store::Kinds) => Assumption::ClearAllStoreGlobalKinds,
-                        Some(Store::TableNoKinds) => Assumption::ClearAllTableNoRegister,
-                        Some(Store::TableNoSingle) => Assumption::ClearAllRegisterSingleInstance,
-                        Some(Store::TableNoWhse) => Assumption::ClearAllWhseRegisterStore,
-                        Some(Store::Tree) => Assumption::ClearAllRegisterTree,
-                        Some(Store::UncalledTree) => Assumption::ClearAllUncalledRegisterTree,
-                        Some(Store::SelfTree) => Assumption::ClearAllSelfHoldingTree,
-                        _ => Assumption::ClearSharedCodeunit,
-                    });
+                    // A store of global kinds and the register of a SingleInstance codeunit are pinned
+                    // (codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al, ClearSharedCodeunitNestedSingleInstance.al).
+                    if let Some(a) = match self.store_kind_in(owner, rc.borrow().object as usize) {
+                        Some(Store::Kinds | Store::TableNoSingle) => None,
+                        Some(Store::TableNoKinds) => Some(Assumption::ClearAllTableNoRegister),
+                        Some(Store::TableNoWhse) => Some(Assumption::ClearAllWhseRegisterStore),
+                        Some(Store::Tree) => Some(Assumption::ClearAllRegisterTree),
+                        Some(Store::UncalledTree) => Some(Assumption::ClearAllUncalledRegisterTree),
+                        Some(Store::SelfTree) => Some(Assumption::ClearAllSelfHoldingTree),
+                        _ => Some(Assumption::ClearSharedCodeunit),
+                    } {
+                        assume(a);
+                    }
                     self.reset_keeping_rows(rc);
                     kept.push(i);
                 }

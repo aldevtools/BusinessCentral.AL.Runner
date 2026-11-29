@@ -154,11 +154,9 @@ pub(crate) fn with_format_string(
         return Ok(());
     }
     if string_cell(integer_kind(v), INTEGER_STRING_CELLS, template, length > 0, fit) {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthIntegerString);
         return Ok(());
     }
     if culture && string_cell(temporal_kind(v), DATE_STRING_CELLS, template, length > 0, fit) {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateString);
         return Ok(());
     }
     Err(format!(

@@ -1827,7 +1827,6 @@ impl Session {
             if st.borrow().visible_route_unmeasured {
                 return unsupported(UNMEASURED_ROUTE);
             }
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VisibleNamesRowFieldReadsYes);
             true
         } else if self.cue_field_visible_live(st, idx) {
             // A CardPart cuegroup's field reads its own Visible from the row shown now (pages/cue_field_visible.rs).
@@ -1862,7 +1861,6 @@ impl Session {
             (Some(_), Some(true)) => st.borrow_mut().visible_route_unmeasured = !self.visible_route_measured(st, true),
             (Some(field), Some(false)) if self.visible_route_measured(st, false) => {
                 // Not pinned yet: the probe's open PR is the only evidence, so a test that expects this error is a flagged pass.
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VisibleNamesRowFieldReadsYes);
                 return Err(error_code(
                     format!("The identifier '{field}' could not be found."),
                     "Expression:Argument",

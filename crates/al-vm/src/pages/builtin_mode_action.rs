@@ -104,7 +104,6 @@ impl Session {
             let (now, cursor) = (st.borrow().mode, st.borrow().cursor);
             match m {
                 PageMethod::Enabled => {
-                    assume(Assumption::ModeActionsBoundToEarlierOpen);
                     return Ok(Value::Boolean(edit == (mode == PageMode::View)));
                 }
                 PageMethod::Invoke
@@ -112,7 +111,6 @@ impl Session {
                         && matches!(now, PageMode::Edit | PageMode::View)
                         && cursor == Cursor::Row =>
                 {
-                    assume(Assumption::ModeActionsBoundToEarlierOpen);
                     return Err(Signal::Error(Box::new(AlError {
                         message: "Server page is not open.".into(),
                         code: al_builtins::native::UNPINNED_ERROR.into(),

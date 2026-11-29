@@ -406,7 +406,6 @@ impl Session {
         // Whether this Insert's own error stays pending or comes out with the 5th row hangs on a count of five that a read
         // outside the record methods started again: not measured.
         if duplicate && self.tx.open.insert_buffer[i].sent_by_indirect_read {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskInsertQueue);
         }
         let pending = self
             .tx
@@ -565,7 +564,6 @@ impl Session {
             );
         }
         if queued_any {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskInsertQueue);
         }
         Ok(view.map(|view| std::mem::replace(&mut self.store, view)))
     }

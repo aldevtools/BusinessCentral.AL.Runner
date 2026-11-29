@@ -134,7 +134,6 @@ impl Session {
             return Ok(());
         }
         if let Some(next) = self.measured_step_after_test_filter(st, m, target, field_read) {
-            assume(Assumption::PartLeftViewTestFilter);
             st.borrow_mut().left_view_test_filter = next;
             return Ok(());
         }

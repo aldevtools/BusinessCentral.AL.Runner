@@ -79,12 +79,8 @@ impl Session {
         );
         if fresh {
             // After a rollback in a codeunit's first test method the set takes effect as after a Commit
-            // (session-system/TxTypeFirstTestMethod.al of corpus pull request 1520, the asserterror cells).
-            let mut marks = al_builtins::assumptions::HitBits::default();
-            if self.tx.runner_tx_rolled_back {
-                al_builtins::assumptions::assume(Assumption::FirstTestRollbackEndsRunnerTransaction);
-                marks = marks.with(Assumption::FirstTestRollbackEndsRunnerTransaction);
-            }
+            // (session-system/TxTypeFirstTestMethod.al, pinned: the asserterror cells).
+            let marks = al_builtins::assumptions::HitBits::default();
             (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks, unknown: false });
             return Ok(Value::Null);
         }

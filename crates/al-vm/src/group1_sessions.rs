@@ -356,7 +356,6 @@ impl Group1Filters {
     /// session entry it runs without, or a later one on a table whose filter a worker set. It runs through the assumption.
     fn note_worker_session(&self, table: u32) {
         if self.kept_aside(table).is_some() || self.worker_ended.contains(&table) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerFilterGroupOne);
         }
     }
 
@@ -893,7 +892,6 @@ impl Session {
             && self.shared_write_runs_no_code(rec, op);
         if shared {
             if matches!(op, Group1Op::RecordRef(m) if rr_probe_call(m, args.len())) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RecordRefMetadataGlobalFilter);
             }
             return Ok(Group1Use::Shared {
                 table,
