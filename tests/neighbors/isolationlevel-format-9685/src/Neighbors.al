@@ -1,24 +1,25 @@
-// Neighbors of the IsolationLevel Format rule (al-builtins format.rs `isolation_level_text`): one test per value, Format
-// number, length and source the rule reads. Each test raises its answer as an error, as the reporter's repro does.
+// Neighbors of the IsolationLevel Format and Evaluate rules (al-builtins format.rs `isolation_level_text`, evaluate/option_text.rs
+// `field`): one test per value, Format number, length, source and Evaluate target the rules read. Each test raises its answer as
+// an error, as the reporter's repro does. A cell that refuses mid-run on main or head has a codeunit of its own, so no refusal
+// hides another cell.
 codeunit 51002 "Iso Format Neighbors"
 {
     Subtype = Test;
 
-    local procedure All(V: IsolationLevel): Text
-    begin
-        exit(Format(V) + '|' + Format(V, 0, 0) + '|' + Format(V, 0, 1) + '|' + Format(V, 0, 2) + '|' + Format(V, 0, 9));
-    end;
-
     [Test]
     procedure DefaultAllNumbers()
+    var
+        Helpers: Codeunit "Iso Helpers";
     begin
-        Error('V:[%1]', All(IsolationLevel::Default));
+        Error('V:[%1]', Helpers.All(IsolationLevel::Default));
     end;
 
     [Test]
     procedure ReadUncommittedAllNumbers()
+    var
+        Helpers: Codeunit "Iso Helpers";
     begin
-        Error('V:[%1]', All(IsolationLevel::ReadUncommitted));
+        Error('V:[%1]', Helpers.All(IsolationLevel::ReadUncommitted));
     end;
 
     [Test]
@@ -104,18 +105,6 @@ codeunit 51002 "Iso Format Neighbors"
     end;
 
     [Test]
-    procedure ReadUncommittedLength5Format9()
-    begin
-        Error('V:[%1]', Format(IsolationLevel::ReadUncommitted, 5, 9));
-    end;
-
-    [Test]
-    procedure ReadUncommittedLength5Format2()
-    begin
-        Error('V:[%1]', Format(IsolationLevel::ReadUncommitted, 5, 2));
-    end;
-
-    [Test]
     procedure ReadUncommittedLength5Format0()
     begin
         Error('V:[%1]', Format(IsolationLevel::ReadUncommitted, 5, 0));
@@ -133,46 +122,21 @@ codeunit 51002 "Iso Format Neighbors"
         Error('V:[%1]', Format(IsolationLevel::Default, 5, 2));
     end;
 
-    [TryFunction]
-    local procedure TryEval(Src: Text)
-    var
-        V: IsolationLevel;
-    begin
-        Evaluate(V, Src);
-    end;
-
     [Test]
     procedure EvaluateStatement5Text()
+    var
+        Helpers: Codeunit "Iso Helpers";
     begin
-        if TryEval('5') then;
+        if Helpers.TryEval('5') then;
         Error('V:[%1]', GetLastErrorText());
     end;
 
     [Test]
     procedure EvaluateStatement10Text()
+    var
+        Helpers: Codeunit "Iso Helpers";
     begin
-        if TryEval('10') then;
-        Error('V:[%1]', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure EvaluateStatement11Text()
-    begin
-        if TryEval('11') then;
-        Error('V:[%1]', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure EvaluateStatementBlank5Text()
-    begin
-        if TryEval(' 5') then;
-        Error('V:[%1]', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure EvaluateStatementNopeText()
-    begin
-        if TryEval('Nope') then;
+        if Helpers.TryEval('10') then;
         Error('V:[%1]', GetLastErrorText());
     end;
 
@@ -184,71 +148,62 @@ codeunit 51002 "Iso Format Neighbors"
         asserterror Evaluate(V, '5');
         Error('V:[%1]', GetLastErrorText());
     end;
-
-    [Test]
-    procedure VariantReadUncommittedFormat2()
-    var
-        X: Variant;
-    begin
-        X := IsolationLevel::ReadUncommitted;
-        Error('V:[%1]', Format(X, 0, 2));
-    end;
-
-    [Test]
-    procedure TemplateReadUncommittedStandard2()
-    begin
-        Error('V:[%1]', Format(IsolationLevel::ReadUncommitted, 0, '<Standard Format,2>'));
-    end;
 }
 
-// The cells that refuse on the head build mid-run, each in its own codeunit, so no refusal hides another cell.
-codeunit 51003 "Iso Evaluate Code"
+codeunit 51003 "Iso Helpers"
 {
-    Subtype = Test;
+    var
+        GlobalLevel: IsolationLevel;
+
+    procedure All(V: IsolationLevel): Text
+    begin
+        exit(Format(V) + '|' + Format(V, 0, 0) + '|' + Format(V, 0, 1) + '|' + Format(V, 0, 2) + '|' + Format(V, 0, 9));
+    end;
 
     [TryFunction]
-    local procedure TryEval(Src: Text)
+    procedure TryEval(Src: Text)
     var
         V: IsolationLevel;
     begin
         Evaluate(V, Src);
     end;
 
-    [Test]
-    procedure EvaluateStatement5Code()
-    begin
-        if TryEval('5') then;
-        Error('V:[%1]', GetLastErrorCode());
-    end;
-}
-
-codeunit 51007 "Iso Evaluate Uncaught"
-{
-    Subtype = Test;
-
-    [Test]
-    procedure EvaluateStatement5Uncaught()
+    [TryFunction]
+    procedure TryEvalUserOption(Src: Text)
     var
-        V: IsolationLevel;
+        V: Option Default,ReadUncommitted,ReadCommitted,RepeatableRead,UpdLock;
     begin
-        Evaluate(V, '5');
+        Evaluate(V, Src);
+    end;
+
+    [TryFunction]
+    procedure TryEvalPlainField(var Row: Record "Iso Opt Row"; Src: Text)
+    begin
+        Evaluate(Row.Plain, Src);
+    end;
+
+    [TryFunction]
+    procedure TryEvalCaptionedField(var Row: Record "Iso Opt Row"; Src: Text)
+    begin
+        Evaluate(Row.Captioned, Src);
+    end;
+
+    // A global IsolationLevel variable as the Evaluate target.
+    [TryFunction]
+    procedure TryEvalGlobal(Src: Text)
+    begin
+        Evaluate(GlobalLevel, Src);
+    end;
+
+    // A `var` IsolationLevel parameter as the Evaluate target.
+    [TryFunction]
+    procedure TryEvalParameter(var Level: IsolationLevel; Src: Text)
+    begin
+        Evaluate(Level, Src);
     end;
 }
 
-codeunit 51004 "Iso Evaluate Used"
-{
-    Subtype = Test;
-
-    [Test]
-    procedure EvaluateResultUsed5()
-    var
-        V: IsolationLevel;
-    begin
-        Error('V:[%1]', Evaluate(V, '5'));
-    end;
-}
-
-table 51005 "Iso Opt Row"
+table 51004 "Iso Opt Row"
 {
     fields
     {
@@ -263,32 +218,10 @@ table 51005 "Iso Opt Row"
     keys { key(PK; "Key") { Clustered = true; } }
 }
 
-// A user Option with the IsolationLevel members (no IsolationLevel value), and an IsolationLevel global or `var` parameter as the
-// Evaluate target (not the measured local): every cell gives main's answer.
-codeunit 51006 "Iso User Option Neighbors"
+// A user Option with the IsolationLevel members is no IsolationLevel value: main's answer.
+codeunit 51005 "Iso User Option Neighbors"
 {
     Subtype = Test;
-
-    var
-        GlobalLevel: IsolationLevel;
-
-    [Test]
-    procedure UserOptionSameMembersFormat2()
-    var
-        V: Option Default,ReadUncommitted,ReadCommitted,RepeatableRead,UpdLock;
-    begin
-        V := V::ReadUncommitted;
-        Error('V:[%1]', Format(V, 0, 2));
-    end;
-
-    [Test]
-    procedure UserOptionSameMembersFormat9()
-    var
-        V: Option Default,ReadUncommitted,ReadCommitted,RepeatableRead,UpdLock;
-    begin
-        V := V::ReadUncommitted;
-        Error('V:[%1]', Format(V, 0, 9));
-    end;
 
     [Test]
     procedure UserOptionReadCommittedFormat9()
@@ -299,50 +232,188 @@ codeunit 51006 "Iso User Option Neighbors"
         Error('V:[%1]', Format(V, 0, 9));
     end;
 
-    [TryFunction]
-    local procedure TryEvalUserOption(Src: Text)
-    var
-        V: Option Default,ReadUncommitted,ReadCommitted,RepeatableRead,UpdLock;
-    begin
-        Evaluate(V, Src);
-    end;
-
     [Test]
     procedure UserOptionSameMembersEvaluate5()
+    var
+        Helpers: Codeunit "Iso Helpers";
     begin
-        if TryEvalUserOption('5') then;
+        if Helpers.TryEvalUserOption('5') then;
         Error('V:[%1]', GetLastErrorText());
-    end;
-
-    [TryFunction]
-    local procedure TryEvalPlainField(var Row: Record "Iso Opt Row"; Src: Text)
-    begin
-        Evaluate(Row.Plain, Src);
     end;
 
     [Test]
     procedure UserOptionFieldEvaluate5()
     var
+        Helpers: Codeunit "Iso Helpers";
         Row: Record "Iso Opt Row";
     begin
-        if TryEvalPlainField(Row, '5') then;
+        if Helpers.TryEvalPlainField(Row, '5') then;
         Error('V:[%1]', GetLastErrorText());
     end;
+}
 
-    [TryFunction]
-    local procedure TryEvalCaptionedField(var Row: Record "Iso Opt Row"; Src: Text)
+codeunit 51010 "Iso Alone 51010"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReadUncommittedLength5Format9()
     begin
-        Evaluate(Row.Captioned, Src);
+        Error('V:[%1]', Format(IsolationLevel::ReadUncommitted, 5, 9));
     end;
+}
+
+codeunit 51011 "Iso Alone 51011"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReadUncommittedLength5Format2()
+    begin
+        Error('V:[%1]', Format(IsolationLevel::ReadUncommitted, 5, 2));
+    end;
+}
+
+codeunit 51012 "Iso Alone 51012"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure EvaluateStatement11Text()
+    var
+        Helpers: Codeunit "Iso Helpers";
+    begin
+        if Helpers.TryEval('11') then;
+        Error('V:[%1]', GetLastErrorText());
+    end;
+}
+
+codeunit 51013 "Iso Alone 51013"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure EvaluateStatementBlank5Text()
+    var
+        Helpers: Codeunit "Iso Helpers";
+    begin
+        if Helpers.TryEval(' 5') then;
+        Error('V:[%1]', GetLastErrorText());
+    end;
+}
+
+codeunit 51014 "Iso Alone 51014"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure EvaluateStatementNopeText()
+    var
+        Helpers: Codeunit "Iso Helpers";
+    begin
+        if Helpers.TryEval('Nope') then;
+        Error('V:[%1]', GetLastErrorText());
+    end;
+}
+
+codeunit 51015 "Iso Alone 51015"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure VariantReadUncommittedFormat2()
+    var
+        X: Variant;
+    begin
+        X := IsolationLevel::ReadUncommitted;
+        Error('V:[%1]', Format(X, 0, 2));
+    end;
+}
+
+codeunit 51016 "Iso Alone 51016"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TemplateReadUncommittedStandard2()
+    begin
+        Error('V:[%1]', Format(IsolationLevel::ReadUncommitted, 0, '<Standard Format,2>'));
+    end;
+}
+
+codeunit 51017 "Iso Alone 51017"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure EvaluateStatement5Code()
+    var
+        Helpers: Codeunit "Iso Helpers";
+    begin
+        if Helpers.TryEval('5') then;
+        Error('V:[%1]', GetLastErrorCode());
+    end;
+}
+
+codeunit 51018 "Iso Alone 51018"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure EvaluateResultUsed5()
+    var
+        V: IsolationLevel;
+    begin
+        Error('V:[%1]', Evaluate(V, '5'));
+    end;
+}
+
+codeunit 51019 "Iso Alone 51019"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure UserOptionSameMembersFormat2()
+    var
+        V: Option Default,ReadUncommitted,ReadCommitted,RepeatableRead,UpdLock;
+    begin
+        V := V::ReadUncommitted;
+        Error('V:[%1]', Format(V, 0, 2));
+    end;
+}
+
+codeunit 51020 "Iso Alone 51020"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure UserOptionSameMembersFormat9()
+    var
+        V: Option Default,ReadUncommitted,ReadCommitted,RepeatableRead,UpdLock;
+    begin
+        V := V::ReadUncommitted;
+        Error('V:[%1]', Format(V, 0, 9));
+    end;
+}
+
+codeunit 51021 "Iso Alone 51021"
+{
+    Subtype = Test;
 
     [Test]
     procedure UserOptionCaptionedFieldEvaluate5()
     var
+        Helpers: Codeunit "Iso Helpers";
         Row: Record "Iso Opt Row";
     begin
-        if TryEvalCaptionedField(Row, '5') then;
+        if Helpers.TryEvalCaptionedField(Row, '5') then;
         Error('V:[%1]', GetLastErrorText());
     end;
+}
+
+codeunit 51022 "Iso Alone 51022"
+{
+    Subtype = Test;
 
     [Test]
     procedure UserOptionCaptionedFieldFormat2()
@@ -352,6 +423,11 @@ codeunit 51006 "Iso User Option Neighbors"
         Row.Captioned := Row.Captioned::ReadUncommitted;
         Error('V:[%1]', Format(Row.Captioned, 0, 2));
     end;
+}
+
+codeunit 51023 "Iso Alone 51023"
+{
+    Subtype = Test;
 
     [Test]
     procedure UserOptionPlainFieldFormat9()
@@ -361,32 +437,46 @@ codeunit 51006 "Iso User Option Neighbors"
         Row.Plain := Row.Plain::ReadUncommitted;
         Error('V:[%1]', Format(Row.Plain, 0, 9));
     end;
+}
 
-    [TryFunction]
-    local procedure TryEvalGlobal(Src: Text)
-    begin
-        Evaluate(GlobalLevel, Src);
-    end;
+codeunit 51024 "Iso Alone 51024"
+{
+    Subtype = Test;
 
     [Test]
     procedure EvaluateGlobalIsolationLevel5()
+    var
+        Helpers: Codeunit "Iso Helpers";
     begin
-        if TryEvalGlobal('5') then;
+        if Helpers.TryEvalGlobal('5') then;
         Error('V:[%1]', GetLastErrorText());
     end;
+}
 
-    [TryFunction]
-    local procedure TryEvalParameter(var Level: IsolationLevel; Src: Text)
-    begin
-        Evaluate(Level, Src);
-    end;
+codeunit 51025 "Iso Alone 51025"
+{
+    Subtype = Test;
 
     [Test]
     procedure EvaluateVarParameterIsolationLevel5()
     var
+        Helpers: Codeunit "Iso Helpers";
         V: IsolationLevel;
     begin
-        if TryEvalParameter(V, '5') then;
+        if Helpers.TryEvalParameter(V, '5') then;
         Error('V:[%1]', GetLastErrorText());
+    end;
+}
+
+codeunit 51026 "Iso Alone 51026"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure EvaluateStatement5Uncaught()
+    var
+        V: IsolationLevel;
+    begin
+        Evaluate(V, '5');
     end;
 }
