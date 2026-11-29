@@ -505,13 +505,13 @@ impl Session {
 
     /// `CurrPage.Update(save)` ran in the SetValue or action of the cells that runs now; on a tree page outside the cells' steps
     /// it refuses (`tree_update_off_cells`).
-    pub(super) fn validate_view_update(&self, st: &St, save: bool) -> Result<(), Signal> {
+    pub(super) fn validate_view_update(&mut self, st: &St, save: bool) -> Result<(), Signal> {
         let running = {
             let s = st.borrow();
             s.validate_view.pending.is_some() && !s.validate_view.off
         };
         if !running {
-            if self.tree_update_off_cells(st) {
+            if self.tree_update_off_cells(st) && !self.tree_update_keeps_mains_path(st, save)? {
                 return unsupported(TREE_OFF_CELLS);
             }
             return Ok(());
@@ -522,6 +522,19 @@ impl Session {
             p.typed = typed;
         }
         Ok(())
+    }
+
+    /// Off the cells, `CurrPage.Update(true)` whose filter left the page's row out of the view keeps main's path on a tree: main
+    /// raises no error and saves the typed row, as BC (tests/neighbors/8846-tree-dropped-row DropTreeTrue_FirstRow `none|A2,B,C,`,
+    /// as the neighbor reads on BC, al-runner issue 8846; a view left without rows refuses on main's path).
+    /// Every other off-cell Update on a tree refuses (`tree_update_off_cells`).
+    fn tree_update_keeps_mains_path(&mut self, st: &St, save: bool) -> Result<bool, Signal> {
+        if !save {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let key = self.table(&rec)?.primary_key(&rec.borrow().fields);
+        Ok(self.view_index(&rec, &key)?.is_none())
     }
 
     /// `CurrPage.Update` in the OnValidate of a control in the repeater, bound to a field of Rec, of a top-level page of
@@ -606,8 +619,9 @@ impl Session {
             if ran {
                 return unmeasured(Some(page));
             }
-            // A tree page's refresh off the cells is no longer main's (`tree_update_off_cells`).
-            if page.tree() {
+            // A tree page's refresh off the cells is no longer main's (`tree_update_off_cells`), but where main's is measured
+            // (`tree_update_keeps_mains_path`).
+            if page.tree() && !self.tree_update_keeps_mains_path(st, update == Upd::True)? {
                 return unsupported(TREE_OFF_CELLS);
             }
             let mut s = st.borrow_mut();

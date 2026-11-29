@@ -19,8 +19,9 @@ const PROBE_READS: &str =
 const UNMEASURED: &str =
     "a call on a page of ListValidateFilterRefresh.al after the page read its row or the view again";
 
-/// The refusal of CurrPage.Update in a repeater control's OnValidate on a tree List page off the cells.
-const TREE_OFF: &str =
+/// The refusal of CurrPage.Update in a repeater control's OnValidate on a tree List page off the cells (al-vm
+/// pages/validate_view_refresh.rs `tree_update_off_cells`).
+pub(super) const TREE_OFF: &str =
     "CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside";
 
 /// The refusal of Last right after a TestPage filter on page 97584 (ListValidateFilterRefresh.al:934).

@@ -5,6 +5,7 @@
 //! tests/neighbors/8846-tree-dropped-row and 8833-tree-update-false-refresh hold them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
+use super::validate_view_refresh_8698::TREE_OFF;
 use al_builtins::assumptions::Assumption::TreeValidateViewRefresh;
 use al_test_cli::report::Outcome;
 
@@ -73,18 +74,13 @@ fn neighbors_past_the_cells() {
     let o = outcomes(&src, "LT TDN Tests");
     let bad: Vec<_> = o
         .iter()
-        .filter(|(n, r, marks)| {
-            !match n.as_str() {
-                "DropTreeTrue_FirstRow" => *r == Outcome::Pass && marks.is_empty(),
-                "DropTreeCollapsed_FirstRow" | "DropTreeCurr_FirstRow" => {
-                    *r == Outcome::Pass && *marks == [TreeValidateViewRefresh]
-                }
-                "DropTree_NoRowLeft" => {
-                    marks.is_empty()
-                        && matches!(r, Outcome::NotRun(why) if why.starts_with("CurrPage.Update on a list whose filters left the row"))
-                }
-                _ => false,
+        .filter(|(n, r, marks)| !match n.as_str() {
+            "DropTreeTrue_FirstRow" => *r == Outcome::Pass && marks.is_empty(),
+            "DropTreeCollapsed_FirstRow" | "DropTreeCurr_FirstRow" => {
+                *r == Outcome::Pass && *marks == [TreeValidateViewRefresh]
             }
+            "DropTree_NoRowLeft" => marks.is_empty() && matches!(r, Outcome::NotRun(why) if why.starts_with(TREE_OFF)),
+            _ => false,
         })
         .collect();
     assert!(o.len() == 4 && bad.is_empty(), "{o:#?}");
@@ -124,7 +120,7 @@ fn shape_neighbors() {
 }
 
 /// The group of each row is part of a cell, by equality: the middle-row shape over the groups G0, G1 and G7, which no cell
-/// measures, keeps main's path (no error, no entry), where G5 runs under the entry.
+/// measures, refuses (al-vm `tree_update_off_cells`; main failed it), where G5 runs under the entry.
 #[test]
 fn rows_in_groups_no_cell_holds_keep_mains_path() {
     let src = include_str!("../../../../tests/neighbors/8846-tree-dropped-row/src/ShapeNeighbors.al");
@@ -136,7 +132,7 @@ fn rows_in_groups_no_cell_holds_keep_mains_path() {
     let o = outcomes(&other, "LT TDN Shape Tests");
     let middle = o.iter().find(|(n, ..)| n == "GroupsG5G1G0_MiddleRowDrops");
     assert!(
-        matches!(middle, Some((_, Outcome::Fail(_), marks)) if marks.is_empty()),
+        matches!(middle, Some((_, Outcome::NotRun(why), marks)) if why.starts_with(TREE_OFF) && marks.is_empty()),
         "{o:#?}"
     );
 }
