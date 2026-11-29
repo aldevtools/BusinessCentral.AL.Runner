@@ -85,6 +85,7 @@ fn run(code: &str) -> String {
             app: Some(0),
             runner: None,
             driver: None,
+            codeunits: None,
         }],
         &RunOptions {
             execute: true,

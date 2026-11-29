@@ -23,6 +23,7 @@ fn run(code: &str, capture: CaptureConfig) -> al_testrun::runtime::TestResult {
             app: Some(0),
             runner: None,
             driver: None,
+            codeunits: None,
         }],
         &RunOptions {
             execute: true,

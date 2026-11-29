@@ -122,8 +122,9 @@ fn scan_tests(
     let mut out = Vec::new();
     for (si, suite) in suites.iter().enumerate() {
         for (ai, id, name, tests) in &found {
-            let picked =
-                suite.app.is_none_or(|a| a == *ai) && opts.only.as_ref().is_none_or(|only| only.contains(&(*ai, *id)));
+            let picked = suite.app.is_none_or(|a| a == *ai)
+                && suite.codeunits.as_ref().is_none_or(|r| r.contains(id))
+                && opts.only.as_ref().is_none_or(|only| only.contains(&(*ai, *id)));
             if picked {
                 out.extend(tests.iter().map(|t| (si, *ai, *id, name.clone(), t.clone())));
             }

@@ -1712,6 +1712,7 @@ fn test_inner(
                 app: Some(i),
                 runner: None,
                 driver: None,
+                codeunits: None,
             })
             .collect()
     } else {

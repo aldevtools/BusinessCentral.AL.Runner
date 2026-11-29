@@ -1358,6 +1358,7 @@ fn run_version_inner(
         app: None,
         runner: None,
         driver: None,
+        codeunits: None,
     }];
     // The main run takes the corpus app's test codeunits only, as before; another pass does not run them.
     runs[0].app = Some(main_app);
@@ -1372,6 +1373,7 @@ fn run_version_inner(
             runner: suite.runner,
             // ADR-074: the driver the suite's oracle was recorded with (its format says which).
             driver: Some(suite.format.driver()),
+            codeunits: suite.codeunit_range()?,
         });
     }
     // A selection roots the compile at the selected test codeunits (app index, object id); so does a pass without the

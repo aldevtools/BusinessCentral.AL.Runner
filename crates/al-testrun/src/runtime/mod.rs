@@ -1250,6 +1250,10 @@ fn is_selected_test(lowered: &Lowered, oi: usize, suite: &SuiteRun, only: &Optio
     o.is_kind(al_ir::ObjKind::Codeunit)
         && !lowered.dependency[oi]
         && suite.app.is_none_or(|a| o.app as usize == a)
+        && suite
+            .codeunits
+            .as_ref()
+            .is_none_or(|r| o.id.is_some_and(|id| r.contains(&id)))
         && only
             .as_ref()
             .is_none_or(|only| o.id.is_some_and(|id| only.contains(&(o.app as usize, id))))
@@ -1356,6 +1360,8 @@ mod install_once;
 #[cfg(test)]
 mod install_reads_tests;
 mod install_snapshot;
+#[cfg(test)]
+mod install_tests;
 #[cfg(test)]
 mod install_unknown_tests;
 mod internals_grant;

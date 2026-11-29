@@ -307,12 +307,14 @@ fn a_chain_member_of_the_next_suite_starts_with_fresh_single_instances() {
                 app: Some(0),
                 runner: None,
                 driver: None,
+                codeunits: None,
             },
             SuiteRun {
                 name: "second".into(),
                 app: Some(1),
                 runner: None,
                 driver: None,
+                codeunits: None,
             },
         ],
         &RunOptions {
