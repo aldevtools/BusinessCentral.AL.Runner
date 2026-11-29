@@ -368,12 +368,16 @@ fn a_read_between_keeps_the_current_value() {
     assert!(take_hits().is_empty());
 }
 
-/// OpenView is not the repro's open: the current value stays, as on main.
+/// OpenView is not the repro's open: the current value stays, as on main. Its Filter.SetFilter lands the List with
+/// OnAfterGetRecord alone on a row, as main reads it, under assumption `testpage-filter-after-get-record-only-reads`.
 #[test]
 fn open_view_keeps_the_current_value() {
     take_hits();
     assert_eq!(text(run_in(&src(), "T", "OpenView")), "No");
-    assert!(take_hits().is_empty());
+    assert_eq!(
+        take_hits(),
+        vec![al_builtins::assumptions::Assumption::TestpageFilterAfterGetRecordOnlyReads]
+    );
 }
 
 /// Runs `proc` and asserts its answer, the variables' current value as on main, and that no assumption was taken.

@@ -3,7 +3,9 @@
 //! (corpus testpage/filters/TestTestFilter.al, TestTestFilterFilterGroups.al).
 
 use super::part_filter_find::FindPartAt;
+use super::pinned_shape::TestCall;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
@@ -235,20 +237,32 @@ impl Session {
 
     /// After `Filter.SetFilter` a top-level List page whose row triggers are OnAfterGetRecord alone and whose view holds a row
     /// reads its window, and the runner then reads the row it stands on once more, as on a page with OnAfterGetCurrRecord
-    /// (pages/triggers/PnF04ListOpenReads.al:165 ListOpen_FilteredView `RRRRC` over two rows). On the page with
-    /// OnAfterGetRecord alone BC reads only the window over the filter and the Last after it
-    /// (pages/currpage/ListValidateFilterRefresh.al:934 List_ResetAfterTestFilterUpdateFalse `open`, page 97584: `B;C;`, the
-    /// runner `B;C;B;`); which step reads which row is not measured, so the shape refuses.
-    fn refuse_filter_landing_after_get_record_only(&self, st: &St, set_filter: bool) -> Result<(), Signal> {
+    /// (pages/triggers/PnF04ListOpenReads.al:165 ListOpen_FilteredView `RRRRC` over two rows). Which step reads which row on the
+    /// page with OnAfterGetRecord alone is not measured: main's reads run under assumption
+    /// `testpage-filter-after-get-record-only-reads`. On a page opened with OpenEdit a Last as the test's next call refuses
+    /// (`refuse_last_after_filter_landing`): BC reads `B;C;` over the filter and the Last, the runner `B;C;B;`
+    /// (pages/currpage/ListValidateFilterRefresh.al:934 List_ResetAfterTestFilterUpdateFalse `open`, page 97584).
+    fn filter_landing_after_get_record_only(&self, st: &St, set_filter: bool) {
         let shape = set_filter
             && st.borrow().host.is_none()
             && st.borrow().cursor == Cursor::Row
             && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::List)
             && self.declares_only_after_get_record(st);
         if shape {
+            assume(Assumption::TestpageFilterAfterGetRecordOnlyReads);
+            let edit = st.borrow().mode == PageMode::Edit;
+            st.borrow_mut().filter_landed_after_get_record_only = edit;
+        }
+    }
+
+    /// The test's call `call` on page `st` after `filter_landing_after_get_record_only` marked it: Last refuses (the shape of
+    /// ListValidateFilterRefresh.al:934); every test call ends the mark. Run by `test_page_op_held` and `test_control_op_held`.
+    pub(super) fn refuse_last_after_filter_landing(st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+        let marked = std::mem::take(&mut st.borrow_mut().filter_landed_after_get_record_only);
+        if marked && call == Some(TestCall::Page(PageMethod::Last)) {
             return unsupported(
-                "TestPage Filter.SetFilter on a List page whose row trigger is OnAfterGetRecord alone, when rows remain: \
-                 which rows Business Central reads after the filter is not measured",
+                "TestPage Last right after a Filter.SetFilter on a List page opened with OpenEdit whose row trigger is \
+                 OnAfterGetRecord alone: Business Central reads fewer rows than the runner (ListValidateFilterRefresh.al:934)",
             );
         }
         Ok(())
@@ -294,7 +308,7 @@ impl Session {
             self.page_first_row(st)
         };
         self.torn_down_on_error(st, r)?;
-        self.refuse_filter_landing_after_get_record_only(st, set_filter)?;
+        self.filter_landing_after_get_record_only(st, set_filter);
         if set_filter && self.part_filter_runs_fn_on_new_line(st) {
             self.run_fn_controls_on_new_line(st)?;
         }

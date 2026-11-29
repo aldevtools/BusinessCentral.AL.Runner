@@ -291,6 +291,7 @@ impl Session {
     pub(super) fn test_page_op_held(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, None, args.len());
+        Self::refuse_last_after_filter_landing(st, call)?;
         self.end_read_at_test_call(st, call);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
@@ -384,6 +385,7 @@ impl Session {
         let st = &c.page;
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
+        Self::refuse_last_after_filter_landing(st, call)?;
         self.end_read_at_test_call(st, call);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;

@@ -156,7 +156,7 @@ impl Session {
 
     /// The page's row triggers are OnAfterGetRecord alone (for a part the only shape the corpus pins; a part with
     /// OnAfterGetCurrRecord, OnFindRecord or OnNextRecord reads differently or is not pinned). Also the TestPage filter's
-    /// refusal (`refuse_filter_landing_after_get_record_only`, filter.rs).
+    /// landing (`filter_landing_after_get_record_only`, filter.rs).
     pub(super) fn declares_only_after_get_record(&self, child: &St) -> bool {
         self.declares(child, "onaftergetrecord")
             && !self.declares(child, "onaftergetcurrrecord")
