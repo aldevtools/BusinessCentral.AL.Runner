@@ -72,13 +72,28 @@ pub fn check(
     }
 }
 
+/// The lines of `text` in paragraphs: a blank line (empty or only whitespace, LF or CRLF) ends one.
+fn paragraphs(text: &str) -> Vec<Vec<&str>> {
+    let mut out: Vec<Vec<&str>> = vec![Vec::new()];
+    for l in text.lines() {
+        if l.trim().is_empty() {
+            if !out.last().is_some_and(Vec::is_empty) {
+                out.push(Vec::new());
+            }
+        } else if let Some(p) = out.last_mut() {
+            p.push(l);
+        }
+    }
+    out
+}
+
 /// The strict list's text without the lines of `stale`. A paragraph (lines between blank lines) left with comments and no
 /// case is dropped with them, so a reason goes with its last case; the first paragraph, the header, always stays.
 pub fn prune(text: &str, stale: &BTreeSet<CaseId>) -> String {
     let mut out = Vec::new();
-    for (n, para) in text.split("\n\n").enumerate() {
+    for (n, para) in paragraphs(text).into_iter().enumerate() {
         let kept: Vec<&str> = para
-            .lines()
+            .into_iter()
             .filter(|l| not_passing::parse(l).map_or(true, |ids| ids.iter().all(|id| !stale.contains(id))))
             .collect();
         let has_case = kept
@@ -103,16 +118,16 @@ pub fn added(base: Option<&BTreeSet<CaseId>>, now: &BTreeSet<CaseId>, text: &str
         Some(b) => now.difference(b).cloned().collect(),
         None => {
             let mut out = BTreeSet::new();
-            for para in text.split("\n\n") {
+            for para in paragraphs(text) {
                 let comment: Vec<&str> = para
-                    .lines()
+                    .iter()
                     .filter_map(|l| l.trim_start().strip_prefix('#'))
                     .map(str::trim)
                     .collect();
                 let reason =
                     comment.first().is_some_and(|c| c.starts_with("not run:")) && names_issue(&comment.join(" "));
                 if !reason {
-                    out.extend(para.lines().filter_map(|l| not_passing::parse(l).ok()).flatten());
+                    out.extend(para.iter().filter_map(|l| not_passing::parse(l).ok()).flatten());
                 }
             }
             out.into_iter().collect()
@@ -274,5 +289,15 @@ mod tests {
                     4 E\n";
         let now = not_passing::parse(text).unwrap();
         assert_eq!(added(None, &now, text), vec![id(2, "C"), id(3, "D"), id(4, "E")]);
+    }
+
+    /// A blank line that is CRLF or holds only spaces still ends a paragraph, so a reason does not cover the next one's cases.
+    #[test]
+    fn a_seed_splits_paragraphs_at_crlf_and_whitespace_only_blank_lines() {
+        for sep in ["\r\n\r\n", "\n   \n", "\n\t\n"] {
+            let text = format!("# header{sep}# not run: a reason that names issue 8917.\n1 A{sep}2 C\n");
+            let now = not_passing::parse(&text).unwrap();
+            assert_eq!(added(None, &now, &text), vec![id(2, "C")], "separator {sep:?}");
+        }
     }
 }
