@@ -13,10 +13,7 @@ use al_ir as ir;
 
 /// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back.
 type RemovedMedia = (al_builtins::media::Id, al_builtins::media::MediaObject);
-use std::cell::RefCell;
-use std::cmp::Ordering;
-use std::rc::Rc;
-use std::sync::Arc;
+use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
 
 mod autoinc;
 mod bg_readisolation_lock;
@@ -361,9 +358,8 @@ pub struct InstallFacts {
     /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
     /// table outside install code is a flagged pass, through each of them.
     pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// Tables of the apps under test refused in a declared company other than the session company: their rows there
-    /// depend on subscribers that do not run there without backup data (decision 5) and that BC runs there (issue 9470,
-    /// al-testrun `install::refuse_company_open_elsewhere`).
+    /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
+    /// al-testrun `install::refuse_company_open_elsewhere`.
     pub company_open_elsewhere: std::collections::HashSet<usize>,
 }
 
