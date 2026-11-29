@@ -24,6 +24,7 @@ mod bg_task_part_moves;
 mod bigtext_write;
 mod blank_enum_list_rows;
 mod blob_copy_platform_fills;
+mod blob_insert_unloaded_runs;
 mod blocked_set_2;
 mod blocked_set_3;
 mod bucket_lowering;
