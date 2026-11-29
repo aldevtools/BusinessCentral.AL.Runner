@@ -1134,6 +1134,7 @@ ADR-071: a refusal carries a stable key and the probe its shape waits for. Each 
 | Key | Area | Probe | Registered in |
 |---|---|---|---|
 | `session.install-events-other-company` | session | runner issue 9470: under --companies without backup data, a dependency app's Company Triggers subscribers (System Application's raise OnAfterInitialization and OnAfterLogin) run only in the session company; corpus PR 1589 (IsInstallSessionTests.al:65) measures them in every company, and serving that needs ADR-046 decision 5 changed (owner decision 2026-11-29: refuse the tables of the apps under test whose rows there depend on those subscribers) | `crates/al-vm/src/refusals/session.install-events-other-company.rs` |
+| `session.install-events-stop-left` | session | runner issue 9659: Company Triggers subscribers that stopped in a partner dependency app's install session left session state the runner does not set back (the Random sequence); main never ran them, and what BC keeps when such a subscriber fails is not measured | `crates/al-vm/src/refusals/session.install-events-stop-left.rs` |
 | `xml.sibling.attribute-or-declaration` | xml | wanted (no probe written yet) | `crates/al-builtins/src/refusals/xml.sibling.attribute-or-declaration.rs` |
 <!-- refusal-keys:end -->
 
