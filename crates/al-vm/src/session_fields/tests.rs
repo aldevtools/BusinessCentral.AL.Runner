@@ -2,7 +2,8 @@
 
 use crate::{Engine, Session};
 
-fn session() -> Session {
+/// A session of an empty program (also for the tests of other modules).
+pub(crate) fn session() -> Session {
     let l = al_testkit::compile("codeunit 50100 Idle { procedure Nothing() begin end; }");
     Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)))
 }
