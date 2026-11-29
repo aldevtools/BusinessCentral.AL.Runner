@@ -130,8 +130,8 @@ pub fn run_codeunit_limited(
 /// RequiredTestIsolation Function or Disabled) shows no runner frame from BC 28 on, so the text ends at the separator
 /// (corpus:"LT RF Callstack Frames Plain", every `Plain` case, BC 28.5 and 29.0; the hub adds no AL frame).
 /// Every other codeunit, and on BC 27 every codeunit, runs under Microsoft's runner 130450
-/// (the file header of corpus:"LT RQ Codeunit A") and shows the six frames (corpus:"LT RF Callstack Frames Plain", every `Handler` case
-/// on BC 27.5, 28.5 and 29.0 and every `Plain` case on 27.5). A run without the corpus routing (`hub_leg` not set) shows
+/// (the file header of corpus:"LT RQ Codeunit A") and shows the six frames (corpus:"LT RF Callstack Frames Handler", every case
+/// on BC 27.5, 28.5 and 29.0, and corpus:"LT RF Callstack Frames Plain", every case on 27.5). A run without the corpus routing (`hub_leg` not set) shows
 /// the six frames, as before the hub leg was told apart.
 pub(crate) fn runner_frames(program: &al_ir::Program, engine: &Engine, hub_leg: bool) -> String {
     if hub_leg

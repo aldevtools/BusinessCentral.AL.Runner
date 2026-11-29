@@ -1629,7 +1629,8 @@ impl Default for HttpRequestState {
     }
 }
 
-/// What an `HttpContent` holds (corpus:"Test HttpRequestMessage"/HttpRequestMessage_SetContentAndHeaders_DoesNotThrow, corpus:"LT HtT Content Text").
+/// What an `HttpContent` holds (corpus:"Test HttpRequestMessage"/HttpRequestMessage_SetContentAndHeaders_DoesNotThrow, corpus:"LT HtT Content Text",
+/// corpus:"LT HtT Content Stream").
 #[derive(Debug, Clone)]
 pub struct HttpContentState {
     /// The body as bytes (text is written as UTF-8).

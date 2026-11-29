@@ -632,7 +632,7 @@ pub(crate) const CP437_HIGH: [char; 128] = [
 
 /// What the Windows tier reads for the code page 437 bytes whose character code page 1252 does not have (corpus
 /// corpus:"LT StT Encodings"/CrossEncodingUtf8ToOthers and CrossEncodingWindowsToOthers, corpus:"W7 Stream Read":
-/// ReadTextWithLength_Utf8Sequences, corpus:"PE Option Enum Probe"): and corpus:"Probe RP SaveAsXml"/FileText (EF BB BF): and corpus:"LT StT Encodings"/RoundTripSameEncoding (B1 is the euro sign): XmlPort byte order mark FF FE (xmlports/import, corpus:"LT PnC XmlPort Format"): only these fifteen bytes are pinned.
+/// ReadTextWithLength_Utf8Sequences, corpus:"PE BigText Probe"): and corpus:"Probe RP SaveAsXml"/FileText (EF BB BF): and corpus:"LT StT Encodings"/RoundTripSameEncoding (B1 is the euro sign): XmlPort byte order mark FF FE (xmlports/import, corpus:"LT PnC XmlPort Format", corpus:"LT PnC XmlPort Triggers"): only these fifteen bytes are pinned.
 const CP437_AS_READ: [(u8, char); 18] = [
     (0xFE, '\u{FE}'),
     (0xB1, '\u{20AC}'),
@@ -2344,8 +2344,8 @@ pub(crate) fn read_serialised_text(stream: &mut Value) -> Result<String, Signal>
                 "reading bytes with NUL characters (UTF-16 text?) from an InStream as UTF-8 (not pinned)".into(),
             ));
         }
-        // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams":
-        // ReadFrom_RestOfStream, `eosAfter` = No), as for `XmlDocument.ReadFrom`.
+        // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams"/ReadFrom_RestOfStream,
+        // `eosAfter` = No), as for `XmlDocument.ReadFrom`.
         Ok(text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text))
     })
 }

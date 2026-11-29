@@ -2,10 +2,12 @@
 //!
 //! Numbers (Integer, BigInteger, Decimal, Char, Byte, an Option's or a Duration's number) convert into each other as a
 //! checked .NET cast: a value outside the target's range, and a Decimal with a fraction into anything but a Decimal, raise
-//! ConversionCast `Overflow under conversion of <source> value <v> to <target>.`, no rounding (corpus:"LT Y31 Cv Integer", LT Y31 Cv
-//! Integer/BigInteger/Decimal/Option/Duration: `Integer_To_Char` -1 and 65536, `Decimal_To_Option` 1.5 and 2147483648.0,
-//! `Option_To_Byte` -1, `Duration_To_Option` 2147483648). A Char and a Byte convert through code page 437 (`Byte_To_Char`
-//! 255 is U+00A0, `Char_To_Byte` 256 is `A`): only ASCII and the values the table holds (`rows::POINTS`).
+//! ConversionCast `Overflow under conversion of <source> value <v> to <target>.`, no rounding (corpus:"LT Y31 Cv Integer",
+//! corpus:"LT Y31 Cv BigInteger", corpus:"LT Y31 Cv Decimal", corpus:"LT Y31 Cv Option", corpus:"LT Y31 Cv Duration":
+//! corpus:"LT Y31 Cv Integer"/Integer_To_Char -1 and 65536, corpus:"LT Y31 Cv Decimal"/Decimal_To_Option 1.5 and
+//! 2147483648.0, corpus:"LT Y31 Cv Option"/Option_To_Byte -1, corpus:"LT Y31 Cv Duration"/Duration_To_Option 2147483648).
+//! A Char and a Byte convert through code page 437 (corpus:"LT Y31 Cv Byte"/Byte_To_Char 255 is U+00A0,
+//! corpus:"LT Y31 Cv Char"/Char_To_Byte 256 is `A`): only ASCII and the values the table holds (`rows::POINTS`).
 
 use super::{Family, Kind, Verdict};
 use crate::native::{Signal, raise};
@@ -174,7 +176,7 @@ pub fn variant_error(v: &Value, t: &RtType) -> Option<Signal> {
 }
 
 /// A Variant holding a value of a kind whose conversion into `t` the matrix pins only from a Variant (a `CvVariant` cell that
-/// gives values): `None` when the cell is not covered or not one of these (LT Y31 Cv Variant, corpus:"LT Y31 Cv Integer").
+/// gives values): `None` when the cell is not covered or not one of these (corpus:"LT Y31 Cv Variant").
 pub fn variant_convert(v: &Value, t: &RtType) -> Option<Result<Value, Signal>> {
     let (src, dst) = (kind_of_value(v)?, kind_of_type(t)?);
     if matches!(super::verdict(Family::CvVariant, src, dst)?, Verdict::Error(..)) {

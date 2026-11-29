@@ -19,7 +19,7 @@ The platform table License Permission (2000000043) is answered row by row from c
 - `corpus:"LT AG License Permission"`: Codeunit 1, 80, 410, 99999999 and the app's own numbers, one object
   of every type at a low number, the customer range (50000-99999) and the ISV range (70000000+), Codeunit 2000000000
   all Yes, Codeunit 0 all blank.
-- `corpus:"LT SS License Permission"` (corpus staging branch): seven object types at 50123, 99999, 70000456,
+- `corpus:"LT SS License Permission"` and `corpus:"LT SS License Permission Top"` (corpus staging branch): seven object types at 50123, 99999, 70000456,
   100000, 1999999999, 2000000000, 2000000001 and 2147483647.
 
 Every other Report, Codeunit or Page from 1 to 99999999 is answered by the assumption
@@ -93,7 +93,7 @@ key outside every System range (-1, 2147483647, -2147483647) raises the permissi
 
 **Disagree.** These pins are not explained by the license file alone:
 
-1. **Page 2000000000 and 2000000001 on BC 28 and 29: Execute only** (`corpus:"LT SS License Permission"`, `#if BC28PLUS`).
+1. **Page 2000000000 and 2000000001 on BC 28 and 29: Execute only** (`corpus:"LT SS License Permission Top"/LicensePermission_PageReportCodeunit_Top`, `#if BC28PLUS`).
    The license grants all five for those pages, and the file is the same for 27, 28 and 29. BC itself must narrow system
    pages from BC 28 on.
 2. **Table 2000000001: Read, Insert, Modify, Execute, no Delete.** The license grants all five for
@@ -280,7 +280,7 @@ license), `al-testrun/src/license.rs` (which license a run uses, report values),
 
 ## Implementation notes (corpus PR 900, 2026-10-31)
 
-Corpus PR 900 (`corpus:"LT Y4 LicPerm Rows"`, `corpus:"LT Y4 Indirect Write"`) pins
+Corpus PR 900 (`corpus:"LT Y4 LicPerm Rows"`, `corpus:"LT Y4 LicPerm System"`, `corpus:"LT Y4 Indirect Write"`) pins
 License Permission rows as the Cronus license of the CI containers gives them. What comes from where, decided without
 owner review:
 

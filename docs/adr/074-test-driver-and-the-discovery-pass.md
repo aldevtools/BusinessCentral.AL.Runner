@@ -5,7 +5,9 @@
 - Date: 2026-11-12
 - Amends: ADR-055 (OnRun rows), ADR-066 decision 2 and owner decision 2 (native rows, discovery "only if
   P6 shows the extra OnRun is observable"), ADR-070 (what a test codeunit starts from).
-- Source: corpus PR 1314 (`corpus:"LT SW OnRun Writes"`), corpus Windows nightly run
+- Source: corpus PR 1314 (`corpus:"LT SW OnRun Writes"`, `corpus:"LT SW OnRun Raises Discovery"`,
+  `corpus:"LT SW OnRun Raises"`, `corpus:"LT SW OnRun Quiet"`, `corpus:"LT SW OnRun Calls Test"`,
+  `corpus:"LT SW OnRun Reader"`), corpus Windows nightly run
   43058375098 (BC 28.4, artifact 13889917561), the pinned Linux oracles `oracle/<major>/junit.xml`, and the Test Runner
   app source of BC 29.0 (`Test Runner.Source.zip` in the artifact cache, not committed).
 
@@ -25,8 +27,8 @@ Get Methods" runs each test codeunit and answers true for `OnRun` (`TestRunnerGe
   the run starts. The run calls OnRun again, inside 130450's codeunit isolation: its row 2 is seen by the test and rolled
   back after the codeunit. An OnRun that raises only in the discovery pass leaves the codeunit with no method rows (no
   result rows at all); one that raises only in the run is Skipped with its methods listed as not executed.
-- `corpus:"LT RQ Codeunit A"` in the same nightly (`xunit-al-language.xml`): `RQ_C02_SecondTest`,
-  `RQ_F02_SecondTest` and `RQ_D02_SecondTest` fail with "expected [notes = 6] but was [notes = 8]": the OnRun of the A
+- In the same nightly (`xunit-al-language.xml`): `corpus:"LT RQ Codeunit A"/RQ_C02_SecondTest`,
+  `corpus:"LT RQ Function A"/RQ_F02_SecondTest` and `corpus:"LT RQ Disabled A"/RQ_D02_SecondTest` fail with "expected [notes = 6] but was [notes = 8]": the OnRun of the A
   codeunit ran twice in the session. `RQ_C11` and `RQ_F11` see OnRun's committed row (the discovery row).
 
 **The corpus Linux legs (bc-linux's runner; the main oracle).** On BC 28 and later a test codeunit without
@@ -96,7 +98,8 @@ Not pinned under `bccontainerhelper`, refused or kept as today until a probe lan
 ## Conformance
 
 - `crates/al-test-cli/tests/suite/isolation_probe.rs`: the `onrun-runner` suite against `xunit-onrun-runner.xml`.
-- The Linux oracles stay green: `corpus:"LT RQ Codeunit A"` `RQ_C02`, `RQ_F02`, `RQ_D02` on BC 27, 28, 29.
+- The Linux oracles stay green: `corpus:"LT RQ Codeunit A"/RQ_C02_SecondTest`, `corpus:"LT RQ Function A"/RQ_F02_SecondTest`,
+  `corpus:"LT RQ Disabled A"/RQ_D02_SecondTest` on BC 27, 28, 29.
 
 ## Decision (owner, 2026-11-12)
 

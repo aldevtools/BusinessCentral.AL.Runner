@@ -47,8 +47,8 @@ its procedure name (`al-testrun` `runtime/run.rs`, `test_handlers_refusal`, `dat
 
 - `crates/al-test-cli/tests/suite/test_framework_refusals.rs`: the refusals that hold until this ADR is accepted.
 - `crates/al-test-cli/tests/suite/data_driven_tests.rs`: decision 2 as built (2026-10-30). The row shape is
-  `Procedure[identifier]`, pinned by corpus `corpus:"LT BI DD Calls"` (corpus
-  PR 861: the BC 29 reference run in its header and the result names of the corpus CI on BC 29). No `CaseId` field was
+  `Procedure[identifier]`, pinned by the file header of `corpus:"LT BI DD Calls"` (corpus
+  PR 861: the BC 29 reference run in it) and the result names of the corpus CI on BC 29. No `CaseId` field was
   added: the case name is the test name of the row, so every consumer of the result model works unchanged.
 
 ## Note (2026-10-31): unpinned error texts, opt-in (al-runner issue 6487)

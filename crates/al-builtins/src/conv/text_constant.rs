@@ -7,7 +7,7 @@
 //! - The kind tests read the receiver itself (`Value::is_kind`), and `Format(V)` reads the TextConstant
 //!   (corpus:"LT VaT TextConst"/TextConst_In_Variant `format`; corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests): this module leaves those alone.
 //! - Into a Text or Code variable or parameter the text is read, for both declarations (corpus:"LT VaT TextConst"/TextConst_In_Variant
-//!   `to_text`, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests `textParam`, `code`; corpus:"LT Y81 Label Variant 1", codeunits 94256 to 94258, for a Label). What the
+//!   `to_text`, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests `textParam`, `code`; corpus:"LT Y81 Label Variant 4", corpus:"LT Y81 Label Variant 5" and corpus:"LT Y81 Label Variant 6", for a Label). What the
 //!   slot then does with the text (its length) is the rule for any text.
 //! - Any other reader of a Label gets a Text: the value a Label in a Variant was before the TextConstant existed, kept.
 //!   That includes a comparison or any other operator, and a builtin that takes the Variant by reference (`List.Get`,

@@ -17,14 +17,14 @@ pub(super) fn add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     let last = a.len().saturating_sub(1);
     for (i, arg) in a.iter().enumerate() {
         // An XmlWriteOptions after a node, given to Add of a document or an element, is accepted and adds nothing
-        // (writer TV, corpus branch al-runtime-rs-staging-tv 8ae7ac0b, corpus:"LT DE Xml ReadFrom ZeroByte"
-        // TV_XmlWriteOptions_AsContent_DocumentAdd and _ElementAdd: one child, written as before).
+        // (writer TV, corpus branch al-runtime-rs-staging-tv 8ae7ac0b, corpus:"LT DE Xml Declaration Encoding"/TV_XmlWriteOptions_AsContent_DocumentAdd
+        // and corpus:"LT DE Xml Declaration Encoding"/TV_XmlWriteOptions_AsContent_ElementAdd: one child, written as before).
         if i == last
             && i > 0
             && matches!(arg, Value::Library(name, _) if name.as_str() == "XmlWriteOptions")
             && matches!(kind(&h), "XmlDocument" | "XmlElement")
         {
-            // Pinned by corpus:"LT DE Xml ReadFrom ZeroByte" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
+            // Pinned by corpus:"LT DE Xml Declaration Encoding" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
             continue;
         }
         if doc_blank_text(&h, arg)? {

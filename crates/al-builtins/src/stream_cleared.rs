@@ -71,7 +71,7 @@ pub(crate) fn copy_both_uncreated(used: bool) -> Result<Value, Signal> {
 }
 
 /// The `RecordState::unpinned_buffer` reason of a record after [`import_from_uncreated`] answered: what the record holds after
-/// the import is not implemented (corpus:"LT UH Streams After Import" codeunit 66995 measures it), so its field, a write of it to the store and a copy of it refuse (al-vm `records.rs`
+/// the import is not implemented (corpus:"LT UH Streams After Import" measures it), so its field, a write of it to the store and a copy of it refuse (al-vm `records.rs`
 /// `unpinned_buffer_op` and `copy_refused_mark`, `interp.rs` `read_record_field`, `refs.rs` `gettable_record_copy`, `recmeta.rs`
 /// `format_composite_value`) until a read fills the buffer again. A `Clear` of the variable keeps it.
 pub const UNCREATED_IMPORT_BUFFER: &str = "a record after Media or MediaSet ImportStream from an InStream never created: what its field holds afterwards is not implemented (streams/instream-outstream/UhUntouchedStreamsAfter.al, codeunit 66995)";
