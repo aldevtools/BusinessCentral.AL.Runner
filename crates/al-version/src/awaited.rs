@@ -164,4 +164,15 @@ mod tests {
         }
         assert!(!web_service_session_measured(None));
     }
+
+    #[test]
+    fn the_web_service_client_type_is_measured_on_three_majors() {
+        for v in ["27.0", "27.5", "28.4", "28.5", "29.0", "29.1"] {
+            assert!(web_service_client_type_measured(Some(&target(v))), "{v}");
+        }
+        for v in ["26.5", "30.0"] {
+            assert!(!web_service_client_type_measured(Some(&target(v))), "{v}");
+        }
+        assert!(web_service_client_type_measured(None));
+    }
 }

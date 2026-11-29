@@ -1,8 +1,8 @@
 //! `--no-client` (`Session::set_clientless_session`, al-runner issue 7564): the test session is a session without a client, a
 //! web-service session as the reporter of al-runner issues 8154 and 8028 measured it on BC 28.4 (assumption
 //! `no-client-session`). The routines below run outside a test method (no handler can be bound): GuiAllowed answers false,
-//! flagged, on every major; CurrentClientType and the measured report (report 51440 of issue 8028) are refused there, and every
-//! neighbor of that report is refused; on 27 and 29 the new answers are refused;
+//! flagged, on every major; CurrentClientType answers ODataV4 on 27, 28 and 29 (the probe of al-runner issue 9707); the measured
+//! report (report 51440 of issue 8028) is refused there, and every neighbor of that report is refused; on 27 and 29 the new answers are refused;
 //! the dialogs a page background task worker answers (BjNoGuiDialogs.al, BjNoClientDialogs.al) are refused, since those
 //! answers are not measured in a web-service session. The handler paths are tested in al-testrun
 //! `tests/suite/no_client_session.rs`.
@@ -126,12 +126,31 @@ fn gui_allowed_answers_false_without_a_client() {
     assert!(flagged);
 }
 
-// Al-runner issue 8028: CurrentClientType answers ODataV4 in a web-service session; where the reporter read it is not known.
-// Outside a test method (the routines here, as login code or a test codeunit's OnRun) it is refused (al-runner PR 8163, review
-// round 1).
+/// Runs `routine` without a client on BC `bc`; true when the run marked `no-client-current-is-odata-v4`.
+fn run_marking_current(bc: &str, routine: &str) -> (Result<Value, Signal>, bool) {
+    let mut b = on_major(bc);
+    clear_hits();
+    let r = b.run(routine);
+    (r, take_hits().contains(&Assumption::NoClientCurrentIsODataV4))
+}
+
+// CurrentClientType is ODataV4 in a web-service session outside a test method too (the routines here, as a test codeunit's
+// OnRun), on the three majors: the probe of al-runner issue 9707 read it in a web-service action (tests/al-language-webservice-
+// geturl, cell clienttype; assumption `no-client-current-is-odata-v4`).
 #[test]
-fn current_client_type_outside_a_test_method_is_refused() {
-    refused("Kind");
+fn current_client_type_outside_a_test_method_is_odata_v4() {
+    for bc in ["27.5", "28.4", "29.0"] {
+        let (r, marked) = run_marking_current(bc, "Kind");
+        assert!(matches!(&r, Ok(Value::Text(t)) if t.as_str() == "ODataV4"), "{bc}: {r:?}");
+        assert!(marked, "{bc}");
+    }
+}
+
+// A major the probe did not measure: refused, unmarked.
+#[test]
+fn current_client_type_on_a_major_not_measured_is_refused() {
+    refused_on("30.0", "Kind");
+    assert!(!run_marking_current("30.0", "Kind").1);
 }
 
 // The measured report run in a write transaction is refused (outside a test method it is refused anyway; the neighbors of the
@@ -146,7 +165,7 @@ fn the_measured_report_in_a_write_transaction_is_refused() {
 #[test]
 fn on_the_majors_not_measured_the_new_answers_are_refused() {
     for bc in ["27.5", "29.0"] {
-        for routine in ["ReportRun", "ReportModal", "Link", "Say", "Kind"] {
+        for routine in ["ReportRun", "ReportModal", "Link", "Say"] {
             refused_on(bc, routine);
         }
         let (r, flagged) = run_on_major(bc, "Gui");

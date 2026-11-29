@@ -1,8 +1,9 @@
 //! `GetUrl(ClientType::Current, ...)` under `--no-client` (al-runner issue 9707): the test session is a web-service session
 //! whose client type is ODataV4, and GetUrl with ClientType::Current gives that client type's address: the ODataV4 base
-//! address alone, `/ODataV4/Company('...')` with a company, and the empty text with an object. Measured by the reporter on
-//! BC 28.4 and by the probe app tests/al-language-webservice-geturl (assumption `no-client-current-is-odata-v4`, each pass flagged
-//! with `no-client-session` too). Shapes neither measures are not run; without the option Current keeps the Web address.
+//! address alone, `/ODataV4/Company('...')` with a company, and the empty text with an object. Measured by the reporter and by
+//! the probe app tests/al-language-webservice-geturl on BC 27.5, 28.5 and 29.0 (assumption `no-client-current-is-odata-v4`),
+//! with a filtered record on a Card page the empty text too. Shapes neither measures are not run; without the option Current
+//! keeps the Web address.
 
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppSource;
@@ -60,45 +61,83 @@ fn result<'a>(rt: &'a CorpusRuntime, test: &str) -> &'a TestResult {
         .unwrap_or_else(|| panic!("no result for {test}"))
 }
 
+/// A served GetUrl(Current) cell: marked with the probe's assumption.
 fn flagged(rt: &CorpusRuntime, test: &str) -> bool {
-    let a = &result(rt, test).assumptions;
-    a.contains(&Assumption::NoClientSession) && a.contains(&Assumption::NoClientCurrentIsODataV4)
+    result(rt, test).assumptions.contains(&Assumption::NoClientCurrentIsODataV4)
 }
 
+// The reporter's repro on the three majors the probe measured (tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al,
+// the same cells on each).
 #[test]
 fn the_reporters_repro_gives_the_odata_v4_address_and_the_empty_text() {
-    let rt = run_major(REPRO, true, "28.4");
-    assert_eq!(
-        result(&rt, "CurrentPlain").outcome,
-        Outcome::Fail("GETURL http://localhost:7048/BC/ODataV4".into())
-    );
-    assert_eq!(result(&rt, "CurrentPage").outcome, Outcome::Fail("GETURL ".into()));
-    assert!(flagged(&rt, "CurrentPlain") && flagged(&rt, "CurrentPage"));
+    for bc in ["27.5", "28.4", "29.1"] {
+        let rt = run_major(REPRO, true, bc);
+        assert_eq!(
+            result(&rt, "CurrentPlain").outcome,
+            Outcome::Fail("GETURL http://localhost:7048/BC/ODataV4".into()),
+            "{bc}"
+        );
+        assert_eq!(result(&rt, "CurrentPage").outcome, Outcome::Fail("GETURL ".into()), "{bc}");
+        assert!(flagged(&rt, "CurrentPlain") && flagged(&rt, "CurrentPage"), "{bc}");
+    }
 }
 
-// The neighbors of the measured shapes: other argument lists, the test codeunit's OnRun (outside a test method), and the majors
-// the web-service session is not measured on.
+// The neighbors of the measured shapes: other argument lists, records, published objects and the test codeunit's OnRun.
 const SHAPES: &str = r#"
-table 50100 "NG Row" { fields { field(1; "No."; Code[20]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50100 "NG Row"
+{
+    fields { field(1; "No."; Code[20]) { } field(2; Name; Text[50]) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
 page 50101 "NG Card" { PageType = Card; SourceTable = "NG Row"; }
+page 50102 "NG List" { PageType = List; SourceTable = "NG Row"; }
 page 1314 "NG Published" { PageType = Card; }
+report 50103 "NG Report" { ProcessingOnly = true; dataset { dataitem(Row; "NG Row") { } } }
 xmlport 50104 "NG Xmlport" { schema { textelement(Root) { } } }
+// Codeunit ids that a seeded row names (al-vm platform/seed.rs): 1544 a Tenant Web Service row, 1801 a Web Service row.
+codeunit 1544 "NG Tenant Published" { }
+codeunit 1801 "NG System Published" { }
 
 codeunit 50110 "NG Tests"
 {
     Subtype = Test;
 
-    [Test] procedure Plain() begin Error('URL %1', GetUrl(ClientType::Current)); end;
-    [Test] procedure ObjXmlport() begin Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::XmlPort, Xmlport::"NG Xmlport")); end;
-    [Test] procedure ObjPageNoId() begin Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page)); end;
-    [Test] procedure PageRecord() var R: Record "NG Row"; begin Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
-    [Test] procedure PageRecordFilters() var R: Record "NG Row"; begin Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R, false)); end;
-    [Test] procedure CompanyChars() begin Error('URL %1', GetUrl(ClientType::Current, 'A&B/C''D é')); end;
-    [Test] procedure CompanyPercent() begin Error('URL %1', GetUrl(ClientType::Current, 'A%B')); end;
-    [Test] procedure OtherCompanyPage() begin Error('URL %1', GetUrl(ClientType::Current, 'My Company', ObjectType::Page, Page::"NG Card")); end;
-    [Test] procedure UndeclaredPage() begin Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 50199)); end;
+    local procedure Show(Url: Text) begin Error('URL %1', Url); end;
+    local procedure Row(var R: Record "NG Row") begin R."No." := 'A'; R.Insert(); R.SetRange("No.", 'A'); end;
+
+    [Test] procedure Plain() begin Show(GetUrl(ClientType::Current)); end;
+    [Test] procedure ObjXmlport() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::XmlPort, Xmlport::"NG Xmlport")); end;
+    [Test] procedure ObjPageNoId() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page)); end;
+    [Test] procedure ObjPageZero() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 0)); end;
+    [Test] procedure CompanyChars() begin Show(GetUrl(ClientType::Current, 'A&B/C''D é')); end;
+    [Test] procedure EmptyCompanyPage() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page, Page::"NG Card")); end;
+    [Test] procedure TenantPublishedCodeunit() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Codeunit, 1544)); end;
+    [Test] procedure PageRecordFiltered() var R: Record "NG Row"; begin Row(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+    [Test] procedure PageRecordFilteredFalse() var R: Record "NG Row"; begin Row(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R, false)); end;
+    [Test] procedure PageRecordFilteredTrue() var R: Record "NG Row"; begin Row(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R, true)); end;
+    [Test] procedure PageRecordRefFiltered() var R: Record "NG Row"; Ref: RecordRef; begin Row(R); Ref.GetTable(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", Ref)); end;
+
+    [Test] procedure PageRecordUnfiltered() var R: Record "NG Row"; begin Row(R); R.Reset(); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+    [Test] procedure PageRecordNotInserted() var R: Record "NG Row"; begin R."No." := 'A'; R.SetRange("No.", 'A'); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+    [Test] procedure PageRecordOtherField() var R: Record "NG Row"; begin Row(R); R.SetRange(Name, ''); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+    [Test] procedure PageRecordRange() var R: Record "NG Row"; begin Row(R); R.SetRange("No.", 'A', 'B'); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+    [Test] procedure PageRecordOtherValue() var R: Record "NG Row"; begin Row(R); R.SetRange("No.", 'B'); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+    [Test] procedure PageRecordTemporary() var R: Record "NG Row" temporary; begin Row(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", R)); end;
+    [Test] procedure PageRecordEmptyCompany() var R: Record "NG Row"; begin Row(R); Show(GetUrl(ClientType::Current, '', ObjectType::Page, Page::"NG Card", R)); end;
+    [Test] procedure ListPageRecord() var R: Record "NG Row"; begin Row(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG List", R)); end;
+    [Test] procedure PageRecordRefUseFilters() var R: Record "NG Row"; Ref: RecordRef; begin Row(R); Ref.GetTable(R); Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, Page::"NG Card", Ref, true)); end;
+    [Test] procedure CompanyDigits() begin Show(GetUrl(ClientType::Current, 'Company 2')); end;
+    [Test] procedure CompanyPercent() begin Show(GetUrl(ClientType::Current, 'A%B')); end;
+    [Test] procedure EmptyCompanyReport() begin Show(GetUrl(ClientType::Current, '', ObjectType::Report, Report::"NG Report")); end;
+    [Test] procedure EmptyCompanyXmlport() begin Show(GetUrl(ClientType::Current, '', ObjectType::XmlPort, Xmlport::"NG Xmlport")); end;
+    [Test] procedure EmptyCompanyPageZero() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page, 0)); end;
+    [Test] procedure EmptyCompanyPageNoId() begin Show(GetUrl(ClientType::Current, '', ObjectType::Page)); end;
+    [Test] procedure OtherCompanyPage() begin Show(GetUrl(ClientType::Current, 'My Company', ObjectType::Page, Page::"NG Card")); end;
+    [Test] procedure UndeclaredPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 50199)); end;
+    [Test] procedure ObjPageNegative() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, -1)); end;
     // A page id that a seeded Web Service row names (al-vm platform/seed.rs, AccountantPortalActivityCues).
-    [Test] procedure PublishedPage() begin Error('URL %1', GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 1314)); end;
+    [Test] procedure PublishedPage() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Page, 1314)); end;
+    [Test] procedure SystemPublishedCodeunit() begin Show(GetUrl(ClientType::Current, CompanyName(), ObjectType::Codeunit, 1801)); end;
 }
 
 codeunit 50111 "NG OnRun Tests"
@@ -117,21 +156,34 @@ fn not_run(rt: &CorpusRuntime, test: &str, text: &str) {
     }
 }
 
-// The probe's cells (tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al, BC 27.5, 28.5 and 29.0): an xmlport, a page without an id,
-// and a company with & / ' and a non-ASCII letter, its quote doubled.
+// The probe's cells (tests/al-language-webservice-geturl/src/WsGetUrlCurrent.al): an xmlport, a page without an id and with id
+// zero, a company with & / ' and a non-ASCII letter (its quote doubled), the empty company with a declared page, a codeunit a
+// Tenant Web Service row publishes, a Card page with a record filtered on its key (UseFilters absent, false and true) and with
+// a RecordRef, and a call in the test codeunit's OnRun (the probe's cells ran in a web-service action, not in a test method).
+// The same on the three majors.
 #[test]
 fn the_probes_other_cells_are_served_and_flagged() {
-    let rt = run_major(SHAPES, true, "28.4");
-    for (test, url) in [
-        ("ObjXmlport", "URL "),
-        ("ObjPageNoId", "URL "),
-        (
-            "CompanyChars",
-            "URL http://localhost:7048/BC/ODataV4/Company('A%26B%2FC%27%27D%20%C3%A9')",
-        ),
-    ] {
-        assert_eq!(result(&rt, test).outcome, Outcome::Fail(url.into()), "{test}");
-        assert!(flagged(&rt, test), "{test} is not flagged");
+    for bc in ["27.5", "28.4", "29.1"] {
+        let rt = run_major(SHAPES, true, bc);
+        for (test, url) in [
+            ("ObjXmlport", "URL "),
+            ("ObjPageNoId", "URL "),
+            ("ObjPageZero", "URL "),
+            (
+                "CompanyChars",
+                "URL http://localhost:7048/BC/ODataV4/Company('A%26B%2FC%27%27D%20%C3%A9')",
+            ),
+            ("EmptyCompanyPage", "URL "),
+            ("TenantPublishedCodeunit", "URL "),
+            ("PageRecordFiltered", "URL "),
+            ("PageRecordFilteredFalse", "URL "),
+            ("PageRecordFilteredTrue", "URL "),
+            ("PageRecordRefFiltered", "URL "),
+            ("InOnRun", "URL http://localhost:7048/BC/ODataV4"),
+        ] {
+            assert_eq!(result(&rt, test).outcome, Outcome::Fail(url.into()), "{bc} {test}");
+            assert!(flagged(&rt, test), "{bc} {test} is not flagged");
+        }
     }
 }
 
@@ -139,33 +191,41 @@ fn the_probes_other_cells_are_served_and_flagged() {
 fn an_argument_list_neither_measurement_covers_is_not_run() {
     let rt = run_major(SHAPES, true, "28.4");
     for (test, why) in [
-        ("PageRecord", "this argument list"),
-        ("PageRecordFilters", "this argument list"),
+        ("PageRecordUnfiltered", "this record"),
+        ("PageRecordNotInserted", "this record"),
+        ("PageRecordOtherField", "this record"),
+        ("PageRecordRange", "this record"),
+        ("PageRecordOtherValue", "this record"),
+        ("PageRecordTemporary", "this record"),
+        ("PageRecordEmptyCompany", "this company with a record"),
+        ("ListPageRecord", "this page with a record"),
+        ("PageRecordRefUseFilters", "this argument list"),
+        ("CompanyDigits", "a company of other characters"),
         ("CompanyPercent", "a company of other characters"),
+        ("EmptyCompanyReport", "the empty company with this object"),
+        ("EmptyCompanyXmlport", "the empty company with this object"),
+        ("EmptyCompanyPageZero", "the empty company with this object"),
+        ("EmptyCompanyPageNoId", "the empty company with this object"),
         ("OtherCompanyPage", "a company other than CompanyName()"),
         ("UndeclaredPage", "this object type or id"),
+        ("ObjPageNegative", "this object type or id"),
         ("PublishedPage", "an object published as a web service"),
+        ("SystemPublishedCodeunit", "an object published as a web service"),
     ] {
         not_run(&rt, test, why);
+        assert!(!flagged(&rt, test), "{test}: a refusal is flagged");
     }
 }
 
+// A major the probe did not measure.
 #[test]
-fn outside_a_test_method_it_is_not_run() {
-    let rt = run_major(SHAPES, true, "28.4");
-    not_run(&rt, "InOnRun", "GetUrl(ClientType::Current) outside a test method");
-}
-
-#[test]
-fn on_the_majors_not_measured_it_is_not_run() {
-    for bc in ["27.5", "29.1"] {
-        let rt = run_major(SHAPES, true, bc);
-        not_run(
-            &rt,
-            "Plain",
-            "GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major",
-        );
-    }
+fn on_a_major_not_measured_it_is_not_run() {
+    let rt = run_major(SHAPES, true, "30.0");
+    not_run(
+        &rt,
+        "Plain",
+        "GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major",
+    );
 }
 
 #[test]
@@ -175,9 +235,5 @@ fn without_the_option_current_keeps_the_web_address() {
         result(&rt, "Plain").outcome,
         Outcome::Fail("URL http://localhost:8080/BC".into())
     );
-    assert!(
-        !result(&rt, "Plain")
-            .assumptions
-            .contains(&Assumption::NoClientCurrentIsODataV4)
-    );
+    assert!(!flagged(&rt, "Plain"));
 }
