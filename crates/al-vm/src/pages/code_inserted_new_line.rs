@@ -312,7 +312,8 @@ impl Session {
                 // The repro is measured only when Page.RunModal opens it on one group with one row before the new line
                 // (Issue8285.al:146-211, pinned by pages/currpage/ListNewLineSaveRecordRepro.al); OpenEdit and an empty group
                 // are not (review of #8305, round 4).
-                Some(PinnedCode::Repro) if opened == Opened::RunModalOneGroup && view == Some(View::AfterRow) && !rewritten => {}
+                Some(PinnedCode::Repro)
+                    if opened == Opened::RunModalOneGroup && view == Some(View::AfterRow) && !rewritten => {}
                 // Other code on the page without triggers: the effect gate of the cells of al-runner issues 8712 and 8713; on the
                 // page with triggers and a FactBox, of al-runner issue 8734.
                 None if matches!(triggers, Triggers::Quiet) => {

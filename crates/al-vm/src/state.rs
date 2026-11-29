@@ -32,8 +32,8 @@ pub(crate) struct TxState {
     /// Reads of the type while it was not known whose value only sets it back (`transaction_type_saved.rs`), innermost last.
     pub(crate) saved_types: Vec<crate::transaction_type_saved::SavedType>,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
-    /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then rests on
-    /// `first-test-rollback-ends-runner-transaction`.
+    /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then follows
+    /// pin session-system/TxTypeFirstTestMethod.al.
     pub(crate) runner_tx_rolled_back: bool,
     /// `Database.LockTimeout`: whether a lock wait ends in a timeout error.
     pub(crate) lock_timeout: bool,

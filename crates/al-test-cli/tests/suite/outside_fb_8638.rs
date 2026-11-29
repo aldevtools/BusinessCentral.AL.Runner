@@ -1,8 +1,7 @@
-//! The corpus probe of al-runner issue 8638 (tests/al-language/pages/background-tasks/
-//! BgTaskReadIsolationLock.al, measured on BC 29.1) and the reporter's repro, run here until a bump pins the probe: a page
+//! The probe of al-runner issue 8638 (pin pages/background-tasks/BgTaskReadIsolationLock.al) and the reporter's repro: a page
 //! background task's read under ReadCommitted, RepeatableRead or UpdLock of a row the test codeunit wrote waits on the test
 //! session's lock and fails (`al-vm` bg_readisolation_lock.rs). The probe and its neighbors are read from the neighbor app
-//! tests/neighbors/8638-bg-readisolation-lock. Delete this file and the repro fixture when the pin is in the corpus.
+//! tests/neighbors/8638-bg-readisolation-lock.
 
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
@@ -68,6 +67,7 @@ fn issue_8638_probe_under_function_isolation() {
     let o = outcomes(PROBE, "RL Tests", TestIsolation::Function);
     assert_eq!(o.len(), 15);
     for (name, r, _) in &o {
+        let short = name.trim_start_matches("BgTaskReadIsolation_");
         if short.starts_with("ReadUncommitted") || short.starts_with("Default") {
             assert_eq!(*r, Outcome::Pass, "{name}");
         } else {

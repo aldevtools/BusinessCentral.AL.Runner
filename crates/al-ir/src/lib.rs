@@ -1774,6 +1774,14 @@ impl Field {
             .flat_map(|arm| &arm.conditions)
             .find_map(|c| c.assumes)
     }
+
+    /// A condition of the field's relation names its member through the declaring file (`RelationCond::through_declaring_file`).
+    pub fn relation_condition_through_declaring_file(&self) -> bool {
+        self.relation_arms
+            .iter()
+            .flat_map(|arm| &arm.conditions)
+            .any(|c| c.through_declaring_file)
+    }
 }
 
 /// One arm of a `TableRelation`: `if (Kind = const(A)) Table.Field where(...)`.
@@ -1824,6 +1832,11 @@ pub struct RelationCond {
     /// The unprobed assumption `value` rests on; the VM marks it each time it evaluates the condition.
     #[serde(default)]
     pub assumes: Option<al_builtins::assumptions::Assumption>,
+    /// `value` is a member of the field's own enum that a table extension's file names without naming that enum: pinned for
+    /// Validate, a rename and the metadata (table-objects/extensions/ExtRelationEnumNamespace_Tests.al:49-260, :353), not for
+    /// a TestPage lookup (`Field::relation_condition_through_declaring_file`).
+    #[serde(default)]
+    pub through_declaring_file: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

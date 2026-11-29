@@ -126,7 +126,7 @@ pub(super) fn query_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             r[pos(t, 10)] = Value::Guid(c.owner(o));
             Ok(())
         },
-)
+    )
 }
 
 // ---- Event Subscription -----------------------------------------------------------------------------

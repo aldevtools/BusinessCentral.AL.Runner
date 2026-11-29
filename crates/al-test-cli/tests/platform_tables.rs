@@ -1212,8 +1212,7 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Query");
 }
 
-/// The APIVersion column holds two to four declared versions (corpus PageMetadataMultiApiVersion.al, assumption
-/// `api-version-list-comma-joined`); five are not measured, so a read of the column is refused while another column of
+/// The APIVersion column holds two to four declared versions (pin pages/properties/PageMetadataMultiApiVersion.al); five are not measured, so a read of the column is refused while another column of
 /// the same row still reads.
 #[test]
 fn an_api_object_with_five_versions_refuses_its_api_version_column_only() {
@@ -2294,8 +2293,8 @@ codeunit 50002 "H" { procedure Open(No: Integer) var RR: RecordRef; begin RR.Ope
     assert!(not_run(&o, "RecordUse").contains("ObsoleteState = Moved"));
 }
 
-/// The number in the missing-object text is the emit version of the run's build (al-vm `emit_version`; assumption
-/// `missing-object-emit-version-from-artifact`), here on the moved-table shape of
+/// The number in the missing-object text is the emit version of the run's build (al-vm `emit_version`; pin
+/// errors/last-error/EmitVersion.al), here on the moved-table shape of
 /// `a_moved_table_has_no_all_obj_row_and_does_not_open`. Without the number the error is still raised on every build: a test
 /// that reads its code passes, one that reads its text is refused.
 #[test]

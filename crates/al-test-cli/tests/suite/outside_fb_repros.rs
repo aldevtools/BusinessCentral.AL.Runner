@@ -736,7 +736,7 @@ fn issue_8285_other_code_is_refused() {
     }
 }
 
-/// The reporter's repro pages, opened other than as list-new-line-save-record-repro measured them (Page.RunModal on one group
+/// The reporter's repro pages, opened other than as pin pages/currpage/ListNewLineSaveRecordRepro.al measures them (Page.RunModal on one group
 /// with one row before the new line, Issue8285.al:146-211): by `TestPage.OpenEdit`, and by Page.RunModal on an empty group. Each
 /// is refused at its SaveRecord or Update(true), without the mark (review of #8305, round 4). Main refuses each too.
 #[test]

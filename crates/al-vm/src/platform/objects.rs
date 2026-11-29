@@ -128,9 +128,7 @@ pub(super) fn split_top(body: &str) -> Option<Vec<&str>> {
 /// (pages/properties/PageMetadataApi.al:75, queries/TestQueryMetadataVirtualTable.al). Two to four declared versions read
 /// in declared order joined by `,` (pages/properties/PageMetadataMultiApiVersion.al:98-395); five or more are not
 /// measured and are refused. A value that is not a list of literals keeps the first literal, as before.
-pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(
-    o: &O,
-) -> Result<String, String> {
+pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(o: &O) -> Result<String, String> {
     let Some(v) = prop(o, "APIVersion") else {
         return Ok("beta".into());
     };

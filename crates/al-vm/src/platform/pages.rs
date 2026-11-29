@@ -365,12 +365,7 @@ fn allowed(c: &Catalog, o: &Object, name: &str) -> Result<bool, String> {
     }
 }
 
-fn page_metadata_row(
-    c: &Catalog,
-    o: &Object,
-    t: &TableDef,
-    mut r: Row,
-) -> Result<Row, String> {
+fn page_metadata_row(c: &Catalog, o: &Object, t: &TableDef, mut r: Row) -> Result<Row, String> {
     // A page type that is not pinned leaves only this column unknown: a read of it, or a filter on it the row's other
     // columns do not already rule out, is refused (al-runner issue 6251: System Application's "Power BI Element Addin Host"
     // is a `UserControlHost`).

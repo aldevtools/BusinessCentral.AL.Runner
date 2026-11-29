@@ -36,10 +36,7 @@ fn issue_8826_probe_cells() {
             true => assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}"),
             false => {
                 assert_eq!(*r, Outcome::Pass, "{name}");
-                assert!(
-                    marks.contains(&ListNewLineExtraCodeCoded),
-                    "{name}: {marks:?}"
-                );
+                assert!(marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
             }
         }
     }

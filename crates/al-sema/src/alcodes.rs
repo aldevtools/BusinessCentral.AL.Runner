@@ -1508,11 +1508,11 @@ fn object_triggers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<D
 /// Rules that read this list, each with the measurement it rests on:
 /// - parameter names (`parameter_names`): the probe above, must-not-compile 2016-2039;
 /// - variable names (`alcodes/keyword_variable_names.rs`, al-runner issue 8539): every word as a variable name in each
-///   section, 
+///   section,
 /// - table and table extension field names (`alcodes/keyword_section_names.rs`, al-runner issue 8630): every word as a
-///   table field name, 
+///   table field name,
 /// - the names of the other sections of its `NAMED` table (`alcodes/keyword_section_names.rs`, al-runner issue 8634):
-///   every word as the name of each section, 
+///   every word as the name of each section,
 /// - members of an option type (`alcodes/keyword_option_members.rs`, al-runner issue 8657): every word as a member in each
 ///   place, and Begin, End and Var in each position, corpus PR 1502 (the OptionMembers property has a list of its own).
 ///

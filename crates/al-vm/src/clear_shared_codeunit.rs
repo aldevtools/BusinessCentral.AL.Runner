@@ -1567,8 +1567,8 @@ fn scalar_kind(t: &RtType) -> bool {
 /// Whether global `v` of a [`Store::Kinds`] store holds a write AL can read, against `fresh`, its declared value: a scalar
 /// by its value fingerprint, an open RecordRef, a FieldRef or KeyRef that points at a field or key, a JsonObject or
 /// JsonArray with a member, a TextBuilder with text. A value without a comparable form ([`crate::single_track::Fp::Opaque`])
-/// is no proof of a write: such a store a call made but that wrote nothing is not measured (assumption
-/// clear-all-store-global-kinds), so it refuses as main does.
+/// is no proof of a write: such a store a call made but that wrote nothing is not measured (pin
+/// codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al holds no such cell), so it refuses as main does.
 fn kinds_written(v: &Value, fresh: &Value, engine: &crate::Engine) -> bool {
     use crate::single_track::{Fp, fp};
     use al_builtins::json::JsonNode;

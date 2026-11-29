@@ -1,6 +1,6 @@
 //! Al-runner issue 8882: a control's OnValidate that calls CurrPage.Update(false) on a tree page (ShowAsTree), over rows and
-//! with calls the cells of corpus pull request 1539 do not hold (al-vm pages/validate_view_refresh.rs, assumption
-//! tree-validate-view-refresh). The cells of corpus pull request 1554 (pages/currpage/TreeValidateFilterShapes.al) and the
+//! with calls the cells of pin pages/currpage/TreeValidateFilterRefresh.al do not hold (al-vm pages/validate_view_refresh.rs).
+//! The cells of pin pages/currpage/TreeValidateFilterShapes.al and the
 //! neighbors past them, as the neighbor app tests/neighbors/8882-tree-shapes holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;

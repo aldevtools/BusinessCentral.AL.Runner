@@ -756,6 +756,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
                 value,
                 filter: _,
                 assumes: _,
+                through_declaring_file: _,
             } = c;
             fld(v, field, TableOf::Own);
             walk_const(value, v);

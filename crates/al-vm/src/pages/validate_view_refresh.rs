@@ -18,7 +18,7 @@
 //!
 //! Only on the probe's pages, line for line (`validate_view_cells.rs`; the repros of 8698, 8717, 8833 and 8846 read as four of
 //! them), as the test called them in the cells: assumption `list-validate-view-refresh` on a List without
-//! OnAfterGetCurrRecord, `tree-validate-view-refresh` on a tree, `validate-update-false-rereads-row` on the other pages. Any
+//! OnAfterGetCurrRecord, pin pages/currpage/TreeValidateFilterRefresh.al on a tree, `validate-update-false-rereads-row` on the other pages. Any
 //! other page, or calls the cells do not make before the rule changed anything, keep main's path; after it did they refuse.
 //! On a tree List page CurrPage.Update in a repeater control's OnValidate off the cells refuses (`tree_update_off_cells`):
 //! every measured tree contradicts main's refresh, and page 97499 of ListValidateViewReads.al reads by test, not by step.
@@ -680,8 +680,8 @@ impl Session {
         let done = match page {
             CellPage::Issue | CellPage::Wide | CellPage::Lines | CellPage::TreeLines => {
                 if let Some(a) = page.assumption() {
-                assume(a);
-            }
+                    assume(a);
+                }
                 self.reread_view_from_row(st, without_curr, without_parts, false)?;
                 // The note `read_list_again_from_row_as` leaves for a refresh without OnAfterGetCurrRecord would end the next
                 // one.

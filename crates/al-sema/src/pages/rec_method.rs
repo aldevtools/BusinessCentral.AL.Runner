@@ -1,7 +1,6 @@
 //! A Record method written without parentheses as the source of a control of a page's own layout (`field(Total; Rec.Count)`).
 //!
-//! Measured in corpus pull request 1525 (open), tests/al-language/pages/controls/RecCountControl.al, assumption
-//! `page-control-rec-method-source`: on a List or Card page over a table, in a repeater or outside it, `Rec.Count`,
+//! Pin pages/controls/RecCountControl.al: on a List or Card page over a table, in a repeater or outside it, `Rec.Count`,
 //! `Rec.CountApprox`, `Rec.GetFilters`, `Rec.IsEmpty`, `Rec.TableCaption` and `Rec.TableName` compile and show the value of the
 //! method for the page's rows (a TestPage filter and the SourceTableView count). A field of the table with that name wins.
 //! Every other method, page type, object kind and `CountApprox` under a filter keep the refusal of main.

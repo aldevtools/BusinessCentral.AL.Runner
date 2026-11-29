@@ -29,10 +29,7 @@ fn issue_8842_probe_cells() {
             }
             _ => {
                 assert_eq!(*r, Outcome::Pass, "{name}");
-                assert!(
-                    marks.contains(&ListNewLineExtraCodeCoded),
-                    "{name}: {marks:?}"
-                );
+                assert!(marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
             }
         }
     }

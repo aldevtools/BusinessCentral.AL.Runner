@@ -141,6 +141,7 @@ impl Lowerer<'_> {
                             value: ir::Const::Text(numbers),
                             filter: true,
                             assumes: None,
+                            through_declaring_file: false,
                         });
                         continue;
                     }
@@ -160,6 +161,7 @@ impl Lowerer<'_> {
                         value: ir::Const::Text(raw),
                         filter: true,
                         assumes: None,
+                        through_declaring_file: false,
                     });
                     continue;
                 }
@@ -208,14 +210,17 @@ impl Lowerer<'_> {
                     (Some(number), false) => number.as_str(),
                     _ => qualified.as_deref().unwrap_or(value),
                 };
-                let Some((value, assumes)) = self.relation_condition_const(oi, pos, scope.unwrap_or(oi), value) else {
+                let Some((value, through_declaring_file)) =
+                    self.relation_condition_const(oi, pos, scope.unwrap_or(oi), value)
+                else {
                     return Vec::new();
                 };
                 conditions.push(ir::RelationCond {
                     field: pos,
                     value,
                     filter: false,
-                    assumes,
+                    assumes: None,
+                    through_declaring_file,
                 });
             }
             // The whole path names a table, or all but the last part do and the last is a field.
@@ -489,7 +494,8 @@ impl Lowerer<'_> {
     }
 
     /// The constant of the `const(x)` condition on field `pos` of table `oi`, in a relation that object `setter` set (the table
-    /// or one of its extensions), with the assumption it rests on. An Enum member is a value of the field's own enum, the one
+    /// or one of its extensions), and whether it names an enum member through the declaring file. An Enum member is a value
+    /// of the field's own enum, the one
     /// [`Self::field_rt`] gives. How the setter's file names that enum decides whether that is pinned:
     /// * the file names the field's enum: pinned (record/table-relation/TableRelationArms.al and the rest of that folder);
     /// * a table extension's file that cannot name it (no `using` of its namespace: Base Application's "Mfg. Item Journal
@@ -498,16 +504,10 @@ impl Lowerer<'_> {
     ///   (table-objects/extensions/ExtRelationEnumNamespace_Tests.al:49-260, :369, :400, :424);
     /// * a file that names another enum of that name any other way keeps main's answer, that enum's member; a name the file
     ///   finds twice is not understood.
-    fn relation_condition_const(
-        &self,
-        oi: usize,
-        pos: usize,
-        setter: usize,
-        text: &str,
-    ) -> Option<(ir::Const, Option<al_builtins::assumptions::Assumption>)> {
+    fn relation_condition_const(&self, oi: usize, pos: usize, setter: usize, text: &str) -> Option<(ir::Const, bool)> {
         let field = &self.members[oi].fields[pos];
         let Ty::Enum(name) = &field.ty else {
-            return init_const(text, &field.ty).map(|c| (c, None));
+            return init_const(text, &field.ty).map(|c| (c, false));
         };
         // Both sides trimmed: the blank member `" "` is named `" "` in `const(" ")` (Base Application
         // "Standard Service Line"."No.").
@@ -525,17 +525,17 @@ impl Lowerer<'_> {
         };
         let measured = self.ws.objects[setter].kind == ObjKind::TableExtension && field.declared_in == Some(oi);
         // The enum of the field's declaring file (table-objects/extensions/ExtRelationEnumNamespace_Tests.al:49-158).
-        let declaring = |e: usize| member(e).map(|c| (c, None));
+        let declaring = |e: usize| member(e).map(|c| (c, true));
         // A dependency's file resolves the enum among the apps it saw (its `using`s included), so that an enum of another
         // namespace is found (Gen. Journal Line."IC Account No.", issue 23).
         match self
             .ws
             .resolve_relation_target(file, ObjKind::Enum, &crate::types::qualified_parts(name))
         {
-            Resolution::Found(e) if Some(e) == own => member(e).map(|c| (c, None)),
+            Resolution::Found(e) if Some(e) == own => member(e).map(|c| (c, false)),
             Resolution::Found(e) => match own {
                 Some(own) if measured && self.own_namespace_declares(file, e) => declaring(own),
-                _ => member(e).map(|c| (c, None)),
+                _ => member(e).map(|c| (c, false)),
             },
             Resolution::Missing => own.filter(|_| measured).and_then(declaring),
             Resolution::Ambiguous(_) => None,

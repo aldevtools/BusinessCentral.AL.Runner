@@ -5263,8 +5263,8 @@ fn the_constant_answers_are_registered_calls() {
     assert!(!keeps_nothing(helper, "SetTestTenantEnvironmentType"));
 }
 
-// ---- A null DotNet passed where its declared type is a .NET value type (al-runner issue 8268; assumption
-// dotnet-null-value-type-argument, corpus pull request 1623, dotnet-null-valuetype/N8268DotNetNullValueType.al) ----
+// ---- A null DotNet passed where its declared type is a .NET value type (al-runner issue 8268; pin
+// dotnet/dotnet-null-valuetype/N8268DotNetNullValueType.al) ----
 
 /// [TryFunction] helpers that take the null as a by-value parameter, the place the probe measured most cells in
 /// (N8268DotNetNullValueType.al:337-407).

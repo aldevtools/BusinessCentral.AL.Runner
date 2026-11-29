@@ -134,8 +134,8 @@ impl Session {
     /// of the page, the table or the log codeunit (`pinned_body::page_is`, `table_is`, `callees_are`); Rec in the plain view of
     /// its primary key (no filter, ascending, no marks). The table's lines leave out the platform's own fields (ids from
     /// 2000000000): the probe gave the same result on BC 27, 28 and 29, and on BC 29 every table has the platform's user-name
-    /// FlowFields; the page's lines show none of them. The rules of `list-mode-switch-reads-row`, `list-reopen-after-mode-switch`
-    /// and `mode-actions-bound-to-earlier-open` are measured on it only.
+    /// FlowFields; the page's lines show none of them. The rules pin testpage/lifecycle/ReopenAfterListModeSwitch.al
+    /// measures (row read after a mode switch, reopen, mode actions bound to the earlier open) hold on it only.
     pub(super) fn reopen_probe_list(&self, st: &St) -> Result<bool, Signal> {
         let code = {
             let engine = self.engine();

@@ -22,10 +22,7 @@ const NEIGHBORS: &str =
 
 fn assert_flagged_pass(name: &str, r: &Outcome, marks: &[al_builtins::assumptions::Assumption]) {
     assert_eq!(*r, Outcome::Pass, "{name}");
-    assert!(
-        marks.contains(&ListNewLineExtraCodeCoded),
-        "{name}: {marks:?}"
-    );
+    assert!(marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
 }
 
 /// The field's own OnValidate runs before the control's: the repro of 8848 and the field that only sets a field pass,

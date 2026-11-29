@@ -1,10 +1,7 @@
-//! The corpus probe of al-runner issue 8734 (tests/al-language/pages/currpage/
-//! ListNewLineExtraCodeFactbox.al, measured on BC 29.1, 18 of 18 green in 3 runs), run here until a bump pins it: extra code
+//! The probe of al-runner issue 8734 (pin pages/currpage/ListNewLineExtraCodeFactbox.al): extra code
 //! around `CurrPage.SaveRecord()` and `CurrPage.Update(false)` on the new line the table field's OnValidate inserted, on a List
 //! page with OnAfterGetRecord, OnAfterGetCurrRecord and a CardPart FactBox (`al-vm` pages/code_inserted_new_line.rs,
-//! `Triggers::FactboxExtra`). The probe is read from its copy in the neighbor app. Delete this file when the pin is in the
-//! corpus.
-
+//! `Triggers::FactboxExtra`). The probe is read from its copy in the neighbor app.
 
 use al_test_cli::report::Outcome;
 

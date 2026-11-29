@@ -264,7 +264,7 @@ pub(crate) struct Lowerer<'a> {
     /// lowercase name (`char_option_byte_get`). A parameter, a return value and a platform option type are not among them.
     local_char_option_byte_vars: std::collections::HashSet<String>,
     /// Every variable of the routine's `var` section, by lowercase name; a parameter and a return value are not among them
-    /// (the `for` loop bounds of `for-char-literal-bounds` measured only such locals).
+    /// (the `for` loop bounds pin language/ForCharBounds.al measures only such locals).
     local_var_section_names: std::collections::HashSet<String>,
     /// Declared text of Label variables, by lowercase name; reads lower to that constant.
     global_labels: HashMap<String, String>,

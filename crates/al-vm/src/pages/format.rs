@@ -1,6 +1,6 @@
 //! Reading a control: value, text, type, caption, editable, enabled, visible (a field control's own
-//! Visible is its value at open, or Yes on a Card for `Control::visible_row_field`, assumption
-//! `visible-names-row-field-reads-yes`; `freeze_visible` evaluates them at open, and before BC 29
+//! Visible is its value at open, or Yes on a Card for `Control::visible_row_field`, pin
+//! pages/controls/VisibleExpressionSource.al; `freeze_visible` evaluates them at open, and before BC 29
 //! raises the client error for such a Card).
 use super::auto_format_writer_cell::ControlRead;
 use super::*;

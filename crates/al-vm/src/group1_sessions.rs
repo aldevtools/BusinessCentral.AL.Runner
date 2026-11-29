@@ -355,8 +355,7 @@ impl Group1Filters {
     /// A call on table `table` in group 1 that the worker's session of its own decides: a worker's on a table whose test
     /// session entry it runs without, or a later one on a table whose filter a worker set. It runs through the assumption.
     fn note_worker_session(&self, table: u32) {
-        if self.kept_aside(table).is_some() || self.worker_ended.contains(&table) {
-        }
+        if self.kept_aside(table).is_some() || self.worker_ended.contains(&table) {}
     }
 
     /// The group 1 filters of every table that holds some, as text to compare (al-vm `state_stamp.rs`).
@@ -516,8 +515,8 @@ fn measured_read(setter: VarKind, reader: VarKind, op: Group1Op, group: i32, arg
         // after a Record setter (:897-898).
         (RecordRef, Group1Op::RecordRef("Count"), 0, 0) => setter == RecordRef || setter == Record,
         (RecordRef, Group1Op::RecordRef("GetFilters"), 1, 0) => setter == Record,
-        // A RecordRef's metadata calls and reads after a Record setter (assumption
-        // `recordref-metadata-global-filter`); the argument values are checked by [`rr_probe_args_measured`].
+        // A RecordRef's metadata calls and reads after a Record setter (pin
+        // recordref-fieldref/RecordRefMetadataGlobalFilter.al); the argument values are checked by [`rr_probe_args_measured`].
         (RecordRef, Group1Op::RecordRef(m), 0, n) => setter == Record && rr_probe_call(m, n),
         _ => false,
     }
@@ -891,8 +890,7 @@ impl Session {
             && self.entry_pinned(rec, entry)
             && self.shared_write_runs_no_code(rec, op);
         if shared {
-            if matches!(op, Group1Op::RecordRef(m) if rr_probe_call(m, args.len())) {
-            }
+            if matches!(op, Group1Op::RecordRef(m) if rr_probe_call(m, args.len())) {}
             return Ok(Group1Use::Shared {
                 table,
                 filters: entry.filters.clone(),

@@ -7,7 +7,7 @@
 //! Page background tasks under the test client; the worker runs in a child session (own
 //! `SessionId()`, fresh SingleInstance state, no manual bindings, its own filter group 1, last error,
 //! error collection and count of caught errors, pin pages/background-tasks/BgTaskWorkerFilterGroup1.al and
-//! `bg-task-worker-last-error`; al-runner issues 7342, 8670, 8697); a failing worker's error is the
+//! pages/background-tasks/BgTaskWorkerLastError.al; al-runner issues 7342, 8670, 8697); a failing worker's error is the
 //! test session's last error once it leaves a routine of the test session. Entry points: `BgWorker`,
 //! `Session::bg_note_last_error_read` (by `Ctx::last_error`), `bg_note_worker_collection` (by
 //! `errorcollect.rs`), `bg_error_left_routine` (by `callstack.rs` `add_leaving_frame`),
@@ -262,8 +262,7 @@ impl Session {
             }
             same
         };
-        if in_worker || kept {
-        }
+        if in_worker || kept {}
     }
 
     /// The code runs in a page background task's worker that has had no error of its own: `GetLastErrorObject` answers null,
@@ -271,8 +270,7 @@ impl Session {
     /// through the assumption.
     pub(crate) fn bg_worker_without_error(&self) -> bool {
         let fresh = self.pages.bg_worker.is_some() && self.last_error == AlError::default();
-        if fresh {
-        }
+        if fresh {}
         fresh
     }
 
@@ -280,8 +278,7 @@ impl Session {
     /// is outside any collecting scope, where it shared the test session's before issue 8697. It runs through the
     /// assumption.
     pub(crate) fn bg_note_worker_collection(&self) {
-        if self.pages.bg_worker.as_ref().is_some_and(|w| w.test_collecting) {
-        }
+        if self.pages.bg_worker.as_ref().is_some_and(|w| w.test_collecting) {}
     }
 
     /// An error left a routine: a failing worker's error that `RunPageBackgroundTask` raised is the test session's last error

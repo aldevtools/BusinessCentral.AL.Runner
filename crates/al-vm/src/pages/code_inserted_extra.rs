@@ -60,8 +60,7 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// A step of the effect gate runs under its assumption.
-pub(super) fn extra_code_assume() {
-}
+pub(super) fn extra_code_assume() {}
 
 impl Session {
     /// The SaveRecord or Update(true) cell `leave` on page `st` without triggers, opened as `opened` with the line in `view`, runs
@@ -72,7 +71,7 @@ impl Session {
     /// `rewritten`, that row once more inside the control's OnValidate, :443), or only other tables besides
     /// (`only_other_tables_written`); otherwise refused. On the page with triggers and a FactBox (`factbox`) only SaveRecord under
     /// Page.RunModal on one group, empty or with one row before, with nothing but the insert written before, is measured
-    /// (ListNewLineExtraCodeFactbox.al, `list-new-line-extra-code-factbox`).
+    /// (pin pages/currpage/ListNewLineExtraCodeFactbox.al).
     pub(super) fn extra_code_cell(
         &mut self,
         st: &St,

@@ -36,10 +36,7 @@ fn issue_8735_probe_cells() {
             true => assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}"),
             false => {
                 assert_eq!(*r, Outcome::Pass, "{name}");
-                assert!(
-                    marks.contains(&ListNewLineWritesOtherTable),
-                    "{name}: {marks:?}"
-                );
+                assert!(marks.contains(&ListNewLineWritesOtherTable), "{name}: {marks:?}");
             }
         }
     }
@@ -49,10 +46,7 @@ fn issue_8735_probe_cells() {
     ] {
         let (_, outcome, marks) = o.iter().find(|(n, _, _)| n == name).unwrap();
         assert_eq!(*outcome, Outcome::Pass, "{name}");
-        assert!(
-            marks.contains(&ListNewLineWritesOtherTable),
-            "{name}: {marks:?}"
-        );
+        assert!(marks.contains(&ListNewLineWritesOtherTable), "{name}: {marks:?}");
     }
 }
 

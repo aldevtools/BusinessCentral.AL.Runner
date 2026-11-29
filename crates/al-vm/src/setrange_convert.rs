@@ -208,6 +208,8 @@ impl Session {
                     let evidence = match cell {
                         Cell::Refused(pin) => format!("pin {pin}"),
                         Cell::Raise(None, _) => format!("pin {BOOL_INTO_TEXT}"),
+                        // A Boolean that fits the field: pinned only in the shapes of SrcFilterBoolIntoText.al.
+                        Cell::MainPinned if matches!(v, Value::Boolean(_)) => format!("pin {BOOL_INTO_TEXT}"),
                         Cell::Main(entry) | Cell::Raise(Some(entry), _) => format!("assumption {}", entry.info().id),
                         _ => format!("assumption {}", ENTRY.info().id),
                     };

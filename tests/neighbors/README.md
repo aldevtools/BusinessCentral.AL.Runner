@@ -47,7 +47,7 @@ the row then counts, and is judged stale, only on runs of that version.
 
 ```
 # key	entry
-LT PR Tests::PartRefill_ListHost_Last	ASSUMED part-left-view-test-filter (corpus PR 1450)
+LT PR Tests::PartRefill_ListHost_Last	ASSUMED background-task-query-cache (corpus PR 1457)
 LT PR Tests::PartRefill_Worksheet_First	PINNED tests/al-language/pages/PartRefill.al:120
 LT PR Tests::PartRefill_SecondFilter	REFUSED First() on a part whose view no longer started with the rows it holds
 LT PR Tests::PartRefill_Guarded	REFUSED First() on a part	29.1

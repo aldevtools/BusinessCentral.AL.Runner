@@ -23,10 +23,7 @@ fn issue_8833_repro_passes() {
         include_str!("../../../../tests/neighbors/8833-tree-update-false-refresh/src/ReproTests.al")
     );
     let o = outcomes(&src, "Repro Tree Tests");
-    assert!(
-        o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2.is_empty(),
-        "{o:#?}"
-    );
+    assert!(o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2.is_empty(), "{o:#?}");
 }
 
 /// Every cell of the probe passes under the entry; the cells whose filter drops the row are al-runner issue 8846's

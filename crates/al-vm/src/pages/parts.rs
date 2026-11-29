@@ -1398,8 +1398,7 @@ impl Session {
                     }
                     ir::LinkEntry::Filter(pf, text) => {
                         // Not blank (pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al).
-                        if link.not_blank.contains(&at) {
-                        }
+                        if link.not_blank.contains(&at) {}
                         // An empty term selects the rows whose field is blank (testpage/AoTests.al:513-560 RunPageLink, :845-887
                         // SubPageLink).
                         fields.push(*pf);

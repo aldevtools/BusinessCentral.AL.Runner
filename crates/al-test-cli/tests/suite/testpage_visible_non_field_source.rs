@@ -1,8 +1,7 @@
 //! The Visible state a TestPage reads for a field control whose Visible expression names a field of the source record
-//! (al-runner issue 8660, corpus PR 1504 pages/controls/VisibleExpressionSource.al). A control whose source is an expression,
+//! (al-runner issue 8660, pin pages/controls/VisibleExpressionSource.al). A control whose source is an expression,
 //! a page variable or a constant reads Yes, whatever the row holds; a control bound to a table field, or whose Visible names
-//! no field, reads the value the expression had at open (a BC 29.1 container ran the probe; assumption
-//! `visible-names-row-field-reads-yes`).
+//! no field, reads the value the expression had at open.
 
 use al_testkit::outcomes_in;
 

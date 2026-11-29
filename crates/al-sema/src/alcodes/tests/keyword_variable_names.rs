@@ -1,6 +1,6 @@
 //! al-runner issue 8539: a variable named, unquoted, by a word the AL compiler reads as a keyword there does not compile.
 //! Every expectation is the first diagnostic the AL compilers of the BC artifacts of every supported major gave for that shape
-//! (the same code and place on all three; the measurement is in the issue). Assumption `keyword-variable-names`; the page
+//! (the same code and place on all three; the measurement is in the issue). Pinned by must-not-compile cases 3222-3277; the page
 //! global `area` is must-not-compile 0334-variable-named-area.al:1.
 
 use super::*;

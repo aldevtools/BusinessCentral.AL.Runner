@@ -405,8 +405,7 @@ impl Session {
         }
         // Whether this Insert's own error stays pending or comes out with the 5th row hangs on a count of five that a read
         // outside the record methods started again: not measured.
-        if duplicate && self.tx.open.insert_buffer[i].sent_by_indirect_read {
-        }
+        if duplicate && self.tx.open.insert_buffer[i].sent_by_indirect_read {}
         let pending = self
             .tx
             .open
@@ -563,8 +562,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?,
             );
         }
-        if queued_any {
-        }
+        if queued_any {}
         Ok(view.map(|view| std::mem::replace(&mut self.store, view)))
     }
 

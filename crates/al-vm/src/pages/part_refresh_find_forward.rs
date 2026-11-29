@@ -2,8 +2,8 @@
 //! a field's OnValidate (al-runner issue 7820): the read asks `=>`, not the open read's `=><`
 //! (`PageState::part_refind_forward`, taken by `page_first_row` on the first-row cells). Only for the exact original
 //! and standalone reporter/probe cells: their pages, tables and trigger bodies line for line (`pinned_body.rs`), their
-//! calls, values and rows; names use the measured slots. They run under assumption
-//! `part-update-first-row-find-forward`; after the read the test only reads and closes (`PinnedEnd`). Entry:
+//! calls, values and rows; names use the measured slots. They are pinned by
+//! pages/parts/R7820PartUpdateFindForward.al and pages/parts/TestPartUpdateFindRecord.al; after the read the test only reads and closes (`PinnedEnd`). Entry:
 //! `part_refresh_find_forward` (by `part_update_host_unchanged` in `parts.rs`).
 //! Other OnFindRecord parts keep the open read's `=><`: the same rows are read, and Base Application's sales
 //! subforms take this path under Microsoft's tests.
@@ -129,7 +129,7 @@ impl Session {
     /// one, two and five rows (`R7820PartUpdateFindForward.al:169`, :181 and :193). The standalone no-page-properties cell is
     /// exact for one and five rows (`TestPartUpdateFindRecord.al:143` and :154). The original cell's one
     /// `Next` before the write is exact for three rows on the second row (`R7820PartUpdateFindForward.al:205`), whose read walk
-    /// is `F=>;R2;R3;R2;R1;R2;F=;R2;C2;`. Each runs under `part-update-first-row-find-forward`; after it only reads and Close
+    /// is `F=>;R2;R3;R2;R1;R2;F=;R2;C2;`. Each is pinned by those two files; after it only reads and Close
     /// are let through (`PinnedEnd`). Other shapes keep main's path or its refusal.
     pub(super) fn part_refresh_find_forward(&mut self, host: &St, c: usize, st: &St) -> Result<bool, Signal> {
         let Some(read) = self.refresh_cell(host, c, st)? else {

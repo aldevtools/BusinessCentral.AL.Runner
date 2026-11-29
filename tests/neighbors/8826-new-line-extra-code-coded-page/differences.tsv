@@ -1,10 +1,10 @@
 # key	entry
 # The probe's cells on an empty group: the base refused them at the Update; the page of the page-with-code shape runs them.
-LT NZ Tests::NewLine_ExtraCodeOnPageWithCodeAndFactBoxes_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
-LT NZ Tests::NewLine_ExtraCodeOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
-LT NZ Tests::NewLine_SaveRecordOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
-LT NZ Tests::NewLine_SaveRecordThenModifyThroughAnotherRecordOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
-LT NZ Tests::NewLine_FieldSetBeforeSaveRecordOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
+LT NZ Tests::NewLine_ExtraCodeOnPageWithCodeAndFactBoxes_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
+LT NZ Tests::NewLine_ExtraCodeOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
+LT NZ Tests::NewLine_SaveRecordOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
+LT NZ Tests::NewLine_SaveRecordThenModifyThroughAnotherRecordOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
+LT NZ Tests::NewLine_FieldSetBeforeSaveRecordOnPageWithCodeAndFactBoxes_LogsTheTriggers	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (corpus PR 1537, open: ListNewLineExtraCodeCodedPage.al)
 # A row before the line keeps the base's refusal; only the flags the test before it leaves differ.
 LT NZ Tests::NewLine_ExtraCodeOnPageWithCodeAndFactBoxes_RowBefore_LogsTheTriggers	REFUSED CurrPage.Update on a page that shows no row
 # The earlier neighbors (LT NG2 Tests) declare fewer page triggers or no actions than the cells' pages: they keep the base's
