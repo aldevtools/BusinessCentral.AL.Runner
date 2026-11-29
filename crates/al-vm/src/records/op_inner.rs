@@ -67,7 +67,7 @@ impl Session {
         }
         Self::view_and_source_marks(method, rec, args)?;
         let t = self.table(rec)?;
-        self.refuse_install_user_login_write(rec, &t, method.writes())?;
+        self.refuse_install_other_company_write(rec, &t, method.writes())?;
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {
@@ -270,6 +270,7 @@ impl Session {
                     | RecordOp::CalcFields
                     | RecordOp::CalcSums
             )
+            && !self.install_blank_company_read(method, &t)
         {
             return unsupported(format!(
                 "{method} on the per-company table {} with no company chosen (BC: \"You must choose a company before you can access the ...\")",

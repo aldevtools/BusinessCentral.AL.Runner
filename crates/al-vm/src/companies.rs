@@ -29,6 +29,9 @@ const CORPUS_OTHER_COMPANY: &str = "My Company";
 /// System Application's User Login table.
 const USER_LOGIN: u32 = 9008;
 
+/// The platform's Windows Language table.
+const WINDOWS_LANGUAGE: u32 = 2_000_000_045;
+
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
 
@@ -176,6 +179,12 @@ impl Session {
                         user: self.cx.user.clone(),
                     });
                 }
+                if self.install_reads_windows_language(company, t) {
+                    return Ok(AccessContext {
+                        company: company.into(),
+                        user: self.cx.user.clone(),
+                    });
+                }
                 return Err(Self::decision_5_refusal(company, t));
             }
             if r.company.is_some()
@@ -245,27 +254,67 @@ impl Session {
     /// install session does not create or change the row (install-upgrade/IsInstallSessionTests.al:90-93, fixtures
     /// IsInstallSession.al:78-87, :126-143, :176-188, corpus 31df2f4d, 76bf0c44). Which row BC holds there is not measured,
     /// only that the answer does not change: the store's answer (no row, as nothing wrote one) runs through the assumption
-    /// `install-user-login-other-company`. A write refuses (`refuse_install_user_login_write`); with test data, in another
+    /// `install-user-login-other-company`. A write refuses (`refuse_install_other_company_write`); with test data, in another
     /// company or outside install code the read refuses as decision 5 says.
     fn install_reads_user_login(&self, company: &str, t: &TableDef) -> bool {
-        let program = &self.engine.program;
-        let obj = &program.objects[t.object as usize];
         self.install_scope
             && self.engine.test_data.is_none()
             && company == CORPUS_OTHER_COMPANY
-            && obj.id == Some(USER_LOGIN)
+            && self.is_table_of_app(t, USER_LOGIN, SYSTEM_APPLICATION_APP_ID)
+    }
+
+    /// Whether a record of `t` in `company` is the install session's read of the platform's Windows Language in the other
+    /// company of the corpus CI database or with no company chosen (OnInstallAppPerDatabase). BC reads the same rows there
+    /// as in the session company and in the test session: in the company-open subscriber and OnInstallAppPerCompany of
+    /// both companies and in OnInstallAppPerDatabase, Count, Get of present and missing rows, an equality SetRange with
+    /// FindSet and Next, and a RecordRef checksum over every field of every row (install-upgrade/
+    /// WlInstallWindowsLanguageTests.al:117-129, :156-165, fixtures WlInstallWindowsLanguage.al:61-82, :84-133). The
+    /// whole content of the table is the same, and the provider does not depend on the company: in the other company
+    /// every read is answered. With no company chosen only the measured operations are (`install_blank_company_read`). A
+    /// write refuses (`refuse_install_other_company_write`, and the blank-company refusal of `record_op_inner`); with test
+    /// data, in another company or outside install code the read refuses as before.
+    pub(crate) fn install_reads_windows_language(&self, company: &str, t: &TableDef) -> bool {
+        self.install_scope
+            && self.engine.test_data.is_none()
+            && (company == CORPUS_OTHER_COMPANY || company.is_empty())
+            && self.is_table_of_app(t, WINDOWS_LANGUAGE, crate::platform::objects::al_sema_platform_app_id())
+    }
+
+    /// Whether `method` on `t` with no company chosen is an operation the install session's Windows Language read
+    /// measures there (`install_reads_windows_language`): Count, Get, FindSet and Next (WlInstallWindowsLanguage.al:84-133).
+    pub(crate) fn install_blank_company_read(&self, method: al_builtins::record_op::RecordOp, t: &TableDef) -> bool {
+        use al_builtins::record_op::RecordOp;
+        matches!(
+            method,
+            RecordOp::Count | RecordOp::Get | RecordOp::FindSet | RecordOp::Next
+        ) && self.install_reads_windows_language("", t)
+    }
+
+    /// Whether `t` is table `id` of the app `app_id`.
+    fn is_table_of_app(&self, t: &TableDef, id: u32, app_id: &str) -> bool {
+        let program = &self.engine.program;
+        let obj = &program.objects[t.object as usize];
+        obj.id == Some(id)
             && program
                 .apps
                 .get(obj.app as usize)
-                .is_some_and(|a| a.id.eq_ignore_ascii_case(SYSTEM_APPLICATION_APP_ID))
+                .is_some_and(|a| a.id.eq_ignore_ascii_case(app_id))
     }
 
-    /// A write of `method` to a record the install-session User Login read covers (`install_reads_user_login`) is refused as
-    /// decision 5 refuses it: only the read is measured.
-    pub(crate) fn refuse_install_user_login_write(&self, rec: &Rec, t: &TableDef, writes: bool) -> Result<(), Signal> {
+    /// A write of `method` to a record an install-session read of the other company covers (`install_reads_user_login`,
+    /// `install_reads_windows_language`) is refused as decision 5 refuses it: only the read is measured.
+    pub(crate) fn refuse_install_other_company_write(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        writes: bool,
+    ) -> Result<(), Signal> {
         let r = rec.borrow();
         let company = r.company.as_deref().unwrap_or(&self.cx.company);
-        if writes && self.decision_5_covers(company, t, r.temporary) && self.install_reads_user_login(company, t) {
+        if writes
+            && self.decision_5_covers(company, t, r.temporary)
+            && (self.install_reads_user_login(company, t) || self.install_reads_windows_language(company, t))
+        {
             return Err(Self::decision_5_refusal(company, t));
         }
         Ok(())
