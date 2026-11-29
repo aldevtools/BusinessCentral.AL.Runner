@@ -36,6 +36,8 @@ pub struct DataAccess {
     pub table_store: u64,
     /// The writes of `table_store`.
     pub table_writes: u64,
+    /// The part of `table_writes` whose outermost call was a method of a Record variable that is not temporary.
+    pub record_writes: u64,
     /// The part of `table_store` whose outermost call was a RecordRef, FieldRef or KeyRef method.
     pub ref_store: u64,
     /// The part of `table_store` whose outermost call was Record.FindLast.
@@ -81,8 +83,8 @@ pub(crate) struct Notes {
     access: DataAccess,
     /// How many table calls from AL code are running ([`Session::al_table_call`]).
     table_depth: u32,
-    /// Where in `tx_log` each number sequence was last inserted while the log was kept.
-    inserted_at: HashMap<Key, usize>,
+    /// Where in `tx_log` each number sequence was last inserted while the log was kept, and [`DataAccess`] then.
+    inserted_at: HashMap<Key, (usize, DataAccess)>,
     /// What the next commit is the commit of ([`Session::commit_as`]).
     pub(crate) commit_by: Option<CommitBy>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
@@ -316,7 +318,8 @@ impl Session {
             let read = self.store.accesses().saturating_sub(store);
             let access = &mut self.access_notes.access;
             access.table_store += read;
-            access.table_writes += self.store.writes().saturating_sub(writes);
+            let written = self.store.writes().saturating_sub(writes);
+            access.table_writes += written;
             match kind {
                 TableCall::Ref(_) => access.ref_store += read,
                 TableCall::Record {
@@ -328,6 +331,9 @@ impl Session {
                     ..
                 } => access.find_first_store += read,
                 TableCall::Record { .. } => {}
+            }
+            if matches!(kind, TableCall::Record { temporary: false, .. }) {
+                access.record_writes += written;
             }
         }
         out
@@ -427,13 +433,19 @@ impl Session {
 
     /// How many points [`Session::tx_log`] held when the sequence `key` (company, name) was last inserted while it was kept.
     pub fn sequence_inserted_at(&self, key: &Key) -> Option<usize> {
-        self.access_notes.inserted_at.get(key).copied()
+        self.access_notes.inserted_at.get(key).map(|&(at, _)| at)
+    }
+
+    /// [`Session::data_access`] when the sequence `key` (company, name) was last inserted while [`Session::tx_log`] was kept.
+    pub fn sequence_inserted_access(&self, key: &Key) -> Option<DataAccess> {
+        self.access_notes.inserted_at.get(key).map(|&(_, access)| access)
     }
 
     /// `NumberSequence.Insert` makes the sequence `key`, and notes when ([`Session::sequence_inserted_at`]).
     pub(crate) fn insert_sequence(&mut self, key: Key, sequence: Sequence) {
         if let Some(log) = &self.access_notes.tx_log {
-            self.access_notes.inserted_at.insert(key.clone(), log.len());
+            let at = (log.len(), self.data_access());
+            self.access_notes.inserted_at.insert(key.clone(), at);
         }
         self.sequences.insert(key, sequence);
     }

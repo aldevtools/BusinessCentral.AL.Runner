@@ -21,6 +21,12 @@ use std::rc::Rc;
 
 type Key = (String, String);
 
+/// The assumptions a failed test leaves number sequences on (al-testrun `isolation/failed_test.rs`).
+const AFTER_FAILURE: [Assumption; 2] = [
+    Assumption::SequenceAfterFailedTest,
+    Assumption::SequenceCommittedBeforeFailure,
+];
+
 /// The isolated storage and the number sequences of a session at a test runner's checkpoint
 /// ([`Session::storage_checkpoint`]).
 #[derive(Debug, Clone, Default)]
@@ -132,12 +138,13 @@ impl Session {
         self.unmeasured.in_body.clear();
     }
 
-    /// What a failed test of the running codeunit left of number sequences `keys` (company, name) runs on assumption
-    /// `SequenceAfterFailedTest` (al-testrun `isolation::after_test`): every later NumberSequence call of the codeunit on
+    /// What a failed test of the running codeunit left of number sequences `keys` (company, name) runs on assumption `a`,
+    /// one of `AFTER_FAILURE` (al-testrun `isolation::after_test`): every later NumberSequence call of the codeunit on
     /// one of them passes through it.
-    pub fn assume_sequences_after_failure(&mut self, keys: &[Key]) {
+    pub fn assume_sequences_after_failure(&mut self, keys: &[Key], a: Assumption) {
+        debug_assert!(AFTER_FAILURE.contains(&a));
         for key in keys {
-            self.assume_sequence(key, Assumption::SequenceAfterFailedTest);
+            self.assume_sequence(key, a);
         }
     }
 
@@ -151,11 +158,11 @@ impl Session {
             .insert(a);
     }
 
-    /// Whether an earlier failed test of the running codeunit left number sequence `key` (company, name) on that
-    /// assumption ([`Session::assume_sequences_after_failure`]).
+    /// Whether an earlier failed test of the running codeunit left number sequence `key` (company, name) on one of the
+    /// assumptions `AFTER_FAILURE` ([`Session::assume_sequences_after_failure`]).
     pub fn sequence_left_by_failure(&self, key: &Key) -> bool {
         (self.unmeasured.assumed.get(&loose(&key.0, &key.1)))
-            .is_some_and(|a| a.contains(&Assumption::SequenceAfterFailedTest))
+            .is_some_and(|a| AFTER_FAILURE.iter().any(|f| a.contains(f)))
     }
 
     /// No refusal and no assumption is on number sequence `key` (company, name) for the running codeunit.

@@ -20,6 +20,7 @@
 //! (assumption `binding-after-failed-test`). Entry points: `CodeunitSequences`, `noting_body`,
 //! `failed_test_runner_measured`.
 
+use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
 use al_vm::{CommitBy, DataAccess, Interval, Reached, SequenceStart, Session, TxModel, TxPoint, TxPointKind};
 
@@ -216,6 +217,12 @@ fn fate(log: &[TxPoint], at: usize, failure: usize, outside: OutsideEnd, newest:
     inserted.then_some(true)
 }
 
+/// Where in `log` the failed test's rollback is: the first end after the last body.
+fn failure_at(log: &[TxPoint]) -> Option<usize> {
+    let last_body = log.iter().rposition(|p| p.kind == TxPointKind::BodyEnd)?;
+    Some(last_body + log[last_body..].iter().position(|p| p.kind != TxPointKind::BodyEnd)?)
+}
+
 /// Runs `body`, a test method's body under TransactionModel `model`, and notes in `sequences` what it did.
 pub fn noting_body<V>(
     session: &mut Session,
@@ -278,15 +285,20 @@ impl CodeunitSequences {
             }
             return;
         }
+        // Kept by a Commit() is what BC leaves whether the failed test fails or passes there, so an untrusted failure takes it too.
+        if let Some(keys) = body.as_ref().and_then(|b| self.committed_after_insert(session, b)) {
+            return session.assume_sequences_after_failure(&keys, Assumption::SequenceCommittedBeforeFailure);
+        }
         let measured = body
             .as_ref()
             .filter(|_| trusted)
             .and_then(|b| self.measured_leaves(session, b));
+        let after_failure = Assumption::SequenceAfterFailedTest;
         match measured {
-            Some(Leaves::Kept(keys)) => session.assume_sequences_after_failure(&keys),
+            Some(Leaves::Kept(keys)) => session.assume_sequences_after_failure(&keys, after_failure),
             Some(Leaves::Gone { gone, keys }) => {
                 session.drop_sequences(&gone);
-                session.assume_sequences_after_failure(&keys);
+                session.assume_sequences_after_failure(&keys, after_failure);
             }
             None => self.mains_rule(session, body.map(|b| b.reached()), routine),
         }
@@ -312,6 +324,48 @@ impl CodeunitSequences {
     /// :1411, S1S :1478, S2F :2098, and C2, C14 and the RecordRef cells of corpus PRs 1465 and 1468), after an insert
     /// after the failed test's last Commit() (S2E :2031); kept when the failed test reached no table since its last end
     /// (S2G :2383, C13, C3, D1-D4 of PR 1465, RecordRef.Open and Close alone R14N, R2N of PR 1468).
+    /// The sequences inserted since the tests began, when each was kept by the AL Commit() that ended its insert's
+    /// transaction (assumption `sequence-committed-before-failure`): what the failed test and the rollbacks after that
+    /// Commit() do no longer reaches them. Corpus PR 1647 (open), SqMixedAccess.al MA: inserted in the failed test, a
+    /// stretch of Record writes, a temporary Record, session builtins, a Query read and RecordRef calls, then Commit(),
+    /// kept on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301. Local corpus branch
+    /// probe-numberseq-earlier-commit-9473, SqEarlierCommit.al: the same stretch in an earlier test that passes, kept with
+    /// failed tests before the insert (EA), rollbacks after the Commit() (EB), a failed test after it (EC; ED the control,
+    /// passing), an asserterror after the failed test's own Commit() (EE) and two failed tests after (EF).
+    /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
+    fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
+        if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
+            return None;
+        }
+        let new = session.sequences_inserted_since(&self.start);
+        let unchanged = session.unkept_sequences_since(&self.start).is_empty()
+            && session.new_sequences_changed_since(&self.start).is_empty();
+        if new.is_empty() || !unchanged {
+            return None;
+        }
+        let log = session.tx_log()?;
+        let failure = &log[failure_at(log)?];
+        let each_committed = new.iter().all(|key| {
+            let (Some(at), Some(insert)) = (session.sequence_inserted_at(key), session.sequence_inserted_access(key))
+            else {
+                return false;
+            };
+            // `log[at]`, the first point after the insert, is the AL Commit() of the same body: no body start or end
+            // lies between.
+            let in_body = log[..at]
+                .iter()
+                .rfind(|p| matches!(p.kind, TxPointKind::BodyStart | TxPointKind::BodyEnd))
+                .is_some_and(|p| p.kind == TxPointKind::BodyStart);
+            log.get(at).is_some_and(|commit| {
+                commit.kind == TxPointKind::Commit(CommitBy::Statement)
+                    && commit.access.record_writes > insert.record_writes
+                    && commit.access.page_calls == insert.page_calls
+            }) && in_body
+                && failure.kind == TxPointKind::Rollback
+        });
+        each_committed.then_some(new)
+    }
+
     fn measured_leaves(&self, session: &Session, body: &Body) -> Option<Leaves> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
             return None;
@@ -335,9 +389,7 @@ impl CodeunitSequences {
             return None;
         }
         let log = session.tx_log()?;
-        // The failed test's rollback: the first end after the last body.
-        let last_body = log.iter().rposition(|p| p.kind == TxPointKind::BodyEnd)?;
-        let failure = last_body + log[last_body..].iter().position(|p| p.kind != TxPointKind::BodyEnd)?;
+        let failure = failure_at(log)?;
         // The failed test's rollback is the only rollback since the tests began: no cell has an asserterror, a failed
         // guarded Codeunit.Run or an earlier failed test, but RE3 (below).
         if log[failure].kind != TxPointKind::Rollback {
@@ -387,7 +439,6 @@ impl CodeunitSequences {
         })
     }
 
-    /// Main's rule (module doc); `reached`: what the failed test's body reached, `None` when no body ran.
     fn mains_rule(&self, session: &mut Session, reached: Option<Reached>, routine: &str) {
         let start = &self.start;
         let new = session.sequences_inserted_since(start);
