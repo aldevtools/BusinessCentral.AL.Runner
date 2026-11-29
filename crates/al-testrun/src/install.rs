@@ -369,31 +369,23 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
             for part in [Part::Company, Part::Database] {
                 let routines = app.part(part);
                 let closures: Vec<Closure> = routines.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
-                // A4 item 4 (owner decision 2026-10-19): the Company Triggers subscribers of the other installed apps run in
-                // the install session ([`company_open`]), an assumption until probe Q3. What they write, and what a
-                // per-company routine that reads it or shares a SingleInstance codeunit with them writes, relies on it: a
-                // test that touches such a table is a flagged pass. When one of them cannot run here, the routines do not
-                // run ([`run_apps_under_test`]).
+                // A4 item 4: the Company Triggers subscribers of every installed app run in the install session, per company and
+                // before the per-company routines ([`company_open`], pinned: see [`cross_app_order`]). Their order against the
+                // subscribers of another app is not: what relies on it is a flagged pass.
                 if !dependency && part == Part::Company && !routines.is_empty() {
-                    let others: Vec<Closure> = company_open_subscribers(lowered, events, |o| {
-                        installed(lowered, o, app.app) && objs[o].app as usize != app.app
-                    })
-                    .into_iter()
-                    .map(|(o, r)| closure(lowered, o, r))
-                    .collect();
+                    let others = cross_app_order(lowered, events, app.app);
                     let written: BTreeSet<u32> = others.iter().flat_map(|c| c.written.iter().copied()).collect();
                     let singles: BTreeSet<usize> = others.iter().flat_map(|c| c.singles.iter().copied()).collect();
+                    let assumption = al_builtins::assumptions::Assumption::InstallCompanyTriggersCrossAppOrder;
                     for &t in &written {
-                        (out.assumed.entry(t as usize).or_default())
-                            .insert(al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps);
+                        out.assumed.entry(t as usize).or_default().insert(assumption);
                     }
                     for c in &closures {
                         if c.read.intersection(&written).next().is_some()
                             || c.singles.intersection(&singles).next().is_some()
                         {
                             for &t in &c.written {
-                                (out.assumed.entry(t as usize).or_default())
-                                    .insert(al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps);
+                                out.assumed.entry(t as usize).or_default().insert(assumption);
                             }
                         }
                     }
@@ -1102,35 +1094,86 @@ pub(crate) fn apps_under_test(lowered: &Lowered) -> BTreeSet<u32> {
 }
 
 /// The subscribers of `Company Triggers` OnCompanyOpen, then OnCompanyOpenCompleted, that are not manual and whose object
-/// `keep` selects, each event in the order BC raises an event to its subscribers (ascending codeunit id: `al-vm`
-/// `dispatch.rs` `event_targets`).
+/// `keep` selects, each event in ascending codeunit id (across apps an assumption: [`cross_app_order`]).
 pub(crate) fn company_open_subscribers(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
     keep: impl Fn(usize) -> bool,
 ) -> Vec<(usize, usize)> {
+    COMPANY_OPEN_EVENTS
+        .iter()
+        .flat_map(|event| company_trigger_subscribers(lowered, events, event, &keep))
+        .collect()
+}
+
+/// The two Company Triggers events the install session raises per company, in the order it raises them.
+const COMPANY_OPEN_EVENTS: [&str; 2] = ["oncompanyopen", "oncompanyopencompleted"];
+
+/// The subscribers of `Company Triggers` `event` (lower case) that are not manual and whose object `keep` selects, in
+/// ascending codeunit id.
+fn company_trigger_subscribers(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    event: &str,
+    keep: &impl Fn(usize) -> bool,
+) -> Vec<(usize, usize)> {
     let objs = &lowered.program.objects;
+    let mut subs: Vec<(usize, usize)> = events
+        .subscribers
+        .get(&(al_vm::events::COMPANY_TRIGGERS, event.to_string()))
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.manual && keep(s.object))
+        .map(|s| (s.object, s.routine))
+        .collect();
+    subs.sort_by_key(|&(o, _)| objs[o].id.unwrap_or(0));
+    subs
+}
+
+/// The closures of the Company Triggers subscribers in the install session of app `app` whose order against a subscriber
+/// of another installed app to the same event shows: one of the two writes a table the other reads or writes, or both
+/// reach one SingleInstance codeunit. That the subscribers of an app installed earlier run there, per company and before
+/// the per-company install routines, is pinned by events/subscriber-order/BwSubscriberOrderTests.al:24-33, :74-104 (XApp A's
+/// counter) and install-upgrade/IcInstallCanCreateTaskTests.al:180-181 (XApp A, both events); for Microsoft's System
+/// Application by install-upgrade/IsInstallSessionTests.al:71 (its OnCompanyOpen and OnCompanyOpenCompleted subscribers
+/// alone raise the OnAfterInitialization and OnAfterLogin logged there). The order across apps is the assumption
+/// `install-company-triggers-cross-app-order`; inside one app it is ascending codeunit id (record/BfInstallTests.al:125-140).
+fn cross_app_order(lowered: &Lowered, events: &al_vm::events::Registry, app: usize) -> Vec<Closure> {
+    let objs = &lowered.program.objects;
+    let shows = |a: &Closure, b: &Closure| {
+        a.written.iter().any(|t| b.written.contains(t) || b.read.contains(t))
+            || b.written.iter().any(|t| a.read.contains(t))
+            || a.singles.intersection(&b.singles).next().is_some()
+    };
     let mut out = Vec::new();
-    for event in ["oncompanyopen", "oncompanyopencompleted"] {
-        let mut subs: Vec<(usize, usize)> = events
-            .subscribers
-            .get(&(al_vm::events::COMPANY_TRIGGERS, event.to_string()))
-            .into_iter()
-            .flatten()
-            .filter(|s| !s.manual && keep(s.object))
-            .map(|s| (s.object, s.routine))
-            .collect();
-        subs.sort_by_key(|&(o, _)| objs[o].id.unwrap_or(0));
-        out.extend(subs);
+    for event in COMPANY_OPEN_EVENTS {
+        let subs: Vec<(u32, Closure)> =
+            company_trigger_subscribers(lowered, events, event, &|o| installed(lowered, o, app))
+                .into_iter()
+                .map(|(o, r)| (objs[o].app, closure(lowered, o, r)))
+                .collect();
+        let mut hit = vec![false; subs.len()];
+        for i in 0..subs.len() {
+            for j in i + 1..subs.len() {
+                if subs[i].0 == subs[j].0 {
+                    continue;
+                }
+                if shows(&subs[i].1, &subs[j].1) {
+                    hit[i] = true;
+                    hit[j] = true;
+                }
+            }
+        }
+        out.extend(subs.into_iter().zip(hit).filter(|(_, h)| *h).map(|((_, c), _)| c));
     }
     out
 }
 
 /// Runs the Company Triggers OnCompanyOpen and OnCompanyOpenCompleted subscribers in the install session of app `app`, as
 /// BC does in each company before the per-company install routines (record/BfInstallTests.al:125-140,
-/// subscribers at events/platform-triggers/BfCompanyOpenFixtures.al:51-71). Pinned for the app's own subscribers; the owner
-/// decided that every installed app's subscribers get them (ADR-046 amendment 1, A4 item 4, 2026-10-19), an assumption until
-/// probe Q3: the tables that relies on mark the tests that touch them (`facts`, `InstallFacts::assumed`). A subscriber of
+/// subscribers at events/platform-triggers/BfCompanyOpenFixtures.al:51-71), and to the subscribers of every app installed
+/// before it ([`cross_app_order`]); their order across apps is an assumption: the tables that relies on mark the tests that
+/// touch them (`facts`, `InstallFacts::assumed`). A subscriber of
 /// any app that cannot run here stops the app's per-company install routines, and what it and they touch is refused.
 ///
 /// `with_dependencies` false (a company other than the session company under `--companies`): the dependency apps'

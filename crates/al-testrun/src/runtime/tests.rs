@@ -690,12 +690,13 @@ fn company_triggers_run_in_the_install_session_before_the_per_company_routines()
 
 pub(super) use super::app_outcomes_tests::{OutcomesAndHits, outcomes_and_hits_of_apps};
 
-// ADR-046 amendment 1, A4 item 4, owner decision 2026-10-19 (al-runner issue 6046): the install session of an app raises
-// Company Triggers OnCompanyOpen to the subscribers of every installed app, not only its own: an assumption until probe Q3.
-// A per-company install routine that reads what another app's subscriber wrote runs, and a test that reads what it wrote
-// is a flagged pass; a test that touches none of those tables is a clean pass.
+// ADR-046 amendment 1, A4 item 4: the install session of an app raises Company Triggers OnCompanyOpen and
+// OnCompanyOpenCompleted to the subscribers of an app installed earlier too (probe Q3,
+// events/subscriber-order/BwSubscriberOrderTests.al:24-33, :74-104; install-upgrade/IcInstallCanCreateTaskTests.al:180-181).
+// A per-company install routine that reads what another app's subscriber wrote sees it, and a test that reads what it
+// wrote is a clean pass.
 #[test]
-fn company_triggers_of_other_installed_apps_run_in_the_install_session_as_an_assumption() {
+fn company_triggers_of_other_installed_apps_run_in_the_install_session() {
     let dep = "table 60900 Feature { fields { field(1; K; Code[10]) { } } }
         codeunit 60901 DepOpen {
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
@@ -711,9 +712,36 @@ fn company_triggers_of_other_installed_apps_run_in_the_install_session_as_an_ass
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
     let of = |n: &str| hits.iter().find(|(t, _)| t == n).map(|(_, h)| h.clone());
+    assert_eq!(of("ReadsWhatTheInstallSaw"), None, "{hits:?}");
+    assert_eq!(of("TouchesNoneOfIt"), None, "{hits:?}");
+}
+
+// The order in which the install session raises one Company Triggers event to the subscribers of two different apps is
+// not pinned (`install-company-triggers-cross-app-order`): when one of them writes a table the other reads, what the
+// reader writes is a flagged pass; a test that touches none of it is a clean pass.
+#[test]
+fn company_triggers_subscribers_of_two_apps_that_share_a_table_are_a_flagged_pass() {
+    let dep = "table 60900 Feature { fields { field(1; K; Code[10]) { } } }
+        codeunit 60901 DepOpen {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+            local procedure Open() var F: Record Feature; begin F.K := 'F'; if F.Insert() then; end; }";
+    let main = "table 60910 Log { fields { field(1; K; Code[10]) { } field(2; Seen; Boolean) { } } }
+        table 60913 Other { fields { field(1; K; Code[10]) { } } }
+        codeunit 60911 MainOpen {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+            local procedure Open() var F: Record Feature; L: Record Log; begin L.K := 'L'; L.Seen := F.Get('F'); if L.Insert() then; end; }
+        codeunit 60914 Inst { Subtype = Install;
+            trigger OnInstallAppPerCompany() var O: Record Other; begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure ReadsWhatTheSubscriberWrote() var L: Record Log; begin L.Get('L'); if not L.Seen then Error('not seen'); end;
+            [Test] procedure TouchesNoneOfIt() var O: Record Other; begin O.K := 'X'; O.Insert(); end; }";
+    let (o, hits) = outcomes_and_hits_of_apps(&[("dep", &[], dep), ("main", &["dep"], main)], "T");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    let of = |n: &str| hits.iter().find(|(t, _)| t == n).map(|(_, h)| h.clone());
     assert_eq!(
-        of("ReadsWhatTheInstallSaw"),
-        Some(vec!["install-company-triggers-all-apps"]),
+        of("ReadsWhatTheSubscriberWrote"),
+        Some(vec!["install-company-triggers-cross-app-order"]),
         "{hits:?}"
     );
     assert_eq!(of("TouchesNoneOfIt"), None, "{hits:?}");

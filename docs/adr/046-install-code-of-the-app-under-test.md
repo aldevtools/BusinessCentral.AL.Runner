@@ -691,6 +691,12 @@ This replaces item 1 of "Decided without owner review (2026-10-20)".
   (registry ids use hyphens; the owner decision named it `install_company_triggers_all_apps`). A test that touches a table
   the other apps' subscribers write, or a table a per-company routine writes that reads such a table or shares a
   SingleInstance codeunit with them, is a flagged pass (`InstallFacts::assumed`, marked at the record operation).
+- Corpus bump to dd02a9fc (2026-11-29): probe Q3 is pinned. The subscribers of an app installed earlier run in the install
+  session, per company, before the install routines (events/subscriber-order/BwSubscriberOrderTests.al:24-33, :74-104;
+  install-upgrade/IcInstallCanCreateTaskTests.al:180-181), and so do the System Application's
+  (install-upgrade/IsInstallSessionTests.al:71). `install-company-triggers-all-apps` is gone; what stays assumed is the
+  order of one event across the subscribers of two different apps, `install-company-triggers-cross-app-order`, marked only
+  when two such subscribers share a table or a SingleInstance codeunit (al-testrun install.rs `cross_app_order`).
 - A subscriber of any installed app that cannot run in this runtime stops the per-company install routines of the app,
   as one of the app's own subscribers does: what the subscribers did is rolled back, and a test that touches a table one
   of the routines or one of the subscribers can write is not run. System Application's "System Initialization" runs here

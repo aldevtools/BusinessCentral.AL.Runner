@@ -1,0 +1,4 @@
+# The corpus CI database: two companies, no test data (ADR-046 amendment 4).
+--no-test-data
+--companies
+CRONUS International Ltd.,My Company
