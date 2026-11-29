@@ -22,7 +22,7 @@
 
 use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
-use al_vm::{CommitBy, DataAccess, Interval, Reached, SequenceStart, Session, TxModel, TxPoint, TxPointKind};
+use al_vm::{CommitBy, CommitPlace, DataAccess, Interval, Reached, SequenceStart, Session, TxModel, TxPoint, TxPointKind};
 
 use super::TestIsolation;
 
@@ -304,26 +304,6 @@ impl CodeunitSequences {
         }
     }
 
-    /// What corpus PRs 1465, 1468 and 1572 measured a failed test leaves (assumption `sequence-after-failed-test`, runners
-    /// 61301 and 130450; PRs 1465 and 1468 on BC 27.5, 28.5 and 29.0, PR 1572 on BC 29.0 alone, so its arms answer on BC 29
-    /// alone). Each cell has one failed test, raised by its body under AutoCommit,
-    /// no sequence an earlier failure left, and no sequence inserted since the tests began that was restarted or deleted
-    /// after. `None`: a shape they do not measure, which main's rule answers.
-    ///
-    /// A commit keeps a new sequence when a table call read or wrote a table since the transaction end before it, and a
-    /// failed test's rollback takes a sequence no such commit kept back when the failed test reached a table since its
-    /// last transaction end (tests/al-language-isolation-probe/src/SqFailedSeq.al, corpus PR 1572): kept after a Record
-    /// write before the earlier test's Commit() S1T :1546, a Record write before the insert S1U :2166, the helper's
-    /// RecordRef read S1V :2232, a Record read S1X :2451 and an UpdLock read S1Y :2519, the helper's entry insert S1Z :220,
-    /// S1A :85, S1J :1118 and S1Q :1344, whatever the failed test does after its Commit() (S1B :290 a temporary Record, S1C
-    /// :360 a TestPage, S1D :446 a number taken, S1E :517 session builtins and a temporary RecordRef, S1L :587 RecordRef
-    /// calls, S1F :662 all of them, S1G :752 without a Commit(), S1H :843 and S1P :935 the Commit() in a called codeunit,
-    /// S1I :1034 and S1K :1192 after a test that inserted without a commit, S1M :1275 a trigger's IsolatedStorage call),
-    /// and in the failed test itself, inserted before its own Commit() (S2A :1612, S2B :1684, S2C :1859, S2D :1949);
-    /// gone after a Commit() with only NumberSequence calls since the last end and a failed test that wrote a table (S1R
-    /// :1411, S1S :1478, S2F :2098, and C2, C14 and the RecordRef cells of corpus PRs 1465 and 1468), after an insert
-    /// after the failed test's last Commit() (S2E :2031); kept when the failed test reached no table since its last end
-    /// (S2G :2383, C13, C3, D1-D4 of PR 1465, RecordRef.Open and Close alone R14N, R2N of PR 1468).
     /// The sequences inserted since the tests began, when each was kept by the AL Commit() that ended its insert's
     /// transaction (assumption `sequence-committed-before-failure`): what the failed test and the rollbacks after that
     /// Commit() do no longer reaches them. Corpus PR 1647 (open), SqMixedAccess.al MA: inserted in the failed test, a
@@ -331,7 +311,11 @@ impl CodeunitSequences {
     /// kept on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301. Local corpus branch
     /// probe-numberseq-earlier-commit-9473, SqEarlierCommit.al: the same stretch in an earlier test that passes, kept with
     /// failed tests before the insert (EA), rollbacks after the Commit() (EB), a failed test after it (EC; ED the control,
-    /// passing), an asserterror after the failed test's own Commit() (EE) and two failed tests after (EF).
+    /// passing), an asserterror after the failed test's own Commit() (EE), two failed tests after (EF) and a Page.Run in
+    /// the failed test after the Commit() (EG, SqEarlierCommit.al:536). Each cell has the Commit() in the body's own
+    /// frame; a Commit() in a procedure the body calls is measured on BC 29.0 alone (SqFailedSeq.al S1H :843 and S1P
+    /// :935, corpus PR 1572), so it answers on BC 29 alone. A Page call between the insert and the Commit(), and a
+    /// Commit() inside a guarded Codeunit.Run or an event subscriber, are not measured.
     /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
@@ -358,6 +342,11 @@ impl CodeunitSequences {
                 .is_some_and(|p| p.kind == TxPointKind::BodyStart);
             log.get(at).is_some_and(|commit| {
                 commit.kind == TxPointKind::Commit(CommitBy::Statement)
+                    && match session.statement_commit_place(at) {
+                        Some(CommitPlace::Body) => true,
+                        Some(CommitPlace::Called) => session.sequence_cells_measured_major(),
+                        Some(CommitPlace::RunOrSubscriber) | None => false,
+                    }
                     && commit.access.record_writes > insert.record_writes
                     && commit.access.page_calls == insert.page_calls
             }) && in_body
@@ -366,6 +355,26 @@ impl CodeunitSequences {
         each_committed.then_some(new)
     }
 
+    /// What corpus PRs 1465, 1468 and 1572 measured a failed test leaves (assumption `sequence-after-failed-test`, runners
+    /// 61301 and 130450; PRs 1465 and 1468 on BC 27.5, 28.5 and 29.0, PR 1572 on BC 29.0 alone, so its arms answer on BC 29
+    /// alone). Each cell has one failed test, raised by its body under AutoCommit,
+    /// no sequence an earlier failure left, and no sequence inserted since the tests began that was restarted or deleted
+    /// after. `None`: a shape they do not measure, which main's rule answers.
+    ///
+    /// A commit keeps a new sequence when a table call read or wrote a table since the transaction end before it, and a
+    /// failed test's rollback takes a sequence no such commit kept back when the failed test reached a table since its
+    /// last transaction end (tests/al-language-isolation-probe/src/SqFailedSeq.al, corpus PR 1572): kept after a Record
+    /// write before the earlier test's Commit() S1T :1546, a Record write before the insert S1U :2166, the helper's
+    /// RecordRef read S1V :2232, a Record read S1X :2451 and an UpdLock read S1Y :2519, the helper's entry insert S1Z :220,
+    /// S1A :85, S1J :1118 and S1Q :1344, whatever the failed test does after its Commit() (S1B :290 a temporary Record, S1C
+    /// :360 a TestPage, S1D :446 a number taken, S1E :517 session builtins and a temporary RecordRef, S1L :587 RecordRef
+    /// calls, S1F :662 all of them, S1G :752 without a Commit(), S1H :843 and S1P :935 the Commit() in a called codeunit,
+    /// S1I :1034 and S1K :1192 after a test that inserted without a commit, S1M :1275 a trigger's IsolatedStorage call),
+    /// and in the failed test itself, inserted before its own Commit() (S2A :1612, S2B :1684, S2C :1859, S2D :1949);
+    /// gone after a Commit() with only NumberSequence calls since the last end and a failed test that wrote a table (S1R
+    /// :1411, S1S :1478, S2F :2098, and C2, C14 and the RecordRef cells of corpus PRs 1465 and 1468), after an insert
+    /// after the failed test's last Commit() (S2E :2031); kept when the failed test reached no table since its last end
+    /// (S2G :2383, C13, C3, D1-D4 of PR 1465, RecordRef.Open and Close alone R14N, R2N of PR 1468).
     fn measured_leaves(&self, session: &Session, body: &Body) -> Option<Leaves> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
             return None;
@@ -439,6 +448,7 @@ impl CodeunitSequences {
         })
     }
 
+    /// Main's rule (module doc); `reached`: what the failed test's body reached, `None` when no body ran.
     fn mains_rule(&self, session: &mut Session, reached: Option<Reached>, routine: &str) {
         let start = &self.start;
         let new = session.sequences_inserted_since(start);

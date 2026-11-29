@@ -87,6 +87,10 @@ pub(crate) struct Notes {
     inserted_at: HashMap<Key, (usize, DataAccess)>,
     /// What the next commit is the commit of ([`Session::commit_as`]).
     pub(crate) commit_by: Option<CommitBy>,
+    /// The call stack's depth and the guarded runs open when the last test method body began ([`Session::note_body`]).
+    body_base: (usize, usize),
+    /// Where in `tx_log` an AL Commit() ran, and where it ran ([`Session::statement_commit_place`]).
+    commit_places: HashMap<usize, CommitPlace>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
     tx_log: Option<Vec<TxPoint>>,
     /// The runner is one al-testrun `failed_test_runner_measured` names ([`Session::note_tx_ends`]).
@@ -153,6 +157,17 @@ pub enum CommitBy {
     IsolatedEvent,
     /// Anything else (the runner, a TestIsolation boundary, an unguarded run).
     Other,
+}
+
+/// Where an AL `Commit()` ran, against the test method body it ran in ([`Session::statement_commit_place`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitPlace {
+    /// In the body itself.
+    Body,
+    /// In a procedure the body calls, with no guarded `Codeunit.Run` and no event subscriber between.
+    Called,
+    /// Inside a guarded `Codeunit.Run` the body started, or inside an event subscriber.
+    RunOrSubscriber,
 }
 
 /// The number sequences when a test codeunit's tests begin (after its OnRun), and which of them the session had
@@ -469,6 +484,7 @@ impl Session {
         self.access_notes.tx_log = Some(Vec::new());
         self.access_notes.measured = measured;
         self.access_notes.inserted_at.clear();
+        self.access_notes.commit_places.clear();
     }
 
     /// Ends [`Session::note_tx_ends`].
@@ -478,6 +494,12 @@ impl Session {
         self.access_notes.deletes_undone.clear();
         self.access_notes.held_at_rollback = None;
         self.access_notes.inserted_at.clear();
+        self.access_notes.commit_places.clear();
+    }
+
+    /// Where the AL Commit() at `at` in [`Session::tx_log`] ran; `None` when no AL Commit() is there.
+    pub fn statement_commit_place(&self, at: usize) -> Option<CommitPlace> {
+        self.access_notes.commit_places.get(&at).copied()
     }
 
     /// The target is BC 29: corpus PRs 1572 and 1573 measured their cells on BC 29.0 alone (the `probe` texts of the
@@ -497,6 +519,7 @@ impl Session {
         self.end_body_refusals();
         if start {
             self.access_notes.held_at_rollback = None;
+            self.access_notes.body_base = (self.call_stack.len(), self.tx.guarded_runs.len());
         }
         self.note_tx_point(match start {
             true => TxPointKind::BodyStart,
@@ -515,10 +538,33 @@ impl Session {
     pub(crate) fn note_tx_end(&mut self, commit: bool) {
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
+        if let (true, CommitBy::Statement, Some(log)) = (commit, by, &self.access_notes.tx_log) {
+            let place = self.commit_place();
+            self.access_notes.commit_places.insert(log.len(), place);
+        }
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),
             false => TxPointKind::Rollback,
         });
+    }
+
+    /// Where the running AL Commit() is: inside a guarded run begun since the body began or below a frame of an event
+    /// subscriber, else in the body's own frame (the first frame pushed after [`Session::note_body`]) or in a procedure
+    /// it calls.
+    fn commit_place(&self) -> CommitPlace {
+        let (depth, runs) = self.access_notes.body_base;
+        let program = &self.engine.program;
+        let subscriber = (self.frames.iter().zip(&self.call_stack).skip(depth)).any(|(&object, frame)| {
+            (program.objects[object].routines[frame.routine].attributes.iter())
+                .any(|a| a.name.eq_ignore_ascii_case("EventSubscriber"))
+        });
+        if self.tx.guarded_runs.len() > runs || subscriber {
+            CommitPlace::RunOrSubscriber
+        } else if self.call_stack.len() == depth + 1 {
+            CommitPlace::Body
+        } else {
+            CommitPlace::Called
+        }
     }
 
     fn note_tx_point(&mut self, kind: TxPointKind) {
