@@ -25,7 +25,7 @@ NG Tests::PageRecordFiltersTrue	REFUSED GetUrl(ClientType::Current; the call had
 NG Tests::PublishedPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): an object published as a web service	28
 NG Tests::UndeclaredPage	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object type or id	28
 NG OnRun Tests::InOnRun	REFUSED OnRun: GetUrl(ClientType::Current) outside a test method in a session without a client	28
-# BC 27 and 29: the session client type is not measured there (as CurrentClientType), so Current is refused.
+# BC 27 and 29: the web-service session is served on 28 only (no-client-session; the probe's local legs on 27 and 29 gave the same cells), so Current is refused.
 NG Tests::CompanyChars	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
 NG Tests::CompanyCurrent	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
 NG Tests::CompanyEmpty	REFUSED GetUrl(ClientType::Current) in a session without a client (--no-client) on this BC major	27
