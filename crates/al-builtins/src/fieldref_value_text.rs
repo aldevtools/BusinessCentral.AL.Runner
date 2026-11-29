@@ -29,11 +29,10 @@ pub fn fieldref_value_into_text(
 /// Integer, BigInteger (the timestamp too), Decimal, Enum, Option, Boolean, Date or Duration is the value's Format
 /// text, as FieldRef.Validate converts it ([`variant_into_text_field`]): upper-cased into a Code, an Option's
 /// OptionCaption, an Enum member's Caption or else its name, a Decimal with its thousands separator, and
-/// StringLengthExceeded past the length of a Code or a bounded Text (issues 9285 and 9305). Corpus PR 1629, merged at
-/// 778b8fc1, not yet pinned: recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:443 ExitValue_NumberFields,
-/// :466 ExitValue_EnumOptionFields, :485 ExitValue_OtherFields, :214 Field0_InsertedRow; and corpus PR 1641 (open),
-/// FvcExitValueMore.al:142-282 ExitValue_* (Decimals of 1000 or more, an OptionCaption, an Enum member without a
-/// Caption, Text[3] and Text[30]). `unmeasured`: the fact of the session no cell covers (another language, a major the
+/// StringLengthExceeded past the length of a Code or a bounded Text (issues 9285 and 9305). Pinned by
+/// recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:443 ExitValue_NumberFields, :466 ExitValue_EnumOptionFields,
+/// :485 ExitValue_OtherFields, :214 Field0_InsertedRow, and FvcExitValueMore.al:142-282 ExitValue_* (Decimals of 1000 or
+/// more, an OptionCaption, an Enum member without a Caption, Text[3] and Text[30]). `unmeasured`: the fact of the session no cell covers (another language, a major the
 /// corpus does not cover); there a number or an Enum refuses, since BC gives a text where the Variant conversion
 /// raises. `None`: another value or target, which converts as every exit value does.
 pub fn fieldref_value_at_exit(
@@ -72,7 +71,6 @@ pub fn fieldref_value_at_exit(
     if !measured {
         return None;
     }
-    crate::assumptions::assume(crate::assumptions::Assumption::FieldRefValueExitIntoText);
     variant_into_text_field(v, t, ctx)
 }
 

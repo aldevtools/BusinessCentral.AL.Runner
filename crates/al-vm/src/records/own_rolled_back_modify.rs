@@ -23,6 +23,7 @@ impl Session {
         };
         let version = |v: &Value| if let Value::BigInteger(n) = v { *n } else { 0 };
         let v = (version(&rec.borrow().fields[i]), version(&row[i]));
+        self.changed_company_copy_modify(t, rec, pk, run, v)?;
         self.refuse_stale_modify(t, rec, cx, pk, run, v)?;
         self.modify_own_rolled_back_write(t, rec, i, v, run)
     }

@@ -1863,12 +1863,6 @@ impl Session {
         if rec.borrow().temp_id.is_none() {
             for (pos, v) in row.iter_mut().enumerate() {
                 if let Value::Blob(b) = v {
-                    // A row an Insert stored with no Blob through the assumption (`records/blob_saves.rs`): its read is flagged.
-                    if b.borrow().never_loaded_insert {
-                        al_builtins::assumptions::assume(
-                            al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored,
-                        );
-                    }
                     *b = self.copy_blob_db_row(&t, pos, b);
                 }
             }
@@ -2042,12 +2036,11 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?;
             }
             // A database record whose Insert did not store its Blob never loaded keeps answering HasValue Yes and reading
-            // empty while the row's Blob is (`records/blob_saves.rs`, I4 of corpus pull request 1631, S1 to S6 of 1654).
+            // empty while the row's Blob is (`records/blob_saves.rs`; BlobInsertUnloaded.al I4, BlobInsertUnloadedOrigin.al S1 to S6).
             if !temporary
                 && buf.borrow().never_loaded_insert
                 && self.unloaded_view_kept(rec, stored.as_ref().map(|r| &r[pos]))
             {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
                 continue;
             }
             // A row this variable inserted and that is gone (an error inside ASSERTERROR rolled the Insert back) leaves the Blob empty, whatever a
@@ -2105,10 +2098,8 @@ impl Session {
             let (bytes, pending, inserted) = match stored.as_ref().map(|row| row[pos].clone()) {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
-                // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
-                // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
+                // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Once another variable wrote and saved the row's Blob, the row is read.
                 Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
                     (Vec::new(), None, false)
                 }
                 Some(Value::Blob(src)) => {

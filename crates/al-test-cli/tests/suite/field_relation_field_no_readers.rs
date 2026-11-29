@@ -1,13 +1,12 @@
 //! al-runner issue 8249: the readers of Field.RelationFieldNo other than a Record variable for a TableRelation without a field.
-//! The ones corpus PR 1477 measured (FieldRelationFieldNoReaders.al) run under the assumption relation-field-no-readers, every
+//! The ones FieldRelationFieldNoReaders.al pins pass clean, every
 //! other one refuses. A temporary Field record keeps what AL wrote into it, another column and a named field keep main's result,
-//! and a Record variable's reads are not touched by the assumption (pinned by FieldRelationFieldNo.al:161-260).
+//! and a Record variable's reads are not touched by this reader rule (pinned by FieldRelationFieldNo.al:161-260).
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
 use super::field_extension_package_ids::run;
 use super::field_relation_field_no::{assert_clean_pass, assert_refused, outcome};
-use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppKind;
 use al_test_cli::report::Outcome;
 
@@ -392,20 +391,12 @@ codeunit 50120 T
 }
 "#;
 
-fn assert_flagged_pass(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
-    for n in names {
-        let (_, r, hits) = outcome(o, n);
-        assert_eq!(*r, Outcome::Pass, "{n}: {r:?}");
-        assert_eq!(hits, &[Assumption::RelationFieldNoReaders], "{n}");
-    }
-}
-
-/// The measured readers pass flagged; the unmeasured ones refuse; another column, a named field and a temporary Field record
+/// The measured readers pass clean; the unmeasured ones refuse; another column, a named field and a temporary Field record
 /// keep main's clean result, and a Record read passes clean under the pin (FieldRelationFieldNo.al:161-260).
 #[test]
 fn issue_8249_relation_field_no_readers() {
     let o = run(&[(APP_ID, AppKind::Workspace, SRC)]);
-    assert_flagged_pass(
+    assert_clean_pass(
         &o,
         &[
             "RefValue",

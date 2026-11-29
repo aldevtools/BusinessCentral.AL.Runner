@@ -1,8 +1,7 @@
 //! `exit(FR.Value())` from a procedure that returns a Code[20], a Text, a Text[3], a Text[30] or a Code[3], for a field
 //! of another type (issue 9285): the value's Format text, as FieldRef.Validate converts it, upper-cased into a Code,
-//! StringLengthExceeded past the length. Assumption `fieldref-value-exit-into-text` (corpus PR 1629, merged at
-//! 778b8fc1, recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:443, :466, :485 ExitValue_* and :214
-//! Field0_InsertedRow; corpus PR 1641, FvcExitValueMore.al:142-282 ExitValue_*). Outside an en-US session a
+//! StringLengthExceeded past the length. Pinned by recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:443,
+//! :466, :485 ExitValue_* and :214 Field0_InsertedRow, and FvcExitValueMore.al:142-282 ExitValue_*. Outside an en-US session a
 //! number or an Enum refuses. A Variant variable exited into a Code keeps its TypeConversion error
 //! (types/variant/VaTCompare.al:Concat_After_Conversion), and the exit into a number checks the lowered value, so a
 //! parenthesized `exit((FR.Value()))` meets the conversion error of a Date (issue 9305).

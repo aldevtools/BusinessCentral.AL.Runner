@@ -1,7 +1,7 @@
 // The shapes next to `exit(FR.Value())` from a procedure that returns a Code or Text (al-runner issue 9285). Corpus PR 1629
 // (merged at 778b8fc1; FvcTimestampField.al:443, :466, :485, :214) measured the exit of an Integer, BigInteger, Decimal, Enum,
-// Option, Boolean, Date and Duration field and the timestamp into Code[20], Text and Code[3]: head gives those, flagged with
-// fieldref-value-exit-into-text. A Code or Text field, a number return, a Variant return, a Variant variable, assignment and
+// Option, Boolean, Date and Duration field and the timestamp into Code[20], Text and Code[3]: head gives those, now
+// pinned. A Code or Text field, a number return, a Variant return, a Variant variable, assignment and
 // argument answer the same on both. Paren_ tests: a parenthesized exit (issue 9305), into a Code and into an
 // Integer return. German_ tests: a session in another language, where no cell is measured. More_ tests:
 // the cells of corpus PR 1641 (FvcExitValueMore.al:142-282).

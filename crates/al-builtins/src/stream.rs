@@ -115,13 +115,13 @@ pub struct BlobBuf {
     /// ([`unread_content_blob`]): `Format` shows `*` (text/text-methods/Y49FieldRefIntoText.al:383) and a comparison
     /// sees a Blob with content (`blob_compare`). A copy does not keep it.
     pub unread_content: bool,
-    /// An Insert did not store this Blob the record never loaded (al-vm `records/blob_saves.rs`, assumption
-    /// `blob-never-loaded-not-stored`, issue 9286, corpus pull request 1631): the bytes stay, so it answers HasValue
+    /// An Insert did not store this Blob the record never loaded (al-vm `records/blob_saves.rs`, issue 9286,
+    /// record/lt-blob-field-assign/BlobInsertUnloaded.al): the bytes stay, so it answers HasValue
     /// Yes. A temporary row's buffer loads empty at `CalcFields` (T12, T13, I1); a database record's own keeps it (I4).
     /// A stream write clears it; a copy does not keep it.
     pub never_loaded_insert: bool,
     /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId or FindFirst handed out (al-vm
-    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286 of corpus pull request 1670), or the unloaded Blob a
+    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286), or the unloaded Blob a
     /// temporary Rename kept (`Session::renamed_blob`). Other temporary reads keep main's answer. A copy does not keep it.
     pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes

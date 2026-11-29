@@ -9,6 +9,8 @@
 //! and Q3 :454 (only another table written). A version that reached the buffer after one is written. The cells are
 //! listed at [`Session::measured_after_table_write`]. A version TransferFields copied with the key is neither read nor
 //! written by the buffer, so it has no entry and raises (R8 :844, `recmeta.rs` `transfer_fields`).
+//! The entry also decides one Modify without a failed Insert: a `:=` copy moved by ChangeCompany onto another company's
+//! row (`changed_company_copy_modify`, BlobInsertUnloadedOrigin.al:273 M7).
 
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
@@ -308,34 +310,82 @@ impl Session {
     /// subscriber or a global trigger. The measured table has none, and with none no code runs before the check, so
     /// `ret_used` is still the Modify's.
     fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
-        if ["OnInsert", "OnModify"]
-            .iter()
-            .any(|n| self.table_trigger(t, n).is_some())
-        {
+        self.hooks_of(t, &[("Insert", GlobalOp::Insert), ("Modify", GlobalOp::Modify)])
+    }
+
+    /// Whether a write of one of `ops` (name, global trigger) on `t` runs code of its own (see `write_hooks`).
+    fn hooks_of(&mut self, t: &TableDef, ops: &[(&str, GlobalOp)]) -> Result<bool, Signal> {
+        if ops.iter().any(|(n, _)| self.table_trigger(t, &format!("On{n}")).is_some()) {
             return Ok(true);
         }
-        let ext = [
-            "OnBeforeInsert",
-            "OnInsert",
-            "OnAfterInsert",
-            "OnBeforeModify",
-            "OnModify",
-            "OnAfterModify",
-        ];
-        if ext.iter().any(|n| !self.ext_triggers(t, n).is_empty()) {
-            return Ok(true);
+        for (n, _) in ops {
+            for name in [format!("OnBefore{n}"), format!("On{n}"), format!("OnAfter{n}")] {
+                if !self.ext_triggers(t, &name).is_empty() {
+                    return Ok(true);
+                }
+            }
         }
-        for event in [
-            "onbeforeinsertevent",
-            "onafterinsertevent",
-            "onbeforemodifyevent",
-            "onaftermodifyevent",
-        ] {
-            if self.listened(t, event, None)? {
+        for (n, _) in ops {
+            let n = n.to_ascii_lowercase();
+            for event in [format!("onbefore{n}event"), format!("onafter{n}event")] {
+                if self.listened(t, &event, None)? {
+                    return Ok(true);
+                }
+            }
+        }
+        for (_, op) in ops {
+            if self.global_enabled(t, *op)? {
                 return Ok(true);
             }
         }
-        Ok(self.global_enabled(t, GlobalOp::Insert)? || self.global_enabled(t, GlobalOp::Modify)?)
+        Ok(false)
+    }
+
+    /// Modify() of a copy (`:=`) of a buffer whose version a Get read in the session's company, moved by ChangeCompany onto
+    /// the row with the same key in another company, whose stored row the open transaction wrote with another, newer
+    /// version: DB:RecordChanged (record/lt-blob-field-assign/BlobInsertUnloadedOrigin.al:273-307 M7_ChangeCompanyModify,
+    /// text and code at :304-305). The facts of that cell, each read here: the table written in the session's company
+    /// before the Get, no Commit, rollback or new test since, no failed Insert, Delete or field copy into the buffer, a
+    /// Record variable, the statement form, Modify without the trigger, and no modify trigger, subscriber or global
+    /// trigger. Every other shape keeps main's path. `versions`: the buffer's, the stored row's.
+    pub(crate) fn changed_company_copy_modify(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        pk: &[Value],
+        run: bool,
+        versions: (i64, i64),
+    ) -> Result<(), Signal> {
+        let shape = {
+            let r = rec.borrow();
+            r.version_entry.0.as_ref().is_some_and(|held| {
+                let e = &*held.source;
+                e.how == VersionHow::Get
+                    && held.via == VersionVia::Assigned
+                    && held.carried_from == Some(VersionVia::Own)
+                    && e.company.is_none()
+                    && r.company.is_some()
+                    && e.version == versions.0
+                    && versions.1 > versions.0
+                    && versions.1 > self.tx.committed_row_version
+                    && same_key(&e.key, pk)
+                    && e.table_written == TableWritten::Written
+                    && e.commits == self.commits
+                    && e.rollbacks == self.rollbacks
+                    && e.tests == self.pages.test_methods_started
+                    && held.failed_inserts == 0
+                    && !held.failed_insert_before_copy
+                    && !held.deleted
+                    && !held.fields_replaced
+            })
+        };
+        if !shape || run || self.through_recordref || self.ret_used {
+            return Ok(());
+        }
+        if self.hooks_of(t, &[("Modify", GlobalOp::Modify)])? {
+            return Ok(());
+        }
+        Err(self.record_changed(t, rec)?)
     }
 }
 

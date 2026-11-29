@@ -7,7 +7,7 @@
 //! related table lacks is refused with "... cannot be found in the related table".
 //!
 //! TableRelation: lookups, Validate checks and the error code of a failed check (one rule,
-//! `UNPINNED_ERROR` where the corpus does not pin it). Entry points: `field_relation`,
+//! `UNPINNED_ERROR` where the corpus does not pin it). Entry points: `field_relation`, `record_relation`,
 //! `validate_relation`, `relation_error_code`.
 
 use crate::Session;
@@ -208,6 +208,28 @@ impl Session {
                 )),
             },
         }
+    }
+
+    /// `Record.Relation(Field)`: the table of the arm that applies. A field without a TableRelation and a conditional relation
+    /// whose conditions no arm meets raise NoRelationship, for a record only assigned and one read back from a temporary table
+    /// (metadata/platform-tables/FieldRelationFieldNoReaders.al:22-24, :462-474 Record_Relation_UnmatchedCondition_AssertError,
+    /// :479-502 Record_Relation_Neighbors). The pinned table and field declare no Caption, so the text names them by name; a
+    /// caption that differs from the name, and a system field, refuse.
+    pub(crate) fn record_relation(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<i32, Signal> {
+        if t.fields[pos].id >= 2_000_000_000 {
+            return unsupported("Record.Relation of a system field (not pinned)");
+        }
+        if self.relation_arm(rec, t, pos)?.is_some() {
+            return self.field_relation(rec, t, pos);
+        }
+        let (table, field) = (&t.name, &t.fields[pos].name);
+        if self.source_caption(t) == *table && self.field_caption(t, pos) == *field {
+            return Err(crate::transactions::al_error_code(
+                &format!("No relationship has been associated with the field {field} in {table}."),
+                "NoRelationship",
+            ));
+        }
+        unsupported("the NoRelationship error of Record.Relation on a table or field with a Caption (not pinned)")
     }
 
     /// Before `Validate` assigns `value`: the related table must hold it, unless the field says

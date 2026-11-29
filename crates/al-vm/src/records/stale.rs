@@ -473,6 +473,9 @@ impl Session {
         rec: &Rec,
         stored: Option<&[Value]>,
     ) -> Option<(usize, Value)> {
+        if self.temp_fresh_row_unstamped(t, rec) {
+            return None;
+        }
         // A Time held past the day compares as the midnight it reads (record/filters/TimeRolledPastMidnight.al:251-260).
         let rolled_read = stored.filter(|r| r.iter().any(crate::sqltime::is_rolled)).map(|r| {
             let mut r = r.to_vec();
@@ -492,6 +495,14 @@ impl Session {
             }
             _ => self.bump_row_version(t, rec),
         }
+    }
+
+    /// The row version an Insert gives the row (see `temp_fresh_row_unstamped`).
+    pub(super) fn insert_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
+        if self.temp_fresh_row_unstamped(t, rec) {
+            return None;
+        }
+        self.bump_row_version(t, rec)
     }
 
     pub(super) fn bump_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
@@ -544,6 +555,20 @@ impl Session {
     /// A temporary record of a table without one is not pinned and keeps its own row versions.
     pub(super) fn temp_never_stamps(&self, t: &TableDef, rec: &Rec) -> bool {
         rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
+    }
+
+    /// Insert and Modify of a temporary record whose buffer holds SystemRowVersion 0 (field 0) leave it 0: a temporary variable
+    /// reads 0 after Insert, Modify and Get (record/crud/RecordPathsUnpinned.al:496-517 Temporary_SystemRowVersion), and a
+    /// temporary RecordRef reads field 0 as 0 after Insert and FindFirst (recordref-fieldref/fieldref-value-convert/
+    /// FvcTimestampField.al:264-291 Field0_NotInsertedAndTemporary). A buffer that holds another version (a copy of a database
+    /// row) and a Rename keep main's stamp, unless `temp_never_stamps` holds.
+    fn temp_fresh_row_unstamped(&self, t: &TableDef, rec: &Rec) -> bool {
+        let r = rec.borrow();
+        r.temporary
+            && t.fields
+                .iter()
+                .position(|f| f.id == 2_000_000_005)
+                .is_some_and(|i| matches!(r.fields[i], Value::BigInteger(0)))
     }
 
     /// The SQLTimestamp fields take the row version the write gives the row (see `sql_timestamp_before`).
