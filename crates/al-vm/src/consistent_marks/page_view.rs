@@ -1,24 +1,29 @@
-//! A guarded `Codeunit.Run` from a page action whose record argument is the Rec of a List or Document page itself, with the page's SourceTableView filter in filter group 2: the Ends and PlainCommit cells of corpus PR
-//! 1622 (errors/ConsistentGuardedRunPageConst.al, codeunit 99562, :690-:1200; not yet in the pinned corpus), run through the
-//! assumption `guarded-run-consistent-page-view`. Owns the page's view mark on `RecordState` (`PageViewMark`): where it is set,
-//! the record methods that end it, and the code a test page's Invoke gives the error the run end raises. Every other shape
-//! gets main's result.
+//! A guarded `Codeunit.Run` from a page action whose record argument is the Rec of a List or Document page itself, with the
+//! page's SourceTableView filter in filter group 2: the Ends and PlainCommit cells of corpus PR 1622
+//! (errors/ConsistentGuardedRunPageConst.al, codeunit 99562, :690-:1200; not yet in the pinned corpus), run through the
+//! assumption `guarded-run-consistent-page-view`. Owns the page's view mark on `RecordState` (`PageViewMark`): where it is set
+//! (the opens of corpus PR 1622 and of corpus PR 1709, `page_view_open`), the group-0 filters the page's open and the
+//! TestPage filters leave, the copies that keep it, the record methods that end it, and the code a test page's Invoke gives
+//! the error the run end raises. Every other shape gets main's result.
 //!
-//! Entry points: `Session::mark_page_view` (by the page open), `page_view_ended` (by `record_op_inner`),
-//! `Session::page_view_arg` and `Session::page_view_run_end` (by `Session::guarded_run_end_marks`),
-//! `Session::page_view_action_code` (by the test page's action invoke). The page view facts are `page_view_arg`, also read
-//! by the `guarded-run-consistent-arg` check of the end path (`ArgFacts::end_measured`).
+//! Entry points: `Session::mark_page_view` and `page_view_opened` (by the page open), `page_view_group0_kept` and
+//! `page_view_group0_follow` (by the TestPage filter), `page_view_into_variant` (by the copy for a Variant parameter),
+//! `page_view_copied` (by `Record.Copy`), `page_view_ended` (by `record_op_inner`), `Session::page_view_arg` and
+//! `Session::page_view_run_end` (by `Session::guarded_run_end_marks`), `Session::page_rec_facts` (by the posting preview,
+//! `preview_args.rs`), `Session::page_view_action_code` (by the test page's action invoke). The page view facts are
+//! `page_view_arg`, also read by the `guarded-run-consistent-arg` check of the end path (`ArgFacts::end_measured`).
 
 use super::page_args::PageArgShape;
 use super::{ArgFacts, ArgFilter, ArgTable, MarkState, RunArg, RunEnd, RunStart};
 use crate::Session;
+use crate::pages::PageRunCall;
 use crate::pages::{PageState, page_of};
 use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::native::{AlError, ExceptionKind, Signal};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{PageView, PageViewMark, RecordState, RtType};
+use al_builtins::value::{PageView, PageViewMark, PageViewOpen, RecordState, RtType, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -36,24 +41,79 @@ impl Session {
         list_or_document && page.is_some_and(|p| p.extensions.is_empty())
     }
 
-    /// The page just applied its SourceTableView to `rec` (`page_open`): marks it with its group-2 filters when the test
-    /// opened the page with OpenView (every cell, :588-:638), without a record or a sub-page view, and the page is measured.
-    /// `opened_without_record` is whether the test opened the page itself, without a record or a sub-page view.
-    /// Every open takes a new open id, so a mark of an earlier open never matches the page again.
-    pub(crate) fn mark_page_view(&mut self, st: &Rc<RefCell<PageState>>, opened_without_record: bool, rec: &Rec) {
+    /// The page object is a Document page that no page extension extends (the pages of corpus PR 1709, :192-:403).
+    fn page_view_document(&self, object: usize) -> bool {
+        self.page_view_page(object) && self.engine.object_facts[object].page_type == Some(al_ir::PageType::Document)
+    }
+
+    /// The facts of the page's view mark on `rec` that the posting preview cells read (`preview_args.rs`); `None` when `rec`
+    /// holds no mark.
+    pub(super) fn page_rec_facts(&self, rec: &Rec) -> Option<PageRecFacts> {
+        let r = rec.borrow();
+        let mark = r.page_view.0.as_ref()?;
+        let kept = same_filters(&mark.group2, &group(&r, 2)) && same_filters(&mark.group0.borrow(), &group(&r, 0));
+        Some(PageRecFacts {
+            open: mark.open,
+            page_rec: mark.origin.upgrade().is_some_and(|o| Rc::ptr_eq(&o, rec)),
+            document: self.page_view_document(mark.page as usize),
+            kept,
+            test_filters: mark.test_filters.borrow().clone(),
+            action: self.page_action_frame(mark.open_id).is_some(),
+        })
+    }
+
+    /// How the page `st` was opened, when the open is one a probe measured with this page's type: the test's own OpenView of
+    /// a List or Document page (corpus PR 1622, every cell :588-:638), or of a Document page the test's own OpenEdit (corpus
+    /// PR 1709, ConsistentGuardedRunPreviewArgs.al, the InvoiceTpFilter and Post cells) or a `Page.Run(Page, Record)` from AL
+    /// code that a `TestPage.Trap()` caught (the other Doc cells). `test_open` is whether the test opened the page itself,
+    /// `with_record` whether a record was handed to the open, `sub_view` whether a sub-page view was.
+    fn page_view_open(
+        &self,
+        st: &Rc<RefCell<PageState>>,
+        test_open: bool,
+        with_record: bool,
+        sub_view: bool,
+    ) -> Option<PageViewOpen> {
+        let s = st.borrow();
+        let object = s.object as usize;
+        let document = self.page_view_document(object);
+        let trapped =
+            s.caught_by_trap && s.trapped_run == Some(PageRunCall::StaticWithRecord) && !s.modal && s.host.is_none();
+        match (test_open, with_record, sub_view) {
+            (true, false, false) if s.test_open_view() && self.page_view_page(object) => {
+                Some(PageViewOpen::TestOpenView)
+            }
+            (true, false, false) if s.test_open_edit() && document => Some(PageViewOpen::TestOpenEdit),
+            (false, true, false) if trapped && document => Some(PageViewOpen::RunTrapped),
+            _ => None,
+        }
+    }
+
+    /// The page just applied its SourceTableView to `rec` (`page_open`): marks it with its group-2 filters when the page was
+    /// opened in a measured way (`page_view_open`). Every open takes a new open id, so a mark of an earlier open never
+    /// matches the page again.
+    pub(crate) fn mark_page_view(
+        &mut self,
+        st: &Rc<RefCell<PageState>>,
+        (test_open, with_record, sub_view): (bool, bool, bool),
+        rec: &Rec,
+    ) {
         self.pages.page_opens += 1;
         let open_id = self.pages.page_opens;
         st.borrow_mut().open_id = open_id;
         let object = st.borrow().object as usize;
-        if !(opened_without_record && st.borrow().test_open_view() && self.page_view_page(object)) {
+        let Some(open) = self.page_view_open(st, test_open, with_record, sub_view) else {
             return;
-        }
+        };
         let mut r = rec.borrow_mut();
-        let group2 = group2(&r);
+        let (group0, group2) = (group(&r, 0), group(&r, 2));
         r.page_view = PageViewMark(Some(Rc::new(PageView {
             page: object as u32,
             open_id,
             group2,
+            open,
+            group0: RefCell::new(group0),
+            test_filters: RefCell::new(Vec::new()),
             origin: Rc::downgrade(rec),
         })));
     }
@@ -80,12 +140,14 @@ impl Session {
         let Some(mark) = arg.rec.borrow().page_view.0.clone() else {
             return false;
         };
+        if mark.open != PageViewOpen::TestOpenView {
+            return false;
+        }
         // The argument is the page's Rec itself, which the action method got as its parameter (`OrderDirect` :484). A
         // `Record.Copy` of it (:475, :486) is measured only as a local of that method made in that method, which this gate
         // cannot tell from a global copy made in an earlier call; it keeps main's result.
         let is_page_rec = mark.origin.upgrade().is_some_and(|o| Rc::ptr_eq(&o, &arg.rec));
-        let now = group2(&arg.rec.borrow());
-        let view_kept = mark.group2.len() == now.len() && mark.group2.iter().zip(&now).all(|(a, b)| same_filter(a, b));
+        let view_kept = same_filters(&mark.group2, &group(&arg.rec.borrow(), 2));
         // The marked table is another one (GPC M), marked by a database variable that is not the argument.
         let marks = facts.table == ArgTable::Unmarked && facts.database_set;
         !start.runs_inside
@@ -177,6 +239,24 @@ impl Session {
     }
 }
 
+/// The facts of a page's view mark on a record (`Session::page_rec_facts`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct PageRecFacts {
+    /// How the page was opened.
+    pub(super) open: PageViewOpen,
+    /// The record is the page's Rec itself, not a `Record.Copy` of it.
+    pub(super) page_rec: bool,
+    /// The page is a Document page without a page extension (`page_view_document`).
+    pub(super) document: bool,
+    /// The record's group-2 filters are the page's view and its group-0 filters the ones the page's open and the TestPage
+    /// filters left (`PageView::group0`).
+    pub(super) kept: bool,
+    /// The fields of the TestPage filters among the group-0 filters (`PageView::test_filters`).
+    pub(super) test_filters: Vec<usize>,
+    /// An action of that page's open is the last page trigger running (`page_action_frame`).
+    pub(super) action: bool,
+}
+
 /// Whether the record method ends the page's view mark: Reset, SetView, Clear, CopyFilters, and a SetRange or SetFilter in
 /// filter group 2 (`filter_group` is the record's current filter group).
 pub(crate) fn page_view_ended(method: RecordOp, filter_group: i32) -> bool {
@@ -198,9 +278,54 @@ pub(crate) fn page_view_copied(from: &PageViewMark, target: &Rec, own: &PageView
     }
 }
 
-/// The record's filters in filter group 2.
-fn group2(r: &RecordState) -> Vec<FieldFilter> {
-    r.filters.iter().filter(|f| f.group == 2).cloned().collect()
+/// The by-value copy `copy` of the record `from` for a Variant parameter of a procedure or an event publisher keeps the page's
+/// view mark `from` holds: the posting preview hands the page's Rec on that way, through Variant parameters, to a subscriber
+/// that takes a `Record.Copy` of it (corpus PR 1709, ConsistentGuardedRunPreviewArgs.al `GRV YesNo.Preview` to
+/// `GRV YesNo.OnRunPreview`, the Doc cells :926-:1061). The copy is not the page's Rec, so the page view entry, which needs
+/// the Rec itself (`page_view_arg`), does not take it.
+pub(crate) fn page_view_into_variant(from: &RecordState, copy: &Value) {
+    if let Value::Record(c) = copy {
+        c.borrow_mut().page_view = PageViewMark(from.page_view.0.clone());
+    }
+}
+
+/// The page `st` ran its OnOpenPage: the group-0 filters of its Rec `rec`, as the open left them, are the page's
+/// (`PageView::group0`).
+pub(crate) fn page_view_opened(st: &Rc<RefCell<PageState>>, rec: &Rec) {
+    let open_id = st.borrow().open_id;
+    let this_open = rec.borrow().page_view.0.as_ref().is_some_and(|m| m.open_id == open_id);
+    page_view_group0_follow(rec, this_open, None);
+}
+
+/// Whether the group-0 filters of `rec`, which holds a page's view mark, are the page's (`PageView::group0`). Taken before
+/// a TestPage filter changes them, for `page_view_group0_follow`.
+pub(crate) fn page_view_group0_kept(rec: &Rec) -> bool {
+    let r = rec.borrow();
+    r.page_view
+        .0
+        .as_ref()
+        .is_some_and(|m| same_filters(&m.group0.borrow(), &group(&r, 0)))
+}
+
+/// The page's open or a TestPage filter on the field `test_field` (`kept`, `page_view_group0_kept` before it) changed the
+/// group-0 filters of the page's Rec `rec`: they are the page's again. Without `kept` the mark keeps its earlier filters,
+/// which no longer match.
+pub(crate) fn page_view_group0_follow(rec: &Rec, kept: bool, test_field: Option<usize>) {
+    let r = rec.borrow();
+    if let (Some(m), true) = (r.page_view.0.as_ref(), kept) {
+        *m.group0.borrow_mut() = group(&r, 0);
+        m.test_filters.borrow_mut().extend(test_field);
+    }
+}
+
+/// The record's filters in filter group `g`.
+fn group(r: &RecordState, g: i32) -> Vec<FieldFilter> {
+    r.filters.iter().filter(|f| f.group == g).cloned().collect()
+}
+
+/// The same filters in the same order.
+fn same_filters(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_filter(a, b))
 }
 
 /// The same filter: field, group and expression, values by identity.

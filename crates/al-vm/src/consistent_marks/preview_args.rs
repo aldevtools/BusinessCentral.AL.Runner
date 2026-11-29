@@ -7,18 +7,21 @@
 //! Entry point: `Session::preview_run_end` (by `Session::guarded_run_end_marks`).
 
 use super::page_args::ArgFields;
+use super::page_view::PageRecFacts;
 use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, RunArg, RunEnd, RunStart};
 use crate::Session;
 use crate::transactions::CommitBehavior;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
-use al_builtins::value::{RecordState, RtType, Value};
+use al_builtins::value::{PageViewOpen, RecordState, RtType, Value};
+use std::rc::Weak;
 
 /// The record argument shapes of the cells. Each is a database record in filter group 0, without marked rows or MarkedOnly.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum PreviewArg {
-    /// The Rec of a Document page on a table whose primary key is an Enum field then a Code field (`GRV D`, :120-:154): in
-    /// filter group 2 the page's SourceTableView `where("Doc Kind" = filter(<member>))`, an equality on the Enum key field
+    /// The filters of the Rec of a Document page on a table whose primary key is an Enum field then a Code field (`GRV D`,
+    /// :120-:154; the page itself `preview_run_end` reads from the page's view mark, `PageRecFacts`): in filter group 2 the
+    /// page's SourceTableView `where("Doc Kind" = filter(<member>))`, an equality on the Enum key field
     /// to the member with this ordinal; in filter group 0 the page's OnOpenPage `SetRange("Date Filter", 0D, WorkDate())`,
     /// on a field of FieldClass FlowFilter, then (`no_filter`) the TestPage filter `"No." = 1`, an equality on the Code key
     /// field (the InvoiceTpFilter cells). `date_end` is the date the range ends at, compared with the WorkDate.
@@ -99,30 +102,38 @@ impl PreviewArg {
     }
 }
 
-/// The marks a `Consistent(true)` lifted while the run ran (`RunStart::lifted`), by the cells' steps.
+/// The marks a `Consistent(true)` lifted while the run ran (`RunStart::lifted`), by the cells' steps. One variable (`WA`
+/// of `GRV Steps.DoSteps`) sets and lifts every lifted mark, and in the Post cells it also sets the mark held at the end.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lifted {
     /// None.
     None,
-    /// Two marks of one table no mark at the end names, each set by a database variable and lifted by it (the
+    /// Two marks of one table no mark at the end names, both set by one database variable and each lifted by it (the
     /// `_AgainLifted` cells, steps `fwa,twa,fwa,twa`).
     TwiceOtherTable,
-    /// One mark of the table of the one mark at the end, set by a database variable and lifted by it (the Post cells, steps
-    /// `fwa,twa,fwa`), set after this many Commits of the run.
+    /// One mark of the table of the one mark at the end, set by a database variable and lifted by it, and the end mark set by
+    /// that variable (the Post cells, steps `fwa,twa,fwa`), the lifted mark set after this many Commits of the run.
     OnceEndTable { commits_before: u64 },
 }
 
 impl Lifted {
-    /// `start_commits` is the session's commit count as the run started.
-    fn of(lifted: &[ConsistentMark], after: &[(u32, MarkState)], start_commits: u64) -> Option<Lifted> {
+    /// `end` are the marks as the run ends; `start_commits` is the session's commit count as the run started.
+    fn of(lifted: &[ConsistentMark], end: &[ConsistentMark], start_commits: u64) -> Option<Lifted> {
         let by_setter = |m: &ConsistentMark| m.by_database && m.state == MarkState::Marked;
-        let named_at_end = |table: u32| after.iter().any(|(t, _)| *t == table);
-        match (lifted, after) {
+        let same_setter = |a: &ConsistentMark, b: &ConsistentMark| Weak::ptr_eq(&a.by, &b.by);
+        let named_at_end = |table: u32| end.iter().any(|m| m.table == table);
+        match (lifted, end) {
             ([], _) => Some(Lifted::None),
-            ([a, b], _) if a.table == b.table && by_setter(a) && by_setter(b) && !named_at_end(a.table) => {
+            ([a, b], _)
+                if a.table == b.table
+                    && by_setter(a)
+                    && by_setter(b)
+                    && same_setter(a, b)
+                    && !named_at_end(a.table) =>
+            {
                 Some(Lifted::TwiceOtherTable)
             }
-            ([a], [(t, _)]) if a.table == *t && by_setter(a) => Some(Lifted::OnceEndTable {
+            ([a], [m]) if a.table == m.table && by_setter(a) && same_setter(a, m) => Some(Lifted::OnceEndTable {
                 commits_before: a.commits_at_set.checked_sub(start_commits)?,
             }),
             _ => None,
@@ -165,9 +176,10 @@ impl Session {
     /// and whose marks were each set, released and marked again only by database variables other than the argument. The
     /// cells (marks at the end in the order set: M held by the setter, R released by another variable, A marked again by
     /// another), with no Commit since the start unless noted:
-    /// - DocView with the member Order, Invoice, Credit Memo or Return Order, and without the No. filter, or Invoice with
-    ///   it; M A; fails with code Dialog; no lift or two lifts of another table (Doc_Order_Again :926 to
-    ///   Doc_InvoiceTpFilter_AgainLifted :1061);
+    /// - DocView with the member Order, Invoice, Credit Memo or Return Order, and without the No. filter, on a Record.Copy of
+    ///   the Rec of a Document page that AL code ran with a record and a Trap caught, or Invoice with the No. filter of one
+    ///   TestPage filter on such a page the test opened with OpenEdit; M A; fails with code Dialog; no lift or two lifts of
+    ///   another table by one variable (Doc_Order_Again :926 to Doc_InvoiceTpFilter_AgainLifted :1061);
     /// - ThreeKey with Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld :1076,
     ///   A3_ThreeKeyInvt_ReleasedThenHeld :1091);
     /// - CodeKeyFirst, A M, fails with code Dialog (S2_KeyFirst_AgainThenHeld :1106, _StartAgainThenHeld :1121);
@@ -175,8 +187,9 @@ impl Session {
     ///   (D_NoFilter_CommitProhibited :1136);
     ///
     /// each from an event subscriber under CommitBehavior Error, without a lift unless noted; and
-    /// - DocView with Invoice and without the No. filter, M, fails with code NCLCSRTS:TableErrorStr (a FieldError), one
-    ///   lift of the end mark's table, from a table procedure under CommitBehavior Allow, with one Commit since the start,
+    /// - DocView with Invoice and without the No. filter, on the Rec itself of a Document page the test opened with OpenEdit,
+    ///   M, fails with code NCLCSRTS:TableErrorStr (a FieldError), one lift of the end mark's table by the variable that set
+    ///   the end mark, from a table procedure under CommitBehavior Allow, with one Commit since the start,
     ///   before the lifted mark was set (Post_InvoiceCard_CommitThenFieldError :1151), or two, both before it
     ///   (_TwoCommitsThenFieldError :1166) or one before and one after the lift (_CommitAfterLiftThenFieldError :1181).
     pub(super) fn preview_run_end(
@@ -208,12 +221,26 @@ impl Session {
         let fields = ArgFields::of(r.table, &self.engine.field_facts, &self.engine.tables);
         let (Some(arg), Some(lifted), Some(caller)) = (
             PreviewArg::of(&r, &fields),
-            Lifted::of(start.lifted, after, start.commits),
+            Lifted::of(start.lifted, &self.tx.open.inconsistent, start.commits),
             self.run_caller(start),
         ) else {
             return false;
         };
         drop(r);
+        // The DocView argument is the Rec of a Document page, or a Record.Copy of it (`PageRecFacts`), with the view and the
+        // group-0 filters the page's open and the TestPage filter left, run while an action of that page runs.
+        let page = self.page_rec_facts(&record.rec);
+        let page_measured = |open: PageViewOpen, page_rec: bool, test_filters: &[usize]| {
+            page.as_ref()
+                == Some(&PageRecFacts {
+                    open,
+                    page_rec,
+                    document: true,
+                    kept: true,
+                    test_filters: test_filters.to_vec(),
+                    action: true,
+                })
+        };
         let states: Vec<MarkState> = after.iter().map(|(_, s)| *s).collect();
         let commits = self.commits - start.commits;
         let behavior = self.tx.commit_behavior;
@@ -229,7 +256,15 @@ impl Session {
                 [M, A],
                 RunEnd::Failed("Dialog"),
             ) => {
-                let member = matches!((ordinal, no_filter), (1 | 2 | 3 | 5, false) | (2, true));
+                // The subscriber's `D.Copy(RecVar)` of the page's Rec: Page.Run under Trap, view member Order, Invoice,
+                // Credit Memo or Return Order (Doc_Order_Again :926 to Doc_ReturnOrder_AgainLifted :1031); OpenEdit and the
+                // TestPage filter No. = 1, member Invoice (Doc_InvoiceTpFilter_Again :1046, _AgainLifted :1061).
+                let no_field = fields.enum_code_key().map(|(_, k2)| k2);
+                let member = match (ordinal, no_filter, no_field) {
+                    (1 | 2 | 3 | 5, false, _) => page_measured(PageViewOpen::RunTrapped, false, &[]),
+                    (2, true, Some(k2)) => page_measured(PageViewOpen::TestOpenEdit, false, &[k2]),
+                    _ => false,
+                };
                 preview && member && matches!(lifted, Lifted::None | Lifted::TwiceOtherTable) && doc_view(date_end)
             }
             (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog"))
@@ -250,7 +285,9 @@ impl Session {
                 // Commits since the start, and before the lifted mark was set: (1, 1) commit,fwa,twa,fwa; (2, 2)
                 // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa.
                 let commits_measured = matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1));
+                // The page's Rec itself, the page opened by OpenEdit and GoToRecord (Post_InvoiceCard_* :1151-:1181).
                 caller == RunCaller::TableProcedure
+                    && page_measured(PageViewOpen::TestOpenEdit, true, &[])
                     && behavior == CommitBehavior::Allow
                     && commits_measured
                     && doc_view(date_end)
