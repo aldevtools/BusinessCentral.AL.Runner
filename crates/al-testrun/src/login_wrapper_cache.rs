@@ -83,7 +83,13 @@ pub(crate) fn wrapper_watched(lowered: &Lowered, engine: &al_vm::Engine) -> BTre
     let objs = &lowered.program.objects;
     let mut out = BTreeMap::new();
     for (w, event) in wrappers.0.keys() {
-        for s in engine.events.subscribers.get(&(*w, event.clone())).into_iter().flatten() {
+        for s in engine
+            .events
+            .subscribers
+            .get(&(*w, event.clone()))
+            .into_iter()
+            .flatten()
+        {
             let c = s.object;
             let cache = objs[c].is_kind(al_ir::ObjKind::Codeunit)
                 && al_ir::ObjectFacts::of_properties(&objs[c].properties).single_instance
@@ -103,27 +109,38 @@ fn hands_on(lowered: &Lowered, w: usize, r: usize) -> Option<usize> {
     let stmts: Vec<&al_ir::Stmt> = (routine.body.stmts().iter())
         .filter(|s| !matches!(s, al_ir::Stmt::Pos(_)))
         .collect();
-    let [al_ir::Stmt::Expr(al_ir::Expr::Call {
-        object,
-        routine: called,
-        instance: None,
-        args,
-        try_call: false,
-    })] = stmts[..]
+    let [
+        al_ir::Stmt::Expr(al_ir::Expr::Call {
+            object,
+            routine: called,
+            instance: None,
+            args,
+            try_call: false,
+        }),
+    ] = stmts[..]
     else {
         return None;
     };
     // A parameter handed on as it is: by var, by value, or by value through a conversion to its own type (a RecordRef).
     let param = |i: usize, a: &al_ir::Arg| match a {
-        al_ir::Arg::Value(al_ir::Expr::Load(al_ir::Place::Local(l))) | al_ir::Arg::Ref(al_ir::Place::Local(l)) => *l == i,
+        al_ir::Arg::Value(al_ir::Expr::Load(al_ir::Place::Local(l))) | al_ir::Arg::Ref(al_ir::Place::Local(l)) => {
+            *l == i
+        }
         al_ir::Arg::Value(al_ir::Expr::Convert(ty, x)) => {
-            matches!(&**x, al_ir::Expr::Load(al_ir::Place::Local(l)) if *l == i) && routine.locals.get(i).is_some_and(|s| s.ty == *ty)
+            matches!(&**x, al_ir::Expr::Load(al_ir::Place::Local(l)) if *l == i)
+                && routine.locals.get(i).is_some_and(|s| s.ty == *ty)
         }
         _ => false,
     };
     let publisher = lowered.program.objects[w].routines.get(*called)?;
     // The publisher's parameters are the subscriber's: the same types, by var where the subscriber's are.
-    let signature = |x: &al_ir::Routine| (x.params, x.by_var.clone(), x.locals.iter().take(x.params).map(|s| s.ty.clone()).collect::<Vec<_>>());
+    let signature = |x: &al_ir::Routine| {
+        (
+            x.params,
+            x.by_var.clone(),
+            x.locals.iter().take(x.params).map(|s| s.ty.clone()).collect::<Vec<_>>(),
+        )
+    };
     let passed = args.len() == routine.params
         && args.iter().enumerate().all(|(i, a)| param(i, a))
         && signature(publisher) == signature(routine);
@@ -185,7 +202,11 @@ pub(crate) fn empty_fill(lowered: &Lowered, session: &mut al_vm::Session, memo: 
             return false;
         }
     }
-    let bools: Vec<usize> = inserted.iter().copied().filter(|&g| decl[g].ty == RtType::Boolean).collect();
+    let bools: Vec<usize> = inserted
+        .iter()
+        .copied()
+        .filter(|&g| decl[g].ty == RtType::Boolean)
+        .collect();
     let temps: Vec<usize> = inserted.iter().copied().filter(|&g| is_temp(&decl[g].ty)).collect();
     if !(asked.len() == 1 && bools.len() == 1 && temps.len() == 1) {
         return false;
@@ -194,13 +215,13 @@ pub(crate) fn empty_fill(lowered: &Lowered, session: &mut al_vm::Session, memo: 
     if !(on(asked[0]) && on(bools[0])) {
         return false;
     }
-    (0..decl.len()).filter(|&g| is_temp(&decl[g].ty)).all(|g| {
-        match session.single_temp_filters_only(memo, g) {
+    (0..decl.len())
+        .filter(|&g| is_temp(&decl[g].ty))
+        .all(|g| match session.single_temp_filters_only(memo, g) {
             Some(filters) if g == temps[0] => matches!(&filters[..], [f] if f.group == 0 && empty_eq(&f.expr)),
             Some(filters) => filters.is_empty(),
             None => false,
-        }
-    })
+        })
 }
 
 /// Whether filter `expr` is `= ''` on a text: the filter the probes' caches set, `SetFilter("Company Name", '=%1', '')`.

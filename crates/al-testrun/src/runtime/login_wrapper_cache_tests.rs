@@ -145,7 +145,8 @@ fn a_wrapper_cache_with_an_empty_setup_keeps_what_the_login_left_flagged() {
 fn a_wrapper_that_does_more_than_hand_the_ask_on_keeps_the_read_refused() {
     let busy = format!("if TableId = 0 then exit; {PASS_ON}");
     let (o, hits) = run(&busy, WRITES);
-    let refused = |x: &Outcome| matches!(x, Outcome::NotRun(r) if r.contains("its global TempSetup is of a type other than"));
+    let refused =
+        |x: &Outcome| matches!(x, Outcome::NotRun(r) if r.contains("its global TempSetup is of a type other than"));
     assert!(refused(&o[0].1), "{o:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
     assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
