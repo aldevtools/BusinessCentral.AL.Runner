@@ -1,10 +1,10 @@
 // Neighbors of ListNewLineExtraCodeCodedOtherRowModify.al (al-runner issue 9605): between the landing control's
-// CurrPage.SaveRecord() and CurrPage.Update(false), other writes than one modify of a row of another table stored before the page
-// opened, on a copy of the probe's page over its table and parts. Each test holds Business Central's answer, measured on a local
-// BC 29.1 container (3 runs of 3).
+// CurrPage.SaveRecord() and CurrPage.Update(false), other writes than one Modify of a row of another table stored before the page
+// opened, and that Modify seen by a bound subscriber, on a copy of the probe's page over its table and parts. Each test holds
+// Business Central's answer, measured on a local BC 29.1 container (3 runs of 3).
 
 // The probe's variation page, whose Name control saves, then does what the mode asks, then updates.
-page 83377 "LT NZ1 Nb Lines"
+page 83632 "LT NZ1 Nb Lines"
 {
     PageType = List;
     SourceTable = "LT NZ1 Line";
@@ -54,6 +54,19 @@ page 83377 "LT NZ1 Nb Lines"
                                 end;
                             7:
                                 RenameDetail(Rec);
+                            8:
+                                RenameTally();
+                            9:
+                                ModifyAllTally();
+                            10:
+                                BumpTallyThroughRecordRef();
+                            11:
+                                begin
+                                    BumpTally('T');
+                                    Commit();
+                                end;
+                            12:
+                                BumpTally('T');
                         end;
                         CurrPage.Update(false);
                     end;
@@ -172,6 +185,34 @@ page 83377 "LT NZ1 Nb Lines"
         Tally.Delete();
     end;
 
+    local procedure RenameTally()
+    var
+        Tally: Record "LT NZ1 Tally";
+    begin
+        Tally.Get('T');
+        Tally.Rename('U');
+    end;
+
+    local procedure ModifyAllTally()
+    var
+        Tally: Record "LT NZ1 Tally";
+    begin
+        Tally.SetRange(Code, 'T');
+        Tally.ModifyAll(Hits, 5);
+    end;
+
+    local procedure BumpTallyThroughRecordRef()
+    var
+        Ref: RecordRef;
+        Hits: FieldRef;
+    begin
+        Ref.Open(Database::"LT NZ1 Tally");
+        Ref.FindFirst();
+        Hits := Ref.Field(2);
+        Hits.Value := 1;
+        Ref.Modify();
+    end;
+
     // Modifies the first detail row the table field's OnValidate inserted for the line before the save.
     local procedure RenameDetail(Line: Record "LT NZ1 Line")
     var
@@ -197,7 +238,7 @@ page 83377 "LT NZ1 Nb Lines"
         Kind: Text;
 }
 
-codeunit 83378 "LT NZ1 Nb Opener"
+codeunit 83633 "LT NZ1 Nb Opener"
 {
     procedure Open(GroupCode: Code[10])
     var
@@ -208,7 +249,7 @@ codeunit 83378 "LT NZ1 Nb Opener"
     end;
 }
 
-codeunit 83379 "LT NZ1 Nb Tests"
+codeunit 83634 "LT NZ1 Nb Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -270,6 +311,50 @@ codeunit 83379 "LT NZ1 Nb Tests"
     begin
         Run(7);
         Check('name=A/Resolved///Noted part=Resolved//A value=A/Resolved//V/Value V/Applied/Noted part=Resolved//A usage=2 rows=A/Resolved//V/Value V/Applied; tally=T:0; details=Late;A2;', Result() + ' details=' + Details());
+    end;
+
+    [Test]
+    [HandlerFunctions('NbHandler')]
+    procedure NewLine_LandingRenamesAnotherTableRow()
+    begin
+        Run(8);
+        Check('name=A/Resolved///Noted part=Resolved//A value=A/Resolved//V/Value V/Applied/Noted part=Resolved//A usage=2 rows=A/Resolved//V/Value V/Applied; tally=U:0;', Result());
+    end;
+
+    [Test]
+    [HandlerFunctions('NbHandler')]
+    procedure NewLine_LandingModifiesAnotherTableRowWithModifyAll()
+    begin
+        Run(9);
+        Check('name=A/Resolved///Noted part=Resolved//A value=A/Resolved//V/Value V/Applied/Noted part=Resolved//A usage=2 rows=A/Resolved//V/Value V/Applied; tally=T:5;', Result());
+    end;
+
+    [Test]
+    [HandlerFunctions('NbHandler')]
+    procedure NewLine_LandingModifiesAnotherTableRowThroughARecordRef()
+    begin
+        Run(10);
+        Check('name=A/Resolved///Noted part=Resolved//A value=A/Resolved//V/Value V/Applied/Noted part=Resolved//A usage=2 rows=A/Resolved//V/Value V/Applied; tally=T:1;', Result());
+    end;
+
+    [Test]
+    [HandlerFunctions('NbHandler')]
+    procedure NewLine_LandingModifiesAnotherTableRowThenCommits()
+    begin
+        Run(11);
+        Check('name=A/Resolved///Noted part=Resolved//A value=A/Resolved//V/Value V/Applied/Noted part=Resolved//A usage=2 rows=A/Resolved//V/Value V/Applied; tally=T:1;', Result());
+    end;
+
+    [Test]
+    [HandlerFunctions('NbHandler')]
+    procedure NewLine_LandingModifiesAnotherTableRowABoundSubscriberSees()
+    var
+        Subscriber: Codeunit "LT NZ1 Nb Subscriber";
+    begin
+        BindSubscription(Subscriber);
+        Run(12);
+        UnbindSubscription(Subscriber);
+        Check('name=A/Resolved///Noted part=Resolved//A value=A/Resolved//V/Value V/Applied/Noted part=Resolved//A usage=2 rows=A/Resolved//V/Value V/Applied; tally=T:1; seen=1', Result() + ' seen=' + Format(Subscriber.Seen()));
     end;
 
     [ModalPageHandler]
@@ -339,5 +424,25 @@ codeunit 83379 "LT NZ1 Nb Tests"
     begin
         if Expected <> Actual then
             Error('expected <%1>, found <%2>.', Expected, Actual);
+    end;
+}
+
+// Counts the modifies of the other table's rows while a test binds it.
+codeunit 83635 "LT NZ1 Nb Subscriber"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        Count: Integer;
+
+    [EventSubscriber(ObjectType::Table, Database::"LT NZ1 Tally", 'OnAfterModifyEvent', '', false, false)]
+    local procedure OnAfterModifyTally(var Rec: Record "LT NZ1 Tally")
+    begin
+        Count += 1;
+    end;
+
+    procedure Seen(): Integer
+    begin
+        exit(Count);
     end;
 }

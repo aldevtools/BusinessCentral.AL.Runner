@@ -4,14 +4,16 @@
 // local object: a List page with page code and three CardPart FactBoxes whose third enqueues a page background task, whose
 //   table field's OnValidate inserts the page's new line, and whose landing control modifies an existing row of another table
 //   between CurrPage.SaveRecord() and CurrPage.Update(false), are what is under test
-// Fixtures used: own tables 83360 to 83363, pages 83367 to 83369, 83371 and 83374, codeunits 83364 to 83366, 83370,
-//   83372, 83373 and 83375, test codeunit 83376
+// Fixtures used: own tables 83360 to 83363, pages 83367 to 83369, 83371, 83374 and 83377, codeunits 83364 to 83366, 83370,
+//   83372, 83373, 83375 and 83378, test codeunit 83376
 // Probe (al-runner issue 9605): the page of ListNewLineExtraCodeCodedRecModify.al's repro, whose Name control, between
 //   CurrPage.SaveRecord() and CurrPage.Update(false), calls a codeunit that gets an existing row of another table, adds one to a
 //   field, calls Modify() and reads Rec again with GetBySystemId (in place of the modify of the row through another record). A
-//   variation page whose Name control modifies that row only, without reading Rec again. The page is opened with
-//   Page.RunModal on a record filtered to one empty group. Readings: what the page and its parts show after each SetValue, the
-//   rows after OK, the other table's row and the stamp table. Measured on a local BC 29.1 OnPrem w1 container.
+//   variation page whose Name control modifies that row only, without reading Rec again. The repro's page again with that row
+//   inserted by the test without a Commit before the open, and a copy of the repro's page that shows the row's count in a column
+//   its OnAfterGetRecord reads. The page is opened with Page.RunModal on a record filtered to one empty group. Readings: what the
+//   page and its parts show after each SetValue, the rows after OK, the other table's row and the stamp table. Measured on a local
+//   BC 29.1 OnPrem w1 container.
 // BC versions: 27, 28, 29
 table 83360 "LT NZ1 Line"
 {
@@ -622,6 +624,42 @@ codeunit 83376 "LT NZ1 Tests"
         Check('tally', '1', Hits());
     end;
 
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure NewLine_LandingModifiesAnotherTableRowInsertedWithoutCommit_ShowsAndSavesTheRow()
+    var
+        Tally: Record "LT NZ1 Tally";
+        Opener: Codeunit "LT NZ1 Opener";
+    begin
+        Initialize();
+        Tally.Get('T');
+        Tally.Delete();
+        Commit();
+        Tally.Init();
+        Tally.Code := 'T';
+        Tally.Insert();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved///Noted part=Resolved//A value=A/Resolved//V/Value V/Applied/Noted part=Resolved//A usage=2 ', Shown);
+        Check('rows', 'A/Resolved//V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+        Check('tally', '1', Hits());
+    end;
+
+    [Test]
+    [HandlerFunctions('HitsHandler')]
+    procedure NewLine_LandingModifiesAnotherTableRowThePageShows_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NZ1 Hits Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved///Noted/1 part=Resolved//A value=A/Resolved//V/Value V/Applied/Noted/1 part=Resolved//A usage=2 ', Shown);
+        Check('rows', 'A/Resolved//V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+        Check('tally', '1', Hits());
+    end;
     [ModalPageHandler]
     procedure LinesHandler(var Lines: TestPage "LT NZ1 Lines")
     begin
@@ -648,6 +686,18 @@ codeunit 83376 "LT NZ1 Tests"
         Lines.OK().Invoke();
     end;
 
+    [ModalPageHandler]
+    procedure HitsHandler(var Lines: TestPage "LT NZ1 Hits Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value() + '/' + Lines.Hits.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue('V');
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value() + '/' + Lines.Hits.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
     local procedure Initialize()
     var
         Line: Record "LT NZ1 Line";
@@ -720,5 +770,155 @@ codeunit 83376 "LT NZ1 Tests"
     begin
         if Expected <> Actual then
             Error('%1: expected <%2>, found <%3>.', What, Expected, Actual);
+    end;
+}
+
+// The repro's page with a column that shows the other table's row, read in OnAfterGetRecord.
+page 83377 "LT NZ1 Hits Lines"
+{
+    PageType = List;
+    SourceTable = "LT NZ1 Line";
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Tally: Codeunit "LT NZ1 Tallier";
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        Tally.Bump(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NZ1 Stamper";
+                        Applier: Codeunit "LT NZ1 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+                field(Hits; Hits) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT NZ1 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT NZ1 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NZ1 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Tally: Record "LT NZ1 Tally";
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+        Hits := '';
+        if Tally.Get('T') then
+            Hits := Format(Tally.Hits);
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NZ1 Line")
+    var
+        Other: Record "LT NZ1 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+        Hits: Text;
+}
+
+codeunit 83378 "LT NZ1 Hits Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NZ1 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NZ1 Hits Lines", Line);
     end;
 }
