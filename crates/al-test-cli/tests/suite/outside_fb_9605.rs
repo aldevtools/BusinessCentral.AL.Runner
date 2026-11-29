@@ -1,5 +1,5 @@
 //! The corpus probe of al-runner issue 9605 (corpus pull request 1678, open:
-//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedOtherRowModify.al:600-661, measured on BC 29.1, 4 of 4 green in
+//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedOtherRowModify.al:602-663, measured on BC 29.1, 4 of 4 green in
 //! 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm` pages/code_inserted_coded.rs
 //! `CodedObjects::Extra`), an existing row of another table modified between the landing control's CurrPage.SaveRecord() and
 //! its CurrPage.Update(false). The probe and the neighbors are read from the neighbor app. Delete this file when the pin is in

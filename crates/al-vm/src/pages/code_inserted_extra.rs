@@ -556,7 +556,7 @@ impl Session {
         if mark.0 == at.writes.0 + 1 && crate::stale_rename::row_version(&table, &stored) == Some(mark.0) {
             return Ok(true);
         }
-        // The Modify of a row an uncommitted Insert left in the insert queue hands out a second row version (:628): the write
+        // The Modify of a row an uncommitted Insert left in the insert queue hands out a second row version (:630): the write
         // log, not the mark, tells that one write was made.
         self.extra_coded_other_row_modified(st, at)
     }
@@ -566,9 +566,9 @@ impl Session {
     /// variable with RunTrigger false, not through a RecordRef, in the current company, of a table other than the page's that no
     /// automatic or bound subscriber listens to, and of a row stored before the page opened (its SystemCreatedAt is not later than
     /// the last stamp at the open, `PageState::open_stamp`). ListNewLineExtraCodeCodedOtherRowModify.al (corpus pull request
-    /// 1678, open) measures a codeunit's Modify of a row the test committed :600 (then Rec read again; the gate compares Rec's
-    /// values only) and the page's own :615, a row the test inserted without a Commit :628, and a column of the page that reads
-    /// the row after the update :650. A Rename, a ModifyAll, a RecordRef's Modify, a Modify and a Commit, a bound subscriber, an
+    /// 1678, open) measures a codeunit's Modify of a row the test committed :602 (then Rec read again; the gate compares Rec's
+    /// values only) and the page's own :617, a row the test inserted without a Commit :630, and a column of the page that reads
+    /// the row after the update :652. A Rename, a ModifyAll, a RecordRef's Modify, a Modify and a Commit, a bound subscriber, an
     /// insert, a delete and a row stored after the open are the neighbors (review of al-runner PR 9608, 06:42Z). The path runs
     /// under `list-new-line-extra-code-coded-other-row`.
     fn extra_coded_other_row_modified(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
