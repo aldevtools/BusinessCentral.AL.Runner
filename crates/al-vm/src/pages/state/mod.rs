@@ -187,6 +187,9 @@ pub struct SavedView {
     /// Rec may both have changed since the save, the Update reads the row as stored
     /// (ListNewLineExtraCodeCodedRecModify.al, `update_after_code_inserted_save`).
     pub rec_free: bool,
+    /// The end of the transaction's write log when the view was noted: what the code wrote after it
+    /// (`extra_coded_other_row_modified`).
+    pub noted_log: crate::state::WriteLogMark,
 }
 
 /// The calls measured on the FactBox host after the page left its new line for the row (`code_inserted_new_line.rs`).
@@ -1079,6 +1082,9 @@ pub struct PageState {
     /// The store's change counter when the page began to open (`open_page`): `coded_open_on_empty_view` tells by it whether
     /// OnOpenPage or a part's trigger wrote at the open.
     pub open_changes: u64,
+    /// The last SystemModifiedAt stamp when the page began to open: a row whose SystemCreatedAt is not later was stored before
+    /// it (`extra_coded_other_row_modified`).
+    pub open_stamp: i64,
     /// Rec as the later SetValue of a page of the page-with-code shape with other code found it (`coded_typed_begins`): its
     /// save must find Rec's view so (`extra_code_typed_save`).
     pub coded_typed_view: Option<Box<RecordState>>,
