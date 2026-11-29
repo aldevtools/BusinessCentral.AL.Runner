@@ -475,13 +475,24 @@ impl Providers {
     /// streams/media/PXMediaFileName.al, streams/media/TestMediaSetPersistence.al:180-207; `tenant_media_row::columns`).
     fn tenant_media_rows(&self, t: &TableDef) -> Vec<mat::Entry> {
         let objects = self.media.objects.borrow();
-        let mut ids: Vec<_> = objects.keys().copied().collect();
+        let unmeasured = self.media.unmeasured.borrow();
+        let mut ids: Vec<_> = objects.keys().chain(unmeasured.iter()).copied().collect();
         ids.sort();
+        ids.dedup();
         ids.into_iter()
             .map(|id| {
-                let o = &objects[&id];
                 let mut row = blank(t);
                 row[pos(t, 1)] = Value::Guid(id);
+                // The row of a media a DeleteAll or Truncate removed, there or not (`MediaStore::unmeasured`).
+                if unmeasured.contains(&id) {
+                    return mat::Entry::poisoned(
+                        row,
+                        "the Tenant Media row of a media a DeleteAll or Truncate of database rows removed: BC's answer is \
+                         pinned only for RecordPathsUnpinned.al:325-345"
+                            .into(),
+                    );
+                }
+                let o = &objects[&id];
                 let (description, mime, file_name) = match tenant_media_row::columns(o) {
                     Ok(c) => c,
                     Err(why) => return mat::Entry::poisoned(row, why),

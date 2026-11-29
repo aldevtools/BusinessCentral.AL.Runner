@@ -38,6 +38,7 @@ impl Session {
         self.document_service_trigger_refused(t, rec, run, "DeleteAll")?;
         // A stored Tenant Permission Set row takes its permission rows with it (tenant_set_delete.rs).
         let cascade = self.tenant_set_delete_all(cx, t, rec)?;
+        self.mark_bulk_deleted_media(cx, t, rec)?;
         let deleted = self.delete_all_selected(t, rec, cx, run)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
@@ -56,8 +57,48 @@ impl Session {
         argument: bool,
     ) -> Result<Value, Signal> {
         self.tenant_set_truncate(cx, t, rec)?;
+        self.mark_bulk_deleted_media(cx, t, rec)?;
         self.note_truncate_write(rec, t, argument);
         self.truncate(t, rec, reset)
+    }
+
+    /// Before a DeleteAll or Truncate of database rows of `t`: the Media, MediaSet and set item ids of the rows it may remove go
+    /// into `MediaStore::unmeasured`, whose reads refuse (the pin is on that field). The rows are those `rec`'s field filters
+    /// select; a FlowField filter and MarkedOnly are not read, so the ids of rows such a DeleteAll keeps are marked too.
+    fn mark_bulk_deleted_media(&mut self, cx: &al_data::AccessContext, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        let (media, sets) = media_columns(t);
+        if rec.borrow().temporary || (media.is_empty() && sets.is_empty()) {
+            return Ok(());
+        }
+        let (filters, _) = self.split_filters(rec)?;
+        let mut ids = Vec::new();
+        let mut after: Option<Vec<Value>> = None;
+        loop {
+            let scan = Scan {
+                key: 0,
+                filters: &filters,
+                ascending: true,
+                after: after.as_deref(),
+            };
+            let Some(row) = self
+                .store_for(rec)?
+                .next(cx, t, &scan)
+                .map_err(|e| Signal::unsupported(format!("{e}")))?
+            else {
+                break;
+            };
+            for &i in media.iter().chain(&sets) {
+                if let Value::Guid(id) = row[i]
+                    && id != [0; 16]
+                {
+                    ids.push(id);
+                    ids.extend(self.media.sets.borrow().get(&id).into_iter().flatten().copied());
+                }
+            }
+            after = Some(position(t, 0, &row));
+        }
+        self.media.unmeasured.borrow_mut().extend(ids);
+        Ok(())
     }
 
     /// The rows `delete_all` deletes, after its refusals.

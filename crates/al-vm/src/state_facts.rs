@@ -52,7 +52,7 @@ impl Session {
     }
 
     /// The session's media (`media`: a row holds only a Media or MediaSet id, the content lives here): each object with its
-    /// bytes, each set, the ids removed while a holder still names them, the ids kept out of Tenant Media; and the objects a
+    /// bytes, each set, the ids removed while a holder still names them, the ids kept out of Tenant Media, the ids a DeleteAll or Truncate removed; and the objects a
     /// rollback brings back (`media_removed`). Sorted by id.
     fn media_line(&self) -> String {
         let m = &self.media;
@@ -60,12 +60,14 @@ impl Session {
         let sets: BTreeMap<_, _> = m.sets.borrow().iter().map(|(k, v)| (*k, v.clone())).collect();
         let removed: std::collections::BTreeSet<_> = m.removed.borrow().iter().copied().collect();
         let outside: std::collections::BTreeSet<_> = m.outside_tenant.borrow().iter().copied().collect();
+        let unmeasured: std::collections::BTreeSet<_> = m.unmeasured.borrow().iter().copied().collect();
         format!(
-            "media objects {} sets {} removed {} outside tenant {} removed by writes {}",
+            "media objects {} sets {} removed {} outside tenant {} unmeasured {} removed by writes {}",
             content(&objects),
             content(&sets),
             content(&removed),
             content(&outside),
+            content(&unmeasured),
             content(&self.media_removed)
         )
     }

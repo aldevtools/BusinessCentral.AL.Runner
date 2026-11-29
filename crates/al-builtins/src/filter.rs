@@ -1600,7 +1600,7 @@ impl Parser<'_> {
             }
             _ if ci => Err("`<>@` before a value without a wildcard (not pinned)".into()),
             // A placeholder wildcard text with a blank at one end, or longer than a Code field, BC reads otherwise (trimmed, as a
-            // literal text, or the length error; corpus PR 1503, open: record/filters/PlaceholderWildcardSuffix.al). al-vm
+            // literal text, or the length error; record/filters/PlaceholderWildcardSuffix.al:189-192, :221-224, :249). al-vm
             // `placeholder_wildcard_edge` answers the measured caller and values before the parser; every other one refuses here.
             Some(Tok::Arg(s))
                 if wild(s)
@@ -2919,8 +2919,9 @@ mod placeholder_edge_tests {
     use super::{FilterExpr, parse_filter};
     use crate::value::{RtType, Value};
 
-    /// Corpus PR 1503 (open): the parser refuses a `<>%1` wildcard text with a blank at one end or longer than the Code field;
-    /// al-vm `placeholder_wildcard_edge` answers the measured shape before it.
+    /// The parser refuses a `<>%1` wildcard text with a blank at one end or longer than the Code field
+    /// (record/filters/PlaceholderWildcardSuffix.al:189-192, :249); al-vm `placeholder_wildcard_edge` answers the measured shape
+    /// before it.
     #[test]
     fn the_parser_refuses_a_wildcard_text_with_a_blank_at_one_end_or_too_long() {
         let code = RtType::Code(Some(20));

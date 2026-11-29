@@ -41,6 +41,12 @@ fn store_ids(c: &mut dyn Ctx) -> Result<StoreIds, Signal> {
                 .into(),
         ));
     }
+    // Whether the media of rows a DeleteAll or Truncate removed are orphans is not pinned (`MediaStore::unmeasured`).
+    if !store.unmeasured.borrow().is_empty() {
+        return Err(Signal::Unsupported(
+            "FindOrphans after a DeleteAll or Truncate removed rows holding media (which of them BC counts is not pinned)".into(),
+        ));
+    }
     let objects: Vec<Id> = store.objects.borrow().keys().copied().collect();
     // A set is Tenant Media Set rows, one per item: a set none of whose items has its Tenant Media row any more (the Delete of
     // the row that held it removes them) is no set (streams/media/P102MediaOrphans.al:55-59

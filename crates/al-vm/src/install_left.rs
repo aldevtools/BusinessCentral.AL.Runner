@@ -373,6 +373,7 @@ impl Session {
                 (self.media.sets.borrow().is_empty(), "media.sets"),
                 (self.media.removed.borrow().is_empty(), "media.removed"),
                 (self.media.outside_tenant.borrow().is_empty(), "media.outside_tenant"),
+                (self.media.unmeasured.borrow().is_empty(), "media.unmeasured"),
                 (
                     self.media_removed.0.is_empty() && self.media_removed.1.is_empty(),
                     "media_removed",

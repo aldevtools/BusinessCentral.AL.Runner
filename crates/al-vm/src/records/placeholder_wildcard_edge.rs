@@ -1,15 +1,9 @@
 //! `Record.SetFilter(Field, '<>%1', Value)` in the measured shape (`MeasuredSetFilter` with one Text argument) where the value
-//! is a wildcard text with a blank at one end, or longer than the Code field (corpus PR 1503, open: record/filters/
-//! PlaceholderWildcardSuffix.al, al-runner issue 8642; assumption `filter-placeholder-wildcard-edges`). The parser refuses these
-//! values in every other caller and shape (`filter::Parser::not_pattern`).
-//!
-//! `<>%1` in that shape with a wildcard text that has a blank at one end or is longer than the Code
-//! field (assumption `filter-placeholder-wildcard-edges`); the filter parser (`Parser::not_pattern`)
-//! refuses those values in every other caller. Entry points: `placeholder_wildcard_edge` (by
-//! `measured_language_filter`).
+//! is a wildcard text with a blank at one end, or longer than the Code field (record/filters/PlaceholderWildcardSuffix.al:189-192,
+//! :221-224, :249). The filter parser (`filter::Parser::not_pattern`) refuses these values in every other caller and shape.
+//! Entry point: `placeholder_wildcard_edge` (by `measured_language_filter`).
 
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 
 /// The measured wildcard text: capital letters, digits and `-` (at least one), then one `*` (`XYZ-*`,
 /// `XYZ-ABCDEFGHIJKLMNOPQRST*`).
@@ -30,7 +24,7 @@ fn with_edge_blank(s: &str) -> Option<&str> {
 }
 
 impl Session {
-    /// The filter of the measured cells, before the parser; `Ok(None)`: the parser reads the text. GlobalLanguage 1033 (the
+    /// The filter of the measured cells (PlaceholderWildcardSuffix.al:167-256), before the parser; `Ok(None)`: the parser reads the text. GlobalLanguage 1033 (the
     /// probe's session, `Settings_OfTheSession`), field `pos` a Code[n] or Text[n]:
     /// - a measured pattern with one blank at one end, the whole value (blank included) of n characters or fewer (a longer one
     ///   is not measured: BC may raise the length error first): on a Code field the pattern without the blank
@@ -57,12 +51,10 @@ impl Session {
         let s = v.as_str();
         let measured_session = self.global_language() == 1033;
         if let Some(p) = with_edge_blank(s).filter(|_| measured_session && s.len() <= n as usize) {
-            assume(Assumption::FilterPlaceholderWildcardEdges);
             let pattern = if code { p } else { s };
             return Ok(Some(FilterExpr::NotLike(pattern.to_string(), false)));
         }
         if measured_session && code && measured_pattern(s) && s.len() > n as usize {
-            assume(Assumption::FilterPlaceholderWildcardEdges);
             return al_builtins::ops::string_length_error(s, n);
         }
         Ok(None)
