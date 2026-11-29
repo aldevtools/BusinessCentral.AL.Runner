@@ -39,28 +39,9 @@ pub(crate) struct GlobalSetup {
     pub modify: bool,
     pub delete: bool,
     pub rename: bool,
-    /// The codeunits whose marked single instance's state the database trigger answer was computed from (`AnswerNote`), in
-    /// object index order.
-    pub answered_from: Vec<usize>,
-}
-
-/// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: whose kept state the answer was computed
-/// from (`Session::call_subscriber`). A subscriber call changed the answer when a `var` argument differs after the call; it
-/// is counted against each codeunit whose marked single instance (`single_unmeasured.rs`) had a global read in that call
-/// itself, not in a subscriber it raised (that one has its own frame); a subscriber of another event raised under the ask
-/// counts too. A change that reads no marked state gives the answer it gives with no mark.
-#[derive(Debug, Default)]
-pub(crate) struct AnswerNote {
-    /// Per subscriber call under way, innermost last: the codeunits of the marked instances whose globals it read.
-    frames: Vec<Vec<usize>>,
-    answered_from: Vec<usize>,
-}
-
-impl AnswerNote {
-    /// No setup is being asked.
-    pub(crate) fn is_empty(&self) -> bool {
-        self.frames.is_empty() && self.answered_from.is_empty()
-    }
+    /// The codeunits whose marked single instance (`single_unmeasured.rs`) had a global read while the subscribers were
+    /// asked, in either raise or in code they ran (`Session::marked_reads_in`), in object index order.
+    pub read_from: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,16 +80,34 @@ impl Session {
         self.events.global_setups.clear();
     }
 
-    /// The setup of table `t`, asking the subscribers the first time (BC caches it per session).
+    /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
+    /// marked state the ask read.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
         if let Some(s) = self.events.global_setups.get(&table) {
             return Ok(s.clone());
         }
-        let key = self.engine.events.global_key;
-        let id = crate::object_ids::declared_id(self.engine.program.objects[table].id)? as i32;
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
+        let (asked, read_from) = self.marked_reads_in(|s| s.ask_global_setup(t));
+        match asked {
+            Ok(setup) => {
+                let setup = GlobalSetup { read_from, ..setup };
+                self.events.global_setups.insert(table, setup.clone());
+                Ok(setup)
+            }
+            Err(e) => {
+                self.events.global_setups.remove(&table);
+                Err(e)
+            }
+        }
+    }
+
+    /// Asks the subscribers of `Global Triggers` for the setup of table `t` ([`Session::global_setup`]).
+    fn ask_global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
+        let table = t.object as usize;
+        let key = self.engine.events.global_key;
+        let id = crate::object_ids::declared_id(self.engine.program.objects[table].id)? as i32;
         let mut setup = GlobalSetup::default();
         // With no company open (the per-database part of an install) BC asks for neither the trigger mask nor the database
         // trigger setup, and raises no database event (install-upgrade/install-triggers/Y79InstallUnrelated.al:178
@@ -125,23 +124,16 @@ impl Session {
                 names: &n,
                 sender: None,
             };
-            if let Err(e) = self.raise_global(&call, &mut args) {
-                self.events.global_setups.remove(&table);
-                return Err(e);
-            }
+            self.raise_global(&call, &mut args)?;
             let mask = match &args[1] {
                 Value::Integer(m) => *m,
-                other => {
-                    self.events.global_setups.remove(&table);
-                    return unsupported(format!("Global Triggers: mask {}", other.describe()));
-                }
+                other => return unsupported(format!("Global Triggers: mask {}", other.describe())),
             };
             // The bits 16, 32, 64 and 128 raise nothing (install-upgrade/install-triggers/Y79InstallUnrelated.al:345-347,
             // :420-431: tables whose subscriber adds one of them); of the low four only 0 and 15 are pinned.
             let low = mask & MASK_ALL;
             let high = mask & !MASK_ALL;
             if (low != 0 && low != MASK_ALL) || !matches!(high, 0 | 16 | 32 | 64 | 128) {
-                self.events.global_setups.remove(&table);
                 return unsupported(format!(
                     "Global Triggers: table trigger mask {mask} for {} (the bits 16 to 128 alone and the low four together, 0 or 15, are pinned; which of the low bits is Rename is not)",
                     t.name
@@ -174,65 +166,17 @@ impl Session {
             };
             self.events.setup_no_ops = self.setup_subscribers_changing_nothing(id);
             let outer = self.events.db_setup_table.replace(table);
-            let outer_note = std::mem::take(&mut self.events.setup_answer);
             let raised = self.raise_global(&call, &mut args);
-            let note = std::mem::replace(&mut self.events.setup_answer, outer_note);
             self.events.db_setup_table = outer;
-            setup.answered_from = note.answered_from;
-            setup.answered_from.sort_unstable();
-            setup.answered_from.dedup();
             self.events.setup_no_ops.clear();
-            if let Err(e) = raised {
-                self.events.global_setups.remove(&table);
-                return Err(e);
-            }
+            raised?;
             let on = |v: &Value| matches!(v, Value::Boolean(true));
             setup.insert = on(&args[1]);
             setup.modify = on(&args[2]);
             setup.delete = on(&args[3]);
             setup.rename = on(&args[4]);
         }
-        self.events.global_setups.insert(table, setup.clone());
         Ok(setup)
-    }
-
-    /// Calls subscriber `routine` of `object` for a raise. While the database trigger setup of a table is asked, notes the
-    /// codeunits whose marked state a call that changed a `var` argument read (`AnswerNote`).
-    pub(crate) fn call_subscriber(
-        &mut self,
-        (object, routine): (usize, usize),
-        inst: std::rc::Rc<std::cell::RefCell<crate::Instance>>,
-        args: Vec<Value>,
-        by_var: &[bool],
-    ) -> Result<(Value, Vec<Value>), Signal> {
-        if self.events.db_setup_table.is_none() {
-            return self.call(object, routine, inst, args);
-        }
-        let before: Vec<(usize, Value)> = (args.iter().enumerate())
-            .filter(|(i, _)| by_var.get(*i).copied().unwrap_or(false))
-            .map(|(i, v)| (i, v.clone()))
-            .collect();
-        self.events.setup_answer.frames.push(Vec::new());
-        let called = self.call(object, routine, inst, args);
-        let by = self.events.setup_answer.frames.pop().unwrap_or_default();
-        if let Ok((_, after)) = &called {
-            let changed = |(i, b): &(usize, Value)| {
-                let a = after.get(*i).unwrap_or(&Value::Null);
-                !(crate::order_trial::plain(a) && crate::order_trial::plain(b) && crate::order_trial::same(a, b))
-            };
-            if before.iter().any(changed) {
-                self.events.setup_answer.answered_from.extend(by);
-            }
-        }
-        called
-    }
-
-    /// A read of a global of the marked single instance of codeunit `object` (`Session::global_value`): noted against the
-    /// subscriber call under way while a database trigger setup is asked (`AnswerNote`).
-    pub(crate) fn setup_answer_read(&mut self, object: usize) {
-        if let Some(top) = self.events.setup_answer.frames.last_mut() {
-            top.push(object);
-        }
     }
 
     /// The first write to `t` asks the subscribers for its setup even when no event follows.

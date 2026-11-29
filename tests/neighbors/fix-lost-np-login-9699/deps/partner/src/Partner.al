@@ -3,7 +3,7 @@
 // wrappers of codeunit 49's events (each cache answers the ask and the write events of NW Log only, so the test runner's
 // ask and writes of its own rows read none of them and a refusal stays with the test that reads the cache), each in one
 // neighbor shape of the wrapper cache gate (assumption
-// partner-login-wrapper-empty-cache; corpus PR 1571 cells L1 and G3, wrapper probe branch probe-login-wrapper-singleinstance-9512
+// partner-login-wrapper-empty-cache; corpus PR 1571 cells L1 and G3, wrapper probe corpus PR 1715
 // cell W1).
 table 61400 "NW Setup"
 {

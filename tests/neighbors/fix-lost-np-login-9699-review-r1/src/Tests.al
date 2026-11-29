@@ -1,6 +1,8 @@
-// Review round 1 neighbors of the wrapper cache gate (assumption partner-login-wrapper-empty-cache): code that reads a cache
-// in the login before the write that fills it. Only OwnTableFirst's values are measured on BC (corpus PR 1571 cells L1 and
-// G3, wrapper probe cell W1 in both kinds of session).
+// Review round 1 neighbors of the wrapper cache gate (assumption partner-login-wrapper-empty-cache): where else in the login
+// code reads a cache. OwnTableFirst is the served shape (corpus PR 1571 cells L1 and G3, wrapper probe cell W1 in both
+// kinds of session). ReadBeforeFill reads a cache in the login before the write that fills it: not measured, refused.
+// ReadByOtherLoginSubscriber reads a cache from a second login subscriber, "NR Login Early", which runs after "NR Login"
+// (the runner's order of login subscribers), so its read sees the state after the fill, which W1 measured.
 codeunit 61480 "NR Install"
 {
     Subtype = Install;
@@ -35,7 +37,7 @@ codeunit 61481 "NR Review Tests"
             Error('state %1', C.State());
     end;
 
-    // Another login subscriber of the app reads the cache and writes nothing.
+    // Another login subscriber of the app, run after the filling one, reads the cache and writes nothing.
     [Test]
     procedure ReadByOtherLoginSubscriber()
     var

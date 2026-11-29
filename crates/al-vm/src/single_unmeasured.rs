@@ -39,6 +39,29 @@ impl Session {
         }
     }
 
+    /// Runs `f` and returns, with its result, the codeunits (object index order) whose marked single instance had a global
+    /// read by name while it ran, from any code it reached. A scope inside another adds its reads to the outer one too
+    /// (`globaltriggers.rs` `global_setup` in al-testrun `suite_rows::write`).
+    pub fn marked_reads_in<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, Vec<usize>) {
+        let outer = self.events.marked_reads.replace(Vec::new());
+        let r = f(self);
+        let mut read = std::mem::replace(&mut self.events.marked_reads, outer).unwrap_or_default();
+        read.sort_unstable();
+        read.dedup();
+        if let Some(o) = &mut self.events.marked_reads {
+            o.extend_from_slice(&read);
+        }
+        (r, read)
+    }
+
+    /// A read of a global of the marked single instance of codeunit `object` (`Session::global_value`), noted by the
+    /// [`Session::marked_reads_in`] scope that runs.
+    pub(crate) fn marked_read(&mut self, object: usize) {
+        if let Some(r) = &mut self.events.marked_reads {
+            r.push(object);
+        }
+    }
+
     /// Whether a single instance of the session carries the mark of assumption entry `a` (al-testrun `al_runner.rs`: the
     /// test runner's rows are written on a setup ask such an instance may have answered).
     pub fn holds_single_assumed(&self, a: Assumption) -> bool {

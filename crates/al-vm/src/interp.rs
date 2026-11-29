@@ -1196,7 +1196,7 @@ impl Session {
         self.alias_access(i, f)?;
         if let Some(mark) = &f.instance.borrow().unmeasured {
             crate::single_unmeasured::read(mark)?;
-            self.setup_answer_read(f.object);
+            self.marked_read(f.object);
         }
         self.single_read(&f.instance, i);
         Ok(f.instance.borrow().globals[i].clone())

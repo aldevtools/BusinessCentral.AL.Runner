@@ -69,19 +69,15 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
             "the test runner reads its tests from the Test Runner app's tables, which this run does not have".into(),
         );
     };
-    let obj = &program.objects[object];
     let text = |s: &str| Value::Text(s.to_string().into());
-    let id = obj.id.unwrap_or(0) as i32;
     let refused = |e: Signal| format!("writing the test runner's rows was refused: {}", e.describe());
     // A unit that starts from what an earlier codeunit left (Disabled isolation, an OnRun under runner 130450) finds
     // that codeunit's rows: the suite starts over, one codeunit per suite (what earlier codeunits' rows hold on BC is
     // ADR-066 probe P7).
     //
-    // The reset itself shows nothing of what they held: no subscriber listens to an event of either table (a DeleteAll
-    // with delete events deletes row by row, `records/op_inner.rs`), the Global Triggers setup the reset asks first turns on no database event for them
-    // (and its subscribers do not read them), and the SQL counters do not count it: the reset runs before any AL code
-    // of the unit can read a counter, a read before it does not reach the unit, and AL sees only the difference of two
-    // reads (al-builtins `sqlcount.rs`: an absolute value is refused, two reads of different epochs subtract to
+    // The reset itself shows nothing of what they held to the SQL counters: the reset runs before any AL code of the unit
+    // can read a counter, a read before it does not reach the unit, and AL sees only the difference of two reads
+    // (al-builtins `sqlcount.rs`: an absolute value is refused, two reads of different epochs subtract to
     // `SqlForm::Unknown`), so no difference a test takes spans the reset. The commit below empties the insert buffer
     // either way (al-vm `sqlcount.rs` `SqlCounters::committed`). The runner's own AL reads only the current codeunit's
     // lines while its tests run, so it cannot see them either: Microsoft's Test Runner (BC 29, `Test Runner.Source.zip`)
@@ -89,46 +85,85 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     // suite and the codeunit's "Line No." filter (TestRunnerIsolCodeunit.Codeunit.al:28-40), and those read lines only
     // through `GetTestCodeunit`, `GetTestFunction` and `UpdateCodeunitLine`, each filtered on "Test Suite", "Test
     // Codeunit" and that filter (TestRunnerMgt.Codeunit.al:146-158, :215-241). The test's own code may not touch the
-    // tables at all (`al_runner.rs` `Steps::rows_touched`, ADR-066 decision 4).
-    // A cache kept through entry `partner-login-wrapper-empty-cache` may answer this ask: the wrapper probe measured no
-    // answer for these tables (LwLoginWrapperTests.al W4 asks them at most once, not at all before the login, and leaves a
-    // true answer out), so an answer computed from a kept cache's state refuses the unit (al-vm `AnswerNote`). An answer
-    // that reads no such state is main's.
+    // tables at all (`al_runner.rs` `Steps::rows_touched`, ADR-066 decision 4). A subscriber that turns on a database
+    // event of either table gets the events of the reset and the inserts below (a DeleteAll with delete events deletes
+    // row by row, `records/op_inner.rs`); how often BC's runner raises them is not pinned (al-runner issue 9723).
+    //
+    // A cache kept through entry `partner-login-wrapper-empty-cache` meets these tables twice, and the wrapper probe
+    // measured neither (LwLoginWrapperTests.al W4 asks them at most once after the login, a count that depends on the
+    // test runner, and measures no true answer and no event on the runner's rows): a setup ask of either table that turns
+    // on any database event or the Rename bit while a global of an instance with that entry's mark was read, and such a
+    // read while the rows are deleted and inserted. Either refuses the unit. A setup ask that turns on nothing, and an ask
+    // or write that reads no such global, is main's.
     let kept = al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache;
+    let kept_read =
+        |session: &Session, read: &[usize]| read.iter().copied().find(|&c| session.single_holds_assumed(c, kept));
+    let kept_refusal = |what: String, c: usize| {
+        refused(Signal::unsupported(format!(
+            "{what} read the state of {}, a login cache kept through assumption partner-login-wrapper-empty-cache, a \
+             shape no probe measured",
+            program.objects[c].name
+        )))
+    };
     for t in [lines, suites] {
-        let from = session.database_setup_answered_from(t).map_err(refused)?;
-        if let Some(&c) = from.iter().find(|&&c| session.single_holds_assumed(c, kept)) {
-            return Err(refused(Signal::unsupported(format!(
-                "the Global Triggers setup of table \"{}\" is answered from the state of {}, a login cache kept through \
-                 assumption partner-login-wrapper-empty-cache, a shape no probe measured",
-                program.objects[t].name, program.objects[c].name
-            ))));
+        let name = &program.objects[t].name;
+        let (on, read) = session.database_triggers_on(t).map_err(refused)?;
+        if let Some(c) = kept_read(session, &read).filter(|_| on) {
+            return Err(kept_refusal(
+                format!(
+                    "the Global Triggers setup of table \"{name}\", which turns on a database event or the Rename bit,"
+                ),
+                c,
+            ));
         }
-        session.delete_all_rows(t).map_err(refused)?;
+        let (deleted, read) = session.marked_reads_in(|s| s.delete_all_rows(t));
+        if let Some(c) = kept_read(session, &read) {
+            return Err(kept_refusal(format!("the reset of table \"{name}\""), c));
+        }
+        deleted.map_err(refused)?;
     }
-    session
-        .insert_row(
-            suites,
-            &[
-                (1, text(SUITE)),
-                (8, Value::Integer(program.objects[runner].id.unwrap_or(0) as i32)),
-            ],
-        )
-        .map_err(refused)?;
-    session
-        .insert_row(
-            lines,
-            &[
-                (1, text(SUITE)),
-                (2, Value::Integer(LINE_STEP)),
-                (3, Value::Integer(0)),
-                (4, Value::Integer(id)),
-                (5, text(&obj.name)),
-                (7, Value::Boolean(true)),
-                (12, Value::Integer(0)),
-            ],
-        )
-        .map_err(refused)?;
+    let (inserted, read) = session.marked_reads_in(|s| insert_rows(s, (runner, object, selected), (lines, suites)));
+    if let Some(c) = kept_read(session, &read) {
+        return Err(kept_refusal("the inserts of the test runner's rows".into(), c));
+    }
+    inserted.map_err(refused)?;
+    // The page's record: blank but for the suite (`CommandLineTestTool.Page.al:353-375`).
+    let rec = session.record_with(lines, &[(1, text(SUITE))]).map_err(refused)?;
+    // The rows are there before the run starts, as BcContainerHelper's are.
+    session.commit_transaction();
+    Ok(rec)
+}
+
+/// Inserts the suite row of runner `runner` and the lines of test codeunit `object` ([`write`]).
+fn insert_rows(
+    session: &mut Session,
+    (runner, object, selected): (usize, usize, &[usize]),
+    (lines, suites): (usize, usize),
+) -> Result<(), Signal> {
+    let engine = session.engine.clone();
+    let program = &engine.program;
+    let obj = &program.objects[object];
+    let text = |s: &str| Value::Text(s.to_string().into());
+    let id = obj.id.unwrap_or(0) as i32;
+    session.insert_row(
+        suites,
+        &[
+            (1, text(SUITE)),
+            (8, Value::Integer(program.objects[runner].id.unwrap_or(0) as i32)),
+        ],
+    )?;
+    session.insert_row(
+        lines,
+        &[
+            (1, text(SUITE)),
+            (2, Value::Integer(LINE_STEP)),
+            (3, Value::Integer(0)),
+            (4, Value::Integer(id)),
+            (5, text(&obj.name)),
+            (7, Value::Boolean(true)),
+            (12, Value::Integer(0)),
+        ],
+    )?;
     let methods = (0..obj.routines.len()).filter(|&r| {
         obj.routines[r]
             .attributes
@@ -137,27 +172,21 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     });
     for (n, r) in methods.enumerate() {
         let name = &obj.routines[r].name;
-        session
-            .insert_row(
-                lines,
-                &[
-                    (1, text(SUITE)),
-                    (2, Value::Integer(LINE_STEP * (n as i32 + 2))),
-                    (3, Value::Integer(1)),
-                    (4, Value::Integer(id)),
-                    (5, text(name)),
-                    (6, text(name)),
-                    (7, Value::Boolean(selected.contains(&r))),
-                    (12, Value::Integer(1)),
-                ],
-            )
-            .map_err(refused)?;
+        session.insert_row(
+            lines,
+            &[
+                (1, text(SUITE)),
+                (2, Value::Integer(LINE_STEP * (n as i32 + 2))),
+                (3, Value::Integer(1)),
+                (4, Value::Integer(id)),
+                (5, text(name)),
+                (6, text(name)),
+                (7, Value::Boolean(selected.contains(&r))),
+                (12, Value::Integer(1)),
+            ],
+        )?;
     }
-    // The page's record: blank but for the suite (`CommandLineTestTool.Page.al:353-375`).
-    let rec = session.record_with(lines, &[(1, text(SUITE))]).map_err(refused)?;
-    // The rows are there before the run starts, as BcContainerHelper's are.
-    session.commit_transaction();
-    Ok(rec)
+    Ok(())
 }
 
 /// `Test Suite Mgt.`.RunNextTest(`rec`), as page 130455's action calls it.

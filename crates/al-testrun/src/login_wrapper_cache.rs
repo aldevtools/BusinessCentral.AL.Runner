@@ -13,8 +13,8 @@
 //!   the second with no row and the filter "Company Name: ''", in both kinds of session (the first table asked is "User
 //!   Login" 9008, or a login subscriber's own write) on a local BC of the newest supported major, and by the CI
 //!   matrix on the three supported majors in one kind.
-//! - the wrapper probe, corpus branch `probe-login-wrapper-singleinstance-9512` (commit 7cf385767, pull request not yet
-//!   opened), LwLoginWrapperTests.al:216 WrapperEmptySetup_AfterLogin (cell W1), with LwXaLoginWrapper.al: the same cache
+//! - the wrapper probe, open corpus PR 1715 (aldevtools/BusinessCentral.AL.Language.Tests, head 7cf385767),
+//!   LwLoginWrapperTests.al:216 WrapperEmptySetup_AfterLogin (cell W1), with LwXaLoginWrapper.al: the same cache
 //!   reached through a wrapper ("LT LW XA Wrapper" 98904, not SingleInstance, bound automatically) whose subscribers of
 //!   codeunit 49's OnAfterGetDatabaseTableTriggerSetup, OnAfterOnDatabaseInsert and OnAfterOnDatabaseModify only raise its
 //!   own events; the same values in the first and second test, after the test's writes and in a second codeunit, in both

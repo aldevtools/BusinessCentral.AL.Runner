@@ -39,7 +39,8 @@ codeunit 61403 "NR Login"
     end;
 }
 
-// A second login subscriber of the app: it reads NR Early Cache and writes nothing.
+// A second login subscriber of the app: it runs after "NR Login" (the runner's order of login subscribers), so it reads
+// NR Early Cache after the fill, and it writes nothing.
 codeunit 61404 "NR Login Early"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterLogin', '', false, false)]
