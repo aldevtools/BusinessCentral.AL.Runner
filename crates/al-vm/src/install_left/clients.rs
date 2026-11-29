@@ -153,6 +153,8 @@ pub(crate) fn events_not_as_new(e: &EventState) -> Option<&'static str> {
         subscriber_stack,
         next_var_lens,
         next_var_codeunits,
+        next_decimal_fields,
+        publisher_decimal_fields,
         next_option_hops,
         next_hand_on_origins,
         next_option_carried,
@@ -213,6 +215,8 @@ pub(crate) fn events_not_as_new(e: &EventState) -> Option<&'static str> {
         (subscriber_stack.is_empty(), "events.subscriber_stack"),
         (next_var_lens.is_empty(), "events.next_var_lens"),
         (next_var_codeunits.is_empty(), "events.next_var_codeunits"),
+        (next_decimal_fields.is_none(), "events.next_decimal_fields"),
+        (publisher_decimal_fields.is_none(), "events.publisher_decimal_fields"),
         (next_option_hops.is_empty(), "events.next_option_hops"),
         (next_hand_on_origins.is_empty(), "events.next_hand_on_origins"),
         (next_option_carried.is_empty(), "events.next_option_carried"),
@@ -288,6 +292,10 @@ pub(crate) fn report_as_new(r: &ReportState) -> bool {
         failed_trigger: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
+        // Read only while `reports_started` holds the count the last SaveAs run expects and a report trigger runs.
+        save_run: _,
+        // Weak references, read only by a RunRequestPage during a SaveAs run.
+        report_methods_ran: _,
         flow_unwind,
         request_only_page,
         zero_date_view_failed,
