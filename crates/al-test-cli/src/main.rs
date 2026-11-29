@@ -300,7 +300,8 @@ fn awaiting_assumptions(
     version: &config::VersionEntry,
 ) -> Result<ExitCode, String> {
     use al_test_cli::awaiting::{self, Landed, Presence};
-    let pin = awaiting::Pin::at_checkout(&root.join(&cfg.corpus_repo))?;
+    let corpus_root = root.join(&cfg.corpus_repo);
+    let pin = awaiting::Pin::at_checkout(&corpus_root)?;
     let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
     for e in awaiting::with_extra(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())? {
         let p = awaiting::presence(&pin, &e.awaiting).map_err(|r| format!("assumption `{}`: {r}", e.id))?;
@@ -319,10 +320,12 @@ fn awaiting_assumptions(
             eprintln!("{}", awaiting::no_probe_warning(e, &unopened));
         }
     }
-    let mut landed: Vec<(&awaiting::Entry, Vec<Landed>)> = Vec::new();
+    let mut landed: Vec<(&awaiting::Entry, Vec<Landed>, Vec<awaiting::AwaitedCompile>)> = Vec::new();
     for (e, p) in &list {
         if *p == Presence::Landed {
-            landed.push((e, awaiting::keys(&pin, &e.awaiting)?));
+            let keys = awaiting::keys(&pin, &e.awaiting)?;
+            let compiles = awaiting::compiled(&corpus_root, &keys, version.major)?;
+            landed.push((e, keys, compiles));
         }
     }
     if landed.is_empty() {
@@ -332,7 +335,7 @@ fn awaiting_assumptions(
     // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
     let mut codeunits: Vec<u32> = landed
         .iter()
-        .flat_map(|(_, keys)| keys)
+        .flat_map(|(_, keys, _)| keys)
         .filter_map(Landed::codeunit)
         .collect();
     codeunits.sort();
@@ -345,14 +348,14 @@ fn awaiting_assumptions(
     args.prune_not_passing = false;
     args.list_new_cases = None;
     let mut cases = Vec::new();
-    // An entry whose cases run nothing (must-not-compile cases, other objects) selects no codeunit: nothing to run.
+    // An entry without a test codeunit (must-not-compile cases, other objects) selects no codeunit: nothing to run.
     if args.select.is_active() {
         run_version_passes(args, root, oracle_path, cfg, version, Some(&mut cases), true)?;
     }
     println!();
     let mut failed = false;
-    for (e, keys) in &landed {
-        let v = awaiting::verdict(e.id, keys, &cases);
+    for (e, keys, compiles) in &landed {
+        let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &version.bc_version);
         if v == awaiting::Verdict::NoOracleCase {
             eprintln!("{m}");

@@ -144,3 +144,26 @@ fn an_awaited_path_is_refused_with_the_forms() {
         "{out}{err}"
     );
 }
+
+/// A landed must-not-compile case is compiled and gets a verdict (issue 9622): a case the front end rejects with the
+/// expected codes says remove the assumption; a listed known gap (other codes on BC 29) says fix the code.
+#[test]
+fn a_landed_must_not_compile_case_is_compiled_for_its_verdict() {
+    let extra =
+        "code-coverage-snapshot-while-logging;5806;2020-01-02;must-not-compile:0001-pageext-nonprotected-base-var";
+    let (code, out, err) = cli(&["--awaiting-assumptions"], Some(extra));
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("assumption `code-coverage-snapshot-while-logging` (al-runner #5806, waiting since 2020-01-02): the pin landed: remove the assumption and cite the pin"),
+        "{out}{err}"
+    );
+    // `29 0453-tableconnectiontype-query` is in tests/must-not-compile-known-gaps.txt.
+    let extra = "code-coverage-snapshot-while-logging;5806;2020-01-02;must-not-compile:0453-tableconnectiontype-query";
+    let (code, out, err) = cli(&["--awaiting-assumptions"], Some(extra));
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("the pin contradicts the assumption: fix the code")
+            && out.contains("must-not-compile:0453-tableconnectiontype-query (expected ["),
+        "{out}{err}"
+    );
+}
