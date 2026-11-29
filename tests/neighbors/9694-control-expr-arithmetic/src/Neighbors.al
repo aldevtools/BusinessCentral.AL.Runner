@@ -594,3 +594,108 @@ codeunit 50143 "Repro Arith Opener"
         exit(Page.RunModal(Page::"Repro Entry Div Zero", Entry) = Action::LookupOK);
     end;
 }
+
+// Review round: a Visible that reads on 29 next to OnFindRecord.
+page 50138 "Repro Visible Find Div"
+{
+    PageType = Card;
+    SourceTable = "Repro Entry";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                    Visible = (Rec."Entry No." div Zero) >= 0;
+                }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    var
+        Zero: Integer;
+}
+
+// Review round: next to a control of al-runner issue 8660 (bound to an expression, its Visible names a field of Rec).
+page 50139 "Repro Visible 8660 Div"
+{
+    PageType = Card;
+    SourceTable = "Repro Entry";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                    Visible = (Rec."Entry No." div Zero) >= 0;
+                }
+                field(NextNo; Rec."Entry No." + 1)
+                {
+                    ApplicationArea = All;
+                    Visible = Rec."Entry No." > 0;
+                }
+            }
+        }
+    }
+
+    var
+        Zero: Integer;
+}
+
+// Review round: a Visible and an Editable with arithmetic on one page.
+page 50144 "Repro Both Kinds Div"
+{
+    PageType = Card;
+    SourceTable = "Repro Entry";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                    Visible = (Rec."Entry No." div Zero) >= 0;
+                }
+                field(Note; Rec.Note)
+                {
+                    ApplicationArea = All;
+                    Editable = (Rec."Entry No." div One) >= 0;
+                }
+            }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        One := 1;
+    end;
+
+    var
+        Zero: Integer;
+        One: Integer;
+}

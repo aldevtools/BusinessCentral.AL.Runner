@@ -247,6 +247,54 @@ codeunit 50141 "Repro Arith Refused"
     end;
 
     [Test]
+    procedure VisibleDivZero_WithOnFindRecord_ReadsYes()
+    var
+        Card: TestPage "Repro Visible Find Div";
+    begin
+        Setup();
+        Card.OpenView();
+        Card.GoToKey(1);
+        CheckBool('visible', true, Card.Description.Visible());
+        Card.Close();
+    end;
+
+    [Test]
+    procedure VisibleDivZero_NextToIssue8660Control_ReadsYes()
+    var
+        Card: TestPage "Repro Visible 8660 Div";
+    begin
+        Setup();
+        Card.OpenView();
+        Card.GoToKey(1);
+        CheckBool('description visible', true, Card.Description.Visible());
+        CheckBool('next visible', true, Card.NextNo.Visible());
+        Card.Close();
+    end;
+
+    [Test]
+    procedure VisibleAndEditableDiv_OnePage_OpenEditRaises()
+    var
+        Card: TestPage "Repro Both Kinds Div";
+    begin
+        Setup();
+        asserterror Card.OpenEdit();
+        Check('error code', 'Expression:Parse', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure VisibleDivOne_EmptyList_ReadsNo()
+    var
+        Entry: Record "Repro Entry";
+        List: TestPage "Repro Entry List Div One";
+    begin
+        Entry.DeleteAll();
+        Commit();
+        List.OpenView();
+        CheckBool('visible', false, List.Description.Visible());
+        List.Close();
+    end;
+
+    [Test]
     [HandlerFunctions('DivZeroHandler')]
     procedure VisibleDivZero_RunModalReturnUsed_ReadsYes()
     var
