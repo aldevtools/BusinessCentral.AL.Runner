@@ -176,6 +176,18 @@ impl PlaceholderFiles {
         chain.is_empty() && open.is_empty() && word_layout.is_empty()
     }
 
+    /// The fields [`PlaceholderFiles::as_new`] names, by value, for stopped Company Triggers (`stop_left.rs`). An AL File
+    /// dropped without `Close` stays in `open`, so a stop that leaves one differs.
+    pub(crate) fn stop_form(&self) -> String {
+        use crate::login_image::fields::Canon;
+        format!(
+            "{} {} {}",
+            self.chain.canon(),
+            self.open.canon(),
+            self.word_layout.canon()
+        )
+    }
+
     /// A rendering save wrote a placeholder with `mark` for a report whose default layout is of `layout_kind`.
     pub(crate) fn saved(&mut self, mark: &Arc<str>, layout_kind: &str) {
         let word = layout_kind == "word";

@@ -73,7 +73,9 @@ pub struct LeftStamp {
     singles: BTreeMap<usize, Single>,
     /// The live manual bindings ([`Session::bound_subscriptions`]).
     bindings: Vec<usize>,
-    random: (bool, i32, u64),
+    /// `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence itself (`rng`): a `Randomize(n)`
+    /// restarts it without a draw and moves no counter after an earlier one (review of PR 9620, round 4).
+    random: (bool, i32, u64, String),
     group1: BTreeMap<u32, String>,
 }
 
@@ -234,7 +236,12 @@ impl Session {
             state: self.state_stamp(),
             singles,
             bindings: self.bound_subscriptions(),
-            random: (self.randomized_with_seed, self.unseeded_randomizes, self.random_draws),
+            random: (
+                self.randomized_with_seed,
+                self.unseeded_randomizes,
+                self.random_draws,
+                content(&self.rng),
+            ),
             group1,
         }
     }
@@ -674,11 +681,10 @@ impl Session {
         }
         out.lines.append(&mut render.lines);
         out.lines.push(format!("bindings [{}]", bound.join(", ")));
-        // The sequence itself, not only how many numbers it drew: `Randomize(n)` restarts it without a draw.
+        // The stamp holds the sequence itself, not only how many numbers it drew: `Randomize(n)` restarts it without a draw.
         out.lines.push(format!(
-            "random {} sequence {} unseeded base {} test reseeded {} run seeded {} inherited {} carried {}",
+            "random {} unseeded base {} test reseeded {} run seeded {} inherited {} carried {}",
             content(&stamp.random),
-            content(&self.rng),
             self.unseeded_base,
             self.reseeded_in_test,
             self.run_seeded_in_test,

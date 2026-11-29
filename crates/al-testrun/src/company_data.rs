@@ -181,6 +181,9 @@ pub struct ResourceFiles {
     dirs: BTreeSet<String>,
     /// Per written file (`key` form): the path as AL code first spelled it (a rewrite keeps the first spelling).
     created: std::collections::BTreeMap<String, String>,
+    /// [`FileSystem::change_count`]: every write, removal and folder change AL code asked for. [`FileSystem::changed`]
+    /// keeps the default answer.
+    changes: u64,
 }
 
 /// The temporary folder, in `key` form without the closing separator: what `TemporaryPath()` names (`\TEMP\`, al-vm
@@ -196,6 +199,7 @@ impl ResourceFiles {
             removed: BTreeSet::new(),
             dirs: BTreeSet::new(),
             created: Default::default(),
+            changes: 0,
         }
     }
 
@@ -284,6 +288,7 @@ impl FileSystem for ResourceFiles {
         std::fs::read(self.resolve(path)?).ok()
     }
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        self.changes += 1;
         let k = Self::key(path);
         self.removed.remove(&k);
         self.created.entry(k.clone()).or_insert_with(|| path.to_string());
@@ -369,6 +374,7 @@ impl FileSystem for ResourceFiles {
     /// A folder of the temporary folder, with the folders above it (FileManagement.ServerCreateDirectory of a nested folder:
     /// corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). A file of that name is refused (the .NET exception is not pinned).
     fn create_dir(&mut self, path: &str) -> Result<(), String> {
+        self.changes += 1;
         if !Self::in_temp(path) {
             return Err("a folder outside the temporary folder".into());
         }
@@ -388,6 +394,7 @@ impl FileSystem for ResourceFiles {
     /// an empty one without (corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). A missing folder, or one that holds something without `recursive`, raises a .NET
     /// exception no test pins: refused.
     fn remove_dir(&mut self, path: &str, recursive: bool) -> Result<(), String> {
+        self.changes += 1;
         let k = Self::dir_key(path);
         if !self.dirs.contains(&k) {
             return Err("the folder does not exist (the .NET exception is not pinned)".into());
@@ -414,6 +421,7 @@ impl FileSystem for ResourceFiles {
         Ok(())
     }
     fn remove(&mut self, path: &str) -> bool {
+        self.changes += 1;
         let was = self.exists(path);
         self.written.remove(&Self::key(path));
         self.created.remove(&Self::key(path));
@@ -421,6 +429,9 @@ impl FileSystem for ResourceFiles {
             self.removed.insert(Self::key(path));
         }
         was
+    }
+    fn change_count(&self) -> Option<u64> {
+        Some(self.changes)
     }
 }
 

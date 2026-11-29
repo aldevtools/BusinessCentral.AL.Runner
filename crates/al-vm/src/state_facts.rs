@@ -35,7 +35,7 @@ impl Session {
 
     /// The Global Triggers setup BC asked for each table (`events.global_setups`): a later first write to a table asks
     /// only when the table is not in it. By table object index, with the table's id.
-    fn global_setups_line(&self) -> String {
+    pub(crate) fn global_setups_line(&self) -> String {
         let setups: BTreeMap<usize, (u32, crate::globaltriggers::GlobalSetup)> = (self.events.global_setups.iter())
             .map(|(&t, s)| (t, (self.engine.program.objects[t].id.unwrap_or(0), s.clone())))
             .collect();

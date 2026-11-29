@@ -34,6 +34,7 @@ pub mod install;
 pub mod install_orders;
 mod install_proof;
 mod install_reach;
+mod install_reliance;
 mod install_rows;
 mod install_subsets;
 pub mod isolation;
