@@ -200,3 +200,77 @@ codeunit 50466 "NB CY After No Param"
         EventLog += 'after ' + Rec.Name + ';';
     end;
 }
+
+// The steps every test uses: a fresh source, the copy with one subscriber codeunit bound, the clean-up.
+codeunit 50467 "NB CY Steps"
+{
+    var
+        Helper: Codeunit "NB CY Helper";
+        SourceTok: Label 'NB CY Src', Locked = true;
+        DestinationTok: Label 'NB CY Dst', Locked = true;
+
+    procedure Prepare()
+    var
+        Log: Record "NB CY Log";
+    begin
+        Helper.DropCompany(DestinationTok);
+        Helper.DropCompany('NB CY Nested');
+        Helper.MakeSource(SourceTok);
+        Log.DeleteAll();
+        Commit();
+    end;
+
+    procedure Finish()
+    begin
+        Helper.DropCompany(SourceTok);
+        Helper.DropCompany(DestinationTok);
+        Helper.DropCompany('NB CY Nested');
+        Commit();
+    end;
+
+    procedure Check(Name: Text; Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('%1: expected [%2] but was [%3]', Name, Expected, Actual);
+    end;
+
+    procedure CopyWithBefore(Mode: Text; var Result: Text): Text
+    var
+        Subs: Codeunit "NB CY Before Subs";
+    begin
+        Prepare();
+        Subs.SetMode(Mode);
+        BindSubscription(Subs);
+        if Helper.CopyIt(SourceTok, DestinationTok) then
+            Result := 'ok'
+        else
+            Result := GetLastErrorText();
+        UnbindSubscription(Subs);
+        exit(Subs.GetLog());
+    end;
+
+    procedure CopyWithAfter(Mode: Text; var Result: Text): Text
+    var
+        Subs: Codeunit "NB CY After Subs";
+    begin
+        Prepare();
+        Subs.SetMode(Mode);
+        BindSubscription(Subs);
+        if Helper.CopyIt(SourceTok, DestinationTok) then
+            Result := 'ok'
+        else
+            Result := GetLastErrorText();
+        UnbindSubscription(Subs);
+        exit(Subs.GetLog());
+    end;
+
+    procedure CopyPlain(): Boolean
+    begin
+        exit(Helper.CopyIt(SourceTok, DestinationTok));
+    end;
+
+    procedure DestinationRows(): Integer
+    begin
+        exit(Helper.DestinationRows(DestinationTok));
+    end;
+}

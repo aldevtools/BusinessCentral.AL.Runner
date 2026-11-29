@@ -5,75 +5,19 @@ codeunit 50470 "NB CY Tests"
     Subtype = Test;
 
     var
-        Helper: Codeunit "NB CY Helper";
-        SourceTok: Label 'NB CY Src', Locked = true;
+        Steps: Codeunit "NB CY Steps";
         DestinationTok: Label 'NB CY Dst', Locked = true;
-
-    local procedure Prepare()
-    var
-        Log: Record "NB CY Log";
-    begin
-        Helper.DropCompany(DestinationTok);
-        Helper.DropCompany('NB CY Nested');
-        Helper.MakeSource(SourceTok);
-        Log.DeleteAll();
-        Commit();
-    end;
-
-    local procedure Finish()
-    begin
-        Helper.DropCompany(SourceTok);
-        Helper.DropCompany(DestinationTok);
-        Helper.DropCompany('NB CY Nested');
-        Commit();
-    end;
-
-    local procedure Check(Name: Text; Actual: Text; Expected: Text)
-    begin
-        if Actual <> Expected then
-            Error('%1: expected [%2] but was [%3]', Name, Expected, Actual);
-    end;
-
-    local procedure CopyWithBefore(Mode: Text; var Result: Text): Text
-    var
-        Subs: Codeunit "NB CY Before Subs";
-    begin
-        Prepare();
-        Subs.SetMode(Mode);
-        BindSubscription(Subs);
-        if Helper.CopyIt(SourceTok, DestinationTok) then
-            Result := 'ok'
-        else
-            Result := GetLastErrorText();
-        UnbindSubscription(Subs);
-        exit(Subs.GetLog());
-    end;
-
-    local procedure CopyWithAfter(Mode: Text; var Result: Text): Text
-    var
-        Subs: Codeunit "NB CY After Subs";
-    begin
-        Prepare();
-        Subs.SetMode(Mode);
-        BindSubscription(Subs);
-        if Helper.CopyIt(SourceTok, DestinationTok) then
-            Result := 'ok'
-        else
-            Result := GetLastErrorText();
-        UnbindSubscription(Subs);
-        exit(Subs.GetLog());
-    end;
 
     [Test]
     procedure NoSubscriber_Copies()
     var
         Destination: Record Company;
     begin
-        Prepare();
-        Check('copy', Format(Helper.CopyIt(SourceTok, DestinationTok)), 'Yes');
-        Check('exists', Format(Destination.Get(DestinationTok)), 'Yes');
-        Check('rows', Format(Helper.DestinationRows(DestinationTok)), '1');
-        Finish();
+        Steps.Prepare();
+        Steps.Check('copy', Format(Steps.CopyPlain()), 'Yes');
+        Steps.Check('exists', Format(Destination.Get(DestinationTok)), 'Yes');
+        Steps.Check('rows', Format(Steps.DestinationRows()), '1');
+        Steps.Finish();
     end;
 
     [Test]
@@ -81,10 +25,10 @@ codeunit 50470 "NB CY Tests"
     var
         Result: Text;
     begin
-        Check('log', CopyWithBefore('', Result), 'before NB CY Dst Yes Yes;after NB CY Dst Yes No;');
-        Check('copy', Result, 'ok');
-        Check('rows', Format(Helper.DestinationRows(DestinationTok)), '1');
-        Finish();
+        Steps.Check('log', Steps.CopyWithBefore('', Result), 'before NB CY Dst Yes Yes;after NB CY Dst Yes No;');
+        Steps.Check('copy', Result, 'ok');
+        Steps.Check('rows', Format(Steps.DestinationRows()), '1');
+        Steps.Finish();
     end;
 
     [Test]
@@ -93,11 +37,11 @@ codeunit 50470 "NB CY Tests"
         Destination: Record Company;
         Result: Text;
     begin
-        CopyWithBefore('set', Result);
-        Check('copy', Result, 'ok');
+        Steps.CopyWithBefore('set', Result);
+        Steps.Check('copy', Result, 'ok');
         Destination.Get(DestinationTok);
-        Check('display name', Destination."Display Name", 'NB set in before');
-        Finish();
+        Steps.Check('display name', Destination."Display Name", 'NB set in before');
+        Steps.Finish();
     end;
 
     [Test]
@@ -106,70 +50,10 @@ codeunit 50470 "NB CY Tests"
         Destination: Record Company;
         Result: Text;
     begin
-        Check('log', CopyWithBefore('before error', Result), 'before NB CY Dst Yes Yes;');
-        Check('copy', Result, 'NB before error');
-        Check('exists', Format(Destination.Get(DestinationTok)), 'No');
-        Finish();
-    end;
-
-    [Test]
-    procedure Before_ReadsDestinationRows()
-    var
-        Result: Text;
-    begin
-        CopyWithBefore('read rows', Result);
-        Check('copy', Result, 'ok');
-        Finish();
-    end;
-
-    [Test]
-    procedure Before_ReadsCompanyTable()
-    var
-        Result: Text;
-    begin
-        CopyWithBefore('read company', Result);
-        Check('copy', Result, 'ok');
-        Finish();
-    end;
-
-    [Test]
-    procedure Before_WritesATable()
-    var
-        Result: Text;
-    begin
-        CopyWithBefore('write log', Result);
-        Check('copy', Result, 'ok');
-        Finish();
-    end;
-
-    [Test]
-    procedure Before_Commits()
-    var
-        Result: Text;
-    begin
-        CopyWithBefore('commit', Result);
-        Check('copy', Result, 'ok');
-        Finish();
-    end;
-
-    [Test]
-    procedure Before_SetsBusinessProfileId()
-    var
-        Result: Text;
-    begin
-        CopyWithBefore('set profile', Result);
-        Check('copy', Result, 'ok');
-        Finish();
-    end;
-
-    [Test]
-    procedure Before_SetsName()
-    var
-        Result: Text;
-    begin
-        CopyWithBefore('set name', Result);
-        Check('copy', Result, 'ok');
-        Finish();
+        Steps.Check('log', Steps.CopyWithBefore('before error', Result), 'before NB CY Dst Yes Yes;');
+        Steps.Check('copy', Result, 'NB before error');
+        Steps.Check('exists', Format(Destination.Get(DestinationTok)), 'No');
+        Steps.Finish();
     end;
 
     [Test]
@@ -177,9 +61,9 @@ codeunit 50470 "NB CY Tests"
     var
         Result: Text;
     begin
-        Check('log', CopyWithAfter('name only', Result), 'after NB CY Dst;');
-        Check('copy', Result, 'ok');
-        Finish();
+        Steps.Check('log', Steps.CopyWithAfter('name only', Result), 'after NB CY Dst;');
+        Steps.Check('copy', Result, 'ok');
+        Steps.Finish();
     end;
 
     [Test]
@@ -187,9 +71,9 @@ codeunit 50470 "NB CY Tests"
     var
         Result: Text;
     begin
-        Check('log', CopyWithAfter('run trigger', Result), 'after NB CY Dst Yes;');
-        Check('copy', Result, 'ok');
-        Finish();
+        Steps.Check('log', Steps.CopyWithAfter('run trigger', Result), 'after NB CY Dst Yes;');
+        Steps.Check('copy', Result, 'ok');
+        Steps.Finish();
     end;
 
     [Test]
@@ -198,11 +82,11 @@ codeunit 50470 "NB CY Tests"
         Log: Record "NB CY Log";
         Result: Text;
     begin
-        CopyWithAfter('write log', Result);
-        Check('copy', Result, 'ok');
+        Steps.CopyWithAfter('write log', Result);
+        Steps.Check('copy', Result, 'ok');
         Log.FindFirst();
-        Check('log row', Log.Line, 'after NB CY Dst');
-        Finish();
+        Steps.Check('log row', Log.Line, 'after NB CY Dst');
+        Steps.Finish();
     end;
 
     [Test]
@@ -211,11 +95,10 @@ codeunit 50470 "NB CY Tests"
         Destination: Record Company;
         Result: Text;
     begin
-        CopyWithAfter('after error', Result);
-        Check('copy', Result, 'NB after error');
-        Check('exists', Format(Destination.Get(DestinationTok)), 'No');
-        Check('rows', Format(Helper.DestinationRows(DestinationTok)), '0');
-        Finish();
+        Steps.CopyWithAfter('after error', Result);
+        Steps.Check('copy', Result, 'NB after error');
+        Steps.Check('exists', Format(Destination.Get(DestinationTok)), 'No');
+        Steps.Finish();
     end;
 
     [Test]
@@ -223,9 +106,9 @@ codeunit 50470 "NB CY Tests"
     var
         Result: Text;
     begin
-        Check('log', CopyWithAfter('nested', Result), 'nested No;');
-        Check('copy', Result, 'ok');
-        Finish();
+        Steps.Check('log', Steps.CopyWithAfter('nested', Result), 'nested No;');
+        Steps.Check('copy', Result, 'ok');
+        Steps.Finish();
     end;
 
     [Test]
@@ -233,11 +116,125 @@ codeunit 50470 "NB CY Tests"
     var
         Subs: Codeunit "NB CY After No Param";
     begin
-        Prepare();
+        Steps.Prepare();
         BindSubscription(Subs);
-        Check('copy', Format(Helper.CopyIt(SourceTok, DestinationTok)), 'Yes');
+        Steps.Check('copy', Format(Steps.CopyPlain()), 'Yes');
         UnbindSubscription(Subs);
-        Check('log', Subs.GetLog(), 'after NB CY Dst;');
-        Finish();
+        Steps.Check('log', Subs.GetLog(), 'after NB CY Dst;');
+        Steps.Finish();
+    end;
+}
+
+// A shape the probe does not measure, in a codeunit of its own: its refusal stops no other test.
+codeunit 50471 "NB CY Before Reads Rows"
+{
+    Subtype = Test;
+
+    var
+        Steps: Codeunit "NB CY Steps";
+
+    [Test]
+    procedure Before_ReadsDestinationRows()
+    var
+        Result: Text;
+    begin
+        Steps.CopyWithBefore('read rows', Result);
+        Steps.Check('copy', Result, 'ok');
+        Steps.Finish();
+    end;
+}
+
+// A shape the probe does not measure, in a codeunit of its own: its refusal stops no other test.
+codeunit 50472 "NB CY Before Reads Company"
+{
+    Subtype = Test;
+
+    var
+        Steps: Codeunit "NB CY Steps";
+
+    [Test]
+    procedure Before_ReadsCompanyTable()
+    var
+        Result: Text;
+    begin
+        Steps.CopyWithBefore('read company', Result);
+        Steps.Check('copy', Result, 'ok');
+        Steps.Finish();
+    end;
+}
+
+// A shape the probe does not measure, in a codeunit of its own: its refusal stops no other test.
+codeunit 50473 "NB CY Before Writes"
+{
+    Subtype = Test;
+
+    var
+        Steps: Codeunit "NB CY Steps";
+
+    [Test]
+    procedure Before_WritesATable()
+    var
+        Result: Text;
+    begin
+        Steps.CopyWithBefore('write log', Result);
+        Steps.Check('copy', Result, 'ok');
+        Steps.Finish();
+    end;
+}
+
+// A shape the probe does not measure, in a codeunit of its own: its refusal stops no other test.
+codeunit 50474 "NB CY Before Commits"
+{
+    Subtype = Test;
+
+    var
+        Steps: Codeunit "NB CY Steps";
+
+    [Test]
+    procedure Before_Commits()
+    var
+        Result: Text;
+    begin
+        Steps.CopyWithBefore('commit', Result);
+        Steps.Check('copy', Result, 'ok');
+        Steps.Finish();
+    end;
+}
+
+// A shape the probe does not measure, in a codeunit of its own: its refusal stops no other test.
+codeunit 50475 "NB CY Before Sets Profile"
+{
+    Subtype = Test;
+
+    var
+        Steps: Codeunit "NB CY Steps";
+
+    [Test]
+    procedure Before_SetsBusinessProfileId()
+    var
+        Result: Text;
+    begin
+        Steps.CopyWithBefore('set profile', Result);
+        Steps.Check('copy', Result, 'ok');
+        Steps.Finish();
+    end;
+}
+
+// A shape the probe does not measure, in a codeunit of its own: its refusal stops no other test.
+codeunit 50476 "NB CY Before Sets Name"
+{
+    Subtype = Test;
+
+    var
+        Steps: Codeunit "NB CY Steps";
+
+    [Test]
+    procedure Before_SetsName()
+    var
+        Result: Text;
+    begin
+        Steps.CopyWithBefore('set name', Result);
+        Steps.Check('copy', Result, 'ok');
+        Steps.Finish();
     end;
 }

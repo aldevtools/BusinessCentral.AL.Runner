@@ -871,7 +871,7 @@ impl Session {
         }
         self.note_event(t.object as usize, event, element);
         // The insert of the Company row that Database.CopyCompany makes raises its events as its owner says.
-        if self.copy_company_insert && t.object == crate::companies::COMPANY_TABLE {
+        if self.copy_company_insert && self.is_company_table(t) {
             return self.copy_company_insert_event(t, event, rec);
         }
         if !self.listened(t, event, element)? {

@@ -565,7 +565,7 @@ impl Session {
             return unsupported("Database.CopyCompany of a company that has no row in the Company table");
         };
         let at = |id: u32| t.fields.iter().position(|f| f.id == id);
-        let (Some(name_at), Some(evaluation_at), Some(id_at)) = (at(1), at(2), at(8000)) else {
+        let (Some(name_at), Some(evaluation_at), Some(_)) = (at(1), at(2), at(8000)) else {
             return unsupported("Database.CopyCompany on a Company table without Name, Evaluation Company and Id");
         };
         // Only these fields were observed; a source with any other field set (system fields aside) is not pinned.
@@ -675,7 +675,9 @@ impl Session {
             .iter()
             .any(|s| {
                 let r = &engine.program.objects[s.object].routines[s.routine];
-                r.locals[..r.params].iter().any(|p| p.name.eq_ignore_ascii_case("RunTrigger"))
+                r.locals[..r.params]
+                    .iter()
+                    .any(|p| p.name.eq_ignore_ascii_case("RunTrigger"))
             });
         if declares_run_trigger {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents);

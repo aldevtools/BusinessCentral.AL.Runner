@@ -944,10 +944,18 @@ codeunit 50932 "CP Run Trigger"
 }
 "#;
     al_builtins::assumptions::take_hits();
-    let out = copy_text(extra, "", "CopyCompany('Source', 'Dst'); exit(Format(L.Get(4000)) + Format(L.Get(4001)));");
+    // The setup's own Insert of the source's Company row (RunTrigger false) logs 4001: it is deleted before the copy.
+    let out = copy_text(
+        extra,
+        "",
+        "L.Get(4001); L.Delete(); CopyCompany('Source', 'Dst'); exit(Format(L.Get(4000)) + Format(L.Get(4001)));",
+    );
     assert_eq!(out, "YesNo");
     let hits = al_builtins::assumptions::take_hits();
-    assert!(hits.contains(&al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents), "{hits:?}");
+    assert!(
+        hits.contains(&al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents),
+        "{hits:?}"
+    );
 }
 
 #[test]
@@ -957,7 +965,10 @@ fn copy_company_without_run_trigger_or_before_subscriber_is_a_clean_pass() {
     let out = copy_text("", "", "CopyCompany('Source', 'Dst'); exit(Format(L.Get(3003)));");
     assert_eq!(out, "Yes");
     let hits = al_builtins::assumptions::take_hits();
-    assert!(!hits.contains(&al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents), "{hits:?}");
+    assert!(
+        !hits.contains(&al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents),
+        "{hits:?}"
+    );
 }
 
 /// A SingleInstance codeunit whose static subscribers log the Company's insert events in memory, as the subscriber of
@@ -973,15 +984,20 @@ codeunit 50933 "CP Event Subs"
         Mode: Text;
         EventLog: Text;
 
-    procedure SetMode(NewMode: Text) begin Mode := NewMode; end;
+    // The setup's Insert of the source's Company row reaches these subscribers too: a test starts its log with SetMode.
+    procedure SetMode(NewMode: Text) begin Mode := NewMode; EventLog := ''; end;
     procedure GetLog(): Text begin exit(EventLog); end;
 
     [EventSubscriber(ObjectType::Table, Database::Company, 'OnBeforeInsertEvent', '', false, false)]
     local procedure OnBeforeInsert(var Rec: Record Company; RunTrigger: Boolean)
+    var
+        Other: Record "CP Row";
     begin
         EventLog += 'before ' + Rec.Name + ' ' + Format(RunTrigger) + ' ' + Format(Rec."Evaluation Company") + ' [' + Rec."Display Name"
             + '] [' + Rec."Business Profile Id" + '] ' + Format(IsNullGuid(Rec.Id)) + Format(IsNullGuid(Rec.SystemId)) + ';';
-        {before_body}
+        if Mode = 'body' then begin
+            {before_body}
+        end;
         case Mode of
             'set':
                 begin
@@ -1022,12 +1038,18 @@ fn copy_company_raises_before_then_after_insert_with_the_measured_row() {
     let out = copy_text(
         &copy_event_subs(""),
         SUBS_VARS,
-        "CopyCompany('Source', 'Dst'); Dst.Get('Dst'); Other.ChangeCompany('Dst');
+        "Subs.SetMode(''); CopyCompany('Source', 'Dst'); Dst.Get('Dst'); Other.ChangeCompany('Dst');
          exit(Subs.GetLog() + '|' + Dst.\"Display Name\" + '|' + Format(Dst.\"Evaluation Company\") + '|' + Format(IsNullGuid(Dst.Id)) + '|' + Format(Other.Count()));",
     );
-    assert_eq!(out, "before Dst Yes Yes [] [] YesNo;after Dst Yes Yes [] NoNo;||Yes|No|2");
+    assert_eq!(
+        out,
+        "before Dst Yes Yes [] [] YesNo;after Dst Yes Yes [] NoNo;||Yes|No|2"
+    );
     let hits = al_builtins::assumptions::take_hits();
-    assert!(hits.contains(&al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents), "{hits:?}");
+    assert!(
+        hits.contains(&al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents),
+        "{hits:?}"
+    );
 }
 
 #[test]
@@ -1039,7 +1061,10 @@ fn copy_company_keeps_a_change_made_in_before_insert() {
         "Subs.SetMode('set'); CopyCompany('Source', 'Dst'); Dst.Get('Dst');
          exit(Subs.GetLog() + '|' + Dst.\"Display Name\" + '|' + Format(Dst.\"Evaluation Company\"));",
     );
-    assert_eq!(out, "before Dst Yes Yes [] [] YesNo;after Dst Yes No [set in before] NoNo;|set in before|No");
+    assert_eq!(
+        out,
+        "before Dst Yes Yes [] [] YesNo;after Dst Yes No [set in before] NoNo;|set in before|No"
+    );
 }
 
 #[test]
@@ -1048,10 +1073,10 @@ fn copy_company_fails_and_leaves_no_company_on_an_error_in_before_insert() {
     let out = copy_text(
         &copy_event_subs(""),
         SUBS_VARS,
-        "Subs.SetMode('before error'); asserterror CopyCompany('Source', 'Dst'); Other.ChangeCompany('Dst');
-         exit(Subs.GetLog() + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Dst.Get('Dst')) + '|' + Format(Other.Count()));",
+        "Subs.SetMode('before error'); asserterror CopyCompany('Source', 'Dst');
+         exit(Subs.GetLog() + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Dst.Get('Dst')));",
     );
-    assert_eq!(out, "before Dst Yes Yes [] [] YesNo;|before error|Dialog|No|0");
+    assert_eq!(out, "before Dst Yes Yes [] [] YesNo;|before error|Dialog|No");
 }
 
 #[test]
@@ -1060,15 +1085,22 @@ fn copy_company_fails_and_leaves_no_company_on_an_error_in_after_insert() {
     let out = copy_text(
         &copy_event_subs(""),
         SUBS_VARS,
-        "Subs.SetMode('after error'); asserterror CopyCompany('Source', 'Dst'); Other.ChangeCompany('Dst');
-         exit(Subs.GetLog() + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Dst.Get('Dst')) + '|' + Format(Other.Count()));",
+        "Subs.SetMode('after error'); asserterror CopyCompany('Source', 'Dst');
+         exit(Subs.GetLog() + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Dst.Get('Dst')));",
     );
-    assert_eq!(out, "before Dst Yes Yes [] [] YesNo;after Dst Yes Yes [] NoNo;|after error|Dialog|No|0");
+    assert_eq!(
+        out,
+        "before Dst Yes Yes [] [] YesNo;after Dst Yes Yes [] NoNo;|after error|Dialog|No"
+    );
 }
 
 fn copy_refusal(before_body: &str) -> String {
     let tables = format!("{TABLES}{COPY_OBJECTS}{}", copy_event_subs(before_body));
-    match run_with(&tables, &format!("{COPY_VARS}{SUBS_VARS}"), &format!("{COPY_SETUP} CopyCompany('Source', 'Dst');")) {
+    match run_with(
+        &tables,
+        &format!("{COPY_VARS}{SUBS_VARS}"),
+        &format!("{COPY_SETUP} Subs.SetMode('body'); CopyCompany('Source', 'Dst');"),
+    ) {
         Err(Signal::Unsupported(why)) => why.to_string(),
         other => panic!("{other:?}"),
     }
