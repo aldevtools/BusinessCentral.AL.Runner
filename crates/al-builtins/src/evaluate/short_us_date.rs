@@ -12,7 +12,6 @@
 //! `evaluate.rs`. Entry points: `measured`, `read` (by `evaluate_with_max`).
 
 use super::{Parsed, date};
-use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
 

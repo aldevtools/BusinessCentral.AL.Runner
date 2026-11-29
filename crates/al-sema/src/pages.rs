@@ -1932,7 +1932,7 @@ pub enum LinkRhs {
     NotBlank(String),
 }
 
-/// The `filter(...)` link terms "not blank" (assumption `link-filter-not-blank`, corpus PR 1548, al-runner issue 8873).
+/// The `filter(...)` link terms "not blank" (pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al, al-runner issue 8873).
 const NOT_BLANK_TERMS: [&str; 2] = ["<> ''", "<>''"];
 
 /// `"Enum Name"::Member` or `Enum::"Member"`: the enum and member names, unquoted; `None` for any other text.

@@ -122,17 +122,17 @@ pub(super) fn split_top(body: &str) -> Option<Vec<&str>> {
     (!parts.iter().any(|p| p.is_empty())).then_some(parts)
 }
 
-/// The APIVersion column of Page Metadata and Query Metadata, with the assumption a row that holds it rests on.
+/// The APIVersion column of Page Metadata and Query Metadata.
 /// Undeclared reads BC's own default `beta` (record/TestPageMetadataProperties.al:156-158, queries/W7QueryFilters.al
 /// QueryMetadata_NormalQuery_ApiColumnsAreBlank); one declared version reads as declared
 /// (pages/properties/PageMetadataApi.al:75, queries/TestQueryMetadataVirtualTable.al). Two to four declared versions read
-/// in declared order joined by `,` (pages/properties/PageMetadataMultiApiVersion.al:98-395); five or more are not measured and are refused. A value that
-/// is not a list of literals keeps the first literal, as before.
+/// in declared order joined by `,` (pages/properties/PageMetadataMultiApiVersion.al:98-395); five or more are not
+/// measured and are refused. A value that is not a list of literals keeps the first literal, as before.
 pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(
     o: &O,
-) -> Result<(String, Option<al_builtins::assumptions::Assumption>), String> {
+) -> Result<String, String> {
     let Some(v) = prop(o, "APIVersion") else {
-        return Ok(("beta".into(), None));
+        return Ok("beta".into());
     };
     let is_lit = |p: &&str| p.len() >= 2 && p.starts_with('\'') && p.ends_with('\'');
     let lits: Option<Vec<String>> = split_top(v)
@@ -140,11 +140,8 @@ pub(super) fn api_version_column<O: ObjectInfo + ?Sized>(
         .and_then(|parts| parts.into_iter().map(string_lit).collect());
     let first = || truncate(&string_lit(v).unwrap_or_default(), 250);
     match lits.as_deref() {
-        Some([_]) | None => Ok((first(), None)),
-        Some(several @ ([_, _] | [_, _, _] | [_, _, _, _])) => Ok((
-            truncate(&several.join(","), 250),
-            None,
-        )),
+        Some([_]) | None => Ok(first()),
+        Some(several @ ([_, _] | [_, _, _] | [_, _, _, _])) => Ok(truncate(&several.join(","), 250)),
         Some(more) => Err(format!(
             "APIVersion declares {} versions (what the column holds is measured for two to four)",
             more.len()

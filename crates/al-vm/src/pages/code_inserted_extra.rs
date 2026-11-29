@@ -1,8 +1,8 @@
 //! Code that is not a pinned page's around `CurrPage.SaveRecord()` and `CurrPage.Update` on the new line its table field
 //! inserted, on a List page without page triggers and parts (al-runner issues 8712 and 8713). The cells of
 //! `code_inserted_new_line.rs` run only the measured code, line for line (`code_inserted_pinned.rs`); on this page the gate is
-//! what the code did to the store, the row and Rec instead, as ListNewLineExtraCode.al (corpus pull request 1521, open, 14 of 14
-//! green on BC 29.1 in 3 runs) measures it, under the assumption `list-new-line-extra-code`:
+//! what the code did to the store, the row and Rec instead, as ListNewLineExtraCode.al (14 of 14
+//! green on BC 29.1 in 3 runs) measures it, under the pin pages/currpage/ListNewLineExtraCode.al:
 //! - the page's table declares no OnInsert, OnModify, OnDelete or OnRename trigger (:19-43, :102-126, :171-199), so a save runs
 //!   no table code;
 //! - before the save nothing but the table field's insert wrote the store; the save then writes Rec with every field it holds,
@@ -29,15 +29,15 @@
 //!
 //! - on a List page with OnAfterGetRecord, OnAfterGetCurrRecord and one CardPart FactBox (`Triggers::FactboxExtra`), the same
 //!   gate for SaveRecord under Page.RunModal on one group, with nothing but the insert written before the save, and the save
-//!   alone as the validation's last statement (ListNewLineExtraCodeFactbox.al, corpus pull request 1532, open, 18 of 18 green
-//!   on BC 29.1 in 3 runs, under the assumption `list-new-line-extra-code-factbox`); the refresh of the Update and its triggers
+//!   alone as the validation's last statement (ListNewLineExtraCodeFactbox.al, 18 of 18 green
+//!   on BC 29.1 in 3 runs, under the pin pages/currpage/ListNewLineExtraCodeFactbox.al); the refresh of the Update and its triggers
 //!   are `code_inserted_refresh`'s.
 //!
 //! Every other open, view and page keeps main's refusal (`UNMEASURED_CODE`).
 //!
 //! Code that is not a pinned page's around `CurrPage.SaveRecord()` and `CurrPage.Update` on the page
 //! without triggers of `code_inserted_new_line.rs` (al-runner issues 8712 and 8713; assumption `list-
-//! new-line-extra-code`, corpus pull request 1521): the gate is what the code did, not its lines.
+//! new-line-extra-code`): the gate is what the code did, not its lines.
 //! Before the save only the table field's insert wrote the store (`extra_code_cell`, by
 //! `code_inserted_cell` when `code_inserted_code` finds no pin); the save writes Rec as it is;
 //! between the save and `Update(false)` the row may change through another record or Rec may change,

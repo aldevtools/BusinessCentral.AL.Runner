@@ -568,8 +568,8 @@ fn report_pdf_placeholder_a_word_layout_writes_a_pdf() {
     assert_eq!(al_testkit::text(run(SRC, "WordLayout")), "Yes|row1;row2;|%PDF-");
 }
 
-// The statement form of an Excel layout as Pdf raises ReportUnsupportedFormat (corpus pull request 1579,
-// reports/layouts-saveas/SaveAsTriggerErrors.al:604 `Pdf stmt`, assumption saveas-platform-error-before-triggers).
+// The statement form of an Excel layout as Pdf raises ReportUnsupportedFormat, unmarked
+// (reports/layouts-saveas/SaveAsTriggerErrors.al:604 SaveAs_Excel_Control_SixCallForms `Pdf stmt`).
 #[test]
 fn report_pdf_placeholder_an_excel_layout_as_a_statement_raises_unsupported_format() {
     assumptions::take_hits();
@@ -583,7 +583,7 @@ fn report_pdf_placeholder_an_excel_layout_as_a_statement_raises_unsupported_form
         }
         other => panic!("expected the error, got {other:?}"),
     }
-    assert!(assumptions::take_hits().contains(&Assumption::SaveasPlatformErrorBeforeTriggers));
+    assert!(assumptions::take_hits().is_empty());
 }
 
 // An RDLC layout saved as Word writes the Word placeholder (CiReportRunLeads.al:674-692 SaveAs_RdlcOnly_WordExcel; ADR-040

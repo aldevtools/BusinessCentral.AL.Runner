@@ -557,7 +557,7 @@ fn a_record_ref_metadata_call_under_an_unmeasured_filter_form_keeps_main_s_refus
     }
 }
 
-// Corpus pull request 1525, recordref-fieldref/RecordRefMetadataGlobalFilter.al (assumption `recordref-metadata-global-filter`):
+// Corpus pull request 1525, recordref-fieldref/RecordRefMetadataGlobalFilter.al (pin recordref-fieldref/RecordRefMetadataGlobalFilter.al):
 // a RecordRef answers its metadata and reads on a table whose filter group 1 a Record variable set, and the run is flagged.
 #[test]
 fn a_record_ref_answers_the_measured_metadata_calls_flagged_while_a_record_s_global_filter_stands() {

@@ -501,7 +501,7 @@ impl Session {
                         }
                     }
                     ir::LinkEntry::Filter(pf, text) => {
-                        // Not blank (assumption link-filter-not-blank, corpus PR 1548).
+                        // Not blank (pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al).
                         if link.not_blank.contains(&at) {
                         }
                         // An empty term selects the rows whose field is blank (testpage/AoTests.al:513-560 RunPageLink, :845-887

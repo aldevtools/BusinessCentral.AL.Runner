@@ -1,4 +1,4 @@
-//! An error a report trigger raises inside Report.SaveAs (`reports/save_trigger_error.rs`; corpus pull request 1579,
+//! An error a report trigger raises inside Report.SaveAs (`reports/save_trigger_error.rs`;
 //! reports/layouts-saveas/SaveAsTriggerErrors.al, issue 8486): the measured shape answers under the assumption
 //! saveas-trigger-error-reaches-caller, and a save under a layout selection row, which the cells do not have, keeps main's
 //! refusal.
@@ -260,15 +260,15 @@ fn a_write_an_isolated_subscriber_rolled_back_keeps_the_refusal() {
     }
 }
 
-/// No layout of its own and a report extension that only adds a Word layout (corpus pull request 1579,
-/// SaveAsTriggerErrors.al:764): with a column in a data item, as the probe's report, Pdf answers ReportNoLayout; with no
+/// No layout of its own and a report extension that only adds a Word layout (reports/layouts-saveas/SaveAsTriggerErrors.al:765
+/// SaveAs_NoLayoutExtWord_Control_SixCallForms): with a column in a data item, as the probe's report, Pdf answers ReportNoLayout; with no
 /// column the shape is not measured and keeps main's refusal.
 #[test]
 fn an_extensions_word_layout_answers_no_layout_only_for_a_report_with_a_column() {
     assumptions::clear_hits();
     let with = al_testkit::text(run("NoLayoutWithColumn"));
     assert!(with.starts_with("No|ReportNoLayout|"), "{with}");
-    assert!(assumptions::take_hits().contains(&Assumption::SaveasPlatformErrorBeforeTriggers));
+    assert!(assumptions::take_hits().is_empty());
     match run("NoLayoutWithoutColumn") {
         Err(Signal::Unsupported(why)) => assert!(why.contains("not measured"), "{why}"),
         other => panic!("expected the refusal, got {other:?}"),

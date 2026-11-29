@@ -127,7 +127,7 @@ impl Session {
     /// A part that serves its rows from OnFindRecord asks it `=>` there, reads on to the end of the view, puts the first row
     /// back, asks `=` and reads it with OnAfterGetCurrRecord on the first-row cells. The original-property cell is exact for
     /// one, two and five rows (`R7820PartUpdateFindForward.al:169`, :181 and :193). The standalone no-page-properties cell is
-    /// exact for one and five rows (`TestPartUpdateFindRecord.al:143` and :154, corpus PR 1574). The original cell's one
+    /// exact for one and five rows (`TestPartUpdateFindRecord.al:143` and :154). The original cell's one
     /// `Next` before the write is exact for three rows on the second row (`R7820PartUpdateFindForward.al:205`), whose read walk
     /// is `F=>;R2;R3;R2;R1;R2;F=;R2;C2;`. Each runs under `part-update-first-row-find-forward`; after it only reads and Close
     /// are let through (`PinnedEnd`). Other shapes keep main's path or its refusal.

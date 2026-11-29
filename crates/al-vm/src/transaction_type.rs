@@ -96,7 +96,7 @@ impl Session {
     ///   Browse or Report has no effect; at Update no set has an effect;
     /// - after a read call, whether the read started the transaction depends on the server's data cache, and at a first test
     ///   method's start whether the test runner's transaction has started depends on the runner and on what ran before it
-    ///   (corpus pull request 1520: a set to Update raised after another codeunit on a local container, and took effect
+    ///   (a set to Update raised after another codeunit on a local container, and took effect
     ///   when the codeunit ran alone and on the BC 27.5 leg), so every other set is refused, but the pinned Report after a
     ///   read at Update.
     fn set_after_start(&mut self, new: i32) -> Result<(), Signal> {

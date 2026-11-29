@@ -8,7 +8,7 @@
 //! RelationTableNo and RelationFieldNo of a Field row (`relation_columns`, called by `field_row`); a
 //! relation without a field reads RelationFieldNo 0 in the shapes `no_field_measured` allows
 //! (metadata/platform-tables/FieldRelationFieldNo.al), in the two-field key shapes of issue 8592 through the
-//! assumption `relation-field-no-key-shapes` (`ASSUMED_SHAPES`), and refuses a read of it in every other.
+//! pin metadata/platform-tables/FieldRelationFieldNo.al (`ASSUMED_SHAPES`), and refuses a read of it in every other.
 
 use super::objects::{Catalog, prop};
 use super::pos;

@@ -241,7 +241,7 @@ const TREE_DROP_PAGE: [&str; 7] = [
     TREE_ISSUE_PAGE[6],
 ];
 
-/// Pages 97678 "LT TVS Drop Tree Collapsed" (TreeValidateFilterShapes.al:833-862, corpus pull request 1554): page 97714 with
+/// Pages 97678 "LT TVS Drop Tree Collapsed" (TreeValidateFilterShapes.al:833-862): page 97714 with
 /// TreeInitialState CollapseAll; and 97679 "LT TVS Drop Tree Curr" (:865-902): page 97714 with OnAfterGetCurrRecord, whose log
 /// codeunit 97681's Add reads as `EDIT_CALLEES`. Their table 97677 reads as `TREE_ISSUE_TABLE`.
 const TREE_DROP_COLLAPSED_PAGE: [&str; 7] = [
@@ -480,7 +480,7 @@ impl CellPage {
         None
     }
 
-    /// A tree page of TreeValidateFilterRefresh.al (assumption `tree-validate-view-refresh`).
+    /// A tree page of TreeValidateFilterRefresh.al (pin pages/currpage/TreeValidateFilterRefresh.al).
     pub(crate) fn tree(self) -> bool {
         matches!(
             self,

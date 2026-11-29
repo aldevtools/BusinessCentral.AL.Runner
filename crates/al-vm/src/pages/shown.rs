@@ -81,7 +81,7 @@ const DOUBT_LOOKUP: u16 = 256;
 /// variable OnAfterGetRecord sets show the row the search ended on (testpage/Y13PageTriage.al:150-186, corpus master).
 const DOUBT_FIND_FIELD: u16 = 512;
 /// `TestPage.Last` on a page without parts: whether it refreshes the page is not pinned, except for a control whose source is a Record
-/// method (`Control::rec_method_source`: corpus pages/controls/RecCountControl.al, open PR 1525, assumption `page-control-rec-method-source`).
+/// method (`Control::rec_method_source`: corpus pages/controls/RecCountControl.al, open PR 1525, pin pages/controls/RecCountControl.al).
 const DOUBT_LAST: u16 = 1024;
 /// The kinds after which a control of an expression the page does not keep is read as it is now (module comment).
 const DOUBT_KEPT: u16 = DOUBT_SET_VALUE

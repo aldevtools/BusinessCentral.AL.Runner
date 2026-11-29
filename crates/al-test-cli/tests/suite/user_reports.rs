@@ -4585,7 +4585,7 @@ fn dependency_report_extension_refuses_an_indirect_owner() {
 }
 
 /// Issue 8539: a local variable named `Key`, unquoted, does not compile (alc: AL0519 `'Key' is not valid value in this
-/// context.`; assumption `keyword-variable-names`, `al_sema::alcodes::keyword_variable_names`). Quoted, it compiles and runs.
+/// context.`; must-not-compile cases 3222-3277, `al_sema::alcodes::keyword_variable_names`). Quoted, it compiles and runs.
 #[test]
 fn issue_8539_a_variable_named_key_does_not_compile() {
     let repro = |name: &str| {

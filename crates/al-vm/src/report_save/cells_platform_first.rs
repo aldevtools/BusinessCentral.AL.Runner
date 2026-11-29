@@ -1,5 +1,5 @@
 //! The rows of the save table where the platform's own check of a `Report.SaveAs` comes before any trigger (corpus pull
-//! request 1579, merged, not yet pinned; assumption `saveas-platform-error-before-triggers`, issue 8486; the
+//! request 1579, merged, not yet pinned; pin reports/layouts-saveas/SaveAsTriggerErrors.al, issue 8486; the
 //! processing-only answers with the answer used are pinned by streams/PnH6SaveAs.al). The probe's reports
 //! (reports/layouts-saveas/SaveAsTriggerErrors.al) have one data item over Integer, no OnInitReport and no request
 //! page, and are saved by `Report.SaveAs(Id, '', Format, OutStream)` with no layout selection row, as a statement inside

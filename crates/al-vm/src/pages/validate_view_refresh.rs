@@ -7,7 +7,7 @@
 //! On a List without OnAfterGetCurrRecord a SetValue, the action and Close read the row first when the page's last read was
 //! of another row (`validate_view_read_row`). Main kept the typed value, and on a List the rows the client held.
 //!
-//! On a tree (ShowAsTree; al-runner issue 8833, corpus pull request 1539, tests/al-language/pages/currpage/
+//! On a tree (ShowAsTree; al-runner issue 8833, tests/al-language/pages/currpage/
 //! TreeValidateFilterRefresh.al, open) Update(false) saves the row as Update(true) does, and the refresh reads as on the List
 //! of the same row triggers, over the tree's hidden rows too; then the tree shows the rows of the new view
 //! (`validate_view_tree_refresh`). Main read only the typed row and saved nothing. When the filter leaves the row out of the
@@ -29,7 +29,7 @@
 //! assumption `list-validate-view-refresh` without OnAfterGetCurrRecord, where a SetValue, the action
 //! and Close also read the row first when the page's last read was of another row); on the other
 //! pages main's refresh reads the stored row (assumption `validate-update-false-rereads-row`). On a
-//! tree (al-runner issue 8833, assumption `tree-validate-view-refresh`) Update(false) saves the row,
+//! tree (al-runner issue 8833, pin pages/currpage/TreeValidateFilterRefresh.al) Update(false) saves the row,
 //! and the refresh reads as on the List of the same row triggers over the tree's hidden rows too
 //! (`validate_view_tree_refresh`); the same over the other rows, Expand calls and pages of corpus
 //! pull request 1554 (al-runner issue 8882). Only on those pages, line for line (`pinned_body.rs`), and only

@@ -4,7 +4,7 @@
 //! neighbor apps' (tests/neighbors/8637-bg-cache-filtered-reads and 8677-bg-cache-calcfields), one copy. Delete this file
 //! when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{self, BackgroundTaskQueryCache, BgTaskWorkerFilterGroupOne};
+use al_builtins::assumptions::Assumption::{self, BackgroundTaskQueryCache};
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../../../../tests/neighbors/8637-bg-cache-filtered-reads/src/Probe.al");
@@ -101,7 +101,7 @@ fn issue_8637_repro() {
 /// FlowField of the row, and a worker's fresh Record and RecordRef Count while the test session holds a filter in filter
 /// group 1 (:3391 measures the worker's own record setting it while the test session holds none). BC answers them from the
 /// cache but @k, which reads the rows as they are; the runner keeps main's answer, the rows as they are, with no flag. The
-/// worker's Count runs without the test session's group 1 (assumption `bg-task-worker-filter-group-one`), so it reads with
+/// worker's Count runs without the test session's group 1 (pin pages/background-tasks/BgTaskWorkerFilterGroup1.al), so it reads with
 /// no filter, a measured shape, and answers from the cache as BC does, through both entries.
 #[test]
 fn issue_8637_neighbors() {
@@ -112,7 +112,7 @@ fn issue_8637_neighbors() {
         if name.starts_with("TestSessionGroup1") {
             assert_eq!(*r, Outcome::Pass, "{name}");
             assert!(
-                marks.contains(&BackgroundTaskQueryCache) && marks.contains(&BgTaskWorkerFilterGroupOne),
+                marks.contains(&BackgroundTaskQueryCache),
                 "{name}: {marks:?}"
             );
             continue;
@@ -156,7 +156,7 @@ fn issue_8637_bq7_cells() {
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
         assert!(
-            marks.contains(&BackgroundTaskQueryCache) || marks.contains(&BgTaskWorkerFilterGroupOne),
+            marks.contains(&BackgroundTaskQueryCache) || marks.is_empty(),
             "{name}: {marks:?}"
         );
     }
@@ -193,7 +193,7 @@ fn issue_8637_bq8_cells() {
         let flagged = match name.as_str() {
             "BgQueryCache_Run_FlowFieldMin_CommitOfTheLine_SeesTheChange" => false,
             "BgQueryCache_Run_FlowFieldWithoutOneKeyValue_SeesTheChange" => {
-                assert!(marks.contains(&BgTaskWorkerFilterGroupOne), "{name}: {marks:?}");
+                assert!(marks.is_empty(), "{name}: {marks:?}");
                 false
             }
             _ => true,

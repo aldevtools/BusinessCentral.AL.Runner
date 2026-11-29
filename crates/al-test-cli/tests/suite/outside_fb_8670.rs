@@ -3,7 +3,7 @@
 //! the test session's filter in filter group 1 after a worker took it back, read in a later test, and the worker's calls no
 //! cell measures (`al-vm` group1_sessions.rs, group1_sessions/worker.rs).
 
-use al_builtins::assumptions::Assumption::{self, BgTaskWorkerFilterGroupOne};
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 use al_testrun::isolation::TestIsolation;
 
@@ -60,7 +60,7 @@ fn issue_8670_worker_clears_group1_flags_the_later_reads() {
     assert_eq!(o.len(), 2);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert!(marks.contains(&BgTaskWorkerFilterGroupOne), "{name}: {marks:?}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
 

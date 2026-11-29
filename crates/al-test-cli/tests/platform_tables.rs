@@ -1471,11 +1471,11 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// al-runner #8297: a `const(Member)` condition that a table extension sets, on an Enum field of the table whose enum the
-/// extension's file cannot name (no `using` of its namespace), rests on assumption `relation-condition-enum-of-declaring-file`
-/// (corpus PR 1437, merged, not pinned yet: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:297 and :353): the Table Relations Metadata row lists the member's ordinal and the Field row
-/// RelationTableNo 0, and a read of either marks the assumption.
+/// extension's file cannot name (no `using` of its namespace), pinned at table-objects/extensions/ExtRelationEnumNamespace_Tests.al:297
+/// and :353: the Table Relations Metadata row lists the member's ordinal and the Field row RelationTableNo 0, and a read of
+/// either marks nothing.
 #[test]
-fn the_metadata_rows_of_an_extension_condition_on_an_unnamed_enum_are_flagged() {
+fn the_metadata_rows_of_an_extension_condition_on_an_unnamed_enum_are_clean() {
     let dep = r#"namespace T.Journal;
 enum 50003 "Kinds" { value(0; " ") { } value(1; Production) { } }
 table 50002 "Line" { fields { field(1; Id; Integer) { } field(2; Kind; Enum "Kinds") { } field(3; "Order No."; Code[20]) { } }
@@ -1492,10 +1492,7 @@ codeunit 50000 "T" { Subtype = Test;
     for name in ["Value", "FieldRow"] {
         let (_, o, ids) = out.iter().find(|(n, _, _)| n == name).expect(name);
         assert_eq!(*o, Outcome::Pass, "{name}: {o:?}");
-        assert!(
-            ids.contains(&"relation-condition-enum-of-declaring-file"),
-            "{name}: {ids:?}"
-        );
+        assert!(ids.is_empty(), "{name}: {ids:?}");
     }
 }
 

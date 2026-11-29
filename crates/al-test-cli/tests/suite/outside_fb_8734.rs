@@ -1,11 +1,11 @@
-//! The corpus probe of al-runner issue 8734 (corpus pull request 1532, open: tests/al-language/pages/currpage/
+//! The corpus probe of al-runner issue 8734 (tests/al-language/pages/currpage/
 //! ListNewLineExtraCodeFactbox.al, measured on BC 29.1, 18 of 18 green in 3 runs), run here until a bump pins it: extra code
 //! around `CurrPage.SaveRecord()` and `CurrPage.Update(false)` on the new line the table field's OnValidate inserted, on a List
 //! page with OnAfterGetRecord, OnAfterGetCurrRecord and a CardPart FactBox (`al-vm` pages/code_inserted_new_line.rs,
 //! `Triggers::FactboxExtra`). The probe is read from its copy in the neighbor app. Delete this file when the pin is in the
 //! corpus.
 
-use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtraCodeFactbox};
+
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
@@ -29,10 +29,7 @@ fn issue_8734_probe_cells() {
     o.extend(more);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert!(
-            marks.contains(&ListNewLineExtraCodeFactbox) && marks.contains(&ListNewLineExtraCode),
-            "{name}: {marks:?}"
-        );
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
 
@@ -44,7 +41,7 @@ fn issue_8734_probe_cells() {
 /// OnAfterGetCurrRecord setting a field of the new line at New(), and OnAfterGetCurrRecord setting a filter on Rec in the
 /// refresh, and after a save without an Update: a primary-key field of Rec set, Rec moved to another row, or a key field set
 /// with a write of another table. The save without an Update after it, with a row before, Rec read again by its key after
-/// it, and a row of another table modified after it run as the cells :701, :713 and :816 measure them, flagged.
+/// it, and a row of another table modified after it run as the cells :701, :713 and :816 measure them, clean.
 #[test]
 fn issue_8734_neighbors_are_refused() {
     let mut o = super::outside_fb_8712::outcomes(NEIGHBORS, "LT NG Tests");
@@ -69,7 +66,7 @@ fn issue_8734_neighbors_are_refused() {
             "NewLine_SaveRecordWithoutUpdate_RowBefore_ShowsAndSavesTheRow"
             | "NewLine_RecFoundAgainAfterSaveRecordWithoutUpdate_KeepsTheRow"
             | "NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdate_ShowsAndSavesTheRow" => {
-                !(*r == Outcome::Pass && marks.contains(&ListNewLineExtraCodeFactbox))
+                !(*r == Outcome::Pass && marks.is_empty())
             }
             _ => !matches!(r, Outcome::NotRun(_)),
         })

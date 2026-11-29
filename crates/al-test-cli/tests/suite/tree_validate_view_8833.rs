@@ -1,10 +1,9 @@
 //! Al-runner issue 8833: a control's OnValidate that calls CurrPage.Update on a tree page (ShowAsTree), with or without a filter
-//! on Rec (al-vm pages/validate_view_refresh.rs, assumption tree-validate-view-refresh). The reporter's repro, the cells of
+//! on Rec (al-vm pages/validate_view_refresh.rs, pin pages/currpage/TreeValidateFilterRefresh.al). The reporter's repro, the cells of
 //! corpus pull request 1539 (pages/currpage/TreeValidateFilterRefresh.al) and the neighbors past them, as the neighbor app
 //! tests/neighbors/8833-tree-update-false-refresh holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
-use al_builtins::assumptions::Assumption::TreeValidateViewRefresh;
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../../../../tests/neighbors/8833-tree-update-false-refresh/src/Probe.al");
@@ -25,7 +24,7 @@ fn issue_8833_repro_passes() {
     );
     let o = outcomes(&src, "Repro Tree Tests");
     assert!(
-        o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2 == [TreeValidateViewRefresh],
+        o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2.is_empty(),
         "{o:#?}"
     );
 }
@@ -39,7 +38,7 @@ fn probe_cells_pass_on_the_tree_pages() {
     let bad: Vec<_> = o
         .iter()
         .filter(|(n, ..)| !super::tree_dropped_row_8846::DROP_CELLS.contains(&n.as_str()))
-        .filter(|(_, r, marks)| *r != Outcome::Pass || *marks != [TreeValidateViewRefresh])
+        .filter(|(_, r, marks)| *r != Outcome::Pass || !marks.is_empty())
         .collect();
     assert!(bad.is_empty(), "{bad:#?}");
 }

@@ -716,7 +716,7 @@ fn a_worker_read_while_the_insert_queue_holds_rows_of_the_other_company_is_refus
 
 /// The test session's CountApprox of the session company's table does not send the queue of the other company's rows (al-vm
 /// `records/insert_buffer.rs` `note_indirect_read_of_queue`, as `note_insert_buffer` does for the record methods): a worker that
-/// reads the other company's table still does not see its queued row (al-runner issue 8491, assumption `bg-task-insert-queue`).
+/// reads the other company's table still does not see its queued row (al-runner issue 8491, pin pages/background-tasks/BgTaskInsertQueue.al).
 #[test]
 fn a_read_of_the_session_company_leaves_the_queue_of_the_other_company() {
     let main = format!(

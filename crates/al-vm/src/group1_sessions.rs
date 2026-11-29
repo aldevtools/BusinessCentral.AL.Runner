@@ -17,8 +17,8 @@
 //! in that shape ends; every other entry stays, and a record without it reads it only for the calls
 //! [`Session::group1_use`] allows.
 //!
-//! A page background task's worker (corpus PR 1507, tests/al-language/pages/background-tasks/BgTaskWorkerFilterGroup1.al,
-//! assumption `bg-task-worker-filter-group-one`): it runs in a session of its own, which starts with none of the test
+//! A page background task's worker (tests/al-language/pages/background-tasks/BgTaskWorkerFilterGroup1.al,
+//! pin pages/background-tasks/BgTaskWorkerFilterGroup1.al): it runs in a session of its own, which starts with none of the test
 //! session's entries (:322-:471) and whose own entries end with it (:489, :506, :556); the test session's entries are back
 //! as they were after the task (:489, :521) ([`Group1Filters::enter_worker`], [`Group1Filters::leave_worker`]). What the
 //! worker may do on a table whose entry it runs without is in `worker.rs`.
@@ -30,7 +30,7 @@
 //! upgrade/G1sInstallSessionTests.al:55-123 with tests/al-language-xapp-a/G1sXaInstall.al:116-124 and
 //! :131-155): what the runner's install sessions set (`Group1InstallShape`) and which filters end; a
 //! page background task's worker runs with none of the test session's filters and its own end with it
-//! (assumption `bg-task-worker-filter-group-one`, corpus PR 1507, BgTaskWorkerFilterGroup1.al). Entry
+//! (pin pages/background-tasks/BgTaskWorkerFilterGroup1.al, BgTaskWorkerFilterGroup1.al). Entry
 //! points: `Session::set_global_group_filter`, `group1_use`, `with_group1`,
 //! `end_group1_install_routine`, `end_group1_install_session`, `Group1Filters::enter_worker`,
 //! `leave_worker`, `worker_owns_group1` (the query cache's key of a worker's own group 1 filters).
@@ -300,7 +300,7 @@ impl Group1Filters {
     }
 
     /// A page background task's worker starts in a session of its own: with none of the test session's group 1 filters,
-    /// which it returns for [`Self::leave_worker`] (BgTaskWorkerFilterGroup1.al:322-:471, corpus PR 1507). It notes, per
+    /// which it returns for [`Self::leave_worker`] (BgTaskWorkerFilterGroup1.al:322-:471). It notes, per
     /// table whose entry holds a filter, what the cells measured the worker doing there ([`WorkerReads`]); an entry another
     /// record took back holds none, and the worker runs there as on a table with no entry, as main does. BgTaskQueryCache.al
     /// :3391 ran with the test session holding the entry its login set (G1sXaInstall.al:116-124) and no other, as the
@@ -516,14 +516,14 @@ fn measured_read(setter: VarKind, reader: VarKind, op: Group1Op, group: i32, arg
         // after a Record setter (:897-898).
         (RecordRef, Group1Op::RecordRef("Count"), 0, 0) => setter == RecordRef || setter == Record,
         (RecordRef, Group1Op::RecordRef("GetFilters"), 1, 0) => setter == Record,
-        // A RecordRef's metadata calls and reads after a Record setter (corpus PR 1525, assumption
+        // A RecordRef's metadata calls and reads after a Record setter (assumption
         // `recordref-metadata-global-filter`); the argument values are checked by [`rr_probe_args_measured`].
         (RecordRef, Group1Op::RecordRef(m), 0, n) => setter == Record && rr_probe_call(m, n),
         _ => false,
     }
 }
 
-/// The RecordRef calls RecordRefMetadataGlobalFilter.al (corpus PR 1525, not pinned yet) measured on a table whose filter group 1
+/// The RecordRef calls RecordRefMetadataGlobalFilter.al  measured on a table whose filter group 1
 /// a Record variable set, with the number of arguments each passed. Close ends the ref (the test reopens it).
 fn rr_probe_call(method: &str, args: usize) -> bool {
     matches!(

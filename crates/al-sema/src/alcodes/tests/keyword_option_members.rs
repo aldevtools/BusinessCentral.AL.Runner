@@ -1,7 +1,7 @@
 //! al-runner issue 8657: a member of an option type named, unquoted, by one of the words the AL compiler rejects as a
 //! parameter name does not compile (`O: Option Zero,Key;`), and a table field's OptionMembers property rejects a list of
 //! its own (`OptionMembers = Zero,If;`). The AL compilers of the BC artifacts of every supported major and a BC container
-//! give the first diagnostic below at the word (assumption `keyword-option-members`).
+//! give the first diagnostic below at the word (must-not-compile cases 3560-3627).
 
 use super::*;
 

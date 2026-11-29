@@ -1,5 +1,5 @@
 //! `ClearAll()` of a TableNo register that holds SingleInstance codeunits (`Session::clear_all_in_place`,
-//! `Store::TableNoSingle`, assumption clear-all-register-single-instance, merged corpus PR 1599
+//! `Store::TableNoSingle`, pin codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al, merged corpus PR 1599
 //! ClearSharedCodeunitNestedSingleInstance.al). The corpus cells run in `tests/neighbors/fix-8964-single`; these tests hold
 //! the refusals the run-time checks give: the register's SingleInstance variable shared, a nested record that read a row.
 

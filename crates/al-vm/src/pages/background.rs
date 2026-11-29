@@ -6,7 +6,7 @@
 //!
 //! Page background tasks under the test client; the worker runs in a child session (own
 //! `SessionId()`, fresh SingleInstance state, no manual bindings, its own filter group 1, last error,
-//! error collection and count of caught errors, assumptions `bg-task-worker-filter-group-one` and
+//! error collection and count of caught errors, pin pages/background-tasks/BgTaskWorkerFilterGroup1.al and
 //! `bg-task-worker-last-error`; al-runner issues 7342, 8670, 8697); a failing worker's error is the
 //! test session's last error once it leaves a routine of the test session. Entry points: `BgWorker`,
 //! `Session::bg_note_last_error_read` (by `Ctx::last_error`), `bg_note_worker_collection` (by
@@ -40,7 +40,7 @@ struct ChildParked {
     si_track: Option<Box<crate::single_track::Track>>,
     bindings: Vec<crate::dispatch::Binding>,
     session_id_override: Option<i32>,
-    /// The test session's last error and its collecting scopes (assumption `bg-task-worker-last-error`).
+    /// The test session's last error and its collecting scopes (pin pages/background-tasks/BgTaskWorkerLastError.al).
     last_error: AlError,
     error_scopes: crate::errorcollect::Scopes,
     /// The test session's count of caught errors (`caught_errors.rs`): what the worker catches is not counted there.
@@ -200,8 +200,8 @@ impl Session {
     /// (`group1_sessions.rs`). The database and the transaction stay as they were:
     /// what the worker reads and may not write is pinned by testpage/TestPageBgTaskTx_Tests.al and TestPageBgTask_Tests.al.
     ///
-    /// Its last error and its error collection are its own (corpus PR 1516, pages/background-tasks/BgTaskWorkerLastError.al,
-    /// assumption `bg-task-worker-last-error`): it starts with no last error (:266, :280, :292, :426) and outside any
+    /// Its last error and its error collection are its own (pages/background-tasks/BgTaskWorkerLastError.al,
+    /// pin pages/background-tasks/BgTaskWorkerLastError.al): it starts with no last error (:266, :280, :292, :426) and outside any
     /// collecting scope (:409, :451, :472, :481, :510); what it catches or clears stays in it (:303, :320, :333, :394); the test
     /// session reads its own again after the task (:303, :333, :437), in the completion and error triggers too (:359, :376).
     /// Its count of caught errors is its own too: a PageHandler whose worker caught an error closes the page as one that

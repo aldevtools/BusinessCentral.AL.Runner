@@ -5,7 +5,7 @@
 //! SetValue on a field with its own OnValidate, and Rec modified after its save. The probes are read from their copies in the
 //! neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtraCodeCoded};
+use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCoded;
 use al_test_cli::report::Outcome;
 
 /// The field probe, whole, as the neighbor app holds it (its first line says so).
@@ -23,7 +23,7 @@ const NEIGHBORS: &str =
 fn assert_flagged_pass(name: &str, r: &Outcome, marks: &[al_builtins::assumptions::Assumption]) {
     assert_eq!(*r, Outcome::Pass, "{name}");
     assert!(
-        marks.contains(&ListNewLineExtraCodeCoded) && marks.contains(&ListNewLineExtraCode),
+        marks.contains(&ListNewLineExtraCodeCoded),
         "{name}: {marks:?}"
     );
 }

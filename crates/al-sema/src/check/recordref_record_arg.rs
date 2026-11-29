@@ -70,7 +70,7 @@ const RECORD_ARGS: &[RecordArg] = &[
 ];
 
 /// The lowest runtime at which an app that depends on the Base Application compiles: at 4.0 the AL compilers report
-/// `'dependencies.id' is not available in runtime version '4.0'` for its app.json (corpus pull request 1645).
+/// `'dependencies.id' is not available in runtime version '4.0'` for its app.json .
 const LOWEST_COMPILING: al_version::Runtime = al_version::Runtime { major: 4, minor: 1 };
 
 /// The runtime from which 3865, 3866 and 3868 are judged: 17.0, where every compiler gives AL0133.

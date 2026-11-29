@@ -1,10 +1,10 @@
-//! The corpus probe of al-runner issues 8712 and 8713 (corpus pull request 1521, open: tests/al-language/pages/currpage/
+//! The corpus probe of al-runner issues 8712 and 8713 (tests/al-language/pages/currpage/
 //! ListNewLineExtraCode.al, measured on BC 29.1, 14 of 14 green in 3 runs), run here until a bump pins it: a List page without
 //! triggers whose new line the table field's OnValidate inserts, with extra code around `CurrPage.SaveRecord()` and
 //! `CurrPage.Update` in the control's OnValidate (`al-vm` pages/code_inserted_extra.rs). The probe is read from its copy in the
 //! neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{self, ListNewLineExtraCode};
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
@@ -76,7 +76,7 @@ fn issue_8712_probe_cells() {
     ] {
         let (_, r, marks) = o.iter().find(|(n, _, _)| n == name).expect("the test");
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert!(marks.contains(&ListNewLineExtraCode), "{name}: {marks:?}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
 

@@ -426,17 +426,16 @@ const ISSUE_8285_NEIGHBORS: &str = include_str!("../fixtures/outside-fb/Issue828
 
 /// The corpus probe of issue 8285 (pinned: tests/al-language/pages/currpage/ListNewLineSaveRecordUpdate.al) and the reporter's
 /// repro: `CurrPage.SaveRecord()` then `CurrPage.Update(false)`, and `CurrPage.Update(true)`, on the new line the table field
-/// inserted, also on the host with a CardPart FactBox. Every test passes: the probe's with no assumption, the repro's (whose code
-/// is not the probe's) under list-new-line-save-record-repro.
+/// inserted, also on the host with a CardPart FactBox. Every test passes with no assumption: the probe's, and the repro's
+/// (pages/currpage/ListNewLineSaveRecordRepro.al).
 #[test]
 fn issue_8285_save_record_and_update_true_land_on_the_row() {
-    use al_builtins::assumptions::Assumption::ListNewLineSaveRecordRepro;
     for (src, codeunit, want) in [
         (ISSUE_8285_PROBE, "LT NS Tests", vec![]),
         (
             include_str!("../fixtures/outside-fb/Issue8285.al"),
             "Repro New Line Update Tests",
-            vec![ListNewLineSaveRecordRepro],
+            vec![],
         ),
     ] {
         let o = assert_stub_outcomes(src, codeunit);

@@ -4,7 +4,7 @@
 //! on a List page without triggers (`al-vm` pages/code_inserted_extra.rs, `only_other_tables_written`). The probe is read from
 //! its copy in the neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineWritesOtherTable};
+use al_builtins::assumptions::Assumption::ListNewLineWritesOtherTable;
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
@@ -37,7 +37,7 @@ fn issue_8735_probe_cells() {
             false => {
                 assert_eq!(*r, Outcome::Pass, "{name}");
                 assert!(
-                    marks.contains(&ListNewLineWritesOtherTable) && marks.contains(&ListNewLineExtraCode),
+                    marks.contains(&ListNewLineWritesOtherTable),
                     "{name}: {marks:?}"
                 );
             }
@@ -50,7 +50,7 @@ fn issue_8735_probe_cells() {
         let (_, outcome, marks) = o.iter().find(|(n, _, _)| n == name).unwrap();
         assert_eq!(*outcome, Outcome::Pass, "{name}");
         assert!(
-            marks.contains(&ListNewLineWritesOtherTable) && marks.contains(&ListNewLineExtraCode),
+            marks.contains(&ListNewLineWritesOtherTable),
             "{name}: {marks:?}"
         );
     }
@@ -85,7 +85,7 @@ fn issue_8735_neighbors_are_refused() {
         .filter(
             |(name, r, marks)| match (run.contains(&name.as_str()), run_as_main.contains(&name.as_str())) {
                 (true, _) => !(*r == Outcome::Pass && marks.contains(&ListNewLineWritesOtherTable)),
-                (_, true) => !(*r == Outcome::Pass && marks == &[ListNewLineExtraCode]),
+                (_, true) => !(*r == Outcome::Pass && marks.is_empty()),
                 _ => !matches!(r, Outcome::NotRun(_)),
             },
         )

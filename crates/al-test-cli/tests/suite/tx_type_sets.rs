@@ -30,7 +30,6 @@ fn run(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<&'static str>)> {
 
 const SET_AFTER_START: &str = "transaction-type-set-after-start";
 const READ_ONLY: &str = "transaction-type-read-only-writes";
-const ROLLBACK: &str = "first-test-rollback-ends-runner-transaction";
 
 #[test]
 fn the_probe_of_sets_after_a_database_call_passes_with_its_marks() {
@@ -70,8 +69,9 @@ fn the_probe_of_the_first_test_method_passes_with_its_marks() {
         for ty in ["Update", "Snapshot", "Browse", "Report"] {
             for (name, outcome, marks) in run(&src, &format!("TxF {pre} {ty}")) {
                 n += 1;
-                // A set after a Commit takes effect as at any test's start; after a rollback it rests on the open probe.
-                let want: Vec<&str> = if pre == "Commit" { vec![] } else { vec![ROLLBACK] };
+                // A set after a Commit takes effect as at any test's start, and after a rollback as well
+                // (session-system/TxTypeFirstTestMethod.al).
+                let want: Vec<&str> = vec![];
                 if outcome != Outcome::Pass || marks != want {
                     wrong.push(format!("{pre} {ty} {name}: {outcome:?} {marks:?}, expected {want:?}"));
                 }

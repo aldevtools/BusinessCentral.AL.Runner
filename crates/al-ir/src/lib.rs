@@ -1516,7 +1516,7 @@ pub struct Control {
     #[serde(default)]
     pub expr_call: bool,
     /// For a page's own control whose source is a Record method written without parentheses (`Rec.Count`): the methods
-    /// language pages/controls/RecCountControl.al measured (assumption `page-control-rec-method-source`, issue 7875).
+    /// language pages/controls/RecCountControl.al measured (pin pages/controls/RecCountControl.al, issue 7875).
     #[serde(default)]
     pub rec_method_source: bool,
     /// For a page's own control bound to an element of a one-dimensional page array variable with a number index
@@ -1533,7 +1533,7 @@ pub struct Control {
     /// constant expression) and whose own Visible is an expression that names a field of the source record (`Rec.Amount >
     /// 0`, `Rec.Flag`, a bare field name): the first field it names, as written. On a Card, a TestPage reads its Visible as
     /// Yes whatever the row holds, or opening it raises "The identifier '<field>' could not be found." (al-runner issue
-    /// 8660, `al_version::visible_names_row_field_reads_yes`, assumption `visible-names-row-field-reads-yes`).
+    /// 8660, `al_version::visible_names_row_field_reads_yes`, pin pages/controls/VisibleExpressionSource.al).
     #[serde(default)]
     pub visible_row_field: Option<String>,
     /// For a report's own request page control bound to an expression: the source as written, trimmed (`BufArr[1].Name`).
@@ -1612,7 +1612,7 @@ pub struct PartLink {
     pub enum_values: Vec<usize>,
     /// The entries (indices into `entries`) written `filter(<> '')` on a measured shape (al-sema `not_blank_measured`),
     /// lowered to the filter `<>''`.
-    /// Applying one runs through the assumption `link-filter-not-blank`.
+    /// Applying one runs through the pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al.
     #[serde(default)]
     pub not_blank: Vec<usize>,
 }

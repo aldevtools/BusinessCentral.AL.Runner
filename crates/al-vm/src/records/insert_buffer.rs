@@ -33,7 +33,7 @@
 //! insert/Y7407DuplicateInsertBuffer.al): which statement-form Inserts are queued, the 5th row,
 //! Commit and the next access that send it, and where a pending duplicate-key Insert raises. A page
 //! background task's worker does not see the rows the queue holds, and its methods send nothing (al-
-//! runner issue 8491, assumption `bg-task-insert-queue`, corpus pull request 1459, merged, not pinned
+//! runner issue 8491, pin pages/background-tasks/BgTaskInsertQueue.al, not pinned
 //! yet: `hide_queued_from_worker` and `show_queued_to_test_session` around every record method of a
 //! worker, from `record_op`, `hide_queued_in_view` around a worker's FlowField in `flowfields.rs`,
 //! and `hide_queued_from_query` around a worker's Query in `queries.rs` `query_rows`, each on a view

@@ -1,12 +1,10 @@
 //! A `DotNet` variable that holds no object, passed where its declared type is a .NET value type (al-runner issue 8268;
-//! assumption `dotnet-null-value-type-argument`, corpus pull request 1623,
-//! tests/al-language-onprem-dotnet/dotnet/dotnet-null-valuetype/N8268DotNetNullValueType.al). In the measured method calls
+//! dotnet/dotnet-null-valuetype/N8268DotNetNullValueType.al). In the measured method calls
 //! the null goes to .NET as the type's default value; in the measured constructors BC raises `DotNetCreate:NullReference`.
 //! Each call is served only on the measured BC majors and with its null in the place the probe passed it (`Where`). Every
 //! other call or place with a null argument declared as one of the measured types, or as a value type the probe left out,
 //! is refused. A null of any other declared type keeps main's handling. Entry point: `Session::null_value_type_args`.
 
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{DotNetKind, RtType, Value};
 use al_ir as ir;
 

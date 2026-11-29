@@ -77,8 +77,8 @@ codeunit 69861 FD
     assert!(matches!(&v, Ok(al_builtins::value::Value::Integer(3))), "{v:?}");
 }
 
-// The one-character literal bounds of a Char loop variable that language/ForCharBounds.al measured (open corpus PR 1525) run through
-// the assumption for-char-literal-bounds; the corpus case is their test. Every other shape keeps main's refusal (hard rule 3):
+// The one-character literal bounds of a Char loop variable that language/ForCharBounds.al measured () run through
+// the pin language/ForCharBounds.al; the corpus case is their test. Every other shape keeps main's refusal (hard rule 3):
 // a literal next to a Text variable, an expression or an Integer variable, and a global Char loop variable.
 #[test]
 fn unmeasured_one_character_literal_for_loop_bounds_are_refused() {

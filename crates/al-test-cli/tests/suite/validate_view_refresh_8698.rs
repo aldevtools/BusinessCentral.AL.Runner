@@ -5,9 +5,7 @@
 //! the neighbor app tests/neighbors/8698-refresh-filter-update-false holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
-use al_builtins::assumptions::Assumption::{
-    ListValidateViewRefresh, TestPageGetFieldControlId, TestpageFilterAfterGetRecordOnlyReads, ValidateUpdateFalseRereadsRow,
-};
+use al_builtins::assumptions::Assumption::{ListValidateViewRefresh, TestPageGetFieldControlId, TestpageFilterAfterGetRecordOnlyReads, ValidateUpdateFalseRereadsRow};
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../../../../tests/neighbors/8698-refresh-filter-update-false/src/Probe.al");

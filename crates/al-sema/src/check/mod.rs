@@ -1308,7 +1308,7 @@ pub(crate) fn one_char_literal(node: &SyntaxNode) -> bool {
 }
 
 /// The `for` loops over a Char or an Integer variable whose bounds are one-character literals, the shapes language/ForCharBounds.al
-/// measured (open corpus PR 1525, assumption `for-char-literal-bounds`): a local Char loop variable with bounds (literal, literal)
+/// measured (pin language/ForCharBounds.al): a local Char loop variable with bounds (literal, literal)
 /// `to` and `downto`; with `to` only (literal, local Char variable), (local Char variable, literal) (Char_LiteralStart_CharVariableEnd,
 /// Char_CharVariableStart_LiteralEnd), (literal, 52)
 /// (Char_LiteralStart_IntegerEnd, `'0' to 52`) and (48, literal) (Char_IntegerStart_LiteralEnd, `48 to '4'`); a local Integer
