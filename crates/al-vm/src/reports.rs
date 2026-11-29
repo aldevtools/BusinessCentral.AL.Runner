@@ -517,10 +517,9 @@ impl Session {
                 } else {
                     match self.report_enter_world(&schema, window, true) {
                         Ok(enters) => {
-                            let outer = std::mem::replace(&mut self.report.run_modal, id == ids::REPORT_RUNMODAL_1);
-                            let outer_bare = std::mem::replace(&mut self.report.run_bare, false);
+                            let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
                             let ran = self.report_run_entered(&inst, &schema, Entry::Run, window, enters, None);
-                            (self.report.run_modal, self.report.run_bare) = (outer, outer_bare);
+                            self.report.end_run(outer);
                             ran
                         }
                         // A RunModal whose request page the platform refuses to open (a pending write) leaves the
