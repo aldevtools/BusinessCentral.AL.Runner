@@ -236,29 +236,26 @@ impl RootRun<'_> {
     /// WorkDate) and to the initial SingleInstance state: main's state, where they never ran. The per-company roots
     /// `company_roots` run as on main (what BC does when one fails there is not measured: issue 9470).
     ///
-    /// What the subscribers left that no set-back covers (al-vm `stop_left.rs`, issue 9659): a moved `Random` sequence
-    /// marks the session, so later code that draws from it is refused. A call that touched everything (`touched`, the
-    /// watch's first), or manual bindings that outlived the stop, have readers no one site sees: the stop is refused as
-    /// a whole, as outside a partner app's install session; the reason comes back and nothing runs.
+    /// What the subscribers changed that no set-back covers (al-vm `stop_left.rs`, issue 9659): a moved `Random` sequence
+    /// marks the session, so later code that draws from it is refused. A field of the owner table that the stop changed
+    /// (a task, a file, the .NET host, ...), manual bindings or group 1 filters that outlived it have readers no one site
+    /// sees: the stop is refused as a whole, as outside a partner app's install session; the reason comes back and nothing
+    /// runs. A call that only read leaves nothing and refuses nothing.
     fn open_stopped_in_partner_session(
         &mut self,
         session: &mut Session,
         (company_roots, company): (&[usize], &str),
-        (before, touched): (BeforeOpen, Option<String>),
+        before: BeforeOpen,
         why: &str,
     ) -> Option<String> {
-        let change = before.restore(session);
-        if change.random {
-            session.mark_random_left(why);
-        }
-        let left = touched.or_else(|| change.session.map(str::to_string)).or_else(|| {
-            let other = change.number_sequences || change.isolated_storage || !change.singles.is_empty();
-            other.then(|| "session state".to_string())
-        });
+        let (random, left) = before.restore(session);
         if let Some(left) = left {
             return Some(format!(
-                "{why}; before they stopped they reached {left}, which the runner does not set back"
+                "{why}; before they stopped they changed {left}, which the runner does not set back"
             ));
+        }
+        if random {
+            session.mark_random_left(why);
         }
         self.notes.push(format!(
             "Company Triggers in the install session of a partner dependency app could not run, and its install code ran without them: {why}"
@@ -321,7 +318,6 @@ impl RootRun<'_> {
             } else {
                 crate::install::company_open(self.lowered, session, &skipped, true, false)
             };
-            let touched = session.stop_watch_end();
             match open {
                 Ok(()) => {
                     session.commit_transaction();
@@ -351,12 +347,7 @@ impl RootRun<'_> {
                         &refused,
                     );
                     if let Some(before) = before {
-                        match self.open_stopped_in_partner_session(
-                            session,
-                            (&company_roots, &company),
-                            (before, touched),
-                            &why,
-                        ) {
+                        match self.open_stopped_in_partner_session(session, (&company_roots, &company), before, &why) {
                             None => continue,
                             Some(left) => why = left,
                         }
@@ -458,13 +449,14 @@ impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
 /// The session before the install session of a partner dependency app raises the Company Triggers in a company: the
 /// committed rows with the isolated storage and the number sequences (`isolation::Checkpoint`), the AutoIncrement
 /// counters, the language and the WorkDate. A stop there sets the session back to it (`RootRun::open_stopped_in_partner_session`).
-/// `left` is the wider stamp (al-vm `LeftStamp`: also the manual bindings and the `Random` sequence) that tells what the
-/// set-back did not cover; taking it starts the watch (al-vm `stop_left.rs`), which `RootRun::run_app` ends.
+/// `left` is the wider stamp (al-vm `LeftStamp`: also the manual bindings, the `Random` sequence and the group 1 filters)
+/// and `fields` the owner table's fields (al-vm `stop_left.rs` `BeforeStop`): what tells what the set-back did not cover.
 struct BeforeOpen {
     data: crate::isolation::Checkpoint,
     auto_increment: al_vm::AutoIncrementCounters,
     carried: al_vm::CarriedState,
     left: al_vm::LeftStamp,
+    fields: al_vm::stop_left::BeforeStop,
 }
 
 impl BeforeOpen {
@@ -473,19 +465,27 @@ impl BeforeOpen {
             data: crate::isolation::Checkpoint::take(session),
             auto_increment: session.auto_increment_counters(),
             carried: session.carried_state(),
-            left: {
-                session.stop_watch_start();
-                session.left_stamp()
-            },
+            left: session.left_stamp(),
+            fields: session.before_stop(),
         }
     }
 
-    /// Sets the session back, and to the initial SingleInstance state; gives what still differs from the stamp.
-    fn restore(self, session: &mut Session) -> al_vm::LeftChange {
+    /// Sets the session back, and to the initial SingleInstance state. Gives whether the `Random` sequence moved, and the
+    /// first other state that still differs: the session state of the stamp, then the owner table's fields, then the
+    /// group 1 filters.
+    fn restore(self, session: &mut Session) -> (bool, Option<String>) {
         self.data.restore_for_runner(session);
         session.restore_auto_increment_counters(self.auto_increment);
         session.restore_carried(self.carried);
         session.reset_single_instances();
-        self.left.changed(&session.left_stamp())
+        let fields = session.left_by_stop(self.fields);
+        let after = session.left_stamp();
+        let change = self.left.changed(&after);
+        let other = change.number_sequences || change.isolated_storage || !change.singles.is_empty();
+        let left = (change.session.map(str::to_string))
+            .or_else(|| other.then(|| "session state".to_string()))
+            .or(fields)
+            .or_else(|| (!self.left.group1_changed(&after).is_empty()).then(|| "group 1 filters".to_string()));
+        (change.random, left)
     }
 }

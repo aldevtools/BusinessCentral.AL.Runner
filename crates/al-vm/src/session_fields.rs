@@ -421,14 +421,21 @@ macro_rules! session_classes {
             /// a requirement, that does not hold what a new session holds; `None` when each does. What install code
             /// that ran in a session of its own must leave as a new session holds it (`Session::install_left`).
             pub(crate) fn install_refused_field(&self) -> Option<&'static str> {
-                $(install_check!(self, $r $([$tag $(=> $ip)?])? => $rp);)*
+                self.install_refused_fields().into_iter().next()
+            }
+
+            /// Every field [`Session::install_refused_field`] checks that does not hold, in the order of the table
+            /// (`stop_left.rs` compares them before and after stopped Company Triggers).
+            pub(crate) fn install_refused_fields(&self) -> Vec<&'static str> {
+                let mut fields = Vec::new();
+                $(install_check!(self, fields, $r $([$tag $(=> $ip)?])? => $rp);)*
                 $($(
                     let holds: fn(&Session) -> bool = $op;
                     if !holds(self) {
-                        return Some(stringify!($o));
+                        fields.push(stringify!($o));
                     }
                 )?)*
-                None
+                fields
             }
 
             /// The first field of the `rest` class that does not hold a session at rest, by its name; `None` at rest:
@@ -446,20 +453,22 @@ macro_rules! session_classes {
     };
 }
 
-/// One `refuse` predicate in [`Session::install_refused_field`]: a predicate marked `[image_only]` is only type checked;
-/// the stricter one of `[install => ...]` is checked after its predicate.
+/// One `refuse` predicate in [`Session::install_refused_fields`]: a predicate marked `[image_only]` is only type checked;
+/// the field of one with `[install => ...]` does not hold when its predicate or the stricter one fails.
 macro_rules! install_check {
-    ($s:expr, $r:ident [image_only] => $rp:expr) => {
+    ($s:expr, $out:ident, $r:ident [image_only] => $rp:expr) => {
         let _: fn(&Session) -> bool = $rp;
     };
-    ($s:expr, $r:ident [install => $ip:expr] => $rp:expr) => {
-        install_check!($s, $r => $rp);
-        install_check!($s, $r => $ip);
+    ($s:expr, $out:ident, $r:ident [install => $ip:expr] => $rp:expr) => {
+        let (holds, stricter): (fn(&Session) -> bool, fn(&Session) -> bool) = ($rp, $ip);
+        if !holds($s) || !stricter($s) {
+            $out.push(stringify!($r));
+        }
     };
-    ($s:expr, $r:ident => $rp:expr) => {
+    ($s:expr, $out:ident, $r:ident => $rp:expr) => {
         let holds: fn(&Session) -> bool = $rp;
         if !holds($s) {
-            return Some(stringify!($r));
+            $out.push(stringify!($r));
         }
     };
 }

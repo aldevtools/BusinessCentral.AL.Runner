@@ -623,17 +623,12 @@ impl crate::Session {
 
     /// The session touches everything for `why`, noted with the call stack of the code that does it (the diagnostics of
     /// a refusal name it, al-runner issue 8954).
-    /// The watch of stopped Company Triggers keeps it too (`stop_left.rs`).
     pub(crate) fn note_footprint_everything(&self, why: impl FnOnce() -> String) {
-        if !self.coverage.footprint_on && !self.coverage.stop_left.watching() {
+        if !self.coverage.footprint_on {
             return;
         }
-        let why = why();
-        self.note_stop_watch(&why);
-        if self.coverage.footprint_on {
-            let site = self.stack_now();
-            self.note_footprint(|fp| fp.touch_everything_at(why, site));
-        }
+        let site = self.stack_now();
+        self.note_footprint(|fp| fp.touch_everything_at(why(), site));
     }
 
     /// A page or a report (`kind`, object index `object`) opens or runs while a footprint is recorded: it touches
@@ -642,12 +637,11 @@ impl crate::Session {
         self.note_footprint_everything(|| format!("a {kind} ({})", self.object_id_text(object)));
     }
 
-    /// A .NET call reaches the host (`dotnet/mod.rs` `dotnet_apply`) while a footprint is recorded or the stop watch is on
-    /// (`stop_left.rs`): it touches everything unless its member, called with `args` arguments, is kept
-    /// ([`dotnet_member_kept`]). `shown` names the call.
+    /// A .NET call reaches the host (`dotnet/mod.rs` `dotnet_apply`) while a footprint is recorded: it touches
+    /// everything unless its member, called with `args` arguments, is kept ([`dotnet_member_kept`]). `shown` names the
+    /// call.
     pub(crate) fn note_footprint_dotnet(&self, clr_type: &str, member: Option<&str>, args: usize, shown: &str) {
-        let on = self.coverage.footprint_on || self.coverage.stop_left.watching();
-        if on && !dotnet_member_kept(clr_type, member, args) {
+        if self.coverage.footprint_on && !dotnet_member_kept(clr_type, member, args) {
             self.note_footprint_everything(|| format!("a .NET call ({shown})"));
         }
     }
@@ -658,20 +652,23 @@ impl crate::Session {
             .map_or_else(|| "?".to_string(), |id| id.to_string())
     }
 
-    /// A builtin call while a footprint is recorded or the stop watch is on (`exec/run.rs` `builtin_prologue`, which every
-    /// builtin path takes): one that touches everything marks it.
+    /// A builtin call while a footprint is recorded (`exec/run.rs` `builtin_prologue`, which every builtin path takes): one
+    /// that touches everything marks it.
     pub(crate) fn note_footprint_builtin(&self, id: al_builtins::builtin_id::BuiltinId) {
         let name = id.name();
         let (receiver, method) = name.split_once('.').unwrap_or((name, ""));
         let method = method.split('#').next().unwrap_or(method);
         let all = builtin_touches_everything(receiver, method);
         let row_version = crate::install_footprint_row_version::reads_dynamically(receiver, method);
-        if all {
-            self.note_footprint_everything(|| format!("builtin {name}"));
-        }
-        if row_version {
+        if all || row_version {
+            let site = if all { self.stack_now() } else { Vec::new() };
             self.note_footprint(|fp| {
-                fp.reads.insert(Lasting::RowVersion);
+                if all {
+                    fp.touch_everything_at(format!("builtin {name}"), site);
+                }
+                if row_version {
+                    fp.reads.insert(Lasting::RowVersion);
+                }
             });
         }
     }

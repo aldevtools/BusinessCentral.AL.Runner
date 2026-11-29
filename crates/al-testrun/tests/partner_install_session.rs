@@ -381,22 +381,75 @@ fn an_event_a_binding_left_by_a_stopped_subscriber_would_catch_is_refused() {
     assert!(matches!(got, Outcome::NotRun(_)), "{got:?}");
 }
 
-// Review of PR 9620, round 3: the stopped subscriber called a builtin that touches everything by the footprint's rules
-// (al-vm `install_footprint.rs`; `Hyperlink` is outside its kept methods). What such a call leaves has readers no one
-// site sees, so the stop is refused as a whole, as outside a partner app's install session: the test that reads the rows
-// is not run (red: the install code ran as on main).
-#[test]
-fn a_stop_after_a_builtin_that_touches_everything_is_refused() {
-    let got = outcome_of(&[
+/// The `dotnet` declaration of `NavUserAccountHelper`, which System Application's login chain asks before a later
+/// subscriber fails (al-vm `dotnet/server_classes.rs`).
+const USER_ACCOUNT_HELPER: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") { Culture = 'neutral'; PublicKeyToken = '31bf3856ad364e35';
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { } } }
+"#;
+
+/// The rows of the dependency app whose subscriber declares `var` and runs `fail`.
+fn rows_with_var(var: &str, fail: &str, extra: &str) -> Outcome {
+    let dep = dependency(fail).replacen(
+        "        Log: Record Log;\n    begin\n        if Session",
+        &format!("        Log: Record Log;\n        {var}\n    begin\n        if Session"),
+        1,
+    );
+    outcome_of(&[
         (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
-        (
-            DEP_ID,
-            &[],
-            "Partner Co",
-            dependency("Hyperlink('https://example.com'); GlobalLanguage(-5);"),
-        ),
-    ]);
+        (DEP_ID, &[], "Partner Co", format!("{extra}{dep}")),
+    ])
+}
+
+// Review of PR 9620, round 3 (owner decision 2026-11-29: a mark records state the runner's code changed, never state a
+// call reached): the stopped subscriber called a builtin whose implementation writes no session state (`Hyperlink`), so
+// the install code runs after the stop as on main (red: the stop was refused as a whole for reaching it).
+#[test]
+fn a_stop_after_a_builtin_that_writes_no_session_state_keeps_mains_install_run() {
+    let got = rows("Partner Co", "Hyperlink('https://example.com'); GlobalLanguage(-5);");
+    assert!(got.starts_with("install;language 1033;"), "{got}");
+}
+
+// Same decision, the shape of System Application's login chain (r3e: every partner dependency with System Application
+// lost its install run): a .NET member that only answers a Boolean leaves nothing (red: refused for reaching .NET).
+#[test]
+fn a_stop_after_a_dotnet_member_that_only_reads_keeps_mains_install_run() {
+    let got = rows_with_var(
+        "H: DotNet NavUserAccountHelper;",
+        "if H.IsUserDelegatedAdmin() then; GlobalLanguage(-5);",
+        USER_ACCOUNT_HELPER,
+    );
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+// Same decision: the stopped subscriber created a task and committed it, so the session holds a task main never made
+// (al-vm `session_fields.rs` `tasks`, `tasks.rs`). Who reads it is not one site: the stop is refused as a whole (red: the
+// install code ran as on main).
+#[test]
+fn a_stop_that_left_a_committed_task_is_refused() {
+    let got = rows_with_var(
+        "T: Guid;",
+        "T := TaskScheduler.CreateTask(Codeunit::DepInstall, 0, true); Commit(); GlobalLanguage(-5);",
+        "",
+    );
     assert!(matches!(got, Outcome::NotRun(_)), "{got:?}");
+}
+
+// Same stop, the task created and not committed: the stop's rollback removes it (tasks.rs, PlTTaskScheduler.al:198-215),
+// so nothing is left and the install code runs as on main.
+#[test]
+fn a_stop_whose_task_its_rollback_removed_keeps_mains_install_run() {
+    let got = rows_with_var(
+        "T: Guid;",
+        "T := TaskScheduler.CreateTask(Codeunit::DepInstall, 0, true); GlobalLanguage(-5);",
+        "",
+    );
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
 }
 
 // Same stop as the Random case, install code that calls `Randomize(seed)` before it draws: the sequence is the seed's
