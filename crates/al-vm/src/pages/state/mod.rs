@@ -1180,6 +1180,11 @@ impl PageState {
         self.opened_by_test && self.mode == PageMode::Edit && !self.modal && self.host.is_none()
     }
 
+    /// The same for the test's own `TestPage.OpenNew`: the entry condition of a rule whose pins all open with OpenNew.
+    pub(crate) fn test_open_new(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
+    }
+
     /// The same for the test's own `TestPage.OpenView`: the entry condition of a rule whose pins all open with OpenView.
     pub(crate) fn test_open_view(&self) -> bool {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()

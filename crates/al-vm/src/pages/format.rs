@@ -1828,6 +1828,9 @@ impl Session {
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::VisibleNamesRowFieldReadsYes);
             true
+        } else if self.cue_field_visible_live(st, idx) {
+            // A CardPart cuegroup's field reads its own Visible from the row shown now (pages/cue_field_visible.rs).
+            self.prop_bool_now(st, idx, "visible", true)?
         } else {
             self.ext_column_shown(st, idx) || st.borrow().frozen_visible.get(idx).copied().unwrap_or(true)
         };

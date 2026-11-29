@@ -26,6 +26,7 @@ pub(crate) use saved_row::SavedRow;
 mod temp_list_key;
 mod temp_navigate_new;
 mod temp_ws_preloaded;
+pub(in crate::pages) use temp_navigate_new::{PINNED_TRIGGERS, triggers_one_of};
 pub(in crate::pages) use temp_ws_preloaded::TempWsEdit;
 mod tree;
 mod tree_var;

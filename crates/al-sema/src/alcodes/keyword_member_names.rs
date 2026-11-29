@@ -8,15 +8,16 @@
 //! reproduced. A quoted name compiles, and so do the other words (`Local`, `Key`, `Area`, `Value`). A namespace segment that
 //! is such a word compiles in `namespace`, `using` and a variable's type, which are not code. The expressions the AL compilers
 //! parse from properties and section arguments ([`EXPRESSIONS`]: `Visible = Rec.If > 0;`, `field(Shown; Rec.If)`) are judged
-//! the same way, from their own tokens (issue 8650): the workspace turns them into synthetic routines, which the walk of
-//! routines skips. Other properties keep compiling: StyleExpr, and TableRelation and CalcFormula, which reject only some
-//! of the words after `.`.
+//! the same way, from their own tokens (issue 8650, pinned by corpus must-not-compile 3500-3531 for each word in a control's
+//! Visible, 3532-3548 for one word in each other place, 3549-3551 after `::`, 3552-3556 for an action-area group and a page
+//! extension's `modify`): the workspace turns them into synthetic routines, which the walk of routines skips. Other
+//! properties keep compiling: StyleExpr, and TableRelation and CalcFormula, which reject only some of the words after `.`.
 //!
 //! AL0107 for one of 32 keywords, unquoted, after `.` or `::` in the code of a procedure or trigger
 //! (`Row.If := 1;`, `K := K::Exit;`) and in the measured property and source expressions
-//! (`EXPRESSIONS`: `Visible = Rec.If > 0;`), at the word (al-runner issues 8635, 8649 and 8650,
-//! assumptions `keyword-member-names`, `keyword-scope-names` and `keyword-property-members`; `::In`
-//! pinned, issue 7803); type references and other properties are not judged
+//! (`EXPRESSIONS`: `Visible = Rec.If > 0;`, pinned by must-not-compile 3500-3556), at the word (al-runner issues 8635
+//! and 8649, assumptions `keyword-member-names` and `keyword-scope-names`; `::In` pinned, issue 7803); type references and
+//! other properties are not judged
 
 use super::{IDENTIFIER_EXPECTED, push};
 use crate::workspace::{Diagnostic, ObjKind, Workspace};
@@ -135,7 +136,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
         }
     }
     for expr in expressions(ws.objects[oi].kind, obj) {
-        for (word, _rests_on) in keyword_tokens(&expr) {
+        for word in keyword_tokens(&expr) {
             push(
                 out,
                 ws,
@@ -201,14 +202,14 @@ fn expressions(kind: ObjKind, obj: &ast::Object) -> Vec<Vec<SyntaxToken>> {
     out
 }
 
-/// The words of [`MEMBER_KEYWORDS`] that follow `.` or `::` unquoted in the tokens of an expression, with the registry entry
-/// the rule rests on (a compile refusal ends before any test runs, so it carries no flagged-pass mark).
-fn keyword_tokens(expr: &[SyntaxToken]) -> Vec<(SyntaxToken, Assumption)> {
+/// The words of [`MEMBER_KEYWORDS`] that follow `.` or `::` unquoted in the tokens of an expression (must-not-compile
+/// 3500-3556).
+fn keyword_tokens(expr: &[SyntaxToken]) -> Vec<SyntaxToken> {
     expr.windows(2)
         .filter(|w| matches!(w[0].kind(), SyntaxKind::Dot | SyntaxKind::ColonColon))
         .map(|w| &w[1])
         .filter(|t| t.kind() == SyntaxKind::Ident && MEMBER_KEYWORDS.contains(&t.text().to_ascii_lowercase().as_str()))
-        .map(|t| (t.clone(), Assumption::KeywordPropertyMembers))
+        .cloned()
         .collect()
 }
 
