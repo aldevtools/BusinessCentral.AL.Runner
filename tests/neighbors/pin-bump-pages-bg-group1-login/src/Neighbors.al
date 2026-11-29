@@ -2,7 +2,8 @@
 // filter in filter group 1 is cached when the test session holds exactly the group 1 entries its login left, as
 // BgTaskQueryCache.al:3391 ran with the corpus's OnAfterLogin subscriber (G1sXaInstall.al:116-124). This app's own
 // OnAfterLogin subscriber sets the same kind of entry. Each test reads an empty group in the worker, inserts a line the
-// filters keep, and reads again: '-|-|0|Yes' is the first answer kept, 'a|a|1|No' the rows read as they are.
+// filters keep, reads the group in the test session (as AddRow of BgTaskQueryCache.al), and reads again: '-|-|0|Yes' is
+// the first answer kept, 'a|a|1|No' the rows read as they are.
 table 99570 "NB G1L Row"
 {
     DataClassification = SystemMetadata;
@@ -91,9 +92,13 @@ codeunit 99571 "NB G1L Reader"
     begin
         Parameters := Page.GetBackgroundParameters();
         Parameters.Get('Group', Group);
-        Row.FilterGroup(1);
-        Row.SetRange("Group", Group);
-        Row.FilterGroup(0);
+        if Group = 'G0' then
+            Row.SetRange("Group", Group)
+        else begin
+            Row.FilterGroup(1);
+            Row.SetRange("Group", Group);
+            Row.FilterGroup(0);
+        end;
         First := '-';
         Last := '-';
         if Row.FindFirst() then
@@ -134,6 +139,9 @@ codeunit 99572 "NB G1L Tests"
         Row."Line No." := 1;
         Row.Description := 'a';
         Row.Insert();
+        // The test session reads the group after the insert, as AddRow of BgTaskQueryCache.al does.
+        Row.SetRange("Group", Group);
+        if Row.FindFirst() then;
         Seen := Run(Rows, Group);
         Rows.Close();
         exit(Seen);
@@ -164,27 +172,24 @@ codeunit 99572 "NB G1L Tests"
         Expect('a|a|1|No', InsertAfterFirstRead('G2'));
     end;
 
-    // The test session changed the login's entry: not measured, main's reads.
+    // The test session set a group 1 filter on another table and took it back: its entry holds no filter, which the
+    // login did not leave; not measured, main's reads.
     [Test]
-    procedure LoginEntryChanged_MainReads()
+    procedure OwnEntryTakenBack_MainReads()
     var
-        Item: Record "NB G1L Login Item";
+        Other: Record "NB G1L Other";
     begin
-        Item.FilterGroup(1);
-        Item.SetFilter(Qty, '>=5');
-        Item.FilterGroup(0);
+        Other.FilterGroup(1);
+        Other.SetRange(Id, 1);
+        Other.SetRange(Id);
+        Other.FilterGroup(0);
         Expect('a|a|1|No', InsertAfterFirstRead('G3'));
     end;
 
-    // The test session set its own group 1 filter on the worker's table: the worker runs without it (kept aside); main's reads.
+    // The worker's filter in filter group 0: the cache keys it as main does, with or without the login's entry.
     [Test]
-    procedure OwnEntryOnWorkerTable_MainReads()
-    var
-        Row: Record "NB G1L Row";
+    procedure WorkerFilterGroup0_FirstAnswerKept()
     begin
-        Row.FilterGroup(1);
-        Row.SetRange("Group", 'G4');
-        Row.FilterGroup(0);
-        Expect('a|a|1|No', InsertAfterFirstRead('G4'));
+        Expect('-|-|0|Yes', InsertAfterFirstRead('G0'));
     end;
 }

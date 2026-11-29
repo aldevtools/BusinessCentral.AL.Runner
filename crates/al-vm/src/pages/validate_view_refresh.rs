@@ -544,11 +544,17 @@ impl Session {
                 None => return false,
             }
         };
-        if !self.is_list_page(st) || !self.shows_as_tree(st) || !self.has_source(st) || self.page_rec(st).borrow().temporary
+        if !self.is_list_page(st)
+            || !self.shows_as_tree(st)
+            || !self.has_source(st)
+            || self.page_rec(st).borrow().temporary
         {
             return false;
         }
-        let field = matches!(page_of(&self.engine(), st).controls[control].binding, ir::Binding::Field(_));
+        let field = matches!(
+            page_of(&self.engine(), st).controls[control].binding,
+            ir::Binding::Field(_)
+        );
         field && self.in_repeater(st, control)
     }
 
