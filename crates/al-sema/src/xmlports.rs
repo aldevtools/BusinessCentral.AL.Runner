@@ -501,6 +501,12 @@ fn udn_attributes_pinned(out: &Layout) -> bool {
     })
 }
 
+/// BC's own namespace of xmlport `id`, used for every element with UseDefaultNamespace = true and no DefaultNamespace
+/// (xmlports/shapes-properties/BdXmlPort.al:499).
+fn bc_own_namespace(id: u32) -> String {
+    format!("urn:microsoft-dynamics-nav/xmlports/x{id}")
+}
+
 /// `UseDefaultNamespace = true`: which namespace the port's elements are in (`out.default_ns`), or why that is not pinned.
 fn bc_default_namespace(out: &mut Layout, own_namespace: Option<String>, utf8: bool, id: Option<u32>) {
     // With DefaultNamespace and a Namespaces list that holds the empty prefix, the default namespace takes the place of the
@@ -562,7 +568,7 @@ fn bc_default_namespace(out: &mut Layout, own_namespace: Option<String>, utf8: b
     };
     match (unpinned, id) {
         (None, _) if own_namespace.is_some() => out.default_ns = own_namespace,
-        (None, Some(id)) => out.default_ns = Some(format!("urn:microsoft-dynamics-nav/xmlports/x{id}")),
+        (None, Some(id)) => out.default_ns = Some(bc_own_namespace(id)),
         (Some(what), _) => out.run_reasons.push(format!(
             "xmlport property usedefaultnamespace = true{}, with {what} (not pinned)",
             if own_namespace.is_some() {

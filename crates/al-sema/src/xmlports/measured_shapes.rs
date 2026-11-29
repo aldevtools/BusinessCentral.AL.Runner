@@ -293,7 +293,7 @@ fn measured_prefix_uris(layout: &Layout, default_namespace: Option<&str>, id: Op
     let Some(id) = id else {
         return false;
     };
-    let own = format!("urn:microsoft-dynamics-nav/xmlports/x{id}");
+    let own = super::bc_own_namespace(id);
     let uris: Vec<&str> = layout.namespaces.iter().map(|(_, u)| u.as_str()).collect();
     uris.iter()
         .enumerate()
