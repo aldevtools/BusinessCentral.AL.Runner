@@ -740,6 +740,8 @@ mod tests {
             ran_on: None,
         }));
         b.held_logins.runner = b.held_logins.hub.clone();
+        b.held_logins.onrun = b.held_logins.hub.clone();
+        assert!(b.freeze().unwrap().thaw(None).held_logins.onrun.is_some());
         assert!(
             b.freeze()
                 .unwrap()

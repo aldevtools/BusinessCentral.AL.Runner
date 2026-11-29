@@ -225,7 +225,12 @@ fn open_company(
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
-    let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
+    let run = held_login::RunKind {
+        hub: scratch.hub,
+        driver: scratch.driver,
+        onrun_carry: scratch.onrun_carry,
+    };
+    let (wrote, hits) = match held_login::login_plan(session, own_login, run, isolation) {
         LoginPlan::Shared { held: shared, runner } => {
             let thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
@@ -250,20 +255,29 @@ fn open_company(
             wrote.held = held_reads(&shared, runner, thaws, rows_as_held);
             (wrote, hits)
         }
-        plan @ (LoginPlan::HoldRunner | LoginPlan::HoldHub) => {
+        plan @ (LoginPlan::HoldRunner | LoginPlan::HoldHub | LoginPlan::HoldOnRun) => {
             let base = session.login_base();
             let (wrote, hits) = login(session)?;
-            let runner = matches!(plan, LoginPlan::HoldRunner);
-            if runner || login_once_on_hub(scratch.hub, isolation, false, &wrote) {
+            let holds = match plan {
+                LoginPlan::HoldRunner => true,
+                LoginPlan::HoldOnRun => held_login::onrun_login_kept(&wrote),
+                _ => login_once_on_hub(scratch.hub, isolation, false, &wrote),
+            };
+            if holds {
                 let image = session.login_image(&base).map_err(|not| not.reason());
                 let opened = Box::new(held_login::HeldOpened::of(session, wrote.clone(), hits));
-                match runner {
-                    true => session.hold_runner_login(image, opened, &base),
-                    false => session.hold_login(image, opened),
+                match plan {
+                    LoginPlan::HoldRunner => session.hold_runner_login(image, opened, &base),
+                    LoginPlan::HoldOnRun => session.hold_onrun_login(image, opened),
+                    _ => session.hold_login(image, opened),
                 }
             }
             (wrote, hits)
         }
+        LoginPlan::OnRunShared { held: onrun } => match held_login::thaw_onrun(session, &onrun) {
+            Some(opened) => opened,
+            None => login(session)?,
+        },
         LoginPlan::Run => login(session)?,
     };
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);

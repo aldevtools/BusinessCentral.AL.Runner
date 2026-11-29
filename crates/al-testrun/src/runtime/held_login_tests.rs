@@ -3,8 +3,8 @@
 //! starts from what another codeunit left keeps, and what a test of a held session may not read (`held_reads`), and how each session logs in (`login_plan`). The
 //! neighbor apps `tests/neighbors/disabled-login-writes*` run the same shapes end to end.
 use super::held_login::{
-    HeldOpened, LoginPlan, carried_company_open, first_login, held_reads, login_plan, login_rows_as_held,
-    own_session_id, runner_login_data, runs_own_login,
+    HeldOpened, LoginPlan, RunKind, carried_company_open, first_login, held_reads, login_plan, login_rows_as_held,
+    onrun_login_kept, own_session_id, runner_login_data, runs_own_login, thaw_onrun,
 };
 use super::*;
 use crate::install::CompanyOpenWrites;
@@ -16,6 +16,15 @@ const SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { 
         [Test] procedure ReadsLoginRow() var R: Record \"Login Row\"; begin R.FindFirst(); end;
         [Test] procedure ReadsOther() var R: Record Other; begin R.FindFirst(); end;
         [Test] procedure ReadsMemo() var M: Codeunit Memo; begin M.Get(); end; }";
+
+/// A run on the TestRunnerHub (`hub`) or not, under bc-linux, of a codeunit whose OnRun carries nothing.
+fn kind(hub: bool) -> RunKind {
+    RunKind {
+        hub,
+        driver: TestDriver::BcLinux,
+        onrun_carry: false,
+    }
+}
 
 fn object(l: &al_sema::lower::Lowered, name: &str) -> usize {
     (l.program.objects.iter()).position(|o| o.name == name).expect(name)
@@ -175,19 +184,19 @@ fn each_session_takes_the_login_plan_of_its_place_in_the_run() {
     let (l, engine) = super::tests::engine_for(SRC);
     let mut session = Session::new(engine.clone());
     assert!(matches!(
-        login_plan(&session, true, true, TestIsolation::Codeunit),
+        login_plan(&session, true, kind(true), TestIsolation::Codeunit),
         LoginPlan::HoldRunner
     ));
     assert!(matches!(
-        login_plan(&session, false, true, TestIsolation::Disabled),
+        login_plan(&session, false, kind(true), TestIsolation::Disabled),
         LoginPlan::HoldHub
     ));
     assert!(matches!(
-        login_plan(&session, false, true, TestIsolation::Codeunit),
+        login_plan(&session, false, kind(true), TestIsolation::Codeunit),
         LoginPlan::Run
     ));
     assert!(matches!(
-        login_plan(&session, false, false, TestIsolation::Disabled),
+        login_plan(&session, false, kind(false), TestIsolation::Disabled),
         LoginPlan::Run
     ));
     let opened = HeldOpened::of(
@@ -198,11 +207,11 @@ fn each_session_takes_the_login_plan_of_its_place_in_the_run() {
     let base = session.login_base();
     session.hold_runner_login(Err("none".into()), Box::new(opened), &base);
     assert!(matches!(
-        login_plan(&session, true, true, TestIsolation::Function),
+        login_plan(&session, true, kind(true), TestIsolation::Function),
         LoginPlan::Shared { runner: true, .. }
     ));
     assert!(matches!(
-        login_plan(&session, false, true, TestIsolation::Codeunit),
+        login_plan(&session, false, kind(true), TestIsolation::Codeunit),
         LoginPlan::Run
     ));
     let opened = HeldOpened::of(
@@ -212,7 +221,7 @@ fn each_session_takes_the_login_plan_of_its_place_in_the_run() {
     );
     session.hold_login(Err("none".into()), Box::new(opened));
     assert!(matches!(
-        login_plan(&session, false, true, TestIsolation::Codeunit),
+        login_plan(&session, false, kind(true), TestIsolation::Codeunit),
         LoginPlan::Shared { runner: false, .. }
     ));
 }
@@ -292,4 +301,82 @@ fn only_the_runner_login_without_an_image_keeps_its_data() {
     let session = with_login_row(&l, &engine);
     let image = session.login_image(&session.login_base()).expect("an image");
     assert!(runner_login_data(&held_runner(Ok(image)), true).is_none());
+}
+
+// BC 27 (bc-linux, no hub): a codeunit whose OnRun the later codeunits start from holds its login where a dependency
+// app's login code wrote and no Company Triggers subscriber of the apps under test did; a later session from that data
+// under Codeunit isolation takes it (LgnLoginChecklistTests.al:12-15, :139-141, :166-167). Every other run, driver or
+// isolation keeps main's plan.
+#[test]
+fn a_bc27_session_from_what_an_onrun_left_takes_that_codeunits_login() {
+    let (l, engine) = super::tests::engine_for(SRC);
+    let onrun = |hub: bool, driver: TestDriver, onrun_carry: bool| RunKind {
+        hub,
+        driver,
+        onrun_carry,
+    };
+    let bc_linux = TestDriver::BcLinux;
+    let helper = TestDriver::BcContainerHelper;
+    let mut session = with_login_row(&l, &engine);
+    let plan = |s: &Session, run: RunKind, isolation: TestIsolation| login_plan(s, false, run, isolation);
+    assert!(matches!(
+        plan(&session, onrun(false, bc_linux, true), TestIsolation::Codeunit),
+        LoginPlan::HoldOnRun
+    ));
+    assert!(matches!(
+        plan(&session, onrun(false, bc_linux, false), TestIsolation::Codeunit),
+        LoginPlan::Run
+    ));
+    assert!(matches!(
+        plan(&session, onrun(false, helper, true), TestIsolation::Codeunit),
+        LoginPlan::Run
+    ));
+    assert!(matches!(
+        plan(&session, onrun(true, bc_linux, true), TestIsolation::Codeunit),
+        LoginPlan::Run
+    ));
+    assert!(onrun_login_kept(&login_wrote(&l)));
+    assert!(!onrun_login_kept(&CompanyOpenWrites {
+        who: Some("Own Subs".into()),
+        ..login_wrote(&l)
+    }));
+    assert!(!onrun_login_kept(&CompanyOpenWrites::default()));
+    let image = session.login_image(&session.login_base()).expect("an image");
+    let opened = HeldOpened::of(&mut session, login_wrote(&l), Default::default());
+    session.hold_onrun_login(Ok(image), Box::new(opened));
+    let left = session.capture_baseline();
+    let mut later = Session::new(engine.clone());
+    later.restore_baseline(&left);
+    let held = match plan(&later, onrun(false, bc_linux, false), TestIsolation::Codeunit) {
+        LoginPlan::OnRunShared { held } => held,
+        _ => panic!("a Codeunit session from that data takes the login"),
+    };
+    for isolation in [TestIsolation::Function, TestIsolation::Disabled] {
+        assert!(
+            matches!(plan(&later, onrun(false, bc_linux, false), isolation), LoginPlan::Run),
+            "{isolation:?}"
+        );
+    }
+    assert!(matches!(
+        plan(&later, onrun(false, helper, false), TestIsolation::Codeunit),
+        LoginPlan::Run
+    ));
+    assert!(matches!(
+        plan(&later, onrun(true, bc_linux, false), TestIsolation::Codeunit),
+        LoginPlan::Run
+    ));
+    let (wrote, hits) = thaw_onrun(&mut later, &held).expect("thawed");
+    assert_eq!(wrote.login.as_deref(), Some("Login Subs"));
+    assert!(!hits.has(al_builtins::assumptions::Assumption::HubDisabledLoginOnce));
+    let no_image = std::sync::Arc::new(al_vm::HeldLogin {
+        image: Err("none".into()),
+        singles: Vec::new(),
+        opened: Box::new(HeldOpened::of(&mut later, login_wrote(&l), Default::default())),
+        own_session_starts: Default::default(),
+        ran_on: None,
+    });
+    assert!(
+        thaw_onrun(&mut later, &no_image).is_none(),
+        "no image: the session runs its login"
+    );
 }
