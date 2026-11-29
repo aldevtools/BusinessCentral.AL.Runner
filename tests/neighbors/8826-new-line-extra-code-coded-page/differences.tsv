@@ -24,3 +24,8 @@ LT NG3 Idle Control Tests::NewLine_LoggingPageControlDoesNothing_ShowsAndSavesTh
 LT NG3 Update True Tests::NewLine_UpdateTrue_ShowsAndSavesTheRow	REFUSED CurrPage.Update on a page that shows no row
 # The two plain pages of point 1, the facts the cells do not measure, OpenEdit and a RunModal without a filter keep the
 # base's way, the same on both.
+# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
+LT NG2 Tests::NewLine_ControlWritesAnotherTableBeforeSaveRecord_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NG2 Tests::NewLine_PartTriggerWritesAnotherTable_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NG2 Tests::NewLine_PartWithBackgroundTaskError_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NZ Tests::NewLine_ExtraCodeOnPageWithCodeAndFactBoxes_TableWithTriggers_LogsThem	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)

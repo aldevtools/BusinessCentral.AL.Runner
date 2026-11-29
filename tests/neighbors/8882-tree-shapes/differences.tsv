@@ -21,3 +21,14 @@ LT TVS Neighbor Path Tests::Rows002_LastThenValueFirst	REFUSED a call on a tree 
 LT TVS Neighbor Path Tests::Rows002_LastNameUpdateTrue	REFUSED a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read
 LT TVS Neighbor Path Tests::ExpandFalse_NameUpdateTrue	REFUSED a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read
 LT TVS Neighbor Path Tests::KeepCell_ThenValueWithoutFirst	REFUSED a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read
+# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
+LT TVS Neighbor Drop Tests::FirstRowDrops_ChildrenStay	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside the steps of the measured tree cells: the tree saves and reads
+LT TVS Neighbor Drop Tests::FourRows_LastRowDrops	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside the steps of the measured tree cells: the tree saves and reads
+LT TVS Neighbor Row Tests::ChildInG0_LastThenValue	REFUSED a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read its row or the view again as the cells measure it, whic
+LT TVS Neighbor Row Tests::FlatRows_LastThenAction	REFUSED a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read its row or the view again as the cells measure it, whic
+LT TVS Neighbor Row Tests::FlatRows_LastThenValue	REFUSED a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read its row or the view again as the cells measure it, whic
+LT TVS Neighbor Row Tests::GroupsG0G1G5_LastThenName	REFUSED a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read its row or the view again as the cells measure it, whic
+LT TVS Neighbor Tests::AllInOneGroup_UnderFirst	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside the steps of the measured tree cells: the tree saves and reads
+LT TVS Neighbor Tests::Both_ExpandTrueOnFirstRow	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside the steps of the measured tree cells: the tree saves and reads
+LT TVS Neighbor Tests::Both_Shape011	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside the steps of the measured tree cells: the tree saves and reads
+LT TVS Neighbor Tests::FiveRows_LastRow	REFUSED CurrPage.Update in the OnValidate of a repeater control on a tree List page (ShowAsTree) outside the steps of the measured tree cells: the tree saves and reads

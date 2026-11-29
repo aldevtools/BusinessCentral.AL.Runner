@@ -56,3 +56,6 @@ LT NQ5 Ignore Runtime Tests::NewLine_IgnoreTaskFailsWithARunTimeError_ShowsTheFa
 LT NQ5 Ignore Trigger Tests::NewLine_IgnoreTaskErrorTriggerRaisesItsOwnError_TheErrorReachesTheTest	REFUSED a page background task's error trigger that raised an error of its own
 # A duplicate-key control error is an error kind outside the measured text Error cells (:2154, :2165); it stays refused.
 LT NQ7 Duplicate Key Tests::NewLine_ControlCallsInsertTrueAgain_TheDuplicateErrorReachesTheTest	REFUSED the validation of the first SetValue on a List page with code and FactBoxes
+# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
+LT NQ3 Tests::NewLine_TaskErrorTriggerUpdatesThePart_ShowsTheFailure	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NQ6 Ignore No Trigger Tests::NewLine_IgnoreWithoutErrorTrigger_KeepsThePageOpen	ASSUMED list-new-line-extra-code-coded,list-new-line-writes-other-table (main also carried list-new-line-extra-code, deleted by the corpus bump)

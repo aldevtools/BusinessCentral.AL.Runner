@@ -31,3 +31,5 @@ LEN More Tests::DocumentStaticRunModal_WorkerCaughtItsError_HandlerError_NoError
 LEN More Tests::CardVariableRun_WorkerCaughtItsError_HandlerOk_NoError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerSessionShapes.al:191
 LEN More Tests::TestSessionCollects_WorkerCollectsItsOwnTestField_TheTaskSucceeds	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:409
 LEN More Tests::TwoTasks_SecondWorkerAfterAFirstCaughtItsError_GetLastErrorObjectNull	PINNED tests/al-language-onprem-dotnet/dotnet/dotnet-interop/BgTaskWorkerLastErrorObject.al:103
+# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
+LEN More Tests::TestSessionCollects_WorkerCollectsItsOwnTestField_TheTaskSucceeds	ASSUMED testfield-errorinfo-collected-recordid,testfield-errorinfo-empty-message-collected (main also carried bg-task-worker-last-error, deleted by the corpus bump)
