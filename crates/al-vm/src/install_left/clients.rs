@@ -216,9 +216,21 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         guarded,
     } = trial;
     vec![
-        reads::as_new(page_held.is_empty(), "events.page_held"),
-        reads::as_new(pages_with_instance.is_empty(), "events.pages_with_instance"),
-        reads::as_new(page_var_runs.is_empty(), "events.page_var_runs"),
+        reads::live_as_new(
+            page_held.is_empty(),
+            crate::page_held_bindings::no_live_page_held(page_held),
+            "events.page_held",
+        ),
+        reads::live_as_new(
+            pages_with_instance.is_empty(),
+            crate::page_held_bindings::no_live_page_with_instance(pages_with_instance),
+            "events.pages_with_instance",
+        ),
+        reads::live_as_new(
+            page_var_runs.is_empty(),
+            crate::page_held_bindings::no_live_page_var_run(page_var_runs),
+            "events.page_var_runs",
+        ),
         reads::elsewhere(
             *install_view.borrow() == crate::platform::InstallView::default(),
             "events.event_stats.install_view",

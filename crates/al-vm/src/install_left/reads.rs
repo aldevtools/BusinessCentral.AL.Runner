@@ -26,9 +26,10 @@ pub(crate) struct Read {
 pub(crate) enum Stop {
     /// Its value, in a form equal values share: the same before and after the stop.
     Value(fn(&Session) -> String),
-    /// It has no comparable form: it holds a new session's value after the stop as it did before (one that did not
-    /// before: whether the stop changed it cannot be told).
-    AsNew,
+    /// It has no comparable form: it holds a new session's value, as far as AL code can tell, after the stop as it did
+    /// before (one that did not before: whether the stop changed it cannot be told). The flag is that answer: the row's
+    /// `holds`, or for a list of weak references whether it has no live entry ([`live_as_new`]).
+    AsNew(bool),
     /// Not compared with the others: the row's `why` ([`elsewhere`]) names what sets it back or compares it, or why no AL
     /// code reads it.
     Elsewhere,
@@ -45,10 +46,17 @@ pub(crate) fn value(holds: bool, field: &'static str, value: fn(&Session) -> Str
 
 /// A row with no comparable form.
 pub(crate) fn as_new(holds: bool, field: &'static str) -> Read {
+    live_as_new(holds, holds, field)
+}
+
+/// A row with no comparable form whose state is a list of weak references: `holds` that the list is empty, as
+/// `install_left` asks; `no_live` that no entry still lives, which is all AL code can tell of it (each reader passes
+/// over a gone entry). An entry whose owner is gone stays until the next note, so the stop compares `no_live`.
+pub(crate) fn live_as_new(holds: bool, no_live: bool, field: &'static str) -> Read {
     Read {
         field,
         holds,
-        stop: Stop::AsNew,
+        stop: Stop::AsNew(no_live),
     }
 }
 
@@ -179,8 +187,16 @@ impl Session {
         ];
         rows.extend(self.tx_after_commit_rows());
         rows.extend([
-            as_new(self.variant_refs.as_new(), "variant_refs"),
-            as_new(self.temp_blob_impl_fields.as_new(), "temp_blob_impl_fields"),
+            live_as_new(
+                self.variant_refs.as_new(),
+                self.variant_refs.holds_no_live_handle(),
+                "variant_refs",
+            ),
+            live_as_new(
+                self.temp_blob_impl_fields.as_new(),
+                self.temp_blob_impl_fields.holds_no_live(),
+                "temp_blob_impl_fields",
+            ),
             elsewhere(
                 self.global_group1.is_empty(),
                 "global_group1",

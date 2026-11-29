@@ -98,10 +98,16 @@ fn log_of(apps: &[(&str, &[&str], &str, String)]) -> String {
 
 /// The outcome of test `FirstRows` of the first of `apps`, as in [`log_of`].
 fn outcome_of(apps: &[(&str, &[&str], &str, String)]) -> Outcome {
-    let sources = (apps.iter())
-        .map(|(id, deps, _, src)| al_sema::workspace::AppSource {
+    outcome_named(apps, &[])
+}
+
+/// [`outcome_of`], with the app at position `k` of `names` named `names[k].1` (the others `app <id prefix>`).
+fn outcome_named(apps: &[(&str, &[&str], &str, String)], names: &[(usize, &str)]) -> Outcome {
+    let sources = (apps.iter().enumerate())
+        .map(|(k, (id, deps, _, src))| al_sema::workspace::AppSource {
             id: (*id).into(),
-            name: format!("app {}", &id[..2]),
+            name: (names.iter().find(|(n, _)| *n == k))
+                .map_or_else(|| format!("app {}", &id[..2]), |(_, name)| name.to_string()),
             dependencies: deps.iter().map(|d| d.to_string()).collect(),
             files: vec![(format!("{}.al", &id[..2]), src.clone())],
         })
@@ -544,6 +550,8 @@ codeunit 63201 AInstall
     var
         ALog: Record ALog;
         T: Guid;
+        RR1: RecordRef;
+        RR2: RecordRef;
     begin
         {install}
     end;
@@ -608,5 +616,103 @@ fn a_stop_after_an_earlier_app_left_a_task_is_refused_as_cannot_tell() {
     match got {
         Outcome::NotRun(why) => assert!(why.contains("which already held state before they ran"), "{why}"),
         other => panic!("expected the refusal, got {other:?}"),
+    }
+}
+
+// Review of PR 9620, round 4 (H1): an earlier app's install code copied a RecordRef by assignment; its handles are gone
+// with its frame, so no later read can tell it ran. The stopped subscriber touched nothing: the install code runs as on
+// main (red: refused as "variant_refs, which already held state before they ran").
+#[test]
+fn a_stop_after_an_earlier_apps_recordref_copy_keeps_mains_install_run() {
+    let dep = dependency("GlobalLanguage(-5);");
+    let got = after_earlier_app(("RR1.Open(Database::ALog); RR2 := RR1;", ""), dep);
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+// Same finding: the stopped subscriber copies a RecordRef into a local itself, then stops; the handles are gone when its
+// frame unwinds (red: refused as "variant_refs").
+#[test]
+fn a_stop_after_its_own_recordref_copy_keeps_mains_install_run() {
+    let got = rows_with_var(
+        "RR1: RecordRef;\n        RR2: RecordRef;",
+        "RR1.Open(Database::Log); RR2 := RR1; GlobalLanguage(-5);",
+        "",
+    );
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+const SYSAPP_ID: &str = "c0000000-0000-0000-0000-000000009470";
+
+/// An app named "System Application" whose "Temp Blob Impl." opens a stream on the Blob field of a temporary record
+/// (TempBlobImpl.Codeunit.al's shape), called from its own install code: the field is noted, and the record is gone when
+/// the install code ends.
+const SYSAPP: &str = r#"
+table 63300 "Temp Blob Rec"
+{
+    TableType = Temporary;
+    fields { field(1; Id; Integer) { } field(2; Blob; Blob) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 63301 "Temp Blob Impl."
+{
+    procedure Open()
+    var
+        TempBlob: Record "Temp Blob Rec" temporary;
+        OutS: OutStream;
+    begin
+        TempBlob.Blob.CreateOutStream(OutS);
+        OutS.WriteText('x');
+    end;
+}
+codeunit 63302 SysInstall
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Impl: Codeunit "Temp Blob Impl.";
+    begin
+        Impl.Open();
+    end;
+}
+"#;
+
+// Same finding: System Application's install code opened a Temp Blob stream earlier in the session; the record is gone,
+// so no later read can tell. The stopped subscriber touched nothing: the install code runs as on main (red: refused as
+// "temp_blob_impl_fields, which already held state before they ran").
+#[test]
+fn a_stop_after_an_earlier_temp_blob_stream_keeps_mains_install_run() {
+    let got = outcome_named(
+        &[
+            (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+            (SYSAPP_ID, &[], "Microsoft", SYSAPP.into()),
+            (DEP_ID, &[SYSAPP_ID], "Partner Co", dependency("GlobalLanguage(-5);")),
+        ],
+        &[(1, "System Application")],
+    );
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
+/// A card page on the dependency app's log, for a subscriber's Page variable.
+const LOG_CARD: &str =
+    "page 63110 LogCard { SourceTable = Log; layout { area(Content) { field(Kind; Rec.Kind) { } } } }\n";
+
+// Same finding, the other lists of weak references the stop compares (`events.pages_with_instance`): the stopped
+// subscriber gave a Page variable of its own an instance; the page is gone when its frame unwinds (red: refused as
+// "events.pages_with_instance").
+#[test]
+fn a_stop_after_a_page_variable_of_its_own_keeps_mains_install_run() {
+    let got = rows_with_var("P: Page LogCard;", "P.SetRecord(Log); GlobalLanguage(-5);", LOG_CARD);
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
     }
 }

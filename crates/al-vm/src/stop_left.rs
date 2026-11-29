@@ -74,7 +74,7 @@ impl crate::Session {
             .map(|r| {
                 let seen = match r.stop {
                     Stop::Value(value) => Seen::Value(value(self)),
-                    Stop::AsNew => Seen::AsNew(r.holds),
+                    Stop::AsNew(no_live) => Seen::AsNew(no_live),
                     Stop::Elsewhere => Seen::Elsewhere,
                 };
                 (r.field, seen)
