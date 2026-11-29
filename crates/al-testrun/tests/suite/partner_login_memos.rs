@@ -298,7 +298,7 @@ fn env_info_changed_by_a_third_subscriber_refuses() {
     assert_refused(got, "subscribers");
 }
 
-// The setup-ask caches (assumption partner-login-setup-ask-cache, corpus probe pending): SingleInstance codeunits of the
+// The setup-ask caches (assumption partner-login-setup-ask-cache, open corpus PR 1662): SingleInstance codeunits of the
 // partner app changed only in the setup ask of the login's write of PAsk (60805), read by a test of an app under test
 // with an install codeunit.
 

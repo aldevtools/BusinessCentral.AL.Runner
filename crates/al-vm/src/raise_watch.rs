@@ -9,11 +9,13 @@
 //! cost does not grow with the other globals of those codeunits or the other SingleInstance state of the session: a
 //! partner login raises the insert event once per row it writes to a table a subscriber turned the event on for.
 //!
-//! Inside a `GetDatabaseTableTriggerSetup` raise that runs in no other `Global Triggers` raise (the setup ask of a write),
-//! the start and the end of every subscriber call are boundaries too, and a change there is also noted under the
-//! subscriber routine that was running, the innermost one ([`AskChangers`]): the partner login gate tells the setup-ask
-//! subscriber that changed a cache from another code the ask ran (al-testrun `login_ask_cache.rs`). An ask runs once per
-//! table and session, so these boundaries stay few.
+//! Inside a `GetDatabaseTableTriggerSetup` raise (the setup ask of a write) that is the innermost raise running, the start
+//! and the end of every subscriber call are boundaries too, and a change there is also noted under the subscriber routine
+//! that was running, the innermost one ([`AskChangers`]); for an ask nested in another raise, also under the subscriber
+//! routine that ran when the ask opened, whose write made it (`WatchNotes::nested_by`). The partner login gate tells the
+//! setup-ask subscriber that changed a cache from another code the ask ran, and which code made a nested ask (al-testrun
+//! `login_ask_cache.rs`). An ask runs once per table and session, so these boundaries stay few; every subscriber call
+//! while the watch runs is only pushed and popped.
 //!
 //! Entry points: `Session::watch_global_trigger_changes`, `Session::take_global_trigger_changes`; globaltriggers.rs
 //! `raise_global` calls `raise_watch_boundary`, dispatch.rs `raise_to_subscribers` calls `raise_watch_subscriber`.
@@ -26,8 +28,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Triggers` raises running there, outermost first, joined by `>`, or the empty name outside any raise.
 pub type RaiseChanges = BTreeMap<usize, BTreeMap<usize, BTreeSet<String>>>;
 
-/// SingleInstance codeunit (object index) -> global (index) -> the subscriber routines (object, routine) running, the
-/// innermost one, where it changed inside a `GetDatabaseTableTriggerSetup` raise that runs in no other raise.
+/// SingleInstance codeunit (object index) -> global (index) -> subscriber routines (object, routine), for a change inside a
+/// `GetDatabaseTableTriggerSetup` raise that is the innermost raise running ([`WatchNotes`] names which routine).
 pub type AskChangers = BTreeMap<usize, BTreeMap<usize, BTreeSet<(usize, usize)>>>;
 
 /// What a watch noted ([`Session::take_global_trigger_changes`]).
@@ -35,8 +37,11 @@ pub type AskChangers = BTreeMap<usize, BTreeMap<usize, BTreeSet<(usize, usize)>>
 pub struct WatchNotes {
     /// Where each watched global changed.
     pub places: RaiseChanges,
-    /// Which subscriber of the outermost setup ask changed it, for a change there.
+    /// Which subscriber of the setup ask changed it (the innermost subscriber call running), for a change there.
     pub askers: AskChangers,
+    /// For a change in a setup ask nested in another raise: the subscriber that ran when the ask opened (the innermost
+    /// subscriber call of the enclosing raise, whose write made the ask).
+    pub nested_by: AskChangers,
 }
 
 /// The raise whose subscriber calls are boundaries ([`Session::raise_watch_subscriber`]), as `RaiseWatch::open` holds it.
@@ -50,9 +55,9 @@ pub(crate) struct RaiseWatch {
     last: BTreeMap<usize, Single>,
     /// What the fresh instances' globals hold, kept across the boundaries.
     fresh: FreshGlobals,
-    /// The events of the raises running now, outermost first.
-    open: Vec<String>,
-    /// The subscriber routines called in the outermost setup ask that run now, outermost first.
+    /// The events of the raises running now, outermost first, each with the length of `subs` when it opened.
+    open: Vec<(String, usize)>,
+    /// The subscriber routines whose calls run now, outermost first.
     subs: Vec<(usize, usize)>,
     noted: WatchNotes,
 }
@@ -88,7 +93,7 @@ impl Session {
         };
         self.note_raise_watch(&mut w);
         match event {
-            Some(e) => w.open.push(e.to_ascii_lowercase()),
+            Some(e) => w.open.push((e.to_ascii_lowercase(), w.subs.len())),
             None => {
                 w.open.pop();
             }
@@ -96,37 +101,48 @@ impl Session {
         self.events.raise_watch = Some(w);
     }
 
-    /// Before (`Some`, the subscriber routine) and after (`None`) a subscriber call of any event: a boundary of the watch
-    /// when one runs and the raises running are exactly the setup ask ([`ASK`]); otherwise nothing. The raises running are
-    /// the same after the call as before it, so the two calls agree.
+    /// Before (`Some`, the subscriber routine) and after (`None`) a subscriber call of any event, when a watch runs: pushes
+    /// or pops the call, and is a boundary of the watch when the innermost raise running is the setup ask ([`ASK`]). The
+    /// raises running are the same after the call as before it, so the two calls agree.
     pub(crate) fn raise_watch_subscriber(&mut self, sub: Option<(usize, usize)>) {
         let Some(mut w) = self.events.raise_watch.take() else {
             return;
         };
-        if w.open.len() == 1 && w.open[0] == ASK {
+        if w.open.last().is_some_and(|(e, _)| e == ASK) {
             self.note_raise_watch(&mut w);
-            match sub {
-                Some(s) => w.subs.push(s),
-                None => {
-                    w.subs.pop();
-                }
+        }
+        match sub {
+            Some(s) => w.subs.push(s),
+            None => {
+                w.subs.pop();
             }
         }
         self.events.raise_watch = Some(w);
     }
 
-    /// Notes what changed since the last boundary of `w` under the raises running and the setup-ask subscriber running.
+    /// Notes what changed since the last boundary of `w` under the raises running and, inside a setup ask that is the
+    /// innermost raise, under its subscriber running and, for a nested ask, the subscriber that ran when it opened.
     fn note_raise_watch(&mut self, w: &mut RaiseWatch) {
         let now = self.singles_of(Some(&w.globals), &mut w.fresh);
-        let at = w.open.join(">");
+        let at = (w.open.iter().map(|(e, _)| e.as_str())).collect::<Vec<_>>().join(">");
+        let (asker, opener) = match w.open.last() {
+            Some((e, mark)) if e == ASK => {
+                let opener = (w.open.len() > 1)
+                    .then(|| w.subs.get(..*mark).and_then(<[_]>::last))
+                    .flatten();
+                (w.subs.get(*mark..).and_then(<[_]>::last).copied(), opener.copied())
+            }
+            _ => (None, None),
+        };
         for (o, globals) in singles_changed(&w.last, &now, Some(&w.globals)) {
             let memo = w.noted.places.entry(o).or_default();
             for &g in &globals {
                 memo.entry(g).or_default().insert(at.clone());
             }
-            if let Some(&sub) = w.subs.last() {
-                let by = w.noted.askers.entry(o).or_default();
-                for g in globals {
+            for (sub, notes) in [(asker, &mut w.noted.askers), (opener, &mut w.noted.nested_by)] {
+                let Some(sub) = sub else { continue };
+                let by = notes.entry(o).or_default();
+                for &g in &globals {
                     by.entry(g).or_default().insert(sub);
                 }
             }
@@ -209,11 +225,17 @@ codeunit 50404 Writer
             ]
         );
         assert!(!noted.contains_key(&other), "{noted:?}");
-        // Only `Asked` changed in the outermost setup ask, by GT's setup subscriber; `Nested` changed in an ask nested in
-        // the insert raise, which notes no subscriber.
+        // `Asked` changed in the outermost setup ask and `Nested` in the ask nested in the insert raise, each by GT's
+        // setup subscriber; the ask of `Nested` opened while GT's insert subscriber ran, whose write made it.
         let setup = b.routine_in("GT", "Setup");
-        let askers = BTreeMap::from([(memo, BTreeMap::from([(0, BTreeSet::from([setup]))]))]);
+        let insert = b.routine_in("GT", "DI");
+        let askers = BTreeMap::from([(
+            memo,
+            BTreeMap::from([(0, BTreeSet::from([setup])), (4, BTreeSet::from([setup]))]),
+        )]);
         assert_eq!(notes.askers, askers);
+        let opened = BTreeMap::from([(memo, BTreeMap::from([(4, BTreeSet::from([insert]))]))]);
+        assert_eq!(notes.nested_by, opened);
         assert!(
             b.session.take_global_trigger_changes().places.is_empty(),
             "the take ends the watch"

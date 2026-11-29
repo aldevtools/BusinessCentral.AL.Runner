@@ -86,9 +86,17 @@ pub(crate) struct By<'a> {
     /// outside any raise); `None` for a codeunit the watch did not stamp, no entry for a global it did not stamp
     /// (`login_memo::raise_watched`).
     pub raises: Option<&'a BTreeMap<usize, BTreeSet<String>>>,
-    /// Global -> the subscriber routines of the outermost setup ask that changed it (al-vm `AskChangers`); `None` when
-    /// it changed in no such ask.
+    /// Global -> the setup-ask subscriber routines that changed it (al-vm `WatchNotes::askers`); `None` when it changed
+    /// in no setup ask.
     pub askers: Option<&'a BTreeMap<usize, BTreeSet<(usize, usize)>>>,
+    /// Global -> the subscriber routines whose write made the nested setup ask it changed in (al-vm
+    /// `WatchNotes::nested_by`); `None` when it changed in no nested ask.
+    pub nested_by: Option<&'a BTreeMap<usize, BTreeSet<(usize, usize)>>>,
+}
+
+/// The routines `notes` holds for global `g`.
+fn routines(notes: Option<&BTreeMap<usize, BTreeSet<(usize, usize)>>>, g: usize) -> Vec<(usize, usize)> {
+    (notes.and_then(|a| a.get(&g)).into_iter().flatten()).copied().collect()
 }
 
 impl By<'_> {
@@ -101,9 +109,12 @@ impl By<'_> {
 
     /// The setup-ask subscriber routines that changed global `g`; empty when none did.
     pub fn asked_by(&self, g: usize) -> Vec<(usize, usize)> {
-        (self.askers.and_then(|a| a.get(&g)).into_iter().flatten())
-            .copied()
-            .collect()
+        routines(self.askers, g)
+    }
+
+    /// The subscriber routines whose write made a nested setup ask that changed global `g`; empty when none did.
+    pub fn nested_by(&self, g: usize) -> Vec<(usize, usize)> {
+        routines(self.nested_by, g)
     }
 
     /// Whether the watch stamped each changed global and each changed outside any raise only.
@@ -329,6 +340,7 @@ pub(crate) fn raise(
                 globals,
                 raises: raises.places.get(o),
                 askers: raises.askers.get(o),
+                nested_by: raises.nested_by.get(o),
             };
             let verdict = kept(lowered, session, step, *o, &by, singles.len(), earlier);
             earlier.push(Change {
@@ -426,9 +438,10 @@ enum Kept {
 ///   both outside any `Global Triggers` raise (`login_memo::env_info_pair`, cell E1); `partner-login-microsoft-cache`, a
 ///   Microsoft cache codeunit other than 3702 and 3703 that no subscriber changed before, by id, exactly the changed globals
 ///   and the raise each changed in (`login_memo::microsoft_cache_measured`, cells M1 to M4).
-/// - Assumed (`partner-login-setup-ask-cache`, corpus probe pending; al-runner issue 8945): a codeunit of a partner app,
-///   dependency or under test, whose every changed global changed only in the outermost setup ask of the subscriber's write,
-///   by a setup-ask subscriber of the codeunit's own app, every earlier change of it such a fill or a change by a login
+/// - Assumed (`partner-login-setup-ask-cache`, open corpus PR 1662; al-runner issue 8945): a codeunit of a partner app,
+///   dependency or under test, whose every changed global changed only in the outermost setup ask of the subscriber's write
+///   or in the ask nested in its insert raise that an insert subscriber of the codeunit's app made (cell E4), by a setup-ask
+///   subscriber of the codeunit's own app, every earlier change of it such a fill or a change by a login
 ///   subscriber of an app under test (`login_ask_cache::changed_in_own_ask`). A later change of another kind is judged by the other facts as if the fills
 ///   had not happened, and the fills' mark stays.
 fn kept(

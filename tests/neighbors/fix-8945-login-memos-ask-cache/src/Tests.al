@@ -31,6 +31,22 @@ codeunit 60983 "LS Foreign Sub"
     end;
 }
 
+// Writes LSP Tab5 inside the insert event of LSP Tab: the nested ask of LSP Tab5 runs inside code of the app under test.
+codeunit 60985 "LS Insert Hook"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure Inserted(RecRef: RecordRef)
+    var
+        T5: Record "LSP Tab5";
+    begin
+        if RecRef.Number <> Database::"LSP Tab" then
+            exit;
+        T5.K := 1;
+        if T5.Insert() then;
+        if T5.Delete() then;
+    end;
+}
+
 codeunit 60981 "LS Ask Tests"
 {
     Subtype = Test;
@@ -112,8 +128,29 @@ codeunit 60981 "LS Ask Tests"
     var
         L: Codeunit "LSP Later Cache";
     begin
-        if L.Count() < 0 then
-            Error('later cache');
+        // corpus PR 1662 cell D2: 11
+        if L.Count() <> 11 then
+            Error('later cache: %1', L.Count());
+    end;
+
+
+    [Test]
+    procedure HookCacheAskNestedInInsertOfOwnApp()
+    var
+        H: Codeunit "LSP Hook Cache";
+    begin
+        // corpus PR 1662 cell E4: Yes
+        if not H.Seen() then
+            Error('hook cache');
+    end;
+
+    [Test]
+    procedure ForeignHookCacheAskNestedInInsertOfAppUnderTest()
+    var
+        H: Codeunit "LSP Foreign Hook Cache";
+    begin
+        if not H.Seen() then
+            Error('foreign hook cache');
     end;
 
     [Test]

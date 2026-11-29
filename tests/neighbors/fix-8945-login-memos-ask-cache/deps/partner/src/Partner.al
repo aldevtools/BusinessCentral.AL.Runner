@@ -242,3 +242,73 @@ codeunit 60993 "LSP Foreign Cache"
         exit(N);
     end;
 }
+
+// Corpus PR 1662 cell E4 ("LT LA XA Insert Hook", "LT LA XA Nested Cache"): a codeunit that is not SingleInstance turns
+// nothing on (the stand-in turns on every insert event) and writes LSP Tab4 inside the insert event of LSP Tab; the ask
+// of LSP Tab4, nested in that insert raise, sets LSP Hook Cache through the cache's own setup subscriber.
+table 60994 "LSP Tab4"
+{
+    fields { field(1; K; Integer) { } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+table 60995 "LSP Tab5"
+{
+    fields { field(1; K; Integer) { } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+codeunit 60996 "LSP Insert Hook"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure Inserted(RecRef: RecordRef)
+    var
+        T4: Record "LSP Tab4";
+    begin
+        if RecRef.Number <> Database::"LSP Tab" then
+            exit;
+        T4.K := 1;
+        if T4.Insert() then;
+        if T4.Delete() then;
+    end;
+}
+
+codeunit 60997 "LSP Hook Cache"
+{
+    SingleInstance = true;
+    var
+        Hit: Boolean;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId = Database::"LSP Tab4" then
+            Hit := true;
+    end;
+
+    procedure Seen(): Boolean
+    begin
+        exit(Hit);
+    end;
+}
+
+// Set in the ask of LSP Tab5, which the insert event subscriber of the app under test (LS Insert Hook) writes inside
+// the insert event of LSP Tab: a nested ask whose write is code of another app.
+codeunit 60998 "LSP Foreign Hook Cache"
+{
+    SingleInstance = true;
+    var
+        Hit: Boolean;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId = Database::"LSP Tab5" then
+            Hit := true;
+    end;
+
+    procedure Seen(): Boolean
+    begin
+        exit(Hit);
+    end;
+}
