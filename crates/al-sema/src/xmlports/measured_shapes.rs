@@ -217,8 +217,8 @@ fn measured_attr_field(cx: &Context, layout: &Layout, attr: usize, t: usize, wit
 enum NsLayout {
     /// A root text element over one text leaf whose only trigger is OnBeforePassVariable (:40-49).
     TextLeaf,
-    /// A root text element over a text attribute (NamespacePrefix naming a declared prefix, OnBeforePassVariable), then the
-    /// text leaf (:221-238).
+    /// A root text element over a text attribute (NamespacePrefix naming the second of two declared prefixes, as `xsi` at :209;
+    /// OnBeforePassVariable), then the text leaf (:221-238).
     TextAttrLeaf,
     /// A root text element over one table element (an XmlName at most, no trigger) with a field attribute and then a field
     /// element of it, neither with properties or triggers (:278-286).
@@ -264,13 +264,15 @@ const UNUSED_PREFIX_CELLS: &[(NsLayout, NsDefault, &str, &str, usize)] = &[
 /// `xmlport-unused-namespace-prefix`): Format = Xml, Namespaces of named prefixes only, no element and no field attribute
 /// with NamespacePrefix (a text attribute in `NsLayout::TextAttrLeaf` only), no port trigger and no request page, and its
 /// layout, default namespace, Encoding, Direction and prefix count are one row of `UNUSED_PREFIX_CELLS`. Besides those the
-/// port declares only what `port_properties` lets through.
-pub(super) fn unused_prefixes(layout: &Layout) -> bool {
+/// port declares only what `port_properties` lets through. `default_namespace` is the port's DefaultNamespace as declared,
+/// `id` its object id.
+pub(super) fn unused_prefixes(layout: &Layout, default_namespace: Option<&str>, id: Option<u32>) -> bool {
     let named = !layout.namespaces.is_empty() && layout.namespaces.iter().all(|(p, _)| !p.is_empty());
     let Some(shape) = ns_layout(layout) else {
         return false;
     };
     named
+        && measured_prefix_uris(layout, default_namespace, id)
         && layout.format == ir::XmlFormat::Xml
         && layout.object_triggers.is_empty()
         && !layout.request_page
@@ -281,6 +283,21 @@ pub(super) fn unused_prefixes(layout: &Layout) -> bool {
                     && count == layout.namespaces.len()
                     && ns_port_properties(layout, default, encoding, direction)
             })
+}
+
+/// Every cell declares `xsd` and `xsi` with the two W3C schema uris (XpUnusedNsPrefix.al, corpus PR 1663, ports :28-317):
+/// two different, non-empty uris, each different from the port's DefaultNamespace and from BC's own namespace
+/// `urn:microsoft-dynamics-nav/xmlports/x<id>`. A prefix whose uri is an element namespace, two prefixes with one uri and an
+/// empty uri are not measured and keep main's refusal.
+fn measured_prefix_uris(layout: &Layout, default_namespace: Option<&str>, id: Option<u32>) -> bool {
+    let Some(id) = id else {
+        return false;
+    };
+    let own = format!("urn:microsoft-dynamics-nav/xmlports/x{id}");
+    let uris: Vec<&str> = layout.namespaces.iter().map(|(_, u)| u.as_str()).collect();
+    uris.iter()
+        .enumerate()
+        .all(|(i, u)| !u.is_empty() && *u != own && Some(*u) != default_namespace && !uris[..i].contains(u))
 }
 
 /// The port's assumption when it is such a cell (`ir::XmlPort::assumes`; al-vm reads it to know the port's import).
@@ -327,7 +344,7 @@ fn ns_layout(layout: &Layout) -> Option<NsLayout> {
             .map(|p| crate::scan::unquote_xmlport(&p));
         n[i].kind == K::TextAttr
             && n[i].section.properties().count() == 1
-            && prefix.is_some_and(|p| layout.namespaces.iter().any(|(q, _)| *q == p))
+            && prefix.is_some_and(|p| matches!(&layout.namespaces[..], [_, (second, _)] if *second == p))
             && !layout.has_children(i)
             && passes(i)
     };

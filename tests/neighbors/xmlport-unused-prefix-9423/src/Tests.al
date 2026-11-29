@@ -284,6 +284,43 @@ codeunit 50151 "NB XUP Export Neighbors"
         Src.Data.CreateInStream(InS, TextEncoding::UTF8);
         Lib.Check(Lib.ReadLines(InS), '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">|  <Status>ok</Status>|</Response>|');
     end;
+
+    // Review round 1: shapes no cell of corpus PR 1663 measures. BC's text is not measured; main and head refuse the port.
+    [Test]
+    procedure NB_PrefixUriIsDefault_Export()
+    begin
+        Lib.Check(Lib.ExportText(50122, TextEncoding::UTF8), '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Response xmlns:xsd="urn:nb:xup:order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="urn:nb:xup:order">|  <Status>ok</Status>|</Response>|');
+    end;
+
+    [Test]
+    procedure NB_PrefixUriIsOwnNs_Export()
+    begin
+        Lib.Check(Lib.ExportText(50123, TextEncoding::UTF8), '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="urn:microsoft-dynamics-nav/xmlports/x50123" xmlns="urn:microsoft-dynamics-nav/xmlports/x50123">|  <Status>ok</Status>|</Response>|');
+    end;
+
+    [Test]
+    procedure NB_TwoPrefixesSameUri_Export()
+    begin
+        Lib.Check(Lib.ExportText(50124, TextEncoding::UTF8), '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema" xmlns="urn:nb:xup:order">|  <Status>ok</Status>|</Response>|');
+    end;
+
+    [Test]
+    procedure NB_TextAttrFirstPrefix_Export()
+    begin
+        Lib.Check(Lib.ExportText(50125, TextEncoding::UTF8), '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Ver="v1" xmlns="urn:nb:xup:order">|  <Status>ok</Status>|</Response>|');
+    end;
+
+    [Test]
+    procedure NB_DnNoUdnPrefixUriIsDn_Export()
+    begin
+        Lib.Check(Lib.ExportText(50126, TextEncoding::UTF8), '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="urn:nb:xup:order">|  <Status>ok</Status>|</Response>|');
+    end;
+
+    [Test]
+    procedure NB_NoDefaultPrefixUriIsOwnNs_Export()
+    begin
+        Lib.Check(Lib.ExportText(50127, TextEncoding::UTF8), '<?xml version="1.0" encoding="UTF-8" standalone="no"?>|<Response xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="urn:microsoft-dynamics-nav/xmlports/x50127">|  <Status>ok</Status>|</Response>|');
+    end;
 }
 
 codeunit 50152 "NB XUP Import Neighbors"

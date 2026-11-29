@@ -821,3 +821,167 @@ xmlport 50147 "NB XUP Table MinOccurs"
         }
     }
 }
+
+// Review round 1 of PR 9450: the prefix uris and the text attribute's prefix that no cell measures. Each keeps main's
+// refusal.
+
+// Neighbor: a prefix uri equal to DefaultNamespace (UseDefaultNamespace = true).
+xmlport 50122 "NB XUP Uri Is Default"
+{
+    Direction = Export;
+    Format = Xml;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    DefaultNamespace = 'urn:nb:xup:order';
+    UseDefaultNamespace = true;
+    Namespaces = "xsd" = 'urn:nb:xup:order', "xsi" = 'http://www.w3.org/2001/XMLSchema-instance';
+
+    schema
+    {
+        textelement(Response)
+        {
+            textelement(Status)
+            {
+                trigger OnBeforePassVariable()
+                begin
+                    Status := 'ok';
+                end;
+            }
+        }
+    }
+}
+
+// Neighbor: a prefix uri equal to BC's own namespace of the port (UseDefaultNamespace alone).
+xmlport 50123 "NB XUP Uri Is Own Ns"
+{
+    Direction = Export;
+    Format = Xml;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    UseDefaultNamespace = true;
+    Namespaces = "xsd" = 'http://www.w3.org/2001/XMLSchema', "xsi" = 'urn:microsoft-dynamics-nav/xmlports/x50123';
+
+    schema
+    {
+        textelement(Response)
+        {
+            textelement(Status)
+            {
+                trigger OnBeforePassVariable()
+                begin
+                    Status := 'ok';
+                end;
+            }
+        }
+    }
+}
+
+// Neighbor: two prefixes with one uri.
+xmlport 50124 "NB XUP Same Uri"
+{
+    Direction = Export;
+    Format = Xml;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    DefaultNamespace = 'urn:nb:xup:order';
+    UseDefaultNamespace = true;
+    Namespaces = "xsd" = 'http://www.w3.org/2001/XMLSchema', "xsi" = 'http://www.w3.org/2001/XMLSchema';
+
+    schema
+    {
+        textelement(Response)
+        {
+            textelement(Status)
+            {
+                trigger OnBeforePassVariable()
+                begin
+                    Status := 'ok';
+                end;
+            }
+        }
+    }
+}
+
+// Neighbor: the text attribute names the first declared prefix (the cell at 50117 names the second).
+xmlport 50125 "NB XUP Text Attr First"
+{
+    Direction = Export;
+    Format = Xml;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    DefaultNamespace = 'urn:nb:xup:order';
+    UseDefaultNamespace = true;
+    Namespaces = "xsd" = 'http://www.w3.org/2001/XMLSchema', "xsi" = 'http://www.w3.org/2001/XMLSchema-instance';
+
+    schema
+    {
+        textelement(Response)
+        {
+            textattribute(Ver)
+            {
+                NamespacePrefix = 'xsd';
+                trigger OnBeforePassVariable()
+                begin
+                    Ver := 'v1';
+                end;
+            }
+            textelement(Status)
+            {
+                trigger OnBeforePassVariable()
+                begin
+                    Status := 'ok';
+                end;
+            }
+        }
+    }
+}
+
+// Neighbor: a prefix uri equal to DefaultNamespace with UseDefaultNamespace = false.
+xmlport 50126 "NB XUP Dn No Udn Uri Is Dn"
+{
+    Direction = Export;
+    Format = Xml;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    DefaultNamespace = 'urn:nb:xup:order';
+    UseDefaultNamespace = false;
+    Namespaces = "xsd" = 'http://www.w3.org/2001/XMLSchema', "xsi" = 'urn:nb:xup:order';
+
+    schema
+    {
+        textelement(Response)
+        {
+            textelement(Status)
+            {
+                trigger OnBeforePassVariable()
+                begin
+                    Status := 'ok';
+                end;
+            }
+        }
+    }
+}
+
+// Neighbor: a prefix uri equal to BC's own namespace of the port, without default namespace properties.
+xmlport 50127 "NB XUP No Default Uri Is Own Ns"
+{
+    Direction = Export;
+    Format = Xml;
+    UseRequestPage = false;
+    Encoding = UTF8;
+    Namespaces = "xsd" = 'http://www.w3.org/2001/XMLSchema', "xsi" = 'urn:microsoft-dynamics-nav/xmlports/x50127';
+
+    schema
+    {
+        textelement(Response)
+        {
+            textelement(Status)
+            {
+                trigger OnBeforePassVariable()
+                begin
+                    Status := 'ok';
+                end;
+            }
+        }
+    }
+}

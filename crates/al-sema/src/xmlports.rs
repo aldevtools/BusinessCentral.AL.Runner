@@ -411,7 +411,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
     // BdDefaultNamespace_PortWithDefaultNamespace, xmlport 81085: a text root, a table element and field elements). The other
     // properties are pinned with it as for BC's own namespace below; a namespace text with a quote is not.
     let mut own_namespace = None;
-    if let Some(ns) = default_namespace {
+    if let Some(ns) = default_namespace.clone() {
         match use_default_namespace {
             Some(false) => {}
             Some(true) if !ns.is_empty() && !ns.contains(['\'', '"']) => {
@@ -468,7 +468,7 @@ pub fn layout(obj: &ast::Object) -> Layout {
             out.run_reasons.push(why);
         }
     }
-    out.unused_prefixes = measured_shapes::unused_prefixes(&out);
+    out.unused_prefixes = measured_shapes::unused_prefixes(&out, default_namespace.as_deref(), obj.id());
     if bc_namespace {
         bc_default_namespace(&mut out, own_namespace, utf8, obj.id());
     }
@@ -1590,6 +1590,15 @@ mod tests {
             &format!("Direction = Both; Encoding = UTF8; {dn} {ns}"),
             table
         )));
+        let text_attr = |prefix: &str| {
+            format!(
+                "textelement(Response) {{ textattribute(Ver) {{ NamespacePrefix = '{prefix}'; trigger OnBeforePassVariable() begin Ver := 'v1'; end; }} textelement(Status) {{ trigger OnBeforePassVariable() begin Status := 'ok'; end; }} }}"
+            )
+        };
+        assert!(served(&port(
+            &format!("Direction = Export; Encoding = UTF8; {dn} {ns}"),
+            &text_attr("xsi")
+        )));
         // Not measured: Direction = Both with the text leaf, Import, UTF16 without a default namespace, three prefixes, no
         // Encoding, UseLax, a text format, the empty prefix, a table element with MinOccurs.
         for (props, schema) in [
@@ -1620,6 +1629,39 @@ mod tests {
             (
                 format!("Direction = Export; Encoding = UTF8; {dn} {ns}"),
                 table.replace("XmlName = 'Item';", "MinOccurs = Zero;"),
+            ),
+            // Every cell declares two different, non-empty uris, each different from the element namespace and BC's own
+            // namespace: a prefix uri equal to DefaultNamespace, to BC's own namespace, to the other prefix's, or empty is not
+            // measured.
+            (
+                format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = xsd = 'urn:o', xsi = 'urn:xsi';"),
+                leaf.to_string(),
+            ),
+            (
+                format!("Direction = Export; Encoding = UTF8; DefaultNamespace = 'urn:o'; UseDefaultNamespace = false; Namespaces = xsd = 'urn:xsd', xsi = 'urn:o';"),
+                leaf.to_string(),
+            ),
+            (
+                "Direction = Export; Encoding = UTF8; UseDefaultNamespace = true; Namespaces = xsd = 'urn:microsoft-dynamics-nav/xmlports/x7', xsi = 'urn:xsi';".to_string(),
+                leaf.to_string(),
+            ),
+            (
+                "Direction = Export; Encoding = UTF8; Namespaces = xsd = 'urn:xsd', xsi = 'urn:microsoft-dynamics-nav/xmlports/x7';".to_string(),
+                leaf.to_string(),
+            ),
+            (
+                format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = xsd = 'urn:s', xsi = 'urn:s';"),
+                leaf.to_string(),
+            ),
+            (
+                format!("Direction = Export; Encoding = UTF8; {dn} Namespaces = xsd = '', xsi = 'urn:xsi';"),
+                leaf.to_string(),
+            ),
+            // The text attribute's NamespacePrefix names the second declared prefix in the cell (:209); the first is not
+            // measured.
+            (
+                format!("Direction = Export; Encoding = UTF8; {dn} {ns}"),
+                text_attr("xsd"),
             ),
         ] {
             let l = port(&props, &schema);
