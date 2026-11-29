@@ -45,17 +45,13 @@ fn mark(cell: &Handle, how: Emptied) {
     });
 }
 
-/// The mark of `cell`, an XmlNode cell (none on any other cell).
-pub fn emptied_of(cell: &Handle) -> Option<Emptied> {
-    mark_of(cell)
-}
-
 /// Marks `cell`, the new cell a thaw made for an empty XmlNode whose original carried `how`.
 pub fn set_emptied_of(cell: &Handle, how: Emptied) {
     mark(cell, how);
 }
 
-fn mark_of(cell: &Handle) -> Option<Emptied> {
+/// The mark of `cell`, an XmlNode cell (none on any other cell).
+pub fn emptied_of(cell: &Handle) -> Option<Emptied> {
     EMPTIED.with(|e| {
         e.borrow()
             .iter()
@@ -86,21 +82,21 @@ pub fn mark_cleared(v: &Value) {
 
 /// Marks `v`, the XmlNode variable a SelectSingleNode that found nothing wrote no node to, when it was never assigned.
 pub(super) fn mark_not_found(v: &Value, measured: bool) {
-    if let Some(h) = empty_node(v).filter(|h| mark_of(h).is_none()) {
+    if let Some(h) = empty_node(v).filter(|h| emptied_of(h).is_none()) {
         mark(h, Emptied::NotFound { measured });
     }
 }
 
 /// The receiver is an XmlNode that was never assigned: empty and not marked.
 pub(super) fn never_assigned(r: &Option<&mut Value>) -> bool {
-    r.as_deref().and_then(empty_node).is_some_and(|h| mark_of(h).is_none())
+    r.as_deref().and_then(empty_node).is_some_and(|h| emptied_of(h).is_none())
 }
 
 /// The receiver is an XmlNode that was never assigned before an XmlDocument.SelectSingleNode(path, N) that found nothing.
 pub(super) fn not_found(r: &Option<&mut Value>) -> bool {
     r.as_deref()
         .and_then(empty_node)
-        .is_some_and(|h| mark_of(h) == Some(Emptied::NotFound { measured: true }))
+        .is_some_and(|h| emptied_of(h) == Some(Emptied::NotFound { measured: true }))
 }
 
 #[cfg(test)]
