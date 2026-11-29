@@ -1,4 +1,3 @@
-// The corpus probe ListNewLineExtraCodeCodedLandingRelation.al of corpus pull request 1680 (al-runner issue 9604), whole.
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/properties/devenv-tablerelation-property
 // Scope: in-scope
 // local object: a List page with page code and three CardPart FactBoxes whose third enqueues a page background task, whose
@@ -9,10 +8,13 @@
 // Probe (al-runner issue 9604): the page of ListNewLineExtraCodeCodedRecModify.al's repro, whose Name control, the control
 //   whose SetValue inserts the new line through its table field's OnValidate, declares
 //   TableRelation = "LT NZ3 Tag".Name where(Blocked = const(false)), a Text field that is not the related table's key. The
-//   test types A with a tag row A that is not blocked, with no tag row, with only a blocked tag row A, and with a tag row a in
-//   lower case; and on a variation page whose relation has no where clause, with a tag row A. Each page is opened with
-//   Page.RunModal on a record filtered to one empty group. Readings: what the page and its parts show after each SetValue, the
-//   rows after OK, the detail and stamp tables. Measured on a local BC 29.1 OnPrem w1 container.
+//   test types A with a tag row A that is not blocked, with no tag row, with only a blocked tag row A, with a tag row a in
+//   lower case, and with a tag row AB that only starts with A; and on a variation page whose relation has no where clause, with
+//   a tag row A. Each page is opened with Page.RunModal on a record filtered to one empty group. Readings: what the page and its
+//   parts show after each SetValue, the rows after OK, the detail and stamp tables. In every cell the page shows and saves the
+//   typed A. Measured on a local BC 29.1 OnPrem w1 container; CI measured 27.5, 28.5 and 29.0 with the same values.
+// Not measured: the TableRelation on the table field instead of the page control, a Code field, ValidateTableRelation = false,
+//   and a relation to the related table's key on the landing control.
 // BC versions: 27, 28, 29
 table 83560 "LT NZ3 Line"
 {
@@ -598,7 +600,7 @@ codeunit 83574 "LT NZ3 Tests"
 
     [Test]
     [HandlerFunctions('LinesHandler')]
-    procedure NewLine_LandingControlWithTableRelationRelatedRowInOtherCase_ShowsAndSavesTheRow()
+    procedure NewLine_LandingControlWithTableRelationRelatedRowInOtherCase_KeepsTypedCase()
     var
         Opener: Codeunit "LT NZ3 Opener";
     begin
@@ -619,6 +621,21 @@ codeunit 83574 "LT NZ3 Tests"
     begin
         Initialize();
         AddTag(1, 'A', false);
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure NewLine_LandingControlWithTableRelationRelatedRowStartsWithTyped_KeepsTypedValue()
+    var
+        Opener: Codeunit "LT NZ3 Opener";
+    begin
+        Initialize();
+        AddTag(1, 'AB', false);
         Opener.Open('G1');
         Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 ', Shown);
         Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());

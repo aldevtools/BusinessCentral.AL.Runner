@@ -746,12 +746,13 @@ impl Session {
     }
 
     /// Whether a control with a TableRelation is the measured relation shape of the landing control
-    /// (ListNewLineExtraCodeCodedLandingRelation.al, corpus pull request 1680, open): a field control of Rec with an OnValidate
-    /// of its own and no extension trigger, over a Text field outside the primary key, without TableRelation or extension
-    /// trigger, whose OnValidate inserts the line (`routine_calls`); its TableRelation names a Text field outside the primary
-    /// key of one table, with no `where` part (:615) or one `const` condition (:556-600). A `filter` condition, two
-    /// conditions, another target and a related value are the neighbors; the value typed is never looked up (:571 no row,
-    /// :585 the row filtered out, :600 the row in another case: BC shows and saves what was typed).
+    /// (ListNewLineExtraCodeCodedLandingRelation.al, corpus pull request 1680, open): a field control of Rec with an
+    /// OnValidate of its own and no extension trigger, over a Text field outside the primary key, without TableRelation
+    /// or extension trigger, whose OnValidate inserts the line (`routine_calls`); its TableRelation names a Text field
+    /// outside the primary key of one table, with no `where` part (:618) or one `const` condition (:559-603, :633). A
+    /// `filter` condition, two conditions, another target and a related value are the neighbors; the value typed is
+    /// never looked up (:574 no row, :588 the row filtered out, :603 the row in another case, :633 a row that starts
+    /// with it: BC shows and saves what was typed).
     fn coded_landing_related_field(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
         let ir::Binding::Field(f) = control.binding else {
             return false;

@@ -1,5 +1,5 @@
 //! The built-in View and Edit of a list without a card, and a reopen of the same TestPage variable after them (al-runner issue
-//! 8501; corpus PR 1467, open: testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC of each supported major).
+//! 8501; corpus PR 1467, merged: testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC of each supported major).
 //! The pinned corpus does not hold the probe yet, so these tests keep its measured paths and the refusals around them.
 
 use al_builtins::native::Signal;
