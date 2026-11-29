@@ -15,6 +15,9 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/s
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/Neighbors.al");
 
+/// The neighbors the review of PR 9610 asks for, each with BC's answer (3 runs of 3 on BC 29.1).
+const REVIEW: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/ReviewNeighbors.al");
+
 /// The ascending views pass, flagged with the new entry: one field no key begins with (the repro of 9603), the whole secondary
 /// key and the primary key written out. The descending ones are measured too and keep main's refusal.
 #[test]
@@ -43,6 +46,23 @@ fn issue_9603_probe_cells() {
 fn issue_9603_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ2 Nb Tests");
     assert_eq!(o.len(), 4);
+    for (name, r, _) in &o {
+        match r {
+            Outcome::NotRun(why) => assert!(
+                why.starts_with("CurrPage.Update on a page that shows no row"),
+                "{name}: {why}"
+            ),
+            _ => panic!("{name}: {r:?}"),
+        }
+    }
+}
+
+/// A view sorted on a field in no key, and the probe's page opened on a record handed descending, keep main's refusal at the
+/// landing's refresh: the gate takes only what the cells measure (review of PR 9610, 11:38Z).
+#[test]
+fn issue_9610_review_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ2 Review Nb Tests");
+    assert_eq!(o.len(), 2);
     for (name, r, _) in &o {
         match r {
             Outcome::NotRun(why) => assert!(

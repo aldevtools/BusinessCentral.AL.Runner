@@ -1656,12 +1656,14 @@ fn measured_first_open(s: &crate::pages::PageState) -> bool {
         && calls.next().is_none()
 }
 
-/// Notes whether a record handed to page `st` at its open is in the primary key with no ad hoc sort order
-/// (`PageState::open_handed_primary`, read by `coded_view_sorted`).
+/// Notes whether a record handed to page `st` at its open is in the primary key, ascending, with no ad hoc sort order, as
+/// the cells of ListNewLineExtraCodeCodedSortedView.al hand theirs (`PageState::open_handed_primary`, read by
+/// `coded_view_sorted`); a record handed descending keeps main's way (review of al-runner PR 9610, 11:38Z; the neighbor
+/// NewLine_ViewSortedRecordHandedDescending).
 fn note_handed_primary(st: &St, record: Option<&Rec>) {
     st.borrow_mut().open_handed_primary = record.is_some_and(|r| {
         let r = r.borrow();
-        r.key == 0 && r.adhoc.is_none()
+        r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
     });
 }
 

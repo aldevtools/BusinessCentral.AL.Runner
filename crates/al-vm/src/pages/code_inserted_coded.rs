@@ -181,8 +181,7 @@ impl Session {
             }
         });
         // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
-        let base = engine.tables.get(table.object as usize).cloned().flatten();
-        let base = base.as_ref().unwrap_or(&table);
+        let base = engine.tables.get(table.object as usize).and_then(Option::as_ref).unwrap_or(&table);
         let pinned = properties
             .iter()
             .all(|p| super::code_inserted_new_line::pinned_property(p) || Self::coded_sorting_view(p, base));
@@ -191,16 +190,21 @@ impl Session {
     }
 
     /// Whether page property `(name, value)` of a host of the page-with-code shape is a SourceTableView that only sorts, as
-    /// the cells of ListNewLineExtraCodeCodedSortedView.al (corpus pull request 1679, open) sort: ascending, on one field no
-    /// key begins with (:976), or on the two fields of a key, a secondary key (:1004) or the primary key written out (:1032).
-    /// Descending views (:990, :1018) are measured, but `code_inserted_open` takes ascending views only.
+    /// the cells of ListNewLineExtraCodeCodedSortedView.al (corpus pull request 1679, open) sort: ascending, on the second
+    /// field of a two-field key, which no key begins with (:976), or on the two fields of a key, a secondary key (:1004) or
+    /// the primary key written out (:1032). Descending views (:990, :1018) are measured, but `code_inserted_open` takes
+    /// ascending views only. A field in no key keeps main's way (review of al-runner PR 9610, 11:38Z; the neighbor
+    /// NewLine_ViewSortedOnAFieldInNoKey).
     fn coded_sorting_view((name, value): &(String, String), table: &al_data::TableDef) -> bool {
         if !name.eq_ignore_ascii_case("SourceTableView") {
             return false;
         }
         match crate::views::sorting_only(table, value) {
             Some((fields, true)) => match fields.as_slice() {
-                [f] => !table.keys.iter().any(|k| k.first() == Some(f)),
+                [f] => {
+                    !table.keys.iter().any(|k| k.first() == Some(f))
+                        && table.keys.iter().any(|k| k.len() == 2 && k[1] == *f)
+                }
                 [_, _] => table.keys.iter().any(|k| k.as_slice() == fields.as_slice()),
                 _ => false,
             },
@@ -219,7 +223,7 @@ impl Session {
         let rec = self.page_rec(st);
         let engine = self.engine();
         // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
-        let Some(table) = engine.tables.get(rec.borrow().table as usize).cloned().flatten() else {
+        let Some(table) = engine.tables.get(rec.borrow().table as usize).and_then(Option::as_ref) else {
             return Ok(false);
         };
         let Some(view) = engine.program.objects[st.borrow().object as usize]
