@@ -384,18 +384,15 @@ codeunit 63109 Pinger
 // install code raises the event the binding catches: refused (red: the bound subscriber ran and logged `caught`).
 #[test]
 fn an_event_a_binding_left_by_a_stopped_subscriber_would_catch_is_refused() {
-    let dep = dependency("S.SetHolder(H); H.SetSub(S); BindSubscription(S); GlobalLanguage(-5);")
-        .replacen(
-            "        Log: Record Log;\n    begin\n        if Session",
-            "        Log: Record Log;\n        S: Codeunit ManualSub;\n        H: Codeunit Holder;\n    begin\n        if Session",
-            1,
-        )
-        .replacen(
-            "        Log: Record Log;\n    begin",
-            "        Log: Record Log;\n        P: Codeunit Pinger;\n    begin\n        P.Ping();",
-            1,
-        )
-        + BINDING_OBJECTS;
+    let dep = dependency_with_var(
+        "S: Codeunit ManualSub;\n        H: Codeunit Holder;",
+        "S.SetHolder(H); H.SetSub(S); BindSubscription(S); GlobalLanguage(-5);",
+    )
+    .replacen(
+        "        Log: Record Log;\n    begin",
+        "        Log: Record Log;\n        P: Codeunit Pinger;\n    begin\n        P.Ping();",
+        1,
+    ) + BINDING_OBJECTS;
     let got = outcome_of(&[
         (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
         (DEP_ID, &[], "Partner Co", dep),
@@ -409,13 +406,18 @@ const USER_ACCOUNT_HELPER: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.N
     type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { } } }
 "#;
 
-/// The rows of the dependency app whose subscriber declares `var` and runs `fail`.
-fn rows_with_var(var: &str, fail: &str, extra: &str) -> Outcome {
-    let dep = dependency(fail).replacen(
+/// The dependency app whose subscriber declares `var` and runs `fail`.
+fn dependency_with_var(var: &str, fail: &str) -> String {
+    dependency(fail).replacen(
         "        Log: Record Log;\n    begin\n        if Session",
         &format!("        Log: Record Log;\n        {var}\n    begin\n        if Session"),
         1,
-    );
+    )
+}
+
+/// The rows of the dependency app whose subscriber declares `var` and runs `fail`.
+fn rows_with_var(var: &str, fail: &str, extra: &str) -> Outcome {
+    let dep = dependency_with_var(var, fail);
     outcome_of(&[
         (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
         (DEP_ID, &[], "Partner Co", format!("{extra}{dep}")),
@@ -655,10 +657,7 @@ fn a_stop_after_an_earlier_apps_temp_file_keeps_mains_install_run() {
 #[test]
 fn a_stop_that_made_a_temp_file_is_refused() {
     let got = rows_with_var("F: File;", "F.CreateTempFile(); F.Close(); GlobalLanguage(-5);", "");
-    match got {
-        Outcome::NotRun(why) => assert!(why.contains("temp_files"), "{why}"),
-        other => panic!("expected the refusal, got {other:?}"),
-    }
+    expect_refused_for(got, "temp_files");
 }
 
 // Review of PR 9620, round 4 (H1): an earlier app's install code copied a RecordRef by assignment; its handles are gone
@@ -833,11 +832,7 @@ fn on_dotnet(apps: &[(&str, &[&str], &str, String)]) -> Outcome {
 
 /// The dependency app whose subscriber declares a StringBuilder `B` and runs `fail`.
 fn dependency_with_builder(fail: &str) -> String {
-    let dep = dependency(fail).replacen(
-        "        Log: Record Log;\n    begin\n        if Session",
-        "        Log: Record Log;\n        B: DotNet Builder;\n    begin\n        if Session",
-        1,
-    );
+    let dep = dependency_with_var("B: DotNet Builder;", fail);
     format!("{STRING_BUILDER}{dep}")
 }
 
@@ -878,10 +873,7 @@ fn a_stop_that_made_a_host_dotnet_call_is_refused() {
             dependency_with_builder("B := B.StringBuilder(); B.Insert(0, 'x'); GlobalLanguage(-5);"),
         ),
     ]);
-    match got {
-        Outcome::NotRun(why) => assert!(why.contains("dotnet"), "{why}"),
-        other => panic!("expected the refusal, got {other:?}"),
-    }
+    expect_refused_for(got, "dotnet");
 }
 
 // Same audit item, the earlier-app shape: an earlier app's install code made a host call; the stopped subscriber made none,
@@ -1126,11 +1118,7 @@ fn a_stop_after_an_earlier_apps_crm_registration_keeps_mains_install_run() {
 // Same finding (L3): the stopped subscriber wrote a row through the earlier app's connection: refused.
 #[test]
 fn a_stop_that_wrote_a_crm_row_is_refused() {
-    let dep = dependency("C.Name := 'x'; C.Insert(); GlobalLanguage(-5);").replacen(
-        "        Log: Record Log;\n    begin\n        if Session",
-        "        Log: Record Log;\n        C: Record ACrm;\n    begin\n        if Session",
-        1,
-    );
+    let dep = dependency_with_var("C: Record ACrm;", "C.Name := 'x'; C.Insert(); GlobalLanguage(-5);");
     expect_refused_for(after_earlier_app_with(A_REGISTERS_CRM, A_CRM, dep), "crm_stores");
 }
 
@@ -1139,11 +1127,8 @@ fn a_stop_that_wrote_a_crm_row_is_refused() {
 // back to main's (al-vm `stop_left.rs`) and the install code runs as on main (red: refused as "events.event_stats.active").
 #[test]
 fn a_stop_after_a_local_binding_keeps_mains_install_run() {
-    let dep = dependency("BindSubscription(S); GlobalLanguage(-5);").replacen(
-        "        Log: Record Log;\n    begin\n        if Session",
-        "        Log: Record Log;\n        S: Codeunit ManualSub;\n    begin\n        if Session",
-        1,
-    ) + BINDING_OBJECTS;
+    let dep =
+        dependency_with_var("S: Codeunit ManualSub;", "BindSubscription(S); GlobalLanguage(-5);") + BINDING_OBJECTS;
     expect_main_rows(outcome_of(&[
         (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
         (DEP_ID, &[], "Partner Co", dep),
@@ -1166,10 +1151,9 @@ table 63110 DateKey
 // (red: refused as "tx.failed_sql_rename").
 #[test]
 fn a_stop_by_a_sql_range_rename_of_a_local_record_keeps_mains_install_run() {
-    let dep = dependency("D.Dk := 20240102D; D.Insert(); D.Get(20240102D); D.Rename(17530102D);").replacen(
-        "        Log: Record Log;\n    begin\n        if Session",
-        "        Log: Record Log;\n        D: Record DateKey;\n    begin\n        if Session",
-        1,
+    let dep = dependency_with_var(
+        "D: Record DateKey;",
+        "D.Dk := 20240102D; D.Insert(); D.Get(20240102D); D.Rename(17530102D);",
     ) + DATE_KEY;
     expect_main_rows(outcome_of(&[
         (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
@@ -1181,11 +1165,7 @@ fn a_stop_by_a_sql_range_rename_of_a_local_record_keeps_mains_install_run() {
 // it and its frame dropped the File without Close, so the count of open Files (`placeholder_files`) is not main's: refused.
 #[test]
 fn a_stop_that_dropped_an_open_file_is_refused() {
-    let dep = dependency("F.Open('a.txt'); GlobalLanguage(-5);").replacen(
-        "        Log: Record Log;\n    begin\n        if Session",
-        "        Log: Record Log;\n        F: File;\n    begin\n        if Session",
-        1,
-    );
+    let dep = dependency_with_var("F: File;", "F.Open('a.txt'); GlobalLanguage(-5);");
     let a_install = "F.TextMode(true); F.Create('a.txt'); F.Write('x'); F.Close();";
     expect_refused_for(after_earlier_app_with(a_install, "", dep), "placeholder_files");
 }
