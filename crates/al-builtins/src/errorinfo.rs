@@ -6,7 +6,7 @@
 //! `native_for`.
 
 use crate::describe::Describe;
-use crate::native::{Ctx, NativeFn, Signal, unsupported};
+use crate::native::{CodeunitShape, Ctx, NativeFn, ProcedureLookup, Signal, unsupported};
 use crate::signature::Signature;
 use crate::value::{ErrorInfoBuilt, ErrorInfoState, LibraryValue, Value};
 use std::cell::RefCell;
@@ -378,6 +378,11 @@ const ASSUMED_TAKEN: [&str; 18] = [
     "ToInt32",
 ];
 
+/// The codeunit id an AddAction argument names, `None` for 0 and a negative number.
+fn codeunit_id(codeunit: i32) -> Option<u32> {
+    u32::try_from(codeunit).ok().filter(|&id| id > 0)
+}
+
 /// `AddAction` whose method is not `Run` in any letter case. The cells of an undeclared name all use the three-argument call,
 /// the name spelled as listed, on a compiled codeunit of the app under test of no Subtype with neither an OnRun trigger nor
 /// TableNo (73027, EnTErrorInfoRaise.al:9, declares only `DoAction` and `Other`): there one of `REFUSED_MEMBERS` raises its
@@ -387,8 +392,7 @@ const ASSUMED_TAKEN: [&str; 18] = [
 /// a negative id) main's answer stays, the action is taken. Every other shape refuses: a `REFUSED_MEMBERS` name in any other
 /// shape (main took the action), and an undeclared name in any other shape or not listed.
 fn add_named_action(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Result<(), Signal> {
-    use crate::native::{CodeunitShape, ProcedureLookup};
-    let id = u32::try_from(codeunit).ok().filter(|&id| id > 0);
+    let id = codeunit_id(codeunit);
     let shape = id.map(|id| c.codeunit_shape(id));
     let lookup = id.map_or(ProcedureLookup::Unknown, |id| c.codeunit_procedure(id, method));
     let measured_shape = args == 3
@@ -424,12 +428,8 @@ fn add_named_action(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Re
 /// EnTErrorInfoRunAction.al): on a codeunit of no Subtype whose OnRun trigger and TableNo are both there or both absent
 /// it fails with the unknown-type error; codeunit 0 and an id no codeunit has take the action.
 fn add_run_action(c: &dyn Ctx, codeunit: i32, method: &str) -> Result<(), Signal> {
-    use crate::native::CodeunitShape;
     let spelled = method == "Run" || method == "run";
-    let shape = u32::try_from(codeunit)
-        .ok()
-        .filter(|&id| id > 0)
-        .map(|id| c.codeunit_shape(id));
+    let shape = codeunit_id(codeunit).map(|id| c.codeunit_shape(id));
     match (spelled, codeunit, shape) {
         (true, 0, _) | (true, _, Some(CodeunitShape::Missing)) => {}
         (true, _, Some(CodeunitShape::Normal { .. })) => {
