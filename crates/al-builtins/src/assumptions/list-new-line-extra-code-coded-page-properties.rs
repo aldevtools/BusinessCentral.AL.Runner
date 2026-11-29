@@ -1,0 +1,11 @@
+ListNewLineExtraCodeCodedPageProperties => {
+    id: "list-new-line-extra-code-coded-page-properties",
+    assumed: "A List page of the page-with-code shape with other code (list-new-line-extra-code-coded) that also carries the properties a real page has, each in the value form the cells give it: on the page Caption, Editable = true and Extensible = false; on the repeater Caption and IndentationColumn = 0; on its field controls Caption, ToolTip, Style = Strong, BlankZero = true, DrillDown = false, Lookup = false, ObsoleteState = Pending with ObsoleteTag and ObsoleteReason, and StyleExpr, Visible, Editable and CaptionClass as expressions that call nothing; action groups with a Caption, actions with Caption, Image, ToolTip and Visible and Enabled expressions that call nothing, promoted actionrefs and a Prompting action; part controls without ApplicationArea or with UpdatePropagation = SubPart, and a Notes systempart; part pages with Caption, Editable = false, UsageCategory, ApplicationArea and Extensible = false, whose controls carry Caption, ToolTip, MultiLine = true, ShowCaption = false and a StyleExpr that calls nothing, sit in a group with a Caption, show a field of a temporary record through a read-only expression, and may have an OnDrillDown trigger, whose actions carry Caption, Image and ToolTip. The open, the landing, the refresh and the later steps run as on the page without them; the page is flagged from its open on. Any other property, value form or trigger keeps the earlier behavior.",
+    tests: "No Microsoft test: al-runner issue 9602 (the reporter's repro, 1 test, green on real Business Central 29.1).",
+    probe: "Corpus pull request 1682 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedPageProperties.al, the cells :1300-1366, 5 tests: every kind at once :1300 (the repro of 9602), the page's own and the repeater's properties :1314, the field control properties :1328, the actions :1342, the FactBoxes area over the parts with their properties :1356; green on a local Business Central 29.1 container, 3 runs of 3.",
+    awaiting: Awaiting {
+        issues: &[9602],
+        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedPageProperties.al"],
+        since: "2026-11-29",
+    },
+}

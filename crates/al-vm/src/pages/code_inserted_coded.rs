@@ -62,6 +62,8 @@
 //! therefore set a field or log into another table, but not write the page's table (issue 8848). At `Update(false)` the row
 //! and Rec may both have changed since the save (issue 8849, `SavedView::rec_free`, corpus pull request 1542); `Update(true)`
 //! keeps Rec and the writes as saved (`update_after_code_inserted_save`).
+//! A page of that shape may also carry the properties a real page has (issue 9602, corpus pull request 1682,
+//! `PropertyKinds::Wide`, the section at the end of this file).
 
 use super::pinned_shape::TestCall;
 use super::state::{CodedLine, FactboxStep};
@@ -123,6 +125,14 @@ impl Session {
     ///   (ListNewLineExtraCodeCodedSecondSetValue.al:859), and no trigger but OnValidate; actions with no property but
     ///   ApplicationArea and no trigger but OnAction; three part controls (`coded_extra_parts`).
     pub(super) fn coded_extra_shape(&self, st: &St) -> Result<bool, Signal> {
+        Ok(self.coded_extra_shape_as(st, PropertyKinds::Plain)?
+            || self.coded_extra_shape_as(st, PropertyKinds::Wide)?)
+    }
+
+    /// `coded_extra_shape` with the properties `kinds` takes: the cells' plain ones, or also the kinds of
+    /// ListNewLineExtraCodeCodedPageProperties.al (`code_inserted_coded_props.rs`, issue 9602).
+    pub(super) fn coded_extra_shape_as(&self, st: &St, kinds: PropertyKinds) -> Result<bool, Signal> {
+        let wide = kinds == PropertyKinds::Wide;
         let page_object = st.borrow().object as usize;
         let unextended = page_of(&self.engine(), st).extensions.is_empty();
         let active = self.has_bound_subscriber(page_object);
@@ -153,34 +163,42 @@ impl Session {
         let host_triggers = triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"];
         let table = self.table(&self.page_rec(st))?;
         let controls = page.controls.iter().all(|c| {
-            let props = |allowed: &[&str]| {
+            let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
+                wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
+            };
+            let props = |allowed: &[&str], place: Place| {
                 c.props
                     .iter()
-                    .all(|(k, v)| allowed.contains(&k.as_str()) && Self::plain_prop(k, v))
+                    .all(|(k, v)| (allowed.contains(&k.as_str()) && Self::plain_prop(k, v)) || wide_prop(place, k, v))
             };
             let triggers = |allowed: &str| c.triggers.iter().all(|(n, _)| n == allowed);
-            let own =
-                c.owner.is_none() && c.ext_triggers.is_empty() && c.run_object.is_none() && c.action_ref.is_none();
+            // A promoted actionref (:1342) declares nothing of its own.
+            let action_ref = c.action_ref.is_none()
+                || (wide && c.kind == ir::ControlKind::Action && c.props.is_empty() && c.triggers.is_empty());
+            let own = c.owner.is_none() && c.ext_triggers.is_empty() && c.run_object.is_none() && action_ref;
             // A TableRelation only on a control the later SetValue may write (ListNewLineExtraCodeCodedSecondSetValue.al:859,
             // the Rel page; review of al-runner PR 8847, 01:00Z): a control without code keeps main's way, and so does a table
             // field with an OnValidate of its own (the #8847 final clause).
             let related = c.prop("tablerelation").is_some();
             own && match c.kind {
-                ir::ControlKind::Repeater => c.props.is_empty() && c.triggers.is_empty(),
+                ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
                 ir::ControlKind::Field => {
                     matches!(c.binding, ir::Binding::Field(_) | ir::Binding::Var(_))
-                        && props(&["applicationarea", "editable", "tablerelation"])
+                        && props(&["applicationarea", "editable", "tablerelation"], Place::HostField)
                         && triggers("onvalidate")
                         && (!related || Self::coded_related_value_field(&engine, c, &table))
                 }
-                ir::ControlKind::Action => props(&["applicationarea"]) && triggers("onaction"),
+                ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),
+                ir::ControlKind::ActionGroup => wide && props(&[], Place::HostActionGroup) && c.triggers.is_empty(),
                 ir::ControlKind::Part => c.triggers.is_empty(),
                 _ => false,
             }
         });
-        let pinned = properties.iter().all(super::code_inserted_new_line::pinned_property);
+        let pinned = properties
+            .iter()
+            .all(|p| super::code_inserted_new_line::pinned_property(p) || (wide && Self::coded_wide_page_property(p)));
         drop(engine);
-        Ok(split && pinned && host_triggers && controls && self.coded_extra_parts(st)?)
+        Ok(split && pinned && host_triggers && controls && self.coded_extra_parts(st, kinds)?)
     }
 
     /// Whether `value` of property `name` of a control is as the cells write it: ApplicationArea and a SubPageLink as written,
@@ -199,7 +217,9 @@ impl Session {
     /// actions with no property but ApplicationArea and no trigger but OnAction; the first part's only trigger
     /// OnAfterGetRecord, the second none, the third OnAfterGetCurrRecord, which enqueues a page background task, and
     /// OnPageBackgroundTaskCompleted, and OnPageBackgroundTaskError as well (ListNewLineExtraCodeCodedTaskError.al:135-192).
-    fn coded_extra_parts(&self, st: &St) -> Result<bool, Signal> {
+    fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds) -> Result<bool, Signal> {
+        let wide = kinds == PropertyKinds::Wide;
+        let host_object = st.borrow().object as usize;
         let key = self.table(&self.page_rec(st))?.keys[0].clone();
         let parts = st.borrow().parts.clone();
         let engine = self.engine();
@@ -215,34 +235,53 @@ impl Session {
         for ((idx, part), want) in parts.iter().zip(wanted) {
             let control = &page.controls[*idx];
             let control_ok = Self::part_linked_on_key(control, &key)
-                && control
-                    .props
-                    .iter()
-                    .all(|(k, v)| matches!(k.as_str(), "applicationarea" | "subpagelink") && Self::plain_prop(k, v));
+                && control.props.iter().all(|(k, v)| {
+                    (matches!(k.as_str(), "applicationarea" | "subpagelink") && Self::plain_prop(k, v))
+                        || (wide && Self::coded_wide_control_prop(&engine, host_object, Place::HostPart, k, v))
+                });
             let part_object = part.borrow().object as usize;
             let part_page = page_of(&engine, part);
             let mut names: Vec<&str> = part_page.triggers.iter().map(|(n, _)| n.as_str()).collect();
             names.sort_unstable();
             let part_controls = part_page.controls.iter().all(|c| {
-                let props = c
-                    .props
-                    .iter()
-                    .all(|(k, v)| k == "applicationarea" && Self::plain_prop(k, v));
+                let place = match c.kind {
+                    ir::ControlKind::Group => Place::PartGroup,
+                    ir::ControlKind::Action => Place::PartAction,
+                    _ => Place::PartField,
+                };
+                let props = c.props.iter().all(|(k, v)| {
+                    (k == "applicationarea" && Self::plain_prop(k, v))
+                        || (wide && Self::coded_wide_control_prop(&engine, part_object, place, k, v))
+                });
                 let own =
                     c.owner.is_none() && c.ext_triggers.is_empty() && c.run_object.is_none() && c.action_ref.is_none();
+                // The repro's part shows a field of a temporary record through a read-only binding, and has an OnDrillDown
+                // trigger, which no measured call runs (:1300, :1356).
+                let binding = match c.binding {
+                    ir::Binding::Field(_) | ir::Binding::Var(_) => true,
+                    ir::Binding::Expr(r) => wide && Self::pure_routine(&engine, part_object, r),
+                    _ => false,
+                };
                 own && props
                     && match c.kind {
                         ir::ControlKind::Field => {
-                            matches!(c.binding, ir::Binding::Field(_) | ir::Binding::Var(_)) && c.triggers.is_empty()
+                            // The read-only binding of a field of a temporary record has its setter (`__sourceset`), which
+                            // only a SetValue on the part's control runs.
+                            let setter = |n: &str| n == "__sourceset" && matches!(c.binding, ir::Binding::Expr(_));
+                            binding
+                                && c.triggers
+                                    .iter()
+                                    .all(|(n, _)| wide && (n == "ondrilldown" || setter(n)))
                         }
                         ir::ControlKind::Action => c.triggers.iter().all(|(n, _)| n == "onaction"),
+                        ir::ControlKind::Group => wide && c.triggers.is_empty(),
                         _ => false,
                     }
             });
-            let properties = engine.program.objects[part_object]
-                .properties
-                .iter()
-                .all(|(k, _)| matches!(k.to_ascii_lowercase().as_str(), "pagetype" | "sourcetable"));
+            let properties = engine.program.objects[part_object].properties.iter().all(|p| {
+                matches!(p.0.to_ascii_lowercase().as_str(), "pagetype" | "sourcetable")
+                    || (wide && Self::coded_wide_part_page_property(p))
+            });
             let enqueues = !want.contains(&"onaftergetcurrrecord")
                 || part_page
                     .triggers
@@ -330,6 +369,11 @@ impl Session {
         }
         st.borrow_mut().coded_objects = objects;
         coded_assume(st);
+        // A page that takes the steps only with the property kinds of ListNewLineExtraCodeCodedPageProperties.al runs under
+        // their assumption from its open on.
+        if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
+        }
         st.borrow_mut().coded_line = CodedLine::EmptyOpen;
         let before = self.store.change_counter();
         self.with_blank_landing(st, |s| s.sync_parts_at_open(st))?;
@@ -812,5 +856,128 @@ impl Session {
         }
         let rows = self.view_rows(&probe, 1001)?;
         Ok((rows.len() <= 1000).then_some(rows))
+    }
+}
+
+// The properties a page of the page-with-code shape with other code (`CodedObjects::Extra`, `code_inserted_coded.rs`) may
+// carry beyond the plain ones of its cells (al-runner issue 9602): ListNewLineExtraCodeCodedPageProperties.al (corpus pull
+// request 1682, open, 5 of 5 green on Business Central 29.1 in 3 runs) measures the repro of the issue, which carries every kind
+// below at once (:1300), and four pages that carry one kind each over the cells' page: the page's own properties (:1314), the
+// field controls' (:1328), the actions (:1342) and the FactBoxes area over parts with their properties (:1356). In each cell
+// BC shows and saves the rows as on the page without them. `coded_extra_shape` takes them under `PropertyKinds::Wide`; a page
+// that needs them runs under the assumption `list-new-line-extra-code-coded-page-properties`.
+//
+// Each property is taken with the value form the cells give it: a caption, tooltip, image or obsolete text as a literal; the
+// flags the cells set as the literal they set (Editable = true on the page and false on its parts, Extensible = false,
+// BlankZero = true, DrillDown and Lookup = false, MultiLine = true, ShowCaption = false, IndentationColumn = 0, Style = Strong,
+// ObsoleteState = Pending, UpdatePropagation = SubPart); an expression (Visible, Editable and Enabled on a control,
+// CaptionClass) only as one that calls nothing (`pure_routine`), as the cells' variables, array elements, fields of Rec and
+// comparisons of them with a literal are; and StyleExpr only as a name. A systempart is no control of the page (`al-sema`\n// pages.rs).
+/// Which properties `coded_extra_shape` takes: the cells' plain ones, or also those of ListNewLineExtraCodeCodedPageProperties.al.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PropertyKinds {
+    Plain,
+    Wide,
+}
+
+/// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
+#[derive(Clone, Copy)]
+pub(super) enum Place {
+    HostRepeater,
+    HostField,
+    HostActionGroup,
+    HostAction,
+    HostPart,
+    PartGroup,
+    PartField,
+    PartAction,
+}
+
+/// Whether `value` is the literal `want`, in any case.
+fn lit(value: &ir::PropVal, want: &str) -> bool {
+    matches!(value, ir::PropVal::Lit(v) if v.trim().trim_matches('\'').eq_ignore_ascii_case(want))
+}
+
+impl Session {
+    /// Whether host page property `(name, value)`, beyond `pinned_property`, is one the repro of 9602 and the page cell declare
+    /// (:1300, :1314): Caption, Editable = true, Extensible = false.
+    pub(super) fn coded_wide_page_property((name, value): &(String, String)) -> bool {
+        match name.to_ascii_lowercase().as_str() {
+            "caption" => true,
+            "editable" => value.trim().eq_ignore_ascii_case("true"),
+            "extensible" => value.trim().eq_ignore_ascii_case("false"),
+            _ => false,
+        }
+    }
+
+    /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1356): PageType and
+    /// SourceTable as the cells' parts do, Caption, Editable = false, UsageCategory, ApplicationArea, Extensible = false.
+    pub(super) fn coded_wide_part_page_property((name, value): &(String, String)) -> bool {
+        match name.to_ascii_lowercase().as_str() {
+            "pagetype" | "sourcetable" | "caption" | "usagecategory" | "applicationarea" => true,
+            "editable" | "extensible" => value.trim().eq_ignore_ascii_case("false"),
+            _ => false,
+        }
+    }
+
+    /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
+    /// form they carry it.
+    pub(super) fn coded_wide_control_prop(
+        engine: &crate::Engine,
+        object: usize,
+        place: Place,
+        name: &str,
+        value: &ir::PropVal,
+    ) -> bool {
+        let pure = || matches!(value, ir::PropVal::Routine(r) if Self::pure_routine(engine, object, *r));
+        let text = || matches!(value, ir::PropVal::Lit(_));
+        // BC compiles StyleExpr on the client when the page opens, and the runner does not evaluate it: the cells name a variable
+        // or a field of Rec (:1328, :1356); an expression there fails on BC (the neighbor NewLine_StyleExprAsAnExpression).
+        let named = || matches!(value, ir::PropVal::Lit(v) if !v.contains(['(', ')', '[', ']', '+', '-', '*', '/', '<', '>', '=']));
+        match (place, name) {
+            (Place::HostRepeater, "caption") => text(),
+            (Place::HostRepeater, "indentationcolumn") => lit(value, "0") || pure(),
+            (Place::HostField, "applicationarea" | "caption" | "tooltip" | "obsoletetag" | "obsoletereason") => text(),
+            (Place::HostField, "editable") => lit(value, "false") || pure(),
+            (Place::HostField, "styleexpr") => named(),
+            (Place::HostField, "visible" | "captionclass") => pure(),
+            (Place::HostField, "style") => lit(value, "strong"),
+            (Place::HostField, "blankzero") => lit(value, "true"),
+            (Place::HostField, "drilldown" | "lookup") => lit(value, "false"),
+            (Place::HostField, "obsoletestate") => lit(value, "pending"),
+            (Place::HostActionGroup, "caption") => text(),
+            (Place::HostAction, "applicationarea" | "caption" | "image" | "tooltip") => text(),
+            (Place::HostAction, "visible" | "enabled") => pure(),
+            (Place::HostPart, "applicationarea" | "subpagelink") => text(),
+            (Place::HostPart, "updatepropagation") => lit(value, "subpart"),
+            (Place::PartGroup, "caption") => text(),
+            (Place::PartField, "applicationarea" | "caption" | "tooltip") => text(),
+            (Place::PartField, "multiline") => lit(value, "true"),
+            (Place::PartField, "showcaption") => lit(value, "false"),
+            (Place::PartField, "styleexpr") => named(),
+            (Place::PartAction, "applicationarea" | "caption" | "image" | "tooltip") => text(),
+            _ => false,
+        }
+    }
+
+    /// Whether routine `routine` of object `object` (a property expression or a read-only binding) calls nothing: every
+    /// expression is a constant, a load, an operator, a conversion or a field of a record (`for_each_expr_post`).
+    pub(super) fn pure_routine(engine: &crate::Engine, object: usize, routine: usize) -> bool {
+        let Some(r) = engine.program.objects.get(object).and_then(|o| o.routines.get(routine)) else {
+            return false;
+        };
+        let mut pure = true;
+        al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| {
+            pure &= matches!(
+                e,
+                ir::Expr::Const(_)
+                    | ir::Expr::Load(_)
+                    | ir::Expr::Unary(..)
+                    | ir::Expr::Binary(..)
+                    | ir::Expr::Convert(..)
+                    | ir::Expr::FieldOf(..)
+            );
+        });
+        pure
     }
 }
