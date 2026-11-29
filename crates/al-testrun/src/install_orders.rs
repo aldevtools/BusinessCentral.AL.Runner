@@ -58,10 +58,18 @@ pub(crate) const SHOWN_DIFFERENCES: usize = 3;
 /// Whether app `app` (index in `Program::apps`) counts as Microsoft's: its manifest's publisher is `Microsoft`, or no
 /// manifest gave a publisher (then the app keeps the rules of amendment 6: no partner rule without the fact).
 fn is_microsoft(lowered: &Lowered, app: u32) -> bool {
-    lowered.program.apps.get(app as usize).is_none_or(|a| {
-        let p = a.publisher.trim();
-        p.is_empty() || p.eq_ignore_ascii_case("Microsoft")
-    })
+    lowered
+        .program
+        .apps
+        .get(app as usize)
+        .is_none_or(|a| is_microsoft_publisher(&a.publisher))
+}
+
+/// [`is_microsoft`] on a manifest's publisher `publisher`, for the compile roots that come before the program
+/// (`runtime/corpus.rs`).
+pub(crate) fn is_microsoft_publisher(publisher: &str) -> bool {
+    let p = publisher.trim();
+    p.is_empty() || p.eq_ignore_ascii_case("Microsoft")
 }
 
 /// Whether app `app` is a partner app: its manifest names a publisher, and it is not Microsoft ([`is_microsoft`]).

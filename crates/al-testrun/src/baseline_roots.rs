@@ -253,7 +253,11 @@ impl RootRun<'_> {
         };
         let app = self.lowered.program.objects[self.roots[company_roots[0]].0].app;
         for company in companies {
-            session.reset_single_instances();
+            // Backup companies start their SingleInstance state again (amendment 9). The plain run of a dependency app's
+            // roots keeps it, and so does a partner app's install session outside backup companies.
+            if backup {
+                session.reset_single_instances();
+            }
             session.set_company(&company);
             let mut skipped: Vec<_> = self
                 .stopped
