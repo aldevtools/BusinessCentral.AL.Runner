@@ -201,43 +201,40 @@ fn a_partner_subscriber_that_sets_an_unmeasured_single_instance_refuses_its_read
     }
 }
 
-const MEMO_KEPT: &str = "partner-login-memo-kept";
-
 /// The assumption entries test `test` passed through (`hits` lists only the tests that passed through one).
 fn marks<'a>(hits: &'a [(String, Vec<&'static str>)], test: &str) -> &'a [&'static str] {
     hits.iter().find(|(n, _)| n == test).map_or(&[], |(_, h)| h.as_slice())
 }
 
-/// The tests of `single_reader` after `login` run, and only the reader passes through the assumption entry
-/// `partner-login-memo-kept` (corpus PR 1490).
-fn assert_the_reader_runs_flagged(login: &str, single: &str, read: &str) {
+/// The tests of `single_reader` after `login` run, all clean (pinned: P2LoginMemoTests.al:13-21, P2A_02 to P2A_14).
+fn assert_the_reader_runs_clean(login: &str, single: &str, read: &str) {
     let tests = single_reader(single, read);
     let (o, hits) = run_codeunit("Probe", login, &tests, false, TestIsolation::Codeunit, "T");
     assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{login}: {o:?}");
-    assert_eq!(marks(&hits, "Reads"), [MEMO_KEPT], "{login}: {hits:?}");
+    assert!(marks(&hits, "Reads").is_empty(), "{login}: {hits:?}");
     assert!(marks(&hits, "ReadsNothing").is_empty(), "{login}: {hits:?}");
 }
 
 // Globals of the measured types (Boolean, Integer, Text, List of [Text]; P2XaLoginMemos.al codeunits 98490-98494) but not
-// the pinned set (one Integer only; the pinned set and one Text more): the reader sees what the login left, flagged.
+// the pinned set (one Integer only; the pinned set and one Text more): the reader sees what the login left, clean.
 #[test]
-fn a_partner_subscriber_that_sets_a_single_instance_of_measured_types_keeps_it_flagged() {
+fn a_partner_subscriber_that_sets_a_single_instance_of_measured_types_keeps_it_clean() {
     for (login, name) in [
         ("var C: Codeunit Counter; begin C.Put(); end;", "Counter"),
         ("var W: Codeunit Wider; begin W.Put(); end;", "Wider"),
     ] {
-        assert_the_reader_runs_flagged(login, name, "Get() = 1");
+        assert_the_reader_runs_clean(login, name, "Get() = 1");
     }
 }
 
 // A SingleInstance codeunit of a partner app the subscriber's app depends on (`Counter` of `dep2`, changed by the
-// subscriber of `dep3`; P2A_03, P2A_04): the reader sees what the login left, flagged.
+// subscriber of `dep3`; P2A_03, P2A_04): the reader sees what the login left, clean.
 #[test]
-fn a_partner_subscriber_that_sets_a_single_instance_of_another_app_keeps_it_flagged() {
+fn a_partner_subscriber_that_sets_a_single_instance_of_another_app_keeps_it_clean() {
     let login3 = "var C: Codeunit Counter; begin C.Put(); end;";
     let (o, hits) = run_two_partner_apps("begin end;", login3, "", &single_reader("Counter", "Get() = 1"));
     assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
-    assert_eq!(marks(&hits, "Reads"), [MEMO_KEPT], "{hits:?}");
+    assert!(marks(&hits, "Reads").is_empty(), "{hits:?}");
     assert!(marks(&hits, "ReadsNothing").is_empty(), "{hits:?}");
 }
 
@@ -274,7 +271,7 @@ const MEMO_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnIns
 // Information Impl. keeps IsSaaS); OnInsert of Insert(true) and the test read what the login left (P2A_02, P2A_07), the
 // test that reads nothing runs clean (P2A_01). On main both readers were not run.
 #[test]
-fn the_issue_8239_repro_reads_what_the_login_left_flagged() {
+fn the_issue_8239_repro_reads_what_the_login_left_clean() {
     let login = "var M: Codeunit \"Env Memo\"; begin if M.IsSaaS() then; end;";
     let (o, hits) = run_codeunit(
         "Probe",
@@ -285,8 +282,8 @@ fn the_issue_8239_repro_reads_what_the_login_left_flagged() {
         "PX Env Test",
     );
     assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
-    assert_eq!(marks(&hits, "InsertReadsTheMemo"), [MEMO_KEPT], "{hits:?}");
-    assert_eq!(marks(&hits, "IsSaaSAfterLogin"), [MEMO_KEPT], "{hits:?}");
+    assert!(marks(&hits, "InsertReadsTheMemo").is_empty(), "{hits:?}");
+    assert!(marks(&hits, "IsSaaSAfterLogin").is_empty(), "{hits:?}");
     assert!(marks(&hits, "ReadsNothing").is_empty(), "{hits:?}");
 }
 
@@ -319,13 +316,13 @@ fn run_dec_memo(publisher: &str, id: u32) -> OutcomesAndHits {
 }
 
 // Codeunits 3702 and 3703 of an app published by Microsoft (Environment Information Impl. and Server Setting Impl.,
-// P2A_06, P2A_11: filled by IsSaaS() in the login) keep what the login left whatever their globals, flagged.
+// P2A_06, P2A_11: filled by IsSaaS() in the login) keep what the login left whatever their globals, clean.
 #[test]
-fn microsofts_codeunit_3703_keeps_what_the_login_left_flagged() {
+fn microsofts_codeunit_3703_keeps_what_the_login_left_clean() {
     for id in [3702, 3703] {
         let (o, hits) = run_dec_memo("Microsoft", id);
         assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{id}: {o:?}");
-        assert_eq!(marks(&hits, "Reads"), [MEMO_KEPT], "{id}: {hits:?}");
+        assert!(marks(&hits, "Reads").is_empty(), "{id}: {hits:?}");
     }
 }
 
@@ -384,15 +381,15 @@ fn run_cache_of_two_apps(login: &str, login3: &str, count: i32, txt: &str) -> Ou
 }
 
 // Two subscribers of different apps change other globals of the same memo, one of them of the memo's own app (P2A_05: XApp
-// A sets FromA, XApp B sets FromB): both changes are there, flagged. The memo has the pinned globals (`Cache`), but the pin
+// A sets FromA, XApp B sets FromB): both changes are there, clean. The memo has the pinned globals (`Cache`), but the pin
 // has one subscriber.
 #[test]
-fn two_subscribers_of_different_apps_that_change_other_globals_of_one_memo_keep_both_changes_flagged() {
+fn two_subscribers_of_different_apps_that_change_other_globals_of_one_memo_keep_both_changes_clean() {
     let set = "var C: Codeunit Cache; begin C.Set(1); end;";
     let add = "var C: Codeunit Cache; begin C.AddTxt('B'); end;";
     let (o, hits) = run_cache_of_two_apps(set, add, 1, "B");
     assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
-    assert_eq!(marks(&hits, "Reads"), [MEMO_KEPT], "{hits:?}");
+    assert!(marks(&hits, "Reads").is_empty(), "{hits:?}");
     assert!(marks(&hits, "ReadsNothing").is_empty(), "{hits:?}");
 }
 
@@ -703,7 +700,7 @@ fn an_own_login_subscriber_that_changes_a_memo_after_a_partner_one_refuses_its_r
         "{o:?}"
     );
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert_eq!(marks(&hits, "ReadsCounter"), [MEMO_KEPT], "{hits:?}");
+    assert!(marks(&hits, "ReadsCounter").is_empty(), "{hits:?}");
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
 }
 

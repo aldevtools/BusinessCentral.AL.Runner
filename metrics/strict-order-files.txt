@@ -11,3 +11,4 @@ al-language/codeunits/TestCuP7BReader.al
 al-language/codeunits/run-onrun/SeqCarry.al
 al-language-testlibraries/test-framework/onrun-storage/Y35OnRunStorage.al
 al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandlerCrossApp.al
+al-language/events/platform-triggers/P2LoginMemoTests.al

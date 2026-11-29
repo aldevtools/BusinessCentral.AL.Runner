@@ -78,12 +78,12 @@ fn a_session_with_marked_number_sequences_refuses_every_call() {
 
 use al_builtins::assumptions::{Assumption, take_hits};
 
-/// A made single instance marked as holding BC's value by assumption `partner-login-memo-kept`.
+/// A made single instance marked as holding BC's value by an assumption entry (`clear-shared-codeunit`, the one caller of the mark).
 fn assumed() -> Built {
     let mut b = Built::from_source(SRC);
     b.run_in("Unm Driver", "Put").expect("made");
     let object = b.routine_in("Unm State", "Put").0;
-    b.session.mark_single_assumed(object, Assumption::PartnerLoginMemoKept);
+    b.session.mark_single_assumed(object, Assumption::ClearSharedCodeunit);
     take_hits();
     b
 }
@@ -97,13 +97,13 @@ fn a_read_of_an_assumed_single_instance_marks_the_entry_and_a_write_does_not() {
         b.run_in("Unm Driver", "Read"),
         Ok(al_builtins::value::Value::Boolean(true))
     ));
-    assert_eq!(take_hits(), [Assumption::PartnerLoginMemoKept]);
+    assert_eq!(take_hits(), [Assumption::ClearSharedCodeunit]);
 }
 
 #[test]
 fn an_assumed_mark_does_not_replace_a_refusal() {
     let mut b = marked();
     let object = b.routine_in("Unm State", "Put").0;
-    b.session.mark_single_assumed(object, Assumption::PartnerLoginMemoKept);
+    b.session.mark_single_assumed(object, Assumption::ClearSharedCodeunit);
     assert!(refused(b.run_in("Unm Driver", "Read")));
 }

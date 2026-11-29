@@ -235,6 +235,7 @@ mod sql_counter_stored;
 mod sql_counter_unknown_change;
 mod sql_counters;
 mod stream_length_forms;
+mod stream_msdos_acute;
 mod strsubstno_decimal_field_places;
 mod strsubstno_unit_amount_field;
 mod subscriber_namespace;
