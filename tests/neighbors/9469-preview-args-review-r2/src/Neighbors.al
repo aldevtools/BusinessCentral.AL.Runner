@@ -34,10 +34,6 @@ table 50120 "RGV D"
 // The probe's steps plus fwb and twb: Consistent(false) and Consistent(true) on WB, a second variable of GRV W.
 codeunit 50121 "RGV Steps"
 {
-    var
-        GA: Codeunit "GRV W Holder";
-        GB: Codeunit "GRV W Holder";
-
     procedure DoSteps()
     var
         Mode: Codeunit "GRV Mode";
@@ -93,14 +89,6 @@ codeunit 50121 "RGV Steps"
                     SB.Mark();
                 'stb':
                     SB.Lift();
-                'gfa':
-                    GA.Mark();
-                'gta':
-                    GA.Lift();
-                'gfb':
-                    GB.Mark();
-                'gtb':
-                    GB.Lift();
                 'dfa':
                     Chain.MarkA();
                 'dta':
@@ -146,9 +134,61 @@ codeunit 50122 "RGV Inner D"
 
     trigger OnRun()
     var
+        Mode: Codeunit "GRV Mode";
         Steps: Codeunit "RGV Steps";
+        StepsG: Codeunit "RGV Steps G";
     begin
-        Steps.DoSteps();
+        if Mode.GetSteps().Contains('gfa') then
+            StepsG.DoSteps()
+        else
+            Steps.DoSteps();
+    end;
+}
+
+// The steps of Doc_Order_HoldersAsGlobals in their own codeunit: the holder instances are globals of the step codeunit
+// (RGV Steps declares no global of GRV W Holder, as the probe's GRV Steps).
+codeunit 50135 "RGV Steps G"
+{
+    var
+        GA: Codeunit "GRV W Holder";
+        GB: Codeunit "GRV W Holder";
+
+    procedure DoSteps()
+    var
+        Mode: Codeunit "GRV Mode";
+        YA: Record "GRV Y";
+        YC: Record "GRV Y";
+        Step: Text;
+    begin
+        foreach Step in Mode.GetSteps().Split(',') do
+            case Step of
+                'startx':
+                    StartX();
+                'fya':
+                    YA.Consistent(false);
+                'fyc':
+                    YC.Consistent(false);
+                'gfa':
+                    GA.Mark();
+                'gta':
+                    GA.Lift();
+                'gfb':
+                    GB.Mark();
+                'gtb':
+                    GB.Lift();
+                'err':
+                    Error('inner failed');
+            end;
+    end;
+
+    local procedure StartX()
+    var
+        X: Record "GRV X";
+    begin
+        X.Init();
+        X.Id := 50;
+        X.Insert();
+        X.Consistent(false);
     end;
 }
 

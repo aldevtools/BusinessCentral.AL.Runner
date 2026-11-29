@@ -19,3 +19,5 @@ GRV Tests::Post_InvoiceCard_TwoCommitsThenFieldError	ASSUMED guarded-run-consist
 GRV Tests::Post_InvoiceCard_CommitAfterLiftThenFieldError	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
 RGV Tests::Doc_Order_LiftedTwiceOneVariable	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
 RGV Tests::Post_OwnTable_CommitThenFieldError	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
+RGV Tests::Doc_Order_LiftedTwiceTwoVariables	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
+RGV Tests::Post_InvoiceCard_CommitThenOtherVariableFieldError	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
