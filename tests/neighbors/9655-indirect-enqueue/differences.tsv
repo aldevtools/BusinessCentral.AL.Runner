@@ -1,0 +1,5 @@
+# key	entry
+# The third FactBox enqueues its task through a procedure: the base kept main's way and refused the landing's refresh; the head
+# runs the page-with-code steps.
+LT NZ9 Tests::NewLine_FactBoxEnqueuesItsTaskThroughALocalProcedure_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-indirect-enqueue,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1695, open: ListNewLineExtraCodeCodedIndirectEnqueue.al:588)
+LT NZ9 Tests::NewLine_FactBoxEnqueuesItsTaskThroughAGlobalProcedure_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-indirect-enqueue,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1695, open: ListNewLineExtraCodeCodedIndirectEnqueue.al:602)

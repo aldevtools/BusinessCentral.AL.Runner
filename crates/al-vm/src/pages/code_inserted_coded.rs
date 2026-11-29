@@ -293,6 +293,7 @@ impl Session {
                     .find(|(n, _)| n == "onaftergetcurrrecord")
                     .is_some_and(|&(_, r)| {
                         Self::routine_calls(&engine, part_object, r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                            || Self::coded_enqueue_through_procedure(&engine, part_object, r)
                     });
             if !(control_ok
                 && Self::is_card_part(&engine, part_object)
@@ -377,6 +378,20 @@ impl Session {
         // their assumption from its open on.
         if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
+        }
+        let indirect_enqueue = {
+            let engine = self.engine();
+            st.borrow().parts.iter().any(|(_, part)| {
+                let object = part.borrow().object as usize;
+                page_of(&engine, part).triggers.iter().any(|(n, r)| {
+                    n == "onaftergetcurrrecord"
+                        && !Self::routine_calls(&engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                        && Self::coded_enqueue_through_procedure(&engine, object, *r)
+                })
+            })
+        };
+        if extra && indirect_enqueue {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedIndirectEnqueue);
         }
         if extra && !self.landing_relation_controls(st).is_empty() {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingRelation);
@@ -1013,6 +1028,34 @@ impl Session {
             "editable" | "extensible" => value.trim().eq_ignore_ascii_case("false"),
             _ => false,
         }
+    }
+
+    /// Whether routine `routine` of part `object` (its OnAfterGetCurrRecord) enqueues the page background task through a
+    /// procedure of the part it calls without arguments, which calls `CurrPage.EnqueueBackgroundTask` itself, as the third
+    /// FactBox of ListNewLineExtraCodeCodedIndirectEnqueue.al does (corpus pull request 1695, open, al-runner issue 9655: a local
+    /// procedure :588, one that is not local :602). A procedure that enqueues through another call keeps main's way (the
+    /// neighbor NewLine_FactBoxEnqueuesItsTaskTwoProcedureCallsDeep). A host with such a part runs under
+    /// `list-new-line-extra-code-coded-indirect-enqueue` from its open on.
+    pub(super) fn coded_enqueue_through_procedure(engine: &crate::Engine, object: usize, routine: usize) -> bool {
+        let Some(r) = engine.program.objects.get(object).and_then(|o| o.routines.get(routine)) else {
+            return false;
+        };
+        let mut found = false;
+        al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| {
+            if let ir::Expr::Call {
+                object: o,
+                routine: p,
+                instance: None,
+                args,
+                ..
+            } = e
+            {
+                found |= *o == object
+                    && args.is_empty()
+                    && Self::routine_calls(engine, object, *p, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1]);
+            }
+        });
+        found
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the

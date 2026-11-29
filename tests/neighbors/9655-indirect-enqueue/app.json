@@ -1,0 +1,14 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-96550000a004",
+  "name": "Neighbors 9655 a FactBox that enqueues its task through a procedure on the page-with-code shape",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 83770, "to": 83789 },
+    { "from": 83850, "to": 83859 }
+  ],
+  "dependencies": []
+}
