@@ -147,6 +147,10 @@ fn shorter_than_guid(k: K) -> bool {
     matches!(k, K::Text(Some(n)) | K::Code(Some(n)) if n <= 10) || k == K::TestValue
 }
 
+/// The AL compiler's AL0130 text (must-not-compile 2628-clear-of-constant-or-expression.al:1).
+pub(crate) const VAR_NOT_ASSIGNABLE: &str =
+    "A 'var' argument must be an assignable variable (field, variable, or parameter), not a constant or expression.";
+
 impl Operand {
     /// The kind this operand converts as: a one-character literal is a Char.
     fn value_kind(&self) -> K {
@@ -502,10 +506,50 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// AL0133 for a local codeunit variable that implements the interface, passed as argument `i` (0-based) of a bare call to a
+    /// `var` parameter of that interface type `p` (the assumption `codeunit-to-var-interface`: must-not-compile
+    /// 3833-codeunit-to-var-interface-parameter.al:1, 25 on corpus pull request 1564). True when it reported.
+    fn al_codeunit_to_var_interface(&mut self, sc: &Scope, i: usize, arg: &SyntaxNode, ty: &Ty, p: K) -> bool {
+        let (Ty::Object(ObjKind::Codeunit, cu), K::Interface(iface)) = (ty, p) else {
+            return false;
+        };
+        // A bare call `Take(C)` of a procedure of the same object, as in 3833.
+        let bare_call = arg
+            .parent()
+            .and_then(|list| list.parent())
+            .and_then(|call| call.children().next())
+            .is_some_and(|callee| callee.kind() == SyntaxKind::NameRef);
+        let Some(obj) = self
+            .resolve(sc, ObjKind::Codeunit, cu)
+            .filter(|_| bare_call && is_local_var_ref(arg))
+        else {
+            return false;
+        };
+        let ofile = self.ws.objects[obj].file;
+        let implements = self.ws.objects[obj]
+            .implements
+            .iter()
+            .any(|n| matches!(self.ws.resolve_ref(ofile, ObjKind::Interface, n), Resolution::Found(f) if f == iface));
+        if !implements {
+            return false;
+        }
+        let _rests_on = al_builtins::assumptions::Assumption::CodeunitToVarInterface;
+        let (c, n) = (&self.ws.objects[obj].name, &self.ws.objects[iface].name);
+        let message = format!(
+            "Argument {}: cannot convert from 'Codeunit \"{c}\"' to 'var Interface \"{n}\"'",
+            i + 1
+        );
+        self.diag(sc, arg, "AL0133", message);
+        true
+    }
+
     /// Argument `i` (0-based) `arg` of type `ty` for a parameter of type `param` (compile matrix contexts arg_byvalue and
     /// arg_var).
     pub(crate) fn conv_argument(&mut self, sc: &Scope, i: usize, arg: &SyntaxNode, ty: &Ty, param: &Ty, by_var: bool) {
         let Some(p) = self.conv_kind(sc, param) else { return };
+        if by_var && self.al_codeunit_to_var_interface(sc, i, arg, ty, p) {
+            return;
+        }
         let Some(s) = self.conv_operand(sc, arg, ty) else {
             return;
         };
@@ -529,7 +573,6 @@ impl<'a> Checker<'a> {
             (s, p) => s == p,
         };
         let var_name = format!("var {p_name}");
-        let constant = "A 'var' argument must be an assignable variable (field, variable, or parameter), not a constant or expression.";
         let literal = match s.shape {
             Shape::Place => {
                 if !fits(s.k) {
@@ -545,7 +588,7 @@ impl<'a> Checker<'a> {
         };
         match literal {
             Some(k) if fits(k) => {
-                self.diag(sc, arg, "AL0130", constant.into());
+                self.diag(sc, arg, "AL0130", VAR_NOT_ASSIGNABLE.into());
                 if matches!(s.shape, Shape::BigInt { fits: false }) && p == K::Int {
                     self.conv_report(sc, arg, &s, &p_name, Reject::Range, "AL0133", i + 1);
                 }

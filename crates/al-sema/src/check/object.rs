@@ -906,6 +906,9 @@ impl<'a> Checker<'a> {
                     self.al_no_result_builtin_assignment(sc, rhs, target);
                     self.al_interface_assignment(sc, rhs, target, source);
                 }
+                if plain {
+                    self.al_fold_overflow(sc, rhs, target);
+                }
                 if al_syntax::ast::significant_green_tokens(node).any(|t| t.kind == SyntaxKind::PlusAssign) {
                     self.conv_compound_add(sc, lhs, target, rhs, source);
                 }
@@ -924,6 +927,7 @@ impl<'a> Checker<'a> {
             for child in node.children() {
                 if is_expr(child.kind()) {
                     self.ty(sc, &child);
+                    self.al_return_unused(sc, &child);
                     self.tdd_settle_statement(sc, &child);
                 } else {
                     self.walk(sc, &child);
