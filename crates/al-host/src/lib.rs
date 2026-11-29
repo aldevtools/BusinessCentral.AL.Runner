@@ -746,6 +746,11 @@ pub trait FileSystem {
     fn changed(&self) -> bool {
         true
     }
+    /// How many writes, removals and folder changes AL code made since it was made, for a file system that counts them
+    /// (`al-vm` stop_left.rs compares it around stopped Company Triggers); `None` for one that does not.
+    fn change_count(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// The temporary folders of a run (`TemporaryPath()` is `\TEMP\`, `File.CreateTempFile` names files under `temp/`), as
@@ -768,8 +773,8 @@ fn mem_fold(path: &str) -> String {
 pub struct MemFileSystem {
     files: std::collections::BTreeMap<String, Vec<u8>>,
     dirs: std::collections::BTreeSet<String>,
-    /// [`FileSystem::changed`].
-    changed: bool,
+    /// [`FileSystem::change_count`].
+    changes: u64,
 }
 
 impl MemFileSystem {
@@ -784,7 +789,7 @@ impl FileSystem for MemFileSystem {
         self.files.get(path).cloned()
     }
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
-        self.changed = true;
+        self.changes += 1;
         self.files.insert(path.to_string(), bytes.to_vec());
         Ok(())
     }
@@ -792,11 +797,14 @@ impl FileSystem for MemFileSystem {
         self.files.contains_key(path)
     }
     fn remove(&mut self, path: &str) -> bool {
-        self.changed = true;
+        self.changes += 1;
         self.files.remove(path).is_some()
     }
     fn changed(&self) -> bool {
-        self.changed
+        self.changes > 0
+    }
+    fn change_count(&self) -> Option<u64> {
+        Some(self.changes)
     }
     fn in_memory(&self) -> bool {
         true
@@ -811,7 +819,7 @@ impl FileSystem for MemFileSystem {
     /// The folder and the folders above it (a nested folder at once: corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). A file of that name
     /// raises a .NET exception no test pins: refused.
     fn create_dir(&mut self, path: &str) -> Result<(), String> {
-        self.changed = true;
+        self.changes += 1;
         let k = mem_dir_key(path);
         if k.is_empty() || self.files.keys().any(|f| mem_dir_key(f) == k) {
             return Err("a file of that name exists, or the path is empty (the .NET exception is not pinned)".into());
@@ -826,7 +834,7 @@ impl FileSystem for MemFileSystem {
     /// A folder AL code created, with what it holds when `recursive` (corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations); a missing folder,
     /// a temporary folder, and one that holds something without `recursive` raise .NET exceptions no test pins: refused.
     fn remove_dir(&mut self, path: &str, recursive: bool) -> Result<(), String> {
-        self.changed = true;
+        self.changes += 1;
         let k = mem_dir_key(path);
         if !self.dirs.contains(&k) {
             return Err("the folder does not exist (the .NET exception is not pinned)".into());

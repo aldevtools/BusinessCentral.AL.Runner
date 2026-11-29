@@ -49,6 +49,35 @@ pub(crate) struct PageHeld {
     unknown: bool,
 }
 
+/// No entry of `held` can be read: every reader matches an entry by its bound instance (`refuse_unpinned_page_binding`,
+/// `forget_page_held`) or drops it when the instance is gone (`prune_page_held`), so one whose instance is gone is as none.
+pub(crate) fn no_live_page_held(held: &[PageHeld]) -> bool {
+    held.iter().all(|h| h.instance.strong_count() == 0)
+}
+
+/// A page of `EventState::pages_with_instance` code can still run code of: open, or held by a variable (a page's own
+/// `CurrPage` globals keep it from being dropped and do not count, `page_outside_refs`). `drop_finished_pages` drops the
+/// others at any note, so no reader tells them from a list without them.
+fn page_with_instance_lives(p: &Weak<RefCell<PageState>>) -> bool {
+    p.upgrade()
+        .is_some_and(|st| st.borrow().open || page_outside_refs(&st) > 1)
+}
+
+/// A page of `EventState::page_var_runs` a variable still holds; `drop_finished_pages` drops the others.
+fn page_var_run_lives(p: &Weak<RefCell<PageState>>) -> bool {
+    p.upgrade().is_some_and(|st| page_outside_refs(&st) > 1)
+}
+
+/// No page of `pages_with_instance` still lives ([`page_with_instance_lives`]).
+pub(crate) fn no_live_page_with_instance(pages: &[Weak<RefCell<PageState>>]) -> bool {
+    !pages.iter().any(page_with_instance_lives)
+}
+
+/// No page of `page_var_runs` still lives ([`page_var_run_lives`]).
+pub(crate) fn no_live_page_var_run(pages: &[Weak<RefCell<PageState>>]) -> bool {
+    !pages.iter().any(page_var_run_lives)
+}
+
 /// What became of the page that holds a binding.
 #[derive(PartialEq)]
 enum Fate {
@@ -72,13 +101,8 @@ impl Session {
 
     /// Drops the pages nothing can run code of any more (a closed page no variable holds) from the list.
     fn drop_finished_pages(&mut self) {
-        self.events
-            .page_var_runs
-            .retain(|p| p.upgrade().is_some_and(|st| page_outside_refs(&st) > 1));
-        self.events.pages_with_instance.retain(|p| {
-            p.upgrade()
-                .is_some_and(|st| st.borrow().open || page_outside_refs(&st) > 1)
-        });
+        self.events.page_var_runs.retain(page_var_run_lives);
+        self.events.pages_with_instance.retain(page_with_instance_lives);
     }
 
     /// Whether `st` is the only page of its page object that has an instance and still lives (open, or held by a variable). `run_by_currpage` tells
