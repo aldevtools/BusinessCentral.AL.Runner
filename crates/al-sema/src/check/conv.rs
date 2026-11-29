@@ -147,6 +147,10 @@ fn shorter_than_guid(k: K) -> bool {
     matches!(k, K::Text(Some(n)) | K::Code(Some(n)) if n <= 10) || k == K::TestValue
 }
 
+/// The AL compiler's AL0130 text (must-not-compile 2628-clear-of-constant-or-expression.al:1).
+pub(crate) const VAR_NOT_ASSIGNABLE: &str =
+    "A 'var' argument must be an assignable variable (field, variable, or parameter), not a constant or expression.";
+
 impl Operand {
     /// The kind this operand converts as: a one-character literal is a Char.
     fn value_kind(&self) -> K {
@@ -502,6 +506,58 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// AL0133 for a local codeunit variable that implements the interface, passed as the one argument of a bare call of
+    /// `object`'s procedure to its `var` parameter of that interface type `param` (the assumption
+    /// `codeunit-to-var-interface`: must-not-compile 3833-codeunit-to-var-interface-parameter.al:1, 16, 18, 22, 24, 26 on corpus
+    /// pull request 1564: from a procedure of codeunit D3833, no `with` around, a bare call of D3833's own `Take`).
+    /// True when it reported.
+    pub(crate) fn al_codeunit_to_var_interface(
+        &mut self,
+        sc: &Scope,
+        object: usize,
+        arg: &SyntaxNode,
+        ty: &Ty,
+        param: &Ty,
+    ) -> bool {
+        let Ty::Object(ObjKind::Codeunit, cu) = ty else {
+            return false;
+        };
+        let Some(K::Interface(iface)) = self.conv_kind(sc, param) else {
+            return false;
+        };
+        // BC compiled the dependency apps.
+        if self.ws.is_dependency(sc.oi) {
+            return false;
+        }
+        // 3833:26: `Take(C)`, a bare call with one argument, of the enclosing codeunit's own procedure.
+        let list = arg.parent().filter(|l| l.kind() == SyntaxKind::ArgList);
+        let one_arg = list.as_ref().is_some_and(|l| l.children().count() == 1);
+        let bare_call = list
+            .and_then(|l| l.parent())
+            .and_then(|call| call.children().next())
+            .is_some_and(|callee| callee.kind() == SyntaxKind::NameRef);
+        let site = object == sc.oi && super::in_codeunit_procedure_without_with(self.ws, sc, arg);
+        let Some(obj) = self
+            .resolve(sc, ObjKind::Codeunit, cu)
+            .filter(|_| one_arg && bare_call && site && is_local_var_ref(arg))
+        else {
+            return false;
+        };
+        let ofile = self.ws.objects[obj].file;
+        let implements = self.ws.objects[obj]
+            .implements
+            .iter()
+            .any(|n| matches!(self.ws.resolve_ref(ofile, ObjKind::Interface, n), Resolution::Found(f) if f == iface));
+        if !implements {
+            return false;
+        }
+        let _rests_on = al_builtins::assumptions::Assumption::CodeunitToVarInterface;
+        let (c, n) = (&self.ws.objects[obj].name, &self.ws.objects[iface].name);
+        let message = format!("Argument 1: cannot convert from 'Codeunit \"{c}\"' to 'var Interface \"{n}\"'");
+        self.diag(sc, arg, "AL0133", message);
+        true
+    }
+
     /// Argument `i` (0-based) `arg` of type `ty` for a parameter of type `param` (compile matrix contexts arg_byvalue and
     /// arg_var).
     pub(crate) fn conv_argument(&mut self, sc: &Scope, i: usize, arg: &SyntaxNode, ty: &Ty, param: &Ty, by_var: bool) {
@@ -529,7 +585,6 @@ impl<'a> Checker<'a> {
             (s, p) => s == p,
         };
         let var_name = format!("var {p_name}");
-        let constant = "A 'var' argument must be an assignable variable (field, variable, or parameter), not a constant or expression.";
         let literal = match s.shape {
             Shape::Place => {
                 if !fits(s.k) {
@@ -545,7 +600,7 @@ impl<'a> Checker<'a> {
         };
         match literal {
             Some(k) if fits(k) => {
-                self.diag(sc, arg, "AL0130", constant.into());
+                self.diag(sc, arg, "AL0130", VAR_NOT_ASSIGNABLE.into());
                 if matches!(s.shape, Shape::BigInt { fits: false }) && p == K::Int {
                     self.conv_report(sc, arg, &s, &p_name, Reject::Range, "AL0133", i + 1);
                 }

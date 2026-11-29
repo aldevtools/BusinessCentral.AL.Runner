@@ -222,7 +222,6 @@ impl FileStamp {
 /// All bytes of the pinned file, read from the handle (the file at its old path is not looked at). An error when the
 /// file changed in place since the pin, before or while it was read.
 fn read_pinned(pinned: &std::io::Result<PinnedFile>) -> std::io::Result<Vec<u8>> {
-    use std::io::{Read, Seek, SeekFrom};
     let p = match pinned {
         Ok(p) => p,
         Err(e) => return Err(std::io::Error::new(e.kind(), e.to_string())),
@@ -234,12 +233,29 @@ fn read_pinned(pinned: &std::io::Result<PinnedFile>) -> std::io::Result<Vec<u8>>
         false => Ok(()),
     };
     unchanged()?;
-    let mut f = &p.file;
-    let mut bytes = Vec::new();
-    f.seek(SeekFrom::Start(0))?;
-    f.read_to_end(&mut bytes)?;
+    let bytes = read_all_at(&p.file)?;
     unchanged()?;
     Ok(bytes)
+}
+
+/// All bytes of `file`, each read at an explicit offset. The handle of [`PINNED_EXECUTABLE`] is shared by every thread,
+/// and a seek followed by a read through its one cursor lets another thread's read move the cursor in between: the
+/// first read then got no bytes (issue 9575).
+fn read_all_at(file: &std::fs::File) -> std::io::Result<Vec<u8>> {
+    #[cfg(unix)]
+    use std::os::unix::fs::FileExt;
+    let mut bytes = Vec::new();
+    let mut chunk = vec![0u8; 1 << 16];
+    loop {
+        #[cfg(unix)]
+        let n = file.read_at(&mut chunk, bytes.len() as u64)?;
+        #[cfg(windows)]
+        let n = std::os::windows::fs::FileExt::seek_read(file, &mut chunk, bytes.len() as u64)?;
+        if n == 0 {
+            return Ok(bytes);
+        }
+        bytes.extend_from_slice(&chunk[..n]);
+    }
 }
 
 /// A value of this process alone ([`build_identity`] without the executable): the time and the process id.
@@ -1089,6 +1105,26 @@ mod build_identity_tests {
         std::thread::sleep(Duration::from_millis(20));
         std::fs::write(&path, b"new build").unwrap();
         assert!(read_pinned(&pinned).is_err());
+    }
+
+    // Issue 9575: the pinned handle is one `File` that every caller shares, and the test threads read it at the same
+    // time (`runtime_build` in other tests). Each read gets all bytes, whatever the other threads do meanwhile.
+    #[test]
+    fn concurrent_reads_of_one_pinned_file_each_get_all_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("alrunner");
+        let build: Vec<u8> = (0..1_000_000u32).map(|i| i as u8).collect();
+        std::fs::write(&path, &build).unwrap();
+        let pinned = std::fs::File::open(&path).and_then(PinnedFile::new);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..50 {
+                        assert!(read_pinned(&pinned).unwrap() == build, "a read lost bytes");
+                    }
+                });
+            }
+        });
     }
 
     #[test]
