@@ -1,9 +1,9 @@
 //! A number sequence that an AL Commit() kept after a Record write that followed its insert, in the same test method body,
 //! stays for the later tests of the codeunit after a failed test, under al-runner's own runner with TestIsolation =
-//! Codeunit, whether the failure is trusted or not. The cells copy corpus PR 1647 (open), tests/al-language-isolation-
+//! Codeunit, after a failure the runner trusts. The cells copy corpus PR 1647 (open), tests/al-language-isolation-
 //! probe/src/SqMixedAccess.al MA, and corpus PR 1713 (open), SqEarlierCommit.al EA-EG, measured on BC 27.5, 28.5 and
-//! 29.0 under runners 130450 and 61301 (a Commit() in a called procedure: SqFailedSeq.al S1H, BC 29.0 alone). Until a corpus bump pins them, a test that reads
-//! such a sequence is a flagged pass; every other shape keeps main's answer.
+//! 29.0 under runners 130450 and 61301. Until a corpus bump pins them, a test that reads such a sequence is a flagged
+//! pass; every other shape keeps main's answer.
 
 use super::runner_isolation::{not_run, results_on};
 use al_testrun::Outcome;
@@ -13,8 +13,10 @@ const ID: &str = "sequence-committed-before-failure";
 
 type Row = (u32, String, Outcome, Vec<&'static str>);
 
-/// The reading of a sequence, its current value and the next number; the stretch the cells make it in: a Record write,
-/// a temporary Record (which no cell of `sequence-after-failed-test` measures), then the AL Commit().
+/// The reading of a sequence, its current value and the next number; the stretch the cells make it in (SqMixedAccessFixture.al
+/// InsertRow, TempRecord :402, Builtins :416, QueryRead :426, RecordRefExtra :439): a Record write, a temporary Record
+/// (which no cell of `sequence-after-failed-test` measures), session builtins, a Query read and RecordRef calls, then the
+/// AL Commit().
 const FIXTURE: &str = r#"
 codeunit 50795 "P9 Read"
 {
@@ -29,12 +31,31 @@ codeunit 50795 "P9 Read"
     var
         Rows: Codeunit "Rows";
         T: Record "Row" temporary;
+        Q: Query "P9 Rows";
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Discard: Text;
     begin
         Rows.Put(Row);
         T.K := 'TEMP';
         T.Insert();
+        Discard := CompanyName() + UserId() + Format(GuiAllowed()) + Format(WorkDate()) + Format(CurrentDateTime());
+        Discard += Format(GlobalLanguage()) + Format(CurrentClientType()) + Format(UserSecurityId()) + Format(SessionId());
+        Q.Open();
+        while Q.Read() do
+            Discard += Q.K;
+        Q.Close();
+        RecRef.Open(Database::"Row");
+        Discard += Format(RecRef.FieldCount());
+        FldRef := RecRef.Field(1);
+        FldRef.Value := 'INIT';
+        RecRef.SetRecFilter();
+        Discard += RecRef.GetFilters();
+        RecRef.Close();
+        if Discard = '' then;
     end;
 }
+query 50795 "P9 Rows" { elements { dataitem(R; "Row") { column(K; K) { } } } }
 "#;
 
 fn cells_on(src: &str, target: Option<&al_version::Target>) -> Vec<Row> {
@@ -113,9 +134,9 @@ fn a_commit_after_a_record_write_in_the_body_of_the_insert_keeps_the_sequence_on
     }
 }
 
-// EC with a failure that is not trusted: the test before it was refused while it ran and wrote the table it reads; the
-// failed test writes a row, as EC's does. Kept
-// by a Commit() is BC's answer whether that test fails or passes there.
+// EC with a failure that is not trusted: the test before it was refused while it ran and wrote the row the failed test
+// reads. On BC that row exists, so the failed test writes nothing after the Commit(), a shape no cell measures: what the
+// runner saw after the Commit() is not BC's path, and main's refusal stays.
 const UNTRUSTED: &str = r#"
 codeunit 50799 "P9 Untrusted"
 {
@@ -123,22 +144,26 @@ codeunit 50799 "P9 Untrusted"
     var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
     [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9UT', 1, 1); NumberSequence.Next('P9UT'); F.Mixed('UT-B1'); Commit(); end;
     [Test] procedure B_RefusedMidRun() begin Sleep(-1); Rows.Put('UT-X'); end;
-    [Test] procedure C_ReadsWritesFails() begin if Rows.Has('UT-X') then; Rows.Put('UT-C1'); Error('C deliberate'); end;
+    [Test] procedure C_ReadsWritesFails() begin if not Rows.Has('UT-X') then Rows.Put('UT-C1'); Error('C deliberate'); end;
     [Test] procedure D_UTReads() begin Error('OBS %1', F.State('P9UT')); end;
 }
 "#;
 
 #[test]
-fn an_untrusted_failure_keeps_a_sequence_a_commit_kept() {
+fn an_untrusted_failure_keeps_mains_refusal() {
     let o = cells_on(UNTRUSTED, None);
     assert!(not_run(&row(&o, "C_ReadsWritesFails").2, "not trusted"), "{o:?}");
-    flagged(&o, "D_UTReads", "OBS cur=1 next=2");
+    let r = row(&o, "D_UTReads");
+    assert!(not_run(&r.2, "number sequence"), "{o:?}");
+    assert!(!r.3.contains(&ID), "{r:?}");
 }
 
 // Shapes the cells do not measure keep main's refusal: no Record write between the insert and the Commit() (only a
 // temporary Record), a Page call between the insert and the Commit(), a Commit() inside a guarded Codeunit.Run, a
 // Commit() inside an event subscriber, a TestPage the failed test opens after the Commit() (EG runs its page by Page.Run
-// and a handler) and a failed test that writes no row after the Commit() (each cell writes one).
+// and a handler), a failed test that writes no row after the Commit() (each cell writes one in the failed test itself),
+// also when the insert's test writes one after its Commit(), and a builtin of a kind the stretch of the cells does not
+// have between the insert and the Commit() (IsolatedStorage, an unguarded Codeunit.Run).
 const NOT_MEASURED: &str = r#"
 page 50795 "P9 Page" { PageType = Card; }
 codeunit 50800 "P9 No Write"
@@ -173,6 +198,31 @@ codeunit 50812 "P9 No Write After"
     [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9WA', 1, 1); NumberSequence.Next('P9WA'); F.Mixed('WA-B1'); Commit(); end;
     [Test] procedure B_ReadsFails() begin if Rows.Has('WA-B1') then; Error('B deliberate'); end;
     [Test] procedure C_WAReads() begin Error('OBS %1', F.State('P9WA')); end;
+}
+codeunit 50813 "P9 Write In Insert Test"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommitsWrites() begin NumberSequence.Insert('P9WI', 1, 1); NumberSequence.Next('P9WI'); F.Mixed('WI-B1'); Commit(); Rows.Put('WI-B2'); end;
+    [Test] procedure B_ReadsFails() begin if Rows.Has('WI-B1') then; Error('B deliberate'); end;
+    [Test] procedure C_WIReads() begin Error('OBS %1', F.State('P9WI')); end;
+}
+codeunit 50814 "P9 Isolated Storage"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9IS', 1, 1); NumberSequence.Next('P9IS'); F.Mixed('IS-B1'); IsolatedStorage.Set('P9IS', 'x'); Commit(); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('IS-C1'); Error('B deliberate'); end;
+    [Test] procedure C_ISReads() begin Error('OBS %1', F.State('P9IS')); end;
+}
+codeunit 50815 "P9 Nothing" { trigger OnRun() begin end; }
+codeunit 50816 "P9 Run Between"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9RB', 1, 1); NumberSequence.Next('P9RB'); F.Mixed('RB-B1'); Codeunit.Run(Codeunit::"P9 Nothing"); Commit(); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('RB-C1'); Error('B deliberate'); end;
+    [Test] procedure C_RBReads() begin Error('OBS %1', F.State('P9RB')); end;
 }
 codeunit 50805 "P9 Committer"
 {
@@ -216,6 +266,9 @@ fn shapes_the_cells_do_not_measure_keep_mains_refusal() {
         "C_SBReads",
         "C_TAReads",
         "C_WAReads",
+        "C_WIReads",
+        "C_ISReads",
+        "C_RBReads",
     ] {
         let r = row(&o, test);
         assert!(not_run(&r.2, "number sequence"), "{test}: {o:?}");
@@ -223,8 +276,10 @@ fn shapes_the_cells_do_not_measure_keep_mains_refusal() {
     }
 }
 
-// A Commit() in a procedure the body calls (the Initialize shape of the SCM tests): measured on BC 29.0 alone
-// (SqFailedSeq.al S1H :843, corpus PR 1572), so it keeps the sequence on BC 29 and keeps main's refusal on BC 27 and 28.
+// A Commit() in a procedure the body calls (the Initialize shape of the SCM tests), in a MessageHandler, or in the OnRun
+// of a codeunit the body runs without a guard: no cell measures a Commit() outside the body's own frame ending the
+// insert's transaction (SqFailedSeq.al S1H :843 and S1P :935 commit in the inserting body), so main's refusal stays on
+// every major.
 const CALLED: &str = r#"
 codeunit 50810 "P9 Called"
 {
@@ -235,19 +290,34 @@ codeunit 50810 "P9 Called"
     [Test] procedure C_CAReads() begin Error('OBS %1', F.State('P9CA')); end;
     local procedure CommitHere() begin Commit(); end;
 }
+codeunit 50817 "P9 Handler"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] [HandlerFunctions('CommitOnMessage')] procedure A_InsertsCommits() begin NumberSequence.Insert('P9HA', 1, 1); NumberSequence.Next('P9HA'); F.Mixed('HA-B1'); Message('commit'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('HA-C1'); Error('B deliberate'); end;
+    [Test] procedure C_HAReads() begin Error('OBS %1', F.State('P9HA')); end;
+    [MessageHandler] procedure CommitOnMessage(Msg: Text[1024]) begin Commit(); end;
+}
+codeunit 50818 "P9 Commit OnRun" { trigger OnRun() begin Commit(); end; }
+codeunit 50819 "P9 Unguarded"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9UG', 1, 1); NumberSequence.Next('P9UG'); F.Mixed('UG-B1'); Codeunit.Run(Codeunit::"P9 Commit OnRun"); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('UG-C1'); Error('B deliberate'); end;
+    [Test] procedure C_UGReads() begin Error('OBS %1', F.State('P9UG')); end;
+}
 "#;
 
 #[test]
-fn a_commit_in_a_called_procedure_keeps_the_sequence_on_bc_29_alone() {
+fn a_commit_outside_the_bodys_own_frame_keeps_mains_refusal_on_every_major() {
     for target in majors() {
         let o = cells_on(CALLED, target.as_ref());
-        let r = row(&o, "C_CAReads");
-        match target.as_ref().map(|t| t.bc.major) {
-            Some(29) => flagged(&o, "C_CAReads", "OBS cur=1 next=2"),
-            _ => {
-                assert!(not_run(&r.2, "number sequence"), "{o:?}");
-                assert!(!r.3.contains(&ID), "{r:?}");
-            }
+        for test in ["C_CAReads", "C_HAReads", "C_UGReads"] {
+            let r = row(&o, test);
+            assert!(not_run(&r.2, "number sequence"), "{test} {target:?}: {o:?}");
+            assert!(!r.3.contains(&ID), "{test}: {r:?}");
         }
     }
 }

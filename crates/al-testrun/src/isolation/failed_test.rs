@@ -287,10 +287,9 @@ impl CodeunitSequences {
             }
             return;
         }
-        let measured = body
-            .as_ref()
-            .filter(|_| trusted)
-            .and_then(|b| self.measured_leaves(session, b));
+        // Each cell's failure is one BC has too: what the runner saw after it is BC's path only for a trusted failure.
+        let cells_read = body.as_ref().filter(|_| trusted);
+        let measured = cells_read.and_then(|b| self.measured_leaves(session, b));
         let after_failure = Assumption::SequenceAfterFailedTest;
         match measured {
             Some(Leaves::Kept(keys)) => session.assume_sequences_after_failure(&keys, after_failure),
@@ -298,9 +297,7 @@ impl CodeunitSequences {
                 session.drop_sequences(&gone);
                 session.assume_sequences_after_failure(&keys, after_failure);
             }
-            // Kept by a Commit() is what BC leaves whether the failed test fails or passes there, so an untrusted failure
-            // takes it too.
-            None => match body.as_ref().and_then(|b| self.committed_after_insert(session, b)) {
+            None => match cells_read.and_then(|b| self.committed_after_insert(session, b)) {
                 Some(keys) => session.assume_sequences_after_failure(&keys, Assumption::SequenceCommittedBeforeFailure),
                 None => self.mains_rule(session, body.map(|b| b.reached()), routine),
             },
@@ -310,17 +307,17 @@ impl CodeunitSequences {
     /// The sequences inserted since the tests began, when each was kept by the AL Commit() that ended its insert's
     /// transaction (assumption `sequence-committed-before-failure`): what the failed test and the rollbacks after that
     /// Commit() do no longer reaches them. Corpus PR 1647 (open), SqMixedAccess.al MA: inserted in the failed test, a
-    /// stretch of Record writes, a temporary Record, session builtins, a Query read and RecordRef calls, then Commit(),
-    /// kept on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301. Corpus PR 1713 (open),
-    /// SqEarlierCommit.al, measured the same way: the same stretch in an earlier test that passes, kept with
-    /// failed tests before the insert (EA), rollbacks after the Commit() (EB), a failed test after it (EC; ED the control,
-    /// passing), an asserterror after the failed test's own Commit() (EE), two failed tests after (EF) and a Page.Run in
-    /// the failed test after the Commit() (EG :536). Each cell has the Commit() in the body's own
-    /// frame; a Commit() in a procedure the body calls is measured on BC 29.0 alone (SqFailedSeq.al S1H :843 and S1P
-    /// :935, corpus PR 1572), so it answers on BC 29 alone. A Page call between the insert and the Commit(), and a
-    /// Commit() inside a guarded Codeunit.Run or an event subscriber, a TestPage the tests open themselves (OpenEdit,
-    /// OpenNew, OpenView, Trap) between the Commit() and the failure, and a failure with no Record write since the Commit()
-    /// (every cell writes a row after it: MA's B2, EC-EG's C1 and C2), are not measured.
+    /// stretch of Record writes, a temporary Record, session builtins, a Query read and RecordRef calls (al-vm
+    /// `sequence_start/stretch_kinds.rs`), then Commit(), kept on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301.
+    /// Corpus PR 1713 (open), SqEarlierCommit.al, measured the same way: the same stretch in an earlier test that passes,
+    /// kept with failed tests before the insert (EA :60), rollbacks after the Commit() (EB :152), a failed test after it
+    /// (EC :226; ED :298 the control, passing), an asserterror after the failed test's own Commit() (EE :374), two failed
+    /// tests after (EF :460) and a Page.Run in the failed test after the Commit() (EG :536). Each cell has the Commit() in
+    /// the inserting body's own frame, a failure the runner trusts, and a Record write in the failed test's own body after
+    /// the Commit() (MA's B2, EA-EG's C1 and C2). Not measured: a Commit() in a procedure the body calls, a handler, an
+    /// unguarded or guarded Codeunit.Run or an event subscriber; a Page call or a builtin of another kind between the
+    /// insert and the Commit(); a TestPage the tests open themselves (OpenEdit, OpenNew, OpenView, Trap) between the
+    /// Commit() and the failure; a failed test that writes no Record after the Commit().
     /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
@@ -333,9 +330,11 @@ impl CodeunitSequences {
             return None;
         }
         let log = session.tx_log()?;
-        let failure = &log[failure_at(log)?];
-        let rolled_back = failure.kind == TxPointKind::Rollback;
-        let each_committed = rolled_back
+        let at_failure = failure_at(log)?;
+        let failure = &log[at_failure];
+        // The failed test's own body start: its writes are the ones after it.
+        let failed_body = log[..at_failure].iter().rfind(|p| p.kind == TxPointKind::BodyStart)?;
+        let each_committed = failure.kind == TxPointKind::Rollback
             && new.iter().all(|key| {
                 let (Some(at), Some(insert)) =
                     (session.sequence_inserted_at(key), session.sequence_inserted_access(key))
@@ -349,16 +348,14 @@ impl CodeunitSequences {
                     .rfind(|p| matches!(p.kind, TxPointKind::BodyStart | TxPointKind::BodyEnd))
                     .is_some_and(|p| p.kind == TxPointKind::BodyStart);
                 log.get(at).is_some_and(|commit| {
+                    let failed_test_writes = commit.access.record_writes.max(failed_body.access.record_writes);
                     commit.kind == TxPointKind::Commit(CommitBy::Statement)
-                        && match session.statement_commit_place(at) {
-                            Some(CommitPlace::Body) => true,
-                            Some(CommitPlace::Called) => session.sequence_cells_measured_major(),
-                            Some(CommitPlace::RunOrSubscriber) | None => false,
-                        }
+                        && session.statement_commit_place(at) == Some(CommitPlace::Body)
                         && commit.access.record_writes > insert.record_writes
                         && commit.access.page_calls == insert.page_calls
+                        && commit.access.unmeasured_kind_calls == insert.unmeasured_kind_calls
                         && failure.access.test_page_opens == commit.access.test_page_opens
-                        && failure.access.record_writes > commit.access.record_writes
+                        && failure.access.record_writes > failed_test_writes
                 }) && in_body
             });
         each_committed.then_some(new)

@@ -506,6 +506,8 @@ pub(crate) enum SingleWriteKind {
 
 pub(crate) struct BuiltinSite {
     pub id: al_builtins::builtin_id::BuiltinId,
+    /// The call is of a kind `sequence_start::of_measured_kind` names (`Session::note_builtin_kind`).
+    pub measured_kind: bool,
     /// A builtin the VM runs itself (`Session::vm_class_call`) instead of a registered native.
     pub vm_class: bool,
     pub native: Option<al_builtins::native::NativeFn>,
@@ -583,6 +585,8 @@ pub(crate) enum FaultKind {
 
 pub(crate) struct SpecialSite {
     pub id: al_builtins::builtin_id::BuiltinId,
+    /// As [`BuiltinSite::measured_kind`].
+    pub measured_kind: bool,
     /// The record a `CurrFieldNo` belongs to.
     pub place: Option<ir::Place>,
     pub arg: Option<u16>,

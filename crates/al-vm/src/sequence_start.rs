@@ -19,8 +19,10 @@ use al_builtins::value::{LibraryValue, Value};
 use std::collections::{HashMap, HashSet};
 
 mod interval;
+mod stretch_kinds;
 mod tx_changes;
 pub use interval::{Interval, Reached};
+pub(crate) use stretch_kinds::of_measured_kind;
 pub(crate) use tx_changes::{RollbackBy, SequenceStep};
 
 type Key = (String, String);
@@ -79,6 +81,9 @@ pub struct DataAccess {
     /// another company, of a Query method, and of a session builtin other than NumberSequence and CompanyName
     /// (IsolatedStorage, CompanyProperty, UserId, ...).
     pub other_calls: u64,
+    /// Calls from AL code of a builtin of a kind the stretch of the committed-before-failure cells does not reach
+    /// (`stretch_kinds.rs`), a DotNet call among them; read only between a sequence's insert and the Commit() after it.
+    pub unmeasured_kind_calls: u64,
 }
 
 /// The counts behind [`DataAccess`] and when each number sequence was inserted ([`Session::sequence_inserted_at`]).
@@ -436,6 +441,17 @@ impl Session {
         if !(self.access_notes.table_depth > 0 && self.running_microsoft_code()) {
             self.access_notes.access.company_name_calls += 1;
         }
+    }
+
+    /// AL code called a builtin; `measured`: of a kind [`of_measured_kind`] names ([`DataAccess::unmeasured_kind_calls`]).
+    /// A call that code of Microsoft's apps makes while a Record call from AL code runs counts with that Record call, as
+    /// in [`Session::note_other_access`].
+    #[inline]
+    pub(crate) fn note_builtin_kind(&mut self, measured: bool) {
+        if measured || (self.access_notes.table_depth > 0 && self.running_microsoft_code()) {
+            return;
+        }
+        self.access_notes.access.unmeasured_kind_calls += 1;
     }
 
     /// AL code called a Page or TestPage method ([`DataAccess::page_calls`]).
