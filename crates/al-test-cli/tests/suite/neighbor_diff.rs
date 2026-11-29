@@ -288,19 +288,22 @@ fn a_pinned_entry_may_name_its_case_by_a_pinned_citation_token() {
         "h.xml",
         &[("A", ""), ("B", FLAGGED), ("C", ""), ("D", ""), ("E", REFUSED)],
     );
-    // Built, so the citation check of this file does not read the pending token as a citation.
+    // Built, so the citation check of this file does not read the pending token or the bare prefix as a citation.
     let pending = format!("{}-pr12:", "corpus");
+    let bare = format!("{}:", "corpus");
     let entries = format!(
         "P::A\tPINNED corpus:\"LT PR Tests\"/First (the head's clean pass)\n\
         P::B\tPINNED corpus:\"LT PR Tests\"/First\n\
         P::C\tPINNED {pending}\"LT PR Tests\"/First\n\
-        P::D\tPINNED corpus:\n\
+        P::D\tPINNED {bare}\n\
         P::E\tPINNED corpus:\"LT PR Tests\"/First\n"
     );
     let (code, out) = compare(d.path(), &main, &head, &entries);
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("| P::A | not run: First() on a part whose view is not pinned | pass | PINNED corpus:"),
+        out.contains(
+            "| P::A | not run: First() on a part whose view is not pinned | pass | PINNED corpus:\"LT PR Tests\"/First"
+        ),
         "{out}"
     );
     assert!(out.contains("5 of 5 tests differ, 4 without an entry"), "{out}");
