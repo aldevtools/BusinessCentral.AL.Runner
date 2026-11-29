@@ -348,7 +348,6 @@
 68058 DateFormulaField_TextFilters
 68058 SetFilterPercent1_WildcardsAroundThePlaceholder_BQ
 68058 UN_SetView_AtSignInValue_TextMore
-68070 IsolationLevel_OrdinalsByEvaluate
 68078 UnassignedFieldRef_WritingMembers
 68271 DateTimePlusDecimal_ErrorCodeAndWholeDecimal
 68271 Encryption_EncryptAndDecryptForms
@@ -1799,7 +1798,6 @@
 80356 FeatureKey_D_ModifyThenRollback
 80420 BlankFirstMember_FieldRefOptionLists
 80420 BlankFirstMember_Format
-80420 IsolationLevel_Format
 80420 OptionCaption_Length5_Format9
 80421 Evaluate_Decimal_CurrencySigns
 80421 Evaluate_Integer_LowerCaseExponent

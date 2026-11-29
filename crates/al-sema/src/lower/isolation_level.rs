@@ -1,0 +1,51 @@
+//! A value whose declared type is IsolationLevel, from a source the pins measure, carries that type into `Format` and into
+//! `Evaluate`, so al-builtins tells it by identity (`sysenum::is_declared_isolation_level`) from an Option with the same members.
+//! Entry points: `declared_isolation_level` (the one test of the type and the source, read by `evaluate_id` too) and
+//! `format_value_arg`.
+use super::*;
+use al_syntax::ast::NodeText;
+
+impl Lowerer<'_> {
+    /// The expression's declared type is IsolationLevel and it is one of the sources the pins measure: a literal
+    /// `IsolationLevel::X` (format-evaluate/AxFormatOption.al:221), a variable or parameter by name (PnAPlatformOptions.al:19,81-84;
+    /// W4PlatformOptions.al:23-24), `Record.ReadIsolation` (record/CvReadIsolationState.al:44-47, record/crud/RcBMeta.al:430-431)
+    /// or `RecordRef.ReadIsolation` (recordref-fieldref/recordref/P92ReadIsolation.al:21-22). A return value, an array element and
+    /// an Option declared with the same members are not.
+    pub(super) fn declared_isolation_level(&self, a: &SyntaxNode) -> bool {
+        let named =
+            |n: &dyn std::fmt::Display, name: &str| n.to_string().trim().trim_matches('"').eq_ignore_ascii_case(name);
+        matches!(self.ty_of(a), Ty::Builtin(n) if n.eq_ignore_ascii_case("IsolationLevel"))
+            && match a.kind() {
+                SyntaxKind::ScopeExpr => a
+                    .first_child()
+                    .is_some_and(|q| q.kind() == SyntaxKind::NameRef && named(&q, "IsolationLevel")),
+                SyntaxKind::NameRef => matches!(self.res(a), Some(Res::Local(_) | Res::Global(_))),
+                SyntaxKind::MemberExpr => {
+                    a.last_child_or_token().is_some_and(|m| named(&m, "ReadIsolation"))
+                        && a.first_child().is_some_and(|r| {
+                            matches!(self.ty_of(&r), Ty::Record { .. })
+                                || matches!(self.ty_of(&r), Ty::Builtin(n) if n.eq_ignore_ascii_case("RecordRef"))
+                        })
+                }
+                _ => false,
+            }
+    }
+
+    /// The value argument `a` of `Format` (`System.Format#1` or `#2`, arguments `args`): an Option field with its captions
+    /// (`format_option_field`), then wrapped in `System.FromIsolationLevel#1` for `System.Format#1` when `declared_isolation_level`
+    /// holds, which al-builtins `format::isolation_level_text` is gated on
+    /// (corpus:"LT AX Format Option"/IsolationLevel_Format, format-evaluate/AxFormatOption.al:221-227).
+    pub(super) fn format_value_arg(&mut self, id: &str, args: &[SyntaxNode], a: &SyntaxNode) -> L<ir::Expr> {
+        let number9 = args.len() == 3 && args[1].text_string().trim() == "0" && args[2].text_string().trim() == "9";
+        let value = self.format_option_field(args.len() == 1, number9, a)?;
+        if id != "System.Format#1" || !self.declared_isolation_level(a) {
+            return Ok(value);
+        }
+        Ok(ir::Expr::Builtin {
+            id: super::call::builtin_id("System.FromIsolationLevel#1")?,
+            receiver: None,
+            args: vec![ir::Arg::Value(value)],
+            ret_used: true,
+        })
+    }
+}
