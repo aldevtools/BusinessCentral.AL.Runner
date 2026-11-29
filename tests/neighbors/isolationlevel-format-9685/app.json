@@ -1,0 +1,16 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-968500000001",
+  "name": "Neighbors isolationlevel-format-9685",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 51000,
+      "to": 51030
+    }
+  ],
+  "dependencies": []
+}
