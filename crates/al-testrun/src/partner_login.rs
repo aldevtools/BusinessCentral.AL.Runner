@@ -1,11 +1,11 @@
 //! The login subscribers of the partner dependency apps in the test session (al-runner issue 8115, scenario s09).
 //!
 //! BC raises "System Initialization".`OnAfterLogin` in every session, the test session too, and a dependency app's
-//! subscriber runs there: a group 1 filter its body sets is there in the test (G1sInstallSessionTests.al:98, :103, the
-//! subscriber at G1sXaInstall.al:116-124, a dependency app whose publisher is "AL Language"), and so are the globals it
-//! sets on a SingleInstance codeunit of its own app, an Integer, a List of [Text] and a Text (PlXaLoginSingles.al:12-27;
-//! the first test reads them, PlLoginSingleTests.al:54-74, the next test reads what the first left, :79-98, and the
-//! session-open code after the login reads them, :66-74). Where the test session raises the login through Microsoft's
+//! subscriber runs there: a group 1 filter its body sets is there in the test (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode, the
+//! subscriber at corpus:"LT G1S XA Log"/OnAfterLogin, a dependency app whose publisher is "AL Language"), and so are the globals it
+//! sets on a SingleInstance codeunit of its own app, an Integer, a List of [Text] and a Text (corpus:"LT PL XA Singles";
+//! the first test reads them, corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne, the next test reads what the first left, corpus:"LT PL Login Singles A"/PlA_T2_AfterCntPlusOne, and the
+//! session-open code after the login reads them, corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne). Where the test session raises the login through Microsoft's
 //! code (`login::Login::Raise`) that code runs them. Otherwise ([`subscribers`]) they run here, at the place
 //! "System Initialization Impl." raises the login, together with the apps under test's own (`install::own_login`, in the
 //! order the event reaches them, [`steps`]), and what they leave is watched ([`raise`]): the measured filter and globals
@@ -13,10 +13,10 @@
 //! SingleInstance codeunit of another shape refuses every read of its globals; rows refuse their readers; other session
 //! state refuses the codeunit or its readers. In the default order each test codeunit starts with fresh SingleInstance
 //! state and its own login (ADR-066 amendment 12); in BC's order the single instances moved in from the codeunit before
-//! replace the ones this login made (`Session::adopt_single_instances`; PlLoginSingleTests.al:109-128).
+//! replace the ones this login made (`Session::adopt_single_instances`; corpus:"LT PL Login Singles B"/PlB_T1_FirstRead_SecondCodeunit).
 //!
 //! The partner dependency apps' "System Initialization" `OnAfterLogin` subscribers in the test
-//! session (al-runner issue 8115; pinned G1sInstallSessionTests.al, PlLoginSingleTests.al): which run
+//! session (al-runner issue 8115; pinned corpus:"LT G1S Install Session Tests", corpus:"LT PL Login Singles A", corpus:"LT PL Login Singles B"): which run
 //! (`subscribers`: off the Raise path, a session with a client and Codeunit isolation, a dependency
 //! app whose publisher is not Microsoft), merged with the apps under test's own in the event's order
 //! (`steps`, run by `install::own_login`), and what they leave (`raise`: tables they wrote refuse
@@ -47,7 +47,7 @@ use std::collections::BTreeSet;
 pub(crate) struct PartnerLogin {
     /// The tables they wrote: a test or an OnRun that reads or writes one is not run.
     pub tables: BTreeSet<u32>,
-    /// The tables whose group 1 filters they changed: the filter stays for the session (G1sInstallSessionTests.al:103).
+    /// The tables whose group 1 filters they changed: the filter stays for the session (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode).
     pub group1: BTreeSet<u32>,
     /// The first of `tables` and `group1` that code after them in the session open read or wrote, while the window
     /// ([`PartnerLogin::watch_after`]) was open on fewer tables than now.
@@ -125,9 +125,9 @@ impl PartnerLogin {
 /// The partner dependency apps' login subscribers the test session runs itself, or none. Every fact the probe measured,
 /// by equality: the login is not raised through Microsoft's code (`raised` false, `own_watched` none: no login subscriber
 /// of an app under test, or `Login::Own` in the measured session); a session with a client and Codeunit isolation
-/// (`session_watched` none: not `--no-client`, not Disabled; the corpus test session, G1sInstallSessionTests.al:31-34);
+/// (`session_watched` none: not `--no-client`, not Disabled; the corpus test session, corpus:"LT G1S Install Session Tests");
 /// the automatic subscribers to "System Initialization".`OnAfterLogin` of a dependency app whose publisher is known and is
-/// not Microsoft (`install_orders::is_partner`; G1sXaInstall.al:116, the app "AL Language"). A subscriber the compile left
+/// not Microsoft (`install_orders::is_partner`; corpus:"LT G1S XA Log"/OnAfterLogin, the app "AL Language"). A subscriber the compile left
 /// out is not in the registry: it is not run, as on main.
 pub(crate) fn subscribers(
     lowered: &Lowered,
@@ -338,7 +338,7 @@ enum Kept {
 /// What the test session gives a read of a global of SingleInstance codeunit `memo` after a partner subscriber of step
 /// `step`, of app `by.0`, changed its globals `by.1` and `changed` codeunits in all; `earlier` are the changes of the
 /// login subscribers that ran before it, partner and own ([`own_step`]). The facts, by equality:
-/// - Pinned (PlXaLoginSingles.al:12-27, the subscriber at :56-62; read at PlLoginSingleTests.al:54-98): the step has one
+/// - Pinned (corpus:"LT PL XA Singles", the subscriber at corpus:"LT PL XA Login Subs"; read at corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne, corpus:"LT PL Login Singles A"/PlA_T2_AfterCntPlusOne): the step has one
 ///   subscriber, it changes one SingleInstance codeunit, of its own app, no subscriber changed it before, and that
 ///   codeunit's globals are two Integers, one List of [Text] and one Text.
 /// - Assumed (`partner-login-memo-kept`, corpus PR 1490, P2LoginMemoTests.al P2A_02 to P2A_14 and P2B_01): the codeunit

@@ -1,8 +1,8 @@
 //! A chain codeunit that was not run as a whole (`corpus.rs` `not_run_link`) holds back only the later codeunits that
-//! read what it can leave them. Under runner 130450 (the BC 27 legs, codeunits/run-onrun/RqIsolationModes.al:357-369
+//! read what it can leave them. Under runner 130450 (the BC 27 legs, corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees
 //! #else) a codeunit with Codeunit isolation leaves its OnRun trigger's writes and the numbers its tests took
-//! (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al:30-31); its tests' rows are rolled back with it. The
-//! BC 27.5 shape of al-runner issue 7343: corpus LgnLoginChecklistTests.al (codeunit 77323) is refused because
+//! (testlibraries the file header of corpus:"LT Y35 A0 Prepare"); its tests' rows are rolled back with it. The
+//! BC 27.5 shape of al-runner issue 7343: corpus:"LGN Login Checklist Tests" (codeunit 77323) is refused because
 //! Microsoft's login code cannot run here, and held back every later codeunit that read a table its tests name.
 
 use al_sema::workspace::AppSource;
@@ -185,7 +185,7 @@ fn a_refused_codeunit_whose_on_run_writes_a_table_holds_back_its_readers() {
 }
 
 // The numbers the refused codeunit's tests took from a sequence the install code made are not rolled back with it
-// (Y35OnRunStorage.al:30-31, C302_B2_TestWritesStorage :457): what it left there is not known.
+// (the file header of corpus:"LT Y35 A0 Prepare", C302_B2_TestWritesStorage corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage): what it left there is not known.
 #[test]
 fn a_refused_codeunit_whose_tests_take_numbers_holds_back_a_reader_of_number_sequences() {
     let main = main_src(None)

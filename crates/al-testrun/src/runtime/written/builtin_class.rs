@@ -6,11 +6,11 @@
 //! a catch-all also names the method in `builtin_class/methods.rs`.
 //!
 //! The tables a builtin writes without a record of that table are the platform tables the VM writes for it:
-//! `TaskScheduler` the Scheduled Task table (al-vm `tasks.rs`, pinned by metadata/W6TaskScheduler.al:88-176 and
-//! metadata/platform-tables/PlTTaskScheduler.al:40-215), the record link methods the Record Link table (al-vm
+//! `TaskScheduler` the Scheduled Task table (al-vm `tasks.rs`, pinned by corpus:"W6 TaskScheduler Probe" and
+//! corpus:"LT PlT TaskScheduler"), the record link methods the Record Link table (al-vm
 //! `platform/links.rs`). `Truncate` deletes every row of its table without triggers or events (al-vm `autoinc.rs`,
-//! record/crud/TruncateGuards.al:148 `rows_after_truncate`; a table with a delete event subscriber refuses the call,
-//! record/TestRecordTruncateEventAndFilterGuards.al:60).
+//! corpus:"LT P163 Truncate Guards"/P163_Truncate_TableOtherRecordsRead#'rows_after_truncate' `rows_after_truncate`; a table with a delete event subscriber refuses the call,
+//! corpus:"Test Record Truncate Guards"/Truncate_TableWithDeleteEventSubscriber_IsRefused).
 
 use super::state;
 
@@ -495,7 +495,7 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
         "FieldRef" => RecordRefOp(super::ops::of(method)),
         "KeyRef" => ReadsAny,
         // `ExportFile` writes files and `ImportFile` reads one, as `File` does (al-builtins `media.rs` `set_export_file`,
-        // `import_file_bytes`; al-language-onprem/streams/media/MediaFiles.al:127-150 Media, :233-260 MediaSet).
+        // `import_file_bytes`; corpus:"LT S Media Files"/Media_ImportFile_ExportFile Media, corpus:"LT S Media Files"/MediaSet_ImportFile_ExportFile MediaSet).
         "Media" | "MediaSet" if method == "ExportFile" => state(FILES, FILES),
         "Media" | "MediaSet" if method == "ImportFile" => ImportsFile,
         "Media" | "MediaSet" if method == "ImportStream" || matches!(method, "Insert" | "Remove") => WritesAnyTable,
@@ -555,7 +555,7 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
         "IsolatedStorage" => state(ISOLATED_STORAGE, ISOLATED_STORAGE),
         "File" | "FileUpload" => state(FILES, FILES),
         // A Blob's Import reads a file through the host file system and its Export writes one (al-builtins `stream.rs`
-        // `blob_import`, al-language-onprem/session-system/database-and-blob-operations/OBlobAndSession.al:27-58), as `File` does.
+        // `blob_import`, corpus:"LT O Blob File"/O_Blob_ExportImport_RoundTrip), as `File` does.
         "Blob" if matches!(method, "Export" | "Import") => state(FILES, FILES),
         "Blob" => Neutral,
         "Database" if listed(OTHER_DATABASE) || method == "LockTimeout" && has_args => state(0, OTHER),
@@ -738,7 +738,7 @@ mod tests {
     }
 
     /// Review round 1 (MED 2): `ExportFile` writes files and `ImportFile` reads one, as `File` and `Blob` do
-    /// (al-language-onprem/streams/media/MediaFiles.al:92-150, :216-260). They compile only in an OnPrem app, so the class
+    /// (corpus:"LT S Media Files"/Media_ImportFile_ExportFile, corpus:"LT S Media Files"/MediaSet_ImportFile_ExportFile). They compile only in an OnPrem app, so the class
     /// is checked alone.
     #[test]
     fn media_file_methods_read_and_write_files() {

@@ -1,9 +1,10 @@
-//! The old corpus citation form that `--convert-citations` replaces, and its one parser: `[path/]File.al`, optionally with lines
-//! (`:12`, `:12-14`, `:273,312`, `:29, :59`, `:12 and :20`), and the bare `:line` continuations that cite more lines of
-//! a nearby `File.al` in the same text (`... (Foo.al:12) ... it is not 1 (:168)`). A citation by name
-//! (`File.al:Name`) may name more members of the file after it (`Name_1 and _2`, `Name_1..3`, `Name, :Other`; [`More`]).
-//! In a Rust file only comments are read: a path in a string literal is code (`include_str!`, gate evidence) or a
-//! registry text, and stays. `Key` is what a citation is looked up by in the runner history. This module stays when the
+//! The old corpus citation form that `--convert-citations` replaces, and its one parser: `[path/]File.al`, optionally
+//! with lines (`:12`, `:12-14`, `:12-:14`, `:273,312`, `:29, :59`, `:12 and :20`), and the bare `:line` continuations
+//! that cite more lines of a nearby `File.al` in the same text (`... (Foo.al:12) ... it is not 1 (:168)`). A citation
+//! by name (`File.al:Name`) may name more members of the file after it (`Name_1 and _2`, `Name_1..3`, `Name, :Other`;
+//! [`More`]). In a Rust file only comments are read: a path in a string literal is code (`include_str!`, gate evidence)
+//! or a registry text, and stays; so does a generated block of a markdown file (the registry tables of
+//! `probes-needed.md`). `Key` is what a citation is looked up by in the runner history. This module stays when the
 //! converter goes: the check that no old citation is left uses `find`. Entry points: `find`, `Key`.
 
 use std::collections::BTreeSet;
@@ -43,7 +44,7 @@ pub struct OldCite {
 pub enum Form {
     /// Rust source: its comments.
     Rust,
-    /// Markdown: all of it.
+    /// Markdown: all of it outside its generated blocks.
     Prose,
     /// Any other file (a table a test reads, a policy list, an AL fixture): its comment lines.
     Data,
@@ -64,7 +65,7 @@ pub fn find(text: &str, form: Form) -> Vec<OldCite> {
     let comments = match form {
         Form::Rust => Some(rust_comments(text)),
         Form::Data => Some(comment_lines(text)),
-        Form::Prose => None,
+        Form::Prose => Some(outside_generated(text)),
     };
     let in_comment = |at: usize| comments.as_ref().is_none_or(|c| c.iter().any(|r| r.contains(&at)));
     let b = text.as_bytes();
@@ -454,6 +455,39 @@ fn next_range(text: &str, at: usize) -> Option<usize> {
         .find_map(|p| digit_after(text, at, p).then_some(at + p.len()))
 }
 
+/// The byte ranges of a markdown file outside its generated blocks (a `<!-- name:begin (generated ...` line up to its
+/// `<!-- name:end -->` line). A generated row is a registry text (`docs/probes-needed.md`), which stays like a string
+/// literal: converted, it would differ from its source.
+fn outside_generated(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let (mut start, mut at) = (0, 0);
+    let mut end_line: Option<String> = None;
+    for line in text.split_inclusive('\n') {
+        let body = line.trim();
+        match &end_line {
+            None => {
+                if let Some((name, _)) = body
+                    .strip_prefix("<!-- ")
+                    .and_then(|r| r.split_once(":begin (generated"))
+                {
+                    out.push(start..at);
+                    end_line = Some(format!("<!-- {name}:end -->"));
+                }
+            }
+            Some(end) if body == end => {
+                start = at + line.len();
+                end_line = None;
+            }
+            Some(_) => {}
+        }
+        at += line.len();
+    }
+    if end_line.is_none() {
+        out.push(start..at);
+    }
+    out
+}
+
 /// The byte ranges of the comment lines of a data file: lines that start with `#` or `//` after blanks.
 fn comment_lines(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
@@ -495,7 +529,8 @@ fn line_list(text: &str, at: usize) -> (Vec<(u32, u32)>, usize) {
     (lines, i)
 }
 
-/// `12` or `12-14` at `at`, not followed by a letter, a digit or `:` and a digit: the range and its length in bytes.
+/// `12`, `12-14` or `12-:14` at `at`, not followed by a letter, a digit or `:` and a digit: the range and its length
+/// in bytes.
 fn range_at(text: &str, at: usize) -> Option<((u32, u32), usize)> {
     let b = text.as_bytes();
     let digits = |from: usize| b[from.min(b.len())..].iter().take_while(|c| c.is_ascii_digit()).count();
@@ -504,10 +539,12 @@ fn range_at(text: &str, at: usize) -> Option<((u32, u32), usize)> {
     let mut len = n;
     let mut last = first;
     if b.get(at + n) == Some(&b'-') {
-        let m = digits(at + n + 1);
+        // `12-14`, and `12-:14`: the same range (226 rows in the dry run of corpus-detach step 3a).
+        let from = at + n + 1 + usize::from(b.get(at + n + 1) == Some(&b':'));
+        let m = digits(from);
         if m > 0 {
-            last = text[at + n + 1..at + n + 1 + m].parse().ok()?;
-            len = n + 1 + m;
+            last = text[from..from + m].parse().ok()?;
+            len = from + m - at;
         }
     }
     let colon_digit = b.get(at + len) == Some(&b':') && b.get(at + len + 1).is_some_and(u8::is_ascii_digit);
@@ -750,6 +787,27 @@ mod tests {
         let t = "# A.al:3 is the source\nA.al:4\t1033\tb\n  // B.al:5\nx | pinned by C.al: y\n";
         let got: Vec<(String, bool)> = shapes(t, Form::Data).into_iter().map(|g| (g.0, g.3)).collect();
         let want = [("A.al:3", true), ("A.al:4", false), ("B.al:5", true), ("C.al", false)];
+        assert_eq!(got.iter().map(|(s, b)| (s.as_str(), *b)).collect::<Vec<_>>(), want);
+    }
+
+    #[test]
+    fn a_range_to_a_colon_line_reads_as_the_range() {
+        // `File.al:N-:M` (226 rows in the dry run of corpus-detach step 3a) is the range N to M, as `File.al:N-M`.
+        let got = find("A.al:12-:20, :30-:31 x (:5-:7)\n", Form::Prose);
+        let lines: Vec<_> = got.iter().map(|c| (c.lines.clone(), c.doubt)).collect();
+        assert_eq!(lines, [(vec![(12, 20), (30, 31)], None), (vec![(5, 7)], None)]);
+        // Down, or a letter after it: no range, as for `N-M`.
+        assert!(find("A.al:20-:12\n", Form::Prose)[0].lines.is_empty());
+        assert!(find("A.al:12-:20a\n", Form::Prose)[0].lines.is_empty());
+    }
+
+    #[test]
+    fn a_generated_block_of_a_markdown_file_is_not_read() {
+        // `docs/probes-needed.md` holds tables generated from registry texts (`assumptions:begin`, `refusal-keys:begin`);
+        // a converted row there would differ from its registry text, which stays.
+        let t = "A.al:1\n<!-- x-y:begin (generated from z) -->\n| B.al:2 |\n<!-- x-y:end -->\nC.al:3 (:4)\n";
+        let got: Vec<(String, bool)> = shapes(t, Form::Prose).into_iter().map(|g| (g.0, g.3)).collect();
+        let want = [("A.al:1", true), ("B.al:2", false), ("C.al:3", true), (":4", true)];
         assert_eq!(got.iter().map(|(s, b)| (s.as_str(), *b)).collect::<Vec<_>>(), want);
     }
 

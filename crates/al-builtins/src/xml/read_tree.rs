@@ -28,7 +28,7 @@ pub(crate) fn read_tree(text: &str) -> Result<Result<crate::xmlport::Elem, Optio
         });
         // A prefixed element keeps its prefix in its name (`p:Name`); the port checks the prefix against its own
         // `Namespaces`. A default namespace is carried over only on the element that declares it, as its `xmlns` attribute
-        // (the port names or skips that element: YXmlPortProps.al:UseLax_Import_AcceptsUnknownElements); an element that
+        // (the port names or skips that element: corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements); an element that
         // inherits one is not.
         let declares_default = attrs.iter().any(|a| {
             with(
@@ -119,7 +119,7 @@ pub(crate) fn read_tree(text: &str) -> Result<Result<crate::xmlport::Elem, Optio
 
 /// The element tree of a document for an import into a port whose elements are all in namespace `want`
 /// (`UseDefaultNamespace = true`, al-builtins xmlport.rs `parse_in_namespace`). Pinned shapes only
-/// (xmlports/shapes-properties/BdXmlPort.al:499): every element in `want`, by default or by a prefix; the root elsewhere; the
+/// (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace): every element in `want`, by default or by a prefix; the root elsewhere; the
 /// root's first child in no namespace. Anything else in another namespace, and any other namespace declaration, is refused.
 pub(crate) fn read_tree_in(
     text: &str,

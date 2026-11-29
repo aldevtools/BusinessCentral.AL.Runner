@@ -51,7 +51,7 @@ pub(crate) mod state {
     /// it (al-runner issue 5610: a refused HttpClient.Get made every later failure of the codeunit not trusted).
     pub const HTTP: u16 = 1 << 8;
     /// `Randomize(n)` with a seed: the sequence then goes on into the next test of the codeunit
-    /// (types/TestRandomSeededContracts.al:111-131), past the run seed's restart of each test (ADR-061). Set with
+    /// (corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest), past the run seed's restart of each test (ADR-061). Set with
     /// [`RANDOM`].
     pub const RANDOM_SEED: u16 = 1 << 9;
     /// A `DotNet` member that only answers (al-vm `server_classes::ANSWERS_ONLY`, such as
@@ -1267,7 +1267,7 @@ impl<'a> Walk<'a> {
     fn routine(&mut self, o: usize, r: usize) {
         // A walk of calls only does not raise events: a publisher's body is empty, its steps are its subscribers. The walk
         // of a login subscriber enters those in apps under test of an event published in an app under test (an event of
-        // Microsoft's apps reaches telemetry subscribers of the apps under test too, corpus Y64InstallSubscribers.al).
+        // Microsoft's apps reaches telemetry subscribers of the apps under test too, corpus:"LT Y64 Install Subscribers").
         if self.calls_only {
             if let Some(p) = self.events.publishers.get(&(o, r)) {
                 let lowered = self.lowered;
@@ -1814,7 +1814,7 @@ impl Rec<'_> {
             Expr::InterfaceCall { args, .. } => self.arg_writes(o, args),
             // A `[RunOnClient]` variable's bookkeeping and a call on it write nothing on the service tier: the call runs on
             // the client, which a test session has not, so it is refused when it runs, and the variable never holds an
-            // object (onprem-dotnet/runonclient/BgRunOnClient.al:122-150, :186-209, :282-302, :395-483). Only the arguments
+            // object (corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_Constructor, corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_StaticCall, corpus:"LT BG RunOnClient"/TY_RunOnClient_GuiAllowedGuard_CameraCreate, corpus:"LT BG RunOnClient"/Y16_RunOnClient_CreateThroughVarParameter, corpus:"LT BG RunOnClient"/Y16TryServerToClient, corpus:"LT BG RunOnClient"/Y16TryClientToServer, corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables, corpus:"LT BG RunOnClient"/Y16TryClearAndVariant, corpus:"LT BG RunOnClient"/Y16_RunOnClient_ClearAndVariant). Only the arguments
             // can be written (Office Host Provider.OnGetHostType, al-runner issue 6924).
             Expr::DotNet {
                 op: al_ir::DotNetOp::ClientNull | al_ir::DotNetOp::ClientAssign | al_ir::DotNetOp::ClientCall(_),
@@ -1974,7 +1974,7 @@ impl Rec<'_> {
                 }
             }
             // No triggers and no events run (al-vm `autoinc.rs`; a delete event subscriber refuses the call,
-            // record/TestRecordTruncateEventAndFilterGuards.al:60).
+            // corpus:"Test Record Truncate Guards"/Truncate_TableWithDeleteEventSubscriber_IsRefused).
             Class::RecordTruncate => self.note_table_write(self.record_table(o, r, receiver).0),
             Class::RecordRefTruncate => {
                 self.out.reads_any = true;

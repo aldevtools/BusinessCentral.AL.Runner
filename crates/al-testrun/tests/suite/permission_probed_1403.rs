@@ -1,5 +1,5 @@
-//! The permission cells tests/al-language/permissions/testpermissions/Y19InherentAttrIndirect.al:153-185 and
-//! Y19PermExtAndCompose.al:265-453 pin: each measured shape passes with no assumption marked, and each neighbor below differs
+//! The permission cells corpus:"LT IA Inherent Lower Case"/IA_LowerCaseAttribute and
+//! corpus:"LT PC Probes" pin: each measured shape passes with no assumption marked, and each neighbor below differs
 //! in one fact the probe did not measure and keeps main's refusal.
 
 use super::permission_writes::{BASE, run_main_on_target};
