@@ -52,21 +52,24 @@ fn issue_9602_neighbors_keep_main() {
     }
 }
 
-/// The review's neighbors: a read of a control whose Visible expression is false and a SetValue into one whose Editable
-/// expression is false are refused at that call; a Visible expression with arithmetic keeps main's refusal; the probe's page
-/// opened and closed with OK only, and with the first SetValue on Value, give BC's answer.
+/// The reviews' neighbors: once the first SetValue's steps run, a read of a control whose Visible expression is false and a
+/// SetValue into one whose Editable expression is false are refused at that call; a Visible expression with arithmetic keeps
+/// main's refusal; the probe's page opened and closed with OK only, and with the first SetValue on Value, and the read right
+/// after the open and the first SetValue on Value of the pages with false expressions, give BC's answer.
 #[test]
 fn issue_9617_review_neighbors() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ5 Review Nb Tests");
-    assert_eq!(o.len(), 5);
+    assert_eq!(o.len(), 7);
     for (name, r, _) in &o {
-        let why = match r {
-            Outcome::NotRun(why) => why.as_str(),
-            _ => {
-                assert!(name.contains("PropertiesPage"), "{name}: {r:?}");
-                assert_eq!(*r, Outcome::Pass, "{name}");
-                continue;
-            }
+        let passes = name.contains("PropertiesPage")
+            || name.contains("RightAfterTheOpen")
+            || name.contains("FirstSetValueOnValue");
+        if passes {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            continue;
+        }
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
         };
         let want = if name.contains("Arithmetic") {
             "CurrPage.Update on a page that shows no row"

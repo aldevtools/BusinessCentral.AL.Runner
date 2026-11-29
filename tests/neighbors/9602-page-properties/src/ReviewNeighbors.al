@@ -508,6 +508,34 @@ codeunit 83836 "LT NZ5 Review Nb Tests"
         Check('stamps', 'Value V;', Stamps());
     end;
 
+    [Test]
+    [HandlerFunctions('HiddenReadHandler')]
+    procedure NewLine_VisibleExpressionFalseReadRightAfterTheOpen()
+    var
+        Opener: Codeunit "LT NZ5 Hidden Expr Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'open=// ', Shown);
+        Check('rows', '', Rows());
+        Check('details', '', Details());
+        Check('stamps', '', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('LockedFirstHandler')]
+    procedure NewLine_EditableExpressionFalseFirstSetValueOnValue()
+    var
+        Opener: Codeunit "LT NZ5 Locked Expr Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'value=///V/Value V/Applied/ part=// name=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=0 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
     [ModalPageHandler]
     procedure HiddenExprHandler(var Lines: TestPage "LT NZ5 Hidden Expr Lines")
     begin
@@ -557,6 +585,26 @@ codeunit 83836 "LT NZ5 Review Nb Tests"
 
     [ModalPageHandler]
     procedure ValueFirstHandler(var Lines: TestPage "LT NZ5 Lines")
+    begin
+        Lines.New();
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HiddenReadHandler(var Lines: TestPage "LT NZ5 Hidden Expr Lines")
+    begin
+        Shown += 'open=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Kind.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure LockedFirstHandler(var Lines: TestPage "LT NZ5 Locked Expr Lines")
     begin
         Lines.New();
         Lines.Value.SetValue(TypedValue);

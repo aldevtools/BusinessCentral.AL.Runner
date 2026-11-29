@@ -953,7 +953,7 @@ impl Session {
 
 // The properties a page of the page-with-code shape with other code (`CodedObjects::Extra`, `code_inserted_coded.rs`) may
 // carry beyond the plain ones of its cells (al-runner issue 9602): ListNewLineExtraCodeCodedPageProperties.al (corpus pull
-// request 1682, open, 5 of 5 green on Business Central 29.1 in 3 runs) measures the repro of the issue, which carries every kind
+// request 1682, merged, not pinned yet, 5 of 5 green on Business Central 29.1 in 3 runs) measures the repro of the issue, which carries every kind
 // below at once (:1304), and four pages that carry one kind each over the cells' page: the page's own properties (:1318), the
 // field controls' (:1332), the actions (:1346) and the FactBoxes area over parts with their properties (:1360). In each cell
 // BC shows and saves the rows as on the page without them. `coded_extra_shape` takes them under `PropertyKinds::Wide`; a page
@@ -966,7 +966,8 @@ impl Session {
 // CaptionClass) only in the cells' forms (`measured_expression`): a variable, an array element at a constant index, a field
 // of Rec or of a record variable, or one comparison of such a value with a constant; StyleExpr only as the name of a
 // variable or a field of Rec (`style_name`); IndentationColumn only as the literal 0. At each call the cells' Visible,
-// Editable and Enabled expressions are true; a false one there is refused (`coded_expressions_true`). A systempart is no control of the page (`al-sema`\n// pages.rs).
+// Editable and Enabled expressions are true; a false one there is refused (`coded_expressions_true`). A systempart is no control of the page (`al-sema`
+// pages.rs).
 /// Which properties `coded_extra_shape` takes: the cells' plain ones, or also those of ListNewLineExtraCodeCodedPageProperties.al.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PropertyKinds {
@@ -1119,10 +1120,13 @@ impl Session {
         }
     }
 
-    /// At a TestPage call on control `control` of page `st` while the page-with-code steps of a host of their shape with other
-    /// code run: the cells act only on controls whose Visible, Editable and Enabled expressions are true then (the header of
-    /// ListNewLineExtraCodeCodedPageProperties.al; review of al-runner PR 9617, 11:37Z). A read of a control whose Visible
-    /// expression is false, and a SetValue or an Invoke of one whose Editable or Enabled expression is false, are refused.
+    /// At a TestPage call on control `control` of page `st` once the first SetValue of the page-with-code steps of a host of
+    /// their shape with other code runs (`CodedLine::LineRead` or `Landed`): the cells act only on controls whose Visible,
+    /// Editable and Enabled expressions are true then (the header of ListNewLineExtraCodeCodedPageProperties.al; review of
+    /// al-runner PR 9617, 11:37Z). A read of a control whose Visible expression is false, and a SetValue or an Invoke of one
+    /// whose Editable or Enabled expression is false, are refused. Before it, right after the open, main's answer holds: a read
+    /// there, and a first SetValue on another control, which ends the steps (review of 16:28Z; the neighbors
+    /// NewLine_VisibleExpressionFalseReadRightAfterTheOpen and NewLine_EditableExpressionFalseFirstSetValueOnValue).
     pub(super) fn coded_expressions_true(
         &mut self,
         st: &St,
@@ -1135,7 +1139,8 @@ impl Session {
         let active = {
             let (root, _) = Self::tree_root(st);
             let r = root.borrow();
-            r.coded_objects == super::state::CodedObjects::Extra && r.coded_line != CodedLine::Off
+            r.coded_objects == super::state::CodedObjects::Extra
+                && matches!(r.coded_line, CodedLine::LineRead | CodedLine::Landed)
         };
         if !active {
             return Ok(());
