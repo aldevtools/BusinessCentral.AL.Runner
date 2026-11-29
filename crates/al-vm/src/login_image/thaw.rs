@@ -288,6 +288,10 @@ fn fill(m: &Maker<'_>) {
                 {
                     al_builtins::errorinfo::set_callstack_of(&Value::Library(kind.clone(), r.clone()), stack);
                 }
+                // An empty XmlNode's mark, in this thread's side table by the new cell (al-builtins xml/emptied.rs).
+                if let super::library::LibraryNode::Empty(Some(how)) = n {
+                    al_builtins::xml::set_emptied_of(r, *how);
+                }
             }
             (Node::Query(q), Made::Query(r)) => {
                 let mut s = r.borrow_mut();
