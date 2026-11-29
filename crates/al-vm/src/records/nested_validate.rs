@@ -277,7 +277,9 @@ impl Session {
             let validate = (method == Validate).then(|| {
                 let handle = Rc::as_ptr(rec) as usize;
                 let site = self.validate_site.filter(|(h, _)| *h == handle).map(|(_, s)| s);
-                super::arg_pos(args, 0).ok().map(|pos| (pos, site, args.get(1).is_some()))
+                super::arg_pos(args, 0)
+                    .ok()
+                    .map(|pos| (pos, site, args.get(1).is_some()))
             });
             self.mark_validates_touched(rec, Some(method), validate.flatten());
         }
@@ -349,7 +351,11 @@ impl Session {
     ) {
         let handle = Rc::as_ptr(rec) as usize;
         let depth = self.call_stack.len();
-        let caller = self.frames.last().zip(self.call_stack.last()).map(|(&o, f)| (o, f.routine, f.event));
+        let caller = self
+            .frames
+            .last()
+            .zip(self.call_stack.last())
+            .map(|(&o, f)| (o, f.routine, f.event));
         let touch = Touch {
             op,
             depth,

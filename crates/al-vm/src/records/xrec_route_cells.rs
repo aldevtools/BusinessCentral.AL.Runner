@@ -67,9 +67,14 @@ pub(super) enum Callers {
 
 /// The measured combinations: whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, and whether by
 /// `xrec-table-proc-routes`. `nested`: the chain's trigger is a Validate nested in the outermost one. `None`: not measured.
-pub(super) fn measured_cell(chain: CellChain, since: RecordSince, callers: Callers, nested: bool) -> Option<(bool, bool)> {
-    use CellChain::{Straight, Subscriber};
+pub(super) fn measured_cell(
+    chain: CellChain,
+    since: RecordSince,
+    callers: Callers,
+    nested: bool,
+) -> Option<(bool, bool)> {
     use Callers::*;
+    use CellChain::{Straight, Subscriber};
     use CodeunitValidate::*;
     use RecordSince::*;
     match (chain, since, callers) {
@@ -109,7 +114,9 @@ impl Session {
                 return Some(RecordSince::Changed);
             }
             if chain == CellChain::Straight && changed {
-                return self.validated_by_codeunit(run, trigger).map(RecordSince::ValidatedByCodeunit);
+                return self
+                    .validated_by_codeunit(run, trigger)
+                    .map(RecordSince::ValidatedByCodeunit);
             }
             return None;
         }
@@ -174,7 +181,11 @@ impl Session {
     /// the field "Planned No." of `Nested_InitThenTriggerAssigns_TwoSubscribers` (:120-133, :158-166).
     fn outer_ran_init_then_nest(&self, inner: &ValidateRun, caller: usize) -> bool {
         let handle = inner.handle;
-        let Some(outer) = self.validate_sites.iter().find(|v| v.handle == handle && v.depth == caller) else {
+        let Some(outer) = self
+            .validate_sites
+            .iter()
+            .find(|v| v.handle == handle && v.depth == caller)
+        else {
             return false;
         };
         let at = |d: usize| (self.frames[d], self.call_stack[d].routine, self.call_stack[d].event);
@@ -189,7 +200,8 @@ impl Session {
             [i, nest] => {
                 *i == init
                     && inner.depth > caller + 1
-                    && Self::al_validate_of(nest, inner.depth, at(inner.depth - 1)).is_some_and(|f| Some(f) == inner_field)
+                    && Self::al_validate_of(nest, inner.depth, at(inner.depth - 1))
+                        .is_some_and(|f| Some(f) == inner_field)
             }
             _ => false,
         }
@@ -205,7 +217,8 @@ impl Session {
             return None;
         }
         if self.callers_assumed(caller, subscriber) {
-            let codeunit = caller == base + 2 && self.test_procedure_at(base) && self.plain_codeunit_procedure_at(base + 1);
+            let codeunit =
+                caller == base + 2 && self.test_procedure_at(base) && self.plain_codeunit_procedure_at(base + 1);
             return Some(if codeunit {
                 Callers::CodeunitProcedure
             } else {
@@ -285,8 +298,8 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::CellChain::{Straight, Subscriber};
     use super::Callers::*;
+    use super::CellChain::{Straight, Subscriber};
     use super::CodeunitValidate::*;
     use super::RecordSince::*;
     use super::measured_cell;
@@ -298,7 +311,10 @@ mod tests {
         for chain in [Straight, Subscriber { two: false }] {
             assert_eq!(measured_cell(chain, Untouched, Test, false), Some((false, false)));
             assert_eq!(measured_cell(chain, Untouched, Assumed, false), Some((true, false)));
-            assert_eq!(measured_cell(chain, Untouched, CodeunitProcedure, true), Some((true, false)));
+            assert_eq!(
+                measured_cell(chain, Untouched, CodeunitProcedure, true),
+                Some((true, false))
+            );
             assert_eq!(measured_cell(chain, Changed, Test, false), Some((false, true)));
             assert_eq!(measured_cell(chain, Changed, Assumed, false), None);
             assert_eq!(measured_cell(chain, Changed, CodeunitProcedure, false), None);
@@ -312,8 +328,14 @@ mod tests {
         let two = Subscriber { two: true };
         let one = Subscriber { two: false };
         assert_eq!(measured_cell(Straight, ValidatedByCodeunit(Plain), Test, false), routes);
-        assert_eq!(measured_cell(Straight, ValidatedByCodeunit(InitThenNested), Test, false), routes);
-        assert_eq!(measured_cell(Straight, ValidatedByCodeunit(InitThenNested), CodeunitProcedure, false), routes);
+        assert_eq!(
+            measured_cell(Straight, ValidatedByCodeunit(InitThenNested), Test, false),
+            routes
+        );
+        assert_eq!(
+            measured_cell(Straight, ValidatedByCodeunit(InitThenNested), CodeunitProcedure, false),
+            routes
+        );
         assert_eq!(measured_cell(two, Changed, Test, false), routes);
         for callers in [Test, CodeunitProcedure, ReportProcedure] {
             assert_eq!(measured_cell(two, NestedChanged, callers, true), routes);
@@ -328,9 +350,18 @@ mod tests {
     fn unmeasured_combinations_refuse() {
         let two = Subscriber { two: true };
         let one = Subscriber { two: false };
-        assert_eq!(measured_cell(Straight, ValidatedByCodeunit(Plain), CodeunitProcedure, false), None);
-        assert_eq!(measured_cell(Straight, ValidatedByCodeunit(Plain), Assumed, false), None);
-        assert_eq!(measured_cell(Straight, ValidatedByCodeunit(InitThenNested), Assumed, false), None);
+        assert_eq!(
+            measured_cell(Straight, ValidatedByCodeunit(Plain), CodeunitProcedure, false),
+            None
+        );
+        assert_eq!(
+            measured_cell(Straight, ValidatedByCodeunit(Plain), Assumed, false),
+            None
+        );
+        assert_eq!(
+            measured_cell(Straight, ValidatedByCodeunit(InitThenNested), Assumed, false),
+            None
+        );
         assert_eq!(measured_cell(one, ValidatedByCodeunit(Plain), Test, false), None);
         assert_eq!(measured_cell(Straight, NestedChanged, Test, true), None);
         assert_eq!(measured_cell(one, NestedChanged, Test, true), None);
