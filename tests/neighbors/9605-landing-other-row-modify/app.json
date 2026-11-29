@@ -1,0 +1,13 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-96050000a001",
+  "name": "Neighbors 9605 an existing row of another table modified between the landing save and update",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 83360, "to": 83379 }
+  ],
+  "dependencies": []
+}
