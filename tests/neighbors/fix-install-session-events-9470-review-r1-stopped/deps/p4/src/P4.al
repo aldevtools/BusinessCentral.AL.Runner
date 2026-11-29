@@ -1,5 +1,5 @@
 // P4: its OnCompanyOpen subscriber draws from the session's Random sequence, which a stop does not set back, and writes a
-// row. Its install session keeps main's run: the Company Triggers are not raised there.
+// row, then is stopped by the runner. Its install code still runs, as on main.
 table 53442 "IS R1 P4 Seen"
 {
     fields
@@ -24,6 +24,7 @@ codeunit 53443 "IS R1 P4 Subs"
         Randomize(7);
         Seen.K := 'SUB';
         if Seen.Insert() then;
+        GlobalLanguage(-5);
     end;
 }
 

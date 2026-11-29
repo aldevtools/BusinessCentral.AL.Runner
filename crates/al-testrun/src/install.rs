@@ -2203,10 +2203,15 @@ fn watching_skipped(
 
 /// Why install code `roots`, rolled back after the watch hit, left something besides rows that the roll back does not set
 /// back: the reach of one of them is known and writes a global of a SingleInstance codeunit or the session state
-/// ([`leaves_unrestored`]). A reach that is not known keeps main's result: only its rows are rolled back.
+/// (`runtime::written::reach_facts`; probe n1b of the review of al-runner PR 8119). A global of another codeunit ends with
+/// its instance. A reach that is not known keeps main's result: only its rows are rolled back.
 fn leaves_outside_rows(engine: &Engine, lowered: &Lowered, roots: &[(usize, usize)]) -> Option<String> {
+    let index = engine.derived(|| crate::runtime::written::ReachIndex::new(&engine.events, lowered));
     roots.iter().find_map(|&(o, r)| {
-        (leaves_unrestored(engine, lowered, (o, r), 0, false) == Some(true)).then(|| {
+        let facts = crate::runtime::written::reach_facts(&engine.events, lowered, &index, o, r);
+        let single_instance_global = facts.globals_written.iter().any(|&(g, _)| crate::login::single_instance(lowered, g));
+        let leaves = facts.unknown.is_none() && (single_instance_global || facts.state_writes != 0);
+        leaves.then(|| {
             format!(
                 "install code {} read or wrote a table whose rows are not known and was rolled back, but it can change a \
                  SingleInstance codeunit's global or the session state, which the roll back does not set back",
@@ -2214,43 +2219,6 @@ fn leaves_outside_rows(engine: &Engine, lowered: &Lowered, roots: &[(usize, usiz
             )
         })
     })
-}
-
-/// Whether the reach of install code `(o, r)` writes session state the caller does not set back: a bit of
-/// `runtime::written::state` outside `restored`, or a global of a SingleInstance codeunit unless `single_instance_restored`
-/// (`runtime::written::reach_facts`; probe n1b of the review of al-runner PR 8119). A global of another codeunit ends with
-/// its instance. `None`: the reach is not known.
-fn leaves_unrestored(
-    engine: &Engine,
-    lowered: &Lowered,
-    (o, r): (usize, usize),
-    restored: u16,
-    single_instance_restored: bool,
-) -> Option<bool> {
-    let index = engine.derived(|| crate::runtime::written::ReachIndex::new(&engine.events, lowered));
-    let facts = crate::runtime::written::reach_facts(&engine.events, lowered, &index, o, r);
-    let single_instance_global = !single_instance_restored
-        && facts
-            .globals_written
-            .iter()
-            .any(|&(g, _)| crate::login::single_instance(lowered, g));
-    facts
-        .unknown
-        .is_none()
-        .then_some(single_instance_global || facts.state_writes & !restored != 0)
-}
-
-/// The session state a stop of the Company Triggers in a partner dependency app's install session sets back besides the
-/// rows and the SingleInstance codeunits (`baseline_roots::RootRun::run_app`).
-const STOP_SETS_BACK: u16 = crate::runtime::written::state::WORK_DATE
-    | crate::runtime::written::state::LANGUAGE
-    | crate::runtime::written::state::NUMBER_SEQUENCE
-    | crate::runtime::written::state::ISOLATED_STORAGE;
-
-/// Every subscriber of `subscribers` has a known reach that writes no session state but [`STOP_SETS_BACK`] and
-/// SingleInstance globals: a stop among them can be set back to the state before they ran.
-pub(crate) fn stop_sets_back(engine: &Engine, lowered: &Lowered, subscribers: &[(usize, usize)]) -> bool {
-    (subscribers.iter()).all(|&s| leaves_unrestored(engine, lowered, s, STOP_SETS_BACK, true) == Some(false))
 }
 
 /// Runs one install routine; why it did not run to its end, if it did not.

@@ -259,34 +259,19 @@ impl RootRun<'_> {
         })
     }
 
-    /// The Company Triggers subscribers a partner dependency app's install session runs leave nothing a stop cannot set
-    /// back ([`crate::install::stop_sets_back`]).
-    fn stop_sets_back(&self, session: &Session) -> bool {
-        crate::install::stop_sets_back(
-            &session.engine,
-            self.lowered,
-            &self.installed_company_open_subscribers(session),
-        )
-    }
-
     /// The install roots `roots` of one dependency app. ADR-046 amendment 9: backup-backed dependency installs visit the
     /// selected companies, then the database part. `partner`: the app is one of the partner apps, installed after every
     /// Microsoft app (amendment 7, `install_orders.rs`); its install session raises the Company Triggers in the session
     /// company before its per-company roots, as for an app under test ([`crate::install::company_open`]): its own
     /// subscribers run there (record/BfInstallTests.al:125-140; an OnAfterLogin subscriber of a cross app, raised in its own
     /// install session: install-upgrade/G1sInstallSessionTests.al:99 with tests/al-language-xapp-a/G1sXaInstall.al:116-124),
-    /// and those of the apps installed before it (assumption `install-company-triggers-all-apps`). Without backup data only
-    /// where a stop among them can be set back to main's state ([`RootRun::stop_sets_back`]); else the install keeps
-    /// main's plain run of the roots (issue 9659). How Microsoft's apps
+    /// and those of the apps installed before it (assumption `install-company-triggers-all-apps`). How Microsoft's apps
     /// came into the database is not measured: their install keeps the plain run of the roots, and in backup companies
     /// main's Company Triggers call (no session shape, a client).
     pub(crate) fn run_app(&mut self, session: &mut Session, roots: &[usize], partner: bool) {
         let company_roots: Vec<_> = roots.iter().copied().filter(|&k| !self.roots[k].3).collect();
         let database_roots: Vec<_> = roots.iter().copied().filter(|&k| self.roots[k].3).collect();
         let backup = session.engine.test_data.is_some() && session.companies().len() >= 2;
-        // Without backup data a stop in the Company Triggers is set back to main's state (`open_stopped_in_partner_session`):
-        // where a subscriber's reach can leave state that is not set back, or is not known, the install keeps main's run.
-        let partner = partner && (backup || self.stop_sets_back(session));
         if company_roots.is_empty() || !(backup || partner) {
             for k in roots {
                 self.run_root(session, *k);

@@ -279,13 +279,10 @@ fn isolated_storage_set_before_the_stop_in_a_partner_dependency_app_keeps_mains_
     assert!(got.starts_with("install;language 1033 key No;"), "{got}");
 }
 
-// Review of PR 9620, round 3: a subscriber whose reach can change session state a stop cannot set back (here the
-// `Random` sequence) keeps main's run of the install code: the install session does not raise the Company Triggers, so
-// a stop never leaves that state, and the install code is not refused.
+// Review of PR 9620, round 3: a subscriber whose reach can change session state a stop does not set back (here the
+// `Random` sequence) and that stops: the install code still runs, as on main, and is not refused (issue 9659).
 #[test]
-fn a_subscriber_that_can_change_state_a_stop_does_not_set_back_keeps_mains_install_run() {
+fn a_stopped_subscriber_that_can_change_state_not_set_back_keeps_mains_install_run() {
     let stopped = rows("Partner Co", "Randomize(7); GlobalLanguage(-5);");
     assert!(stopped.starts_with("install;language 1033;"), "{stopped}");
-    let ran = rows("Partner Co", "Randomize(7);");
-    assert!(ran.starts_with("install;language 1033;"), "{ran}");
 }

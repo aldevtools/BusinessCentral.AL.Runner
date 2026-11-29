@@ -45,10 +45,10 @@ codeunit 53440 "IS R1 Stopped Tests"
             Error('got %1', Log.K);
     end;
 
-    // P4's subscriber can change the Random sequence, which a stop does not set back: P4's install session keeps main's
-    // run, without the Company Triggers. Its install code runs; its subscriber does not.
+    // P4's subscriber can change the Random sequence, which a stop does not set back, and is stopped: P4's install code
+    // still runs and its subscriber's row is rolled back, as on main (no refusal).
     [Test]
-    procedure PartnerDependency_SubscriberWithStateNotSetBack_KeepsMainsRun()
+    procedure PartnerDependency_StoppedSubscriberWithStateNotSetBack_InstallRuns()
     var
         Seen: Record "IS R1 P4 Seen";
     begin
