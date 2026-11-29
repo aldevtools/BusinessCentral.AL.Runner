@@ -375,42 +375,115 @@ pub(crate) fn primary_view(st: &mut RecordState) {
     st.filter_group = 0;
 }
 
-/// Whether routine `r` of a page of type `page_type` (lower case) is a caller of a cell of shape 1 of corpus PR 1691
-/// (record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5, open), each pair by equality: a CardPart's
-/// OnAfterGetRecord (`ByValue_CardPartLink_OwnLocalProc_FromOnAfterGetRecord` :548, `_ThenEvent` :597,
-/// `ByValue_HostRunModal_SetTableView_CardPart` :632) and OnOpenPage (`_FromOnOpenPage` :563), a CardPart's local
-/// procedure without parameters called from those triggers (`_ViaPageProc` :784, `_ViaPageProc_FromOnOpenPage` :799), a
-/// ListPart's field OnValidate (`ByValue_ListPartLink_PageFieldOnValidate_OwnLocalProc` :578) and a List's
-/// OnAfterGetRecord (`ByValue_PageRec_Group0_OwnLocalProc` :612).
-fn own_procedure_caller(page_type: &str, r: &ir::Routine) -> bool {
-    let object_trigger = |name: &str| r.is_trigger && r.container.is_none() && r.name.eq_ignore_ascii_case(name);
-    match page_type {
-        "cardpart" => {
-            object_trigger("OnAfterGetRecord")
-                || object_trigger("OnOpenPage")
-                || (!r.is_trigger && r.local && r.params == 0)
-        }
-        "listpart" => {
-            r.is_trigger
-                && r.name.eq_ignore_ascii_case("OnValidate")
-                && r.container.as_ref().is_some_and(|(sec, _)| sec == "field")
-        }
-        "list" => object_trigger("OnAfterGetRecord"),
-        _ => false,
-    }
+/// How the page code of a cell of corpus PR 1691 reaches the hand-off ([`PageCell`]).
+#[derive(Clone, Copy)]
+enum PageCaller {
+    /// A trigger of the page: of the page object (`None`), or of a control of that section (`Some("field")`,
+    /// `Some("action")`).
+    Trigger(&'static str, Option<&'static str>),
+    /// A local procedure of the page without parameters, called from that trigger of the page object.
+    ProcFrom(&'static str),
 }
 
-/// Whether routine `r` of a Worksheet page is a caller of a cell of shape 3 of corpus PR 1691
-/// (record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5, open): OnAfterGetCurrRecord
-/// (`ByValue_PageTrigger_RowProcRow_Group2_StoredRow` :658, `_Group2_NewLineSetValue` :673, `_Group0` :691), an action's
-/// OnAction (`ByValue_PageAction_RowProcRow_Group2` :706) and a local procedure without parameters called from
-/// OnAfterGetCurrRecord (`ByValue_PageTrigger_ProcNoReceiver_Group2` :722).
-fn row_proc_caller(r: &ir::Routine) -> bool {
-    (r.is_trigger && r.container.is_none() && r.name.eq_ignore_ascii_case("OnAfterGetCurrRecord"))
-        || (r.is_trigger
-            && r.name.eq_ignore_ascii_case("OnAction")
-            && r.container.as_ref().is_some_and(|(sec, _)| sec == "action"))
-        || (!r.is_trigger && r.local && r.params == 0)
+/// The key the page's `Rec` stands on in a cell ([`PageCell`]): the primary key, or a key the table declares.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PageKey {
+    Primary,
+    Declared,
+}
+
+/// The facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5, open) that
+/// differ between the cells: the page type (lower case), the page code that makes the call, the filter group of the
+/// `Rec`'s one filter (`None`: no filter) and its key. [`Session::page_cell`] requires one row by equality.
+struct PageCell {
+    page_type: &'static str,
+    caller: PageCaller,
+    group: Option<i32>,
+    key: PageKey,
+}
+
+/// Shape 1 of al-runner issue 8596: the page's `Rec` to a local procedure of the same page, one row per cell.
+const OWN_PROCEDURE_CELLS: &[PageCell] = &[
+    // `ByValue_CardPartLink_OwnLocalProc_FromOnAfterGetRecord` :548, `_ThenEvent` :597,
+    // `ByValue_HostRunModal_SetTableView_CardPart` :632: the part's SubPageLink filter in group 4.
+    PageCell {
+        page_type: "cardpart",
+        caller: PageCaller::Trigger("OnAfterGetRecord", None),
+        group: Some(4),
+        key: PageKey::Primary,
+    },
+    // `_FromOnOpenPage` :563.
+    PageCell {
+        page_type: "cardpart",
+        caller: PageCaller::Trigger("OnOpenPage", None),
+        group: None,
+        key: PageKey::Primary,
+    },
+    // `_ViaPageProc` :784 (the Base Application factbox's CalcNoOfRecords).
+    PageCell {
+        page_type: "cardpart",
+        caller: PageCaller::ProcFrom("OnAfterGetRecord"),
+        group: Some(4),
+        key: PageKey::Primary,
+    },
+    // `_ViaPageProc_FromOnOpenPage` :799.
+    PageCell {
+        page_type: "cardpart",
+        caller: PageCaller::ProcFrom("OnOpenPage"),
+        group: None,
+        key: PageKey::Primary,
+    },
+    // `ByValue_ListPartLink_PageFieldOnValidate_OwnLocalProc` :578.
+    PageCell {
+        page_type: "listpart",
+        caller: PageCaller::Trigger("OnValidate", Some("field")),
+        group: Some(4),
+        key: PageKey::Primary,
+    },
+    // `ByValue_PageRec_Group0_OwnLocalProc` :612: Page.Run of a record on the key ByKind with a group 0 filter.
+    PageCell {
+        page_type: "list",
+        caller: PageCaller::Trigger("OnAfterGetRecord", None),
+        group: Some(0),
+        key: PageKey::Declared,
+    },
+];
+
+/// Shape 3 of al-runner issue 8596: `Rec.Proc(Rec)` from a Worksheet's code, one row per cell.
+const ROW_PROC_CELLS: &[PageCell] = &[
+    // `ByValue_PageTrigger_RowProcRow_Group2_StoredRow` :658 and `_Group2_NewLineSetValue` :673.
+    PageCell {
+        page_type: "worksheet",
+        caller: PageCaller::Trigger("OnAfterGetCurrRecord", None),
+        group: Some(2),
+        key: PageKey::Primary,
+    },
+    // `_Group0` :691.
+    PageCell {
+        page_type: "worksheet",
+        caller: PageCaller::Trigger("OnAfterGetCurrRecord", None),
+        group: Some(0),
+        key: PageKey::Primary,
+    },
+    // `ByValue_PageAction_RowProcRow_Group2` :706.
+    PageCell {
+        page_type: "worksheet",
+        caller: PageCaller::Trigger("OnAction", Some("action")),
+        group: Some(2),
+        key: PageKey::Primary,
+    },
+    // `ByValue_PageTrigger_ProcNoReceiver_Group2` :722.
+    PageCell {
+        page_type: "worksheet",
+        caller: PageCaller::ProcFrom("OnAfterGetCurrRecord"),
+        group: Some(2),
+        key: PageKey::Primary,
+    },
+];
+
+/// Whether `r` is trigger `name` of the page object (`section` `None`) or of a control of `section`.
+fn page_trigger(r: &ir::Routine, name: &str, section: Option<&str>) -> bool {
+    r.is_trigger && r.name.eq_ignore_ascii_case(name) && r.container.as_ref().map(|(sec, _)| sec.as_str()) == section
 }
 
 impl Session {
@@ -650,7 +723,7 @@ impl Session {
                 if from_codeunit {
                     Some(Evidence::Pinned)
                 } else {
-                    self.page_rec_row_proc(call, source, index)
+                    self.page_rec_row_proc(source, index, call)
                         .then_some(Evidence::Assumed(Assumption::ByValuePageRec))
                 }
             }
@@ -661,64 +734,82 @@ impl Session {
         }
     }
 
-    /// The caller's object and routine: the frame that makes the call (the callee's frame is not pushed yet).
-    fn by_value_caller(&self) -> Option<(usize, &ir::Routine)> {
-        let (&o, f) = self.frames.last().zip(self.call_stack.last())?;
-        Some((o, &self.engine.program.objects[o].routines[f.routine]))
+    /// The page whose code makes the call, when the page's `Rec` `s` and that code are one row of `cells` ([`PageCell`]),
+    /// every fact by equality: the page type; the caller routine, and for [`PageCaller::ProcFrom`] the routine that called
+    /// it, a trigger of the same page (the frame below; the callee's frame is not pushed yet); the filter group of the one
+    /// filter, or no filter; the key. The rest of the view is that of every cell ([`page_rec_view`]).
+    fn page_cell(&self, s: &RecordState, cells: &[PageCell]) -> Option<usize> {
+        let objects = &self.engine.program.objects;
+        let frame = |back: usize| {
+            let i = self.frames.len().checked_sub(back + 1)?;
+            let (o, f) = (self.frames[i], self.call_stack.get(i)?);
+            Some((o, &objects[o].routines[f.routine], f.event))
+        };
+        let (page, r, _) = frame(0)?;
+        let page_type = self.engine.object_facts[page].page_type_lower();
+        let group = match s.filters.as_slice() {
+            [] => None,
+            [f] => Some(f.group),
+            _ => return None,
+        };
+        let key = if s.key == 0 {
+            PageKey::Primary
+        } else {
+            PageKey::Declared
+        };
+        let caller = |c: PageCaller| match c {
+            PageCaller::Trigger(name, section) => page_trigger(r, name, section),
+            PageCaller::ProcFrom(name) => {
+                !r.is_trigger
+                    && r.local
+                    && r.params == 0
+                    && frame(1).is_some_and(|(o, t, event)| o == page && !event && page_trigger(t, name, None))
+            }
+        };
+        (objects[page].kind == ObjKind::Page
+            && self.page_rec_view(s)
+            && cells
+                .iter()
+                .any(|c| c.page_type == page_type && c.group == group && c.key == key && caller(c.caller)))
+        .then_some(page)
     }
 
-    /// `by-value-page-rec`, shape 1 (corpus PR 1691, record/filters/ByValuePageProcedureView.al, open; al-runner issue
-    /// 8596): a page hands its own `Rec` (argument `index`, [`ArgOrigin::CallerPageRec`]) to a `local` procedure of the
-    /// same page with exactly one parameter, called without a receiver (the callee's instance holds `source` as its `Rec`),
-    /// from the page type and routine of a cell ([`own_procedure_caller`]), with a view [`page_rec_view`] names, every
-    /// filter in filter group 0 or 4, the primary or a declared key.
+    /// `by-value-page-rec`, shape 1 (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5,
+    /// open; al-runner issue 8596): a page hands its own `Rec` (argument `index`, [`ArgOrigin::CallerPageRec`]) to a `local`
+    /// procedure of the same page with exactly one parameter, not an event publisher, called without a receiver (the
+    /// callee's instance holds `source` as its `Rec`), in a row of [`OWN_PROCEDURE_CELLS`].
     fn page_rec_own_procedure(&self, call: &ByValueCall, source: &Rec, index: usize) -> bool {
-        let objects = &self.engine.program.objects;
-        let page = &objects[call.callee];
+        let page = &self.engine.program.objects[call.callee];
         let callee = &page.routines[call.routine];
-        let page_type = self.engine.object_facts[call.callee].page_type_lower();
-        self.by_value_caller()
-            .is_some_and(|(o, r)| o == call.callee && own_procedure_caller(page_type, r))
+        self.page_cell(&source.borrow(), OWN_PROCEDURE_CELLS) == Some(call.callee)
             && call.origin(index) == ArgOrigin::CallerPageRec
             && call.rec_is(page.rec_slot, source)
             && callee.local
             && callee.params == 1
             && !self.engine.routine_facts(call.callee, call.routine).publisher
-            && self.page_rec_view(&source.borrow(), &[0, 4], true)
     }
 
-    /// `by-value-page-rec`, shape 3 (corpus PR 1691, record/filters/ByValuePageProcedureView.al, open; al-runner issue
-    /// 8596): `Rec.Proc(Rec)` (the receiver is `source`, checked by the caller) of the page's source table, `source` the
-    /// page's own `Rec` (argument `index`, [`ArgOrigin::CallerPageRec`]), from a Worksheet page's routine of a cell
-    /// ([`row_proc_caller`]), with a view [`page_rec_view`] names, every filter in filter group 0 or 2, the primary key.
-    fn page_rec_row_proc(&self, call: &ByValueCall, source: &Rec, index: usize) -> bool {
-        let objects = &self.engine.program.objects;
-        self.by_value_caller().is_some_and(|(o, r)| {
-            objects[o].kind == ObjKind::Page
-                && self.engine.object_facts[o].page_type == Some(ir::PageType::Worksheet)
-                && row_proc_caller(r)
-        }) && call.origin(index) == ArgOrigin::CallerPageRec
-            && self.page_rec_view(&source.borrow(), &[0, 2], false)
+    /// `by-value-page-rec`, shape 3 (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5,
+    /// open; al-runner issue 8596): `Rec.Proc(Rec)` (the receiver is `source`, checked by the caller) of the page's source
+    /// table, `source` the page's own `Rec` (argument `index`, [`ArgOrigin::CallerPageRec`]), in a row of
+    /// [`ROW_PROC_CELLS`].
+    fn page_rec_row_proc(&self, source: &Rec, index: usize, call: &ByValueCall) -> bool {
+        self.page_cell(&source.borrow(), ROW_PROC_CELLS).is_some() && call.origin(index) == ArgOrigin::CallerPageRec
     }
 
-    /// The view of `s` in the page cells of corpus PR 1691 (record/filters/ByValuePageProcedureView.al, open), every fact
-    /// by equality: no filter or one filter, on a Normal field, in one of `groups`; the caller standing in group 0; the
-    /// primary key, or a declared secondary key when `secondary` (`ByValue_PageRec_Group0_OwnLocalProc`, key ByKind), no
-    /// ad hoc key; ascending, no field sorted descending, no marks, MarkedOnly off, no SetLoadFields, and the state
-    /// [`plain_state`] names.
-    fn page_rec_view(&self, s: &RecordState, groups: &[i32], secondary: bool) -> bool {
-        let normal = |field: usize| {
-            self.engine.program.objects[s.table as usize]
-                .table
-                .as_ref()
-                .and_then(|t| t.fields.get(field))
-                .is_some_and(|f| f.stored)
+    /// The view of `s` in every page cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit
+    /// 837ebca5, open), every fact by equality: each filter on a Normal field of the primary key (`"Head No."`); the caller
+    /// standing in group 0; no ad hoc key; ascending, no field sorted descending, no marks, MarkedOnly off, no SetLoadFields,
+    /// and the state [`plain_state`] names. The filter's group and the key are a cell's own ([`PageCell`]).
+    fn page_rec_view(&self, s: &RecordState) -> bool {
+        let table = self.engine.program.objects[s.table as usize].table.as_ref();
+        let primary_key_normal = |field: usize| {
+            table.and_then(|t| t.fields.get(field)).is_some_and(|f| f.stored)
+                && table.and_then(|t| t.keys.first()).is_some_and(|k| k.contains(&field))
         };
-        matches!(s.filters.as_slice(), [] | [_])
-            && s.filters.iter().all(|f| groups.contains(&f.group) && normal(f.field))
+        s.filters.iter().all(|f| primary_key_normal(f.field))
             && s.filter_group == 0
             && s.adhoc.is_none()
-            && (s.key == 0 || secondary)
             && s.ascending
             && s.field_descending == 0
             && s.marks.is_empty()

@@ -106,6 +106,39 @@ codeunit 50483 "BVPG Callee"
             exit(Log.Value);
         exit('(not logged)');
     end;
+
+    procedure Seed()
+    var
+        Head: Record "BVPG Head";
+        Row: Record "BVPG Row";
+    begin
+        Head.DeleteAll();
+        Row.DeleteAll();
+        Head."No." := 'H1';
+        Head.Insert();
+        Head."No." := 'H2';
+        Head.Insert();
+        AddRow('H1', 10000, 'K2');
+        AddRow('H1', 20000, 'K1');
+        AddRow('H2', 10000, 'K1');
+    end;
+
+    procedure AddRow(HeadNo: Code[10]; LineNo: Integer; Kind: Code[10])
+    var
+        Row: Record "BVPG Row";
+    begin
+        Row."Head No." := HeadNo;
+        Row."Line No." := LineNo;
+        Row.Note := 'old';
+        Row.Kind := Kind;
+        Row.Insert();
+    end;
+
+    procedure Expect(Actual: Text; Want: Text)
+    begin
+        if Actual <> Want then
+            Error('%1', Actual);
+    end;
 }
 
 page 50484 "BVPG Head Card"
@@ -257,6 +290,16 @@ page 50490 "BVPG Journal"
                     Callee.Put('action', Rec.Describe(Rec));
                 end;
             }
+            // Neighbor: the page procedure of `ByValue_PageTrigger_ProcNoReceiver_Group2` called from OnAction, no cell.
+            action(ViaAction)
+            {
+                trigger OnAction()
+                var
+                    Callee: Codeunit "BVPG Callee";
+                begin
+                    Callee.Put('action_via', DescribeViaPage());
+                end;
+            }
         }
     }
 
@@ -351,45 +394,40 @@ page 50493 "BVPG Local Journal"
     end;
 }
 
+// Neighbor: an action's Rec.Proc(Rec) with the filter in group 0, no cell (the action cell holds it in group 2).
+page 50495 "BVPG Journal Group0"
+{
+    PageType = Worksheet;
+    SourceTable = "BVPG Row";
+    layout { area(Content) { repeater(Lines) { field(Amount; Rec.Amount) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(DescribeAction)
+            {
+                trigger OnAction()
+                var
+                    Callee: Codeunit "BVPG Callee";
+                begin
+                    Callee.Put('action0', Rec.Describe(Rec));
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SelectBatch(0);
+    end;
+}
+
 codeunit 50494 "BVPG Tests"
 {
     Subtype = Test;
 
     var
         Callee: Codeunit "BVPG Callee";
-
-    local procedure Seed()
-    var
-        Head: Record "BVPG Head";
-        Row: Record "BVPG Row";
-    begin
-        Head.DeleteAll();
-        Row.DeleteAll();
-        Head."No." := 'H1';
-        Head.Insert();
-        Head."No." := 'H2';
-        Head.Insert();
-        Add('H1', 10000, 'K2');
-        Add('H1', 20000, 'K1');
-        Add('H2', 10000, 'K1');
-    end;
-
-    local procedure Add(HeadNo: Code[10]; LineNo: Integer; Kind: Code[10])
-    var
-        Row: Record "BVPG Row";
-    begin
-        Row."Head No." := HeadNo;
-        Row."Line No." := LineNo;
-        Row.Note := 'old';
-        Row.Kind := Kind;
-        Row.Insert();
-    end;
-
-    local procedure Expect(Got: Text; Want: Text)
-    begin
-        if Got <> Want then
-            Error('%1', Got);
-    end;
 
     // ByValue_CardPartLink_OwnLocalProc_FromOnAfterGetRecord.
     [Test]
@@ -398,11 +436,11 @@ codeunit 50494 "BVPG Tests"
         Head: Record "BVPG Head";
         HeadCard: TestPage "BVPG Head Card";
     begin
-        Seed();
+        Callee.Seed();
         Head.Get('H1');
         HeadCard.OpenEdit();
         HeadCard.GoToRecord(Head);
-        Expect(Callee.Got('part'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Callee.Expect(Callee.Got('part'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
         HeadCard.Close();
     end;
 
@@ -414,14 +452,14 @@ codeunit 50494 "BVPG Tests"
         Row: Record "BVPG Row";
         HeadCard: TestPage "BVPG Head Card";
     begin
-        Seed();
+        Callee.Seed();
         Head.Get('H1');
         HeadCard.OpenEdit();
         HeadCard.GoToRecord(Head);
         Row.Get('H1', 10000);
         HeadCard.ListPart.GoToRecord(Row);
         HeadCard.ListPart.Note.SetValue('new');
-        Expect(Callee.Got('listpart'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Callee.Expect(Callee.Got('listpart'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
         HeadCard.Close();
     end;
 
@@ -432,11 +470,11 @@ codeunit 50494 "BVPG Tests"
         Head: Record "BVPG Head";
         HeadCard: TestPage "BVPG Via Head Card";
     begin
-        Seed();
+        Callee.Seed();
         Head.Get('H1');
         HeadCard.OpenEdit();
         HeadCard.GoToRecord(Head);
-        Expect(Callee.Got('via'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Callee.Expect(Callee.Got('via'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
         HeadCard.Close();
     end;
 
@@ -447,12 +485,12 @@ codeunit 50494 "BVPG Tests"
         Row: Record "BVPG Row";
         List: TestPage "BVPG Row List";
     begin
-        Seed();
+        Callee.Seed();
         Row.SetCurrentKey(Kind, "Line No.");
         Row.SetRange("Head No.", 'H1');
         List.Trap();
         Page.Run(Page::"BVPG Row List", Row);
-        Expect(Callee.Got('list'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Callee.Expect(Callee.Got('list'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
         List.Close();
     end;
 
@@ -463,11 +501,11 @@ codeunit 50494 "BVPG Tests"
     var
         Jnl: TestPage "BVPG Journal";
     begin
-        Seed();
+        Callee.Seed();
         Jnl.OpenEdit();
-        Expect(Callee.Got('journal'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
-        Expect(Callee.Got('journal_via'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
-        Expect(Callee.Got('journal_cu'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Callee.Expect(Callee.Got('journal'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Callee.Expect(Callee.Got('journal_via'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Callee.Expect(Callee.Got('journal_cu'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
         Jnl.Close();
     end;
 
@@ -477,11 +515,11 @@ codeunit 50494 "BVPG Tests"
     var
         Jnl: TestPage "BVPG Journal";
     begin
-        Seed();
+        Callee.Seed();
         Jnl.OpenEdit();
         Jnl.New();
         Jnl.Amount.SetValue(7);
-        Expect(Callee.Got('journal'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Callee.Expect(Callee.Got('journal'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
         Jnl.Close();
     end;
 
@@ -491,10 +529,10 @@ codeunit 50494 "BVPG Tests"
     var
         Jnl: TestPage "BVPG Journal";
     begin
-        Seed();
+        Callee.Seed();
         Jnl.OpenEdit();
         Jnl.DescribeAction.Invoke();
-        Expect(Callee.Got('action'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
+        Callee.Expect(Callee.Got('action'), 'grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3');
         Jnl.Close();
     end;
 
@@ -504,10 +542,10 @@ codeunit 50494 "BVPG Tests"
     var
         Temp: Record "BVPG Row" temporary;
     begin
-        Seed();
+        Callee.Seed();
         AddTemp(Temp);
-        Expect(Callee.AdHoc(Temp), 'temp=No key=Head No.,Line No. view=VERSION(1) SORTING(Head No.,Line No.)');
-        Expect(Temp.CurrentKey(), 'Note');
+        Callee.Expect(Callee.AdHoc(Temp), 'temp=No key=Head No.,Line No. view=VERSION(1) SORTING(Head No.,Line No.)');
+        Callee.Expect(Temp.CurrentKey(), 'Note');
     end;
 
     // ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter: a group 0 filter with the ad hoc key, dropped as well.
@@ -516,11 +554,11 @@ codeunit 50494 "BVPG Tests"
     var
         Temp: Record "BVPG Row" temporary;
     begin
-        Seed();
+        Callee.Seed();
         AddTemp(Temp);
         Temp.SetRange("Line No.", 2, 3);
-        Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)');
-        Expect(Temp.GetFilters(), 'Line No.: 2..3');
+        Callee.Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)');
+        Callee.Expect(Temp.GetFilters(), 'Line No.: 2..3');
     end;
 
     // Neighbor: two filters with the ad hoc key, no cell: main's answer, the caller's view.
@@ -529,11 +567,11 @@ codeunit 50494 "BVPG Tests"
     var
         Temp: Record "BVPG Row" temporary;
     begin
-        Seed();
+        Callee.Seed();
         AddTemp(Temp);
         Temp.SetRange("Line No.", 2, 3);
         Temp.SetRange(Kind, 'K1');
-        Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Note f={Line No.: 2..3, Kind: K1} view=VERSION(1) SORTING(Note) WHERE(Line No.=FILTER(2..3),Kind=FILTER(K1))');
+        Callee.Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Note f={Line No.: 2..3, Kind: K1} view=VERSION(1) SORTING(Note) WHERE(Line No.=FILTER(2..3),Kind=FILTER(K1))');
     end;
 
     // Neighbor: the filter in filter group 2 with the ad hoc key, no cell: main's answer, the caller's view.
@@ -542,12 +580,12 @@ codeunit 50494 "BVPG Tests"
     var
         Temp: Record "BVPG Row" temporary;
     begin
-        Seed();
+        Callee.Seed();
         AddTemp(Temp);
         Temp.FilterGroup(2);
         Temp.SetRange("Line No.", 2, 3);
         Temp.FilterGroup(0);
-        Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Note f={} view=VERSION(1) SORTING(Note)');
+        Callee.Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Note f={} view=VERSION(1) SORTING(Note)');
     end;
 
     // ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter: a filter on the ad hoc key's field, dropped as well.
@@ -556,10 +594,10 @@ codeunit 50494 "BVPG Tests"
     var
         Temp: Record "BVPG Row" temporary;
     begin
-        Seed();
+        Callee.Seed();
         AddTemp(Temp);
         Temp.SetRange(Note, 'a');
-        Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)');
+        Callee.Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)');
     end;
 
     // Neighbor: one filter on another field outside the primary key, no cell: main's answer, the caller's view.
@@ -568,10 +606,10 @@ codeunit 50494 "BVPG Tests"
     var
         Temp: Record "BVPG Row" temporary;
     begin
-        Seed();
+        Callee.Seed();
         AddTemp(Temp);
         Temp.SetRange(Kind, 'K1');
-        Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Note f={Kind: K1} view=VERSION(1) SORTING(Note) WHERE(Kind=FILTER(K1))');
+        Callee.Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Note f={Kind: K1} view=VERSION(1) SORTING(Note) WHERE(Kind=FILTER(K1))');
     end;
 
     // Neighbor: the callee codeunit's own local procedure (the caller is not a test codeunit): main's answer, the caller's
@@ -581,9 +619,9 @@ codeunit 50494 "BVPG Tests"
     var
         Temp: Record "BVPG Row" temporary;
     begin
-        Seed();
+        Callee.Seed();
         AddTemp(Temp);
-        Expect(Callee.AdHocViaOwnLocal(Temp), 'temp=No key=Note view=VERSION(1) SORTING(Note)');
+        Callee.Expect(Callee.AdHocViaOwnLocal(Temp), 'temp=No key=Note view=VERSION(1) SORTING(Note)');
     end;
 
     // Neighbor: a declared secondary key on the temporary record, no cell: main's answer.
@@ -592,10 +630,10 @@ codeunit 50494 "BVPG Tests"
     var
         Temp: Record "BVPG Row" temporary;
     begin
-        Seed();
+        Callee.Seed();
         AddTemp(Temp);
         Temp.SetCurrentKey(Kind, "Line No.");
-        Expect(Callee.AdHoc(Temp), 'temp=No key=Kind,Line No. view=VERSION(1) SORTING(Kind,Line No.)');
+        Callee.Expect(Callee.AdHoc(Temp), 'temp=No key=Kind,Line No. view=VERSION(1) SORTING(Kind,Line No.)');
     end;
 
     local procedure AddTemp(var Temp: Record "BVPG Row" temporary)
@@ -610,6 +648,16 @@ codeunit 50494 "BVPG Tests"
         Temp.SetCurrentKey(Note);
         Temp.FindFirst();
     end;
+}
+
+// Each refused neighbor runs in a codeunit of its own: a test after a refused one of the same codeunit is not trusted.
+
+codeunit 50496 "BVPG N Card Proc"
+{
+    Subtype = Test;
+
+    var
+        Callee: Codeunit "BVPG Callee";
 
     // Neighbor: a Card page, no cell's page type, its own procedure the callee.
     [Test]
@@ -617,11 +665,19 @@ codeunit 50494 "BVPG Tests"
     var
         Card: TestPage "BVPG Row Card";
     begin
-        Seed();
+        Callee.Seed();
         Card.OpenEdit();
-        Expect(Callee.Got('card'), '');
+        Callee.Expect(Callee.Got('card'), '');
         Card.Close();
     end;
+}
+
+codeunit 50497 "BVPG N Card RowProc"
+{
+    Subtype = Test;
+
+    var
+        Callee: Codeunit "BVPG Callee";
 
     // Neighbor: a Card page, no cell's page type, Rec.Describe(Rec) from its trigger.
     [Test]
@@ -629,11 +685,84 @@ codeunit 50494 "BVPG Tests"
     var
         Card: TestPage "BVPG Row Card RowProc";
     begin
-        Seed();
+        Callee.Seed();
         Card.OpenEdit();
-        Expect(Callee.Got('cardrow'), '');
+        Callee.Expect(Callee.Got('cardrow'), '');
         Card.Close();
     end;
+}
+
+codeunit 50498 "BVPG N List PK"
+{
+    Subtype = Test;
+
+    var
+        Callee: Codeunit "BVPG Callee";
+
+    // Neighbor: a List on the primary key with a group 0 filter, no cell (the List cell stands on a declared key).
+    [Test]
+    procedure List_PrimaryKeyGroup0_OwnLocalProc_Refused()
+    var
+        Row: Record "BVPG Row";
+        List: TestPage "BVPG Row List";
+    begin
+        Callee.Seed();
+        Row.SetRange("Head No.", 'H1');
+        List.Trap();
+        Page.Run(Page::"BVPG Row List", Row);
+        Callee.Expect(Callee.Got('list'), '');
+        List.Close();
+    end;
+}
+
+codeunit 50499 "BVPG N Action G0"
+{
+    Subtype = Test;
+
+    var
+        Callee: Codeunit "BVPG Callee";
+
+    // Neighbor: an action's Rec.Proc(Rec) with a group 0 filter.
+    [Test]
+    procedure Worksheet_Action_Group0_RowProcRow_Refused()
+    var
+        Jnl: TestPage "BVPG Journal Group0";
+    begin
+        Callee.Seed();
+        Jnl.OpenEdit();
+        Jnl.DescribeAction.Invoke();
+        Callee.Expect(Callee.Got('action0'), '');
+        Jnl.Close();
+    end;
+}
+
+codeunit 50500 "BVPG N Action Via"
+{
+    Subtype = Test;
+
+    var
+        Callee: Codeunit "BVPG Callee";
+
+    // Neighbor: the page procedure called from OnAction, not from OnAfterGetCurrRecord.
+    [Test]
+    procedure Worksheet_ActionViaPageProc_Refused()
+    var
+        Jnl: TestPage "BVPG Journal";
+    begin
+        Callee.Seed();
+        Jnl.OpenEdit();
+        Jnl.ViaAction.Invoke();
+        Callee.Expect(Callee.Got('action_via'), '');
+        Jnl.Close();
+    end;
+}
+
+codeunit 50501 "BVPG N Local Rec"
+{
+    Subtype = Test;
+
+    var
+        Callee: Codeunit "BVPG Callee";
 
     // Neighbor: a local record of the page, not its Rec, as Other.Describe(Other) and to the page's own procedure.
     [Test]
@@ -641,9 +770,9 @@ codeunit 50494 "BVPG Tests"
     var
         Jnl: TestPage "BVPG Local Journal";
     begin
-        Seed();
+        Callee.Seed();
         Jnl.OpenEdit();
-        Expect(Callee.Got('local_row'), '');
+        Callee.Expect(Callee.Got('local_row'), '');
         Jnl.Close();
     end;
 }

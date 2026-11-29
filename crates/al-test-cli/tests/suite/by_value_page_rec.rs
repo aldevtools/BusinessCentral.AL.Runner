@@ -20,11 +20,26 @@ fn a_page_rec_handed_from_its_page_code_gets_a_fresh_view_in_the_measured_shapes
         ("Worksheet_RowProcRow_Group2_Flagged", PASS, true),
         ("Worksheet_RowProcRow_NewLine_Flagged", PASS, true),
         ("Worksheet_Action_RowProcRow_Flagged", PASS, true),
-        ("Card_OwnLocalProc_Refused", VIEW_REFUSED, false),
-        ("Card_RowProcRow_Refused", VIEW_REFUSED, false),
-        ("Worksheet_LocalRecord_Refused", VIEW_REFUSED, false),
     ];
     check(&o, &want);
+}
+
+/// Each neighbor that keeps main's refusal runs in a test codeunit of its own: a test after a refused one of the same
+/// codeunit is not trusted, which would hide whether its own shape refuses.
+#[test]
+fn the_page_rec_shapes_no_cell_measures_keep_the_refusal() {
+    let neighbors = [
+        ("BVPG N Card Proc", "Card_OwnLocalProc_Refused", false),
+        ("BVPG N Card RowProc", "Card_RowProcRow_Refused", false),
+        ("BVPG N List PK", "List_PrimaryKeyGroup0_OwnLocalProc_Refused", false),
+        ("BVPG N Action G0", "Worksheet_Action_Group0_RowProcRow_Refused", false),
+        // Flagged: the page's OnAfterGetCurrRecord runs the served cells before the action.
+        ("BVPG N Action Via", "Worksheet_ActionViaPageProc_Refused", true),
+        ("BVPG N Local Rec", "Worksheet_LocalRecord_Refused", false),
+    ];
+    for (codeunit, name, flagged) in neighbors {
+        check(&run(SRC, codeunit), &[(name, VIEW_REFUSED, flagged)]);
+    }
 }
 
 #[test]
