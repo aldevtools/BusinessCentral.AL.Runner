@@ -1,0 +1,1 @@
+Race fix in the compile cache key: read_pinned reads the pinned executable by offset instead of through the shared file cursor (issue 9575). The bytes read and the build hash stay the same; no AL behavior changes.
