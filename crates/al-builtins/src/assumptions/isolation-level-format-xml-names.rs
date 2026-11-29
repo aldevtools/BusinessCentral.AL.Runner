@@ -1,7 +1,7 @@
 IsolationLevelFormatXmlNames => {
     id: "isolation-level-format-xml-names",
     assumed: "`Format(Value, 0, 9)` of an IsolationLevel value ReadCommitted, RepeatableRead or UpdLock gives the member name: `ReadCommitted`, `RepeatableRead`, `UpdLock` (al-builtins `format::isolation_level_text`). Runs only with Length 0. A Length other than 0 keeps main's answer, unflagged; format 9 of Default and ReadUncommitted and format 2 of every value are pinned (format-evaluate/AxFormatOption.al:221-230, format-evaluate/PnAPlatformOptions.al:77-89).",
-    tests: "No Microsoft test. An outside reporter's own run on BC 28.4: `Format(Row.ReadIsolation, 0, 9)` after `Row.ReadIsolation := IsolationLevel::ReadCommitted`, `RepeatableRead` or `UpdLock` answers the member name (al-runner issue 9685).",
+    tests: "No Microsoft test. An outside reporter's own run on a server of major 28 (minor 4): `Format(Row.ReadIsolation, 0, 9)` after `Row.ReadIsolation := IsolationLevel::ReadCommitted`, `RepeatableRead` or `UpdLock` answers the member name (al-runner issue 9685).",
     probe: "Corpus branch probe-isolationlevel-format-9685 (pull request not opened yet), format-evaluate/IsolationLevelFormatMatrix.al, codeunit 57561: every IsolationLevel value under Format without a number and 0, 1, 2 and 9, from a literal, a variable, Record.ReadIsolation and RecordRef.ReadIsolation (Literal, Variable, RecordReadIsolation, RecordRefReadIsolation), with Length 5, -20 and 20 (WithLength), and Evaluate back (EvaluateBack).",
     awaiting: Awaiting {
         issues: &[9685],
