@@ -482,7 +482,8 @@ impl Session {
                 let assigned = id_slot.map(|i| rec.borrow().fields[i].clone());
                 self.table_event(&t, "onbeforeinsertevent", rec, None, run, None)?;
                 // xRec in the insert triggers is the buffer without the SystemId it was just given
-                // (record/TestXRecStampFields.al:38-52).
+                // (record/TestXRecStampFields.al:38-52). `sharers` is counted before that copy takes the temporary table too.
+                let sharers = rec.borrow().temp_id.as_ref().map(al_builtins::value::TempId::sharers);
                 let insert_xrec = id_slot.map(|i| {
                     let mut copy = rec.borrow().clone();
                     copy.fields[i] = before_id.clone().unwrap_or(Value::Guid([0; 16]));
@@ -757,12 +758,11 @@ impl Session {
                             self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                             return Ok(Value::Boolean(true));
                         }
-                        // A guarded Insert that fails on an existing key leaves the variable's SystemId null: the id it was given
-                        // and one the code set before are both dropped (events/table-events/UfFailedInsertSystemId.al:
-                        // 52-60 `entry sysid null after failed insert` Yes, :124-132 Insert(true) and an explicit SystemId; al-runner
-                        // issue 6153). A temporary record and InsertWithSystemId are not pinned and keep what they held.
-                        if self.ret_used && !keep_id && !rec.borrow().temporary {
-                            // Pinned by events/table-events/UfFailedInsertSystemId.al (was assumption `failed-insert-null-system-id`).
+                        // A guarded Insert that fails on an existing key leaves the variable's SystemId null in the pinned shapes
+                        // (`failed_insert_drops_system_id`): the id it was given and one the code set before are both dropped.
+                        // Every other shape keeps what the record held.
+                        if self.ret_used && failed_insert_drops_system_id(rec.borrow().temporary, sharers, run, keep_id)
+                        {
                             if let Some(i) = id_slot {
                                 rec.borrow_mut().fields[i] = Value::Guid([0; 16]);
                             }

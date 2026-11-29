@@ -1,2 +1,4 @@
 # key	entry
 WGR Tests::PinShape_GetAfterFullGet	PINNED tests/al-language/record/filters/ByValueOwnTableViewFacts.al:1024
+FIS Tests::PinShape_TempShared_Insert	PINNED tests/al-language/record/crud/RecordPathsUnpinned.al:399
+FIS Tests::PinShape_Database_InsertWithSystemId	PINNED tests/al-language/record/crud/RecordPathsUnpinned.al:419

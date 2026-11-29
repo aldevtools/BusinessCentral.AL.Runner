@@ -154,3 +154,18 @@ impl Session {
         Ok(())
     }
 }
+
+/// Whether a guarded Insert that failed on an existing key leaves the variable's SystemId null. Only the pinned shapes answer
+/// yes; every other shape keeps what the record held.
+/// - A database record, Insert(false) or Insert(true), without InsertWithSystemId (events/table-events/UfFailedInsertSystemId.al:
+///   52-60 `entry sysid null after failed insert` Yes, :124-132 Insert(true) and an explicit SystemId; al-runner issue 6153).
+/// - A database record, Insert(false, true) (record/crud/RecordPathsUnpinned.al:419 `insert with systemid` 'No null').
+/// - A temporary record whose table two variables share (`Copy(x, true)`; `sharers` counted at the call, this one included),
+///   Insert(false) with and without a SystemId set and Insert(false, true) (RecordPathsUnpinned.al:399, :403, :409).
+pub(crate) fn failed_insert_drops_system_id(temporary: bool, sharers: Option<usize>, run: bool, keep_id: bool) -> bool {
+    match (temporary, run, keep_id) {
+        (false, _, false) | (false, false, true) => true,
+        (true, false, _) => sharers == Some(2),
+        _ => false,
+    }
+}

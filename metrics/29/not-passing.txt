@@ -1389,9 +1389,6 @@
 73784 T1_FromDatabaseRowBySystemId
 73784 T1_GetBySystemIdGiven
 73784 T1_GetBySystemIdNull
-73793 Ext_SetLoadFieldsBeforeRead
-73793 Table_SetLoadFieldsBeforeRead
-73794 LoadFields_GetAfterEarlierFullGet
 73800 Invalid_Formula_Evaluate
 73800 WD_Numbers
 73800 Weeks
@@ -2038,7 +2035,6 @@
 76618 LookupFirstKey_CodeAndOption_RowOrder
 76624 AreFieldsLoaded_UnfetchedAndCleared
 76624 DeleteAll_MediaRows_TenantMedia
-76624 FailedGuardedInsert_SystemIdAfter
 76624 FilterPageBuilder_GetView_BooleanFilter
 76624 FilterPageHandler_PointsRecordRefElsewhere
 76624 MakeDateFilter_PlaceholdersAndLanguage
