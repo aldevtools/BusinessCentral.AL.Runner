@@ -269,6 +269,9 @@ pub fn render_pending_error(report: &str) -> Signal {
     if crate::placeholder_output::is_placeholder(report) {
         return crate::placeholder_output::refusal(report);
     }
+    if report == crate::stream_msdos_acute::MARK {
+        return crate::stream_msdos_acute::refusal();
+    }
     if report == UNLOADED_WRITE {
         return Signal::Unsupported(
             "a Blob written through a stream after the record was read without CalcFields, shorter than its stored content \
@@ -1212,7 +1215,9 @@ fn blob_create_in(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> 
     let placeholder = pending
         .as_deref()
         .is_some_and(crate::placeholder_output::is_placeholder);
-    if pending.as_deref() != Some(QUERY_METADATA) && !carried && !placeholder {
+    // The byte of a U+0301 an MS-DOS stream wrote is read only by ReadFromYaml from such a stream (`stream_msdos_acute`).
+    let acute = pending.as_deref() == Some(crate::stream_msdos_acute::MARK);
+    if pending.as_deref() != Some(QUERY_METADATA) && !carried && !placeholder && !acute {
         b.borrow().observe()?;
     }
     b.borrow_mut().line_breaks.in_creates += 1;
@@ -1264,6 +1269,9 @@ fn blob_has_value(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> 
     let buf = b.borrow();
     if buf.render_pending.as_deref() == Some(QUERY_METADATA) {
         return Ok(Value::Boolean(true));
+    }
+    if let Some(has) = crate::stream_msdos_acute::has_value(buf.render_pending.as_deref(), &buf.bytes) {
+        return Ok(Value::Boolean(has));
     }
     // The stored content of an imported PNG has a value (metadata/W6TenantMedia.al:95-104,
     // onprem streams/media/MediaFiles.al:145-146 `hascontent=Yes`); its bytes are not pinned.
@@ -2355,6 +2363,30 @@ pub(crate) fn in_stream_rest(stream: &mut Value) -> Result<Vec<u8>, Signal> {
     with_in(Some(stream), |st| Ok(st.rest()))
 }
 
+/// The encoding, the read position and the bytes from that position on of an `InStream` whose buffer holds the mark `mark`,
+/// past that mark; `None` for any other stream. The stream does not move; its other refusals stand (`refuse_use`).
+pub(crate) fn in_stream_marked(stream: &mut Value, mark: &str) -> Result<Option<(Encoding, usize, Vec<u8>)>, Signal> {
+    let mut g = in_state(Some(stream))?;
+    let LibraryValue::InStream(s) = &mut *g else {
+        return Ok(None);
+    };
+    let Source::Live(b) = &s.source else {
+        return Ok(None);
+    };
+    let bytes = {
+        let mut buf = b.borrow_mut();
+        if buf.render_pending.as_deref() != Some(mark) {
+            return Ok(None);
+        }
+        buf.line_breaks.in_uses += 1;
+        let seen = buf.visible();
+        seen[s.pos.min(seen.len())..].to_vec()
+    };
+    s.uses += 1;
+    refuse_use(s, false, false)?;
+    Ok(Some((s.enc, s.pos, bytes)))
+}
+
 /// The read position of an `InStream` argument, 0 at its start.
 pub(crate) fn in_stream_pos(stream: &mut Value) -> Result<usize, Signal> {
     with_in(Some(stream), |st| Ok(st.pos))
@@ -2436,7 +2468,25 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         Some(n) => text.chars().take(n).collect(),
         None => text,
     };
-    let bytes = if enc == Encoding::MsDos && text.contains('\u{A7}') {
+    let acute = crate::stream_msdos_acute::applies(enc, &text);
+    let bytes = if acute {
+        crate::stream_msdos_acute::encode(&text, |part| write_text_encode(enc, part))?
+    } else {
+        write_text_encode(enc, &text)
+    };
+    write_text_bytes(&b, &bytes, &text);
+    if acute {
+        crate::stream_msdos_acute::mark(&b)?;
+    }
+    if a.len() == 1 {
+        b.borrow_mut().line_breaks.note_text_write(enc);
+    }
+    Ok(Value::Integer(bytes.len() as i32))
+}
+
+/// The bytes `OutStream.WriteText` writes for `text` on a stream of `enc`.
+fn write_text_encode(enc: Encoding, text: &str) -> Vec<u8> {
+    if enc == Encoding::MsDos && text.contains('\u{A7}') {
         // `OutStream.WriteText` writes `§` to an MS-DOS stream as the code page's 0x15 (corpus PR 1549
         // JsonYamlFinalStreams.al:95 `sect-m-*`, read back by ReadFromYaml as U+0015). Only this writer is measured.
         crate::assumptions::assume(crate::assumptions::Assumption::ReadFromYamlFinalShapes);
@@ -2445,13 +2495,8 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             .collect::<Vec<_>>()
             .join(&0x15)
     } else {
-        enc.encode(&text)
-    };
-    write_text_bytes(&b, &bytes, &text);
-    if a.len() == 1 {
-        b.borrow_mut().line_breaks.note_text_write(enc);
+        enc.encode(text)
     }
-    Ok(Value::Integer(bytes.len() as i32))
 }
 
 /// A Date as 4 bytes little endian: 0 for `0D`, else twice the day number (`0001-01-01` is day 1)

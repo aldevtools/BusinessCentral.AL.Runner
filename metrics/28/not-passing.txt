@@ -1904,7 +1904,6 @@
 75512 AutoSplitKey_NewLineBetweenLines_GetsSplitKey
 75512 AutoSplitKey_NotSet_NewLineHasNoSplitKey
 75512 DeleteAllowedModifyAllowed_True_Succeed
-75621 ReadFromYaml_Utf8InStream_Read
 75656 Last_FirstReadFails
 75656 Lookup_SaveFails
 75656 Next_FindsNoRow
@@ -4219,7 +4218,6 @@
 97910 ECR_ViewWords_2067
 97925 GoToRecord_TheRowOpenViewShows
 97925 GoToRecord_TheSameRowTwice
-97932 P2B_01_SecondCodeunit_Read
 98480 G1S_A_SameInstallSession
 98480 G1S_B_OtherAppInstallSession
 98480 G1S_LoginFilter_ClearedInInstallCode

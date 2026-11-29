@@ -36,8 +36,7 @@ impl Session {
     /// - `CreateEntry(Path)`, the property `Entries` and `Dispose()` of System.IO.Compression.ZipArchive
     ///   (dotnet/zip-create/Y44ZipCreateMode.al:358-367 Zip_CreateEntry_NoObject, corpus PR 962).
     /// - The property `Uri` of System.Security.Cryptography.Xml.Reference (dotnet/dotnet/ClearSignedXmlReference.al:178-179).
-    /// - `ObjectId()`, `AssignedPlans()`, `Roles()` and `Groups()` of UserInfo (corpus PR 1612, merged, not in the pin; assumption
-    ///   graph-no-directory-members).
+    /// - `ObjectId()`, `AssignedPlans()`, `Roles()` and `Groups()` of UserInfo (Y93GraphNoDirectory.al, corpus PR 1612).
     ///
     /// The text names the routine and its codeunit; outside a codeunit the object kind's spelling is not pinned.
     pub(super) fn not_created(
@@ -73,8 +72,8 @@ impl Session {
                 system_environment::NEW_LINE
             }
             // ObjectId, AssignedPlans, Roles and Groups of a null UserInfo, called with parentheses and no arguments, also as
-            // a foreach collection (corpus PR 1612, merged, not in the pin: Y93GraphNoDirectory.al UserInfo_FromGetCurrentUser_Members and
-            // UserInfo_Unassigned_Members; assumption graph-no-directory-members).
+            // a foreach collection (Y93GraphNoDirectory.al UserInfo_FromGetCurrentUser_Members and UserInfo_Unassigned_Members,
+            // corpus PR 1612).
             (MemberKind::Call, USER_INFO)
                 if no_args && let Some((_, called)) = USER_INFO_MEMBERS.iter().find(|m| is(m.0)) =>
             {
@@ -87,9 +86,6 @@ impl Session {
             return Some(Err(Signal::unsupported(format!(
                 "{called} on a DotNet variable that holds no object, outside a codeunit (the object kind's spelling in the error is not pinned)"
             ))));
-        }
-        if ty == USER_INFO {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GraphNoDirectoryMembers);
         }
         let message = format!(
             "A DotNet variable has not been instantiated. Attempting to call {called} in CodeUnit {}: {}",
