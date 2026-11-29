@@ -392,7 +392,6 @@ fn a_page_outside_the_evidence_page_facts_keeps_the_refusal_at_the_open() {
         "X69914", // an extension's OnOpenPage trigger
         "X69915", // an OnOpenPageEvent subscriber
         "X69916", // a page trigger other than OnOpenPage
-        "X69920", // OnInit and OnClosePage next to OnOpenPage (only Microsoft's tests had them; the pin has OnOpenPage alone)
         "X69917", // Editable = false
         "X69918", // DelayedInsert = true
         "X69919", // a label 'Picked %10': placeholder ten, no %1
@@ -482,4 +481,202 @@ fn the_modal_shape_with_one_fact_changed_keeps_the_refusal_at_the_open() {
     })
     .collect::<Vec<_>>();
     assert!(wrong.is_empty(), "not refused at the open: {wrong:?}");
+}
+
+#[test]
+fn the_three_triggers_of_pr_1471_run_flagged() {
+    // OnInit, OnOpenPage and OnClosePage with one row: a cell of DataCaptionKeptOpenTriggers.al (corpus PR 1471, NBoth_Pure_Trap_OneRow).
+    let out = run(&neighbor_src());
+    let (o, h) = get(&out, "X69920");
+    assert_eq!(o, "Pass");
+    assert_eq!(h, [Assumption::DataCaptionKeptOpenTriggers]);
+}
+
+/// Pages next to the cells of the two assumption entries, on a table with an Enum, a Code and an Integer field outside the key
+/// and a second key. Codeunit "KC Rows" says how many rows OnOpenPage inserts.
+const CELLS_SRC: &str = r#"
+enum 69940 "KC Kind" { Extensible = false; value(0; " ") { } value(1; Sales) { } }
+table 69941 "KC Entry"
+{
+    fields { field(1; "Entry No."; Integer) { } field(2; Name; Text[50]) { } field(3; Kind; Enum "KC Kind") { } field(4; "Src ID"; Code[20]) { }
+             field(5; "Src Line"; Integer) { } field(6; "Ship Date"; Date) { } field(7; Qty; Decimal) { } }
+    keys { key(PK; "Entry No.") { } key(ByDate; "Ship Date") { } }
+}
+codeunit 69942 "KC Rows" { SingleInstance = true; var N: Integer; procedure SetRows(R: Integer) begin N := R; end; procedure Rows(): Integer begin exit(N); end; }
+codeunit 69943 "KC Mgt" { Permissions = TableData "KC Entry" = rimd; var CaptionText: Text; procedure SetCaption(T: Text) begin CaptionText := T; end; procedure GetCaption(): Text begin exit(CaptionText); end; }
+page 69944 "KC Search"
+{
+    PageType = Worksheet; SourceTable = "KC Entry"; SourceTableTemporary = true; InsertAllowed = false; DeleteAllowed = false; ModifyAllowed = false;
+    SaveValues = true; AdditionalSearchTerms = 'find'; Caption = 'KC'; DataCaptionExpression = GetCaptionText(); UsageCategory = None;
+    layout { area(Content) { group(F) { field(DocCtl; DocNo) { } } repeater(L) { field(NameCtl; Rec.Name) { } } } }
+    actions { area(Processing) { action(ReadCap) { trigger OnAction() begin DocNo := CopyStr(CurrPage.Caption, 1, 20); end; } } }
+    var DocNo: Code[20]; Lbl: Label 'Find - %1';
+    procedure SetDoc(No: Code[20]) begin DocNo := No; end;
+    trigger OnInit() begin end;
+    trigger OnOpenPage() var R: Codeunit "KC Rows"; i: Integer; begin for i := 1 to R.Rows() do begin Rec.Init(); Rec."Entry No." := i; Rec.Name := 'T' + Format(i); Rec.Insert(); end; end;
+    local procedure GetCaptionText(): Text begin if Rec.Name <> '' then exit(StrSubstNo(Lbl, Rec.Name)); exit(''); end;
+}
+page 69945 "KC Search NoSave"
+{
+    PageType = Worksheet; SourceTable = "KC Entry"; SourceTableTemporary = true; InsertAllowed = false; DeleteAllowed = false; ModifyAllowed = false;
+    AdditionalSearchTerms = 'find'; Caption = 'KC'; DataCaptionExpression = GetCaptionText(); UsageCategory = None;
+    layout { area(Content) { group(F) { field(DocCtl; DocNo) { } } repeater(L) { field(NameCtl; Rec.Name) { } } } }
+    var DocNo: Code[20]; Lbl: Label 'Find - %1';
+    procedure SetDoc(No: Code[20]) begin DocNo := No; end;
+    trigger OnInit() begin end;
+    trigger OnOpenPage() var R: Codeunit "KC Rows"; i: Integer; begin for i := 1 to R.Rows() do begin Rec.Init(); Rec."Entry No." := i; Rec.Name := 'T' + Format(i); Rec.Insert(); end; end;
+    local procedure GetCaptionText(): Text begin if Rec.Name <> '' then exit(StrSubstNo(Lbl, Rec.Name)); exit(''); end;
+}
+page 69946 "KC Base Init"
+{
+    PageType = Worksheet; SourceTable = "KC Entry"; SourceTableTemporary = true; InsertAllowed = false; Caption = 'KC'; DataCaptionExpression = GetCaptionText(); UsageCategory = None;
+    layout { area(Content) { group(F) { field(DocCtl; DocNo) { } } repeater(L) { field(NameCtl; Rec.Name) { } } } }
+    actions { area(Processing) { action(ReadCap) { trigger OnAction() begin DocNo := CopyStr(CurrPage.Caption, 1, 20); end; } } }
+    var DocNo: Code[20]; Lbl: Label 'Find - %1';
+    procedure SetDoc(No: Code[20]) begin DocNo := No; end;
+    trigger OnInit() begin end;
+    trigger OnOpenPage() var R: Codeunit "KC Rows"; i: Integer; begin for i := 1 to R.Rows() do begin Rec.Init(); Rec."Entry No." := i; Rec.Name := 'T' + Format(i); Rec.Insert(); end; end;
+    local procedure GetCaptionText(): Text begin if Rec.Name <> '' then exit(StrSubstNo(Lbl, Rec.Name)); exit(''); end;
+}
+page 69947 "KC Base Open"
+{
+    PageType = Worksheet; SourceTable = "KC Entry"; SourceTableTemporary = true; InsertAllowed = false; Caption = 'KC'; DataCaptionExpression = GetCaptionText(); UsageCategory = None;
+    layout { area(Content) { group(F) { field(DocCtl; DocNo) { } } repeater(L) { field(NameCtl; Rec.Name) { } } } }
+    actions { area(Processing) { action(ReadCap) { trigger OnAction() begin DocNo := CopyStr(CurrPage.Caption, 1, 20); end; } } }
+    var DocNo: Code[20]; Lbl: Label 'Find - %1';
+    procedure SetDoc(No: Code[20]) begin DocNo := No; end;
+    trigger OnOpenPage() begin Rec."Entry No." := 1; Rec.Name := 'T1'; Rec.Insert(); end;
+    local procedure GetCaptionText(): Text begin if Rec.Name <> '' then exit(StrSubstNo(Lbl, Rec.Name)); exit(''); end;
+}
+page 69948 "KC Prom"
+{
+    PageType = Worksheet; SourceTable = "KC Entry"; SourceTableTemporary = true; SourceTableView = sorting("Ship Date"); InsertAllowed = false;
+    RefreshOnActivate = true; Caption = 'KC P'; DataCaptionExpression = Mgt.GetCaption(); UsageCategory = None;
+    layout { area(Content) { repeater(L) { field(QtyCtl; Rec.Qty) { } } } }
+    actions { area(Processing) { action(ReadCap) { trigger OnAction() begin Mgt.SetCaption(CurrPage.Caption); end; } } }
+    var Mgt: Codeunit "KC Mgt";
+    procedure SetSource(T: Text) begin Mgt.SetCaption(T); end;
+    trigger OnInit() begin end;
+    trigger OnOpenPage() begin Rec.Init(); Rec."Entry No." := 1; Rec.Kind := Rec.Kind::Sales; Rec."Src ID" := 'SO1'; Rec."Src Line" := 10000; Rec.Qty := 9; Rec.Insert(); end;
+    trigger OnClosePage() begin end;
+}
+page 69949 "KC Base Perm"
+{
+    PageType = Worksheet; SourceTable = "KC Entry"; SourceTableTemporary = true; InsertAllowed = false; Caption = 'KC M'; DataCaptionExpression = Mgt.GetCaption(); UsageCategory = None;
+    layout { area(Content) { repeater(L) { field(QtyCtl; Rec.Qty) { } } } }
+    var Mgt: Codeunit "KC Mgt";
+    procedure SetSource(T: Text) begin Mgt.SetCaption(T); end;
+    trigger OnInit() begin end;
+    trigger OnOpenPage() begin end;
+}
+codeunit 69909 T
+{
+    Subtype = Test;
+    var Rows: Codeunit "KC Rows";
+    // The tests that pass run first.
+    [Test] procedure C01_Search_Rows10()
+    var Pg: Page "KC Search"; P: TestPage "KC Search";
+    begin Rows.SetRows(10); P.Trap(); Pg.SetDoc('D1'); Pg.Run(); P.First(); if P.NameCtl.Value <> 'T1' then Error('name %1', P.NameCtl.Value); end;
+    [Test] procedure C02_BaseInit_Rows1()
+    var Pg: Page "KC Base Init"; P: TestPage "KC Base Init";
+    begin Rows.SetRows(1); P.Trap(); Pg.SetDoc('D1'); Pg.Run(); P.First(); end;
+    [Test] [HandlerFunctions('PromHandler')] procedure C03_Prom_ThreeNonKey()
+    var Pg: Page "KC Prom"; R: Record "KC Entry" temporary;
+    begin R.SetRange(Kind, R.Kind::Sales); R.SetRange("Src ID", 'SO1'); R.SetRange("Src Line", 10000); Pg.SetSource('S'); Pg.SetTableView(R); Pg.RunModal(); end;
+
+    [Test] procedure R01_Search_Rows11()
+    var Pg: Page "KC Search"; P: TestPage "KC Search";
+    begin Rows.SetRows(11); P.Trap(); Pg.SetDoc('D1'); Pg.Run(); end;
+    [Test] procedure R02_SearchNoSave_Rows3()
+    var Pg: Page "KC Search NoSave"; P: TestPage "KC Search NoSave";
+    begin Rows.SetRows(3); P.Trap(); Pg.SetDoc('D1'); Pg.Run(); end;
+    [Test] procedure R03_BaseInit_Rows2()
+    var Pg: Page "KC Base Init"; P: TestPage "KC Base Init";
+    begin Rows.SetRows(2); P.Trap(); Pg.SetDoc('D1'); Pg.Run(); end;
+    [Test] [HandlerFunctions('PromHandler')] procedure R04_Prom_FourFilters()
+    var Pg: Page "KC Prom"; R: Record "KC Entry" temporary;
+    begin R.SetRange(Kind, R.Kind::Sales); R.SetRange("Src ID", 'SO1'); R.SetRange("Src Line", 10000); R.SetRange(Qty, 9); Pg.SetSource('S'); Pg.SetTableView(R); Pg.RunModal(); end;
+    [Test] [HandlerFunctions('PromHandler')] procedure R05_Prom_KeyFilter()
+    var Pg: Page "KC Prom"; R: Record "KC Entry" temporary;
+    begin R.SetRange(Kind, R.Kind::Sales); R.SetRange("Src ID", 'SO1'); R.SetRange("Entry No.", 1); Pg.SetSource('S'); Pg.SetTableView(R); Pg.RunModal(); end;
+    [Test] [HandlerFunctions('PermHandler')] procedure R06_BasePerm_EntryNoOne()
+    var Pg: Page "KC Base Perm"; R: Record "KC Entry" temporary;
+    begin R.SetRange("Entry No.", 1); Pg.SetSource('S'); Pg.SetTableView(R); Pg.RunModal(); end;
+    [Test] procedure R07_Search_CurrPageCaption()
+    var Pg: Page "KC Search"; P: TestPage "KC Search";
+    begin Rows.SetRows(1); P.Trap(); Pg.SetDoc('D1'); Pg.Run(); P.ReadCap.Invoke(); end;
+    [Test] procedure R08_BaseOpen_CurrPageCaption()
+    var Pg: Page "KC Base Open"; P: TestPage "KC Base Open";
+    begin P.Trap(); Pg.SetDoc('D1'); Pg.Run(); P.ReadCap.Invoke(); if P.DocCtl.Value <> 'KC' then Error('caption %1', P.DocCtl.Value); end;
+    [Test] [HandlerFunctions('PromCaptionHandler')] procedure R09_Prom_CurrPageCaption()
+    var Pg: Page "KC Prom"; R: Record "KC Entry" temporary;
+    begin R.SetRange(Kind, R.Kind::Sales); R.SetRange("Src ID", 'SO1'); R.SetRange("Src Line", 10000); Pg.SetSource('S'); Pg.SetTableView(R); Pg.RunModal(); end;
+    [Test] procedure R10_BaseInit_CurrPageCaption()
+    var Pg: Page "KC Base Init"; P: TestPage "KC Base Init";
+    begin Rows.SetRows(1); P.Trap(); Pg.SetDoc('D1'); Pg.Run(); P.ReadCap.Invoke(); end;
+
+    [ModalPageHandler] procedure PromCaptionHandler(var P: TestPage "KC Prom") begin P.ReadCap.Invoke(); end;
+    [ModalPageHandler] procedure PromHandler(var P: TestPage "KC Prom") begin P.First(); end;
+    [ModalPageHandler] procedure PermHandler(var P: TestPage "KC Base Perm") begin P.First(); end;
+}
+"#;
+
+#[test]
+fn the_wide_cells_run_flagged() {
+    let out = run(CELLS_SRC);
+    for (t, a) in [
+        ("C01_Search_Rows10", Assumption::DataCaptionKeptOpenWide),
+        ("C02_BaseInit_Rows1", Assumption::DataCaptionKeptOpenTriggers),
+        ("C03_Prom_ThreeNonKey", Assumption::DataCaptionKeptOpenWide),
+    ] {
+        let (o, h) = get(&out, t);
+        assert_eq!(o, "Pass", "{t}");
+        assert_eq!(h, [a], "{t}");
+    }
+}
+
+#[test]
+fn a_cell_with_one_fact_changed_keeps_the_refusal_at_the_open() {
+    let out = run(CELLS_SRC);
+    let wrong = [
+        "R01_Search_Rows11",       // 11 rows: the probe measured 0 to 10
+        "R02_SearchNoSave_Rows3",  // SaveValues missing from the Search properties
+        "R03_BaseInit_Rows2",      // two rows: PR 1471 measured 0 and 1
+        "R04_Prom_FourFilters",    // a fourth filter
+        "R05_Prom_KeyFilter",      // one of the three filters on the primary key
+        "R06_BasePerm_EntryNoOne", // a Permissions codeunit on a PR 1471 page
+    ]
+    .into_iter()
+    .filter(|t| {
+        let (o, h) = get(&out, t);
+        !(h.is_empty() && o.contains("NotRun") && o.contains(NEIGHBOR))
+    })
+    .collect::<Vec<_>>();
+    assert!(wrong.is_empty(), "not refused at the open: {wrong:?}");
+}
+
+#[test]
+fn a_currpage_caption_read_after_a_pinned_kept_open_keeps_mains_page_caption() {
+    // P82CurrPage.al:376-378: CurrPage.Caption is the page caption alone, without the data caption part; main's answer.
+    let out = run(CELLS_SRC);
+    let (o, h) = get(&out, "R08_BaseOpen_CurrPageCaption");
+    assert_eq!(o, "Pass");
+    assert!(h.is_empty(), "{h:?}");
+}
+
+#[test]
+fn a_currpage_caption_read_after_an_assumed_kept_open_refuses() {
+    // No probe measures CurrPage.Caption on a page of the two assumption entries.
+    let out = run(CELLS_SRC);
+    for t in [
+        "R07_Search_CurrPageCaption",
+        "R09_Prom_CurrPageCaption",
+        "R10_BaseInit_CurrPageCaption",
+    ] {
+        let (o, _) = get(&out, t);
+        assert!(
+            o.contains("NotRun") && o.contains("did not run at the open, where BC runs it"),
+            "{t}: {o}"
+        );
+    }
 }

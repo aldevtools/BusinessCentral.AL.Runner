@@ -125,6 +125,23 @@ pub(super) fn field(c: &mut dyn Ctx, members: &Arc<[String]>, text: &crate::text
     Ok(
         match (t.parse::<usize>().ok().filter(|n| *n < members.len()), by_name) {
             (Some(n), _) | (None, Some(n)) => Parsed::Value(Value::Option(n as i32, members.clone())),
+            // A local IsolationLevel variable (the declared type, `sysenum::is_declared_isolation_level`, which al-sema
+            // `evaluate_id` gives through `System.EvaluateIsolationLevelVariable#1`) as a statement rejects the numbers 5 to 10
+            // with this text (corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:44, read
+            // with GetLastErrorText in a TryFunction). Its code is not pinned; with the result used nothing is measured, and both
+            // refuse here, as does an Option with the same members of another declared type.
+            _ if crate::sysenum::is_declared_isolation_level(members)
+                && !c.ret_used()
+                && matches!(text.as_str(), "5" | "6" | "7" | "8" | "9" | "10") =>
+            {
+                Parsed::RejectedLastError(
+                    format!(
+                        "'{t}' is not an option. The existing options are: {}",
+                        members.join(", ")
+                    ),
+                    crate::native::UNPINNED_ERROR,
+                )
+            }
             // A platform option without an OptionCaption rejects a number past its members, as far as measured:
             // TableConnectionType 5 to 10 (corpus:"W5 TableConn Tests"/TableConnectionType_Members, TableConnectionType_Members), ExecutionMode
             // 2 to 12 (corpus:"LT PnC System Enums"/ExecutionMode_Members, ExecutionMode_Members). Larger numbers are not pinned.

@@ -68,6 +68,24 @@ impl Session {
         self.crm_stores.insert(name.to_string(), CrmStore::default());
     }
 
+    /// The CRM stores by value, for stopped Company Triggers (`stop_left.rs`, review of PR 9620, round 6): per registered
+    /// connection, by name, its store's change counter and the three flags. Reading them marks no access and no footprint.
+    pub(crate) fn crm_stop_form(&self) -> String {
+        let mut stores: Vec<_> = (self.crm_stores.iter())
+            .map(|(name, s)| {
+                let CrmStore {
+                    store,
+                    uncommitted,
+                    written,
+                    after_rollback,
+                } = s;
+                (name, store.change_counter(), *uncommitted, *written, *after_rollback)
+            })
+            .collect();
+        stores.sort();
+        crate::state_render::content(&stores)
+    }
+
     /// `UnregisterTableConnection(CRM, name)` drops its rows (Y16CrmTableConnectionOps.al:281-310, `count after re-register` 0).
     pub(crate) fn crm_unregistered(&mut self, name: &str) {
         self.crm_stores.remove(name);

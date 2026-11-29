@@ -1,0 +1,2 @@
+# key	entry
+IS R3 Tests::PartnerDependency_BindingLeftByStop_InstallRow	REFUSED IS R3 P8 Log row not found: the rows a dependency app's install and Company-Initialize create could not be created (ADR-013 decision 5), because IS R3 P8 Install.OnInstallAppPerCompany stopped: Company Triggers before it could not run: GlobalLanguage with Integer -5 (only a positive language id, 0 and -1 are pinned) [in codeunit 53460 "IS R3 P8 Subs".CompanyOpen at IS R3 P8: IS R3 P8/src/P8.al:29:9]; before they stopped they changed the manual event bindings
