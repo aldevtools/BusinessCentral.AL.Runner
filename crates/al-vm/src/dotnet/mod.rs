@@ -716,12 +716,7 @@ impl Session {
                     // A document holding content carried unread (owner decision 2026-10-23 "Carry bytes unread": the
                     // DemoTool's RapidStart package with a re-encoded or re-zipped media) is saved as a marked file.
                     let wrote = if self.company_build && holds_carried_text(&bytes) {
-                        self.host.files.write(&path, &[]).map(|()| {
-                            self.render_pending_files.insert(
-                                crate::ctx::pending_key(&path),
-                                al_builtins::stream::PACKAGE_CARRIED.into(),
-                            );
-                        })
+                        al_builtins::native::Ctx::fs_write_unproduced(self, &path, al_builtins::stream::PACKAGE_CARRIED)
                     } else {
                         self.render_pending_files.remove(&crate::ctx::pending_key(&path));
                         self.host.files.write(&path, &bytes)
@@ -792,7 +787,10 @@ impl Session {
                     _ => return None,
                 };
                 match fs.remove_dir(&path, recursive) {
-                    Ok(()) => Some(Ok(Value::Null)),
+                    Ok(()) => {
+                        self.placeholder_files.removed_dir(&path);
+                        Some(Ok(Value::Null))
+                    }
                     Err(why) => refused(why),
                 }
             }
@@ -800,6 +798,7 @@ impl Session {
             // Deleting a file that is not there is not pinned.
             ("system.io.file", "delete", []) => {
                 if fs.remove(&path) {
+                    self.placeholder_files.written(&path);
                     Some(Ok(Value::Null))
                 } else {
                     refused("the file does not exist (what .NET does then is not pinned)".into())
@@ -919,7 +918,8 @@ impl Session {
             && let Some((path, blob)) = self.dotnet.open_workbooks.remove(h)
         {
             let bytes = blob.borrow().bytes.clone();
-            al_builtins::native::Ctx::fs_write(self, &path, &bytes)?;
+            // .NET wrote the bytes, not AL code: the file is not the session's own (`placeholder_files.rs`).
+            al_builtins::native::Ctx::fs_write_moved(self, None, &path, &bytes)?;
             self.dotnet.closed_workbooks.insert(*h);
         }
         Ok(())
@@ -1002,6 +1002,7 @@ impl Session {
                     self.refuse_pending_file(path)?;
                 }
                 if self.host.files.remove(path) {
+                    self.placeholder_files.written(path);
                     Ok(Value::Null)
                 } else {
                     refused("the file does not exist (what .NET does then is not pinned)")
@@ -1016,7 +1017,10 @@ impl Session {
             ("system.io.directory", "delete", [] | [Value::Boolean(_)]) => {
                 let recursive = matches!(rest, [Value::Boolean(true)]);
                 match self.host.files.remove_dir(path, recursive) {
-                    Ok(()) => Ok(Value::Null),
+                    Ok(()) => {
+                        self.placeholder_files.removed_dir(path);
+                        Ok(Value::Null)
+                    }
                     Err(why) => refused(&why),
                 }
             }

@@ -381,6 +381,7 @@ fn enter_test_codeunit(session: &mut Session, scratch: &Scratch, object: usize, 
     // StartSession starts a session under Disabled isolation, from the hub (corpus:"LT RQ Disabled A"/RQ_D03_StartSession, corpus:"LT RQ Disabled A"/RQ_D04_AfterStartSession) and from a runner
     // (corpus PR 735, the file header of corpus:"LT SD Isol StartSession"): refused there, as no second session is modelled.
     session.hub_disabled = isolation == TestIsolation::Disabled;
+    session.set_isolation_codeunit(isolation == TestIsolation::Codeunit);
     session.test_object = Some(object);
 }
 
