@@ -419,3 +419,10 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
 - PR 9256 served the cells of `SeqNextHubFunction.al` as merged in corpus PR 1580 (no Commit after OnRun). Corpus issue
   1595 (BC 29.0) and issue 1614 (BC 28.5, even with the commits added later) showed test b reading the sequence as
   missing now and then. The fix refuses every sequence OnRun inserted until reworked cells are pinned.
+
+## 39. A served shape the cited probe does not measure, filed as a follow-up (three reviews, 2026-11-29)
+
+- PR 9501: four `GetLastErrorObject` raise shapes were served but not measured. Measured on a local BC, all four
+  matched.
+- PR 9572: an earlier read-only test before test a was served. The gate was narrowed to the measured shape.
+- PR 9568: a refused Disabled codeunit was served without a measurement (issue 9579).
