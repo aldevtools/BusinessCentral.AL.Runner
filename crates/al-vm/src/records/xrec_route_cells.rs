@@ -338,7 +338,12 @@ impl Session {
         o.kind == ObjKind::Codeunit
             && o.routines.len() == 1
             && (r.local, r.internal) == (true, false)
-            && matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("EventSubscriber"))
+            && Self::one_event_subscriber_attribute(r)
+    }
+
+    /// Whether `r` carries exactly one attribute, an `EventSubscriber`.
+    fn one_event_subscriber_attribute(r: &al_ir::Routine) -> bool {
+        matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("EventSubscriber"))
     }
 
     /// Whether frame `d` runs a test procedure whose one attribute is `[Test]`, of a test codeunit, called directly.
@@ -437,7 +442,7 @@ impl Session {
             && self.plain_codeunit(sub_o)
             && !self.engine.object_facts[sub_o].manual_subscriber
             && !self.call_stack[base + 3].event
-            && matches!(sub.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("EventSubscriber"))
+            && Self::one_event_subscriber_attribute(sub)
             && Self::one_var_record_of(sub, table)
             && Self::validates_its_first_parameter(sub)
     }
