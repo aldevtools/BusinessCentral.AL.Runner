@@ -1110,6 +1110,29 @@ fn tb_append_line(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     Ok(Value::Boolean(true))
 }
 
+/// The range `ToText(start, count)` reads when it reaches outside the text, by the rules corpus:"LT PnA TextBuilder"/ToTextWithStartAndLength
+/// (ToTextWithStartAndLength) measures on `hello`, or `None`:
+/// - a start of 0 or below reads from the first character with the count kept: `ToText(0, 2)` and `ToText(-1, 2)` are `he`
+///   (op20, op28);
+/// - from a start inside the text or one past its end, a count past the end stops at the end: `ToText(2, 10)` is `ello` (op24),
+///   `ToText(6, 1)` is empty (op23);
+/// - from a start inside the text, a negative count reads nothing: `ToText(2, -1)` is empty (op25).
+///
+/// A start of 0 or below with a count past the end or a negative one, a start more than one past the end, a negative count from
+/// one past the end, and a text with a surrogate half are measured by no cell: `None`.
+fn clipped_outside(u: &[u16], start: i64, count: i64) -> Option<std::ops::Range<usize>> {
+    if u.iter().any(|&c| crate::text::is_surrogate(c)) {
+        return None;
+    }
+    let len = u.len() as i64;
+    match (start, count) {
+        (..=0, 0..) if count <= len => Some(0..count as usize),
+        (1.., 0..) if start <= len + 1 => Some(start as usize - 1..(start - 1 + count).min(len) as usize),
+        (1.., ..0) if start <= len => Some(start as usize - 1..start as usize - 1),
+        _ => None,
+    }
+}
+
 fn tb_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     let s = with_string(&h, |s| s.clone());
@@ -1126,9 +1149,12 @@ fn tb_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResul
         start
     };
     if start < 1 || count < 0 || (start as usize - 1) + count as usize > u.len() {
-        // Outside the text BC raises no error (corpus:"LT TxC TB ToText"/ToText_Errors, corpus:"LT TxC TB ToText"/ToText_EmptyBuilder ToText_Errors, ToText_EmptyBuilder: a negative
-        // start or count, a count past the end, a start past the end); what text it gives is not pinned, so the result is
-        // a value every read of which is refused.
+        if let Some(range) = clipped_outside(&u, start, count) {
+            return Ok(Value::Text(from_u16(&u[range], "TextBuilder.ToText")?.into()));
+        }
+        // Outside the text BC raises no error (corpus:"LT TxC TB ToText"/ToText_Errors, corpus:"LT TxC TB ToText"/ToText_EmptyBuilder ToText_Errors, ToText_EmptyBuilder); the text of a
+        // range `clipped_outside` does not answer is measured by no cell, so the result is a value every read of which is
+        // refused.
         return Ok(Value::Unknown(
             "the text TextBuilder.ToText(StartIndex, Count) gives outside the text (not pinned)".into(),
         ));

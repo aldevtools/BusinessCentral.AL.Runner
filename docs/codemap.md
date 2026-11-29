@@ -57,22 +57,22 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 ### al-bcdb-cli
 
-- `cmd.rs`: The al-bcdb commands. Entry: `run`.
-- `main.rs`: The al-bcdb binary: reads BC database backups. Entry: `main`.
+- `cmd.rs`: al-bcdb commands. Entry: `run`.
+- `main.rs`: al-bcdb binary: reads BC database backups. Entry: `main`.
 - `opts.rs`: Option parsing, strict the way bcdb's is. Entry: `command_keys`.
 
 ### al-bcdb-std
 
 - `file.rs`: A file as a byte source, the OS side of `al-bcdb`. Entry: `FileSource`.
-- `lib.rs`: The OS side of `al-bcdb`.
+- `lib.rs`: OS side of `al-bcdb`.
 - `provider.rs`: `BackupProvider` (`open_with_index_dir` keeps… Entry: `BackupProvider`.
 
 ### al-cache
 
-- `format.rs`: The cache entry file: header, dictionary. Entry: `build`.
-- `index.rs`: The index entry: the scan of the dependency sources. Entry: `build_index`.
-- `key.rs`: The compile cache key. Entry: `Key`.
-- `workspace.rs`: The workspace layer file. Entry: `build_workspace`, `open_workspace`.
+- `format.rs`: Cache entry file: header, dictionary. Entry: `build`.
+- `index.rs`: Index entry: the scan of the dependency sources. Entry: `build_index`.
+- `key.rs`: Compile cache key. Entry: `Key`.
+- `workspace.rs`: Workspace layer file. Entry: `build_workspace`, `open_workspace`.
 - `lib.rs`: Crate root of the compile cache format (ADR-022).
 
 ### al-builtins
@@ -93,7 +93,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`. Entry: `evaluate`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption: which member it names. Entry: `blank_text`.
-- `file.rs`: The `File` data type, on the host file system capability. Entry: `FileState`.
+- `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
 - `filter_at_sign.rs`: `@` alone and `<>@` alone answer as BC reads the rows. Entry: `AtSignRows`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
@@ -104,9 +104,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
 - `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue. Entry: `Handle`.
-- `json/yaml.rs`: `JsonObject.WriteToYaml` and `ReadFromYaml`. Entry: `read_from_yaml`.
+- `json/` (4 files): JSON parsing, `As*` getters, YAML. Entry: `parse_read_from`. Files: `parse.rs`, `tolerant.rs`, `scalars.rs`, `yaml.rs`
 - `lib.rs`: Crate root of the AL standard library: values.
-- `decimal_scale.rs`: The decimals a Decimal shows where its scale is seen. Entry: `shown`.
+- `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
 - `mathfns.rs`: Round and Power. Entry: `round`.
 - `media.rs`: `Media` and `MediaSet` fields (corpus media/). Entry: `Id`.
 - `media_export.rs`: Which media `Media.ExportStream` gives back byte for byte. Entry: `exports_unchanged`.
@@ -114,16 +114,16 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
 - `ops.rs`: Value operations: conversion, arithmetic, comparison. Entry: `convert`.
-- `ops/quotient.rs`: The one quotient rule of `/` for a Decimal, an Integer. Entry: `whole_quotient`.
+- `ops/quotient.rs`: One quotient rule of `/` for a Decimal, an Integer. Entry: `whole_quotient`.
 - `option_members.rs`: Memberless Option lists. Entry: `memberless`.
 - `closing_date_days.rs`: A closing date plus or minus a whole number. Entry: `closing_date_moved`.
-- `date_difference.rs`: The difference of two Dates or DateTimes…
+- `date_difference.rs`: Difference of two Dates or DateTimes…
 - `conv/`: Implicit conversions at run time from the run…
 - `conv/variant_records.rs`: A Variant holding a RecordId, Record or RecordRef. Entry: `record_slot_code`.
 - `conv/text_constant.rs`: TextConstant reads. Entry: `read`.
-- `page_handle.rs`: The opaque handles `Value::TestPage`… Entry: `PageHandle`.
+- `page_handle.rs`: Opaque handles `Value::TestPage`… Entry: `PageHandle`.
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.
-- `pagefmt.rs`: The text a page control shows for a value, en-US. Entry: `Blank`.
+- `pagefmt.rs`: Text a page control shows for a value, en-US. Entry: `Blank`.
 - `platform.rs`: Native platform tables. Entry: `Provider`.
 - `query_reopen_step.rs`: A query's reopen state. Entry: `ReopenStep`.
 - `querybuiltins.rs`: `Query` variable methods.
@@ -131,11 +131,11 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recordref_closed.rs`: A RecordRef that is not open, never opened or closed. Entry: `not_open`.
 - `sessionfns.rs`: Builtins that act on session state.
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
-- `sqlcount.rs`: The taint of `Value::SqlCount`. Entry: `arith`.
+- `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
-- `placeholder_output.rs`: The mark of a placeholder report output. Entry: `mark`.
+- `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `rendered_text.rs`: Rendered Html content in a Text value.
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
@@ -365,37 +365,37 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-vm
 
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
-- `baseline.rs`: The install baseline. Entry: `Baseline`.
+- `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `baseline/install_orders.rs`: What installing partner apps in several orders needs. Entry: `install_order_differences`.
-- `install_footprint.rs`: The footprint of a partner app's install session. Entry: `Session::install_footprint_start`.
+- `install_footprint.rs`: Footprint of a partner app's install session. Entry: `install_footprint_start`.
 - `order_trial.rs`: A subscriber whose install order is not known runs… Entry: `trial_start`.
 - `callstack.rs`: The AL call stack of an error and the live stack. Entry: `add_frame`.
-- `caught_errors.rs`: The count of errors AL code caught: asserterror. Entry: `catch_error`.
-- `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable whose instance another holder shares. Entry: `Session::clear_shared_codeunit`.
-- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner. Entry: `Session::uncalled_tree_pair`, `Session::uncalled_tree_path`, `Session::codeunit_run_noting_caller`.
-- `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree. Entry: `Session::self_tree`.
+- `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
+- `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.
+- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner (open corpus PR 1650). Entry: `uncalled_tree_pair`, `uncalled_tree_path`, `codeunit_run_noting_caller`.
+- `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree (open corpus PR 1672). Entry: `self_tree`.
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
-- `companies.rs`: The company a record works in, ChangeCompany. Entry: `find_company`.
-- `dataset.rs`: The dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
+- `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
+- `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
-- `emit_version.rs`: The emit version of the run's build… Entry: `EmitVersion`.
+- `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `pages/` (114 files): Test client for pages (ADR-012), page state. Entry: `page_call`. Files: `server_row_lag.rs`, `state/after_go_to_key.rs`, `state/close.rs`, `state/list_view.rs`, `state/mode_actions.rs`, `state/lookup_left.rs`, `state/refresh.rs`, `state/stages.rs`, `state/mod.rs`, `pageops.rs`, `open/mod.rs`, `rows.rs`, `go_to_key_read_up.rs`, `pinned_shape.rs`, `long_view.rs`, `open/temp_ws_preloaded.rs`, `currpage_run_typed_key.rs`, `action_enabled_row.rs`, `record_trigger_answer.rs`, `temp_list_gone_row.rs`, `draft.rs`, `new_document_insert.rs`, `empty_view_update.rs`, `controls.rs`, `builtin_mode_action.rs`, `list_view_switch.rs`, `action_tally.rs`, `actions.rs`, `relation_lookup.rs`, `relation_text_entry.rs`, `empty_after_action.rs`, `relation_lookup_close.rs`, `document_handler_error.rs`, `page_run_close.rs`, `modal_handler_error.rs`, `caption_runs.rs`, `own_area_caption.rs`, `read_backwards.rs`, `text_control_value.rs`, `modal_close_save_error.rs`, `code_close_veto.rs`, `code_inserted_new_line.rs`, `code_inserted_pinned.rs`, `code_inserted_extra.rs`, `code_inserted_coded.rs`, `gone_new_line.rs`, `modify_denied.rs`, `format.rs`, `ext_column_visible.rs`, `format_procedure.rs`, `format_type11.rs`, `get_field.rs`, `cue_value.rs`, `areas.rs`, `background.rs`, `filter.rs`, `filter_eq_text.rs`, `filter_option_ne.rs`, `parts.rs`, `part_filter_find.rs`, `part_update_left_view.rs`, `part_refill_pins.rs`, `split_key_view.rs`, `split_part_second_control_xrec.rs`, `part_view_host_new.rs`, `end_move_no_read.rs`, `pinned_body.rs`, `part_refresh_find_forward.rs`, `post_left_new_line.rs`, `part_unsettled.rs`, `row_var_outside_call.rs`, `provider_hidden.rs`, `provider_no_row.rs`, `hidden_part_journal.rs`, `hidden_part_journal_code.rs`, `action_body.rs`, `card_part_new_host.rs`, `empty_part_rec.rs`, `empty_part_rec_list.rs`, `walk_parts.rs`, `empty_part_rec_list_triggers.rs`, `held_page_part.rs`, `request.rs`, `request_ok_only.rs`, `runobject.rs`, `dirty_step.rs`, `caption_relation.rs`, `caption_expr_list.rs`, `ws_trigger_order.rs`, `blank_enum_rows.rs`, `empty_list_one_row.rs`, `data_caption_get_open.rs`, `data_caption_get_body.rs`, `data_caption_kept_open.rs`, `data_caption_open.rs`, `delayed_blank_key_save.rs`, `leave_new_line.rs`, `list_factbox_new_line.rs`, `modify_record_xrec.rs`, `validate_xrec.rs`, `no_source_events.rs`, `lookup_editable.rs`, `next_held_row_read.rs`, `list_card_action.rs`, `modal_answer.rs`, `page_var_modeless_temp.rs`, `refresh_new_line.rs`, `validate_view_cells.rs`, `validate_view_refresh.rs`, `open/temp_list_key.rs`, `open/temp_navigate_new.rs`, `open/saved_row.rs`, `open/or_group.rs`, `shown.rs`
-- `page_held_bindings.rs`: Manual bindings a page's globals hold. Entry: `note_page_instance`.
+- `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (33 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`. Files: `mod.rs`, `blob_stream.rs`, `not_created.rs`, `pinned_exceptions.rs`, `zip_entry_streams.rs`, `last_error.rs`, `invoke_exception.rs`, `policy.rs`, `zone_rules.rs`, `datetime_text.rs`, `pure.rs`, `registry.rs`, `query_metadata.rs`, `business_chart_data.rs`, `compression.rs`, `gzip_inflate.rs`, `null_value_type.rs`, `zip_blob_writes.rs`
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`: Event publishers and subscribers. Entry: `Registry`.
-- `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `Session::auto_format_writer_refusal`.
+- `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
 - `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
 - `flowfields.rs`: FlowFields, FlowFilters, `CalcFields`.
-- `group1_sessions.rs`: The filters in filter group 1 a session holds. Entry: `Session::set_global_group_filter`.
+- `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for `ClientType::Web`, Default, Windows. Entry: `Session::get_url`.
-- `globaltriggers.rs`: The events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
+- `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.
 - `assigned_audit.rs`: Assigned audit fields. Entry: `Session::audit_write`.
-- `impact.rs`: The per-test record for the impact index.
+- `impact.rs`: Per-test record for the impact index.
 - `observer_tap.rs`: The `Expect` cell tap. Entry: `compare`.
 - `interfaces.rs`: Interface variables: dispatch through… Entry: `interface_test`.
 - `lib.rs`: Engine and Session, construction…
@@ -406,15 +406,16 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
-- `debug.rs`: The debugger seam: `DebugHook`, `DebugView`. Entry: `DebugHook`.
+- `debug.rs`: Debugger seam: `DebugHook`, `DebugView`. Entry: `DebugHook`.
 - `ctx.rs`: `Session` as the context natives call back into.
-- `single_track.rs`: The notes of a session that watches SingleInstance…
+- `single_track.rs`: Notes of a session that watches SingleInstance…
 - `single_unmeasured.rs`: SingleInstance codeunits whose state the run found…
+- `var_decimal_field.rs`: A Decimal field as a `var` argument. Entry: `var_decimal_store`.
 - `var_option.rs`: An Option handed to a `var` parameter whose… Entry: `var_binding`.
 - `var_option/carried.rs`: A `var` Option parameter handed on between parameters. Entry: `carried_args`, `hand_on_args`.
-- `session_language.rs`: The session language and its one writer…
+- `session_language.rs`: Session language and its one writer…
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
-- `pages.rs`: The page test client: shared helpers.
+- `pages.rs`: Page test client: shared helpers.
 - `permissions.rs`: The session's permission sets. Entry: `SetModel::compose`.
 - `permissions/` (4 files): The session's permission sets (ADR-062). Entry: `decide`. Files: `permission_probed/inherent_letter.rs`, `permission_probed/reads.rs`, `permission_probed/runner_sets_insert.rs`, `permission_probed/extension_code.rs`
 - `permission_trigger_setup.rs`: The read that the code answering… Entry: `Session::trigger_setup_read_unchecked`.

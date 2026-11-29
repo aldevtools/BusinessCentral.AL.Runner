@@ -487,6 +487,8 @@ impl Session {
                 Op::DotNet { s, d } => self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?,
                 Op::ThisInstance { d } => Self::op_this(f, d),
                 Op::BaseInstance { d } => self.op_base(f, d)?,
+                // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
+                Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from } => pc = self.op_assert(chunk, f, pc, stop as usize, from)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
@@ -815,6 +817,10 @@ impl Session {
                 }
                 _ => v,
             },
+            AuxSite::VarDecimal { i, store } => {
+                self.var_decimal_store(f, *i, *store, &v)?;
+                v
+            }
             AuxSite::TddStub { stub, ty } => {
                 drop(v);
                 if !self.tdd_reached.contains(stub) {
@@ -1617,4 +1623,20 @@ fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(
     al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {
         matches!(site.args.get(i), Some(ir::Arg::Ref(_)))
     })
+}
+
+impl Session {
+    /// `Some` when `site` is the store of a `var` Decimal parameter, emitted with `d == a` (the value stays in its register):
+    /// `Session::var_decimal_store` reads the value in register `a` where it is, and a frame with no bound field skips the
+    /// call (nothing to check or mark). `None` for any other site.
+    #[inline]
+    fn var_decimal_aux(&self, site: &AuxSite, f: &Frame, d: u16, a: u16) -> Option<Result<(), Signal>> {
+        let (AuxSite::VarDecimal { i, store }, true) = (site, d == a) else {
+            return None;
+        };
+        if f.decimal_fields.is_none() {
+            return Some(Ok(()));
+        }
+        Some(self.var_decimal_store(f, *i, *store, &f.locals[a as usize]))
+    }
 }
