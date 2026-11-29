@@ -371,7 +371,11 @@ fn a_write_past_the_range_after_a_dotnet_by_reference_write_of_the_fields_value_
     let mut cfg = al_vm::dotnet::DotNetConfig::default();
     cfg.host = h;
     let oi = l.program.objects.iter().position(|o| o.name == "VD DotNet").unwrap();
-    let ri = l.program.objects[oi].routines.iter().position(|r| r.name == "Cell").unwrap();
+    let ri = l.program.objects[oi]
+        .routines
+        .iter()
+        .position(|r| r.name == "Cell")
+        .unwrap();
     let engine = al_vm::Engine::with_dotnet(l.program.clone(), al_testkit::blocked(&l), cfg);
     let mut s = al_vm::Session::new(engine);
     let inst = s.instance(oi);

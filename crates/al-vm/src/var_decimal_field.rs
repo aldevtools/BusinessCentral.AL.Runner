@@ -16,7 +16,8 @@
 //!   parameter holds it. In every cell the raising write is the first write to the parameter. Every write marks the
 //!   parameter written ([`Bound::mark`]): each `:=` and loop variable of a `var` Decimal parameter (the compiler), each
 //!   by-reference write of a native pass, a builtin's operand or a DotNet member's `var` argument ([`mark_place_written`]),
-//!   each `var` argument a call writes back ([`mark_written_back`]) and each subscriber an event's binding reaches ([`Session::subscriber_decimal_fields`]). A later write then keeps main's store, also when the
+//!   each `var` argument a call writes back ([`mark_written_back`]) and each subscriber an event's binding reaches
+//!   ([`Session::subscriber_decimal_fields`]). A later write then keeps main's store, also when the
 //!   earlier write left the field's value: no cell writes the parameter before the raising write (cells
 //!   `field_varset_in_then_past` and `field_varset_same_then_past` asked).
 
@@ -152,6 +153,9 @@ fn binding(bound: Option<&Bound>, i: usize) -> Option<(bool, Decimal)> {
 /// Marks each parameter of frame `f` that `args` of a call hand on by reference written, as the call writes them back
 /// (`Session::write_backs`): the callee may have written them.
 pub(crate) fn mark_written_back(f: &Frame, args: &[ir::Arg]) {
+    if f.decimal_fields.is_none() {
+        return;
+    }
     for a in args {
         if let ir::Arg::Ref(place) = a {
             mark_place_written(f, place);
