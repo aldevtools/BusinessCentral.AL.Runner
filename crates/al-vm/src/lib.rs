@@ -194,6 +194,7 @@ mod tenant_layouts;
 mod tenant_set_delete;
 mod test_rows;
 mod test_runner_host;
+mod missing_object;
 mod testdata;
 mod transaction_type;
 mod transaction_type_saved;
@@ -899,6 +900,9 @@ pub struct Session {
     pub(crate) error_raised_in: Option<usize>,
     /// The test runner's frames below a test, in `Callstack` form (`callstack.rs`); empty outside a test run.
     pub(crate) runner_frames: String,
+    /// The running test is on BC's TestRunnerHub, where its method has no AL caller (`missing_object.rs`); set with the
+    /// runner frames (`callstack.rs`), false outside a test run.
+    pub(crate) test_on_hub: bool,
     /// `faultsite.rs`: whether to record where errors and refusals leave from, and the last one.
     fault_trace: bool,
     fault_site: Vec<faultsite::FaultFrame>,
@@ -1530,6 +1534,7 @@ impl Session {
             call_stack: Vec::new(),
             error_raised_in: None,
             runner_frames: String::new(),
+            test_on_hub: false,
             fault_trace: false,
             fault_site_lost: false,
             fault_site: Vec::new(),
