@@ -1,0 +1,3 @@
+# key	entry	version
+Nb8002S A Keeps::B_Reads	ASSUMED runner-function-storage (corpus PR 1624)	28
+Nb8002S B Later Codeunit::Reads	REFUSED the tests of an earlier test codeunit	28

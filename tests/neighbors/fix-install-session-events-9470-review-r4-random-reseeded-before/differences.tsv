@@ -1,0 +1,2 @@
+# key	entry
+IS R4 Tests::PartnerDependency_RandomReseededAfterEarlierSeed_InstallRow	REFUSED FindFirst on IS R4 P24 Log: BC holds rows here that an install trigger or Company-Initialize creates, and the install baseline could not create them (ADR-013 decision 5), because IS R4 P24 Install.OnInstallAppPerCompany stopped: Random after Company Triggers subscribers moved the Random sequence
