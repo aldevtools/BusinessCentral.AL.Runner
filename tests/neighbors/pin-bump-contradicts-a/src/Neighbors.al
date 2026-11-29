@@ -1,6 +1,9 @@
 // Neighbors of three pinned behaviors (pin bump group "contradicts", part A):
-// 1. Insert and Modify of a temporary record whose buffer holds SystemRowVersion 0 leave it 0 (RecordPathsUnpinned.al:498,
-//    FvcTimestampField.al:264). Neighbors: a temporary buffer copied from a database row, a temporary Rename, a database Insert.
+// 1. A temporary row's SystemRowVersion reads 0 after Insert(), Modify() and Get (corpus:"REC RPU Probe"/Temporary_SystemRowVersion,
+//    corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary). Neighbors: the writes the rule does not note (a copy of a
+//    database row, Rename, Insert(true), Insert(false), Modify(false), the Boolean form, Modify(true), RecordRef.Modify, ModifyAll, a second Insert), a
+//    database Insert, a := copy, and the refused reads (TestField, FieldError, Format of a FieldRef, a filter, CalcSums, a copy
+//    into a database record, a page control and a page filter).
 // 2. Record.Relation raises NoRelationship for an unmatched conditional relation and a field without one
 //    (FieldRelationFieldNoReaders.al:462, :479). Neighbors: a table or field with a Caption (refused), a matched branch,
 //    a system field.
@@ -116,6 +119,218 @@ codeunit 50964 "PCA Timestamp Tests"
         D.Id := 'D2';
         D.Insert();
         Error('database nonzero: %1', D.SystemRowVersion <> 0);
+    end;
+
+    [Test]
+    procedure Temp_InsertTrue()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert(true);
+        Error('insert(true) nonzero: %1', T.SystemRowVersion <> 0);
+    end;
+
+    [Test]
+    procedure Temp_InsertFalseArgument()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert(false);
+        Error('insert(false) nonzero: %1', T.SystemRowVersion <> 0);
+    end;
+
+    [Test]
+    procedure Temp_ModifyFalseArgument()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.Modify(false);
+        Error('modify(false) nonzero: %1', T.SystemRowVersion <> 0);
+    end;
+
+    [Test]
+    procedure Temp_InsertBooleanForm()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        if T.Insert() then;
+        Error('boolean insert nonzero: %1', T.SystemRowVersion <> 0);
+    end;
+
+    [Test]
+    procedure Temp_ModifyTrue()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.Modify(true);
+        Error('modify(true) nonzero: %1', T.SystemRowVersion <> 0);
+    end;
+
+    [Test]
+    procedure TempRef_Modify()
+    var
+        R: RecordRef;
+    begin
+        R.Open(Database::"PCA Row", true);
+        R.Field(1).Value := 'T1';
+        R.Insert();
+        R.Modify();
+        Error('recordref modify nonzero: %1', Format(R.Field(0).Value) <> '0');
+    end;
+
+    [Test]
+    procedure Temp_ModifyAll()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.ModifyAll(Note, 'y');
+        T.Get('T1');
+        Error('modifyall nonzero: %1', T.SystemRowVersion <> 0);
+    end;
+
+    [Test]
+    procedure Temp_SecondInsertNewKey()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.Id := 'T2';
+        T.Insert();
+        Error('second insert nonzero: %1', T.SystemRowVersion <> 0);
+    end;
+
+    [Test]
+    procedure Temp_AssignedCopy_ReadsZero()
+    var
+        T: Record "PCA Row" temporary;
+        U: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        U := T;
+        Error('copy reads: %1', U.SystemRowVersion);
+    end;
+
+    [Test]
+    procedure Temp_TestField()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.TestField(SystemRowVersion);
+        Error('testfield passed');
+    end;
+
+    [Test]
+    procedure Temp_FieldError()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.FieldError(SystemRowVersion);
+    end;
+
+    [Test]
+    procedure TempRef_FormatFieldRef()
+    var
+        R: RecordRef;
+    begin
+        R.Open(Database::"PCA Row", true);
+        R.Field(1).Value := 'T1';
+        R.Insert();
+        Error('format: %1', Format(R.Field(0)));
+    end;
+
+    [Test]
+    procedure Temp_FilterOnRowVersion()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.SetFilter(SystemRowVersion, '>%1', 0);
+        Error('found: %1', T.FindFirst());
+    end;
+
+    [Test]
+    procedure Temp_DeleteAllFilteredOnRowVersion()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.SetFilter(SystemRowVersion, '>%1', 0);
+        T.DeleteAll();
+        T.Reset();
+        Error('left: %1', T.Count());
+    end;
+
+    [Test]
+    procedure Temp_ModifyAllFilteredOnRowVersion()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.SetFilter(SystemRowVersion, '>%1', 0);
+        T.ModifyAll(Note, 'y');
+        T.Reset();
+        T.FindFirst();
+        Error('note: %1', T.Note);
+    end;
+
+    [Test]
+    procedure Temp_CalcSumsRowVersion()
+    var
+        T: Record "PCA Row" temporary;
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        T.CalcSums(SystemRowVersion);
+        Error('sum nonzero: %1', T.SystemRowVersion <> 0);
+    end;
+
+    [Test]
+    procedure Temp_CopyIntoDatabaseRecord()
+    var
+        T: Record "PCA Row" temporary;
+        D: Record "PCA Row";
+    begin
+        T.Id := 'T1';
+        T.Insert();
+        D := T;
+        Error('database copy reads: %1', D.SystemRowVersion);
+    end;
+
+    [Test]
+    procedure TempPage_RowVersionControl()
+    var
+        P: TestPage "PCA Temp List";
+    begin
+        P.OpenView();
+        Error('control: %1', P.RowVersion.Value);
+    end;
+
+    [Test]
+    procedure TempPage_FilterOnRowVersion()
+    var
+        P: TestPage "PCA Temp List";
+    begin
+        P.OpenView();
+        P.Filter.SetFilter(SystemRowVersion, '>0');
+        Error('first: %1', P.First());
     end;
 }
 
@@ -352,5 +567,28 @@ codeunit 50966 "PCA Company Tests"
         C.Note := 'modified';
         asserterror C.Modify();
         Error('%1 | %2', GetLastErrorText(), GetLastErrorCode());
+    end;
+}
+
+page 50967 "PCA Temp List"
+{
+    PageType = List;
+    SourceTable = "PCA Row";
+    SourceTableTemporary = true;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { }
+                field(RowVersion; Rec.SystemRowVersion) { }
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 'P1';
+        Rec.Insert();
     end;
 }

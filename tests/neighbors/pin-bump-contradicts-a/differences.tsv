@@ -1,1 +1,19 @@
 # key	entry
+PCA Timestamp Tests::Temp_Insert_Modify_ReadZero	PINNED corpus:"REC RPU Probe"/Temporary_SystemRowVersion
+PCA Timestamp Tests::TempRef_Field0_ReadsZero	PINNED corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary
+PCA Timestamp Tests::Temp_AssignedCopy_ReadsZero	PINNED corpus:"REC RPU Probe"/Temporary_SystemRowVersion (:= copies the temporary buffer, whose field reads 0 after Insert)
+PCA Timestamp Tests::Temp_TestField	REFUSED TestField or FieldError of SystemRowVersion of a temporary row
+PCA Timestamp Tests::Temp_FieldError	REFUSED TestField or FieldError of SystemRowVersion of a temporary row
+PCA Timestamp Tests::TempRef_FormatFieldRef	REFUSED Format of a FieldRef of SystemRowVersion of a temporary row
+PCA Timestamp Tests::TempPage_RowVersionControl	REFUSED A page control of SystemRowVersion of a temporary row
+PCA Timestamp Tests::Temp_CopyIntoDatabaseRecord	REFUSED SystemRowVersion of a database record that holds a copy of a temporary row
+PCA Timestamp Tests::Temp_FilterOnRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
+PCA Timestamp Tests::Temp_CalcSumsRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
+PCA Timestamp Tests::Temp_DeleteAllFilteredOnRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
+PCA Timestamp Tests::Temp_ModifyAllFilteredOnRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
+PCA Timestamp Tests::TempPage_FilterOnRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
+PCA Relation Tests::Relation_Unmatched	PINNED corpus:"RFR Relation Readers Tests"/Record_Relation_UnmatchedCondition_AssertError
+PCA Relation Tests::Relation_TempGet_Unmatched	PINNED corpus:"RFR Relation Readers Tests"/Record_Relation_Neighbors (temp Get B: one branch)
+PCA Relation Tests::Relation_NoRelation	PINNED corpus:"RFR Relation Readers Tests"/Record_Relation_Neighbors (init A: no relation)
+PCA Relation Tests::Relation_CaptionedField_Unmatched	REFUSED the NoRelationship error of Record.Relation on a table or field with a Caption
+PCA Relation Tests::Relation_CaptionedTable_Unmatched	REFUSED the NoRelationship error of Record.Relation on a table or field with a Caption

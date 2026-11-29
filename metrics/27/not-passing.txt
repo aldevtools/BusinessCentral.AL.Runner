@@ -18,8 +18,6 @@
 57408 Txt15_Int
 57409 Code0_Bool
 57409 Int0_Bool
-60129 Record_Relation_EntryNoField_Throws
-60129 Record_Relation_NonRelatedField_Throws
 60130 Media_ExportStream_ValidPng_RoundTripsPreservingDimensions
 60130 QE_Media_OtherTable_Assigned_SourceRowDeleted
 60130 TQ_Media_ExportStream_ReEncodedPng_Gray1x1
@@ -1209,7 +1207,6 @@
 73497 Int_VariantCodeAB00000000
 73497 Int_VariantTxtXY
 73497 Record_SetFilterNotEqual
-73499 Field0_NotInsertedAndTemporary
 73500 Export_DecimalAndDateShapes
 73500 Export_SpecialChars
 73506 Static_ExportNonexistentId
@@ -1283,7 +1280,6 @@
 73709 P132_SetView_Date_Texts
 73709 P132_SetView_Guid_Texts
 73783 F1_GuardedInsertThenModify
-73783 M7_ChangeCompanyModify
 73800 Invalid_Formula_Evaluate
 73800 WD_Numbers
 73800 Weeks
@@ -1828,22 +1824,8 @@
 75869 EnumBlankOpenNew_Two_NewBare_NewRow
 75869 EnumBlankOpenNew_Two_NewHeader_NewRow
 75869 EnumBlankOpenNew_Two_NewHeader_NewRowAfterDescr
-75915 XUP_Both_ExportImport
-75915 XUP_DnNoUdn_Export
-75915 XUP_NoDefault_Export
-75915 XUP_OneUnused_Export
-75915 XUP_Table_Export
-75915 XUP_TextAttr_Export
-75915 XUP_TwoUnusedUtf16_Export
-75915 XUP_TwoUnused_Export
-75915 XUP_TwoUnused_InstanceExport
-75915 XUP_TwoUnused_ReadByLine
-75915 XUP_UdnNoDn_Export
-75930 Relation_NoRelationAndUnmatchedCondition
 75945 EditOptionData_NextRunShowsTheEditedValue
 75945 SavedRun_WritesOneRow
-75953 Record_Relation_Neighbors
-75953 Record_Relation_UnmatchedCondition_AssertError
 75981 IntField_To_Boolean
 75982 BigField_To_Boolean
 75983 DtField_To_Date
@@ -1898,7 +1880,6 @@
 76624 FilterPageHandler_PointsRecordRefElsewhere
 76624 MakeDateFilter_PlaceholdersAndLanguage
 76624 StoredBlob_LengthBeforeCalcFields
-76624 Temporary_SystemRowVersion
 76643 RowVersion_CheckedInsert
 76643 RowVersion_DeleteAllAfterInsert_CommittedRowsToo
 76643 RowVersion_DeleteAllAfterInsert_FilteredOtherRows

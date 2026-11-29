@@ -8,18 +8,19 @@
 //! write identity (`Session::same_values`, `Session::write_mark`). The versions the two measured writes hand out are
 //! noted in [`ZeroStamps`] (`note_zero_stamp`) and AL code reads them as 0 ([`Session::shown_row_version`]).
 //!
-//! The measured writes, each fact of the pins read by equality: a temporary record, no trigger, the statement form, and
+//! The measured writes, each fact of the pins read by equality: a temporary record, no argument (RecordPathsUnpinned.al:506,
+//! :509; FvcTimestampField.al:280), the statement form, and
 //! - Insert through a Record or a RecordRef of a buffer whose SystemRowVersion is 0;
 //! - Modify through a Record of a buffer whose SystemRowVersion is a noted version.
 //!
-//! Every other write keeps main's row version, which reads as it is (Rename, ModifyAll, Insert(true), Modify(true),
-//! RecordRef.Modify, the Boolean form, an Insert of a buffer that holds another version).
+//! Every other write keeps main's row version, which reads as it is (Rename, ModifyAll, an Insert or Modify with an
+//! argument, RecordRef.Modify, the Boolean form, an Insert of a buffer that holds another version).
 //!
 //! The reads: `shown_row_version` answers the Record field read (`interp.rs` `read_record_field`) and `FieldRef.Value`
 //! (`refs.rs`) of a temporary buffer, the reads the pins measure. A database buffer that holds a noted version (a copy
 //! by `:=`, TransferFields or RecordRef.SetTable) is refused there. Every other read that shows the field refuses
 //! through `refuse_zero_shown` (TestField and FieldError, an XMLport export, a page control, a DataCaptionFields
-//! caption, Format of a FieldRef), and a find, CalcSums or page view that filters, sorts or sums on it through
+//! caption, Format of a FieldRef), and a find, CalcSums, DeleteAll, ModifyAll or page view that filters, sorts or sums on it through
 //! `zero_stamp_find` and `zero_stamp_page_view`.
 
 use super::*;
@@ -65,8 +66,16 @@ pub(crate) enum StampWrite {
 
 impl Session {
     /// Notes the row version `bump_row_version` just gave the buffer `rec` when the write is one the pins measure (see the
-    /// module comment). `old`: what `bump_row_version` returned (the position and the buffer's version before the write).
-    pub(super) fn note_zero_stamp(&mut self, rec: &Rec, write: StampWrite, run: bool, old: &Option<(usize, Value)>) {
+    /// module comment). `args`: the write's arguments, none in the measured statements (`Insert()`, `Modify()`; ModifyAll
+    /// writes each row as `Modify(RunTrigger)`). `old`: what `bump_row_version` returned (the position and the buffer's
+    /// version before the write).
+    pub(super) fn note_zero_stamp(
+        &mut self,
+        rec: &Rec,
+        write: StampWrite,
+        args: &[Value],
+        old: &Option<(usize, Value)>,
+    ) {
         let Some((i, Value::BigInteger(before))) = old else {
             return;
         };
@@ -75,9 +84,13 @@ impl Session {
             StampWrite::Modify => !self.through_recordref && !self.bulk_modify && self.zero_stamps.holds(*before),
         };
         let r = rec.borrow();
-        if let (true, false, false, true, Value::BigInteger(v)) =
-            (r.temporary, run, self.ret_used, measured_before, &r.fields[*i])
-        {
+        if let (true, true, false, true, Value::BigInteger(v)) = (
+            r.temporary,
+            args.is_empty(),
+            self.ret_used,
+            measured_before,
+            &r.fields[*i],
+        ) {
             let v = *v;
             drop(r);
             self.zero_stamps.note(v);
@@ -130,55 +143,60 @@ impl Session {
     /// finds, their order and the sum are not measured. Get, GetBySystemId and CalcFields do not read the record's filters
     /// or key. `sums`: the fields a CalcSums adds up.
     pub(crate) fn zero_stamp_find(
-        &self,
+        &mut self,
         cx: &AccessContext,
         t: &TableDef,
-        r: &RecordState,
+        rec: &Rec,
         method: RecordOp,
         sums: &[usize],
     ) -> Result<(), Signal> {
         if matches!(method, RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields) {
             return Ok(());
         }
-        self.zero_stamp_rows_read(cx, t, r, |version| sums.contains(&version))
+        self.zero_stamp_rows_read(cx, t, rec, |version| sums.contains(&version))
     }
 
     /// A page whose view (its record's filters and key) or a TestFilter.SetFilter on field `filter` reads SystemRowVersion
     /// of the temporary page record `rec` while a row of the table holds a noted version: refused as `zero_stamp_find`.
-    pub(crate) fn zero_stamp_page_view(&self, rec: &Rec, filter: Option<usize>) -> Result<(), Signal> {
+    pub(crate) fn zero_stamp_page_view(&mut self, rec: &Rec, filter: Option<usize>) -> Result<(), Signal> {
         if !rec.borrow().temporary || self.zero_stamps.0.is_empty() {
             return Ok(());
         }
         let t = self.table(rec)?;
         let cx = self.cx_for(rec, &t)?;
-        self.zero_stamp_rows_read(&cx, &t, &rec.borrow(), |version| filter == Some(version))
+        self.zero_stamp_rows_read(&cx, &t, rec, |version| filter == Some(version))
     }
 
-    /// Refuses a read of the rows of the temporary table `t` through the buffer `r` and `cx` whose filters or key, or `more`,
-    /// name SystemRowVersion while a row of the table holds a noted version.
+    /// Refuses a read of the rows of the temporary table `t` through the record `rec` and `cx` whose filters or key, or
+    /// `more`, name SystemRowVersion while a row of the table (in `rec`'s own store) holds a noted version.
     fn zero_stamp_rows_read(
-        &self,
+        &mut self,
         cx: &AccessContext,
         t: &TableDef,
-        r: &RecordState,
+        rec: &Rec,
         more: impl Fn(usize) -> bool,
     ) -> Result<(), Signal> {
-        if !r.temporary || self.zero_stamps.0.is_empty() {
+        if !rec.borrow().temporary || self.zero_stamps.0.is_empty() {
             return Ok(());
         }
         let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
             return Ok(());
         };
-        let reads = r.filters.iter().any(|f| f.field == version)
-            || t.keys.get(r.key).is_some_and(|k| k.contains(&version))
-            || more(version);
+        let reads = {
+            let r = rec.borrow();
+            r.filters.iter().any(|f| f.field == version)
+                || t.keys.get(r.key).is_some_and(|k| k.contains(&version))
+                || more(version)
+        };
         if !reads {
             return Ok(());
         }
-        let held = self
-            .all_rows(cx, t)?
-            .iter()
-            .any(|row| matches!(row.get(version), Some(Value::BigInteger(v)) if self.zero_stamps.holds(*v)));
+        let mut held = false;
+        let stamps = self.zero_stamps.clone();
+        self.each_row_of(Some(rec), cx, t, &[], |row| {
+            held |= matches!(row.get(version), Some(Value::BigInteger(v)) if stamps.holds(*v));
+            Ok(())
+        })?;
         if held {
             return unsupported(format!(
                 "a read that filters, sorts or sums on SystemRowVersion of a temporary table ({}) whose rows AL code reads as 0 (not measured)",
