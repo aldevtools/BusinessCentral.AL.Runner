@@ -2,7 +2,8 @@
 //! (`written.rs`, `Rec::builtin`) turns into tables, globals and session state. The list is closed (al-runner issue
 //! 8773): a builtin it does not name is [`Class::Unlisted`], which the walk counts as `state::OTHER` (what the analysis
 //! does not follow), and the test `every_builtin_has_a_class` fails for an id of the generated table
-//! (`al_builtins::builtin_ids`) that has no class. A new builtin is classified here before it lands.
+//! (`al_builtins::builtin_ids`) that has no class. A new builtin is classified here before it lands; a kind whose arm ends in
+//! a catch-all also names the method in `builtin_class/methods.rs`.
 //!
 //! The tables a builtin writes without a record of that table are the platform tables the VM writes for it:
 //! `TaskScheduler` the Scheduled Task table (al-vm `tasks.rs`, pinned by metadata/W6TaskScheduler.al:88-176 and
@@ -12,6 +13,8 @@
 //! record/TestRecordTruncateEventAndFilterGuards.al:60).
 
 use super::state;
+
+mod methods;
 
 /// What a builtin call can change, before the walk looks at its receiver and arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -463,6 +466,9 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
     use state::*;
     let state = |reads: u16, writes: u16| State { reads, writes };
     let listed = |list: &[&str]| list.contains(&method);
+    if methods::names(kind, method) == Some(false) {
+        return Unlisted;
+    }
     match kind {
         _ if NEUTRAL_KINDS.contains(&kind) => Neutral,
         "Record" | "RecordRef" => {
@@ -570,7 +576,8 @@ mod tests {
     use super::*;
 
     /// Every id of the generated builtin table has a class in every call form (al-runner issue 8773). A failure names
-    /// the ids: classify each in this file.
+    /// the ids: classify each in this file. The gate of `methods.rs` can only answer `Unlisted`, so this test also shows
+    /// that every id keeps the class the arms give it.
     #[test]
     fn every_builtin_has_a_class() {
         let mut unlisted: Vec<&str> = al_builtins::builtin_id::BuiltinId::all()
@@ -588,11 +595,21 @@ mod tests {
         assert!(unlisted.is_empty(), "builtins without a class: {unlisted:?}");
     }
 
-    /// A builtin the list does not name counts as what the analysis does not follow.
+    /// A builtin the list does not name counts as what the analysis does not follow, on every kind of the generated
+    /// table and in every call form (Copilot review of PR 9591: `Text`, `Media`, `Page`, `SessionSettings` and `Blob`
+    /// classed any method as neutral).
     #[test]
     fn an_unknown_builtin_is_unlisted() {
-        assert_eq!(class("System", "NoSuchMethod", false, false), Class::Unlisted);
         assert_eq!(class("NoSuchKind", "Run", false, false), Class::Unlisted);
+        let mut kinds: Vec<&str> = al_builtins::builtin_id::BuiltinId::all()
+            .map(|id| id.name().split('.').next().unwrap_or(""))
+            .collect();
+        kinds.dedup();
+        for kind in kinds {
+            for (a, r) in [(false, false), (false, true), (true, false), (true, true)] {
+                assert_eq!(class(kind, "NoSuchMethod", a, r), Class::Unlisted, "{kind}");
+            }
+        }
     }
 
     fn facts(

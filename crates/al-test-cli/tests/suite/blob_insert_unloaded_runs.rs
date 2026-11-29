@@ -128,3 +128,60 @@ fn calcfields_after_a_commit_under_function_isolation_reads_the_row() {
     // Not measured: CalcFields reads the row, which the Insert left without a Blob.
     assert!(commit_test_under(al_testrun::isolation::TestIsolation::Function).contains("HasValue=No"));
 }
+
+const MODIFY_BETWEEN: &str = r#"
+table 50137 "Bi Modify Row"
+{
+    fields { field(1; K; Code[20]) { } field(2; Body; Blob) { } field(3; Note; Text[30]) { } }
+    keys { key(PK; K) { } }
+}
+codeunit 50138 "Bi Modify Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure InsertCopy()
+    var L: Record "Bi Modify Row"; C: Record "Bi Modify Row"; OutS: OutStream;
+    begin
+        L.K := 'A';
+        L.Body.CreateOutStream(OutS);
+        OutS.WriteText('hello');
+        L.Insert();
+        L.Get('A');
+        C := L;
+        C.K := 'B';
+        C.Insert();
+    end;
+
+    [Test]
+    procedure ModifyAnotherField()
+    var R: Record "Bi Modify Row";
+    begin
+        R.Get('B');
+        R.Note := 'changed';
+        R.Modify();
+    end;
+
+    [Test]
+    procedure ReadTheRow()
+    var R: Record "Bi Modify Row";
+    begin
+        R.Get('B');
+        R.CalcFields(Body);
+        if R.Body.HasValue() then Error('the row holds a Blob');
+    end;
+}
+"#;
+
+/// Copilot review of PR 9591: a Modify that leaves the Blob of a row the assumption stored without a Blob as it is keeps
+/// the row's mark, so a read in a later test is still flagged.
+#[test]
+fn a_modify_of_another_field_keeps_the_mark_of_a_row_stored_without_a_blob() {
+    use al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored as A;
+    let outcomes = al_testkit::outcomes_and_marks_in(MODIFY_BETWEEN, "Bi Modify Tests");
+    for name in ["InsertCopy", "ModifyAnotherField", "ReadTheRow"] {
+        let (_, outcome, marks) = outcomes.iter().find(|(n, _, _)| n == name).expect("the test ran");
+        assert!(matches!(outcome, al_testrun::Outcome::Pass), "{name}: {outcome:?}");
+        assert!(marks.contains(&A), "{name}");
+    }
+}

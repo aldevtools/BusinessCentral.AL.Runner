@@ -109,10 +109,15 @@ impl Session {
     /// M3 Insert then Modify of the same variable, R1 a row another variable cleared; codeunit 73783 M4 Modify(true),
     /// M5 RecordRef.Modify, M6 a by-value copy modified in the callee). The row as it was read holds the same bytes
     /// (streams/BlobCopyStates.al:1219 `bv get row`). A temporary record, and one that called ChangeCompany (M7), are
-    /// not served and store as before. Then the Blobs are marked as not an Insert's.
+    /// not served and store as before. A database row's Blob that the Modify leaves as it was keeps the row's
+    /// `never_loaded_insert` ([`Session::keep_row_mark`]). Then the Blobs are marked as not an Insert's.
     pub(crate) fn blobs_to_modify(&self, rec: &Rec, stored: &mut [Value], old: Option<&[Value]>) {
         // Not served: a record that called ChangeCompany (M7, BC raises DB:RecordChanged, the runner modifies the row).
         let measured = !rec.borrow().temporary && !rec.borrow().change_company_called;
+        // A database table's row holds its own copy of each Blob (`to_store`).
+        if let (Some(old), true) = (old, rec.borrow().temp_id.is_none()) {
+            Self::keep_row_mark(rec, stored, old);
+        }
         if let (Some(old), true) = (old, measured) {
             for (i, v) in rec.borrow().fields.iter().enumerate() {
                 let (Value::Blob(b), Value::Blob(o)) = (v, &old[i]) else {
@@ -128,6 +133,22 @@ impl Session {
             }
         }
         Self::mark_blobs_inserted(rec, stored, false);
+    }
+
+    /// A row Blob the assumption stored with no content (`never_loaded_insert`) that the Modify stores again as it was:
+    /// the record's Blob holds the row's bytes and no stream wrote it. Its copy in `stored` (`to_store` drops the mark)
+    /// keeps the mark, so a read of the row in a later test is still flagged. An empty buffer counts, which
+    /// [`Session::never_loaded`] skips.
+    fn keep_row_mark(rec: &Rec, stored: &[Value], old: &[Value]) {
+        for (i, v) in rec.borrow().fields.iter().enumerate() {
+            let (Value::Blob(b), Value::Blob(o), Value::Blob(s)) = (v, &old[i], &stored[i]) else {
+                continue;
+            };
+            let (b, o) = (b.borrow(), o.borrow());
+            if o.never_loaded_insert && !b.written && b.bytes == o.bytes {
+                s.borrow_mut().never_loaded_insert = true;
+            }
+        }
     }
 
     /// After an Insert stored the row of `rec`: its Blobs count as saved ([`Session::clear_blob_written`]), the table
