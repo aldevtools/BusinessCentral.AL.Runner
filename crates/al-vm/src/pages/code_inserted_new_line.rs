@@ -888,6 +888,7 @@ impl Session {
             rows,
             extra,
             rec_free: false,
+            noted_log: self.tx.write_log_mark(),
         });
         st.borrow_mut().code_inserted_save = match asked {
             true => CodeInsertedSave::Asked(view),
