@@ -29,7 +29,7 @@
 //! procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
 
 use super::nested_validate::{ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-use super::xrec_route_cells::{CellChain, measured_cell};
+use super::xrec_route_cells::{CellChain, Subscribers, measured_cell};
 use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
@@ -491,8 +491,9 @@ impl Session {
             return None;
         }
         let since = self.record_since(run, rc, trigger, caller, chain)?;
-        let callers = self.validate_callers(caller, matches!(chain, CellChain::Subscriber { .. }))?;
-        measured_cell(chain, since, callers, trigger != caller)
+        let table = rc.borrow().table as usize;
+        let callers = self.validate_callers(caller, matches!(chain, CellChain::Subscriber(_)), table)?;
+        measured_cell(chain, since, callers, self.outer_nest(run, caller))
     }
 
     /// Whether the frames below frame `caller` (the outermost Validate's trigger) are the callers record/validate/
@@ -636,12 +637,15 @@ impl Session {
         }
         let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
         let handle = Rc::as_ptr(rc) as usize;
-        let chain = CellChain::Subscriber { two: two_subscribers };
+        let chain = CellChain::Subscriber(match two_subscribers {
+            false => Subscribers::One,
+            true if self.routes_subscriber_set(pub_o, publisher, (cu, sub_frame.routine)) => Subscribers::TwoMeasured,
+            true => Subscribers::Two,
+        });
         if self.sole_validate_from_al_at(handle, n - 3) {
             let (assumed, routes) = self.cell_facts(rc, cu, n - 3, n - 3, chain)?;
-            // Two subscribers on a cell of assumption `xrec-table-proc-routes` are measured by its probe.
             return Some(Chain {
-                assumed: assumed || (two_subscribers && !routes),
+                assumed: assumed || two_subscribers,
                 routes,
                 ..Chain::pinned(table)
             });
@@ -653,7 +657,7 @@ impl Session {
         (one_xrec || self.nested_xrecs_untouched(handle, &outer.xrec, &inner.xrec)).then(|| Chain {
             nested: Some(inner.xrec.clone()),
             read_only: !one_xrec,
-            assumed: assumed || (two_subscribers && !routes),
+            assumed: assumed || two_subscribers,
             routes,
             ..Chain::pinned(table)
         })
@@ -672,12 +676,10 @@ impl Session {
             .subscribers_at(publisher_o, &publisher.name.to_lowercase())?;
         let measured = |s: &crate::events::Subscriber| {
             let r = &self.engine.program.objects[s.object].routines[s.routine];
-            let only_the_record = r.params == 1
-                && matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == publisher_o);
             !s.manual
                 && !self.engine.object_facts[s.object].manual_subscriber
                 && !self.engine.object_facts[s.object].single_instance
-                && (r.params == publisher.params || only_the_record)
+                && (r.params == publisher.params || self.only_the_record(s, publisher_o))
                 && (0..r.params).all(|i| r.by_var.get(i) == Some(&true))
         };
         match subscribers.len() {
@@ -685,6 +687,37 @@ impl Session {
             2 if subscribers.iter().all(measured) => Some(true),
             _ => None,
         }
+    }
+
+    /// Whether subscriber `s` declares one parameter, a record of table `table`.
+    fn only_the_record(&self, s: &crate::events::Subscriber, table: usize) -> bool {
+        let r = &self.engine.program.objects[s.object].routines[s.routine];
+        r.params == 1 && matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == table)
+    }
+
+    /// Whether the two subscribers `subscribers_measured` took are the set of the routes cells with two subscribers
+    /// (record/validate/XRecTableProcRoutes.al, corpus PR 1583, merged, not pinned yet; assumption `xrec-table-proc-routes`;
+    /// `Subscribers::TwoMeasured`), each fact by equality: the event `publisher` of table `table` has two parameters
+    /// (`OnModeElse2(var Line; var Number: Record Integer)` :202-205; `through_subscriber` checks their kinds); the other
+    /// subscriber declares only the record (`XRR Other Subscriber` :365-372); both are of one app and the reading subscriber
+    /// `reader` is of a codeunit with a lower id (97167 and 97171), so it receives the event first (`event_targets` in
+    /// dispatch.rs: ascending codeunit id inside one app) and no code of the other ran before the read.
+    fn routes_subscriber_set(&self, table: usize, publisher: &Routine, reader: (usize, usize)) -> bool {
+        let objects = &self.engine.program.objects;
+        let subscribers = self.engine.events.subscribers_at(table, &publisher.name.to_lowercase());
+        let Some([a, b]) = subscribers.map(Vec::as_slice) else {
+            return false;
+        };
+        let other = match ((a.object, a.routine) == reader, (b.object, b.routine) == reader) {
+            (true, false) => b,
+            (false, true) => a,
+            _ => return false,
+        };
+        let (reader_o, other_o) = (&objects[reader.0], &objects[other.object]);
+        publisher.params == 2
+            && self.only_the_record(other, table)
+            && reader_o.app == other_o.app
+            && reader_o.id.zip(other_o.id).is_some_and(|(r, o)| r < o)
     }
 
     /// Whether `publisher` is marked `[IntegrationEvent(false, false)]`, the publisher record/validate/

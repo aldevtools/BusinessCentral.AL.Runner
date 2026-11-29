@@ -31,6 +31,18 @@ table 97172 "XRN Line"
                             Number.Number := 1;
                             OnModeEvent2(Rec, Number);
                         end;
+                    'event3':
+                        OnModeEvent3(Rec);
+                    'event4':
+                        begin
+                            Number.Number := 1;
+                            OnModeEvent4(Rec, Number);
+                        end;
+                    'event5':
+                        begin
+                            Number.Number := 1;
+                            OnModeEvent5(Rec, Number);
+                        end;
                     else
                         Helper.Run(Rec, Cfg.Get());
                 end;
@@ -115,6 +127,24 @@ table 97172 "XRN Line"
 
     [IntegrationEvent(false, false)]
     local procedure OnModeEvent2(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+    end;
+
+    // One parameter, two subscribers.
+    [IntegrationEvent(false, false)]
+    local procedure OnModeEvent3(var Line: Record "XRN Line")
+    begin
+    end;
+
+    // Two parameters, two subscribers that both declare them.
+    [IntegrationEvent(false, false)]
+    local procedure OnModeEvent4(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+    end;
+
+    // Two parameters, the reading subscriber first, the other declaring only the record.
+    [IntegrationEvent(false, false)]
+    local procedure OnModeEvent5(var Line: Record "XRN Line"; var Number: Record Integer)
     begin
     end;
 }
@@ -281,8 +311,29 @@ codeunit 97173 "XRN Helper"
         OnLineRequested(Line);
     end;
 
+    procedure RequestLine2(var Line: Record "XRN Line")
+    begin
+        OnLineRequested2(Line);
+    end;
+
+    procedure RequestLineByValue(Line: Record "XRN Line")
+    begin
+        OnLineRequestedByValue(Line);
+    end;
+
     [IntegrationEvent(false, false)]
     local procedure OnLineRequested(var Line: Record "XRN Line")
+    begin
+    end;
+
+    // Two subscribers.
+    [IntegrationEvent(false, false)]
+    local procedure OnLineRequested2(var Line: Record "XRN Line")
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnLineRequestedByValue(Line: Record "XRN Line")
     begin
     end;
 }
@@ -310,6 +361,65 @@ codeunit 97179 "XRN Subscriber"
             Line.Validate(Planned, 'P1')
         else
             Line.Validate(Mode, Line.Mode::Production);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent3', '', false, false)]
+    local procedure OnModeEvent3(var Line: Record "XRN Line")
+    begin
+        Line.TableProcRead('P3');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent4', '', false, false)]
+    local procedure OnModeEvent4(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+        Line.TableProcRead('P4');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent5', '', false, false)]
+    local procedure OnModeEvent5(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+        Line.TableProcRead('P5');
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"XRN Helper", 'OnLineRequested2', '', false, false)]
+    local procedure OnLineRequested2(var Line: Record "XRN Line")
+    begin
+        Line.Validate(Planned, 'P1');
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"XRN Helper", 'OnLineRequestedByValue', '', false, false)]
+    local procedure OnLineRequestedByValue(Line: Record "XRN Line")
+    begin
+        Line.Validate(Planned, 'P1');
+    end;
+}
+
+// The second subscriber of OnModeEvent3, OnModeEvent4, OnModeEvent5 and OnLineRequested2; it receives each after XRN Subscriber.
+codeunit 97180 "XRN Late Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent3', '', false, false)]
+    local procedure OnModeEvent3(var Line: Record "XRN Line")
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent4', '', false, false)]
+    local procedure OnModeEvent4(var Line: Record "XRN Line"; var Number: Record Integer)
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"XRN Line", 'OnModeEvent5', '', false, false)]
+    local procedure OnModeEvent5(var Line: Record "XRN Line")
+    var
+        Cfg: Codeunit "XRN Cfg";
+    begin
+        if Cfg.GetOther() = 'assign' then
+            Line.Note := 'OTH';
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"XRN Helper", 'OnLineRequested2', '', false, false)]
+    local procedure OnLineRequested2(var Line: Record "XRN Line")
+    begin
+        Line.Validate(Planned, 'P2');
     end;
 }
 
@@ -348,12 +458,32 @@ report 97176 "XRN Report"
                         LineItem.Validate(Planned, 'P1');
                     'proc-mode':
                         ValidateMode(LineItem);
+                    'by-value':
+                        ValidatePlannedByValue(LineItem);
+                    'other-record':
+                        begin
+                            OtherLine := LineItem;
+                            ValidatePlannedOf(OtherLine);
+                        end;
                     else
                         ValidatePlanned(LineItem);
                 end;
             end;
         }
     }
+
+    var
+        OtherLine: Record "XRN Line";
+
+    local procedure ValidatePlannedByValue(Line: Record "XRN Line")
+    begin
+        Line.Validate(Planned, 'P1');
+    end;
+
+    local procedure ValidatePlannedOf(var Line: Record "XRN Line")
+    begin
+        Line.Validate(Planned, 'P1');
+    end;
 
     local procedure ValidatePlanned(var Line: Record "XRN Line")
     begin
@@ -389,16 +519,6 @@ codeunit 97175 "XRN Tests"
     begin
         Cfg.Set(CfgMode, Assign);
         Line.Validate(Mode, Line.Mode::Production);
-    end;
-
-    local procedure RunReport(var Line: Record "XRN Line")
-    var
-        GetLines: Report "XRN Report";
-    begin
-        Line.SetRange("Line No.", 1);
-        GetLines.SetTableView(Line);
-        GetLines.UseRequestPage(false);
-        GetLines.Run();
     end;
 
     local procedure Check(Expected: Text)
@@ -618,11 +738,16 @@ codeunit 97175 "XRN Tests"
     procedure Report_DirectValidate_Nested()
     var
         Line: Record "XRN Line";
+        GetLines: Report "XRN Report";
     begin
         Initialize(Line);
         Cfg.Set('event1', '');
         Cfg.SetCaller('direct-planned');
-        RunReport(Line);
+        // The report run from the test procedure itself, as the cells run it.
+        Line.SetRange("Line No.", 1);
+        GetLines.SetTableView(Line);
+        GetLines.UseRequestPage(false);
+        GetLines.Run();
         Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
     end;
 
@@ -631,11 +756,16 @@ codeunit 97175 "XRN Tests"
     procedure Report_Procedure_NotNested()
     var
         Line: Record "XRN Line";
+        GetLines: Report "XRN Report";
     begin
         Initialize(Line);
         Cfg.Set('event1', '');
         Cfg.SetCaller('proc-mode');
-        RunReport(Line);
+        // The report run from the test procedure itself, as the cells run it.
+        Line.SetRange("Line No.", 1);
+        GetLines.SetTableView(Line);
+        GetLines.UseRequestPage(false);
+        GetLines.Run();
         Check('T x=0/NEW/;P x=0/NEW/;');
     end;
 
@@ -665,5 +795,237 @@ codeunit 97175 "XRN Tests"
         Cfg.SetCaller('planned');
         Helper.RequestLine(Line);
         Check('J x=0/NEW/;T x=0/NEW/;P2 x=0/NEW/;');
+    end;
+
+    // Review round 1, finding 1: two subscribers on a changed record outside the routes cells' set.
+    // Both subscribers declare both parameters.
+    [Test]
+    procedure TwoSubs_BothFullParams_Changed()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        ValidateMode(Line, 'event4', 'direct');
+        Check('T x=0/NEW/;P4 x=0/NEW/;');
+    end;
+
+    // A one-parameter event with two subscribers.
+    [Test]
+    procedure TwoSubs_OneParamEvent_Changed()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        ValidateMode(Line, 'event3', 'direct');
+        Check('T x=0/NEW/;P3 x=0/NEW/;');
+    end;
+
+    // The other subscriber receives the event first and does nothing.
+    [Test]
+    procedure TwoSubs_OtherFirstIdle()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        ValidateMode(Line, 'event2', 'direct');
+        Check('T x=0/NEW/;P2 x=0/NEW/;');
+    end;
+
+    // The routes cells' set on another table: the reading subscriber first, the other declaring only the record; the other
+    // assigns after the read.
+    [Test]
+    procedure TwoSubs_ReaderFirst_OtherAssignsAfter()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        Cfg.SetOther('assign');
+        ValidateMode(Line, 'event5', 'direct');
+        Check('T x=0/NEW/;P5 x=0/NEW/;');
+    end;
+
+    // The Planned No. cell's sequence on another table with the routes cells' subscriber set.
+    [Test]
+    procedure Nested_InitThenAssign_TwoSubsReaderFirst()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        Cfg.Set('event5', 'direct');
+        Cfg.SetOuter('init');
+        Line.Validate(Planned, 'P1');
+        Check('J x=0/NEW/;T x=0/NEW/;P5 x=0/NEW/;');
+    end;
+
+    // Review round 1, finding 2: what the outer trigger runs before the nest, from the report and event subscriber callers.
+    // The caller cells' sequence on another table: only the nest, from the report procedure.
+    [Test]
+    procedure Report_BareNest_OneSub()
+    var
+        Line: Record "XRN Line";
+        GetLines: Report "XRN Report";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        // The report run from the test procedure itself, as the cells run it.
+        Line.SetRange("Line No.", 1);
+        GetLines.SetTableView(Line);
+        GetLines.UseRequestPage(false);
+        GetLines.Run();
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
+    end;
+
+    [Test]
+    procedure Report_OuterInitThenNest_OneSub()
+    var
+        Line: Record "XRN Line";
+        GetLines: Report "XRN Report";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Cfg.SetOuter('init');
+        // The report run from the test procedure itself, as the cells run it.
+        Line.SetRange("Line No.", 1);
+        GetLines.SetTableView(Line);
+        GetLines.UseRequestPage(false);
+        GetLines.Run();
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
+    end;
+
+    [Test]
+    procedure Report_OuterModifyThenNest_OneSub()
+    var
+        Line: Record "XRN Line";
+        GetLines: Report "XRN Report";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Cfg.SetOuter('modify');
+        // The report run from the test procedure itself, as the cells run it.
+        Line.SetRange("Line No.", 1);
+        GetLines.SetTableView(Line);
+        GetLines.UseRequestPage(false);
+        GetLines.Run();
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
+    end;
+
+    // The caller cells' sequence on another table: only the nest, from the integration event subscriber.
+    [Test]
+    procedure EventSub_BareNest_OneSub()
+    var
+        Line: Record "XRN Line";
+        Helper: Codeunit "XRN Helper";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Cfg.SetCaller('planned');
+        Helper.RequestLine(Line);
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
+    end;
+
+    [Test]
+    procedure EventSub_OuterModifyThenNest_OneSub()
+    var
+        Line: Record "XRN Line";
+        Helper: Codeunit "XRN Helper";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Cfg.SetOuter('modify');
+        Cfg.SetCaller('planned');
+        Helper.RequestLine(Line);
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
+    end;
+
+    // Review round 1, finding 3: the facts of the report and event subscriber callers.
+    // Two subscribers on the caller's event, both validating the line.
+    [Test]
+    procedure EventSub_TwoCallerSubscribers_Nested()
+    var
+        Line: Record "XRN Line";
+        Helper: Codeunit "XRN Helper";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Helper.RequestLine2(Line);
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;J x=1/MID/;T x=1/MID/;P x=1/MID/;');
+    end;
+
+    // The caller's event and its subscriber take the record by value.
+    [Test]
+    procedure EventSub_ByValueParam_Nested()
+    var
+        Line: Record "XRN Line";
+        Helper: Codeunit "XRN Helper";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Helper.RequestLineByValue(Line);
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
+    end;
+
+    // The report procedure takes the record by value.
+    [Test]
+    procedure Report_ByValueParam_Nested()
+    var
+        Line: Record "XRN Line";
+        GetLines: Report "XRN Report";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Cfg.SetCaller('by-value');
+        // The report run from the test procedure itself, as the cells run it.
+        Line.SetRange("Line No.", 1);
+        GetLines.SetTableView(Line);
+        GetLines.UseRequestPage(false);
+        GetLines.Run();
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
+    end;
+
+    // The report procedure validates another record than the dataitem's.
+    [Test]
+    procedure Report_OtherRecord_Nested()
+    var
+        Line: Record "XRN Line";
+        GetLines: Report "XRN Report";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Cfg.SetCaller('other-record');
+        // The report run from the test procedure itself, as the cells run it.
+        Line.SetRange("Line No.", 1);
+        GetLines.SetTableView(Line);
+        GetLines.UseRequestPage(false);
+        GetLines.Run();
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
+    end;
+
+    // The report started by RunModal on the variable.
+    [Test]
+    procedure Report_RunModal_Nested()
+    var
+        Line: Record "XRN Line";
+        GetLines: Report "XRN Report";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Line.SetRange("Line No.", 1);
+        GetLines.SetTableView(Line);
+        GetLines.UseRequestPage(false);
+        GetLines.RunModal();
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
+    end;
+
+    // The report started by the static Report.Run with the record.
+    [Test]
+    procedure Report_StaticRun_Nested()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        Cfg.Set('event1', '');
+        Line.SetRange("Line No.", 1);
+        Report.Run(Report::"XRN Report", false, false, Line);
+        Check('J x=0/NEW/;T x=0/NEW/;P x=0/NEW/;');
     end;
 }

@@ -1,7 +1,8 @@
 //! The cells of record/validate/XRecTableProcRoutes.al (corpus PR 1583, merged, not pinned yet; assumption
 //! `xrec-table-proc-routes`) that `cell_facts` in `running_call_xrec.rs` serves beyond the untouched record and the record
 //! changed by assignments: what happened to the record since its Validate started (`RecordSince`), who called the outermost
-//! Validate (`Callers`), and the table of the measured combinations (`measured_cell`).
+//! Validate (`Callers`), what the outer trigger ran before a nest (`Nest`), which subscribers the event has (`Subscribers`),
+//! and the table of the measured combinations (`measured_cell`).
 //!
 //! What the cells show: a Validate of another field that a codeunit runs gets its own xRec (the record as it is then), and
 //! after it returns the table procedure reads the outer trigger's xRec again; a Validate the table's own code nests shares
@@ -12,14 +13,43 @@
 use super::nested_validate::{Touch, ValidateRun, ValidateSite};
 use crate::Session;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::RtType;
 use al_ir::ObjKind;
 
 /// The chain `cell_facts` checks: the codeunit procedure the field trigger calls (`straight_from_trigger`), or the subscriber
-/// of an integration event the trigger raises, with one or two subscribers (`through_subscriber`).
+/// of an integration event the trigger raises (`through_subscriber`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum CellChain {
     Straight,
-    Subscriber { two: bool },
+    Subscriber(Subscribers),
+}
+
+/// The subscribers of the event on the subscriber chain (`subscribers_measured` in `running_call_xrec.rs`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Subscribers {
+    One,
+    /// Two, a set assumption `xrec-table-proc-callers-subscribers` takes.
+    Two,
+    /// Two, the set of the routes cells with two subscribers (:763, :779, :798, :817; `routes_subscriber_set`): the event
+    /// has two `var` parameters, the record and a record of another table (`OnModeElse2` :202-205); the reading subscriber
+    /// declares both and receives the event first (a lower codeunit id in the same app); the other one (`XRR Other Subscriber`
+    /// :365-372) declares only the record.
+    TwoMeasured,
+}
+
+/// What the outer Validate's trigger ran on the record, when the chain's trigger is a Validate the table's own code nested in
+/// it (`outer_nest`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Nest {
+    /// Not nested: the chain's trigger is the outermost Validate's.
+    None,
+    /// Only the nest: the field "Item No." of `Caller_ReportRunFromTest_Nested` :726 and
+    /// `Caller_IntegrationEventSubscriber_Nested` :746 (:97-108).
+    Bare,
+    /// `Init`, then the nest: the field "Planned No." of `Nested_InitThenTriggerAssigns_TwoSubscribers` :779 (:120-133).
+    AfterInit,
+    /// Any other sequence of record methods.
+    Other,
 }
 
 /// The record methods of a completed Validate a codeunit procedure ran on the record before it called the table procedure
@@ -39,14 +69,10 @@ pub(super) enum CodeunitValidate {
 pub(super) enum RecordSince {
     /// No record method, no builtin field write, the same fields (`untouched_since`).
     Untouched,
-    /// Fields changed after the OnBeforeValidateEvent returned, by no record method (`changed_after_before_event`), the
-    /// Validate being the outermost one.
+    /// Fields changed after the OnBeforeValidateEvent returned, by no record method (`changed_after_before_event`).
     Changed,
     /// As `Changed`, besides one completed Validate a codeunit procedure ran (`validated_by_codeunit`).
     ValidatedByCodeunit(CodeunitValidate),
-    /// The nested Validate's fields changed as in `Changed`, the outer trigger having run `Init` and then the nest
-    /// (`Nested_InitThenTriggerAssigns_TwoSubscribers` :779, the field "Planned No." :120-133).
-    NestedChanged,
 }
 
 /// Who called the outermost Validate.
@@ -66,30 +92,33 @@ pub(super) enum Callers {
 }
 
 /// The measured combinations: whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, and whether by
-/// `xrec-table-proc-routes`. `nested`: the chain's trigger is a Validate nested in the outermost one. `None`: not measured.
+/// `xrec-table-proc-routes`. `None`: not measured.
 pub(super) fn measured_cell(
     chain: CellChain,
     since: RecordSince,
     callers: Callers,
-    nested: bool,
+    nest: Nest,
 ) -> Option<(bool, bool)> {
     use Callers::*;
     use CellChain::{Straight, Subscriber};
     use CodeunitValidate::*;
     use RecordSince::*;
-    match (chain, since, callers) {
+    use Subscribers::{One, TwoMeasured};
+    match (chain, since, callers, nest) {
         // The cells of record/validate/XRecTableProcThroughSubscriber.al and XRecTableProcThroughCodeunit.al.
-        (_, Untouched, Test) => Some((false, false)),
-        (_, Untouched, Assumed | CodeunitProcedure) => Some((true, false)),
+        (_, Untouched, Test, _) => Some((false, false)),
+        (_, Untouched, Assumed | CodeunitProcedure, _) => Some((true, false)),
         // `Codeunit_TriggerAssigns_TableProc` :622, `IntegrationEvent_TriggerAssigns` :608 and their neighbors (one
         // subscriber), `IntegrationEvent_TriggerAssigns_TwoSubscribers` :763 (two).
-        (_, Changed, Test) => Some((false, true)),
-        (Straight, ValidatedByCodeunit(Plain), Test) => Some((false, true)),
-        (Straight, ValidatedByCodeunit(InitThenNested), Test | CodeunitProcedure) => Some((false, true)),
+        (Straight | Subscriber(One | TwoMeasured), Changed, Test, Nest::None) => Some((false, true)),
+        (Straight, ValidatedByCodeunit(Plain), Test, Nest::None) => Some((false, true)),
+        (Straight, ValidatedByCodeunit(InitThenNested), Test | CodeunitProcedure, Nest::None) => Some((false, true)),
         // `Nested_InitThenTriggerAssigns_TwoSubscribers` :779, `..._FromCodeunit` :798, `..._FromReport` :817.
-        (Subscriber { two: true }, NestedChanged, Test | CodeunitProcedure | ReportProcedure) => Some((false, true)),
+        (Subscriber(TwoMeasured), Changed, Test | CodeunitProcedure | ReportProcedure, Nest::AfterInit) => {
+            Some((false, true))
+        }
         // `Caller_ReportRunFromTest_Nested` :726, `Caller_IntegrationEventSubscriber_Nested` :746.
-        (Subscriber { two: false }, Untouched, ReportProcedure | EventSubscriber) if nested => Some((false, true)),
+        (Subscriber(One), Untouched, ReportProcedure | EventSubscriber, Nest::Bare) => Some((false, true)),
         _ => None,
     }
 }
@@ -109,19 +138,15 @@ impl Session {
             return Some(RecordSince::Untouched);
         }
         let changed = self.changed_by_measured_writers(run, rc);
-        if trigger == caller {
-            if changed && !run.touched() {
-                return Some(RecordSince::Changed);
-            }
-            if chain == CellChain::Straight && changed {
-                return self
-                    .validated_by_codeunit(run, trigger)
-                    .map(RecordSince::ValidatedByCodeunit);
-            }
-            return None;
+        if changed && !run.touched() {
+            return Some(RecordSince::Changed);
         }
-        let nested = matches!(chain, CellChain::Subscriber { .. }) && changed && !run.touched();
-        (nested && self.outer_ran_init_then_nest(run, caller)).then_some(RecordSince::NestedChanged)
+        if trigger == caller && chain == CellChain::Straight && changed {
+            return self
+                .validated_by_codeunit(run, trigger)
+                .map(RecordSince::ValidatedByCodeunit);
+        }
+        None
     }
 
     /// The Validate the codeunit procedure in the innermost frame ran on the record, when the touches of the outermost Validate
@@ -176,17 +201,21 @@ impl Session {
         measured.then_some(field)
     }
 
-    /// Whether the outermost Validate of the record, whose trigger runs in frame `caller`, ran exactly `Init` from that trigger
-    /// and then the nest of `inner` (its `Record.Validate` with a value, called from the frame below the inner trigger):
-    /// the field "Planned No." of `Nested_InitThenTriggerAssigns_TwoSubscribers` (:120-133, :158-166).
-    fn outer_ran_init_then_nest(&self, inner: &ValidateRun, caller: usize) -> bool {
+    /// What the outermost Validate of the record, whose trigger runs in frame `caller`, ran on it from that trigger when the
+    /// Validate `inner` is nested in it, each touch by equality: only the nest of `inner` (its `Record.Validate` with a value of
+    /// the inner field, called from the frame below the inner trigger; `Bare`), or `Init` called by that trigger and then the
+    /// nest (`AfterInit`). `Nest::None` when `inner` is the outermost Validate.
+    pub(super) fn outer_nest(&self, inner: &ValidateRun, caller: usize) -> Nest {
+        if inner.depth == caller {
+            return Nest::None;
+        }
         let handle = inner.handle;
         let Some(outer) = self
             .validate_sites
             .iter()
             .find(|v| v.handle == handle && v.depth == caller)
         else {
-            return false;
+            return Nest::Other;
         };
         let at = |d: usize| (self.frames[d], self.call_stack[d].routine, self.call_stack[d].event);
         let init = Touch {
@@ -196,19 +225,20 @@ impl Session {
             validate: None,
         };
         let inner_field = self.routine_at(inner.depth).1.field;
+        let is_nest = |nest: &Touch| {
+            inner.depth > caller + 1
+                && Self::al_validate_of(nest, inner.depth, at(inner.depth - 1)).is_some_and(|f| Some(f) == inner_field)
+        };
         match outer.touches.as_slice() {
-            [i, nest] => {
-                *i == init
-                    && inner.depth > caller + 1
-                    && Self::al_validate_of(nest, inner.depth, at(inner.depth - 1))
-                        .is_some_and(|f| Some(f) == inner_field)
-            }
-            _ => false,
+            [nest] if is_nest(nest) => Nest::Bare,
+            [i, nest] if *i == init && is_nest(nest) => Nest::AfterInit,
+            _ => Nest::Other,
         }
     }
 
-    /// Who called the outermost Validate, whose trigger runs in frame `caller`, when it is one `measured_cell` knows.
-    pub(super) fn validate_callers(&self, caller: usize, subscriber: bool) -> Option<Callers> {
+    /// Who called the outermost Validate of a record of `table`, whose trigger runs in frame `caller`, when it is one
+    /// `measured_cell` knows.
+    pub(super) fn validate_callers(&self, caller: usize, subscriber: bool, table: usize) -> Option<Callers> {
         if self.only_test_codeunit_frames(0, self.frames.len() - caller) {
             return Some(Callers::Test);
         }
@@ -225,10 +255,35 @@ impl Session {
                 Callers::Assumed
             });
         }
-        if subscriber && self.report_procedure_caller(base, caller) {
+        if subscriber && self.report_procedure_caller(base, caller, table) {
             return Some(Callers::ReportProcedure);
         }
-        (subscriber && self.event_subscriber_caller(base, caller)).then_some(Callers::EventSubscriber)
+        (subscriber && self.event_subscriber_caller(base, caller, table)).then_some(Callers::EventSubscriber)
+    }
+
+    /// Whether `r` has one parameter, by `var`, a record of `table`: `InsertLine(var Line)` (:235), `OnLineRequested(var Line)`
+    /// (:359, :430).
+    fn one_var_record_of(r: &al_ir::Routine, table: usize) -> bool {
+        r.params == 1
+            && r.by_var.first() == Some(&true)
+            && matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == table)
+    }
+
+    /// Whether `r` calls `Record.Validate` and every `Record.Validate` and `Record.Validate` with a Variant it calls runs on its
+    /// first parameter (`Line.Validate(..)` :240-242, :361): the outer Validate, which frame `r` calls, is of that record.
+    fn validates_its_first_parameter(r: &al_ir::Routine) -> bool {
+        use al_builtins::builtin_id::ids::{RECORD_VALIDATE_1, RECORD_VALIDATEVARIANT_1};
+        let (mut validates, mut other) = (false, false);
+        al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| {
+            if let al_ir::Expr::Builtin { id, receiver, .. } = e {
+                if *id == RECORD_VALIDATE_1 || *id == RECORD_VALIDATEVARIANT_1 {
+                    let first = matches!(receiver.as_deref(), Some(al_ir::Arg::Ref(al_ir::Place::Local(0))));
+                    validates |= first && *id == RECORD_VALIDATE_1;
+                    other |= !first;
+                }
+            }
+        });
+        validates && !other
     }
 
     /// Whether frame `d` runs a test procedure whose one attribute is `[Test]`, of a test codeunit, called directly.
@@ -254,42 +309,86 @@ impl Session {
     }
 
     /// The callers of `Caller_ReportRunFromTest_Nested` (:726) and `Nested_InitThenTriggerAssigns_TwoSubscribers_FromReport`
-    /// (:817): the test procedure runs a report (`Run`), whose dataitem's OnAfterGetRecord calls a procedure of the report
-    /// without attributes, which validates (XRR Report :218-244).
-    fn report_procedure_caller(&self, base: usize, caller: usize) -> bool {
+    /// (:817): the test procedure runs a report through `Run` on a report variable (`GetLines.Run()` :738, :831), whose
+    /// dataitem of a record of `table` has an OnAfterGetRecord that calls a procedure of the report without attributes with
+    /// that dataitem's record as its one `var` parameter (`InsertLine(LineItem)` :230), which validates that parameter (XRR
+    /// Report :218-244).
+    fn report_procedure_caller(&self, base: usize, caller: usize, table: usize) -> bool {
+        use crate::state::ReportStart;
         if caller != base + 3 || !self.test_procedure_at(base) {
             return false;
         }
+        let run = (self.report.run_by_variable, self.report.run_modal) == (true, false)
+            && self.report.report_preview_pinned.last() == Some(&ReportStart::Run);
         let (report, get_record) = self.routine_at(base + 1);
         let (proc_o, proc) = self.routine_at(base + 2);
-        report.kind == ObjKind::Report
+        let proc_routine = self.call_stack[base + 2].routine;
+        let get_record_routine = self.call_stack[base + 1].routine;
+        let item = report.report.as_ref().and_then(|r| {
+            r.items
+                .iter()
+                .find(|i| i.on_after_get == Some(get_record_routine) && i.table == Some(table))
+        });
+        let Some(slot) = item.and_then(|i| i.slot) else {
+            return false;
+        };
+        // Every call of the procedure in the trigger hands it the dataitem's record.
+        let mut calls = (0, 0);
+        al_ir::types::for_each_expr_post(get_record.body.stmts(), &mut |e| {
+            if let al_ir::Expr::Call {
+                object, routine, args, ..
+            } = e
+            {
+                if *object == self.frames[base + 1] && *routine == proc_routine {
+                    calls.0 += 1;
+                    calls.1 += usize::from(
+                        matches!(args.as_slice(), [al_ir::Arg::Ref(al_ir::Place::Global(g))] if *g == slot),
+                    );
+                }
+            }
+        });
+        run && report.kind == ObjKind::Report
             && !self.call_stack[base + 1].event
             && get_record.is_trigger
             && get_record.name.eq_ignore_ascii_case("OnAfterGetRecord")
+            && calls.0 >= 1
+            && calls.0 == calls.1
             && self.frames[base + 2] == self.frames[base + 1]
             && proc_o.kind == ObjKind::Report
             && !self.call_stack[base + 2].event
             && !proc.is_trigger
             && proc.attributes.is_empty()
+            && Self::one_var_record_of(proc, table)
+            && Self::validates_its_first_parameter(proc)
     }
 
     /// The callers of `Caller_IntegrationEventSubscriber_Nested` (:746): the test procedure calls a procedure of a codeunit
-    /// (`plain_codeunit_procedure_at`) that raises an `[IntegrationEvent(false, false)]` of its own codeunit, whose subscriber,
-    /// of a codeunit neither bound manually nor SingleInstance and carrying only `[EventSubscriber]`, validates (XRR Helper
-    /// `RequestLine` :424-432, XRR Subscriber `OnLineRequested` :358-362).
-    fn event_subscriber_caller(&self, base: usize, caller: usize) -> bool {
+    /// (`plain_codeunit_procedure_at`) that raises an `[IntegrationEvent(false, false)]` of its own codeunit with one `var`
+    /// parameter, a record of `table`; the event has one subscriber, of a codeunit neither bound manually nor SingleInstance,
+    /// carrying only `[EventSubscriber]`, with that one `var` parameter, which it validates (XRR Helper `RequestLine` :424-432,
+    /// XRR Subscriber `OnLineRequested` :358-362).
+    fn event_subscriber_caller(&self, base: usize, caller: usize, table: usize) -> bool {
         if caller != base + 4 || !self.test_procedure_at(base) || !self.plain_codeunit_procedure_at(base + 1) {
             return false;
         }
         let (publisher_o, publisher) = (self.frames[base + 2], self.routine_at(base + 2).1);
         let (sub_o, sub) = (self.frames[base + 3], self.routine_at(base + 3).1);
+        let subscribers = self
+            .engine
+            .events
+            .subscribers_at(publisher_o, &publisher.name.to_lowercase())
+            .map_or(0, Vec::len);
         publisher_o == self.frames[base + 1]
             && self.call_stack[base + 2].event
             && Self::integration_event_measured(publisher)
+            && Self::one_var_record_of(publisher, table)
+            && subscribers == 1
             && self.plain_codeunit(sub_o)
             && !self.engine.object_facts[sub_o].manual_subscriber
             && !self.call_stack[base + 3].event
             && matches!(sub.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("EventSubscriber"))
+            && Self::one_var_record_of(sub, table)
+            && Self::validates_its_first_parameter(sub)
     }
 }
 
@@ -299,75 +398,94 @@ mod tests {
     use super::CellChain::{Straight, Subscriber};
     use super::CodeunitValidate::*;
     use super::RecordSince::*;
-    use super::measured_cell;
+    use super::Subscribers::{One, Two, TwoMeasured};
+    use super::{Nest, measured_cell};
 
     /// The combinations main served keep their answer: the untouched record from test code (pinned) or from the assumed callers,
-    /// the record changed by assignments from test code (`xrec-table-proc-routes`).
+    /// the record changed by assignments from test code with one subscriber (`xrec-table-proc-routes`).
     #[test]
     fn main_combinations_keep_their_answer() {
-        for chain in [Straight, Subscriber { two: false }] {
-            assert_eq!(measured_cell(chain, Untouched, Test, false), Some((false, false)));
-            assert_eq!(measured_cell(chain, Untouched, Assumed, false), Some((true, false)));
-            assert_eq!(
-                measured_cell(chain, Untouched, CodeunitProcedure, true),
-                Some((true, false))
-            );
-            assert_eq!(measured_cell(chain, Changed, Test, false), Some((false, true)));
-            assert_eq!(measured_cell(chain, Changed, Assumed, false), None);
-            assert_eq!(measured_cell(chain, Changed, CodeunitProcedure, false), None);
+        for chain in [Straight, Subscriber(One), Subscriber(Two)] {
+            for nest in [Nest::None, Nest::Bare, Nest::AfterInit, Nest::Other] {
+                assert_eq!(measured_cell(chain, Untouched, Test, nest), Some((false, false)));
+                assert_eq!(measured_cell(chain, Untouched, Assumed, nest), Some((true, false)));
+                assert_eq!(
+                    measured_cell(chain, Untouched, CodeunitProcedure, nest),
+                    Some((true, false))
+                );
+            }
+            assert_eq!(measured_cell(chain, Changed, Assumed, Nest::None), None);
+            assert_eq!(measured_cell(chain, Changed, CodeunitProcedure, Nest::None), None);
+        }
+        for chain in [Straight, Subscriber(One)] {
+            assert_eq!(measured_cell(chain, Changed, Test, Nest::None), Some((false, true)));
         }
     }
 
-    /// The ten cells of record/validate/XRecTableProcRoutes.al main refused, each through `xrec-table-proc-routes` only.
+    /// The ten cells of record/validate/XRecTableProcRoutes.al main refused, each through `xrec-table-proc-routes`.
     #[test]
     fn the_measured_cells_run_through_the_routes_entry() {
         let routes = Some((false, true));
-        let two = Subscriber { two: true };
-        let one = Subscriber { two: false };
-        assert_eq!(measured_cell(Straight, ValidatedByCodeunit(Plain), Test, false), routes);
+        let two = Subscriber(TwoMeasured);
         assert_eq!(
-            measured_cell(Straight, ValidatedByCodeunit(InitThenNested), Test, false),
+            measured_cell(Straight, ValidatedByCodeunit(Plain), Test, Nest::None),
             routes
         );
-        assert_eq!(
-            measured_cell(Straight, ValidatedByCodeunit(InitThenNested), CodeunitProcedure, false),
-            routes
-        );
-        assert_eq!(measured_cell(two, Changed, Test, false), routes);
+        for callers in [Test, CodeunitProcedure] {
+            assert_eq!(
+                measured_cell(Straight, ValidatedByCodeunit(InitThenNested), callers, Nest::None),
+                routes
+            );
+        }
+        assert_eq!(measured_cell(two, Changed, Test, Nest::None), routes);
         for callers in [Test, CodeunitProcedure, ReportProcedure] {
-            assert_eq!(measured_cell(two, NestedChanged, callers, true), routes);
+            assert_eq!(measured_cell(two, Changed, callers, Nest::AfterInit), routes);
         }
         for callers in [ReportProcedure, EventSubscriber] {
-            assert_eq!(measured_cell(one, Untouched, callers, true), routes);
+            assert_eq!(measured_cell(Subscriber(One), Untouched, callers, Nest::Bare), routes);
         }
     }
 
     /// The combinations no cell measured stay refused.
     #[test]
     fn unmeasured_combinations_refuse() {
-        let two = Subscriber { two: true };
-        let one = Subscriber { two: false };
+        let two = Subscriber(TwoMeasured);
+        let one = Subscriber(One);
         assert_eq!(
-            measured_cell(Straight, ValidatedByCodeunit(Plain), CodeunitProcedure, false),
+            measured_cell(Straight, ValidatedByCodeunit(Plain), CodeunitProcedure, Nest::None),
             None
         );
         assert_eq!(
-            measured_cell(Straight, ValidatedByCodeunit(Plain), Assumed, false),
+            measured_cell(Straight, ValidatedByCodeunit(Plain), Assumed, Nest::None),
             None
         );
         assert_eq!(
-            measured_cell(Straight, ValidatedByCodeunit(InitThenNested), Assumed, false),
+            measured_cell(Straight, ValidatedByCodeunit(InitThenNested), Assumed, Nest::None),
             None
         );
-        assert_eq!(measured_cell(one, ValidatedByCodeunit(Plain), Test, false), None);
-        assert_eq!(measured_cell(Straight, NestedChanged, Test, true), None);
-        assert_eq!(measured_cell(one, NestedChanged, Test, true), None);
-        assert_eq!(measured_cell(two, NestedChanged, Assumed, true), None);
-        assert_eq!(measured_cell(two, NestedChanged, EventSubscriber, true), None);
-        assert_eq!(measured_cell(one, Untouched, ReportProcedure, false), None);
-        assert_eq!(measured_cell(one, Untouched, EventSubscriber, false), None);
-        assert_eq!(measured_cell(two, Untouched, ReportProcedure, true), None);
-        assert_eq!(measured_cell(Straight, Untouched, ReportProcedure, true), None);
-        assert_eq!(measured_cell(one, Changed, ReportProcedure, false), None);
+        assert_eq!(measured_cell(one, ValidatedByCodeunit(Plain), Test, Nest::None), None);
+        // Two subscribers outside the routes cells' set.
+        assert_eq!(measured_cell(Subscriber(Two), Changed, Test, Nest::None), None);
+        assert_eq!(measured_cell(Subscriber(Two), Changed, Test, Nest::AfterInit), None);
+        // A changed record under a nest other than Init then the nest, or with one subscriber.
+        for nest in [Nest::Bare, Nest::Other] {
+            assert_eq!(measured_cell(two, Changed, Test, nest), None);
+        }
+        assert_eq!(measured_cell(Straight, Changed, Test, Nest::AfterInit), None);
+        assert_eq!(measured_cell(one, Changed, Test, Nest::AfterInit), None);
+        assert_eq!(measured_cell(two, Changed, Assumed, Nest::AfterInit), None);
+        assert_eq!(measured_cell(two, Changed, EventSubscriber, Nest::AfterInit), None);
+        // The report and event subscriber callers: only the bare nest, one subscriber, the record untouched.
+        for nest in [Nest::None, Nest::AfterInit, Nest::Other] {
+            assert_eq!(measured_cell(one, Untouched, ReportProcedure, nest), None);
+            assert_eq!(measured_cell(one, Untouched, EventSubscriber, nest), None);
+        }
+        assert_eq!(measured_cell(two, Untouched, ReportProcedure, Nest::Bare), None);
+        assert_eq!(
+            measured_cell(Subscriber(Two), Untouched, EventSubscriber, Nest::Bare),
+            None
+        );
+        assert_eq!(measured_cell(Straight, Untouched, ReportProcedure, Nest::Bare), None);
+        assert_eq!(measured_cell(one, Changed, ReportProcedure, Nest::None), None);
     }
 }

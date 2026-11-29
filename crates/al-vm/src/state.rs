@@ -892,6 +892,9 @@ pub(crate) struct ReportState {
     /// The report running now was started by the static `Report.Run` or `Report.RunModal` with the report id as its only
     /// argument and not swapped by SubstituteReport (`run_started_as`): not on a report variable, not another overload.
     pub(crate) run_bare: bool,
+    /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
+    /// (`run_started_as`); read by `report_procedure_caller` (records/xrec_route_cells.rs).
+    pub(crate) run_by_variable: bool,
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).
     pub(crate) system_printer: bool,
@@ -907,7 +910,22 @@ pub(crate) struct ReportState {
     pub(crate) dataset: Option<crate::dataset::Dataset>,
 }
 
+/// How the report running now was started: `run_modal`, `run_bare`, `run_by_variable` of [`ReportState`].
+pub(crate) type RunStart = (bool, bool, bool);
+
 impl ReportState {
+    /// Sets how the report that starts now was started, and answers how the one running before it was (`end_run`).
+    pub(crate) fn start_run(&mut self, start: RunStart) -> RunStart {
+        let outer = (self.run_modal, self.run_bare, self.run_by_variable);
+        (self.run_modal, self.run_bare, self.run_by_variable) = start;
+        outer
+    }
+
+    /// Restores how the report running before a run was started (`start_run`).
+    pub(crate) fn end_run(&mut self, outer: RunStart) {
+        (self.run_modal, self.run_bare, self.run_by_variable) = outer;
+    }
+
     /// The `SetTableView` filters of `rec`, if it got any.
     pub(crate) fn view_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&Vec<ViewFilterKey>> {
         self.set_view_filters

@@ -86,13 +86,12 @@ impl Session {
         bare: bool,
         run: impl FnOnce(&mut Self) -> Result<(), Signal>,
     ) -> Result<(), Signal> {
-        let outer = std::mem::replace(&mut self.report.run_modal, modal);
-        let outer_bare = std::mem::replace(&mut self.report.run_bare, bare);
+        let outer = self.report.start_run((modal, bare, false));
         let printer = matches!(printer, Some(Value::Boolean(true)));
         let outer_printer = std::mem::replace(&mut self.report.system_printer, printer);
         let ran = run(self);
-        (self.report.run_modal, self.report.system_printer) = (outer, outer_printer);
-        self.report.run_bare = outer_bare;
+        self.report.end_run(outer);
+        self.report.system_printer = outer_printer;
         ran
     }
 
