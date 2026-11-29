@@ -9,7 +9,8 @@
 //! `--companies` (`Session::companies`), `cx_for` refuses a dependency app's per-company table in
 //! another declared company (ADR-046 decision 5) unless the database holds no row of it there
 //! (`starts_empty_in`, amendment 4), and the tables `company_unknown` marks (decision 6). Entry
-//! points: `find_company`, `cx_for`, `change_company`.
+//! points: `find_company`, `cx_for`, `change_company`. `Database.CopyCompany` and the Company insert
+//! events of its new row: `copy_company_rows`, `copy_company_insert_event`.
 
 use crate::Session;
 use crate::records::Rec;
@@ -514,7 +515,8 @@ impl Session {
     /// corpus pin 92031e20): a new Company row with the destination's name, `Evaluation Company` as the source's,
     /// `Display Name` and `Business Profile Id` empty, a new `Id` and `SystemId`; every per-company row of the source as it
     /// is (system fields included); tables that are not per company unchanged. No trigger or table event of a copied row
-    /// and no database trigger runs; the Company's `OnAfterInsertEvent` runs once for the new row.
+    /// and no database trigger runs; the Company's `OnAfterInsertEvent` runs once for the new row. Its insert events:
+    /// [`Session::copy_company_insert_event`].
     fn copy_company_rows(&mut self, source: &str, destination: &str) -> Result<Value, Signal> {
         // Copying the session company inside a test meets the test runner's own row on BC
         // (types/variant/OSmallBuiltins.al:87-90).
@@ -546,12 +548,8 @@ impl Session {
                 "Database.CopyCompany after a write to the Company table in the open transaction (not pinned)",
             );
         }
-        // The Company's OnBeforeInsertEvent and its database trigger were not observed (Y22CopyCompany.al binds neither).
-        if self.has_listeners(t.object as usize, "onbeforeinsertevent", None)? {
-            return unsupported(
-                "Database.CopyCompany with a subscriber to the Company's OnBeforeInsertEvent (not pinned)",
-            );
-        }
+        // The Company's database insert trigger during the copy was not observed (Y22CopyCompany.al does not set it up; the
+        // probe of assumption copycompany-company-insert-events cannot: GetDatabaseTableTriggerSetup is cached per session).
         if self.global_enabled(&t, crate::globaltriggers::GlobalOp::Insert)? {
             return unsupported(
                 "Database.CopyCompany with the database insert trigger on for the Company table (not pinned)",
@@ -582,9 +580,8 @@ impl Session {
             }
         }
         self.store.copy_company(source, destination);
-        if source == &*self.cx.company || self.full_copies.contains(source) {
-            self.full_copies.insert(destination.to_string());
-        }
+        let full_copy = (source == &*self.cx.company || self.full_copies.contains(source))
+            && self.full_copies.insert(destination.to_string());
         let Value::Record(company) = self.default_value(&al_builtins::value::RtType::Record(t.object, false)) else {
             unreachable!("a record type makes a record")
         };
@@ -595,19 +592,95 @@ impl Session {
                     Signal::Unsupported("Database.CopyCompany: a destination name that is no Company key".into())
                 })?;
             c.fields[evaluation_at] = source_row[evaluation_at].clone();
-            c.fields[id_at] = Value::Guid(self.fresh_guid());
         }
-        self.run_trigger_unknown = Some(
-            "the RunTrigger of the Company insert that Database.CopyCompany makes is not pinned (Y22CopyCompany.al does not log it)",
-        );
+        // The Id comes after OnBeforeInsertEvent (`copy_company_before_insert`). The insert runs no trigger of the Company
+        // table; its events get RunTrigger true (`copy_company_insert_event`).
+        self.copy_company_insert = true;
         let inserted = self.record_op(
             al_builtins::record_op::RecordOp::Insert,
             &company,
             &mut [Value::Boolean(false)],
         );
-        self.run_trigger_unknown = None;
+        self.copy_company_insert = false;
+        // A failed copy leaves no new company (CopyCompanyInsertEvents.al:276-279, :327-330: the transaction's rollback
+        // takes the rows and the Company row); it is no full copy either.
+        if inserted.is_err() && full_copy {
+            self.full_copies.remove(destination);
+        }
         inserted?;
         Ok(Value::Null)
+    }
+
+    /// The Company's insert events of the row [`Session::copy_company_rows`] inserts (assumption
+    /// copycompany-company-insert-events, corpus branch probe-copycompany-insert-events,
+    /// session-system/company/CopyCompanyInsertEvents.al, its pull request not open yet): OnBeforeInsertEvent, then
+    /// OnAfterInsertEvent, once each, both with RunTrigger true (:141, :176). The record_op of the insert raises no other
+    /// event. While the subscribers run the mark is off, so a Company insert they make is an insert of its own.
+    pub(crate) fn copy_company_insert_event(&mut self, t: &TableDef, event: &str, rec: &Rec) -> Result<(), Signal> {
+        self.copy_company_insert = false;
+        let r = match event {
+            "onbeforeinsertevent" => self.copy_company_before_insert(t, rec),
+            "onafterinsertevent" => self.copy_company_after_insert(t, rec),
+            other => unsupported(format!("Database.CopyCompany: the Company's {other} (not measured)")),
+        };
+        self.copy_company_insert = true;
+        r
+    }
+
+    /// OnBeforeInsertEvent of the copy's Company row: its subscribers see a null Id and a SystemId (:177), and the row gets
+    /// its Id after them. A change to Display Name or Evaluation Company is kept (:198, :223-228); an error fails the copy
+    /// (:244, :276-279). The probe's subscriber reads and changes only `Rec` and logs in memory (:13): one that reaches a
+    /// table of the database or commits, or changes another field, refuses.
+    fn copy_company_before_insert(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        let Some(id_at) = t.fields.iter().position(|f| f.id == 8000) else {
+            return unsupported("Database.CopyCompany on a Company table without Id");
+        };
+        if self.listened(t, "onbeforeinsertevent", None)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents);
+            let (accesses, commits) = (self.store.accesses(), self.commits);
+            let entered = rec.borrow().fields.clone();
+            let raised = self.raise_table_event(t, "onbeforeinsertevent", rec, None, true, None);
+            if self.store.accesses() != accesses || self.commits != commits {
+                return unsupported(
+                    "Database.CopyCompany: a subscriber of the Company's OnBeforeInsertEvent that reads or writes a table or commits (not measured)",
+                );
+            }
+            raised?;
+            let r = rec.borrow();
+            let kept = |i: usize| [2, 3].contains(&t.fields[i].id);
+            if let Some(i) = (0..t.fields.len())
+                .find(|&i| !kept(i) && !ops::compare(&entered[i], &r.fields[i]).is_ok_and(|o| o.is_eq()))
+            {
+                return unsupported(format!(
+                    "Database.CopyCompany: a subscriber of the Company's OnBeforeInsertEvent that changes {} (not measured)",
+                    t.fields[i].name
+                ));
+            }
+        }
+        let id = self.fresh_guid();
+        rec.borrow_mut().fields[id_at] = Value::Guid(id);
+        Ok(())
+    }
+
+    /// OnAfterInsertEvent of the copy's Company row, as main ran it (Y22CopyCompany.al:136, 'company insert LT Y22 Dst;'),
+    /// with RunTrigger true (CopyCompanyInsertEvents.al:176); an error fails the copy (:295, :327-330). Flagged when a
+    /// subscriber declares RunTrigger: only the probe measures its value.
+    fn copy_company_after_insert(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        if !self.listened(t, "onafterinsertevent", None)? {
+            return Ok(());
+        }
+        let engine = self.engine.clone();
+        let declares_run_trigger = self
+            .event_subscribers(t.object as usize, "onafterinsertevent")?
+            .iter()
+            .any(|s| {
+                let r = &engine.program.objects[s.object].routines[s.routine];
+                r.locals[..r.params].iter().any(|p| p.name.eq_ignore_ascii_case("RunTrigger"))
+            });
+        if declares_run_trigger {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CopycompanyCompanyInsertEvents);
+        }
+        self.raise_table_event(t, "onafterinsertevent", rec, None, true, None)
     }
 
     /// Whether `name` is a company spelled exactly so (`Some(true)`), no company in any case (`Some(false)`), or a

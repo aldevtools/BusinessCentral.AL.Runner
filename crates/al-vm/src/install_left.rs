@@ -270,7 +270,7 @@ impl Session {
             company_unknown: _,
             full_copies: _,
             restamped_rows: _,
-            run_trigger_unknown: _,
+            copy_company_insert: _,
             package_load: _,
             // Carried in InstallLeft.
             waited_ms: _,
