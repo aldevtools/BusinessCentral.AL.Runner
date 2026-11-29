@@ -43,7 +43,8 @@
 //! A page of their shape with other code (`coded_extra_shape`, `CodedObjects::Extra`; al-runner issue 8826) takes the same
 //! steps under the assumption `list-new-line-extra-code-coded` (ListNewLineExtraCodeCodedPage.al, corpus pull request 1537,
 //! open, 7 of 7 green on BC 29.1 in 3 runs). Its page, controls, actions and three parts equal the cells' in every fact but
-//! their code (`coded_extra_shape`, `coded_extra_parts`); an OnOpenPage that wrote, or a record handed to the open in a
+//! their code (`coded_extra_shape`, `coded_extra_parts`), or with a SourceTableView that only sorts (issue 9603, corpus pull
+//! request 1679, `coded_view_sorted`); an OnOpenPage that wrote, or a record handed to the open in a
 //! secondary key or an ad hoc sort order, keeps main's way, a part that writes at the open is refused
 //! (`coded_open_on_empty_view`); only a first SetValue whose control saves and whose table field inserts
 //! takes the steps (`coded_write_may_land`). Then its SaveRecord under the effect gate (`extra_code_coded_cell`), nothing
@@ -115,7 +116,8 @@ impl Session {
     ///   modify of the page and keep main's way; one bound later refuses only the measured steps it would continue:
     ///   `coded_line_before_set_value` and this predicate at SaveRecord and Update), that declares only PageType,
     ///   SourceTable, AutoSplitKey (as true), ApplicationArea and UsageCategory (`pinned_property`: no SourceTableView,
-    ///   so the view is in the primary key), and exactly the triggers OnOpenPage, OnAfterGetRecord and OnDeleteRecord; a
+    ///   so the view is in the primary key), or also a SourceTableView that only sorts, ascending (`coded_sorting_view`,
+    ///   issue 9603), and exactly the triggers OnOpenPage, OnAfterGetRecord and OnDeleteRecord; a
     ///   table without OnModify and OnRename (`no_save_trigger`; OnInsert and OnDelete measured by
     ///   ListNewLineExtraCodeCodedTableTriggers.al);
     /// - its controls: a repeater without a property; fields of Rec or of a variable with no property but ApplicationArea,
@@ -178,9 +180,62 @@ impl Session {
                 _ => false,
             }
         });
-        let pinned = properties.iter().all(super::code_inserted_new_line::pinned_property);
+        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+        let base = engine.tables.get(table.object as usize).cloned().flatten();
+        let base = base.as_ref().unwrap_or(&table);
+        let pinned = properties
+            .iter()
+            .all(|p| super::code_inserted_new_line::pinned_property(p) || Self::coded_sorting_view(p, base));
         drop(engine);
         Ok(split && pinned && host_triggers && controls && self.coded_extra_parts(st)?)
+    }
+
+    /// Whether page property `(name, value)` of a host of the page-with-code shape is a SourceTableView that only sorts, as
+    /// the cells of ListNewLineExtraCodeCodedSortedView.al (corpus pull request 1679, open) sort: ascending, on one field no
+    /// key begins with (:976), or on the two fields of a key, a secondary key (:1004) or the primary key written out (:1032).
+    /// Descending views (:990, :1018) are measured, but `code_inserted_open` takes ascending views only.
+    fn coded_sorting_view((name, value): &(String, String), table: &al_data::TableDef) -> bool {
+        if !name.eq_ignore_ascii_case("SourceTableView") {
+            return false;
+        }
+        match crate::views::sorting_only(table, value) {
+            Some((fields, true)) => match fields.as_slice() {
+                [f] => !table.keys.iter().any(|k| k.first() == Some(f)),
+                [_, _] => table.keys.iter().any(|k| k.as_slice() == fields.as_slice()),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether host `st`, of the page-with-code shape with other code, was opened as the cells of
+    /// ListNewLineExtraCodeCodedSortedView.al open theirs: a record in the primary key handed to the page
+    /// (`PageState::open_handed_primary`), and Rec sorted as the page's SourceTableView (`coded_sorting_view`) sorts it, in
+    /// the key it names or in the ad hoc order of its one field, ascending.
+    fn coded_view_sorted(&self, st: &St) -> Result<bool, Signal> {
+        if !st.borrow().open_handed_primary {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let engine = self.engine();
+        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+        let Some(table) = engine.tables.get(rec.borrow().table as usize).cloned().flatten() else {
+            return Ok(false);
+        };
+        let Some(view) = engine.program.objects[st.borrow().object as usize]
+            .properties
+            .iter()
+            .find(|p| Self::coded_sorting_view(p, &table))
+        else {
+            return Ok(false);
+        };
+        let Some((fields, true)) = crate::views::sorting_only(&table, &view.1) else {
+            return Ok(false);
+        };
+        let r = rec.borrow();
+        let in_key = r.adhoc.is_none() && table.keys.get(r.key).is_some_and(|k| *k == fields);
+        let in_adhoc = r.adhoc.as_ref().is_some_and(|(i, f)| *i == r.key && *f == fields);
+        Ok(r.ascending && r.field_descending == 0 && (in_key || in_adhoc))
     }
 
     /// Whether `value` of property `name` of a control is as the cells write it: ApplicationArea and a SubPageLink as written,
@@ -325,8 +380,19 @@ impl Session {
             let r = rec.borrow();
             r.key == 0 && r.adhoc.is_none()
         };
-        if extra && (self.store.change_counter() != st.borrow().open_changes || !primary_key) {
+        // The cells of ListNewLineExtraCodeCodedSortedView.al open the page on a record in the primary key, and the page's
+        // SourceTableView sorts the view (`coded_view_sorted`).
+        let has_view = self.engine().object_facts[st.borrow().object as usize].has_source_table_view;
+        let sorted_view = extra && has_view && self.coded_view_sorted(st)?;
+        let measured_sort = match has_view {
+            true => sorted_view,
+            false => primary_key,
+        };
+        if extra && (self.store.change_counter() != st.borrow().open_changes || !measured_sort) {
             return Ok(false);
+        }
+        if sorted_view {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedSortedView);
         }
         st.borrow_mut().coded_objects = objects;
         coded_assume(st);

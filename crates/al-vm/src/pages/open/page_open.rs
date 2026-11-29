@@ -418,6 +418,10 @@ impl Session {
         // writes, counts and steps to) is not pinned: refused (docs/probes-needed.md).
         // A record keyed on a row-dependent FlowField: refused (`page_record_refusal`).
         self.page_record_refusal(st, record.as_ref(), has_source)?;
+        st.borrow_mut().open_handed_primary = record.as_ref().is_some_and(|r| {
+            let r = r.borrow();
+            r.key == 0 && r.adhoc.is_none()
+        });
         if let (Some(r), true) = (&record, has_source) {
             let rec = self.page_rec(st);
             let src = r.borrow();

@@ -912,6 +912,25 @@ pub(crate) fn view_parts(view: &str) -> Option<Vec<(String, &str)>> {
     Some(out)
 }
 
+/// The fields of a view that is exactly `SORTING(fields) ORDER(ASCENDING)` or `ORDER(DESCENDING)`, read by [`view_parts`],
+/// and whether it is ascending; `None` for every other view (a WHERE part, no ORDER, a field the table does not have).
+pub(crate) fn sorting_only(t: &TableDef, view: &str) -> Option<(Vec<usize>, bool)> {
+    let parts = view_parts(view)?;
+    let [(sorting, fields), (order, direction)] = parts.as_slice() else {
+        return None;
+    };
+    let ascending = match direction.trim().to_ascii_uppercase().as_str() {
+        "ASCENDING" => true,
+        "DESCENDING" => false,
+        _ => return None,
+    };
+    let fields = split_top(fields, ',')
+        .into_iter()
+        .map(|f| field_by_name(t, f.trim()))
+        .collect::<Option<Vec<_>>>()?;
+    (sorting == "SORTING" && order == "ORDER").then_some((fields, ascending))
+}
+
 /// The field of a view that is exactly one `WHERE(field = CONST(value))` condition and nothing else, read by [`view_parts`];
 /// `None` for every other view.
 pub(crate) fn single_where_const(t: &TableDef, view: &str) -> Option<usize> {
