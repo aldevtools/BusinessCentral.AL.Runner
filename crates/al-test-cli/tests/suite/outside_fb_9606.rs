@@ -1,4 +1,4 @@
-//! The corpus probe of al-runner issue 9606 (corpus pull request 1681, open:
+//! The corpus probe of al-runner issue 9606 (corpus pull request 1681, merged, not pinned yet:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterRelationCode.al:430-519, measured on BC 29.1, 6 of 6 green in
 //! 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm` pages/code_inserted_coded.rs
 //! `CodedObjects::Extra`), a later SetValue into a control with a filtered TableRelation over a table field with an

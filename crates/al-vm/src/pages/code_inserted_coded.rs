@@ -795,7 +795,7 @@ impl Session {
     }
 
     /// Whether a control with a TableRelation is the measured relation shape of the later SetValue over a table field with an
-    /// OnValidate of its own (ListNewLineExtraCodeCodedLaterRelationCode.al, corpus pull request 1681, open): the field shape
+    /// OnValidate of its own (ListNewLineExtraCodeCodedLaterRelationCode.al, corpus pull request 1681, merged, not pinned yet): the field shape
     /// of `later_value_field` over a Text field whose OnValidate is its own, and exactly the cells' relation (:430-:507,
     /// review of al-runner PR 9612, 07:42Z): a Text field of the related table's primary key, with a `where` part of two
     /// `field` conditions, each from a field of the related table's primary key to a field of the page table's primary key,
