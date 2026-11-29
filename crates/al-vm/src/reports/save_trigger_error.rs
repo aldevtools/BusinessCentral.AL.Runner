@@ -122,8 +122,16 @@ impl Session {
         self.report_handler_takes_run(inst, schema, shows_page, save_as)
     }
 
-    /// The start of a `RunRequestPage` (`reports.rs` `report_request_only`): it counts as a report that starts, also on an
-    /// instance that was first used before (the request page's triggers run); then a `[ReportHandler]` may answer it
+    /// The start of a `RunRequestPage` call (`reports/run_request_page.rs`), before any AL code it runs (the static form's
+    /// SubstituteReport and SetupPrinters, OnInitReport, the request page): it counts as a report that starts, also on an
+    /// instance that was first used before.
+    pub(crate) fn request_page_call_starts(&mut self) {
+        self.report.reports_started += 1;
+    }
+
+    /// The request page part of a `RunRequestPage` (`reports.rs` `report_request_only`). The one measured shape
+    /// (`measured_request_page`) takes its count back and records the trigger that ran it: between the count and here a
+    /// variable whose report is already initialized runs no AL code. Then a `[ReportHandler]` may answer it
     /// (`report_handler_answers`, only without seed parameters).
     pub(crate) fn request_page_only_starts(
         &mut self,
@@ -131,13 +139,11 @@ impl Session {
         schema: &Schema,
         seed: Option<&str>,
     ) -> Result<bool, Signal> {
-        match self.measured_request_page(inst, schema, seed) {
-            Some(kind) => {
-                if let Some(run) = self.report.save_run.as_mut() {
-                    run.page_trigger = Some(kind);
-                }
+        if let Some(kind) = self.measured_request_page(inst, schema, seed) {
+            self.report.reports_started -= 1;
+            if let Some(run) = self.report.save_run.as_mut() {
+                run.page_trigger = Some(kind);
             }
-            None => self.report.reports_started += 1,
         }
         self.report.request_page_ran.retain(|w| w.strong_count() > 0);
         self.report.request_page_ran.push(Rc::downgrade(inst));
@@ -171,7 +177,8 @@ impl Session {
             });
         let measured = seed.is_none()
             && run.page_trigger.is_none()
-            && run.expected == self.report.reports_started
+            // This call's own count (`request_page_call_starts`) and no other since the run's own report body.
+            && run.expected + 1 == self.report.reports_started
             && schema.object != run.report
             && matches!(kind, TrigKind::Pre | TrigKind::PostReport)
             && inst.borrow().initialized

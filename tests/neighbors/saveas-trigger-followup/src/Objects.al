@@ -140,3 +140,61 @@ report 97205 "NBR Word Plain Rpt"
         Holder.Fail();
     end;
 }
+
+// A subscriber of SetupPrinters, which the static RunRequestPage raises before it sets up the report: it fails while the
+// flag is set.
+codeunit 97206 "NBR Printers Sub"
+{
+    SingleInstance = true;
+
+    var
+        Fail: Boolean;
+
+    procedure SetFail(NewFail: Boolean)
+    begin
+        Fail := NewFail;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SetupPrinters', '', false, false)]
+    local procedure FailOnSetupPrinters(var Printers: Dictionary of [Text[250], JsonObject])
+    begin
+        if Fail then
+            Error('R3');
+    end;
+}
+
+// The measured Word shape, whose OnPreReport runs the static RunRequestPage of another report.
+report 97207 "NBR Word Static Rpt"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Int; Integer)
+        {
+            column(N; Number) { }
+
+            trigger OnPreDataItem()
+            begin
+                SetRange(Number, 1, 1);
+            end;
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = Word;
+            LayoutFile = './src/NbrWordStatic.docx';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Params: Text;
+    begin
+        Params := Report.RunRequestPage(Report::"NBR Page Fails Rpt");
+    end;
+}
