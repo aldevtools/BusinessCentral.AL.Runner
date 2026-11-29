@@ -116,17 +116,11 @@ impl Session {
         self.report_handler_takes_run(inst, schema, shows_page, save_as)
     }
 
-    /// The start of a `RunRequestPage` (`reports.rs` `report_request_only`): it counts as a report that starts, also on an
-    /// instance that was first used before (the request page's triggers run); then a `[ReportHandler]` may answer it
-    /// (`report_handler_answers`, only without seed parameters).
-    pub(crate) fn request_page_only_starts(
-        &mut self,
-        inst: &Inst,
-        schema: &Schema,
-        seed: Option<&str>,
-    ) -> Result<bool, Signal> {
+    /// The start of a `RunRequestPage` call (`reports/run_request_page.rs`), before any AL code it runs (the static form's
+    /// SubstituteReport and SetupPrinters, OnInitReport, the request page): it counts as a report that starts, also on an
+    /// instance that was first used before.
+    pub(crate) fn request_page_call_starts(&mut self) {
         self.report.reports_started += 1;
-        Ok(seed.is_none() && self.report_handler_answers(inst, schema)?)
     }
 
     fn save_write_mark(&self) -> WriteMark {

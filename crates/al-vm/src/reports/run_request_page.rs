@@ -11,6 +11,8 @@ impl Session {
         receiver: Option<Value>,
         args: &[Value],
     ) -> Result<Value, Signal> {
+        // Counted before any AL code the call runs (SubstituteReport, SetupPrinters, OnInitReport, the request page).
+        self.request_page_call_starts();
         let (inst, schema, seed, pinned_call) = if id == ids::REPORT_RUNREQUESTPAGE_1 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             if quit {

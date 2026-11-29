@@ -1,2 +1,3 @@
 # key	entry
 NBR Tests::Word_RunRequestPageOfAnEarlierReportError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
+NBR Tests::Word_StaticRunRequestPageSetupPrintersError_PdfBoolean_NotMeasured	REFUSED an error in a SaveAs of report
