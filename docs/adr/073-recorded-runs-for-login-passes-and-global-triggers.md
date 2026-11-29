@@ -513,7 +513,7 @@ same rule and keeps comparing across test codeunits. The test codeunit stays in 
 
 ### Amendment (Accepted, 2026-11-26): the limits of the login-start pool are settings of the run
 
-Status of this section: Accepted (owner, 2026-11-26), on [al-runner issue 8211](https://github.com/aldevtools/BusinessCentral.AL.Runner/issues/8211).
+Status of this section: Accepted (owner, 2026-11-26), on [al-runner issue 8211](https://github.com/aldevtools/BusinessCentral.AL.Runner/issues/8211); changed 2026-11-27 (al-runner issues 9173, 9174).
 
 The pool's two limits become settings, with the defaults of the 2026-11-24 amendment: `ALRUNNER_LOGIN_REPLAY_MAX_IMAGES`
 (starts kept, default 8) and `ALRUNNER_LOGIN_REPLAY_MAX_MB` (MiB of all kept starts, default 64), read by the front ends
