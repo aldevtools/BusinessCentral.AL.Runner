@@ -142,6 +142,23 @@ codeunit 50105 CopyKeeper
     var Keep: Record TRow temporary;
     procedure Take() var O: Codeunit ArrOwner; begin O.ShareA1(Keep); end;
 }
+// An XmlNode global a login cleared, or that a SelectSingleNode found nothing for (al-builtins xml/emptied.rs).
+codeunit 50106 XmlKeeper
+{
+    SingleInstance = true;
+    var Cleared: XmlNode; Missing: XmlNode;
+    procedure Leave()
+    var D: XmlDocument;
+    begin
+        Clear(Cleared);
+        XmlDocument.ReadFrom('<a/>', D);
+        if D.SelectSingleNode('b', Missing) then;
+    end;
+    procedure ClearedIsText(): Boolean begin exit(Cleared.IsXmlText()); end;
+    procedure ClearedIsDocument(): Boolean begin exit(Cleared.IsXmlDocument()); end;
+    procedure MissingIsText(): Boolean begin exit(Missing.IsXmlText()); end;
+    procedure MissingIsDocument(): Boolean begin exit(Missing.IsXmlDocument()); end;
+}
 "#;
 
 /// A session on `SRC` and the indexes of its objects.
@@ -1336,4 +1353,38 @@ fn a_text_builder_keeps_a_lone_half_through_the_image() {
 #[test]
 fn a_big_text_keeps_a_lone_half_through_the_image() {
     a_lone_half_in("Big", LibraryKind::BigText);
+}
+
+/// A cleared XmlNode and one a SelectSingleNode found nothing for keep their marks through the image: IsXmlText and
+/// IsXmlDocument answer after the thaw what they answered before it (copilot review of train 9671, comment 1).
+#[test]
+fn an_emptied_xml_node_keeps_its_mark_through_the_image() {
+    let mut f = fx();
+    let at = f
+        .session
+        .engine
+        .program
+        .objects
+        .iter()
+        .position(|o| o.name == "XmlKeeper")
+        .unwrap();
+    answer(&mut f.session, at, "Leave");
+    let asks = [
+        "ClearedIsText",
+        "ClearedIsDocument",
+        "MissingIsText",
+        "MissingIsDocument",
+    ];
+    let mut twin = round_trip(&mut f.session);
+    // The login replay check sees the marks: a thaw that dropped one would differ.
+    let lines = f.session.state_lines().lines;
+    let before: Vec<String> = asks.iter().map(|r| outcome(&mut f.session, at, r)).collect();
+    let after: Vec<String> = asks.iter().map(|r| outcome(&mut twin, at, r)).collect();
+    assert!(before[0].contains("Unsupported"), "{before:?}");
+    assert_eq!(before, after);
+    assert!(lines.iter().any(|l| l.contains("XmlNode (empty) Cleared")), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.contains("XmlNode (empty) NotFound")),
+        "{lines:?}"
+    );
 }
