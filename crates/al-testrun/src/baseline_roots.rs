@@ -96,10 +96,7 @@ impl RootRun<'_> {
         if install_session {
             // Another app's install session begins: the group 1 filters of the one before are gone (al-vm
             // `group1_sessions.rs`). The dependency apps' per-company part runs in the session company.
-            if self.install_app != Some(app) {
-                session.end_group1_install_session();
-                self.install_app = Some(app);
-            }
+            self.begin_install_session(session, app);
             session.set_group1_install_shape(crate::install::group1_trigger_shape(
                 self.lowered,
                 !no_company,
@@ -197,6 +194,15 @@ impl RootRun<'_> {
         }
     }
 
+    /// App `app`'s install session begins unless it is the current one: the group 1 filters of the one before are gone
+    /// (al-vm `group1_sessions.rs`).
+    fn begin_install_session(&mut self, session: &mut Session, app: u32) {
+        if self.install_app != Some(app) {
+            session.end_group1_install_session();
+            self.install_app = Some(app);
+        }
+    }
+
     /// The Company Triggers of app `app`'s install session in `company` (`session_company`: the session company), the
     /// way `install::install_app_under_test` raises them: a session without a client (`Session::set_install_without_client`),
     /// a new install session for the group 1 filters, and the `Login` shape in the session company (al-vm
@@ -208,10 +214,7 @@ impl RootRun<'_> {
         app: u32,
         session_company: bool,
     ) -> Result<(), crate::install::Stopped> {
-        if self.install_app != Some(app) {
-            session.end_group1_install_session();
-            self.install_app = Some(app);
-        }
+        self.begin_install_session(session, app);
         session.set_group1_install_shape(if session_company {
             al_vm::group1_sessions::Group1InstallShape::Login(crate::login::after_login_subscribers(
                 self.lowered,
