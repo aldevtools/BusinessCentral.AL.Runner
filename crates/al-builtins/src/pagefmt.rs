@@ -45,12 +45,12 @@ pub struct ControlFormat {
     /// `OptionCaption` of the control, else of the source field.
     pub option_captions: Option<Vec<String>>,
     /// The session's work date, which a Date control reads from the shorthand `w`
-    /// (testpage/TestPageTemporalSetValue_Tests.al:272-286). `None` where the caller has none.
+    /// (corpus:"Test TestPage Temporal Value"/TemporalSetValue_PageVariableDateControlTakesTheWorkingDateShorthand). `None` where the caller has none.
     pub work_date: Option<i32>,
-    /// Today's date as a day number, for the shorthand `t` (session-system/W5WorkDateShorthand.al).
+    /// Today's date as a day number, for the shorthand `t` (corpus:"W5 WorkDate Tests").
     pub today: Option<i32>,
     /// `ClosingDates = true` on the control or the source field: a closing date shows as `C12/31/2025`
-    /// (record/table-properties/XTablePropsTests.al:523-524, pages/extensions/ZModifyControls.al:290-291).
+    /// (corpus:"LT X Table Props Tests"/TableExt_ModifyClosingDates_FormatAndValidate, pages/extensions/ZModifyControls.al:290-291).
     /// Without it a closing date shows its plain day.
     pub closing_dates: bool,
 }
@@ -67,7 +67,7 @@ pub fn parse_decimal_places(p: &str) -> Option<(u32, u32)> {
 }
 
 /// The precision of an auto-format expression: `<Precision,4:4><Standard Format,0>` is 4 : 4
-/// (corpus format-evaluate/autoformat/TestAutoFormat.al, AutoFormat_CustomExpressionControl_HonoursTheFormatString).
+/// (corpus:"ALT AutoFormat Tests", AutoFormat_CustomExpressionControl_HonoursTheFormatString).
 pub fn parse_precision(expr: &str) -> Option<(u32, u32)> {
     let rest = expr.split("<Precision,").nth(1)?;
     parse_decimal_places(rest.split('>').next()?)
@@ -77,11 +77,11 @@ pub fn parse_precision(expr: &str) -> Option<(u32, u32)> {
 /// AutoFormat through the AutoFormatTranslate event of UI Helper Triggers and the subscribers of the loaded apps (al-runner issue
 /// 8011), which the runtime does not raise, so a type outside the pinned ones has no known format. The pinned types, each by its
 /// exact text:
-/// - 0: pages/run-modal/P113AutoFormat.al:64, :71 (a page control), text/text-methods/RwDecimalFieldPlaces.al:63 (`Format`);
-/// - 1, 2, 4, 5: format-evaluate/autoformat/PWAutoFormatTypes.al:19-26, :88-92 (a page control), text/text-methods/
-///   SaUnitAmountSubst.al:138-145 (`Format`), :123-126 (StrSubstNo);
-/// - 10: pages/run-modal/P113AutoFormat.al:67-70 (a page control), :311 (`Format`, P113_AF_TableFieldFormatIsPlain);
-/// - 11: format-evaluate/autoformat/TestAutoFormat.al:78-90 (a page control), format-evaluate/Y43AfType11.al:221 (`Format`).
+/// - 0: corpus:page:"LT P113 AF Card" (a page control), corpus:"LT RW Decimal Field Places"/ObserveAll (`Format`);
+/// - 1, 2, 4, 5: corpus:page:"PW AutoFormat Card", corpus:"PW AutoFormat Probe"/ReadAll (a page control), text/text-methods/
+///   corpus:"LT SA UA Tests"/ObserveFormat (`Format`), corpus:"LT SA UA Tests"/ObserveSubst (StrSubstNo);
+/// - 10: corpus:page:"LT P113 AF Card" (a page control), corpus:"LT P113 AutoFormat"/P113_AF_TableFieldFormatIsPlain (`Format`, P113_AF_TableFieldFormatIsPlain);
+/// - 11: corpus:"ALT AutoFormat Tests"/AutoFormat_CustomExpressionControl_HonoursTheFormatString (a page control), corpus:"LT Y43 AF11 Tests"/Y43_G412_Lit11_StrSubstNo_Format (`Format`).
 ///
 /// Each caller decides which shapes of a modelled type it runs; this answers only for the type.
 pub fn unmodelled_auto_format_type(kind: &str) -> Option<String> {
@@ -96,7 +96,7 @@ pub fn unmodelled_auto_format_type(kind: &str) -> Option<String> {
 /// Whether AutoFormatType `kind` (its text as written) is one the runtime formats natively and BC resolves through the AutoFormat
 /// events a subscriber can write (al-vm `auto_format_writer`): 1, 2, 4, 5, 10 and 11, by their exact text (the pins are those of
 /// [`unmodelled_auto_format_type`]). Type 0 is not: Format of a plain field raises no event
-/// (events/platform-triggers/P114GlobalTriggerEvents.al:341-347).
+/// (corpus:"LT P114 Global Events"/P114_ApplicationLanguageReads).
 pub fn resolved_auto_format_type(kind: &str) -> bool {
     matches!(kind.trim(), "1" | "2" | "4" | "5" | "10" | "11")
 }
@@ -173,13 +173,13 @@ fn duration_text(ms: i64) -> String {
 }
 
 /// The inverse of [`duration_text`]: exactly its own spelling, in milliseconds. Blank is zero
-/// (corpus testpage/TestPageFieldFormats_Tests.al:1703 SetValue_Duration, :1724 _Text, :1745 _BlankText).
+/// (corpus:"TPF Tests"/SetValue_Duration SetValue_Duration, corpus:"TPF Tests"/SetValue_Duration_Text _Text, corpus:"TPF Tests"/SetValue_Duration_BlankText _BlankText).
 /// Any other spelling of a duration is not pinned.
 fn parse_duration(t: &str) -> Option<i64> {
     if t.is_empty() {
         return Some(0);
     }
-    // Every unit of a negative Duration carries the sign (testpage/TestPageRuntimeContracts.al:157).
+    // Every unit of a negative Duration carries the sign (corpus:"Probe TestPage Contracts"/TestPage_Control_Texts_GuidDurationAndBlankNumbers).
     let neg = t.starts_with('-');
     let body = t;
     let units: [(&str, i64); 5] = [
@@ -263,7 +263,7 @@ pub fn control_text(v: &Value, f: &ControlFormat, enum_caption: &dyn Fn(u32, i32
         Value::Date(day, closing) => {
             let (y, m, d) = crate::format::civil_from_day(*day);
             let mark = if *closing && f.closing_dates { "C" } else { "" };
-            // The year has four digits, zeros in front (testpage/parts/PartFilterExpressionControl.al:493
+            // The year has four digits, zeros in front (corpus:"TP PF Part Filter Expression"/Periods_FilterThenClearFilter_Read
             // Periods_FilterThenClearFilter_Read `cleared` `start=1/3/0001`).
             format!("{mark}{m}/{d}/{y:04}")
         }
@@ -287,9 +287,9 @@ pub fn control_text(v: &Value, f: &ControlFormat, enum_caption: &dyn Fn(u32, i32
 }
 
 /// What a control accepts as text for a value of type `ty`: the inverse of [`control_text`]
-/// (corpus testpage/TestPageFieldFormats_Tests.al:1-40, "SetValue is spelled the same way and read
+/// (corpus:"TPF Tests", "SetValue is spelled the same way and read
 /// back by the client's own parser"). `None` = not an acceptable value
-/// (testpage/TestPageBooleanSpelling_Tests.al: `Yes`/`No` only; `False` is refused).
+/// (corpus:"TPB Bool Tests": `Yes`/`No` only; `False` is refused).
 /// `enum_by_text` finds an enum value's ordinal by caption or name.
 pub fn parse_control_text(
     text: &str,
@@ -299,7 +299,7 @@ pub fn parse_control_text(
 ) -> Result<Value, ParseError> {
     use crate::value::RtType as T;
     let t = text.trim();
-    // Only the upper-case closing mark is pinned (pages/properties/P119ReportFields.al:174).
+    // Only the upper-case closing mark is pinned (corpus:"LT P119 RepFields Tests"/P119_ReportClosingDate).
     if matches!(ty, T::Date) && f.closing_dates && t.strip_prefix('c').is_some_and(|r| r.contains('/')) {
         return Err(ParseError::Unsupported);
     }
@@ -359,7 +359,7 @@ fn parse_typed(
                 .and_then(|c| c.iter().position(|x| x.eq_ignore_ascii_case(t)));
             let i = by_caption.or_else(|| members.iter().position(|x| x.eq_ignore_ascii_case(t)));
             // A blank text of spaces selects the first member whose caption is blank; the empty text does not, it is refused
-            // (testpage/TestPageAssertEqualsOption.al:SetValue_BlankOption_AsSpaceText,
+            // (corpus:"LT TAO Tests"/SetValue_BlankOption_AsSpaceText,
             // SetValue_BlankOption_AsEmptyText). Only a control with an OptionCaption is pinned; a control whose blank member
             // has no caption stays an assumption (testpage-setvalue-blank-option-member).
             let i = match i {
@@ -382,13 +382,13 @@ fn parse_typed(
                 Value::Date(0, false)
             } else if matches!(t.to_ascii_lowercase().as_str(), "w" | "workdate") {
                 // The shorthands, in any case: w and workdate are the work date, t and today the system date
-                // (session-system/W5WorkDateShorthand.al, BC 27.5 and 29.0).
+                // (corpus:"W5 WorkDate Tests", BC 27.5 and 29.0).
                 Value::Date(f.work_date?, false)
             } else if matches!(t.to_ascii_lowercase().as_str(), "t" | "today") {
                 Value::Date(f.today?, false)
             } else if let Some(rest) = t.strip_prefix('C').filter(|r| f.closing_dates && r.contains('/')) {
                 // A ClosingDates control takes back the closing date it shows, `C12/31/2025`
-                // (pages/properties/P119ReportFields.al:174, :257-258).
+                // (corpus:"LT P119 RepFields Tests"/P119_ReportClosingDate, corpus:"LT P119 RepFields Tests"/DateHandler).
                 match parse_typed(rest, rest, ty, f, enum_by_text)? {
                     Value::Date(d, false) if d != 0 => Value::Date(d, true),
                     _ => return None,
@@ -403,7 +403,7 @@ fn parse_typed(
                 let (m, d, y) = (p.next()?, p.next()?, p.next()?);
                 let (m, d, mut yy): (u32, u32, i32) = (m.parse().ok()?, d.parse().ok()?, y.parse().ok()?);
                 if y.len() <= 2 {
-                    // 00 to 30 are 2000 to 2030, 31 to 99 are 1931 to 1999 (pages/controls/W2ValueControls.al:
+                    // 00 to 30 are 2000 to 2030, 31 to 99 are 1931 to 1999 (corpus:"W2 Value Tests":
                     // Date_SessionFormatTwoDigitYear_Later, `06/15/30` is 2030-06-15).
                     yy += if yy <= 30 { 2000 } else { 1900 };
                 }
@@ -420,7 +420,7 @@ fn parse_typed(
         }
         T::Duration => Value::Duration(parse_duration(t)?),
         // A formula reads with or without its angle brackets and is kept in the bracketed form
-        // (pages/controls/TestDateFormulaControl.al:63-100). BC reads a leading token and
+        // (corpus:"ALT DateFormula Control Tests"/SetValue_TextFormula_OnRecBoundDateFormulaControl_Evaluates, corpus:"ALT DateFormula Control Tests"/SetValue_TextFormula_OnPageVariableDateFormulaControl_Evaluates, corpus:"ALT DateFormula Control Tests"/SetValue_TextFormulaWithoutAngleBrackets_OnDateFormulaControl_Evaluates). BC reads a leading token and
         // stops, so it accepts texts the runtime's formula parser refuses; those are not pinned and
         // end as `Unsupported`, never as an invalid entry.
         T::DateFormula => {
@@ -519,7 +519,7 @@ mod tests {
         }
     }
 
-    // pages/properties/P119ReportFields.al:174, :257-258: a closing date set on a ClosingDates control
+    // corpus:"LT P119 RepFields Tests"/P119_ReportClosingDate, corpus:"LT P119 RepFields Tests"/DateHandler: a closing date set on a ClosingDates control
     // reads back as `C12/31/2025`.
     #[test]
     fn a_closing_dates_control_reads_back_the_closing_date_it_shows() {
@@ -533,7 +533,7 @@ mod tests {
         assert_eq!(t(&Value::Date(d, true), &f), "C12/31/2025");
     }
 
-    // Only the upper-case mark is pinned (P119ReportFields.al:174): a lower-case `c` is refused, not rejected.
+    // Only the upper-case mark is pinned (corpus:"LT P119 RepFields Tests"/P119_ReportClosingDate): a lower-case `c` is refused, not rejected.
     #[test]
     fn a_lower_case_closing_mark_is_refused() {
         let f = ControlFormat {
@@ -544,7 +544,7 @@ mod tests {
         assert!(matches!(v, Err(ParseError::Unsupported)), "{v:?}");
     }
 
-    // testpage/TestPageFieldFormats_Tests.al Value_Decimal_TwoPlaces / NoDecimalPlaces
+    // corpus:"TPF Tests" Value_Decimal_TwoPlaces / NoDecimalPlaces
     #[test]
     fn decimals_default_to_two_places_with_thousands_and_half_away_from_zero_rounding() {
         let f = ControlFormat::default();
@@ -674,7 +674,7 @@ mod tests {
             (90_000_000, "1 day 1 hour"),
             (86_400_000, "1 day"),
             (1, "1 millisecond"),
-            // testpage/TestPageRuntimeContracts.al:157: every unit of a negative Duration is negative.
+            // corpus:"Probe TestPage Contracts"/TestPage_Control_Texts_GuidDurationAndBlankNumbers: every unit of a negative Duration is negative.
             (-90_061_001, "-1 day -1 hour -1 minute -1 second -1 millisecond"),
             (-5000, "-5 seconds"),
         ] {
@@ -682,8 +682,8 @@ mod tests {
         }
     }
 
-    // testpage/TestPageBooleanSpelling_Tests.al: SetValue accepts Yes/No and refuses True/False;
-    // testpage/TestPageFieldFormats_Tests.al:1-40: "a blank text written to a numeric control is zero".
+    // corpus:"TPB Bool Tests": SetValue accepts Yes/No and refuses True/False;
+    // corpus:"TPF Tests": "a blank text written to a numeric control is zero".
     #[test]
     fn control_text_parses_back() {
         use crate::value::RtType as T;
@@ -696,7 +696,7 @@ mod tests {
         assert!(matches!(p("", &T::Integer), Ok(Value::Integer(0))));
         assert!(matches!(p("12", &T::Integer), Ok(Value::Integer(12))));
         assert_eq!(p("abc", &T::Integer).unwrap_err(), ParseError::Invalid);
-        // testpage/TestPageFieldFormats_Tests.al:1724 SetValue_Duration_Text, :1745 _BlankText, :1703 SetValue_Duration
+        // corpus:"TPF Tests"/SetValue_Duration_Text SetValue_Duration_Text, corpus:"TPF Tests"/SetValue_Duration_BlankText _BlankText, corpus:"TPF Tests"/SetValue_Duration SetValue_Duration
         // (the control's own spelling reads back); other spellings are not pinned.
         assert!(matches!(p("5 seconds", &T::Duration), Ok(Value::Duration(5000))));
         assert!(matches!(p("", &T::Duration), Ok(Value::Duration(0))));
@@ -708,7 +708,7 @@ mod tests {
             p("-1 day -1 millisecond", &T::Duration),
             Ok(Value::Duration(-86_400_001))
         ));
-        // A sign on the first unit only is not BC's spelling (testpage/TestPageRuntimeContracts.al:157).
+        // A sign on the first unit only is not BC's spelling (corpus:"Probe TestPage Contracts"/TestPage_Control_Texts_GuidDurationAndBlankNumbers).
         assert_eq!(
             p("-1 day 1 millisecond", &T::Duration).unwrap_err(),
             ParseError::Unsupported
@@ -718,7 +718,7 @@ mod tests {
             p("1 second 2 hours", &T::Duration).unwrap_err(),
             ParseError::Unsupported
         );
-        // pages/controls/TestDateFormulaControl.al: '<1D>' and the unbracketed '3D' name the same formula.
+        // corpus:"ALT DateFormula Control Tests": '<1D>' and the unbracketed '3D' name the same formula.
         assert!(matches!(p("<1D>", &T::DateFormula), Ok(Value::DateFormula(s)) if s == "<1D>"));
         assert!(matches!(p("3D", &T::DateFormula), Ok(Value::DateFormula(s)) if s == "<3D>"));
         assert!(matches!(p("", &T::DateFormula), Ok(Value::DateFormula(s)) if s.is_empty()));
@@ -747,7 +747,7 @@ mod tests {
         ));
     }
 
-    // testpage/TestPageTemporalSetValue_Tests.al:TemporalSetValue_PageVariableDateControlTakesIsoText
+    // corpus:"Test TestPage Temporal Value"/TemporalSetValue_PageVariableDateControlTakesIsoText
     // and ...TakesFormattedText: a Date control takes the ISO spelling and the `Format(Date)` text
     // (`01/01/24`, a two-digit year read as in Evaluate: 1930-2029).
     #[test]

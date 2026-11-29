@@ -2,7 +2,7 @@
 //! starts again. One owner for the walk (`chain_walk.rs`) and the re-run after the parallel part (`corpus.rs`).
 //!
 //! A later codeunit sees what a codeunit under Disabled isolation committed (QuCommitIsolation.al:711-760
-//! QU_D11_NextCodeunitSees, RqIsolationModes.al:609-640 RQ_D11_NextCodeunitSees). What a member left when a test of it
+//! QU_D11_NextCodeunitSees, corpus:"LT RQ Disabled B" RQ_D11_NextCodeunitSees). What a member left when a test of it
 //! did not pass or was not run, or when it changed isolated storage or a number sequence, is not known or not followed
 //! (`run.rs` `carry_disabled`, [`Carried::unfinished`], [`Carried::storage_why`]): a later codeunit that reads it is
 //! refused.
@@ -75,7 +75,7 @@ pub(super) fn leak(carry: Option<&Carried>) -> Leak {
 }
 
 /// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub (`leg` 0): BC's CI
-/// runs a codeunit with handlers through another runner than the TestRunnerHub (QuCommitIsolation.al:11-13), so whether
+/// runs a codeunit with handlers through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so whether
 /// it runs before or after the member is not pinned.
 fn handlers_unpinned(lowered: &Lowered, oi: usize, leg: u8) -> Option<String> {
     (leg == 0 && has_handlers(lowered, oi)).then(|| HANDLERS_UNPINNED.to_string())
@@ -85,7 +85,7 @@ const HANDLERS_UNPINNED: &str = "an earlier codeunit with RequiredTestIsolation 
      and whether BC runs this codeunit, which has handlers, before or after it is not pinned";
 
 /// Whether codeunit `oi` has a method with handler functions: BC's CI runs it under runner 130450, not on the
-/// TestRunnerHub (QuCommitIsolation.al:11-13).
+/// TestRunnerHub (the file header of corpus:"LT QU Codeunit A").
 pub(super) fn has_handlers(lowered: &Lowered, oi: usize) -> bool {
     lowered.program.objects[oi].routines.iter().any(|r| {
         r.attributes

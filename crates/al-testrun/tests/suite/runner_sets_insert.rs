@@ -1,6 +1,6 @@
 //! The Insert the test runner's permission sets deny (al-runner issue 8160, `al-vm`
 //! `permissions/permission_probed/runner_sets_insert.rs`): the measured cell raises BC's error
-//! (al-language-testlibraries/test-framework/testpermissions/BiTpDefault.al:35-45), and its neighbors keep main's answer
+//! (corpus:"LT BI TP Default"/BiTpDefault_Insert), and its neighbors keep main's answer
 //! (a pass under assumption `runner-permission-sets-grant-all`).
 
 use al_builtins::assumptions::Assumption;
@@ -587,7 +587,7 @@ fn without_set_state_test_run_the_insert_keeps_mains_answer() {
 }
 
 /// The measured cell with the InherentPermissions letter 'R' on the inserting procedure under codeunit Restrictive
-/// (BiInherentPerms.al:202-213) raises the denial.
+/// (corpus:"LT BI IP Tests"/BiIp_InherentR) raises the denial.
 #[test]
 fn the_measured_r_attribute_under_restrictive_raises_the_denial() {
     let rt = run(BASE);

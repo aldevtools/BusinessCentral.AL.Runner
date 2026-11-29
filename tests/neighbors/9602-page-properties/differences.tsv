@@ -1,11 +1,5 @@
 # key	entry
-# The properties a real page has, on the page-with-code shape: the base kept main's way and refused the landing's refresh;
-# the head runs the page-with-code steps.
-LT NZ5 Tests::NewLine_PageWithCaptionsStylesAndPropertyExpressions_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1304)
-LT NZ5 Tests::NewLine_PageWithItsOwnPageProperties_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1318)
-LT NZ5 Tests::NewLine_PageWithControlProperties_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1332)
-LT NZ5 Tests::NewLine_PageWithActionProperties_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1346)
-LT NZ5 Tests::NewLine_PageWithPartProperties_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1682, open: ListNewLineExtraCodeCodedPageProperties.al:1360)
+# Stacked on PR 9617: the neighbor check compares this app with 9617's head, so only what this change adds is listed.
 # Visible as the literal false on a control the handler reads: a literal of ListNewLineExtraCodeCodedLiteralProperties.al (issue
 # 9655); the page takes the steps and the read raises BC's error, as the neighbor expects.
 LT NZ5 Nb Tests::NewLine_VisibleAsTheLiteralFalse	ASSUMED list-new-line-extra-code-coded-literal-properties,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1692, open: ListNewLineExtraCodeCodedLiteralProperties.al:868; the read raises BC's field-not-found error, testpage/TestPageFieldVisibleGroup_Tests.al)
