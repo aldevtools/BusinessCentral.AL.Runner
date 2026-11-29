@@ -15,7 +15,7 @@ fn a_page_rec_handed_from_its_page_code_gets_a_fresh_view_in_the_measured_shapes
     let want = [
         ("CardPart_OwnLocalProc_Flagged", PASS, true),
         ("ListPart_FieldOnValidate_OwnLocalProc_Flagged", PASS, true),
-        ("CardPart_ViaPageProc_FactboxShape", VIEW_REFUSED, false),
+        ("CardPart_ViaPageProc_FactboxShape", PASS, true),
         ("List_SecondaryKeyGroup0_OwnLocalProc_Flagged", PASS, true),
         ("Worksheet_RowProcRow_Group2_Flagged", PASS, true),
         ("Worksheet_RowProcRow_NewLine_Flagged", PASS, true),
@@ -32,9 +32,11 @@ fn a_temporary_record_with_an_ad_hoc_key_gives_a_stored_parameter_the_primary_ke
     let o = run(SRC, "BVPG Tests");
     let want = [
         ("TemporaryAdHocKey_ToStoredParameter_Flagged", PASS, true),
+        ("TemporaryAdHocKeyFiltered_ToStoredParameter_Flagged", PASS, true),
         ("TemporaryAdHocKey_CodeunitOwnLocal_KeepsMain", PASS, false),
         ("TemporaryAdHocKeyTwoFilters_ToStoredParameter_KeepsMain", PASS, false),
         ("TemporaryAdHocKeyGroup2Filter_ToStoredParameter_KeepsMain", PASS, false),
+        ("TemporaryAdHocKeyNonKeyFilter_ToStoredParameter_Flagged", PASS, true),
         (
             "TemporaryAdHocKeyOtherFieldFilter_ToStoredParameter_KeepsMain",
             PASS,

@@ -425,7 +425,7 @@ codeunit 50494 "BVPG Tests"
         HeadCard.Close();
     end;
 
-    // ByValue_CardPartLink_OwnLocalProc_ViaPageProc: measured on one major so far, so main's answer, the refusal.
+    // ByValue_CardPartLink_OwnLocalProc_ViaPageProc.
     [Test]
     procedure CardPart_ViaPageProc_FactboxShape()
     var
@@ -510,6 +510,19 @@ codeunit 50494 "BVPG Tests"
         Expect(Temp.CurrentKey(), 'Note');
     end;
 
+    // ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter: a group 0 filter with the ad hoc key, dropped as well.
+    [Test]
+    procedure TemporaryAdHocKeyFiltered_ToStoredParameter_Flagged()
+    var
+        Temp: Record "BVPG Row" temporary;
+    begin
+        Seed();
+        AddTemp(Temp);
+        Temp.SetRange("Line No.", 2, 3);
+        Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)');
+        Expect(Temp.GetFilters(), 'Line No.: 2..3');
+    end;
+
     // Neighbor: two filters with the ad hoc key, no cell: main's answer, the caller's view.
     [Test]
     procedure TemporaryAdHocKeyTwoFilters_ToStoredParameter_KeepsMain()
@@ -535,6 +548,18 @@ codeunit 50494 "BVPG Tests"
         Temp.SetRange("Line No.", 2, 3);
         Temp.FilterGroup(0);
         Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Note f={} view=VERSION(1) SORTING(Note)');
+    end;
+
+    // ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter: a filter on the ad hoc key's field, dropped as well.
+    [Test]
+    procedure TemporaryAdHocKeyNonKeyFilter_ToStoredParameter_Flagged()
+    var
+        Temp: Record "BVPG Row" temporary;
+    begin
+        Seed();
+        AddTemp(Temp);
+        Temp.SetRange(Note, 'a');
+        Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)');
     end;
 
     // Neighbor: one filter on another field outside the primary key, no cell: main's answer, the caller's view.

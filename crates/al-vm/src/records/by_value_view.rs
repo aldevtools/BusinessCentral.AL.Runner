@@ -376,14 +376,20 @@ pub(crate) fn primary_view(st: &mut RecordState) {
 }
 
 /// Whether routine `r` of a page of type `page_type` (lower case) is a caller of a cell of shape 1 of corpus PR 1691
-/// (record/filters/ByValuePageProcedureView.al at corpus commit 48316d56, open), each pair by equality: a CardPart's
-/// OnAfterGetRecord (`ByValue_CardPartLink_OwnLocalProc_FromOnAfterGetRecord` :549, `_ThenEvent` :598,
-/// `ByValue_HostRunModal_SetTableView_CardPart` :633) and OnOpenPage (`_FromOnOpenPage` :564), a ListPart's field OnValidate (`ByValue_ListPartLink_PageFieldOnValidate_OwnLocalProc` :579) and a List's
-/// OnAfterGetRecord (`ByValue_PageRec_Group0_OwnLocalProc` :613).
+/// (record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5, open), each pair by equality: a CardPart's
+/// OnAfterGetRecord (`ByValue_CardPartLink_OwnLocalProc_FromOnAfterGetRecord` :548, `_ThenEvent` :597,
+/// `ByValue_HostRunModal_SetTableView_CardPart` :632) and OnOpenPage (`_FromOnOpenPage` :563), a CardPart's local
+/// procedure without parameters called from those triggers (`_ViaPageProc` :784, `_ViaPageProc_FromOnOpenPage` :799), a
+/// ListPart's field OnValidate (`ByValue_ListPartLink_PageFieldOnValidate_OwnLocalProc` :578) and a List's
+/// OnAfterGetRecord (`ByValue_PageRec_Group0_OwnLocalProc` :612).
 fn own_procedure_caller(page_type: &str, r: &ir::Routine) -> bool {
     let object_trigger = |name: &str| r.is_trigger && r.container.is_none() && r.name.eq_ignore_ascii_case(name);
     match page_type {
-        "cardpart" => object_trigger("OnAfterGetRecord") || object_trigger("OnOpenPage"),
+        "cardpart" => {
+            object_trigger("OnAfterGetRecord")
+                || object_trigger("OnOpenPage")
+                || (!r.is_trigger && r.local && r.params == 0)
+        }
         "listpart" => {
             r.is_trigger
                 && r.name.eq_ignore_ascii_case("OnValidate")
@@ -395,10 +401,10 @@ fn own_procedure_caller(page_type: &str, r: &ir::Routine) -> bool {
 }
 
 /// Whether routine `r` of a Worksheet page is a caller of a cell of shape 3 of corpus PR 1691
-/// (record/filters/ByValuePageProcedureView.al at corpus commit 48316d56, open): OnAfterGetCurrRecord
-/// (`ByValue_PageTrigger_RowProcRow_Group2_StoredRow` :659, `_Group2_NewLineSetValue` :674, `_Group0` :692), an action's
-/// OnAction (`ByValue_PageAction_RowProcRow_Group2` :707) and a local procedure without parameters called from
-/// OnAfterGetCurrRecord (`ByValue_PageTrigger_ProcNoReceiver_Group2` :723).
+/// (record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5, open): OnAfterGetCurrRecord
+/// (`ByValue_PageTrigger_RowProcRow_Group2_StoredRow` :658, `_Group2_NewLineSetValue` :673, `_Group0` :691), an action's
+/// OnAction (`ByValue_PageAction_RowProcRow_Group2` :706) and a local procedure without parameters called from
+/// OnAfterGetCurrRecord (`ByValue_PageTrigger_ProcNoReceiver_Group2` :722).
 fn row_proc_caller(r: &ir::Routine) -> bool {
     (r.is_trigger && r.container.is_none() && r.name.eq_ignore_ascii_case("OnAfterGetCurrRecord"))
         || (r.is_trigger
@@ -576,7 +582,7 @@ impl Session {
     ///   procedure whose parameter is a record of another table, called on a record of that table from a codeunit
     ///   (`Buffer.DescribeEntry(Entry)` from the test codeunit, :286-662, and from `BVT Caller`, a codeunit that is not a test
     ///   codeunit, :342-361) or from the procedure or trigger of a third table (`BVT Holder`.CollectFromTable and OnInsert,
-    ///   :672-696; OnValidate, OnModify and OnDelete of `BVT Trigger Holder`, :785-833), on a record of a TableType =
+    ///   :672-696; OnValidate, OnModify and OnDelete of `BVT Trigger Holder`, :784-833), on a record of a TableType =
     ///   Temporary table (`BVT Buffer`), of a normal table (`BVT Holder`, :632) and on a temporary record of it (:652), with a
     ///   filter on a FlowField too (:699); the source a global record of a codeunit (:718), a var parameter (:730), Rec of a
     ///   codeunit with TableNo (:748) and an event subscriber's var parameter, the subscriber the caller (:766). Every cell:
@@ -731,7 +737,7 @@ impl Session {
     /// filter on a Normal field or a FlowFilter (PR 1578), two Normal-field filters (:800), two FlowFilters and
     /// CalcFields before the hand-off (:380), a global callee (:422), a filter in group 2 (:464) or -1 (:506), the
     /// caller standing in group 2 (:548), a declared secondary key with and without a filter (:590, :632), Ascending
-    /// false (:674), marks with MarkedOnly on (:716), a key the table does not define (:926), and all of these together
+    /// false (:673), marks with MarkedOnly on (:716), a key the table does not define (:926), and all of these together
     /// with a filter in group 4 (:884). Not measured, so the call keeps main's answer: a filter in group 1, 3, 5, 6 or
     /// 7 (no cell's caller sets one there; the copy reading every group empty says nothing of them) or on a FlowField,
     /// the caller in another group, a field sorted descending by SetAscending, marks with MarkedOnly off, MarkedOnly on
@@ -942,7 +948,7 @@ impl Session {
     /// (`lastTotal=0 lastCount=0`), while the caller still calculates them (:270-730: a codeunit procedure :289-382, through a
     /// Variant to RecordRef.GetTable :383-418, `Buffer.Proc(Head)` :419-456 and :475-499, `Head.Proc(Head)` :457-474 and
     /// :500-523; a Get of the copy :524, Copy of it :542, its own SetAutoCalcFields :560, a FlowFilter formula :578,
-    /// `Buffer.Proc(Head)` from a third table's OnInsert :598). Every fact the cells share, by equality: one or
+    /// `Buffer.Proc(Head)` from a third table's OnInsert :597). Every fact the cells share, by equality: one or
     /// one to three FlowFields with a CalcFormula of any method (Sum and Count, and Min, Max, Average, Exist and Lookup, one
     /// of them a Min a table extension declares, :627-730), every filter on a Normal field in
     /// group 0 or 2,
@@ -1036,24 +1042,31 @@ impl Session {
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter of the procedure of `call`, called by name, has
-    /// the facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit 48316d56, open;
+    /// the facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit 837ebca5, open;
     /// al-runner issue 9662), every fact by equality: a codeunit's procedure called from a test codeunit; an ad hoc key on
     /// one Normal field, which `st` stands on (`SetCurrentKey(Note)`); no filter
-    /// (`ByValue_TemporaryAdHocKey_ToStoredParameter` :755); the caller standing
+    /// (`ByValue_TemporaryAdHocKey_ToStoredParameter` :754), or one filter in group 0 on a Normal field of the primary key
+    /// (`ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter` :815, `SetRange("Line No.", 2, 3)`) or on the ad hoc key's
+    /// field (`ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter` :838, `SetRange(Note, 'a')`); the caller standing
     /// in group 0, ascending, no field sorted descending, no marks, MarkedOnly off, no SetLoadFields, the state
     /// [`plain_state`] names, of the session company and with no link filter. BC gives the parameter the primary key and
-    /// the view of a fresh record (`temp=No key=Head No.,Line No. view=VERSION(1) SORTING(Head No.,Line No.)`), where main
-    /// kept the ad hoc key.
+    /// the view of a fresh record (`temp=No key=Head No.,Line No. filters={} view=VERSION(1) SORTING(Head No.,Line No.)`),
+    /// where main kept the ad hoc key and the filter.
     fn temporary_adhoc_key_cell(&self, st: &RecordState, call: &ByValueCall) -> bool {
         let objects = &self.engine.program.objects;
         let table = objects[st.table as usize].table.as_ref();
         let normal = |field: usize| table.and_then(|t| t.fields.get(field)).is_some_and(|f| f.stored);
+        let primary_key_field = |field: usize| table.and_then(|t| t.keys.first()).is_some_and(|k| k.contains(&field));
         let Some((key, [adhoc_field])) = st.adhoc.as_ref().map(|(k, fields)| (*k, fields.as_slice())) else {
             return false;
         };
         objects[call.callee].kind == ObjKind::Codeunit
             && self.frames.last().is_some_and(|&o| Self::is_test_codeunit(&objects[o]))
-            && st.filters.is_empty()
+            && match st.filters.as_slice() {
+                [] => true,
+                [f] => f.group == 0 && normal(f.field) && (primary_key_field(f.field) || f.field == *adhoc_field),
+                _ => false,
+            }
             && key == st.key
             && normal(*adhoc_field)
             && st.filter_group == 0
