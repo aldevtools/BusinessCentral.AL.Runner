@@ -362,7 +362,9 @@ fn every_pinned_token_the_gate_accepts_is_a_citation_the_check_reads() {
         for line in text.lines() {
             if let Some((_, entry)) = line.split_once('\t')
                 && let Some(rest) = entry.strip_prefix("PINNED ")
-                && rest.starts_with("corpus:")
+                && rest
+                    .strip_prefix(al_test_cli::citation::PREFIX)
+                    .is_some_and(|r| r.starts_with(':'))
             {
                 assert_pinned_token(rest, &tsv.display().to_string());
             }
