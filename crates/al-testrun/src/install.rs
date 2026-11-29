@@ -369,34 +369,9 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
             for part in [Part::Company, Part::Database] {
                 let routines = app.part(part);
                 let closures: Vec<Closure> = routines.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
-                // A4 item 4 (owner decision 2026-10-19): the Company Triggers subscribers of the other installed apps run in
-                // the install session ([`company_open`]), an assumption until probe Q3. What they write, and what a
-                // per-company routine that reads it or shares a SingleInstance codeunit with them writes, relies on it: a
-                // test that touches such a table is a flagged pass. When one of them cannot run here, the routines do not
-                // run ([`run_apps_under_test`]).
-                if !dependency && part == Part::Company && !routines.is_empty() {
-                    let others: Vec<Closure> = company_open_subscribers(lowered, events, |o| {
-                        installed(lowered, o, app.app) && objs[o].app as usize != app.app
-                    })
-                    .into_iter()
-                    .map(|(o, r)| closure(lowered, o, r))
-                    .collect();
-                    let written: BTreeSet<u32> = others.iter().flat_map(|c| c.written.iter().copied()).collect();
-                    let singles: BTreeSet<usize> = others.iter().flat_map(|c| c.singles.iter().copied()).collect();
-                    for &t in &written {
-                        (out.assumed.entry(t as usize).or_default())
-                            .insert(al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps);
-                    }
-                    for c in &closures {
-                        if c.read.intersection(&written).next().is_some()
-                            || c.singles.intersection(&singles).next().is_some()
-                        {
-                            for &t in &c.written {
-                                (out.assumed.entry(t as usize).or_default())
-                                    .insert(al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps);
-                            }
-                        }
-                    }
+                if !dependency && part == Part::Company {
+                    let other = |o: usize| installed(lowered, o, app.app) && objs[o].app as usize != app.app;
+                    assume_other_company_triggers(lowered, events, &closures, other, &mut out);
                 }
                 if routines.len() < 2 {
                     continue;
@@ -481,12 +456,75 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
     out
 }
 
+/// A4 item 4 (owner decision 2026-10-19): the Company Triggers subscribers of the other installed apps run in app `app`'s
+/// install session before its per-company routines (`closures`, [`company_open`]), assumption
+/// `install-company-triggers-all-apps`. What they write, and what a per-company routine that reads it or shares a
+/// SingleInstance codeunit with them writes, relies on it: a test that touches such a table is a flagged pass. When one of
+/// them cannot run there, the routines do not run.
+fn assume_other_company_triggers(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    closures: &[Closure],
+    other_installed: impl Fn(usize) -> bool,
+    out: &mut InstallFacts,
+) {
+    if closures.is_empty() {
+        return;
+    }
+    let others: Vec<Closure> = company_open_subscribers(lowered, events, other_installed)
+        .into_iter()
+        .map(|(o, r)| closure(lowered, o, r))
+        .collect();
+    let written: BTreeSet<u32> = others.iter().flat_map(|c| c.written.iter().copied()).collect();
+    let singles: BTreeSet<usize> = others.iter().flat_map(|c| c.singles.iter().copied()).collect();
+    let mut mark = |t: u32| {
+        (out.assumed.entry(t as usize).or_default())
+            .insert(al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps);
+    };
+    for &t in &written {
+        mark(t);
+    }
+    for c in closures {
+        if c.read.intersection(&written).next().is_some() || c.singles.intersection(&singles).next().is_some() {
+            for &t in &c.written {
+                mark(t);
+            }
+        }
+    }
+}
+
+/// [`assume_other_company_triggers`] for the partner dependency apps, whose install session raises the Company Triggers
+/// too (`baseline_roots::RootRun::run_app`): installed before one are Microsoft's apps and the partner apps it depends on.
+/// A company data recipe that installs a partner app late keeps its marks (a flagged pass where a clean one would do).
+fn assume_partner_dependency_company_triggers(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    out: &mut InstallFacts,
+) {
+    let objs = &lowered.program.objects;
+    let view = InstallView::new(lowered, false);
+    let (toolkit, application, partner) = crate::install_orders::dependency_groups(lowered, &view, &BTreeSet::new());
+    let deps = depends_on(lowered);
+    for app in plan(lowered, events, true)
+        .iter()
+        .filter(|a| partner.contains(&(a.app as u32)))
+    {
+        let closures: Vec<Closure> = app.company.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
+        let other = |o: usize| {
+            let of = objs[o].app;
+            lowered.dependency[o] && (toolkit.contains(&of) || application.contains(&of) || deps[app.app].contains(&of))
+        };
+        assume_other_company_triggers(lowered, events, &closures, other, out);
+    }
+}
+
 /// The facts of `engine`'s program, worked out at the first ask. `AL_INSTALL_FACTS=1` prints them, and the shared
 /// tables the dependency apps' per-company install code writes (ADR-046 decision 4, "Not decided": not refused).
 pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered) -> &'a InstallFacts {
     engine.install_facts.get_or_init(|| {
         let mut f = facts(lowered, &engine.events);
         assume_by_id_install_tables(engine, lowered, &mut f);
+        assume_partner_dependency_company_triggers(lowered, &engine.events, &mut f);
         if std::env::var_os("AL_INSTALL_FACTS").is_some() {
             print_facts(lowered, &engine.events, &f);
         }
@@ -1155,10 +1193,9 @@ pub(crate) fn company_open(
     let unknown = session.apps_install_order_unknown().cloned().unwrap_or_default();
     let not_installed = session.apps_not_installed().cloned().unwrap_or_default();
     let objs = &lowered.program.objects;
-    if let Some(&(o, r)) = company_open_subscribers(lowered, &engine.events, |o| {
-        !lowered.dependency[o] && unknown.contains(&objs[o].app)
-    })
-    .first()
+    // An app whose install order against the installing app is not known: an app under test while an app under test
+    // installs, a partner dependency app while a partner dependency app installs (`InstallView`).
+    if let Some(&(o, r)) = company_open_subscribers(lowered, &engine.events, |o| unknown.contains(&objs[o].app)).first()
     {
         let what = format!("Company Triggers subscriber {} in app", label(lowered, o, r));
         return Err(Stopped {

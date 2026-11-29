@@ -83,6 +83,25 @@ pub(crate) fn split_microsoft(
         .partition(|&a| is_microsoft(lowered, a) || microsoft.iter().any(|&m| view.needs(m, a)))
 }
 
+/// The dependency apps that install before Company-Initialize (every app that is not under test and not in `late`), as
+/// (test-toolkit apps, Microsoft's application apps, partner apps): the three groups of the install baseline, in their
+/// install order (ADR-046 amendments 6 and 7).
+pub(crate) fn dependency_groups(
+    lowered: &Lowered,
+    view: &InstallView,
+    late: &BTreeSet<u32>,
+) -> (BTreeSet<u32>, BTreeSet<u32>, BTreeSet<u32>) {
+    let under_test = crate::install::apps_under_test(lowered);
+    let toolkit = crate::install::test_toolkit_apps(lowered);
+    let early: BTreeSet<u32> = (0..lowered.program.apps.len() as u32)
+        .filter(|a| !under_test.contains(a) && !late.contains(a))
+        .collect();
+    let (toolkit_group, app_group): (BTreeSet<u32>, BTreeSet<u32>) =
+        early.iter().copied().partition(|a| toolkit.contains(a));
+    let (app_group, partner_group) = split_microsoft(lowered, view, &app_group);
+    (toolkit_group, app_group, partner_group)
+}
+
 /// One kind of install run, for [`install_partner_apps`]: the dependency apps' install baseline or the apps under test.
 pub(crate) trait AppInstalls {
     /// What [`AppInstalls::rewind`] goes back to.

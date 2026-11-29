@@ -281,12 +281,8 @@ pub fn run_traced_halting(
     let view = crate::install::InstallView::new(lowered, false);
     let under_test = crate::install::apps_under_test(lowered);
     let late_group = late_apps.clone().unwrap_or_default();
-    let early_group: BTreeSet<u32> = (0..lowered.program.apps.len() as u32)
-        .filter(|a| !under_test.contains(a) && !late_group.contains(a))
-        .collect();
-    let (toolkit_group, app_group): (BTreeSet<u32>, BTreeSet<u32>) =
-        early_group.iter().copied().partition(|a| toolkit.contains(a));
-    let (app_group, partner_group) = crate::install_orders::split_microsoft(lowered, &view, &app_group);
+    let (toolkit_group, app_group, partner_group) =
+        crate::install_orders::dependency_groups(lowered, &view, &late_group);
     let mut partner_roots: Vec<(usize, usize, bool, bool)> = Vec::new();
     let mut partner_apps: Vec<u32> = Vec::new();
     for app in crate::install::plan(lowered, &engine.events, true) {
@@ -480,7 +476,7 @@ pub fn run_traced_halting(
             } else {
                 view.apply(&mut session, app, &late_group, &under_test);
             }
-            st.run_app(&mut session, &(k..end).collect::<Vec<_>>());
+            st.run_app(&mut session, &(k..end).collect::<Vec<_>>(), false);
             k = end;
             continue;
         }

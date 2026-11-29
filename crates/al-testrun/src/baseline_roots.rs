@@ -4,7 +4,8 @@
 //!
 //! One root of the dependency baseline (`RootRun::run_root`: install routine, Company-Initialize or a
 //! company build step), and the partner apps' roots as `install_orders::AppInstalls`
-//! (`DependencyInstalls`). Entry points: `RootRun`, `DependencyInstalls`.
+//! (`DependencyInstalls`), whose install session raises the Company Triggers before their per-company roots
+//! (`RootRun::run_app`). Entry points: `RootRun`, `DependencyInstalls`.
 
 use al_builtins::native::Signal;
 use al_sema::lower::Lowered;
@@ -196,22 +197,61 @@ impl RootRun<'_> {
         }
     }
 
-    /// ADR-046 amendment 9: backup-backed dependency installs visit selected companies, then the database part.
-    pub(crate) fn run_app(&mut self, session: &mut Session, roots: &[usize]) {
+    /// The Company Triggers of app `app`'s install session in `company` (`session_company`: the session company), the
+    /// way `install::install_app_under_test` raises them: a session without a client (`Session::set_install_without_client`),
+    /// a new install session for the group 1 filters, and the `Login` shape in the session company (al-vm
+    /// `group1_sessions.rs`, G1sInstallSessionTests.al:99).
+    fn open_company(
+        &mut self,
+        session: &mut Session,
+        skipped: &[al_vm::SkippedInstall],
+        app: u32,
+        session_company: bool,
+    ) -> Result<(), crate::install::Stopped> {
+        if self.install_app != Some(app) {
+            session.end_group1_install_session();
+            self.install_app = Some(app);
+        }
+        session.set_group1_install_shape(if session_company {
+            al_vm::group1_sessions::Group1InstallShape::Login(crate::login::after_login_subscribers(
+                self.lowered,
+                &session.engine.events,
+            ))
+        } else {
+            al_vm::group1_sessions::Group1InstallShape::Off
+        });
+        session.set_install_without_client(true);
+        let open = crate::install::company_open(self.lowered, session, skipped, true);
+        session.set_install_without_client(false);
+        session.end_group1_install_routine(open.is_ok());
+        session.set_group1_install_shape(al_vm::group1_sessions::Group1InstallShape::Off);
+        open
+    }
+
+    /// The install roots `roots` of one dependency app. ADR-046 amendment 9: backup-backed dependency installs visit the
+    /// selected companies, then the database part. `partner`: the app is one of the partner apps, installed after every
+    /// Microsoft app (amendment 7, `install_orders.rs`); its install session raises the Company Triggers in the session
+    /// company before its per-company roots, as for an app under test ([`crate::install::company_open`]): its own
+    /// subscribers run there (record/BfInstallTests.al:125-140; an OnAfterLogin subscriber of a cross app, raised in its own
+    /// install session: install-upgrade/G1sInstallSessionTests.al:99 with tests/al-language-xapp-a/G1sXaInstall.al:116-124),
+    /// and those of the apps installed before it (assumption `install-company-triggers-all-apps`). How Microsoft's apps
+    /// came into the database is not measured: their install keeps the plain run of the roots.
+    pub(crate) fn run_app(&mut self, session: &mut Session, roots: &[usize], partner: bool) {
         let company_roots: Vec<_> = roots.iter().copied().filter(|&k| !self.roots[k].3).collect();
         let database_roots: Vec<_> = roots.iter().copied().filter(|&k| self.roots[k].3).collect();
-        if company_roots.is_empty() || session.engine.test_data.is_none() || session.companies().len() < 2 {
+        let backup = session.engine.test_data.is_some() && session.companies().len() >= 2;
+        if company_roots.is_empty() || !(backup || partner) {
             for k in roots {
                 self.run_root(session, *k);
             }
             return;
         }
-
-        let companies = if session.companies().is_empty() {
-            vec![self.company_name.clone()]
-        } else {
+        let companies = if backup {
             session.companies().to_vec()
+        } else {
+            vec![self.company_name.clone()]
         };
+        let app = self.lowered.program.objects[self.roots[company_roots[0]].0].app;
         for company in companies {
             session.reset_single_instances();
             session.set_company(&company);
@@ -220,7 +260,7 @@ impl RootRun<'_> {
                 .iter()
                 .map(|root| al_vm::SkippedInstall::new(root.tables.clone(), root.cause.clone()))
                 .collect();
-            match crate::install::company_open(self.lowered, session, &skipped, true) {
+            match self.open_company(session, &skipped, app, company == self.company_name) {
                 Ok(()) => {
                     session.commit_transaction();
                     for &k in &company_roots {
@@ -253,6 +293,18 @@ impl RootRun<'_> {
                         (&company, &self.company_name),
                         &refused,
                     );
+                    // A partner dependency app's Company Triggers that could not run keep the result the runner gave
+                    // before it raised them there: what they wrote is rolled back, and the per-company roots run without
+                    // them, as they did then. Not when the session state after the roll back is not known.
+                    if !backup && unknown.is_none() {
+                        self.notes.push(format!(
+                            "Company Triggers in the install session of a partner dependency app could not run, and its install code ran without them: {why}"
+                        ));
+                        for &k in &company_roots {
+                            self.run_root_in_company(session, k, &company);
+                        }
+                        continue;
+                    }
                     for s in skipped.drain(skipped_before..) {
                         self.stopped.push(StoppedRoot {
                             tables: s.tables,
@@ -335,7 +387,7 @@ impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
         let roots: Vec<_> = (self.from..self.to)
             .filter(|&k| self.run.lowered.program.objects[self.run.roots[k].0].app == app)
             .collect();
-        self.run.run_app(session, &roots);
+        self.run.run_app(session, &roots, true);
     }
 
     fn refuse(&mut self, tables: BTreeSet<u32>, why: String) {
