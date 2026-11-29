@@ -165,19 +165,20 @@ impl Session {
         Ok(())
     }
 
-    /// `CurrentClientType` in the test session under `--no-client`: ODataV4 in a test method on the measured major (al-runner
-    /// issue 8028, the reporter's measurement; where in the test the reporter read it is not stated), marking
-    /// `no-client-session`. Outside a test method (login code, a test codeunit's OnRun, before the first test) and on the other
-    /// majors it is not measured: refused.
-    pub(crate) fn no_client_client_type(&self) -> Result<(), Signal> {
+    /// The client type of the test session under `--no-client`, read by `what` (CurrentClientType, or GetUrl with
+    /// ClientType::Current in `geturl.rs`): ODataV4 in a test method on the measured major (al-runner issue 8028, the
+    /// reporter's measurement; where in the test the reporter read it is not stated), marking `no-client-session`. Outside a
+    /// test method (login code, a test codeunit's OnRun, before the first test) and on the other majors it is not measured:
+    /// refused.
+    pub(crate) fn no_client_client_type(&self, what: &str) -> Result<&'static str, Signal> {
         if !self.no_client_measured() {
-            return Err(Self::no_client_unmeasured_major("CurrentClientType"));
+            return Err(Self::no_client_unmeasured_major(what));
         }
         if self.ui_state.scope.is_none() {
-            return Err(self.no_client_refusal("CurrentClientType outside a test method"));
+            return Err(self.no_client_refusal(&format!("{what} outside a test method")));
         }
         assume(Assumption::NoClientSession);
-        Ok(())
+        Ok("ODataV4")
     }
 
     /// The refusal of `what`, a dialog or call shape no probe covers in a session without a client.

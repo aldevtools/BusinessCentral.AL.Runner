@@ -391,7 +391,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `flowfields.rs`: FlowFields, FlowFilters, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
-- `geturl.rs`: `GetUrl` for `ClientType::Web`, Default, Windows. Entry: `Session::get_url`.
+- `geturl.rs`: `GetUrl` for `ClientType::Web`, Default, Windows, the service types, and Current under `--no-client`. Entry: `Session::get_url`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.
 - `assigned_audit.rs`: Assigned audit fields. Entry: `Session::audit_write`.

@@ -271,7 +271,7 @@ impl Session {
             // refused (al-runner issue 8028, the reporter's measurement on BC; `clientless.rs`). A page background task worker
             // refuses it before here (`clientless_guard`).
             ids::SESSION_CURRENTCLIENTTYPE_1 if self.no_client_test_session() => {
-                self.no_client_client_type().map(|()| client_type_named("ODataV4"))
+                self.no_client_client_type("CurrentClientType").map(client_type_named)
             }
             ids::SESSION_CURRENTCLIENTTYPE_1 => Ok(client_type(self.host.identity.current_client_type())),
             ids::SESSION_DEFAULTCLIENTTYPE_1 => Ok(client_type(self.host.identity.default_client_type())),
