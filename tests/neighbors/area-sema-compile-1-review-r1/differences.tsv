@@ -1,0 +1,5 @@
+# key	entry
+# Every call form here compiles on head as on main (the AL0130 and AL0133 checks judge only the call site of
+# must-not-compile 2628, 2640 and 3833: a procedure of a codeunit, no `with`, the measured owner and receiver).
+# Main's answer, kept on head: the five AL0133 call forms pass; the nine Clear call forms are not run, refused at
+# lowering with "`<expr>` is not assignable" on both binaries. No test differs.

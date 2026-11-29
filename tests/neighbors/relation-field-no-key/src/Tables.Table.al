@@ -86,6 +86,27 @@ table 50106 "NB RFN Three"
     }
 }
 
+table 50107 "NB RFN One Int"
+{
+    fields
+    {
+        field(1; Desc; Text[30]) { }
+        field(5; No; Integer) { }
+    }
+    keys
+    {
+        key(PK; No) { Clustered = true; }
+    }
+}
+
+table 50108 "NB RFN One Code10"
+{
+    fields
+    {
+        field(1; K1; Code[10]) { }
+    }
+}
+
 // The source fields. The primary key is (Id, KeyCode), so KeyCode is inside its own key.
 table 50110 "NB RFN Source"
 {
@@ -108,6 +129,7 @@ table 50110 "NB RFN Source"
         field(25; CodeToThree; Code[20]) { TableRelation = "NB RFN Three"; }
         field(26; Code30ToCodeText; Code[30]) { TableRelation = "NB RFN Code Text"; }
         field(27; BigToIntCode; BigInteger) { TableRelation = "NB RFN Int Code"; }
+        field(28; CodeToIntCodeNotBlank; Code[20]) { NotBlank = true; TableRelation = "NB RFN Int Code"; }
     }
     keys
     {
@@ -140,13 +162,15 @@ table 50112 "NB RFN Source Own Two"
     }
 }
 
-// A field inside its own key of another shape: (Code, Integer), the Code field first.
+// A source keyed (Code, Integer), the shape of issue 8592: the Code field first.
 table 50113 "NB RFN Source Code First"
 {
     fields
     {
         field(1; KeyCode; Code[20]) { TableRelation = "NB RFN One Code"; }
-        field(2; Id; Integer) { }
+        field(2; Id; Integer) { TableRelation = "NB RFN One Int"; }
+        field(10; Control; Code[20]) { TableRelation = "NB RFN One Code"; }
+        field(11; IntToOneCode; Integer) { TableRelation = "NB RFN One Code"; }
     }
     keys
     {
@@ -160,5 +184,90 @@ table 50114 "NB RFN Source Own One"
     fields
     {
         field(1; KeyCode; Code[20]) { TableRelation = "NB RFN One Code"; }
+    }
+}
+
+// The (Code, Integer) key with NotBlank on both key fields.
+table 50115 "NB RFN Source Code First NB"
+{
+    fields
+    {
+        field(1; KeyCode; Code[20]) { NotBlank = true; TableRelation = "NB RFN One Code"; }
+        field(2; Id; Integer) { NotBlank = true; TableRelation = "NB RFN One Int"; }
+    }
+    keys
+    {
+        key(PK; KeyCode, Id) { Clustered = true; }
+    }
+}
+
+// Next to the (Code, Integer) key: (Code, Code), a third key field, a Code[10] key field, the first field onto a two-field key.
+table 50116 "NB RFN Source Code Code"
+{
+    fields
+    {
+        field(1; KeyCode; Code[20]) { TableRelation = "NB RFN One Code"; }
+        field(2; Second; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; KeyCode, Second) { Clustered = true; }
+    }
+}
+
+table 50117 "NB RFN Source Code Int Int"
+{
+    fields
+    {
+        field(1; KeyCode; Code[20]) { TableRelation = "NB RFN One Code"; }
+        field(2; L1; Integer) { }
+        field(3; L2; Integer) { }
+    }
+    keys
+    {
+        key(PK; KeyCode, L1, L2) { Clustered = true; }
+    }
+}
+
+table 50118 "NB RFN Source Code10 Int"
+{
+    fields
+    {
+        field(1; KeyCode; Code[10]) { TableRelation = "NB RFN One Code10"; }
+        field(2; Id; Integer) { }
+    }
+    keys
+    {
+        key(PK; KeyCode, Id) { Clustered = true; }
+    }
+}
+
+table 50119 "NB RFN Source Code Int Two"
+{
+    fields
+    {
+        field(1; KeyCode; Code[20]) { TableRelation = "NB RFN Code Int"; }
+        field(2; Id; Integer) { }
+    }
+    keys
+    {
+        key(PK; KeyCode, Id) { Clustered = true; }
+    }
+}
+
+// A whole Code[20] key with NotBlank, and a whole Integer key.
+table 50120 "NB RFN Source Own One NB"
+{
+    fields
+    {
+        field(1; KeyCode; Code[20]) { NotBlank = true; TableRelation = "NB RFN One Code"; }
+    }
+}
+
+table 50121 "NB RFN Source Own Int"
+{
+    fields
+    {
+        field(1; Id; Integer) { TableRelation = "NB RFN One Int"; }
     }
 }

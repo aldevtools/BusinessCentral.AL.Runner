@@ -11,8 +11,8 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("RecordRef.GetTableVariant#1", |c, r, a| {
         c.ref_op("RecordRef.GetTableVariant#1", r, a)
     }),
-    // `FieldRef.SetRange`, `FieldRef.SetFilter` and `Record.SetRange` by how their values are written (lowering picks them,
-    // al-sema `setrange_written`): the VM converts a value of another type than the field's by it.
+    // `FieldRef.SetRange`, `FieldRef.SetFilter`, `Record.SetRange` and `Record.SetFilter` by how their values are written
+    // (lowering picks them, al-sema `setrange_written`): the VM converts a value of another type than the field's by it.
     ("FieldRef.SetRangeTyped#1", |c, r, a| {
         c.ref_op("FieldRef.SetRangeTyped#1", r, a)
     }),
@@ -28,7 +28,17 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("FieldRef.SetFilterVariant#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterVariant#1", r, a)
     }),
+    ("FieldRef.SetRangeFieldRefValue#1", |c, r, a| {
+        c.ref_op("FieldRef.SetRangeFieldRefValue#1", r, a)
+    }),
     ("Record.SetRangeVariant#1", |c, r, a| c.record_setrange_variant(r, a)),
+    ("Record.SetRangeFieldRefValue#1", |c, r, a| {
+        c.record_setrange_fieldref_value(r, a)
+    }),
+    ("Record.SetRangeVariantFieldRefValue#1", |c, r, a| {
+        c.record_setrange_variant_fieldref_value(r, a)
+    }),
+    ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
     // `TestField.SetValue(V)` with a Variant argument (lowering picks it): an Enum or Option control reads a Text in it by
     // ordinal digits (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank).
