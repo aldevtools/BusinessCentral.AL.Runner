@@ -138,6 +138,11 @@ pub trait Ctx: FormatCtx {
     fn gate(&self, _gate: al_version::Gate) -> bool {
         true
     }
+    /// Whether the run's major is one the assumption entries measured (each supported major); a context with no target
+    /// answers yes, as the VM does.
+    fn supported_major(&self) -> bool {
+        true
+    }
     /// `al_version::http_probe_1424_measured` for the run's target: the minors on which the HTTP shapes of corpus PR 1424
     /// were measured. Without a target nothing is measured.
     fn http_probe_1424_measured(&self) -> bool {
@@ -440,6 +445,11 @@ pub trait Ctx: FormatCtx {
     fn collect_error(&mut self, _info: &Value) -> bool {
         false
     }
+    /// How many `[ErrorBehavior(Collect)]` scopes are open, how many errors they hold and how many of those are Internal
+    /// ones, `(open, held, held Internal)`; `(0, 0, 0)` in a context without collecting scopes.
+    fn error_scopes_open_and_held(&self) -> (usize, usize, usize) {
+        (0, 0, 0)
+    }
     /// The session's media objects and media sets (`Media` and `MediaSet` fields).
     fn media_store(&mut self) -> Option<&mut crate::media::MediaStore> {
         None
@@ -474,6 +484,12 @@ pub trait Ctx: FormatCtx {
     fn fs_write(&mut self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("this context has no file system".into())
     }
+    /// Writes a byte copy of the file at `from` (read with [`Ctx::fs_read_to_move`]) to `to`, or, with no `from`, bytes no
+    /// file AL code knows holds (a buffer that carried a mark): as [`Ctx::fs_write`], but the bytes are not content AL code
+    /// knows unless `from` held such content.
+    fn fs_write_moved(&mut self, _from: Option<&str>, to: &str, bytes: &[u8]) -> Result<(), String> {
+        self.fs_write(to, bytes)
+    }
     /// Deletes the file at `path`; `false` if there was none.
     fn fs_remove(&mut self, _path: &str) -> Result<bool, Signal> {
         Err(Signal::Unsupported("File: this context has no file system".into()))
@@ -494,6 +510,10 @@ pub trait Ctx: FormatCtx {
     }
     /// `File.Create` or `File.Open` opened an AL File on `path` (not a temporary file); it holds the file until `fs_closed`.
     fn fs_opened(&mut self, _path: &str) {}
+    /// `File.Open` opened `buffer`, the AL File's copy of the file at `path`, after `fs_read_to_open` or `fs_placeholder`.
+    fn fs_opened_buffer(&mut self, _path: &str, _buffer: &crate::stream::BlobRef) {}
+    /// `File.Close` of a File opened for writing is about to write `buffer` to its file.
+    fn fs_closing_write(&mut self, _buffer: &crate::stream::BlobRef) {}
     /// `File.Close` closed an AL File that was open on `path` (not a temporary file), after the close wrote what it writes.
     fn fs_closed(&mut self, _path: &str, _handle: &crate::file::FileHandle) {}
     /// Whether `Clear` of a DotNet variable holding the host object `handle` of type `clr_type` changes nothing AL can see, so

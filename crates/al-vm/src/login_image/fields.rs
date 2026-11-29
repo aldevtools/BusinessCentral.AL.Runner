@@ -93,6 +93,9 @@ canon_by_debug!(
     al_host::random::NetRandom,
     crate::blob_transfer::Sources,
     crate::EncryptionKey,
+    crate::HeldLogins,
+    crate::records::blob_saves::BlobSaves,
+    crate::records::demo_written::DemoWritten,
 );
 
 impl<T: std::fmt::Debug> Canon for Option<T> {

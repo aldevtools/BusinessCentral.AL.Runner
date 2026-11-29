@@ -312,6 +312,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         expr_tys: _,
         reads_var_max_len: _,
         local: _,
+        internal: _,
     } = r;
     field_opt(v, field, TableOf::Trigger);
     for a in attributes {
@@ -603,9 +604,10 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             }
             walk_args(args, v);
         }
-        Expr::TddFit { inner, .. } | Expr::FitOrRefuse { inner, .. } | Expr::VarSectionValue(inner) => {
-            walk_expr(inner, v)
-        }
+        Expr::TddFit { inner, .. }
+        | Expr::FitOrRefuse { inner, .. }
+        | Expr::VarSectionValue(inner)
+        | Expr::CompoundFieldValue(inner) => walk_expr(inner, v),
         Expr::TddStub { stub: _, args, ty } => {
             if let Some(t) = ty {
                 walk_rt(t, v);
@@ -1195,6 +1197,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         source_syntax: _,
         places_table,
         places_field,
+        measured_field: _,
     } = c;
     field_opt(v, field, table);
     field_opt(v, places_field, TableOf::object(*places_table));
@@ -1240,6 +1243,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         default_rendering_layout: _,
         default_layout_kind: _,
         layout_properties: _,
+        extension_layouts: _,
     } = r;
     let tables: Vec<Option<usize>> = items.iter().map(|i| i.table).collect();
     for i in items {

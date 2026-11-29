@@ -73,6 +73,7 @@ impl Session {
             xp_pass_views: _,
             frames: _,
             next_interface_call: _,
+            next_own_locals: _,
             xp_unlinked_passes: _,
             xp_link_hidden: _,
             call_stack: _,
@@ -102,6 +103,10 @@ impl Session {
             install_without_client: _,
             // Carried: `Baseline::company_built`.
             company_built: _,
+            // Carried: `Baseline::held_logins`.
+            held_logins: _,
+            // Carried: `Baseline::codeunit_left`.
+            codeunit_left: _,
             demo_written: _,
             gl_setup_written: _,
             setup_caption_read_early: _,
@@ -163,11 +168,14 @@ impl Session {
             validate_events: _,
             validate_site: _,
             validate_sites: _,
+            write_trigger_runs: _,
             plain_proc_xrec: _,
             ext_xrec_triggers: _,
             ext_before_watch: _,
+            row_code_unmeasured: _,
             shared_proc_xrec: _,
             iface_frames: _,
+            run_callers: _,
             cx: _,
             // Carried: `Baseline::install_rows` (the session has no baseline, so it is empty).
             baseline_rows: _,
@@ -183,6 +191,7 @@ impl Session {
             in_test_codeunit: _,
             isolation_from_hub: _,
             hub_disabled: _,
+            blob_saves: _,
             iso_min: _,
             runner_permission_step: _,
             runner_host: _,
@@ -358,6 +367,7 @@ impl Session {
                 (!self.in_test_codeunit, "in_test_codeunit"),
                 (!self.isolation_from_hub, "isolation_from_hub"),
                 (!self.hub_disabled, "hub_disabled"),
+                (self.blob_saves.is_default(), "blob_saves"),
                 (self.test_object.is_none(), "test_object"),
                 (self.http_policy.is_none(), "http_policy"),
                 (self.tdd_reached.is_empty(), "tdd_reached"),
@@ -386,6 +396,7 @@ impl Session {
             [
                 (self.variant_refs.as_new(), "variant_refs"),
                 (self.temp_blob_impl_fields.as_new(), "temp_blob_impl_fields"),
+                (self.global_group1.is_empty(), "global_group1"),
             ]
             .into_iter()
             .find_map(|(holds, field)| (!holds).then_some(field))
@@ -448,7 +459,7 @@ impl Session {
 /// The first field of the transaction state, as `tx.<field>`, that does not hold what a new session holds
 /// ([`crate::state::TxState::fresh`]); `None` when each does. Not checked: what a Commit leaves for a later test to read
 /// (`phase`, `transaction_type`, `type_origin`, `lock_timeout`, `lock_timeout_duration`, `committed_row_version`,
-/// `commit_counter`, `write_counts`, `rolled_back`, `last_commit_wrote`), which the callers decide: no transaction is
+/// `commit_counter`, `write_counts`, `ended`, `rolled_back`, `last_commit_wrote`), which the callers decide: no transaction is
 /// open and no call left anything behind.
 pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> {
     let crate::state::TxState {
@@ -465,6 +476,7 @@ pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> 
         committed_row_version: _,
         commit_counter: _,
         write_counts: _,
+        ended: _,
         rolled_back: _,
         rollback_unpinned,
         rollback_kind,

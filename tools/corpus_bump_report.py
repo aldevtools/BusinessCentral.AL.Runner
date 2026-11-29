@@ -12,7 +12,7 @@ JUnit files of the old pin (before/) and the new pin (after/).
 The body lists what is left for a person and decides none of it: a regression (ADR-065: a case not in the
 not-passing lists that does not pass), a case that fails on the
 new pin and did not on the old one, an assumption whose corpus pin landed, a corpus guard without a gate, a
-harness count, a stale golden file. Each list is cut to stay under GitHub's limit of 65536 characters, with the full count.
+harness count, a stale golden file, a rename-map error (ADR-065 amendment 1). Each list is cut to stay under GitHub's limit of 65536 characters, with the full count.
 """
 import json
 import os
@@ -103,7 +103,14 @@ def main(d):
     body.append("The bot does not merge. It changed only the corpus pin, `oracle/`, the harness counts in "
                 "`crates/al-test-cli/tests/corpus_harness.rs` and the not-passing lists `metrics/*/not-passing*.txt` "
                 "(ADR-065): lines for new oracle cases that do not pass, and the deletion of stale lines. It never "
-                "adds a line for a case the old oracle had.")
+                "adds a line for a case the old oracle had. In `crates/` and `docs/` it changed only citations by "
+                "name, rewritten to the new pin (ADR-065 amendment 2).")
+    rewrote = [l.strip()[len("rewrote "):] for l in read(d, "bump.log").splitlines()
+               if l.strip().startswith("rewrote ")]
+    if rewrote:
+        body.append("")
+        body.append("Files whose citations by name the bump rewrote:")
+        body.extend(f"- `{f}`" for f in capped(rewrote))
 
     left = []
     lost = regressions(read(d, "diff.txt"))
@@ -130,6 +137,17 @@ def main(d):
         left.append(("Golden files compiled into the runtime are stale (`crates/al-builtins/src/pinned_columns.rs`): "
                      "regenerate with `UPDATE_GOLDEN=1 cargo test --release -p al-test-cli --test corpus_resolve_deps "
                      "-- --ignored` and review the diff", [quote(read(d, "golden.txt"))]))
+    renames = [l.strip() for l in read(d, "diff.txt").splitlines()
+               if l.startswith("error: ") and "(ADR-065 amendment 1)" in l]
+    if renames:
+        left.append(("Rename-map errors (ADR-065 amendment 1): a renamed or moved case that lost its pass, or a "
+                     "passing case the corpus rename map sends to no oracle. Fix the code or the corpus map line",
+                     capped(renames)))
+    unrewritten = [l.strip()[len("not rewritten: "):] for l in read(d, "bump.log").splitlines()
+                   if l.strip().startswith("not rewritten: ")]
+    if unrewritten:
+        left.append(("Citations by name the bump did not rewrite (ADR-065 amendment 2): a test the rename map splits "
+                     "or removes. Cite the new test by hand; the citations test fails until then", capped(unrewritten)))
     warnings = [l.strip() for l in read(d, "bump.log").splitlines() if "WARNING" in l]
     if warnings:
         left.append(("Warnings of the bump script", capped(warnings)))

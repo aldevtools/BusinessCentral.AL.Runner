@@ -13,6 +13,9 @@ use crate::workspace::{ObjKind, Resolution, Workspace};
 use al_ir as ir;
 use al_syntax::{SyntaxKind, ast};
 
+mod column_source;
+use column_source::ColumnSource;
+
 /// Report properties that change nothing a processing run can observe.
 const INERT_OBJECT_PROPERTIES: &[&str] = &[
     "caption",
@@ -154,6 +157,8 @@ pub struct Layout {
     pub default_rendering: Option<String>,
     /// `ir::Report::layout_properties`.
     pub layout_properties: Vec<String>,
+    /// `ir::Report::extension_layouts`.
+    pub extension_layouts: Vec<String>,
 }
 
 /// The entries of a `labels` section: `Name = 'text'` with optional `Comment`, `MaxLength` and `Locked` after a comma,
@@ -431,6 +436,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             .properties()
             .find(|p| p.name().eq_ignore_ascii_case("DefaultRenderingLayout"))
             .map(|p| p.value_text().trim().trim_matches('"').to_string()),
+        extension_layouts: Vec::new(),
     };
     for p in obj.properties() {
         let (name, value) = (p.name().to_ascii_lowercase(), p.value_text());
@@ -837,6 +843,9 @@ pub struct ExtLayout {
     /// Why a run that renders output cannot run: the layouts of a `rendering` section. They change no dataset, so a
     /// Report.SaveAs as Xml runs (reports/layouts-saveas/ReportExtensionSaveAs.al:194-201, :252-260).
     pub output: Vec<String>,
+    /// The `Type` of each layout of its `rendering` section, lower-case, and the name of each layout section of another
+    /// kind (`ir::Report::extension_layouts`).
+    pub layouts: Vec<String>,
 }
 
 /// Whether a reportextension changes the run: a routine or trigger of its own, or a section other than `requestpage`. The
@@ -859,6 +868,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
         reasons: Vec::new(),
         labels: Vec::new(),
         output: Vec::new(),
+        layouts: Vec::new(),
     };
     for p in obj.properties() {
         let name = p.name().to_ascii_lowercase();
@@ -951,9 +961,16 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
                 Ok(l) => out.labels.extend(l),
                 Err(why) => out.reasons.push(format!("reportextension {why}")),
             },
-            n if LAYOUT_SECTIONS.contains(&n) => out
-                .output
-                .push(format!("reportextension section {n} (a layout) is not supported yet")),
+            n if LAYOUT_SECTIONS.contains(&n) => {
+                out.output
+                    .push(format!("reportextension section {n} (a layout) is not supported yet"));
+                if n == "rendering" {
+                    out.layouts
+                        .extend(rendering_layouts(obj).into_iter().map(|(_, kind, ..)| kind));
+                } else {
+                    out.layouts.push(n.to_string());
+                }
+            }
             other => out
                 .reasons
                 .push(format!("reportextension section {other} is not supported yet")),
@@ -1008,6 +1025,11 @@ struct Owner<'a> {
     column_syntax: HashMap<usize, ir::SourceSyntax>,
     /// The table of each global `Record` variable the object declares, by lower-case name.
     record_globals: HashMap<String, usize>,
+    /// The object is a report, not a reportextension: only a report's own columns take a dotted item qualifier.
+    report_itself: bool,
+    /// Set by [`build`] from [`dotted_columns_on`]: the report's columns qualified with their own item's dotted name take their
+    /// field, and the run is flagged.
+    dotted_on: bool,
 }
 
 impl<'a> Owner<'a> {
@@ -1059,23 +1081,19 @@ impl<'a> Owner<'a> {
             column_routines,
             column_syntax,
             record_globals,
+            report_itself: obj.kind().eq_ignore_ascii_case("report"),
+            dotted_on: false,
         }
     }
 
     /// `(table, field position)` of a source `Global.Field`, where `Global` is a global Record variable of the object.
-    fn global_record_field(&self, source: &str) -> Option<(usize, usize)> {
-        let parts = split_outside_quotes(source.trim());
-        let [var, member] = parts.as_slice() else {
-            return None;
-        };
-        let table = *self
-            .record_globals
-            .get(&crate::scan::unquote_double(var).to_lowercase())?;
-        let member = crate::scan::unquote_double(member);
+    fn global_record_field(&self, source: &ColumnSource) -> Option<(usize, usize)> {
+        let (var, member) = source.qualified()?;
+        let table = *self.record_globals.get(&var.to_lowercase())?;
         let pos = self.members[table]
             .fields
             .iter()
-            .position(|f| f.name.eq_ignore_ascii_case(&member))?;
+            .position(|f| f.name.eq_ignore_ascii_case(member))?;
         Some((table, pos))
     }
 
@@ -1137,26 +1155,53 @@ impl<'a> Owner<'a> {
                         .iter()
                         .position(|f| f.name.eq_ignore_ascii_case(&source))
                 });
-                // `Item.Field` on the item's own table (reports/layouts-saveas/BcXmlBlobObjects.al: `Row.Data`).
+                // `Item.Field` on the item's own table (reports/layouts-saveas/BcXmlBlobObjects.al: `Row.Data`). The split
+                // skips a dot inside a quoted name; a qualifier that holds one names its own item's field only when `build`
+                // admits the report's dotted columns (`dotted_columns_on`), else it names no field. Another item's dotted
+                // name takes main's rule, as an undotted one does (`caption_sources`).
+                let source = ColumnSource::of(&c);
+                // (position, the names as declared) of `Item.Field`.
                 let item_field = table.and_then(|t| {
                     let item = crate::scan::unquote_double(sec.args().first()?);
-                    let source = args.get(1)?;
-                    let (qualifier, member) = source.trim().split_once('.')?;
-                    if !crate::scan::unquote_double(qualifier).eq_ignore_ascii_case(&item) {
+                    let (qualifier, member) = source.qualified()?;
+                    let fields = &self.members[t].fields;
+                    if qualifier.contains('.') {
+                        let pos = fields.iter().position(|f| f.name == member);
+                        return pos
+                            .filter(|_| self.dotted_on && qualifier == item)
+                            .map(|pos| (pos, true));
+                    }
+                    if !qualifier.eq_ignore_ascii_case(&item) {
                         return None;
                     }
-                    let member = crate::scan::unquote_double(member);
-                    self.members[t]
-                        .fields
-                        .iter()
-                        .position(|f| f.name.eq_ignore_ascii_case(&member))
+                    let pos = fields.iter().position(|f| f.name.eq_ignore_ascii_case(member))?;
+                    Some((pos, qualifier == item && fields[pos].name == member))
                 });
+                // A bare field or `Item.Field` written with the names as declared, of the report itself: the rule of a
+                // measured shape (`column_source::measured_field`).
+                let written = match (field, item_field) {
+                    (Some(pos), _) if table.is_some_and(|t| self.members[t].fields[pos].name == source.parts[0]) => {
+                        Some((pos, column_source::Written::Bare))
+                    }
+                    (None, Some((pos, true))) => {
+                        let dotted = source.dotted();
+                        Some((pos, column_source::Written::Qualified { dotted }))
+                    }
+                    _ => None,
+                };
+                let measured_field = match (table, written) {
+                    (Some(t), Some((pos, how))) if self.report_itself => {
+                        column_source::measured_field(&self.members[t].fields[pos], t, &c, how)
+                    }
+                    _ => ir::MeasuredField::None,
+                };
+                let item_field = item_field.map(|(pos, _)| pos);
                 // The field whose DecimalPlaces decide the `decimalformatter`: the bare field, `Item.Field` of the own item, or
                 // `Global.Field` of a global Record variable of the object (reports/dataset/DatasetDecimalPlacesValueOrigins.al:241
                 // `Row.D05`, :365 `RecLiteral.D05`). A field of another data item keeps the default.
                 let places = match (field, item_field) {
                     (Some(f), _) | (None, Some(f)) => table.map(|t| (t, f)),
-                    _ => self.global_record_field(args.get(1).map(String::as_str).unwrap_or_default()),
+                    _ => self.global_record_field(&source),
                 };
                 ir::ReportColumn {
                     name,
@@ -1180,6 +1225,7 @@ impl<'a> Owner<'a> {
                         .unwrap_or_default(),
                     places_table: places.map(|p| p.0),
                     places_field: places.map(|p| p.1),
+                    measured_field,
                 }
             })
             .collect()
@@ -1209,24 +1255,6 @@ fn source_syntax(r: &ast::Routine) -> ir::SourceSyntax {
         }
         _ => ir::SourceSyntax::Other,
     }
-}
-
-/// `s` split at each dot outside double quotes.
-fn split_outside_quotes(s: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let (mut start, mut quoted) = (0, false);
-    for (i, c) in s.char_indices() {
-        match c {
-            '"' => quoted = !quoted,
-            '.' if !quoted => {
-                out.push(&s[start..i]);
-                start = i + 1;
-            }
-            _ => {}
-        }
-    }
-    out.push(&s[start..]);
-    out
 }
 
 /// An enclosing data item a `DataItemLinkReference` names: its index and its table.
@@ -1380,10 +1408,11 @@ fn caption_sources(members: &crate::members::MemberTable, raw: &[RawItem], items
             if k >= items[i].columns.len() {
                 break;
             }
-            let Some(parts) = sec.arg_name_parts(1).filter(|p| p.len() == 2) else {
+            let source = ColumnSource::of(sec);
+            let Some((qualifier, member)) = source.qualified() else {
                 continue;
             };
-            let Some(j) = raw.iter().position(|r| r.name.eq_ignore_ascii_case(&parts[0])) else {
+            let Some(j) = raw.iter().position(|r| r.name.eq_ignore_ascii_case(qualifier)) else {
                 continue;
             };
             // A field of a data item nested below the column's own: BC writes the value that item's first row holds
@@ -1413,7 +1442,7 @@ fn caption_sources(members: &crate::members::MemberTable, raw: &[RawItem], items
             let pos = members[t]
                 .fields
                 .iter()
-                .position(|f| f.name.eq_ignore_ascii_case(&parts[1]));
+                .position(|f| f.name.eq_ignore_ascii_case(member));
             if let Some(pos) = pos {
                 let c = &mut items[i].columns[k];
                 c.caption_table = Some(t);
@@ -1455,7 +1484,8 @@ fn request_rec_routines(o: &Owner, obj: &ast::Object) -> Vec<usize> {
 /// The IR of report `cx.oi`. `reasons` are what the lowering of the item variables found.
 pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::Report {
     let layout = cx.layout;
-    let o = Owner::new(cx.ws, cx.members, cx.file, cx.oi, cx.routine_at, obj);
+    let mut o = Owner::new(cx.ws, cx.members, cx.file, cx.oi, cx.routine_at, obj);
+    o.dotted_on = column_source::dotted_columns_on(cx);
     let mut items: Vec<ir::ReportItem> = Vec::new();
     for raw in &layout.items {
         let slot = cx.slots.get(&raw.name.to_lowercase()).copied();
@@ -1474,6 +1504,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         items.push(item);
     }
     caption_sources(cx.members, &layout.items, &mut items);
+    column_source::parent_fields(cx.members, &layout.items, &mut items);
     reasons.extend(layout.reasons.iter().cloned());
     ir::Report {
         processing_only: layout.processing_only,
@@ -1486,7 +1517,15 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         on_post: object_trigger(&o, obj, "OnPostReport"),
         on_pre_rendering: object_trigger(&o, obj, "OnPreRendering"),
         extensions: cx.extensions.clone(),
-        assumes: cx.extension_assumes.clone(),
+        assumes: cx
+            .extension_assumes
+            .iter()
+            .copied()
+            .chain(
+                o.dotted_on
+                    .then_some(al_builtins::assumptions::Assumption::ReportColumnDottedItemQualifier),
+            )
+            .collect(),
         dependency_items: false,
         request_flag_slot: cx.request_flag_slot,
         request_rec_routines: request_rec_routines(&o, obj),
@@ -1520,6 +1559,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         default_rendering_layout: layout.default_rendering.clone(),
         default_layout_kind: layout.default_layout_kind.clone(),
         layout_properties: layout.layout_properties.clone(),
+        extension_layouts: layout.extension_layouts.clone(),
     }
 }
 
@@ -2178,12 +2218,32 @@ mod tests {
         }
     }
 
-    /// `Global.Field` split at the dot, a dot inside a quoted name kept.
+    /// A column source split at each dot outside quotes, each part unquoted; `qualified` only for exactly two names.
     #[test]
-    fn a_source_splits_at_dots_outside_quotes() {
-        assert_eq!(split_outside_quotes("Rec.D05"), ["Rec", "D05"]);
-        assert_eq!(split_outside_quotes("\"A.B\".\"C.D\""), ["\"A.B\"", "\"C.D\""]);
-        assert_eq!(split_outside_quotes("D05"), ["D05"]);
-        assert_eq!(split_outside_quotes("A.B.C"), ["A", "B", "C"]);
+    fn a_column_source_splits_at_dots_outside_quotes() {
+        let l = layout_of(
+            "report 50100 R { dataset { dataitem(I; T) {
+                column(A; Rec.D05) { } column(B; \"A.B\".\"C.D\") { } column(C; D05) { } column(D; A.B.C) { }
+                column(E; \"Unit Amt.\") { } column(F; Rec.D05 * 2) { } column(G; \"A \"\"x\"\"\".F) { } } } }",
+        );
+        type Parsed = (Vec<String>, Option<(String, String)>);
+        let sources: Vec<Parsed> = l.items[0]
+            .section
+            .sections()
+            .map(|c| {
+                let s = ColumnSource::of(&c);
+                let q = s.qualified().map(|(a, b)| (a.to_string(), b.to_string()));
+                (s.parts, q)
+            })
+            .collect();
+        let pair = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
+        let parts = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(sources[0], (parts(&["Rec", "D05"]), pair("Rec", "D05")));
+        assert_eq!(sources[1], (parts(&["A.B", "C.D"]), pair("A.B", "C.D")));
+        assert_eq!(sources[2], (parts(&["D05"]), None));
+        assert_eq!(sources[3], (parts(&["A", "B", "C"]), None));
+        assert_eq!(sources[4], (parts(&["Unit Amt."]), None));
+        assert_eq!(sources[5], (parts(&["Rec", "D05 * 2"]), None));
+        assert_eq!(sources[6], (parts(&["A \"x\"", "F"]), pair("A \"x\"", "F")));
     }
 }

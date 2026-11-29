@@ -35,6 +35,7 @@ mod identity;
 mod ids;
 mod integer;
 mod links;
+pub use links::RECORD_LINK;
 pub(crate) mod mat;
 mod metadata;
 pub(crate) mod objects;
@@ -94,6 +95,8 @@ pub(crate) struct EventStats {
     /// background task worker); its one writer is `Session::sync_no_client_test_session`. A read of the Session or Active
     /// Session table is refused while it holds ([`Providers::no_client_session_read`]).
     pub no_client_test_session: std::cell::Cell<bool>,
+    /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
+    pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out

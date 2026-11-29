@@ -96,7 +96,7 @@ fn run() -> Result<ExitCode, String> {
         }
         Parsed::Run(a) => *a,
     };
-    args.strict_order_all = std::env::var_os("AL_STRICT_ORDER_ALL").is_some();
+    args.strict_order_all = al_test_cli::strict_not_run::switch(std::env::var_os("AL_STRICT_ORDER_ALL").as_deref())?;
     if args.strict_order_all && args.list_new_cases.is_some() {
         return Err("--list-new-cases cannot run with AL_STRICT_ORDER_ALL: new cases go to the default lists".into());
     }
@@ -121,13 +121,20 @@ fn run() -> Result<ExitCode, String> {
         al_test_cli::host::set_environment(env);
     }
     // The corpus pins that real BC's web address in its CI is http, has a port and the path /BC, and that its host is
-    // not `localhost` (session-system/session/GetUrlShape.al:283); the host name itself is masked there and stays the
-    // host setting of ADR-042. So the corpus tool runs with an address of that shape instead of al-runner's default.
+    // not `localhost` (corpus:"LT GetUrl Shape"/QA_GetUrl_Web_NoArgument_Whole#'web alone'); the host name itself
+    // is masked there and stays the host setting of ADR-042. So the corpus tool runs with an address of that shape
+    // instead of al-runner's default.
     al_test_cli::host::set_server_url(Some(CORPUS_SERVER_URL.into()));
     if let Some(dir) = &args.files_dir {
         al_test_cli::host::set_files_dir(dir.clone());
     }
     let root = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
+    if args.check_citations || args.rewrite_citations.is_some() {
+        return citations(&root, args.rewrite_citations.as_deref());
+    }
+    if !args.convert_citations.is_empty() {
+        return convert_citations(&root, &args.convert_citations, args.dry_run);
+    }
     if args.assumptions_doc || args.refusals_doc {
         let path = root.join("docs/probes-needed.md");
         let text = read(&path)?;
@@ -226,6 +233,63 @@ fn newest_version<'a>(versions: &[&'a config::VersionEntry]) -> &'a config::Vers
         .expect("at least one version is selected")
 }
 
+/// `--check-citations` and `--rewrite-citations REV` (ADR-065 amendment 2), against the corpus checkout the oracle
+/// names.
+fn citations(root: &Path, rewrite_from: Option<&str>) -> Result<ExitCode, String> {
+    let oracle_path = root.join("oracle/oracle.toml");
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    if let Some(rev) = rewrite_from {
+        let (written, notes) = al_test_cli::citation_scan::rewrite_all(root, &cfg, rev)?;
+        for p in &written {
+            println!("rewrote {}", p.display());
+        }
+        for n in &notes {
+            println!("not rewritten: {n}");
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    let (errors, read) = al_test_cli::citation_scan::check(root, &root.join(&cfg.corpus_repo))?;
+    for e in &errors {
+        eprintln!("{e}");
+    }
+    println!("{read} corpus citations by name, {} do not resolve", errors.len());
+    Ok(if errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+/// `--convert-citations PATH` (step 3 of the corpus-detach plan): converts, or with `--dry-run` only reports, the old
+/// citations under the paths; prints the summary table, then one tab-separated row per citation.
+fn convert_citations(root: &Path, paths: &[PathBuf], dry_run: bool) -> Result<ExitCode, String> {
+    use al_test_cli::citation_convert;
+    let oracle_path = root.join("oracle/oracle.toml");
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    let map = al_test_cli::base_oracle::rename_map_at_head(root, &cfg)?;
+    let rows = citation_convert::convert(
+        root,
+        &root.join(&cfg.corpus_repo),
+        &map,
+        paths,
+        citation_convert::PATH_REWRITES,
+        dry_run,
+    )?;
+    print!("{}", citation_convert::summary(&rows));
+    for r in &rows {
+        let new = r.new.as_deref().unwrap_or("-");
+        println!(
+            "{}:{}\t{}\t{}\t{new}\t{}",
+            r.path.display(),
+            r.line,
+            r.class.name(),
+            r.old,
+            r.note
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `--awaiting-assumptions`: the assumptions that wait for a corpus pin, against the pinned corpus (`awaiting.rs`).
 /// Runs the awaited files of the entries whose pin landed, on one version, and fails with one message each.
 fn awaiting_assumptions(
@@ -290,48 +354,96 @@ fn awaiting_assumptions(
 /// `--coverage-map`: which builtin overloads the corpus calls (`coverage.rs`).
 /// `--list-changes REV`: how each not-passing list changed against REV, as Markdown (ADR-065, owner decision 2: a line
 /// added for a case REV's oracle had is a regression the owner approves in review). Exit 1 when there is one; exit 3 when
-/// a line was added to a strict list (`strict_not_run.rs`), which may only shrink.
+/// a line was added to a strict list (`strict_not_run.rs`), which may only shrink; exit 4 when the corpus rename map sends
+/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2).
 fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String> {
     let oracle_path = args.oracle.clone().unwrap_or_else(|| root.join("oracle/oracle.toml"));
     let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
     let base = al_test_cli::base_oracle::Base::open(root, rev)?;
+    let oracle_dir = oracle_path.parent().unwrap_or(root);
     let mut changes = Vec::new();
+    let mut carries = std::collections::BTreeMap::new();
     for v in &cfg.versions {
+        // ADR-065 amendment 1: the base lists in head keys, through the corpus rename map and app moves.
+        let carry = base.carry(root, &cfg, oracle_dir, v.major, None)?;
         let lists =
             std::iter::once((None, &v.baseline)).chain(v.suites.iter().map(|s| (Some(s.name.as_str()), &s.baseline)));
         for (suite, rel) in lists {
             let now = read_list(&root.join(rel))?;
-            let ids = base.oracle_ids(v.major, suite)?;
-            changes.push(not_passing::list_change(rel, &now, &base.list(rel)?, &ids));
+            let mut ids = base.oracle_ids(v.major, suite)?;
+            let carried = carry.of(suite).cloned().unwrap_or_default();
+            ids.extend(carried.known);
+            changes.push(not_passing::list_change(
+                rel,
+                &now,
+                &base.list(rel)?,
+                &carried.listed,
+                &ids,
+            ));
         }
+        carries.insert(v.major, carry);
     }
     print!("{}", not_passing::render_changes(rev, &changes));
+    // ADR-065 amendment 1, item 2: a passing case the map sends to a key no head oracle has makes the bump red. Exit 4.
+    let lost: Vec<String> = cfg
+        .versions
+        .iter()
+        .flat_map(|v| {
+            carries[&v.major]
+                .lost
+                .iter()
+                .map(|l| al_test_cli::rename_map::lost_line(&v.bc_version, l))
+        })
+        .collect();
+    if !lost.is_empty() {
+        println!(
+            "\n### Passing cases the rename map sends to no oracle ({})\n",
+            lost.len()
+        );
+        lost.iter().for_each(|l| println!("- {l}"));
+    }
     // ADR-070 decision 5: the strict lists only shrink. Exit 3 when a line was added to one the base revision has.
     let mut grown = false;
     for v in &cfg.versions {
         let rel = al_test_cli::strict_not_run::path(v.major);
-        let now = read_list(&root.join(&rel))?;
-        let base_list = base.list_opt(&rel)?;
-        let added = al_test_cli::strict_not_run::added(base_list.as_ref(), &now);
+        let path = root.join(&rel);
+        let text = read_or_empty(&path)?;
+        let now = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        // A line the bump moved to a renamed case's new key is not added (ADR-065 amendment 1).
+        let base_list = match (base.list_opt(&rel)?, carries.get(&v.major)) {
+            (Some(l), Some(c)) => Some(c.translate_set(&l)?),
+            (l, _) => l,
+        };
+        let added = al_test_cli::strict_not_run::added(base_list.as_ref(), &now, &text);
         if !added.is_empty() {
             grown = true;
-            println!(
-                "\n### Lines added to `{rel}` ({}): this list may only shrink\n",
-                added.len()
-            );
+            let why = match base_list {
+                Some(_) => "this list may only shrink",
+                None => "a new list's case lines need a `# not run:` paragraph that names `issue <number>`",
+            };
+            println!("\n### Lines added to `{rel}` ({}): {why}\n", added.len());
             added.iter().for_each(|c| println!("- {} {}", c.codeunit, c.name));
         }
     }
     let accepted = changes.iter().any(|c| !c.accepted_regressions.is_empty());
-    Ok(ExitCode::from(if grown { 3 } else { u8::from(accepted) }))
+    Ok(ExitCode::from(match (grown, lost.is_empty()) {
+        (true, _) => 3,
+        (false, false) => 4,
+        (false, true) => u8::from(accepted),
+    }))
 }
 
 /// The not-passing list at `path`, empty when the file does not exist.
 fn read_list(path: &Path) -> Result<std::collections::BTreeSet<oracle::CaseId>, String> {
-    if !path.exists() {
-        return Ok(Default::default());
+    not_passing::parse(&read_or_empty(path)?).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The text at `path`, empty when the file does not exist.
+fn read_or_empty(path: &Path) -> Result<String, String> {
+    match path.exists() {
+        true => read(path),
+        false => Ok(String::new()),
     }
-    not_passing::parse(&read(path)?).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn coverage_map(root: &Path, dir: Option<&Path>) -> Result<ExitCode, String> {
@@ -877,7 +989,7 @@ impl StrictOrder {
         suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
         suite_cases: &[Vec<oracle::OracleCase>],
     ) -> Result<StrictOrder, String> {
-        let files = al_test_cli::strict_order::load(root)?;
+        let files = al_test_cli::strict_order::load(root)?.files;
         let mut s = StrictOrder {
             only: Vec::new(),
             listed: Default::default(),
@@ -898,6 +1010,44 @@ impl StrictOrder {
         s.only.dedup();
         Ok(s)
     }
+}
+
+/// ADR-070 decision 5, second rule (al-runner issue 8943): a file of `metrics/strict-order-files.txt` whose every case
+/// passes in the default order and in BC's order may not be on the list. Prints one line per such file; 1 when there is
+/// one. A run in BC's order (`AL_STRICT_ORDER_ALL`) adopts nothing, so it has no default outcome and decides nothing.
+fn strict_files_in_both(
+    root: &Path,
+    index: &corpus::CorpusIndex,
+    main: bool,
+    all_cases: &[oracle::OracleCase],
+    version: &config::VersionEntry,
+    suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
+    rt: &runtime::CorpusRuntime,
+) -> Result<u8, String> {
+    let files = al_test_cli::strict_order::load(root)?;
+    let mut found = Vec::new();
+    if main {
+        let default = |c: &oracle::CaseId| rt.default_order_recorded(None, c);
+        let strict = |c: &oracle::CaseId| rt.first_recorded(c);
+        found.extend(al_test_cli::strict_order::passing_in_both(
+            &files, index, all_cases, &default, &strict,
+        ));
+    }
+    for (suite, (all, ix)) in version.suites.iter().zip(suite_data) {
+        let default = |c: &oracle::CaseId| rt.default_order_recorded(Some(&suite.name), c);
+        let strict = |c: &oracle::CaseId| rt.recorded_in(&suite.name, c);
+        found.extend(al_test_cli::strict_order::passing_in_both(
+            &files, ix, all, &default, &strict,
+        ));
+    }
+    found.iter().for_each(|f| {
+        eprintln!(
+            "BC {}: {}",
+            version.bc_version,
+            al_test_cli::strict_order::passing_in_both_line(f)
+        )
+    });
+    Ok(u8::from(!found.is_empty()))
 }
 
 /// The apps a pass compiles (`run_pass_compile`).
@@ -1368,7 +1518,7 @@ fn run_version_inner(
         // The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub, which takes its isolation from
         // the codeunit's RequiredTestIsolation, on BC 28 and later; on BC 27 it runs every codeunit under Microsoft's runner
         // 130450 (TestIsolation = Codeunit), where the property has no effect. A difference of the CI's harness, not of
-        // the platform (corpus codeunits/run-onrun/QuCommitIsolation.al:10-16 and 36-39).
+        // the platform (the file header of corpus:"LT QU Codeunit A").
         required_isolation: chosen
             .target
             .has(al_version::Gate::TestRunnerHubRequiredIsolationFrom28),
@@ -1724,7 +1874,7 @@ fn run_version_inner(
         cases: &cases,
         all: &all_cases,
         recorded: Box::new(|c| rt.first_recorded(c)),
-        area_of: Box::new(|cu| index.area_of(cu).map(str::to_string)),
+        index,
         selected: Box::new(|c| match &explained {
             Some((_, e)) => *c == e.id,
             None => !args.select.is_active() || args.select.matches(c, index),
@@ -1747,7 +1897,7 @@ fn run_version_inner(
             cases: suite_cases,
             all: suite_all,
             recorded: Box::new(|c| rt.recorded_in(&suite.name, c)),
-            area_of: Box::new(|cu| suite_index.area_of(cu).map(str::to_string)),
+            index: suite_index,
             selected: Box::new(|c| match &explained {
                 Some((_, e)) => *c == e.id,
                 None => !args.select.is_active() || args.select.matches(c, suite_index),
@@ -1759,7 +1909,7 @@ fn run_version_inner(
             let in_scope = |id: &oracle::CaseId| {
                 args.top_refusals_area
                     .as_ref()
-                    .is_none_or(|a| (t.area_of)(id.codeunit).is_some_and(|x| x.eq_ignore_ascii_case(a)))
+                    .is_none_or(|a| t.index.area_of(id.codeunit).is_some_and(|x| x.eq_ignore_ascii_case(a)))
             };
             let outcome = |c: &oracle::CaseId| {
                 (t.recorded)(c).unwrap_or_else(|| {
@@ -1779,8 +1929,9 @@ fn run_version_inner(
     } else {
         check_lists(args, root, &targets, Some((&renderer, render_note)))?
     };
+    let both = strict_files_in_both(root, index, pass.main, &all_cases, version, &suite_data, &rt)?;
     Ok(VersionRun {
-        code: if args.no_ratchet { 0 } else { code },
+        code: if args.no_ratchet { 0 } else { code.max(both) },
         oracle: oracle_ok,
         passing,
         rep: Some(rep),
@@ -1816,7 +1967,8 @@ struct Target<'a> {
     all: &'a [oracle::OracleCase],
     /// The outcome the run recorded, `None` when it recorded none.
     recorded: Box<Recorded<'a>>,
-    area_of: Box<dyn Fn(u32) -> Option<String> + 'a>,
+    /// The corpus index of the app (areas and files of its codeunits).
+    index: &'a corpus::CorpusIndex,
     /// Whether the selection picks a case (every case when nothing is selected).
     selected: Box<dyn Fn(&oracle::CaseId) -> bool + 'a>,
 }
@@ -1838,15 +1990,18 @@ fn check_lists(
         Some(rev) => Some(al_test_cli::base_oracle::Base::open(root, rev)?),
         None => None,
     };
+    let carries = match &base {
+        Some(b) => carries(args, root, b, targets)?,
+        None => Default::default(),
+    };
     let mut failed = false;
     let mut writes: Vec<(PathBuf, String, Vec<String>)> = Vec::new();
     for t in targets {
         let Some(path) = &t.list_path else { continue };
-        let text = if path.exists() { read(path)? } else { String::new() };
+        let text = read_or_empty(path)?;
         let mut list = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut notes = Vec::new();
         if let Some(base) = &base {
-            let base_ids = base.oracle_ids(t.major, t.suite.as_deref())?;
             let c = not_passing::check(&list, t.all, &*t.selected, &*t.recorded);
             if !c.skipped.is_empty() {
                 return Err(format!(
@@ -1855,7 +2010,20 @@ fn check_lists(
                     c.skipped.len()
                 ));
             }
-            let new = not_passing::new_cases(&list, t.all, &base_ids, &*t.recorded);
+            let carry = &carries[&t.major];
+            let known = carry_lines(
+                t,
+                path,
+                carry,
+                &mut CarryOut {
+                    list: &mut list,
+                    notes: &mut notes,
+                    writes: &mut writes,
+                },
+                root,
+            )?;
+            failed |= known.1;
+            let new = not_passing::new_cases(&list, t.all, &known.0, &*t.recorded);
             if !new.is_empty() {
                 notes.push(format!(
                     "BC {}: {} new case(s) that the oracle at {} does not have and the runtime does not pass, added to {}",
@@ -1884,7 +2052,10 @@ fn check_lists(
         if args.baseline_diff {
             println!(
                 "\n{}",
-                not_passing::render_diff(&format!("BC {}", t.label), c, &*t.area_of)
+                not_passing::render_diff(&format!("BC {}", t.label), c, &|cu| t
+                    .index
+                    .area_of(cu)
+                    .map(str::to_string))
             );
         }
         if args.no_ratchet {
@@ -1944,12 +2115,97 @@ fn check_lists(
     Ok(u8::from(failed))
 }
 
+/// ADR-065 amendment 1: the base lists of each target's major carried to head keys (`rename_map::carry`). The main
+/// app's base list is the path the run checks (`--baseline` may name its own).
+fn carries(
+    args: &Args,
+    root: &Path,
+    base: &al_test_cli::base_oracle::Base,
+    targets: &[Target],
+) -> Result<std::collections::BTreeMap<u16, al_test_cli::rename_map::Carry>, String> {
+    let oracle_path = args.oracle.clone().unwrap_or_else(|| root.join("oracle/oracle.toml"));
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    let dir = oracle_path.parent().unwrap_or(root);
+    let mut out = std::collections::BTreeMap::new();
+    for t in targets {
+        if out.contains_key(&t.major) {
+            continue;
+        }
+        let main_list = targets
+            .iter()
+            .find(|x| x.major == t.major && x.suite.is_none())
+            .and_then(|x| x.list_path.as_ref())
+            .and_then(|p| p.strip_prefix(root).ok())
+            .map(|p| p.to_string_lossy().into_owned());
+        out.insert(t.major, base.carry(root, &cfg, dir, t.major, main_list.as_deref())?);
+    }
+    Ok(out)
+}
+
+/// What `carry_lines` changes: the target's list, the notes to print and the files to write (path, text, notes).
+struct CarryOut<'a> {
+    list: &'a mut std::collections::BTreeSet<oracle::CaseId>,
+    notes: &'a mut Vec<String>,
+    writes: &'a mut Vec<(PathBuf, String, Vec<String>)>,
+}
+
+/// ADR-065 amendment 1 at `--list-new-cases`, for one target: adds the moved lines to `list`, prints each renamed case
+/// that lost its pass and each passing case of this target's base list that the map sends nowhere, and (main app)
+/// queues the strict list with its renamed lines moved. Returns the head keys the base cases reached (no new cases) and
+/// whether the bump is red.
+fn carry_lines(
+    t: &Target,
+    path: &Path,
+    carry: &al_test_cli::rename_map::Carry,
+    out: &mut CarryOut<'_>,
+    root: &Path,
+) -> Result<(std::collections::BTreeSet<oracle::CaseId>, bool), String> {
+    use al_test_cli::rename_map;
+    let Some(carried) = carry.of(t.suite.as_deref()) else {
+        return Ok((Default::default(), false));
+    };
+    let lines = rename_map::bump_lines(carried, out.list, t.all, &*t.recorded);
+    if !lines.moved.is_empty() {
+        out.notes.push(format!(
+            "BC {}: {} line(s) moved to new keys (the corpus rename map or an app move) in {}",
+            t.label,
+            lines.moved.len(),
+            path.display()
+        ));
+        out.list.extend(lines.moved);
+    }
+    let mut red = false;
+    for (r, why) in &lines.lost_passes {
+        eprintln!("{}", rename_map::lost_pass_line(&t.label, r, why));
+        red = true;
+    }
+    // Each lost case is reported by the target of the base list it came from, so a suite's is not left out.
+    // Each lost case is reported by the target of the base list it came from, so a suite's is not left out.
+    for l in carry.lost.iter().filter(|l| l.old_suite == t.suite) {
+        eprintln!("{}", rename_map::lost_line(&t.label, l));
+        red = true;
+    }
+    if t.suite.is_none() {
+        // `--list-new-cases` refuses BC's order (`run`), so the strict list is written here only.
+        let strict = root.join(al_test_cli::strict_not_run::path(t.major));
+        if strict.exists() {
+            if let Some(text) = carry.rewrite_list(&read(&strict)?)? {
+                let note = format!("BC {}: renamed lines moved in {}", t.label, strict.display());
+                out.writes.push((strict, text, vec![note]));
+            }
+        }
+    }
+    Ok((carried.known.clone(), red))
+}
+
 /// The strict list of one target in BC's order (`strict_not_run.rs`, ADR-070 decision 5): the main app's
 /// `metrics/<major>/strict-order-not-run.txt`; a suite app has none.
 struct StrictList {
     path: PathBuf,
     text: String,
     check: al_test_cli::strict_not_run::StrictCheck,
+    /// The files of `metrics/strict-order-files.txt`, for the note on a default-list case that passes here.
+    files: Vec<String>,
 }
 
 impl StrictList {
@@ -1961,7 +2217,13 @@ impl StrictList {
         };
         let strict = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         let check = al_test_cli::strict_not_run::check(list, &strict, t.all, &*t.selected, &*t.recorded);
-        Ok(StrictList { path, text, check })
+        let files = al_test_cli::strict_order::load(root)?.files;
+        Ok(StrictList {
+            path,
+            text,
+            check,
+            files,
+        })
     }
 
     /// The lists a case may be on, for the regression line.
@@ -1981,7 +2243,10 @@ impl StrictList {
                 t.label,
                 passing.len()
             );
-            passing.iter().for_each(|x| eprintln!("  {} {}", x.codeunit, x.name));
+            for x in passing {
+                let file = al_test_cli::strict_order::default_passing_file(&self.files, t.index, x.codeunit);
+                eprintln!("  {} {}{file}", x.codeunit, x.name);
+            }
         }
     }
 }
@@ -2215,6 +2480,60 @@ mod tests {
         assert_eq!(newest_version(&v).major, top);
     }
 
+    /// ADR-065 amendment 1, item 2: a passing case of a suite's base list that the rename map sends to no oracle makes
+    /// that suite's target red; the main app's target reports only its own.
+    #[test]
+    fn a_lost_case_is_reported_by_the_target_of_its_base_list() {
+        use al_test_cli::rename_map::{self, BaseList, HeadOracle};
+        let id = |n: &str| oracle::CaseId {
+            codeunit: 7,
+            name: n.into(),
+        };
+        let map = rename_map::RenameMap::parse("iso/7/Old\tiso/7/Nowhere\n").unwrap();
+        let base = [BaseList {
+            suite: Some("iso".into()),
+            app: "iso".into(),
+            oracle: [id("Old")].into(),
+            list: Default::default(),
+        }];
+        let head = [
+            HeadOracle {
+                suite: None,
+                app: "main".into(),
+                cases: Default::default(),
+            },
+            HeadOracle {
+                suite: Some("iso".into()),
+                app: "iso".into(),
+                cases: [id("Other")].into(),
+            },
+        ];
+        let carry = rename_map::carry(&map, &base, &head).unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let red = |suite: Option<&str>| {
+            let t = Target {
+                label: "27.5".into(),
+                major: 27,
+                suite: suite.map(str::to_string),
+                list_path: None,
+                cases: &[],
+                all: &[],
+                recorded: Box::new(|_| None),
+                index: &corpus::CorpusIndex::default(),
+                selected: Box::new(|_| true),
+            };
+            let (mut list, mut notes, mut writes) = Default::default();
+            let mut out = CarryOut {
+                list: &mut list,
+                notes: &mut notes,
+                writes: &mut writes,
+            };
+            carry_lines(&t, d.path(), &carry, &mut out, d.path()).unwrap().1
+        };
+        assert!(red(Some("iso")));
+        assert!(!red(None));
+    }
+
     /// al-runner issue 7625: an error on a later list leaves every list file as it was, also one an earlier target
     /// would have pruned.
     #[test]
@@ -2231,6 +2550,7 @@ mod tests {
             },
             bc_failed: false,
         }];
+        let index = corpus::CorpusIndex::default();
         let target = |path: &Path| Target {
             label: "27.5".into(),
             major: 27,
@@ -2239,7 +2559,7 @@ mod tests {
             cases: &all,
             all: &all,
             recorded: Box::new(|_| Some(report::Outcome::Pass)),
-            area_of: Box::new(|_| None),
+            index: &index,
             selected: Box::new(|_| true),
         };
         let args = Args {

@@ -44,6 +44,7 @@ pub(crate) struct RecordNode {
     touched: bool,
     assigned: bool,
     inserted: bool,
+    fields_from_other: bool,
     dirty_base: Option<Vec<Frozen>>,
     is_dirty_base: DirtyNode,
     last_modify: Option<Vec<Frozen>>,
@@ -145,7 +146,10 @@ struct VersionNode {
     log: usize,
     via: al_builtins::value::VersionVia,
     failed_inserts: u32,
+    failed_insert_before_copy: bool,
     deleted: bool,
+    fields_replaced: bool,
+    carried_from: Option<al_builtins::value::VersionVia>,
 }
 
 /// `OwnReadAt`, with the store's change count as the fact the render compares: whether it is the record's store's count
@@ -202,6 +206,7 @@ impl Walker<'_> {
             touched,
             assigned,
             inserted,
+            fields_from_other,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -307,6 +312,7 @@ impl Walker<'_> {
             touched: *touched,
             assigned: *assigned,
             inserted: *inserted,
+            fields_from_other: *fields_from_other,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -385,7 +391,10 @@ impl Walker<'_> {
             source,
             via,
             failed_inserts,
+            failed_insert_before_copy,
             deleted,
+            fields_replaced,
+            carried_from,
         } = e;
         let VersionSource {
             version,
@@ -412,7 +421,10 @@ impl Walker<'_> {
             log: *log,
             via: *via,
             failed_inserts: *failed_inserts,
+            failed_insert_before_copy: *failed_insert_before_copy,
             deleted: *deleted,
+            fields_replaced: *fields_replaced,
+            carried_from: *carried_from,
         })
     }
 
@@ -476,6 +488,7 @@ impl Maker<'_> {
             touched,
             assigned,
             inserted,
+            fields_from_other,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -520,6 +533,7 @@ impl Maker<'_> {
             touched: *touched,
             assigned: *assigned,
             inserted: *inserted,
+            fields_from_other: *fields_from_other,
             dirty_base: rows(dirty_base),
             is_dirty_base: match is_dirty_base {
                 DirtyNode::Unknown(why) => DirtyBase::Unknown(why),
@@ -587,7 +601,10 @@ impl Maker<'_> {
             }),
             via: e.via,
             failed_inserts: e.failed_inserts,
+            failed_insert_before_copy: e.failed_insert_before_copy,
             deleted: e.deleted,
+            fields_replaced: e.fields_replaced,
+            carried_from: e.carried_from,
         }
     }
 

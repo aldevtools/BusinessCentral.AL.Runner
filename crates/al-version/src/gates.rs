@@ -264,6 +264,9 @@ pub enum Gate {
     /// pinned by recordref-fieldref/fieldref/TestFieldRefValue.al:202 FieldRef_Value_TextIntoInteger_ErrorText and :229 FieldRef_Value_TextIntoNumberTypes.
     /// Also consumed by `fieldref_value_into_temporal` (al-builtins): a `FieldRef.Value` of a measured value read into a Date, Time or
     /// DateTime slot gives the Evaluate error of its text from BC 28 (assumption fieldref-value-temporal-error, corpus PRs 1511 and 1522).
+    /// And by `temporal_into_number` (al-builtins): a DateTime `FieldRef.Value` into an Option gives the Evaluate error of its
+    /// Format text from BC 28, the Int32 conversion error on BC 27 (assumption fieldref-value-temporal-into-number, corpus PR
+    /// 1629, FvcTemporalIntoNumberPlaces.al:536, :608).
     FieldRefTextNumberEvaluateErrorFrom28,
     /// `Evaluate(FieldRef, Text)` into a Guid field with its result used, on a text that is no Guid: it answers false and leaves
     /// the field on every version; BC 28 and 29 also clear the last error, BC 27 keeps the InvalidGuidFormat error
@@ -433,7 +436,9 @@ pub enum Gate {
     /// `Format` of a Decimal field with `AutoFormatType = 1` (an amount) rounds to 2 decimals from BC 28, under the default format
     /// and under `<Standard Format,2>` and format number 2 or 9; BC 27 writes every digit
     /// (format-evaluate/AtPrecisionStandardFormat2.al:684-723, :749-788; corpus bump 49). Consumed by
-    /// `al-builtins` `format_decimal_field` through `FormatCtx::format_gate`, for a type 1 field without AutoFormatExpression.
+    /// `al-builtins` `format_decimal_field` through `FormatCtx::format_gate`, for a type 1 field without AutoFormatExpression, and
+    /// by `al-vm` `column_formatter.rs`: the `decimalformatter` of a report column over a type 1 field with DecimalPlaces 0:3 is
+    /// `#,##0.00` from BC 28 and `#,##0.###` on BC 27 (reports/dataset/ReportColumnFormatsHeaderRest.al:123, :125).
     AutoFormatAmountFieldRoundsFrom28,
     /// Microsoft's test runner leaves six frames below the test procedure in the full call stack text on BC 27.5 and none from
     /// BC 28 (session-system/callstack/CallstackFullText.al:106, corpus bump e01709f4). Corpus bump 1110c adds the per-frame pins
@@ -1246,6 +1251,10 @@ impl Gate {
                 Evidence {
                     file: "format-evaluate/format-matrix/FMFields.al",
                     lines: "235,273",
+                },
+                Evidence {
+                    file: "reports/dataset/ReportColumnFormatsHeaderRest.al",
+                    lines: "123,125",
                 },
                 Evidence {
                     file: "format-evaluate/AtPrecisionStandardFormat2.al",

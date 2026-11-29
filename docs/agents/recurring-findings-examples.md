@@ -48,6 +48,10 @@ finds the next neighbor shape. Write the gate in allowlist form:
     fields are never checked. Compare with the session's current value (commit count, transaction).
   - an error fact checked by code and kind only: `Error('')` and an error after a skipped save pass too. Require the
     text that is not empty and the step before it (the save ran, nothing else wrote).
+  - the write log read at use time without tying it to the read: a rule over "the last N writes" serves the stale
+    buffer (read, then another variable writes). Require one exact write sequence per pinned cell for the whole log,
+    length included, and that the buffer's read is newer than the newest write (al-runner PR 9525, rounds 2 and 3: a
+    committed-Get arm that read no write, a Get-after-Modify arm without order, a FindFirst check exact for the row only).
   - several entry points that each check a part: one function must prove every fact of the pinned cell, and every
     entry point must call it.
   - a trigger or subscriber whose effect the probe can only see in the database: an error rolls it back, so the probe
@@ -351,6 +355,13 @@ key, files, scheduled tasks, table connections, last error, application areas, t
 when the other fields equal a new session's, in one predicate next to the snapshot that names every field (no `..`), so a
 new field does not compile until it is decided. Probe each with code that writes it and a test that reads it, head
 against main.
+
+Al-runner PR 9334 round 3: a runner-130450 codeunit after the held login ran a login of its own, so BC gives it a
+session of its own, but the session kept the hub session's `SessionId()`. Its login rows carried the hub's id and a
+test of it found "same session as the snapshot" (corpus PR 1644, LgnHeldLoginRunners.al:664, :705). A session of its
+own also has an identity of its own: list the readers of the host identity too (`SessionId()`, the Session and Active
+Session rows, the ids of started sessions, `IsSessionActive`, the login replay key). Probe each reader that sees
+another session (the hub session's id, an earlier such session's id) and refuse the ones no probe measures.
 
 ## 23. A workflow or action change made without the Rust tests that read workflow text (al-runner PR 8179, and earlier CI edits)
 

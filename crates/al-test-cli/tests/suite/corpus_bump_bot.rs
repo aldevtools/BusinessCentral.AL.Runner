@@ -550,7 +550,49 @@ fn commit_refuses_a_list_line_for_a_case_the_base_oracle_had() {
     assert_eq!(commits(&r), 1, "nothing committed");
 }
 
-/// Under `metrics/` a bump writes the not-passing lists only.
+/// ADR-065 amendment 1: a bump moves a strict-order list line of a renamed case to its new key, and the bot commits it
+/// once `al-test-cli --list-changes HEAD` passes (it exits 3 when that list gained a line).
+#[test]
+fn commit_takes_a_moved_strict_list_line_and_refuses_one_list_changes_rejects() {
+    let r = runner();
+    bump_files(&r);
+    put(
+        r.dir.path(),
+        "metrics/29/strict-order-not-run.txt",
+        "# header\n100 NewKey\n",
+    );
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(o.status.success(), "{}", text(&o));
+    let files = git(r.dir.path(), &["show", "--name-only", "--format=", "HEAD"]);
+    assert!(
+        files.lines().any(|l| l == "metrics/29/strict-order-not-run.txt"),
+        "{files}"
+    );
+    let r = runner();
+    bump_files(&r);
+    put(
+        r.dir.path(),
+        "metrics/29/strict-order-not-run.txt",
+        "# header\n100 Added\n",
+    );
+    let o = commit_with(&r, &r.corpus.c.clone(), 3);
+    assert!(!o.status.success(), "{}", text(&o));
+    assert_eq!(commits(&r), 1, "nothing committed");
+}
+
+/// ADR-065 amendment 1, item 2: a passing case the rename map sends to no oracle changes no list, so the bot runs
+/// `al-test-cli --list-changes HEAD` on every bump; its exit 4 stops the commit.
+#[test]
+fn commit_refuses_a_bump_list_changes_rejects_with_no_list_changed() {
+    let r = runner();
+    bump_files(&r);
+    let o = commit_with(&r, &r.corpus.c.clone(), 4);
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("list changes --root"), "{}", text(&o));
+    assert_eq!(commits(&r), 1, "nothing committed");
+}
+
+/// Under `metrics/` a bump writes the not-passing and strict-order lists only.
 #[test]
 fn commit_refuses_any_other_metrics_change() {
     let r = runner();
@@ -601,6 +643,109 @@ fn commit_refuses_a_pin_that_is_not_the_target() {
     assert!(!o.status.success());
     assert!(text(&o).contains("corpus"), "{}", text(&o));
     assert_eq!(commits(&r), 1);
+}
+
+/// ADR-065 amendment 2, step 3: the bump rewrites the citations by name of `crates/` and `docs/` (`al-test-cli
+/// --rewrite-citations`), and the bot commits a file there only when every changed line holds a citation token.
+#[test]
+fn commit_takes_rewritten_citation_lines_and_refuses_other_code_changes() {
+    let token = |name: &str| format!("{}:\"{name}\"/A", "corpus");
+    let r = runner();
+    let p = r.dir.path();
+    let shapes = format!("{}:table:\"S\", {}:\"LT Old\"/A#'x'", "corpus", "corpus");
+    put(
+        p,
+        "crates/x/src/a.rs",
+        &format!("fn a() {{}}\n// pinned ({}) and {shapes}\n", token("LT Old")),
+    );
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "cite"]);
+    bump_files(&r);
+    // Every shape of the token: a kind, a quoted member, a cell with a doubled quote.
+    let shapes = format!("{}:table:\"T\", {}:\"LT New\"/\"A B\"#'it''s'", "corpus", "corpus");
+    put(
+        p,
+        "crates/x/src/a.rs",
+        &format!("fn a() {{}}\n// pinned ({}) and {shapes}\n", token("LT New")),
+    );
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(o.status.success(), "{}", text(&o));
+    let files = git(p, &["show", "--name-only", "--format=", "HEAD"]);
+    assert!(files.lines().any(|l| l == "crates/x/src/a.rs"), "{files}");
+    // Code changed on a line that holds a token is no rewrite either: refused (review r1 of PR 9454, L2). So is a token
+    // line added or removed, not rewritten.
+    for (before, after) in [("let x = 1; // ", "let x = 2; // "), ("", "fn evil() {}\n// ")] {
+        let r = runner();
+        let p = r.dir.path();
+        put(p, "crates/x/src/c.rs", &format!("{before}{}\n", token("LT Old")));
+        git(p, &["add", "-A"]);
+        git(p, &["commit", "-qm", "cite"]);
+        bump_files(&r);
+        put(p, "crates/x/src/c.rs", &format!("{after}{}\n", token("LT New")));
+        let o = commit(&r, &r.corpus.c.clone());
+        assert!(!o.status.success(), "{after}: {}", text(&o));
+        assert!(text(&o).contains("crates/x/src/c.rs"), "{}", text(&o));
+    }
+    // A change of a line without a token is no rewrite: refused.
+    let r = runner();
+    let p = r.dir.path();
+    bump_files(&r);
+    put(p, "crates/x/src/b.rs", "fn b() {}\n");
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(!o.status.success());
+    assert!(text(&o).contains("crates/x/src/b.rs"), "{}", text(&o));
+}
+
+/// The citation guard reads the whole change against HEAD, as the bot commits the whole file: a staged code change
+/// under an unstaged citation rewrite is refused, and a fully staged citation rewrite is taken (review of PR 9614).
+#[test]
+fn the_citation_guard_reads_staged_changes_too() {
+    let token = |name: &str| format!("{}:\"{name}\"/A", "corpus");
+    let setup = || {
+        let r = runner();
+        let p = r.dir.path().to_path_buf();
+        put(
+            &p,
+            "crates/x/src/c.rs",
+            &format!("fn c() {{}}\n// {}\n", token("LT Old")),
+        );
+        git(&p, &["add", "-A"]);
+        git(&p, &["commit", "-qm", "cite"]);
+        bump_files(&r);
+        (r, p)
+    };
+    let (r, p) = setup();
+    put(
+        &p,
+        "crates/x/src/c.rs",
+        &format!("fn evil() {{}}\n// {}\n", token("LT Old")),
+    );
+    git(&p, &["add", "--", "crates/x/src/c.rs"]);
+    put(
+        &p,
+        "crates/x/src/c.rs",
+        &format!("fn evil() {{}}\n// {}\n", token("LT New")),
+    );
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("crates/x/src/c.rs"), "{}", text(&o));
+    let (r, p) = setup();
+    put(
+        &p,
+        "crates/x/src/c.rs",
+        &format!("fn c() {{}}\n// {}\n", token("LT New")),
+    );
+    git(&p, &["add", "--", "crates/x/src/c.rs"]);
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(o.status.success(), "{}", text(&o));
+    let files = git(&p, &["show", "--name-only", "--format=", "HEAD"]);
+    assert!(files.lines().any(|l| l == "crates/x/src/c.rs"), "{files}");
+}
+
+#[test]
+fn the_bump_rewrites_the_citations_from_the_old_pin() {
+    let script = read("tools/corpus_bump.sh");
+    assert!(script.contains("--rewrite-citations \"$old\""), "tools/corpus_bump.sh");
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -752,6 +897,42 @@ fn report_lists_each_judgment_item_left_for_a_person() {
         body.contains("never adds a line for a case the old oracle had"),
         "says the bot added no regression line: {body}"
     );
+}
+
+/// ADR-065 amendment 1: the error lines of a renamed case that lost its pass, or of a passing case the rename map sends
+/// to no oracle, are quoted in the body; the generic regression item alone does not name them.
+#[test]
+fn report_quotes_the_rename_map_error_lines() {
+    let d = clean_inputs();
+    let p = d.path();
+    put(
+        p,
+        "diff.txt",
+        "error: BC 29.1: the rename map sends the passing case 100 A to 100 Nowhere, which no oracle of this version \
+         has (ADR-065 amendment 1)\nBaseline diff, BC 29: 0 regressions, 0 stale lines to delete, 0 cases still listed, \
+         0 cases without an outcome\n",
+    );
+    put(p, "diff.code", "1\n");
+    let body = report(p);
+    assert!(
+        body.contains("the rename map sends the passing case 100 A to 100 Nowhere"),
+        "{body}"
+    );
+}
+
+/// The citations the bump could not rewrite (a split or removed test) are left for a person.
+#[test]
+fn report_lists_the_citations_the_bump_did_not_rewrite() {
+    let d = clean_inputs();
+    let p = d.path();
+    put(
+        p,
+        "bump.log",
+        "citations by name:\n  rewrote crates/x/src/a.rs\n  not rewritten: crates/x/src/b.rs: the test was removed at the new pin\n",
+    );
+    let body = report(p);
+    assert!(body.contains("crates/x/src/b.rs: the test was removed"), "{body}");
+    assert!(body.contains("crates/x/src/a.rs"), "names the rewritten files: {body}");
 }
 
 #[test]

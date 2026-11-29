@@ -95,6 +95,19 @@ pub enum PlatformPublisher {
 pub const RAISED_CAPTION_CLASS_EVENTS: [&str; 2] = ["OnResolveCaptionClass", "OnAfterCaptionClassResolve"];
 
 /// Whether `event` (any case) is one of [`RAISED_CAPTION_CLASS_EVENTS`].
+/// An argument handed to a procedure called on the current instance (`same_instance`), of the object that calls it
+/// (`same_object`), declared `local` (`callee_local`) and without attributes (so no TryFunction and no publisher). The
+/// lowering (`TextConstantSite::ArgumentOfSameObjectProcedure`) and the VM compiler (the measured place of a
+/// `FieldRef.Value()` argument, FvcTemporalIntoNumberPlaces.al `argument`) both ask this.
+pub fn is_same_object_procedure_argument(
+    same_object: bool,
+    same_instance: bool,
+    callee_local: bool,
+    callee_has_attributes: bool,
+) -> bool {
+    same_object && same_instance && callee_local && !callee_has_attributes
+}
+
 pub fn is_raised_caption_class_event(event: &str) -> bool {
     RAISED_CAPTION_CLASS_EVENTS
         .iter()
@@ -738,6 +751,10 @@ pub struct Report {
     /// The kinds the `RDLCLayout`, `WordLayout` and `ExcelLayout` properties declare (`rdlc`, `word`, `excel`), in that order.
     #[serde(default)]
     pub layout_properties: Vec<String>,
+    /// The layouts the reportextensions of the run add: the `Type` of each layout of a `rendering` section, lower-case, and
+    /// the section name of any other layout section. Empty: no extension adds a layout.
+    #[serde(default)]
+    pub extension_layouts: Vec<String>,
 }
 
 impl Report {
@@ -827,6 +844,31 @@ pub struct ReportColumn {
     pub places_table: Option<usize>,
     #[serde(default)]
     pub places_field: Option<usize>,
+    /// The rule of a column shape a probe measures beyond the rules above (al-sema `reports/column_source.rs`).
+    #[serde(default)]
+    pub measured_field: MeasuredField,
+}
+
+/// How a report column reads its field in a shape a probe measures where the general rules of [`ReportColumn`] do not give
+/// BC's answer. Each variant is set by one gate in al-sema `reports/column_source.rs` and read by al-vm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MeasuredField {
+    /// The general rules.
+    #[default]
+    None,
+    /// The `decimalformatter` of the field's AutoFormatType 2, `#,##0.00###` (`field_unit_amount_measured`, assumption
+    /// `report-column-field-unit-amount-format`).
+    UnitAmount,
+    /// A field with AutoFormatType 1 beside DecimalPlaces: from BC 28 the `decimalformatter` of AutoFormatType 1, `#,##0.00`;
+    /// before, that of DecimalPlaces. `assumed`: the column runs through the assumption `report-column-field-amount-places-format`
+    /// (`amount_places_measured`); else it is the pinned bare column (`amount_places_pinned`).
+    AmountOverPlaces { assumed: bool },
+    /// A Decimal field of the direct parent data item (`places_table`, `places_field`): its DecimalPlaces, `#,##0.####` for
+    /// AutoFormatType 1 (`parent_field_measured`, assumption `report-column-parent-field-format`).
+    ParentField,
+    /// An Option field written `Item.Field`: the OptionCaption, as a bare Option field shows (`option_caption_measured`,
+    /// assumption `report-column-qualified-option-caption`).
+    OptionCaption,
 }
 
 /// The syntax tree of a report column's source expression, as written: parentheses, operators, indexes and calls with an
@@ -1945,6 +1987,9 @@ pub struct Routine {
     /// The routine is declared `local`.
     #[serde(default)]
     pub local: bool,
+    /// The routine is declared `internal`.
+    #[serde(default)]
+    pub internal: bool,
 }
 
 fn no_pos() -> u32 {
@@ -2342,13 +2387,19 @@ pub enum Expr {
     /// of Options declared without members: the run tells it from the value of another place, which may hold another member
     /// list than its declared one (al-sema `memberless_option_array_assign`, al-vm `var_option::element_store`).
     VarSectionValue(Box<Expr>),
+    /// The value of a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field: `inner` is the converted
+    /// `field op x`. It tells the compound form from the explicit `field := field op x`, an ordinary assignment, whose
+    /// range check differs (al-vm `Op::StorePlace` `own`, al-builtins `ops/decimal_overflow/field_range.rs`). Its value is
+    /// `inner`'s.
+    CompoundFieldValue(Box<Expr>),
 }
 
 impl Expr {
     /// The expression without the type conversions the lowering wraps around it (an assigned value, an argument).
     pub fn unconverted(&self) -> &Expr {
         let mut e = self;
-        while let Expr::Convert(_, inner) = e {
+        // The compound marker is no conversion but holds the same value: a reader of the shape sees through it.
+        while let Expr::Convert(_, inner) | Expr::CompoundFieldValue(inner) = e {
             e = inner;
         }
         e
@@ -2431,6 +2482,7 @@ mod tests {
             expr_tys: vec![],
             reads_var_max_len: false,
             local: false,
+            internal: false,
         }
     }
 
@@ -2548,6 +2600,7 @@ mod tests {
                     expr_tys: vec![],
                     reads_var_max_len: false,
                     local: false,
+                    internal: false,
                     body: vec![
                         Stmt::Pos(0),
                         Stmt::Assign(

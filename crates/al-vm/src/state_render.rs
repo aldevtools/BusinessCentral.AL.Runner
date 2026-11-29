@@ -720,7 +720,7 @@ mod tests {
             (
                 library(
                     LibraryKind::OutStream,
-                    LibraryValue::OutStream(al_builtins::stream::new_blob(), Default::default(), None),
+                    LibraryValue::out_stream(al_builtins::stream::new_blob(), Default::default()),
                 ),
                 "OutStream (an open stream: it writes a Blob buffer it shares with its owner)",
             ),
@@ -810,7 +810,9 @@ mod tests {
             field_no: 0,
             page_no: 0,
             custom_dimensions: None,
+            actions: 0,
             built: al_builtins::value::ErrorInfoBuilt::Other,
+            collected_internal: None,
         };
         let kind = LibraryKind::from("ErrorInfo");
         let (with, without) = (

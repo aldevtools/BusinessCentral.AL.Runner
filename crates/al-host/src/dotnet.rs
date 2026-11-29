@@ -65,7 +65,7 @@ pub enum DotNetValue {
     /// An AL `InStream` handed to .NET: the unread bytes (section 4, streams).
     InStream(Vec<u8>),
     /// An AL `InStream` that stands after its first byte, handed to .NET: all its bytes and its read position. BC hands .NET the
-    /// Blob's own seekable stream (SgDotNetStreams.al:106-126), so .NET code can seek back before the position (Excel Buffer's
+    /// Blob's own seekable stream (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_Describe), so .NET code can seek back before the position (Excel Buffer's
     /// SelectSheetsNameStream then OpenBookStream on one InStream, al-runner issue 7134). The host's stream starts at `at`; what
     /// the host reports as consumed for it is its position in `bytes`.
     InStreamAt {
@@ -78,6 +78,9 @@ pub enum DotNetValue {
     /// stands at their end, so .NET can seek back and read them (BC hands .NET the Blob's own read, write and seek stream;
     /// al-runner issue 6317). Writing over them is refused by the host.
     OutStreamWith(Vec<u8>),
+    /// `OutStreamWith` for the stream of a fresh `CreateOutStream` handed to a ZipArchive in Update mode (al-vm `zip_blob_writes`,
+    /// assumption `zip-blob-writes`): the host may then let the two- and three-argument archive rewrite the bytes.
+    OutStreamFresh(Vec<u8>),
 }
 
 /// An argument: a value plus whether the AL caller passed a variable that .NET may write back.
@@ -109,11 +112,35 @@ pub struct StreamEffects {
     /// The bridges a .NET write went over bytes they had handed back, or set below them, since the last reply: the VM marks
     /// their Blobs (`al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN`).
     pub overwritten: Vec<u64>,
-    /// The bridges whose whole content the one pinned writer rewrote (a ZipArchive opened in Update mode, disposed; al-runner
-    /// issue 8360), as (bridge id, bytes the Blob held before the call, the whole new content): the VM replaces the Blob's bytes.
-    pub replaced: Vec<(u64, usize, Vec<u8>)>,
+    /// The bridges whose whole content a writer the helper allows rewrote, as (bridge id, bytes the Blob held before the call,
+    /// the whole new content, which writer, `None` for a tag the VM does not know): the VM replaces the Blob's bytes when its
+    /// gate for that writer holds.
+    pub replaced: Vec<(u64, usize, Vec<u8>, Option<Rewrite>)>,
     /// The helper bound an AL Text argument to a `System.Guid` parameter (assumption `dotnet-text-argument-as-guid`); the VM marks it.
     pub text_converted_to_guid: bool,
+}
+
+/// Which writer rewrote a bridge's handed-back bytes (`StreamEffects::replaced`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rewrite {
+    /// The Dispose of a ZipArchive made in Update mode by the four-argument constructor (al-runner issue 8360).
+    ZipUpdate4,
+    /// The Dispose of a ZipArchive made in Update mode by the two- or three-argument constructor.
+    ZipUpdate,
+    /// A StreamWriter made with the stream alone, after AL set the stream's Position to 0 or called its SetLength.
+    Overwrite,
+}
+
+impl Rewrite {
+    /// The helper's tag: "update4", "update" or "overwrite"; another tag is none of them.
+    pub fn from_tag(tag: &str) -> Option<Rewrite> {
+        match tag {
+            "update4" => Some(Rewrite::ZipUpdate4),
+            "update" => Some(Rewrite::ZipUpdate),
+            "overwrite" => Some(Rewrite::Overwrite),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -230,6 +257,12 @@ pub trait DotNetSession {
     /// Whether `handle` is a `TimeZoneInfo` this session made in process for the id `UTC` and still holds (ADR-038
     /// amendment 2026-10-27): its `GetUtcOffset(DateTime)` is 0 at any instant, from no host data. The default: no.
     fn is_in_process_utc_zone(&self, _handle: DotNetHandle) -> bool {
+        false
+    }
+    /// Whether the host's current culture is still the object it started with (en-US, ADR-014 section 9) and every
+    /// property of its date and time formats still has its start value: no AL code of this session or of an earlier one
+    /// changed them, or it set them back. The default, and any host that cannot tell: no.
+    fn formatting_at_start(&mut self) -> bool {
         false
     }
     /// Drops host objects. Called before the next call and when the session closes.

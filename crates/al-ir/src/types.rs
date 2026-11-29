@@ -127,6 +127,7 @@ pub fn kind_of(e: &Expr) -> u8 {
         Expr::FitOrRefuse { .. } => 25,
         Expr::ControlAddInCall { .. } => 26,
         Expr::VarSectionValue(_) => 27,
+        Expr::CompoundFieldValue(_) => 28,
     }
 }
 
@@ -336,7 +337,10 @@ pub fn children(e: &Expr, f: &mut dyn FnMut(&Expr)) {
                 f(a);
             }
         }
-        Expr::TddFit { inner, .. } | Expr::FitOrRefuse { inner, .. } | Expr::VarSectionValue(inner) => f(inner),
+        Expr::TddFit { inner, .. }
+        | Expr::FitOrRefuse { inner, .. }
+        | Expr::VarSectionValue(inner)
+        | Expr::CompoundFieldValue(inner) => f(inner),
     }
 }
 
@@ -419,6 +423,7 @@ mod tests {
             expr_tys,
             reads_var_max_len: false,
             local: false,
+            internal: false,
         }
     }
 

@@ -81,6 +81,9 @@ fn compile_form(
         } else {
             Vec::new()
         },
+        program,
+        object: o,
+        measured: Vec::new(),
     };
     c.block(&r.body).ok()?;
     c.chunk.temps = c.max - nlocals;
@@ -126,6 +129,12 @@ struct Compiler<'a> {
     /// Per parameter: a `var` Option parameter with members that a call may bind to a value carrying another list or none
     /// (`var_option::may_keep_carried`).
     kept_params: Vec<bool>,
+    /// The program, for the attributes of a called procedure (`mark_measured`).
+    program: &'a ir::Program,
+    /// The object of the routine compiled.
+    object: usize,
+    /// The `FieldRef.Value()` conversions that sit in a place the probes measured (`FieldValueSite::Measured`).
+    measured: Vec<&'a ir::Expr>,
 }
 
 type R<T> = Result<T, ()>;
@@ -251,6 +260,14 @@ impl<'a> Compiler<'a> {
 
     /// The register that holds the value of `e`, which may be a local itself: the caller must not let anything write
     /// that local before it reads the register.
+    /// The constant index of `e`, a literal (`interp::literals_at_limit` checked it).
+    fn literal_k(&mut self, e: &'a ir::Expr) -> u32 {
+        let ir::Expr::Const(c) = e else {
+            unreachable!("a literal")
+        };
+        self.k(c)
+    }
+
     fn expr_any(&mut self, e: &'a ir::Expr) -> R<u16> {
         if let ir::Expr::Load(ir::Place::Local(i)) = e {
             return u16::try_from(*i).map_err(|_| ());
@@ -494,6 +511,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn expr_into(&mut self, e: &'a ir::Expr, d: u16) -> R<()> {
+        self.mark_measured_args(e);
         use ir::Expr as E;
         let mark = self.next;
         match e {
@@ -524,6 +542,15 @@ impl<'a> Compiler<'a> {
                 let a = self.expr_any(a)?;
                 self.emit(Op::Un { op: *op, d, a });
             }
+            // Two Decimal literals, one at the limit of a Decimal: BC folds them at full precision before it keeps 18 digits,
+            // and so does main, whose literals keep their digits there. Both keep main's value, not `literal_at_limit`'s.
+            E::Binary(op, l, r) if crate::interp::literals_at_limit(l, r) => {
+                let (a, b) = (self.alloc()?, self.alloc()?);
+                let (kl, kr) = (self.literal_k(l), self.literal_k(r));
+                self.emit(Op::ConstBesideLiteral { d: a, k: kl });
+                self.emit(Op::ConstBesideLiteral { d: b, k: kr });
+                self.emit(Op::Bin { op: *op, d, a, b });
+            }
             E::Binary(op, l, r) if self.typed_binary(*op, l, r, d)? => {}
             E::Binary(op, l, r) => {
                 let (a, b) = self.pair(l, r)?;
@@ -541,19 +568,7 @@ impl<'a> Compiler<'a> {
             E::Convert(t, a) if of_rt(t).is_some() && of_rt(t) == self.tys.expr_ty(a) => {
                 self.expr_into(a, d)?;
             }
-            E::Convert(t, a) => {
-                let inner = a;
-                let a = self.expr_any(a)?;
-                self.note_dotnet_result_ty(t, inner);
-                let field_value = is_field_value_conversion(t, inner);
-                self.chunk.types.push(t.clone());
-                let t = (self.chunk.types.len() - 1) as u32;
-                if field_value {
-                    self.emit(Op::convert_field_value(d, a, t, false));
-                } else {
-                    self.emit(Op::Convert { d, a, t });
-                }
-            }
+            E::Convert(t, a) => self.convert_into(e, t, a, d)?,
             E::Call {
                 object,
                 routine,
@@ -589,6 +604,7 @@ impl<'a> Compiler<'a> {
                     args: site_args,
                     try_call: *try_call,
                     field_reads: self.field_reads(args),
+                    local_values: self.local_values(args),
                 });
                 let s = (self.chunk.calls.len() - 1) as u32;
                 self.emit(Op::Call { s, d });
@@ -783,7 +799,7 @@ impl<'a> Compiler<'a> {
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
-            E::VarSectionValue(inner) => self.expr_into(inner, d)?,
+            E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,
             E::TddStub { stub, args, ty } => {
                 // The arguments run left to right for what they do, as a call's would; the stub reads none of them.
@@ -1232,6 +1248,7 @@ impl<'a> Compiler<'a> {
                 self.field_value_exit(t, inner)?;
             }
             S::Exit(Some(e)) => {
+                self.mark_measured(e);
                 let a = self.expr_any(e)?;
                 self.emit(Op::RetVal { a });
             }
@@ -1337,6 +1354,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn assign(&mut self, p: &'a ir::Place, e: &'a ir::Expr) -> R<()> {
+        self.mark_measured(e);
         // `S += x` and `S := S + x` on a text variable append in place: the append routine does it.
         if let (ir::Place::Local(_) | ir::Place::Global(_), ir::Expr::Convert(RtType::Text(_), inner)) = (p, e) {
             if let ir::Expr::Binary(ir::BinOp::Add, l, _) = &**inner {
@@ -1395,7 +1413,7 @@ impl<'a> Compiler<'a> {
                     a,
                     t,
                     slot: Some(slot),
-                    at_exit: false,
+                    site: FieldValueSite::Measured,
                 });
                 let pi = self.place(p);
                 self.emit(Op::StoreLocal { i, a: d, p: pi });
@@ -1479,7 +1497,15 @@ impl<'a> Compiler<'a> {
             self.emit(Op::SingleWrite { i, kind });
         }
         let fr = matches!(p, ir::Place::Field(..)) && is_fieldref_value(e);
-        self.emit(Op::StorePlace { p: pi, a, fr });
+        // Only the compound form al-sema marks: an explicit `field := field op x` is an ordinary assignment.
+        let own = match e {
+            ir::Expr::CompoundFieldValue(v) => match v.unconverted() {
+                ir::Expr::Binary(op, ..) => Some(*op),
+                _ => None,
+            },
+            _ => None,
+        };
+        self.emit(Op::StorePlace { p: pi, a, fr, own });
         Ok(())
     }
 
@@ -1536,6 +1562,23 @@ impl<'a> Compiler<'a> {
             .collect()
     }
 
+    /// The by-value arguments of a call that are a plain local Record variable of this routine, not a parameter
+    /// (`CallSite::local_values`): the lowering hands one into its parameter's type as `Convert(Record, Load(Local))`.
+    fn local_values(&self, args: &'a [ir::Arg]) -> Box<[u16]> {
+        args.iter()
+            .enumerate()
+            .filter_map(|(i, a)| match a {
+                ir::Arg::Value(ir::Expr::Convert(RtType::Record(..), e))
+                    if matches!(&**e, ir::Expr::Load(ir::Place::Local(slot))
+                        if *slot >= self.params && matches!(self.locals_ty.get(*slot), Some(RtType::Record(..)))) =>
+                {
+                    u16::try_from(i).ok()
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The record field read `e` is (`blob_transfer::FieldRead`), unless lowering recorded a scalar type for it: a Blob
     /// field's type is `Other`.
     fn blob_field_read(&self, e: &'a ir::Expr) -> Option<FieldRead> {
@@ -1559,6 +1602,71 @@ fn arg_pure(a: &ir::Arg) -> bool {
 }
 
 impl<'a> Compiler<'a> {
+    /// `e`, the conversion of `inner` into `t`, into register `d`: `Op::ConvertFieldValue` for a `FieldRef.Value()` (at the
+    /// site `mark_measured` gave it), `Op::Convert` for any other value.
+    fn convert_into(&mut self, e: &'a ir::Expr, t: &RtType, inner: &'a ir::Expr, d: u16) -> R<()> {
+        let a = self.expr_any(inner)?;
+        self.note_dotnet_result_ty(t, inner);
+        let field_value = is_field_value_conversion(t, inner);
+        self.chunk.types.push(t.clone());
+        let t = (self.chunk.types.len() - 1) as u32;
+        if field_value {
+            let site = if self.measured.iter().any(|m| std::ptr::eq(*m, e)) {
+                FieldValueSite::Measured
+            } else {
+                FieldValueSite::Other
+            };
+            self.emit(Op::convert_field_value(d, a, t, site));
+        } else {
+            self.emit(Op::Convert { d, a, t });
+        }
+        Ok(())
+    }
+
+    /// `e` sits in a place the probes measured for a `FieldRef.Value()` of a Date, Time or DateTime into a number: the
+    /// value of an assignment or of `exit` (recordref-fieldref/fieldref-value-convert/FvcTemporalIntoNumberPlaces.al
+    /// `<Source>_Places`, corpus PR 1629; issue 9265).
+    fn mark_measured(&mut self, e: &'a ir::Expr) {
+        if matches!(e, ir::Expr::Convert(_, inner) if is_fieldref_value(inner)) {
+            self.measured.push(e);
+        }
+    }
+
+    /// The arguments of `e` that sit in a measured place: a by-value argument of a local procedure of the same object
+    /// without attributes, called on the current instance (`ir::is_same_object_procedure_argument`), and the value
+    /// `List.Add` adds (FvcTemporalIntoNumberPlaces.al `argument`, `list_*`). Other procedures (a codeunit or record
+    /// variable's, a global one, a publisher, a TryFunction), other builtins, an interface method and every other place
+    /// are not measured.
+    fn mark_measured_args(&mut self, e: &'a ir::Expr) {
+        let args = match e {
+            ir::Expr::Call {
+                object,
+                routine,
+                instance,
+                args,
+                ..
+            } if {
+                let callee = &self.program.objects[*object].routines[*routine];
+                ir::is_same_object_procedure_argument(
+                    *object == self.object,
+                    instance.is_none(),
+                    callee.local,
+                    !callee.attributes.is_empty(),
+                )
+            } =>
+            {
+                args.as_slice()
+            }
+            ir::Expr::Builtin { id, args, .. } if *id == al_builtins::builtin_id::ids::LIST_ADD_1 => args.as_slice(),
+            _ => return,
+        };
+        for a in args {
+            if let ir::Arg::Value(v) = a {
+                self.mark_measured(v);
+            }
+        }
+    }
+
     /// `exit(FR.Value())` from a procedure that returns a Text or Code: `Op::ConvertFieldValue` marked as an exit
     /// (al-builtins `fieldref_value_text::fieldref_value_at_exit`, issue 9285).
     fn field_value_exit(&mut self, t: &RtType, inner: &'a ir::Expr) -> R<()> {
@@ -1566,15 +1674,15 @@ impl<'a> Compiler<'a> {
         self.chunk.types.push(t.clone());
         let t = (self.chunk.types.len() - 1) as u32;
         let d = self.alloc()?;
-        self.emit(Op::convert_field_value(d, a, t, true));
+        self.emit(Op::convert_field_value(d, a, t, FieldValueSite::TextExit));
         self.emit(Op::RetVal { a: d });
         Ok(())
     }
 }
 
-/// A conversion of `FieldRef.Value` into a Text, Code or Blob, or into a number (which refuses a Date, Time or DateTime,
-/// `Session::convert_field_value`), which runs `Op::ConvertFieldValue` (as does one into a local Date, Time or DateTime,
-/// `Compiler::assign`).
+/// A conversion of `FieldRef.Value` into a Text, Code or Blob, or into a number (where a Date, Time or DateTime takes
+/// the measured cells in a measured place and refuses elsewhere, `Session::convert_field_value`), which runs
+/// `Op::ConvertFieldValue` (as does one into a local Date, Time or DateTime, `Compiler::assign`).
 fn is_field_value_conversion(t: &RtType, inner: &ir::Expr) -> bool {
     (matches!(t, RtType::Text(_) | RtType::Code(_))
         || matches!(t, RtType::Library(n) if n.eq_ignore_ascii_case("Blob"))

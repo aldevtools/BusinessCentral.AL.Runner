@@ -247,3 +247,121 @@ The owner accepted this ADR and the recommended answer to each open question:
 1. A listed case that now passes fails the pull request until `--prune-not-passing` deletes its line.
 2. A new not-passing line (a regression) is shown in the CI job summary and approved by the owner in review, as a removed baseline line is today. No required label.
 3. The coverage maps are no longer committed. Each CI run on main uploads them as an artifact.
+
+## Amendment 1 (owner decision 2026-11-28): corpus bumps follow the rename map; a renamed case that passed must pass
+
+Status: Accepted (owner decision 2026-11-28). Step 1 of the corpus-detach plan: the corpus may move, split, merge,
+rename and renumber tests, and the runner keeps every case.
+
+**Gap.** Section 3 leaves a removed case without a signal. Before this amendment the runner never read the corpus file
+`tests/rename-map.tsv` (append-only, `old_key<TAB>new_key`). A passing case that the corpus renamed, and that then
+failed, came out of the bump as a new case, and `--list-new-cases` gave it a not-passing line without a signal.
+
+**Case key.** A case key is the codeunit id and the test name, as in the oracle (BC's JUnit reports the id) and in the
+lists. The app folder is not part of the key (owner decision 2026-11-28). Corpus codeunit ids are unique across the
+corpus apps (the corpus check `check-object-ids`); the runner relies on that and fails loudly when two apps of one
+major's oracles hold the same id (`citation::Corpus` does the same for the corpus sources, amendment 2). When the runner reads the map, it drops the app part of
+both keys, so a move to another app needs no map line. Must-not-compile keys (`mnc/<stem>`) are in no list and are
+skipped.
+
+Citations for people (code comments, assumption entries, docs; step 2 of the plan) name a codeunit by its name and
+the test name (the token: amendment 2). The runner resolves the name to the id at a pin from the corpus sources
+(`citation::Corpus`). Machine files (oracle, not-passing lists, strict-order lists) stay keyed by id. A codeunit
+rename keeps the id; a renumber needs a map line, and `citation::rewrite` follows both forms (name to id at the old
+pin, the id through the map, the id to its name at the new pin).
+
+**Reading the map.** Each line by its first two tab-separated columns, as the corpus's own facts check reads it
+(`.github/scripts/facts.py`), and only for a base key that is gone. Two differences: facts.py follows no chains and
+calls a key gone when the corpus sources lack it; the runner follows chains and calls a key gone when no head oracle of
+the major has it. So a base key that a head oracle of the major still has keeps its key. A gone key goes to its new
+keys, and through a chain when a new key is gone too (one bump can span several corpus pull requests). A line from a
+key to itself (an app move written as a line) is followed nowhere: a gone key whose only line is such a line is a dead
+target (item 2). One old key with several lines is a split; several old keys
+with one new key is a merge. A gone key without a line is a removed case (section 3, unchanged). A new case without a
+source is a new case (section 2, unchanged). The runner invents no mapping.
+
+**Decision.** At a bump (`--list-new-cases REV`) and in `--list-changes REV`, the base lists of each major are carried
+to head keys (`crates/al-test-cli/src/rename_map.rs`, the one owner of key translation; `base_oracle.rs` reads the
+files):
+
+1. A base case that passed (real BC passed it and its list did not hold it) and that reaches a new key, through the map
+   or by an app move, must pass under the new key. If it does not, or real BC fails the new key, the bump is red: an
+   error that names the BC version, the old key and the new key. A merge must pass when any of its old keys passed.
+2. A base case whose map line names a key that no oracle of the major has, and that passed, makes the bump red:
+   `--list-new-cases` exits 1 and the bot's report quotes the error line; `--list-changes` prints it and exits 4, which
+   fails PR CI and stops the bump bot's commit.
+3. A listed base case whose head keys do not pass moves its line to each head key (a split gets a line per new key).
+   Its old line is stale and pruned as before. It is no new case.
+4. `--list-changes`: a line added for a new key of a case that passed is a regression the owner approves (owner
+   decision 2); a moved line is reported as moved, not as a new case.
+5. A strict-order list line (`metrics/<major>/strict-order-not-run.txt`, ADR-070 decision 5) of a renamed case is
+   rewritten in place to the new keys at the bump, each new key once, and `--list-changes` does not count it as an
+   added line. A split writes a line for every new key; one that runs in BC's order is then a stale strict line, and
+   the strict job stays red until it is pruned.
+
+This tightens section 3 for mapped cases and leaves it as it is for cases removed without a map line. It never adds a
+line for a case that passed.
+
+## Amendment 2 (Accepted, owner 2026-11-28): the citation token and its check
+
+Status: Accepted (owner, 2026-11-28). Step 2 of the corpus-detach plan. It changes how code comments, assumption
+entries and docs cite the corpus (CLAUDE.md hard rule 3 says `file:line` until step 3 converts the citations).
+
+**Token.** A citation by name is one token:
+
+    corpus:[<kind>:]"<Object Name>"[/<Member>][#'<cell>']
+    corpus-pr<N>:[<kind>:]"<Object Name>"[/<Member>][#'<cell>']
+
+- `<kind>` is an AL object kind in lower case (`table`, `page`, `tableextension`, ...); no kind means `codeunit`.
+- The object name is always in double quotes, as AL writes a quoted name (AL names hold no double quote). A name in
+  angle brackets (`"<Object Name>"`) is a placeholder for texts like this one and is not checked.
+- `<Member>` is a `[Test]` procedure, another procedure or a trigger of the object: a plain identifier, or a name in
+  double quotes.
+- `<cell>` is the cell's name exactly as the AL string literal in the test (`#'two second empty'`, a quote doubled), so
+  a search for the literal in the corpus finds it. A cell needs a member.
+- `corpus-pr<N>:` is the pending form: corpus pull request N, not pinned yet.
+
+The forms `corpus:` before `"` or `<kind>:"`, and `corpus-pr` before a digit or `:`, start a token; any other `corpus`
+word is no token. A token is written as it prints: the corpus spelling of the object and member (a pending token's
+names: once its probe is pinned), no `codeunit:`, a plain member without quotes. The check names any other spelling,
+so a search for the printed token finds every citation of it.
+
+**Which form to write.** A line inside a test cites the test, and the cell when one cell holds the fact. A helper
+procedure or a trigger of the object cites the member. A helper object, a table or a page cites the object. A file
+header cites the file's first test codeunit at object level ("the file header of corpus:"<Name>""), but only when no
+test holds the fact: prefer the test and cell that the header's "Measured" line names (the header form checks only that
+the codeunit exists). The forms without a member token:
+
+- A trigger of a field, control, action or data item is no member (a member is a `procedure` or `trigger` at brace
+  depth 1 of its object): cite the object and name the field or control in prose, or cite the test that runs it.
+- An object whose name two corpus apps share (codeunit "LT SN Shared" in `al-language-xapp-a` and `-b`) has no token:
+  cite the test that uses it.
+- A whole file without a line cites the file's first test codeunit at object level (else its first object).
+- A must-not-compile case (`tests/must-not-compile/<stem>.al`) is keyed by its stem, not by a codeunit: it keeps the
+  old form by its stem (`<stem>.al`), and step 3 does not make that form fail.
+- Old texts of `docs/adr/` and `docs/history/` are converted like code, and the old-form check covers them (owner,
+  2026-11-28).
+
+**Resolution** (`crates/al-test-cli/src/citation.rs`, the one owner; `citation_scan.rs` reads the files). A pinned
+citation resolves when the pinned corpus has exactly one object of that kind and name (AL compares names without
+case), the object has the member, and the cell is the first argument of an observation call in the member (`Expect`,
+`Observe`, `ObserveError`, `Ignore`, as the corpus writes them). A member runs from its lead-in (the attribute and
+comment lines right above it) to its last `end`. A `[Test]` member of a test codeunit is the case key (codeunit id and
+test name, amendment 1). One codeunit id in two corpus apps is an error. A pending citation resolves when an entry of
+the assumption registry names its pull request as a corpus one (`corpus PR N`, `corpus PR #N`, `corpus pull request
+N`); when a bump pins the probe and the entry goes, the pending citation fails until it is written in the pinned form.
+
+**Check.** `al-test-cli --root . --check-citations` and the test `crates/al-test-cli/tests/suite/citations.rs` (CI's
+`test` job) read every token in `crates/` and `docs/` and fail on each that does not resolve at the pinned corpus or
+is not written as it prints. The old `File.al:line` form is not read in this step; step 3 converts it crate by crate
+(by blame, at the corpus pin of the commit that wrote the line, then forward by id and the map) and then makes the
+check fail on every old form except the must-not-compile form above.
+
+**At a pin move.** `al-test-cli --root . --rewrite-citations <old corpus rev>` rewrites each pinned citation that
+resolves at the old pin: a test through the rename map (a codeunit rename keeps the id, so it needs no map line; a
+renumber or a test rename follows its line); a codeunit and its other members by its id, unless the map moves its
+tests to other codeunits and none stays (then to the one codeunit they all go to, else left with a note); any other
+object by its kind and id. A test the map splits or removes is listed and left; the check then fails until it is
+cited by hand. `tools/corpus_bump.sh` does not run the rewrite yet: step 3 adds it, with the bump bot committing the
+rewritten files.
+
