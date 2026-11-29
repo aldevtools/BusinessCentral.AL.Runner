@@ -90,6 +90,14 @@ fn rows(publisher: &str, fail: &str) -> String {
 /// The failure message of test `FirstRows` of the first of `apps` (id, dependencies, publisher, source), the app under
 /// test; the others are dependency apps.
 fn log_of(apps: &[(&str, &[&str], &str, String)]) -> String {
+    match outcome_of(apps) {
+        Outcome::Fail(why) => why,
+        other => panic!("expected the rows as the failure, got {other:?}"),
+    }
+}
+
+/// The outcome of test `FirstRows` of the first of `apps`, as in [`log_of`].
+fn outcome_of(apps: &[(&str, &[&str], &str, String)]) -> Outcome {
     let sources = (apps.iter())
         .map(|(id, deps, _, src)| al_sema::workspace::AppSource {
             id: (*id).into(),
@@ -122,13 +130,10 @@ fn log_of(apps: &[(&str, &[&str], &str, String)]) -> String {
         None,
         Default::default(),
     );
-    match rt.first_outcome(&CaseId {
+    rt.first_outcome(&CaseId {
         codeunit: 64001,
         name: "FirstRows".into(),
-    }) {
-        Outcome::Fail(why) => why,
-        other => panic!("expected the rows as the failure, got {other:?}"),
-    }
+    })
 }
 
 #[test]
@@ -285,4 +290,98 @@ fn isolated_storage_set_before_the_stop_in_a_partner_dependency_app_keeps_mains_
 fn a_stopped_subscriber_that_can_change_state_not_set_back_keeps_mains_install_run() {
     let stopped = rows("Partner Co", "Randomize(7); GlobalLanguage(-5);");
     assert!(stopped.starts_with("install;language 1033;"), "{stopped}");
+}
+
+/// The dependency app of [`dependency`] whose install trigger logs `install_text` (an AL Text expression) first.
+fn dependency_logging(fail: &str, install_text: &str) -> String {
+    dependency(fail).replacen("Log.Kind := 'install';", &format!("Log.Kind := {install_text};"), 1)
+}
+
+// Review of PR 9620, round 3 (owner decision, run-time option): the stopped subscriber moved the Random sequence, which
+// the runner does not set back. The install code that runs after it in the same install session reads Random: it is
+// refused, and so is the test that reads the rows it wrote (red: the install code ran on the moved sequence).
+#[test]
+fn install_code_that_reads_random_after_a_stopped_subscriber_moved_it_is_refused() {
+    let dep = dependency_logging(
+        "Randomize(7); if Random(100) > 0 then; GlobalLanguage(-5);",
+        "'install ' + Format(Random(1000))",
+    );
+    let got = outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", dep),
+    ]);
+    assert!(matches!(got, Outcome::NotRun(_)), "{got:?}");
+}
+
+// Same stop, install code that does not read Random: it runs, main's answer (the rows of the install code only).
+#[test]
+fn install_code_that_does_not_read_random_after_a_stopped_subscriber_moved_it_runs() {
+    let got = rows("Partner Co", "Randomize(7); if Random(100) > 0 then; GlobalLanguage(-5);");
+    assert!(got.starts_with("install;language 1033;"), "{got}");
+}
+
+/// A manual subscriber of `Pinger.OnPing` that logs `caught`, the codeunit that holds it (a reference cycle keeps both
+/// alive once the code that made them ended) and the publisher.
+const BINDING_OBJECTS: &str = r#"
+codeunit 63107 ManualSub
+{
+    EventSubscriberInstance = Manual;
+    var
+        H: Codeunit Holder;
+    procedure SetHolder(NewH: Codeunit Holder)
+    begin
+        H := NewH;
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::Pinger, 'OnPing', '', false, false)]
+    local procedure OnPing()
+    var
+        Log: Record Log;
+    begin
+        Log.Kind := 'caught';
+        Log.Insert();
+    end;
+}
+codeunit 63108 Holder
+{
+    var
+        S: Codeunit ManualSub;
+    procedure SetSub(NewS: Codeunit ManualSub)
+    begin
+        S := NewS;
+    end;
+}
+codeunit 63109 Pinger
+{
+    [IntegrationEvent(false, false)]
+    procedure OnPing()
+    begin
+    end;
+    procedure Ping()
+    begin
+        OnPing();
+    end;
+}
+"#;
+
+// Review of PR 9620, round 3: a binding the stopped subscriber made outlives it (its instance is held by a cycle), and the
+// install code raises the event the binding catches: refused (red: the bound subscriber ran and logged `caught`).
+#[test]
+fn an_event_a_binding_left_by_a_stopped_subscriber_would_catch_is_refused() {
+    let dep = dependency("S.SetHolder(H); H.SetSub(S); BindSubscription(S); GlobalLanguage(-5);")
+        .replacen(
+            "        Log: Record Log;\n    begin\n        if Session",
+            "        Log: Record Log;\n        S: Codeunit ManualSub;\n        H: Codeunit Holder;\n    begin\n        if Session",
+            1,
+        )
+        .replacen(
+            "        Log: Record Log;\n    begin",
+            "        Log: Record Log;\n        P: Codeunit Pinger;\n    begin\n        P.Ping();",
+            1,
+        )
+        + BINDING_OBJECTS;
+    let got = outcome_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", dep),
+    ]);
+    assert!(matches!(got, Outcome::NotRun(_)), "{got:?}");
 }
