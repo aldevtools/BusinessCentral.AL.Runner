@@ -106,6 +106,31 @@ codeunit 53426 "IS R1 Own Subs"
     end;
 }
 
+table 53428 "IS R1 Constant Alone"
+{
+    fields
+    {
+        field(1; K; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+}
+
+codeunit 53429 "IS R1 Constant Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Constant: Record "IS R1 Constant Alone";
+    begin
+        Constant.K := 'X';
+        Constant.Insert();
+    end;
+}
+
 codeunit 53427 "IS R1 Companies Tests"
 {
     Subtype = Test;
@@ -120,9 +145,10 @@ codeunit 53427 "IS R1 Companies Tests"
         Flagged.Get('SET');
     end;
 
-    // A constant install row: BC writes it in each company (record/BfInstallTests.al:125-140), main's answer.
+    // A constant row written by install code that also reads the dependency's SingleInstance flag: the static reach does
+    // not tell which of its writes the flag decides, so all of them are refused in the other company.
     [Test]
-    procedure OtherCompany_ConstantInstallRow()
+    procedure OtherCompany_ConstantRow_SameRoutineReadsFlag()
     var
         Constant: Record "IS R1 Constant";
     begin
@@ -158,5 +184,16 @@ codeunit 53427 "IS R1 Companies Tests"
     begin
         Row.ChangeCompany('IS R1 Other Co');
         Row.Get('O');
+    end;
+
+    // A constant row of install code that reaches no dependency subscriber: BC writes it in each company
+    // (record/BfInstallTests.al:125-140), main's answer.
+    [Test]
+    procedure OtherCompany_ConstantInstallRow()
+    var
+        Constant: Record "IS R1 Constant Alone";
+    begin
+        Constant.ChangeCompany('IS R1 Other Co');
+        Constant.Get('X');
     end;
 }

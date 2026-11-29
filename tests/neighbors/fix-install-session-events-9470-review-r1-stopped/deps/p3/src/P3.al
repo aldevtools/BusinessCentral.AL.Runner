@@ -1,4 +1,4 @@
-// P3, on P1: its OnCompanyOpen subscriber writes a table of its own, switches the language and WorkDate, and is stopped by
+// P3: its OnCompanyOpen subscriber writes a table of its own, switches the language and WorkDate, and is stopped by
 // the runner (a language id it refuses at run time) with no set-back. Its install code writes a row and the language.
 table 53415 "IS R1 P3 Seen"
 {
@@ -29,14 +29,28 @@ codeunit 53416 "IS R1 P3 Subs"
     end;
 }
 
+table 53418 "IS R1 P3 Log"
+{
+    DataPerCompany = false;
+    fields
+    {
+        field(1; K; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+}
+
 codeunit 53417 "IS R1 P3 Install"
 {
     Subtype = Install;
 
     trigger OnInstallAppPerCompany()
     var
-        W: Codeunit "IS R1 Log Write";
+        Log: Record "IS R1 P3 Log";
     begin
-        W.Note('p3 install language ' + Format(GlobalLanguage()));
+        Log.K := 'p3 install language ' + Format(GlobalLanguage());
+        Log.Insert();
     end;
 }

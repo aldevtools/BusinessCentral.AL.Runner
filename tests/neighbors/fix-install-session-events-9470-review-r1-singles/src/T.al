@@ -35,21 +35,4 @@ codeunit 53400 "IS R1 Singles Tests"
     begin
         Check(Log('p2 install'), 'p2 install 2;');
     end;
-
-    // P3's subscriber is stopped with the session state unknown: P3's install code still runs, in the language from before.
-    [Test]
-    procedure PartnerDependency_SubscriberStoppedUnknownState_InstallCodeRuns()
-    begin
-        Check(Log('p3'), 'p3 install language 1033;');
-    end;
-
-    // What P3's stopped subscriber wrote is rolled back: main's answer (the subscriber never ran there on main).
-    [Test]
-    procedure PartnerDependency_SubscriberStopped_ItsTableKeepsMainsAnswer()
-    var
-        Seen: Record "IS R1 P3 Seen";
-    begin
-        if Seen.Get('SUB') then
-            Error('the stopped subscriber''s row is there');
-    end;
 }
