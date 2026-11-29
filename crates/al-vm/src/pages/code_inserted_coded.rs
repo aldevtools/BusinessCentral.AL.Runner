@@ -172,7 +172,7 @@ impl Session {
                     .all(|(k, v)| (allowed.contains(&k.as_str()) && Self::plain_prop(k, v)) || wide_prop(place, k, v))
             };
             let triggers = |allowed: &str| c.triggers.iter().all(|(n, _)| n == allowed);
-            // A promoted actionref (:1342) declares nothing of its own.
+            // A promoted actionref (:1346) declares nothing of its own.
             let action_ref = c.action_ref.is_none()
                 || (wide && c.kind == ir::ControlKind::Action && c.props.is_empty() && c.triggers.is_empty());
             let own = c.owner.is_none() && c.ext_triggers.is_empty() && c.run_object.is_none() && action_ref;
@@ -256,7 +256,7 @@ impl Session {
                 let own =
                     c.owner.is_none() && c.ext_triggers.is_empty() && c.run_object.is_none() && c.action_ref.is_none();
                 // The repro's part shows a field of a temporary record through a read-only binding, and has an OnDrillDown
-                // trigger, which no measured call runs (:1300, :1356).
+                // trigger, which no measured call runs (:1304, :1360).
                 let binding = match c.binding {
                     ir::Binding::Field(_) | ir::Binding::Var(_) => true,
                     ir::Binding::Expr(r) => wide && Self::pure_routine(&engine, part_object, r),
@@ -862,8 +862,8 @@ impl Session {
 // The properties a page of the page-with-code shape with other code (`CodedObjects::Extra`, `code_inserted_coded.rs`) may
 // carry beyond the plain ones of its cells (al-runner issue 9602): ListNewLineExtraCodeCodedPageProperties.al (corpus pull
 // request 1682, open, 5 of 5 green on Business Central 29.1 in 3 runs) measures the repro of the issue, which carries every kind
-// below at once (:1300), and four pages that carry one kind each over the cells' page: the page's own properties (:1314), the
-// field controls' (:1328), the actions (:1342) and the FactBoxes area over parts with their properties (:1356). In each cell
+// below at once (:1304), and four pages that carry one kind each over the cells' page: the page's own properties (:1318), the
+// field controls' (:1332), the actions (:1346) and the FactBoxes area over parts with their properties (:1360). In each cell
 // BC shows and saves the rows as on the page without them. `coded_extra_shape` takes them under `PropertyKinds::Wide`; a page
 // that needs them runs under the assumption `list-new-line-extra-code-coded-page-properties`.
 //
@@ -900,7 +900,7 @@ fn lit(value: &ir::PropVal, want: &str) -> bool {
 
 impl Session {
     /// Whether host page property `(name, value)`, beyond `pinned_property`, is one the repro of 9602 and the page cell declare
-    /// (:1300, :1314): Caption, Editable = true, Extensible = false.
+    /// (:1304, :1318): Caption, Editable = true, Extensible = false.
     pub(super) fn coded_wide_page_property((name, value): &(String, String)) -> bool {
         match name.to_ascii_lowercase().as_str() {
             "caption" => true,
@@ -910,7 +910,7 @@ impl Session {
         }
     }
 
-    /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1356): PageType and
+    /// Whether part page property `(name, value)` is one the parts of the repro of 9602 declare (:1360): PageType and
     /// SourceTable as the cells' parts do, Caption, Editable = false, UsageCategory, ApplicationArea, Extensible = false.
     pub(super) fn coded_wide_part_page_property((name, value): &(String, String)) -> bool {
         match name.to_ascii_lowercase().as_str() {
@@ -932,7 +932,7 @@ impl Session {
         let pure = || matches!(value, ir::PropVal::Routine(r) if Self::pure_routine(engine, object, *r));
         let text = || matches!(value, ir::PropVal::Lit(_));
         // BC compiles StyleExpr on the client when the page opens, and the runner does not evaluate it: the cells name a variable
-        // or a field of Rec (:1328, :1356); an expression there fails on BC (the neighbor NewLine_StyleExprAsAnExpression).
+        // or a field of Rec (:1332, :1360); an expression there fails on BC (the neighbor NewLine_StyleExprAsAnExpression).
         let named = || matches!(value, ir::PropVal::Lit(v) if !v.contains(['(', ')', '[', ']', '+', '-', '*', '/', '<', '>', '=']));
         match (place, name) {
             (Place::HostRepeater, "caption") => text(),

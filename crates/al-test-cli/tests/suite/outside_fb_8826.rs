@@ -99,7 +99,7 @@ fn issue_8834_review_neighbors() {
                 assert!(!marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
             }
             // An action Caption and a part page's Editable = false are kinds ListNewLineExtraCodeCodedPageProperties.al measures
-            // (:1342, :1356; al-runner issue 9602).
+            // (:1346, :1360; al-runner issue 9602).
             "LT NG3 Action Tests" | "LT NG3 Locked Part Tests" => {
                 assert_eq!(*r, Outcome::Pass, "{name}");
                 assert!(

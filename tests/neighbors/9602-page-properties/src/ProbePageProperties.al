@@ -1,4 +1,3 @@
-// The corpus probe ListNewLineExtraCodeCodedPageProperties.al of corpus pull request 1682 (al-runner issue 9602), whole.
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/properties/devenv-page-properties
 // Scope: in-scope
 // local object: a List page with page code and three CardPart FactBoxes whose third enqueues a page background task, whose
@@ -13,8 +12,12 @@
 //   OnDrillDown trigger and a field of a temporary record. Four variation pages carry one kind each over the repro of
 //   ListNewLineExtraCodeCodedRecModify.al: the page's own properties, the control properties, the actions, and the FactBoxes
 //   area over the parts with their properties. Each page is opened with Page.RunModal on a record filtered to one empty group.
-//   Readings: what the page and its parts show after each SetValue, the rows after OK, the detail and stamp tables. Measured on
-//   a local BC 29.1 OnPrem w1 container.
+//   Readings: what the page and its parts show after each SetValue, the rows after OK, the detail and stamp tables. Every
+//   Visible, Editable and Enabled expression is true when the test acts: the cells show that the properties do not change the
+//   result, not that they take effect. Measured on a local BC 29.1 OnPrem w1 container; CI measured 27.5, 28.5 and 29.0 with
+//   the same values.
+// Not measured: UpdatePropagation = Both (SubPart is the default), a Visible expression that is false on the landing control or
+//   on a part, and an action invoked while its Enabled is false.
 // BC versions: 27, 28, 29
 table 83600 "LT NZ5 Line"
 {
@@ -291,7 +294,7 @@ codeunit 83608 "LT NZ5 Usage Task"
 page 83609 "LT NZ5 Lines"
 {
     AutoSplitKey = true;
-    Caption = 'Easel Lines';
+    Caption = 'Lines';
     Editable = true;
     PageType = List;
     SourceTable = "LT NZ5 Line";
@@ -631,7 +634,7 @@ page 83614 "LT NZ5 Page Lines"
     AutoSplitKey = true;
     ApplicationArea = All;
     UsageCategory = None;
-    Caption = 'Easel Lines';
+    Caption = 'Lines';
     Editable = true;
     Extensible = false;
 

@@ -1,5 +1,5 @@
 //! The corpus probe of al-runner issue 9602 (corpus pull request 1682, open:
-//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedPageProperties.al:1300-1366, measured on BC 29.1, 5 of 5 green
+//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedPageProperties.al:1304-1366, measured on BC 29.1, 5 of 5 green
 //! in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm` pages/code_inserted_coded.rs
 //! `CodedObjects::Extra`, `PropertyKinds::Wide`), the properties a real page has. The probe and the neighbors are read from
 //! the neighbor app. Delete this file when the pin is in the corpus.
