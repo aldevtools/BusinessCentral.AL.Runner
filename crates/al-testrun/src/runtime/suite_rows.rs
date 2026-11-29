@@ -90,39 +90,50 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     //
     // A cache kept through entry `partner-login-wrapper-empty-cache` meets these tables twice, and the wrapper probe
     // measured neither (LwLoginWrapperTests.al W4 asks them at most once after the login, a count that depends on the
-    // test runner, and measures no true answer and no event on the runner's rows): a setup ask of either table that turns
-    // on any database event or the Rename bit while a global of an instance with that entry's mark was read, and such a
-    // read while the rows are deleted and inserted. Either refuses the unit. A setup ask that turns on nothing, and an ask
-    // or write that reads no such global, is main's.
-    let entry = al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache;
-    // `Err` with the refusal of `what` when `read` holds a codeunit whose instance carries the entry's mark.
-    let kept = |session: &Session, read: &[usize], what: &dyn Fn() -> String| {
-        let Some(c) = read.iter().copied().find(|&c| session.single_holds_assumed(c, entry)) else {
-            return Ok(());
+    // test runner, and measures no true answer and no event on the runner's rows): the setup ask of either table, and the
+    // deletes and inserts of their rows. On main every read of that cache is refused. A read of a global of an instance
+    // with that entry's mark in either refuses the unit, whatever the ask answers: what the code does with the value
+    // depends on a count no probe measured. A write of such a global with no read changes what the cache holds by that
+    // count: the instance is refused from then on, as main refuses every read of it. An ask or write that reads and
+    // writes no such global is main's.
+    // The same holds for every entry of `partner_login::ROW_STEP_KEPT`. `Err` with the refusal of `what` when `uses` read
+    // a global of an instance with the mark of such an entry; the instances whose global `uses` wrote lose that mark for
+    // the refusal either way.
+    let kept = |session: &mut Session, uses: &al_vm::MarkedUses, what: &dyn Fn() -> String| {
+        let entry_of = |session: &Session, c: usize| {
+            (crate::partner_login::ROW_STEP_KEPT.iter().copied()).find(|&a| session.single_holds_assumed(c, a))
         };
-        Err(refused(Signal::unsupported(format!(
-            "{} read the state of {}, a login cache kept through assumption partner-login-wrapper-empty-cache, a \
-             shape no probe measured",
-            what(),
-            program.objects[c].name
-        ))))
+        let text = |did: &str, c: usize, a: al_builtins::assumptions::Assumption| {
+            format!(
+                "{} {did} the state of {}, a login cache kept through assumption {}, a shape no probe measured",
+                what(),
+                program.objects[c].name,
+                a.info().id
+            )
+        };
+        let read = (uses.read.iter()).find_map(|&c| entry_of(session, c).map(|a| (c, a)));
+        for &c in &uses.wrote {
+            if let Some(a) = entry_of(session, c) {
+                session.refuse_single_assumed(c, a, text("wrote", c, a).into());
+            }
+        }
+        match read {
+            Some((c, a)) => Err(refused(Signal::unsupported(text("read", c, a)))),
+            None => Ok(()),
+        }
     };
     for t in [lines, suites] {
         let name = &program.objects[t].name;
-        let (on, read) = session.database_triggers_on(t).map_err(refused)?;
-        if on {
-            kept(session, &read, &|| {
-                format!(
-                    "the Global Triggers setup of table \"{name}\", which turns on a database event or the Rename bit,"
-                )
-            })?;
-        }
-        let (deleted, read) = session.marked_reads_in(|s| s.delete_all_rows(t));
-        kept(session, &read, &|| format!("the reset of table \"{name}\""))?;
+        let asked = session.ask_database_triggers(t).map_err(refused)?;
+        kept(session, &asked, &|| {
+            format!("the Global Triggers setup of table \"{name}\"")
+        })?;
+        let (deleted, uses) = session.marked_uses_in(|s| s.delete_all_rows(t));
+        kept(session, &uses, &|| format!("the reset of table \"{name}\""))?;
         deleted.map_err(refused)?;
     }
-    let (inserted, read) = session.marked_reads_in(|s| insert_rows(s, (runner, object, selected), (lines, suites)));
-    kept(session, &read, &|| "the inserts of the test runner's rows".into())?;
+    let (inserted, uses) = session.marked_uses_in(|s| insert_rows(s, (runner, object, selected), (lines, suites)));
+    kept(session, &uses, &|| "the inserts of the test runner's rows".into())?;
     inserted.map_err(refused)?;
     // The page's record: blank but for the suite (`CommandLineTestTool.Page.al:353-375`).
     let rec = session.record_with(lines, &[(1, text(SUITE))]).map_err(refused)?;

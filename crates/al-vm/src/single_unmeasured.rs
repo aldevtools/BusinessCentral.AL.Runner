@@ -2,23 +2,27 @@
 //! found it marks the instance (`Instance::unmeasured`): [`Session::mark_single_unmeasured`] when what it holds is not
 //! BC's value, then every read of one of its globals by name is refused, from any code (a test, session-open code, the
 //! runner's steps around a test, a handler, a subscriber a RecordRef write reaches), and a write reads nothing and runs;
-//! [`Session::mark_single_assumed`] when an assumption entry gives BC's value, then every such read marks the entry. The
-//! read checks it ([`read`], from `Session::global_value`, interp.rs). The mark is on the instance: it moves with it to a
-//! later session (`take_single_instances`, `adopt_single_instances`) and goes when the session drops it
-//! (`reset_single_instances`).
-//!
-//! SingleInstance codeunits whose state the run found somewhere no pin covers (al-runner issue 8239):
-//! `Instance::unmeasured` holds a `SingleMark`; `mark_single_unmeasured` (Refused) makes every read
-//! of one of their globals by name (`interp.rs` `global_value`, through `read`) refused, a write
-//! runs; `mark_single_assumed` (Assumed, only on an unmarked instance) makes every such read mark the
-//! assumption entry, `replace_single_assumed` swaps one entry for another. The mark moves with the
-//! instance to a later session. Set by al-testrun `partner_login::raise`.
+//! [`Session::mark_single_assumed`] when an assumption entry gives BC's value, then every such read marks the entry;
+//! `replace_single_assumed` swaps one entry for another and `refuse_single_assumed` one entry for the refusal. The read
+//! checks it ([`read`], from `Session::global_value`, interp.rs). [`Session::marked_uses_in`] notes, while code runs,
+//! which marked instances had a global read or written (`marked_read`, `marked_wrote`). The mark is on the instance: it
+//! moves with it to a later session (`take_single_instances`, `adopt_single_instances`) and goes when the session drops
+//! it (`reset_single_instances`). Set by al-testrun `partner_login::raise`.
 
 use crate::Session;
 use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
-use al_builtins::value::SingleMark;
+use al_builtins::value::{Instance, SingleMark};
+use std::cell::RefCell;
 use std::rc::Rc;
+
+/// What code in a [`Session::marked_uses_in`] scope did with the globals of marked single instances: the codeunits (object
+/// index order) whose instance had one read by name, and those whose instance had one written.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MarkedUses {
+    pub read: Vec<usize>,
+    pub wrote: Vec<usize>,
+}
 
 impl Session {
     /// Marks the single instance of codeunit `object`, if the session has one: what it holds is not BC's value, for `why`.
@@ -39,26 +43,45 @@ impl Session {
         }
     }
 
-    /// Runs `f` and returns, with its result, the codeunits (object index order) whose marked single instance had a global
-    /// read by name while it ran, from any code it reached. A scope inside another adds its reads to the outer one too
+    /// Runs `f` and returns, with its result, the codeunits whose marked single instance had a global read by name, or
+    /// written, while it ran, from any code it reached. A scope inside another adds its uses to the outer one too
     /// (`globaltriggers.rs` `global_setup` in al-testrun `suite_rows::write`).
-    pub fn marked_reads_in<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, Vec<usize>) {
-        let outer = self.events.marked_reads.replace(Vec::new());
+    pub fn marked_uses_in<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, MarkedUses) {
+        let outer = self.events.marked_uses.replace(MarkedUses::default());
         let r = f(self);
-        let mut read = std::mem::replace(&mut self.events.marked_reads, outer).unwrap_or_default();
-        read.sort_unstable();
-        read.dedup();
-        if let Some(o) = &mut self.events.marked_reads {
-            o.extend_from_slice(&read);
+        let mut uses = std::mem::replace(&mut self.events.marked_uses, outer).unwrap_or_default();
+        for v in [&mut uses.read, &mut uses.wrote] {
+            v.sort_unstable();
+            v.dedup();
         }
-        (r, read)
+        if let Some(o) = &mut self.events.marked_uses {
+            o.read.extend_from_slice(&uses.read);
+            o.wrote.extend_from_slice(&uses.wrote);
+        }
+        (r, uses)
     }
 
     /// A read of a global of the marked single instance of codeunit `object` (`Session::global_value`), noted by the
-    /// [`Session::marked_reads_in`] scope that runs.
+    /// [`Session::marked_uses_in`] scope that runs.
     pub(crate) fn marked_read(&mut self, object: usize) {
-        if let Some(r) = &mut self.events.marked_reads {
-            r.push(object);
+        if let Some(u) = &mut self.events.marked_uses {
+            u.read.push(object);
+        }
+    }
+
+    /// A write of a global of `inst` that reads nothing of it (interp.rs `put_global`, a record assigned in place,
+    /// `ClearAll`, the write-back of a `var` parameter that stands for the global), noted by the
+    /// [`Session::marked_uses_in`] scope that runs when `inst` carries a mark.
+    #[inline]
+    pub(crate) fn marked_wrote(&mut self, inst: &Rc<RefCell<Instance>>) {
+        if self.events.marked_uses.is_none() {
+            return;
+        }
+        let i = inst.borrow();
+        if i.unmeasured.is_some()
+            && let Some(u) = &mut self.events.marked_uses
+        {
+            u.wrote.push(i.object as usize);
         }
     }
 
@@ -78,10 +101,20 @@ impl Session {
     /// exactly entry `from`: a later change kept through `to`, whose text covers the earlier one too (al-testrun
     /// `partner_login::raise`).
     pub fn replace_single_assumed(&mut self, object: usize, from: Assumption, to: Assumption) {
+        self.swap_single_assumed(object, from, SingleMark::Assumed(to));
+    }
+
+    /// Marks the single instance of codeunit `object` refused for `why`, if the session has one and its mark is exactly
+    /// entry `from`: code no entry covers changed what it holds (al-testrun `suite_rows::write`).
+    pub fn refuse_single_assumed(&mut self, object: usize, from: Assumption, why: Rc<str>) {
+        self.swap_single_assumed(object, from, SingleMark::Refused(why));
+    }
+
+    fn swap_single_assumed(&mut self, object: usize, from: Assumption, to: SingleMark) {
         if let Some(inst) = self.singletons.get(&object) {
             let mut inst = inst.borrow_mut();
             if matches!(inst.unmeasured, Some(SingleMark::Assumed(a)) if a == from) {
-                inst.unmeasured = Some(SingleMark::Assumed(to));
+                inst.unmeasured = Some(to);
             }
         }
     }

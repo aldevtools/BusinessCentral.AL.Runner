@@ -30,24 +30,19 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the subscribers of `Global Triggers` turn on any database event, or the Rename bit of the global trigger
-    /// mask, for table object `table`, and the codeunits whose marked single instance had a global read while they were
-    /// asked (globaltriggers.rs `GlobalSetup::read_from`): they are asked now, as the first write to the table would ask
-    /// them (once per session, `globaltriggers.rs`), so a write that follows asks nothing more.
-    pub fn database_triggers_on(&mut self, table: usize) -> Result<(bool, Vec<usize>), Signal> {
+    /// Asks the subscribers of `Global Triggers` for the setup of table object `table` now, as the first write to the
+    /// table would ask them (once per session, `globaltriggers.rs`), so a write that follows asks nothing more, and returns
+    /// what the ask did with the globals of marked single instances (globaltriggers.rs `GlobalSetup::uses`).
+    pub fn ask_database_triggers(&mut self, table: usize) -> Result<crate::MarkedUses, Signal> {
         if !self.engine.events.has_global_triggers {
-            return Ok((false, Vec::new()));
+            return Ok(crate::MarkedUses::default());
         }
         let rec = self.record_with(table, &[])?;
         let Value::Record(r) = &rec else {
             unreachable!("a record")
         };
         let t = self.table(r)?;
-        let s = self.global_setup(&t)?;
-        Ok((
-            s.insert || s.modify || s.delete || s.rename || s.global_rename,
-            s.read_from,
-        ))
+        Ok(self.global_setup(&t)?.uses)
     }
 
     /// A record variable of table object `table`, initialized, with the fields named by id in `values` set (converted

@@ -356,6 +356,7 @@ impl Session {
         keep.extend(self.clear_all_in_place(object, &site, &keep)?);
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
         let fresh = self.cleared_slot_defaults(&o.globals);
+        self.marked_wrote(&f.instance);
         let mut inst = f.instance.borrow_mut();
         for (i, v) in fresh.into_iter().enumerate() {
             if !keep.contains(&i) {
@@ -965,6 +966,7 @@ impl Session {
         for (slot, inst, g) in &f.aliases {
             // The global a `var` parameter of this frame stands for gets the parameter's value: a write (ADR-066
             // amendment 3, R1).
+            self.marked_wrote(inst);
             self.single_wrote(inst, *g);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
@@ -1821,6 +1823,7 @@ impl Session {
     /// `variant_copy.rs`). `assign` is false for a builtin's write-back.
     pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, assign: bool) -> Result<(), Signal> {
         self.alias_access(i, f)?;
+        self.marked_wrote(&f.instance);
         // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
         let noted = if assign {
             self.single_wrote(&f.instance, i);
@@ -1926,6 +1929,7 @@ impl Session {
                     }
                     if !Rc::ptr_eq(src, &dst) {
                         if let ir::Place::Global(i) = p {
+                            self.marked_wrote(&f.instance);
                             self.single_replaced(&f.instance, *i);
                         }
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).

@@ -40,6 +40,7 @@ mod hub_sequences;
 mod sequence_start;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};

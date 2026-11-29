@@ -371,7 +371,7 @@ fn kept_session(engine: &Arc<Engine>, l: &Lowered, cache: usize) -> Session {
     let spec = (l.program.objects.iter())
         .position(|o| o.id == Some(60470) && o.kind == al_ir::ObjKind::Table)
         .unwrap();
-    s.database_triggers_on(spec).expect("asked");
+    s.ask_database_triggers(spec).expect("asked");
     s.mark_single_assumed(
         cache,
         al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache,
@@ -510,4 +510,146 @@ fn a_runner_table_answer_from_a_kept_cache_through_another_codeunit_refuses_the_
         why.contains("\"Test Method Line\"") && why.contains("Quiet Cache"),
         "{why}"
     );
+}
+
+// A setup ask of the runner's tables that reads a kept cache's state refuses the rows even when it turns nothing on: the
+// count of such asks depends on the test runner (wrapper probe W4), so whatever the ask does with the value is
+// unmeasured; on main the same read is refused (review round 3 of PR 9703, HIGH 1). Here the value goes to another
+// codeunit (scenario A).
+#[test]
+fn a_runner_table_ask_that_stores_a_kept_read_elsewhere_and_turns_nothing_on_refuses_the_rows() {
+    let relay = RELAY.replace("        OnDatabaseInsert := H.Get();\n", "");
+    assert_ne!(relay, RELAY);
+    let src = format!("{QUIET_CACHE}{relay}{}", test_codeunit(60480, ""));
+    let (engine, l) = compiled(&src);
+    let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60482));
+    let mut s = kept_session(&engine, &l, cache);
+    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    assert!(
+        why.contains("\"Test Method Line\"") && why.contains("Quiet Cache"),
+        "{why}"
+    );
+}
+
+/// A kept cache whose setup subscriber reads its latch for every table, turns nothing on and flips another of its globals
+/// from it (review round 3 of PR 9703, HIGH 1 scenario B); its OnRun reads the flipped global.
+const FLIPPER: &str = r#"
+codeunit 60488 "Flip Cache"
+{
+    SingleInstance = true;
+    var
+        Checked: Boolean;
+        Disabled: Boolean;
+
+    trigger OnRun()
+    begin
+        if Disabled then
+            exit;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if Checked then
+            Disabled := not Disabled;
+    end;
+}
+"#;
+
+#[test]
+fn a_runner_table_ask_that_flips_a_kept_global_and_turns_nothing_on_refuses_the_rows() {
+    // The latch read alone, and the latch read with the flip written.
+    for flipper in [
+        FLIPPER.to_string(),
+        FLIPPER.replace("if Checked then", "if not Checked then"),
+    ] {
+        let src = format!("{flipper}{}", test_codeunit(60480, ""));
+        let (engine, l) = compiled(&src);
+        let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60488));
+        let mut s = kept_session(&engine, &l, cache);
+        let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+        assert!(
+            why.contains("\"Test Method Line\"") && why.contains("read the state of Flip Cache"),
+            "{why}"
+        );
+    }
+}
+
+/// A kept cache whose setup subscriber (or, with `{insert}` swapped in, its insert subscriber) writes its state before
+/// it checks the table and reads none of it there; its OnRun reads that state (review round 3 of PR 9703, HIGH 2).
+const WRITER: &str = r#"
+codeunit 60489 "Write Cache"
+{
+    SingleInstance = true;
+    var
+        Disabled: Boolean;
+        Saved: Record "Spec Row";
+        Temp: Record "Spec Row" temporary;
+
+    trigger OnRun()
+    begin
+        if Disabled then
+            exit;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var
+        Fresh: Record "Spec Row";
+    begin
+        {setup}
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure Inserted(RecRef: RecordRef)
+    begin
+        {insert}
+    end;
+}
+"#;
+
+/// A session with the kept cache `WRITER` whose setup does `setup` and whose insert subscriber does `insert` (next to the
+/// Backup stand-in, so the runner's rows reach it), and the unit's runner and test codeunit.
+fn writer_session(setup: &str, insert: &str) -> (Session, usize, usize) {
+    let cache = WRITER.replace("{setup}", setup).replace("{insert}", insert);
+    let src = format!("{BACKUP}{cache}{}", test_codeunit(60480, ""));
+    let (engine, l) = compiled(&src);
+    let (runner, test) = (codeunit(&l, 130460), codeunit(&l, 60480));
+    let mut s = kept_session(&engine, &l, codeunit(&l, 60489));
+    assert!(s.run_codeunit_by_id(60489).is_ok(), "a read of a kept cache is served");
+    (s, runner, test)
+}
+
+// A write of a kept cache's state with no read of it, in the setup ask of the runner's tables or in a subscriber their
+// rows reach, changes what the cache holds by a count the probe did not measure: the rows are written as on main, and the
+// cache is refused from then on, as main refuses every read of it (review round 3 of PR 9703, HIGH 2 scenarios C and D).
+#[test]
+fn a_kept_cache_written_by_the_runner_table_ask_or_rows_is_refused_from_then_on() {
+    for (setup, insert) in [
+        ("Disabled := true;", ""),
+        ("ClearAll();", ""),
+        ("Saved := Fresh;", ""),
+        ("", "Disabled := true;"),
+    ] {
+        let (mut s, runner, test) = writer_session(setup, insert);
+        assert!(
+            super::suite_rows::write(&mut s, runner, test, &[]).is_ok(),
+            "{setup} {insert}"
+        );
+        let why = s.run_codeunit_by_id(60489).expect_err("refused");
+        assert!(
+            why.describe().contains("Write Cache"),
+            "{setup} {insert}: {}",
+            why.describe()
+        );
+    }
+}
+
+// A record method on a kept cache's temporary record global in a subscriber the runner's rows reach reads that global:
+// the rows are refused (review round 3 of PR 9703, HIGH 2).
+#[test]
+fn a_record_method_on_a_kept_temporary_record_in_the_runner_rows_refuses_them() {
+    let (mut s, runner, test) = writer_session("", "Temp.DeleteAll();");
+    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    assert!(why.contains("Write Cache"), "{why}");
 }

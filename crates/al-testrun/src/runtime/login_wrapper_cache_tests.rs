@@ -5,7 +5,7 @@ use super::*;
 
 // A load-once cache of a partner dependency app that the app's login subscriber fills only through the app's own wrapper
 // of codeunit 49 GlobalTriggerManagement's events, with an empty setup (`login_wrapper_cache.rs`; corpus PR 1571, cells
-// L1 and G3 of LmLoginCacheTests.al; the wrapper probe branch `probe-login-wrapper-singleinstance-9512`, cell W1 of
+// L1 and G3 of LmLoginCacheTests.al; the wrapper probe, open corpus PR 1715, cell W1 of
 // LwLoginWrapperTests.al). Each neighbor flips one fact of the gate.
 
 /// System Application's login code (publisher Microsoft, as in `partner_login_tests.rs`), a stand-in of Base Application's

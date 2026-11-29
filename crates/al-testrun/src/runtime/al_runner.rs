@@ -95,10 +95,11 @@ impl Steps {
                 runner, instance, rows, ..
             } => {
                 // The unit's rows were written on the session's one setup ask of the Test Runner's tables, which a cache
-                // kept through this entry may have answered (`suite_rows::write`): the test runs on that answer.
-                let kept = Assumption::PartnerLoginWrapperEmptyCache;
-                if !rows.is_empty() && session.holds_single_assumed(kept) {
-                    al_builtins::assumptions::assume(kept);
+                // kept through one of these entries may have answered (`suite_rows::write`): the test runs on that answer.
+                for &kept in crate::partner_login::ROW_STEP_KEPT {
+                    if !rows.is_empty() && session.holds_single_assumed(kept) {
+                        al_builtins::assumptions::assume(kept);
+                    }
                 }
                 let permissions = test_permissions(obj, routine);
                 before_test_run(session, *runner, instance, obj, &routine.name, &permissions)

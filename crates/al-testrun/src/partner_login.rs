@@ -46,6 +46,11 @@ use al_vm::Session;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
+/// The assumption entries of [`kept`] whose kept login cache the test runner's row step meets (runtime `suite_rows::write`
+/// refuses a read of such a cache there and refuses the cache after a write there; runtime `al_runner.rs` `Steps::before`
+/// marks the entry on a unit whose rows were written while such a cache was held).
+pub(crate) const ROW_STEP_KEPT: &[Assumption] = &[Assumption::PartnerLoginWrapperEmptyCache];
+
 /// What the partner dependency apps' login subscribers left in the test session ([`raise`]).
 #[derive(Debug, Default, Clone)]
 pub(crate) struct PartnerLogin {

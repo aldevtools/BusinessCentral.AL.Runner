@@ -39,9 +39,9 @@ pub(crate) struct GlobalSetup {
     pub modify: bool,
     pub delete: bool,
     pub rename: bool,
-    /// The codeunits whose marked single instance (`single_unmeasured.rs`) had a global read while the subscribers were
-    /// asked, in either raise or in code they ran (`Session::marked_reads_in`), in object index order.
-    pub read_from: Vec<usize>,
+    /// The codeunits whose marked single instance (`single_unmeasured.rs`) had a global read or written while the
+    /// subscribers were asked, in either raise or in code they ran (`Session::marked_uses_in`).
+    pub uses: crate::MarkedUses,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +81,7 @@ impl Session {
     }
 
     /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
-    /// marked state the ask read.
+    /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
         if let Some(s) = self.events.global_setups.get(&table) {
@@ -89,10 +89,10 @@ impl Session {
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let (asked, read_from) = self.marked_reads_in(|s| s.ask_global_setup(t));
+        let (asked, uses) = self.marked_uses_in(|s| s.ask_global_setup(t));
         match asked {
             Ok(setup) => {
-                let setup = GlobalSetup { read_from, ..setup };
+                let setup = GlobalSetup { uses, ..setup };
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }
