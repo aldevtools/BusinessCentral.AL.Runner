@@ -1,6 +1,5 @@
 //! A record handed by value to a procedure of another table, `Buffer.Proc(Entry)` (al-runner issue 8385): the copy has the
-//! view of a fresh record, flagged by `by-value-table-proc-other-table` (corpus PR 1451,
-//! record/filters/ByValueTableProcedureView.al). The callers the probe did not measure keep the refusal.
+//! view of a fresh record (record/filters/ByValueTableProcedureView.al). The callers the probe did not measure keep the refusal.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
@@ -163,7 +162,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure Reporter_FromCodeunit_Flagged()
+    procedure Reporter_FromCodeunit_Runs()
     var
         Buffer: Record "BO Buffer";
         Availability: Codeunit "BO Availability";
@@ -173,7 +172,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure RichView_FromTestCodeunit_Flagged()
+    procedure RichView_FromTestCodeunit_Runs()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -191,7 +190,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure SecondaryKey_NoFilter_Flagged()
+    procedure SecondaryKey_NoFilter_Runs()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -202,7 +201,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure NormalTable_TemporaryVariable_Flagged()
+    procedure NormalTable_TemporaryVariable_Runs()
     var
         Entry: Record "BO Entry";
         Holder: Record "BO Holder" temporary;
@@ -213,7 +212,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure FromOtherTableProcedure_Flagged()
+    procedure FromOtherTableProcedure_Runs()
     var
         Holder: Record "BO Holder";
     begin
@@ -222,7 +221,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure FromOtherTableTrigger_Flagged()
+    procedure FromOtherTableTrigger_Runs()
     var
         Holder: Record "BO Holder";
     begin
@@ -244,7 +243,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure FlowFieldFilter_Flagged()
+    procedure FlowFieldFilter_Runs()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -355,16 +354,16 @@ codeunit 50175 "BO Test"
 fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
     let o = run(OTHER_TABLE, "BO Test");
     let want = [
-        ("Reporter_FromCodeunit_Flagged", PASS, true),
-        ("RichView_FromTestCodeunit_Flagged", PASS, true),
+        ("Reporter_FromCodeunit_Runs", PASS, false),
+        ("RichView_FromTestCodeunit_Runs", PASS, false),
         // Main kept the declared secondary key here (no filter, plain view); BC gives the primary key
         // (ByValueTableProcedureView.al:528-544).
-        ("SecondaryKey_NoFilter_Flagged", PASS, true),
-        ("NormalTable_TemporaryVariable_Flagged", PASS, true),
-        ("FromOtherTableProcedure_Flagged", PASS, true),
-        ("FromOtherTableTrigger_Flagged", PASS, true),
+        ("SecondaryKey_NoFilter_Runs", PASS, false),
+        ("NormalTable_TemporaryVariable_Runs", PASS, false),
+        ("FromOtherTableProcedure_Runs", PASS, false),
+        ("FromOtherTableTrigger_Runs", PASS, false),
         ("NoFilter_KeepsMain", PASS, false),
-        ("FlowFieldFilter_Flagged", PASS, true),
+        ("FlowFieldFilter_Runs", PASS, false),
         ("ReadIsolation_SecondaryKey_NoFilter_KeepsMain", PASS, false),
         ("FromParameterTableCode_Refused", VIEW_REFUSED, false),
         ("FromOwnTableCode_Refused", VIEW_REFUSED, false),

@@ -1,10 +1,10 @@
 //! A record handed by value to a procedure of a report (al-runner issue 8386): the copy gets the view of a fresh record,
-//! flagged under `by-value-report-procedure` (corpus PR 1450, record/filters/ByValueRecordView.al, the
-//! `ByValue_ReportProcedure_*` and `ByValue_FlowFieldKeyLoadFields_*` tests of codeunit 78731, :1252-1703). Measured callers: the report itself (a data item trigger, a local procedure), a
+//! pinned by record/filters/ByValueRecordView.al, the
+//! `ByValue_ReportProcedure_*` and `ByValue_FlowFieldKeyLoadFields_*` tests of codeunit 78731, :1252-1703. Measured callers: the report itself (a data item trigger, a local procedure), a
 //! codeunit and a page. Every other caller (also with no filter on the record, when it has a secondary key or a SetLoadFields
 //! before a read) and a report extension procedure refuse a read of the copy's view. A data item that still holds its
 //! DataItemTableView filters, handed from its OnAfterGetRecord to a codeunit's or its report's procedure, gets the fresh view
-//! (`_DataItemView` :1675, `_DataItemViewToCodeunit` :1690; al-runner issue 8838, corpus PR 1544).
+//! (`_DataItemView` :1675, `_DataItemViewToCodeunit` :1690; al-runner issue 8838, record/filters/ByValueDataItemView.al).
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
@@ -124,9 +124,9 @@ codeunit 50120 "Repro ByValue Key Tests"
 "##;
 
 #[test]
-fn issue_8386_reporter_repro_report_procedure_copy_is_flagged() {
+fn issue_8386_reporter_repro_report_procedure_copy_runs() {
     let o = run(ISSUE_8386, "Repro ByValue Key Tests");
-    check(&o, &[("ReportProcedureSetCurrentKeyOnDataItemCopy", PASS, true)]);
+    check(&o, &[("ReportProcedureSetCurrentKeyOnDataItemCopy", PASS, false)]);
 }
 
 /// al-runner issue 8838, the reporter's repro as written, with Library Assert's AreEqual, IsFalse and IsTrue as `Error` calls
@@ -270,14 +270,14 @@ codeunit 50911 "Repro Isolation Report Test"
 "##;
 
 #[test]
-fn issue_8838_reporter_repro_descending_data_item_to_codeunit_is_flagged() {
+fn issue_8838_reporter_repro_descending_data_item_to_codeunit_runs() {
     let o = run(ISSUE_8838, "Repro Isolation Report Test");
     check(
         &o,
         &[(
             "ADescendingReportHandsItsRowToACodeunitWhoseTableProcedureReadsTheIsolationLevel",
             PASS,
-            true,
+            false,
         )],
     );
 }
@@ -670,7 +670,7 @@ codeunit 50186 "BR Test"
     end;
 
     [Test]
-    procedure FromCodeunit_SecondaryKeyAndFilter_Flagged()
+    procedure FromCodeunit_SecondaryKeyAndFilter_Runs()
     var
         Row: Record "BR Row";
         Rep: Report "BR Report";
@@ -682,7 +682,7 @@ codeunit 50186 "BR Test"
     end;
 
     [Test]
-    procedure FromCodeunit_SecondaryKeyNoFilter_Flagged()
+    procedure FromCodeunit_SecondaryKeyNoFilter_Runs()
     var
         Row: Record "BR Row";
         Rep: Report "BR Report";
@@ -705,7 +705,7 @@ codeunit 50186 "BR Test"
     end;
 
     [Test]
-    procedure FromCodeunit_FlowFieldKeyAndLoadFields_Flagged()
+    procedure FromCodeunit_FlowFieldKeyAndLoadFields_Runs()
     var
         Row: Record "BR Row";
         Rep: Report "BR Report";
@@ -742,7 +742,7 @@ codeunit 50186 "BR Test"
 
     [Test]
     [HandlerFunctions('RequestHandler')]
-    procedure FromRequestPageTrigger_Flagged()
+    procedure FromRequestPageTrigger_Runs()
     var
         Rep: Report "BR Request Report";
     begin
@@ -846,7 +846,7 @@ codeunit 50186 "BR Test"
     end;
 
     [Test]
-    procedure FromPageAction_Flagged()
+    procedure FromPageAction_Runs()
     var
         Rows: TestPage "BR Page";
     begin
@@ -936,21 +936,21 @@ codeunit 50186 "BR Test"
     end;
 
     [Test]
-    procedure DataItemWithItsView_Flagged()
+    procedure DataItemWithItsView_Runs()
     begin
         Seed();
         Expect(RunReport(1), 'f={} n=3 key=Id');
     end;
 
     [Test]
-    procedure DataItemRecursion_Flagged()
+    procedure DataItemRecursion_Runs()
     begin
         Seed();
         Expect(RunReport(2), 'id=3 f={} n=3 key=Id outer f={Status: Open, Amount: <30} key=Name');
     end;
 
     [Test]
-    procedure ChildDataItemLink_Flagged()
+    procedure ChildDataItemLink_Runs()
     begin
         Seed();
         Expect(RunReport(3), 'f={} n=3');
@@ -959,12 +959,12 @@ codeunit 50186 "BR Test"
 "##;
 
 #[test]
-fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_elsewhere() {
+fn by_value_report_procedure_neighbors_run_where_measured_and_refused_elsewhere() {
     let o = run(NEIGHBORS, "BR Test");
     let want = [
         // ByValue_ReportProcedure_FromCodeunit_SecondaryKey and _SecondaryKeyNoFilter: `f={} n=3 key=Id`.
-        ("FromCodeunit_SecondaryKeyAndFilter_Flagged", PASS, true),
-        ("FromCodeunit_SecondaryKeyNoFilter_Flagged", PASS, true),
+        ("FromCodeunit_SecondaryKeyAndFilter_Runs", PASS, false),
+        ("FromCodeunit_SecondaryKeyNoFilter_Runs", PASS, false),
         // Main kept the secondary key here, which the cell above shows is not BC's view; SetAutoCalcFields is not measured.
         (
             "FromCodeunit_SecondaryKeyNoFilter_AutoCalc_Refused",
@@ -973,7 +973,7 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
         ),
         // A key on a FlowField with a SetLoadFields before any read: the copy has the primary key and every field loaded
         // (ByValue_FlowFieldKeyLoadFields_CodeunitProcedure and _ReportProcedure); with ReadIsolation it is not measured.
-        ("FromCodeunit_FlowFieldKeyAndLoadFields_Flagged", PASS, true),
+        ("FromCodeunit_FlowFieldKeyAndLoadFields_Runs", PASS, false),
         (
             "FromCodeunit_FlowFieldKeyLoadFieldsReadIsolation_Refused",
             VIEW_REFUSED,
@@ -982,7 +982,7 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
         // No cell has a FlowField key with a SetLoadFields handed to a table procedure (main answered `key=Total`, clean).
         ("TableProcedure_FlowFieldKeyAndLoadFields_Refused", VIEW_REFUSED, false),
         // ByValue_ReportProcedure_FromRequestPage.
-        ("FromRequestPageTrigger_Flagged", PASS, true),
+        ("FromRequestPageTrigger_Runs", PASS, false),
         // A FlowField key with a filter or another order: no cell (main kept the caller's view; BC hands a fresh one in
         // every cell). A FlowField key with a SetLoadFields from a page or to a page procedure or an interface: the cells
         // hand it from a codeunit to a codeunit or a report procedure only.
@@ -994,10 +994,10 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
         ("FlowFieldKeyLoadFields_ThroughInterface_Refused", VIEW_REFUSED, false),
         ("FromCodeunit_FilterGroup3_Refused", VIEW_REFUSED, false),
         // ByValue_ReportProcedure_FromPageAction.
-        ("FromPageAction_Flagged", PASS, true),
+        ("FromPageAction_Runs", PASS, false),
         ("FromTableProcedure_Refused", VIEW_REFUSED, false),
         ("FromAnotherReport_Refused", VIEW_REFUSED, false),
-        // The same callers with no filter on the record: main kept their view with no flag (`key=Id amount loaded=No` for a
+        // The same callers with no filter on the record: main kept their view (`key=Id amount loaded=No` for a
         // SetLoadFields with or without a FlowField key, `key=Name` for a secondary key), where the measured callers' cells show BC
         // drops both (record/filters/ByValueRecordView.al:1378, :1586, :1603).
         ("FromTable_FlowFieldKeyLoadFieldsNoFilter_Refused", VIEW_REFUSED, false),
@@ -1012,10 +1012,10 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
         ("ReportExtensionProcedure_Refused", VIEW_REFUSED, false),
         // BC hands no DataItemTableView filter (ByValue_ReportProcedure_DataItemView :1675, `callee f={} n=3 key=Id`): the
         // runtime admits the data item's own view in its filter group (al-runner issue 8838).
-        ("DataItemWithItsView_Flagged", PASS, true),
+        ("DataItemWithItsView_Runs", PASS, false),
         // ByValue_ReportProcedure_DataItemNested and _ChildDataItemLink.
-        ("DataItemRecursion_Flagged", PASS, true),
-        ("ChildDataItemLink_Flagged", PASS, true),
+        ("DataItemRecursion_Runs", PASS, false),
+        ("ChildDataItemLink_Runs", PASS, false),
     ];
     check(&o, &want);
 }

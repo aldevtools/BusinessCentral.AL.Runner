@@ -841,8 +841,8 @@ fn refuse(
 /// What [`refuse`] records in the session company or the per-database part for install code `(oi, ri)` that could not
 /// run (`why`): the tables it touches ([`touched`]), apart. Those it touches when its reach leaves out the subscribers of
 /// the ten table events of a table it only reads in a measured shape (`runtime::subscribers_reached_reading`) are
-/// `tables`; those only the full reach adds are `assumed` (assumption `table-reads-raise-no-table-event`, corpus PR
-/// 1431, open; its readers: `runtime::Assumed`).
+/// `tables`; those only the full reach adds are `assumed` (record/table-events-reads/TiReadEventTests.al; its
+/// readers: `runtime::Assumed`).
 fn skipped_at_home(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize), why: String) -> al_vm::SkippedInstall {
     let all = touched(engine, lowered, oi, ri);
     let reading = crate::runtime::subscribers_reached_reading(engine, lowered, &[(oi, ri)]);
@@ -1405,7 +1405,7 @@ pub(crate) fn test_session_company_open(
     skipped: &[al_vm::SkippedInstall],
     after_refusal: bool,
 ) -> Result<CompanyOpenWrites, NotOpened> {
-    match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
+    match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Runs, |s| {
         let opened = open_test_session_company(lowered, s, disabled, after_refusal);
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.

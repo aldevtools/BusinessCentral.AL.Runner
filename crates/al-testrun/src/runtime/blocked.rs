@@ -46,13 +46,13 @@ pub(crate) fn skipped_install_tables(skipped: &[al_vm::SkippedInstall]) -> BTree
 }
 
 /// What code that read or wrote a table only `SkippedInstall::assumed` holds gets: the tables that only the subscribers of
-/// table events of a table the install code only reads would add (`install.rs` `touched`, assumption
-/// `table-reads-raise-no-table-event`, corpus PR 1431, open).
+/// table events of a table the install code only reads would add (`install.rs` `touched`,
+/// record/table-events-reads/TiReadEventTests.al and TiCompanyReadEventTests.al).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Assumed {
-    /// It runs, marked with the assumption: a test method (its own marks), and the code that runs when the test session
-    /// opens the company (its marks count for every test of the session, `run.rs` `open_company`).
-    Marked,
+    /// It runs: a test method, and the code that runs when the test session opens the company (`run.rs`
+    /// `open_company`).
+    Runs,
     /// It is not run, as for a table of `SkippedInstall::tables` (main's result): the test codeunit's OnRun and the install
     /// code that runs after it, whose marks count for no test.
     Refused,
@@ -90,7 +90,7 @@ pub(crate) fn skipped_install_reason(lowered: &Lowered, t: u32, why: &str) -> St
 
 /// Of the tables `hits` that code read or wrote, the first of `skipped` that refuses it: the table and why its rows are
 /// not known. A table of `SkippedInstall::assumed` refuses as one of `SkippedInstall::tables` under `Assumed::Refused`;
-/// under `Assumed::Marked`, when nothing refuses, a hit on one marks `table-reads-raise-no-table-event`.
+/// under `Assumed::Runs` a hit on one does not refuse.
 pub(crate) fn skipped_install_hit<'a>(
     skipped: &'a [al_vm::SkippedInstall],
     hits: &BTreeSet<u32>,
@@ -99,11 +99,7 @@ pub(crate) fn skipped_install_hit<'a>(
     let refuses = |s: &al_vm::SkippedInstall, t: &u32| {
         s.tables.contains(t) || (assumed == Assumed::Refused && s.assumed.contains(t))
     };
-    let hit = (hits.iter()).find_map(|t| skipped.iter().find(|s| refuses(s, t)).map(|s| (*t, &s.why)));
-    if hit.is_none() && skipped.iter().any(|s| !s.assumed.is_disjoint(hits)) {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TableReadsRaiseNoTableEvent);
-    }
-    hit
+    (hits.iter()).find_map(|t| skipped.iter().find(|s| refuses(s, t)).map(|s| (*t, &s.why)))
 }
 
 /// Whether the table at object index `table` is a platform table whose rows are computed from the compiled objects
@@ -184,8 +180,8 @@ pub(crate) fn subscribers_reached_from(
 }
 
 /// [`subscribers_reached_from`] without the subscribers of the ten table events of a table that every routine of the walk
-/// only reads, in a shape corpus PR 1431 measured (`table_reads::ReadOnlyTables`): the reach `install.rs` `touched`
-/// narrows on assumption `table-reads-raise-no-table-event`.
+/// only reads, in a shape record/table-events-reads/TiReadEventTests.al pins (`table_reads::ReadOnlyTables`): the
+/// reach `install.rs` `touched` narrows.
 pub(crate) fn subscribers_reached_reading(
     engine: &Engine,
     lowered: &Lowered,

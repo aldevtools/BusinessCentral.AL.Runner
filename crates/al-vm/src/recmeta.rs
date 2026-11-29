@@ -7,7 +7,7 @@
 //! runs of `pages/caption_runs.rs`) and refuses a read of the field's caption while its own
 //! expression is on the call stack (al-runner issue 8329). TransferFields: `transfer_fields` walks
 //! the target's fields; `transfer_field` decides a field declared ObsoleteState = Removed on either
-//! side (`removed_pair_measured`, assumption `transferfields-removed-field`, corpus PR 1486) and
+//! side (`removed_pair_measured`, pinned by record/TransferFieldsRemovedField.al) and
 //! `move_field` moves a live field.
 
 use crate::Session;
@@ -1128,7 +1128,7 @@ impl Session {
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // Y76StaleBuffers.al Y76_Part1_Copy_TransferFromRecord, `copy/*`).
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
-        // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
+        // And the version's entry (record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
         // The Blobs move as `BlobMove::RecordCopy` says.
         let table = d.table as usize;
@@ -1163,9 +1163,6 @@ impl Session {
         // The SetAutoCalcFields set comes over (record/crud/RcBFlowFields.al:SetAutoCalcFields_AfterInsertRead
         // `copy keeps autocalc`).
         d.auto_calc = s.auto_calc;
-        // So does the by-value copy's lack of its caller's set (record/filters/ByValueAutoCalcFields.al
-        // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
-        d.auto_calc_dropped = s.auto_calc_dropped;
         // SetLoadFields comes over with Copy (record/crud/RcAMisc.al:SetLoadFields_Copy_And_Assignment).
         d.load.request = s.load.request;
         d.load.buffer = s.load.buffer;
@@ -1677,8 +1674,8 @@ impl Session {
         // Another record's fields went into the buffer, which keeps its row version (but below).
         self.note_fields_from_other_record(rec, &mut r);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
-        // Modify after a failed Insert keeps its raise (corpus PR 1523,
-        // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
+        // Modify after a failed Insert keeps its raise
+        // (record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
         if init_pk && src_table == t.object as usize {
             r.version_entry = Default::default();
         }
@@ -1718,8 +1715,8 @@ impl Session {
     /// keeps its value. A field declared ObsoleteState = Removed on either side is no field of its table at run time (to
     /// RecordRef: recordref-fieldref/PnD12_RemovedFieldRecordRef.al:80-99,
     /// Counts_AndExistence). For the cells `removed_pair_measured` names,
-    /// source and target fields of one app, the field keeps its value on the assumption
-    /// transferfields-removed-field (corpus PR 1486). Any other shape with a removed field keeps main's answer where that
+    /// source and target fields of one app, the field keeps its value
+    /// (record/TransferFieldsRemovedField.al). Any other shape with a removed field keeps main's answer where that
     /// answer cannot depend on the removed field (a skip, or a copy into a removed target field, which no reader sees) and
     /// is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
@@ -1744,7 +1741,6 @@ impl Session {
                 (cx.skip_mismatch, cx.init_pk),
             )
         {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransferFieldsRemovedField);
             return Ok(None);
         }
         let (_, target_removed) = removed;
@@ -2793,10 +2789,9 @@ struct TransferCall<'a> {
     cross_app: bool,
 }
 
-/// The cells corpus PR 1486 measured with a field declared ObsoleteState = Removed (`(source removed, target removed)`),
-/// source and target fields of one app, identical on BC 27.5, 28.5 and 29.0 (record/TransferFieldsRemovedField.al on corpus
-/// master d66ff75b): nothing raises and the field keeps its value. A cell is the type pair with its Code lengths,
-/// SkipFieldsNotMatchingType and InitPrimaryKeyFields, each as measured; any other cell is not answered here.
+/// The cells record/TransferFieldsRemovedField.al pins with a field declared ObsoleteState = Removed (`(source removed,
+/// target removed)`), source and target fields of one app, the same on every pinned major: nothing raises and the field
+/// keeps its value. A cell is the type pair with its Code lengths, SkipFieldsNotMatchingType and InitPrimaryKeyFields, each as measured; any other cell is not answered here.
 fn removed_pair_measured(
     (source_removed, target_removed): (bool, bool),
     from: &RtType,

@@ -3,7 +3,7 @@
 //! and by `:=`, Record.Copy, a by-value parameter or RecordRef.GetTable. Each stamps what the open transaction had
 //! written or locked of the table then (`OpenTx::table_writes`, kept as writes are noted, so a load scans nothing).
 //!
-//! BC judges the version when it reaches the buffer (corpus PR 1523, aldevtools/BusinessCentral.AL.Language.Tests#1523,
+//! BC judges the version when it reaches the buffer (pinned by
 //! tests/al-language/record/crud/TestRecordFailedInsertMovedKey.al; "the probe file" below). A version read before any
 //! write or lock of its table raises DB:RecordChanged: P1 :169, P2 :190, P3 :215, P4 :240, P5 :261, P7 :315, P8 :338,
 //! and Q3 :454 (only another table written). A version that reached the buffer after one is written. The cells are
@@ -222,7 +222,6 @@ impl Session {
             return Ok(false);
         }
         if self.measured_after_table_write(t, &e, moved, &company)? {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedInsertAfterTableWrite);
             return Ok(true);
         }
         al_builtins::native::unsupported(format!(

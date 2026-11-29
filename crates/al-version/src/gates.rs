@@ -1503,8 +1503,8 @@ pub fn feature_key_rows(target: Option<&Target>, platform: Option<&str>) -> Opti
     }
 }
 
-/// The 14-row list follows the platform build, not the application minor (corpus PR 1484, assumption
-/// feature-key-rows-container-measured). Served only on the (application minor, platform build) pairs PR 1484 measured:
+/// The 14-row list follows the platform build, not the application minor (record/FeatureKeyRowsReads291.al).
+/// Served only on the (application minor, platform build) pairs it measured:
 /// application 29.1 on platforms 29.0.57943 and 29.0.58337, W1 and DE (FeatureKeyRowsReads291.al:45-79), and
 /// Application 29.0 on every platform build keeps the 13 rows (FeatureKeyRowsReads290.al:41, platform 29.0.55782; the
 /// other builds are not measured, al-runner issue 8618).
@@ -1955,7 +1955,7 @@ mod tests {
 
     /// The Feature Key list of a 29 target follows the platform build (the version of the System app the run loaded):
     /// app 29.1 on platform 29.0.57943 or 29.0.58337 have NewNotificationBar
-    /// (assumption feature-key-rows-container-measured, corpus PR 1484). Every other shape keeps main's answer: 29.0
+    /// (record/FeatureKeyRowsReads291.al). Every other shape keeps main's answer: 29.0
     /// the 13 rows (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782), 29.1 and 29.2 none.
     #[test]
     fn the_feature_key_list_of_29_follows_the_platform_build() {

@@ -55,8 +55,6 @@ pub(crate) struct RecordNode {
     /// The node of its table globals set (`None`: unset).
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
-    view_assumption: Option<al_builtins::assumptions::Assumption>,
-    auto_calc_dropped: bool,
 }
 
 impl RecordNode {
@@ -215,11 +213,9 @@ impl Walker<'_> {
             probed_source,
             globals,
             unpinned_buffer,
-            view_assumption,
             run_page_link,
             page_view,
             rolled_read,
-            auto_calc_dropped,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -320,8 +316,6 @@ impl Walker<'_> {
             probed_source: (probed_source.0, probed_source.1),
             globals,
             unpinned_buffer: *unpinned_buffer,
-            view_assumption: *view_assumption,
-            auto_calc_dropped: *auto_calc_dropped,
         })
     }
 
@@ -495,8 +489,6 @@ impl Maker<'_> {
             probed_source,
             globals,
             unpinned_buffer,
-            view_assumption,
-            auto_calc_dropped,
         } = n;
         let temp_id = temp.map(|t| self.temp_id(t));
         let rows = |v: &Option<Vec<Frozen>>| v.as_ref().map(|v| self.values(v));
@@ -554,11 +546,9 @@ impl Maker<'_> {
             probed_source: ProbedSource(probed_source.0, probed_source.1),
             globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g).share()),
             unpinned_buffer: *unpinned_buffer,
-            view_assumption: *view_assumption,
             run_page_link: None,
             page_view: Default::default(),
             rolled_read: Default::default(),
-            auto_calc_dropped: *auto_calc_dropped,
             temp_id,
         }
     }

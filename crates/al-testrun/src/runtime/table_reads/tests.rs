@@ -39,7 +39,7 @@ fn ask_company(body: &str) -> bool {
     ask_with(COMPANY_TABLE, body, "Company")
 }
 
-// TiReadEventTests.al:47-92, :95-113, :116-169 of corpus PR 1431: the reads of an app table that raise no table event.
+// TiReadEventTests.al:47-92, :95-113, :116-169: the reads of an app table that raise no table event.
 #[test]
 fn the_measured_reads_of_an_app_table_and_a_field_read_only_read() {
     assert!(ask(
@@ -102,7 +102,7 @@ fn an_unmeasured_table_or_slot_kind_is_not_only_a_read() {
     }
 }
 
-// TiCompanyReadEventTests.al:26-70 of corpus PR 1431: the reads of Company that raise no table event.
+// TiCompanyReadEventTests.al:26-70: the reads of Company that raise no table event.
 #[test]
 fn the_measured_reads_of_company_only_read() {
     assert!(ask_company(

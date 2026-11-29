@@ -2,3 +2,16 @@
 WGR Tests::PinShape_GetAfterFullGet	PINNED tests/al-language/record/filters/ByValueOwnTableViewFacts.al:1024
 FIS Tests::PinShape_TempShared_Insert	PINNED tests/al-language/record/crud/RecordPathsUnpinned.al:399
 FIS Tests::PinShape_Database_InsertWithSystemId	PINNED tests/al-language/record/crud/RecordPathsUnpinned.al:419
+# A DeleteAll or Truncate of database rows marks the media of the rows it may remove; a read of a marked id refuses.
+# RecordPathsUnpinned.al:325-345 shows main's Tenant Media answer after DeleteAll is wrong (BC: pic 0 set 1).
+DAM T01::PinShape_DeleteAll_TenantMediaGet	REFUSED Tenant Media: the Tenant Media row of a media a DeleteAll or Truncate of database rows removed
+DAM T02::DeleteAll_SetItemGet	REFUSED Tenant Media: the Tenant Media row of a media a DeleteAll or Truncate of database rows removed
+DAM T03::DeleteAllTrue_TenantMediaGet	REFUSED Tenant Media: the Tenant Media row of a media a DeleteAll or Truncate of database rows removed
+DAM T10::RecordRefDeleteAll_TenantMediaGet	REFUSED Tenant Media: the Tenant Media row of a media a DeleteAll or Truncate of database rows removed
+DAM T16::DeleteAll_TenantMediaCount	REFUSED Tenant Media: the Tenant Media row of a media a DeleteAll or Truncate of database rows removed
+DAM T18::DeleteAll_RolledBack_TenantMediaGet	REFUSED Tenant Media: the Tenant Media row of a media a DeleteAll or Truncate of database rows removed
+DAM T19::DeleteAll_MarkedOnly_KeptRowRead	REFUSED Tenant Media: the Tenant Media row of a media a DeleteAll or Truncate of database rows removed
+DAM T12::DeleteAll_FindOrphans	REFUSED FindOrphans after a DeleteAll or Truncate removed rows holding media
+DAM T13::DeleteAll_HolderHasValue	REFUSED a read of a media or media set a DeleteAll or Truncate of database rows removed
+DAM T14::DeleteAll_HolderMediaSetCount	REFUSED a read of a media or media set a DeleteAll or Truncate of database rows removed
+DAM T20::DeleteAll_TenantMediaDeleteById	REFUSED a read of a media or media set a DeleteAll or Truncate of database rows removed

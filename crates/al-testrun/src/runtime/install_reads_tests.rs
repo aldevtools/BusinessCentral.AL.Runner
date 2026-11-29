@@ -1,6 +1,6 @@
-//! Install code that could not run and only reads a table (al-runner issue 8238; assumption
-//! `table-reads-raise-no-table-event`, corpus PR 1431, open): the subscribers of that table's table events are left out of
-//! what it leaves unknown, and the code that reads only what they would have written runs, marked.
+//! Install code that could not run and only reads a table (al-runner issue 8238; pinned by
+//! record/table-events-reads/TiReadEventTests.al and TiCompanyReadEventTests.al): the subscribers of that table's table
+//! events are left out of what it leaves unknown, and the code that reads only what they would have written runs.
 use super::app_outcomes_tests::outcomes_and_hits_of_apps;
 use super::*;
 
@@ -40,19 +40,17 @@ fn app_vars(vars: &str, company: &str, extra: &str) -> String {
 
 const COMPANY: &str = "Record Company";
 const IS_EMPTY: &str = "if Company.IsEmpty() then exit;";
-const ASSUMED: &str = "table-reads-raise-no-table-event";
 
-fn run(a: &str) -> OutcomesAndHitsByName {
-    let (o, h) = outcomes_and_hits_of_apps(&[("dep", &[], DEP), ("a", &["dep"], a)], "T");
-    OutcomesAndHitsByName { o, h }
+fn run(a: &str) -> OutcomesByName {
+    let (o, _) = outcomes_and_hits_of_apps(&[("dep", &[], DEP), ("a", &["dep"], a)], "T");
+    OutcomesByName { o }
 }
 
-struct OutcomesAndHitsByName {
+struct OutcomesByName {
     o: Vec<(String, Outcome)>,
-    h: Vec<(String, Vec<&'static str>)>,
 }
 
-impl OutcomesAndHitsByName {
+impl OutcomesByName {
     fn outcome(&self, name: &str) -> &Outcome {
         &self
             .o
@@ -61,9 +59,6 @@ impl OutcomesAndHitsByName {
             .unwrap_or_else(|| panic!("{name}: {:?}", self.o))
             .1
     }
-    fn marked(&self, name: &str) -> bool {
-        self.h.iter().any(|(n, h)| n == name && h.contains(&ASSUMED))
-    }
 }
 
 fn not_run(o: &Outcome) -> bool {
@@ -71,17 +66,14 @@ fn not_run(o: &Outcome) -> bool {
 }
 
 // The mechanism of al-runner issue 8238 (a stand-in, not the reporter's repro): the stopped install routine only calls
-// Company.IsEmpty() (TiCompanyReadEventTests.al:26-70 of corpus PR 1431: no table event). A test that reads a table only
-// the Company subscriber's reach writes runs, marked; one that reads the routine's own table is not run; one that reads
-// no table runs unmarked.
+// Company.IsEmpty() (TiCompanyReadEventTests.al:26-70: no table event). A test that reads a table only the Company
+// subscriber's reach writes runs; one that reads the routine's own table is not run; one that reads no table runs.
 #[test]
-fn a_test_that_reads_only_what_a_table_event_subscriber_would_write_runs_marked() {
+fn a_test_that_reads_only_what_a_table_event_subscriber_would_write_runs() {
     let r = run(&app(COMPANY, IS_EMPTY, ""));
     assert_eq!(r.outcome("ReadsOpenRow"), &Outcome::Pass, "{:?}", r.o);
-    assert!(r.marked("ReadsOpenRow"), "{:?}", r.h);
     assert!(not_run(r.outcome("ReadsInstallRow")), "{:?}", r.o);
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
-    assert!(!r.marked("NoTable"), "{:?}", r.h);
 }
 
 // Neighbors that keep main's result: a Company call the probe did not measure (Init), a temporary Company record, and a
@@ -112,20 +104,19 @@ fn an_on_run_that_reads_an_assumed_table_is_refused_as_before() {
 }
 
 // The code that runs when the test session opens the company reads a table only the left-out subscriber writes: the
-// codeunit runs, and every test of the session is marked (`run.rs` `open_company`).
+// codeunit runs (`run.rs` `open_company`).
 #[test]
-fn a_company_open_subscriber_that_reads_an_assumed_table_marks_every_test() {
+fn a_company_open_subscriber_that_reads_an_assumed_table_runs() {
     let open = "codeunit 60974 Opens {
         [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
         local procedure Opened() var R: Record \"Open Row\"; begin if R.Get('B') then; end; }";
     let r = run(&app(COMPANY, IS_EMPTY, open));
     assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
-    assert!(r.marked("NoTable"), "{:?}", r.h);
     assert!(not_run(r.outcome("ReadsInstallRow")), "{:?}", r.o);
 }
 
 // Install code that runs after the stopped routine and reads a table only the left-out subscriber writes is refused, as
-// on main: its marks would count for no test.
+// on main.
 #[test]
 fn later_install_code_that_reads_an_assumed_table_is_refused_as_before() {
     let later = "table 60975 Seen { fields { field(1; K; Code[10]) { } field(2; Found; Boolean) { } } keys { key(PK; K) { } } }

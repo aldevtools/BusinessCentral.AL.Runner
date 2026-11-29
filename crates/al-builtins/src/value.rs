@@ -717,14 +717,6 @@ pub struct RecordState {
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
-    /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
-    /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks it. Clones of the state
-    /// keep it; `Reset`, `SetView` and `Clear` end it.
-    pub view_assumption: Option<crate::assumptions::Assumption>,
-    /// A by-value copy that did not take its caller's SetAutoCalcFields (al-vm `records/by_value_view.rs`
-    /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
-    /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
-    pub auto_calc_dropped: bool,
     /// The filters an action's `RunPageLink` put on this Rec of the page it opened: a copy of Rec passed by value does not
     /// carry them (testpage/TestActionRunPageLinkFilterGroup.al:292-369, `filters=` in OnOpenPage and OnAfterGetCurrRecord).
     pub run_page_link: Option<Rc<Vec<crate::filter::FieldFilter>>>,
@@ -973,8 +965,8 @@ pub enum TableWritten {
     /// Only a DeleteAll or ModifyAll that matched no row (no cell measures it alone).
     EmptyBulk,
     /// Only writes of kinds a cell measures: a Record variable's Insert, Modify or Delete, a DeleteAll or ModifyAll
-    /// that changed a row, and a Record variable's LockTable (corpus PR 1523,
-    /// record/crud/TestRecordFailedInsertMovedKey.al).
+    /// that changed a row, and a Record variable's LockTable
+    /// (record/crud/TestRecordFailedInsertMovedKey.al).
     Written,
     /// Also another write: a Rename, a Truncate, a write through a RecordRef.
     Unmeasured,

@@ -36,11 +36,12 @@ table 98805 "DAM Plain"
     }
 }
 
-codeunit 98802 "DAM Tests"
+// The helpers every test codeunit calls. Each test has its own codeunit: a test the runner refuses mid-run makes it refuse
+// the later tests of its codeunit, so a shared codeunit would hide what the neighbors answer.
+codeunit 98806 "DAM Lib"
 {
-    Subtype = Test;
 
-    local procedure PngIn(var Holder: Record "DAM Media" temporary; var Ins: InStream)
+    procedure PngIn(var Holder: Record "DAM Media" temporary; var Ins: InStream)
     var
         Out: OutStream;
         Parts: List of [Text];
@@ -60,7 +61,7 @@ codeunit 98802 "DAM Tests"
     end;
 
     // Rows 1 and 2 with a Media and a one-item MediaSet; the ids go to PicIds and SetIds.
-    local procedure Seed(var Row: Record "DAM Media"; var PicIds: List of [Guid]; var SetIds: List of [Guid])
+    procedure Seed(var Row: Record "DAM Media"; var PicIds: List of [Guid]; var SetIds: List of [Guid])
     var
         TempHolder: Record "DAM Media" temporary;
         Ins: InStream;
@@ -80,7 +81,7 @@ codeunit 98802 "DAM Tests"
         end;
     end;
 
-    local procedure Rows(Ids: List of [Guid]) Result: Integer
+    procedure Rows(Ids: List of [Guid]) Result: Integer
     var
         TenantMedia: Record "Tenant Media";
         Id: Guid;
@@ -89,6 +90,14 @@ codeunit 98802 "DAM Tests"
             if TenantMedia.Get(Id) then
                 Result += 1;
     end;
+}
+
+codeunit 98810 "DAM T01"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure PinShape_DeleteAll_TenantMediaGet()
@@ -97,10 +106,18 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
-        Error('pic %1 set %2', Rows(PicIds), Rows(SetIds));
+        Error('pic %1 set %2', Lib.Rows(PicIds), Lib.Rows(SetIds));
     end;
+}
+
+codeunit 98811 "DAM T02"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_SetItemGet()
@@ -109,10 +126,18 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
-        Error('set %1', Rows(SetIds));
+        Error('set %1', Lib.Rows(SetIds));
     end;
+}
+
+codeunit 98812 "DAM T03"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAllTrue_TenantMediaGet()
@@ -121,10 +146,18 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll(true);
-        Error('pic %1', Rows(PicIds));
+        Error('pic %1', Lib.Rows(PicIds));
     end;
+}
+
+codeunit 98813 "DAM T04"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_ThenRowCount()
@@ -133,10 +166,18 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
         Error('left %1', Row.Count());
     end;
+}
+
+codeunit 98814 "DAM T05"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_TableWithoutMediaFields()
@@ -146,12 +187,20 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Plain.Id := 1;
         Plain.Insert();
         Plain.DeleteAll();
-        Error('pic %1', Rows(PicIds));
+        Error('pic %1', Lib.Rows(PicIds));
     end;
+}
+
+codeunit 98815 "DAM T06"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_FilteredToRowWithoutMedia_KeptRowsRead()
@@ -160,14 +209,22 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.Init();
         Row.Id := 3;
         Row.Insert();
         Row.SetRange(Id, 3);
         Row.DeleteAll();
-        Error('pic %1 set %2', Rows(PicIds), Rows(SetIds));
+        Error('pic %1 set %2', Lib.Rows(PicIds), Lib.Rows(SetIds));
     end;
+}
+
+codeunit 98816 "DAM T07"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_FilteredToOneRow_OtherRowRead()
@@ -177,12 +234,20 @@ codeunit 98802 "DAM Tests"
         SetIds: List of [Guid];
         Kept: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.SetRange(Id, 1);
         Row.DeleteAll();
         Kept.Add(PicIds.Get(2));
-        Error('kept %1', Rows(Kept));
+        Error('kept %1', Lib.Rows(Kept));
     end;
+}
+
+codeunit 98817 "DAM T08"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure PinShape_DeleteEach_TenantMediaGet()
@@ -191,13 +256,21 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         if Row.FindSet() then
             repeat
                 Row.Delete();
             until Row.Next() = 0;
-        Error('pic %1 set %2', Rows(PicIds), Rows(SetIds));
+        Error('pic %1 set %2', Lib.Rows(PicIds), Lib.Rows(SetIds));
     end;
+}
+
+codeunit 98818 "DAM T09"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure TempDeleteAll_TenantMediaGet()
@@ -208,13 +281,21 @@ codeunit 98802 "DAM Tests"
         Ids: List of [Guid];
     begin
         TempRow.Id := 1;
-        PngIn(TempHolder, Ins);
+        Lib.PngIn(TempHolder, Ins);
         TempRow.Pic.ImportStream(Ins, 'pic');
         TempRow.Insert();
         Ids.Add(TempRow.Pic.MediaId());
         TempRow.DeleteAll();
-        Error('pic %1', Rows(Ids));
+        Error('pic %1', Lib.Rows(Ids));
     end;
+}
+
+codeunit 98819 "DAM T10"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure RecordRefDeleteAll_TenantMediaGet()
@@ -224,11 +305,19 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Ref.Open(Database::"DAM Media");
         Ref.DeleteAll();
-        Error('pic %1', Rows(PicIds));
+        Error('pic %1', Lib.Rows(PicIds));
     end;
+}
+
+codeunit 98820 "DAM T11"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure Truncate_TenantMediaGet()
@@ -237,10 +326,18 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.Truncate();
-        Error('pic %1', Rows(PicIds));
+        Error('pic %1', Lib.Rows(PicIds));
     end;
+}
+
+codeunit 98821 "DAM T12"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_FindOrphans()
@@ -250,11 +347,19 @@ codeunit 98802 "DAM Tests"
         SetIds: List of [Guid];
         Found: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
         Found := Media.FindOrphans();
         Error('orphans %1', Found.Count());
     end;
+}
+
+codeunit 98822 "DAM T13"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_HolderHasValue()
@@ -263,10 +368,18 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
         Error('has value %1', Row.Pic.HasValue());
     end;
+}
+
+codeunit 98823 "DAM T14"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_HolderMediaSetCount()
@@ -275,10 +388,18 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
         Error('set count %1', Row.Pics.Count());
     end;
+}
+
+codeunit 98824 "DAM T15"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_HolderMediaId()
@@ -287,10 +408,18 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
         Error('same id %1', Row.Pic.MediaId() = PicIds.Get(2));
     end;
+}
+
+codeunit 98825 "DAM T16"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_TenantMediaCount()
@@ -300,10 +429,18 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
         Error('tenant media rows %1', TenantMedia.Count());
     end;
+}
+
+codeunit 98826 "DAM T17"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_ThenNewImportGet()
@@ -314,11 +451,19 @@ codeunit 98802 "DAM Tests"
         NewPics: List of [Guid];
         NewSets: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
-        Seed(Row, NewPics, NewSets);
-        Error('new pic %1 set %2', Rows(NewPics), Rows(NewSets));
+        Lib.Seed(Row, NewPics, NewSets);
+        Error('new pic %1 set %2', Lib.Rows(NewPics), Lib.Rows(NewSets));
     end;
+}
+
+codeunit 98827 "DAM T18"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_RolledBack_TenantMediaGet()
@@ -327,13 +472,21 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         asserterror begin
             Row.DeleteAll();
             Error('roll back');
         end;
-        Error('pic %1', Rows(PicIds));
+        Error('pic %1', Lib.Rows(PicIds));
     end;
+}
+
+codeunit 98828 "DAM T19"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_MarkedOnly_KeptRowRead()
@@ -343,14 +496,22 @@ codeunit 98802 "DAM Tests"
         SetIds: List of [Guid];
         Kept: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.Get(1);
         Row.Mark(true);
         Row.MarkedOnly(true);
         Row.DeleteAll();
         Kept.Add(PicIds.Get(2));
-        Error('kept %1', Rows(Kept));
+        Error('kept %1', Lib.Rows(Kept));
     end;
+}
+
+codeunit 98829 "DAM T20"
+{
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "DAM Lib";
 
     [Test]
     procedure DeleteAll_TenantMediaDeleteById()
@@ -360,7 +521,7 @@ codeunit 98802 "DAM Tests"
         PicIds: List of [Guid];
         SetIds: List of [Guid];
     begin
-        Seed(Row, PicIds, SetIds);
+        Lib.Seed(Row, PicIds, SetIds);
         Row.DeleteAll();
         TenantMedia.ID := PicIds.Get(1);
         Error('deleted %1', TenantMedia.Delete());

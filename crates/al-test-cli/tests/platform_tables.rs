@@ -2987,9 +2987,8 @@ fn feature_key_rows_follow_the_measured_minors() {
 
 // al-runner issue 8192: the Feature Key list follows the platform build (the System app's version), not the application
 // minor. Application 29.1 on platform 29.0.57943 or 29.0.58337 serves the
-// 29.0 rows and NewNotificationBar on the assumption feature-key-rows-container-measured (corpus PR 1484,
-// record/FeatureKeyRowsReads291.al): every read of the table marks it, also one that finds no row, and the Description
-// columns of FEATURE_KEY_TEXTS are served, and the Description of all 14 keys (FeatureKeyRowsReads291.al:81). Application 29.0 on any other platform keeps main's 13 rows unflagged
+// 29.0 rows and NewNotificationBar (record/FeatureKeyRowsReads291.al), and the Description
+// columns of FEATURE_KEY_TEXTS are served, and the Description of all 14 keys (FeatureKeyRowsReads291.al:81). Application 29.0 on any other platform keeps main's 13 rows
 // (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782); application 29.1 on any other platform build
 // is refused with a text naming the measured builds; 29.2 keeps main's refusal.
 #[test]
@@ -3031,7 +3030,6 @@ fn feature_key_rows_follow_the_platform_build() {
     if K.Description <> 'Feature: Preview semantic similarity search on application metadata.' then Error(K.Description);
     K.Get('ConcurrentInventoryPosting');
     if K.Description <> 'Feature Update: Enable multiple users to post item ledger entries and value entries at the same time' then Error(K.Description); end; }"#;
-    let a = al_builtins::assumptions::Assumption::FeatureKeyRowsContainerMeasured;
     let run = |bc: &str, platform: &str| {
         let roots = al_sema::check::Roots::default();
         let (engine, l) = engine_on_platform("main", src, None, roots, bc, Vec::new(), None, platform);
@@ -3053,18 +3051,17 @@ fn feature_key_rows_follow_the_platform_build() {
         (out, hits)
     };
     let mut wrong = Vec::new();
-    // The 14 rows, every read flagged.
+    // The 14 rows.
     for (bc, platform) in [("29.1.0.0", "29.0.57943.0"), ("29.1.0.0", "29.0.58337.0")] {
-        let (out, hits) = run(bc, platform);
+        let (out, _) = run(bc, platform);
         assert_eq!(out.len(), 9, "{bc} on {platform}: {out:?}");
         for (n, o) in &out {
-            let flagged = hits.iter().any(|(h, m)| h == n && m.contains(&a));
-            if *o != Outcome::Pass || !flagged {
-                wrong.push(format!("{bc} on {platform} {n}: {o:?}, flagged {flagged}"));
+            if *o != Outcome::Pass {
+                wrong.push(format!("{bc} on {platform} {n}: {o:?}"));
             }
         }
     }
-    // Main's 13 rows, nothing flagged: no NewNotificationBar.
+    // Main's 13 rows: no NewNotificationBar.
     for platform in [
         "29.0.55782.0",
         "29.0.56212.0",
@@ -3073,7 +3070,7 @@ fn feature_key_rows_follow_the_platform_build() {
         "29.0.61000.0",
         "1.0.0.0",
     ] {
-        let (out, hits) = run("29.0.0.0", platform);
+        let (out, _) = run("29.0.0.0", platform);
         for (n, o) in &out {
             let ok = match n.as_str() {
                 "Bar" | "BarTexts" | "RowCount" | "Order" => matches!(o, Outcome::Fail(_)),
@@ -3081,7 +3078,7 @@ fn feature_key_rows_follow_the_platform_build() {
                 "AllDescriptions" => matches!(o, Outcome::NotRun(_) | Outcome::Fail(_)),
                 _ => *o == Outcome::Pass,
             };
-            if !ok || hits.iter().any(|(_, m)| m.contains(&a)) {
+            if !ok {
                 wrong.push(format!("29.0 on {platform} {n}: {o:?}"));
             }
         }
@@ -3095,11 +3092,9 @@ fn feature_key_rows_follow_the_platform_build() {
         ("29.1.0.0", "1.0.0.0", "29.0.57943, 29.0.58337"),
         ("29.2.0.0", "29.0.58337.0", "measured on only"),
     ] {
-        let (out, hits) = run(bc, platform);
+        let (out, _) = run(bc, platform);
         for (n, o) in &out {
-            if !matches!(o, Outcome::NotRun(why) if why.contains("Feature Key") && why.contains(names))
-                || hits.iter().any(|(_, m)| m.contains(&a))
-            {
+            if !matches!(o, Outcome::NotRun(why) if why.contains("Feature Key") && why.contains(names)) {
                 wrong.push(format!("{bc} on {platform} {n}: {o:?}"));
             }
         }

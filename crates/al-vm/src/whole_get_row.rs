@@ -7,8 +7,8 @@
 //!
 //! The entry is one allowlist (`get_role`), each fact as the cells have it: both reads are a `Get` of AL code on a
 //! Record (not through a RecordRef, not `GetBySystemId`, not by a RecordId) of a table whose primary key is one Code
-//! field (`"No."`, :61), that key value given, into a database record of the current company that holds no buffer
-//! yet, with no filter, mark, MarkedOnly, key, sort or SetAutoCalcFields set; the whole read with no `SetLoadFields`, the
+//! field (`"No."`, :61), that key value given, into a database record of the current company that never called
+//! ChangeCompany and holds no buffer yet, with no filter, mark, MarkedOnly, key, sort or SetAutoCalcFields set; the whole read with no `SetLoadFields`, the
 //! partial one after `SetLoadFields` of one stored Decimal field outside the key (`Amount`, :62); the row found by both;
 //! and no store operation of any kind (a read, a write, a commit, a rollback) between the end of the whole read and the
 //! start of the partial one (`al_data::memory::store_ops`), with no `SelectLatestVersion` between either. Every other
@@ -48,7 +48,8 @@ fn get_role(r: &RecordState, t: &TableDef, plain: bool) -> Option<Role> {
         && r.auto_calc.is_empty()
         && !r.temporary
         && r.temp_id.is_none()
-        && r.company.is_none();
+        && r.company.is_none()
+        && !r.change_company_called;
     if !(plain && one_code_key && fresh) {
         return None;
     }

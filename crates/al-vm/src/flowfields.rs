@@ -1496,9 +1496,6 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 if positions.is_empty() {
                     r.auto_calc.clear();
-                    // The record now calculates nothing of its own accord: its reads no longer rest on what its caller's
-                    // set was (`RecordState::auto_calc_dropped`).
-                    r.auto_calc_dropped = false;
                 } else {
                     for p in positions {
                         if !r.auto_calc.contains(&p) {
@@ -1512,18 +1509,11 @@ impl Session {
         Ok(Value::Boolean(true))
     }
 
-    /// After a row is read into `rec`: the fields of `SetAutoCalcFields`. A row read of a by-value copy that did not take its
-    /// caller's SetAutoCalcFields (`RecordState::auto_calc_dropped`) rests on `by-value-record-no-auto-calc`, also when the
-    /// copy set fields of its own (record/filters/ByValueAutoCalcFields.al `ByValueAutoCalc_Codeunit_CalleeAddsAutoCalc`:
-    /// only those are calculated).
+    /// After a row is read into `rec`: the fields of `SetAutoCalcFields`. A by-value copy that did not take its caller's set
+    /// calculates only the fields it set itself (record/filters/ByValueAutoCalcFields.al
+    /// `ByValueAutoCalc_Codeunit_CalleeAddsAutoCalc`).
     pub(crate) fn auto_calculate(&mut self, rec: &Rec) -> Result<(), Signal> {
-        let (auto, dropped) = {
-            let r = rec.borrow();
-            (r.auto_calc.clone(), r.auto_calc_dropped)
-        };
-        if dropped {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordNoAutoCalc);
-        }
+        let auto = rec.borrow().auto_calc.clone();
         if auto.is_empty() {
             return Ok(());
         }

@@ -1,6 +1,5 @@
 //! A record handed by value whose caller set SetAutoCalcFields (al-runner issue 8538): the copy keeps the caller's field
-//! values but not its SetAutoCalcFields, flagged by `by-value-record-no-auto-calc` (corpus PR 1473,
-//! record/filters/ByValueAutoCalcFields.al). The shapes the probe did not measure keep the refusal or main's answer.
+//! values but not its SetAutoCalcFields (record/filters/ByValueAutoCalcFields.al). The shapes the probe did not measure keep the refusal or main's answer.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
@@ -205,7 +204,7 @@ codeunit 50185 "BA Test"
 
     // The reporter's repro of issue 8538.
     [Test]
-    procedure Reporter_LocalProcedureVariantGetTable_Flagged()
+    procedure Reporter_LocalProcedureVariantGetTable_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -218,7 +217,7 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure Codeunit_Filter_AfterFind_Flagged()
+    procedure Codeunit_Filter_AfterFind_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -231,7 +230,7 @@ codeunit 50185 "BA Test"
 
     // Main kept SetAutoCalcFields on this copy (no filter, the plain view) and calculated 30.
     [Test]
-    procedure Codeunit_NoFilter_NoRead_Flagged()
+    procedure Codeunit_NoFilter_NoRead_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -242,7 +241,7 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure TableProcOtherTable_SecondaryKey_NoFilter_Flagged()
+    procedure TableProcOtherTable_SecondaryKey_NoFilter_Runs()
     var
         Head: Record "BA Head";
         Buffer: Record "BA Buffer";
@@ -255,7 +254,7 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure TableProcOwnRec_Filter_Flagged()
+    procedure TableProcOwnRec_Filter_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -318,7 +317,7 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure GetOfCopy_Flagged()
+    procedure GetOfCopy_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -329,7 +328,7 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure CopyOfCopy_Flagged()
+    procedure CopyOfCopy_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -341,7 +340,7 @@ codeunit 50185 "BA Test"
 
     // The copy's own SetAutoCalcFields() leaves nothing that rests on its caller's set.
     [Test]
-    procedure ClearedOnCopy_NotFlagged()
+    procedure ClearedOnCopy_Plain()
     var
         Head: Record "BA Head";
     begin
@@ -371,7 +370,7 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure ThirdTableOnInsert_Flagged()
+    procedure ThirdTableOnInsert_Runs()
     var
         Holder: Record "BA Holder";
     begin
@@ -393,7 +392,7 @@ codeunit 50185 "BA Test"
 
     // Every FlowField method is measured (ByValueAutoCalcFields.al:627-730, corpus PR 1485): a Max as a Sum.
     [Test]
-    procedure MaxField_Filter_Flagged()
+    procedure MaxField_Filter_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -404,7 +403,7 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure MaxField_NoFilter_Flagged()
+    procedure MaxField_NoFilter_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -421,7 +420,7 @@ codeunit 50185 "BA Test"
 
     // One to three fields are measured; four are refused.
     [Test]
-    procedure ThreeFields_Filter_Flagged()
+    procedure ThreeFields_Filter_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -443,7 +442,7 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure TwoFields_Filter_Flagged()
+    procedure TwoFields_Filter_Runs()
     var
         Head: Record "BA Head";
     begin
@@ -459,27 +458,27 @@ codeunit 50185 "BA Test"
 fn a_by_value_copy_drops_the_callers_set_auto_calc_fields_in_the_measured_shapes() {
     let o = run(AUTO_CALC, "BA Test");
     let want = [
-        ("Reporter_LocalProcedureVariantGetTable_Flagged", PASS, true),
-        ("Codeunit_Filter_AfterFind_Flagged", PASS, true),
-        ("Codeunit_NoFilter_NoRead_Flagged", PASS, true),
-        ("TableProcOtherTable_SecondaryKey_NoFilter_Flagged", PASS, true),
-        ("TableProcOwnRec_Filter_Flagged", PASS, true),
+        ("Reporter_LocalProcedureVariantGetTable_Runs", PASS, false),
+        ("Codeunit_Filter_AfterFind_Runs", PASS, false),
+        ("Codeunit_NoFilter_NoRead_Runs", PASS, false),
+        ("TableProcOtherTable_SecondaryKey_NoFilter_Runs", PASS, false),
+        ("TableProcOwnRec_Filter_Runs", PASS, false),
         ("AdHocKey_Refused", VIEW_REFUSED, false),
         ("MarkedOnly_Refused", VIEW_REFUSED, false),
         ("Group4Filter_Refused", VIEW_REFUSED, false),
         ("PageProcedure_NoFilter_KeepsMain", PASS, false),
-        ("GetOfCopy_Flagged", PASS, true),
-        ("CopyOfCopy_Flagged", PASS, true),
-        ("ClearedOnCopy_NotFlagged", PASS, false),
+        ("GetOfCopy_Runs", PASS, false),
+        ("CopyOfCopy_Runs", PASS, false),
+        ("ClearedOnCopy_Plain", PASS, false),
         ("CodeunitFromTableCode_Filter_Refused", VIEW_REFUSED, false),
         ("CodeunitFromTableCode_NoFilter_KeepsMain", PASS, false),
-        ("ThirdTableOnInsert_Flagged", PASS, true),
+        ("ThirdTableOnInsert_Runs", PASS, false),
         ("ThirdTableProcedure_Refused", VIEW_REFUSED, false),
-        ("MaxField_Filter_Flagged", PASS, true),
-        ("MaxField_NoFilter_Flagged", PASS, true),
-        ("ThreeFields_Filter_Flagged", PASS, true),
+        ("MaxField_Filter_Runs", PASS, false),
+        ("MaxField_NoFilter_Runs", PASS, false),
+        ("ThreeFields_Filter_Runs", PASS, false),
         ("FourFields_Filter_Refused", VIEW_REFUSED, false),
-        ("TwoFields_Filter_Flagged", PASS, true),
+        ("TwoFields_Filter_Runs", PASS, false),
     ];
     check(&o, &want);
 }

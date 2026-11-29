@@ -2249,15 +2249,14 @@ fn variant_record_into_ref(lib: &Lib, src: &Rc<RefCell<RecordState>>) -> Result<
 /// The record a RecordRef takes in `RecordRef.GetTable`, from a Record, a Variant that holds one or a RecordRef: every GetTable
 /// copy is made here. Refused while the source carries a mark whose buffer or view must not be copied
 /// (`records.rs` `copy_refused_mark`, the same rule as an assignment and `Copy`); the mark of a by-value copy whose view is not
-/// pinned goes with the copy (`records/by_value_view.rs` `by_value_view_into_ref`).
+/// pinned goes with the copy (`records/by_value_view.rs` `by_value_ref_runs` reads it).
 pub(crate) fn gettable_record_copy(src: &Rc<RefCell<RecordState>>) -> Result<RecordState, Signal> {
     if let Some(why) = crate::records::copy_refused_mark(src) {
         return unsupported(format!("RecordRef.GetTable of a record: {why}"));
     }
-    crate::Session::by_value_view_into_ref(src);
     let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
-    // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
-    // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
+    // The ref takes the version as the record had it, carried by the clone
+    // (record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
     copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
     Ok(copy)
 }

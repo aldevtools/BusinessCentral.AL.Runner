@@ -1,12 +1,11 @@
-//! Whether the routines of a static reach only read the records of a table, in a shape corpus PR 1431 measured (al-runner
-//! issue 8238; probe tests/al-language/record/table-events-reads/TiReadEventTests.al and TiCompanyReadEventTests.al, open):
+//! Whether the routines of a static reach only read the records of a table, in a shape the corpus pins (al-runner
+//! issue 8238; tests/al-language/record/table-events-reads/TiReadEventTests.al and TiCompanyReadEventTests.al):
 //! such reads raise none of the table's ten table events (On(Before|After)(Insert|Modify|Delete|Rename|Validate)Event).
 //! The static reach of an install routine that could not run (`blocked.rs` `subscribers_reached_with`, asked by
-//! `install.rs` `touched`) leaves out their subscribers for such a table ([`ReadOnlyTables`]), on assumption
-//! `table-reads-raise-no-table-event`.
+//! `install.rs` `touched`) leaves out their subscribers for such a table ([`ReadOnlyTables`]).
 //!
-//! Whether a routine only reads a table in a shape corpus PR 1431 measured (al-runner issue 8238,
-//! assumption `table-reads-raise-no-table-event`): such a read raises none of the ten table events.
+//! Whether a routine only reads a table in a shape TiReadEventTests.al pins (al-runner issue 8238):
+//! such a read raises none of the ten table events.
 //! `ReadOnlyTables` decides per table over the whole walk: one routine that writes the table, opens a
 //! RecordRef on it or uses it any other way (`kept`) brings back all of the table's subscribers; one
 //! that runs an object or has an unknown part brings back every table's. Entry points:

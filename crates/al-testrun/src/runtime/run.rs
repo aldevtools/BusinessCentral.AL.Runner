@@ -12,7 +12,7 @@ use super::written::{
 };
 use super::*;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
-use super::Assumed::{Marked, Refused};
+use super::Assumed::{Refused, Runs};
 
 /// Outcomes of every `[Test]` procedure of test codeunit `object`, in order.
 pub fn run_codeunit(engine: &Arc<Engine>, lowered: &Lowered, object: usize) -> Vec<(String, Outcome)> {
@@ -937,7 +937,7 @@ fn run_codeunit_inner(
             } else if let Some(b) = blocked_site(lowered, object, r) {
                 refused_in = Some((b.object, b.routine));
                 Outcome::NotRun(b.text)
-            } else if let Some(reason) = skipped_install_touching(&skipped_installs, lowered, object, r, Marked) {
+            } else if let Some(reason) = skipped_install_touching(&skipped_installs, lowered, object, r, Runs) {
                 Outcome::NotRun(reason.clone())
             } else if let Some(reason) = company_open_refuses(r) {
                 Outcome::NotRun(reason)
@@ -1254,7 +1254,7 @@ fn run_codeunit_inner(
             // variables do not show (a RecordRef): not run, as the static check does for a record variable (al-runner
             // issue 8115, scenario s03b).
             let skipped_hit = began
-                .then(|| skipped_install_hit(&skipped_installs, &touched, Marked))
+                .then(|| skipped_install_hit(&skipped_installs, &touched, Runs))
                 .flatten();
             let outcome = match (hit.and_then(|t| company_open.touched(t, lowered)))
                 .or_else(|| skipped_hit.map(|(_, why)| why.clone()))

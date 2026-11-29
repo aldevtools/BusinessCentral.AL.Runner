@@ -53,7 +53,7 @@ const FEATURE_KEY_TEXTS: &[(&str, &str, &str)] = &[
         "Feature Update: Enable multiple users to post job ledger entries at the same time",
         "https://go.microsoft.com/fwlink/?linkid=2299833",
     ),
-    // Only in the list of `FeatureKeyRows::Bc29NotificationBar` (corpus PR 1484, record/FeatureKeyRowsReads291.al:69, :102).
+    // Only in the list of `FeatureKeyRows::Bc29NotificationBar` (record/FeatureKeyRowsReads291.al:69, :102).
     (
         "NewNotificationBar",
         "Feature: New notification bar",
@@ -62,7 +62,7 @@ const FEATURE_KEY_TEXTS: &[(&str, &str, &str)] = &[
 ];
 
 /// The Description of the keys of the 14-row list that `FEATURE_KEY_TEXTS` does not name: record/FeatureKeyRowsReads291.al:81-104
-/// (corpus PR 1484) measured the Description of all 14 keys on 29.1. Their "Description In English" and "Learn More Link"
+/// measures the Description of all 14 keys on 29.1. Their "Description In English" and "Learn More Link"
 /// are not measured. Served only with `FeatureKeyRows::Bc29NotificationBar`.
 const FEATURE_KEY_DESCRIPTIONS_291: &[(&str, &str)] = &[
     ("AcceleratedDepreciation", "Feature Update: Accelerated Depreciation"),
@@ -184,7 +184,7 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
         ("SaveValueToDatabasePromptly", true, 30, true, false, false),
         ("SemanticMetadataSearch", true, 30, false, false, false),
     ];
-    // record/FeatureKeyRowsReads291.al:69 (corpus PR 1484); the list sorts it between FullTextSearch and SalesPrices (:176).
+    // record/FeatureKeyRowsReads291.al:69; the list sorts it between FullTextSearch and SalesPrices (:176).
     const NEW_NOTIFICATION_BAR: &[Row] = &[("NewNotificationBar", true, 30, true, false, false)];
     use al_version::FeatureKeyRows;
     let which = feature_key_list(engine);
@@ -257,23 +257,6 @@ fn platform_version(engine: &crate::Engine) -> Option<&str> {
         .iter()
         .find(|a| a.id.eq_ignore_ascii_case(super::objects::al_sema_platform_app_id()))
         .map(|a| a.version.as_str())
-}
-
-/// The assumption every read of the Feature Key table of `engine` rests on, if any: the list with NewNotificationBar
-/// (corpus PR 1484, not in the pinned corpus), also for a read that finds no row (that the list has no other key).
-/// `None` where the corpus pins the list.
-pub(super) fn feature_key_assumption(engine: &crate::Engine) -> Option<al_builtins::assumptions::Assumption> {
-    use al_version::FeatureKeyRows;
-    match feature_key_list(engine)? {
-        FeatureKeyRows::Bc29NotificationBar => {
-            Some(al_builtins::assumptions::Assumption::FeatureKeyRowsContainerMeasured)
-        }
-        FeatureKeyRows::Bc27_0
-        | FeatureKeyRows::Bc27
-        | FeatureKeyRows::Bc28_0
-        | FeatureKeyRows::Bc28
-        | FeatureKeyRows::Bc29 => None,
-    }
 }
 
 // ---- Windows Language -----------------------------------------------------------------------------

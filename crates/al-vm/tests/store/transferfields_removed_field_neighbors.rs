@@ -1,9 +1,7 @@
-//! TransferFields and a field declared ObsoleteState = Removed: the shapes next to the measured ones (corpus PR 1486,
-//! record/TransferFieldsRemovedField.al). A measured type pair of one app skips the removed field on the assumption
-//! transferfields-removed-field; any other shape keeps main's skip, keeps main's copy into a removed target field, and
+//! TransferFields and a field declared ObsoleteState = Removed: the shapes next to the measured ones (pinned by
+//! record/TransferFieldsRemovedField.al). A measured type pair of one app skips the removed field; any other shape keeps main's skip, keeps main's copy into a removed target field, and
 //! refuses where main copied a removed source field or raised an error.
 
-use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_testkit::AppSource;
@@ -162,14 +160,11 @@ fn built() -> al_testkit::Built {
     al_testkit::Built::new(al_testkit::compile_apps(vec![app("a", &[], &a), app("b", &["a"], &b)]))
 }
 
-const FLAG: Assumption = Assumption::TransferFieldsRemovedField;
-
-/// The result of `routine` and whether it marked the assumption.
-fn run(b: &mut al_testkit::Built, routine: &str, args: Vec<Value>) -> (String, bool) {
+/// The result of `routine`.
+fn run(b: &mut al_testkit::Built, routine: &str, args: Vec<Value>) -> String {
     let (oi, ri) = b.routine_in("T", routine);
-    take_hits();
     let (v, _) = b.call(oi, ri, args).unwrap_or_else(|e| panic!("{routine}: {e:?}"));
-    (al_testkit::text(Ok(v)), take_hits().contains(&FLAG))
+    al_testkit::text(Ok(v))
 }
 
 fn refused(b: &mut al_testkit::Built, routine: &str) -> String {
@@ -188,20 +183,17 @@ fn refused_with(b: &mut al_testkit::Built, routine: &str, args: Vec<Value>) -> S
 /// (TransferFieldsRemovedField.al:548-568), a 10 character Code value into a removed Code[5] (:608), a removed Integer
 /// and a removed Boolean source into live Integer fields, which keep their values (:710-802).
 #[test]
-fn measured_pairs_of_one_app_skip_the_removed_field_flagged() {
+fn measured_pairs_of_one_app_skip_the_removed_field() {
     let mut b = built();
     for skip in [false, true] {
-        assert_eq!(
-            run(&mut b, "IntFromText", vec![Value::Boolean(skip)]),
-            ("A".into(), true)
-        );
+        assert_eq!(run(&mut b, "IntFromText", vec![Value::Boolean(skip)]), "A");
         assert_eq!(
             run(&mut b, "RemovedIntoLive", vec![Value::Boolean(skip)]),
-            ("A 8 7".into(), true),
+            "A 8 7",
             "skip {skip}"
         );
     }
-    assert_eq!(run(&mut b, "LongCode", vec![]), ("A".into(), true));
+    assert_eq!(run(&mut b, "LongCode", vec![]), "A");
 }
 
 /// A removed Integer source field into a live Integer field: the target keeps its value
@@ -209,21 +201,21 @@ fn measured_pairs_of_one_app_skip_the_removed_field_flagged() {
 #[test]
 fn a_removed_integer_source_leaves_a_live_integer_target_as_it_was() {
     let mut b = built();
-    assert_eq!(run(&mut b, "RemovedInt", vec![]), ("7".into(), true));
+    assert_eq!(run(&mut b, "RemovedInt", vec![]), "7");
 }
 
 /// Out of the measured pairs, main's answer stays: a copy into a removed target field of the very same type
 /// (Integer with SkipFieldsNotMatchingType true, Text[30]) cannot fail and no reader sees the field; a removed Boolean source
 /// against a live Date field with SkipFieldsNotMatchingType true is skipped as any field of another type
 /// (record/TestRecordTransferFields.al:14-95); across apps a removed Code[5] target against a Boolean source is skipped
-/// as any field of another kind (record/transferfields-cross-app/Y38TransferXApp.al:449-499). None of them is flagged.
+/// as any field of another kind (record/transferfields-cross-app/Y38TransferXApp.al:449-499).
 #[test]
-fn unmeasured_shapes_keep_main_s_answer_unflagged() {
+fn unmeasured_shapes_keep_main_s_answer() {
     let mut b = built();
-    assert_eq!(run(&mut b, "IntSame", vec![Value::Boolean(true)]), ("A".into(), false));
-    assert_eq!(run(&mut b, "TextFromText", vec![]), ("A".into(), false));
-    assert_eq!(run(&mut b, "RemovedBoolSkip", vec![]), ("A 2024-01-31".into(), false));
-    assert_eq!(run(&mut b, "CrossBoolToCode", vec![]), ("A".into(), false));
+    assert_eq!(run(&mut b, "IntSame", vec![Value::Boolean(true)]), "A");
+    assert_eq!(run(&mut b, "TextFromText", vec![]), "A");
+    assert_eq!(run(&mut b, "RemovedBoolSkip", vec![]), "A 2024-01-31");
+    assert_eq!(run(&mut b, "CrossBoolToCode", vec![]), "A");
 }
 
 /// Out of the measured pairs, where main copied a removed source field or raised an error: refused. Integer into a
@@ -241,18 +233,15 @@ fn unmeasured_shapes_that_main_copied_or_failed_are_refused() {
 
 /// InitPrimaryKeyFields is part of the measured cell: Text into a removed Integer was measured with it true only
 /// (TransferFieldsRemovedField.al:548, :568). With it false, main's answer stays: main's refusal of the type mismatch stays, the skip is
-/// kept unflagged. Boolean into a removed Code[10] is no measured length (:428 is Code[5]): main's error is refused.
+/// kept. Boolean into a removed Code[10] is no measured length (:428 is Code[5]): main's error is refused.
 #[test]
-fn an_unmeasured_init_primary_key_or_length_is_not_answered_by_the_assumption() {
+fn an_unmeasured_init_primary_key_or_length_is_not_answered_by_the_pin() {
     let mut b = built();
     let why = refused_with(&mut b, "IntFromTextNoPk", vec![Value::Boolean(false)]);
     assert!(
         why.starts_with("TransferFields across fields of different types"),
         "{why}"
     );
-    assert_eq!(
-        run(&mut b, "IntFromTextNoPk", vec![Value::Boolean(true)]),
-        ("T".into(), false)
-    );
+    assert_eq!(run(&mut b, "IntFromTextNoPk", vec![Value::Boolean(true)]), "T");
     assert!(refused(&mut b, "BoolToCode10").contains("ObsoleteState = Removed"));
 }
