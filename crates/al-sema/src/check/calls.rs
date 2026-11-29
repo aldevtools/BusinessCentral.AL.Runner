@@ -268,6 +268,7 @@ impl<'a> Checker<'a> {
                 if self.al_recordref_as_record(sc, node, &id, args, declared) {
                     return Ty::Unknown;
                 }
+                self.al_builtin_arguments(sc, node, &id, args);
             }
         }
         match best {

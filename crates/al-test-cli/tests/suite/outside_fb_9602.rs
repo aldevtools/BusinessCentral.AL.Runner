@@ -1,4 +1,4 @@
-//! The corpus probe of al-runner issue 9602 (corpus pull request 1682, open:
+//! The corpus probe of al-runner issue 9602 (corpus pull request 1682, merged, not pinned yet:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedPageProperties.al:1304-1366, measured on BC 29.1, 5 of 5 green
 //! in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm` pages/code_inserted_coded.rs
 //! `CodedObjects::Extra`, `PropertyKinds::Wide`), the properties a real page has. The probe and the neighbors are read from
@@ -14,6 +14,9 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/9602-page-properti
 
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9602-page-properties/src/Neighbors.al");
+
+/// The neighbors the review of PR 9617 asks for, each with BC's answer (BC 29.1).
+const REVIEW: &str = include_str!("../../../../tests/neighbors/9602-page-properties/src/ReviewNeighbors.al");
 
 /// Every cell passes, flagged with the new entry: every kind at once (the repro of 9602), and each kind alone.
 #[test]
@@ -46,5 +49,30 @@ fn issue_9602_neighbors_keep_main() {
             ),
             _ => panic!("{name}: {r:?}"),
         }
+    }
+}
+
+/// The review's neighbors: a read of a control whose Visible expression is false and a SetValue into one whose Editable
+/// expression is false are refused at that call; a Visible expression with arithmetic keeps main's refusal; the probe's page
+/// opened and closed with OK only, and with the first SetValue on Value, give BC's answer.
+#[test]
+fn issue_9617_review_neighbors() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ5 Review Nb Tests");
+    assert_eq!(o.len(), 5);
+    for (name, r, _) in &o {
+        let why = match r {
+            Outcome::NotRun(why) => why.as_str(),
+            _ => {
+                assert!(name.contains("PropertiesPage"), "{name}: {r:?}");
+                assert_eq!(*r, Outcome::Pass, "{name}");
+                continue;
+            }
+        };
+        let want = if name.contains("Arithmetic") {
+            "CurrPage.Update on a page that shows no row"
+        } else {
+            "a call on a control of a List page of the shape of the page with code whose Visible, Editable or Enabled"
+        };
+        assert!(why.starts_with(want), "{name}: {why}");
     }
 }

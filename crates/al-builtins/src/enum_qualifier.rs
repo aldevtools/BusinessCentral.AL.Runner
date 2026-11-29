@@ -1,10 +1,10 @@
 //! An enum member written with its enum, `"ALT Status"::Active`, as the value of a filter in an AL property.
 //!
-//! Pinned by record/qualified-enum-filters/TestQualifiedEnumFilters.al (al-runner issue 7189, corpus pull request 1166):
+//! Pinned by corpus:"REC Enum Const Tests" (al-runner issue 7189, corpus pull request 1166):
 //! `const("ALT Status"::Active)` and `filter("ALT Status"::Active)` in a CalcFormula (:CalcFormula_QualifiedEnumConst_*,
 //! _QualifiedEnumFilter_*, _QualifiedEnumExist_*, _QualifiedEnumLookup_*) and `const("ALT Status"::Active)` in a page's
 //! SourceTableView (:SourceTableView_QualifiedEnumConst_OpensActiveRow) read as the member alone. Lists and ranges of qualified
-//! members are pinned by record/enum-lists-ranges/EnumFilterListsRanges.al; other operators after the `::` are not stripped, so they
+//! members are pinned by corpus:"LT EL Enum Lists Test"; other operators after the `::` are not stripped, so they
 //! stay refused where they were.
 
 use std::borrow::Cow;
@@ -12,15 +12,15 @@ use std::borrow::Cow;
 /// `value` without the qualifier when it is `<qualifier>::<member>` with one of `qualifiers` (a name may be namespace qualified,
 /// the qualifier may be quoted, in single quotes too: a property view has its double quotes rewritten that way), otherwise
 /// `value` as it is. The qualifiers a caller passes:
-/// - the field's enum: `"ALT Status"::Active` (record/qualified-enum-filters/TestQualifiedEnumFilters.al, al-runner issue 7189);
+/// - the field's enum: `"ALT Status"::Active` (corpus:"REC Enum Const Tests", al-runner issue 7189);
 /// - the field's own name, on an enum or an Option field: `Type::Item` on the field Type (reports/dataset/
 ///   DataItemTableViewFieldQualifiedEnum.al:48-52 in a DataItemTableView, :69-70 with two fields and on an Option field, :92 in a
 ///   page SourceTableView, :111-115 in a CalcFormula, :132 in a query DataItemTableFilter; al-runner issue 7423).
 ///
 /// A list `E::A | E::B` and a range `E::A .. E::B` read the same way when every member is qualified
-/// (record/enum-lists-ranges/EnumFilterListsRanges.al: CalcFormula_QualifiedEnumList_And_Range, SourceTableView_QualifiedEnumList,
-/// SourceTableView_QualifiedEnumRange; DataItemTableViewFieldQualifiedEnum.al:51-52); the result is `A|B` and `A..B`. `<>` before
-/// one member keeps the `<>` (DataItemTableViewFieldQualifiedEnum.al:50, :112, and the SourceTableView of :248). A list or range
+/// (corpus:"LT EL Enum Lists Test": CalcFormula_QualifiedEnumList_And_Range, SourceTableView_QualifiedEnumList,
+/// SourceTableView_QualifiedEnumRange; corpus:table:"RPT TvQ Line"); the result is `A|B` and `A..B`. `<>` before
+/// one member keeps the `<>` (corpus:table:"RPT TvQ Line", corpus:report:"RPT TvQ Views", and the SourceTableView of corpus:page:"RPT TvQ List"). A list or range
 /// that mixes a qualified and an unqualified member, and every other operator, is returned as it is.
 pub fn strip_enum_qualifier<'a>(value: &'a str, qualifiers: &[&str]) -> Cow<'a, str> {
     let unquote = |s: &str| s.trim().trim_matches(['"', '\'']).to_string();
@@ -89,7 +89,7 @@ pub fn cross_enum_member(
 
 /// The filter value of a link or view property whose operands are qualified constants, with each operand replaced by the text
 /// `resolve(qualifier, name)` gives for it (both unquoted, the qualifier without its namespace). Pinned by
-/// pages/link-filter/LinkEnumQualifiedAndObjectConstants.al (al-runner issues 7405, 7411), on BC 27.5, 28.5 and 29.0:
+/// corpus:"PG LV Link Value Forms" (al-runner issues 7405, 7411), on BC 27.5, 28.5 and 29.0:
 /// one operand, `"Enum"::Member` or `Database::"Table"` (Part_EqQual, Part_DbFilterLink, Part_DbFilterView, Part_PageFilterView);
 /// `<>` before one operand (Part_NeQual, Part_NeQualView, Part_DbNeView, Action_RunNeQual, Action_RunNeQualView); two operands
 /// joined by `|` (Part_OrQual, Part_OrQualView, Part_DbOrView). Any other shape (`<>` before a list, three operands, another

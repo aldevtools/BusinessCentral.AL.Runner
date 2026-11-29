@@ -1,0 +1,1 @@
+Harness tooling only: the strict-order list of al-test-cli names its codeunits by citation token instead of by file path; it selects the same 18 test codeunits as before, so no AL behavior changes (the --baseline-diff runs on BC 27, 28 and 29 cover the strict-order runs).

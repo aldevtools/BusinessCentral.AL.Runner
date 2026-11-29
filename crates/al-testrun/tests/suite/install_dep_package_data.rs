@@ -1,7 +1,7 @@
 //! al-runner issue 6649: `NavApp.LoadPackageData` in the install code of an app that is only a dependency of the run (AL
 //! source passed with `--dep`). The install baseline runs its install code and loads the app's data files as the install of
-//! an app under test does. Pinned by corpus tests/al-language/install-upgrade/install-triggers/Y85PackageData.al:3-6: the
-//! install codeunit of the cross-app fixture A (tests/al-language-xapp-a/Y85XaPackageData.al), an app the test app depends
+//! an app under test does. Pinned by corpus the file header of corpus:"LT Y85 Package Data": the
+//! install codeunit of the cross-app fixture A (corpus:"LT Y85 Pkg Install"), an app the test app depends
 //! on, loads its TAB<id>.navxdata files per company and per database.
 
 use al_sema::workspace::AppSource;
@@ -173,7 +173,7 @@ fn run(dep: Manifest, test: &str) -> Outcome {
 }
 
 /// The install baseline loads the dependency app's data files: the per-company table in the per-company part, the shared
-/// table in the per-database part (Y85PackageData.al:3-6).
+/// table in the per-database part (the file header of corpus:"LT Y85 Package Data").
 #[test]
 fn a_dependency_app_loads_its_package_data_in_both_install_parts() {
     let dep = Manifest {

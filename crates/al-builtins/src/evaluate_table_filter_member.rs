@@ -1,8 +1,8 @@
 //! The filter of a TableFilter condition on an Option or Enum field, as `Evaluate` stores it: every member by its caption.
 //!
-//! Pinned by record/W4PlatformAndMeta.al (TableFilterEvaluate_AcceptedForms, _RejectedForms: one Option member) and, for
+//! Pinned by corpus:"W4 Platform Tests" (TableFilterEvaluate_AcceptedForms, _RejectedForms: one Option member) and, for
 //! Enum fields, lists, `<>` and ranges, by corpus branch al-runtime-rs-staging-r6951
-//! format-evaluate/tablefilter-neutral/TableFilterEnumForms.al (TableFilterEvaluate_EnumMemberForms, _EnumExpressions,
+//! corpus:"LT R6951 Tests" (TableFilterEvaluate_EnumMemberForms, _EnumExpressions,
 //! _OptionExpressions; al-runner issue 6951):
 //! - one member by its name in any casing, its caption or its ordinal (`5` is the member with ordinal 5);
 //! - members joined by `|`, given by name or caption: the captions joined by `|`;

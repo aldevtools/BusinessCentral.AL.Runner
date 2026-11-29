@@ -1,10 +1,10 @@
 //! Looking up the outcome of an oracle case by name.
 //!
-//! A data-driven procedure's cases are named `Procedure[id]` (BiDataDriven.al:19). When the runner refuses a whole test
+//! A data-driven procedure's cases are named `Procedure[id]` (the file header of corpus:"LT BI DD Calls"). When the runner refuses a whole test
 //! codeunit before it lists the cases (a test handler it cannot run, an unknown transaction model, a refused OnRun), it
 //! can only record one `NotRun` row named after the procedure. That row covers every case of the procedure: none of them
 //! ran, and the reason is the same for each. A `Fail` or `Pass` row named after the procedure does not: it is one result
-//! of its own (BiDataDriven.al:636), so it never stands in for a case.
+//! of its own (corpus:"LT BI DD Red Tests"/Failing), so it never stands in for a case.
 
 use super::Outcome;
 use std::collections::HashMap;

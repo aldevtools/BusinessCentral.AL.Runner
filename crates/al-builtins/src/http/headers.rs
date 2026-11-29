@@ -14,8 +14,8 @@ pub(super) fn is_token_char(c: char) -> bool {
 }
 
 /// A name the collection of `kind` refuses: the content headers on request, response or client headers, and on the headers of a content
-/// every known name that is no content header (http/headers/HeaderNameCaseContent.al: all 39 known names;
-/// lt-http-header-rules/P87Matrix.al for the first eleven).
+/// every known name that is no content header (corpus:"LT Hdr198 Name Content": all 39 known names;
+/// corpus:"LT P87 Header Matrix" for the first eleven).
 pub(super) fn not_here(kind: HeaderKind, name: &str) -> bool {
     if kind != HeaderKind::Content {
         return is_content_header(name);
@@ -59,7 +59,7 @@ pub(super) fn is_media_type(v: &str) -> bool {
         && parts.all(|p| matches!(p.split_once('='), Some((n, v)) if token(n.trim()) && param_value(v.trim())))
 }
 
-/// A parameter value: not empty, and a value that opens a quote closes it (http/AyHeaderAddResult.al:101 refuses
+/// A parameter value: not empty, and a value that opens a quote closes it (corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_2 refuses
 /// `a/b; q="`).
 pub(super) fn param_value(v: &str) -> bool {
     !v.is_empty() && (!v.starts_with('"') || (v.len() >= 2 && v.ends_with('"')))
@@ -76,7 +76,8 @@ pub(super) fn push_value(items: &mut Vec<(String, Vec<String>)>, name: &str, val
     }
 }
 
-/// `HttpHeaders.Add` (http/HttpHeaders.al, HttpClient.al, HttpContent.al, HttpResponse.al).
+/// `HttpHeaders.Add` (corpus:"LT HtT Headers Basic", corpus:"LT HtT Headers Errors", corpus:"LT HtT Headers Secret",
+/// corpus:"LT HtT Client", corpus:"LT HtT Content Text", corpus:"LT HtT Response").
 pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: bool) -> Result<(), Signal> {
     if name.is_empty() {
         return header_error("Argument");
@@ -96,7 +97,7 @@ pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: b
     }
     let stored = stored_name(&bag.items, name)?;
     let lower = name.to_ascii_lowercase();
-    // A name of the other kind of message is stored as written (SeHeaderValues.al:SE_RequestHeaders_OnResponse,
+    // A name of the other kind of message is stored as written (corpus:"LT SE Header Values"/SE_RequestHeaders_OnResponse,
     // SE_ResponseHeaders_OnRequest). Measured for every response-only
     // name on request headers, nine request-only names on response headers and ETag and Age on the client's headers.
     if of_the_other_message(bag.kind, &lower) {
@@ -114,7 +115,7 @@ pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: b
     let se = typed_add_se(bag, &lower, value)?;
     let typed = match se {
         Some(t) => {
-            // Measured by SeHeaderValues.al (corpus bump 72-78).
+            // Measured by corpus:"LT SE Header Values" (corpus bump 72-78).
             Some(t)
         }
         None => match typed_add(bag, name, value)? {
@@ -122,20 +123,20 @@ pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: b
             None => typed_add_more(bag, name, value)?,
         },
     };
-    // The client's default headers check like request headers (SeHeaderValues.al:SE_ClientHeaders, corpus bump PR 737); names that
+    // The client's default headers check like request headers (corpus:"LT SE Header Values"/SE_ClientHeaders, corpus bump PR 737); names that
     // file did not add to them follow that rule too.
     if bag.kind == HeaderKind::Default && !MEASURED_ON_CLIENT.contains(&lower.as_str()) {
         assume(crate::assumptions::Assumption::HttpTypedHeaderValueShapes);
     }
     // The value rules of a typed header other than Cache-Control (pinned by network/lt-http-header-names-cache-control/CacheControl*.al)
-    // were measured for a few values each (AyHeaderAddResult.al, the P87 files, SeHeaderValues.al); a value of a shape they did not
+    // were measured for a few values each (corpus:"LT AY Header Add Result", the P87 files, corpus:"LT SE Header Values"); a value of a shape they did not
     // measure follows the same rule (assumption http-typed-header-value-shapes).
     if typed.is_some() && lower != "cache-control" {
         assume(crate::assumptions::Assumption::HttpTypedHeaderValueShapes);
     }
     match typed {
         Some(t) if t.replace => {
-            // The value is replaced where the header stands (CacheControlTriples.al:P198_InterleavedAndRemoved `keys`).
+            // The value is replaced where the header stands (corpus:"LT Hdr198 Cache Triples"/P198_InterleavedAndRemoved `keys`).
             match bag.items.iter().position(|(n, _)| n.eq_ignore_ascii_case(name)) {
                 Some(at) if t.values.is_empty() => {
                     bag.items.remove(at);
@@ -159,7 +160,7 @@ pub(super) fn with_bag<R>(r: Option<&Value>, f: impl FnOnce(&mut HeaderBag) -> R
     let Some(Value::Library(_, cell)) = r else {
         return unsupported("HttpHeaders method without a receiver");
     };
-    // A variable no GetHeaders or Headers call filled is an empty collection (http/HttpRequest.al:
+    // A variable no GetHeaders or Headers call filled is an empty collection (corpus:"LT HtT Request":
     // FreshRequestContent reads `Keys().Count()` 0 after a GetHeaders that raised).
     if matches!(&*cell.borrow(), LibraryValue::Empty) {
         *cell.borrow_mut() = LibraryValue::HttpHeaders(new_header_list(HeaderKind::Request));
@@ -174,7 +175,7 @@ pub(super) fn headers_add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
     let name = text(a, 0)?;
     let (value, secret) = text_or_secret(a, 1)?;
     let ret_used = c.ret_used();
-    // A name of blanks is a format error from BC 29 and an argument error on BC 28 (http/HttpHeaders.al:304-308);
+    // A name of blanks is a format error from BC 29 and an argument error on BC 28 (corpus:"LT HtT Headers Errors"/InvalidNames);
     // BC 27 is not probed.
     if !name.is_empty()
         && name.chars().all(char::is_whitespace)
@@ -193,9 +194,9 @@ pub(super) fn headers_add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
     match added {
         Ok(()) => Ok(Value::Boolean(true)),
         // A statement raises the invalid header; an Add whose result is used answers false instead, for a refused value
-        // (http/AyHeaderAddResult.al:88-89, :115-116, :129-130 and the typed headers below them), a name that is no
-        // token (:157-158, :171-173, :185), an empty name (:159, InvalidHeader:Argument) and a name the collection refuses (:186-187,
-        // :383, InvalidOperation). lt-http-header-rules/P87Twice.al raises it for the statement. The false sets the last error to the
+        // (corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1, corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_3, corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_4 and the typed headers below them), a name that is no
+        // token (corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1, corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_2, corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_3), an empty name (corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1, InvalidHeader:Argument) and a name the collection refuses (corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_3,
+        // corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4, InvalidOperation). lt-http-header-rules/P87Twice.al raises it for the statement. The false sets the last error to the
         // header error, text and code (:499-543 PY_AddFalse_LastError_*, on request, content and response headers); an Add that
         // answers true leaves it (`ok_after_prior`). For an empty name, on client headers and in the `if not H.Add(..)` form the pin
         // is :552-620 (SE_AddFalse_*).
@@ -209,7 +210,7 @@ pub(super) fn headers_add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
             c.set_last_error(*e);
             Ok(Value::Boolean(false))
         }
-        // A User-Agent product that is not `name` or `name/version`: false, nothing stored (UserAgentProductForms.al:110-121); the
+        // A User-Agent product that is not `name` or `name/version`: false, nothing stored (corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders); the
         // last error it leaves is not pinned, so reading it refuses.
         Err(Signal::Error(e)) if ret_used && e.message.ends_with(UA_BAD_PRODUCT_PROBE) => {
             c.set_last_error(*e);
@@ -224,7 +225,7 @@ pub(super) fn headers_remove(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     let name = text(a, 0)?;
     let removed = with_bag(r.as_deref(), |b| {
         // A content header on request, response or client headers is no header there: Remove answers false and raises nothing
-        // (lt-http-header-rules/P87Matrix.al `rm=No` for every content header name of those collections).
+        // (corpus:"LT P87 Header Matrix" `rm=No` for every content header name of those collections).
         b.edited = true;
         if not_here(b.kind, &name) {
             return Ok(false);
@@ -238,7 +239,7 @@ pub(super) fn headers_remove(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
 }
 
 /// Asking a request, response or client header collection for a content header raises
-/// `InvalidHeader:InvalidOperation` (http/HttpHeaders.al:TryAddWithoutValidationBasics, HttpResponse.al).
+/// `InvalidHeader:InvalidOperation` (corpus:"LT HtT Headers Errors"/TryAddWithoutValidationBasics, corpus:"LT HtT Response").
 pub(super) fn restricted_lookup(b: &HeaderBag, name: &str) -> Result<(), Signal> {
     if not_here(b.kind, name) {
         return header_error("InvalidOperation");
@@ -335,12 +336,12 @@ pub(super) fn headers_keys(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
 
 /// `GetValues(Name, var Values)` fills an array or a list with the values in order and answers true. For a name that is not
 /// there it answers false, leaves the target as it was and puts the error in GetLastErrorText when its result is used, and raises
-/// that error as a statement (http/content/HttpContent.al:OldHeadersHandle_AfterWriteFrom, :226 with :281-283 and :270 with
-/// :290-291, on content headers; http/HttpHeaders.al:GetValuesOnMissingLeavesArray for the result).
+/// that error as a statement (corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom, corpus:"LT HtT Content Text"/TryOldGetValues with corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom with
+/// corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom, on content headers; corpus:"LT HtT Headers Basic"/GetValuesOnMissingLeavesArray for the result).
 pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let name = text(a, 0)?;
     // A content header name asked of request, response or client headers is no header there: GetValues answers false
-    // (lt-http-header-rules/P87Matrix.al `get=No/n=0`), where Contains raises.
+    // (corpus:"LT P87 Header Matrix" `get=No/n=0`), where Contains raises.
     let (values, kind, restricted) = with_bag(r.as_deref(), |b| {
         unnamed_secret_header(b, Some(&name))?;
         cookie_header_guard(b, Some(&name))?;
@@ -356,8 +357,8 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             ..Default::default()
         };
         // A statement on request and client headers for a token name that is not there raises the same text and code as on content
-        // headers: its first 80 characters and the code are pinned by http/headers/UserAgentProductForms.al:116-118,
-        // :138-140 (`get=E[Exception of type '...NavNclInvalidHeaderEx|InvalidHeader]` after an Add answered false).
+        // headers: its first 80 characters and the code are pinned by corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders,
+        // corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_DefaultRequestHeaders (`get=E[Exception of type '...NavNclInvalidHeaderEx|InvalidHeader]` after an Add answered false).
         let pinned_missing = matches!(kind, HeaderKind::Request | HeaderKind::Default) && !restricted && !c.ret_used();
         if kind != HeaderKind::Content && !pinned_missing {
             // On request, response and client headers a statement raises too, for a name that is not there, no token or a content
@@ -400,15 +401,15 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     Ok(Value::Boolean(true))
 }
 
-/// `GetSecretValues(Name, var Values)` reads the secret values a name holds (xml/xml/P97HdrSecretValues.al):
-/// - the name is matched without regard to case (:106, :136); a name with only plain values, a missing name and an empty name
-///   answer false (:103-105), and so does a collection no GetHeaders filled (:210-221 GetSecretValues_UninitialisedHeaders);
+/// `GetSecretValues(Name, var Values)` reads the secret values a name holds (corpus:"LT P97 Hdr SecretValues"):
+/// - the name is matched without regard to case (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_Array, corpus:"LT P97 Hdr SecretValues"/GetSecretValues_List); a name with only plain values, a missing name and an empty name
+///   answer false (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_Array), and so does a collection no GetHeaders filled (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_UninitialisedHeaders GetSecretValues_UninitialisedHeaders);
 /// - an array is filled from the first element; when the values do not fit, false and the array is left as it was
-///   (:102 `four_into_three`);
-/// - a list gets the values appended; on false it is left as it was (:141-163 GetSecretValues_ListIsClearedOrAppended);
-/// - Remove and Clear drop the secret values (:165-186), TryAddWithoutValidation stores one (:188-208).
+///   (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_Array#'four_into_three' `four_into_three`);
+/// - a list gets the values appended; on false it is left as it was (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_ListIsClearedOrAppended GetSecretValues_ListIsClearedOrAppended);
+/// - Remove and Clear drop the secret values (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_AfterRemoveAndClear), TryAddWithoutValidation stores one (corpus:"LT P97 Hdr SecretValues"/GetSecretValues_AddedWithoutValidation).
 ///
-/// The statement form (http/client/Y71HdrSecretValuesStatement.al:115-172) fills the target the
+/// The statement form (corpus:"LT Y71 Hdr SecretValues Stmt"/GetSecretValues_Statement_NotFound, corpus:"LT Y71 Hdr SecretValues Stmt"/GetSecretValues_Statement_ArrayTooSmall) fills the target the
 /// same way for a name with secret values; where the used result answers false (a missing name, a name with only plain values,
 /// the empty name) it raises `NavNclInvalidHeaderException` with code InvalidHeader, and more values than an array holds raise
 /// the CopyArray length error (ArrayLengthMismatch). A name that is no token or a content header name is refused in both forms.
@@ -468,7 +469,7 @@ pub(super) fn headers_get_secret_values(c: &mut dyn Ctx, r: Option<&mut Value>, 
 
 /// `TryAddWithoutValidation` adds without checking the value or the known headers: false for a name that is no
 /// token, or for a content header on request, response or client headers; true otherwise
-/// (http/HttpHeaders.al:TryAddWithoutValidationBasics, TryAddWithoutValidationRestricted).
+/// (corpus:"LT HtT Headers Errors"/TryAddWithoutValidationBasics, TryAddWithoutValidationRestricted).
 pub(super) fn headers_try_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let name = text(a, 0)?;
     let (value, secret) = text_or_secret(a, 1)?;

@@ -1,7 +1,7 @@
 //! Al-runner issue 8072: the session language and WorkDate after install code the runner stopped.
 //!
 //! Restored to the state before the stopped routine only where the routine saved it first and sets it back as its last
-//! statements, after the statement it was stopped in (the shape of reports/runtime/BdRegionTests.al:1327-1339). A routine
+//! statements, after the statement it was stopped in (the shape of corpus:"BD Region Tests"/BdSummaryML_1040). A routine
 //! that changed the state and holds no such set-back leaves a state the runner does not know: the later install code of
 //! that install session is not run, and a test that reads what it writes is not run either. A routine that changed
 //! nothing, or ran to its end, keeps main's behavior.

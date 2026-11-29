@@ -3,6 +3,7 @@
 //! pinned: tests/al-language/permissions/permission-sets/TenantSetDeleteCascade.al). Shapes the probe does not measure are
 //! refused; a delete no row names keeps main's result. No test goes through an assumption.
 
+use super::corpus_file::{corpus_file, probe_observer};
 use super::y48_platform_probes::{outcomes, outcomes_with_hits};
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
@@ -291,10 +292,8 @@ fn reason(name: &str) -> &'static str {
 /// one with a bound Tenant Permission subscriber, whose event arguments the probe does not log.
 #[test]
 fn the_probe_passes() {
-    const PROBE: &str =
-        include_str!("../../../../corpus/tests/al-language/permissions/permission-sets/TenantSetDeleteCascade.al");
-    const OBSERVER: &str = include_str!("../../../../corpus/tests/al-language/_fixtures/ProbeObserver.Codeunit.al");
-    let o = outcomes_with_hits(&format!("{PROBE}\n{OBSERVER}"), "XP TSDC Tests");
+    let probe = corpus_file(r#"corpus:"XP TSDC Tests""#);
+    let o = outcomes_with_hits(&format!("{probe}\n{}", probe_observer()), "XP TSDC Tests");
     assert_eq!(o.len(), 8, "{o:?}");
     for (name, out, hits) in &o {
         if name == "TSDC_DeleteAllPermSubscriber" {

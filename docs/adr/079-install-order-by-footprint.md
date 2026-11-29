@@ -46,14 +46,14 @@ orders.
 
 1. **One install session per app, SingleInstance state fresh in it.** Each app's install runs in its own session; a
    SingleInstance codeunit starts from its initial state in each company and in the per-database part; the fixture
-   app's SingleInstance counter reads 0 inside the main app's install (corpus `tests/al-language/record/BfInstallTests.al:125-140`,
+   app's SingleInstance counter reads 0 inside the main app's install (corpus `corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder`,
    ADR-046 amendment 1 facts 7 and 8, A4). So SingleInstance globals, temporary tables, WorkDate, the language and
    other session state never carry from one app's install to another's. Only database state and the other lasting
    stores listed below do.
 2. **One app's install ends before the next one begins** (ADR-046 A3, fact 4, `BfTests` P5).
 3. **A subscriber or table extension of an app runs during another app's install exactly when its app was installed
-   first** (corpus `tests/al-language/install-upgrade/install-triggers/Y79InstallUnrelated.al:142-143`,
-   `install-upgrade/install-order/InstallOrderSubscriberTests.al:66-79`).
+   first** (corpus `corpus:"LT Y79 Install Unrelated"/Y79_PerCompany_TriggerSubscribersOfInstalledApps`,
+   `corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps`).
 
 The rule below assumes nothing else about BC. It is a proof that the orders cannot differ, built from these facts and
 from what the runner observes. It needs no new probe.
@@ -252,7 +252,7 @@ least as strict as the text it clarifies.
   number sequence, isolated storage or the row version), until nothing is added. Exempt: the apps of the unit whose
   runs measured the difference. Their own writes were compared directly in every one of those runs, so a difference
   they could pass on is already in the compared tables.
-- **Facts, citation.** Fact 3 cites the asserting lines `Y79InstallUnrelated.al:142-143` (before: the header comment).
+- **Facts, citation.** Fact 3 cites the asserting lines `corpus:"LT Y79 Install Unrelated"/Y79_PerCompany_TriggerSubscribersOfInstalledApps` (before: the header comment).
 - **Conformance.** The neighbor apps run on BC 27, 28 and 29; the pull request shows the table of each.
 
 ### Amendment 1 (Accepted 2026-11-25, al-runner issue 8954): .NET members that keep nothing
@@ -300,10 +300,10 @@ rule. `CompanyProperty` joins `System`, `Database`, `Blob` and `Query` as a rece
 (`UrlName`, and any method added later) keep touching everything.
 
 - `CompanyProperty.DisplayName` and `CompanyProperty.ID` read the session company's row of the Company table (corpus
-  `session-system/company/CompanyRecord.al:15-44`). The native reads that row through the store, which records it as a
+  `corpus:"LT P160 Company Record"/ID_EqualsTheCompanyRecordId, corpus:"LT P160 Company Record"/DisplayName_AgainstTheCompanyRecord`). The native reads that row through the store, which records it as a
   table row read. An install that writes the row is then read from, as with a `Company.Get`.
 - `NavApp.GetCallerCallstackModuleInfos` lists the apps of the methods on the call stack (corpus
-  `session-system/TestNavAppCallerCallstackModuleInfos.al:5-7`). Their code ran in the session, so the session already
+  `the file header of corpus:"Test NavApp Callstack Infos"`). Their code ran in the session, so the session already
   meets them. The app manifests it reads do not change with the install order. It joins the module info reads
   `GetModuleInfo`, `GetCurrentModuleInfo` and `GetCallerModuleInfo` (`NAVAPP_KEPT_METHODS`).
 

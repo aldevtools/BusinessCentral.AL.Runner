@@ -1,6 +1,6 @@
 //! A Record converted to a RecordRef: assigned to a RecordRef variable or passed to a by-value RecordRef parameter. The RecordRef
 //! holds a copy of the record's table, buffer, filters, key and current row, not shared afterwards: a change through the ref does
-//! not reach the record and one to the record does not reach the ref (types/variant/CxVariants.al:174-210
+//! not reach the record and one to the record does not reach the ref (corpus:"LT CX Variants"/RecordToRecordRef_Implicit
 //! RecordToRecordRef_Implicit: `assigned` and `param` `85482|2|2`, `assigned_filters` `Id: 2..3`, `record_after_ref_change` `two`,
 //! `ref_after_record_change` `changed`). A temporary record, or one whose buffer carries an unpinned state, is not pinned and refused.
 
@@ -36,7 +36,7 @@ pub fn record_into_recordref(v: &Value) -> Result<Value, Signal> {
 
 /// The record a RecordRef holds when it takes a copy of `rec` (a conversion, RecordRef.GetTable): its own Blobs
 /// ([`own_unloaded_blobs`]). The ref's SecurityFiltering() reads Validated, also when the record was declared with or set to
-/// another value (al-language/reports/runtime/SFSecurityFilteringFlow.al:226-234, :257-260). Microsoft code reads it: Sales-Post, Purch.-Post and Service-Post call
+/// another value (corpus:"LT SF Flow"/SF_RecordRef). Microsoft code reads it: Sales-Post, Purch.-Post and Service-Post call
 /// `GetLastEntryNo` on their `[SecurityFiltering(SecurityFilter::Ignored)] GLEntry` in LockTables (legacy posting with
 /// Automatic Cost Posting), and Find Record Management.FindLastEntryIgnoringSecurityFilter reads `RecRef.SecurityFiltering`
 /// of the RecordRef it took through a Variant.
