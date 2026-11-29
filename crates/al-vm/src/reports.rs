@@ -1507,7 +1507,7 @@ impl Session {
                 self.pages.saved_values.remove(&(schema.object as u32));
             }
         }
-        match closed? {
+        match self.request_page_closed(closed)? {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
             (RequestClosed::SavedAsXml, _) => {

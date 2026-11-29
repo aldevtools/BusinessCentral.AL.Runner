@@ -284,10 +284,10 @@ pub(crate) fn report_as_new(r: &ReportState) -> bool {
         failed_trigger: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
-        // Read only during the SaveAs run that set it, and only while `reports_started` holds its count.
+        // Read only while `reports_started` holds the count the last SaveAs run expects and a report trigger runs.
         save_run: _,
         // Weak references, read only by a RunRequestPage during a SaveAs run.
-        request_page_ran: _,
+        report_methods_ran: _,
         flow_unwind,
         request_only_page,
         zero_date_view_failed,
