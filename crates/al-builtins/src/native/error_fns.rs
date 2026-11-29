@@ -224,9 +224,9 @@ pub(super) fn error_text_with(ctx: &mut dyn Ctx, args: &mut [Value], form: Error
     let template = text_arg(args, 0)?;
     let values = super::messages::composite_args(ctx, &args[1..])?;
     let mut message = substitute(&template, &values, ctx)?;
-    // The error text of `Error(Text)` without arguments shows a CR LF as one backslash (corpus:"LT SyT Error Forms":
-    // 606-618, LT_BU_Message_BackslashAndAppendLine: 17 characters), and so does a CR LF in an argument, alone, between other text
-    // or after a backslash the text holds (corpus:"LT SyT Message"/PYC_Error_CrLfAndLoneCrLf, PYC_Error_CrLfAndLoneCrLf: `a\b`, `xa\by`, `p\q a\b`). A
+    // The error text of `Error(Text)` without arguments shows a CR LF as one backslash (corpus:"LT SyT Message"/LT_BU_Message_BackslashAndAppendLine:
+    // 17 characters), and so does a CR LF in an argument, alone, between other text
+    // or after a backslash the text holds (corpus:"LT SyT Message"/PYC_Error_CrLfAndLoneCrLf: `a\b`, `xa\by`, `p\q a\b`). A
     // CR LF in the text itself next to arguments is not pinned.
     if message.contains("\r\n") {
         if args.len() > 1 && template.contains("\r\n") {

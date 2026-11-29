@@ -1,6 +1,6 @@
 //! `RunOptions::required_isolation`: each test codeunit runs under its own `RequiredTestIsolation`, as BC's TestRunnerHub
 //! runs a test codeunit without handlers (the corpus CI on BC 28 and later). Pinned by
-//! corpus:"LT QU Codeunit A" (header lines 10-16 and 25-39).
+//! the file header of corpus:"LT QU Codeunit A" (lines 10-16 and 25-39).
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -627,8 +627,8 @@ codeunit 50672 "Reads Other"
 
 // Under runner 130450 what a test codeunit's OnRun leaves in isolated storage and in the number sequences, committed and
 // open, reaches the later codeunits as its rows do; the TestRunnerHub (BC 28+) drops it with the rows
-// (testlibraries corpus:"LT Y35 A0 Prepare" C301_B1_OnRunCommittedStorage, C301_B1_OnRunSequences,
-// C301_B1_OnRunOpenWrites; C306_B6_OnRunStorage for the hub).
+// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences,
+// corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites; corpus:"LT Y35 B6 Hub Reads"/C306_B6_OnRunStorage for the hub).
 const ONRUN_STORAGE_130450: &str = r#"
 codeunit 50680 "OnRun Storage"
 {
@@ -759,7 +759,7 @@ fn under_runner_130450_a_number_a_test_took_reaches_the_later_codeunits() {
         "V := NumberSequence.Next('S', false);\n        NumberSequence.Insert('N'",
         "NumberSequence.Restart('S', 5, false);\n        NumberSequence.Insert('N'",
     );
-    // The Restart is rolled back with the codeunit (corpus:"LT Y56 D1 Deletes" R1_Act corpus:"LT Y56 D3 Reads"/D3_Report, corpus:"LT Y56 D3 Reads"/Log, corpus:"LT Y56 D3 Reads"/Replay, read by R2_Act corpus:"LT Y56 R1 Restarts"/R1_Act): the later
+    // The Restart is rolled back with the codeunit (corpus:"LT Y56 R1 Restarts"/R1_Act, read by corpus:"LT Y56 R2 Reads"/R2_Act): the later
     // codeunit sees the number OnRun took, 100, not the 101 a Next in the test would have left.
     let o = run(&restarted, false);
     assert_eq!(outcome(&o, "RT1"), &Outcome::Fail("current 100".into()), "{o:?}");
@@ -849,7 +849,7 @@ fn under_runner_130450_a_delete_a_test_made_is_rolled_back_for_the_later_codeuni
     let o = run(TEST_DELETE_130450, false);
     assert_eq!(outcome(&o, "DL1"), &Outcome::Pass, "{o:?}");
     assert_eq!(outcome(&o, "RD1"), &Outcome::Pass, "{o:?}");
-    // Pinned by corpus:"LT Y56 D1 Deletes" D1_Act/D2_Act (corpus pin 9cf26907): a clean pass, no assumption.
+    // Pinned by corpus:"LT Y56 D1 Deletes"/D1_Act and corpus:"LT Y56 D2 Reads"/D2_Act (corpus pin 9cf26907): a clean pass, no assumption.
     assert_eq!(assumptions_of(TEST_DELETE_130450, "RD1"), vec![]);
     let took_first = TEST_DELETE_130450.replace(
         "NumberSequence.Delete('D', false);",
@@ -916,7 +916,7 @@ fn issue_6638_a_restart_in_an_earlier_codeunit_leaves_the_later_codeunits_runnab
         &Outcome::Pass,
         "{o:?}"
     );
-    // The reporter's repro passes clean: corpus:"LT Y56 D1 Deletes" R1_Act/R2_Act pin the rollback (corpus pin 9cf26907).
+    // The reporter's repro passes clean: corpus:"LT Y56 R1 Restarts"/R1_Act and corpus:"LT Y56 R2 Reads"/R2_Act pin the rollback (corpus pin 9cf26907).
     for t in [
         "RestartOfTheSequenceTheInstallCreatedKeepsIt",
         "ALaterCodeunitInsertsAndReadsItsOwnRow",
@@ -939,7 +939,7 @@ fn issue_6638_a_restart_in_an_earlier_codeunit_leaves_the_later_codeunits_runnab
 
 // Under runner 130450 a test's Restart of an older sequence is rolled back with the codeunit, and so are the numbers it
 // took after the Restart; those it took before stay taken. A Restart in the OnRun trigger carries. Corpus branch
-// al-runtime-rs-staging-y56, corpus:"LT Y56 D1 Deletes" R1_Act corpus:"LT Y56 D3 Reads"/D3_Report, corpus:"LT Y56 D3 Reads"/Log, corpus:"LT Y56 D3 Reads"/Replay, read by R2_Act corpus:"LT Y56 R1 Restarts"/R1_Act (SaaS BC 29:
+// al-runtime-rs-staging-y56, corpus:"LT Y56 R1 Restarts"/R1_Act, read by corpus:"LT Y56 R2 Reads"/R2_Act (SaaS BC 29:
 // Y56-I-R Current 2, Y56-I-RS 1, Y56-O-R 1).
 const TEST_RESTART_130450: &str = r#"
 codeunit 50695 "Makes Restart Sequences"

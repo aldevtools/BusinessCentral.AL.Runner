@@ -203,8 +203,8 @@ pub fn format_with_field_places(
     if matches!(v, Value::DateFormula(_)) {
         crate::format::date_formula_length(length).map_err(fail)?;
     }
-    // `<Text>` alone on a TextBuilder is its text, padded on the right to the length like a plain Format (corpus:"LT TxC TB Insert":
-    // 716-733 `text_string`, `length8_text_string`). Other codes on it are not pinned.
+    // `<Text>` alone on a TextBuilder is its text, padded on the right to the length like a plain Format (corpus:"LT TxC TB Text Interop"/Format_TextBuilder_LengthAndFormatString
+    // `text_string`, `length8_text_string`). Other codes on it are not pinned.
     if template == "<Text>" && matches!(v, Value::Library(crate::library_kind::LibraryKind::TextBuilder, _)) {
         return format_value(v, length, 0, ctx).map_err(fail);
     }
@@ -1086,8 +1086,8 @@ fn code_invalid_on(v: &Value, code: &str) -> bool {
 
 fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -> Result<String, String> {
     // `<C,GBP>`: the currency code Base Application's Amount Auto Format puts in front of a format string. Format accepts it
-    // and writes nothing for it (corpus:"LT Fmt Currency Prefix": P157_Gbp_AmountAutoFormatShape,
-    // P157_Gbp_PrefixPlusOtherTags).
+    // and writes nothing for it (corpus:"LT Fmt Currency Prefix"/P157_Gbp_AmountAutoFormatShape,
+    // corpus:"LT Fmt Currency Prefix"/P157_Gbp_PrefixPlusOtherTags).
     // An empty code is accepted too (`<C,>`; corpus:"LT Fmt Currency Prefix"/P157_UnknownAndEmptyCurrency `empty`, `emptyOnly`).
     // `<C>` alone reads as no code at all too (`noComma`), while `<CGBP>` is an invalid format.
     if code.starts_with("C,") || code == "C" {
@@ -1256,8 +1256,8 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         ("Day", Some((_, _, d)), _) => format!("{d}"),
         ("Day,2", Some((_, _, d)), _) => format!("{d:02}"),
         ("Weekday Text", Some(_), _) => date_name(v, "Weekday Text", date, day_no, None, ctx)?,
-        // A Time with an hour of 1 to 9 is padded with a space: 09:00 is ` 9` (corpus:"LT PnB Date2DWY Create":
-        // PictureCodes_Numbers `hours24`). A DateTime keeps the zero (types/date-time RoundTrip_AndFormatCodes,
+        // A Time with an hour of 1 to 9 is padded with a space: 09:00 is ` 9` (corpus:"LT PnB Format Round Power"/PictureCodes_Numbers#'hours24')
+        // . A DateTime keeps the zero (types/date-time RoundTrip_AndFormatCodes,
         // codeunit 70120: `02:30:00`); midnight of a Time is not pinned and stays `00`.
         // Midnight is ` 0` too (corpus:"LT Variant Time Enum"/Format_Time_Hours24AndMinutes).
         ("Hours24,2", _, Some(ms)) if matches!(v, Value::Time(_)) => format!("{:>2}", ms / 3_600_000),

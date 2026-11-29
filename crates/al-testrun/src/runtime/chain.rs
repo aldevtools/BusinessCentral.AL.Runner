@@ -254,8 +254,8 @@ pub(super) fn member_why(isolation: TestIsolation, carry: Option<ChainWhy>) -> C
 /// corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees, corpus:"LT RQ Function B"/RQ_F11_NextCodeunitSees, corpus:"LT RQ Disabled B"/RQ_D11_NextCodeunitSees, the `#else` branches the BC 27 legs run), so such a codeunit carries
 /// what its OnRun left to them (`Unit::carry`). On the TestRunnerHub, Codeunit and Function isolation roll it back
 /// (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees, corpus:"LT RQ Function B"/RQ_F11_NextCodeunitSees) and Disabled carries it with the rest. Isolated storage and number sequences OnRun changes,
-/// committed and open, carry the same way (testlibraries corpus:"LT Y35 A0 Prepare"
-/// C301_B1_OnRunCommittedStorage, C301_B1_OnRunSequences, C301_B1_OnRunOpenWrites), so an OnRun whose reach can write
+/// committed and open, carry the same way (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
+/// corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites), so an OnRun whose reach can write
 /// them counts too. An OnRun whose reach is not fully known counts only through what it is known to write, as for tables
 /// (a refused OnRun that names nothing does not hold back the later codeunits).
 fn onrun_writes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> Option<ChainWhy> {

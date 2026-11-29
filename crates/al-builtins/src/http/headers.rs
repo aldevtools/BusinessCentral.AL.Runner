@@ -76,7 +76,8 @@ pub(super) fn push_value(items: &mut Vec<(String, Vec<String>)>, name: &str, val
     }
 }
 
-/// `HttpHeaders.Add` (corpus:"LT HtT Headers Basic", corpus:"LT HtT Client", corpus:"LT HtT Content Text", corpus:"LT HtT Response").
+/// `HttpHeaders.Add` (corpus:"LT HtT Headers Basic", corpus:"LT HtT Headers Errors", corpus:"LT HtT Headers Secret",
+/// corpus:"LT HtT Client", corpus:"LT HtT Content Text", corpus:"LT HtT Response").
 pub(super) fn add_header(bag: &mut HeaderBag, name: &str, value: &str, secret: bool) -> Result<(), Signal> {
     if name.is_empty() {
         return header_error("Argument");

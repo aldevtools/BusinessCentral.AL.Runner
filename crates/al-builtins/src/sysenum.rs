@@ -145,8 +145,9 @@ pub fn members(name: &str) -> Option<&'static [&'static str]> {
         "notificationscope" => Some(&["LocalScope", "GlobalScope"]),
         "webserviceactionresultcode" => Some(&["None", "Get", "Created", "Updated", "Deleted"]),
         // The StyleExpr member type. The ordinals (None 1 to Subordinate 11) and the value 0 of a variable never assigned or cleared,
-        // which has no member and formats as `0`, are read with Format(x, 0, 2) and Format(x) (corpus:"LT PageStyle Format":
-        // PageStyle_FormatNumber2_AllMembers, PageStyle_Variable_Clear). The empty name at 0 formats as its number.
+        // which has no member and formats as `0`, are read with Format(x, 0, 2) and Format(x) (corpus:"LT PageStyle FormatNumber2"/PageStyle_FormatNumber2_AllMembers,
+        // corpus:"LT PageStyle Format"/PageStyle_Format_AllMembers,
+        // corpus:"LT PageStyle Clear"/PageStyle_Variable_Clear). The empty name at 0 formats as its number.
         "pagestyle" => Some(&[
             "",
             "None",

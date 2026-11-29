@@ -5,7 +5,7 @@
 //! request to the session (`Ctx::http_send`), which gives it to the `[HttpClientHandler]` of the running test,
 //! raises the policy error, or refuses.
 //!
-//! Pinned by: corpus:"Test HttpRequestMessage" and corpus:"W4 Xml Options Tests"; the staging probes
+//! Pinned by: corpus:"Test HttpRequestMessage" and corpus:"W4 Http Content Tests"; the staging probes
 //! corpus:"PZ Http Handler" and corpus:"PZ Http Block" (BC 29.0.54011.55816) and
 //! tests/al-language/network/lt-http/*.al (the laptop's HTTP topic, BC 29.0.54011.55816). What those do not
 //! measure is refused or marked in the assumption registry.

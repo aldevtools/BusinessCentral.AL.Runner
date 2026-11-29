@@ -1,5 +1,5 @@
 //! `Evaluate` into the platform options read apart from the options an app declares: the types of
-//! corpus:"LT SO Eval ObjectType" (`crate::system_option_eval`), PageBackgroundTaskErrorLevel, SecurityFilter and
+//! `crate::system_option_eval` (pinned there), PageBackgroundTaskErrorLevel, SecurityFilter and
 //! ClientType, AuditCategory and SecurityOperationResult.
 
 use super::{Parsed, unsupported};
@@ -86,7 +86,7 @@ fn audit_option(
 /// `Evaluate` into the platform options read apart from the declared ones.
 pub(super) fn read(c: &mut dyn Ctx, members: &std::sync::Arc<[String]>, text: &str) -> Result<Parsed, Signal> {
     Ok(match () {
-        // The platform's option types of corpus:"LT SO Eval ObjectType" (`system_option_eval`).
+        // The platform's option types of `system_option_eval` (pinned there).
         () if crate::system_option_eval::reads(members) => {
             match crate::system_option_eval::evaluate(&*c, members, text)? {
                 Some(v) => Parsed::Value(v),
@@ -94,7 +94,7 @@ pub(super) fn read(c: &mut dyn Ctx, members: &std::sync::Arc<[String]>, text: &s
                 None => return crate::system_option_eval::rejected_error(&*c, members, text),
             }
         }
-        // Evaluate into PageBackgroundTaskErrorLevel is not pinned: corpus:"LT QB Eval HttpRequestType" is an observe-only probe, not a case.
+        // Evaluate into PageBackgroundTaskErrorLevel is not pinned: corpus:"LT QB Eval PbtErrorLevel" is an observe-only probe, not a case.
         () if crate::sysenum::is_page_background_task_error_level(members) => {
             return unsupported(format!(
                 "Evaluate of `{text}` into PageBackgroundTaskErrorLevel (not pinned)"
