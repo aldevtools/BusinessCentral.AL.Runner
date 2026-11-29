@@ -368,8 +368,10 @@ fn a_write_past_the_range_after_a_dotnet_by_reference_write_of_the_fields_value_
         return;
     };
     let l = al_testkit::compile(DOTNET_SRC);
-    let mut cfg = al_vm::dotnet::DotNetConfig::default();
-    cfg.host = h;
+    let cfg = al_vm::dotnet::DotNetConfig {
+        host: h,
+        ..Default::default()
+    };
     let oi = l.program.objects.iter().position(|o| o.name == "VD DotNet").unwrap();
     let ri = l.program.objects[oi]
         .routines
