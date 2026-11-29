@@ -26,7 +26,6 @@ mod crm_connection;
 mod date_filter_short;
 mod date_formula_operator_date;
 mod datetime_filter_empty_text;
-mod decimal_field_range_kinds;
 mod decimal_store_truncation;
 mod delete_all_cascade;
 mod delete_all_descending;
