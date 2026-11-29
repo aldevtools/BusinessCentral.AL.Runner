@@ -1,8 +1,8 @@
 //! A number sequence that an AL Commit() kept after a Record write that followed its insert, in the same test method body,
 //! stays for the later tests of the codeunit after a failed test, under al-runner's own runner with TestIsolation =
 //! Codeunit, whether the failure is trusted or not. The cells copy corpus PR 1647 (open), tests/al-language-isolation-
-//! probe/src/SqMixedAccess.al MA, and the local corpus branch probe-numberseq-earlier-commit-9473, SqEarlierCommit.al EA-EF,
-//! measured on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301. Until a corpus bump pins them, a test that reads
+//! probe/src/SqMixedAccess.al MA, and corpus PR 1713 (open), SqEarlierCommit.al EA-EG, measured on BC 27.5, 28.5 and
+//! 29.0 under runners 130450 and 61301 (a Commit() in a called procedure: SqFailedSeq.al S1H, BC 29.0 alone). Until a corpus bump pins them, a test that reads
 //! such a sequence is a flagged pass; every other shape keeps main's answer.
 
 use super::runner_isolation::{not_run, results_on};

@@ -308,11 +308,11 @@ impl CodeunitSequences {
     /// transaction (assumption `sequence-committed-before-failure`): what the failed test and the rollbacks after that
     /// Commit() do no longer reaches them. Corpus PR 1647 (open), SqMixedAccess.al MA: inserted in the failed test, a
     /// stretch of Record writes, a temporary Record, session builtins, a Query read and RecordRef calls, then Commit(),
-    /// kept on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301. Local corpus branch
-    /// probe-numberseq-earlier-commit-9473, SqEarlierCommit.al: the same stretch in an earlier test that passes, kept with
+    /// kept on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301. Corpus PR 1713 (open),
+    /// SqEarlierCommit.al, measured the same way: the same stretch in an earlier test that passes, kept with
     /// failed tests before the insert (EA), rollbacks after the Commit() (EB), a failed test after it (EC; ED the control,
     /// passing), an asserterror after the failed test's own Commit() (EE), two failed tests after (EF) and a Page.Run in
-    /// the failed test after the Commit() (EG, SqEarlierCommit.al:536). Each cell has the Commit() in the body's own
+    /// the failed test after the Commit() (EG :536). Each cell has the Commit() in the body's own
     /// frame; a Commit() in a procedure the body calls is measured on BC 29.0 alone (SqFailedSeq.al S1H :843 and S1P
     /// :935, corpus PR 1572), so it answers on BC 29 alone. A Page call between the insert and the Commit(), and a
     /// Commit() inside a guarded Codeunit.Run or an event subscriber, are not measured.
