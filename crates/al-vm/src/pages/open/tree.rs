@@ -1,14 +1,17 @@
 use super::*;
 use al_builtins::record_op::RecordOp;
 
+/// Whether control `c` is a repeater with ShowAsTree = true.
+pub(in crate::pages) fn is_tree_repeater(c: &ir::Control) -> bool {
+    c.kind == ir::ControlKind::Repeater
+        && matches!(c.prop("showastree"), Some(ir::PropVal::Lit(v)) if unquote(v).eq_ignore_ascii_case("true"))
+}
+
 impl Session {
     /// Whether a repeater of the page has ShowAsTree = true.
     pub(in crate::pages) fn shows_as_tree(&self, st: &St) -> bool {
         let engine = self.engine();
-        page_of(&engine, st).controls.iter().any(|c| {
-            c.kind == ir::ControlKind::Repeater
-                && matches!(c.prop("showastree"), Some(ir::PropVal::Lit(v)) if unquote(v).eq_ignore_ascii_case("true"))
-        })
+        page_of(&engine, st).controls.iter().any(is_tree_repeater)
     }
 
     /// The IndentationColumn of the page's repeater when it has ShowAsTree, as written.
@@ -17,10 +20,7 @@ impl Session {
         page_of(&engine, st)
             .controls
             .iter()
-            .find(|c| {
-                c.kind == ir::ControlKind::Repeater
-                    && matches!(c.prop("showastree"), Some(ir::PropVal::Lit(v)) if unquote(v).eq_ignore_ascii_case("true"))
-            })
+            .find(|c| is_tree_repeater(c))
             .and_then(|c| match c.prop("indentationcolumn") {
                 Some(ir::PropVal::Lit(v)) => Some(unquote(v)),
                 _ => None,
@@ -37,8 +37,7 @@ impl Session {
     pub(in crate::pages) fn tree_expand_all_with_row_triggers(&self, st: &St) -> bool {
         let engine = self.engine();
         let pinned = page_of(&engine, st).controls.iter().any(|c| {
-            c.kind == ir::ControlKind::Repeater
-                && matches!(c.prop("showastree"), Some(ir::PropVal::Lit(v)) if unquote(v).eq_ignore_ascii_case("true"))
+            is_tree_repeater(c)
                 && match c.prop("treeinitialstate") {
                     // No TreeInitialState opens collapsed and reads as CollapseAll does (pages/lt-y72-page-probes/
                     // Y72TreeDefaultState.al TreeDefault_OpenShows `agr 10 .. agr 60;agr 10;agr 10;agcr 10`).

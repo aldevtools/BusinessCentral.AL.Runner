@@ -20,7 +20,7 @@ impl Session {
             let r = rec.borrow();
             r.key != 0 || r.adhoc.is_some()
         };
-        other_key && self.part_is_tree(st)
+        other_key && self.shows_as_tree(st)
     }
 
     pub(super) fn refuse_empty_tree_part_action(&self) -> Result<Value, Signal> {
@@ -158,10 +158,10 @@ impl Session {
     /// pinned parts (R6889RealShape.al:277, :386, :768). `None`: the page's repeater is no tree.
     fn pinned_tree_properties(&self, st: &St) -> Option<bool> {
         let engine = self.engine();
-        let tree = page_of(&engine, st).controls.iter().find(|c| {
-            c.kind == ir::ControlKind::Repeater
-                && matches!(c.prop("showastree"), Some(ir::PropVal::Lit(v)) if unquote(v).eq_ignore_ascii_case("true"))
-        })?;
+        let tree = page_of(&engine, st)
+            .controls
+            .iter()
+            .find(|c| super::open::is_tree_repeater(c))?;
         let lit = |name: &str| match tree.prop(name) {
             Some(ir::PropVal::Lit(v)) => Some(unquote(v)),
             _ => None,
@@ -170,15 +170,6 @@ impl Session {
             lit("indentationcolumn").is_some_and(|v| v.replace(' ', "").eq_ignore_ascii_case("Rec.Level"))
                 && lit("treeinitialstate").is_some_and(|v| v.eq_ignore_ascii_case("expandall")),
         )
-    }
-
-    /// Whether the part's repeater is a tree (`ShowAsTree = true`).
-    pub(super) fn part_is_tree(&self, st: &St) -> bool {
-        let engine = self.engine();
-        page_of(&engine, st).controls.iter().any(|c| {
-            c.kind == ir::ControlKind::Repeater
-                && matches!(c.prop("showastree"), Some(ir::PropVal::Lit(v)) if unquote(v).eq_ignore_ascii_case("true"))
-        })
     }
 
     /// The row `st` (a part) holds as typed, when its tree keeps it across the part's update: returns the stored row (xRec) the

@@ -29,6 +29,7 @@ mod temp_ws_preloaded;
 pub(in crate::pages) use temp_navigate_new::{PINNED_TRIGGERS, triggers_one_of};
 pub(in crate::pages) use temp_ws_preloaded::TempWsEdit;
 mod tree;
+pub(in crate::pages) use tree::is_tree_repeater;
 mod tree_var;
 mod values;
 

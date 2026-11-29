@@ -75,10 +75,7 @@ impl Session {
         });
         s.test_open_new()
             && engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
-            && engine.program.objects[object]
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("SourceTableTemporary") && v.trim().eq_ignore_ascii_case("true"))
+            && self.page_property_true(st, "SourceTableTemporary")
             && super::open::triggers_one_of(&page.triggers, &super::open::PINNED_TRIGGERS[..2])
             && table_no_trigger
     }
