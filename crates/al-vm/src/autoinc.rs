@@ -14,6 +14,10 @@ use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 
+/// The session's AutoIncrement counters at one point ([`Session::auto_increment_counters`]).
+#[derive(Clone, Debug)]
+pub struct AutoIncrementCounters(std::collections::HashMap<(String, u32), i64>);
+
 fn number(v: &Value) -> Option<i64> {
     match v {
         Value::Integer(i) => Some(i64::from(*i)),
@@ -23,6 +27,17 @@ fn number(v: &Value) -> Option<i64> {
 }
 
 impl Session {
+    /// The AutoIncrement counters now. They are kept outside the store, so a store snapshot does not hold them: a caller
+    /// that sets the session back to before code ran at all (al-testrun `baseline_roots.rs`) takes these too.
+    pub fn auto_increment_counters(&self) -> AutoIncrementCounters {
+        AutoIncrementCounters(self.autoinc.clone())
+    }
+
+    /// Puts back the AutoIncrement counters of `c` ([`Session::auto_increment_counters`]).
+    pub fn restore_auto_increment_counters(&mut self, c: AutoIncrementCounters) {
+        self.autoinc = c.0;
+    }
+
     /// The AutoIncrement field of the table, if it has one this runtime can drive.
     pub(crate) fn auto_increment_field(&self, t: &TableDef) -> Result<Option<usize>, Signal> {
         let schema = self.engine.program.objects[t.object as usize]

@@ -14,6 +14,9 @@ use al_sema::workspace::AppSource;
 use al_testrun::runtime::{CorpusRuntime, Manifest};
 use al_testrun::{CaseId, Outcome};
 
+#[path = "../support/answering_dotnet.rs"]
+mod answering_dotnet;
+
 const BASE_ID: &str = "10000000-0000-0000-0000-000000006644";
 const EDOC_ID: &str = "20000000-0000-0000-0000-000000006644";
 const PA_ID: &str = "30000000-0000-0000-0000-000000006644";
@@ -867,54 +870,6 @@ fn four_installs_with_a_local_string_builder_run() {
     assert_eq!(outcome(&rt, "PartnerInstallRan"), Outcome::Pass);
 }
 
-/// A .NET host that answers every construction with a new handle, `ToString` with a text and every other call with the
-/// StringBuilder it was called on.
-struct Answering(u64);
-
-impl al_host::dotnet::DotNetSession for Answering {
-    fn construct(&mut self, ty: &al_host::dotnet::DotNetType, _: Vec<al_host::dotnet::DotNetArg>) -> Answer {
-        self.0 += 1;
-        Ok(al_host::dotnet::DotNetReply::value(
-            al_host::dotnet::DotNetValue::Handle {
-                handle: self.0,
-                ty: ty.name.clone(),
-            },
-        ))
-    }
-    fn invoke(&mut self, t: al_host::dotnet::DotNetTarget, m: &str, _: Vec<al_host::dotnet::DotNetArg>) -> Answer {
-        let value = match (t, m) {
-            (_, "ToString") => al_host::dotnet::DotNetValue::Str("text".into()),
-            (al_host::dotnet::DotNetTarget::Instance(handle), _) => al_host::dotnet::DotNetValue::Handle {
-                handle,
-                ty: "System.Text.StringBuilder".into(),
-            },
-            _ => al_host::dotnet::DotNetValue::Null,
-        };
-        Ok(al_host::dotnet::DotNetReply::value(value))
-    }
-    fn get_property(&mut self, _: al_host::dotnet::DotNetTarget, _: &str) -> Answer {
-        Ok(al_host::dotnet::DotNetReply::value(al_host::dotnet::DotNetValue::Null))
-    }
-    fn set_property(&mut self, _: al_host::dotnet::DotNetTarget, _: &str, _: al_host::dotnet::DotNetValue) -> Answer {
-        Ok(al_host::dotnet::DotNetReply::value(al_host::dotnet::DotNetValue::Null))
-    }
-    fn release(&mut self, _: &[al_host::dotnet::DotNetHandle]) {}
-    fn close(self: Box<Self>) {}
-}
-
-type Answer = Result<al_host::dotnet::DotNetReply, al_host::dotnet::DotNetFailure>;
-
-struct AnsweringHost;
-
-impl al_host::dotnet::DotNetHost for AnsweringHost {
-    fn availability(&self) -> Result<(), al_host::dotnet::DotNetUnavailable> {
-        Ok(())
-    }
-    fn open_session(&self, _: &al_host::dotnet::DotNetSessionConfig) -> Box<dyn al_host::dotnet::DotNetSession> {
-        Box::new(Answering(0))
-    }
-}
-
 /// al-runner issue 8954, ADR-079 amendment 1: `StringBuilder.Insert` is not in `inproc.txt`, so each of four installs
 /// that call it touches everything; the four tie into one unit larger than three, which stays refused as on main
 /// (a neighbor app cannot show it: no test runs on either side).
@@ -930,7 +885,7 @@ fn four_installs_tied_by_a_dotnet_member_that_is_not_kept_are_not_run() {
             (PD_ID, "Partner I4", "Partner", vec![BASE_ID], insert(76000, "I4", 4)),
         ],
         al_vm::dotnet::DotNetConfig {
-            host: std::sync::Arc::new(al_host::inproc::InprocHost::new(std::sync::Arc::new(AnsweringHost))),
+            host: answering_dotnet::with_stand_ins(),
             ..Default::default()
         },
     );
