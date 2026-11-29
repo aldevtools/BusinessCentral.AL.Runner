@@ -9,6 +9,8 @@
 81558 BiTpDisMNonRestr_Permissions
 81564 BiIp_InsertPlain
 81564 BiIp_PermissionFunctions
+81597 G3Memo_AfterLogin
+81598 AllCaches_SecondCodeunit
 81641 Y24_P23_TestTables
 81641 Y24_P24_FullAccess
 81642 Y24_P25_Restrictive
