@@ -113,6 +113,10 @@ pub struct SuiteEntry {
     /// `TestIsolation` property is how this suite is run. Absent: Microsoft's `Test Runner - Isol.
     /// Codeunit`, as for the main app.
     pub runner: Option<u32>,
+    /// The test codeunits the real run selected (`-testCodeunitRange`), as `from..to`. The range alone builds the suite, so
+    /// BcContainerHelper's discovery pass runs only the OnRun triggers of the codeunits in it (corpus
+    /// .github/workflows/nightly-windows.yml:996-1002, :1028-1029). Absent: every test codeunit of the app.
+    pub test_codeunits: Option<String>,
     /// The BC build the oracle came from, when it is not the version's own leg (the isolation
     /// probe only runs in the Windows nightly).
     pub bc_version: Option<String>,
@@ -153,6 +157,20 @@ pub struct ServerSettings {
 }
 
 impl SuiteEntry {
+    /// [`SuiteEntry::test_codeunits`] as an inclusive range; an entry that is not `from..to` with `from <= to` is an error.
+    pub fn codeunit_range(&self) -> Result<Option<std::ops::RangeInclusive<u32>>, String> {
+        let Some(text) = &self.test_codeunits else {
+            return Ok(None);
+        };
+        let bad = || format!("suite {}: test_codeunits `{text}` is not `from..to`", self.name);
+        let (from, to) = text.split_once("..").ok_or_else(bad)?;
+        let (from, to): (u32, u32) = (from.trim().parse().map_err(|_| bad())?, to.trim().parse().map_err(|_| bad())?);
+        if from > to {
+            return Err(bad());
+        }
+        Ok(Some(from..=to))
+    }
+
     /// What [`SuiteEntry::server_settings`] asks for; an unknown setting or value is an error.
     pub fn settings(&self) -> Result<ServerSettings, String> {
         let mut out = ServerSettings::default();
@@ -265,6 +283,7 @@ impl OracleFile {
             let mut names = std::collections::BTreeSet::new();
             for suite in &v.suites {
                 suite.settings().map_err(|e| format!("version {}: {e}", v.major))?;
+                suite.codeunit_range().map_err(|e| format!("version {}: {e}", v.major))?;
                 if !names.insert(suite.name.as_str()) {
                     return Err(format!("version {}: suite `{}` is listed twice", v.major, suite.name));
                 }
@@ -381,6 +400,7 @@ name = "isolation-function"
 app = "corpus/tests/al-language-isolation-probe"
 format = "xunit"
 runner = 61300
+test_codeunits = "61300..61329"
 bc_version = "28.4"
 corpus_commit = "old"
 oracle = "28/xunit-isolation-function.xml"
@@ -396,7 +416,28 @@ baseline = "metrics/28/not-passing-isolation-function.txt"
         assert_eq!(v.suites[1].format, OracleFormat::Xunit);
         assert_eq!(v.suites[1].runner, Some(61300));
         assert_eq!(v.suites[1].corpus_commit.as_deref(), Some("old"));
+        assert_eq!(v.suites[0].codeunit_range(), Ok(None));
+        assert_eq!(v.suites[1].codeunit_range(), Ok(Some(61300..=61329)));
         assert!(f.versions.iter().find(|v| v.major == 27).unwrap().suites.is_empty());
+    }
+
+    // `test_codeunits` is the nightly's `-testCodeunitRange`: anything but `from..to` with `from <= to` is an error.
+    #[test]
+    fn a_suite_range_that_is_not_from_to_is_an_error() {
+        for bad in ["61300", "61329..61300", "a..b"] {
+            let t = format!(
+                r#"{TOML}
+[[version.suite]]
+name = "isolation-function"
+app = "corpus/tests/al-language-isolation-probe"
+test_codeunits = "{bad}"
+oracle = "28/xunit-isolation-function.xml"
+baseline = "metrics/28/not-passing-isolation-function.txt"
+"#
+            );
+            let e = OracleFile::parse(&t).unwrap_err();
+            assert!(e.contains("is not `from..to`"), "{bad}: {e}");
+        }
     }
 
     // The corpus CI publishes some corpus app folders in the job of one suite only (job test-testlibraries, `app_dirs`:
