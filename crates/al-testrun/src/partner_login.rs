@@ -92,6 +92,9 @@ pub(crate) struct By<'a> {
     /// Global -> the subscriber routines whose write made the nested setup ask it changed in (al-vm
     /// `WatchNotes::nested_by`); `None` when it changed in no nested ask.
     pub nested_by: Option<&'a BTreeMap<usize, BTreeSet<(usize, usize)>>>,
+    /// Global -> the insert-event subscriber routines that changed it (al-vm `WatchNotes::inserters`); `None` when it
+    /// changed in no insert raise.
+    pub inserters: Option<&'a BTreeMap<usize, BTreeSet<(usize, usize)>>>,
 }
 
 /// The routines `notes` holds for global `g`.
@@ -115,6 +118,11 @@ impl By<'_> {
     /// The subscriber routines whose write made a nested setup ask that changed global `g`; empty when none did.
     pub fn nested_by(&self, g: usize) -> Vec<(usize, usize)> {
         routines(self.nested_by, g)
+    }
+
+    /// The insert-event subscriber routines that changed global `g`; empty when none did.
+    pub fn inserted_by(&self, g: usize) -> Vec<(usize, usize)> {
+        routines(self.inserters, g)
     }
 
     /// Whether the watch stamped each changed global and each changed outside any raise only.
@@ -294,6 +302,7 @@ pub(crate) fn raise(
     let mut singles_by: Vec<((usize, usize), Singles, al_vm::WatchNotes)> = Vec::new();
     let mut watched = crate::login_memo::raise_watched(lowered);
     watched.extend(crate::login_ask_cache::ask_watched(lowered, &session.engine));
+    watched.extend(crate::login_wrapper_cache::wrapper_watched(lowered, &session.engine));
     crate::install::call_before_first_test(lowered, session, who, |s| {
         let order = s.subscriber_order(po, step.event, &step.subscribers)?;
         // What one subscriber left is where the next one starts: nothing runs between them.
@@ -341,6 +350,7 @@ pub(crate) fn raise(
                 raises: raises.places.get(o),
                 askers: raises.askers.get(o),
                 nested_by: raises.nested_by.get(o),
+                inserters: raises.inserters.get(o),
             };
             let verdict = kept(lowered, session, step, *o, &by, singles.len(), earlier);
             earlier.push(Change {
@@ -474,6 +484,9 @@ fn kept(
     let fill_or_own = |c: &Change| c.in_ask || c.app.is_none();
     if earlier.iter().all(fill_or_own) && crate::login_ask_cache::changed_in_own_ask(lowered, events, memo, by) {
         return Kept::Assumed(Assumption::PartnerLoginSetupAskCache);
+    }
+    if earlier.is_empty() && crate::login_wrapper_cache::empty_fill(lowered, session, memo, by) {
+        return Kept::Assumed(Assumption::PartnerLoginWrapperEmptyCache);
     }
     // After setup-ask fills, the facts below judge this change as if the fills had not happened; their mark stays.
     let earlier: Vec<Change> = earlier.iter().filter(|c| !c.in_ask).cloned().collect();
