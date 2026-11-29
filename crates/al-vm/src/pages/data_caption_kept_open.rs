@@ -11,8 +11,9 @@
 //!   codeunit, which states no property (:73-95).
 //!
 //! Both pages are temporary Worksheets with InsertAllowed = false (`kept_page` lists every page fact). Neither expression can
-//! raise an error or write anything, so skipping its run at the open changes only the caption; a TestPage's Caption() and
-//! CurrPage.Caption on such a page refuse (`refuse_kept_open_caption`). Every other page keeps the refusal of
+//! raise an error or write anything, so skipping its run at the open changes only the caption; a TestPage's Caption() on such
+//! a page refuses (`refuse_kept_open_caption`), and CurrPage.Caption keeps main's page caption alone (P82CurrPage.al:376-378)
+//! except on the assumption cells below (`refuse_assumed_open_curr_page_caption`). Every other page keeps the refusal of
 //! `data_caption_open_neighbor`.
 //!
 //! Wider cells run through two assumption entries (`kept_cell`, every fact by equality):
@@ -25,13 +26,8 @@
 //!   fields (`KeptView::ThreeNonKey`) on a page with all three triggers, RefreshOnActivate = true and a SourceTableView that
 //!   only sorts by another key (`KeptProperties::Refreshing`), whose codeunit states Permissions only, one row at the open.
 //!
-//! The two Worksheet opens of Microsoft's pages where main keeps its open, which does not run the
-//! DataCaptionExpression BC runs there (pinned by pages/properties/DataCaptionKeptOpen.al): a
-//! temporary Worksheet without inserts whose expression is a page procedure returning StrSubstNo of a
-//! label and a Text field of Rec, opened by a Page variable's Run() into a Trap; one whose expression
-//! returns a codeunit variable's Text variable, opened by SetTableView and RunModal() for a
-//! ModalPageHandler; and the wider trigger, property, view and row cells of two assumption entries. Entry points: `data_caption_open_kept` (by `data_caption_at_handled_open`,
-//! before the neighbor refusal), `refuse_kept_open_caption` (by `test_page_caption` and the CurrPage.Caption read).
+//! Entry points: `data_caption_open_kept` (by `data_caption_at_handled_open`, before the neighbor refusal),
+//! `refuse_kept_open_caption` (by `test_page_caption`), `refuse_assumed_open_curr_page_caption` (by the CurrPage.Caption read).
 
 use super::page_run_close::PageRunCall;
 use super::pinned_shape::PLAIN_PROPERTIES;
@@ -74,6 +70,15 @@ pub(crate) struct KeptModalCalls {
     view: Option<KeptView>,
     /// `RunModal()` ran as a statement, its result not used (:666).
     statement: bool,
+}
+
+/// The cell a kept open was in, noted on the page (`PageState::data_caption_open_kept`) until its next open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeptOpen {
+    /// A cell of DataCaptionKeptOpen.al.
+    Pinned,
+    /// A cell of this assumption entry.
+    Assumed(Assumption),
 }
 
 /// The expression of a pinned page (DataCaptionKeptOpen.al:143-148, :260 with :83-86).
@@ -143,24 +148,18 @@ impl Session {
         let Some(expression) = self.kept_expression(st) else {
             return Ok(false);
         };
-        let Some(assumption) = self.kept_cell(st, run, expression)? else {
+        let Some(cell) = self.kept_cell(st, run, expression)? else {
             return Ok(false);
         };
-        if let Some(a) = assumption {
+        if let KeptOpen::Assumed(a) = cell {
             assume(a);
         }
-        st.borrow_mut().data_caption_open_kept = true;
+        st.borrow_mut().data_caption_open_kept = Some(cell);
         Ok(true)
     }
 
-    /// The cell of the open: `Some(None)` for a pinned cell (DataCaptionKeptOpen.al), `Some(Some(id))` for a cell of an
-    /// assumption entry, `None` for every other open.
-    fn kept_cell(
-        &mut self,
-        st: &St,
-        run: KeptRun,
-        expression: KeptExpression,
-    ) -> Result<Option<Option<Assumption>>, Signal> {
+    /// The cell of the open, `None` for every other open.
+    fn kept_cell(&mut self, st: &St, run: KeptRun, expression: KeptExpression) -> Result<Option<KeptOpen>, Signal> {
         use KeptCodeunit::{Permissions, Plain};
         use KeptProperties::{Base, Refreshing, Search};
         use KeptRun::{ModalVariableAfterView as Modal, TrappedVariableRun as Trapped};
@@ -171,7 +170,7 @@ impl Session {
                 | (Modal(KeptView::EntryNoOne), KeptExpression::CodeunitTextVariable(Plain))
         );
         if pinned && self.kept_page(st) {
-            return Ok(Some(None));
+            return Ok(Some(KeptOpen::Pinned));
         }
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -215,7 +214,7 @@ impl Session {
             }
             _ => return Ok(None),
         };
-        Ok(Some(Some(cell)))
+        Ok(Some(KeptOpen::Assumed(cell)))
     }
 
     /// The page's properties next to `PLAIN_PROPERTIES`, when they are one of `KeptProperties`, every value compared.
@@ -324,14 +323,28 @@ impl Session {
         }
     }
 
-    /// A TestPage's Caption() or a CurrPage.Caption read of open page `st`: refused where its expression's run at the open was skipped
-    /// (`data_caption_open_kept`), as the caption is what that run would show.
+    /// A TestPage's Caption() of open page `st`: refused where its expression's run at the open was skipped
+    /// (`data_caption_open_kept`), as that caption shows what the run returns (DataCaptionKeptOpen.al:451, :477).
     pub(super) fn refuse_kept_open_caption(&self, st: &St) -> Result<(), Signal> {
-        if st.borrow().data_caption_open_kept {
+        if st.borrow().data_caption_open_kept.is_some() {
             return unsupported(
                 "the caption of a Worksheet whose DataCaptionExpression did not run at the open, where BC runs it \
                  (DataCaptionKeptOpen.al:451, :477)",
             );
+        }
+        Ok(())
+    }
+
+    /// A CurrPage.Caption read of open page `st`: the page caption alone on a pinned cell, as on every page with a
+    /// DataCaptionExpression (pages/run-modal/P82CurrPage.al:376-378, main's answer); refused on a cell of an assumption
+    /// entry, where no probe read it after the open.
+    pub(super) fn refuse_assumed_open_curr_page_caption(&self, st: &St) -> Result<(), Signal> {
+        if let Some(KeptOpen::Assumed(a)) = st.borrow().data_caption_open_kept {
+            return unsupported(format!(
+                "CurrPage.Caption of a Worksheet whose DataCaptionExpression did not run at the open, where BC runs it, \
+                 in a cell of assumption {} no probe read it in",
+                a.info().id
+            ));
         }
         Ok(())
     }

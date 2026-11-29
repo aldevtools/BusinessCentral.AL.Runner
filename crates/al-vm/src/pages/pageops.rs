@@ -900,7 +900,7 @@ impl Session {
                         None => unsupported(format!("CurrPage.Caption with {}", v.describe())),
                     },
                     None => {
-                        self.refuse_kept_open_caption(st)?;
+                        self.refuse_assumed_open_curr_page_caption(st)?;
                         Ok(Value::Text(self.page_caption(st).into()))
                     }
                 }

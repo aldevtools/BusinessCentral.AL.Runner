@@ -531,6 +531,7 @@ page 69946 "KC Base Init"
 {
     PageType = Worksheet; SourceTable = "KC Entry"; SourceTableTemporary = true; InsertAllowed = false; Caption = 'KC'; DataCaptionExpression = GetCaptionText(); UsageCategory = None;
     layout { area(Content) { group(F) { field(DocCtl; DocNo) { } } repeater(L) { field(NameCtl; Rec.Name) { } } } }
+    actions { area(Processing) { action(ReadCap) { trigger OnAction() begin DocNo := CopyStr(CurrPage.Caption, 1, 20); end; } } }
     var DocNo: Code[20]; Lbl: Label 'Find - %1';
     procedure SetDoc(No: Code[20]) begin DocNo := No; end;
     trigger OnInit() begin end;
@@ -552,6 +553,7 @@ page 69948 "KC Prom"
     PageType = Worksheet; SourceTable = "KC Entry"; SourceTableTemporary = true; SourceTableView = sorting("Ship Date"); InsertAllowed = false;
     RefreshOnActivate = true; Caption = 'KC P'; DataCaptionExpression = Mgt.GetCaption(); UsageCategory = None;
     layout { area(Content) { repeater(L) { field(QtyCtl; Rec.Qty) { } } } }
+    actions { area(Processing) { action(ReadCap) { trigger OnAction() begin Mgt.SetCaption(CurrPage.Caption); end; } } }
     var Mgt: Codeunit "KC Mgt";
     procedure SetSource(T: Text) begin Mgt.SetCaption(T); end;
     trigger OnInit() begin end;
@@ -605,8 +607,15 @@ codeunit 69909 T
     begin Rows.SetRows(1); P.Trap(); Pg.SetDoc('D1'); Pg.Run(); P.ReadCap.Invoke(); end;
     [Test] procedure R08_BaseOpen_CurrPageCaption()
     var Pg: Page "KC Base Open"; P: TestPage "KC Base Open";
-    begin P.Trap(); Pg.SetDoc('D1'); Pg.Run(); P.ReadCap.Invoke(); end;
+    begin P.Trap(); Pg.SetDoc('D1'); Pg.Run(); P.ReadCap.Invoke(); if P.DocCtl.Value <> 'KC' then Error('caption %1', P.DocCtl.Value); end;
+    [Test] [HandlerFunctions('PromCaptionHandler')] procedure R09_Prom_CurrPageCaption()
+    var Pg: Page "KC Prom"; R: Record "KC Entry" temporary;
+    begin R.SetRange(Kind, R.Kind::Sales); R.SetRange("Src ID", 'SO1'); R.SetRange("Src Line", 10000); Pg.SetSource('S'); Pg.SetTableView(R); Pg.RunModal(); end;
+    [Test] procedure R10_BaseInit_CurrPageCaption()
+    var Pg: Page "KC Base Init"; P: TestPage "KC Base Init";
+    begin Rows.SetRows(1); P.Trap(); Pg.SetDoc('D1'); Pg.Run(); P.ReadCap.Invoke(); end;
 
+    [ModalPageHandler] procedure PromCaptionHandler(var P: TestPage "KC Prom") begin P.ReadCap.Invoke(); end;
     [ModalPageHandler] procedure PromHandler(var P: TestPage "KC Prom") begin P.First(); end;
     [ModalPageHandler] procedure PermHandler(var P: TestPage "KC Base Perm") begin P.First(); end;
 }
@@ -647,10 +656,23 @@ fn a_cell_with_one_fact_changed_keeps_the_refusal_at_the_open() {
 }
 
 #[test]
-fn a_currpage_caption_read_after_a_kept_open_refuses() {
-    // The caption in force is what the skipped expression run would show; no corpus test reads CurrPage.Caption on such a page.
+fn a_currpage_caption_read_after_a_pinned_kept_open_keeps_mains_page_caption() {
+    // P82CurrPage.al:376-378: CurrPage.Caption is the page caption alone, without the data caption part; main's answer.
     let out = run(CELLS_SRC);
-    for t in ["R07_Search_CurrPageCaption", "R08_BaseOpen_CurrPageCaption"] {
+    let (o, h) = get(&out, "R08_BaseOpen_CurrPageCaption");
+    assert_eq!(o, "Pass");
+    assert!(h.is_empty(), "{h:?}");
+}
+
+#[test]
+fn a_currpage_caption_read_after_an_assumed_kept_open_refuses() {
+    // No probe measures CurrPage.Caption on a page of the two assumption entries.
+    let out = run(CELLS_SRC);
+    for t in [
+        "R07_Search_CurrPageCaption",
+        "R09_Prom_CurrPageCaption",
+        "R10_BaseInit_CurrPageCaption",
+    ] {
         let (o, _) = get(&out, t);
         assert!(
             o.contains("NotRun") && o.contains("did not run at the open, where BC runs it"),
