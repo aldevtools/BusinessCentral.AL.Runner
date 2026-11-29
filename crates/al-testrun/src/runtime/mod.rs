@@ -1361,6 +1361,8 @@ mod install_once;
 mod install_reads_tests;
 mod install_snapshot;
 #[cfg(test)]
+mod install_tests;
+#[cfg(test)]
 mod install_unknown_tests;
 mod internals_grant;
 #[cfg(test)]

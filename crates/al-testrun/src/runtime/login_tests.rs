@@ -631,8 +631,8 @@ codeunit 51163 "Guard Test"
 // (LgnLoginChecklistTests.al:137-138).
 
 /// The outcomes and the assumption ids of test codeunit `codeunit` of `main` over the dependency `dep`.
-fn outcomes_and_hits(main: &str, dep: &str, codeunit: &str) -> super::tests::OutcomesAndHits {
-    super::tests::outcomes_and_hits_of_apps(&[("main", &["dep"], main), ("dep", &[], dep)], codeunit)
+fn outcomes_and_hits(main: &str, dep: &str, codeunit: &str) -> super::app_outcomes_tests::OutcomesAndHits {
+    super::app_outcomes_tests::outcomes_and_hits_of_apps(&[("main", &["dep"], main), ("dep", &[], dep)], codeunit)
 }
 
 /// An app under test whose `OnRegisterAssistedSetup` subscriber registers object 51200, and `tests`.
@@ -1982,7 +1982,7 @@ codeunit 51991 \"Open Flag Tests\"
     [Test] procedure Third() begin end;
 }
 ";
-    let (o, hits) = super::tests::outcomes_and_hits_of_apps(&[("main", &[], SRC)], "Open Flag Tests");
+    let (o, hits) = super::app_outcomes_tests::outcomes_and_hits_of_apps(&[("main", &[], SRC)], "Open Flag Tests");
     assert_all_pass(&o);
     let id = "text-digits-to-integer";
     for n in ["First", "Second", "Third"] {
@@ -2007,7 +2007,7 @@ codeunit 51993 \"Open Clean Tests\"
     [Test] procedure After() begin end;
 }
 ";
-    let (o, hits) = super::tests::outcomes_and_hits_of_apps(&[("main", &[], SRC)], "Open Clean Tests");
+    let (o, hits) = super::app_outcomes_tests::outcomes_and_hits_of_apps(&[("main", &[], SRC)], "Open Clean Tests");
     assert_all_pass(&o);
     assert_eq!(
         hits,
