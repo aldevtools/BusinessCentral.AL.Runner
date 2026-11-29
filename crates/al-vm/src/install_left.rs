@@ -270,6 +270,8 @@ impl Session {
             company_unknown: _,
             full_copies: _,
             restamped_rows: _,
+            // Versions of temporary rows, which end with the install session.
+            zero_stamps: _,
             run_trigger_unknown: _,
             package_load: _,
             // Carried in InstallLeft.

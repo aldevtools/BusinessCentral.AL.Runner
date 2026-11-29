@@ -244,12 +244,10 @@ impl Session {
             return Ok(Value::Boolean(true));
         }
         match method {
-            "Open" if self.field_table_query_open(def, object) => {
-                Err(crate::transactions::al_error_code(
-                    "A query cannot be based on a virtual table. Please contact your system administrator.",
-                    "DB:Ok",
-                ))
-            }
+            "Open" if self.field_table_query_open(def, object) => Err(crate::transactions::al_error_code(
+                "A query cannot be based on a virtual table. Please contact your system administrator.",
+                "DB:Ok",
+            )),
             "Open" if self.field_table_query(def) => unsupported(FIELD_TABLE_QUERY_REFUSAL),
             "Open" => {
                 // Opening an open query is not an error (queries/TestQueryRuntimeContracts.al:

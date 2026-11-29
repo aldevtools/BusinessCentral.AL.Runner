@@ -1249,6 +1249,8 @@ pub struct Session {
     pub(crate) full_copies: std::collections::BTreeSet<String>,
     /// Rows whose SystemRowVersion is the Insert's, not BC's (`crate::state::RestampedRows`).
     pub(crate) restamped_rows: Vec<crate::state::RestampedRows>,
+    /// The row versions of temporary rows AL code reads as 0 (`records/temp_row_version.rs`).
+    pub(crate) zero_stamps: crate::records::temp_row_version::ZeroStamps,
     /// While `Database.CopyCompany` inserts the Company row: why the `RunTrigger` of the Company's insert events is not
     /// known. The subscribers get it as an unknown value (`Session::table_event`).
     pub(crate) run_trigger_unknown: Option<&'static str>,
@@ -1445,6 +1447,7 @@ impl Session {
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
+            zero_stamps: Default::default(),
             run_trigger_unknown: None,
             package_load: false,
             sleep_budget: None,
@@ -2960,29 +2963,4 @@ fn int(v: &Value) -> Result<i64, Signal> {
 pub(crate) fn value_kind(v: &Value) -> String {
     let d = v.describe();
     d.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("").to_string()
-}
-
-/// Hashes a node address: a multiply, where the default hasher reads eight bytes through SipHash.
-#[derive(Default, Clone, Copy)]
-pub(crate) struct PtrHash(u64);
-
-impl std::hash::BuildHasher for PtrHash {
-    type Hasher = PtrHash;
-    fn build_hasher(&self) -> PtrHash {
-        PtrHash(0)
-    }
-}
-
-impl std::hash::Hasher for PtrHash {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for b in bytes {
-            self.0 = (self.0.rotate_left(8) ^ u64::from(*b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        }
-    }
-    fn write_usize(&mut self, n: usize) {
-        self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
 }

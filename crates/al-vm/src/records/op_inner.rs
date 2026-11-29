@@ -377,6 +377,7 @@ impl Session {
                 self.measured_send_read(method, find_form, &rec.borrow()),
             );
             self.restamped_find(&cx, &t, &rec.borrow(), method)?;
+            self.zero_stamp_find(&cx, &t, &rec.borrow(), method, &[])?;
             use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
             // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does
             // not: a Get, Find('='), IsEmpty, Count, Next or CalcFields under UpdLock or RepeatableRead set in an earlier
@@ -568,7 +569,8 @@ impl Session {
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
-                let old_version = self.insert_row_version(&t, rec);
+                let old_version = self.bump_row_version(&t, rec);
+                self.note_zero_stamp(rec, super::temp_row_version::StampWrite::Insert, run, &old_version);
                 self.sql_timestamp_after(&t, rec);
                 let stamped = self.stamp_insert(&t, rec);
                 // The key is chosen below the trigger: OnInsert starts with it still 0 and a
@@ -854,6 +856,7 @@ impl Session {
                 self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
                 let old_version = self.modify_row_version(&t, rec, stored_row.as_deref());
+                self.note_zero_stamp(rec, super::temp_row_version::StampWrite::Modify, run, &old_version);
                 self.sql_timestamp_after(&t, rec);
                 let keeps_assigned = stored_row.as_deref().is_some_and(|s| {
                     crate::assigned_audit::modify_keeps_assigned_modified(&t, s, &rec.borrow().fields, &audit)

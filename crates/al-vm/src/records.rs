@@ -59,6 +59,7 @@ mod platform_rows;
 mod restamped;
 mod stale;
 mod stale_rule;
+pub(crate) mod temp_row_version;
 mod tenant_media_rows;
 mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
@@ -2099,9 +2100,7 @@ impl Session {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Once another variable wrote and saved the row's Blob, the row is read.
-                Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
-                    (Vec::new(), None, false)
-                }
+                Some(Value::Blob(src)) if src.borrow().never_loaded_insert => (Vec::new(), None, false),
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
                     (src.bytes.clone(), src.render_pending.clone(), src.inserted)

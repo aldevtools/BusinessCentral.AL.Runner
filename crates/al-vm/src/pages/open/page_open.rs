@@ -206,6 +206,7 @@ impl Session {
         // A view the open left filtered or ordered on the Field table's RelationFieldNo is not measured.
         if self.has_source(st) {
             self.relation_field_no_page_view(&self.page_rec(st))?;
+            self.zero_stamp_page_view(&self.page_rec(st), None)?;
         }
         let trapped = bind.is_none() && st.borrow().caught_by_trap;
         if handler.is_some() || trapped {

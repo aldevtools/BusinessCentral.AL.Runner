@@ -862,6 +862,7 @@ impl Session {
             self.ret_used = false;
             self.record_op(RecordOp::CalcFields, &rec, &mut [Value::Integer(pos as i32)])?;
         }
+        self.refuse_zero_shown(&rec.borrow(), pos, "An XMLport export")?;
         let v = rec.borrow().fields[pos].clone();
         // A column the platform row leaves unknown is not exported.
         if let Some(why) = v.unknown() {

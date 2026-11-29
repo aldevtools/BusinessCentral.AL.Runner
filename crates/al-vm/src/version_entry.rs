@@ -315,7 +315,10 @@ impl Session {
 
     /// Whether a write of one of `ops` (name, global trigger) on `t` runs code of its own (see `write_hooks`).
     fn hooks_of(&mut self, t: &TableDef, ops: &[(&str, GlobalOp)]) -> Result<bool, Signal> {
-        if ops.iter().any(|(n, _)| self.table_trigger(t, &format!("On{n}")).is_some()) {
+        if ops
+            .iter()
+            .any(|(n, _)| self.table_trigger(t, &format!("On{n}")).is_some())
+        {
             return Ok(true);
         }
         for (n, _) in ops {
