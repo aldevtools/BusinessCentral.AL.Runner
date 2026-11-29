@@ -142,14 +142,9 @@ impl Session {
             && !self.iface_frames.contains(&i)
     }
 
-    /// Whether frame `i` runs a test codeunit (Subtype = Test).
+    /// Whether frame `i` runs a test codeunit (`Session::is_test_codeunit`).
     fn test_codeunit_at(&self, i: usize) -> bool {
-        self.frames.get(i).is_some_and(|&o| {
-            self.engine.program.objects[o]
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"))
-        })
+        (self.frames.get(i)).is_some_and(|&o| Self::is_test_codeunit(&self.engine.program.objects[o]))
     }
 
     /// Whether the running code is the test method itself, outside a try function: the call stack holds only a
