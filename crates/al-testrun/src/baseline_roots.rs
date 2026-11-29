@@ -224,11 +224,32 @@ impl RootRun<'_> {
             al_vm::group1_sessions::Group1InstallShape::Off
         });
         session.set_install_without_client(true);
-        let open = crate::install::company_open(self.lowered, session, skipped, true);
+        let open = crate::install::company_open(self.lowered, session, skipped, true, true);
         session.set_install_without_client(false);
         session.end_group1_install_routine(open.is_ok());
         session.set_group1_install_shape(al_vm::group1_sessions::Group1InstallShape::Off);
         open
+    }
+
+    /// The Company Triggers of a partner dependency app's install session stopped in the session company `company`, and
+    /// what they wrote is rolled back: the per-company roots `company_roots` run as they did
+    /// before the session raised the Company Triggers, in the language and WorkDate of then and from the initial
+    /// SingleInstance state, whether or not the state after the roll back is known. What the subscribers would have
+    /// written keeps main's answer, where they never ran (what BC does when one fails there is not measured: issue 9470).
+    fn open_stopped_in_partner_session(
+        &mut self,
+        session: &mut Session,
+        (company_roots, company): (&[usize], &str),
+        (before_open, why): (al_vm::CarriedState, &str),
+    ) {
+        session.restore_carried(before_open);
+        session.reset_single_instances();
+        self.notes.push(format!(
+            "Company Triggers in the install session of a partner dependency app could not run, and its install code ran without them: {why}"
+        ));
+        for &k in company_roots {
+            self.run_root_in_company(session, k, company);
+        }
     }
 
     /// The install roots `roots` of one dependency app. ADR-046 amendment 9: backup-backed dependency installs visit the
@@ -238,7 +259,8 @@ impl RootRun<'_> {
     /// subscribers run there (record/BfInstallTests.al:125-140; an OnAfterLogin subscriber of a cross app, raised in its own
     /// install session: install-upgrade/G1sInstallSessionTests.al:99 with tests/al-language-xapp-a/G1sXaInstall.al:116-124),
     /// and those of the apps installed before it (assumption `install-company-triggers-all-apps`). How Microsoft's apps
-    /// came into the database is not measured: their install keeps the plain run of the roots.
+    /// came into the database is not measured: their install keeps the plain run of the roots, and in backup companies
+    /// main's Company Triggers call (no session shape, a client).
     pub(crate) fn run_app(&mut self, session: &mut Session, roots: &[usize], partner: bool) {
         let company_roots: Vec<_> = roots.iter().copied().filter(|&k| !self.roots[k].3).collect();
         let database_roots: Vec<_> = roots.iter().copied().filter(|&k| self.roots[k].3).collect();
@@ -256,18 +278,25 @@ impl RootRun<'_> {
         };
         let app = self.lowered.program.objects[self.roots[company_roots[0]].0].app;
         for company in companies {
-            // Backup companies start their SingleInstance state again (amendment 9). The plain run of a dependency app's
-            // roots keeps it, and so does a partner app's install session outside backup companies.
-            if backup {
-                session.reset_single_instances();
-            }
+            // Each company of an install session starts from the initial SingleInstance state: a backup company
+            // (amendment 9), and a partner app's install session, a session of its own (record/BfInstallTests.al:21-22,
+            // :125 `fixture counter=0`).
+            session.reset_single_instances();
             session.set_company(&company);
             let mut skipped: Vec<_> = self
                 .stopped
                 .iter()
                 .map(|root| al_vm::SkippedInstall::new(root.tables.clone(), root.cause.clone()))
                 .collect();
-            match self.open_company(session, &skipped, app, company == self.company_name) {
+            // The language and WorkDate the per-company roots ran in before the install session raised the Company Triggers.
+            let before_open = session.carried_state();
+            // Microsoft's, the toolkit's and the late apps' installs in backup companies keep main's call.
+            let open = if partner {
+                self.open_company(session, &skipped, app, company == self.company_name)
+            } else {
+                crate::install::company_open(self.lowered, session, &skipped, true, false)
+            };
+            match open {
                 Ok(()) => {
                     session.commit_transaction();
                     for &k in &company_roots {
@@ -300,16 +329,8 @@ impl RootRun<'_> {
                         (&company, &self.company_name),
                         &refused,
                     );
-                    // A partner dependency app's Company Triggers that could not run keep the result the runner gave
-                    // before it raised them there: what they wrote is rolled back, and the per-company roots run without
-                    // them, as they did then. Not when the session state after the roll back is not known.
-                    if !backup && unknown.is_none() {
-                        self.notes.push(format!(
-                            "Company Triggers in the install session of a partner dependency app could not run, and its install code ran without them: {why}"
-                        ));
-                        for &k in &company_roots {
-                            self.run_root_in_company(session, k, &company);
-                        }
+                    if !backup {
+                        self.open_stopped_in_partner_session(session, (&company_roots, &company), (before_open, &why));
                         continue;
                     }
                     for s in skipped.drain(skipped_before..) {

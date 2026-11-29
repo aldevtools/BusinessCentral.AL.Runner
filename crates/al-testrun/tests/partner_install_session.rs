@@ -9,14 +9,15 @@ use al_testrun::{CaseId, Outcome};
 const DEP_ID: &str = "d0000000-0000-0000-0000-000000009470";
 const MAIN_ID: &str = "e0000000-0000-0000-0000-000000009470";
 
-/// A dependency app: a log, a per-company install trigger and an OnCompanyOpen subscriber. `stop`: the subscriber fails
-/// while the install trigger has not run yet.
-fn dependency(stop: bool) -> String {
-    let fail = if stop {
-        "Log.SetRange(Kind, 'install'); if Log.IsEmpty() then Error('stops'); Log.Reset();"
-    } else {
-        ""
-    };
+/// The subscriber fails while the install trigger has not run yet.
+const FAILS: &str = "Log.SetRange(Kind, 'install'); if Log.IsEmpty() then Error('stops'); Log.Reset();";
+/// The subscriber switches the language and the WorkDate and is stopped by the runner (a language id it refuses at run
+/// time) with no set-back: the session state after it is not known (`stopped_state.rs`).
+const STOPPED_WITH_UNKNOWN_STATE: &str = "GlobalLanguage(1031); WorkDate(20300105D); GlobalLanguage(-5);";
+
+/// A dependency app: a log, a per-company install trigger (it logs the session language) and an OnCompanyOpen subscriber
+/// that runs `fail` first.
+fn dependency(fail: &str) -> String {
     format!(
         r#"
 table 63100 Log
@@ -33,6 +34,9 @@ codeunit 63101 DepInstall
         Log: Record Log;
     begin
         Log.Kind := 'install';
+        Log.Insert();
+        Clear(Log);
+        Log.Kind := 'language ' + Format(GlobalLanguage());
         Log.Insert();
     end;
 }}
@@ -76,22 +80,48 @@ codeunit 64001 Tests
 "#;
 
 /// The log rows the dependency app's install session left (the test fails with them as its message).
-fn rows(publisher: &str, stop: bool) -> String {
-    let app = |id: &str, deps: &[&str], src: String| al_sema::workspace::AppSource {
-        id: id.into(),
-        name: format!("app {}", &id[..1]),
-        dependencies: deps.iter().map(|d| d.to_string()).collect(),
-        files: vec![(format!("{}.al", &id[..1]), src)],
-    };
-    let apps = vec![app(MAIN_ID, &[DEP_ID], MAIN.into()), app(DEP_ID, &[], dependency(stop))];
-    let kinds = vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency];
-    let manifest = |p: &str| Manifest {
-        publisher: p.into(),
-        version: "1.0.0.0".into(),
-        ..Manifest::default()
-    };
-    let manifests = [manifest("Main Co"), manifest(publisher)];
-    let rt = CorpusRuntime::run_for_apps(apps, kinds, &manifests, &Default::default(), None, Default::default());
+fn rows(publisher: &str, fail: &str) -> String {
+    log_of(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], publisher, dependency(fail)),
+    ])
+}
+
+/// The failure message of test `FirstRows` of the first of `apps` (id, dependencies, publisher, source), the app under
+/// test; the others are dependency apps.
+fn log_of(apps: &[(&str, &[&str], &str, String)]) -> String {
+    let sources = (apps.iter())
+        .map(|(id, deps, _, src)| al_sema::workspace::AppSource {
+            id: (*id).into(),
+            name: format!("app {}", &id[..2]),
+            dependencies: deps.iter().map(|d| d.to_string()).collect(),
+            files: vec![(format!("{}.al", &id[..2]), src.clone())],
+        })
+        .collect();
+    let kinds = (0..apps.len())
+        .map(|k| {
+            if k == 0 {
+                al_sema::AppKind::Workspace
+            } else {
+                al_sema::AppKind::Dependency
+            }
+        })
+        .collect();
+    let manifests: Vec<Manifest> = (apps.iter())
+        .map(|(_, _, p, _)| Manifest {
+            publisher: (*p).into(),
+            version: "1.0.0.0".into(),
+            ..Manifest::default()
+        })
+        .collect();
+    let rt = CorpusRuntime::run_for_apps(
+        sources,
+        kinds,
+        &manifests,
+        &Default::default(),
+        None,
+        Default::default(),
+    );
     match rt.first_outcome(&CaseId {
         codeunit: 64001,
         name: "FirstRows".into(),
@@ -103,18 +133,105 @@ fn rows(publisher: &str, stop: bool) -> String {
 
 #[test]
 fn a_partner_dependency_apps_own_company_triggers_run_before_its_install_code() {
-    let got = rows("Partner Co", false);
+    let got = rows("Partner Co", "");
     assert!(got.starts_with("open;install;"), "{got}");
 }
 
 #[test]
 fn a_microsoft_dependency_app_keeps_the_plain_run_of_its_install_code() {
-    let got = rows("Microsoft", false);
+    let got = rows("Microsoft", "");
     assert!(got.starts_with("install;"), "{got}");
 }
 
 #[test]
 fn company_triggers_that_stop_in_a_partner_dependency_app_are_rolled_back_and_its_install_code_runs() {
-    let got = rows("Partner Co", true);
-    assert!(got.starts_with("install;"), "{got}");
+    let got = rows("Partner Co", FAILS);
+    assert!(got.starts_with("install;language 1033;"), "{got}");
+}
+
+// Review of PR 9620, round 1, H5: the session state after the stopped subscriber is not known, and the install code still
+// runs as on main, in the language from before the Company Triggers.
+#[test]
+fn company_triggers_stopped_with_unknown_state_in_a_partner_dependency_app_keep_mains_install_run() {
+    let got = rows("Partner Co", STOPPED_WITH_UNKNOWN_STATE);
+    assert!(got.starts_with("install;language 1033;"), "{got}");
+}
+
+const P1_ID: &str = "a1000000-0000-0000-0000-000000009470";
+const P2_ID: &str = "a2000000-0000-0000-0000-000000009470";
+
+/// Partner app P1: the log, a SingleInstance counter and per-company install code that counts once.
+const P1: &str = r#"
+table 63100 Log
+{
+    DataPerCompany = false;
+    fields { field(1; Id; Integer) { AutoIncrement = true; } field(2; Kind; Text[30]) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 63103 Counter
+{
+    SingleInstance = true;
+    var
+        N: Integer;
+    procedure Next(): Integer
+    begin
+        N += 1;
+        exit(N);
+    end;
+}
+codeunit 63104 P1Install
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Log: Record Log;
+        Counter: Codeunit Counter;
+    begin
+        Log.Kind := 'p1 ' + Format(Counter.Next());
+        Log.Insert();
+    end;
+}
+"#;
+
+/// Partner app P2, on P1: its own OnCompanyOpen subscriber and its per-company install code count on P1's counter.
+const P2: &str = r#"
+codeunit 63105 P2Subs
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure OnOpen()
+    var
+        Log: Record Log;
+        Counter: Codeunit Counter;
+    begin
+        if Session.GetExecutionContext() <> ExecutionContext::Install then
+            exit;
+        Log.Kind := 'p2 subscriber ' + Format(Counter.Next());
+        Log.Insert();
+    end;
+}
+codeunit 63106 P2Install
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Log: Record Log;
+        Counter: Codeunit Counter;
+    begin
+        Log.Kind := 'p2 install ' + Format(Counter.Next());
+        Log.Insert();
+    end;
+}
+"#;
+
+// Review of PR 9620, round 1, H4: each app's install is a session of its own, and a SingleInstance codeunit starts from
+// its initial state there (record/BfInstallTests.al:21-22, :125 `fixture counter=0`). P2's subscriber and install code
+// share that session: the subscriber counts 1, the install code 2.
+#[test]
+fn a_partner_dependency_apps_install_session_starts_with_fresh_single_instance_state() {
+    let got = log_of(&[
+        (MAIN_ID, &[P2_ID], "Main Co", MAIN.into()),
+        (P1_ID, &[], "Partner Co", P1.into()),
+        (P2_ID, &[P1_ID], "Partner Co", P2.into()),
+    ]);
+    assert!(got.starts_with("p1 1;p2 subscriber 1;p2 install 2;"), "{got}");
 }

@@ -934,11 +934,11 @@ fn a_company_install_code_run_once_deleted_starts_empty_in_every_test_codeunit()
     assert_eq!(rt.phases.install_runs, 1, "the install code ran once: {got:?}");
 }
 
-// Issue 9470 item 2 (owner decision 2026-11-29): the install session of an app under test raises the Company Triggers in
-// every company, and System Application's subscribers raise OnAfterInitialization and OnAfterLogin there (corpus PR 1589,
-// IsInstallSessionTests.al:65). Without backup data a dependency app's Company Triggers subscriber runs only in the session
-// company (decision 5), so in the other company what the app's per-company install code wrote is refused. Without such a
-// subscriber the other company keeps its answer.
+// Issue 9470 item 2 (owner decision 2026-11-29: refuse): the install session of an app under test raises the Company
+// Triggers in every company, and System Application's subscribers raise OnAfterInitialization and OnAfterLogin there
+// (corpus PR 1589, IsInstallSessionTests.al:65). Without backup data a dependency app's Company Triggers subscriber runs only
+// in the session company (decision 5). A table of the app whose rows in the other company depend on such a subscriber is
+// refused there; a row the per-company install code writes on its own keeps main's answer, BC's (record/BfInstallTests.al:125-140).
 const EVENTS_MAIN: &str = "table 60901 Seed { fields { field(1; K; Code[20]) { } } }
     table 60902 Shared { DataPerCompany = false; fields { field(1; K; Code[40]) { } } }
     codeunit 60905 Inst { Subtype = Install;
@@ -949,15 +949,33 @@ const EVENTS_MAIN: &str = "table 60901 Seed { fields { field(1; K; Code[20]) { }
         [Test] procedure SeedInTheSessionCompany() var S: Record Seed; begin S.Get('X'); end;
         [Test] procedure SeedInTheOtherCompany() var S: Record Seed; begin S.ChangeCompany('My Company'); S.Get('X'); end; }";
 
+/// [`EVENTS_MAIN`] whose install code writes `Seed` from what the dependency app's SingleInstance codeunit `DepFlag` holds.
+fn events_main_reading_dep_flag() -> String {
+    EVENTS_MAIN.replace(
+        "begin S.K := 'X';",
+        "F: Codeunit DepFlag; begin S.K := 'X'; if F.IsSet() then S.K := 'Y';",
+    )
+}
+
 #[test]
-fn install_rows_in_the_other_company_are_refused_when_a_dependency_subscribes_to_company_open() {
+fn install_rows_in_the_other_company_stay_answered_when_the_dependency_subscriber_reaches_none_of_them() {
     let dep = "codeunit 60801 DepSubs {
         [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
         local procedure OnOpen() begin end; }";
     let main = format!("{COMPANY_TABLE}\n{EVENTS_MAIN}");
+    all_pass(&outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]));
+}
+
+#[test]
+fn install_rows_in_the_other_company_are_refused_when_the_install_code_shares_a_single_instance_with_the_subscriber() {
+    let dep = "codeunit 60802 DepFlag { SingleInstance = true; var Flag: Boolean;
+            procedure Set() begin Flag := true; end; procedure IsSet(): Boolean begin exit(Flag); end; }
+        codeunit 60801 DepSubs {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+        local procedure OnOpen() var F: Codeunit DepFlag; begin F.Set(); end; }";
+    let main = format!("{COMPANY_TABLE}\n{}", events_main_reading_dep_flag());
     let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
-    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
     assert!(
         matches!(&o[2].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("IsInstallSessionTests.al:65")),
         "{o:?}"
@@ -975,5 +993,79 @@ fn install_rows_in_the_other_company_stay_answered_without_a_dependency_company_
         ),
         ("main", &["dep"], &main),
     ]);
+    all_pass(&o);
+}
+
+// The OnAfterLogin subscribers System Application raises from its Company Triggers subscriber do not run in the other
+// company either: a table the app's own OnAfterLogin subscriber writes is refused there.
+#[test]
+fn a_table_an_own_login_subscriber_writes_is_refused_in_the_other_company() {
+    let dep = "codeunit 150 \"System Initialization\" {
+            [IntegrationEvent(false, false)] procedure OnAfterLogin() begin end; }
+        codeunit 60801 DepSubs {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
+        local procedure OnOpen() var S: Codeunit \"System Initialization\"; begin S.OnAfterLogin(); end; }";
+    let main = format!(
+        "{COMPANY_TABLE}\n{}
+        table 60903 LoginRow {{ fields {{ field(1; K; Code[20]) {{ }} }} }}
+        codeunit 60906 OwnLogin {{
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
+            local procedure OnLogin() var L: Record LoginRow; begin if not L.Get('L') then begin L.K := 'L'; L.Insert(); end; end; }}",
+        EVENTS_MAIN.replace(
+            "codeunit 60102 T { Subtype = Test;",
+            "codeunit 60102 T { Subtype = Test;
+        [Test] procedure LoginRowInTheOtherCompany() var L: Record LoginRow; begin L.ChangeCompany('My Company'); if L.Get('L') then; end;"
+        )
+    );
+    let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
+    assert!(
+        o.iter()
+            .any(|(_, x)| matches!(x, Outcome::NotRun(r) if r.contains("LoginRow in company My Company"))),
+        "{o:?}"
+    );
+    assert!(
+        o.iter()
+            .any(|(n, x)| n.contains("SeedInTheOtherCompany") && *x == Outcome::Pass),
+        "{o:?}"
+    );
+}
+
+// Review of PR 9620, round 1, H1: on a selected backup, a Microsoft dependency app's per-company install code keeps main's
+// run when another Microsoft app with no dependency path to it subscribes to OnCompanyOpen (its install order against the
+// installing app is not known): the subscriber is left out there, as on main.
+#[test]
+fn a_microsoft_install_on_a_backup_keeps_mains_run_beside_an_unrelated_microsofts_company_open_subscriber() {
+    let base = r#"
+        table 60800 DepSetup { fields { field(1; K; Code[20]) { } field(2; Company; Text[30]) { } } keys { key(PK; K) { } } }
+        codeunit 60905 Installer { Subtype = Install;
+            trigger OnInstallAppPerCompany() var S: Record DepSetup; begin
+                S.K := 'COMPANY'; S.Company := CompanyName(); S.Insert();
+            end; }
+        codeunit 2 "Company-Initialize" { trigger OnRun() begin end; }"#;
+    let other = r#"
+        table 60810 Opened { fields { field(1; K; Code[30]) { } } keys { key(PK; K) { } } }
+        codeunit 60906 CompanyOpenSubscriber {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+            local procedure OpenCompany() var S: Record Opened; begin
+                if not S.Get('OPEN') then begin S.K := 'OPEN'; S.Insert(); end;
+            end; }"#;
+    let main = format!(
+        "{COMPANY_TABLE}
+        codeunit 60102 T {{ Subtype = Test;
+            [Test] procedure InstallRowInEachSelectedCompany() var S: Record DepSetup; begin
+                if not S.Get('COMPANY') then Error('session install missing');
+                S.ChangeCompany('My Company');
+                if not S.Get('COMPANY') then Error('other install missing');
+            end; }}"
+    );
+    let o = outcomes_with_baseline(
+        &[
+            (BASE_APP, &[], base),
+            ("dep", &[], other),
+            ("main", &[BASE_APP, "dep"], &main),
+        ],
+        Some(Arc::new(SelectedBackup)),
+        true,
+    );
     all_pass(&o);
 }

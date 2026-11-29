@@ -168,7 +168,7 @@ impl Session {
             {
                 return unsupported(al_builtins::refuse!(
                     crate::refusal::keys::SESSION_INSTALL_EVENTS_OTHER_COMPANY,
-                    "{table} in company {company}: install code wrote it there, in an install session that raises the Company Triggers (and through System Application OnAfterInitialization and OnAfterLogin) to a dependency app's subscribers, which run only in the session company without backup data (ADR-046 decision 5; corpus PR 1589, IsInstallSessionTests.al:65)",
+                    "{table} in company {company}: its rows there depend on subscribers that BC runs in each company of an install session (the dependency apps' Company Triggers subscribers, and the OnAfterInitialization and OnAfterLogin subscribers System Application raises there), which without backup data run only in the session company (ADR-046 decision 5; corpus PR 1589, install-upgrade/IsInstallSessionTests.al:65)",
                     table = t.name,
                     company = company
                 ));

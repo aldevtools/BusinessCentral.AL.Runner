@@ -39,7 +39,8 @@ codeunit 52993 "IS Companies Tests"
 {
     Subtype = Test;
 
-    // The new refusal: a row the per-company install code wrote in the other company.
+    // A constant row the per-company install code wrote in the other company: the empty dependency subscriber reaches
+    // nothing, main's answer (BC writes it in each company: record/BfInstallTests.al:125-140).
     [Test]
     procedure OtherCompany_InstallRow_WithDependencyCompanyOpenSubscriber()
     var

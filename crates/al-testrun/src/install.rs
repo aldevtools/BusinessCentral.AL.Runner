@@ -459,8 +459,8 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
 /// A4 item 4 (owner decision 2026-10-19): the Company Triggers subscribers of the other installed apps run in app `app`'s
 /// install session before its per-company routines (`closures`, [`company_open`]), assumption
 /// `install-company-triggers-all-apps`. What they write, and what a per-company routine that reads it or shares a
-/// SingleInstance codeunit with them writes, relies on it: a test that touches such a table is a flagged pass. When one of
-/// them cannot run there, the routines do not run.
+/// SingleInstance codeunit with them writes ([`relying_on`]), relies on it: a test that touches such a table is a flagged
+/// pass. When one of them cannot run there, the routines do not run.
 fn assume_other_company_triggers(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
@@ -477,20 +477,22 @@ fn assume_other_company_triggers(
         .collect();
     let written: BTreeSet<u32> = others.iter().flat_map(|c| c.written.iter().copied()).collect();
     let singles: BTreeSet<usize> = others.iter().flat_map(|c| c.singles.iter().copied()).collect();
-    let mut mark = |t: u32| {
+    for t in relying_on(&written, &singles, closures)
+        .into_iter()
+        .chain(written.iter().copied())
+    {
         (out.assumed.entry(t as usize).or_default())
             .insert(al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps);
-    };
-    for &t in &written {
-        mark(t);
     }
-    for c in closures {
-        if c.read.intersection(&written).next().is_some() || c.singles.intersection(&singles).next().is_some() {
-            for &t in &c.written {
-                mark(t);
-            }
-        }
-    }
+}
+
+/// The tables the code of `closures` writes when it reads a table of `written` or reaches a SingleInstance codeunit of
+/// `singles`: what other code (`written`, `singles`: what it writes and reaches) that runs before it decides.
+fn relying_on(written: &BTreeSet<u32>, singles: &BTreeSet<usize>, closures: &[Closure]) -> BTreeSet<u32> {
+    (closures.iter())
+        .filter(|c| c.read.intersection(written).next().is_some() || c.singles.intersection(singles).next().is_some())
+        .flat_map(|c| c.written.iter().copied())
+        .collect()
 }
 
 /// [`assume_other_company_triggers`] for the partner dependency apps, whose install session raises the Company Triggers
@@ -518,28 +520,41 @@ fn assume_partner_dependency_company_triggers(
     }
 }
 
-/// Issue 9470 item 2 (owner decision 2026-11-29): in every company the install session of an app under test raises the
-/// Company Triggers, and System Application's subscribers raise OnAfterInitialization and OnAfterLogin there (corpus PR
-/// 1589, IsInstallSessionTests.al:65). Without backup data a dependency app's subscriber runs only in the session company
-/// (decision 5, `install_app_under_test`). When one exists, the tables of the apps under test that their per-company
-/// install code and the installed apps' Company Triggers subscribers write are `InstallFacts::company_open_elsewhere`:
-/// refused in the other declared companies outside install code (al-vm `companies.rs`).
+/// Issue 9470 item 2 (owner decision 2026-11-29: refuse): in every company the install session of an app under test
+/// raises the Company Triggers, and System Application's subscribers raise OnAfterInitialization and OnAfterLogin there
+/// (corpus PR 1589, IsInstallSessionTests.al:65). Without backup data the dependency apps' Company Triggers subscribers run
+/// only in the session company (decision 5, `install_app_under_test`), so in another declared company neither they nor
+/// the subscribers of the two login events run. The tables of the apps under test whose rows there depend on them are
+/// `InstallFacts::company_open_elsewhere`, refused in the other declared companies outside install code (al-vm
+/// `companies.rs`): what those subscribers can change, and what the apps under test's per-company install code and own
+/// Company Triggers subscribers write after they read such a table or reach a SingleInstance codeunit those subscribers
+/// reach ([`relying_on`]). Every other table keeps main's answer: install code writes it there as on BC
+/// (record/BfInstallTests.al:125-140).
 fn refuse_company_open_elsewhere(lowered: &Lowered, events: &al_vm::events::Registry, out: &mut InstallFacts) {
-    if company_open_subscribers(lowered, events, |o| lowered.dependency[o]).is_empty() {
+    let missing = company_open_subscribers(lowered, events, |o| lowered.dependency[o]);
+    if missing.is_empty() {
         return;
     }
-    let company_roots = plan(lowered, events, false).into_iter().flat_map(|a| a.company);
-    let written: BTreeSet<u32> = company_roots
-        .chain(company_open_subscribers(lowered, events, |_| true))
-        .flat_map(|(o, r)| crate::baseline::tables_written(lowered, o, r))
-        .collect();
-    let under_test = &out.under_test_tables;
-    let elsewhere = written
+    let missing: Vec<(usize, usize)> = missing
         .into_iter()
-        .map(|t| t as usize)
+        .chain(crate::login::install_login_subscribers(lowered, events))
+        .collect();
+    let written: BTreeSet<u32> = (missing.iter())
+        .flat_map(|&(o, r)| crate::baseline::tables_changed_or_loaded(lowered, o, r))
+        .collect();
+    let singles: BTreeSet<usize> = (missing.iter())
+        .flat_map(|&(o, r)| closure(lowered, o, r).singles)
+        .collect();
+    let own: Vec<Closure> = (plan(lowered, events, false).into_iter().flat_map(|a| a.company))
+        .chain(company_open_subscribers(lowered, events, |o| !lowered.dependency[o]))
+        .map(|(o, r)| closure(lowered, o, r))
+        .collect();
+    let relying = relying_on(&written, &singles, &own);
+    let under_test = &out.under_test_tables;
+    out.company_open_elsewhere = (written.iter().chain(&relying))
+        .map(|&t| t as usize)
         .filter(|t| under_test.contains(t))
         .collect();
-    out.company_open_elsewhere = elsewhere;
 }
 
 /// The facts of `engine`'s program, worked out at the first ask. `AL_INSTALL_FACTS=1` prints them, and the shared
@@ -767,7 +782,7 @@ fn install_app_under_test(
                 installed(lowered, o, app.app) && (with_dependencies || !lowered.dependency[o])
             });
             let open = if part == Part::Company {
-                company_open(lowered, session, skipped, with_dependencies)
+                company_open(lowered, session, skipped, with_dependencies, false)
             } else {
                 Ok(())
             };
@@ -1209,20 +1224,28 @@ pub(crate) fn company_open_subscribers(
 /// `with_dependencies` false (a company other than the session company under `--companies`): the dependency apps'
 /// subscribers do not run there without backup data (ADR-046 decision 5, amendment 2). Selected backup companies also
 /// run their subscribers (ADR-046 amendment 9). They run with the tables of `skipped` watched ([`watching_skipped`]).
+///
+/// A subscriber of an app whose install order against the installing app is not known (`InstallView`) stops the
+/// install code when its app is not a dependency app (an app under test while an app under test installs).
+/// `partner_session`: the install session of a partner dependency app (`baseline_roots::RootRun::run_app`), where such
+/// a subscriber of a partner dependency app stops it too. Every other caller skips a dependency app's subscriber of
+/// unknown order.
 pub(crate) fn company_open(
     lowered: &Lowered,
     session: &mut Session,
     skipped: &[al_vm::SkippedInstall],
     with_dependencies: bool,
+    partner_session: bool,
 ) -> Result<(), Stopped> {
     let engine = session.engine.clone();
     // What the session sees while the app installs (`InstallView::apply_ordered`, set by the caller).
     let unknown = session.apps_install_order_unknown().cloned().unwrap_or_default();
     let not_installed = session.apps_not_installed().cloned().unwrap_or_default();
     let objs = &lowered.program.objects;
-    // An app whose install order against the installing app is not known: an app under test while an app under test
-    // installs, a partner dependency app while a partner dependency app installs (`InstallView`).
-    if let Some(&(o, r)) = company_open_subscribers(lowered, &engine.events, |o| unknown.contains(&objs[o].app)).first()
+    if let Some(&(o, r)) = company_open_subscribers(lowered, &engine.events, |o| {
+        (partner_session || !lowered.dependency[o]) && unknown.contains(&objs[o].app)
+    })
+    .first()
     {
         let what = format!("Company Triggers subscriber {} in app", label(lowered, o, r));
         return Err(Stopped {
