@@ -13,7 +13,6 @@
 use super::nested_validate::{Touch, ValidateRun, ValidateSite};
 use crate::Session;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::RtType;
 use al_ir::ObjKind;
 
 /// The chain `cell_facts` checks: the codeunit procedure the field trigger calls (`straight_from_trigger`), or the subscriber
@@ -264,9 +263,7 @@ impl Session {
     /// Whether `r` has one parameter, by `var`, a record of `table`: `InsertLine(var Line)` (:235), `OnLineRequested(var Line)`
     /// (:359, :430).
     fn one_var_record_of(r: &al_ir::Routine, table: usize) -> bool {
-        r.params == 1
-            && r.by_var.first() == Some(&true)
-            && matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == table)
+        Self::one_record_param_of(r, table) && r.by_var.first() == Some(&true)
     }
 
     /// Whether `r` calls `Record.Validate` and every `Record.Validate` and `Record.Validate` with a Variant it calls runs on its
@@ -373,11 +370,7 @@ impl Session {
         }
         let (publisher_o, publisher) = (self.frames[base + 2], self.routine_at(base + 2).1);
         let (sub_o, sub) = (self.frames[base + 3], self.routine_at(base + 3).1);
-        let subscribers = self
-            .engine
-            .events
-            .subscribers_at(publisher_o, &publisher.name.to_lowercase())
-            .map_or(0, Vec::len);
+        let subscribers = self.subscribers_of(publisher_o, publisher).map_or(0, Vec::len);
         publisher_o == self.frames[base + 1]
             && self.call_stack[base + 2].event
             && Self::integration_event_measured(publisher)

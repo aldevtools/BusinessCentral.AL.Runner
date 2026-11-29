@@ -670,10 +670,7 @@ impl Session {
     /// bind by name, so a subscriber that declares only another parameter is not measured (review of PR 8304, 2026-11-22).
     /// record/validate/XRecTableProcCallers.al, corpus PR 1482, merged at 5ad2970e, not pinned yet: assumed, `Some(true)`.
     fn subscribers_measured(&self, publisher_o: usize, publisher: &Routine) -> Option<bool> {
-        let subscribers = self
-            .engine
-            .events
-            .subscribers_at(publisher_o, &publisher.name.to_lowercase())?;
+        let subscribers = self.subscribers_of(publisher_o, publisher)?;
         let measured = |s: &crate::events::Subscriber| {
             let r = &self.engine.program.objects[s.object].routines[s.routine];
             !s.manual
@@ -691,8 +688,23 @@ impl Session {
 
     /// Whether subscriber `s` declares one parameter, a record of table `table`.
     fn only_the_record(&self, s: &crate::events::Subscriber, table: usize) -> bool {
-        let r = &self.engine.program.objects[s.object].routines[s.routine];
+        Self::one_record_param_of(&self.engine.program.objects[s.object].routines[s.routine], table)
+    }
+
+    /// Whether routine `r` has one parameter, a record of table `table`.
+    pub(super) fn one_record_param_of(r: &Routine, table: usize) -> bool {
         r.params == 1 && matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == table)
+    }
+
+    /// The subscribers of the event `publisher` of object `publisher_o`, in the order of `subscribers_at`.
+    pub(super) fn subscribers_of(
+        &self,
+        publisher_o: usize,
+        publisher: &Routine,
+    ) -> Option<&Vec<crate::events::Subscriber>> {
+        self.engine
+            .events
+            .subscribers_at(publisher_o, &publisher.name.to_lowercase())
     }
 
     /// Whether the two subscribers `subscribers_measured` took are the set of the routes cells with two subscribers
@@ -704,7 +716,7 @@ impl Session {
     /// dispatch.rs: ascending codeunit id inside one app) and no code of the other ran before the read.
     fn routes_subscriber_set(&self, table: usize, publisher: &Routine, reader: (usize, usize)) -> bool {
         let objects = &self.engine.program.objects;
-        let subscribers = self.engine.events.subscribers_at(table, &publisher.name.to_lowercase());
+        let subscribers = self.subscribers_of(table, publisher);
         let Some([a, b]) = subscribers.map(Vec::as_slice) else {
             return false;
         };
