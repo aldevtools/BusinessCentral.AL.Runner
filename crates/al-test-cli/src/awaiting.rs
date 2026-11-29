@@ -172,6 +172,17 @@ pub enum Landed {
     Nothing,
 }
 
+impl Landed {
+    /// The codeunit the case runs, if it runs one.
+    pub fn codeunit(&self) -> Option<u32> {
+        match self {
+            Landed::Codeunit(cu) => Some(*cu),
+            Landed::Case(k) => Some(k.codeunit),
+            Landed::Nothing => None,
+        }
+    }
+}
+
 /// Whether awaited `case` is at `pin`, and what it then runs. A citation is there when it resolves as a pinned one
 /// (`citation::resolve`): the object by kind and name, wherever its file sits, and the member when it names one.
 pub fn landed(pin: &Pin, case: &str) -> Result<Option<Landed>, String> {
@@ -286,8 +297,11 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase]) -> Verdict {
         })
         .collect();
     if mine.is_empty() {
-        let runs = keys.iter().any(|k| matches!(k, Landed::Codeunit(_) | Landed::Case(_)));
-        return if runs { Verdict::NoOracleCase } else { Verdict::NoCases };
+        return if keys.iter().any(|k| k.codeunit().is_some()) {
+            Verdict::NoOracleCase
+        } else {
+            Verdict::NoCases
+        };
     }
     // The case as a pinned citation, so a search finds it in the code.
     let label = |c: &AwaitedCase| {

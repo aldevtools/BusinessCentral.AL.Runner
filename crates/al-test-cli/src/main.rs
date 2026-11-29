@@ -333,11 +333,7 @@ fn awaiting_assumptions(
     let mut codeunits: Vec<u32> = landed
         .iter()
         .flat_map(|(_, keys)| keys)
-        .filter_map(|k| match k {
-            Landed::Codeunit(cu) => Some(*cu),
-            Landed::Case(k) => Some(k.codeunit),
-            Landed::Nothing => None,
-        })
+        .filter_map(Landed::codeunit)
         .collect();
     codeunits.sort();
     codeunits.dedup();
