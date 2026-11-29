@@ -149,7 +149,7 @@ pub(super) enum OutDecl {
 ///   QZ_WriteTo_OutStream_ReadFromText);
 /// - without a declaration, also with XmlWriteOptions that `PreserveWhitespace(true)` set: the declaration says `utf-8`
 ///   (xml/XmlDocReadWrite.al:442-459 WriteTo_OutStream_Options);
-/// - built in code (writer TV, corpus branch al-runtime-rs-staging-tv 8ae7ac0b, corpus:"LT DE Xml ReadFrom ZeroByte"
+/// - built in code (writer TV, corpus branch al-runtime-rs-staging-tv 8ae7ac0b, corpus:"LT DE Xml Declaration Encoding"
 ///   TV_WriteToOutStream_*): with a declaration of `XmlDeclaration.Create('1.0', ..)`, `UTF-8` with standalone `yes` or
 ///   `no` is kept as written (`yes` also with those options), and `utf-16` with standalone empty or `yes`, and an empty
 ///   encoding with standalone empty, are written in UTF-16 LE with its byte order mark, the declaration as written.
@@ -203,11 +203,11 @@ pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Opti
             explicit: true,
         } if version == "1.0" => match (encoding.as_str(), standalone.as_str(), preserve) {
             ("UTF-8", "yes", _) | ("UTF-8", "no", false) => {
-                // Pinned by corpus:"LT DE Xml ReadFrom ZeroByte" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
+                // Pinned by corpus:"LT DE Xml Declaration Encoding" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
                 Some(OutDecl::Keep)
             }
             ("utf-16", "" | "yes", false) | ("", "", false) => {
-                // Pinned by corpus:"LT DE Xml ReadFrom ZeroByte" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
+                // Pinned by corpus:"LT DE Xml Declaration Encoding" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
                 Some(OutDecl::Utf16)
             }
             _ => None,

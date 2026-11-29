@@ -1,5 +1,7 @@
 //! The conversions of the run matrix cells (`al_builtins::conv`), through `ops::convert` as the runtime calls it. The values
-//! are BC's, from corpus:"LT Y31 Cv Integer".
+//! are BC's, from corpus:"LT Y31 Cv Integer", corpus:"LT Y31 Cv BigInteger", corpus:"LT Y31 Cv Decimal",
+//! corpus:"LT Y31 Cv Char", corpus:"LT Y31 Cv Byte", corpus:"LT Y31 Cv Option", corpus:"LT Y31 Cv Duration" and
+//! corpus:"LT Y31 Cv Variant".
 
 use al_builtins::conv::variant_into;
 use al_builtins::native::Signal;

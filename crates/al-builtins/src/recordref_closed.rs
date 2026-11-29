@@ -22,7 +22,7 @@ pub fn not_open(l: &LibraryValue) -> bool {
 }
 
 /// What `Clear` leaves in a new handle for the RecordRef (`record_ref`) or KeyRef that held `old`: a RecordRef that was open and
-/// a KeyRef that held a key are the states corpus PR 1411 measured (corpus:"LT UH Streams After Import", codeunit 66996); any other is
+/// a KeyRef that held a key are the states corpus PR 1411 measured (corpus:"LT UH RecordRef After Calls"); any other is
 /// kept apart from them.
 pub fn cleared(record_ref: bool, old: &LibraryValue) -> LibraryValue {
     LibraryValue::EmptiedRef(match (record_ref, old) {

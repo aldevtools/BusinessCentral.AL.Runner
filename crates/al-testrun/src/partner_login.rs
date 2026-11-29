@@ -16,7 +16,7 @@
 //! replace the ones this login made (`Session::adopt_single_instances`; corpus:"LT PL Login Singles B"/PlB_T1_FirstRead_SecondCodeunit).
 //!
 //! The partner dependency apps' "System Initialization" `OnAfterLogin` subscribers in the test
-//! session (al-runner issue 8115; pinned corpus:"LT G1S Install Session Tests", corpus:"LT PL Login Singles A"): which run
+//! session (al-runner issue 8115; pinned corpus:"LT G1S Install Session Tests", corpus:"LT PL Login Singles A", corpus:"LT PL Login Singles B"): which run
 //! (`subscribers`: off the Raise path, a session with a client and Codeunit isolation, a dependency
 //! app whose publisher is not Microsoft), merged with the apps under test's own in the event's order
 //! (`steps`, run by `install::own_login`), and what they leave (`raise`: tables they wrote refuse

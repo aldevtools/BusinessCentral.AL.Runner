@@ -287,7 +287,8 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     (2_000_000_132, "Entity Text", Provider::Stored),
     (2_000_000_205, "Object Access Intent Override", Provider::Stored),
     // Empty on a fresh tenant and ordinary to Insert, Modify and Delete, with several rows and a blank App ID (metadata/platform-tables/
-    // corpus:"LT PT Services Content": NavAppSetting_Content `count` 0, NavAppSetting_InsertModifyDelete, NavAppSetting_SeveralRowsAndBlankGuid).
+    // corpus:"LT PT Services Content"/NavAppSetting_Content#'count' 0, corpus:"LT PT Nas Mutations"/NavAppSetting_InsertModifyDelete,
+    // corpus:"LT PT Nas Mutations"/NavAppSetting_SeveralRowsAndBlankGuid).
     (2_000_000_201, "NAV App Setting", Provider::Stored),
     // Empty, and ordinary to Insert, Modify and Delete, also with another key (corpus:"LT PT OnPrem Tables"/QZ_IntelligentCloud_Read,
     // QZ_IntelligentCloud_Read; corpus:"LT Y48 Intelligent Cloud" IC_InsertModifyGet,
@@ -320,7 +321,7 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     // Insert, with triggers, is pinned: the others refuse (al-vm records.rs).
     (2_000_000_130, "Device", Provider::Stored),
     // Empty on the corpus containers, and ordinary stored tables (corpus master metadata/platform-tables/
-    // corpus:"LT Y35 Webhook Tables", onprem): Webhook Subscription and Webhook Notification take Insert, a duplicate Insert (false),
+    // corpus:"LT Y35 Webhook Tables" and corpus:"LT Y35 MCP Tool Table", onprem): Webhook Subscription and Webhook Notification take Insert, a duplicate Insert (false),
     // filters, Delete(true) and DeleteAll, and keep the rows as written, except that the platform fills a blank
     // "Application ID" of a subscription with 'NAV' (al-vm records.rs `webhook_application_id`). MCP Configuration Tool
     // takes Insert, Get, GetBySystemId, Modify, ModifyAll and Delete without a parent or object check; a Delete of an MCP
@@ -333,8 +334,8 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     (2_000_000_293, "MCP Configuration Tool", Provider::Stored),
     (2_000_000_238, "Privacy Notice Approval", Provider::Stored),
     // OnPrem; takes Insert, a duplicate Insert (false), Modify, Delete, an Insert without triggers and DeleteAll, and keeps
-    // the Blob File it is given (corpus:"LT PT OnPrem Tables" Y17_PowerBIBlob_InsertModifyDelete,
-    // Y17_PowerBIBlob_BlobRoundTrip, corpus master 97c29f86). A fresh tenant holds demo rows nothing pins: `UNSEEDED_ROWS`.
+    // the Blob File it is given (corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_InsertModifyDelete,
+    // corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip, corpus master 97c29f86). A fresh tenant holds demo rows nothing pins: `UNSEEDED_ROWS`.
     (2_000_000_144, "Power BI Blob", Provider::Stored),
     // OnPrem; a stored table that sets Default Role Center and Disable Personalization of its profile's All Profile row, with
     // two Base Application rows on a fresh tenant (corpus:"LT Y35 Tenant Profile Setting",
@@ -356,7 +357,7 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
 /// Service OData (6710) holds 29 rows and Tenant Web Service Columns (6711) 402 on a fresh tenant, only the counts are pinned
 /// (onprem metadata/PtWebServiceRows.al:237, :267 'counts before'); what Tenant Web Service Filter (6712) holds is not pinned.
 /// Power BI Blob (2000000144) holds demo rows on a fresh tenant (8 on the Linux CI containers, recorded and not asserted:
-/// corpus:"LT PT OnPrem Tables" Y17_PowerBIBlob_BlobRoundTrip); once the session's own DeleteAll without filters has emptied it, it is
+/// corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip); once the session's own DeleteAll without filters has emptied it, it is
 /// answered (al-vm `Session::is_unseeded`). Power BI Default Selection (2000000145) likewise (8 demo rows on the Linux CI
 /// containers, Ignored: PtOnPremTables.al:365, corpus master ac3499d6).
 pub const UNSEEDED_ROWS: &[u32] = &[6710, 6711, 6712, 2_000_000_144, 2_000_000_145];

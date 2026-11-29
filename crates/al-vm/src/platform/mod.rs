@@ -35,6 +35,7 @@ mod identity;
 mod ids;
 mod integer;
 mod links;
+pub use links::RECORD_LINK;
 pub(crate) mod mat;
 mod metadata;
 pub(crate) mod objects;

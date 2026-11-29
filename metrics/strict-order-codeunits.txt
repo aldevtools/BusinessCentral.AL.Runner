@@ -8,6 +8,9 @@
 # setter) as `<writer> writes-for <reader>`, one line per reader, so the strict run holds the writer while a reader
 # needs it. The edges below are the ones the corpus files' headers name. LT Y35 A1, B1, A6 and B6 pass in both orders on
 # BC 27, 28 and 29 (2026-11-29), so they are not listed.
+# A new test codeunit of one of these chains (a writer or a reader added to the corpus file) needs its own line: the
+# strict run takes only the listed codeunits, and the bump bot commits a not-passing line for an unlisted one that
+# fails in the default order, as for any new case that does not pass.
 corpus:"CU P7 A Setter" writes-for corpus:"CU P7 B Reader"
 corpus:"CU P7 B Reader"
 corpus:"LT Y56 D1 Deletes" writes-for corpus:"LT Y56 D2 Reads"
