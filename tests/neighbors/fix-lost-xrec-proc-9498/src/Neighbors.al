@@ -43,6 +43,12 @@ table 97172 "XRN Line"
                             Number.Number := 1;
                             OnModeEvent5(Rec, Number);
                         end;
+                    'event5twice':
+                        begin
+                            Number.Number := 1;
+                            OnModeEvent5(Rec, Number);
+                            OnModeEvent5(Rec, Number);
+                        end;
                     else
                         Helper.Run(Rec, Cfg.Get());
                 end;
@@ -855,6 +861,33 @@ codeunit 97175 "XRN Tests"
         Cfg.SetOuter('init');
         Line.Validate(Planned, 'P1');
         Check('J x=0/NEW/;T x=0/NEW/;P5 x=0/NEW/;');
+    end;
+
+    // Review round 2, finding 1: the trigger raises the event twice; the other subscriber assigns in the first raise, the
+    // reader reads again in the second.
+    [Test]
+    procedure TwoSubs_ReaderFirst_RaisedTwice_OtherAssigns()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        Cfg.SetOther('assign');
+        ValidateMode(Line, 'event5twice', 'direct');
+        Check('T x=0/NEW/;P5 x=0/NEW/;P5 x=0/NEW/;');
+    end;
+
+    // The same inside the Planned No. nest, after Init.
+    [Test]
+    procedure Nested_TwoSubsReaderFirst_RaisedTwice_OtherAssigns()
+    var
+        Line: Record "XRN Line";
+    begin
+        Initialize(Line);
+        Cfg.SetOther('assign');
+        Cfg.Set('event5twice', 'direct');
+        Cfg.SetOuter('init');
+        Line.Validate(Planned, 'P1');
+        Check('J x=0/NEW/;T x=0/NEW/;P5 x=0/NEW/;P5 x=0/NEW/;');
     end;
 
     // Review round 1, finding 2: what the outer trigger runs before the nest, from the report and event subscriber callers.
