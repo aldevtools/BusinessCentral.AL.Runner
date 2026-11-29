@@ -233,6 +233,27 @@ impl Session {
         }
     }
 
+    /// After `Filter.SetFilter` a top-level List page whose row triggers are OnAfterGetRecord alone and whose view holds a row
+    /// reads its window, and the runner then reads the row it stands on once more, as on a page with OnAfterGetCurrRecord
+    /// (pages/triggers/PnF04ListOpenReads.al:165 ListOpen_FilteredView `RRRRC` over two rows). On the page with
+    /// OnAfterGetRecord alone BC reads only the window over the filter and the Last after it
+    /// (pages/currpage/ListValidateFilterRefresh.al:934 List_ResetAfterTestFilterUpdateFalse `open`, page 97584: `B;C;`, the
+    /// runner `B;C;B;`); which step reads which row is not measured, so the shape refuses.
+    fn refuse_filter_landing_after_get_record_only(&self, st: &St, set_filter: bool) -> Result<(), Signal> {
+        let shape = set_filter
+            && st.borrow().host.is_none()
+            && st.borrow().cursor == Cursor::Row
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::List)
+            && self.declares_only_after_get_record(st);
+        if shape {
+            return unsupported(
+                "TestPage Filter.SetFilter on a List page whose row trigger is OnAfterGetRecord alone, when rows remain: \
+                 which rows Business Central reads after the filter is not measured",
+            );
+        }
+        Ok(())
+    }
+
     /// The page reads its rows again after the filter or the key changed, and stands on the first
     /// match (corpus testpage/TestPageFilterPosition_Tests.al:SetFilter_ExcludingTheCurrentRow_*,
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
@@ -273,6 +294,7 @@ impl Session {
             self.page_first_row(st)
         };
         self.torn_down_on_error(st, r)?;
+        self.refuse_filter_landing_after_get_record_only(st, set_filter)?;
         if set_filter && self.part_filter_runs_fn_on_new_line(st) {
             self.run_fn_controls_on_new_line(st)?;
         }

@@ -1,0 +1,3 @@
+# key	entry
+NB FL Tests::AgrList_SetFilter_RowsRemain_Refused	REFUSED TestPage Filter.SetFilter on a List page whose row trigger is OnAfterGetRecord alone
+NB FL Tests::AgrList_OpenView_SetFilter_Refused	REFUSED TestPage Filter.SetFilter on a List page whose row trigger is OnAfterGetRecord alone
