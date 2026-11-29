@@ -184,7 +184,7 @@ pub(crate) fn install_code_of(
     seen
 }
 
-fn is_single_instance(o: &al_ir::ObjectHead) -> bool {
+pub(crate) fn is_single_instance(o: &al_ir::ObjectHead) -> bool {
     o.is_kind(al_ir::ObjKind::Codeunit) && al_ir::ObjectFacts::of_properties(&o.properties).single_instance
 }
 
@@ -252,23 +252,34 @@ pub(crate) fn label(lowered: &Lowered, object: usize, routine: usize) -> String 
 }
 
 /// What one install routine's static closure touches: the tables it writes (`tables_written`), the tables it has a
-/// record of (read), and the SingleInstance codeunits it reaches.
-struct Closure {
-    written: BTreeSet<u32>,
-    read: BTreeSet<u32>,
-    singles: BTreeSet<usize>,
+/// record of (read), the SingleInstance codeunits it reaches, and the objects whose routines it runs.
+pub(crate) struct Closure {
+    pub(crate) root: (usize, usize),
+    pub(crate) written: BTreeSet<u32>,
+    pub(crate) read: BTreeSet<u32>,
+    pub(crate) singles: BTreeSet<usize>,
+    pub(crate) objects: BTreeSet<usize>,
 }
 
-fn closure(lowered: &Lowered, object: usize, routine: usize) -> Closure {
+impl Closure {
+    /// It reads a table of `written` or reaches a SingleInstance codeunit of `singles`.
+    pub(crate) fn touches(&self, written: &BTreeSet<u32>, singles: &BTreeSet<usize>) -> bool {
+        self.read.intersection(written).next().is_some() || self.singles.intersection(singles).next().is_some()
+    }
+}
+
+pub(crate) fn closure(lowered: &Lowered, object: usize, routine: usize) -> Closure {
     let objs = &lowered.program.objects;
     let mut read = BTreeSet::new();
     let mut singles = BTreeSet::new();
+    let mut objects = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut stack = vec![(object, routine)];
     while let Some((o, r)) = stack.pop() {
         if !seen.insert((o, r)) {
             continue;
         }
+        objects.insert(o);
         let obj = &objs[o];
         if is_single_instance(&objs.heads()[o]) {
             singles.insert(o);
@@ -286,9 +297,11 @@ fn closure(lowered: &Lowered, object: usize, routine: usize) -> Closure {
         lowered.calls_into(o, r, &mut stack);
     }
     Closure {
+        root: (object, routine),
         written: crate::baseline::tables_written(lowered, object, routine),
         read,
         singles,
+        objects,
     }
 }
 
@@ -477,7 +490,7 @@ fn assume_other_company_triggers(
         .collect();
     let written: BTreeSet<u32> = others.iter().flat_map(|c| c.written.iter().copied()).collect();
     let singles: BTreeSet<usize> = others.iter().flat_map(|c| c.singles.iter().copied()).collect();
-    for t in relying_on(&written, &singles, closures)
+    for t in relying_on(lowered, &written, &singles, closures)
         .into_iter()
         .chain(written.iter().copied())
     {
@@ -486,12 +499,23 @@ fn assume_other_company_triggers(
     }
 }
 
-/// The tables the code of `closures` writes when it reads a table of `written` or reaches a SingleInstance codeunit of
-/// `singles`: what other code (`written`, `singles`: what it writes and reaches) that runs before it decides.
-fn relying_on(written: &BTreeSet<u32>, singles: &BTreeSet<usize>, closures: &[Closure]) -> BTreeSet<u32> {
+/// The tables the code of `closures` writes where a write depends on other code that runs before it (`written`,
+/// `singles`: the tables it changes and the SingleInstance codeunits it reaches), write by write
+/// (`install_reliance::relying_writes`; review of PR 9620, round 2).
+fn relying_on(
+    lowered: &Lowered,
+    written: &BTreeSet<u32>,
+    singles: &BTreeSet<usize>,
+    closures: &[Closure],
+) -> BTreeSet<u32> {
+    let mut writers: BTreeMap<u32, usize> = BTreeMap::new();
+    for t in closures.iter().flat_map(|c| &c.written) {
+        *writers.entry(*t).or_default() += 1;
+    }
+    let sources = crate::install_reliance::Sources { written, singles };
     (closures.iter())
-        .filter(|c| c.read.intersection(written).next().is_some() || c.singles.intersection(singles).next().is_some())
-        .flat_map(|c| c.written.iter().copied())
+        .filter(|c| c.touches(written, singles))
+        .flat_map(|c| crate::install_reliance::relying_writes(lowered, &sources, c, |t| writers.get(&t) == Some(&1)))
         .collect()
 }
 
@@ -549,7 +573,7 @@ fn refuse_company_open_elsewhere(lowered: &Lowered, events: &al_vm::events::Regi
         .chain(company_open_subscribers(lowered, events, |o| !lowered.dependency[o]))
         .map(|(o, r)| closure(lowered, o, r))
         .collect();
-    let relying = relying_on(&written, &singles, &own);
+    let relying = relying_on(lowered, &written, &singles, &own);
     let under_test = &out.under_test_tables;
     out.company_open_elsewhere = (written.iter().chain(&relying))
         .map(|&t| t as usize)
@@ -2152,7 +2176,7 @@ impl Stopped {
 /// runner stopped. No statement stopped it, so nothing of the session language and WorkDate is set back
 /// (`stopped_state`); and where its reach shows that it can leave something else outside the database (a SingleInstance
 /// codeunit's global, other session state), the rest of the app's install code in this install session is not run
-/// ([`leaves_outside_rows`]; review of al-runner PR 8119, probe n1b).
+/// ([`unrestored_state`]; review of al-runner PR 8119, probe n1b).
 fn watching_skipped(
     lowered: &Lowered,
     session: &mut Session,
@@ -2169,30 +2193,36 @@ fn watching_skipped(
             before,
             mark,
             by_runner: false,
-            leaves: leaves_outside_rows(&session.engine.clone(), lowered, roots),
+            leaves: unrestored_state(&session.engine.clone(), lowered, roots, 0, false).map(|(o, r)| {
+                format!(
+                    "install code {} read or wrote a table whose rows are not known and was rolled back, but it can \
+                     change a SingleInstance codeunit's global or the session state, which the roll back does not set back",
+                    label(lowered, o, r)
+                )
+            }),
         }),
         // Every root it ran is rolled back, those before the one that stopped too.
         (ran, _) => ran.map_err(|stopped| Stopped { mark, ..stopped }),
     }
 }
 
-/// Why install code `roots`, rolled back after the watch hit, left something besides rows that the roll back does not set
-/// back: the reach of one of them is known and writes a global of a SingleInstance codeunit or the session state
+/// The first routine of `roots` whose reach is known and writes session state the caller does not set back: a bit of
+/// `runtime::written::state` outside `restored`, or a global of a SingleInstance codeunit unless `single_instance_restored`
 /// (`runtime::written::reach_facts`; probe n1b of the review of al-runner PR 8119). A global of another codeunit ends with
 /// its instance. A reach that is not known keeps main's result: only its rows are rolled back.
-fn leaves_outside_rows(engine: &Engine, lowered: &Lowered, roots: &[(usize, usize)]) -> Option<String> {
+pub(crate) fn unrestored_state(
+    engine: &Engine,
+    lowered: &Lowered,
+    roots: &[(usize, usize)],
+    restored: u16,
+    single_instance_restored: bool,
+) -> Option<(usize, usize)> {
     let index = engine.derived(|| crate::runtime::written::ReachIndex::new(&engine.events, lowered));
-    roots.iter().find_map(|&(o, r)| {
+    roots.iter().copied().find(|&(o, r)| {
         let facts = crate::runtime::written::reach_facts(&engine.events, lowered, &index, o, r);
-        let single_instance_global = facts.globals_written.iter().any(|&(g, _)| crate::login::single_instance(lowered, g));
-        let leaves = facts.unknown.is_none() && (single_instance_global || facts.state_writes != 0);
-        leaves.then(|| {
-            format!(
-                "install code {} read or wrote a table whose rows are not known and was rolled back, but it can change a \
-                 SingleInstance codeunit's global or the session state, which the roll back does not set back",
-                label(lowered, o, r)
-            )
-        })
+        let single_instance_global = !single_instance_restored
+            && facts.globals_written.iter().any(|&(g, _)| crate::login::single_instance(lowered, g));
+        facts.unknown.is_none() && (single_instance_global || facts.state_writes & !restored != 0)
     })
 }
 

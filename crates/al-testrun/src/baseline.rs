@@ -670,6 +670,34 @@ pub(crate) fn recordref_opens(lowered: &Lowered, o: usize, r: usize) -> Option<B
 use al_builtins::value::RtType;
 use al_ir::{Arg, Expr, Place, Stmt};
 
+/// The variable place `p` is or indexes into (`Local` or `Global`); `None` for a field and for the variable of another
+/// object's instance (ADR-023: page and report extension code, which no install routine runs).
+pub(crate) fn variable_of(p: &Place) -> Option<&Place> {
+    match p {
+        Place::Local(_) | Place::Global(_) => Some(p),
+        Place::Index(inner, _) => variable_of(inner),
+        Place::Field(..) | Place::BaseGlobal(_) | Place::ExtGlobal(..) | Place::RecGlobal(..) => None,
+    }
+}
+
+/// The table of the record variable (not declared temporary) place `p` is, among `locals` and `globals`.
+pub(crate) fn record_table(locals: &[al_ir::Slot], globals: &[al_ir::Slot], p: &Place) -> Option<u32> {
+    let ty = match variable_of(p)? {
+        Place::Local(i) => &locals.get(*i)?.ty,
+        Place::Global(i) => &globals.get(*i)?.ty,
+        _ => return None,
+    };
+    match ty {
+        RtType::Record(t, false) => Some(*t),
+        _ => None,
+    }
+}
+
+/// The record methods [`tables_written`] counts as writes; `Delete` and `DeleteAll` too when `deletes`.
+pub(crate) fn is_record_write(method: &str, deletes: bool) -> bool {
+    matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll") || (deletes && matches!(method, "Delete" | "DeleteAll"))
+}
+
 /// The walk of [`tables_written_in`] over one routine body.
 struct WriteWalk<'a> {
     locals: &'a [al_ir::Slot],
@@ -749,25 +777,8 @@ impl WriteWalk<'_> {
             Some(RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef))
         )
     }
-    fn root(p: &Place) -> Option<&Place> {
-        match p {
-            Place::Local(_) | Place::Global(_) => Some(p),
-            Place::Index(inner, _) => Self::root(inner),
-            // The base object's variable (ADR-023): page and report extension code, which no
-            // install routine runs.
-            Place::Field(..) | Place::BaseGlobal(_) | Place::ExtGlobal(..) | Place::RecGlobal(..) => None,
-        }
-    }
     fn record_of(&self, p: &Place) -> Option<u32> {
-        let ty = match Self::root(p)? {
-            Place::Local(i) => &self.locals.get(*i)?.ty,
-            Place::Global(i) => &self.globals.get(*i)?.ty,
-            _ => return None,
-        };
-        match ty {
-            RtType::Record(t, false) => Some(*t),
-            _ => None,
-        }
+        record_table(self.locals, self.globals, p)
     }
     fn arg(&mut self, a: &Arg) {
         match a {
@@ -848,9 +859,7 @@ impl WriteWalk<'_> {
                 if let Some(r) = receiver {
                     if let Some(rest) = id.name().strip_prefix("Record.") {
                         let method = rest.split('#').next().unwrap_or("");
-                        if matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll")
-                            || (self.deletes && matches!(method, "Delete" | "DeleteAll"))
-                        {
+                        if is_record_write(method, self.deletes) {
                             let place = match &**r {
                                 Arg::Ref(p) => Some(p),
                                 Arg::Value(Expr::Load(p)) => Some(p),

@@ -296,6 +296,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
 - `install.rs`: The install code of each app. Entry: `plan`.
 - `install_orders.rs`: The install order of apps with no dependency path. Entry: `split_microsoft`, `install_partner_apps`.
+- `install_reliance.rs`: Which writes of an install routine depend on code that runs before it in the install session. Entry: `relying_writes`.
 - `install_proof.rs`: The influence graph of a partner group's installs and its units. Entry: `Graph::of`.
 - `install_subsets.rs`: The runs that prove a group's install does not depend on order. Entry: `Proof::settle`.
 - `impact_static.rs`: Static selection: the graph of routines, objects. Entry: `Graph`.

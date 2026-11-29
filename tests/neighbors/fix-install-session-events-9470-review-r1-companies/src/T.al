@@ -131,6 +131,34 @@ codeunit 53429 "IS R1 Constant Install"
     end;
 }
 
+table 53430 "IS R1 After Exit"
+{
+    fields
+    {
+        field(1; K; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+}
+
+codeunit 53431 "IS R1 Exit Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Row: Record "IS R1 After Exit";
+        F: Codeunit "IS R1 Flag";
+    begin
+        if F.IsSet() then
+            exit;
+        Row.K := 'X';
+        Row.Insert();
+    end;
+}
+
 codeunit 53427 "IS R1 Companies Tests"
 {
     Subtype = Test;
@@ -145,8 +173,8 @@ codeunit 53427 "IS R1 Companies Tests"
         Flagged.Get('SET');
     end;
 
-    // A constant row written by install code that also reads the dependency's SingleInstance flag: the static reach does
-    // not tell which of its writes the flag decides, so all of them are refused in the other company.
+    // A constant row written by install code that also reads the dependency's SingleInstance flag: the flag decides
+    // neither whether nor what it writes, so BC writes it in each company (record/BfInstallTests.al:125-140), main's answer.
     [Test]
     procedure OtherCompany_ConstantRow_SameRoutineReadsFlag()
     var
@@ -195,5 +223,16 @@ codeunit 53427 "IS R1 Companies Tests"
     begin
         Constant.ChangeCompany('IS R1 Other Co');
         Constant.Get('X');
+    end;
+
+    // A constant row after `if F.IsSet() then exit;`: the flag decides whether it is written, refused in the other company.
+    [Test]
+    procedure OtherCompany_RowUnderFlagBranch()
+    var
+        Row: Record "IS R1 After Exit";
+    begin
+        Row.ChangeCompany('IS R1 Other Co');
+        if Row.Get('X') then
+            Error('the row exists in the other company');
     end;
 }

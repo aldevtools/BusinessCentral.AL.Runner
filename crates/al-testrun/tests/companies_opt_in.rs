@@ -1069,3 +1069,46 @@ fn a_microsoft_install_on_a_backup_keeps_mains_run_beside_an_unrelated_microsoft
     );
     all_pass(&o);
 }
+
+// Review of PR 9620, round 2, H1: reliance is worked out per write. A constant row the install code writes beside a read of
+// the dependency's SingleInstance flag depends on it in neither control flow nor value: it keeps main's answer, BC's
+// (record/BfInstallTests.al:125-140). A row after `if F.IsSet() then exit;` depends on the flag and stays refused.
+const FLAG_DEP: &str = "codeunit 60802 DepFlag { SingleInstance = true; var Flag: Boolean;
+        procedure Set() begin Flag := true; end; procedure IsSet(): Boolean begin exit(Flag); end; }
+    codeunit 60801 DepSubs {
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+    local procedure OnOpen() var F: Codeunit DepFlag; begin F.Set(); end; }";
+
+/// An app whose per-company install code runs `body` (with `Fl: Record Flagged; C: Record Constant; F: Codeunit DepFlag`),
+/// and a test that reads the constant row 'X' in the other company.
+fn constant_row_app(body: &str) -> String {
+    format!(
+        "{COMPANY_TABLE}
+        table 60911 Flagged {{ fields {{ field(1; K; Code[20]) {{ }} }} }}
+        table 60912 Constant {{ fields {{ field(1; K; Code[20]) {{ }} }} }}
+        codeunit 60913 Inst {{ Subtype = Install;
+            trigger OnInstallAppPerCompany() var Fl: Record Flagged; C: Record Constant; F: Codeunit DepFlag;
+            begin {body} end; }}
+        codeunit 60102 T {{ Subtype = Test;
+            [Test] procedure ConstantInTheOtherCompany() var C: Record Constant; begin C.ChangeCompany('My Company'); C.Get('X'); end; }}"
+    )
+}
+
+#[test]
+fn a_constant_row_beside_a_read_of_the_dependency_flag_keeps_mains_answer_in_the_other_company() {
+    let main = constant_row_app(
+        "Fl.K := 'NOT SET'; if F.IsSet() then Fl.K := 'SET'; Fl.Insert(); C.K := 'X'; C.Insert();",
+    );
+    let o = outcomes_of_apps(&[("dep", &[], FLAG_DEP), ("main", &["dep"], &main)]);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+}
+
+#[test]
+fn a_row_after_an_exit_on_the_dependency_flag_is_refused_in_the_other_company() {
+    let main = constant_row_app("if F.IsSet() then exit; C.K := 'X'; C.Insert();");
+    let o = outcomes_of_apps(&[("dep", &[], FLAG_DEP), ("main", &["dep"], &main)]);
+    assert!(
+        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("Constant in company My Company")),
+        "{o:?}"
+    );
+}
