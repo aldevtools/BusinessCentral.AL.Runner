@@ -3,23 +3,24 @@
 # NumberSequence values per test codeunit). Each pass runs these test codeunits once more, alone, with
 # --strict-order, and their cases take that outcome. They must pass there; they get no not-passing line.
 # One codeunit citation token per line (ADR-065 amendment 2; --check-citations resolves it, a bump rewrites it).
-# Owner decision, 2026-11-09. List the codeunits that write the state too (the P7 setter), so the strict run holds
-# the writer.
-corpus:"CU P7 A Setter"
+# Owner decision, 2026-11-09. A codeunit whose cases pass in both orders may not be listed (ADR-070 decision 5); the
+# run fails on it. The exception is a writer: list a codeunit that writes the state a listed reader reads (the P7
+# setter) as `<writer> writes-for <reader>`, one line per reader, so the strict run holds the writer while a reader
+# needs it. The edges below are the ones the corpus files' headers name. LT Y35 A1, B1, A6 and B6 pass in both orders on
+# BC 27, 28 and 29 (2026-11-29), so they are not listed.
+corpus:"CU P7 A Setter" writes-for corpus:"CU P7 B Reader"
 corpus:"CU P7 B Reader"
-corpus:"LT Y56 D1 Deletes"
-corpus:"LT Y56 D2 Reads"
+corpus:"LT Y56 D1 Deletes" writes-for corpus:"LT Y56 D2 Reads"
+corpus:"LT Y56 D1 Deletes" writes-for corpus:"LT Y56 D3 Reads"
+corpus:"LT Y56 D2 Reads" writes-for corpus:"LT Y56 D3 Reads"
 corpus:"LT Y56 D3 Reads"
-corpus:"LT Y56 R1 Restarts"
-corpus:"LT Y56 R2 Reads"
+corpus:"LT Y56 R1 Restarts" writes-for corpus:"LT Y56 R2 Reads"
+corpus:"LT Y56 R1 Restarts" writes-for corpus:"LT Y56 R3 Reads"
+corpus:"LT Y56 R2 Reads" writes-for corpus:"LT Y56 R3 Reads"
 corpus:"LT Y56 R3 Reads"
-corpus:"LT Y35 A0 Prepare"
-corpus:"LT Y35 A1 OnRun Writes"
-corpus:"LT Y35 B1 Reads OnRun"
-corpus:"LT Y35 A2 Test Writes"
+corpus:"LT Y35 A0 Prepare" writes-for corpus:"LT Y35 B2 Reads Test"
+corpus:"LT Y35 A2 Test Writes" writes-for corpus:"LT Y35 B2 Reads Test"
 corpus:"LT Y35 B2 Reads Test"
-corpus:"LT Y35 A6 Hub OnRun"
-corpus:"LT Y35 B6 Hub Reads"
-corpus:"LT BI XH Plain"
-corpus:"LT BI XH Own"
+corpus:"LT BI XH Plain" writes-for corpus:"LT BI XH Reader"
+corpus:"LT BI XH Own" writes-for corpus:"LT BI XH Reader"
 corpus:"LT BI XH Reader"

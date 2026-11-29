@@ -47,7 +47,7 @@ mod validate_event_xrec;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-pub(crate) use running_call_xrec::{XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
+pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
 pub(crate) use by_value_view::{ByValueCall, EventArg, by_value_mark, primary_view};
@@ -68,6 +68,7 @@ pub(crate) use initial::{InitialFields, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
+mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
 
@@ -1257,7 +1258,14 @@ impl Session {
         {
             WriteOutcome::Done => {
                 self.deletes += 1;
-                self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before);
+                self.note_write(
+                    rec,
+                    t,
+                    crate::state::TxWriteKind::Delete,
+                    &pk,
+                    before,
+                    (None, Vec::new()),
+                );
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;
                 }
@@ -1614,9 +1622,13 @@ impl Session {
         xrec: Option<&Rec>,
     ) -> Result<(), Signal> {
         let entered = !self.dirty_frames.is_empty() && self.dirty_trigger_enter(rec, xrec);
+        let stamped = self.write_trigger_starts(object, routine, rec);
         let r = self
             .call_on_record(object, routine, rec.clone(), xrec, Vec::new())
             .map(|_| ());
+        if stamped {
+            self.write_trigger_runs.pop();
+        }
         self.dirty_trigger_exit(entered);
         r
     }
@@ -1882,7 +1894,7 @@ impl Session {
         // PnC02Filters.al:FindEqual_OutsideFilter and record/crud/RcAMisc.al:MarkedOnly_With_Find_Get_And_Order).
         let passes = self.row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
-        let origin = self.load_origin(version, [via_get, via_sysid, via_find]);
+        let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
         let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
@@ -2429,9 +2441,7 @@ impl Session {
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec);
         }
-        if !self.ext_before_watch.borrow().is_empty() {
-            self.note_ext_before_touch(Some(method), rec);
-        }
+        self.note_record_touch(Some(method), rec);
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);

@@ -41,7 +41,7 @@ fn every_codeunit_of_the_strict_order_list_is_a_test_codeunit() {
     let oracle = std::fs::read_to_string(root.join("oracle/oracle.toml")).unwrap();
     let cfg = al_test_cli::config::OracleFile::parse(&oracle).unwrap();
     let tests = root.join(&cfg.corpus_repo).join("tests");
-    let names = al_test_cli::strict_order::load(&root).unwrap();
+    let names = al_test_cli::strict_order::load(&root).unwrap().codeunits;
     assert!(
         !names.is_empty(),
         "{} lists no codeunit",
