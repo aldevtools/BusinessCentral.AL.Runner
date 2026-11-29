@@ -69,7 +69,6 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
             "the test runner reads its tests from the Test Runner app's tables, which this run does not have".into(),
         );
     };
-    let text = |s: &str| Value::Text(s.to_string().into());
     let refused = |e: Signal| format!("writing the test runner's rows was refused: {}", e.describe());
     // A unit that starts from what an earlier codeunit left (Disabled isolation, an OnRun under runner 130450) finds
     // that codeunit's rows: the suite starts over, one codeunit per suite (what earlier codeunits' rows hold on BC is
@@ -95,37 +94,35 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     // on any database event or the Rename bit while a global of an instance with that entry's mark was read, and such a
     // read while the rows are deleted and inserted. Either refuses the unit. A setup ask that turns on nothing, and an ask
     // or write that reads no such global, is main's.
-    let kept = al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache;
-    let kept_read =
-        |session: &Session, read: &[usize]| read.iter().copied().find(|&c| session.single_holds_assumed(c, kept));
-    let kept_refusal = |what: String, c: usize| {
-        refused(Signal::unsupported(format!(
-            "{what} read the state of {}, a login cache kept through assumption partner-login-wrapper-empty-cache, a \
+    let entry = al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache;
+    // `Err` with the refusal of `what` when `read` holds a codeunit whose instance carries the entry's mark.
+    let kept = |session: &Session, read: &[usize], what: &dyn Fn() -> String| {
+        let Some(c) = read.iter().copied().find(|&c| session.single_holds_assumed(c, entry)) else {
+            return Ok(());
+        };
+        Err(refused(Signal::unsupported(format!(
+            "{} read the state of {}, a login cache kept through assumption partner-login-wrapper-empty-cache, a \
              shape no probe measured",
+            what(),
             program.objects[c].name
-        )))
+        ))))
     };
     for t in [lines, suites] {
         let name = &program.objects[t].name;
         let (on, read) = session.database_triggers_on(t).map_err(refused)?;
-        if let Some(c) = kept_read(session, &read).filter(|_| on) {
-            return Err(kept_refusal(
+        if on {
+            kept(session, &read, &|| {
                 format!(
                     "the Global Triggers setup of table \"{name}\", which turns on a database event or the Rename bit,"
-                ),
-                c,
-            ));
+                )
+            })?;
         }
         let (deleted, read) = session.marked_reads_in(|s| s.delete_all_rows(t));
-        if let Some(c) = kept_read(session, &read) {
-            return Err(kept_refusal(format!("the reset of table \"{name}\""), c));
-        }
+        kept(session, &read, &|| format!("the reset of table \"{name}\""))?;
         deleted.map_err(refused)?;
     }
     let (inserted, read) = session.marked_reads_in(|s| insert_rows(s, (runner, object, selected), (lines, suites)));
-    if let Some(c) = kept_read(session, &read) {
-        return Err(kept_refusal("the inserts of the test runner's rows".into(), c));
-    }
+    kept(session, &read, &|| "the inserts of the test runner's rows".into())?;
     inserted.map_err(refused)?;
     // The page's record: blank but for the suite (`CommandLineTestTool.Page.al:353-375`).
     let rec = session.record_with(lines, &[(1, text(SUITE))]).map_err(refused)?;
@@ -143,7 +140,6 @@ fn insert_rows(
     let engine = session.engine.clone();
     let program = &engine.program;
     let obj = &program.objects[object];
-    let text = |s: &str| Value::Text(s.to_string().into());
     let id = obj.id.unwrap_or(0) as i32;
     session.insert_row(
         suites,
@@ -187,6 +183,11 @@ fn insert_rows(
         )?;
     }
     Ok(())
+}
+
+/// A Text value of `s`.
+fn text(s: &str) -> Value {
+    Value::Text(s.to_string().into())
 }
 
 /// `Test Suite Mgt.`.RunNextTest(`rec`), as page 130455's action calls it.
