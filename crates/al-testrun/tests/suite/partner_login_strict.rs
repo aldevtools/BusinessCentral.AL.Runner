@@ -1,6 +1,6 @@
 //! The partner dependency apps' login subscribers in the strict-order lane (al-runner issue 8115, scenario s09; review of
 //! al-runner PR 8138, probes p2/s_set, s_none, s_bumpfn). The login sets `Cnt` to 10 in every session; in BC's order the
-//! value an earlier test codeunit left wins (`Session::adopt_single_instances`; PlLoginSingleTests.al:109-128). In the
+//! value an earlier test codeunit left wins (`Session::adopt_single_instances`; corpus:"LT PL Login Singles B"/PlB_T1_FirstRead_SecondCodeunit). In the
 //! default order each test codeunit starts with fresh SingleInstance state and its own login (ADR-066 amendment 12).
 
 use al_sema::workspace::AppSource;
@@ -13,7 +13,7 @@ const SYS: &str = "codeunit 150 \"System Initialization\" { procedure Raise() be
         [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
         local procedure InitCompany() var S: Codeunit \"System Initialization\"; begin S.Raise(); end; }";
 
-/// The SingleInstance codeunit has the pinned globals (PlXaLoginSingles.al:12-19).
+/// The SingleInstance codeunit has the pinned globals (corpus:"LT PL XA Singles").
 const PARTNER: &str =
     "codeunit 60904 Cache { SingleInstance = true; var Cnt: Integer; Names: List of [Text]; Txt: Text; Calls: Integer;
         procedure Set(N: Integer) begin Cnt := N; end; procedure GetCount(): Integer begin exit(Cnt); end;
@@ -120,7 +120,7 @@ fn a_codeunit_that_reads_the_login_value_and_writes_hands_it_on() {
     assert_passes(&run(&tests("if C.GetCount() = 10 then C.Set(11);", 11)));
 }
 
-// PlLoginSingleTests.al:109-128: BC runs the login once per session and keeps the single across test codeunits, so B
+// corpus:"LT PL Login Singles B"/PlB_T1_FirstRead_SecondCodeunit: BC runs the login once per session and keeps the single across test codeunits, so B
 // reads the 11 that A's `Cnt += 1` left.
 #[test]
 fn a_later_codeunit_reads_the_value_an_earlier_codeunit_bumped_in_bcs_order() {

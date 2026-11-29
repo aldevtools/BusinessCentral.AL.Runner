@@ -1,5 +1,5 @@
 //! `Format`, StrSubstNo, Message and Error `%n` in code of a Decimal table field with AutoFormatType 11
-//! (format-evaluate/Y43AfType11.al, corpus PR 966, en-US, BC 27.5, 28.5, 29.0 and SaaS): the
+//! (corpus:"LT Y43 AF11 Tests", corpus PR 966, en-US, BC 27.5, 28.5, 29.0 and SaaS): the
 //! AutoFormatExpression, evaluated at each call, is the format string of `Format(Value, 0, Expression)`. Pinned:
 //! - format number 0 without a length: a literal (`Lit11`), a procedure of a global record of a table extension (`Ext11`,
 //!   once per call: `Ext11_CallCount`), a procedure of the row (`Own11`) and a string without a Precision code (`Ext11Int`);
@@ -7,8 +7,8 @@
 //! - format numbers 1, 2 and 9 of `<Precision,a:b><Standard Format,0>`: the same text without the thousands separator
 //!   (`Ext11_Format`);
 //! - format number 9 of `<precision, a:b><standard format, 0>` the same way (`7.00` for 7 with 2:2, `8` for 7.5 with 0:0), and of a
-//!   blank expression as a plain Decimal (`7`) (pages/controls/AutoFormatProcedureControl.al:260, :279, :298, the `close-edit`
-//!   step that formats the stored field with `Format(Amount, 0, 9)`, :215).
+//!   blank expression as a plain Decimal (`7`) (corpus:"PG6 AF Procedure Control"/Base_TwoDecimals_ReadSetAssert, corpus:"PG6 AF Procedure Control"/Base_EmptyFormat_ReadSetAssert, corpus:"PG6 AF Procedure Control"/Base_ZeroDecimals_ReadSetAssert, the `close-edit`
+//!   step that formats the stored field with `Format(Amount, 0, 9)`, corpus:"PG6 AF Procedure Control"/StoredAmount).
 //!
 //! A length, any other format number and the format numbers 1, 2 and 9 of any other expression are refused.
 //!
@@ -39,7 +39,7 @@ pub(crate) fn format(ctx: &mut dyn Ctx, args: &[Value], expr: &str) -> Result<Va
         f(ctx, None, &mut a)
     };
     if expr.trim().is_empty() {
-        // Format number 9 of a blank expression: AutoFormatProcedureControl.al:279 `close-edit` `7`.
+        // Format number 9 of a blank expression: corpus:"PG6 AF Procedure Control"/Base_EmptyFormat_ReadSetAssert `close-edit` `7`.
         if number == 9 {
             return run(
                 ctx,
@@ -60,7 +60,7 @@ pub(crate) fn format(ctx: &mut dyn Ctx, args: &[Value], expr: &str) -> Result<Va
         vec![args[0].clone(), Value::Integer(0), Value::Text(expr.to_string().into())],
     )?;
     // Numbers 1, 2 and 9 drop the thousands separator of the measured `<Precision,a:b><Standard Format,0>` forms
-    // (format-evaluate/Y43AfType11.al:187-206; the lower-case spaced spelling for 9, format-evaluate/P144FormatCodes.al:111-113).
+    // (corpus:"LT Y43 AF11 Tests"/Y43_G412_Ext11_Format; the lower-case spaced spelling for 9, corpus:"LT P144 Format Codes"/P144_Int_Precision).
     match number {
         0 => Ok(text),
         1 | 2 | 9 if precision_standard_0(expr) || (number == 9 && lower_spaced_precision_standard_0(expr)) => {
@@ -83,7 +83,7 @@ fn precision_standard_0(expr: &str) -> bool {
     )
 }
 
-/// `<precision, a:b><standard format, 0>` with digits `a` and `b`, the spelling AutoFormatProcedureControl.al:260 and :298 measure.
+/// `<precision, a:b><standard format, 0>` with digits `a` and `b`, the spelling corpus:"PG6 AF Procedure Control"/Base_TwoDecimals_ReadSetAssert, corpus:"PG6 AF Procedure Control"/Base_ZeroDecimals_ReadSetAssert measure.
 fn lower_spaced_precision_standard_0(expr: &str) -> bool {
     digits_pair(
         expr.strip_prefix("<precision, ")

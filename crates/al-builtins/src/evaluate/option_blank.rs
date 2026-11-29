@@ -21,8 +21,8 @@ pub(super) struct BlankCall<'a> {
 /// A blank text (its trimmed form is empty) into an Option field with captions `captions` and members `names`: the position of
 /// the member it names, `None` when it names none (the text is rejected).
 /// The members with a blank name or a blank caption decide:
-/// - none: rejected (format-evaluate/P131EvalOption.al:146, a field without a blank member rejects `''`);
-/// - the first of them named `" "` with the caption `' '`: that member (P131EvalOption.al:107-108, `''` and `' '`;
+/// - none: rejected (corpus:"LT P131 Eval Opt"/P131_EvaluateOption_FieldCaptionsDifferentWords, a field without a blank member rejects `''`);
+/// - the first of them named `" "` with the caption `' '`: that member (corpus:"LT P131 Eval Opt"/P131_EvaluateOption_FieldWithCaptions, `''` and `' '`;
 ///   OptionEvaluateCaptions.al:192 BlanksAndPrefixes, a TAB alone);
 /// - on the assumption [`Assumption::OptionBlankTextBlankCaptions`] (al-runner issue 8354; corpus PR 1577,
 ///   format-evaluate/EvalOptionBlankCaptions.al OBC_Option_*), for a field named directly with a plain OptionCaption, under

@@ -141,7 +141,7 @@ fn a_chain_whose_members_use_single_instance_state_keeps_it_from_member_to_membe
 
 /// ADR-070 (gap 1 of its review, numbers-only members with fresh state, closed): members that are in the chain only for
 /// the numbers their tests take keep the walk's single instances like every other codeunit of the strict walk, and none
-/// is flagged (P7: codeunits/TestCuP7BReader.al:24-37 against TestCuP7ASetter.al:24-58).
+/// is flagged (P7: corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows).
 #[test]
 fn members_that_take_numbers_keep_the_single_instances_in_the_strict_walk() {
     let rt = run(
@@ -171,7 +171,7 @@ fn members_that_take_numbers_keep_the_single_instances_in_the_strict_walk() {
 }
 
 /// ADR-070: a member that takes numbers and needs the SingleInstance state an earlier member left (P7:
-/// codeunits/TestCuP7BReader.al:24-37 against TestCuP7ASetter.al:24-58) runs once, in BC's order, and passes unflagged
+/// corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows) runs once, in BC's order, and passes unflagged
 /// in the strict walk.
 #[test]
 fn a_member_that_takes_numbers_and_needs_an_earlier_members_state_passes_unflagged_in_the_strict_walk() {

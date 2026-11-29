@@ -2,7 +2,7 @@
 //! not on the field's type ([`AtSignRows`]). The cells: corpus PR 1495 (merged, not pinned yet at
 //! 93fa2e44cdc1ccfd94b50bdbef1659f1892f195e), pages/background-tasks/BgTaskQueryCache.al (BQ Tests
 //! 9b and 9c) and record/filters/AtSignAloneReads.al, AtSignAloneMethods.al and AtSignAloneTypes.al. A Text field of a temporary
-//! record is pinned (record/filters/WcInvalidFilterExpr.al:66-111: `@` keeps every row, `<>@` none); every other answer here runs
+//! record is pinned (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed, corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_NotEqualCaseInsensitive: `@` keeps every row, `<>@` none); every other answer here runs
 //! under the assumption `at-sign-alone-database-blank`. A reader that knows how its rows are read rewrites the filter here; any
 //! other (a platform table its provider serves, a CRM table's connection, a query's own check, CalcSums or a TableRelation over a
 //! FlowField filter) keeps the filter as it is: a Text field keeps main's answer and `@` alone on a Code field refuses

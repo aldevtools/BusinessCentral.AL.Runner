@@ -11,8 +11,8 @@ use crate::value::Value;
 use rust_decimal::Decimal;
 
 /// A quotient keeps 18 significant digits, rounded at the last one
-/// (types/TestDateRoundFormatStringContracts.al:Decimal_Division_KeepsEighteenSignificantDigits), and carries no
-/// trailing zeros (types/decimal-integer/ScT70056.al:Integer_DivisionResult `value 3.5`). One past the range of a
+/// (corpus:"Probe Date Round Format"/Decimal_Division_KeepsEighteenSignificantDigits), and carries no
+/// trailing zeros (corpus:"LT ScT Int Arith"/Integer_DivisionResult `value 3.5`). One past the range of a
 /// Decimal is `decimal_overflow::past_decimal_range`'s; one whose round-up passes it, `quotient_at_limit`'s.
 fn quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Result<Decimal, Signal> {
     let Some(q) = a.checked_div(b) else {
@@ -30,7 +30,7 @@ fn quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Result<Deci
 
 /// The quotient of `l` and `r` (their values `a` and `b`) where a side whose `keep_*` is set is a whole number of up to
 /// 19 digits (a BigInteger, a Duration's milliseconds). Whether BC keeps such a side to 18 digits first is pinned only
-/// where the quotient is the same either way (types/decimal-integer/DecimalDigits.al:309-310 `b62p1 / 3 back`, a
+/// where the quotient is the same either way (corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands `b62p1 / 3 back`, a
 /// BigInteger); a quotient that differs refuses (issues 8349, 8423).
 pub(super) fn whole_quotient(
     (l, a, keep_l): (&Value, Decimal, bool),
@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn a_duration_quotient_the_kept_digits_do_not_change_keeps_its_value() {
         let d = |ms: i64, r: Value| arith(Arith::Div, &Value::Duration(ms), &r);
-        // types/duration/D_Duration.al:354-370: 90000 ms / 7 and / 4.
+        // corpus:"LT P85 Duration Arith"/Duration_Arithmetic: 90000 ms / 7 and / 4.
         assert!(
             matches!(d(90_000, Value::Integer(7)), Ok(Value::Decimal(q)) if q.to_string() == "12857.1428571428571")
         );
@@ -95,7 +95,7 @@ mod tests {
     }
 
     /// A BigInteger of more than 18 digits divided by a number: the quotient is answered only where it does not depend
-    /// on whether the BigInteger is first kept to 18 digits (types/decimal-integer/DecimalDigits.al:309-310 `b62p1 / 3 back`);
+    /// on whether the BigInteger is first kept to 18 digits (corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands `b62p1 / 3 back`);
     /// `9223372036854775807L / 2` is not pinned (issue 8349) and refuses.
     #[test]
     fn a_biginteger_quotient_that_depends_on_the_kept_digits_refuses() {

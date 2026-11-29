@@ -1,14 +1,14 @@
 //! What a test codeunit under runner 130450 leaves for the later codeunits besides what its OnRun trigger wrote: the numbers
 //! its tests took from older number sequences. The codeunit's rollback does not give them back, while it drops the tests'
-//! new sequences and their isolated storage writes (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al:30-31,
-//! C302_B2_TestWritesStorage :447-457).
+//! new sequences and their isolated storage writes (testlibraries the file header of corpus:"LT Y35 A0 Prepare",
+//! C302_B2_TestWritesStorage corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage).
 
 use super::run::{CARRIED, Carried};
 
 /// What the `OnRun` trigger of a codeunit under runner 130450 left, right after it ran (`run.rs`): `start` is the state
 /// captured before it, `baseline` the one the codeunit's session started from, and `changes_from` the store's change
 /// counter before OnRun. OnRun ran outside the codeunit isolation: the later codeunits start from what it left, committed
-/// and open, whatever the tests do (codeunits/run-onrun/RqIsolationModes.al:357-369 #else).
+/// and open, whatever the tests do (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else).
 pub(super) fn onrun_left(
     session: &mut al_vm::Session,
     start: &al_vm::Baseline,
@@ -29,8 +29,8 @@ pub(super) fn onrun_left(
         tables: session.store_mut().tables_changed_since(changes_from),
         unfinished: None,
         // Isolated storage and number sequences carry as the rows do, committed and open
-        // (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al C301_B1_OnRunCommittedStorage,
-        // C301_B1_OnRunSequences, C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
+        // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
+        // corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
         // starts from this baseline (`corpus.rs`, `Carried::everything`).
         storage_why: None,
         everything,

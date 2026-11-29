@@ -1,5 +1,5 @@
 //! The standard format numbers of a RecordId: 0 and 1 format the key values as format 0 does, 2 and 9 with that number, and 3
-//! to 8 do not exist (types/operators-expressions/P79RecordId.al:183-200 TryFmt, :330-346 CodeKey_FormatNumbers and
+//! to 8 do not exist (corpus:"LT P79 RId Format Numbers"/TryFmt, corpus:"LT P79 RId Format Numbers"/F, corpus:"LT P79 RId Format Numbers"/TryCustom TryFmt, corpus:"LT P79 RId Format Numbers"/CompositeKey_FormatNumbers CodeKey_FormatNumbers and
 //! DateKey_FormatNumbers). 10 is the bookmark ([`bookmark_text`]). Any other number is not pinned and refused.
 
 use super::{FormatCtx, FormatFail, no_such_format};
@@ -17,7 +17,7 @@ pub(super) fn recordid_key_standard(standard: i32) -> Result<i32, FormatFail> {
 }
 
 /// `Format(RecordId, 0, 10)`: the bookmark of the key as GetUrl writes it, unescaped (`17;D2sBAAJ7/0EALQAx`; the blank RecordId
-/// of a Code key `11;D2sBAAJ7`; format-evaluate/Y49RecordIdFormat10.al:117-148, `crate::bookmark`). A RecordId
+/// of a Code key `11;D2sBAAJ7`; corpus:"LT Y49 RecordId Format10"/RecIdFormat10_Shapes, `crate::bookmark`). A RecordId
 /// that names no table, or a key of another shape, is refused.
 pub(super) fn bookmark_text(rid: &crate::value::LibraryValue, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
     let crate::value::LibraryValue::RecordId {
@@ -43,13 +43,13 @@ pub(super) fn bookmark_text(rid: &crate::value::LibraryValue, ctx: &dyn FormatCt
 }
 
 /// How `Format(RecordId, 0, standard)` names the table with object index `table` and name `name`. Format 1 names it by its
-/// caption (record/crud/RcBMeta.al:572, :578, also under GlobalLanguage 1031), untranslated where a translation file gives
+/// caption (corpus:"LT RcB Meta Test"/BT_RecordId_Format_CaptionedTable, also under GlobalLanguage 1031), untranslated where a translation file gives
 /// `TableCaption` another text (corpus PR 1413, R7184BaseAppCaption.al:305-336); format 9 of a table in a namespace names it
-/// `[<namespace>.<name>]` (language/namespaces/P69NsConsumers.al:214, a name with spaces; :210 format 1 of the same table gives
+/// `[<namespace>.<name>]` (corpus:"LT P69 Namespaced Dataitem"/BT_Namespaced_RecordId_Format, a name with spaces; corpus:"LT P69 Namespaced Dataitem"/BT_Namespaced_RecordId_Format format 1 of the same table gives
 /// the plain name, which is its caption), a one-word name too, and a name with a dot is quoted inside the brackets
 /// (language/namespaces/R7003RecordIdFormat9.al:56-63; :103 `[Microsoft.CRM.Contact.Contact]`; a table outside a namespace
 /// gives the plain name, :87-88). Format 9 never shows the caption, so it asks only for the namespace (al-runner issue 8123).
-/// The other numbers give the plain name (RcBMeta.al:570-574).
+/// The other numbers give the plain name (corpus:"LT RcB Meta Test"/BT_RecordId_Format_CaptionedTable).
 pub(super) fn table_shown(standard: i32, table: u32, name: &str, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
     let unknown =
         || format!("Format of a RecordId with standard format {standard} where the table caption is not known").into();
@@ -68,8 +68,8 @@ pub(super) fn table_shown(standard: i32, table: u32, name: &str, ctx: &dyn Forma
 
 /// The table name inside the brackets of `Format(RecordId, 0, 9)` for a table in a namespace: as it is when it holds only
 /// letters, digits, spaces, `_`, `-` and `/`; in double quotes when it also holds a dot
-/// (language/namespaces/R7003RecordIdFormat9.al:56-63 `R7003_Under`, `R7003-Hyphen`, `"R7003.Dot"`,
-/// `R7003/Slash`; P69NsConsumers.al:214 a name with spaces). Other characters are not pinned.
+/// (corpus:"R7003 RecordId Format 9"/Format9_NamespacedOwnTables `R7003_Under`, `R7003-Hyphen`, `"R7003.Dot"`,
+/// `R7003/Slash`; corpus:"LT P69 Namespaced Dataitem"/BT_Namespaced_RecordId_Format a name with spaces). Other characters are not pinned.
 pub(super) fn namespaced_name(name: &str) -> Result<String, FormatFail> {
     if !name
         .chars()

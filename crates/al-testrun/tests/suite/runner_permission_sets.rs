@@ -369,7 +369,7 @@ fn unrestricted_pass(rt: &CorpusRuntime, test: &str) {
 
 /// al-runner issue 6296: `Permissions Mock.Set('SUPER')` (Clear, Assign('All Objects'), Assign('SUPER')) and
 /// `Assign('SUPER')` leave a session whose sets grant everything (ADR-062 section 1: the union of the assigned sets,
-/// TestPermissionsMockEnforcement.al:28-72; SUPER's content from its source). The test runs, flagged only by
+/// corpus:"Test Perm Mock Enforcement"/MockedSet_WithoutTheGrant_RefusesInsert, corpus:"Test Perm Mock Enforcement"/MockedSet_WithTheGrant_AllowsInsert; SUPER's content from its source). The test runs, flagged only by
 /// `permission-sets-granting-everything-unrestricted` until probe P0 lands, never by `permissions-not-enforced`.
 #[test]
 fn a_session_lowered_to_super_is_unrestricted_and_passes_clean() {
@@ -382,7 +382,7 @@ fn a_session_lowered_to_super_is_unrestricted_and_passes_clean() {
 }
 
 /// A list that does not grant everything is checked (ADR-062 stage 1): All Objects with all table data lets the insert
-/// run, a later `Set` of a read-only set raises the pinned denial (TestMockBasics.al:72-73).
+/// run, a later `Set` of a read-only set raises the pinned denial (corpus:"LT P116 Mock Basics"/P116_ReadOnlySet).
 #[test]
 fn a_list_that_does_not_grant_everything_is_checked() {
     let rt = run();
@@ -400,7 +400,7 @@ fn a_list_that_does_not_grant_everything_is_checked() {
 /// SUPER assigned on top of the runner's sets (`Library - Lower Permissions.AddPermissionSet('SUPER')`): the runner's
 /// sets keep their assumption, and the test's own SUPER adds the unrestricted one.
 /// Runs alone: the mock is a single instance and keeps its state from one test codeunit to the next, as on BC (P7,
-/// al-language/codeunits/TestCuP7BReader.al:24-37). After "Perm Sets Super" the stand-in mock is left started, so
+/// corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft). After "Perm Sets Super" the stand-in mock is left started, so
 /// the runner's toggle before this test would stop it.
 #[test]
 fn super_added_to_the_runners_sets_passes_under_the_two_permission_assumptions() {

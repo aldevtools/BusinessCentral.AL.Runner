@@ -7,11 +7,11 @@ pub fn node_list_items(v: &Value) -> Option<Vec<Value>> {
     let Value::Library(name, h) = v else { return None };
     match &*h.borrow() {
         // A never-assigned XmlNodeList (also the unassigned named return value of a procedure, called directly or through an
-        // interface) runs zero times (xml/xml/Y44ForeachFreshNodeList.al:76-77 ForeachNodeList_NeverAssigned,
-        // :95-96 ForeachNodeList_InterfaceEmptyReturn, :126-129 ForeachNodeList_LocalEmptyReturn).
+        // interface) runs zero times (corpus:"LT Y44 Foreach Fresh NodeList"/ForeachNodeList_NeverAssigned ForeachNodeList_NeverAssigned,
+        // corpus:"LT Y44 Foreach Fresh NodeList"/ForeachNodeList_InterfaceEmptyReturn ForeachNodeList_InterfaceEmptyReturn, corpus:"LT Y44 Foreach Fresh NodeList"/ForeachNodeList_LocalEmptyReturn ForeachNodeList_LocalEmptyReturn).
         LibraryValue::Empty if name.eq_ignore_ascii_case("XmlNodeList") => Some(Vec::new()),
         LibraryValue::XmlList(items) => Some(items.iter().map(|n| tagged("XmlNode", n.clone())).collect()),
-        // An XmlAttributeCollection gives its XmlAttributes in document order (types/PVLabelSplitForeach.al,
+        // An XmlAttributeCollection gives its XmlAttributes in document order (corpus:"PV Label Foreach Probe",
         // staging 8217373).
         LibraryValue::XmlAttrs(owner) => Some(attrs_of(owner).into_iter().map(|a| tagged("XmlAttribute", a)).collect()),
         _ => None,
@@ -45,7 +45,7 @@ pub(super) fn list_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) 
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        // Get as a statement on a never-assigned list raises (Y44ForeachFreshNodeList.al:156-157 NodeList_NeverAssigned_Members);
+        // Get as a statement on a never-assigned list raises (corpus:"LT Y44 Foreach Fresh NodeList"/NodeList_NeverAssigned_Members NodeList_NeverAssigned_Members);
         // on a filled list out of range it is not pinned.
         None if never_assigned => crate::native::raise("Index out of bounds.", "IndexOutOfBounds"),
         None => unsupported("XmlNodeList.Get out of range, result unused (error text not pinned yet)"),
@@ -55,7 +55,7 @@ pub(super) fn list_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) 
 // ---------------------------------------------------------- Variant.Is*
 
 /// A Variant holding an `XmlNode` reports the kind of the node it holds, never `XmlNode` itself (types/variant/
-/// LTP89IsXmlNodes.al:Node_FromEachKind, NodeVsSpecific_Casting: `IsXmlDocument` for a document node, `IsXmlNode` No).
+/// corpus:"LT P89 Is Xml Nodes"/Node_FromEachKind, NodeVsSpecific_Casting: `IsXmlDocument` for a document node, `IsXmlNode` No).
 /// The XmlNode that AsXmlNode of an unassigned XmlElement returned is refused: not measured in a Variant
 /// (`unassigned_element.rs`).
 pub(super) fn variant_has(v: &Value, tag: &str) -> Result<bool, Signal> {
