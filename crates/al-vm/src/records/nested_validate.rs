@@ -147,6 +147,14 @@ impl ValidateRun {
     pub(crate) fn touched(&self) -> bool {
         !self.touches.is_empty()
     }
+
+    /// How often AL code raised the event publisher `publisher` (object, routine) since the Validate started.
+    pub(crate) fn raises_of(&self, publisher: (usize, usize)) -> u32 {
+        self.raises
+            .iter()
+            .find(|(o, r, _)| (*o, *r) == publisher)
+            .map_or(0, |(_, _, n)| *n)
+    }
 }
 
 impl Session {

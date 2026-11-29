@@ -313,23 +313,16 @@ impl Session {
             _ => return false,
         };
         let (reader_o, other_o) = (&objects[reader.0], &objects[other.object]);
-        let raised_once = self
+        let raises = self
             .validate_sites
             .iter()
             .find(|v| v.handle == handle)
-            .is_some_and(|outermost| {
-                outermost
-                    .raises
-                    .iter()
-                    .find(|(o, r, _)| (*o, *r) == (table, routine))
-                    .map(|(_, _, n)| *n)
-                    == Some(1)
-            });
+            .map(|v| v.raises_of((table, routine)));
         publisher.params == 2
             && self.only_the_record(other, table)
             && reader_o.app == other_o.app
             && reader_o.id.zip(other_o.id).is_some_and(|(r, o)| r < o)
-            && raised_once
+            && raises == Some(1)
     }
 
     /// Whether frame `d` runs a test procedure whose one attribute is `[Test]`, of a test codeunit, called directly.
