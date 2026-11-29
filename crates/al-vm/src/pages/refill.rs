@@ -511,7 +511,7 @@ impl Session {
         // A tree part in another key whose action leaves it on another place of its view (or on none: R6889RealShape.al:1213
         // RunStep4 starts on an empty part and the reads of :1406 `R20;R20;R20;R10;R20;R20;R20;C20;R10;R10;R10;C10` are a different
         // walk) is not pinned.
-        if !once_more && at.is_some() && self.part_is_tree(st) {
+        if !once_more && at.is_some() && self.shows_as_tree(st) {
             return unsupported(
                 "an action of a tree part sorted by another key than the primary key, other than on the second of three rows or the first of two (the reads are not pinned)",
             );

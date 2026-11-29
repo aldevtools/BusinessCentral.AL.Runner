@@ -280,6 +280,7 @@ fn open_company(
         },
         LoginPlan::Run => login(session)?,
     };
+    session.note_group1_login_entries();
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.

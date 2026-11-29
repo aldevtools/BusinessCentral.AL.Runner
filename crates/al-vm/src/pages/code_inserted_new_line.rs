@@ -698,6 +698,7 @@ impl Session {
             self.tx.write_log_mark(),
         );
         begun.row_version = self.new_line_row_version(st);
+        begun.control = Some(idx);
         let start = Some(begun);
         let outer = std::mem::replace(&mut st.borrow_mut().control_onvalidate, start);
         self.pages.onvalidate_pages.push(st.clone());

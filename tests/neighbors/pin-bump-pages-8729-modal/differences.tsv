@@ -1,0 +1,5 @@
+# key	entry
+CHM Modal Tests::CardStaticRunModal_HandlerError_Pinned	PINNED tests/al-language/pages/close-errors/CemModalHandlerTests.al:139
+CHM Modal Tests::CardStaticRunModal_HandlerReadsThenError	REFUSED a page left open by a ModalPageHandler that raised an error, with an unsaved row
+CHM Modal Tests::CardStaticRunModal_ResultNotUsed_HandlerError	REFUSED an earlier test of this codeunit was refused while it ran
+CHM Modal Tests::ListStaticRunModal_HandlerError_ClosePageError	REFUSED an error in OnClosePage at a close by an action

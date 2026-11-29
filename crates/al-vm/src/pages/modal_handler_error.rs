@@ -3,8 +3,10 @@
 //!
 //! A modal page its ModalPageHandler left open by raising an error, and a modal close its
 //! OnQueryClosePage refused (moved out of `rows.rs`). Entry points:
-//! `close_modal_after_handler_error`, `refuse_unpinned_modal_veto` (both by `answer_page`).
+//! `close_modal_after_handler_error`, `refuse_unpinned_modal_veto` (both by `answer_page`). The pinned CEM Card and CEM
+//! List of CemModalHandlerTests.al close after the handler's own error as the pinned Document does (`cem_modal_close_pinned`).
 
+use super::page_run_close::PinnedRun;
 use super::*;
 
 impl Session {
@@ -31,7 +33,8 @@ impl Session {
     /// PageModalQueryCloseVeto.al:478 RP_ListWithFactBox_HandlerCancel_HostVetoes, where the page refuses the close). Pinned only
     /// for a refusal by a page with open parts, and for a close allowed in lookup mode (WbModalHandlerCloseTests.al); a page without
     /// parts, or one where no close trigger is declared, closes as before without asking; another allowed close, or one with an
-    /// unsaved row, is refused. `caught_before`: the session's count of caught errors before the handler ran (caught_errors.rs).
+    /// unsaved row, is refused. Page CEM Card and CEM List of CemModalHandlerTests.al, run by the static `Page.RunModal`
+    /// without parts, close as the pinned Document does after its handler's own error (`cem_modal_close_pinned`). `caught_before`: the session's count of caught errors before the handler ran (caught_errors.rs).
     pub(super) fn close_modal_after_handler_error(
         &mut self,
         st: &St,
@@ -43,6 +46,10 @@ impl Session {
         }
         if self.document_close_pinned(st)? {
             return self.close_document_after_handler_error(st, e, caught_before);
+        }
+        if let Some(close_codes) = self.cem_modal_close_pinned(st, e)? {
+            let caught = self.caught_errors() != caught_before;
+            return self.close_after_own_handler_error(st, close_codes, caught);
         }
         let parts: Vec<St> = st
             .borrow()
@@ -81,6 +88,65 @@ impl Session {
             ),
             Err(e) => Err(e),
         }
+    }
+
+    /// The codes of the close errors pinned for `st`, when it is page CEM Card or CEM List run by the static `Page.RunModal`
+    /// as CemModalHandlerTests.al runs them and its ModalPageHandler raised its own error (`CemCardModal`, `CemListModal` mode
+    /// 7, :2409-2470; CemHandlerCaughtErrors.al:345-358); `None` for every other page, run and error. Every fact required:
+    /// - a top-level page, modal, in lookup mode, run by the static `Page.RunModal` (:37 the card, :1075 the list), with no
+    ///   part, its calls known;
+    /// - the page's own code that of its fixture page (CemFixtures.al:185-275, `cem_page_code`): the four triggers with the
+    ///   fixture bodies, fields of Rec only, the list's in one repeater, no extension, no subscriber;
+    /// - a stored source table whose own code is exactly OnInsert and OnModify (CemFixtures.al:19-53);
+    /// - Rec sorted by its primary key of one Code field, without a filter on the card (:146 `Row.Get('R1')`), with one filter
+    ///   on that field on the list (:1188 `Row.SetRange("Code", 'R1')`);
+    /// - the handler's error an `Error` of AL code (code `Dialog`, :2442).
+    ///
+    /// The close errors: an OnQueryClosePage error as an unhandled message on both (:440, :1435 `MissingUIHandler`), an
+    /// OnClosePage error or unhandled Confirm wrapped on the card only (:738, :873 `TestWrapped`).
+    fn cem_modal_close_pinned(&self, st: &St, e: &Signal) -> Result<Option<&'static [&'static str]>, Signal> {
+        let Signal::Error(err) = e else { return Ok(None) };
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let shape = {
+            let s = st.borrow();
+            err.code == "Dialog"
+                && s.host.is_none()
+                && s.modal
+                && s.lookup
+                && s.modal_run == ModalRun::Static
+                && !s.tree_calls_unknown
+                && s.parts.is_empty()
+                && s.hidden_parts.is_empty()
+        };
+        let (run, filters, close_codes): (_, usize, &'static [&'static str]) =
+            match engine.object_facts[object].page_type_lower() {
+                "card" => (PinnedRun::CardStatic, 0, &["MissingUIHandler", "TestWrapped"]),
+                "list" => (PinnedRun::ListStatic, 1, &["MissingUIHandler"]),
+                _ => return Ok(None),
+            };
+        if !shape || !Self::cem_page_code(&engine, object, run) {
+            return Ok(None);
+        }
+        let rec = self.page_rec(st);
+        if rec.borrow().temporary {
+            return Ok(None);
+        }
+        let table = self.table(&rec)?;
+        let view = {
+            let r = rec.borrow();
+            r.key == 0
+                && r.adhoc.is_none()
+                && r.ascending
+                && r.field_descending == 0
+                && !r.marked_only
+                && matches!(table.keys[0].as_slice(), [k] if matches!(table.fields[*k].ty, RtType::Code(_))
+                    && r.filters.len() == filters
+                    && r.filters.iter().all(|f| f.group == 0 && f.field == *k))
+        };
+        let table_code = super::pinned_shape::table_code(&engine, table.object as usize)
+            .is_some_and(|(triggers, more)| !more && triggers == ["oninsert", "onmodify"]);
+        Ok((view && table_code).then_some(close_codes))
     }
 
     /// The measured page: pages/close-errors/TestModalThreeDraftParts.al:26-31 (codeunit 51771

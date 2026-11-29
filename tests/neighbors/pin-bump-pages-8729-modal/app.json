@@ -1,0 +1,14 @@
+{
+  "id": "4b8e2f6a-9c3d-4e21-8a7f-872900000002",
+  "name": "Neighbors pin-bump-pages-8729-modal",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    { "from": 97345, "to": 97346 },
+    { "from": 99500, "to": 99512 },
+    { "from": 130000, "to": 130000 }
+  ],
+  "dependencies": []
+}

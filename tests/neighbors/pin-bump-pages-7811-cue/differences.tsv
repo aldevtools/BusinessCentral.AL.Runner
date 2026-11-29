@@ -1,0 +1,4 @@
+# key	entry
+NB ON Tests::NavTemp_Pinned	PINNED tests/al-language/pages/opennew-findrecord/OpenNewTempOnOpenPageRow.al:306
+NB ON Tests::CardTemp_Pinned	PINNED tests/al-language/pages/opennew-findrecord/OpenNewTempOnOpenPageRow.al:407
+NB CV Tests::CardPartCue_GtAndEq_Live	PINNED tests/al-language/pages/controls/KeywordMemberExpressions.al:129	29

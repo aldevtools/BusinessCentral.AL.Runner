@@ -508,6 +508,10 @@ pub struct PageState {
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).
     pub landed_from_view_start: bool,
+    /// The last TestPage filter landed an OpenEdit top-level List with OnAfterGetRecord alone on a row
+    /// (`filter_landing_after_get_record_only`, filter.rs): a Last as the test's next call on the page refuses. Every test call
+    /// on the page clears it (`refuse_last_after_filter_landing`).
+    pub filter_landed_after_get_record_only: bool,
     /// The window the page holds starts at the first row of the view: such a landing read, or the open read of the same part
     /// whose OnNextRecord(-1) answered 0 (`part_filter_find.rs`); cleared by the next window read.
     pub find_window_at_view_start: bool,
@@ -1178,6 +1182,11 @@ impl PageState {
     /// all open with OpenEdit; another open keeps the earlier behavior or is refused there.
     pub(crate) fn test_open_edit(&self) -> bool {
         self.opened_by_test && self.mode == PageMode::Edit && !self.modal && self.host.is_none()
+    }
+
+    /// The same for the test's own `TestPage.OpenNew`: the entry condition of a rule whose pins all open with OpenNew.
+    pub(crate) fn test_open_new(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
     }
 
     /// The same for the test's own `TestPage.OpenView`: the entry condition of a rule whose pins all open with OpenView.

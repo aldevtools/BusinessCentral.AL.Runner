@@ -163,6 +163,15 @@ pub(crate) struct Filters {
     by_table: HashMap<u32, Entry>,
 }
 
+impl Filters {
+    /// Each table's entry as (table, signature), in table order: what [`Group1Filters::login_entries`] holds.
+    fn signatures(&self) -> Vec<(u32, String)> {
+        let mut v: Vec<_> = (self.by_table.iter()).map(|(&t, e)| (t, e.signature.clone())).collect();
+        v.sort();
+        v
+    }
+}
+
 /// The session's group 1 filters (`Session::global_group1`) and the install shape they are set in.
 #[derive(Default)]
 pub(crate) struct Group1Filters {
@@ -176,9 +185,12 @@ pub(crate) struct Group1Filters {
     /// The tables whose group 1 filter a page background task's worker set or took back, ended with the worker
     /// (`leave_worker`).
     worker_ended: Vec<u32>,
-    /// A worker runs and the test session held no group 1 entry when it started (`enter_worker`): what is in group 1 now is
-    /// the worker's.
+    /// A worker runs and the test session held, when it started, exactly the group 1 entries its login left
+    /// (`enter_worker`): what is in group 1 now on another table is the worker's.
     worker_alone: bool,
+    /// The test session's entries when its login ended ([`Session::note_group1_login_entries`]): the corpus's
+    /// "System Initialization".OnAfterLogin subscriber sets one in every session (G1sXaInstall.al:116-124).
+    login_entries: Vec<(u32, String)>,
     /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
     sharing: bool,
 }
@@ -202,6 +214,7 @@ impl Group1Filters {
             worker_ended,
             worker_alone,
             sharing,
+            login_entries,
         } = self;
         filters.by_table.is_empty()
             && matches!(shape, Group1InstallShape::Off)
@@ -210,6 +223,7 @@ impl Group1Filters {
             && worker_ended.is_empty()
             && !worker_alone
             && !sharing
+            && login_entries.is_empty()
     }
 
     /// The entries, for a session image of the login: `None` when the state holds more than entries no record refers to (an
@@ -224,6 +238,8 @@ impl Group1Filters {
             worker_ended,
             worker_alone,
             sharing,
+            // Noted after the login's image is taken (`open_company`), and again in the session that thaws it.
+            login_entries: _,
         } = self;
         let alone = matches!(shape, Group1InstallShape::Off)
             && worker_kept_aside.is_empty()
@@ -286,10 +302,12 @@ impl Group1Filters {
     /// A page background task's worker starts in a session of its own: with none of the test session's group 1 filters,
     /// which it returns for [`Self::leave_worker`] (BgTaskWorkerFilterGroup1.al:322-:471, corpus PR 1507). It notes, per
     /// table whose entry holds a filter, what the cells measured the worker doing there ([`WorkerReads`]); an entry another
-    /// record took back holds none, and the worker runs there as on a table with no entry, as main does.
+    /// record took back holds none, and the worker runs there as on a table with no entry, as main does. BgTaskQueryCache.al
+    /// :3391 ran with the test session holding the entry its login set (G1sXaInstall.al:116-124) and no other, as the
+    /// corpus runs every session: `worker_alone` is that state, the parked entries equal to the login's.
     pub(crate) fn enter_worker(&mut self) -> Filters {
         let parked = std::mem::take(&mut self.filters);
-        self.worker_alone = parked.by_table.is_empty();
+        self.worker_alone = parked.signatures() == self.login_entries;
         self.worker_kept_aside = (parked.by_table.iter())
             .filter(|(_, e)| !e.signature.is_empty())
             .map(|(&t, e)| (t, e.worker))
@@ -312,9 +330,9 @@ impl Group1Filters {
         }
     }
 
-    /// The read running is a worker's, on a record whose group 1 filters it set itself while the test session held no group 1
-    /// entry: the shape BgTaskQueryCache.al:3391 measures (open corpus PR 1495). Not a record that reads another record's
-    /// filters.
+    /// The read running is a worker's, on a record whose group 1 filters it set itself while the test session held only the
+    /// group 1 entries of its login: the shape BgTaskQueryCache.al:3391 measures (open corpus PR 1495). Not a record that reads
+    /// another record's filters.
     pub(crate) fn worker_owns_group1(&self) -> bool {
         self.worker_alone && !self.sharing
     }
@@ -430,6 +448,12 @@ impl Session {
         let g = &mut self.global_group1;
         g.shape = Group1InstallShape::Off;
         g.filters.by_table.retain(|_, e| e.ends != Ends::WithInstallSession);
+    }
+
+    /// The test session's login ended (run or thawed): the group 1 entries it holds now are its login's, which a page
+    /// background task's worker counts as no entry of the test session's own ([`Group1Filters::enter_worker`]).
+    pub fn note_group1_login_entries(&mut self) {
+        self.global_group1.login_entries = self.global_group1.filters.signatures();
     }
 }
 

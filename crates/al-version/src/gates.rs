@@ -1609,6 +1609,14 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Option<bool> {
     }
 }
 
+/// Whether a CardPart cuegroup's field control whose own Visible compares a field of the row with a constant reads Visible
+/// from the row shown now (al-vm pages/cue_field_visible.rs): pinned on BC 29 only, by
+/// pages/controls/KeywordMemberExpressions.al:129-145 and :213-236 (guarded `#if BC29PLUS`); BC 27 and 28 are not measured
+/// and keep the value frozen at open. No target is the newest major.
+pub fn cardpart_cue_field_visible_live(target: Option<&Target>) -> bool {
+    matches!(target.map(|t| t.bc.major), Some(29) | None)
+}
+
 /// Whether the platform tables of System.app that are `Scope = OnPrem`, internal or removed are known for
 /// this BC major: corpus must-not-compile 0020 to 0024 hold the lists for the symbols of BC 27, and 1240
 /// (`@from 28`, no `@until`) the same 123 tables with the same AL0296 / AL0161 / AL0433 verdicts for BC 28 and

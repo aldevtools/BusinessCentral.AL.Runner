@@ -34,13 +34,18 @@ impl Session {
         st: &St,
         r: &Result<Value, Signal>,
     ) -> Option<Result<Value, Signal>> {
-        if !std::mem::take(&mut self.pages.close_save_error).is_some_and(|e| e.code == "Dialog") {
+        let saved = std::mem::take(&mut self.pages.close_save_error)?;
+        let duplicate_new = saved.code == "DB:RecordExists" && self.open_new_duplicate_pinned(st);
+        if saved.code != "Dialog" && !duplicate_new {
             return None;
         }
         let Err(Signal::Error(e)) = r else { return None };
         let pinned = {
             let s = st.borrow();
-            !s.modal && s.host.is_none() && s.parts.is_empty() && s.mode != crate::pages::PageMode::New
+            !s.modal
+                && s.host.is_none()
+                && s.parts.is_empty()
+                && (s.mode != crate::pages::PageMode::New || duplicate_new)
         } && self.is_card(st)
             && self.ui_state.page_handler_depth == 0;
         if !pinned {
@@ -50,6 +55,29 @@ impl Session {
         let mut wrapped = (**e).clone();
         wrapped.code = "TestWrapped".into();
         Some(Err(Signal::Error(Box::new(wrapped))))
+    }
+
+    /// The insert at Close of the new row of the test's own OpenNew of a Card over a temporary source whose OnOpenPage
+    /// inserted a blank row with the same key (pages/opennew-findrecord/OpenNewTempOnOpenPageRow.al:407
+    /// CardTemp_OpenNew_SetValue_Close, :446 CardTempLogged_OpenNew_SetValue_Close, pages 64865 and 64868): the Close raises
+    /// "already exists" with the code TestWrapped, after OnInsertRecord and without OnClosePage (`I:Draft `). Only those pages'
+    /// trigger sets (`temp_navigate_new::PINNED_TRIGGERS`, the first two) and a table with no trigger.
+    fn open_new_duplicate_pinned(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let s = st.borrow();
+        let object = s.object as usize;
+        let page = page_of(&engine, st);
+        let table_no_trigger = self.table(&self.page_rec(st)).is_ok_and(|t| {
+            !engine.program.objects[t.object as usize]
+                .routines
+                .iter()
+                .any(|r| r.is_trigger)
+        });
+        s.test_open_new()
+            && engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
+            && self.page_property_true(st, "SourceTableTemporary")
+            && super::open::triggers_one_of(&page.triggers, &super::open::PINNED_TRIGGERS[..2])
+            && table_no_trigger
     }
 
     /// A second `Close()` of a page whose save failed at Close: it closes, with no trigger and no save (Y67CloseSaveError.al:239,

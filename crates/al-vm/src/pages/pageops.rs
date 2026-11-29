@@ -678,7 +678,7 @@ impl Session {
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
-        self.validate_view_update(st, save);
+        self.validate_view_update(st, save)?;
         self.note_view_left(st)?;
         self.note_part_update_left_view(st)?;
         self.land_on_code_inserted_line(st, arg)
@@ -791,12 +791,7 @@ impl Session {
             // On a tree (a repeater with ShowAsTree) Expand shows or hides the rows below the current one (`tree_expand`).
             PageMethod::Expand => {
                 self.require_open(st)?;
-                let engine = self.engine();
-                let tree = page_of(&engine, st).controls.iter().any(|c| {
-                    c.kind == ir::ControlKind::Repeater
-                        && matches!(c.prop("showastree"), Some(ir::PropVal::Lit(v)) if unquote(v).eq_ignore_ascii_case("true"))
-                });
-                if tree {
+                if self.shows_as_tree(st) {
                     let on = match args.first() {
                         Some(v) => ops::truthy(v)?,
                         None => return unsupported("Expand without an argument on a tree page (not pinned)"),
