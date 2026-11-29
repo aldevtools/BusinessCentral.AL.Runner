@@ -217,9 +217,16 @@ impl Session {
 
     /// `page_instance`, for the open of a page in a session whose permissions a test lowered (ADR-062 stage 3): a page opened without
     /// Execute on it ends with FormAbort:Permission (Y24PermExecute.al Y24_P20_ExecuteTableDataOnly tdonly_testpage_openview,
-    /// Y24_P20_ExecutePageRun tdonly_page_run); a page with AccessByPermission is refused (probe P21).
-    fn page_instance_gated(&mut self, st: &St, as_part: bool, page: &al_ir::Page) -> Result<(), Signal> {
+    /// Y24_P20_ExecutePageRun tdonly_page_run); a page with AccessByPermission is refused (probe P21). A control expression with
+    /// arithmetic in a shape the probe did not measure is refused here, before OnInit (`client_arithmetic_gate`).
+    fn page_instance_gated(
+        &mut self,
+        st: &St,
+        (as_part, mode, test_open): (bool, PageMode, bool),
+        page: &al_ir::Page,
+    ) -> Result<(), Signal> {
         self.page_instance(st)?;
+        self.client_arithmetic_gate(st, mode, test_open)?;
         st.borrow_mut().permission_roles = self.permission_roles.clone();
         if self.permissions.is_none() {
             return Ok(());
@@ -306,7 +313,7 @@ impl Session {
         for a in &page.assumes {
             al_builtins::assumptions::assume(*a);
         }
-        self.page_instance_gated(st, as_part, page)?;
+        self.page_instance_gated(st, (as_part, mode, test_open), page)?;
         let language = al_builtins::format::FormatCtx::language(&*self);
         {
             let mut s = st.borrow_mut();
@@ -629,6 +636,7 @@ impl Session {
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
+            self.client_arithmetic_open_error(st)?;
             // A card over a table with no row to show stands on a blank Rec that was never stored: an action cannot have deleted it.
             if has_source && !self.is_list(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
                 let rec = self.page_rec(st);

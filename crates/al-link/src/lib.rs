@@ -1900,6 +1900,7 @@ mod tests {
             source_text: None,
             bare_quoted_ext_source: false,
             visible_row_field: None,
+            client_arithmetic: Vec::new(),
             factbox: false,
             fixed_or_grid: false,
         }

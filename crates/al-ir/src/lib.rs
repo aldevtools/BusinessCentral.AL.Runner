@@ -1536,6 +1536,11 @@ pub struct Control {
     /// 8660, `al_version::visible_names_row_field_reads_yes`, assumption `visible-names-row-field-reads-yes`).
     #[serde(default)]
     pub visible_row_field: Option<String>,
+    /// The properties (lower-case names) of a page's own control whose expression has a binary arithmetic operator, which BC
+    /// fails to compile on the client when the page opens (al-runner issues 9694 and 9695): the VM answers the measured shapes
+    /// and refuses the rest (al-vm `pages/client_arithmetic.rs`).
+    #[serde(default)]
+    pub client_arithmetic: Vec<String>,
     /// For a report's own request page control bound to an expression: the source as written, trimmed (`BufArr[1].Name`).
     /// `Report.RunRequestPage` names the control's parameter by it (reports/request-page/R6960RequestParamBindings.al).
     #[serde(default)]

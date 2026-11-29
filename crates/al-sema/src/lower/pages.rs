@@ -71,6 +71,7 @@ impl Lowerer<'_> {
     ) -> ir::Page {
         let (mut unsupported, mut big_integer_expressions) = (reasons.to_vec(), Vec::new());
         let ext_assumes = std::cell::RefCell::new(layout.assumes.clone());
+        let arithmetic = std::cell::RefCell::new(Vec::new());
         let table = self.table_of[oi];
         let own_rec_methods = request_section.is_none() && crate::pages::rec_method::measured_page(obj);
         let extensions: Vec<usize> = self.page_extensions.get(&oi).cloned().unwrap_or_default();
@@ -155,7 +156,7 @@ impl Lowerer<'_> {
             let dynamic = crate::pages::dynamic_type(&name).filter(|t| !crate::pages::is_literal(*t, &value));
             // A Boolean control expression BC compiles on the client when the page opens (see `client_expression`).
             if dynamic == Some(crate::pages::PropType::Boolean) {
-                let notes = (&mut *unsupported, &mut *big_integer, &ext_assumes);
+                let notes = (&mut *unsupported, &mut *big_integer, (&ext_assumes, &arithmetic));
                 self.client_expr_reasons((ow.object, off), kind.as_ref(), (&name, &value, control), notes);
             }
             let val = match dynamic {
@@ -536,6 +537,7 @@ impl Lowerer<'_> {
                 array_element,
                 bare_quoted_ext_source,
                 visible_row_field,
+                client_arithmetic: Self::take_client_arithmetic(&arithmetic, &raw.name),
                 factbox: raw.factbox,
                 fixed_or_grid: raw.kind == ir::ControlKind::Group
                     && ["fixed", "grid"].iter().any(|k| sec.name().eq_ignore_ascii_case(k)),
@@ -1035,6 +1037,7 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
         array_element: None,
         bare_quoted_ext_source: false,
         visible_row_field: None,
+        client_arithmetic: Vec::new(),
         source_text: None,
         factbox: false,
         fixed_or_grid: false,

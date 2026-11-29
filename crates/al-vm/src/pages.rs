@@ -267,6 +267,7 @@ mod modal_close_save_error;
 mod own_area_caption;
 mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
+mod client_arithmetic;
 mod controls;
 mod cue_value;
 mod currpage_run_typed_key;

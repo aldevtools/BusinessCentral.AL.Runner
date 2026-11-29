@@ -935,6 +935,7 @@ fn walk_control<V: RefVisitor>(
         array_element: _,
         bare_quoted_ext_source: _,
         visible_row_field: _,
+        client_arithmetic: _,
         source_text: _,
         factbox: _,
         fixed_or_grid: _,
