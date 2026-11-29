@@ -50,8 +50,8 @@ impl Format {
 /// other files this runtime meets do not share: the html page through its empty `<title></title>` (the start before it is
 /// every HTML5 page's), the PDF through its first object (the catalog, written as this runtime writes it), the zip through
 /// the first entry's name (its DOS date field is 0, which is no valid date). Any other file that starts with a header is
-/// read as that placeholder and its content refused, even one AL code of this session wrote with those bytes. A file
-/// shorter than the header is not told apart from other content.
+/// read as that placeholder and its content refused, unless AL code of the reading session wrote it with those bytes
+/// (al-vm `Session::outside_output_mark`). A file shorter than the header is not told apart from other content.
 pub fn outside_format(bytes: &[u8]) -> Option<Format> {
     // Built once: the zip images take a CRC each.
     static HEADERS: LazyLock<Vec<(Format, Vec<u8>)>> = LazyLock::new(|| {
