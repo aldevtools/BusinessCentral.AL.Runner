@@ -6,6 +6,11 @@ pub fn line() -> String {
     format!("al-runner {} ({})", env!("ALRUNNER_VERSION"), env!("ALRUNNER_COMMIT"))
 }
 
+/// The commit label logic of `build.rs`, compiled here too so its tests run with the crate's.
+#[cfg(test)]
+#[path = "../build/commit.rs"]
+mod commit;
+
 #[cfg(test)]
 mod tests {
     use super::*;
