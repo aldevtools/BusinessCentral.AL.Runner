@@ -1,1 +1,10 @@
-# key	entry
+# key	entry	version
+N94 Asserterror After::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
+N94 Earlier Commit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
+N94 Page After::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
+N94 Same Test::B_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
+N94 Second Failure Page::D_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
+N94 Two Failures::C_CommitsTakesFails	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
+N94 Two Failures::D_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
+N94 Write In Codeunit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
+N94 Commit In Called::C_Reads	ASSUMED sequence-committed-before-failure (a Commit() in a called procedure: SqFailedSeq.al S1H, corpus PR 1572, BC 29.0 alone)	29

@@ -285,10 +285,6 @@ impl CodeunitSequences {
             }
             return;
         }
-        // Kept by a Commit() is what BC leaves whether the failed test fails or passes there, so an untrusted failure takes it too.
-        if let Some(keys) = body.as_ref().and_then(|b| self.committed_after_insert(session, b)) {
-            return session.assume_sequences_after_failure(&keys, Assumption::SequenceCommittedBeforeFailure);
-        }
         let measured = body
             .as_ref()
             .filter(|_| trusted)
@@ -300,7 +296,12 @@ impl CodeunitSequences {
                 session.drop_sequences(&gone);
                 session.assume_sequences_after_failure(&keys, after_failure);
             }
-            None => self.mains_rule(session, body.map(|b| b.reached()), routine),
+            // Kept by a Commit() is what BC leaves whether the failed test fails or passes there, so an untrusted failure
+            // takes it too.
+            None => match body.as_ref().and_then(|b| self.committed_after_insert(session, b)) {
+                Some(keys) => session.assume_sequences_after_failure(&keys, Assumption::SequenceCommittedBeforeFailure),
+                None => self.mains_rule(session, body.map(|b| b.reached()), routine),
+            },
         }
     }
 
