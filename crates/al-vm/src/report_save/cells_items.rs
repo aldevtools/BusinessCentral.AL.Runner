@@ -1,8 +1,11 @@
-//! The rows of the save table for a report with two or three top-level data items whose run wrote no dataset row (corpus pull
-//! request 1508, merged, not yet pinned, the answer used; corpus pull request 1513, open, the statement; assumption
-//! `report-save-top-level-items-no-row`). The probes' reports (reports/saveas-empty-items/SaeFixtures.al) declare their default layout with `DefaultRenderingLayout`, no report trigger and no report extension, and
-//! are saved by `Report.SaveAs(Id, '', Format, OutStream)` with no layout selection row. Both measured the same on BC 27.5, 28.5
-//! and 29.0. The probes' labels and request-page reports (SaeStatementTests.al:185-244, Pdf, two items) are not told apart.
+//! The rows of the save table for a report whose run wrote no dataset row because of its data items: two or three top-level
+//! data items (corpus pull request 1508, merged, not yet pinned, the answer used; corpus pull request 1513, open, the statement;
+//! assumption `report-save-top-level-items-no-row`), and nested items whose top-level item breaks at once (corpus pull request
+//! 1717, open; assumption `report-save-nested-items-top-break`). The probes' reports (reports/saveas-empty-items/SaeFixtures.al,
+//! reports/layouts-word-render/WrSaveAsNestedNoRows.al) declare their default layout with `DefaultRenderingLayout`, no report
+//! trigger and no report extension, and are saved by `Report.SaveAs(Id, '', Format, OutStream)` with no layout selection row.
+//! The top-level probes measured the same on BC 27.5, 28.5 and 29.0, the nested one on the newest and the oldest.
+//! The top-level probes' labels and request-page reports (SaeStatementTests.al:185-244, Pdf, two items) are not told apart.
 
 use super::Format;
 use super::cell::K::Is;
@@ -27,6 +30,15 @@ const WORD_TWO_STMT: &[Pin] = &[pin(STMT, 19), pin(STMT, 109)];
 const WORD_THREE_STMT: &[Pin] = &[pin(STMT, 49)];
 /// An RDLC layout, two items with no row: `Rdlc_EE`.
 const RDLC_TWO: &[Pin] = &[pin(RDLC, 18)];
+
+/// Corpus pull request 1717 (open): the nested reports 91741 (two levels) and 91743 (three levels) as Pdf.
+const NEST: &str = "reports/layouts-word-render/WrSaveAsNestedNoRows.al";
+/// `SaveAsPdf_NestedNoRows` (the answer used), `SaveAsPdf_NestedNoRows_Statement`.
+const NEST_TWO: &[Pin] = &[pin(NEST, 204)];
+const NEST_TWO_STMT: &[Pin] = &[pin(NEST, 222)];
+/// `SaveAsPdf_ThreeLevelsNoRows`, `SaveAsPdf_ThreeLevelsNoRows_Statement`.
+const NEST_THREE: &[Pin] = &[pin(NEST, 291)];
+const NEST_THREE_STMT: &[Pin] = &[pin(NEST, 309)];
 
 /// The facts every row here requires, each as the probe measured it.
 fn base(answer: AnswerForm, format: Format, kind: Kind, data_items: DataItems) -> Key {
@@ -82,5 +94,26 @@ pub(super) fn top_level_items_rows(t: &mut Vec<Cell>) {
     for format in [Format::Pdf, Format::Word] {
         let key = base(AnswerForm::Used, format, Kind::Rdlc, DataItems::TwoTopLevel);
         t.push(cell(key, Answer::TrueNothing, Events::NotRaised(&[]), marks(RDLC_TWO)));
+    }
+}
+
+/// Nested items whose top-level item breaks at once, a Word layout as Pdf: the answer used is false with `ReportResultEmpty`,
+/// nothing written (WrSaveAsNestedNoRows.al:204, :291); as a statement the error is raised (:222, :309). The probe's reports
+/// declare one layout, in their rendering section, and no request page. Every other format, layout kind and form misses.
+pub(super) fn nested_items_rows(t: &mut Vec<Cell>) {
+    let marks = |p| Evidence::Awaiting(Assumption::ReportSaveNestedItemsTopBreak, p);
+    for (data_items, used, statement) in [
+        (DataItems::ParentAndChildTopBreaks, NEST_TWO, NEST_TWO_STMT),
+        (DataItems::ThreeLevelsTopBreaks, NEST_THREE, NEST_THREE_STMT),
+    ] {
+        for (form, pins) in [(AnswerForm::Used, used), (AnswerForm::Statement, statement)] {
+            let key = Key {
+                own_layout: Is(true),
+                sole_layout: Is(true),
+                init_triggers: Is(false),
+                ..base(form, Format::Pdf, Kind::Word, data_items)
+            };
+            t.push(cell(key, Answer::Empty, Events::NotRaised(&[]), marks(pins)));
+        }
     }
 }

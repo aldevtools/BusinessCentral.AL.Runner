@@ -28,9 +28,16 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         "excel" => Kind::Excel,
         _ => Kind::Other,
     };
+    let breaks = || top_item_breaks_at_once(program, schema);
     let data_items = match report.items.as_slice() {
         [_] => DataItems::One,
+        [top, inner] if top.parent.is_none() && inner.parent == Some(0) && breaks() => {
+            DataItems::ParentAndChildTopBreaks
+        }
         [top, inner] if top.parent.is_none() && inner.parent == Some(0) => DataItems::ParentAndChild,
+        [top, c, g] if top.parent.is_none() && c.parent == Some(0) && g.parent == Some(1) && breaks() => {
+            DataItems::ThreeLevelsTopBreaks
+        }
         [a, b] if a.parent.is_none() && b.parent.is_none() => DataItems::TwoTopLevel,
         [a, b, c] if a.parent.is_none() && b.parent.is_none() && c.parent.is_none() => DataItems::ThreeTopLevel,
         _ => DataItems::Other,
@@ -106,6 +113,40 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         sole_layout,
         init_triggers,
     }
+}
+
+/// Whether the report's first data item (the top-level one) declares only OnPreDataItem, with no local variable and a body that
+/// is exactly `CurrReport.Break()`, no other item declares a trigger, and the report declares no Labels block and no column
+/// with IncludeCaption: as reports 91741 and 91743 of corpus pull request 1717 (reports/layouts-word-render/
+/// WrSaveAsNestedNoRows.al:57-71, :125-144). The run then reads no row of any item and runs no AL code of an item after the
+/// Break.
+fn top_item_breaks_at_once(program: &al_ir::Program, schema: &Schema) -> bool {
+    use al_builtins::builtin_id::ids;
+    use al_ir::{Expr, Stmt};
+    let report = schema.report();
+    let [top, inner @ ..] = report.items.as_slice() else {
+        return false;
+    };
+    let Some(pre) = top.on_pre.and_then(|r| program.objects[schema.object].routines.get(r)) else {
+        return false;
+    };
+    let body: Vec<&Stmt> = pre.body.stmts().iter().filter(|s| !matches!(s, Stmt::Pos(_))).collect();
+    let is_break = matches!(
+        body.as_slice(),
+        [Stmt::Expr(Expr::Builtin { id, receiver: None, args, .. })] if *id == ids::REPORT_BREAK_1 && args.is_empty()
+    );
+    is_break
+        && pre.locals.is_empty()
+        && top.on_after_get.is_none()
+        && top.on_post.is_none()
+        && inner
+            .iter()
+            .all(|i| i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none())
+        && report.labels.is_empty()
+        && report
+            .items
+            .iter()
+            .all(|i| i.columns.iter().all(|c| !c.include_caption))
 }
 
 /// Whether the reportextension (object index) only adds columns to the report's data items.

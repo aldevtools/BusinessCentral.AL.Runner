@@ -17,7 +17,7 @@
 //! ReportManagement; no read of table 9651), `fact_run.rs` (rows, `rgba(` in the dataset); `cell.rs`
 //! the row shape; `cells.rs` the rows with their corpus lines; `cells_decl.rs` the rows of a report
 //! whose `WordLayout` and `RDLCLayout` properties declare its layouts (corpus pull request 1381); `cells_items.rs` the
-//! rows of two or three top-level data items with no row; `cells_platform_first.rs` the rows where the platform's check
+//! rows of two or three top-level data items, or nested items whose top item breaks, with no row; `cells_platform_first.rs` the rows where the platform's check
 //! comes before any trigger (corpus pull request 1579);
 //! `lookup.rs` the exact lookup (overlapping rows nest, the most specific answers), the miss reason
 //! (facts never measured, nearest rows) and the rgba reason; `events.rs` the layout-event subscribers

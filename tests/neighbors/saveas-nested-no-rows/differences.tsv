@@ -1,0 +1,5 @@
+# key	entry
+NBN NestedNoRows_PdfBoolean_F::NestedNoRows_PdfBoolean_FalseWithResultEmpty	ASSUMED report-save-nested-items-top-break (corpus PR 1717, WrSaveAsNestedNoRows.al:204)
+NBN NestedNoRows_PdfStatement::NestedNoRows_PdfStatement_RaisesResultEmpty	ASSUMED report-save-nested-items-top-break (corpus PR 1717, WrSaveAsNestedNoRows.al:222)
+NBN ThreeNoRows_PdfBoolean_Fa::ThreeNoRows_PdfBoolean_FalseWithResultEmpty	ASSUMED report-save-nested-items-top-break (corpus PR 1717, WrSaveAsNestedNoRows.al:291)
+NBN ThreeNoRows_PdfStatement_::ThreeNoRows_PdfStatement_RaisesResultEmpty	ASSUMED report-save-nested-items-top-break (corpus PR 1717, WrSaveAsNestedNoRows.al:309)

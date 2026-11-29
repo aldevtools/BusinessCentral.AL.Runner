@@ -80,6 +80,13 @@ pub(crate) enum DataItems {
     One,
     /// A top-level item and one item inside it.
     ParentAndChild,
+    /// A top-level item and one item inside it, where the top-level item breaks at once and no item runs AL code
+    /// (`fact_report::top_item_breaks_at_once`; corpus pull request 1717, reports/layouts-word-render/
+    /// WrSaveAsNestedNoRows.al:50-82, report 91741).
+    ParentAndChildTopBreaks,
+    /// A top-level item, one item inside it and one inside that, the top-level item breaking at once as above (the same
+    /// file, :118-155, report 91743).
+    ThreeLevelsTopBreaks,
     /// Exactly two items, both top-level (corpus pull request 1508, reports/saveas-empty-items/SaeFixtures.al, report 75460).
     TwoTopLevel,
     /// Exactly three items, all top-level (the same file, report 75461).
@@ -314,6 +321,8 @@ describe!(LayoutFile { LayoutFile::Present => "present", LayoutFile::Missing => 
 describe!(DataItems {
     DataItems::One => "one",
     DataItems::ParentAndChild => "one inside one",
+    DataItems::ParentAndChildTopBreaks => "one inside one, the top one breaks in OnPreDataItem",
+    DataItems::ThreeLevelsTopBreaks => "one inside one inside one, the top one breaks in OnPreDataItem",
     DataItems::TwoTopLevel => "two top-level",
     DataItems::ThreeTopLevel => "three top-level",
     DataItems::Other => "another tree",
