@@ -58,13 +58,14 @@ pub use exec::{disassemble as exec_disassemble, report as exec_report};
 pub use faultsite::FaultFrame;
 pub(crate) use interp::constant;
 #[doc(hidden)]
-pub use platform::{FieldGetByKey, field_get_by_key_pairs};
+pub use platform::{FieldGetByKey, RECORD_LINK, field_get_by_key_pairs};
 pub use profile::frame_name as profile_frame_name;
 pub use profile::{
     DbStat, PosStat, ProfFrame, ProfNode, ProfileMode, ProfileTree, reaches_database,
     routine_label as profile_routine_label,
 };
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
+pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
 mod auto_format_writer;
 mod callstack;
