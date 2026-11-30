@@ -16,8 +16,9 @@
 //! So a CodeUnit Metadata read observes the presence of exactly the apps whose rows pass its filters in the test
 //! session's listing, and a Feature Key read observes no app: each read notes that to the store's footprint
 //! (`MemStore::footprint_served_read`). Refused there: a column the probe did not read (Unknown in the listing, so a
-//! read or a filter of it refuses), a row of an app whose install order is not known (a poisoned row), and a Feature
-//! Key read after a Modify (FK3, not measured).
+//! read or a filter of it refuses), a row of an app whose install order is not known and a row of the platform's System
+//! app (App ID blank; the probe does not assert them, owner 2026-11-30): poisoned rows, and a Feature Key read after a
+//! Modify (FK3, not measured).
 //!
 //! Entry point: `Providers::install_listing`.
 
@@ -36,6 +37,10 @@ use std::rc::Rc;
 const CODEUNIT_METADATA_MEASURED: &[u32] = &[1, 2, 3, 5, 6];
 /// The App ID column of CodeUnit Metadata.
 const APP_ID: u32 = 6;
+/// The App ID CodeUnit Metadata shows for a codeunit of the platform's System app (`objects::Catalog::owner`).
+const PLATFORM_APP_ID: [u8; 16] = [0; 16];
+/// Why a read that keeps a row of the platform's System app refuses in an install session.
+const PLATFORM_ROWS: &str = "whether the rows of the platform's System app (App ID blank) are listed while an app installs is not measured (docs/probes-needed.md `codeunit-metadata-in-install`)";
 /// The Feature Key columns CmFkInstallTests.al reads in an install session: ID, Enabled.
 const FEATURE_KEY_MEASURED: &[u32] = &[1, 2];
 
@@ -94,8 +99,8 @@ impl Providers {
     }
 
     /// CodeUnit Metadata while `view.installing` installs: the rows of the apps `view` holds back are left out, those of an
-    /// app of unknown order are poisoned (their values stay, so a filter on a measured column can rule them out), and the
-    /// columns the probe did not read are unknown.
+    /// app of unknown order and those of the platform's System app are poisoned (their values stay, so a filter on a
+    /// measured column can rule them out), and the columns the probe did not read are unknown.
     fn codeunit_metadata_in_install(&self, t: &TableDef, view: InstallView) -> InstallListing {
         let engine = self.engine();
         let apps: HashMap<[u8; 16], u32> = engine
@@ -129,9 +134,14 @@ impl Providers {
                     let name = &engine.program.apps[a as usize].name;
                     e.poison.get_or_insert_with(|| {
                         format!(
-                            "CodeUnit Metadata: whether the rows of app '{name}' exist while another app installs is not known (no dependency path between them, no known install order)"
+                            "whether the rows of app '{name}' exist while another app installs is not known (no dependency path between them, no known install order)"
                         )
                     });
+                    e.known_cols = known.clone();
+                }
+                // The probe does not assert the platform's rows in an install session (owner 2026-11-30): refused.
+                if matches!(e.row[pos(t, APP_ID)], Value::Guid(g) if g == PLATFORM_APP_ID) {
+                    e.poison.get_or_insert_with(|| PLATFORM_ROWS.to_string());
                     e.known_cols = known.clone();
                 }
                 e

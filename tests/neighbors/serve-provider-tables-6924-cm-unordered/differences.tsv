@@ -1,0 +1,2 @@
+# key	entry
+CMFK Tests::InstallCountsTheCodeunitsOfAnAppOfUnknownOrder	REFUSED the install order of apps CMFK D1, CMFK D2 is not known (no dependency path between them), and installing them in each o

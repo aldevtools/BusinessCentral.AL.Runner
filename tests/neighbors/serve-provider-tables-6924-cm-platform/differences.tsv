@@ -1,0 +1,2 @@
+# key	entry
+CMFK R Tests::InstallGetsAPlatformCodeunit	REFUSED install routine codeunit "CMFK R Install".OnInstallAppPerCompany could not run: CodeUnit Metadata: whether the rows of the platform's System app

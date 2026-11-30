@@ -1,0 +1,2 @@
+# key	entry
+CMFK R Tests::InstallReadsTestType	REFUSED install routine codeunit "CMFK R Install".OnInstallAppPerCompany could not run: the value of field 'TestType' of platfor

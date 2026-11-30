@@ -1,0 +1,2 @@
+# key	entry
+CMFK R Tests::InstallReadsFeatureKeyAfterModify	REFUSED install routine codeunit "CMFK R Install".OnInstallAppPerCompany could not run: Feature Key: a read in an install sessio

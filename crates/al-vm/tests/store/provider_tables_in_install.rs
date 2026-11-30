@@ -142,6 +142,9 @@ codeunit 50105 BeforeTest
 {
     Subtype = Test;
 }
+codeunit 50106 PlatformCu
+{
+}
 "#;
 
 const PLATFORM_APP: &str = "8874ed3a-0643-4247-9ced-7a7002f7135d";
@@ -173,6 +176,7 @@ fn built() -> al_testkit::Built {
             "Before" | "BeforeTest" => 1,
             "After" => 2,
             "Unknown" => 3,
+            "PlatformCu" => 4,
             _ => 0,
         };
     }
@@ -279,6 +283,24 @@ fn a_codeunit_metadata_read_that_reaches_an_app_of_unknown_order_refuses() {
     assert_eq!(
         al_testkit::text(int_args(&mut b, "InRange", &[50101, 50103])),
         "50101;50102;"
+    );
+}
+
+/// CmFkInstallTests.al does not assert the rows of the platform's System app (App ID blank) in an install session: a
+/// read whose filters keep one refuses (owner 2026-11-30); one whose filters leave them out runs.
+#[test]
+fn a_codeunit_metadata_read_that_keeps_a_platform_row_refuses_in_an_install() {
+    let mut b = built();
+    assert_eq!(text_get(&mut b, 50106), "PlatformCu|Normal|0");
+    installing(&mut b);
+    let why = refusal(int_args(&mut b, "GetName", &[50106]));
+    assert!(why.contains("System"), "{why}");
+    let why = refusal(int_args(&mut b, "InRange", &[50105, 50106]));
+    assert!(why.contains("System"), "{why}");
+    assert_eq!(al_testkit::int(int_args(&mut b, "TestsInRange", &[50101, 50106])), 2);
+    assert_eq!(
+        text_get(&mut b, 50101),
+        al_testkit::text(int_args(&mut b, "GetName", &[50101]))
     );
 }
 
