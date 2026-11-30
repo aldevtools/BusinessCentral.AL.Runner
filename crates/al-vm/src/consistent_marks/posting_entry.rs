@@ -46,7 +46,7 @@ const SUBSCRIBER: &str = "OnRunPreview";
 impl Session {
     /// The posting entry point the guarded run `start` was opened from; `None` for any other frame chain.
     pub(super) fn posting_entry(&self, start: &RunStart) -> Option<PostingEntry> {
-        if self.call_stack.len() != self.frames.len() || self.frames.len() != start.caller_frame {
+        if !self.caller_frames_on_top(start) {
             return None;
         }
         let objects = &self.engine.program.objects;

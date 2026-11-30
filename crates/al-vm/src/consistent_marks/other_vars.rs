@@ -15,8 +15,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Weak;
 
-/// What the variables that never mark did after the run's first mark.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+/// What the variables that never mark did after the run's first mark, in rising order: a later variant outranks an earlier one.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
 pub(crate) enum OtherUse {
     /// Nothing.
     #[default]
@@ -30,23 +30,6 @@ pub(crate) enum OtherUse {
 impl OtherUse {
     fn and(self, next: OtherUse) -> OtherUse {
         self.max(next)
-    }
-}
-
-impl PartialOrd for OtherUse {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for OtherUse {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        let rank = |u: &OtherUse| match u {
-            OtherUse::None => 0,
-            OtherUse::Measured => 1,
-            OtherUse::Unmeasured => 2,
-        };
-        rank(self).cmp(&rank(other))
     }
 }
 

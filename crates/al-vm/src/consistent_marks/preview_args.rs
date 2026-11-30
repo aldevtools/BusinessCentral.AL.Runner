@@ -196,11 +196,16 @@ enum RunCaller {
 }
 
 impl Session {
+    /// The frames as the run `start` ended are the frames below it as it started, each with its call.
+    pub(super) fn caller_frames_on_top(&self, start: &RunStart) -> bool {
+        self.call_stack.len() == self.frames.len() && self.frames.len() == start.caller_frame
+    }
+
     /// The caller of the run that `start` describes; `None` for any other caller.
     fn run_caller(&self, start: &RunStart) -> Option<RunCaller> {
         let at = start.caller_frame.checked_sub(1)?;
         let below = at.checked_sub(1)?;
-        if self.call_stack.len() != self.frames.len() || self.frames.len() != start.caller_frame {
+        if !self.caller_frames_on_top(start) {
             return None;
         }
         let (call, under) = (self.call_stack.get(at)?, self.call_stack.get(below)?);
