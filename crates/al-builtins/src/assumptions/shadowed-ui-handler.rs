@@ -5,7 +5,7 @@ ShadowedUiHandler => {
     probe: "Corpus PR 1710 (open), tests/al-language-isolation-probe/src/RpP9TwoHandlers.al: the cells P9_OneMessage_H1First, P9_OneMessage_H2First, P9_TwoMessages_H1First, P9_TwoMessages_H2First, P9_NeitherCalled, P9_Confirm_YesFirst, P9_Confirm_NoFirst and the control P9_OneHandler_Control, measured on a local BC of the newest supported major under Microsoft's runner; \"LT RP Reader P9\" reads them under the probe runners 61330 and 61331 on the Windows nightly only (PR CI does not run the isolation probe app).",
     awaiting: Awaiting {
         issues: &[9712],
-        files: &["tests/al-language-isolation-probe/src/RpP9TwoHandlers.al"],
+        cases: &[r#"corpus-pr1710:"LT RP P9 Two Handlers""#, r#"corpus-pr1710:"LT RP Reader P9""#],
         since: "2026-11-29",
     },
 }
