@@ -749,40 +749,17 @@ fn run_only_picks(
         return None;
     }
     let picked = picked_tests(selection, found);
-    let only_picked = selected_only(a) || (a.single_test_alone && picked.len() == 1);
-    run_set(selection, found, picked, only_picked)
+    (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
 }
 
 /// The tests of `found` that `selection` picks, as (codeunit id, test name in lower case).
 fn picked_tests(selection: &Selection, found: &[Found]) -> std::collections::BTreeSet<(u32, String)> {
-    tests_where(found, |id, t| selection.picks(id, t))
-}
-
-/// The tests of `found` that `keep` holds for, as (codeunit id, test name in lower case).
-fn tests_where(found: &[Found], keep: impl Fn(u32, &str) -> bool) -> std::collections::BTreeSet<(u32, String)> {
     found
         .iter()
         .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-        .filter(|(id, t)| keep(*id, t))
+        .filter(|(id, t)| selection.picks(*id, t))
         .map(|(id, t)| (id, t.to_lowercase()))
         .collect()
-}
-
-/// The tests that run (`RunOptions::run_only`): the picked ones when `only_picked`; else, under `--parity` (issue 9744),
-/// every test but those Microsoft disables, and the other tests of a selected codeunit still run whole. BCApps' CI hands
-/// its list to BcContainerHelper, which sets `Run = false` on each disabled method line (ADR-066 decision 4): Microsoft's
-/// runner then skips the method, so it leaves no state for the tests after it. `None`: every test runs.
-fn run_set(
-    selection: &Selection,
-    found: &[Found],
-    picked: std::collections::BTreeSet<(u32, String)>,
-    only_picked: bool,
-) -> Option<Arc<std::collections::BTreeSet<(u32, String)>>> {
-    if only_picked {
-        return Some(Arc::new(picked));
-    }
-    let disabled = selection.parity.as_ref()?;
-    Some(Arc::new(tests_where(found, |id, t| !disabled.is_disabled(id, t))))
 }
 
 /// ADR-046 decision 2: a companies list names the session company `session` first. The message names the serve field when the
@@ -913,10 +890,7 @@ fn entry_runs(
             // "selection runs whole codeunits" rule of the plain `test` field stays as it is.
             let picked = picked_tests(sel, found);
             let single_method = picked.len() == 1 && sel.active() && !a.execute;
-            let only_picked = (selected_only(a) && sel.active()) || single_method;
-            let run_only = (only_picked || !a.execute)
-                .then(|| run_set(sel, found, picked, only_picked))
-                .flatten();
+            let run_only = ((selected_only(a) && sel.active()) || single_method).then(|| Arc::new(picked));
             let resources = e.resources_in(
                 &inputs
                     .iter()
@@ -1720,6 +1694,8 @@ fn test_inner(
         test_driver: driver,
         // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
         run_only: run_only_picks(a, &selection, &found),
+        // `--parity` (issue 9744): the tests on Microsoft's list do not run, in every entry.
+        disabled_tests: selection.parity.clone(),
         test_data: test_data.as_ref().map(|(d, _)| d.clone()),
         company_data: company_data.clone(),
         workspace_cache: crate::workspace_layer::options(a, &inputs),

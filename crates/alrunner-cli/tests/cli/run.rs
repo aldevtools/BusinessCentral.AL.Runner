@@ -258,9 +258,11 @@ fn parity_leaves_out_the_tests_microsoft_disables_and_says_how_many() {
     );
 }
 
-/// Issue 9744: with --parity a disabled test does not run at all, as BCApps' CI passes the list to BcContainerHelper,
-/// which sets `Run = false` on its method line (ADR-066 decision 4): its global does not reach the later tests. A
-/// `--test` selection still runs the other tests of the codeunit whole.
+/// Issue 9744: with --parity a disabled test does not run at all. BCApps' CI passes the list to BcContainerHelper
+/// (BCApps build/scripts/RunTestsInBcContainer.ps1:109, `Get-DisabledTestsForApp`); Microsoft's Test Runner page 130455
+/// `FindAndDisableTestMethod` sets `Run = false` on its method line, and codeunit "Test Runner - Mgt" skips such a method
+/// (`if not TestMethodLineFunction.Run then exit(false)`): its global does not reach the later tests. A `--test`
+/// selection still runs the other tests of the codeunit whole.
 #[test]
 fn parity_does_not_run_a_disabled_test_so_its_state_does_not_reach_the_others() {
     let d = tempfile::tempdir().unwrap();
@@ -297,6 +299,45 @@ fn parity_does_not_run_a_disabled_test_so_its_state_does_not_reach_the_others() 
     ]);
     assert_eq!(code(&o), 0, "Enabled still runs before Reads: {}", text(&o));
     assert!(text(&o).contains("Tests: 1 total, 1 passed"), "{}", text(&o));
+}
+
+/// Issue 9744 (review round 1): --parity skips only the tests on Microsoft's list. A `[Test]` method the source text
+/// scan does not see (here: after a local `Codeunit 50711` variable, which the scan reads as an object header) still
+/// runs and is reported, as without --parity.
+#[test]
+fn parity_runs_a_test_the_scan_misses() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("parity-scan");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009745", "ParityScan", &[]),
+    );
+    write(
+        &dir,
+        "src/Tests.al",
+        "codeunit 50711 \"Parity Helper\"\n{\n    procedure Nothing()\n    begin\n    end;\n}\n\n\
+         codeunit 50710 \"Parity Scan\"\n{\n    Subtype = Test;\n\n    [Test]\n    procedure Disabled()\n    begin\n        Error('disabled ran');\n    end;\n\n    [Test]\n    procedure Seen()\n    var\n        H: Codeunit 50711;\n    begin\n        H.Nothing();\n    end;\n\n    [Test]\n    procedure Unseen()\n    begin\n    end;\n}\n",
+    );
+    let list = d.path().join("DisabledTests");
+    write(
+        &list.join("ParityScan"),
+        "a.json",
+        r#"[{"codeunitId":50710,"codeunitName":"Parity Scan","method":"Disabled"}]"#,
+    );
+    let o = alrunner(&[
+        "test",
+        dir.to_str().unwrap(),
+        "--no-download",
+        "--disabled-tests",
+        list.to_str().unwrap(),
+        "--parity",
+        "--output-json",
+    ]);
+    let doc = json_of(&o);
+    assert_eq!(row(&doc, "Codeunit50710.Unseen")["status"], "pass", "{doc}");
+    assert_eq!(row(&doc, "Codeunit50710.Seen")["status"], "pass", "{doc}");
+    assert!(!doc.to_string().contains("Codeunit50710.Disabled"), "{doc}");
 }
 
 #[test]
