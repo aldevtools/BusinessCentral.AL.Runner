@@ -333,6 +333,32 @@ codeunit 89976 Tests
             Error('not above other');
     end;
 
+    // A Rename modifies a related row while another table holds an unsent row: the related row's row version is read.
+    [Test]
+    procedure RenameRelatedRowWhileOtherUnsent()
+    var
+        Row: Record "R2 Row";
+        Parent: Record "R2 Parent";
+        Other: Record "R2 Other";
+        V: BigInteger;
+    begin
+        Clean();
+        Row.Id := 1;
+        Row.ParentId := 1;
+        Row.Insert();
+        Commit();
+        Other.Id := 2;
+        Other.Insert();
+        Parent.Get(1);
+        Parent.Rename(2);
+        Row.Get(1);
+        if Row.ParentId <> 2 then
+            Error('not renamed');
+        V := Row.SystemRowVersion;
+        if V <= 0 then
+            Error('not positive');
+    end;
+
     [Test]
     procedure SendNothingReads()
     var

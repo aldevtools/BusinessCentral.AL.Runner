@@ -362,3 +362,52 @@ fn a_temporary_insert_between_unsent_rows_takes_mains_row_version() {
         "{out:?}"
     );
 }
+
+/// A Rename that modifies a related row of another table while a third table holds an unsent row: the related row takes
+/// the counter plus one, main gave it the counter plus the unsent row plus one, so a read of it runs through the entry.
+const RENAME_SRC: &str = r#"
+table 69990 "RS Unsent"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+table 69991 "RS Parent"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+table 69992 "RS Child"
+{
+    fields { field(1; Id; Integer) { } field(2; ParentId; Integer) { TableRelation = "RS Parent".Id; } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 69993 TR
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ChildOfRenamedParentRead()
+    var U: Record "RS Unsent"; P: Record "RS Parent"; C: Record "RS Child"; V: BigInteger;
+    begin
+        U.DeleteAll(); P.DeleteAll(); C.DeleteAll();
+        P.Id := 1; P.Insert(); C.Id := 1; C.ParentId := 1; C.Insert(); Commit();
+        U.Id := 1; U.Insert();
+        P.Get(1); P.Rename(2);
+        C.Get(1);
+        if C.ParentId <> 2 then Error('not renamed');
+        V := C.SystemRowVersion;
+    end;
+}
+"#;
+
+#[test]
+fn a_related_row_a_rename_modifies_while_rows_are_unsent_is_read_through_the_entry() {
+    use al_builtins::assumptions::Assumption;
+    let out = al_testkit::outcomes_and_marks_in(RENAME_SRC, "TR");
+    assert!(
+        matches!(&out[..], [(t, Outcome::Pass, m)] if t == "ChildOfRenamedParentRead"
+            && m.contains(&Assumption::RestampedRowVersionAtSend)),
+        "{out:?}"
+    );
+}

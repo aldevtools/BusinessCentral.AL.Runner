@@ -51,11 +51,11 @@ impl Session {
         self.bump_row_version(t, rec)
     }
 
-    /// The row version `bump_row_version` just handed out to a row of `table` that is not temporary, while rows nothing sent
-    /// yet stand before it: main's counter counted them, so main handed out `main_row_version()`, this runtime the counter.
+    /// The row version `bump_row_version` (or the Modify of a related row a Rename makes, `propagate_rename`) just handed out
+    /// to a row of `table` that is not temporary, while rows nothing sent yet stand before it: main's counter counted them, so main handed out `main_row_version()`, this runtime the counter.
     /// Noted as a `SentRow` with main's value as `provisional`, so `main_value_of` turns it back into main's number and a
     /// read of it is a read of the send's numbering (`note_sent_read`).
-    pub(super) fn note_moved_bump(&mut self, table: u32) {
+    pub(crate) fn note_moved_bump(&mut self, table: u32) {
         let (fin, main) = (self.next_row_version, self.main_row_version());
         if fin != main {
             self.sent_rows.push(SentRow {

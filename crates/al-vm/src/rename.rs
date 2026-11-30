@@ -261,6 +261,7 @@ impl Session {
                     // (`Session::last_used_row_version`).
                     self.tx.open.row_versions.handed_out += 1;
                     self.tx.open.row_versions.last = self.next_row_version;
+                    self.note_moved_bump(child.object);
                     changed[i] = Value::BigInteger(self.next_row_version);
                 }
                 self.stamp_row_modified(&child, &mut changed);
