@@ -834,6 +834,20 @@ codeunit 50153 "SGV Tests"
         PreviewInvoice('startx,iwa1,iwb2,fwa,twa,fwb,twb,fya,fyc,err');
     end;
 
+    // Round 7: the setters' Init and Insert before their first mark are judged as the two-row cell's (Setters::of), not
+    // as uses of other variables; a Modify between the Insert and the mark, or a use of a variable that never marks, refuses.
+    [Test]
+    procedure Doc_Invoice_TwoVarsTwoRowsModifyBeforeMark()
+    begin
+        PreviewInvoice('startx,iwa1,iwb2,mwa,fwa,twa,fwb,twb,fya,fyc,err');
+    end;
+
+    [Test]
+    procedure Doc_Invoice_TwoVarsTwoRowsGetOnOtherVariable()
+    begin
+        PreviewInvoice('startx,iwa1,iwb2,fwa,twa,fwb,twb,gzn,fya,fyc,err');
+    end;
+
     [Test]
     procedure Doc_Invoice_Interleaved()
     begin

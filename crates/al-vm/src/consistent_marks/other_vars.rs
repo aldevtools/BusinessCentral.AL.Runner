@@ -10,7 +10,10 @@
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{RtType, Value};
+use al_builtins::value::{RecordState, RtType, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Weak;
 
 /// What the variables that never mark did after the run's first mark.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -44,6 +47,39 @@ impl Ord for OtherUse {
             OtherUse::Unmeasured => 2,
         };
         rank(self).cmp(&rank(other))
+    }
+}
+
+/// The uses a guarded run noted, per variable: a variable that marks later in the run may have run record methods before its
+/// first mark, which `Setters::of` judges when the run's marks pass through it (`OtherUses::except`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct OtherUses {
+    /// Uses of no variable (a stream write).
+    unnamed: OtherUse,
+    /// By the address of the variable; the `Weak` keeps the allocation, so the address names no later variable.
+    named: HashMap<usize, (Weak<RefCell<RecordState>>, OtherUse)>,
+}
+
+impl OtherUses {
+    fn note(&mut self, rec: Option<&Rec>, use_: OtherUse) {
+        match rec {
+            None => self.unnamed = self.unnamed.and(use_),
+            Some(rec) => {
+                let entry = self
+                    .named
+                    .entry(std::rc::Rc::as_ptr(rec) as usize)
+                    .or_insert_with(|| (std::rc::Rc::downgrade(rec), OtherUse::None));
+                entry.1 = entry.1.and(use_);
+            }
+        }
+    }
+
+    /// Every use, but those of the variables at `judged` (`Weak::as_ptr` of a mark's setter).
+    pub(crate) fn except(&self, judged: &[*const RefCell<RecordState>]) -> OtherUse {
+        self.named
+            .values()
+            .filter(|(w, _)| !judged.contains(&w.as_ptr()))
+            .fold(self.unnamed, |u, (_, next)| u.and(*next))
     }
 }
 
@@ -129,17 +165,17 @@ impl Session {
                 OtherUse::Unmeasured
             }
         };
-        let at = std::rc::Rc::as_ptr(rec) as usize;
-        self.note_use_in_window(Some(at), use_);
+        self.note_use_in_window(Some(rec), use_);
     }
 
     /// Every running guarded run in which a mark was set (a mark of the open transaction, or one it saw lifted) notes `use_`;
     /// a use of the run's own record argument (`at`) is left to `arg_facts.rs`.
-    fn note_use_in_window(&mut self, at: Option<usize>, use_: OtherUse) {
+    fn note_use_in_window(&mut self, rec: Option<&Rec>, use_: OtherUse) {
         let marked = !self.tx.open.inconsistent.is_empty();
+        let at = rec.map(|r| std::rc::Rc::as_ptr(r) as usize);
         for body in &mut self.tx.guarded_bodies {
             if (marked || !body.lifted.is_empty()) && (at.is_none() || at != body.arg_address()) {
-                body.other_use = body.other_use.and(use_);
+                body.other_uses.note(rec, use_);
             }
         }
     }

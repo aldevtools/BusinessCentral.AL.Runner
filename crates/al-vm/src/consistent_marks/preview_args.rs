@@ -313,7 +313,15 @@ impl Session {
         // Record methods and field writes on variables that never mark, after the run's first mark (`other_vars.rs`): the
         // OV cells measure them on the Order card's Preview path and the Invoice card's Post path only
         // (OV_Preview_* :2657-:4176, OV_Post_* :4193-:5713).
-        let others_measured_on = |path: bool| match start.other_use {
+        // The two locals of `_AgainLiftedTwoVarsTwoRows` (:2216) each insert their row before they mark (steps `iwa1,iwb2`);
+        // `Setters::of` judged what the setters of the lifted marks did before their first mark, so those uses are not
+        // uses of other variables.
+        let judged: Vec<_> = match lifted {
+            Lifted::TwiceOtherTable(_) => start.lifted.iter().map(|m| m.by.as_ptr()).collect(),
+            Lifted::None | Lifted::OnceEndTable { .. } | Lifted::Interleaved { .. } => Vec::new(),
+        };
+        let other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
+        let others_measured_on = |path: bool| match other_use {
             OtherUse::None => true,
             OtherUse::Measured => path,
             OtherUse::Unmeasured => false,
@@ -321,7 +329,7 @@ impl Session {
         // The ThreeKey, CodeKeyFirst and NoFilter cells use no other variable; with such uses these arms are served only from
         // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
         let posting_used = std::cell::Cell::new(false);
-        let posting_others = |entry: PostingEntry| match start.other_use {
+        let posting_others = |entry: PostingEntry| match other_use {
             OtherUse::None => true,
             OtherUse::Measured | OtherUse::Unmeasured => {
                 let from_entry = self.posting_entry(start) == Some(entry);

@@ -50,7 +50,7 @@ pub(crate) struct GuardedBody {
     /// this run ran (`consistent_marks/set_site.rs`, `note_method_after_consistent`, `note_write_after_consistent`).
     pub(crate) marker_used: bool,
     /// What variables that never marked did after a mark was set in this run (`consistent_marks/other_vars.rs`).
-    pub(crate) other_use: crate::consistent_marks::OtherUse,
+    pub(crate) other_uses: crate::consistent_marks::OtherUses,
 }
 
 impl GuardedBody {
@@ -81,7 +81,7 @@ impl Session {
                 runs_inside: false,
                 lifted: Vec::new(),
                 marker_used: false,
-                other_use: Default::default(),
+                other_uses: Default::default(),
             });
         }
     }

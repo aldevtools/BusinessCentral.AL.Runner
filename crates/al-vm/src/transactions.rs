@@ -797,7 +797,7 @@ impl Session {
                 marks_dropped_inside: body.as_ref().is_some_and(|b| b.marks_dropped_inside),
                 runs_inside: body.as_ref().is_some_and(|b| b.runs_inside),
                 marker_used: body.as_ref().is_some_and(|b| b.marker_used),
-                other_use: body.as_ref().map_or_else(Default::default, |b| b.other_use),
+                other_uses: body.as_ref().map(|b| &b.other_uses),
                 lifted: body.as_ref().map_or(&[], |b| b.lifted.as_slice()),
                 caller_frame,
                 run_object: object,
