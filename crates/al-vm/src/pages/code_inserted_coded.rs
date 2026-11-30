@@ -856,6 +856,15 @@ impl Session {
         if !(target_ok && conditions.iter().all(|c| link(c) || constant(c))) {
             return None;
         }
+        // Only the (field, const) counts the cells measure (review of al-runner PR 9739, 2026-11-30 16:28Z): measured counts keep main's refusal: 1/0, 0/1, 5/3 and 3/4
+        // are the neighbors (ReviewNeighbors.al).
+        let counts = (
+            conditions.iter().filter(|c| link(c)).count(),
+            conditions.iter().filter(|c| constant(c)).count(),
+        );
+        if !MEASURED_RELATION_COUNTS.contains(&counts) {
+            return None;
+        }
         let exact = conditions.len() == 3
             && conditions.iter().filter(|c| key_link(c)).count() == 2
             && conditions.iter().filter(|c| constant(c)).count() == 1;
@@ -993,3 +1002,9 @@ impl Session {
         Ok((rows.len() <= 1000).then_some(rows))
     }
 }
+
+/// The (`field`, `const`) condition counts of the later control's relation that the cells measure: 2/1 of corpus pull request
+/// 1681 (:430-:507), and 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571 and 4/3 :1587
+/// of ListNewLineExtraCodeCodedLaterRelationSixConditions.al (corpus pull request 1722, `later_relation_exact`).
+const MEASURED_RELATION_COUNTS: [(usize, usize); 9] =
+    [(2, 1), (3, 3), (3, 1), (2, 3), (0, 0), (1, 1), (2, 0), (2, 2), (4, 3)];
