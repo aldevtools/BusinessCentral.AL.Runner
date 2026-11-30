@@ -441,7 +441,7 @@ impl Session {
             self.events.subscriber_stack.push(recursion_text);
             let trial = trials.contains(&(s.object, s.routine));
             let snapshot: Vec<Value> = if trial { call_args.clone() } else { Vec::new() };
-            let watch = trial.then(|| self.trial_start());
+            let watch = trial.then(|| self.trial_start(s.object));
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             let called = self.call(s.object, s.routine, inst, call_args);
             self.raise_watch_subscriber(None);
