@@ -484,8 +484,7 @@ impl Session {
         // A clone drops the table's number, the own read, the rolled read, the probed source and the table globals (checked
         // above): what is left is the rest of the record state, field values and view included.
         let rest = |r: &RecordState| {
-            let mut c = r.clone();
-            c.temp_id = None;
+            let mut c = crate::state_render::compared(r);
             c.probed_source = Default::default();
             content(&c)
         };
