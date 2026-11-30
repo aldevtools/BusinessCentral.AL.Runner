@@ -27,6 +27,7 @@ tableextension 50781 "NB PA A" extends "NB Pair Agree"
     }
     trigger OnInsert() begin Rec.Log += '50781insert;'; end;
     trigger OnModify() begin Rec.Log += '50781modify;'; end;
+    trigger OnDelete() begin Rec.Log += '50781delete;'; end;
 }
 tableextension 50782 "NB PA B" extends "NB Pair Agree"
 {
@@ -45,6 +46,7 @@ tableextension 50782 "NB PA B" extends "NB Pair Agree"
     }
     trigger OnInsert() begin Rec.Log += '50782insert;'; end;
     trigger OnModify() begin Rec.Log += '50782modify;'; end;
+    trigger OnDelete() begin Rec.Log += '50782delete;'; end;
 }
 table 50783 "NB Pair Swap"
 {

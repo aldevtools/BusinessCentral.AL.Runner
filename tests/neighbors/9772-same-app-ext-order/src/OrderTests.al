@@ -20,7 +20,7 @@ codeunit 50771 "NB Order Tests"
     end;
 
     [Test]
-    procedure PairAgree_Insert()
+    procedure PairAgree_Insert_Pinned()
     var
         R: Record "NB Pair Agree";
     begin
@@ -31,6 +31,19 @@ codeunit 50771 "NB Order Tests"
         R.K := 'B';
         R.Insert(true);
         Assert.AreEqual('50781insert;50782insert;', R.Log, 'order');
+    end;
+
+    [Test]
+    procedure PairAgree_Delete()
+    var
+        R: Record "NB Pair Agree";
+    begin
+        R.DeleteAll();
+        R.K := 'A';
+        R.Insert(false);
+        R.Log := '';
+        R.Delete(true);
+        Assert.AreEqual('50781delete;50782delete;', R.Log, 'order');
     end;
 
     [Test]

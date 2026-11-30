@@ -135,20 +135,34 @@ fn a_swapped_pair_on_a_table_of_another_app_refuses() {
     assert!(got.starts_with("refused: Validate of SAR T.F"), "{got}");
 }
 
-#[test]
-fn a_table_level_pair_whose_names_agree_with_their_ids_is_assumed() {
-    // Only probe T2 of corpus PR 1739 measures the id order of table-level triggers; the pins cover the Validate triggers.
-    let ins = |id: u32, n: &str| {
+/// Two extensions 50552 "A" and 50553 "B" of the table's app (or of app `b` with `foreign`) declaring `trigger`, and a caller
+/// that inserts, modifies and deletes a row: the log and whether the run hit the assumption.
+fn table_level_pair(trigger: &str, foreign: bool) -> (String, bool) {
+    let ext = |id: u32, n: &str| {
         format!(
-            "tableextension {id} \"SAR {n}\" extends \"SAR T\" {{ trigger OnInsert() begin Log += '{id};'; end; }}\n"
+            "tableextension {id} \"SAR {n}\" extends \"SAR T\" {{ trigger {trigger}() begin Log += '{id};'; end; }}\n"
         )
     };
-    let call = "codeunit 50559 T { procedure Run(): Text var R: Record \"SAR T\"; begin R.K := 'A'; R.Insert(true); exit(R.Log); end; }\n";
-    let (got, assumed) = run(vec![app(
-        "a",
-        &[],
-        format!("{TABLE}{}{}{call}", ins(50552, "A"), ins(50553, "B")),
-    )]);
-    assert_eq!(got, "50552;50553;");
-    assert!(assumed);
+    let call = "codeunit 50559 T { procedure Run(): Text var R: Record \"SAR T\"; begin R.K := 'A'; R.Insert(true); \
+                R.Modify(true); R.Delete(true); exit(R.Log); end; }\n";
+    let exts = format!("{}{}{call}", ext(50552, "A"), ext(50553, "B"));
+    match foreign {
+        false => run(vec![app("a", &[], format!("{TABLE}{exts}"))]),
+        true => run(vec![app("a", &[], TABLE.into()), app("b", &["a"], exts)]),
+    }
+}
+
+#[test]
+fn a_table_level_pair_whose_names_agree_with_their_ids_is_pinned_for_insert_and_modify() {
+    // table-objects/PnATableExtTriggers.al:139-172 and :319-321 (70103 "Ext A", 70104 "Ext B", OnInsert and OnModify);
+    // events/TestProbeEventContracts.al:56, :87, :662 (69800 "Ext A", 69801 "Ext B", OnInsert).
+    assert_eq!(table_level_pair("OnInsert", false), ("50552;50553;".into(), false));
+    assert_eq!(table_level_pair("OnModify", false), ("50552;50553;".into(), false));
+}
+
+#[test]
+fn a_table_level_pair_the_pins_do_not_measure_is_assumed() {
+    // Only probe T2 of corpus PR 1739 measures the other table-level triggers; the pins have the table in the extensions' app.
+    assert_eq!(table_level_pair("OnBeforeInsert", false), ("50552;50553;".into(), true));
+    assert_eq!(table_level_pair("OnInsert", true), ("50552;50553;".into(), true));
 }

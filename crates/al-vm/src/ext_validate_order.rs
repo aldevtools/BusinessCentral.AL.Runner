@@ -9,7 +9,8 @@
 //! - When the name order differs from the id order, or with three extensions in one app, on a table of that same app, the
 //!   id order is assumed (`same-app-table-ext-order-by-id`: corpus PR 1739); `same_app_order` is the one predicate. On a
 //!   table of another app these shapes refuse, as four or more extensions in one app do. Table-level triggers of two or
-//!   three extensions of one app keep the id order and note the assumption in every name order.
+//!   three extensions of one app keep the id order and note the assumption, except the pinned pair on OnInsert and
+//!   OnModify (`pinned_table_level_pair`).
 //! - Extensions of different apps run app by app (al-runner issue 6486), in the order BC visits the apps: an app before the
 //!   apps that depend on it, and two apps that do not depend on each other in ascending app id
 //!   (table-objects/extensions/Y20CrossAppValidateOrder.al:44-45, `xa;xb;xd;xc;main`: B and D depend on A only, C on A, B
@@ -127,11 +128,10 @@ impl Session {
         Ok((before, after))
     }
 
-    /// Notes the assumption when `triggers` (one table-level trigger of the table extensions of a table, in id order:
-    /// `ext_triggers`) run the triggers of two or three extensions of one app, in any name order: the pins of the module
-    /// header measure the Validate triggers only, so no table-level order is pinned. Main's id order stays for every
-    /// other shape, unflagged.
-    pub(crate) fn note_same_app_ext_order(&self, triggers: &[(usize, usize)]) {
+    /// Notes the assumption when `triggers` (table-level trigger `name` of the table extensions of table `t`, in id order:
+    /// `ext_triggers`) run the triggers of two or three extensions of one app. Clean only for the pinned shape
+    /// ([`pinned_table_level_pair`]). Main's id order stays for every other shape, unflagged.
+    pub(crate) fn note_same_app_ext_order(&self, t: &TableDef, name: &str, triggers: &[(usize, usize)]) {
         if triggers.len() < 2 {
             return;
         }
@@ -141,9 +141,19 @@ impl Session {
         let mut distinct = exts.clone();
         distinct.sort_unstable();
         distinct.dedup();
-        let order = same_app_order(objects, &exts);
-        if one_app && distinct.len() == exts.len() && matches!(order, SameAppOrder::Pinned | SameAppOrder::Assumed) {
-            assume(Assumption::SameAppTableExtOrderById);
+        let table_in_ext_app = objects[t.object as usize].app == objects[exts[0]].app;
+        match (one_app && distinct.len() == exts.len(), same_app_order(objects, &exts)) {
+            (true, SameAppOrder::Pinned) if pinned_table_level_pair(name, table_in_ext_app) => {}
+            (true, SameAppOrder::Pinned | SameAppOrder::Assumed) => assume(Assumption::SameAppTableExtOrderById),
+            _ => {}
         }
     }
+}
+
+/// Two extensions of the table's own app whose name order is their id order, on OnInsert or OnModify: id order
+/// (table-objects/PnATableExtTriggers.al:139-172 and :319-321, 70103 "LT PnA TX2 Ext A" then 70104 "Ext B", OnInsert and
+/// OnModify; events/TestProbeEventContracts.al:56, :87 and :662, 69800 "PA Ev Row Ext A" then 69801 "Ext B", OnInsert).
+/// The other table-level triggers and a table of another app are measured only by the probe of the assumption.
+fn pinned_table_level_pair(name: &str, table_in_ext_app: bool) -> bool {
+    matches!(name, "OnInsert" | "OnModify") && table_in_ext_app
 }

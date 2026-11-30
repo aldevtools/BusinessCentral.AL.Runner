@@ -1,5 +1,5 @@
 # key	entry
-NB Order Tests::PairAgree_Insert	ASSUMED same-app-table-ext-order-by-id (corpus PR 1739)
+NB Order Tests::PairAgree_Delete	ASSUMED same-app-table-ext-order-by-id (corpus PR 1739)
 NB Order Tests::PairSwap_Delete	ASSUMED same-app-table-ext-order-by-id (corpus PR 1739)
 NB Order Tests::PairSwap_FieldRefValidate	ASSUMED same-app-table-ext-order-by-id (corpus PR 1739)
 NB Order Tests::PairSwap_Insert	ASSUMED same-app-table-ext-order-by-id (corpus PR 1739)
