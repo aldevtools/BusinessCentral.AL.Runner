@@ -17,7 +17,7 @@
 //! ReportManagement; no read of table 9651), `fact_run.rs` (rows, `rgba(` in the dataset); `cell.rs`
 //! the row shape; `cells.rs` the rows with their corpus lines; `cells_decl.rs` the rows of a report
 //! whose `WordLayout` and `RDLCLayout` properties declare its layouts (corpus pull request 1381); `cells_items.rs` the
-//! rows of two or three top-level data items with no row; `cells_platform_first.rs` the rows where the platform's check
+//! rows of two or three top-level data items, or nested items whose top item breaks, with no row; `cells_platform_first.rs` the rows where the platform's check
 //! comes before any trigger (corpus pull request 1579);
 //! `lookup.rs` the exact lookup (overlapping rows nest, the most specific answers), the miss reason
 //! (facts never measured, nearest rows) and the rgba reason; `events.rs` the layout-event subscribers
@@ -61,6 +61,8 @@ pub(crate) struct Plan {
     facts: Facts,
     /// The layout a temporary selection named.
     selected: Option<Arc<str>>,
+    /// The data items of a run that writes no dataset row, when they differ (`fact_report::ReportFacts::empty_tree`).
+    empty_tree: Option<DataItems>,
 }
 
 impl Plan {
@@ -143,7 +145,7 @@ impl Session {
         (target, call): (&SaveTarget, Call),
         answer: AnswerForm,
         custom: bool,
-    ) -> Result<(Facts, Option<Arc<str>>), Signal> {
+    ) -> Result<Plan, Signal> {
         let r = fact_report::report_facts(&self.engine.program, schema);
         let target = target_fact(target);
         // A save that reaches the layout selection raises SelectReportLayoutCode (`fact_selection`).
@@ -175,7 +177,11 @@ impl Session {
             rows: None,
             dataset_rgba: None,
         };
-        Ok((facts, sel.selected))
+        Ok(Plan {
+            facts,
+            selected: sel.selected,
+            empty_tree: r.empty_tree,
+        })
     }
 
     /// What a save as `format` (not Xml) does before the report runs.
@@ -187,7 +193,8 @@ impl Session {
         answer: AnswerForm,
         custom: bool,
     ) -> Result<BeforeRun, Signal> {
-        let (facts, selected) = self.save_facts(schema, format, how, answer, custom)?;
+        let plan = self.save_facts(schema, format, how, answer, custom)?;
+        let facts = plan.facts;
         let table: &[Cell] = &cells::CELLS;
         match lookup::before_run(table, &facts) {
             lookup::Before::Answer(row) => {
@@ -212,10 +219,10 @@ impl Session {
                 refuse_unmeasured_data_items_before_false(&all, &facts, schema, &self.engine.tables)?;
                 // When every row the run can end in marks the same assumption (a stored selection, a temporary
                 // selection), it is marked now, as main did; otherwise the row the run ends in marks it.
-                if let Some(a) = lookup::one_mark_after_any_run(table, &facts) {
+                if let Some(a) = lookup::one_mark_after_any_run(table, &facts, plan.empty_tree) {
                     al_builtins::assumptions::assume(a);
                 }
-                Ok(BeforeRun::Run(Plan { facts, selected }))
+                Ok(BeforeRun::Run(plan))
             }
             lookup::Before::Miss(miss) => {
                 // A save the table has no row about keeps the ADR-040 allow-list's answer (`Session::output_is_ignored`).
@@ -268,7 +275,7 @@ impl Session {
         dataset: &[u8],
         rows: usize,
     ) -> Result<AfterRun, Signal> {
-        let facts = self.after_run_facts(&plan.facts, schema, dataset, rows)?;
+        let facts = self.after_run_facts(plan, schema, dataset, rows)?;
         let row = lookup::after_run(&cells::CELLS, &facts)
             .map_err(|miss| Signal::unsupported(miss.reason(&what(&facts, schema))))?;
         mark(row);
