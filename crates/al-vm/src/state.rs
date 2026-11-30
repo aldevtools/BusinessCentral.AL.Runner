@@ -853,9 +853,8 @@ pub(crate) struct ReportState {
     /// (`reports/save_trigger_error.rs` `request_page_closed`). Read only as a difference over one SaveAs run: another
     /// report that ran during it leaves the cells' shape.
     pub(crate) reports_started: u64,
-    /// The last SaveAs run the trigger-error gate read (`reports/save_trigger_error.rs`), set anew by each `start_save_run`. It
-    /// stays after the run ends; it is read only while `reports_started` holds the count it expects (plus the one of the
-    /// RunRequestPage under way) and a report trigger runs, which after the run means another report started.
+    /// The SaveAs run in progress, for the RunRequestPage its trigger may run (`reports/save_trigger_error.rs` `save_run`,
+    /// which sets it at the start of the run and clears it when the run ends).
     pub(crate) save_run: Option<SaveRun>,
     /// Report instances a report method ran on (`reports/excel_sheets.rs` `report_call`, after the call): an instance that is
     /// not listed had only procedure calls since it was made, the one instance fact of the measured RunRequestPage.
@@ -993,11 +992,19 @@ pub(crate) struct SaveRun {
     pub(crate) report: usize,
     /// The count of reports started that the run expects: its own report body, and no other.
     pub(crate) expected: u64,
-    /// The report trigger of the SaveAs report that runs a RunRequestPage of the measured shape, until its page closes.
+    /// The report trigger of the SaveAs report that runs a RunRequestPage of a measured shape, until its page closes.
     pub(crate) pending: Option<crate::reports::TrigKind>,
-    /// The report trigger of the SaveAs report that ran the one measured RunRequestPage of another report's variable, whose
-    /// page closed with OK or with its request page handler's error.
-    pub(crate) page_trigger: Option<crate::reports::TrigKind>,
+    /// The one measured RunRequestPage the run made (`request_page_closed`).
+    pub(crate) page: Option<MeasuredPage>,
+}
+
+/// The measured RunRequestPage of a SaveAs run (`reports/save_trigger_error.rs` `request_page_closed`).
+#[derive(Clone, Copy)]
+pub(crate) struct MeasuredPage {
+    /// The report trigger of the SaveAs report that ran it: the error may only leave that trigger.
+    pub(crate) trigger: crate::reports::TrigKind,
+    /// Its error is the wrapped error of a SetupPrinters subscriber (`closing_error`), not a literal `Error`.
+    pub(crate) wrapped: bool,
 }
 
 /// One report run in progress (`ReportState::report_running`).
