@@ -217,8 +217,8 @@ impl Session {
 
     /// `page_instance`, for the open of a page in a session whose permissions a test lowered (ADR-062 stage 3): a page opened without
     /// Execute on it ends with FormAbort:Permission (Y24PermExecute.al Y24_P20_ExecuteTableDataOnly tdonly_testpage_openview,
-    /// Y24_P20_ExecutePageRun tdonly_page_run); a page with AccessByPermission is refused (probe P21). A control expression with
-    /// arithmetic in a shape the probe did not measure is refused here, before OnInit (`client_arithmetic_gate`).
+    /// Y24_P20_ExecutePageRun tdonly_page_run); a page with AccessByPermission is refused (probe P21). Whether its control
+    /// expressions with arithmetic are in a measured shape is decided here, before OnInit (`client_arithmetic_gate`).
     fn page_instance_gated(
         &mut self,
         st: &St,
@@ -226,7 +226,7 @@ impl Session {
         page: &al_ir::Page,
     ) -> Result<(), Signal> {
         self.page_instance(st)?;
-        self.client_arithmetic_gate(st, mode, test_open)?;
+        self.client_arithmetic_gate(st, mode, test_open);
         st.borrow_mut().permission_roles = self.permission_roles.clone();
         if self.permissions.is_none() {
             return Ok(());

@@ -189,105 +189,245 @@ fn the_text_of_the_open_error_is_not_answered() {
     assert!(matches!(run(&s), Err(Signal::Unsupported(_))));
 }
 
-/// What the probe did not measure keeps a refusal of its own: HideValue (it fails at the value read, not built), a Visible in
-/// a nested group, on a group, a ListPart's or a Worksheet's repeater, a control bound to a variable, an Editable read
-/// after OpenView of a List, an Enabled after OpenView of a Card, an Editable on a page with OnFindRecord or with OnOpenPage
-/// opened by OpenView, and an Editable on a page that opens on no row.
-#[test]
-fn shapes_the_probe_did_not_measure_are_refused() {
+/// Opens the page with `open`, edits the row's N and saves: the shape of the review of pull request 9710.
+const SAVE: &str = "P.OpenEdit(); P.GoToKey(1); P.N.SetValue('N2'); P.Close(); R.Get(1); exit(R.N);";
+
+/// A shape the probe did not measure, written with `div One` and `BODY` for the test's body, the body that edits it, how it
+/// opens, what the body returns on main, and whether opening it and reading the control's properties runs the expression
+/// (an Editable is not run in view mode or on no row).
+struct Unmeasured {
+    src: String,
+    body: &'static str,
+    open: &'static str,
+    expected: &'static str,
+    runs: bool,
+}
+
+const BODY: &str = "__BODY__";
+
+/// The shapes the probe did not measure: HideValue, a Visible in a nested group, on a group, on an action, a ListPart's or a
+/// Worksheet's repeater, a control bound to a variable, an Editable after OpenView of a List, an Enabled after OpenView of a
+/// Card, an Editable on a page with OnFindRecord or with OnOpenPage opened by OpenView, an Editable on a page that opens on
+/// no row, a Visible next to OnFindRecord or OnAfterGetRecord, next to issue 8660's control, both kinds on one page, and a
+/// List that opens on no row.
+fn unmeasured() -> Vec<Unmeasured> {
+    let case = |src: String, body: &'static str, open: &'static str, expected: &'static str| Unmeasured {
+        src,
+        body,
+        open,
+        expected,
+        runs: true,
+    };
+    let not_run = |c: Unmeasured| Unmeasured { runs: false, ..c };
+    let view = "P.OpenView(); P.GoToKey(1); exit(P.D.Value());";
+    let find = "trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;";
     let nested = "group(Inner) { field(D; Rec.D) { Visible = (Rec.Id div One) < 0; } }";
-    let cases = [
-        src("Card", true, "HideValue = (Rec.Id div One) < 0;", "", READ_VISIBLE),
-        src("Card", true, "", "", READ_VISIBLE).replace("field(D; Rec.D) { ApplicationArea = All;  }", nested),
-        src("Card", true, "", "", READ_VISIBLE)
-            .replace("group(General) {", "group(General) { Visible = (One + 1) > 0;"),
-        src("ListPart", false, "Visible = (Rec.Id div One) >= 0;", "", READ_VISIBLE),
-        src("Worksheet", false, "Visible = (Rec.Id div One) >= 0;", "", READ_VISIBLE),
-        src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE)
-            .replace("field(D; Rec.D)", "field(D; One)"),
-        src(
-            "List",
-            false,
-            "Editable = (Rec.Id div One) >= 0;",
-            "",
-            &OPEN_EDIT_CODE.replace("OpenEdit", "OpenView"),
+    let action = "actions { area(Processing) { action(Go) { ApplicationArea = All; Visible = (Rec.Id div One) >= 0;
+        trigger OnAction() begin end; } } }";
+    let new_row = "P.OpenEdit(); P.New(); P.Id.SetValue(1); P.N.SetValue('N2'); P.Close(); R.Get(1); exit(R.N);";
+    let opened = "P.OpenEdit(); exit('opened');";
+    vec![
+        case(
+            src("Card", true, "HideValue = (Rec.Id div One) < 0;", "", BODY),
+            SAVE,
+            "OpenEdit",
+            "N2",
         ),
-        src(
-            "Card",
-            true,
-            "Enabled = (Rec.Id div One) >= 0;",
-            "",
-            &OPEN_EDIT_CODE.replace("OpenEdit", "OpenView"),
+        case(
+            src("Card", true, "", "", BODY).replace("field(D; Rec.D) { ApplicationArea = All;  }", nested),
+            SAVE,
+            "OpenEdit",
+            "N2",
         ),
-        src(
-            "Card",
-            true,
-            "Editable = (Rec.Id div One) >= 0;",
-            "trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;",
-            OPEN_EDIT_CODE,
+        case(
+            src("Card", true, "", "", BODY)
+                .replace("group(General) {", "group(General) { Visible = (Rec.Id div One) >= 0;"),
+            SAVE,
+            "OpenEdit",
+            "N2",
         ),
-        src(
-            "Card",
-            true,
-            "Editable = (Rec.Id div One) >= 0;",
-            "trigger OnOpenPage() begin end;",
-            &OPEN_EDIT_CODE.replace("OpenEdit", "OpenView"),
+        case(src("Card", true, "", action, BODY), SAVE, "OpenEdit", "N2"),
+        case(
+            src("ListPart", false, "Visible = (Rec.Id div One) >= 0;", "", BODY),
+            SAVE,
+            "OpenEdit",
+            "N2",
         ),
-        src("Card", true, "Editable = (Rec.Id div One) >= 0;", "", OPEN_EDIT_CODE).replace("R.Insert();", ""),
-        // Review round: a Visible that reads on 29 keeps the trigger and part limits; issue 8660's control on the same page;
-        // both kinds on one page; a List that opens on no row.
-        src(
-            "Card",
-            true,
-            "Visible = (Rec.Id div One) < 0;",
-            "trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;",
-            READ_VISIBLE,
+        case(
+            src("Worksheet", false, "Visible = (Rec.Id div One) >= 0;", "", BODY),
+            SAVE,
+            "OpenEdit",
+            "N2",
         ),
-        src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE).replace(
-            "field(N; Rec.N)",
-            "field(X; Rec.Id + 1) { Visible = Rec.Id > 0; } field(N; Rec.N)",
+        case(
+            src("Card", true, "Visible = (Rec.Id div One) < 0;", "", BODY).replace("field(D; Rec.D)", "field(D; One)"),
+            SAVE,
+            "OpenEdit",
+            "N2",
         ),
-        src(
-            "Card",
-            true,
-            "Visible = (Rec.Id div One) < 0; Editable = (Rec.Id + One) > 0;",
-            "",
-            READ_VISIBLE,
+        not_run(case(
+            src("List", false, "Editable = (Rec.Id div One) >= 0;", "", BODY),
+            view,
+            "OpenView",
+            "D1",
+        )),
+        case(
+            src("Card", true, "Enabled = (Rec.Id div One) >= 0;", "", BODY),
+            view,
+            "OpenView",
+            "D1",
         ),
-        src("List", false, "Visible = (Rec.Id div One) >= 0;", "", READ_VISIBLE).replace("R.Insert();", ""),
-    ];
-    for s in cases {
-        refused(&s);
-    }
+        case(
+            src("Card", true, "Editable = (Rec.Id div One) >= 0;", find, BODY),
+            SAVE,
+            "OpenEdit",
+            "N2",
+        ),
+        not_run(case(
+            src(
+                "Card",
+                true,
+                "Editable = (Rec.Id div One) >= 0;",
+                "trigger OnOpenPage() begin end;",
+                BODY,
+            ),
+            view,
+            "OpenView",
+            "D1",
+        )),
+        not_run(case(
+            src("Card", true, "Editable = (Rec.Id div One) >= 0;", "", BODY).replace("R.Insert();", ""),
+            opened,
+            "OpenEdit",
+            "opened",
+        )),
+        case(
+            src("Card", true, "Visible = (Rec.Id div One) < 0;", find, BODY),
+            SAVE,
+            "OpenEdit",
+            "N2",
+        ),
+        case(
+            src(
+                "Card",
+                true,
+                "Visible = (Rec.Id div One) < 0;",
+                "trigger OnAfterGetRecord() begin end;",
+                BODY,
+            ),
+            SAVE,
+            "OpenEdit",
+            "N2",
+        ),
+        case(
+            src("Card", true, "Visible = (Rec.Id div One) < 0;", "", BODY).replace(
+                "field(N; Rec.N)",
+                "field(X; Rec.Id + 1) { Visible = Rec.Id > 0; } field(N; Rec.N)",
+            ),
+            SAVE,
+            "OpenEdit",
+            "N2",
+        ),
+        case(
+            src(
+                "Card",
+                true,
+                "Visible = (Rec.Id div One) < 0; Editable = (Rec.Id + One) > 0;",
+                "",
+                BODY,
+            ),
+            SAVE,
+            "OpenEdit",
+            "N2",
+        ),
+        case(
+            src("List", false, "Visible = (Rec.Id div One) >= 0;", "", BODY).replace("R.Insert();", ""),
+            new_row,
+            "OpenEdit",
+            "N2",
+        ),
+    ]
 }
 
-/// A page extension's control, and a page with an extension: no cell has one.
+/// The review of pull request 9710: a shape the probe did not measure keeps main's way. The page opens, its expressions run
+/// as AL code, and no assumption is marked; the example of the review is a Card with OnAfterGetRecord and
+/// `Visible = (Rec.Qty * 2) > 0`, edited by OpenEdit and saved.
 #[test]
-fn a_page_extension_is_refused() {
-    let base = src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE);
-    let with_ext = format!("{base}\npageextension 69954 \"CA Ext\" extends \"CA Page\" {{ }}");
-    refused(&with_ext);
-    let plain = src("Card", true, "", "", READ_VISIBLE);
-    let ext_control = format!(
-        "{plain}\npageextension 69954 \"CA Ext\" extends \"CA Page\" {{ layout {{ addlast(General) {{ field(X; Rec.N) {{ ApplicationArea = All; Visible = (Rec.Id div One) < 0; }} }} }} }}"
+fn shapes_the_probe_did_not_measure_keep_mains_way() {
+    take_hits();
+    for case in unmeasured() {
+        let s = case.src.replace(BODY, case.body);
+        assert_eq!(text(run(&s)), case.expected, "{s}");
+    }
+    let example = src(
+        "Card",
+        true,
+        "Visible = (Rec.Id * 2) > 0;",
+        "trigger OnAfterGetRecord() begin end;",
+        "P.OpenEdit(); P.GoToKey(1); P.N.SetValue('N2'); P.OK().Invoke(); R.Get(1); exit(R.N);",
     );
-    match run(&ext_control) {
-        Err(Signal::Unsupported(why)) => assert!(why.into_reason().contains("of a page extension"), "another refusal"),
-        other => panic!("expected a refusal, got {other:?}"),
+    assert_eq!(text(run(&example)), "N2");
+    assert!(!take_hits().contains(&Assumption::ControlExprArithmetic));
+}
+
+/// Where main fails on such a shape, because the expression raises when it runs as AL code (here a division by zero), the
+/// error is refused: BC does not evaluate the expression that way, and what it does there is not measured.
+#[test]
+fn an_error_out_of_an_unmeasured_expression_is_refused() {
+    for case in unmeasured() {
+        let open = case.open;
+        let read = format!(
+            "P.{open}(); if P.GoToKey(1) then; exit(P.D.Value() + Format(P.D.Visible()) + Format(P.D.Editable()) \
+             + Format(P.D.Enabled()));"
+        );
+        let raising = case.src.replace("div One", "div Zero").replace(BODY, &read);
+        match run(&raising) {
+            Err(Signal::Unsupported(why)) => {
+                let why = why.into_reason();
+                assert!(why.contains("an error out of the control expression"), "{why}");
+            }
+            Ok(_) if !case.runs => {}
+            other => panic!("expected a refusal, got {other:?}: {raising}"),
+        }
     }
 }
 
-/// The `_From29` cells' `#else` (corpus CI run 46290231137 of pull request 1706): before 29 a Visible with arithmetic fails
-/// the open as an Editable does. A major the probe did not run is refused.
+/// A page extension's control, and a page with an extension, keep main's way too; an error out of the expression is refused.
 #[test]
-fn before_29_a_visible_with_arithmetic_fails_the_open_and_an_unmeasured_major_refuses() {
-    let on = |bc: &str, body: &str| {
-        let s = src("Card", true, "Visible = (Rec.Id div One) < 0;", "", body);
-        let mut built = al_testkit::Built::with(al_testkit::compile(&s), |e| {
+fn a_page_extension_keeps_mains_way() {
+    let base = src("Card", true, "Visible = (Rec.Id div One) < 0;", "", SAVE);
+    let with_ext = format!("{base}\npageextension 69954 \"CA Ext\" extends \"CA Page\" {{ }}");
+    assert_eq!(text(run(&with_ext)), "N2");
+    let plain = src("Card", true, "", "", SAVE);
+    let ext_control = |divisor: &str| {
+        format!(
+            "{plain}\npageextension 69954 \"CA Ext\" extends \"CA Page\" {{ layout {{ addlast(General) {{ field(X; Rec.Id) {{ ApplicationArea = All; Visible = (Rec.Id div {divisor}) < 0; }} }} }}
+            var Zero: Integer; One: Integer; }}"
+        )
+    };
+    assert_eq!(text(run(&ext_control("1"))), "N2");
+    assert!(refused(&ext_control("Zero")).contains("an error out of the control expression"));
+    let modified = |divisor: &str| {
+        format!(
+            "{plain}\npageextension 69954 \"CA Ext\" extends \"CA Page\" {{ layout {{ modify(D) {{ Visible = (Rec.Id div {divisor}) < 0; }} }}
+            var Zero: Integer; }}"
+        )
+    };
+    assert_eq!(text(run(&modified("1"))), "N2");
+    assert!(refused(&modified("Zero")).contains("an error out of the control expression"));
+}
+
+/// The `_From29` cells' `#else` (corpus CI run 46290231137 of pull request 1706): before 29 a Visible with arithmetic on a
+/// Card fails the open as an Editable does. A List before 29 and a major the probe did not run keep main's way.
+#[test]
+fn before_29_a_visible_with_arithmetic_fails_the_open_and_other_majors_keep_mains_way() {
+    let built_on = |bc: &str, s: &str| {
+        let mut built = al_testkit::Built::with(al_testkit::compile(s), |e| {
             e.target = Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap()));
         });
         built.run_in("C", "Run")
     };
+    let on = |bc: &str, body: &str| built_on(bc, &src("Card", true, "Visible = (Rec.Id div One) < 0;", "", body));
     for open in ["OpenView", "OpenEdit"] {
         assert_eq!(
             text(on("27.5", &OPEN_EDIT_CODE.replace("OpenEdit", open))),
@@ -304,29 +444,20 @@ fn before_29_a_visible_with_arithmetic_fails_the_open_and_an_unmeasured_major_re
         trigger OnClosePage() begin L.Add('OnClosePage'); end;";
     let view = OPEN_EDIT_CODE.replace("OpenEdit", "OpenView");
     let s = src("Card", true, "Visible = (Rec.Id div Zero) >= 0;", logged, &view);
-    let mut built = al_testkit::Built::with(al_testkit::compile(&s), |e| {
-        e.target = Some(al_version::Target::for_bc(
-            al_version::BcVersion::parse("27.5").unwrap(),
-        ));
-    });
-    assert_eq!(text(built.run_in("C", "Run")), "Expression:Parse/OnInit,OnOpenPage");
+    assert_eq!(text(built_on("27.5", &s)), "Expression:Parse/OnInit,OnOpenPage");
     assert_eq!(
         text(on("28.5", &view.replace("asserterror", "R.Delete(); asserterror"))),
         "Expression:Parse/OnInit"
     );
-    // A List before 29: its cells stood on a row, and the open fails before any row is read.
-    let list = src("List", false, "Visible = (Rec.Id div One) >= 0;", "", &view);
-    let mut built = al_testkit::Built::with(al_testkit::compile(&list), |e| {
-        e.target = Some(al_version::Target::for_bc(
-            al_version::BcVersion::parse("27.5").unwrap(),
-        ));
-    });
-    match built.run_in("C", "Run") {
-        Err(Signal::Unsupported(why)) => assert!(why.into_reason().contains("in a List repeater before 29")),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-    match on("30.0", READ_VISIBLE) {
-        Err(Signal::Unsupported(why)) => assert!(why.into_reason().contains("on this BC version")),
+    // A List before 29: its cells stood on a row, and the open fails before any row is read; main's way.
+    let list = src("List", false, "Visible = (Rec.Id div One) >= 0;", "", READ_VISIBLE);
+    assert_eq!(text(built_on("27.5", &list)), "D1/Yes");
+    assert_eq!(text(on("30.0", READ_VISIBLE)), "D1/No");
+    match built_on(
+        "30.0",
+        &src("Card", true, "Visible = (Rec.Id div Zero) < 0;", "", READ_VISIBLE),
+    ) {
+        Err(Signal::Unsupported(why)) => assert!(why.into_reason().contains("an error out of the control expression")),
         other => panic!("expected a refusal, got {other:?}"),
     }
 }

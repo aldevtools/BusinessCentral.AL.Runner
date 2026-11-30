@@ -1,7 +1,8 @@
 //! The client compile of a Boolean control expression (`Visible`, `Editable`, `Enabled`, `HideValue`): BC compiles these again on
 //! the client when the page opens, with a grammar of its own. [`client_expression`] names what that compile does that the
-//! runtime cannot follow; the lowering (`lower/page_client_expr.rs`) decides what each case does.
-//! Entry point: `client_expression`.
+//! runtime cannot follow, [`binary_arithmetic`] whether the expression has an operator that grammar lacks; the lowering
+//! (`lower/page_client_expr.rs`) decides what each case does.
+//! Entry points: `client_expression`, `binary_arithmetic`.
 
 /// Why BC cannot run a Boolean control expression (`Visible`, `Editable`, `Enabled`, `HideValue`) the way the runtime
 /// would: BC compiles these on the client when the page opens ("dynamic control expression"), with a grammar of its own.
@@ -16,10 +17,6 @@ pub enum ClientExpr {
     /// compile when `E` is a global Record variable and `Mode` an Enum field (testpage/CcPageLeads.al:1051, :1118, :1185,
     /// :1386). It runs only where the lowering confirms those types; the text is the refusal reason for when it cannot.
     QualifiedThroughMember(String),
-    /// A binary arithmetic operator (`div`, `mod`, `*`, `/`, `+`, a binary `-`): the client grammar has none
-    /// (pages/controls/ControlExpressionArithmetic.al, open corpus PR 1706). What BC does depends on the property and where the
-    /// control sits (`lower/page_client_expr.rs`); the text is the refusal reason for a shape the probe did not measure.
-    Arithmetic(String),
 }
 
 /// What the client compile of Boolean control expression `value` does that the runtime cannot follow, or `None`.
@@ -36,6 +33,23 @@ pub enum ClientExpr {
 /// a global Record variable (testpage/CcPageLeads.al:1051, :1118, :1185, :1386, VisibleExpr_V1 to V6); the lowering checks
 /// those types (`lower/page_client_expr.rs`) and refuses every other case.
 pub fn client_expression(value: &str) -> Option<ClientExpr> {
+    scan(value).0
+}
+
+/// Whether Boolean control expression `value` has a binary arithmetic operator (`div`, `mod`, `*`, `/`, `+`, a binary `-`)
+/// and no form the client compile fails on: the client grammar has none (pages/controls/ControlExpressionArithmetic.al,
+/// open corpus PR 1706). A unary minus and a negative literal are no arithmetic there (VisibleNegateFalse,
+/// VisibleNegLiteralFalse). What BC does depends on the property and where the control sits (the VM's
+/// `pages/client_arithmetic.rs`).
+pub fn binary_arithmetic(value: &str) -> bool {
+    match scan(value) {
+        (Some(ClientExpr::Refused(_)), _) => false,
+        (_, arithmetic) => arithmetic,
+    }
+}
+
+/// [`client_expression`] of `value`, and whether it has a binary arithmetic operator.
+fn scan(value: &str) -> (Option<ClientExpr>, bool) {
     let b: Vec<char> = value.chars().collect();
     let mut i = 0;
     let mut prev_word: Option<String> = None;
@@ -44,10 +58,11 @@ pub fn client_expression(value: &str) -> Option<ClientExpr> {
     // Whether the last token ended an operand, so a `+`, `-`, `div` or `mod` after it is binary; and whether one was.
     let (mut operand, mut arithmetic) = (false, false);
     let refuse = |what: &str| {
-        Some(ClientExpr::Refused(format!(
+        let why = format!(
             "{what} in the dynamic control expression `{}` (BC compiles it on the client when the page opens; not pinned)",
             value.trim()
-        )))
+        );
+        (Some(ClientExpr::Refused(why)), false)
     };
     while i < b.len() {
         let c = b[i];
@@ -161,23 +176,9 @@ pub fn client_expression(value: &str) -> Option<ClientExpr> {
         prev_word = None;
         i += 1;
     }
-    if arithmetic {
-        // With a form the lowering checks (a BigInteger literal, a qualified value through a member): the mix is not measured.
-        if big.is_some() || through_member {
-            return refuse(
-                "a binary arithmetic operator with a BigInteger literal or a qualified value through a member",
-            );
-        }
-        return Some(ClientExpr::Arithmetic(format!(
-            "a binary arithmetic operator in the dynamic control expression `{}`, which BC fails to compile on the client when the \
-             page opens (pages/controls/ControlExpressionArithmetic.al, open corpus PR 1706, measured only for a field control \
-             bound to a field of the source record on a Card and in a List page's repeater, and an action of a Card)",
-            value.trim()
-        )));
-    }
-    match (big, through_member) {
+    let main = match (big, through_member) {
         // A BigInteger literal together with a qualified value through a member: the mix is not pinned.
-        (Some(_), true) => refuse("a BigInteger literal with a qualified value through a member"),
+        (Some(_), true) => refuse("a BigInteger literal with a qualified value through a member").0,
         (Some(big), false) => Some(big),
         (None, true) => Some(ClientExpr::QualifiedThroughMember(format!(
             "a qualified value through a member that is not an Enum field of a global Record variable in the dynamic control \
@@ -186,7 +187,8 @@ pub fn client_expression(value: &str) -> Option<ClientExpr> {
             value.trim()
         ))),
         (None, false) => None,
-    }
+    };
+    (main, arithmetic)
 }
 
 /// Whether `b[i..]` is one name (plain or quoted) and then `::`, spaces allowed around both: the `Mode::` of `E.Mode::Beta`.
@@ -279,8 +281,8 @@ mod tests {
     /// PR 1706). A unary minus and a negative literal are no arithmetic there (VisibleNegateFalse, VisibleNegLiteralFalse).
     #[test]
     fn binary_arithmetic_is_named_and_a_unary_minus_is_not() {
-        use super::{ClientExpr, client_expression};
-        let arithmetic = |e: &str| matches!(client_expression(e), Some(ClientExpr::Arithmetic(_)));
+        use super::{ClientExpr, binary_arithmetic, client_expression};
+        let arithmetic = |e: &str| binary_arithmetic(e) && client_expression(e).is_none();
         for e in [
             "(Rec.\"Entry No.\" div Zero) >= 0",
             "(Rec.\"Entry No.\" / Zero) >= 0",
@@ -305,18 +307,21 @@ mod tests {
             "Rec.Name = 'a-b+c*d/e div f'",
             "Rec.Amount > 1.5",
         ] {
-            assert_eq!(client_expression(e), None, "{e}");
+            assert!(!binary_arithmetic(e) && client_expression(e).is_none(), "{e}");
         }
-        // Mixed with a form the lowering checks: not measured.
+        // Mixed with a form the lowering checks: classified as without the arithmetic, which is still named.
+        assert!(binary_arithmetic("0L + Rec.Big > 0"));
         assert!(matches!(
             client_expression("0L + Rec.Big > 0"),
-            Some(ClientExpr::Refused(_))
+            Some(ClientExpr::BigIntegerLiteral(_))
         ));
+        assert!(binary_arithmetic("Dir = E.Mode::Beta + 1"));
         assert!(matches!(
             client_expression("Dir = E.Mode::Beta + 1"),
-            Some(ClientExpr::Refused(_))
+            Some(ClientExpr::QualifiedThroughMember(_))
         ));
-        // A refused form still refuses with arithmetic next to it.
+        // A refused form still refuses with arithmetic next to it, and names none.
+        assert!(!binary_arithmetic("GetRow().Flag + 1 > 0"));
         assert!(matches!(
             client_expression("GetRow().Flag + 1 > 0"),
             Some(ClientExpr::Refused(_))

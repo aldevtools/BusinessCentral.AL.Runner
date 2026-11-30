@@ -216,11 +216,13 @@ impl Lowerer<'_> {
             let mut ext_triggers = Vec::new();
             let mut caption_modifies = Vec::new();
             let mut ext_replaced = Vec::new();
-            let props_before = (!raw.modifies.is_empty()).then(|| props.clone());
+            let props_before =
+                (!raw.modifies.is_empty()).then(|| (props.clone(), Self::arithmetic_since(&arithmetic, 0, &raw.name)));
             for (e, msec) in &raw.modifies {
                 let mow = owner_of(Some(*e));
                 let mut changed = Vec::new();
                 let mut added = Vec::new();
+                let noted = arithmetic.borrow().len();
                 for p in msec.properties() {
                     let (name, value, routine) = prop_value(
                         &mow,
@@ -258,6 +260,7 @@ impl Lowerer<'_> {
                     name: written,
                     props: changed,
                     triggers: added,
+                    client_arithmetic: Self::arithmetic_since(&arithmetic, noted, &raw.name),
                 });
             }
             if let Some(before) = props_before {

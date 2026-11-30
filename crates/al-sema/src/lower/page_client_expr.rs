@@ -2,7 +2,7 @@
 //! (`crate::pages::client_expression`): refuse what the client compile fails on, set aside a BigInteger literal, check
 //! the types behind a qualified value through a member (`E.Mode::Beta`), and find the first field of the page's record it
 //! names (`visible_row_field`), and the controls whose expression has a binary arithmetic operator (`take_client_arithmetic`;
-//! al-runner issues 9694 and 9695, answered or refused by the VM's `pages/client_arithmetic.rs`).
+//! al-runner issue 9698, answered or run as main does by the VM's `pages/client_arithmetic.rs`).
 //!
 //! the client-compile check of a Boolean control expression (refused forms, BigInteger literal, the
 //! typed check of a qualified value through a member), and whether a field control's own Visible
@@ -12,28 +12,41 @@ use super::*;
 use al_builtins::assumptions::Assumption;
 use std::cell::RefCell;
 
-/// Where `client_expr_reasons` writes: refusals, BigInteger literals, and (assumptions, arithmetic (control, property)).
+/// The controls with arithmetic, in the order noted: (control, (property, plain)) as in `ir::Control::client_arithmetic`.
+pub(super) type ArithmeticNotes = RefCell<Vec<(String, (String, bool))>>;
+
+/// Where `client_expr_reasons` writes: refusals, BigInteger literals, and (assumptions, arithmetic).
 pub(super) type ClientExprNotes<'a> = (
     &'a mut Vec<String>,
     &'a mut Vec<String>,
-    (&'a RefCell<Vec<Assumption>>, &'a RefCell<Vec<(String, String)>>),
+    (&'a RefCell<Vec<Assumption>>, &'a ArithmeticNotes),
 );
 
 impl Lowerer<'_> {
-    /// The properties `client_expr_reasons` noted with arithmetic for the page's own control `control`.
-    pub(super) fn take_client_arithmetic(arithmetic: &RefCell<Vec<(String, String)>>, control: &str) -> Vec<String> {
+    /// The properties `client_expr_reasons` noted with arithmetic for control `control` (the page's own or an extension's).
+    pub(super) fn take_client_arithmetic(arithmetic: &ArithmeticNotes, control: &str) -> Vec<(String, bool)> {
         let mut all = arithmetic.borrow_mut();
         let (mine, rest): (Vec<_>, Vec<_>) = all.drain(..).partition(|(c, _)| c == control);
         *all = rest;
         mine.into_iter().map(|(_, p)| p).collect()
     }
 
+    /// The properties noted with arithmetic for control `control` from position `from` of the notes on, kept in the notes:
+    /// what a `modify` block adds to it (`ControlMod::client_arithmetic`), or from 0 what the control itself states.
+    pub(super) fn arithmetic_since(arithmetic: &ArithmeticNotes, from: usize, control: &str) -> Vec<(String, bool)> {
+        arithmetic.borrow()[from..]
+            .iter()
+            .filter(|(c, _)| c == control)
+            .map(|(_, p)| p.clone())
+            .collect()
+    }
+
     /// Checks Boolean control expression `value` of property `name` (written at `off` in `owner`, the page or an extension)
     /// of control `control`. What the client compile fails on goes to `unsupported`, a BigInteger literal to `big_integer`.
     /// A control expression of an extension that runs through an Enum field of a global Record marks its assumption in
-    /// `assumes`. A binary arithmetic operator in an expression of a page's own control (`kind` is given only for those) goes
-    /// to `arithmetic` as (control, property), for the VM to answer or refuse by the control's shape; in an extension's
-    /// control or `modify` it is refused: no probe measured one.
+    /// `assumes`. A binary arithmetic operator goes to `arithmetic`, plain unless the expression also has one of those forms,
+    /// for the VM to answer on a measured page or to run as main does (`pages/client_arithmetic.rs`); `kind` is given only for
+    /// a page's own controls.
     pub(super) fn client_expr_reasons(
         &self,
         (owner, off): (usize, usize),
@@ -41,20 +54,23 @@ impl Lowerer<'_> {
         (name, value, control): (&str, &str, &str),
         (unsupported, big_integer, (assumes, arithmetic)): ClientExprNotes<'_>,
     ) {
+        let notes_arithmetic = |plain: bool| {
+            if crate::pages::binary_arithmetic(value) {
+                arithmetic
+                    .borrow_mut()
+                    .push((control.to_string(), (name.to_string(), plain)))
+            }
+        };
         match crate::pages::client_expression_of(kind, name, value) {
             Some(crate::pages::ClientExpr::Refused(why)) => {
                 unsupported.push(format!("property {name} of control {control}: {why}"))
             }
             Some(crate::pages::ClientExpr::BigIntegerLiteral(why)) => {
+                notes_arithmetic(false);
                 big_integer.push(format!("property {name} of control {control}: {why}"))
             }
-            Some(crate::pages::ClientExpr::Arithmetic(_)) if kind.is_some() => {
-                arithmetic.borrow_mut().push((control.to_string(), name.to_string()))
-            }
-            Some(crate::pages::ClientExpr::Arithmetic(why)) => unsupported.push(format!(
-                "property {name} of control {control} of a page extension: {why}"
-            )),
             Some(crate::pages::ClientExpr::QualifiedThroughMember(why)) => {
+                notes_arithmetic(false);
                 let synthetic = crate::pages::synthetic_name(name, off);
                 let routine = self.routine_nodes.get(owner).iter().find(|r| r.name() == synthetic);
                 if !routine.is_some_and(|r| self.qualified_values_pinned(owner, r)) {
@@ -69,7 +85,7 @@ impl Lowerer<'_> {
                     }
                 }
             }
-            None => {}
+            None => notes_arithmetic(true),
         }
     }
 

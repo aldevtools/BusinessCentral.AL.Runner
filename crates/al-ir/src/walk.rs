@@ -873,6 +873,7 @@ pub fn walk_page_contribution<V: RefVisitor>(c: &mut crate::sym::PageContributio
             name: _,
             props,
             triggers: _,
+            client_arithmetic: _,
         } = m;
         for (_, p) in props.iter_mut() {
             if let PropVal::Ext(o, r) = p {

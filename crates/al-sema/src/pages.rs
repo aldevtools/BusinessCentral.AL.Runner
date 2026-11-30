@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 mod client_expr;
 mod group_visible;
 pub(crate) mod rec_method;
-pub use client_expr::{ClientExpr, client_expression};
+pub use client_expr::{ClientExpr, binary_arithmetic, client_expression};
 pub use group_visible::{bound_to_procedure_call, client_expression_of, procedure_bound_value};
 use rec_method::unquoted_rec_name;
 
