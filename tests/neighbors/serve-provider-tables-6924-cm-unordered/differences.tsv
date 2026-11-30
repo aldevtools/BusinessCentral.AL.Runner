@@ -1,6 +1,0 @@
-# key	entry
-# InstallCountsTheCodeunitsOfAnAppOfUnknownOrder: not run on main (no order of D1-D4 proven) and on head (the two orders
-# of D1 and D2 leave different rows in CMFK D1 Log): a refusal on both sides, so no row. The read itself refuses on a
-# poisoned row in al-vm tests/store/provider_tables_in_install.rs (a_codeunit_metadata_read_that_reaches_an_app_of_unknown_order_refuses).
-<baseline>	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
-CMFK Tests::ATestThatReadsNoLogRunsOnHead	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)

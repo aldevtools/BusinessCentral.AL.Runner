@@ -1,7 +1,8 @@
 //! CodeUnit Metadata (2000000137) and Feature Key (2000000211) read in an app's install session (al-runner issue 6924;
 //! corpus PR 1730, CmFkInstallTests.al, assumptions `codeunit-metadata-in-install` and `feature-key-in-install`), against
 //! fixture tables with the platform's ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after
-//! it, 3 has no known order to it, 4 is the platform's System app.
+//! it, 3 has no known order to it, 4 is the platform's System app. The shapes the probe does not measure keep main's answer
+//! (assumption `provider-tables-in-install-unmeasured`).
 
 const SRC: &str = r#"
 table 2000000137 "CodeUnit Metadata"
@@ -116,6 +117,14 @@ codeunit 50100 C
         exit(Format(K."Can Try"));
     end;
 
+    procedure CanTryCount(): Integer
+    var
+        K: Record "Feature Key";
+    begin
+        K.SetRange("Can Try", true);
+        exit(K.Count());
+    end;
+
     procedure ModifyKey()
     var
         K: Record "Feature Key";
@@ -148,6 +157,8 @@ codeunit 50106 PlatformCu
 "#;
 
 const PLATFORM_APP: &str = "8874ed3a-0643-4247-9ced-7a7002f7135d";
+
+use al_builtins::assumptions::Assumption;
 
 fn app(id: &str, name: &str) -> al_ir::AppInfo {
     al_ir::AppInfo {
@@ -211,13 +222,6 @@ fn int_args(
     b.call(oi, ri, args).map(|(v, _)| v)
 }
 
-fn refusal(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) -> String {
-    match r {
-        Err(al_builtins::native::Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
-
 fn hits(f: impl FnOnce()) -> Vec<al_builtins::assumptions::Assumption> {
     al_builtins::assumptions::clear_hits();
     f();
@@ -228,7 +232,6 @@ fn hits(f: impl FnOnce()) -> Vec<al_builtins::assumptions::Assumption> {
 /// SubType and TableNo; an app installed later has none; a Get and a SetRange(ID) FindSet agree.
 #[test]
 fn codeunit_metadata_in_an_install_lists_the_installing_app_and_the_apps_installed_before_it() {
-    use al_builtins::assumptions::Assumption;
     let mut b = built();
     let test_own = al_testkit::text(int_args(&mut b, "GetName", &[50101]));
     assert_eq!(
@@ -271,57 +274,10 @@ fn a_codeunit_metadata_read_in_an_install_that_finds_no_row_marks_the_assumption
     assert!(marks.contains(&al_builtins::assumptions::Assumption::CodeunitMetadataInInstall));
 }
 
-/// A read that could reach a row of an app with no known install order refuses; one whose filters leave it out runs.
-#[test]
-fn a_codeunit_metadata_read_that_reaches_an_app_of_unknown_order_refuses() {
-    let mut b = built();
-    installing(&mut b);
-    let why = refusal(int_args(&mut b, "GetName", &[50104]));
-    assert!(why.contains("Unknown"), "{why}");
-    let why = refusal(b.run_in("C", "Total"));
-    assert!(why.contains("Unknown"), "{why}");
-    assert_eq!(
-        al_testkit::text(int_args(&mut b, "InRange", &[50101, 50103])),
-        "50101;50102;"
-    );
-}
-
-/// CmFkInstallTests.al does not assert the rows of the platform's System app (App ID blank) in an install session: a
-/// read whose filters keep one refuses (owner 2026-11-30); one whose filters leave them out runs.
-#[test]
-fn a_codeunit_metadata_read_that_keeps_a_platform_row_refuses_in_an_install() {
-    let mut b = built();
-    assert_eq!(text_get(&mut b, 50106), "PlatformCu|Normal|0");
-    installing(&mut b);
-    let why = refusal(int_args(&mut b, "GetName", &[50106]));
-    assert!(why.contains("System"), "{why}");
-    let why = refusal(int_args(&mut b, "InRange", &[50105, 50106]));
-    assert!(why.contains("System"), "{why}");
-    assert_eq!(al_testkit::int(int_args(&mut b, "TestsInRange", &[50101, 50106])), 2);
-    assert_eq!(
-        text_get(&mut b, 50101),
-        al_testkit::text(int_args(&mut b, "GetName", &[50101]))
-    );
-}
-
-/// CmFkInstallTests.al measures ID, Name, SubType, TableNo and App ID in an install session; a read of another column, or
-/// a filter on one, refuses there.
-#[test]
-fn a_codeunit_metadata_column_the_probe_did_not_measure_refuses_in_an_install() {
-    let mut b = built();
-    assert_eq!(al_testkit::text(int_args(&mut b, "TestTypeOf", &[50101])), "UnitTest");
-    installing(&mut b);
-    let why = refusal(int_args(&mut b, "TestTypeOf", &[50101]));
-    assert!(why.contains("TestType"), "{why}");
-    let why = refusal(b.run_in("C", "ByTestType"));
-    assert!(why.contains("TestType"), "{why}");
-}
-
 /// CmFkInstallTests.al (FK1, FK2): the Feature Key rows and their Enabled values are the test session's in every install
 /// session.
 #[test]
 fn feature_key_in_an_install_has_the_test_sessions_rows() {
-    use al_builtins::assumptions::Assumption;
     let mut b = built();
     let test = al_testkit::text(b.run_in("C", "Keys"));
     installing(&mut b);
@@ -331,14 +287,90 @@ fn feature_key_in_an_install_has_the_test_sessions_rows() {
     assert!(marks.contains(&Assumption::FeatureKeyInInstall), "{marks:?}");
 }
 
-/// Only ID and Enabled are measured in an install session.
-#[test]
-fn a_feature_key_column_the_probe_did_not_measure_refuses_in_an_install() {
+/// What `f` answers outside an install session (main's answer there too), and in one: its answer, the assumptions it
+/// marks and whether its install footprint touches everything.
+fn outside_and_in_install<T>(f: impl Fn(&mut al_testkit::Built) -> T) -> (T, T, Vec<Assumption>, bool) {
+    let mut main = built();
+    let want = f(&mut main);
     let mut b = built();
-    assert_eq!(al_testkit::text(b.run_in("C", "KeyCanTry")), "No");
     installing(&mut b);
-    let why = refusal(b.run_in("C", "KeyCanTry"));
-    assert!(why.contains("Can Try"), "{why}");
+    b.session.install_footprint_start();
+    let mut got = None;
+    let marks = hits(|| got = Some(f(&mut b)));
+    let fp = b.session.install_footprint_take().unwrap();
+    (want, got.unwrap(), marks, fp.touches_everything())
+}
+
+/// A read whose shape corpus PR 1730 does not measure keeps main's answer and main's footprint (it touches everything)
+/// and marks `provider-tables-in-install-unmeasured`, not the measured entry (owner 2026-11-30).
+fn keeps_mains_answer<T: PartialEq + std::fmt::Debug>(f: impl Fn(&mut al_testkit::Built) -> T, measured: Assumption) {
+    let (want, got, marks, everything) = outside_and_in_install(f);
+    assert_eq!(got, want);
+    assert!(
+        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+        "{marks:?}"
+    );
+    assert!(!marks.contains(&measured), "{marks:?}");
+    assert!(everything);
+}
+
+/// A read that could reach a row of an app with no known install order keeps main's answer; one whose filters leave it
+/// out is served from the install listing.
+#[test]
+fn a_codeunit_metadata_read_that_reaches_an_app_of_unknown_order_keeps_mains_answer() {
+    let measured = Assumption::CodeunitMetadataInInstall;
+    keeps_mains_answer(|b| text_get(b, 50104), measured);
+    keeps_mains_answer(|b| al_testkit::int(b.run_in("C", "Total")), measured);
+    let mut b = built();
+    installing(&mut b);
+    assert_eq!(
+        al_testkit::text(int_args(&mut b, "InRange", &[50101, 50103])),
+        "50101;50102;"
+    );
+}
+
+/// CmFkInstallTests.al does not assert the rows of the platform's System app (App ID blank) in an install session: a
+/// read whose filters keep one keeps main's answer; one whose filters leave them out is served from the install listing.
+#[test]
+fn a_codeunit_metadata_read_that_keeps_a_platform_row_keeps_mains_answer() {
+    let measured = Assumption::CodeunitMetadataInInstall;
+    keeps_mains_answer(|b| text_get(b, 50106), measured);
+    keeps_mains_answer(|b| al_testkit::text(int_args(b, "InRange", &[50105, 50106])), measured);
+    let mut b = built();
+    installing(&mut b);
+    assert_eq!(al_testkit::int(int_args(&mut b, "TestsInRange", &[50101, 50106])), 2);
+}
+
+/// CmFkInstallTests.al measures ID, Name, SubType, TableNo and App ID in an install session. A filter on another column
+/// keeps main's answer; a read of one from a served row has main's value and marks the unmeasured entry.
+#[test]
+fn a_codeunit_metadata_column_the_probe_did_not_measure_keeps_mains_answer() {
+    keeps_mains_answer(
+        |b| al_testkit::int(b.run_in("C", "ByTestType")),
+        Assumption::CodeunitMetadataInInstall,
+    );
+    let (want, got, marks, _) = outside_and_in_install(|b| al_testkit::text(int_args(b, "TestTypeOf", &[50101])));
+    assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"));
+    assert!(
+        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+        "{marks:?}"
+    );
+}
+
+/// Only ID and Enabled of Feature Key are measured in an install session: a filter on another column keeps main's
+/// answer; a read of one from a served row has main's value and marks the unmeasured entry.
+#[test]
+fn a_feature_key_column_the_probe_did_not_measure_keeps_mains_answer() {
+    keeps_mains_answer(
+        |b| al_testkit::int(b.run_in("C", "CanTryCount")),
+        Assumption::FeatureKeyInInstall,
+    );
+    let (want, got, marks, _) = outside_and_in_install(|b| al_testkit::text(b.run_in("C", "KeyCanTry")));
+    assert_eq!((want.as_str(), got.as_str()), ("No", "No"));
+    assert!(
+        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+        "{marks:?}"
+    );
 }
 
 /// FK3 (a Modify of Enabled in install code) is not measured: a read in an install session after one keeps main's answer
@@ -347,7 +379,6 @@ fn a_feature_key_column_the_probe_did_not_measure_refuses_in_an_install() {
 /// (owner 2026-11-30: no new refusal of a shape main runs).
 #[test]
 fn a_feature_key_read_in_an_install_after_a_modify_keeps_mains_answer() {
-    use al_builtins::assumptions::Assumption;
     let mut main = built();
     main.run_in("C", "ModifyKey").unwrap();
     let mut want = String::new();

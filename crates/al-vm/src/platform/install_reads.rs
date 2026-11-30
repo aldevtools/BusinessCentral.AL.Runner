@@ -15,15 +15,18 @@
 //!
 //! So a CodeUnit Metadata read observes the presence of exactly the apps whose rows pass its filters in the test
 //! session's listing, and a Feature Key read observes no app: each read notes that to the store's footprint
-//! (`MemStore::footprint_served_read`). Refused there: a column the probe did not read (Unknown in the listing, so a
-//! read or a filter of it refuses), a row of an app whose install order is not known and a row of the platform's System
-//! app (App ID blank; the probe does not assert them, owner 2026-11-30): poisoned rows. A Feature Key read after a
-//! Modify (FK3, not measured) keeps main's provider and footprint (owner 2026-11-30: no new refusal of a shape main runs).
+//! (`MemStore::footprint_served_read`). The shapes the probe does not measure keep the answer and the footprint of a read
+//! outside an install session (owner 2026-11-30: no new refusal of a shape main runs; assumption
+//! `provider-tables-in-install-unmeasured`, except FK3): a filter on a column the probe did not read, a CodeUnit Metadata
+//! read that could keep a row of the platform's System app (App ID blank) or of an app whose install order is not known,
+//! and a Feature Key read after a Modify (FK3, which rests on `feature-key-enabled-modify`). A served row holds the test
+//! session's values in the columns the probe did not read, and marks the unmeasured assumption when a read returns or
+//! counts it (a later read of such a column cannot be told apart).
 //!
 //! Entry point: `Providers::install_listing`.
 
 use super::mat::{Entry, Mat};
-use super::{InstallView, Listed, Providers, Virtual, pos, unknown_unmeasured};
+use super::{InstallView, Listed, Providers, Virtual, pos};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::Value;
@@ -39,8 +42,6 @@ const CODEUNIT_METADATA_MEASURED: &[u32] = &[1, 2, 3, 5, 6];
 const APP_ID: u32 = 6;
 /// The App ID CodeUnit Metadata shows for a codeunit of the platform's System app (`objects::Catalog::owner`).
 const PLATFORM_APP_ID: [u8; 16] = [0; 16];
-/// Why a read that keeps a row of the platform's System app refuses in an install session.
-const PLATFORM_ROWS: &str = "whether the rows of the platform's System app (App ID blank) are listed while an app installs is not measured (docs/probes-needed.md `codeunit-metadata-in-install`)";
 /// The Feature Key columns CmFkInstallTests.al reads in an install session: ID, Enabled.
 const FEATURE_KEY_MEASURED: &[u32] = &[1, 2];
 
@@ -54,10 +55,19 @@ pub(super) enum Read<'a> {
 pub(super) struct InstallListing {
     view: InstallView,
     listed: Listed,
-    /// Every row of the test session's listing with the index of its app (`None`: the platform's System app).
-    all: Vec<(Option<u32>, Row)>,
-    /// The last read and the apps it meets: the reads of one Find and its Next calls are worked out once.
-    met: RefCell<Option<(OwnedRead, Rc<BTreeSet<u32>>)>>,
+    /// Every row of the test session's listing: the index of its app (`None`: the platform's System app), whether the
+    /// probe measured its presence in this install view (`false`: a row of the platform's System app or of an app of
+    /// unknown install order), and the row.
+    all: Vec<(Option<u32>, bool, Row)>,
+    /// The last read and what it meets: the reads of one Find and its Next calls are worked out once.
+    met: RefCell<Option<(OwnedRead, Rc<Met>)>>,
+}
+
+/// What one read of the install listing could keep: the apps of the rows that pass its filters, and whether one of those
+/// rows is one whose presence the probe did not measure.
+struct Met {
+    apps: BTreeSet<u32>,
+    unmeasured: bool,
 }
 
 /// A [`Read`] kept for the next one, compared by structural identity (`Value::identical`, `FieldFilter::identical`).
@@ -115,11 +125,16 @@ impl Providers {
                 store.footprint_served_read(t.object, None);
                 return Ok(None);
             }
+            if filters_unmeasured(t, &read, FEATURE_KEY_MEASURED) {
+                return Ok(mains_answer(store, t));
+            }
             assume(Assumption::FeatureKeyInInstall);
             store.footprint_served_read(t.object, Some(&BTreeSet::new()));
             return Ok(Some(self.feature_key_in_install(t)));
         }
-        assume(Assumption::CodeunitMetadataInInstall);
+        if filters_unmeasured(t, &read, CODEUNIT_METADATA_MEASURED) {
+            return Ok(mains_answer(store, t));
+        }
         let fresh = self.install_listed.borrow().as_ref().is_none_or(|l| l.view != view);
         if fresh {
             let listing = self.codeunit_metadata_in_install(t, view);
@@ -127,13 +142,17 @@ impl Providers {
         }
         let cache = self.install_listed.borrow();
         let listing = cache.as_ref().expect("built above");
-        store.footprint_served_read(t.object, Some(&listing.apps_met(t, &read)));
+        let met = listing.met(t, &read);
+        if met.unmeasured {
+            return Ok(mains_answer(store, t));
+        }
+        assume(Assumption::CodeunitMetadataInInstall);
+        store.footprint_served_read(t.object, Some(&met.apps));
         Ok(Some(listing.listed.clone()))
     }
 
-    /// CodeUnit Metadata while `view.installing` installs: the rows of the apps `view` holds back are left out, those of an
-    /// app of unknown order and those of the platform's System app are poisoned (their values stay, so a filter on a
-    /// measured column can rule them out), and the columns the probe did not read are unknown.
+    /// CodeUnit Metadata while `view.installing` installs: the rows of the apps `view` holds back are left out; every
+    /// other row is the test session's, marked as resting on the unmeasured assumption for its unmeasured columns.
     fn codeunit_metadata_in_install(&self, t: &TableDef, view: InstallView) -> InstallListing {
         let engine = self.engine();
         let apps: HashMap<[u8; 16], u32> = engine
@@ -143,37 +162,27 @@ impl Providers {
             .enumerate()
             .filter_map(|(i, a)| Some((al_builtins::ops::parse_guid(&a.id)?, i as u32)))
             .collect();
-        let app_of = |r: &Row| match &r[pos(t, APP_ID)] {
-            Value::Guid(g) => apps.get(g).copied(),
-            _ => None,
-        };
         let full = self.list_rows(t, Virtual::CodeunitMetadata);
-        let all: Vec<(Option<u32>, Row)> = full.iter().map(|e| (app_of(&e.row), e.row.clone())).collect();
-        let known: Vec<usize> = CODEUNIT_METADATA_MEASURED[1..].iter().map(|&c| pos(t, c)).collect();
+        let all: Vec<(Option<u32>, bool, Row)> = full
+            .iter()
+            .map(|e| {
+                let (app, measured) = match &e.row[pos(t, APP_ID)] {
+                    // The probe does not assert the platform's rows in an install session (owner 2026-11-30).
+                    Value::Guid(g) if *g == PLATFORM_APP_ID => (None, false),
+                    Value::Guid(g) => {
+                        let app = apps.get(g).copied();
+                        (app, app.is_some_and(|a| !view.order_unknown.contains(&a)))
+                    }
+                    _ => (None, false),
+                };
+                (app, measured, e.row.clone())
+            })
+            .collect();
         let entries: Vec<Entry> = full
             .into_iter()
-            .filter_map(|mut e| {
-                let app = app_of(&e.row);
-                if app.is_some_and(|a| view.not_installed.contains(&a)) {
-                    return None;
-                }
-                unknown_unmeasured(t, &mut e.row, CODEUNIT_METADATA_MEASURED, "a codeunit read in an install session");
-                if let Some(a) = app.filter(|a| view.order_unknown.contains(a)) {
-                    let name = &engine.program.apps[a as usize].name;
-                    e.poison.get_or_insert_with(|| {
-                        format!(
-                            "whether the rows of app '{name}' exist while another app installs is not known (no dependency path between them, no known install order)"
-                        )
-                    });
-                    e.known_cols = known.clone();
-                }
-                // The probe does not assert the platform's rows in an install session (owner 2026-11-30): refused.
-                if matches!(e.row[pos(t, APP_ID)], Value::Guid(g) if g == PLATFORM_APP_ID) {
-                    e.poison.get_or_insert_with(|| PLATFORM_ROWS.to_string());
-                    e.known_cols = known.clone();
-                }
-                Some(e)
-            })
+            .zip(&all)
+            .filter(|(_, (app, _, _))| app.is_none_or(|a| !view.not_installed.contains(&a)))
+            .map(|(e, _)| e.assuming(Assumption::ProviderTablesInInstallUnmeasured))
             .collect();
         InstallListing {
             view,
@@ -183,30 +192,26 @@ impl Providers {
         }
     }
 
-    /// Feature Key in an install session with no stored row: the test session's rows, with the columns the probe did not
-    /// read unknown.
+    /// Feature Key in an install session with no stored row: the test session's rows, marked as resting on the unmeasured
+    /// assumption for the columns the probe did not read.
     fn feature_key_in_install(&self, t: &TableDef) -> Listed {
         if let Some(a) = super::host_tables::feature_key_assumption(&self.engine()) {
             assume(a);
         }
-        let mut entries = self.list_rows(t, Virtual::FeatureKey);
-        for e in &mut entries {
-            unknown_unmeasured(
-                t,
-                &mut e.row,
-                FEATURE_KEY_MEASURED,
-                "a feature key read in an install session",
-            );
-        }
+        let entries = self.list_rows(t, Virtual::FeatureKey);
+        let entries = entries
+            .into_iter()
+            .map(|e| e.assuming(Assumption::ProviderTablesInInstallUnmeasured))
+            .collect();
         Listed::Own(Rc::new(Mat::new(t, entries)))
     }
 }
 
 impl InstallListing {
-    /// The apps whose presence decides `read`: those with a row of the test session's listing that the read could
-    /// return or count. A read whose filters do not decide a row (a filter whose match is not pinned) meets every app:
-    /// the read itself refuses.
-    fn apps_met(&self, t: &TableDef, read: &Read<'_>) -> Rc<BTreeSet<u32>> {
+    /// What `read` could keep of the test session's listing: the apps of its rows that the read could return or count,
+    /// and whether one is a row whose presence the probe did not measure. A read whose filters do not decide a row (a
+    /// filter whose match is not pinned) keeps every row.
+    fn met(&self, t: &TableDef, read: &Read<'_>) -> Rc<Met> {
         if let Some((last, m)) = self.met.borrow().as_ref()
             && last.is(read)
         {
@@ -225,14 +230,28 @@ impl InstallListing {
                 .all(|(a, b)| al_builtins::ops::compare(a, b).is_ok_and(|o| o == std::cmp::Ordering::Equal)),
             Read::Filtered(filters) => al_builtins::filter::row_passes_checked(r, filters),
         };
-        let met: Rc<BTreeSet<u32>> = Rc::new(
-            self.all
-                .iter()
-                .filter(|(_, r)| passes(r))
-                .filter_map(|(a, _)| *a)
-                .collect(),
-        );
+        let kept = || self.all.iter().filter(|(_, _, r)| passes(r));
+        let met = Rc::new(Met {
+            apps: kept().filter_map(|(a, _, _)| *a).collect(),
+            unmeasured: kept().any(|(_, measured, _)| !measured),
+        });
         *self.met.borrow_mut() = Some((OwnedRead::of(read), met.clone()));
         met
     }
+}
+
+/// Whether `read` filters on a column outside `measured` (field ids): a shape the probe did not measure.
+fn filters_unmeasured(t: &TableDef, read: &Read<'_>, measured: &[u32]) -> bool {
+    match read {
+        Read::Key(_) => false,
+        Read::Filtered(filters) => filters.iter().any(|f| !measured.iter().any(|&c| pos(t, c) == f.field)),
+    }
+}
+
+/// A read in an install session whose shape the probe did not measure: main's provider answers it (`None`) and the read
+/// touches everything, as one outside an install session (owner 2026-11-30, `provider-tables-in-install-unmeasured`).
+fn mains_answer(store: &MemStore, t: &TableDef) -> Option<Listed> {
+    assume(Assumption::ProviderTablesInInstallUnmeasured);
+    store.footprint_served_read(t.object, None);
+    None
 }
