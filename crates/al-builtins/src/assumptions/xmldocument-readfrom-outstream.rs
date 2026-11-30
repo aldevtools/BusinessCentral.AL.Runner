@@ -5,7 +5,7 @@ XmldocumentReadfromOutstream => {
     probe: "Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1689 (open): must-not-compile 3878-xmldocument-readfrom-outstream.al expects this AL0133; checked locally with the AL 18 compiler and the symbols of the newest supported major.",
     awaiting: Awaiting {
         issues: &[9586],
-        files: &["tests/must-not-compile/cases/3878-xmldocument-readfrom-outstream.al"],
+        cases: &["must-not-compile:3878-xmldocument-readfrom-outstream"],
         since: "2026-11-29",
     },
 }

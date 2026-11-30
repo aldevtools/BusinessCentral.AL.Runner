@@ -1,0 +1,3 @@
+# A test runner of the app under test (ADR-066), which reads the cache in OnBeforeTestRun of ReadsInBefore.
+--test-runner
+61536

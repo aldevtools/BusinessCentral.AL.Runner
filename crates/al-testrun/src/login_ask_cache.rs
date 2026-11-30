@@ -17,10 +17,10 @@ use al_vm::events::Registry;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The event of the setup ask, lower case, as the registry keys it and the watch names its raise.
-const ASK: &str = "getdatabasetabletriggersetup";
+pub(crate) const ASK: &str = "getdatabasetabletriggersetup";
 
 /// The insert event of `Global Triggers` whose subscriber's write makes the nested ask of [`NESTED_ASK`], lower case.
-const INSERT: &str = "ondatabaseinsert";
+pub(crate) const INSERT: &str = "ondatabaseinsert";
 
 /// Where the watch notes a change in a setup ask nested in the insert raise of a login subscriber's write: corpus PR 1662
 /// cell E4 (`corpus-pr1662:"LT LA Ask Cache Tests"/AskCaches_FirstTest#'nested'`; "LT LA XA Insert Hook" writes T3 inside
@@ -29,7 +29,7 @@ const NESTED_ASK: &str = "ondatabaseinsert>getdatabasetabletriggersetup";
 
 /// Base Application's codeunit that passes the setup ask on, (id, name, event): its subscriber of [`ASK`] raises this
 /// event inside the ask, and the partner apps subscribe to it (GlobalTriggerManagement.Codeunit.al of Base Application).
-const PASSED_ON: (u32, &str, &str) = (49, "GlobalTriggerManagement", "onaftergetdatabasetabletriggersetup");
+pub(crate) const PASSED_ON: (u32, &str, &str) = (49, "GlobalTriggerManagement", "onaftergetdatabasetabletriggersetup");
 
 /// [`ask_watched`] of the engine's program, made once per engine.
 struct AskWatched(BTreeMap<usize, BTreeSet<usize>>);
@@ -66,22 +66,27 @@ pub(crate) fn ask_watched(lowered: &Lowered, engine: &al_vm::Engine) -> BTreeMap
 /// The setup-ask subscribers (object, routine): those of `Global Triggers`.`GetDatabaseTableTriggerSetup`, and those of
 /// the event [`PASSED_ON`] of a dependency app published by Microsoft, which runs inside the ask.
 fn setup_subscribers(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
-    let objs = &lowered.program.objects;
-    let (id, name, event) = PASSED_ON;
-    let passed_on = (0..objs.len()).filter(|&o| {
-        crate::login_memo::microsoft_dependency(lowered, o)
-            && objs[o].is_kind(al_ir::ObjKind::Codeunit)
-            && objs[o].id == Some(id)
-            && objs[o].name.eq_ignore_ascii_case(name)
-    });
+    let event = PASSED_ON.2;
     let keys: Vec<(usize, String)> = std::iter::once((events.global_key, ASK.to_string()))
-        .chain(passed_on.map(|o| (o, event.to_string())))
+        .chain(passing_on(lowered).map(|o| (o, event.to_string())))
         .collect();
     (keys
         .iter()
         .flat_map(|k| events.subscribers.get(k).into_iter().flatten()))
     .map(|s| (s.object, s.routine))
     .collect()
+}
+
+/// The codeunits of [`PASSED_ON`] (id and name) of a dependency app published by Microsoft.
+pub(crate) fn passing_on(lowered: &Lowered) -> impl Iterator<Item = usize> + '_ {
+    let objs = &lowered.program.objects;
+    let (id, name, _) = PASSED_ON;
+    (0..objs.len()).filter(move |&o| {
+        crate::login_memo::microsoft_dependency(lowered, o)
+            && objs[o].is_kind(al_ir::ObjKind::Codeunit)
+            && objs[o].id == Some(id)
+            && objs[o].name.eq_ignore_ascii_case(name)
+    })
 }
 
 /// Whether `by`, a partner login subscriber's change of SingleInstance codeunit `memo`, is a fill of a setup-ask cache

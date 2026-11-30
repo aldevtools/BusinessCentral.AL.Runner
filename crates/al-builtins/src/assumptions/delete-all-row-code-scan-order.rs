@@ -5,10 +5,7 @@ DeleteAllRowCodeScanOrder => {
     probe: "Corpus PR 1659, tests/al-language/record/crud/DeleteAllRowCodeOrder.al (measured on majors 27 and 28 (minor 5) and 29 (minor 0), the same values): :301-307 primary key with and without a filter, :345-349 secondary key Ascending(false) and SetAscending, :394-399 MarkedOnly, temporary, RecordRef, :466-470 events only, :505-508 OnDatabaseDelete only, :543-547 and :610-613 all row code, :566-567 a single Delete. Not measured, refused: row code that reads rows of any table, writes rows of the same table in any company, or writes another table other than by an Insert in the session's company, a Commit or an error in the row code, a table extension of another app, keys of two or more fields, another TableType, a record that called ChangeCompany.",
     awaiting: Awaiting {
         issues: &[9401],
-        files: &[
-            "tests/al-language/record/crud/DeleteAllRowCodeOrder.al",
-            "tests/al-language/record/crud/RecordPathsUnpinned.al",
-        ],
+        cases: &[r#"corpus-pr1659:"DRO Probe""#, r#"corpus-pr1659:"REC RPU Probe""#, r#"corpus-pr1313:"REC RPU Probe""#],
         since: "2026-11-28",
     },
 }

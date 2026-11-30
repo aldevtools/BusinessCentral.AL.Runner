@@ -5,12 +5,7 @@ PageHandlerCaughtErrorClose => {
     probe: "Corpus PR 1531, tests/al-language/pages/close-errors/CemPageHandlerCaughtTests.al and CemDocumentCaughtTests.al: every test of CemPageHandlerTests.al and CemDocumentTests.al with a handler that first catches an error with asserterror, the same expectations; CemRunCaughtWaysTests.al: the six other ways of catching before the wizard's handler raises or returns while OnQueryClosePage raises (:158 to :235), the card from a Page variable's handler returns while OnQueryClosePage raises or invokes OK while OnClosePage raises (:242 to :319), and the list's handler raises or returns while OnQueryClosePage raises (:326 to :403). Corpus PR 1524 (merged), CemHandlerCaughtErrors.al: the card by object id after a handler error with asserterror (:150), a TryFunction (:157), two errors (:164), asserterror and ClearLastError (:199), Codeunit.Run (:206), JsonObject.ReadFrom (:213), a procedure that catches (:220), none (:171); a return (:178), OK (:185), a return while OnQueryClosePage raises (:192); the list (:227, :234); Page.RunModal of the card (:370, :377, :384) and the list (:391); the document after the six ways of catching (:398 to :433).",
     awaiting: Awaiting {
         issues: &[8729],
-        files: &[
-            "tests/al-language/pages/close-errors/CemHandlerCaughtErrors.al",
-            "tests/al-language/pages/close-errors/CemPageHandlerCaughtTests.al",
-            "tests/al-language/pages/close-errors/CemDocumentCaughtTests.al",
-            "tests/al-language/pages/close-errors/CemRunCaughtWaysTests.al",
-        ],
+        cases: &[r#"corpus-pr1524:"CEM Caught Run Tests""#, r#"corpus-pr1524:"CEM Caught RunModal Tests""#, r#"corpus-pr1531:"CEM Caught Page Handler Tests""#, r#"corpus-pr1531:"CEM Caught Document Tests""#, r#"corpus-pr1531:"CEM Caught Ways Run Tests""#],
         since: "2026-11-22",
     },
 }

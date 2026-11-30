@@ -5,7 +5,7 @@ DotNetTextArgumentAsGuid => {
     probe: "An OnPrem test with DotNet variables: a Text that parses as a Guid into a constructor and a method whose only overload takes System.Guid; a Text that is no Guid (the error); other Guid forms (N, no hyphens, P); an overload set with both String and Guid (which wins); two Guid overloads of different other parameters; a System.Guid? parameter.",
     awaiting: Awaiting {
         issues: &[5590],
-        files: &["tests/al-language-onprem-dotnet/dotnet/dotnet/R5590DotNetTextAsGuid.al"],
+        cases: &["no-open-probe:R5590DotNetTextAsGuid"],
         since: "2026-11-06",
     },
 }

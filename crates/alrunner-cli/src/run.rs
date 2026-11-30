@@ -815,16 +815,23 @@ fn run_license(
 }
 
 /// The emit version of the build the run uses (`al_testrun::emit_version`), read when the missing-object error first needs
-/// it; a server keeps it for its next request of that build. No build: none.
+/// it; a server keeps it for its next request of that build. The build is the one the Microsoft apps came from; when
+/// every dependency was on disk (`--package-cache`, `--dep`, `.alpackages`) no artifact chose one, and it is the build
+/// `--bc-version` names exactly (al-runner issue 9714). No build: none.
 fn run_emit_version(
     a: &TestArgs,
     warm: Option<&mut WarmCtx>,
     dependencies: &deps::Dependencies,
 ) -> al_vm::emit_version::EmitVersion {
-    let Some(u) = &dependencies.build else {
+    let named = || {
+        a.bc_version
+            .as_deref()
+            .and_then(|v| al_deps::build::BuildId::parse(v).ok())
+    };
+    let Some(run_build) = dependencies.build.as_ref().map(|u| u.build.clone()).or_else(named) else {
         return Default::default();
     };
-    let build = u.build.to_string();
+    let build = run_build.to_string();
     if let Some((_, v)) = warm
         .as_deref()
         .and_then(|w| w.emit_version.as_ref())
@@ -833,7 +840,7 @@ fn run_emit_version(
         return v.clone();
     }
     let v = al_testrun::emit_version::of_build(
-        &u.build,
+        &run_build,
         &al_deps::cache::cache_root_from_env(a.cache_dir.as_deref()),
         !a.no_download,
         al_deps::cache::bcartifacts_sandbox_from_env().as_deref(),

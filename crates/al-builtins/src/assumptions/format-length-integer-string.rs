@@ -5,7 +5,7 @@ FormatLengthIntegerString => {
     probe: "Corpus PR 1505 (open), format-evaluate/format-length/FormatLengthIntegerString.al, codeunit 75960: Integer, BigInteger and Decimal with lengths -6 to 16 under the strings above, measured on two local majors with identical results.",
     awaiting: Awaiting {
         issues: &[8652],
-        files: &["tests/al-language/format-evaluate/format-length/FormatLengthIntegerString.al"],
+        cases: &[r#"corpus-pr1505:"FLF Integer""#],
         since: "2026-11-22",
     },
 }

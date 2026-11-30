@@ -5,7 +5,7 @@ ReportSaveNestedItemsTopEmpty => {
     probe: "Corpus pull request 1717 (open, branch probe-saveas-nested-no-rows, commit 706c871b), measured the same on a local BC of the newest corpus major and on every corpus major in the pull request's CI run: reports/layouts-word-render/WrSaveAsNestedNoRows.al, the answer used :209 SaveAsPdf_NestedNoRows, :296 SaveAsPdf_ThreeLevelsNoRows, :465 SaveAsPdf_NestedViewEmpty, :519 SaveAsPdf_ThreeLevelsViewEmpty, :573 SaveAsPdf_NestedTableEmpty, and the statement :227, :314, :487, :541, :593 (the same tests ending in _Statement); reports 91741 (:55-87), 91743 (:123-160), 91821 (:353-380), 91822 (:382-408) and 91823 (:410-442), table 91820 (:338-351). Its neighbors :168 and :255 (a parent with a row) save a Pdf, as the runtime did before. Not measured, each needs a probe: the shapes this entry refuses.",
     awaiting: Awaiting {
         issues: &[9266],
-        files: &["tests/al-language/reports/layouts-word-render/WrSaveAsNestedNoRows.al"],
+        cases: &[r#"corpus-pr1717:"RPT SaveNest No Rows Tests""#, r#"corpus-pr1717:"RPT SaveNest Three Tests""#, r#"corpus-pr1717:"RPT SaveNest View Empty Tests""#, r#"corpus-pr1717:"RPT SaveNest Three View Tests""#, r#"corpus-pr1717:"RPT SaveNest Table Empty Tests""#],
         since: "2026-11-29",
     },
 }
