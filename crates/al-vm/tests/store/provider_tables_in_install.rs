@@ -1,8 +1,8 @@
 //! CodeUnit Metadata (2000000137) and Feature Key (2000000211) read in an app's install session (al-runner issue 6924;
 //! corpus PR 1730, CmFkInstallTests.al, assumptions `codeunit-metadata-in-install` and `feature-key-in-install`), against
 //! fixture tables with the platform's ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after
-//! it, 3 has no known order to it, 4 is the platform's System app. The shapes the probe does not measure keep main's answer
-//! (assumption `provider-tables-in-install-unmeasured`).
+//! it, 3 has no known order to it, 4 is the platform's System app. The columns PR 1730 does not read are served as corpus
+//! PR 1752 measures them; the other unmeasured shapes keep main's answer (assumption `provider-tables-in-install-unmeasured`).
 
 const SRC: &str = r#"
 table 2000000137 "CodeUnit Metadata"
@@ -447,9 +447,11 @@ fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_insta
     ] {
         assert!(marks.contains(&m), "{marks:?}");
     }
-    assert!(!everything, "a filter on an unmeasured column meets only the apps of the rows it keeps");
-    let (want, got, _, everything) =
-        outside_and_in_install(|b| al_testkit::text(int_args(b, "LaterCounts", &[50107])));
+    assert!(
+        !everything,
+        "a filter on an unmeasured column meets only the apps of the rows it keeps"
+    );
+    let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(int_args(b, "LaterCounts", &[50107])));
     assert_eq!((want.as_str(), got.as_str()), ("1/1", "0/0"));
     assert!(!everything);
     let (want, got, marks, _) = outside_and_in(installing_in_order, |b| {
@@ -486,7 +488,10 @@ fn an_unmeasured_column_read_in_a_tie_install_has_the_test_sessions_value_and_th
     }
     let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(b.run_in("C", "KeyCanTry")));
     assert_eq!((want.as_str(), got.as_str()), ("No", "No"));
-    assert!(!everything, "a Feature Key column the probe did not measure, read in a tie install");
+    assert!(
+        !everything,
+        "a Feature Key column the probe did not measure, read in a tie install"
+    );
 }
 
 /// Only ID and Enabled of Feature Key are measured in an install session: a filter on another column keeps main's

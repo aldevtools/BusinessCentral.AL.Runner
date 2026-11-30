@@ -3,3 +3,4 @@
 # and logs Yes in every order. Corpus PR 1752: exactly one of the two installs sees the other's row, so the database depends on the
 # install order, which BC does not fix. Head refuses: this stops a false pass.
 CMFK R7 Tests::TwoAppTieInstallLogsGetOfTheOtherAppsCodeunit	REFUSED the install order of apps
+<baseline>	ASSUMED codeunit-metadata-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)

@@ -1,9 +1,9 @@
 # key	entry
 # Four partner apps with no dependency path read CodeUnit Metadata and Feature Key in their install code (al-runner issue 6924).
 # Main cannot prove the order of the tie; head serves the reads through the two assumption entries (corpus PR 1730).
-# While the order is not known (this tie), the unmeasured columns of a served row are unknown, so no read marks provider-tables-in-install-unmeasured (round 6).
-<baseline>	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
-CMFK Tests::EachPartnerInstallCountsItsOwnTests	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
-CMFK Tests::InstallDoesNotGetACodeunitOfAnAppInstalledLater	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
-CMFK Tests::InstallFeatureKeysByEnabledAreTheTestSessions	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
-CMFK Tests::InstallGetsItsOwnCodeunit	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
+# A read that returns or counts a served row marks provider-tables-in-install-unmeasured (its other columns rest on corpus PR 1752), also in this tie (round 8).
+<baseline>	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)
+CMFK Tests::EachPartnerInstallCountsItsOwnTests	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)
+CMFK Tests::InstallDoesNotGetACodeunitOfAnAppInstalledLater	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)
+CMFK Tests::InstallFeatureKeysByEnabledAreTheTestSessions	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)
+CMFK Tests::InstallGetsItsOwnCodeunit	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)

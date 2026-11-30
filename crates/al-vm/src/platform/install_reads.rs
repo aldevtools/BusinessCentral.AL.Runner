@@ -259,7 +259,7 @@ impl InstallListing {
     }
 }
 
-/// Whether `read` filters on a column outside `measured` (field ids): a shape the probe did not measure.
+/// Whether `read` filters on a column outside `measured` (field ids): a column corpus PR 1730 did not read.
 fn filters_unmeasured(t: &TableDef, read: &Read<'_>, measured: &[u32]) -> bool {
     match read {
         Read::Key(_) => false,
