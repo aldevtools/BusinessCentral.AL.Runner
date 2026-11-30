@@ -1,9 +1,9 @@
 # key	entry
 # Four partner apps with no dependency path read CodeUnit Metadata and Feature Key in their install code (al-runner issue 6924).
 # Main cannot prove the order of the tie; head serves the reads through the two assumption entries (corpus PR 1730).
-# The served rows hold the test session's values in the unmeasured columns: provider-tables-in-install-unmeasured.
-<baseline>	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730; unmeasured columns of the served rows: no probe yet)
-CMFK Tests::EachPartnerInstallCountsItsOwnTests	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730; unmeasured columns of the served rows: no probe yet)
-CMFK Tests::InstallDoesNotGetACodeunitOfAnAppInstalledLater	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730; unmeasured columns of the served rows: no probe yet)
-CMFK Tests::InstallFeatureKeysByEnabledAreTheTestSessions	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730; unmeasured columns of the served rows: no probe yet)
-CMFK Tests::InstallGetsItsOwnCodeunit	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730; unmeasured columns of the served rows: no probe yet)
+# While the order is not known (this tie), the unmeasured columns of a served row are unknown, so no read marks provider-tables-in-install-unmeasured (round 6).
+<baseline>	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
+CMFK Tests::EachPartnerInstallCountsItsOwnTests	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
+CMFK Tests::InstallDoesNotGetACodeunitOfAnAppInstalledLater	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
+CMFK Tests::InstallFeatureKeysByEnabledAreTheTestSessions	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
+CMFK Tests::InstallGetsItsOwnCodeunit	ASSUMED codeunit-metadata-in-install,feature-key-in-install (corpus PR 1730)
