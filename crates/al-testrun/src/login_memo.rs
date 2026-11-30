@@ -18,7 +18,7 @@
 //! Also the caches of Microsoft's apps that a partner subscriber's login fill corpus PR 1571 measured (merged, not yet
 //! pinned; al-runner issue 8945), for `partner_login::kept`: 3702 filled by two subscribers of one app ([`env_info_pair`], cell E1) and the
 //! caches 423, 6153, 9170 and 9177 by id, changed globals and raise site ([`microsoft_cache_measured`], cells M1 to M4), and
-//! Azure AD User Subscribers 9034 the same way (open corpus PR PROBEPR, al-runner issue 9699).
+//! Azure AD User Subscribers 9034 the same way (open corpus PR 1738, al-runner issue 9699).
 
 use crate::runtime::written::{JoinedReach, ReachIndex, login_subscriber_reach_facts, login_subscribers_reach_without};
 use al_builtins::assumptions::Assumption;
@@ -71,7 +71,7 @@ pub(crate) fn microsoft_login_memo(lowered: &Lowered, o: usize) -> bool {
 /// and its temporary records hold no row); API Webhook Notification Mgt. 6153 on the database insert event (M4,
 /// ApiCache_CountingSubscriber); Conf./Personalization Mgt. 9170 by a direct call (M2, Profile_AfterLogin); Application
 /// Area Cache 9177 by a direct call (M1, AppAreas_AfterLogin). Azure AD User Subscribers 9034 by a direct call: its
-/// `Initialized` only, so `IsAzure` stays false (corpus PR PROBEPR, AzLoginTelemetryTests.al, with the login subscriber of
+/// `Initialized` only, so `IsAzure` stays false (corpus PR 1738, AzLoginTelemetryTests.al, with the login subscriber of
 /// AzXaLoginTelemetry.al, which logs feature telemetry; assumption `partner-login-azure-ad-subscribers`). Each row's entry
 /// is the last element.
 const MEASURED_CACHES: &[(u32, &[&str], &[&str], Assumption)] = &[

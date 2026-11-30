@@ -430,7 +430,7 @@ fn ask_cache_changed_by_another_apps_setup_subscriber_refuses() {
 
 const READ_9034: &str = "if not Z.Seen() then Error('not initialized');";
 
-// Open corpus PR PROBEPR (al-runner issue 9699): 9034 filled by a direct call, its Initialized only; the test reads it.
+// Open corpus PR 1738 (al-runner issue 9699): 9034 filled by a direct call, its Initialized only; the test reads it.
 #[test]
 fn azure_ad_subscribers_initialized_directly_is_kept() {
     let got = run(&partner("Z.Fill();", ""), READ_9034);

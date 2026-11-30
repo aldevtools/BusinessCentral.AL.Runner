@@ -476,7 +476,7 @@ enum Kept {
 ///   both outside any `Global Triggers` raise (`login_memo::env_info_pair`, cell E1); `partner-login-microsoft-cache`, a
 ///   Microsoft cache codeunit other than 3702 and 3703 that no subscriber changed before, by id, exactly the changed globals
 ///   and the raise each changed in (`login_memo::microsoft_cache_measured`, cells M1 to M4).
-/// - Assumed (`partner-login-azure-ad-subscribers`, open corpus PR PROBEPR; al-runner issue 9699): Azure AD User
+/// - Assumed (`partner-login-azure-ad-subscribers`, open corpus PR 1738; al-runner issue 9699): Azure AD User
 ///   Subscribers 9034 that no subscriber changed before, its `Initialized` only, outside any raise (the same row table,
 ///   `login_memo::microsoft_cache_measured`).
 /// - Assumed (`partner-login-setup-ask-cache`, open corpus PR 1662; al-runner issue 8945): a codeunit of a partner app,
