@@ -465,8 +465,8 @@ fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_insta
 }
 
 /// Corpus PR 1752: the unmeasured columns hold the test session's values in the install of each of two apps with no
-/// dependency path, in both install orders. So in a tie (the install order of an app is not known) every reader of such
-/// a column gets the test session's value, marks the unmeasured entry, and the read keeps the served footprint: a field
+/// dependency path, in the one install order the host picks, for the app installed first and the app installed
+/// second. So in a tie (the install order of an app is not known) every reader of such a column gets the test session's value, marks the unmeasured entry, and the read keeps the served footprint: a field
 /// read, a copy by `:=`, a read after the key changed, TransferFields, a temporary by-value parameter and a query column.
 #[test]
 fn an_unmeasured_column_read_in_a_tie_install_has_the_test_sessions_value_and_the_served_footprint() {

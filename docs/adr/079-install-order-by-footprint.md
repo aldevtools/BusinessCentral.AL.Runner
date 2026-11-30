@@ -332,6 +332,27 @@ rule. `CompanyProperty` joins `System`, `Database`, `Blob` and `Query` as a rece
   meets them. The app manifests it reads do not change with the install order. It joins the module info reads
   `GetModuleInfo`, `GetCurrentModuleInfo` and `GetCallerModuleInfo` (`NAVAPP_KEPT_METHODS`).
 
+### Clarification (Accepted 2026-11-30, al-runner issue 6924): app resource reads and the xmlport import
+
+Status: Accepted (owner, 2026-11-30).
+
+This adds seven methods to the kept builtins of the clarification "Decision 1, kept builtins" of 2026-11-23, each by
+decision 1's own rule. `Xmlport` joins the receivers kept by method. It changes no other rule.
+
+- `NavApp.GetResource`, `GetResourceAsText`, `GetResourceAsJson` and `ListResources` read the files of the package of
+  the app whose code runs (corpus `corpus:"W5 NavApp Resource Tests"/GetResourceAsText_NameMatching` names that app),
+  in install code as well (`corpus:"LT TW Install Tests"/Install_ResourceThumbnailInTryFunction_Kept`). A package does
+  not change with the install order, and that app's code ran, so the session already meets it. `NavApp.IsInstalling`,
+  the archive methods and `LoadPackageData` keep touching everything.
+- `Xmlport.SetSource` keeps an InStream on the xmlport instance, `Xmlport.Skip` sets the instance's request, and
+  `Xmlport.Import` (instance and static form) reads that stream, runs the port's and the tables' triggers as code, and
+  reads and writes rows through the store, which records them; the safety net of step 1 catches any other change. A
+  static import by number keeps nothing only for a port of the calling app or of an app it depends on: the port of an
+  app with no dependency path is there only when that app installed first, so that import touches everything.
+  Every other `Xmlport` method (`Export`, `SetDestination`, `Filename`, `ImportFile`, `Run`, `Break`, `BreakUnbound`,
+  `Quit`, ...) keeps touching everything. The AI Test Toolkit's `ImportAITestSuite` runs these three in the install of
+  a test app of an outside suite (issue 6924), which tied every unordered install of that suite.
+
 ## Options considered
 
 1. **Try every order for 4 to 5 apps.** 24 or 120 group installs, and still refuses at 23 apps. Rejected.

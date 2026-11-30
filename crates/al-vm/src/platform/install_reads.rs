@@ -25,12 +25,12 @@
 //! store's footprint (`MemStore::footprint_served_read`).
 //!
 //! Corpus PR 1752 (open, assumption `provider-tables-in-install-unmeasured`), CmFkInstallUnmeasured.al, measures the
-//! CodeUnit Metadata and Feature Key columns PR 1730 did not read, in the installs of apps with no dependency path in both
-//! orders: they hold the test session's values, and a filter on one keeps exactly the test session's rows of the apps that
-//! have rows. So a served row holds the test session's values there (marked when a read keeps it: a later read of such a
-//! column cannot be told apart), every reader and copy of the row sees them, and a CodeUnit Metadata filter on one is
-//! served from the install listing ([`Spec::rest_in_both_orders`]); neither depends on the install order, so the
-//! footprint stays the served one.
+//! CodeUnit Metadata and Feature Key columns PR 1730 did not read, in the installs of apps with no dependency path (in
+//! the one install order the host picks, for the app installed first and the app installed second): they hold the test
+//! session's values, and a filter on one keeps exactly the test session's rows of the apps that have rows. So a served
+//! row holds the test session's values there (marked when a read keeps it: a later read of such a column cannot be told
+//! apart), every reader and copy of the row sees them, and a CodeUnit Metadata filter on one is served from the install
+//! listing ([`Spec::rest_in_both_orders`]); neither depends on the install order, so the footprint stays the served one.
 //!
 //! The shapes kept at the answer and the footprint of a read outside an install session (owner 2026-11-30: no new
 //! refusal of a shape main runs; assumption `provider-tables-in-install-unmeasured`, except FK3): an AllObj or
