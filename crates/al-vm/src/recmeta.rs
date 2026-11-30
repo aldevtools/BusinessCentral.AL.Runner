@@ -1235,16 +1235,16 @@ impl Session {
                             t.fields[pos].id as i32,
                         );
                         // No Message on the ErrorInfo: the collected one says what the uncollected call raises. The
-                        // given Message is pinned (types/PUTestFieldErrorInfo.al:143-166), the empty one is not.
+                        // given Message is pinned (types/PUTestFieldErrorInfo.al:143-166), the empty one is not. An Internal one
+                        // of a measured shape gets the generic text with a correlation id instead (al-builtins errorinfo).
                         if collectible && self.collect_error_if_collecting() {
-                            if al_builtins::errorinfo::message_of(&copy).is_some_and(|m| m.is_empty()) {
+                            let internal = al_builtins::errorinfo::is_internal(info)
+                                && al_builtins::errorinfo::testfield_collect_internal(self, info, &copy, &e.message);
+                            if !internal && al_builtins::errorinfo::message_of(&copy).is_some_and(|m| m.is_empty()) {
                                 al_builtins::assumptions::assume(
                                     al_builtins::assumptions::Assumption::TestfieldErrorinfoEmptyMessageCollected,
                                 );
                                 al_builtins::errorinfo::set_message_of(&copy, &e.message);
-                            } else if al_builtins::errorinfo::is_internal(info) {
-                                // An Internal one may get the generic text with a correlation id (al-builtins errorinfo).
-                                al_builtins::errorinfo::testfield_collect_internal(self, info, &copy);
                             }
                             // The collected error names the record it was raised on: Gen. Jnl.-Check Line's callers match it
                             // with the line (ErrInfo.RecordId in Error Message Management.CollectErrors).
