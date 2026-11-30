@@ -1,8 +1,8 @@
 //! The corpus probe of al-runner issue 9733 (corpus pull request 1722, open:
-//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterRelationSixConditions.al:714-789, measured on BC 29.1, 6 of
-//! 6 green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
-//! pages/code_inserted_coded.rs `later_relation_extras`), a later SetValue into a control whose relation has more conditions
-//! than the cells of corpus pull request 1681. The probe and the neighbors are read from the neighbor app. Delete this file
+//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1428-1601, measured on BC 29.1, 11 of
+//! 11 green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
+//! pages/code_inserted_coded.rs `later_relation_exact`), a later SetValue into a control whose relation has another count of
+//! conditions than the cells of corpus pull request 1681. The probe and the neighbors are read from the neighbor app. Delete this file
 //! when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
@@ -18,11 +18,11 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/9733-later-relatio
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9733-later-relation-six/src/Neighbors.al");
 
 /// Every cell passes, flagged with the new entry and 9606's: six conditions with no row (the repro), the line's row, that
-/// row filtered out by the extra field or by an extra const condition, and each extra fact alone.
+/// row filtered out by the extra field or by an extra const condition, and seven other counts of conditions.
 #[test]
 fn issue_9733_later_relation_cells() {
     let o = super::outside_fb_8712::outcomes(PROBE, "LT NX5 Tests");
-    assert_eq!(o.len(), 6);
+    assert_eq!(o.len(), 11);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
         for id in [
@@ -35,11 +35,11 @@ fn issue_9733_later_relation_cells() {
     }
 }
 
-/// A filter condition, and two const conditions, keep main's refusal at the landing's refresh.
+/// A filter condition keeps main's refusal at the landing's refresh.
 #[test]
 fn issue_9733_later_relation_neighbors() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NX5 Nb Tests");
-    assert_eq!(o.len(), 2);
+    assert_eq!(o.len(), 1);
     for (name, r, _) in &o {
         match r {
             Outcome::NotRun(why) => assert!(

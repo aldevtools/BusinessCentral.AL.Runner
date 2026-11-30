@@ -7,6 +7,7 @@
 
 use al_builtins::assumptions::Assumption::{
     ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterRelationCode,
+    ListNewLineExtraCodeCodedLaterRelationConditions,
 };
 use al_test_cli::report::Outcome;
 
@@ -37,13 +38,22 @@ fn issue_9606_probe_cells() {
     }
 }
 
-/// A relation with a filter() condition, and one without a where part over the field with code, keep main's refusal at the
-/// landing's refresh.
+/// A relation with a filter() condition keeps main's refusal at the landing's refresh. One without a where part over the field
+/// with code runs, flagged, as ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523 (corpus pull request 1722, open)
+/// measures it, and gives BC's answer.
 #[test]
 fn issue_9606_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ4 Nb Tests");
     assert_eq!(o.len(), 2);
-    for (name, r, _) in &o {
+    for (name, r, marks) in &o {
+        if name == "NewLine_LaterRelationWithoutConditionsFieldWithCode" {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            assert!(
+                marks.contains(&ListNewLineExtraCodeCodedLaterRelationConditions),
+                "{name}: {marks:?}"
+            );
+            continue;
+        }
         match r {
             Outcome::NotRun(why) => assert!(
                 why.starts_with("CurrPage.Update on a page that shows no row"),

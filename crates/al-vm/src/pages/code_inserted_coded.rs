@@ -339,16 +339,16 @@ impl Session {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingRelation);
         }
         // A page that has a control of `coded_later_related_with_code` is measured only as its cells open it; one whose relation has
-        // conditions beyond those cells' (`later_relation_extras`) runs under its own entry too.
+        // another count of conditions than those cells' (`later_relation_exact`) runs under its own entry too.
         let (later_related, later_extended) = match self.table(&self.page_rec(st)) {
             Ok(table) if extra => {
                 let engine = self.engine();
-                let extras: Vec<(usize, usize)> = page_of(&engine, st)
+                let exact: Vec<bool> = page_of(&engine, st)
                     .controls
                     .iter()
-                    .filter_map(|c| Self::later_relation_extras(&engine, c, &table))
+                    .filter_map(|c| Self::later_relation_exact(&engine, c, &table))
                     .collect();
-                (!extras.is_empty(), extras.iter().any(|e| *e != (0, 1)))
+                (!exact.is_empty(), exact.contains(&false))
             }
             _ => (false, false),
         };
@@ -811,21 +811,19 @@ impl Session {
     /// field are other shapes. The value typed is never looked up (:430 no row, :460 the row inactive, :475 another line's
     /// row, :491 the line's row in another case, :507 a row that starts with it: BC shows and saves what was typed).
     fn coded_later_related_with_code(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
-        Self::later_relation_extras(engine, control, table).is_some()
+        Self::later_relation_exact(engine, control, table).is_some()
     }
 
-    /// For a control of `coded_later_related_with_code`, the conditions beyond the cells of corpus pull request 1681: the
-    /// number of extra `field` conditions and of `const` conditions, `(0, 1)` for those cells. ListNewLineExtraCodeCodedLaterRelationSixConditions.al
-    /// (corpus pull request 1722, open, al-runner issue 9733) measures one extra `field` condition, from a field outside the
-    /// related table's primary key to a field of the page table outside its primary key, of the same type, and three
-    /// `const` conditions: both :714-:749, the extra `field` condition alone :761, the extra `const` conditions alone :773;
-    /// the value typed is never looked up (:737 a row the extra `field` condition filters out, :749 one an extra `const`
-    /// condition filters out). A `filter` condition and two `const` conditions are the neighbors. `None` for another shape.
-    fn later_relation_extras(
-        engine: &crate::Engine,
-        control: &ir::Control,
-        table: &al_data::TableDef,
-    ) -> Option<(usize, usize)> {
+    /// For a control of `coded_later_related_with_code`, whether its relation is exactly the one of the cells of corpus pull
+    /// request 1681 (`Some(true)`: two `field` conditions from the related table's primary key to the page table's primary key,
+    /// and one `const`) or another count of conditions (`Some(false)`). ListNewLineExtraCodeCodedLaterRelationSixConditions.al
+    /// (corpus pull request 1722, open, al-runner issue 9733; the maintainer asked there for any number of `field` and `const`
+    /// conditions) measures the counts 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571
+    /// and 4/3 :1587, each `field` condition between fields of the same type and inside or outside the keys; the value typed
+    /// is never looked up (:1459 a row an extra `field` condition filters out, :1475 one an extra `const` condition filters
+    /// out). A `filter` condition is the neighbor, and a `field` condition between fields of different types is no cell's.
+    /// `None` for another shape.
+    fn later_relation_exact(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> Option<bool> {
         let ir::Binding::Field(f) = control.binding else {
             return None;
         };
@@ -840,31 +838,28 @@ impl Session {
         }
         let (related, target, conditions) = super::relation_lookup::control_relation_target(engine, control)?;
         let named = |def: &al_data::TableDef, n: &str| def.fields.iter().position(|d| d.name.eq_ignore_ascii_case(n));
-        let in_key = |def: &al_data::TableDef, n: &str| named(def, n).is_some_and(|p| def.keys[0].contains(&p));
-        let key_link = |(field, kind, value): &super::relation_lookup::RelationCondition| {
-            kind == "field" && in_key(&related, field) && in_key(table, value)
-        };
-        let extra_link = |(field, kind, value): &super::relation_lookup::RelationCondition| {
+        let link = |(field, kind, value): &super::relation_lookup::RelationCondition| {
             kind == "field"
-                && match (named(&related, field), named(table, value)) {
-                    (Some(a), Some(b)) => {
-                        !related.keys[0].contains(&a)
-                            && !table.keys[0].contains(&b)
-                            && related.fields[a].ty == table.fields[b].ty
-                    }
-                    _ => false,
-                }
+                && named(&related, field)
+                    .zip(named(table, value))
+                    .is_some_and(|(a, b)| related.fields[a].ty == table.fields[b].ty)
+        };
+        let key_link = |c: &super::relation_lookup::RelationCondition| {
+            link(c)
+                && named(&related, &c.0).is_some_and(|p| related.keys[0].contains(&p))
+                && named(table, &c.2).is_some_and(|p| table.keys[0].contains(&p))
         };
         let constant = |(field, kind, _): &super::relation_lookup::RelationCondition| {
             kind == "const" && named(&related, field).is_some()
         };
-        let links = conditions.iter().filter(|c| key_link(c)).count();
-        let extra = conditions.iter().filter(|c| extra_link(c)).count();
-        let consts = conditions.iter().filter(|c| constant(c)).count();
-        let measured =
-            links == 2 && extra <= 1 && matches!(consts, 1 | 3) && conditions.len() == links + extra + consts;
         let target_ok = matches!(related.fields[target].ty, RtType::Text(_)) && related.keys[0].contains(&target);
-        (measured && target_ok).then_some((extra, consts))
+        if !(target_ok && conditions.iter().all(|c| link(c) || constant(c))) {
+            return None;
+        }
+        let exact = conditions.len() == 3
+            && conditions.iter().filter(|c| key_link(c)).count() == 2
+            && conditions.iter().filter(|c| constant(c)).count() == 1;
+        Some(exact)
     }
 
     /// Whether a control with a TableRelation is the measured relation shape of the later SetValue: the same field shape as
