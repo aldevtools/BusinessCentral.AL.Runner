@@ -290,9 +290,9 @@ now compares with the rows the store before the session read for it (`row_change
 the safety net only; the login image keeps taking such a table whole). The refusal of a unit larger
 than three apps names, per reason, the call site, the install that reached it and the apps.
 
-### Amendment 2 (Proposed, al-runner issue 9806): sidecar members measured as functions of their arguments
+### Amendment 2 (Accepted 2026-11-30, al-runner issue 9806): sidecar members measured as functions of their arguments
 
-Status: Proposed; the maintainer accepts or rejects it on the pull request.
+Status: Accepted (owner, 2026-11-30).
 
 Amendment 1 keeps two exact lists. This adds a third, `SIDECAR_ARGUMENT_ONLY` in al-vm `install_footprint.rs`: members
 the .NET sidecar serves whose every answer a pinned corpus case measures as a function of the call's own arguments and
@@ -307,6 +307,8 @@ the type keeps touching everything.
   `ConvertEmailAddress` calls the constructor and `Address` from the Base app's install; on main that tied every
   unordered install of an outside suite (al-runner issue 6924). `MailAddressCollection`, the constructor with three
   arguments, `Equals`, `GetHashCode` and `GetType` are not listed.
+
+Later corpus-measured sidecar members may join SIDECAR_ARGUMENT_ONLY with a corpus citation, without a new ADR.
 
 ### Clarification (Proposed, al-runner issue 9260): builtins whose reads the recorder attributes
 
