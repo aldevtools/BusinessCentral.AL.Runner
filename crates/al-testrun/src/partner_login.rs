@@ -575,7 +575,9 @@ fn kept(
     if microsoft {
         return if crate::login_memo::microsoft_login_memo(lowered, memo) {
             Kept::Assumed(Assumption::PartnerLoginMemoKept)
-        } else if let Some(entry) = earlier.is_empty().then(|| crate::login_memo::microsoft_cache_measured(lowered, memo, by)).flatten() {
+        } else if earlier.is_empty()
+            && let Some(entry) = crate::login_memo::microsoft_cache_measured(lowered, memo, by)
+        {
             Kept::Assumed(entry)
         } else {
             Kept::Refused(

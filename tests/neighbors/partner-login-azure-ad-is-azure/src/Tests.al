@@ -27,6 +27,12 @@ codeunit 60952 "AZ Login Tests B"
 {
     Subtype = Test;
 
+    // Control: no read of 9034, so the run compares on both sides; the refusal stays on the readers only.
+    [Test]
+    procedure ControlNoRead()
+    begin
+    end;
+
     [Test]
     procedure ReadsCacheSecondCodeunit()
     var

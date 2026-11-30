@@ -93,8 +93,18 @@ const MEASURED_CACHES: &[(u32, &[&str], &[&str], Assumption)] = &[
         &[""],
         Assumption::PartnerLoginMicrosoftCache,
     ),
-    (9177, &["ApplicationAreaCache"], &[""], Assumption::PartnerLoginMicrosoftCache),
-    (9034, &["Initialized"], &[""], Assumption::PartnerLoginAzureAdSubscribers),
+    (
+        9177,
+        &["ApplicationAreaCache"],
+        &[""],
+        Assumption::PartnerLoginMicrosoftCache,
+    ),
+    (
+        9034,
+        &["Initialized"],
+        &[""],
+        Assumption::PartnerLoginAzureAdSubscribers,
+    ),
 ];
 
 /// The globals of codeunit 3702 the two subscribers of cell E1 changed, the first's and the second's ([`env_info_pair`]).
@@ -137,12 +147,14 @@ pub(crate) fn microsoft_cache_measured(
     if !(microsoft_dependency(lowered, memo) && obj.is_kind(al_ir::ObjKind::Codeunit)) {
         return None;
     }
-    let row = MEASURED_CACHES.iter().find(|&&(id, names, places, _)| {
-        obj.id == Some(id)
-            && globals_named(lowered, memo, by.globals, names)
-            && places.iter().any(|p| by.globals.iter().all(|&g| by.raised(g) == [*p]))
-    })?;
-    Some(row.3)
+    MEASURED_CACHES
+        .iter()
+        .find(|&&(id, names, places, _)| {
+            obj.id == Some(id)
+                && globals_named(lowered, memo, by.globals, names)
+                && places.iter().any(|p| by.globals.iter().all(|&g| by.raised(g) == [*p]))
+        })
+        .map(|&(.., entry)| entry)
 }
 
 /// Whether two login subscribers of one partner app, in the order they ran, changed codeunit 3702 of a dependency app
