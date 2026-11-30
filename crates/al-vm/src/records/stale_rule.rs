@@ -84,7 +84,7 @@ impl Session {
             .store_for(rec)?
             .committed_get(cx, t, pk)
             .and_then(|row| match row.get(i) {
-                Some(Value::BigInteger(n)) => Some(*n),
+                Some(Value::BigInteger(n)) => Some(self.seen_row_version(t.object, mine, *n)),
                 _ => None,
             });
         // Stale: the row changed since the buffer was read, and the last Commit already held a newer row than the buffer.

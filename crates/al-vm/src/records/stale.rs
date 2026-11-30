@@ -3,8 +3,9 @@
 //! row-version notes (`note_write`, `note_bulk_write`/`note_bulk_end` for ModifyAll, DeleteAll,
 //! Rename, Truncate), `modify_row_version` and `bump_row_version`.
 
-use super::restamped::SendBy;
+use super::restamped::{Renumber, SendBy, UnbufferedRead};
 use super::*;
+use crate::state::Raiser;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// Why `Database.LastUsedRowVersion` is refused after a write of these kinds that follows an Insert (`note_row_versions`).
@@ -117,19 +118,23 @@ impl Session {
                 // The Modify sends the inserted rows of its table first. The send corpus PR 1613 measures
                 // (RowVersionReReadShapes.al `Run`, `Other.Insert(); Other.Modify()`): it sends one entry of one row, and
                 // modifies the row that Insert wrote and nothing wrote since.
-                let one_row = matches!(
-                    rv.pending_inserts
-                        .iter()
-                        .filter(|(o, c, _, _)| *o == table && c == company)
-                        .map(|(_, _, first, last)| first == last)
-                        .collect::<Vec<_>>()
-                        .as_slice(),
-                    [true]
-                );
-                let measured = (
-                    one_row,
-                    super::write_notes::inserted_unwritten(&self.tx.open.writes, table, company, row),
-                ) == (true, true);
+                let one_row = match rv
+                    .pending_inserts
+                    .iter()
+                    .filter(|(o, c, _, _)| *o == table && c == company)
+                    .collect::<Vec<_>>()
+                    .as_slice()
+                {
+                    [(_, _, first, last)] if first == last => Some(*first),
+                    _ => None,
+                };
+                let measured = one_row
+                    .filter(|_| super::write_notes::inserted_unwritten(&self.tx.open.writes, table, company, row))
+                    .map(|insert| Raiser {
+                        table,
+                        company: company.clone(),
+                        insert,
+                    });
                 while let Some(at) = self
                     .tx
                     .open
@@ -179,7 +184,7 @@ impl Session {
                     let (v, _) = self.send_pending_insert(at, SendBy::Unmeasured);
                     let rv = &mut self.tx.open.row_versions;
                     rv.sent = rv.sent.max(v);
-                    rv.sent_by.raise(false);
+                    rv.sent_by.raise(None);
                 }
             }
             TxWriteKind::Delete
@@ -245,7 +250,7 @@ impl Session {
             rv.write_sends = None;
             rv.accounted = rv.handed_out;
             rv.sent = rv.sent.max(rv.last);
-            rv.sent_by.raise(false);
+            rv.sent_by.raise(None);
         }
     }
 
@@ -256,16 +261,17 @@ impl Session {
     /// PlTRowVersionValue.al UK_InsertThenFindSet, _FindFirst, _IsEmpty, _Count, _CalcSums, _ReadOtherTable,
     /// _ReadOtherThenSame, UK_InsertTwoTablesThenGetOne, UK_InsertReadInsertRead, UK_InsertThenModifyOtherTable). The rows
     /// get their row versions at the Insert here, so a read after a Modify handed out a higher one takes a new one to grow
-    /// the value as BC does (UK_InsertThenModifyOtherTable `findfirst` greater). Other reads are not pinned. `measured`: a read
-    /// corpus PR 1613 sends the row with (`RestampedRows::insert_value_read`, `SentBy::Read`). Returns the Insert's row version
-    /// and the new one of a row the read sends that `send_pending_insert` renumbers (`Session::renumber_sent_row`).
+    /// the value as BC does (UK_InsertThenModifyOtherTable `findfirst` greater). Other reads are not pinned. `by`: whether it is
+    /// a read corpus PR 1613 sends the row with (`Session::read_send`; `RestampedRows::insert_value_read`, `SentBy::Read`).
+    /// Returns the Insert's row version and the renumber of a row the read sends (`send_pending_insert`,
+    /// `Session::renumber_sent_row`).
     pub(crate) fn note_read_for_row_versions(
         &mut self,
         table: u32,
         company: &Option<String>,
         sends: bool,
-        measured: bool,
-    ) -> Option<(i64, i64)> {
+        by: SendBy,
+    ) -> Option<(i64, Renumber)> {
         let rv = &mut self.tx.open.row_versions;
         if rv.pending_inserts.is_empty() {
             return None;
@@ -280,22 +286,23 @@ impl Session {
             .position(|(o, c, _, _)| *o == table && c == company)?;
         let current = self.tx.committed_row_version.max(rv.sent);
         let (first, last) = (rv.pending_inserts[pos].2, rv.pending_inserts[pos].3);
-        let by = if measured {
-            SendBy::MeasuredRead
-        } else {
-            SendBy::Unmeasured
-        };
         let (v, renumber) = self.send_pending_insert(pos, by);
         let rv = &mut self.tx.open.row_versions;
         if v > current {
             rv.sent = v;
-            rv.sent_by.raise_by_read(measured && first == last);
+            // The send of the other table's row in the cells of corpus PR 1613 `Unbuffered` send `get`: a Get of its one row.
+            let measured_get = (by, first) == (SendBy::MeasuredRead(Some(UnbufferedRead::Get)), last);
+            rv.sent_by.raise_by_read(measured_get.then(|| Raiser {
+                table,
+                company: company.clone(),
+                insert: first,
+            }));
             None
         } else {
             self.next_row_version += 1;
             rv.sent = self.next_row_version;
-            rv.sent_by.raise(false);
-            renumber.map(|new| (first, new))
+            rv.sent_by.raise(None);
+            renumber.map(|r| (first, r))
         }
     }
 

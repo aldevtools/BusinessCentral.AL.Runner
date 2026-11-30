@@ -252,42 +252,49 @@ pub(crate) type InsertBuffer = std::rc::Weak<std::cell::RefCell<al_builtins::val
 /// What raised `RowVersionTx::sent` in the open transaction. `Modify` and `Read` are the sends corpus PR 1613 measures
 /// (RowVersionReReadShapes.al `Run` and `Unbuffered`: one Modify of the row the other table's Insert wrote, which sends that row;
 /// `Unbuffered` send `get`: one Get of that row).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum SentBy {
     /// Nothing raised it.
     #[default]
     Nothing,
     /// That one Modify raised it, and no Insert followed it.
-    Modify,
-    /// One read `Session::measured_send_read` names raised it by sending the one inserted row of its table, and no Insert
-    /// followed it.
-    Read,
-    /// Anything else raised it, or a second raise or an Insert followed that Modify or read. Kept until the transaction ends.
+    Modify(Raiser),
+    /// One Get through a Record variable, with no filter and no MarkedOnly on the primary key, raised it by sending the one
+    /// inserted row of its table, and no Insert followed it.
+    Read(Raiser),
+    /// Anything else raised it, or a second raise or an Insert followed that Modify or Get. Kept until the transaction ends.
     Other,
 }
 
+/// The row whose send raised `RowVersionTx::sent` as `SentBy::Modify` or `SentBy::Read`: its table, company and the row version
+/// its Insert handed out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Raiser {
+    pub(crate) table: u32,
+    pub(crate) company: Option<String>,
+    pub(crate) insert: i64,
+}
+
 impl SentBy {
-    /// A raise of `sent`; `measured_modify` when it is the Modify `SentBy::Modify` names. Only the first raise can be it.
-    pub(crate) fn raise(&mut self, measured_modify: bool) {
-        *self = if (*self, measured_modify) == (SentBy::Nothing, true) {
-            SentBy::Modify
-        } else {
-            SentBy::Other
+    /// A raise of `sent`; `measured_modify` the row of the Modify `SentBy::Modify` names. Only the first raise can be it.
+    pub(crate) fn raise(&mut self, measured_modify: Option<Raiser>) {
+        *self = match (&*self, measured_modify) {
+            (SentBy::Nothing, Some(r)) => SentBy::Modify(r),
+            _ => SentBy::Other,
         };
     }
 
-    /// A raise of `sent` by a read that sent inserted rows; `measured_read` when it is the read `SentBy::Read` names.
-    pub(crate) fn raise_by_read(&mut self, measured_read: bool) {
-        *self = if (*self, measured_read) == (SentBy::Nothing, true) {
-            SentBy::Read
-        } else {
-            SentBy::Other
+    /// A raise of `sent` by a read that sent inserted rows; `measured_get` the row of the Get `SentBy::Read` names.
+    pub(crate) fn raise_by_read(&mut self, measured_get: Option<Raiser>) {
+        *self = match (&*self, measured_get) {
+            (SentBy::Nothing, Some(r)) => SentBy::Read(r),
+            _ => SentBy::Other,
         };
     }
 
-    /// An Insert that hands out a row version: after the measured Modify or read, the shape is no longer the measured one.
+    /// An Insert that hands out a row version: after the measured Modify or Get, the shape is no longer the measured one.
     pub(crate) fn insert(&mut self) {
-        if matches!(*self, SentBy::Modify | SentBy::Read) {
+        if matches!(*self, SentBy::Modify(_) | SentBy::Read(_)) {
             *self = SentBy::Other;
         }
     }

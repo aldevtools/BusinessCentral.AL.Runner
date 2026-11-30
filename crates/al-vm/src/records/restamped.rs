@@ -19,7 +19,7 @@
 //! `restamped_find`, `restamped_query`).
 
 use super::*;
-use crate::state::{RestampedRows, SentBy};
+use crate::state::{Raiser, RestampedRows, SentBy, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
 use al_data::AccessContext;
 
@@ -29,12 +29,29 @@ const ROW_VERSION: u32 = 2_000_000_005;
 /// What sends a pending Insert (`Session::send_pending_insert`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SendBy {
-    /// A read `Session::measured_send_read` names.
-    MeasuredRead,
+    /// A read `Session::measured_send_read` names, and which of the reads of corpus PR 1613 `Unbuffered` it is.
+    MeasuredRead(Option<UnbufferedRead>),
     /// An AL `Commit()` statement.
     CommitStatement,
     /// Any other read, a write or another commit.
     Unmeasured,
+}
+
+/// The reads that send the row or the other table's row in the cells of corpus PR 1613 (RowVersionReReadShapes.al `Unbuffered`,
+/// `ReRead` reads `get`, `findfirst`, `recref`; send `get`): through a Record variable, or RecordRef.FindFirst.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnbufferedRead {
+    Get,
+    FindFirst,
+    RecRefFindFirst,
+}
+
+/// A send that gives its row the row version BC gives it (`Session::renumbers_at_read_send`): the new value, and the other
+/// table's row whose send raised the row version sent, with the writes of the transaction to that table in the measured cell.
+pub(crate) struct Renumber {
+    pub(crate) new: i64,
+    raiser: Raiser,
+    raiser_writes: &'static [TxWriteKind],
 }
 
 impl Session {
@@ -51,48 +68,81 @@ impl Session {
             )
     }
 
+    /// What a read sends pending Inserts as: a `measured_send_read`, with the `Unbuffered` read it is, or unmeasured.
+    fn read_send(&self, method: RecordOp, find_form: Option<&str>, r: &RecordState) -> SendBy {
+        if !self.measured_send_read(method, find_form, r) {
+            return SendBy::Unmeasured;
+        }
+        SendBy::MeasuredRead(match (method, self.through_recordref) {
+            (RecordOp::Get, false) => Some(UnbufferedRead::Get),
+            (RecordOp::FindFirst, false) => Some(UnbufferedRead::FindFirst),
+            (RecordOp::FindFirst, true) => Some(UnbufferedRead::RecRefFindFirst),
+            _ => None,
+        })
+    }
+
     /// Takes entry `at` of `RowVersionTx::pending_inserts` out as sent now by `by` and returns the last row version its Inserts
     /// handed out, and the row version the send gives its one row when `renumbers_at_read_send` holds. Its rows at or below a row
     /// version sent before them (the last Commit's or the open transaction's) are noted in `restamped_rows`, with
     /// `insert_value_read` in the shape corpus PR 1613 measures (RowVersionReReadShapes.al `Run`, sends `other`, `othercommit`):
     /// one row, its Insert buffer's SystemRowVersion read (`note_insert_value_read`), only the one measured Modify raised the row
     /// version sent (`SentBy::Modify`), and a `Commit()` statement or a measured read sends it.
-    pub(crate) fn send_pending_insert(&mut self, at: usize, by: SendBy) -> (i64, Option<i64>) {
+    pub(crate) fn send_pending_insert(&mut self, at: usize, by: SendBy) -> (i64, Option<Renumber>) {
         let rv = &mut self.tx.open.row_versions;
         let (table, company, first, last) = rv.pending_inserts.remove(at);
         rv.insert_buffers.retain(|(o, c, _, _)| (*o, c) != (table, &company));
         let to = last.min(self.tx.committed_row_version.max(rv.sent));
         let mut renumber = None;
         if to >= first {
-            let read = rv.insert_values_read.contains(&(table, company, first));
-            let measured = matches!(by, SendBy::MeasuredRead | SendBy::CommitStatement);
+            let read = rv.insert_values_read.contains(&(table, company.clone(), first));
+            let measured = matches!(by, SendBy::MeasuredRead(_) | SendBy::CommitStatement);
             let no_timestamp = self.engine.table_facts[table as usize].sql_timestamp.is_empty();
             // The read's caller (`note_read_for_row_versions`) gives the counter's next value to the row it sends (`to >= first`
             // there is `last <= current`).
-            renumber = Self::renumbers_at_read_send(by, rv.sent_by, first == last, read, no_timestamp)
-                .then_some(self.next_row_version + 1);
+            renumber = Self::renumbers_at_read_send(by, &rv.sent_by, (first, last, &company), read, no_timestamp).map(
+                |(raiser, raiser_writes)| Renumber {
+                    new: self.next_row_version + 1,
+                    raiser,
+                    raiser_writes,
+                },
+            );
             self.restamped_rows.push(RestampedRows {
                 table,
                 from: first - 1,
                 to,
-                insert_value_read: (measured, rv.sent_by, first == last, read) == (true, SentBy::Modify, true, true),
+                insert_value_read: (measured, matches!(rv.sent_by, SentBy::Modify(_)), first == last, read)
+                    == (true, true, true, true),
                 renumbered: None,
             });
         }
         (last, renumber)
     }
 
-    /// Whether a send gives its row the row version BC gives it (assumption `restamped-row-version-at-send`): the shapes corpus PR
-    /// 1613 measures with no read of the Insert buffer (RowVersionReReadShapes.al `Unbuffered`, NoBuffer cells :889, :902, :915
-    /// send `modify` and :958, :971 send `get`): a read `measured_send_read` names (`by`) sends the one inserted row (`one_row`)
-    /// of its table, nobody read its Insert buffer's SystemRowVersion (`read`), the row version sent was raised once, by the
-    /// measured Modify (`SentBy::Modify`) or by a measured read of another table's one inserted row (`SentBy::Read`), and the
-    /// table has no SQLTimestamp field (`no_timestamp`). The re-read is above the other table's row and below a row inserted later.
-    fn renumbers_at_read_send(by: SendBy, sent_by: SentBy, one_row: bool, read: bool, no_timestamp: bool) -> bool {
-        matches!(
-            (by, sent_by, one_row, read, no_timestamp),
-            (SendBy::MeasuredRead, SentBy::Modify | SentBy::Read, true, false, true)
-        )
+    /// Whether a send gives its row the row version BC gives it (assumption `restamped-row-version-at-send`), in the pairs corpus
+    /// PR 1613 measures with no read of the Insert buffer (RowVersionReReadShapes.al `Unbuffered`, NoBuffer cells): a Modify of
+    /// the other table's row raised the row version sent (`SentBy::Modify`) and a Get, FindFirst or RecordRef.FindFirst sends the
+    /// row (:902, :915, :889), or a Get of the other table's row raised it (`SentBy::Read`) and a Get or RecordRef.FindFirst
+    /// sends the row (:958, :971). The row is the one inserted row of its pending entry (`first`, `last`), its Insert handed out
+    /// the row version right before the other row's Insert, both in its `company`, nobody read its Insert buffer's
+    /// SystemRowVersion (`read`), and the table has no SQLTimestamp field (`no_timestamp`). Returns the other row and the writes
+    /// of the transaction to its table in the cell; `renumber_sent_row` checks that both tables hold that one row only.
+    fn renumbers_at_read_send(
+        by: SendBy,
+        sent_by: &SentBy,
+        (first, last, company): (i64, i64, &Option<String>),
+        read: bool,
+        no_timestamp: bool,
+    ) -> Option<(Raiser, &'static [TxWriteKind])> {
+        use UnbufferedRead::{FindFirst, Get, RecRefFindFirst};
+        let (raiser, writes): (_, &'static [TxWriteKind]) = match (by, sent_by) {
+            (SendBy::MeasuredRead(Some(Get | FindFirst | RecRefFindFirst)), SentBy::Modify(r)) => {
+                (r, &[TxWriteKind::Insert, TxWriteKind::Modify])
+            }
+            (SendBy::MeasuredRead(Some(Get | RecRefFindFirst)), SentBy::Read(r)) => (r, &[TxWriteKind::Insert]),
+            _ => return None,
+        };
+        ((last, read, no_timestamp, raiser.insert, &raiser.company) == (first, false, true, first + 1, company))
+            .then(|| (raiser.clone(), writes))
     }
 
     /// Notes a read of table `t` through `rec` (in its company) for the row versions it sends (`note_read_for_row_versions`; `sends` when it is a
@@ -106,42 +156,68 @@ impl Session {
         method: RecordOp,
         find_form: Option<&str>,
     ) -> Result<(), Signal> {
-        let measured = self.measured_send_read(method, find_form, &rec.borrow());
+        let by = self.read_send(method, find_form, &rec.borrow());
         let company = rec.borrow().company.clone();
-        match self.note_read_for_row_versions(t.object, &company, sends, measured) {
-            Some(renumber) => self.renumber_sent_row(cx, t, rec, renumber),
+        match self.note_read_for_row_versions(t.object, &company, sends, by) {
+            Some((old, renumber)) => self.renumber_sent_row(cx, t, rec, old, renumber),
             None => Ok(()),
         }
     }
 
-    /// Gives the one row of table `t` whose SystemRowVersion is `old` the row version `new` a read send gave it
-    /// (`renumbers_at_read_send`), in the store of the record `rec` that read, and notes it on the range of `restamped_rows`.
-    /// The store change is no write of AL code: no trigger, event or write note.
+    /// Whether the open transaction's writes to `table` in `company` are `writes`, in that order.
+    fn written_only(&self, table: u32, company: &Option<String>, writes: &[TxWriteKind]) -> bool {
+        let written: Vec<_> = self
+            .tx
+            .open
+            .writes
+            .iter()
+            .filter(|w| (w.table, &w.company) == (table, company))
+            .map(|w| w.kind)
+            .collect();
+        written == writes
+    }
+
+    /// Gives the one row of table `t` whose SystemRowVersion is `old` the row version a read send gave it (`renumbers_at_read_send`),
+    /// in the store of the record `rec` that read, and notes it on the range of `restamped_rows`. Only when `t` and the other
+    /// table each hold that one row and the open transaction wrote them as the `Unbuffered` cells do, which empty both tables and
+    /// commit before the row's Insert (RowVersionReReadShapes.al `Clean`). The store change is no write of AL code: no trigger,
+    /// event or write note.
     fn renumber_sent_row(
         &mut self,
         cx: &AccessContext,
         t: &TableDef,
         rec: &Rc<RefCell<RecordState>>,
-        (old, new): (i64, i64),
+        old: i64,
+        renumber: Renumber,
     ) -> Result<(), Signal> {
-        let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
+        let company = rec.borrow().company.clone();
+        let (Some(version), Some(other)) = (
+            t.fields.iter().position(|f| f.id == ROW_VERSION),
+            self.engine.tables[renumber.raiser.table as usize].clone(),
+        ) else {
             return Ok(());
         };
-        let rows: Vec<_> = self
-            .all_rows(cx, t)?
+        let rows = self.all_rows(cx, t)?;
+        let alone = (
+            rows.len(),
+            self.all_rows(cx, &other)?.len(),
+            self.written_only(t.object, &company, &[TxWriteKind::Insert]),
+            self.written_only(other.object, &company, renumber.raiser_writes),
+        ) == (1, 1, true, true);
+        let Some(mut row) = rows
             .into_iter()
-            .filter(|row| matches!(row.get(version), Some(Value::BigInteger(v)) if *v == old))
-            .collect();
-        let Ok([mut row]) = <[_; 1]>::try_from(rows) else {
+            .next()
+            .filter(|row| matches!((alone, row.get(version)), (true, Some(Value::BigInteger(v))) if *v == old))
+        else {
             return Ok(());
         };
-        row[version] = Value::BigInteger(new);
+        row[version] = Value::BigInteger(renumber.new);
         self.store_for(rec)
             .map_err(|_| Signal::unsupported("a row version renumbered in a store whose rows are not measured"))?
             .modify(cx, t, row)
             .map_err(|e| Signal::unsupported(format!("{e}")))?;
         if let Some(note) = self.restamped_rows.last_mut() {
-            note.renumbered = Some(new);
+            note.renumbered = Some(renumber.new);
         }
         assume(Assumption::RestampedRowVersionAtSend);
         Ok(())
@@ -149,7 +225,8 @@ impl Session {
 
     /// The stored row version `theirs` of a row of `table` as a buffer holding `mine` sees it: `mine` when `mine` is the Insert's
     /// value of a row a send renumbered to `theirs` (`renumber_sent_row`), so the stale-buffer rules (`stale_verdict`,
-    /// `refuse_stale_rename`) answer as they did before the renumber, when the row kept the Insert's value.
+    /// `refuse_stale_rename`) answer as they did before the renumber, when the row kept the Insert's value. The rules read it for
+    /// the stored row and for the last Commit's row.
     pub(crate) fn seen_row_version(&self, table: u32, mine: i64, theirs: i64) -> i64 {
         let renumbered = self
             .restamped_rows
