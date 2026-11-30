@@ -5,7 +5,7 @@ MissingObjectEmitVersionFromArtifact => {
     probe: "Corpus PR 1483 (aldevtools/BusinessCentral.AL.Language.Tests, open), tests/al-language/errors/last-error/EmitVersion.al: the number cut out of the text, its digits and its value div 1000 on each of the three CI legs, the value 29022 on 29.0.54011.55816, and the same number for a missing codeunit, table, page and report. Measured on a local Business Central 28.5: the number is all digits, div 1000 gives 28, and it is the same for all four kinds, from the test method and from a helper codeunit; the value 29022 is checked by the CI run of the PR.",
     awaiting: Awaiting {
         issues: &[7617],
-        files: &["tests/al-language/errors/last-error/EmitVersion.al::MissingCodeunit_InTestMethod"],
+        cases: &[r#"corpus-pr1483:"LT P160 Emit Version"/MissingCodeunit_InTestMethod"#],
         since: "2026-11-20",
     },
 }

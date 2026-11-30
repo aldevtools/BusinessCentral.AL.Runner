@@ -5,7 +5,7 @@ ByValueTemporaryAdhocKey => {
     probe: "record/filters/ByValuePageProcedureView.al of corpus PR 1691 (open). Still to measure: a codeunit's own local procedure as the callee, from a test codeunit or not, an ad hoc key on a field of a key (Base Application codeunit 80 \"Sales-Post\" hands TempSalesLineGlobal, on the ad hoc key (Type, \"Line No.\"), to PostItemTrackingLine this way), an ad hoc key on two fields, two filters, a filter on another field or in another group with the ad hoc key, a declared secondary key without a filter, and the copy handed on to an event subscriber.",
     awaiting: Awaiting {
         issues: &[9662],
-        files: &["tests/al-language/record/filters/ByValuePageProcedureView.al"],
+        cases: &[r#"corpus-pr1691:"REC BVPage Tests"/ByValue_TemporaryAdHocKey_ToStoredParameter"#, r#"corpus-pr1691:"REC BVPage Tests"/ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter"#, r#"corpus-pr1691:"REC BVPage Tests"/ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter"#, r#"corpus-pr1691:"REC BVPage Tests"/ByValue_TemporaryAdHocKeyHeadNoFilter_ToStoredParameter"#],
         since: "2026-11-29",
     },
 }

@@ -5,7 +5,7 @@ FirstTestRollbackEndsRunnerTransaction => {
     probe: "session-system/TxTypeFirstTestMethod.al (the asserterror cells) of corpus pull request 1520, green on a local Business Central container and in the corpus pull request's CI on every supported major.",
     awaiting: Awaiting {
         issues: &[8324],
-        files: &["tests/al-language/session-system/TxTypeFirstTestMethod.al"],
+        cases: &[r#"corpus-pr1520:"TxF AssertError Update""#, r#"corpus-pr1520:"TxF AssertError Snapshot""#, r#"corpus-pr1520:"TxF AssertError Browse""#, r#"corpus-pr1520:"TxF AssertError Report""#, r#"corpus-pr1520:"TxF AssertErrorWrite Update""#, r#"corpus-pr1520:"TxF AssertErrorWrite Snapshot""#, r#"corpus-pr1520:"TxF AssertErrorWrite Browse""#, r#"corpus-pr1520:"TxF AssertErrorWrite Report""#, r#"corpus-pr1520:"TxF Commit Update""#, r#"corpus-pr1520:"TxF Commit Snapshot""#, r#"corpus-pr1520:"TxF Commit Browse""#, r#"corpus-pr1520:"TxF Commit Report""#],
         since: "2026-11-22",
     },
 }

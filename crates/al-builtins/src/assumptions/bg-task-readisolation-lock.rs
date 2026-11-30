@@ -5,7 +5,7 @@ BgTaskReadIsolationLock => {
     probe: "Corpus PR 1498 (aldevtools/BusinessCentral.AL.Language.Tests, merged at c83004ed, not pinned yet), tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al, 20 of 20 green on a local Business Central 29.1 W1 container, 3 runs: the lock timeout of a Get under ReadCommitted, RepeatableRead and UpdLock of a row the test modified (:175, :190, :205), inserted and committed (:250, :368, :380), modified and committed (:264) and inserted without a commit (:352), a row the test modified read by a worker the page's own code starts (:535), a row an earlier test of the codeunit inserted and committed (:563; also session-system/isolated-storage/IsolatedStorageInBackgroundTask.al:322-326 on corpus master, an earlier test's uncommitted Isolated Storage write), of a ReadCommitted FindFirst and Count of a group of a modified row (:294, :309) and of an empty group (:324); not found for a missing key (:280); the change read under ReadUncommitted and without a ReadIsolation (:220, :235, :339); a row the insert queue still holds left out of a ReadCommitted Count (:583) and not found by a ReadCommitted Get (:606). Still to measure: the error leaving the worker, the other read forms, filters and tables, and the writes and locks of the test session listed as not covered.",
     awaiting: Awaiting {
         issues: &[8638],
-        files: &["tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al"],
+        cases: &[r#"corpus-pr1498:"RL Tests""#, r#"corpus-pr1498:"RL More Tests""#, r#"corpus-pr1498:"RL Queue Count Tests""#, r#"corpus-pr1498:"RL Queue Get Tests""#],
         since: "2026-11-21",
     },
 }

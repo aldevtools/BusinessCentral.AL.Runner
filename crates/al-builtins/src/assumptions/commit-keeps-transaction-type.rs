@@ -5,7 +5,7 @@ CommitKeepsTransactionType => {
     probe: "record/TxTypeUpdateReport.al of corpus pull request 1488, cells TxU21 to TxU26 and TxU34 to TxU38 (a type set at the test's start, an Insert, a FindFirst or nothing, one or two Commits, then the type), TxU07, TxU08, TxU19 and TxU20 (an Update report after a Commit at UpdateNoLocks); green on a local Business Central container and in the corpus pull request's CI on every supported major.",
     awaiting: Awaiting {
         issues: &[8605],
-        files: &["tests/al-language/record/TxTypeUpdateReport.al"],
+        cases: &[r#"corpus-pr1488:"TxU Update Report Tx""#],
         since: "2026-11-21",
     },
 }

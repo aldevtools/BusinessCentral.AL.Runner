@@ -5,7 +5,7 @@ ReportLayoutTempSelection => {
     probe: "Corpus pull request 1362 (branch al-runtime-rs-staging-opaque-text, commit 928b6a93, open; measured on the two older BC majors, the newest not yet), reports/layouts-html-text/HtRenderedTextTests.al:506-540 TempLayout_UserDefinedWordRowByGuidName_SaveAsHtml: `SubstituteReport(SaveAs);SelectReportLayoutCode;OnPreReport;OnPreRendering;OnDocumentReady(text/html,<tenant layout>);OnPostReport;` (no SelectedBuiltinLayoutType), saved Yes, output not empty, the selection empty after the save; :486-504 the same for a declared layout by name; :543-603 a name or custom layout code that matches nothing: saved No, no output, no error.",
     awaiting: Awaiting {
         issues: &[6924],
-        files: &["tests/al-language/reports/layouts-html-text/HtRenderedTextTests.al"],
+        cases: &[r#"corpus-pr1362:"HT Rendered Text Tests""#],
         since: "2026-11-12",
     },
 }

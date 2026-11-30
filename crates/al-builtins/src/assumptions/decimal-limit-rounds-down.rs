@@ -5,10 +5,7 @@ DecimalLimitRoundsDown => {
     probe: "Pinned by the corpus bumps that include corpus pull requests 1630 and 1669. Still to measure: a literal as a field InitValue and as a filter constant; a quotient by a negative divisor and a product with a negative Integer factor at the limit; a sum of two negative Decimals at the limit.",
     awaiting: Awaiting {
         issues: &[9267],
-        files: &[
-            "tests/al-language/types/decimal-integer/DecimalOverflowCells.al",
-            "tests/al-language/types/decimal-integer/DecimalOverflowMore.al",
-        ],
+        cases: &[r#"corpus-pr1630:"LT DOV Overflow Tests""#, r#"corpus-pr1630:"LT DOV Boundary Tests""#, r#"corpus-pr1669:"LT DOX Overflow Tests""#, r#"corpus-pr1669:"LT DOX Var Tests""#],
         since: "2026-11-28",
     },
 }
