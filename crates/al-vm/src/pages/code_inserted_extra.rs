@@ -602,9 +602,14 @@ impl Session {
         let kinds: Vec<_> = writes.iter().map(|w| w.kind).collect();
         let same_row =
             |a: &crate::state::TxWrite, b: &crate::state::TxWrite| a.table == b.table && Self::same_key(&a.pk, &b.pk);
-        // Through two records: the second Modify's record is not the first one's, still alive (`TxWrite::rewritten_by_writer`).
-        let two_records =
-            |a: &crate::state::TxWrite, b: &crate::state::TxWrite| same_row(a, b) && !b.rewritten_by_writer;
+        // Through two records: the two Modify entries keep different record variables (`TxWrite::writer_ref`).
+        let two_records = |a: &crate::state::TxWrite, b: &crate::state::TxWrite| {
+            same_row(a, b)
+                && match (&a.writer_ref, &b.writer_ref) {
+                    (Some(x), Some(y)) => !std::rc::Weak::ptr_eq(x, y),
+                    _ => false,
+                }
+        };
         match writes {
             [_] => kinds == [Modify],
             [a, b] if kinds == [Modify, Modify] => two_records(a, b) || a.table != b.table,
