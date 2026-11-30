@@ -7,7 +7,7 @@
 //!   then 73329 "Ext B"; events/W4ValidateOrderAndCurrFieldNo.al:331 `ext1.before;ext2.before;base.onvalidate;ext1.after;ext2.after;`,
 //!   68065 "Ext One" then 68066 "Ext Two"). In both pins the id order is also the order of the names.
 //! - When the name order differs from the id order, or with three extensions in one app, the id order is assumed
-//!   (`same-app-table-ext-order-by-id`: corpus PR 1731 and al-runner issue 9772); `same_app_order` is the one predicate.
+//!   (`same-app-table-ext-order-by-id`: corpus PR 1739 and al-runner issue 9772); `same_app_order` is the one predicate.
 //!   Four or more extensions in one app refuse.
 //! - Extensions of different apps run app by app (al-runner issue 6486), in the order BC visits the apps: an app before the
 //!   apps that depend on it, and two apps that do not depend on each other in ascending app id
@@ -30,7 +30,7 @@ type Triggers = Vec<(usize, usize)>;
 enum SameAppOrder {
     /// One extension, or two whose name order is their id order (the pins of the module header).
     Pinned,
-    /// Two whose name order differs from their id order, or three: corpus PR 1731
+    /// Two whose name order differs from their id order, or three: corpus PR 1739
     /// (table-objects/extensions/same-app-order/SaoOrderTests.al), whose tables T1 and T3 have two extensions whose name
     /// order differs from the id order, and T4 three extensions whose id, name and file orders all differ, each on fields
     /// declared by the table with and without an OnValidate, through Record.Validate, FieldRef.Validate and

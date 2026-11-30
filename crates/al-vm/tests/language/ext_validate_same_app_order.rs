@@ -1,5 +1,5 @@
 //! OnBeforeValidate and OnAfterValidate of several table extensions of one app for one field (al-runner issue 9772):
-//! ascending object id whatever the names, through assumption `same-app-table-ext-order-by-id` (corpus PR 1731,
+//! ascending object id whatever the names, through assumption `same-app-table-ext-order-by-id` (corpus PR 1739,
 //! table-objects/extensions/same-app-order/SaoOrderTests.al). The shapes the probe does not measure refuse: four
 //! extensions of one app, an assumed pair beside an extension of another app, and a field a table extension declares.
 
