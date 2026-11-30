@@ -28,7 +28,9 @@ pub(super) enum PostingEntry {
 /// The publisher frame, the subscriber and the run codeunit of each entry: (object id, object name, procedure name).
 const PUBLISHER: (u32, &str, &str) = (19, "Gen. Jnl.-Post Preview", "OnRunPreview");
 const PUBLISHER_CALLER: &str = "RunPreview";
-const ENTRIES: [(PostingEntry, (u32, &str), (u32, &str)); 3] = [
+/// An object by id and name.
+type Object = (u32, &'static str);
+const ENTRIES: [(PostingEntry, Object, Object); 3] = [
     (
         PostingEntry::WhseActivity,
         (7323, "Whse.-Act.-Post (Yes/No)"),
