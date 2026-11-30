@@ -22,9 +22,10 @@
 //! and a Feature Key read after a Modify (FK3, which rests on `feature-key-enabled-modify`). A served row holds the test
 //! session's values in the columns the probe did not read, and marks the unmeasured assumption when a read returns or
 //! counts it (a later read of such a column cannot be told apart). While the install order of an app is not known
-//! (`InstallView::order_unknown`), those columns are unknown instead: the footprint of the read counts only the apps whose
-//! rows it keeps, so a later read of one would let a tie install stand that main's footprint (everything) refuses; a read
-//! of such a column then refuses as main does not run what it cannot place (owner 2026-11-30).
+//! (`InstallView::order_unknown`), those columns are unknown in the served rows, so every reader sees them: a field read,
+//! FieldRef.Value, TestField and FieldError get main's answer through `Session::held_back_field` (main's value, and the
+//! install's footprint touches everything, so the tie analysis decides as on main; owner 2026-11-30); any other reader
+//! refuses.
 //!
 //! Entry point: `Providers::install_listing`.
 
@@ -32,12 +33,15 @@ use super::mat::{Entry, Mat};
 use super::{InstallView, Listed, Providers, Virtual, pos, unknown_unmeasured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
+use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
 use al_data::memory::MemStore;
 use al_data::{AccessContext, Row, StoreError, TableDef};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
+
+type Rec = Rc<RefCell<al_builtins::value::RecordState>>;
 
 /// The CodeUnit Metadata columns CmFkInstallTests.al reads in an install session: ID, Name, TableNo, SubType, App ID.
 const CODEUNIT_METADATA_MEASURED: &[u32] = &[1, 2, 3, 5, 6];
@@ -114,6 +118,13 @@ impl Providers {
         let kind = self.kind(t);
         if kind != Virtual::CodeunitMetadata && kind != Virtual::FeatureKey {
             return Ok(None);
+        }
+        if self.events.install_read_as_main.get() {
+            return Ok(mains_answer(
+                store,
+                t,
+                Some(Assumption::ProviderTablesInInstallUnmeasured),
+            ));
         }
         let view = self.install_view();
         if view.installing.is_none() {
@@ -293,4 +304,55 @@ fn mains_answer(store: &MemStore, t: &TableDef, assumed: Option<Assumption>) -> 
     }
     store.footprint_served_read(t.object, None);
     None
+}
+
+impl crate::Session {
+    /// The value of field `pos` of `rec`, a field that holds an unknown value: in an install session whose install order
+    /// of an app is not known (a tie), a column the probe did not measure of a served CodeUnit Metadata or Feature Key row
+    /// gets main's answer, the value and footprint of a read outside an install session (`install_read_as_main`: the
+    /// install's footprint touches everything, as on main, so the tie analysis decides as on main; owner 2026-11-30, no new
+    /// refusal of a shape main runs). Only when the buffer still holds the row it read (its primary key equals the row it
+    /// last read, and no other record's fields went into it). Every other unknown value is refused with its reason.
+    pub(crate) fn held_back_field(&mut self, rec: &Rec, pos: usize) -> Result<Value, Signal> {
+        let why = match &rec.borrow().fields[pos] {
+            Value::Unknown(why) => why.to_string(),
+            v => return Ok(v.clone()),
+        };
+        let t = self.table(rec)?;
+        let measured = match self.engine.program.objects[t.object as usize]
+            .id
+            .and_then(al_builtins::platform::virtual_table)
+        {
+            Some(Virtual::CodeunitMetadata) => CODEUNIT_METADATA_MEASURED,
+            Some(Virtual::FeatureKey) => FEATURE_KEY_MEASURED,
+            _ => return unsupported(why),
+        };
+        let tie = {
+            let view = self.events.event_stats.install_view.borrow();
+            view.installing.is_some() && !view.order_unknown.is_empty()
+        };
+        let pk = {
+            let r = rec.borrow();
+            let pk = t.primary_key(&r.fields);
+            let same_row = r
+                .position
+                .as_deref()
+                .is_some_and(|at| at.len() == pk.len() && at.iter().zip(&pk).all(|(a, b)| a.identical(b)));
+            (tie && same_row && !r.temporary && !r.fields_from_other && !measured.contains(&t.fields[pos].id))
+                .then_some(pk)
+        };
+        let Some(pk) = pk else {
+            return unsupported(why);
+        };
+        let cx = self.cx_for(rec, &t)?;
+        let stats = self.events.event_stats.clone();
+        stats.install_read_as_main.set(true);
+        let row = al_data::Store::get(&self.store, &cx, &t, &pk);
+        stats.install_read_as_main.set(false);
+        match row?.map(|r| r[pos].clone()) {
+            Some(Value::Unknown(main_why)) => unsupported(main_why.to_string()),
+            Some(v) => Ok(v),
+            None => unsupported(why),
+        }
+    }
 }

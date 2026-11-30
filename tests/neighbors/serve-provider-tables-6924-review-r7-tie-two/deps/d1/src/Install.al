@@ -1,4 +1,4 @@
-table 69532 "CMFK TT D1 Log"
+table 69612 "CMFK R7 D1 Log"
 {
     fields
     {
@@ -8,17 +8,18 @@ table 69532 "CMFK TT D1 Log"
     keys { key(PK; "Code") { Clustered = true; } }
 }
 
-codeunit 69531 "CMFK TT D1 Install"
+codeunit 69611 "CMFK R7 D1 Install"
 {
     Subtype = Install;
 
     trigger OnInstallAppPerCompany()
     var
         M: Record "CodeUnit Metadata";
-        Log: Record "CMFK TT D1 Log";
+        Log: Record "CMFK R7 D1 Log";
     begin
-        // TestType is not measured in an install session, and D2 has no dependency path to D1: which app installs first is not known.
-        M.Get(69531);
+        // TestType is not measured in an install session, and D2 has no dependency path to D1: which app installs first
+        // is not known. D2's install writes only its own table, so every install order leaves the same database.
+        M.Get(69611);
         Log."Code" := 'TT';
         Log.Value := Format(M.TestType);
         if Log.Insert() then;

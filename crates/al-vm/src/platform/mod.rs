@@ -92,6 +92,9 @@ pub(crate) struct EventStats {
     pub language: std::cell::Cell<i32>,
     /// What the install of an app lets the "NAV App Installed App" list show ([`InstallView`]).
     pub install_view: RefCell<InstallView>,
+    /// A read of CodeUnit Metadata or Feature Key in an install session gets main's answer (the answer and footprint of a
+    /// read outside an install session): set only by `Session::held_back_field` (`install_reads.rs`) for its one re-read.
+    pub install_read_as_main: std::cell::Cell<bool>,
     /// The value of `Session::no_client_test_session` (the test session under `--no-client`, not install code, not a page
     /// background task worker); its one writer is `Session::sync_no_client_test_session`. A read of the Session or Active
     /// Session table is refused while it holds ([`Providers::no_client_session_read`]).

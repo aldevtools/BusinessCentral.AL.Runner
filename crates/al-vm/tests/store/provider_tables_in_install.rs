@@ -373,22 +373,31 @@ fn a_codeunit_metadata_column_the_probe_did_not_measure_keeps_mains_answer() {
     );
 }
 
-/// While the install order of an app is not known, a read of a column the probe did not measure from a served row is
-/// refused (the value is unknown): the footprint of the read counts only the apps whose rows it keeps, so main's value
-/// there would let a tie install stand that main refuses (owner 2026-11-30). The measured columns are served.
+/// While the install order of an app is not known (a tie), a read of a column the probe did not measure from a served row
+/// gets main's answer: main's value, the unmeasured mark, and main's footprint (touches everything), so the tie analysis
+/// decides as on main (owner 2026-11-30). A read of a measured column keeps the measured footprint.
 #[test]
-fn an_unmeasured_column_of_a_served_row_is_held_back_while_the_install_order_is_not_known() {
-    let mut main = built();
-    let want = al_testkit::text(int_args(&mut main, "GetName", &[50101]));
-    let mut b = built();
-    installing(&mut b);
+fn an_unmeasured_column_read_in_a_tie_install_gets_mains_value_and_footprint() {
+    let (want, got, marks, everything) =
+        outside_and_in_install(|b| al_testkit::text(int_args(b, "TestTypeOf", &[50101])));
+    assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"));
     assert!(
-        int_args(&mut b, "TestTypeOf", &[50101]).is_err(),
-        "a column the probe did not measure must not be served in a tie install"
+        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+        "{marks:?}"
     );
-    assert!(b.run_in("C", "KeyCanTry").is_err());
-    assert_eq!(al_testkit::text(int_args(&mut b, "GetName", &[50101])), want);
-    assert!(b.run_in("C", "Keys").is_ok());
+    assert!(
+        everything,
+        "a tie install that reads an unmeasured column touches everything, as on main"
+    );
+    let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(b.run_in("C", "KeyCanTry")));
+    assert_eq!((want.as_str(), got.as_str()), ("No", "No"));
+    assert!(
+        everything,
+        "a Feature Key column the probe did not measure, read in a tie install"
+    );
+    let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(int_args(b, "GetName", &[50101])));
+    assert_eq!(want, got);
+    assert!(!everything, "a measured column keeps the measured footprint");
 }
 
 /// Only ID and Enabled of Feature Key are measured in an install session: a filter on another column keeps main's

@@ -1,4 +1,4 @@
-table 69562 "CMFK TT D3 Log"
+table 69622 "CMFK R7 D2 Log"
 {
     fields
     {
@@ -8,15 +8,15 @@ table 69562 "CMFK TT D3 Log"
     keys { key(PK; "Code") { Clustered = true; } }
 }
 
-codeunit 69561 "CMFK TT D3 Install"
+codeunit 69621 "CMFK R7 D2 Install"
 {
     Subtype = Install;
 
     trigger OnInstallAppPerCompany()
     var
-        Log: Record "CMFK TT D3 Log";
+        Log: Record "CMFK R7 D2 Log";
     begin
-        Log."Code" := 'D3';
+        Log."Code" := 'D2';
         Log.Value := 'installed';
         if Log.Insert() then;
     end;
