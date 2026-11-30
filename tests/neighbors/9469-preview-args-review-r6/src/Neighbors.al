@@ -1066,4 +1066,49 @@ codeunit 50153 "SGV Tests"
         asserterror YesNo.Preview(D);
         AssertRunFalse();
     end;
+
+    // The ThreeKey arm with a read on a variable that never marks, opened from look-alikes of the 7323 posting entry
+    // (`LookAlike.al`): not Microsoft's objects, refused as on main; Put-away (ordinal 1) has no posting entry at all.
+    [Test]
+    procedure A3_InvtPutAway_LookAlikeEntryReadOnOtherVariable()
+    begin
+        PreviewLookAlike("GRV Act Type"::"Invt. Put-away");
+    end;
+
+    [Test]
+    procedure A3_PutAway_LookAlikeEntryReadOnOtherVariable()
+    begin
+        PreviewLookAlike("GRV Act Type"::"Put-away");
+    end;
+
+    local procedure PreviewLookAlike(ActivityType: Enum "GRV Act Type")
+    var
+        A3: Record "GRV A3";
+        V: Record "GRV V";
+        U: Record "GRV U";
+        WhseActPostYesNo: Codeunit "Whse.-Act.-Post (Yes/No)";
+    begin
+        Initialize('startx,txb,fya,o-read-u-b,err');
+        Mode.Set('startx,txb,fya,o-read-u-b,err', 'a3');
+        V.DeleteAll();
+        U.DeleteAll();
+        A3.DeleteAll();
+        V.Id := 1;
+        V.Insert();
+        U.Id := 1;
+        U.Insert();
+        A3."Activity Type" := ActivityType;
+        A3."No." := '1';
+        A3."Line No." := 10000;
+        A3."Source Type" := 39;
+        A3."Source No." := 'S1';
+        A3.Insert();
+        Commit();
+        A3.SetRange("Source Type", 39);
+        A3.SetRange("Source No.", 'S1');
+        A3.SetRange("Activity Type", ActivityType);
+        A3.FindFirst();
+        asserterror WhseActPostYesNo.Preview(A3);
+        AssertRunFalse();
+    end;
 }

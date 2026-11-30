@@ -5,7 +5,8 @@
 //! cell measures (other methods and argument counts, other writes, the run codeunit's own globals) after its first mark. On these arms, a run with such uses is served only when it is opened
 //! from one of these entry points: the publisher `OnRunPreview` of codeunit 19 "Gen. Jnl.-Post Preview", raised from its
 //! `RunPreview`, the subscriber `OnRunPreview` of the posting codeunit's Yes/No codeunit, and the codeunit that subscriber
-//! runs. Each is compared by object id, object name and procedure name. The evidence is the five Microsoft tests that
+//! runs. Each is compared by object id, object name and procedure name, and each object must belong to Microsoft's Base
+//! Application (`BASE_APPLICATION`). The evidence is the five Microsoft tests that
 //! reach them and pass on real BC (assumption `guarded-run-consistent-preview-posting`).
 //!
 //! Entry point: `Session::posting_entry` (by `Session::preview_run_end`).
@@ -46,6 +47,9 @@ const ENTRIES: [(PostingEntry, Object, Object); 3] = [
     (PostingEntry::Sales, (81, "Sales-Post (Yes/No)"), (80, "Sales-Post")),
 ];
 const SUBSCRIBER: &str = "OnRunPreview";
+/// The app every object of an entry belongs to: Microsoft's Base Application, by id, name and publisher (the dependency of
+/// the corpus apps, corpus/tests/al-language-onprem/app.json:29-31).
+const BASE_APPLICATION: (&str, &str, &str) = ("437dbf0e-84ff-417a-965d-ed2bb9650972", "Base Application", "Microsoft");
 
 impl Session {
     /// The posting entry point the guarded run `start` was opened from; `None` for any other frame chain.
@@ -53,10 +57,19 @@ impl Session {
         if !self.caller_frames_on_top(start) {
             return None;
         }
-        let objects = &self.engine.program.objects;
+        let program = &self.engine.program;
+        let in_base_application = |object: &al_ir::Object| {
+            program.apps.get(object.app as usize).is_some_and(|app| {
+                (app.id.as_str(), app.name.as_str(), app.publisher.as_str()) == BASE_APPLICATION
+            })
+        };
+        let objects = &program.objects;
         let frame = |depth: usize| -> Option<(u32, &str, &str, bool)> {
             let at = start.caller_frame.checked_sub(depth)?;
             let (object, call) = (&objects[*self.frames.get(at)?], self.call_stack.get(at)?);
+            if !in_base_application(object) {
+                return None;
+            }
             Some((
                 object.id?,
                 object.name.as_str(),
@@ -66,6 +79,9 @@ impl Session {
         };
         let (caller, publisher, raiser) = (frame(1)?, frame(2)?, frame(3)?);
         let run = &objects[start.run_object];
+        if !in_base_application(run) {
+            return None;
+        }
         let chain_is = publisher == (PUBLISHER.0, PUBLISHER.1, PUBLISHER.2, true)
             && raiser == (PUBLISHER.0, PUBLISHER.1, PUBLISHER_CALLER, false);
         ENTRIES
