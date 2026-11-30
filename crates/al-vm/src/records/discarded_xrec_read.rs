@@ -26,7 +26,7 @@ use al_builtins::value::Value;
 fn held_back_mark(v: &Value, pos: Option<usize>) -> Option<(&'static str, Value)> {
     let Value::Record(rc) = v else { return None };
     let why = buffer_read_refused(rc).filter(|w| *w == XREC_OF_RUNNING_CALL)?;
-    Some((why, rc.borrow().fields.get(pos?)?.clone()))
+    Some((why, stored(v, Some(pos?))?))
 }
 
 /// The stored value of an operand, before any read: field `pos` of the record `v`, else `v`.
