@@ -492,7 +492,7 @@ impl Session {
             }
             self.set_view_in(&rec, &table, &view, Some(2), sub_view.is_some(), false, false)?;
             merge_view_filters(&mut rec.borrow_mut(), &enum_consts, kept);
-            self.mark_page_view(st, test_open && record.is_none() && sub_view.is_none(), &rec);
+            self.mark_page_view(st, (test_open, record.is_some(), sub_view.is_some()), &rec);
         }
         // A repeater with ShowAsTree over an IndentationColumn that is a field but not an Integer field is not pinned. One over a page
         // variable is refused when the TestPage moves between its rows (`tree_over_variable`). The cut itself is made after
@@ -607,6 +607,7 @@ impl Session {
             }
             self.page_event(st, "onopenpageevent", None, None)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
+            crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
             if unattended {
                 return Ok(());
             }
