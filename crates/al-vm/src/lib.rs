@@ -203,7 +203,6 @@ mod transaction_type_saved;
 mod transactions;
 mod translations;
 mod ui;
-mod ui_shadowed;
 mod unopened_refs;
 mod user_account_keys;
 mod user_email;
@@ -222,8 +221,7 @@ mod xrec_blobs;
 pub use install_left::InstallLeft;
 pub use resource_reads::{ResourceReads, TextsRead};
 pub use transactions::TxModel;
-pub use ui::{UiHandler, UiKind};
-pub use ui_shadowed::Unexecuted;
+pub use ui::{UiHandler, UiKind, Unexecuted};
 
 static NEXT_ENGINE_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 

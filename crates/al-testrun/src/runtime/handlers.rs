@@ -84,7 +84,7 @@ pub(crate) struct Resolved {
 }
 
 /// Whether `first` and `second`, both handlers of `kind` of `obj`, are the pair the probe of al-runner issue 9712 measures,
-/// so that the first takes every call and the second is reported as not executed (al-vm `ui_shadowed.rs`; assumption
+/// so that the first takes every call and the second is reported as not executed (al-vm `ui/shadowed.rs`; assumption
 /// `shadowed-ui-handler`, corpus PR 1710, tests/al-language-isolation-probe/src/RpP9TwoHandlers.al:50-97): a Message or a
 /// Confirm pair, listed as `'A,B'` (no space, the names as the procedures are declared) in the test's only
 /// `[HandlerFunctions]` attribute, which lists nothing else, each handler's first parameter a Text[1024] as in the cells
