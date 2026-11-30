@@ -80,13 +80,13 @@ pub(crate) enum DataItems {
     One,
     /// A top-level item and one item inside it.
     ParentAndChild,
-    /// A top-level item and one item inside it, where the top-level item breaks at once and no item runs AL code
-    /// (`fact_report::top_item_breaks_at_once`; corpus pull request 1717, reports/layouts-word-render/
-    /// WrSaveAsNestedNoRows.al:50-82, report 91741).
-    ParentAndChildTopBreaks,
-    /// A top-level item, one item inside it and one inside that, the top-level item breaking at once as above (the same
-    /// file, :118-155, report 91743).
-    ThreeLevelsTopBreaks,
+    /// A top-level item and one item inside it, where the top-level item yields no row in a way the probe measures and no
+    /// item runs AL code (`fact_report::top_item_empty_at_once`; corpus pull request 1717, reports/layouts-word-render/
+    /// WrSaveAsNestedNoRows.al, reports 91741 :55-87, 91821 :353-380 and 91822 :382-408).
+    ParentAndChildTopEmpty,
+    /// A top-level item, one item inside it and one inside that, the top-level item empty as above (the same file, reports
+    /// 91743 :123-160 and 91823 :410-442).
+    ThreeLevelsTopEmpty,
     /// Exactly two items, both top-level (corpus pull request 1508, reports/saveas-empty-items/SaeFixtures.al, report 75460).
     TwoTopLevel,
     /// Exactly three items, all top-level (the same file, report 75461).
@@ -321,8 +321,8 @@ describe!(LayoutFile { LayoutFile::Present => "present", LayoutFile::Missing => 
 describe!(DataItems {
     DataItems::One => "one",
     DataItems::ParentAndChild => "one inside one",
-    DataItems::ParentAndChildTopBreaks => "one inside one, the top one breaks in OnPreDataItem",
-    DataItems::ThreeLevelsTopBreaks => "one inside one inside one, the top one breaks in OnPreDataItem",
+    DataItems::ParentAndChildTopEmpty => "one inside one, the top one empty as measured",
+    DataItems::ThreeLevelsTopEmpty => "one inside one inside one, the top one empty as measured",
     DataItems::TwoTopLevel => "two top-level",
     DataItems::ThreeTopLevel => "three top-level",
     DataItems::Other => "another tree",

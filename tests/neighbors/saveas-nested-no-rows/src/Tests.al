@@ -1,8 +1,9 @@
 // One test per shape, each in a codeunit of its own (a refused test leaves its codeunit's later tests not run). The probed
-// shapes (reports 97302 and 97304 as Pdf, both forms, codeunits 97331-97334) expect what corpus pull request 1717 measured
-// (reports/layouts-word-render/WrSaveAsNestedNoRows.al:204-241, :291-328); every other shape keeps main's answer: the rows
-// cases (97335, 97336) main's Pdf, the others main's refusal or answer. Where main refuses, the expectation is the probed
-// answer, so a head that served the shape would show as a difference.
+// shapes (as Pdf, both forms: 97302 and 97304 whose parent breaks, 97315 and 97316 whose parent's view matches no row, 97305
+// whose parent's table is empty) expect what corpus pull request 1717 measured (reports/layouts-word-render/
+// WrSaveAsNestedNoRows.al:203-334, :459-615); every other shape keeps main's answer: the rows cases (97335, 97336, 97360)
+// main's Pdf, the others main's refusal or answer. Where main refuses, the expectation is the probed answer, so a head that
+// served the shape would show as a difference.
 codeunit 97329 "NBN Save"
 {
     var
@@ -193,12 +194,12 @@ codeunit 97340 "NBN NestedNoRows_XmlBoolean_M"
     end;
 }
 
-codeunit 97341 "NBN EmptyTable_PdfBoolean_Not"
+codeunit 97341 "NBN TableEmpty_PdfBoolean_Fal"
 {
     Subtype = Test;
 
     [Test]
-    procedure EmptyTable_PdfBoolean_NotMeasured()
+    procedure TableEmpty_PdfBoolean_FalseWithResultEmpty()
     var
         Save: Codeunit "NBN Save";
     begin
@@ -365,5 +366,99 @@ codeunit 97353 "NBN OtherView_PdfBoolean_Not"
         Save: Codeunit "NBN Save";
     begin
         Save.BooleanForm(Report::"NBN Other View", ReportFormat::Pdf, Save.Empty());
+    end;
+}
+
+codeunit 97354 "NBN TableEmpty_PdfStatement_R"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableEmpty_PdfStatement_RaisesResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.Statement(Report::"NBN Empty Table", ReportFormat::Pdf, Save.Raised());
+    end;
+}
+
+codeunit 97355 "NBN ViewEmpty_PdfBoolean_Fals"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ViewEmpty_PdfBoolean_FalseWithResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN View Empty", ReportFormat::Pdf, Save.Empty());
+    end;
+}
+
+codeunit 97356 "NBN ViewEmpty_PdfStatement_Ra"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ViewEmpty_PdfStatement_RaisesResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.Statement(Report::"NBN View Empty", ReportFormat::Pdf, Save.Raised());
+    end;
+}
+
+codeunit 97357 "NBN ThreeViewEmpty_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ThreeViewEmpty_PdfBoolean_FalseWithResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN Three View Empty", ReportFormat::Pdf, Save.Empty());
+    end;
+}
+
+codeunit 97358 "NBN ThreeViewEmpty_PdfStateme"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ThreeViewEmpty_PdfStatement_RaisesResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.Statement(Report::"NBN Three View Empty", ReportFormat::Pdf, Save.Raised());
+    end;
+}
+
+codeunit 97359 "NBN OtherEmptyView_PdfBoolean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OtherEmptyView_PdfBoolean_NotMeasured()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN Other Empty View", ReportFormat::Pdf, Save.Empty());
+    end;
+}
+
+codeunit 97360 "NBN TableWithRow_PdfBoolean_M"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableWithRow_PdfBoolean_MainPdf()
+    var
+        Save: Codeunit "NBN Save";
+        Row: Record "NBN Row";
+    begin
+        Row.Code := 'A';
+        Row.Insert();
+        Save.BooleanForm(Report::"NBN Empty Table", ReportFormat::Pdf, 'Yes / head %PDF');
     end;
 }

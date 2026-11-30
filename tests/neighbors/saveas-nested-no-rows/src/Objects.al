@@ -1,7 +1,6 @@
-// Neighbors of a Word-layout report with nested data items whose top-level item calls CurrReport.Break() in OnPreDataItem,
-// saved by Report.SaveAs as Pdf (al-runner issue 9266; corpus pull request 1717,
-// reports/layouts-word-render/WrSaveAsNestedNoRows.al). The reports 97301-97304 are the four the probe measures; the others
-// change one fact each.
+// Neighbors of a Word-layout report with nested data items whose top-level item yields no row, saved by Report.SaveAs as Pdf
+// (al-runner issue 9266; corpus pull request 1717, reports/layouts-word-render/WrSaveAsNestedNoRows.al). The reports
+// 97301-97305, 97315 and 97316 are the ones the probe measures; the others change one fact each.
 table 97300 "NBN Row"
 {
     DataClassification = SystemMetadata;
@@ -158,7 +157,7 @@ report 97304 "NBN Three No Rows"
     }
 }
 
-// No rows because the parent's table is empty (no trigger).
+// The probe's "table empty": no rows because the parent's table of the app is empty (no trigger, no view).
 report 97305 "NBN Empty Table"
 {
     UsageCategory = None;
@@ -534,6 +533,101 @@ report 97314 "NBN Other View"
         {
             Type = Word;
             LayoutFile = './src/NbnOtherView.docx';
+        }
+    }
+}
+
+// The probe's "view empty": the parent's view matches no row.
+report 97315 "NBN View Empty"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = filter('1&2'));
+            column(PNum; Number) { }
+            dataitem(C; Integer)
+            {
+                DataItemTableView = where(Number = const(1));
+                column(CNum; Number) { }
+            }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = Word;
+            LayoutFile = './src/NbnViewEmpty.docx';
+        }
+    }
+}
+
+// The probe's "three levels, view empty".
+report 97316 "NBN Three View Empty"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = filter('1&2'));
+            column(PNum; Number) { }
+            dataitem(C; Integer)
+            {
+                DataItemTableView = where(Number = const(1));
+                column(CNum; Number) { }
+                dataitem(G; Integer)
+                {
+                    DataItemTableView = where(Number = const(1));
+                    column(GNum; Number) { }
+                }
+            }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = Word;
+            LayoutFile = './src/NbnThreeViewEmpty.docx';
+        }
+    }
+}
+
+// Another view of the parent that matches no row either.
+report 97317 "NBN Other Empty View"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = filter('1&3'));
+            column(PNum; Number) { }
+            dataitem(C; Integer)
+            {
+                DataItemTableView = where(Number = const(1));
+                column(CNum; Number) { }
+            }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = Word;
+            LayoutFile = './src/NbnOtherEmptyView.docx';
         }
     }
 }

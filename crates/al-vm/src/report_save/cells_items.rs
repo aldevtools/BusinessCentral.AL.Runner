@@ -1,7 +1,7 @@
 //! The rows of the save table for a report whose run wrote no dataset row because of its data items: two or three top-level
 //! data items (corpus pull request 1508, merged, not yet pinned, the answer used; corpus pull request 1513, open, the statement;
-//! assumption `report-save-top-level-items-no-row`), and nested items whose top-level item breaks at once (corpus pull request
-//! 1717, open; assumption `report-save-nested-items-top-break`). The probes' reports (reports/saveas-empty-items/SaeFixtures.al,
+//! assumption `report-save-top-level-items-no-row`), and nested items whose top-level item yields no row (corpus pull request
+//! 1717, open; assumption `report-save-nested-items-top-empty`). The probes' reports (reports/saveas-empty-items/SaeFixtures.al,
 //! reports/layouts-word-render/WrSaveAsNestedNoRows.al) declare their default layout with `DefaultRenderingLayout`, no report
 //! trigger and no report extension, and are saved by `Report.SaveAs(Id, '', Format, OutStream)` with no layout selection row.
 //! The top-level probes measured the same on BC 27.5, 28.5 and 29.0, the nested one on the newest and the oldest.
@@ -31,14 +31,16 @@ const WORD_THREE_STMT: &[Pin] = &[pin(STMT, 49)];
 /// An RDLC layout, two items with no row: `Rdlc_EE`.
 const RDLC_TWO: &[Pin] = &[pin(RDLC, 18)];
 
-/// Corpus pull request 1717 (open): the nested reports 91741 (two levels) and 91743 (three levels) as Pdf.
+/// Corpus pull request 1717 (open): the nested reports as Pdf, two levels (91741 the parent breaks, 91821 its view matches no
+/// row, 91822 its table is empty) and three levels (91743 the parent breaks, 91823 its view matches no row).
 const NEST: &str = "reports/layouts-word-render/WrSaveAsNestedNoRows.al";
-/// `SaveAsPdf_NestedNoRows` (the answer used), `SaveAsPdf_NestedNoRows_Statement`.
-const NEST_TWO: &[Pin] = &[pin(NEST, 204)];
-const NEST_TWO_STMT: &[Pin] = &[pin(NEST, 222)];
-/// `SaveAsPdf_ThreeLevelsNoRows`, `SaveAsPdf_ThreeLevelsNoRows_Statement`.
-const NEST_THREE: &[Pin] = &[pin(NEST, 291)];
-const NEST_THREE_STMT: &[Pin] = &[pin(NEST, 309)];
+/// The answer used: `SaveAsPdf_NestedNoRows`, `SaveAsPdf_NestedViewEmpty`, `SaveAsPdf_NestedTableEmpty`.
+const NEST_TWO: &[Pin] = &[pin(NEST, 209), pin(NEST, 465), pin(NEST, 573)];
+/// The statement: the same tests ending in `_Statement`.
+const NEST_TWO_STMT: &[Pin] = &[pin(NEST, 227), pin(NEST, 487), pin(NEST, 593)];
+/// `SaveAsPdf_ThreeLevelsNoRows`, `SaveAsPdf_ThreeLevelsViewEmpty`, and their `_Statement` forms.
+const NEST_THREE: &[Pin] = &[pin(NEST, 296), pin(NEST, 519)];
+const NEST_THREE_STMT: &[Pin] = &[pin(NEST, 314), pin(NEST, 541)];
 
 /// The facts every row here requires, each as the probe measured it.
 fn base(answer: AnswerForm, format: Format, kind: Kind, data_items: DataItems) -> Key {
@@ -97,14 +99,15 @@ pub(super) fn top_level_items_rows(t: &mut Vec<Cell>) {
     }
 }
 
-/// Nested items whose top-level item breaks at once, a Word layout as Pdf: the answer used is false with `ReportResultEmpty`,
-/// nothing written (WrSaveAsNestedNoRows.al:204, :291); as a statement the error is raised (:222, :309). The probe's reports
+/// Nested items whose top-level item yields no row, a Word layout as Pdf: the answer used is false with `ReportResultEmpty`,
+/// nothing written (WrSaveAsNestedNoRows.al:209, :465, :573, :296, :519); as a statement the error is raised (:227, :487,
+/// :593, :314, :541). The probe's reports
 /// declare one layout, in their rendering section, and no request page. Every other format, layout kind and form misses.
 pub(super) fn nested_items_rows(t: &mut Vec<Cell>) {
-    let marks = |p| Evidence::Awaiting(Assumption::ReportSaveNestedItemsTopBreak, p);
+    let marks = |p| Evidence::Awaiting(Assumption::ReportSaveNestedItemsTopEmpty, p);
     for (data_items, used, statement) in [
-        (DataItems::ParentAndChildTopBreaks, NEST_TWO, NEST_TWO_STMT),
-        (DataItems::ThreeLevelsTopBreaks, NEST_THREE, NEST_THREE_STMT),
+        (DataItems::ParentAndChildTopEmpty, NEST_TWO, NEST_TWO_STMT),
+        (DataItems::ThreeLevelsTopEmpty, NEST_THREE, NEST_THREE_STMT),
     ] {
         for (form, pins) in [(AnswerForm::Used, used), (AnswerForm::Statement, statement)] {
             let key = Key {

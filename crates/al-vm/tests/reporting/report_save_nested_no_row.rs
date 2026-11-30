@@ -1,8 +1,9 @@
-//! A Word-layout report with nested data items whose top-level item calls `CurrReport.Break()` in OnPreDataItem, saved by
+//! A Word-layout report with nested data items whose top-level item yields no row, saved by
 //! `Report.SaveAs(Id, '', ReportFormat::Pdf, OutStream)` (al-runner issue 9266; corpus pull request 1717,
-//! reports/layouts-word-render/WrSaveAsNestedNoRows.al, assumption `report-save-nested-items-top-break`): two and three
-//! levels answer false with ReportResultEmpty, and the statement form raises it. Every shape with one fact changed keeps
-//! main's answer.
+//! reports/layouts-word-render/WrSaveAsNestedNoRows.al, assumption `report-save-nested-items-top-empty`): the parent calls
+//! `CurrReport.Break()` in OnPreDataItem, its view `where(Number = filter('1&2'))` matches no row, or its table of the app is
+//! empty. Two and three levels answer false with ReportResultEmpty, and the statement form raises it. Every shape with one
+//! fact changed keeps main's answer.
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -183,6 +184,76 @@ report 51069 "SN Other View"
     rendering { layout(L) { Type = Word; LayoutFile = 'SnOtherView.docx'; } }
 }
 
+// The probe's empty views and empty table (reports 91821, 91822, 91823).
+report 51070 "SN View Empty"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = filter('1&2'));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
+        }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'SnViewEmpty.docx'; } }
+}
+
+report 51071 "SN Three View Empty"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = filter('1&2'));
+            column(PNum; Number) { }
+            dataitem(C; Integer)
+            {
+                DataItemTableView = where(Number = const(1));
+                column(CNum; Number) { }
+                dataitem(G; Integer) { DataItemTableView = where(Number = const(1)); column(GNum; Number) { } }
+            }
+        }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'SnThreeViewEmpty.docx'; } }
+}
+
+report 51072 "SN Table Empty"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; "RT Row")
+        {
+            column(PId; Id) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
+        }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'SnTableEmpty.docx'; } }
+}
+
+// Another view that matches no row either.
+report 51073 "SN Other Empty View"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = filter('1&3'));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
+        }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'SnOtherEmptyView.docx'; } }
+}
+
 codeunit 51067 "SN Tests"
 {
     // The answer, whether the stream holds anything, and the error the save left.
@@ -236,6 +307,35 @@ codeunit 51067 "SN Tests"
     procedure ChildTriggerPdf(): Text begin exit(Used(Report::"SN Child Trigger", ReportFormat::Pdf)); end;
     procedure OtherTablePdf(): Text begin exit(Used(Report::"SN Other Table", ReportFormat::Pdf)); end;
     procedure OtherViewPdf(): Text begin exit(Used(Report::"SN Other View", ReportFormat::Pdf)); end;
+    procedure ViewEmptyPdf(): Text begin exit(Used(Report::"SN View Empty", ReportFormat::Pdf)); end;
+    procedure ViewEmptyPdfStatement(): Text begin exit(Statement(Report::"SN View Empty", ReportFormat::Pdf)); end;
+    procedure ThreeViewEmptyPdf(): Text begin exit(Used(Report::"SN Three View Empty", ReportFormat::Pdf)); end;
+    procedure ThreeViewEmptyPdfStatement(): Text begin exit(Statement(Report::"SN Three View Empty", ReportFormat::Pdf)); end;
+    procedure TableEmptyPdf(): Text begin NoRow(); exit(Saved(Report::"SN Table Empty")); end;
+    procedure TableEmptyPdfStatement(): Text
+    var Tmp: Record "RT Row" temporary; Done: Boolean;
+    begin
+        NoRow();
+        Done := TryStatement(Report::"SN Table Empty", ReportFormat::Pdf, Tmp);
+        exit(Format(Done) + '|' + Format(Tmp.Data.HasValue()) + '|' + GetLastErrorCode() + '|' + GetLastErrorText());
+    end;
+    procedure TableWithRowPdf(): Text begin exit(Used(Report::"SN Table Empty", ReportFormat::Pdf)); end;
+    procedure OtherEmptyViewPdf(): Text begin exit(Used(Report::"SN Other Empty View", ReportFormat::Pdf)); end;
+
+    local procedure NoRow()
+    var R: Record "RT Row";
+    begin
+        R.DeleteAll();
+        ClearLastError();
+    end;
+
+    local procedure Saved(ReportId: Integer): Text
+    var Tmp: Record "RT Row" temporary; Out: OutStream; Ok: Boolean;
+    begin
+        Tmp.Data.CreateOutStream(Out, TextEncoding::UTF8);
+        Ok := Report.SaveAs(ReportId, '', ReportFormat::Pdf, Out);
+        exit(Format(Ok) + '|' + Format(Tmp.Data.HasValue()) + '|' + GetLastErrorCode() + '|' + GetLastErrorText());
+    end;
 }
 "#;
 
@@ -253,11 +353,17 @@ fn refused(proc: &str, want: &str) {
     }
 }
 
-/// WrSaveAsNestedNoRows.al:204 and :291 (the answer used), :222 and :309 (the statement): false or raised, ReportResultEmpty,
-/// the stream empty; each marks the assumption.
+/// WrSaveAsNestedNoRows.al:209, :296, :465, :519 and :573 (the answer used), :227, :314, :487, :541 and :593 (the
+/// statement): false or raised, ReportResultEmpty, the stream empty; each marks the assumption.
 #[test]
-fn a_nested_word_report_whose_top_item_breaks_answers_the_empty_report_error_as_pdf() {
-    for p in ["TwoPdf", "ThreePdf"] {
+fn a_nested_word_report_whose_top_item_is_empty_answers_the_empty_report_error_as_pdf() {
+    for p in [
+        "TwoPdf",
+        "ThreePdf",
+        "ViewEmptyPdf",
+        "ThreeViewEmptyPdf",
+        "TableEmptyPdf",
+    ] {
         assumptions::clear_hits();
         assert_eq!(
             al_testkit::text(run(p)),
@@ -265,11 +371,17 @@ fn a_nested_word_report_whose_top_item_breaks_answers_the_empty_report_error_as_
             "{p}"
         );
         assert!(
-            assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopBreak),
+            assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
             "{p}"
         );
     }
-    for p in ["TwoPdfStatement", "ThreePdfStatement"] {
+    for p in [
+        "TwoPdfStatement",
+        "ThreePdfStatement",
+        "ViewEmptyPdfStatement",
+        "ThreeViewEmptyPdfStatement",
+        "TableEmptyPdfStatement",
+    ] {
         assumptions::clear_hits();
         assert_eq!(
             al_testkit::text(run(p)),
@@ -277,22 +389,29 @@ fn a_nested_word_report_whose_top_item_breaks_answers_the_empty_report_error_as_
             "{p}"
         );
         assert!(
-            assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopBreak),
+            assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
             "{p}"
         );
     }
 }
 
-/// The child alone breaks: the parent wrote a row, so main's Pdf (WrSaveAsNestedNoRows.al:250 measures a Pdf too).
+/// The child alone breaks, or the parent's table of the app holds a row: the parent wrote a row, so main's Pdf
+/// (WrSaveAsNestedNoRows.al:255 measures a Pdf for the first).
 #[test]
-fn a_nested_word_report_whose_child_alone_breaks_keeps_main_s_pdf() {
-    assumptions::clear_hits();
-    assert_eq!(al_testkit::text(run("ChildEmptyPdf")), "Yes|Yes||");
-    assert!(!assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopBreak));
+fn a_nested_word_report_whose_parent_wrote_a_row_keeps_main_s_pdf() {
+    for p in ["ChildEmptyPdf", "TableWithRowPdf"] {
+        assumptions::clear_hits();
+        assert_eq!(al_testkit::text(run(p)), "Yes|Yes||", "{p}");
+        assert!(
+            !assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
+            "{p}"
+        );
+    }
 }
 
 /// One fact changed each: another format, a view that filters the row out instead of the Break, a Break under a condition,
-/// another trigger of the parent, a trigger of the child, the items on another table than Integer, another view of the parent.
+/// another trigger of the parent, a trigger of the child, the items on another table than Integer, another view of the parent,
+/// another view of the parent that matches no row either.
 /// Main refuses each; so does this runtime.
 #[test]
 fn the_nested_shapes_the_probe_did_not_measure_keep_main_s_refusal() {
@@ -305,6 +424,7 @@ fn the_nested_shapes_the_probe_did_not_measure_keep_main_s_refusal() {
         "ChildTriggerPdf",
         "OtherTablePdf",
         "OtherViewPdf",
+        "OtherEmptyViewPdf",
     ] {
         refused(p, "not measured on BC");
     }

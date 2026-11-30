@@ -133,8 +133,8 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     let why = miss.reason("Report.SaveAs as Pdf of report \"X\"");
     assert!(
         why.contains(
-            "Never measured: data items = another tree (measured: one; one inside one inside one, the top one breaks in \
-             OnPreDataItem; one inside one, the top one breaks in OnPreDataItem; three top-level; two top-level)"
+            "Never measured: data items = another tree (measured: one; one inside one inside one, the top one empty as \
+             measured; one inside one, the top one empty as measured; three top-level; two top-level)"
         ),
         "{why}"
     );
@@ -449,11 +449,11 @@ fn report_save_top_level_items_with_no_row_answer_as_the_probe_measured() {
     }
 }
 
-/// Nested items whose top-level item breaks at once, no dataset row (corpus pull request 1717, reports/layouts-word-render/
-/// WrSaveAsNestedNoRows.al:204-241, :291-328): a Word layout as Pdf answers false with `ReportResultEmpty` in both forms and
+/// Nested items whose top-level item yields no row, no dataset row (corpus pull request 1717, reports/layouts-word-render/
+/// WrSaveAsNestedNoRows.al:203-334, :459-615): a Word layout as Pdf answers false with `ReportResultEmpty` in both forms and
 /// marks the assumption. One fact changed each keeps main's answer: a miss, or a row of another assumption.
 #[test]
-fn report_save_nested_items_whose_top_item_breaks_answer_as_the_probe_measured() {
+fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured() {
     use al_builtins::assumptions::Assumption;
     let after = |data_items, answer| Facts {
         format: Format::Pdf,
@@ -465,9 +465,9 @@ fn report_save_nested_items_whose_top_item_breaks_answer_as_the_probe_measured()
         ..base()
     };
     let answer = |f: &Facts| lookup::after_run(&CELLS, f).map(|c| (c.answer, c.evidence.marks()));
-    let marks = Some(Assumption::ReportSaveNestedItemsTopBreak);
-    let two = after(DataItems::ParentAndChildTopBreaks, AnswerForm::Used);
-    for items in [DataItems::ParentAndChildTopBreaks, DataItems::ThreeLevelsTopBreaks] {
+    let marks = Some(Assumption::ReportSaveNestedItemsTopEmpty);
+    let two = after(DataItems::ParentAndChildTopEmpty, AnswerForm::Used);
+    for items in [DataItems::ParentAndChildTopEmpty, DataItems::ThreeLevelsTopEmpty] {
         for form in [AnswerForm::Used, AnswerForm::Statement] {
             let f = after(items, form);
             assert!(matches!(lookup::before_run(&CELLS, &f), Before::Run(_)), "{f:?}");
