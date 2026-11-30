@@ -22,6 +22,14 @@ pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Option<
     }
 }
 
+/// Whether two Message or Confirm handlers bound to one test are measured on the target's major: the cells of the open corpus
+/// PR 1710 (tests/al-language-isolation-probe/src/RpP9TwoHandlers.al) were read on a local BC 29 only; the corpus CI does not
+/// run that app. `true` on 29, and with no target (the newest major); on 27 and 28 the pair keeps its refusal (assumption
+/// `shadowed-ui-handler`, al-testrun `runtime/handlers.rs` `shadowed_pair`).
+pub fn shadowed_ui_handler_measured(target: Option<&Target>) -> bool {
+    matches!(target.map(|t| t.bc.major), Some(29) | None)
+}
+
 /// Whether the test session under `al-runner test --no-client` (a web-service session: Microsoft's test runner called over
 /// OData) is measured on the target's major: the reporter's cells of al-runner issues 8154, 8158 and 8028 ran on BC 28.4, and
 /// the probe that measures them on each major (open corpus PR 1420, tests/al-language-webservice-probe/src/WsSessionDialogs.al)
@@ -157,6 +165,11 @@ mod tests {
 
     #[test]
     fn the_web_service_session_is_measured_on_28_only() {
+        assert!(shadowed_ui_handler_measured(Some(&target("29.0"))));
+        assert!(shadowed_ui_handler_measured(None));
+        for v in ["27.5", "28.5"] {
+            assert!(!shadowed_ui_handler_measured(Some(&target(v))), "{v}");
+        }
         assert!(web_service_session_measured(Some(&target("28.4"))));
         assert!(web_service_session_measured(Some(&target("28.5"))));
         for v in ["27.5", "29.0", "30.0"] {

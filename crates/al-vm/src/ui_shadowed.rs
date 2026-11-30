@@ -51,10 +51,10 @@ impl Unexecuted {
 }
 
 impl Session {
-    /// Whether a dialog of `kind` may go to the first handler of the test's shadowed pair: the measured callers only, the
-    /// test method itself (RpP9TwoHandlers.al:89, a Confirm) or a local procedure without attributes of the test codeunit
-    /// that the test method calls on its own instance (:39-48, :54, the Messages). A dialog of any other kind keeps main's
-    /// way. Any other caller is refused, as main refuses the whole test. A test served this way ends through al-testrun
+    /// Whether a dialog of `kind` may go to the first handler of the test's shadowed pair: the measured caller of each kind
+    /// only. A Confirm from the test method itself (RpP9TwoHandlers.al:89, :96); a Message from a local procedure without
+    /// attributes of the test codeunit that the test method calls on its own instance (:39-48, :54). A dialog of any other
+    /// kind keeps main's way. Any other caller, the crossed ones included, is refused, as main refuses the whole test. A test served this way ends through al-testrun
     /// `refuse_unmeasured_shadowed_end`, which marks the assumption.
     pub(crate) fn check_shadowed_caller(&self, kind: UiKind) -> Result<(), Signal> {
         let Some(scope) = self.ui_state.scope.as_ref() else {
@@ -76,9 +76,9 @@ impl Session {
                     .is_some_and(|f| !f.event && std::ptr::eq(f.instance, instance))
         };
         let program = &self.engine.program;
-        let measured = match self.frames.len().checked_sub(base) {
-            Some(1) => ours(base),
-            Some(2) => {
+        let measured = match (kind, self.frames.len().checked_sub(base)) {
+            (UiKind::Confirm, Some(1)) => ours(base),
+            (UiKind::Message, Some(2)) => {
                 ours(base)
                     && ours(base + 1)
                     && self.call_stack.get(base + 1).is_some_and(|f| {
@@ -92,7 +92,7 @@ impl Session {
             return Ok(());
         }
         Err(Signal::unsupported(format!(
-            "a {} while two {} handlers are bound, raised other than from the test method or a local procedure of the test codeunit it calls: which handler BC binds is not measured there",
+            "a {} while two {} handlers are bound, raised other than from the caller the probe measures (a Confirm from the test method, a Message from a local procedure of the test codeunit it calls): which handler BC binds is not measured there",
             kind.label(),
             kind.label()
         )))

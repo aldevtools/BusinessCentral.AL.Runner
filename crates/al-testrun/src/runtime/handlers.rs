@@ -89,8 +89,16 @@ pub(crate) struct Resolved {
 /// Confirm pair, listed as `'A,B'` (no space, the names as the procedures are declared) in the test's only
 /// `[HandlerFunctions]` attribute, which lists nothing else, each handler's first parameter a Text[1024] as in the cells
 /// (:107, :114, :121, :127). Neither name is part of the other: with such names BC does not
-/// report the handler it did not run (pages/background-tasks/BjNoClientRecords.al:14). Anything else keeps main's refusal.
-fn shadowed_pair(test: &al_ir::Routine, obj: &al_ir::Object, kind: UiKind, first: usize, second: usize) -> bool {
+/// report the handler it did not run (pages/background-tasks/BjNoClientRecords.al:14). Read on BC 29 only
+/// (`al_version::shadowed_ui_handler_measured`). Anything else keeps main's refusal.
+fn shadowed_pair(
+    target: Option<&al_version::Target>,
+    test: &al_ir::Routine,
+    obj: &al_ir::Object,
+    kind: UiKind,
+    first: usize,
+    second: usize,
+) -> bool {
     let (a, b) = (&obj.routines[first].name, &obj.routines[second].name);
     let mut lists = test
         .attributes
@@ -107,7 +115,8 @@ fn shadowed_pair(test: &al_ir::Routine, obj: &al_ir::Object, kind: UiKind, first
         )
     };
     let (la, lb) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
-    matches!(kind, UiKind::Message | UiKind::Confirm)
+    al_version::shadowed_ui_handler_measured(target)
+        && matches!(kind, UiKind::Message | UiKind::Confirm)
         && only
         && text_1024(first)
         && text_1024(second)
@@ -118,7 +127,12 @@ fn shadowed_pair(test: &al_ir::Routine, obj: &al_ir::Object, kind: UiKind, first
 /// The handler functions test routine `test` of `object` declares with
 /// `[HandlerFunctions('A,B')]`, or why the test cannot run with them. Handlers
 /// whose kind is not implemented are refused here, by name and kind (hard rule 4).
-pub(crate) fn resolve_handlers(lowered: &Lowered, object: usize, test: usize) -> Result<Resolved, String> {
+pub(crate) fn resolve_handlers(
+    lowered: &Lowered,
+    target: Option<&al_version::Target>,
+    object: usize,
+    test: usize,
+) -> Result<Resolved, String> {
     let obj = &lowered.program.objects[object];
     let mut out: Vec<(UiKind, usize)> = Vec::new();
     let mut shadowed = None;
@@ -170,7 +184,7 @@ pub(crate) fn resolve_handlers(lowered: &Lowered, object: usize, test: usize) ->
                 .iter()
                 .find(|(k, r)| *k == kind && (!is_page || page_of(&obj.routines[*r]) == page_of(routine)))
             {
-                if shadowed_pair(&obj.routines[test], obj, kind, *other, hr) {
+                if shadowed_pair(target, &obj.routines[test], obj, kind, *other, hr) {
                     shadowed = Some(kind);
                     out.push((kind, hr));
                     continue;

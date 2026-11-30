@@ -105,11 +105,22 @@ fn issue_9712_neighbors_keep_main() {
     refused("PairInOtherCasing", both);
     refused("OneNamePartOfTheOther", "Msg and Msg2 are both Message handlers");
     refused("PairTakingPlainText", "PlainA and PlainB are both Message handlers");
-    let caller = "raised other than from the test method or a local procedure of the test codeunit it calls";
+    let caller = "raised other than from the caller the probe measures";
     refused("MessageFromAnotherCodeunit", caller);
     refused("MessageTwoCallsDown", caller);
     refused("MessageFromAGlobalProcedure", caller);
     refused("MessageFromATryFunction", caller);
+    let crossed = run(
+        NEIGHBORS,
+        "THK Crossed Callers",
+        al_testrun::isolation::TestIsolation::Codeunit,
+    );
+    for test in ["MessageFromTestMethod", "ConfirmFromLocalProcedure"] {
+        match &of(&crossed, test).1 {
+            Outcome::NotRun(r) => assert!(r.contains(caller), "{test}: {r}"),
+            other => panic!("{test}: {other:?}"),
+        }
+    }
     let end = "a test that binds two handlers of one kind and ends with an error";
     refused("PairThenOwnError", end);
     refused("PairUnderAutoRollback", end);
@@ -134,10 +145,10 @@ fn issue_9712_function_isolation_is_refused() {
     assert_eq!(of(&o, "OneHandler_Control").1, Outcome::Pass);
 }
 
-/// In a session without a client (`--no-client`) the pair is not measured: refused before the test starts.
-#[test]
-fn issue_9712_no_client_session_is_refused() {
-    let rt = al_testrun::runtime::CorpusRuntime::run_suites_with(
+/// The cells as a suite on BC `bc` (None: no target), with or without a client.
+fn suite(bc: Option<&str>, no_client: bool) -> al_testrun::runtime::CorpusRuntime {
+    let target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).unwrap()));
+    al_testrun::runtime::CorpusRuntime::run_suites_with(
         vec![al_sema::workspace::AppSource {
             id: "main".into(),
             name: "main".into(),
@@ -147,20 +158,45 @@ fn issue_9712_no_client_session_is_refused() {
         vec![al_sema::AppKind::Workspace],
         &[],
         &Default::default(),
-        None,
+        target.as_ref(),
         Default::default(),
         &[al_testrun::runtime::SuiteRun::everything()],
         &al_testrun::runtime::RunOptions {
-            no_client: true,
+            no_client,
             ..Default::default()
         },
+    )
+}
+
+fn outcome_in<'a>(rt: &'a al_testrun::runtime::CorpusRuntime, test: &str) -> &'a Outcome {
+    &rt.results().iter().find(|t| t.test == test).expect("a result").outcome
+}
+
+/// The cells were read on BC 29 only: on 27 and 28 every cell keeps main's refusal; on 29 they are served.
+#[test]
+fn issue_9712_only_the_measured_major_is_served() {
+    for bc in ["27.5", "28.5"] {
+        let rt = suite(Some(bc), false);
+        for test in ["OneMessage_H1First", "NeitherCalled", "Confirm_YesFirst"] {
+            match outcome_in(&rt, test) {
+                Outcome::NotRun(r) => assert!(r.contains("which one BC would bind is not pinned"), "{bc} {test}: {r}"),
+                other => panic!("{bc} {test}: {other:?}"),
+            }
+        }
+        assert_eq!(*outcome_in(&rt, "OneHandler_Control"), Outcome::Pass, "{bc}");
+    }
+    let rt = suite(Some("29.0"), false);
+    assert_eq!(
+        *outcome_in(&rt, "NeitherCalled"),
+        Outcome::Fail(format!("{NOT_EXECUTED}MsgH1,MsgH2"))
     );
-    let result = rt
-        .results()
-        .iter()
-        .find(|t| t.test == "NeitherCalled")
-        .expect("a result");
-    match &result.outcome {
+}
+
+/// In a session without a client (`--no-client`) the pair is not measured: refused before the test starts.
+#[test]
+fn issue_9712_no_client_session_is_refused() {
+    let rt = suite(None, true);
+    match outcome_in(&rt, "NeitherCalled") {
         Outcome::NotRun(r) => assert!(r.contains("in a session without a client (--no-client)"), "{r}"),
         other => panic!("{other:?}"),
     }

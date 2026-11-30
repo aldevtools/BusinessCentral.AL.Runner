@@ -909,7 +909,7 @@ fn run_codeunit_inner(
                 .collect()
                 };
             let routine = &obj.routines[r];
-            let handlers = resolve_handlers(lowered, object, r);
+            let handlers = resolve_handlers(lowered, engine.target.as_ref(), object, r);
             let (mut failure, mut refused_in): (Option<AlError>, Option<(usize, usize)>) = (None, None);
             // Why a step of the test runner around this test was refused or failed (runner_reset.rs): what it left is not
             // known, so a later failure of the codeunit is not trusted.

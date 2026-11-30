@@ -256,3 +256,55 @@ codeunit 97124 "THK Two Kinds"
         Reply := true;
     end;
 }
+
+// The callers the other way round from the cells: the cells raise the Messages from a local procedure of the test codeunit
+// (RpP9TwoHandlers.al:39-48) and the Confirms from the test method (:89, :96). A codeunit of its own, without globals, so
+// that no refused test before it can change what it reads. Both keep main's refusal.
+codeunit 97125 "THK Crossed Callers"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure AskLocal()
+    begin
+        if Confirm('q1') then;
+    end;
+
+    // The Message is raised by the test method itself.
+    [Test]
+    [HandlerFunctions('MsgH1,MsgH2')]
+    procedure MessageFromTestMethod()
+    begin
+        Message('m1');
+    end;
+
+    // The Confirm is raised by a local procedure the test method calls.
+    [Test]
+    [HandlerFunctions('CfmYes,CfmNo')]
+    procedure ConfirmFromLocalProcedure()
+    begin
+        AskLocal();
+    end;
+
+    [MessageHandler]
+    procedure MsgH1(Msg: Text[1024])
+    begin
+    end;
+
+    [MessageHandler]
+    procedure MsgH2(Msg: Text[1024])
+    begin
+    end;
+
+    [ConfirmHandler]
+    procedure CfmYes(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+
+    [ConfirmHandler]
+    procedure CfmNo(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := false;
+    end;
+}
