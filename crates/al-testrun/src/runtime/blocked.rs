@@ -73,18 +73,26 @@ pub(crate) fn watching_skipped_installs<R>(
         return (run(session), None);
     }
     session.store_mut().watch(tables);
+    session.take_watch_sites();
     let ran = run(session);
     let hits = session.store_mut().watch_hits();
     session.store_mut().watch(Default::default());
-    let hit = skipped_install_hit(skipped, &hits, assumed).map(|(t, why)| skipped_install_reason(lowered, t, why));
+    let sites = session.take_watch_sites();
+    let hit = skipped_install_hit(skipped, &hits, assumed).map(|(t, why)| {
+        let site = sites.get(&t).map_or(&[][..], Vec::as_slice);
+        skipped_install_reason(lowered, t, site, why)
+    });
     (ran, hit)
 }
 
-/// Why code that read or wrote table `t` of a skipped install (`why`: why that install did not run) is not run.
-pub(crate) fn skipped_install_reason(lowered: &Lowered, t: u32, why: &str) -> String {
+/// Why code that read or wrote table `t` of a skipped install (`why`: why that install did not run) is not run, with the
+/// first record operation on it that the session noted (`site`, outermost first; empty when none was: a read the store
+/// made for another operation) (al-runner issue 9114).
+pub(crate) fn skipped_install_reason(lowered: &Lowered, t: u32, site: &[al_vm::FaultFrame], why: &str) -> String {
     format!(
-        "it read or wrote table {}, whose rows install code that did not run to its end leaves unknown: {why}",
-        lowered.program.objects.get(t as usize).map_or("?", |o| o.name.as_str())
+        "it read or wrote table {}{}, whose rows install code that did not run to its end leaves unknown: {why}",
+        lowered.program.objects.get(t as usize).map_or("?", |o| o.name.as_str()),
+        crate::explain::site_suffix(&lowered.program, site)
     )
 }
 

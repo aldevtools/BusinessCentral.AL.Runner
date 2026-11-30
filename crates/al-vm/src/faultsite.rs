@@ -7,7 +7,10 @@
 //! Tracing is off in a normal run: nothing is recorded and the cost is one flag test on the
 //! error path.
 //!
-//! Entry points: `FaultFrame`, `trace_faults`, `fault_site`, `note_fault`.
+//! The first call site of a record operation on each table the store's access watch watches (`MemStore::watch`) is kept
+//! too, for the reason of code that reached the rows of install code that did not run to its end (al-runner issue 9114).
+//!
+//! Entry points: `FaultFrame`, `trace_faults`, `fault_site`, `note_fault`, `take_watch_sites`.
 
 use crate::Session;
 
@@ -47,6 +50,20 @@ impl Session {
     /// recorded site may then belong to an earlier refusal that was caught.
     pub fn refusal_site(&self) -> Option<&[FaultFrame]> {
         (!self.fault_site_lost && !self.fault_site.is_empty()).then_some(&self.fault_site[..])
+    }
+
+    /// A record operation on table `table` (object index, `records/op_inner.rs`): the first one on a table the store's
+    /// access watch watches keeps its call stack.
+    pub(crate) fn note_watch_site(&mut self, table: u32) {
+        if self.store.watches(table) && !self.coverage.watch_sites.contains_key(&table) {
+            let site = self.stack_now();
+            self.coverage.watch_sites.insert(table, site);
+        }
+    }
+
+    /// The call stack of the first record operation on each watched table since the last call, and forgets them.
+    pub fn take_watch_sites(&mut self) -> std::collections::BTreeMap<u32, Vec<FaultFrame>> {
+        std::mem::take(&mut self.coverage.watch_sites)
     }
 
     /// The call stack now, outermost first.
