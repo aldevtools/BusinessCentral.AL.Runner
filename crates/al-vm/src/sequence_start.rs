@@ -20,10 +20,12 @@ use std::collections::{HashMap, HashSet};
 
 mod interval;
 mod page_kinds;
+mod side_code;
 mod stretch_kinds;
 mod tx_changes;
 pub use interval::{Interval, Reached};
 pub(crate) use page_kinds::PageCallKind;
+pub(crate) use side_code::SideCode;
 pub(crate) use stretch_kinds::of_measured_kind;
 pub(crate) use tx_changes::{RollbackBy, SequenceStep};
 
@@ -80,9 +82,9 @@ pub struct DataAccess {
     pub unmeasured_page_calls: u64,
     /// The calls of `page_calls` that no TestPage cell makes between the insert and the Commit() ([`PageCallKind::stretch`]).
     pub unmeasured_stretch_page_calls: u64,
-    /// Record writes and AL Commit() calls made while code of a page runs, and errors that leave a routine of a page: the
-    /// pages of the TestPage cells have no code ([`page_kinds`]).
-    pub page_code_effects: u64,
+    /// Frames of triggers, event subscribers, handlers and routines of pages and page extensions entered inside test
+    /// bodies, and what a `[PageHandler]` does there beside closing its page: no cell has such code (`side_code.rs`).
+    pub side_code_effects: u64,
     /// Calls from AL code of any other RecordRef, FieldRef or KeyRef method, of one on a temporary RecordRef or one of
     /// another company, of a Query method, and of a session builtin other than NumberSequence and CompanyName
     /// (IsolatedStorage, CompanyProperty, UserId, ...).
@@ -100,7 +102,7 @@ impl DataAccess {
             record_writes: 0,
             unmeasured_page_calls: 0,
             unmeasured_stretch_page_calls: 0,
-            page_code_effects: 0,
+            side_code_effects: 0,
             unmeasured_kind_calls: 0,
             ..*self
         }
@@ -119,6 +121,10 @@ pub(crate) struct Notes {
     pub(crate) commit_by: Option<CommitBy>,
     /// The call stack's depth and the guarded runs open when the last test method body began ([`Session::note_body`]).
     body_base: (usize, usize),
+    /// A test method body runs ([`Session::note_body`]).
+    in_body: bool,
+    /// How many `[PageHandler]` frames are on the call stack (`side_code.rs`).
+    page_handlers: u32,
     /// Where in `tx_log` an AL Commit() ran, and where it ran ([`Session::statement_commit_place`]).
     commit_places: HashMap<usize, CommitPlace>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
@@ -380,9 +386,7 @@ impl Session {
             if matches!(kind, TableCall::Record { temporary: false, .. }) {
                 access.record_writes += written;
             }
-            if written > 0 && self.running_page_code() {
-                self.access_notes.access.page_code_effects += written;
-            }
+            self.note_write_or_commit(written);
         }
         out
     }
@@ -488,19 +492,7 @@ impl Session {
         access.page_calls += 1;
         access.unmeasured_page_calls += u64::from(!kind.after_commit);
         access.unmeasured_stretch_page_calls += u64::from(!kind.stretch);
-    }
-
-    /// An error leaves a routine of `object` ([`DataAccess::page_code_effects`] when it is a page).
-    pub(crate) fn note_error_leaving(&mut self, object: usize) {
-        if self.engine.program.objects.heads()[object].is_kind(al_ir::ObjKind::Page) {
-            self.access_notes.access.page_code_effects += 1;
-        }
-    }
-
-    /// Code of a page runs: a frame of a page object is on the call stack.
-    fn running_page_code(&self) -> bool {
-        let heads = self.engine.program.objects.heads();
-        self.frames.iter().any(|&o| heads[o].is_kind(al_ir::ObjKind::Page))
+        self.note_page_call_side(method);
     }
 
     /// The innermost running frame is code of Microsoft's apps ([`Session::of_microsoft_app`]).
@@ -581,6 +573,7 @@ impl Session {
     /// A test method body begins (`start`) or ends: noted while [`Session::note_tx_ends`] notes.
     pub fn note_body(&mut self, start: bool) {
         self.end_body_refusals();
+        self.access_notes.in_body = start;
         if start {
             self.access_notes.held_at_rollback = None;
             self.access_notes.body_base = (self.call_stack.len(), self.tx.guarded_runs.len());
@@ -596,9 +589,7 @@ impl Session {
     pub(crate) fn commit_as(&mut self, by: CommitBy) {
         if by == CommitBy::Statement {
             self.runner_log_commit();
-            if self.running_page_code() {
-                self.access_notes.access.page_code_effects += 1;
-            }
+            self.note_write_or_commit(1);
         }
         self.access_notes.commit_by = Some(by);
         self.commit_transaction();

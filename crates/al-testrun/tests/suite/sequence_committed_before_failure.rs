@@ -524,3 +524,87 @@ fn page_shapes_the_cells_do_not_measure_keep_mains_refusal() {
     .collect::<Vec<_>>();
     assert!(served.is_empty(), "served: {served:?}\n{o:?}");
 }
+
+// Review round 2 (neighbor app 9473-seq-committed-before-failure-review-r2): code beside the test body's own procedures,
+// which no cell has (al-vm `sequence_start/side_code.rs`), and page method and page type pairs no cell makes.
+const SIDE_CODE: &str = r#"
+table 50850 "P9 Commit Desc" { fields { field(1; K; Code[30]) { } field(2; Description; Text[50]) { trigger OnValidate() begin Commit(); end; } } keys { key(PK; K) { Clustered = true; } } }
+page 50850 "P9 Commit Desc Card" { PageType = Card; SourceTable = "P9 Commit Desc"; layout { area(Content) { field(K; Rec.K) { } field(Description; Rec.Description) { } } } }
+page 50851 "P9 Reading Card" { PageType = Card; SourceTable = "P9 Desc"; layout { area(Content) { field(K; Rec.K) { } } } trigger OnOpenPage() var R: Record "P9 Desc"; begin if R.FindFirst() then; end; }
+codeunit 50850 "P9 Side Fx"
+{
+    procedure PutCommitDesc(K: Text) var D: Record "P9 Commit Desc"; begin D.K := CopyStr(K, 1, 30); D.Insert(); end;
+    procedure Nothing() begin end;
+    procedure RunList() begin Page.Run(Page::"P9 Desc List"); end;
+}
+codeunit 50851 "P9 Read Trigger"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9SRT', 1, 1); NumberSequence.Next('P9SRT'); D.Put('SRT-B1'); F.Mixed('SRT-X'); Commit(); end;
+    [Test] procedure B_Fails() var P: TestPage "P9 Reading Card"; begin D.Put('SRT-C1'); P.OpenView(); P.Close(); D.Put('SRT-C2'); Error('B deliberate'); end;
+    [Test] procedure C_SRTReads() begin Error('OBS %1', F.State('P9SRT')); end;
+}
+codeunit 50852 "P9 Table Trigger"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read"; S: Codeunit "P9 Side Fx";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9STT', 1, 1); NumberSequence.Next('P9STT'); D.Put('STT-B1'); F.Mixed('STT-X'); S.PutCommitDesc('STT-R'); Commit(); end;
+    [Test] procedure B_Fails() var P: TestPage "P9 Commit Desc Card"; begin D.Put('STT-C1'); P.OpenEdit(); P.GoToKey('STT-R'); P.Description.SetValue('x'); P.Close(); D.Put('STT-C2'); Error('B deliberate'); end;
+    [Test] procedure C_STTReads() begin Error('OBS %1', F.State('P9STT')); end;
+}
+codeunit 50853 "P9 Message Handler"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9SMH', 1, 1); NumberSequence.Next('P9SMH'); D.Put('SMH-B1'); F.Mixed('SMH-X'); Commit(); end;
+    [Test] [HandlerFunctions('OnMessage')] procedure B_Fails() begin D.Put('SMH-C1'); Message('m'); D.Put('SMH-C2'); Error('B deliberate'); end;
+    [Test] procedure C_SMHReads() begin Error('OBS %1', F.State('P9SMH')); end;
+    [MessageHandler] procedure OnMessage(Msg: Text[1024]) begin end;
+}
+codeunit 50854 "P9 Page Handler Calls"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read"; S: Codeunit "P9 Side Fx";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9SPH', 1, 1); NumberSequence.Next('P9SPH'); D.Put('SPH-B1'); F.Mixed('SPH-X'); Commit(); end;
+    [Test] [HandlerFunctions('CallClose')] procedure B_Fails() begin D.Put('SPH-C1'); D.RunCard('SPH-B1'); D.Put('SPH-C2'); Error('B deliberate'); end;
+    [Test] procedure C_SPHReads() begin Error('OBS %1', F.State('P9SPH')); end;
+    [PageHandler] procedure CallClose(var P: TestPage "P9 Desc Card") begin S.Nothing(); P.Close(); end;
+}
+codeunit 50855 "P9 List Trap"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read"; S: Codeunit "P9 Side Fx";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9SLT', 1, 1); NumberSequence.Next('P9SLT'); D.Put('SLT-B1'); F.Mixed('SLT-X'); Commit(); end;
+    [Test] procedure B_Fails() var L: TestPage "P9 Desc List"; begin D.Put('SLT-C1'); L.Trap(); S.RunList(); L.Close(); D.Put('SLT-C2'); Error('B deliberate'); end;
+    [Test] procedure C_SLTReads() begin Error('OBS %1', F.State('P9SLT')); end;
+}
+codeunit 50856 "P9 Card Assert"
+{
+    Subtype = Test;
+    var D: Codeunit "P9 Descs"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9SCA', 1, 1); NumberSequence.Next('P9SCA'); D.Put('SCA-B1'); F.Mixed('SCA-X'); Commit(); end;
+    [Test] procedure B_Fails() var P: TestPage "P9 Desc Card"; begin D.Put('SCA-C1'); P.OpenView(); P.GoToKey('SCA-B1'); P.Description.AssertEquals('nope'); end;
+    [Test] procedure C_SCAReads() begin Error('OBS %1', F.State('P9SCA')); end;
+}
+"#;
+
+#[test]
+fn code_beside_the_bodys_procedures_and_unmeasured_page_pairs_keep_mains_refusal() {
+    let o = cells_on(&format!("{PAGES}\n{SIDE_CODE}"), None);
+    let served = [
+        "C_SRTReads",
+        "C_STTReads",
+        "C_SMHReads",
+        "C_SPHReads",
+        "C_SLTReads",
+        "C_SCAReads",
+    ]
+    .into_iter()
+    .filter(|test| {
+        let r = row(&o, test);
+        !not_run(&r.2, "number sequence") || r.3.contains(&ID)
+    })
+    .collect::<Vec<_>>();
+    assert!(served.is_empty(), "served: {served:?}\n{o:?}");
+}

@@ -410,7 +410,7 @@ codeunit 52840 "N95 Page Trigger Raises"
     [Test] procedure C_Reads() begin Error('OBS %1', Fx.State('N95PR')); end;
 }
 
-// Neighbor: the page's OnOpenPage reads a Record only.
+// Neighbor: the page's OnOpenPage reads a Record only (refused since review round 2: no cell has page code).
 codeunit 52841 "N95 Page Trigger Reads"
 {
     Subtype = Test;

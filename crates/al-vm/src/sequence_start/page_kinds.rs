@@ -6,11 +6,12 @@
 //! Corpus PR 1713 (open), commit f9d58561f (not pushed yet), tests/al-language-isolation-probe/src/SqTestPageAfterCommit.al
 //! TA-TM, measured on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301, and SqEarlierCommit.al EG. The pages are a
 //! card (SqMixedAccessFixture.al page 79523) and a list (SqTestPageFixture.al page 79585), with no code of their own.
-//! Between the Commit() and the failure: OpenEdit (TA :60), OpenNew (TD), OpenView (TE, TF), Trap (TL), GoToKey,
-//! TestField SetValue and AssertEquals (TF), Close, and Page.Run of a page by its id (TL, EG :536 with a handler that
-//! closes it). Between the insert and the Commit(): OpenEdit, GoToKey, SetValue and Close of the card (TM). Every other
-//! method (an action, Next, Previous, New, GoToRecord, a part, RunModal, ...) and every other page type (ListPart,
-//! Worksheet, Document, a request page, ...) is a call no cell has.
+//! Between the Commit() and the failure, on the card: OpenEdit (TA :60), OpenNew (TD), OpenView (TE), Trap and Page.Run
+//! of the page by its id (TL; EG :536 with a handler that closes it), GoToKey, TestField SetValue and Close; on the list:
+//! OpenEdit, OpenNew, OpenView, GoToKey, TestField SetValue and AssertEquals (TF), and Close. Between the insert and the
+//! Commit(): OpenEdit, GoToKey, SetValue and Close of the card (TM). Every other pair (Trap or Page.Run of a list,
+//! AssertEquals on a card), every other method (an action, Next, Previous, New, GoToRecord, a part, RunModal, ...) and
+//! every other page type (ListPart, Worksheet, Document, a request page, ...) is a call no cell has.
 
 use crate::Session;
 use al_builtins::page_op::PageOp;
@@ -44,8 +45,9 @@ pub(crate) struct PageCallKind {
 impl PageCallKind {
     /// The call `method` on a page of type `page_type` (`None`: the page is not known).
     pub(crate) fn of(method: PageOp, page_type: Option<&PageType>) -> PageCallKind {
-        let after_commit = matches!(page_type, Some(PageType::Card | PageType::List))
-            && matches!(
+        // One set per page type, the pairs the cells make: Trap and Page.Run of a list and AssertEquals on a card are not.
+        let after_commit = match page_type {
+            Some(PageType::Card) => matches!(
                 method,
                 PageOp::TestPageOpenEdit
                     | PageOp::TestPageOpenNew
@@ -54,9 +56,20 @@ impl PageCallKind {
                     | PageOp::TestPageGoToKey
                     | PageOp::TestPageClose
                     | PageOp::TestFieldSetValue
-                    | PageOp::TestFieldAssertEquals
                     | PageOp::PageRunStatic
-            );
+            ),
+            Some(PageType::List) => matches!(
+                method,
+                PageOp::TestPageOpenEdit
+                    | PageOp::TestPageOpenNew
+                    | PageOp::TestPageOpenView
+                    | PageOp::TestPageGoToKey
+                    | PageOp::TestPageClose
+                    | PageOp::TestFieldSetValue
+                    | PageOp::TestFieldAssertEquals
+            ),
+            _ => false,
+        };
         let stretch = matches!(page_type, Some(PageType::Card))
             && matches!(
                 method,
@@ -71,7 +84,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_cells_methods_on_a_card_or_a_list_are_measured_and_the_rest_is_not() {
+    fn the_cells_method_and_page_type_pairs_are_measured_and_the_rest_is_not() {
         let card = Some(&PageType::Card);
         let list = Some(&PageType::List);
         assert_eq!(
@@ -106,6 +119,12 @@ mod tests {
             none
         );
         assert_eq!(PageCallKind::of(PageOp::TestPageOpenView, None), none);
+        // X5 and X7 of review round 2: pairs no cell makes.
+        assert_eq!(PageCallKind::of(PageOp::TestPageTrap, list), none);
+        assert_eq!(PageCallKind::of(PageOp::PageRunStatic, list), none);
+        assert_eq!(PageCallKind::of(PageOp::TestFieldAssertEquals, card), none);
+        assert!(PageCallKind::of(PageOp::TestFieldAssertEquals, list).after_commit);
+        assert!(PageCallKind::of(PageOp::TestPageTrap, card).after_commit);
         for method in [
             PageOp::TestActionInvoke,
             PageOp::TestPageNext,

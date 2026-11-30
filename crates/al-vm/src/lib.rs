@@ -404,11 +404,14 @@ pub(crate) struct RoutineFacts {
     /// A `var` Decimal parameter of a routine that is no trigger (`var_decimal_field::may_bind_decimal_fields`,
     /// `Frame::decimal_fields`).
     pub var_decimals: bool,
+    /// A trigger, event subscriber, handler or page routine (`sequence_start::SideCode`).
+    pub side: sequence_start::SideCode,
 }
 
-fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
+fn routine_facts(r: &ir::Routine, kind: ir::ObjKind, publisher: bool) -> RoutineFacts {
     let mut f = RoutineFacts {
         publisher,
+        side: sequence_start::SideCode::of(r, kind),
         ..Default::default()
     };
     let mut commits = 0;
@@ -669,11 +672,9 @@ impl Engine {
     #[cold]
     fn object_routine_facts(&self, object: usize) -> &[RoutineFacts] {
         self.facts[object].get_or_init(|| {
-            self.program.objects[object]
-                .routines
-                .iter()
-                .enumerate()
-                .map(|(r, routine)| routine_facts(routine, self.events.publishers.contains_key(&(object, r))))
+            let o = &self.program.objects[object];
+            (o.routines.iter().enumerate())
+                .map(|(r, routine)| routine_facts(routine, o.kind, self.events.publishers.contains_key(&(object, r))))
                 .collect()
         })
     }
@@ -2691,6 +2692,7 @@ impl Session {
             None
         };
         self.frames.push(object);
+        self.note_frame_entered(facts.side);
         self.call_stack.push(CallFrame {
             event: false,
             routine,
@@ -2739,7 +2741,7 @@ impl Session {
             if e.call_stack.is_empty() {
                 self.error_raised_in = Some(object);
             }
-            self.note_error_leaving(object);
+            self.note_error_leaving();
             self.add_leaving_frame(e, object, top);
         }
         self.profile_leave();
@@ -2748,6 +2750,7 @@ impl Session {
             self.coverage_leave(scope);
         }
         self.frames.pop();
+        self.note_frame_left(facts.side);
         if collecting {
             outcome = self.close_error_scope(outcome);
         }

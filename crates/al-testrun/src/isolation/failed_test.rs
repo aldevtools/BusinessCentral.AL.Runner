@@ -318,8 +318,9 @@ impl CodeunitSequences {
     /// SqTestPageAfterCommit.al TA-TM: the TestPage calls al-vm `sequence_start/page_kinds.rs` names, on pages with no
     /// code, between the Commit() and the failure (TA-TL) and between the insert and the Commit() (TM). Not measured: a
     /// Commit() in a procedure the body calls, a handler, an unguarded or guarded Codeunit.Run or an event subscriber; a
-    /// builtin of another kind between the insert and the Commit(); another Page or TestPage call or page type; a page's
-    /// code that writes, commits or raises; a failed test that writes no Record after the Commit().
+    /// builtin of another kind between the insert and the Commit(); another Page or TestPage call or page type; a trigger,
+    /// event subscriber, handler or page code between the insert and the rollback but EG's PageHandler that only closes
+    /// its page (al-vm `sequence_start/side_code.rs`); a failed test that writes no Record after the Commit().
     /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
@@ -357,7 +358,7 @@ impl CodeunitSequences {
                         && commit.access.unmeasured_stretch_page_calls == insert.unmeasured_stretch_page_calls
                         && commit.access.unmeasured_kind_calls == insert.unmeasured_kind_calls
                         && failure.access.unmeasured_page_calls == commit.access.unmeasured_page_calls
-                        && failure.access.page_code_effects == insert.page_code_effects
+                        && failure.access.side_code_effects == insert.side_code_effects
                         && failure.access.record_writes > failed_test_writes
                 }) && in_body
             });
