@@ -1,0 +1,23 @@
+{
+ "id": "7e2a4b10-9470-4000-8000-0000000006e6",
+ "name": "IS R6 T earlier-app-deferred-dup",
+ "publisher": "AL Runner",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "16.0",
+ "target": "OnPrem",
+ "idRanges": [
+  {
+   "from": 53632,
+   "to": 53632
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "7e2a4b10-9470-4000-8000-000000000439",
+   "name": "IS R6 P39",
+   "publisher": "AL Runner",
+   "version": "1.0.0.0"
+  }
+ ]
+}
