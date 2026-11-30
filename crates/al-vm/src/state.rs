@@ -95,8 +95,9 @@ pub(crate) struct TxState {
     pub(crate) immediate_errors: bool,
     /// Try functions on the call stack (Truncate is refused inside them).
     pub(crate) try_depth: usize,
-    /// `asserterror` statements whose body is running.
-    pub(crate) assert_depth: usize,
+    /// The `asserterror` statements whose body is running, innermost last: each holds the call stack's length where it opened
+    /// (its routine's frame is the last one then).
+    pub(crate) assert_frames: Vec<usize>,
     /// The TryFunction calls on the call stack whose result is used, innermost last: a write inside one fails with
     /// TryFunctionWrite (`transactions::try_write_error`).
     pub(crate) used_tries: Vec<transactions::UsedTry>,
@@ -514,7 +515,7 @@ impl TxState {
             deferred_raised: 0,
             immediate_errors: false,
             try_depth: 0,
-            assert_depth: 0,
+            assert_frames: Vec::new(),
             used_tries: Vec::new(),
             guarded_runs: Vec::new(),
             guarded_bodies: Vec::new(),
@@ -751,6 +752,9 @@ pub(crate) struct EventState {
     /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
     /// they make under a restricted set (permission_trigger_setup.rs).
     pub(crate) db_setup_table: Option<usize>,
+    /// While `Session::marked_uses_in` runs: the codeunits whose marked single instance had a global read or written
+    /// (single_unmeasured.rs). `None`: none runs.
+    pub(crate) marked_uses: Option<crate::MarkedUses>,
     /// The watch of the `Global Triggers` raises, while one runs (raise_watch.rs). `None`: none runs.
     pub(crate) raise_watch: Option<Box<crate::raise_watch::RaiseWatch>>,
     /// The trial runs of subscribers whose install order is not known (order_trial.rs).

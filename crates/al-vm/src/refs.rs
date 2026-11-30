@@ -643,7 +643,7 @@ impl Session {
             // Opened from a helper or inside a try function it is not pinned.
             if self.only_moved_table(no) {
                 if self.in_test_method_itself() {
-                    return Err(self.missing_object_from("Table", no, "Test Runner - Mgt"));
+                    return Err(self.missing_object_from("Table", no, crate::missing_object::TEST_RUNNER_MGT));
                 }
                 return Err(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
                     "AL:MetadataNotFound",

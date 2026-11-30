@@ -38,8 +38,10 @@ mod held_login;
 pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
 mod hub_sequences;
 mod sequence_start;
+pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
@@ -168,6 +170,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 pub use report_render::WORD_HTML_NEEDS;
+pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
@@ -2694,6 +2697,7 @@ impl Session {
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, false);
         if self.capture.is_some() {
@@ -2904,6 +2908,9 @@ pub(crate) struct CallFrame {
     /// The instance the routine runs on, compared by address only (the frame keeps the instance alive while it runs);
     /// null for an event publisher's frame and a frame of an error's stack text.
     pub(crate) instance: *const RefCell<Instance>,
+    /// The call's serial (`Session::calls_made` when it began): tells two calls of one routine at one depth apart; 0 for a
+    /// frame of an error's stack text.
+    pub(crate) serial: u64,
 }
 
 /// A global passed by `var` to a running procedure call (`Session::var_alias_watch`).

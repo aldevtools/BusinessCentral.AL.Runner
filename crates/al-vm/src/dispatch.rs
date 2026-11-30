@@ -203,6 +203,7 @@ impl Session {
             routine,
             pos: al_ir::NO_POS,
             instance: std::ptr::null(),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
@@ -485,6 +486,7 @@ impl Session {
                     args[*j] = finals[i].clone();
                     if let Some(Some((inst, g))) = origins.get(*j) {
                         // A write of the publisher's global through a subscriber's `var` parameter (ADR-066 amendment 3, R1).
+                        self.marked_wrote(inst);
                         self.single_wrote(inst, *g);
                         inst.borrow_mut().globals[*g] = finals[i].clone();
                         self.single_written(inst, *g);
