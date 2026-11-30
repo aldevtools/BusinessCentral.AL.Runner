@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedLandingFieldRelation => {
     probe: "Corpus pull request 1711 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLandingFieldRelation.al, the cells :419-492, 5 tests: a related row A not blocked, the repro of the item :419, no related row :434, only a blocked row :448, a related row a in lower case :463, a related row AB that only starts with the typed A :478; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9655],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLandingFieldRelation.al"],
+        cases: &[r#"corpus-pr1711:"LT NX1 Tests""#],
         since: "2026-11-29",
     },
 }
