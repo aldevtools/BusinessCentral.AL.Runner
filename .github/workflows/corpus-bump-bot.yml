@@ -43,7 +43,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-      # ADR-081 decision 2: tools/corpus_bump_area_issues.py opens or updates one runner issue per area.
+      # ADR-081 decision 2: tools/corpus_bump_area_issues.py opens, updates or closes one runner issue per area.
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -129,3 +129,5 @@ jobs:
             echo "::error::$BRANCH is pushed, but the pull request could not be opened. The workflow token needs the repository setting 'Allow GitHub Actions to create and approve pull requests'."
             exit 1
           fi
+          # ADR-081 decision 2: the area issues follow only a bump that committed and opened its pull request.
+          python3 -I tools/corpus_bump_area_issues.py --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt"

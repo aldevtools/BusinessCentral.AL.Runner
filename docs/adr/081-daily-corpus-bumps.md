@@ -56,10 +56,13 @@ The owner decided on 2026-11-30 (`owner-review.md`, 09:10 entry):
    `metrics/awaiting-pending.txt`, whose first line names the corpus pin. The list is a ratchet: only
    `--update-awaiting-pending` at a new pin adds an id (a bump); at the same pin it can only delete one. PR CI keeps
    that against the base branch: `--list-changes` exits 3 when the file gains an id at the pin of the base file. The area
-   issue serves the pinned shapes and deletes the entry and its line. The bump tool opens or updates the area issues
-   itself (`tools/corpus_bump_area_issues.py`, run by `tools/corpus_bump.sh` and the bump bot): one open issue per
-   area, found by its stable title "Serve the awaited corpus tests of area <area> (ADR-081)"; its body is replaced by
-   the area's current list at each bump. `--dry-run` prints the titles and bodies and calls nothing.
+   issue serves the pinned shapes and deletes the entry and its line. The bump tool opens, updates and closes the area
+   issues itself (`tools/corpus_bump_area_issues.py --pin SHA`): one open issue per area, found by its stable title
+   "Serve the awaited corpus tests of area <area> (ADR-081)"; its body is replaced by the area's current list at each
+   bump, and the open issue of an area with nothing pending at the new pin is closed. It runs only for a bump that
+   committed: the bot workflow runs it after it opens the bump pull request, `tools/corpus_bump.sh` prints the command
+   for after the commit. `--dry-run` prints the titles and bodies and calls nothing. A bump pull request that is closed
+   unmerged leaves its issue bodies at its pin until the next bump rewrites them.
 
 3. **All awaited tests pass (REMOVE).** The bump tool removes the entry by itself (`--apply-removals`,
    `awaiting_remove.rs` `plan`) only when every one of these holds:
@@ -105,7 +108,7 @@ The owner changes `CLAUDE.md` himself; the pull request that implements this ADR
 - `crates/al-test-cli/src/awaiting.rs` unit tests: the three verdicts, the per-area lists.
 - `crates/al-test-cli/src/awaiting_pending.rs` unit tests: the ratchet over `metrics/awaiting-pending.txt`.
 - `crates/al-test-cli/src/awaiting_remove.rs` unit tests: the automatic plan and each reason it falls back to a person.
-- `crates/al-test-cli/tests/suite/corpus_bump_area_issues.rs`: the area issues, updated by title, opened, dry run.
+- `crates/al-test-cli/tests/suite/corpus_bump_area_issues.rs`: the area issues, updated by title, opened, closed when nothing is pending, dry run.
 - `crates/al-test-cli/src/pass_loss.rs` unit tests: the table (true, not shown wrong, contradicted) and the blocking
   passes among added lines; `awaiting.rs` `a_failing_awaited_test_says_fix_the_code`: the BLOCK ids read back.
 - `crates/al-test-cli/tests/corpus_harness.rs` `list_changes_refuses_a_lost_pass_line_when_the_pin_moves` (exit 6)

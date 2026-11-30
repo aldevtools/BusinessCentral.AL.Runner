@@ -224,7 +224,8 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
   cargo build --release -q -p al-test-cli
   # ADR-081: wrong values block, landed entries whose tests all pass are removed by the tool when that is automatic
   # (else their edits are printed), tests not run yet are serving pending (per area, kept in
-  # metrics/awaiting-pending.txt, which this new pin may extend, with one runner issue per area).
+  # metrics/awaiting-pending.txt, which this new pin may extend; the workflow updates one runner issue per area from
+  # OUT/awaiting.txt once the bump pull request is open).
   # It runs before the diff: the pass-loss table reads its BLOCK verdicts, the assumptions the new pin contradicts
   # (--pass-loss-awaiting, ADR-081 decision 1).
   keep awaiting ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals
@@ -238,8 +239,6 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
   keep diff ./target/release/al-test-cli --root . --all-versions --require-dotnet --baseline-diff \
     --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml" \
     --pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt"
-  # One runner issue per area for the awaited tests that do not run yet (ADR-081 decision 2).
-  keep area-issues python3 -I "$here/corpus_bump_area_issues.py" "$out/awaiting.txt"
   keep gates cargo test -q -p al-version --test gate_completeness
   keep harness cargo test -q --release -p al-test-cli --test corpus_harness
   keep golden cargo test -q --release -p al-test-cli --test corpus_resolve_deps -- --ignored

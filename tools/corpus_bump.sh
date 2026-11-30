@@ -20,8 +20,8 @@
 #      amendment 1). Before the list passes: the assumptions whose awaited corpus pin is now in the corpus
 #      (al-test-cli --awaiting-assumptions --update-awaiting-pending --apply-removals: wrong values, entries removed by
 #      the tool or edits to apply by hand, and the awaited tests that do not run yet, per area, kept in
-#      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py). The last list
-#      pass also prints the pass-loss table (ADR-081: the passes of the old pin each version lost, from the old pin's
+#      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py, whose command
+#      it prints for after the commit). The last list pass also prints the pass-loss table (ADR-081: the passes of the old pin each version lost, from the old pin's
 #      pass-rate report written before the pin moved; a lost pass blocks unless it is a flagged pass of an assumption
 #      the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
 #   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
@@ -148,9 +148,9 @@ pending_file="$(mktemp)"
 # --apply-removals removes the entry by itself when its removal is automatic (awaiting_remove.rs: the entry sets
 # awaited_cover_gates and is named only by one-line marks and citation tokens); else it prints the edits and why, and
 # the check fails; awaited tests that do not run yet are serving pending: the entry stays,
-# metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens or
-# updates one runner issue per area from the "pending-serve <area>:" lines (the bot path, CORPUS_BUMP_LISTS=0, does
-# it in tools/corpus_bump_bot.sh). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the
+# metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens,
+# updates or closes one runner issue per area from the "pending-serve <area>:" lines, after the bump commits (the
+# script prints the command; the bot path, CORPUS_BUMP_LISTS=0, runs it in its workflow once the pull request is open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the
 # assumptions the new pin contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step it runs after it.
 awaiting_check() {
   echo "assumptions waiting for a corpus pin:"
@@ -262,8 +262,10 @@ fi
 echo "serving pending, per area (one runner issue per area):"
 grep -E "^pending-serve " "$pending_file" | sed 's/^/  /' || echo "  none"
 if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
-  python3 -I "$here/corpus_bump_area_issues.py" "$pending_file" \
-    || todo+=("area issues: tools/corpus_bump_area_issues.py failed (above); open or update them by hand")
+  # The area issues follow only a committed bump (ADR-081 decision 2): keep the output, print the command.
+  kept="$HOME/.cache/al-runtime/corpus-bump/awaiting-${sha:0:12}.txt"
+  mkdir -p "${kept%/*}" && cp "$pending_file" "$kept"
+  echo "after the bump commit, update the area issues: python3 -I tools/corpus_bump_area_issues.py --pin $sha $kept"
 fi
 if [ -n "$body" ] && [ -f "$body" ]; then
   {

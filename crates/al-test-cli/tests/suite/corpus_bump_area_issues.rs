@@ -1,5 +1,6 @@
 //! `tools/corpus_bump_area_issues.py` (ADR-081 decision 2): one runner issue per area for the awaited tests that do
-//! not run yet, found by its stable title and updated, or opened; `--dry-run` only prints. A fake `gh` logs its calls.
+//! not run yet, found by its stable title and updated, or opened; the open issue of an area with nothing pending at the
+//! pin is closed; `--dry-run` only prints. A fake `gh` logs its calls.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,14 +15,15 @@ pending-serve streams: \"STR X\"/One (assumption `a`)\n\
 pending-serve records: \"REC Y\"/Two, \"REC Y\"/Three (assumption `b`)\n\
 pending-serve streams: \"STR Z\"/Four (assumption `c`)\n";
 
-/// A fake `gh` that logs each call and its stdin, and lists one open issue: the title of the streams area.
+/// A fake `gh` that logs each call and its stdin, and lists three open issues: the streams area, a title that only
+/// starts like one, and the pages area, which has nothing pending.
 fn fake_gh(dir: &Path) -> PathBuf {
     let gh = dir.join("gh");
     let d = dir.display();
     std::fs::write(
         &gh,
         format!(
-            "#!/bin/sh\necho \"$*\" >> {d}/calls\ncase \"$*\" in\n  *\"issue list\"*) echo '[{{\"number\": 42, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081)\"}}, {{\"number\": 43, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081) old\"}}]';;\n  *) cat >> {d}/bodies;;\nesac\n"
+            "#!/bin/sh\necho \"$*\" >> {d}/calls\ncase \"$*\" in\n  *\"issue list\"*) echo '[{{\"number\": 42, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081)\"}}, {{\"number\": 43, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081) old\"}}, {{\"number\": 44, \"title\": \"Serve the awaited corpus tests of area pages (ADR-081)\"}}]';;\n  *) cat >> {d}/bodies;;\nesac\n"
         ),
     )
     .unwrap();
@@ -29,9 +31,15 @@ fn fake_gh(dir: &Path) -> PathBuf {
     gh
 }
 
+const PIN: &str = "0123456789abcdef0123456789abcdef01234567";
+
 fn run(dir: &Path, args: &[&str]) -> (i32, String) {
+    run_on(dir, args, PENDING)
+}
+
+fn run_on(dir: &Path, args: &[&str], pending_text: &str) -> (i32, String) {
     let pending = dir.join("pending.txt");
-    std::fs::write(&pending, PENDING).unwrap();
+    std::fs::write(&pending, pending_text).unwrap();
     let out = Command::new("python3")
         .arg("-I")
         .arg(script())
@@ -51,11 +59,11 @@ fn run(dir: &Path, args: &[&str]) -> (i32, String) {
 #[test]
 fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one() {
     let dir = tempfile::tempdir().unwrap();
-    let (code, out) = run(dir.path(), &[]);
+    let (code, out) = run(dir.path(), &["--pin", PIN]);
     assert_eq!(code, 0, "{out}");
     let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
     let calls: Vec<&str> = calls.lines().collect();
-    assert_eq!(calls.len(), 3, "{calls:#?}");
+    assert_eq!(calls.len(), 4, "{calls:#?}");
     assert!(
         calls[0].starts_with("issue list --repo aldevtools/BusinessCentral.AL.Runner --state open"),
         "{calls:#?}"
@@ -68,6 +76,11 @@ fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one() {
     assert_eq!(
         calls[2],
         "issue create --repo aldevtools/BusinessCentral.AL.Runner --title Serve the awaited corpus tests of area records (ADR-081) --body-file -"
+    );
+    // The pages area has nothing pending at this pin: its issue is closed. Issue 43 is not an area title.
+    assert_eq!(
+        calls[3],
+        "issue close 44 --repo aldevtools/BusinessCentral.AL.Runner --comment None pending at corpus pin 0123456789ab: the bump served or removed every awaited test of area pages."
     );
     let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
     assert!(
@@ -87,12 +100,22 @@ fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one() {
     );
     assert!(out.contains("opened: records"), "{out}");
     assert!(out.contains("updated: streams #42"), "{out}");
+    assert!(out.contains("closed: pages #44"), "{out}");
+    assert!(bodies.contains("at corpus pin 0123456789ab"), "{bodies}");
+}
+
+#[test]
+fn the_pin_is_required() {
+    let dir = tempfile::tempdir().unwrap();
+    let (code, out) = run(dir.path(), &[]);
+    assert_eq!(code, 2, "{out}");
+    assert!(!dir.path().join("calls").exists(), "ran without a pin");
 }
 
 #[test]
 fn a_dry_run_only_prints() {
     let dir = tempfile::tempdir().unwrap();
-    let (code, out) = run(dir.path(), &["--dry-run"]);
+    let (code, out) = run(dir.path(), &["--dry-run", "--pin", PIN]);
     assert_eq!(code, 0, "{out}");
     assert!(!dir.path().join("calls").exists(), "a dry run called gh");
     assert!(
@@ -105,18 +128,19 @@ fn a_dry_run_only_prints() {
     );
 }
 
+/// Nothing pending at the pin: every open area issue is closed, none opened.
 #[test]
-fn no_pending_line_calls_nothing() {
+fn no_pending_line_closes_every_open_area_issue() {
     let dir = tempfile::tempdir().unwrap();
-    let empty = dir.path().join("empty.txt");
-    std::fs::write(&empty, "assumption `a`: the pin landed: remove the assumption\n").unwrap();
-    let out = Command::new("python3")
-        .arg("-I")
-        .arg(script())
-        .arg(&empty)
-        .env("CORPUS_BUMP_GH", fake_gh(dir.path()))
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(0));
-    assert!(!dir.path().join("calls").exists());
+    let (code, out) = run_on(
+        dir.path(),
+        &["--pin", PIN],
+        "assumption `a`: the pin landed: remove the assumption\n",
+    );
+    assert_eq!(code, 0, "{out}");
+    let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
+    let calls: Vec<&str> = calls.lines().collect();
+    assert_eq!(calls.len(), 3, "{calls:#?}");
+    assert!(calls[1].starts_with("issue close 42 "), "{calls:#?}");
+    assert!(calls[2].starts_with("issue close 44 "), "{calls:#?}");
 }

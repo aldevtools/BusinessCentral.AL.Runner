@@ -587,6 +587,10 @@ fn the_bump_reports_the_old_pin_first_and_prints_the_pass_loss_and_pending_lists
     assert!(script.contains("--awaiting-assumptions --update-awaiting-pending"));
     assert!(script.contains(r#"grep -E "^pending-serve " "$pending_file""#));
     assert!(script.contains("## Serving pending, per area (ADR-081)") && script.contains("## Pass loss (ADR-081)"));
+    // The area issues move only after the bump commits (ADR-081 decision 2): the hand path keeps the awaiting output
+    // and prints the command, it calls no `gh` itself.
+    assert!(!script.contains(r#"python3 -I "$here/corpus_bump_area_issues.py""#), "the hand bump writes no issue");
+    assert!(script.contains(r#"tools/corpus_bump_area_issues.py --pin $sha $kept"#));
 }
 
 /// The bump finishes itself: golden files regenerated and named for the commit, the lists pruned again after them,
