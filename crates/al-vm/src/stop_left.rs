@@ -210,6 +210,20 @@ impl crate::Session {
         ))
     }
 
+    /// What the ends of transactions and the transaction type leave that no row of the session field table compares, as
+    /// the debug format writes it: the count of ended transactions (`TxState::ended`, a Commit or a rollback), of Commits,
+    /// what the last one wrote and made durable, and the transaction type with what it rests on (`TxState::type_origin`,
+    /// which a Commit marks, `transaction_type.rs` `keep_type_at_commit`). Two equal lines around code tell that the code
+    /// ended no transaction and set no type (al-testrun `suite_rows.rs`); a Commit on a clear transaction leaves the open
+    /// transaction's line ([`Session::open_tx_line_but_reads`]) as it was.
+    pub fn tx_ends_line(&self) -> String {
+        let tx = &self.tx;
+        crate::state_render::content(&(
+            (tx.ended, self.commits, tx.last_commit_wrote, tx.committed_row_version),
+            (tx.transaction_type, tx.type_origin),
+        ))
+    }
+
     /// [`Session::code_left`] after a set-back of stopped Company Triggers: the session fields by
     /// [`Session::left_by_stop`], which puts the noted isolated storage keys and the count of bound instances back.
     pub fn left_by_stopped_code(&mut self, before: BeforeCode) -> CodeLeft {

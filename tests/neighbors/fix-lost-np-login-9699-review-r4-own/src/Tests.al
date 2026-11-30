@@ -14,7 +14,7 @@ codeunit 61580 "NR Install"
     end;
 }
 
-codeunit 61581 "NR Flag Tests"
+codeunit 61581 "NR Own Tests"
 {
     Subtype = Test;
 

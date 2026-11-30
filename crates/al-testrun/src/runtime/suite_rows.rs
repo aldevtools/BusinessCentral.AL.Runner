@@ -156,18 +156,20 @@ pub(crate) fn write(
 
 /// The session before a setup ask of Test Runner table `table` (object index), for [`ask_left_nothing`]: what code left
 /// (al-vm `stop_left.rs` `BeforeCode`), the store's change counter, whether the table's setup was asked already, the
-/// setups of the other tables and the open transaction but for its count of database reads.
-struct BeforeAsk {
+/// setups of the other tables, the open transaction but for its count of database reads, and what the ends of
+/// transactions and the transaction type left (al-vm `stop_left.rs` `tx_ends_line`).
+pub(super) struct BeforeAsk {
     code: al_vm::stop_left::BeforeCode,
     since: u64,
     table: usize,
     cached: bool,
     setups: String,
     tx: String,
+    ended: String,
 }
 
 impl BeforeAsk {
-    fn of(session: &mut Session, table: usize) -> Self {
+    pub(super) fn of(session: &mut Session, table: usize) -> Self {
         BeforeAsk {
             code: session.before_code(),
             since: session.store_mut().change_counter(),
@@ -175,6 +177,7 @@ impl BeforeAsk {
             cached: session.global_setup_cached(table),
             setups: session.global_setups_line_without(table),
             tx: session.open_tx_line_but_reads(),
+            ended: session.tx_ends_line(),
         }
     }
 
@@ -184,7 +187,8 @@ impl BeforeAsk {
     ///   are as they were. The new entry is the ask's answer, which turns nothing on ([`ask_left_nothing`]), so a later
     ///   write of the table runs no global trigger with or without it (al-vm `globaltriggers.rs` `global_known_off`).
     /// - `tx.open`: the open transaction is as it was but for its count of database reads (al-vm `stop_left.rs`
-    ///   `open_tx_line_but_reads`): the ask added no write, lock, locking read, read after a rollback or deferred error.
+    ///   `open_tx_line_but_reads`): the ask added no write, lock, locking read, read after a rollback or deferred error
+    ///   (and ended no transaction, [`ask_left_nothing`]).
     ///   Before the second table's ask it holds the step's own reset of the first table. `write` ends with the runner's
     ///   own Commit, which clears it before any test code runs. Until then the step's deletes and inserts run on it; of
     ///   what the ask added, only the count of database reads is there, and its one reader, the locking read cell of the
@@ -192,7 +196,7 @@ impl BeforeAsk {
     ///   `locking_read_cell`, `records/stale_rule.rs` `stale_verdict`).
     ///
     /// Every other row is none.
-    fn own_effect(&self, session: &Session, field: &str) -> bool {
+    pub(super) fn own_effect(&self, session: &Session, field: &str) -> bool {
         match (field, self.cached) {
             ("events.global_setups", false) => session.global_setups_line_without(self.table) == self.setups,
             ("tx.open", _) => session.open_tx_line_but_reads() == self.tx,
@@ -210,9 +214,11 @@ impl BeforeAsk {
 /// sequence and group 1 filters, and every row of the session field table (the last error, the notifications sent and
 /// the rest of the UI state, ...) but the two rows of the ask's own effect ([`BeforeAsk::own_effect`]), the noted
 /// isolated storage keys and the count of bound instances, hold what they held; besides, no row was written since the
-/// store's change counter, no platform table write is pending, and no manual binding is live, whose instance's temporary
-/// rows no stamp takes. NP Retail's asks of 130450 and 130451 have this shape (measured on its suite, PR 9703 rounds 4
-/// and 5: the two own rows change, no other); every other shape is refused (`write`).
+/// store's change counter, no platform table write is pending, no manual binding is live, whose instance's temporary
+/// rows no stamp takes, and the ask ended no transaction (no Commit, no rollback) and set no transaction type
+/// (`BeforeAsk::ended`), which no row compares: a Commit on a clear transaction leaves every row as it was. NP Retail's
+/// asks of 130450 and 130451 have this shape (measured on its suite, PR 9703 rounds 4 to 6: the two own rows change, no
+/// other); every other shape is refused (`write`).
 fn ask_left_nothing(session: &mut Session, asked: &al_vm::TriggersAsked, before: &BeforeAsk) -> bool {
     let al_vm::TriggersAsked {
         turns_on: false,
@@ -227,7 +233,8 @@ fn ask_left_nothing(session: &mut Session, asked: &al_vm::TriggersAsked, before:
     let unbound = session.bound_subscriptions().is_empty();
     let store = session.store_mut();
     let rows = (store.tables_changed_since(before.since), store.virtual_write_pending());
-    nothing && rows == (Default::default(), false) && unbound
+    let ended = session.tx_ends_line() == before.ended;
+    nothing && rows == (Default::default(), false) && unbound && ended
 }
 
 /// The entry of `partner_login::ROW_STEP_KEPT` whose mark the single instance of codeunit `c` carries.

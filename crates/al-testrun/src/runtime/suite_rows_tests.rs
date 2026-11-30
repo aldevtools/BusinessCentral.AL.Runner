@@ -147,10 +147,16 @@ fn compiled(src: &str) -> (Arc<Engine>, Lowered) {
 }
 
 fn codeunit(l: &Lowered, id: u32) -> usize {
-    l.program
-        .objects
-        .iter()
-        .position(|o| o.id == Some(id) && o.kind == al_ir::ObjKind::Codeunit)
+    object(l, id, al_ir::ObjKind::Codeunit)
+}
+
+fn table(l: &Lowered, id: u32) -> usize {
+    object(l, id, al_ir::ObjKind::Table)
+}
+
+fn object(l: &Lowered, id: u32, kind: al_ir::ObjKind) -> usize {
+    (l.program.objects.iter())
+        .position(|o| o.id == Some(id) && o.kind == kind)
         .unwrap()
 }
 
@@ -183,12 +189,7 @@ fn run_from(
 
 /// A baseline whose "Test Method Line" holds `n` lines of an earlier codeunit, as a carry chain hands them on.
 fn baseline_with_lines(engine: &Arc<Engine>, l: &Lowered, n: i32) -> al_vm::Baseline {
-    let table = l
-        .program
-        .objects
-        .iter()
-        .position(|o| o.id == Some(130450) && o.kind == al_ir::ObjKind::Table)
-        .unwrap();
+    let table = table(l, 130450);
     let mut s = Session::new(engine.clone());
     for i in 1..=n {
         s.insert_row(
@@ -370,9 +371,7 @@ codeunit 60483 "Cache Reader"
 /// partner-login-wrapper-empty-cache, as the login does.
 fn kept_session(engine: &Arc<Engine>, l: &Lowered, cache: usize) -> Session {
     let mut s = Session::new(engine.clone());
-    let spec = (l.program.objects.iter())
-        .position(|o| o.id == Some(60470) && o.kind == al_ir::ObjKind::Table)
-        .unwrap();
+    let spec = table(l, 60470);
     s.ask_database_triggers(spec).expect("asked");
     s.mark_single_assumed(
         cache,
@@ -600,6 +599,28 @@ fn a_runner_table_ask_that_reads_a_kept_global_and_database_rows_writes_the_rows
     assert_eq!(super::suite_rows::write(&mut s, runner, test, &[]).err(), None);
 }
 
+// The setups row of the ask's own effect (`suite_rows.rs` `BeforeAsk::own_effect`) holds only when the asked table's
+// setup was not cached before the ask and the setups of every other table are as they were (review round 5 of PR 9703,
+// LOW 1): a second ask of the same table, or an ask that also caches another table's setup, is not the ask's own.
+#[test]
+fn the_setups_row_is_the_asks_own_effect_only_for_a_first_ask_of_that_table_alone() {
+    let src = format!("{FLIPPER}{}", test_codeunit(60480, ""));
+    let (engine, l) = compiled(&src);
+    let (lines, suites, cache) = (table(&l, 130450), table(&l, 130451), codeunit(&l, 60488));
+    let own = |s: &mut Session, asks: &[usize]| {
+        let before = super::suite_rows::BeforeAsk::of(s, lines);
+        for &t in asks {
+            s.ask_database_triggers(t).expect("asked");
+        }
+        before.own_effect(s, "events.global_setups")
+    };
+    let mut s = kept_session(&engine, &l, cache);
+    assert!(own(&mut s, &[lines]), "a first ask of the table alone");
+    assert!(!own(&mut s, &[lines]), "the table's setup was cached before");
+    let mut s = kept_session(&engine, &l, cache);
+    assert!(!own(&mut s, &[lines, suites]), "another table's setup changed");
+}
+
 /// Codeunits the kept cache's setup subscriber reaches in the variants of
 /// `a_runner_table_ask_that_reads_a_kept_global_and_leaves_anything_refuses_the_rows`: an unmarked SingleInstance
 /// codeunit with a temporary record, a codeunit that is not SingleInstance, and a manual subscriber a SingleInstance
@@ -699,6 +720,12 @@ fn a_runner_table_ask_that_reads_a_kept_global_and_leaves_anything_refuses_the_r
         // holds a lock and no row write, and database reads beside another changed row of the table, refuse.
         ("Row.LockTable();", false),
         ("if Row.IsEmpty() then; Loader.Load();", false),
+        // An ended transaction (`suite_rows.rs` `BeforeAsk::ended`): a Commit on a clear transaction, and one after
+        // database reads, which leaves the open transaction's line as it was (review round 5 of PR 9703, HIGH 1).
+        ("Commit();", false),
+        ("if Row.IsEmpty() then; Commit();", false),
+        ("CurrentTransactionType(TransactionType::Snapshot);", false),
+        ("LockTimeout(false);", false),
     ] {
         // Only the runner's first table: the session's own asks before the step (`kept_session`) run none of it.
         let only_runner = format!("if TableId = Database::\"Test Method Line\" then begin {body} end;");
