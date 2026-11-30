@@ -306,6 +306,7 @@ macro_rules! session_fields {
                 depth => |s: &Session| s.depth == 0,
                 xp_pass_views => |s: &Session| s.xp_pass_views.is_empty(),
                 frames => |s: &Session| s.frames.is_empty(),
+                runner_steps => |s: &Session| s.runner_steps == 0,
                 // Set and cleared around one interface call (`run_iface`): false whenever no call runs.
                 next_interface_call => |s: &Session| !s.next_interface_call,
                 // Set by `run_call` and taken by the callee's frame or cleared after the call: empty whenever no call

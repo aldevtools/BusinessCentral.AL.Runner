@@ -1,0 +1,6 @@
+# key	entry
+# Served, flagged: a read from test code and a test that reads nothing.
+NL Rows Tests::ReadsCache	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Rows Tests::ReadsNothing	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+# Main's refusal, flagged: the read in OnBeforeTestRun of the runner of this app.
+NL Rows Tests::ReadsInBefore	ASSUMED partner-login-enum-list-cache (corpus PR 1721)

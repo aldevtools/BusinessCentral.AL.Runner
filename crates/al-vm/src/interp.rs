@@ -1198,7 +1198,7 @@ impl Session {
     pub(crate) fn global_value(&mut self, i: usize, f: &Frame) -> Result<Value, Signal> {
         self.alias_access(i, f)?;
         if let Some(mark) = &f.instance.borrow().unmeasured {
-            crate::single_unmeasured::read(mark)?;
+            self.single_marked_read(mark)?;
             self.marked_read(f.object);
         }
         self.single_read(&f.instance, i);
