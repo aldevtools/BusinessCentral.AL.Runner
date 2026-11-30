@@ -194,7 +194,7 @@ impl Session {
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
                 // A read-only control bound to an element of an array of the page has only its setter (issue 9655), and only the
-                // properties the cells give it: ApplicationArea, Editable = false, and a CaptionClass (:688) or a ToolTip (:772)
+                // properties the cells give it: ApplicationArea, Editable = false, and a CaptionClass (:691) or a ToolTip (:775)
                 // (review of al-runner PR 9693, 2026-11-30 09:17Z).
                 ir::ControlKind::Field if wide && Self::coded_array_element_binding(&engine, object, c) => {
                     c.props.iter().all(|(k, v)| match k.as_str() {
@@ -1115,10 +1115,14 @@ impl Session {
     }
 
     /// Whether field control `control` of page `object` is bound, read-only, to an element of an array variable of the page at a
-    /// constant index, as the control of ListNewLineExtraCodeCodedArrayElementControl.al is (`Extra[1]`, corpus pull request
-    /// 1693, open, al-runner issue 9655: the repro :688, without its CaptionClass :702, the element set in OnAfterGetRecord
-    /// :716, arrays of Text[30] :786): its binding is exactly that element of an array of Text. A comparison of the element and
-    /// an array of another type are the neighbors (ReviewNeighbors.al). A page with such a control runs under
+    /// constant index, as the controls of ListNewLineExtraCodeCodedArrayElementControl.al are (corpus pull request 1693, open,
+    /// al-runner issue 9655), in a shape the cells measure, by equality (review of al-runner PR 9693, 2026-11-30 16:19Z):
+    /// `Extra[1]` of an `array[2] of Text`, with CaptionClass `ExtraCaption[1]` :691 or without :705, the element set in
+    /// OnAfterGetRecord :719, with a ToolTip :775; `Extra[1]` of an `array[2] of Text[30]` with that CaptionClass :789, :803; and
+    /// `Extra[1]` to `Extra[19]` of an `array[30] of Text[30]`, each with CaptionClass `ExtraCaption[n]` :859. The CaptionClass is
+    /// the element at the same index of an array of the same type. A comparison of the element, an array of Decimal, `Extra[2]`
+    /// of two elements, an index outside the array, three elements, Text[250] and `Extra[20]` of thirty are the neighbors
+    /// (ReviewNeighbors.al, IndexNeighbors.al). A page with such a control runs under
     /// `list-new-line-extra-code-coded-array-element-control` from its open on.
     pub(super) fn coded_array_element_binding(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
         let ir::Binding::Expr(r) = control.binding else {
@@ -1127,25 +1131,50 @@ impl Session {
         let Some(o) = engine.program.objects.get(object) else {
             return false;
         };
-        let Some(routine) = o.routines.get(r) else {
+        // `exit(<array>[<constant>])` of routine `r`: the array's global slot and the index.
+        let element = |r: usize| -> Option<(usize, i32)> {
+            let stmts = o.routines.get(r)?.body.stmts();
+            let [ir::Stmt::Exit(Some(e))] = stmts.as_slice() else {
+                return None;
+            };
+            let mut e = e;
+            while let ir::Expr::Convert(_, x) = e {
+                e = x;
+            }
+            let ir::Expr::Load(ir::Place::Index(base, index)) = e else {
+                return None;
+            };
+            let ir::Place::Global(g) = **base else {
+                return None;
+            };
+            match index.as_slice() {
+                [ir::Expr::Const(ir::Const::Integer(i))] => Some((g, *i)),
+                _ => None,
+            }
+        };
+        let Some((g, i)) = element(r) else {
             return false;
         };
-        let stmts = routine.body.stmts();
-        let [ir::Stmt::Exit(Some(e))] = stmts.as_slice() else {
+        let ty = o.globals.get(g).map(|s| &s.ty);
+        let Some(RtType::Array(dims, el)) = ty else {
             return false;
         };
-        let mut e = e;
-        while let ir::Expr::Convert(_, x) = e {
-            e = x;
+        let RtType::Text(len) = **el else {
+            return false;
+        };
+        let caption = match control.prop("captionclass") {
+            None => None,
+            Some(ir::PropVal::Routine(c)) => match element(*c) {
+                Some((g2, j)) if j == i && g2 != g && o.globals.get(g2).map(|s| &s.ty) == ty => Some(true),
+                _ => Some(false),
+            },
+            Some(_) => Some(false),
+        };
+        match (dims.as_slice(), len, i) {
+            ([2], None, 1) => caption != Some(false),
+            ([2], Some(30), 1) | ([30], Some(30), 1..=19) => caption == Some(true),
+            _ => false,
         }
-        let ir::Expr::Load(ir::Place::Index(base, index)) = e else {
-            return false;
-        };
-        let ir::Place::Global(g) = **base else {
-            return false;
-        };
-        matches!(index.as_slice(), [ir::Expr::Const(_)])
-            && matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Array(_, el)) if matches!(**el, RtType::Text(_)))
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
