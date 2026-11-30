@@ -5,10 +5,7 @@ ExistingSequenceAsserterror => {
     probe: "Corpus PR 1573 (open), tests/al-language-isolation-probe/src/SqExistingRestart.al with the fixture SqExistingRestartFixture.al, measured on a local BC of the newest supported major under runners 130450 and 61301, the same under both and on a second run: undone after a Record write, in a test that passes (RE5 :1224) and in one that fails after the asserterror (RE :892, RE2 :976 the write inside the asserterror, DE :2487 a Delete); kept with nothing reached since the step (RE4 :1142 the test passes; RE3 :1059 the test fails at once after the asserterror and the failed test's rollback keeps it).",
     awaiting: Awaiting {
         issues: &[8972],
-        files: &[
-            "tests/al-language-isolation-probe/src/SqExistingRestart.al",
-            "tests/al-language-isolation-probe/src/SqExistingRestartFixture.al",
-        ],
+        cases: &[r#"corpus-pr1573:"LT SQE RA""#, r#"corpus-pr1573:"LT SQE RB""#, r#"corpus-pr1573:"LT SQE RB2""#, r#"corpus-pr1573:"LT SQE RR""#, r#"corpus-pr1573:"LT SQE RO""#, r#"corpus-pr1573:"LT SQE RC""#, r#"corpus-pr1573:"LT SQE RC2""#, r#"corpus-pr1573:"LT SQE RC3""#, r#"corpus-pr1573:"LT SQE RC4""#, r#"corpus-pr1573:"LT SQE RC5""#, r#"corpus-pr1573:"LT SQE RE""#, r#"corpus-pr1573:"LT SQE RE2""#, r#"corpus-pr1573:"LT SQE RE3""#, r#"corpus-pr1573:"LT SQE RE4""#, r#"corpus-pr1573:"LT SQE RE5""#, r#"corpus-pr1573:"LT SQE RP""#, r#"corpus-pr1573:"LT SQE RP2""#, r#"corpus-pr1573:"LT SQE RW""#, r#"corpus-pr1573:"LT SQE RN""#, r#"corpus-pr1573:"LT SQE XB""#, r#"corpus-pr1573:"LT SQE XN""#, r#"corpus-pr1573:"LT SQE DA""#, r#"corpus-pr1573:"LT SQE DB""#, r#"corpus-pr1573:"LT SQE DB2""#, r#"corpus-pr1573:"LT SQE DR""#, r#"corpus-pr1573:"LT SQE DC""#, r#"corpus-pr1573:"LT SQE DC2""#, r#"corpus-pr1573:"LT SQE DC3""#, r#"corpus-pr1573:"LT SQE DC4""#, r#"corpus-pr1573:"LT SQE DE""#, r#"corpus-pr1573:"LT SQE DP""#, r#"corpus-pr1573:"LT SQE DP2""#, r#"corpus-pr1573:"LT SQE DI""#, r#"corpus-pr1573:"LT SQE DN""#, r#"corpus-pr1573:"LT SQE SA""#, r#"corpus-pr1573:"LT SQE SB""#, r#"corpus-pr1573:"LT SQE SC""#, r#"corpus-pr1573:"LT SQE SD""#, r#"corpus-pr1573:"LT SQE SE""#, r#"corpus-pr1573:"LT SQE SN""#, r#"corpus-pr1573:table:"LT SQE Row""#],
         since: "2026-11-25",
     },
 }

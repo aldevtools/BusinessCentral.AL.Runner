@@ -5,7 +5,7 @@ MovedTableStubOfDependency => {
     probe: "XApp A gets a table and XApp B its Moved stub (MovedTo XApp A); a main app test inserts a row by name and reads it with Get and RecordRef.Open by id (corpus PR 1363, tests/al-language/table-objects/moved-tables/MvMovedTableTests.al).",
     awaiting: Awaiting {
         issues: &[7914],
-        files: &["tests/al-language/table-objects/moved-tables/MvMovedTableTests.al"],
+        cases: &[r#"corpus-pr1363:"MV Moved Table Tests""#],
         since: "2026-11-12",
     },
 }

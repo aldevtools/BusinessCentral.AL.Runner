@@ -5,7 +5,7 @@ SetRangeBoolIntoText => {
     probe: "Pin corpus PRs 1575 and 1552 with the next corpus bump. Refused, not measured: Record.SetRange with a typed value (a Boolean variable or a literal) or two values, Record.SetFilter, FieldRef.SetFilter with another filter text or more values, FieldRef.SetRange with a Variant and a typed value, a FieldRef of a KeyRef, a session in another language, a FlowField, FlowFilter or system field, a temporary table or another filter group; the refusal names this entry.",
     awaiting: Awaiting {
         issues: &[9026, 9205],
-        files: &["tests/al-language/recordref-fieldref/fieldref/SrcFilterBoolIntoText.al"],
+        cases: &[r#"corpus-pr1575:"SBT Bool Into Text Tests""#],
         since: "2026-11-24",
     },
 }

@@ -5,10 +5,7 @@ BgTaskInsertQueue => {
     probe: "Corpus pull request 1459 (merged, not pinned yet), tests/al-language/pages/background-tasks/BgTaskInsertQueue.al:234-481, 16 tests, and corpus pull request 1489 (open), the same file :548-879, 18 tests; 34 of 34 green on a local Business Central 29.1 container, 3 runs; and corpus pull request 1498 (merged at c83004ed, not pinned yet), tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:583 (a ReadCommitted Count leaves the queued row out) and :606 (a ReadCommitted Get does not find it).",
     awaiting: Awaiting {
         issues: &[8491],
-        files: &[
-            "tests/al-language/pages/background-tasks/BgTaskInsertQueue.al",
-            "tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al",
-        ],
+        cases: &[r#"corpus-pr1459:"IQ Tests""#, r#"corpus-pr1498:"RL Tests""#, r#"corpus-pr1498:"RL More Tests""#, r#"corpus-pr1498:"RL Queue Count Tests""#, r#"corpus-pr1498:"RL Queue Get Tests""#],
         since: "2026-11-19",
     },
 }

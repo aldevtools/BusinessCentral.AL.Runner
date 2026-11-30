@@ -5,7 +5,7 @@ EnumBlankTextNamedBlankCaption => {
     probe: "Corpus PR 1577 (open), format-evaluate/EvalOptionBlankCaptions.al OBC_Enum_Last, OBC_Enum_SpaceMid, OBC_Enum_TwoBlank, OBC_Enum_EmptyMid and OBC_Enum_Field; corpus PR 1306 (merged), EvalNamedBlankCaption.al.",
     awaiting: Awaiting {
         issues: &[8354, 8356],
-        files: &["tests/al-language/format-evaluate/EvalNamedBlankCaption.al", "tests/al-language/format-evaluate/EvalOptionBlankCaptions.al"],
+        cases: &[r#"corpus-pr1306:"LT NB Evaluate""#, r#"corpus-pr1577:"LT OBC Evaluate""#, r#"corpus-pr1577:"LT OBC Evaluate More""#],
         since: "2026-11-25",
     },
 }

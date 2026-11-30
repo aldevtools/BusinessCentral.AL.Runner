@@ -5,7 +5,7 @@ AtFilterEMatchesEAcute => {
     probe: "Corpus PR 1429 (draft, observe form), record/filters/FilterCollationNordic.al: `@` filters against values with `É`, `é`, `È`, `Ä`, `ä`, `Æ`, `ø` and the filter letter with and without its accent, with and without wildcards, on a Text and a Code field, on every supported major.",
     awaiting: Awaiting {
         issues: &[8196],
-        files: &["tests/al-language/record/filters/FilterCollationNordic.al"],
+        cases: &[r#"corpus-pr1429:"Filter Collation Nordic""#],
         since: "2026-11-17",
     },
 }

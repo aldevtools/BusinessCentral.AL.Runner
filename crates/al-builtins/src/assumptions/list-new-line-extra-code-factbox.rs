@@ -5,7 +5,7 @@ ListNewLineExtraCodeFactbox => {
     probe: "Corpus pull request 1532 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al: the objects :18-307 and the cells :319-434, 10 tests (the repro :319 and :331; the logging page's reads at each step with the repro's code :344 and :355, only the save :367 and :400, a modify through another record after the save :378 and :412, a field set before the save :389 and :424), and the objects and cells :526-938, 14 tests (after the save a field of Rec set :664, a row of another table inserted :676 or deleted :688, each also with a row before :726, :739, :752; the save without an Update after it :701, with a row before :713; the save, then a field of Rec set, with no Update :766 and :778, or a row of another table inserted :791 and :803, or modified :816 and :826), green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[8734],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al"],
+        cases: &[r#"corpus-pr1532:"LT NK Tests""#, r#"corpus-pr1532:"LT NK More Tests""#],
         since: "2026-11-22",
     },
 }

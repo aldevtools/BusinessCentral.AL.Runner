@@ -5,7 +5,7 @@ ReportColumnFieldAmountPlacesFormat => {
     probe: "Corpus pull request 1652 (merged, not yet pinned) at cf6884b9, tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al: field :35 (AutoFormatType 1, DecimalPlaces 0:3, Caption), undotted column :115 (`DqRow.AmtPlaces`, IncludeCaption = true), line :286 (majors 28 and 29, `#,##0.00`) and :288 (major 27, `#,##0.###`), and the same at :79, :236 and :238 with a dotted item name. The bare column without property over a field without Caption is pinned: reports/dataset/ReportColumnFormatsHeaderRest.al:25, :46, :123, :125. Measured on BC on Linux, on every supported major (the latest minor of each in corpus CI).",
     awaiting: Awaiting {
         issues: &[9392],
-        files: &["tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al"],
+        cases: &[r#"corpus-pr1652:"LT DQ Dotted Qualifier Tests""#, r#"corpus-pr1652:"LT DQ Typed Qualifier Tests""#],
         since: "2026-11-28",
     },
 }

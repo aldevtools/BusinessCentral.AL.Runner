@@ -541,9 +541,9 @@ impl Session {
     fn op_assert(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, from: u16) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_stmt_depth();
-        self.tx.assert_depth += 1;
+        self.tx.assert_frames.push(self.call_stack.len());
         let body = self.run_range::<true>(chunk, f, pc, stop);
-        self.tx.assert_depth -= 1;
+        self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
                 self.refuse_pending_at_assert_end()?;
@@ -617,8 +617,11 @@ impl Session {
         use al_builtins::builtin_id::ids;
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
-                let cu = site.arg.map_or(Value::Null, |r| take(f, r, nl));
-                self.subscription(site.id == ids::SESSION_BINDSUBSCRIPTION_1, cu, site.ret_used)
+                let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
+                let bind = site.id == ids::SESSION_BINDSUBSCRIPTION_1;
+                let new_declared_local =
+                    matches!(&cu, Value::Codeunit(rc) if bind && self.binds_new_declared_local(f, rc));
+                self.subscription(bind, cu, site.ret_used, new_declared_local)
             }
             ids::RECORD_SETCURRFIELDNO_1 => {
                 let rec = match &site.place {
