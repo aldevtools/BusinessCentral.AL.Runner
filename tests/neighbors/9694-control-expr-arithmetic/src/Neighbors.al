@@ -1,6 +1,7 @@
 // Neighbors of al-runner issues 9694 and 9695: the shapes next to the reporters' repros. Codeunit 50140 holds the shapes
 // that run (an answer of main kept, or the new rule on a route or form the repros do not have); codeunit 50141, last, the
-// shapes the probe did not measure, which the runner refuses.
+// shapes the probe did not measure where main fails: they keep main's way, and the runner refuses where the expression
+// raises as AL code (a division by zero) or where main's way is what the test reads.
 
 // A unary minus is no arithmetic for the client: evaluated, No (corpus PR 1706 VisibleNegateFalse).
 page 50120 "Repro Negate Visible"

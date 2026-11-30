@@ -1,4 +1,4 @@
-// The shapes that run: codeunit 50140. The shapes the runner refuses: codeunit 50141, after it.
+// The shapes that run: codeunit 50140. The shapes that keep main's way where main fails: codeunit 50141, after it.
 codeunit 50140 "Repro Arith Neighbors"
 {
     Subtype = Test;
@@ -114,7 +114,8 @@ codeunit 50140 "Repro Arith Neighbors"
     end;
 }
 
-// What BC does here is in the pull request; the runner refuses each shape.
+// What BC does here is in the pull request. Each shape keeps main's way, which fails or reads what BC does not: the runner
+// refuses where the expression raises as AL code, and otherwise gives main's result.
 codeunit 50141 "Repro Arith Refused"
 {
     Subtype = Test;
