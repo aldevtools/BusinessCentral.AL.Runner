@@ -2,4 +2,4 @@
 # One dependency, no tie: a page of an app installed later, Object Name, a filter on Object Name, a platform row (al-runner issue 9807).
 # Main lists a table of an app installed later; head leaves it out (corpus PR 1608). The unmeasured shapes keep main's answer with the mark.
 <baseline>	ASSUMED allobj-in-install,provider-tables-in-install-unmeasured (corpus PR 1608; unmeasured shapes: no probe yet)
-AON Tests::TableOfAnAppInstalledLaterIsNotSeen	ASSUMED allobj-in-install (corpus PR 1608)
+AON Tests::TableOfAnAppInstalledLaterIsNotSeen	ASSUMED allobj-in-install,provider-tables-in-install-unmeasured (corpus PR 1608; the baseline ids count for the test)
