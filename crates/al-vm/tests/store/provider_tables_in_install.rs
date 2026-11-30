@@ -431,17 +431,12 @@ fn a_codeunit_metadata_read_that_keeps_a_platform_row_is_served() {
 /// Corpus PR 1752 (CmFkInstallUnmeasured.al, "Results"): in every install session the unmeasured columns hold the test
 /// session's values, and a filter on one keeps exactly the test session's rows of the apps that have rows. A read of one
 /// from a served row has the test session's value; a filter on one is served from the install listing (no row of the app
-/// installed later). Both mark the unmeasured entry and keep the served footprint.
+/// installed later). Both mark the default and keep the served footprint.
 #[test]
 fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_install_listing() {
     let (want, got, marks, everything) = outside_and_in_install(|b| al_testkit::int(b.run_in("C", "ByTestType")));
     assert_eq!((want, got), (1, 1));
-    for m in [
-        Assumption::InstallPlatformTablesAsSession,
-        Assumption::InstallPlatformTablesAsSession,
-    ] {
-        assert!(marks.contains(&m), "{marks:?}");
-    }
+    assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
     assert!(
         !everything,
         "a filter on an unmeasured column meets only the apps of the rows it keeps"
@@ -458,7 +453,7 @@ fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_insta
 
 /// Corpus PR 1752: the unmeasured columns hold the test session's values in the install of each of two apps with no
 /// dependency path, in the one install order the host picks, for the app installed first and the app installed
-/// second. So in a tie (the install order of an app is not known) every reader of such a column gets the test session's value, marks the unmeasured entry, and the read keeps the served footprint: a field
+/// second. So in a tie (the install order of an app is not known) every reader of such a column gets the test session's value, marks the default, and the read keeps the served footprint: a field
 /// read, a copy by `:=`, a read after the key changed, TransferFields, a temporary by-value parameter and a query column.
 #[test]
 fn an_unmeasured_column_read_in_a_tie_install_has_the_test_sessions_value_and_the_served_footprint() {
