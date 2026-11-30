@@ -5,7 +5,7 @@ DotnetDatetimeUtcZoneConversions => {
     probe: "tests/al-language-onprem-dotnet/dotnet/datetime-kind/DotNetDateTimeKind.al (corpus pull request 1653, codeunit 99362): Host_TimeZone_Facts :254 (zone UTC, no DST); NowUtcNow_KindAndConversions :280 and Now_ToUniversalTimePlusDuration_EvaluateToString :329 (Now and UtcNow); the touniversal, tolocal and tofiletime steps of every origin, kind Utc (Origin_AlParam :367, Origin_AlLocal :385, Origin_CreateDateTime :403, Origin_CtorUtc :439, Origin_EpochAdd :547, Origin_RoundTrip* :565-:601, Origin_Variant* :637-:655, Origin_AlSum* :673-:740), kind Local (Origin_CtorLocal :457, Origin_ParseZ :475, Origin_ParseOffset :511, Origin_ParseAlFormat9 :529, Origin_DotNetCopyLocal :619) and kind Unspecified (Origin_CtorUnspecified :421, Origin_ParseNoSuffix :493).",
     awaiting: Awaiting {
         issues: &[9052, 9092],
-        files: &["tests/al-language-onprem-dotnet/dotnet/datetime-kind/DotNetDateTimeKind.al"],
+        cases: &[r#"corpus-pr1653:"LT DotNet DtKind""#],
         since: "2026-11-28",
     },
 }

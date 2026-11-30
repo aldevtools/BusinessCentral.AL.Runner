@@ -300,7 +300,7 @@ impl Session {
     /// running.
     pub(crate) fn in_own_used_try(&self) -> bool {
         let top = (self.frames.last().copied()).zip(self.call_stack.last().map(|c| c.routine));
-        self.tx.assert_depth == 0
+        self.tx.assert_frames.is_empty()
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
     }
 
@@ -798,8 +798,11 @@ impl Session {
                 arg_record: arg_record.as_ref(),
                 marks_dropped_inside: body.as_ref().is_some_and(|b| b.marks_dropped_inside),
                 runs_inside: body.as_ref().is_some_and(|b| b.runs_inside),
+                marker_used: body.as_ref().is_some_and(|b| b.marker_used),
+                other_uses: body.as_ref().map(|b| &b.other_uses),
                 lifted: body.as_ref().map_or(&[], |b| b.lifted.as_slice()),
                 caller_frame,
+                run_object: object,
             };
             if let Some(e) = self.guarded_run_end_marks(start, end)? {
                 return Err(e);

@@ -5,7 +5,7 @@ RunnerFunctionStorage => {
     probe: "Corpus PR 1624 (merged 2026-11-28, not yet pinned), tests/al-language-isolation-probe/src/SqNextFunction.al, observe round, read on the corpus's Windows nightly on a build of the middle supported major under runner 61300 (test-results/sequence-next): kept in E1 :127, E2 :193, E3 :259 and F1 :655 (b_start=cur=S+1); put back in E4 :326, F4 :722, E5 :392, O1 :525, O2 :590 (b_start=cur=S) and K1 :789, K2 :847, K3 :905 (b_start=v0). The helper argument CompanyWide is NumberSequence's CompanySpecific: false in E1, E3, E4, E5, F1, F4, O1 (every company), true in E2, O2 (the company). Each cell's test a is the codeunit's first test, and test b, the next test, is the only reader; a read-only or unrelated test before test a is asked for on corpus PR 1624. Readings on the other supported majors and the cells listed in docs/probes-needed.md are asked for on corpus PR 1624.",
     awaiting: Awaiting {
         issues: &[8002],
-        files: &["tests/al-language-isolation-probe/src/SqNextFunction.al"],
+        cases: &[r#"corpus-pr1624:"LT SQN E1 Existing Next""#, r#"corpus-pr1624:"LT SQN E2 CompanyWide Next""#, r#"corpus-pr1624:"LT SQN E3 Next Commit""#, r#"corpus-pr1624:"LT SQN E4 Existing Restart""#, r#"corpus-pr1624:"LT SQN E5 Existing Delete""#, r#"corpus-pr1624:"LT SQN O1 OnRun Next""#, r#"corpus-pr1624:"LT SQN O2 OnRun CompanyWide""#, r#"corpus-pr1624:"LT SQN F1 Next Fails""#, r#"corpus-pr1624:"LT SQN F4 Restart Fails""#, r#"corpus-pr1624:"LT SQN K1 Key Set""#, r#"corpus-pr1624:"LT SQN K2 Key Delete""#, r#"corpus-pr1624:"LT SQN K3 Key Set Fails""#],
         since: "2026-11-28",
     },
 }

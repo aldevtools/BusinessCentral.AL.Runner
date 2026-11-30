@@ -5,7 +5,7 @@ GuardedRunConsistentTwoKey => {
     probe: "Corpus PR 1616 (merged, not pinned; branch probe-guarded-run-two-field-key, CI run 45906095704 green on every BC major the corpus runs), tests/al-language/errors/ConsistentGuardedRunRecTwoKey.al: RecZ_PageMix_MarkedAgain :865, RecZ_PageMixKey_MarkedAgain :961, RecX_PageMix_MarkedAgain :2113, RecX_PageMixKey_MarkedAgain :2209.",
     awaiting: Awaiting {
         issues: &[8970, 9188, 9224],
-        files: &["tests/al-language/errors/ConsistentGuardedRunRecTwoKey.al"],
+        cases: &[r#"corpus-pr1616:"GRK Tests""#],
         since: "2026-11-27",
     },
 }

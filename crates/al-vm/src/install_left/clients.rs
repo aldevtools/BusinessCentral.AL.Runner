@@ -218,6 +218,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         wrote,
         read,
         guarded,
+        singles,
     } = trial;
     vec![
         reads::live_as_new(
@@ -287,6 +288,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(wrote.is_none(), "events.trial.wrote"),
         reads::as_new(read.is_empty(), "events.trial.read"),
         reads::as_new(guarded.is_empty(), "events.trial.guarded"),
+        reads::as_new(singles.is_empty(), "events.trial.singles"),
     ]
 }
 
@@ -310,6 +312,7 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         install_footprint,
         footprint_on,
         stop_left,
+        watch_sites,
     } = c;
     !code_coverage
         && coverage_counts.is_none()
@@ -321,12 +324,14 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         && install_footprint.borrow().is_none()
         && !footprint_on
         && stop_left.is_off()
+        && watch_sites.is_none()
 }
 
 /// What AL code reads of the coverage state, in a form equal values share: `CodeCoverageLog()` answers `code_coverage`
 /// (sessionops.rs, codeunits/TestCodeCoverageStartStop.al:30-102), and the Code Coverage tables are written from `recorder` (platform/coverage.rs).
 /// The rest is the runner's own record of the run, which no AL code reads: the statement counts, the impact trace, the
-/// cell tap, the profiler, the install footprint and the mark of stopped Company Triggers (`stop_left.rs`). Stopped
+/// cell tap, the profiler, the install footprint, the mark of stopped Company Triggers (`stop_left.rs`) and the sites of
+/// watched tables (`faultsite.rs`). Stopped
 /// Company Triggers must leave it as they found it (review of PR 9620, round 4).
 pub(crate) fn coverage_read_by_al(c: &CoverageState) -> String {
     let CoverageState {
@@ -340,6 +345,7 @@ pub(crate) fn coverage_read_by_al(c: &CoverageState) -> String {
         install_footprint: _,
         footprint_on: _,
         stop_left: _,
+        watch_sites: _,
     } = c;
     content(&(code_coverage, recorder))
 }

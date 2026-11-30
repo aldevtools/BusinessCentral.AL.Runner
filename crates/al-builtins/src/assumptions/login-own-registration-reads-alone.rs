@@ -5,7 +5,7 @@ LoginOwnRegistrationReadsAlone => {
     probe: "events/platform-triggers/LgnLoginRegistrationAlone.al (queued), next to LgnLoginChecklistTests.al: an OnRegisterAssistedSetup subscriber that registers its own wizard while Microsoft's subscribers register theirs, and reads its own row and Microsoft's; a test codeunit that inserts its own Guided Experience row first and reads what the subscriber stored.",
     awaiting: Awaiting {
         issues: &[7605, 7717],
-        files: &["tests/al-language/events/platform-triggers/LgnLoginRegistrationAlone.al"],
+        cases: &["no-open-probe:LgnLoginRegistrationAlone"],
         since: "2026-11-11",
     },
 }

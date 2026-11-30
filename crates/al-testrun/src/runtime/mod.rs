@@ -714,8 +714,8 @@ pub(crate) struct Unit {
     clock_set: bool,
     /// Note what each test raised and touched (`RunOptions::impact_trace`).
     impact: bool,
-    /// See `RunOptions::run_only`.
-    run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// The test methods that run (`compiled::RunOnly`).
+    run_only: compiled::RunOnly,
     /// See `Scratch::hub`.
     hub: bool,
     /// BC runs it on the TestRunnerHub (`corpus.rs` `on_hub`), before the codeunits runner 130450 runs.
@@ -789,8 +789,8 @@ pub(crate) struct Scratch {
     skipped: Vec<(String, String)>,
     /// With `trace`: the workspace objects each test entered and whether it ran DotNet (`TestResult::entered`).
     entered: Vec<(String, Vec<String>, bool)>,
-    /// See `RunOptions::run_only`.
-    run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// The test methods that run (`compiled::RunOnly`).
+    run_only: compiled::RunOnly,
     /// The isolation is the codeunit's `RequiredTestIsolation` under BC's TestRunnerHub (`RunOptions::required_isolation`).
     hub: bool,
     /// See `Unit::hub_leg`. Not set (a run outside the corpus routing): runner 130450, as before the hub leg existed.
@@ -988,9 +988,8 @@ fn not_reached(lowered: &Lowered, u: &Unit, mut done: UnitOutcomes) -> UnitOutco
     };
     let o = &lowered.program.objects[u.oi];
     for r in test_routines(o) {
-        let key = (o.id.unwrap_or(0), r.name.to_lowercase());
-        let selected = u.run_only.as_ref().is_none_or(|keep| keep.contains(&key));
-        if selected && !done.0.iter().any(|(t, _)| t.eq_ignore_ascii_case(&r.name)) {
+        if u.run_only.keeps(o.id.unwrap_or(0), &r.name) && !done.0.iter().any(|(t, _)| t.eq_ignore_ascii_case(&r.name))
+        {
             done.0.push((r.name.clone(), Outcome::NotRun(why.clone())));
         }
     }
@@ -1197,7 +1196,7 @@ fn scratch_unit(
         clock,
         clock_set: false,
         impact: opts.impact_trace,
-        run_only: None,
+        run_only: Default::default(),
         hub: false,
         hub_leg: false,
         carry: None,
@@ -1362,6 +1361,8 @@ mod install_snapshot;
 #[cfg(test)]
 mod install_unknown_tests;
 mod internals_grant;
+#[cfg(test)]
+mod login_enum_list_cache_tests;
 #[cfg(test)]
 mod login_explain_tests;
 #[cfg(test)]

@@ -173,6 +173,7 @@ impl Session {
             auto_calc_dropped: false,
             run_page_link: None,
             page_view: Default::default(),
+            methods: Default::default(),
         }
     }
 
@@ -207,4 +208,28 @@ pub(crate) fn state_with_fields(rec: &Rec, fields: Fields) -> RecordState {
     };
     st.fields = fields;
     st
+}
+
+/// The record has the view a declared variable without attributes starts with (`Session::fresh_record`): filter group 0, no
+/// marks, not MarkedOnly, the primary key ascending, the session company, no buffer refused as unpinned, no RunPageLink, the
+/// default ReadIsolation, a full load, no auto-calculated fields and SecurityFiltering Validated, pinned.
+pub(crate) fn declared_view(rec: &RecordState) -> bool {
+    rec.filter_group == 0
+        && rec.marks.is_empty()
+        && !rec.marked_only
+        && rec.key == 0
+        && rec.adhoc.is_none()
+        && rec.ascending
+        && rec.field_descending == 0
+        && rec.company.is_none()
+        && rec.unpinned_buffer.is_none()
+        && rec.run_page_link.is_none()
+        && rec.read_isolation == 0
+        && rec.load.request.is_none()
+        && !rec.load.partial
+        && rec.auto_calc.is_empty()
+        && rec.security_filtering == 0
+        && rec.declared_security_filtering == 0
+        && !rec.security_filtering_unpinned
+        && !rec.declared_security_filtering_unpinned
 }

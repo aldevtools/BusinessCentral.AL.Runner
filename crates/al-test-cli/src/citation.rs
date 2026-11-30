@@ -14,7 +14,9 @@
 //! registry names its corpus pull request. A token is written as it prints (`canonical`). At a pin move (`rewrite`,
 //! `carry`), a citation resolved at the old pin goes to the new pin: a test through the rename map (`rename_map.rs`);
 //! a codeunit and its other members by its id, unless the map moves the codeunit's tests to other codeunits and none
-//! stays (then to the one codeunit they all go to, else left with a note); any other object by its kind and id.
+//! stays (then to the one codeunit they all go to, else left with a note); any other object by its kind and id. A
+//! codeunit that keeps its id must reach its new pin name through the codeunit-name lines that start at its cited
+//! name, and its cited name must be at no other id at the new pin, else a note.
 //! A test reads a corpus file by an object it holds (`Corpus::file_of`), not by its path.
 //! Entry points: `find`, `Corpus`, `Corpus::file_of`, `resolve`, `canonical`, `rewrite`, `carry`.
 
@@ -269,6 +271,30 @@ impl Corpus {
         Ok(c)
     }
 
+    /// How many objects of `kind` are named `name` (any case) at this pin.
+    pub fn named(&self, kind: &str, name: &str) -> usize {
+        self.held(kind, name).len()
+    }
+
+    /// The ids of the objects of `kind` named `name` (any case) at this pin.
+    fn ids_named(&self, kind: &str, name: &str) -> Vec<Option<u32>> {
+        self.held(kind, name).iter().map(|&o| self.objects[o].decl.id).collect()
+    }
+
+    /// The objects of `kind` named `name` (any case) at this pin, as indexes into `objects`.
+    fn held(&self, kind: &str, name: &str) -> &[usize] {
+        self.by_name
+            .get(&(kind.to_string(), name.to_lowercase()))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Codeunit `id` is a test codeunit (`Subtype = Test`) at this pin.
+    pub fn is_test_codeunit(&self, id: u32) -> bool {
+        self.by_id
+            .get(&("codeunit".to_string(), id))
+            .is_some_and(|&o| self.objects[o].decl.test_codeunit)
+    }
+
     /// The case `key` is a `[Test]` procedure of a test codeunit at this pin.
     pub fn has_case(&self, key: &CaseId) -> bool {
         self.by_id
@@ -361,11 +387,10 @@ pub fn canonical(c: &Citation, corpus: &Corpus, pending_prs: &BTreeSet<u32>) -> 
 /// citation), checked: a cell needs a member whose observations name it (`objects::cells`).
 fn lookup<'a>(c: &Citation, corpus: &'a Corpus) -> Result<(&'a Object, Vec<&'a objects::MemberDecl>), String> {
     let (kind, object) = (&c.kind, &c.object);
-    let held = corpus.by_name.get(&(kind.clone(), object.to_lowercase()));
-    let o = match held.map(Vec::as_slice) {
-        Some([o]) => &corpus.objects[*o],
-        Some(many) => return Err(format!("{} objects of kind {kind} are named \"{object}\"", many.len())),
-        None => return Err(format!("no {kind} is named \"{object}\" in the corpus")),
+    let o = match corpus.held(kind, object) {
+        [o] => &corpus.objects[*o],
+        [] => return Err(format!("no {kind} is named \"{object}\" in the corpus")),
+        many => return Err(format!("{} objects of kind {kind} are named \"{object}\"", many.len())),
     };
     let Some(m) = &c.member else {
         if c.cell.is_some() {
@@ -447,7 +472,7 @@ pub fn carry(
             let keys: Vec<CaseId> = map.translate(&key, &|k| new.has_case(k))?.keys.into_iter().collect();
             match keys.as_slice() {
                 [k] => {
-                    to.object = new.name_of("codeunit", k.codeunit)?;
+                    to.object = codeunit_name(&c.object, key.codeunit, k.codeunit, new, map)?;
                     if *k != key {
                         to.member = Some(k.name.clone());
                     }
@@ -463,12 +488,34 @@ pub fn carry(
             }
         }
         Resolved::Object { kind, id: Some(id) } if kind == "codeunit" => {
-            to.object = new.name_of("codeunit", follow_codeunit(id, old_tests, new, map)?)?
+            to.object = codeunit_name(&c.object, id, follow_codeunit(id, old_tests, new, map)?, new, map)?
         }
         Resolved::Object { kind, id: Some(id) } => to.object = new.name_of(&kind, id)?,
         Resolved::Object { id: None, .. } | Resolved::Pending => return Ok(None),
     }
     Ok((to != *c).then_some(to))
+}
+
+/// The name at `new` of codeunit `id`, cited as `cited` at the old pin, that is codeunit `new_id` at `new`: the new
+/// pin's name of `new_id`. When the codeunit keeps its id, every codeunit `new` names `cited` must be `new_id` (a kept
+/// id is no kept codeunit: one renumbered without test lines leaves its name at another id; review r1 of PR 9769,
+/// MED 1), and when a codeunit-name line of `map` starts at `cited`, the lines must lead to that name
+/// (`RenameMap::codeunit_name`, issue 9763). Else an error, and the citation keeps its note.
+fn codeunit_name(cited: &str, id: u32, new_id: u32, new: &Corpus, map: &RenameMap) -> Result<String, String> {
+    let name = new.name_of("codeunit", new_id)?;
+    if id == new_id {
+        let ids = new.ids_named("codeunit", cited);
+        if !ids.iter().all(|i| *i == Some(new_id)) {
+            let at: Vec<String> = ids.iter().flatten().map(u32::to_string).collect();
+            return Err(format!(
+                "codeunit {id} is \"{name}\" at the new pin, and \"{cited}\" is codeunit {}; cite it by hand",
+                at.join(", ")
+            ));
+        }
+        let lower = name.to_lowercase();
+        map.codeunit_name(id, cited, &|n| n.to_lowercase() == lower)?;
+    }
+    Ok(name)
 }
 
 /// The id of codeunit `id` at the new pin. When the map moves none of its tests to another codeunit, or some of its
@@ -660,6 +707,50 @@ mod tests {
         assert_eq!(out, text);
         assert_eq!(notes.len(), 2, "{notes:?}");
         assert!(notes[0].contains("split") && notes[1].contains("removed"), "{notes:?}");
+    }
+
+    // Issue 9763: a codeunit rename with its codeunit-name lines (a chain over two corpus pull requests) rewrites
+    // every citation of the old name; lines that do not reach the new pin's name leave the citation with a note.
+    #[test]
+    fn a_codeunit_rename_follows_its_name_lines() {
+        let old = corpus(&[("app", src(50100, "LT Old", &["A"]))]);
+        let new = corpus(&[("app", src(50100, "LT Newest", &["A"]))]);
+        let map = RenameMap::parse(
+            "old_key\tnew_key\ncodeunit-name/50100/LT Old\tcodeunit-name/50100/LT New\n\
+             codeunit-name/50100/LT New\tcodeunit-name/50100/lt newest\n",
+        )
+        .unwrap();
+        let text = format!("{} {}", cite(":\"LT Old\"/A#'cell of A'"), cite(":\"lt old\""));
+        let (out, notes) = rewrite(&text, &old, &new, &map);
+        let want = format!("{} {}", cite(":\"LT Newest\"/A#'cell of A'"), cite(":\"LT Newest\""));
+        assert_eq!(out, want, "{notes:?}");
+        assert!(notes.is_empty(), "{notes:?}");
+        // The lines name another codeunit name than the new pin's.
+        let other = corpus(&[("app", src(50100, "LT Unrelated", &["A"]))]);
+        let (out, notes) = rewrite(&text, &old, &other, &map);
+        assert_eq!(out, text);
+        assert!(
+            notes.len() == 2 && notes.iter().all(|n| n.contains("codeunit 50100")),
+            "{notes:?}"
+        );
+    }
+
+    // Review r1 of PR 9769, MED 1: a codeunit renumbered without test lines whose old id another codeunit takes keeps
+    // its name at another id; the citation is not sent to the new holder of the id, with or without a name line.
+    #[test]
+    fn a_reused_id_whose_old_name_is_at_another_id_leaves_a_note() {
+        let old = corpus(&[("app", src(50100, "LT Helper", &["A"]))]);
+        let new = corpus(&[
+            ("app", src(50100, "LT Other", &["B"])),
+            ("app", src(50200, "LT Helper", &["A"])),
+        ]);
+        let text = cite(":\"LT Helper\"");
+        for lines in ["", "codeunit-name/50100/LT Helper\tcodeunit-name/50100/LT Other\n"] {
+            let map = RenameMap::parse(&format!("old_key\tnew_key\n{lines}")).unwrap();
+            let (out, notes) = rewrite(&text, &old, &new, &map);
+            assert_eq!(out, text, "{lines}");
+            assert!(notes.len() == 1 && notes[0].contains("50200"), "{lines}: {notes:?}");
+        }
     }
 
     // Review r1 of PR 9432, M4: a renumbered codeunit whose old id another codeunit takes is followed by the map.
