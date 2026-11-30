@@ -519,6 +519,27 @@ const ROW_PROC_CELLS: &[PageCell] = &[
     },
 ];
 
+/// Whether field `field` of `table` is a Normal field (FieldClass Normal, stored).
+fn normal_field(table: Option<&ir::Table>, field: usize) -> bool {
+    table.and_then(|t| t.fields.get(field)).is_some_and(|f| f.stored)
+}
+
+/// The field of the one filter of a temporary record in a cell of the ad hoc key arm ([`ADHOC_FILTERS`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AdhocFilter {
+    /// The ad hoc key's own field.
+    AdhocField,
+    /// The primary key field at this position.
+    PrimaryKey(usize),
+}
+
+/// The filters of the cells of the ad hoc key arm (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus
+/// commit e610440a, open; [`Session::temporary_adhoc_key_cell`]), one row per cell, each in filter group 0: no filter
+/// (`ByValue_TemporaryAdHocKey_ToStoredParameter` :783), `"Line No."`, the second primary key field
+/// (`ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter` :844, `SetRange("Line No.", 2, 3)`), and the ad hoc key's
+/// field (`ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter` :867, `SetRange(Note, 'a')`).
+const ADHOC_FILTERS: &[Option<AdhocFilter>] = &[None, Some(AdhocFilter::PrimaryKey(1)), Some(AdhocFilter::AdhocField)];
+
 /// Whether `r` is trigger `name` of the page object (`section` `None`) or of a control of `section`.
 fn page_trigger(r: &ir::Routine, name: &str, section: Option<&str>) -> bool {
     r.is_trigger && r.name.eq_ignore_ascii_case(name) && r.container.as_ref().map(|(sec, _)| sec.as_str()) == section
@@ -853,8 +874,7 @@ impl Session {
     /// [`plain_state`] names. The filter's group and field and the key are a cell's own ([`PageCell`]).
     fn page_rec_view(&self, s: &RecordState) -> bool {
         let table = self.engine.program.objects[s.table as usize].table.as_ref();
-        let normal = |field: usize| table.and_then(|t| t.fields.get(field)).is_some_and(|f| f.stored);
-        s.filters.iter().all(|f| normal(f.field))
+        s.filters.iter().all(|f| normal_field(table, f.field))
             && s.filter_group == 0
             && s.adhoc.is_none()
             && s.ascending
@@ -1183,10 +1203,7 @@ impl Session {
     /// the facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit e610440a, open;
     /// al-runner issue 9662), every fact by equality: a procedure of a codeunit of Subtype Normal called from a test codeunit
     /// (another object); an ad hoc key on one Normal field that is in no key of the table, which `st` stands on
-    /// (`SetCurrentKey(Note)`); no filter
-    /// (`ByValue_TemporaryAdHocKey_ToStoredParameter` :783), or one filter in group 0 on a Normal field of the primary key
-    /// (`ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter` :844, `SetRange("Line No.", 2, 3)`) or on the ad hoc key's
-    /// field (`ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter` :867, `SetRange(Note, 'a')`); the caller standing
+    /// (`SetCurrentKey(Note)`); no filter or the one filter of a row of [`ADHOC_FILTERS`]; the caller standing
     /// in group 0, ascending, no field sorted descending, no marks, MarkedOnly off, no SetLoadFields, the state
     /// [`plain_state`] names, of the session company and with no link filter. BC gives the parameter the primary key and
     /// the view of a fresh record (`temp=No key=Head No.,Line No. filters={} view=VERSION(1) SORTING(Head No.,Line No.)`),
@@ -1194,10 +1211,24 @@ impl Session {
     fn temporary_adhoc_key_cell(&self, st: &RecordState, call: &ByValueCall) -> bool {
         let objects = &self.engine.program.objects;
         let table = objects[st.table as usize].table.as_ref();
-        let normal = |field: usize| table.and_then(|t| t.fields.get(field)).is_some_and(|f| f.stored);
-        let primary_key_field = |field: usize| table.and_then(|t| t.keys.first()).is_some_and(|k| k.contains(&field));
-        let Some((key, [adhoc_field])) = st.adhoc.as_ref().map(|(k, fields)| (*k, fields.as_slice())) else {
+        let Some((key, &[adhoc_field])) = st.adhoc.as_ref().map(|(k, fields)| (*k, fields.as_slice())) else {
             return false;
+        };
+        let filter = match st.filters.as_slice() {
+            [] => None,
+            [f] if f.group == 0 && normal_field(table, f.field) && f.field == adhoc_field => {
+                Some(AdhocFilter::AdhocField)
+            }
+            [f] if f.group == 0 && normal_field(table, f.field) => {
+                let position = table
+                    .and_then(|t| t.keys.first())
+                    .and_then(|k| k.iter().position(|&p| p == f.field));
+                let Some(position) = position else {
+                    return false;
+                };
+                Some(AdhocFilter::PrimaryKey(position))
+            }
+            _ => return false,
         };
         // The cells' callee, `REC BVPage Callee`, states no Subtype: a codeunit of Subtype Normal, so another object than
         // the test codeunit that calls it.
@@ -1212,14 +1243,10 @@ impl Session {
         let in_no_key = |field: usize| table.is_some_and(|t| t.keys.iter().all(|k| !k.contains(&field)));
         normal_codeunit(&objects[call.callee])
             && self.frames.last().is_some_and(|&o| Self::is_test_codeunit(&objects[o]))
-            && match st.filters.as_slice() {
-                [] => true,
-                [f] => f.group == 0 && normal(f.field) && (primary_key_field(f.field) || f.field == *adhoc_field),
-                _ => false,
-            }
+            && ADHOC_FILTERS.contains(&filter)
             && key == st.key
-            && normal(*adhoc_field)
-            && in_no_key(*adhoc_field)
+            && normal_field(table, adhoc_field)
+            && in_no_key(adhoc_field)
             && st.filter_group == 0
             && st.ascending
             && st.field_descending == 0
