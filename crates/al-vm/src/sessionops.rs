@@ -550,7 +550,10 @@ impl Session {
 
     /// The slot scope of DataScope::Company of `company`, as [`Session::storage_scope`] writes it.
     pub(crate) fn company_scope(scope: &str, company: &str) -> bool {
-        scope.split_once(':').map(|(_, rest)| rest) == Some(&format!("company:{company}"))
+        scope
+            .split_once(':')
+            .and_then(|(_, rest)| rest.strip_prefix("company:"))
+            == Some(company)
     }
 
     fn storage_scope(&self, scope: Option<&Value>) -> Result<String, Signal> {

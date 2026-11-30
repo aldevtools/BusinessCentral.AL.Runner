@@ -196,13 +196,6 @@ pub fn after_test(
             TestEnding::Failed { trusted: true } => al_vm::TestEnd::FailedTrusted,
             TestEnding::Failed { trusted: false } | TestEnding::NotRun => al_vm::TestEnd::Other,
         };
-        let why = |what: &str, name: &str, only: &str| {
-            format!(
-                "an earlier test of this codeunit, {routine}, changed {what} '{name}' that existed before it: what the \
-                 rollback of TestIsolation = Function leaves of it is not measured (only a new {only} and the shapes of \
-                 assumption runner-function-storage are)"
-            )
-        };
         let Some(probe_ran) = runner_function else {
             // BC's TestRunnerHub: the keys cells K4 and K5 of corpus PR 1749 measure are put back; every later test of
             // the codeunit reads them through assumption hub-function-storage.
@@ -223,6 +216,13 @@ pub fn after_test(
         // corpus PR 1624 (al-vm `storage_checkpoint/runner_rollback.rs`).
         let Some(unkept) = cp.restore_for_runner(session, probe_ran.then_some(end)) else {
             return;
+        };
+        let why = |what: &str, name: &str, only: &str| {
+            format!(
+                "an earlier test of this codeunit, {routine}, changed {what} '{name}' that existed before it: what the \
+                 rollback of TestIsolation = Function leaves of it is not measured (only a new {only} and the shapes of \
+                 assumption runner-function-storage are)"
+            )
         };
         for slot in &unkept.isolated {
             session.refuse_unmeasured_key(slot, why("isolated storage key", &slot.1, "key's IsolatedStorage.Set"));
