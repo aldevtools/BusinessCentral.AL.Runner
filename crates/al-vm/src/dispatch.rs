@@ -55,6 +55,21 @@ pub(crate) struct Binding {
     /// Bound by `BindSubscription` with no subscriber running: the only bindings whose manual subscribers take a carried
     /// Option's origin (`var_option::carried::manual_takes_carried`).
     pub outside_subscriber: bool,
+    /// Where `BindSubscription` made it ([`BoundIn`]); `None` for a binding copied into another session.
+    pub bound_in: Option<BoundIn>,
+}
+
+/// The call whose `BindSubscription` made a [`Binding`] (read by the posting preview's call path,
+/// `Session::preview_subscriber`).
+#[derive(Clone, Copy)]
+pub(crate) struct BoundIn {
+    /// Its index in `Session::call_stack`.
+    pub frame: usize,
+    /// Its serial (`CallFrame::serial`): a later call at the same index has another one.
+    pub serial: u64,
+    /// The statement was the first of the routine and bound a new declared local
+    /// (`Session::binds_new_declared_local`).
+    pub new_declared_local: bool,
 }
 
 /// The error of a failed `BindSubscription` statement, code `EventBinding`.
@@ -862,8 +877,15 @@ impl Session {
             .collect()
     }
 
-    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`.
-    pub(crate) fn subscription(&mut self, bind: bool, cu: Value, ret_used: bool) -> Result<Value, Signal> {
+    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`; `new_declared_local`: see
+    /// [`BoundIn::new_declared_local`].
+    pub(crate) fn subscription(
+        &mut self,
+        bind: bool,
+        cu: Value,
+        ret_used: bool,
+        new_declared_local: bool,
+    ) -> Result<Value, Signal> {
         let Value::Codeunit(rc) = cu else {
             return unsupported(format!("BindSubscription of {}", cu.describe()));
         };
@@ -907,6 +929,11 @@ impl Session {
             self.events.bindings.push(Binding {
                 instance: Rc::downgrade(&inst),
                 outside_subscriber: self.events.subscriber_stack.is_empty(),
+                bound_in: (self.call_stack.len().checked_sub(1)).map(|frame| BoundIn {
+                    frame,
+                    serial: self.call_stack[frame].serial,
+                    new_declared_local,
+                }),
             });
             self.note_page_binding(&inst);
             self.sync_active_instances();
