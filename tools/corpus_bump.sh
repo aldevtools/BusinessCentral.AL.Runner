@@ -21,9 +21,9 @@
 #      (al-test-cli --awaiting-assumptions --update-awaiting-pending --apply-removals: wrong values, entries removed by
 #      the tool or edits to apply by hand, and the awaited tests that do not run yet, per area, kept in
 #      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py, whose command
-#      it prints for after the commit). The last list pass also prints the pass-loss table (ADR-081: the passes of the old pin each version lost, from the old pin's
-#      pass-rate report written before the pin moved; a lost pass blocks unless it is a flagged pass of an assumption
-#      the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
+#      it prints for after the commit). The last list pass also prints the pass-loss table (ADR-081: the passes of the
+#      old pin each version lost, from the old pin's pass-rate report written before the pin moved; a lost pass blocks
+#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
 #   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
 # It never edits a JUnit file, and edits docs/probes-needed.md only to regenerate its table after an automatic removal
 # of an awaited assumption (awaiting_check): it prints the corpus files added
@@ -150,8 +150,9 @@ pending_file="$(mktemp)"
 # the check fails; awaited tests that do not run yet are serving pending: the entry stays,
 # metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens,
 # updates or closes one runner issue per area from the "pending-serve <area>:" lines, after the bump commits (the
-# script prints the command; the bot path, CORPUS_BUMP_LISTS=0, runs it in its workflow once the pull request is open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the
-# assumptions the new pin contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step it runs after it.
+# script prints the command; the bot path, CORPUS_BUMP_LISTS=0, runs it in its workflow once the pull request is
+# open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the assumptions the new pin
+# contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step it runs after it.
 awaiting_check() {
   echo "assumptions waiting for a corpus pin:"
   local awaiting_rc=0

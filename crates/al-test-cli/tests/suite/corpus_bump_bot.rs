@@ -131,7 +131,10 @@ fn the_area_issues_follow_only_an_opened_bump_pull_request() {
     assert!(at("gh pr create") < issues, "{w}");
     assert!(at("the bump made no commit; nothing pushed") < issues, "{w}");
     let bot = read("tools/corpus_bump_bot.sh");
-    assert!(!bot.contains("corpus_bump_area_issues.py"), "the bump writes no issue before it commits");
+    assert!(
+        !bot.contains("corpus_bump_area_issues.py"),
+        "the bump writes no issue before it commits"
+    );
 }
 
 #[test]
