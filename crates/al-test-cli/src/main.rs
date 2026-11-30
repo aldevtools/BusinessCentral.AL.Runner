@@ -303,7 +303,8 @@ fn awaiting_assumptions(
     versions: &[&config::VersionEntry],
 ) -> Result<ExitCode, String> {
     use al_test_cli::awaiting::{self, Landed, Presence};
-    let pin = awaiting::Pin::at_checkout(&root.join(&cfg.corpus_repo))?;
+    let corpus_root = root.join(&cfg.corpus_repo);
+    let pin = awaiting::Pin::at_checkout(&corpus_root)?;
     let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
     for e in awaiting::with_extra(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())? {
         let p = awaiting::presence(&pin, &e.awaiting).map_err(|r| format!("assumption `{}`: {r}", e.id))?;
@@ -334,10 +335,15 @@ fn awaiting_assumptions(
             eprintln!("{}", awaiting::no_probe_warning(e, &unopened));
         }
     }
-    let mut landed: Vec<(&awaiting::Entry, Vec<Landed>)> = Vec::new();
+    let mut landed: Vec<(&awaiting::Entry, Vec<Landed>, Vec<awaiting::AwaitedCompile>)> = Vec::new();
     for (e, p) in &list {
         if *p == Presence::Landed {
-            landed.push((e, awaiting::keys(&pin, &e.awaiting)?));
+            let keys = awaiting::keys(&pin, &e.awaiting)?;
+            let mut compiles = Vec::new();
+            for v in versions {
+                compiles.extend(awaiting::compiled(&corpus_root, &keys, v.major, &v.bc_version)?);
+            }
+            landed.push((e, keys, compiles));
         }
     }
     if landed.is_empty() {
@@ -347,7 +353,7 @@ fn awaiting_assumptions(
     // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
     let mut codeunits: Vec<u32> = landed
         .iter()
-        .flat_map(|(_, keys)| keys)
+        .flat_map(|(_, keys, _)| keys)
         .filter_map(Landed::codeunit)
         .collect();
     codeunits.sort();
@@ -360,7 +366,7 @@ fn awaiting_assumptions(
     args.prune_not_passing = false;
     args.list_new_cases = None;
     let mut cases = Vec::new();
-    // An entry whose cases run nothing (must-not-compile cases, other objects) selects no codeunit: nothing to run.
+    // An entry without a test codeunit (must-not-compile cases, other objects) selects no codeunit: nothing to run.
     // Every selected version: an oracle recorded on one major only (the isolation-probe suites of BC 28) still decides.
     if args.select.is_active() {
         for version in versions {
@@ -370,8 +376,8 @@ fn awaiting_assumptions(
     println!();
     let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
-    for (e, keys) in &landed {
-        let v = awaiting::verdict(e.id, keys, &cases);
+    for (e, keys, compiles) in &landed {
+        let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &run.join(", "));
         if matches!(v, awaiting::Verdict::NoOracleCase { .. }) {
             eprintln!("{m}");
