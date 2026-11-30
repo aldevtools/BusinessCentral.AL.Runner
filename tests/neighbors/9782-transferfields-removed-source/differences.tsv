@@ -1,0 +1,4 @@
+# key	entry
+NTR Tests::SameMembers_InitPkFalse	ASSUMED transferfields-removed-source (corpus PR 1743)
+NTR Tests::SameMembers_Default	ASSUMED transferfields-removed-source (corpus PR 1743)
+NTR Tests::MoreMembers_InitPkFalse	ASSUMED transferfields-removed-source (corpus PR 1743)

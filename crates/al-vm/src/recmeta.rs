@@ -7,7 +7,8 @@
 //! runs of `pages/caption_runs.rs`) and refuses a read of the field's caption while its own
 //! expression is on the call stack (al-runner issue 8329). TransferFields: `transfer_fields` walks
 //! the target's fields; `transfer_field` decides a field declared ObsoleteState = Removed on either
-//! side (`removed_pair_measured`, assumption `transferfields-removed-field`, corpus PR 1486) and
+//! side (`removed_pair_measured`, assumptions `transferfields-removed-field`, corpus PR 1486, and
+//! `transferfields-removed-source`, corpus PR 1743) and
 //! `move_field` moves a live field.
 
 use crate::Session;
@@ -1722,7 +1723,7 @@ impl Session {
     /// RecordRef: recordref-fieldref/PnD12_RemovedFieldRecordRef.al:80-99,
     /// Counts_AndExistence). For the cells `removed_pair_measured` names,
     /// source and target fields of one app, the field keeps its value on the assumption
-    /// transferfields-removed-field (corpus PR 1486). Any other shape with a removed field keeps main's answer where that
+    /// transferfields-removed-field (corpus PR 1486) or transferfields-removed-source (corpus PR 1743). Any other shape with a removed field keeps main's answer where that
     /// answer cannot depend on the removed field (a skip, or a copy into a removed target field, which no reader sees) and
     /// is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
@@ -1739,15 +1740,12 @@ impl Session {
         let objects = &self.engine.program.objects;
         let same_app = objects[t.object as usize].app == objects[from.object as usize].app
             && self.field_app(t, dp) == self.field_app(from, sp);
-        if same_app
-            && removed_pair_measured(
-                removed,
-                &from.fields[sp].ty,
-                &t.fields[dp].ty,
-                (cx.skip_mismatch, cx.init_pk),
-            )
+        let args = (cx.skip_mismatch, cx.init_pk);
+        if let Some(entry) = same_app
+            .then(|| removed_pair_measured(removed, &from.fields[sp].ty, &t.fields[dp].ty, args))
+            .flatten()
         {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransferFieldsRemovedField);
+            assume(entry);
             return Ok(None);
         }
         let (_, target_removed) = removed;
@@ -2845,11 +2843,22 @@ struct TransferCall<'a> {
     cross_app: bool,
 }
 
-/// The cells corpus PR 1486 measured with a field declared ObsoleteState = Removed (`(source removed, target removed)`),
-/// source and target fields of one app, identical on BC 27.5, 28.5 and 29.0 (record/TransferFieldsRemovedField.al on corpus
-/// master d66ff75b): nothing raises and the field keeps its value. A cell is the type pair with its Code lengths,
-/// SkipFieldsNotMatchingType and InitPrimaryKeyFields, each as measured; any other cell is not answered here.
-fn removed_pair_measured(
+/// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
+/// Removed (`(source removed, target removed)`), source and target fields of one app, or `None` for a cell no probe
+/// measured. Each cell is the type pair (with its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType
+/// and InitPrimaryKeyFields, as measured, identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
+fn removed_pair_measured(removed: (bool, bool), from: &RtType, to: &RtType, args: (bool, bool)) -> Option<Assumption> {
+    if removed_pair_pr1486(removed, from, to, args) {
+        Some(Assumption::TransferFieldsRemovedField)
+    } else if removed == (true, false) && removed_source_pr1743(from, to, args) {
+        Some(Assumption::TransferFieldsRemovedSource)
+    } else {
+        None
+    }
+}
+
+/// The cells corpus PR 1486 measured (record/TransferFieldsRemovedField.al on corpus master d66ff75b).
+fn removed_pair_pr1486(
     (source_removed, target_removed): (bool, bool),
     from: &RtType,
     to: &RtType,
@@ -2879,5 +2888,30 @@ fn removed_pair_measured(
                 | (T::Integer, T::Integer, _, true)
         ),
         (false, false) => false,
+    }
+}
+
+/// The cells corpus PR 1743 measured with a removed source field and a live target field
+/// (record/TransferFieldsRemovedOption.al, assumption transferfields-removed-source). `(Skip, InitPk)` as measured:
+/// default (false, true), InitPk false (false, false), Skip (true, true), both (true, false).
+fn removed_source_pr1743(from: &RtType, to: &RtType, (skip, init_pk): (bool, bool)) -> bool {
+    use RtType as T;
+    let args = (skip, init_pk);
+    match (from, to) {
+        // The same members: every form (:347, :374, :401, :428, :455, :482).
+        (T::Option(a), T::Option(b)) if a[..] == b[..] => true,
+        // The source's members and one more: default, InitPk false, both (:509, :533, :557).
+        (T::Option(a), T::Option(b)) if b.len() == a.len() + 1 && b[..a.len()] == a[..] => {
+            matches!(args, (false, true) | (false, false) | (true, false))
+        }
+        // As many members, of other names: default, InitPk false (:820, :844).
+        (T::Option(a), T::Option(b)) if b.len() == a.len() => matches!(args, (false, true) | (false, false)),
+        // Into a Code[10]: default, InitPk false, both (:868, :892, :916).
+        (T::Option(_), T::Code(Some(10))) => matches!(args, (false, true) | (false, false) | (true, false)),
+        // The same Enum: every form (next to the Option, :347, :374, :401, :428; alone, :766, :793).
+        (T::Enum(a), T::Enum(b)) => a == b,
+        // Integer into Integer (:581) and Boolean into Integer (:605), InitPk false.
+        (T::Integer | T::Boolean, T::Integer) => args == (false, false),
+        _ => false,
     }
 }
