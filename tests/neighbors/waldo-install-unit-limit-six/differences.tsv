@@ -1,0 +1,3 @@
+# key	entry
+# ADR-079 amendment 3: six inputs of one app each take 64 runs, more than the 48 of one unit. Refused on main (three
+# inputs) and on head (the runs of one unit): no difference.

@@ -366,18 +366,44 @@ fn three_interacting_partner_apps_are_tried_in_every_order() {
     assert_eq!(outcome(&rt, "PartnerInstallRan"), Outcome::Pass);
 }
 
-/// More than three interacting partner apps: the runner does not try every order and refuses as before.
+/// Partner A next to the first `n` of six subscriber apps that only register a logger: A's install reads from each.
+fn a_meeting(n: usize) -> CorpusRuntime {
+    let subscribers = [
+        (PB_ID, "Partner B", 74000, "PB"),
+        (PC_ID, "Partner C", 75000, "PC"),
+        (PD_ID, "Partner D", 76000, "PD"),
+        (PE_ID, "Partner E", 77000, "PE"),
+        (PF_ID, "Partner F", 78000, "PF"),
+        (PG_ID, "Partner G", 78500, "PG"),
+    ];
+    let mut deps = vec![base(), (PA_ID, "Partner A", "Partner", vec![BASE_ID], PA.into())];
+    for (id, name, object, short) in &subscribers[..n] {
+        deps.push((id, name, "Partner", vec![BASE_ID], registering(*object, short)));
+    }
+    run(deps)
+}
+
+/// ADR-079 decision 5 (amendment 3, al-runner issue 6924): A's install reads from four and from five apps, one unit
+/// each. Its runs are the subsets of its inputs (16 and 32, within the 48 runs of one unit) and they leave the same
+/// database, so the group is proven. Main refused more than three inputs.
 #[test]
-fn more_than_three_interacting_partner_apps_are_refused() {
-    let rt = run(vec![
-        base(),
-        (PA_ID, "Partner A", "Partner", vec![BASE_ID], PA.into()),
-        (PB_ID, "Partner B", "Partner", vec![BASE_ID], registering(74000, "PB")),
-        (PC_ID, "Partner C", "Partner", vec![BASE_ID], registering(75000, "PC")),
-        (PD_ID, "Partner D", "Partner", vec![BASE_ID], registering(76000, "PD")),
-        (PE_ID, "Partner E", "Partner", vec![BASE_ID], registering(77000, "PE")),
-    ]);
+fn an_install_that_reads_from_four_or_five_apps_is_proven_by_its_subset_runs() {
+    for (n, runs) in [(4, 16), (5, 32)] {
+        let rt = a_meeting(n);
+        assert_eq!(outcome(&rt, "PartnerInstallRan"), Outcome::Pass, "{n} inputs");
+        let line = rt.phases.baseline_line().unwrap_or_default();
+        assert!(line.contains(&format!("ran in {runs} orders")), "{n} inputs: {line}");
+    }
+}
+
+/// ADR-079 decision 5: six inputs of one app each take 2^6 = 64 runs, more than the 48 runs of one unit: refused as on
+/// main, now by the count of runs.
+#[test]
+fn an_install_that_reads_from_six_apps_is_refused_by_the_runs_of_one_unit() {
+    let rt = a_meeting(6);
     assert!(matches!(outcome(&rt, "PartnerInstallRan"), Outcome::NotRun(_)));
+    let line = rt.phases.baseline_line().unwrap_or_default();
+    assert!(line.contains("takes up to 64 runs, more than the 48"), "{line}");
 }
 
 /// Partner app A2: A's install code under other object ids, marking "A2" (al-runner issue 8056: two apps install
@@ -488,10 +514,10 @@ fn an_install_that_reads_what_another_install_wrote_is_refused_for_the_table_tha
     assert_eq!(outcome(&rt, "ReadsTheLog"), Outcome::Pass);
 }
 
-/// ADR-079 decision 5: an install that reads from four apps is beyond the three inputs whose every subset runs; the
-/// tables the tied installs wrote are refused.
+/// ADR-079 decision 3 (amendment 3: four inputs are within the 48 runs of one unit): an install that reads what four
+/// apps wrote runs once per subset of them, and Install Mark differs, so the table is refused with the reader named.
 #[test]
-fn an_install_that_reads_from_four_apps_is_refused() {
+fn an_install_that_reads_what_four_apps_wrote_is_refused_for_the_table_that_differs() {
     let rt = run(vec![
         base(),
         (PA_ID, "Partner Reader", "Partner", vec![BASE_ID], READER.into()),
@@ -501,7 +527,7 @@ fn an_install_that_reads_from_four_apps_is_refused() {
         (PE_ID, "Partner W4", "Partner", vec![BASE_ID], writer(77000, "W4")),
     ]);
     match outcome(&rt, "PartnerInstallRan") {
-        Outcome::NotRun(why) => assert!(why.contains("reads from 4 apps"), "{why}"),
+        Outcome::NotRun(why) => assert!(why.contains("Partner Reader") && why.contains("Install Mark"), "{why}"),
         other => panic!("expected not run, got {other:?}"),
     }
 }

@@ -353,6 +353,22 @@ decision 1's own rule. `Xmlport` joins the receivers kept by method. It changes 
   `Quit`, ...) keeps touching everything. The AI Test Toolkit's `ImportAITestSuite` runs these three in the install of
   a test app of an outside suite (issue 6924), which tied every unordered install of that suite.
 
+### Amendment 3 (Proposed, al-runner issue 6924): the runs of one unit bound its inputs
+
+Status: Proposed; the maintainer accepts or rejects it on the pull request.
+
+Decision 5 kept two bounds on one unit's inputs: at most three inputs, and at most 3! x 2^3 = 48 runs (the input plan of
+the clarification "Decision 3, the places of a unit's inputs"). The first is today's limit of three apps carried over
+(open question 2: "keep three until a suite shows a unit with four inputs"). It measures no BC rule: decision 4 argues
+for any number of inputs. An outside suite now shows a unit of one app (its Base app) that reads from five apps of one
+app each (issue 6924, 19:23Z on 2026-11-30); that is 2^5 = 32 runs, within the 48.
+
+This drops the bound of three inputs. The 48 runs of one unit stay the one bound, unchanged; a plan with more refuses
+as before ("placing the inputs of X among its apps takes up to N runs, more than the 48 the runner makes for one
+unit"). For a unit of one app with inputs of one app each that is up to five inputs; six take 64 runs and refuse. A
+unit with four or five inputs runs its plan and is proven, or refused for the tables that differ, by decisions 3 and 4
+unchanged. It changes no other rule and adds no comparison.
+
 ## Options considered
 
 1. **Try every order for 4 to 5 apps.** 24 or 120 group installs, and still refuses at 23 apps. Rejected.
@@ -385,7 +401,8 @@ decision 1's own rule. `Xmlport` joins the receivers kept by method. It changes 
    reason), and does it write rows, an AutoIncrement table or a number sequence in each install? This decides whether
    the 23-app suite is unblocked by this ADR or needs the follow-up on identical writes. To ask the reporter on 6924.
 2. The limit of three inputs per unit is today's limit of three apps carried over. A higher one (2^4 = 16 runs) is a
-   cost question; I propose to keep three until a suite shows a unit with four inputs.
+   cost question; I propose to keep three until a suite shows a unit with four inputs. Answered by amendment 3: the
+   48 runs of one unit are the bound.
 
 ## Migration
 

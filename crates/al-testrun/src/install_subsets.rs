@@ -19,8 +19,8 @@
 //! ([`tainted`]): an install that read one may have written other rows from it.
 
 use crate::install_orders::{
-    AppInstalls, INSTALL_ORDER_DIFFERENCE_NOTE, INSTALL_ORDERS_NOTE, MAX_INPUTS, MAX_INTERACTING, MAX_UNIT_RUNS,
-    PartnerGroup, SHOWN_DIFFERENCES, names, orders,
+    AppInstalls, INSTALL_ORDER_DIFFERENCE_NOTE, INSTALL_ORDERS_NOTE, MAX_INTERACTING, MAX_UNIT_RUNS, PartnerGroup,
+    SHOWN_DIFFERENCES, names, orders,
 };
 use crate::install_proof::{Footprints, Graph, everything_lines, tie};
 use al_sema::lower::Lowered;
@@ -250,18 +250,6 @@ impl<'p, 'g> Proof<'p, 'g> {
         let who: BTreeSet<u32> = own.iter().chain(inputs.iter().copied().flatten()).copied().collect();
         if unit.len() > MAX_INTERACTING {
             return Err(self.too_large(graph, unit, own));
-        }
-        if inputs.len() > MAX_INPUTS {
-            return Err(Unproven {
-                detail: Vec::new(),
-                apps: who,
-                why: format!(
-                    "the install of {} reads from {} apps or groups of apps, more than the {MAX_INPUTS} the runner \
-                     places among the apps of one unit",
-                    names(self.lowered, &own),
-                    inputs.len()
-                ),
-            });
         }
         let before: Vec<u32> = (graph.ancestors(units, unit).into_iter())
             .filter(|v| !inputs.contains(v))

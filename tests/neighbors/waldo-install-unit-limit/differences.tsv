@@ -1,0 +1,4 @@
+# key	entry
+# al-runner issue 6924: A's install reads from five apps of one app each (the outside suite's Base app). ADR-079
+# amendment 3 drops the bound of three inputs: the 32 subset runs (within the 48 runs of one unit) leave the same rows.
+Unit Limit Tests 8005::FeatureRowExists	PINNED corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder (ADR-079 fact 1: fresh SingleInstance state per install session), with corpus:"LT Y79 Install Unrelated"/Y79_PerCompany_TriggerSubscribersOfInstalledApps (fact 3); 32 subset runs agree (amendment 3)

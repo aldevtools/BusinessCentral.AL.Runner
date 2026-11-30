@@ -11,11 +11,11 @@
 //!    order by unit runs (ADR-079, `install_subsets.rs`): the same database in every order and place, the run goes
 //!    on; different rows, the tests that touch a table that differs are not run, with the apps and the table named.
 //!    What the proof cannot prove installs once more with the order not known (as before) and stays refused. Beyond the
-//!    limits of ADR-079 decision 5 ([`MAX_INTERACTING`] apps in a tangle, [`MAX_INPUTS`] inputs of a unit), or a
+//!    limits of ADR-079 decision 5 ([`MAX_INTERACTING`] apps in a tangle, [`MAX_UNIT_RUNS`] runs of a unit), or a
 //!    difference outside the tables, the runner refuses as before.
 //!
 //! Owns [`PartnerGroup`] (`unordered`, `closure`, `sequence`, `order`, `final_order`), [`orders`], [`MAX_INTERACTING`]
-//! and [`MAX_INPUTS`]. The order of the units (a unit after every unit it reads from and after the units its apps depend
+//! and [`MAX_UNIT_RUNS`]. The order of the units (a unit after every unit it reads from and after the units its apps depend
 //! on) is `install_proof.rs` `Graph::units`; the final install of the whole group follows it where the dependencies
 //! allow ([`final_order`]). Entry points:
 //! [`split_microsoft`], [`install_partner_apps`].
@@ -31,19 +31,16 @@ use std::collections::BTreeSet;
 /// before (ADR-079 decision 5).
 pub(crate) const MAX_INTERACTING: usize = 3;
 
-/// The most inputs of one unit the runner places among its apps (for inputs of one app each read by a unit of one app,
-/// every subset: 2^3 = 8 runs; ADR-079 decision 5). Beyond it, it refuses as before.
-pub(crate) const MAX_INPUTS: usize = 3;
-
-/// The most runs of one unit: every order of a tangle of [`MAX_INTERACTING`] apps times every subset of [`MAX_INPUTS`]
-/// inputs (ADR-079 decision 5: 3! x 2^3 = 48). The input plan (`install_subsets.rs` `plan`) refuses beyond it.
+/// The most runs of one unit: every order of a tangle of [`MAX_INTERACTING`] apps times every subset of three inputs
+/// (ADR-079 decision 5: 3! x 2^3 = 48). The input plan (`install_subsets.rs` `plan`) refuses beyond it; it is the one
+/// bound on a unit's inputs (amendment 3: five inputs of one app each read by a unit of one app take 2^5 = 32 runs).
 pub(crate) const MAX_UNIT_RUNS: usize = {
     let (mut n, mut f) = (MAX_INTERACTING, 1);
     while n > 1 {
         f *= n;
         n -= 1;
     }
-    f << MAX_INPUTS
+    f << 3
 };
 
 /// The start of the baseline note that says which partner apps were installed in several orders (`--timings`).
