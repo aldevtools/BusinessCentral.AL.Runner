@@ -17,13 +17,13 @@
 //! session's listing, and a Feature Key read observes no app: each read notes that to the store's footprint
 //! (`MemStore::footprint_served_read`). Refused there: a column the probe did not read (Unknown in the listing, so a
 //! read or a filter of it refuses), a row of an app whose install order is not known and a row of the platform's System
-//! app (App ID blank; the probe does not assert them, owner 2026-11-30): poisoned rows, and a Feature Key read after a
-//! Modify (FK3, not measured).
+//! app (App ID blank; the probe does not assert them, owner 2026-11-30): poisoned rows. A Feature Key read after a
+//! Modify (FK3, not measured) keeps main's provider and footprint (owner 2026-11-30: no new refusal of a shape main runs).
 //!
 //! Entry point: `Providers::install_listing`.
 
 use super::mat::{Entry, Mat};
-use super::{InstallView, Listed, Providers, Virtual, pos, refused, unknown_unmeasured};
+use super::{InstallView, Listed, Providers, Virtual, pos, unknown_unmeasured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::Value;
@@ -109,9 +109,15 @@ impl Providers {
             return Ok(None);
         }
         if kind == Virtual::FeatureKey {
+            // A read after a Modify of Enabled (FK3) is not measured in an install session: it keeps main's provider
+            // (the stored row, `feature-key-enabled-modify`) and main's footprint (owner 2026-11-30: no new refusal).
+            if !store.stored_rows(cx, t).is_empty() {
+                store.footprint_served_read(t.object, None);
+                return Ok(None);
+            }
             assume(Assumption::FeatureKeyInInstall);
             store.footprint_served_read(t.object, Some(&BTreeSet::new()));
-            return self.feature_key_in_install(store, cx, t).map(Some);
+            return Ok(Some(self.feature_key_in_install(t)));
         }
         assume(Assumption::CodeunitMetadataInInstall);
         let fresh = self.install_listed.borrow().as_ref().is_none_or(|l| l.view != view);
@@ -177,14 +183,9 @@ impl Providers {
         }
     }
 
-    /// Feature Key in an install session: the test session's rows, with the columns the probe did not read unknown. A
-    /// row a Modify stored is not measured there (FK3): refused.
-    fn feature_key_in_install(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
-        if !store.stored_rows(cx, t).is_empty() {
-            return Err(refused(
-                "Feature Key: a read in an install session after a Modify of Enabled is not measured (docs/probes-needed.md `feature-key-in-install`)",
-            ));
-        }
+    /// Feature Key in an install session with no stored row: the test session's rows, with the columns the probe did not
+    /// read unknown.
+    fn feature_key_in_install(&self, t: &TableDef) -> Listed {
         if let Some(a) = super::host_tables::feature_key_assumption(&self.engine()) {
             assume(a);
         }
@@ -197,7 +198,7 @@ impl Providers {
                 "a feature key read in an install session",
             );
         }
-        Ok(Listed::Own(Rc::new(Mat::new(t, entries))))
+        Listed::Own(Rc::new(Mat::new(t, entries)))
     }
 }
 

@@ -341,14 +341,32 @@ fn a_feature_key_column_the_probe_did_not_measure_refuses_in_an_install() {
     assert!(why.contains("Can Try"), "{why}");
 }
 
-/// FK3 (a Modify of Enabled in install code) is not measured: a read in an install session after one refuses.
+/// FK3 (a Modify of Enabled in install code) is not measured: a read in an install session after one keeps main's answer
+/// (the stored row; the Modify marks `feature-key-enabled-modify`, the read marks what it marks outside an install, not
+/// `feature-key-in-install`) and main's footprint (it touches everything), as a read outside an install session does
+/// (owner 2026-11-30: no new refusal of a shape main runs).
 #[test]
-fn a_feature_key_read_in_an_install_after_a_modify_refuses() {
+fn a_feature_key_read_in_an_install_after_a_modify_keeps_mains_answer() {
+    use al_builtins::assumptions::Assumption;
+    let mut main = built();
+    main.run_in("C", "ModifyKey").unwrap();
+    let mut want = String::new();
+    let want_marks = hits(|| want = al_testkit::text(main.run_in("C", "Keys")));
     let mut b = built();
     installing(&mut b);
-    b.run_in("C", "ModifyKey").unwrap();
-    let why = refusal(b.run_in("C", "Keys"));
-    assert!(why.contains("Feature Key"), "{why}");
+    let modify_marks = hits(|| b.run_in("C", "ModifyKey").map(drop).unwrap());
+    b.session.install_footprint_start();
+    let mut got = String::new();
+    let marks = hits(|| got = al_testkit::text(b.run_in("C", "Keys")));
+    let fp = b.session.install_footprint_take().unwrap();
+    assert_eq!(got, want);
+    assert!(got.contains("SalesPrices=1;"), "{got}");
+    assert!(
+        modify_marks.contains(&Assumption::FeatureKeyEnabledModify),
+        "{modify_marks:?}"
+    );
+    assert_eq!(marks, want_marks);
+    assert!(fp.touches_everything());
 }
 
 /// In the install footprint (ADR-079) a CodeUnit Metadata read meets only the apps whose rows pass its filters in the

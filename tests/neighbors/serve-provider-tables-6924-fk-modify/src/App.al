@@ -17,7 +17,7 @@ codeunit 69531 "CMFK R Install"
         Log: Record "CMFK R Log";
         FK: Record "Feature Key";
     begin
-        // A read after a Modify of Enabled in install code is not measured.
+        // A read after a Modify of Enabled in install code (FK3, not measured) keeps main's answer: no difference.
         FK.FindFirst();
         FK.Enabled := FK.Enabled::"All Users";
         FK.Modify();
