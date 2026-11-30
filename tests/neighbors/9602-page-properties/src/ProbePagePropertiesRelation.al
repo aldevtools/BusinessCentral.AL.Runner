@@ -6,15 +6,15 @@
 // Fixtures used: own tables 84720 to 84723, 84735 to 84738, pages 84726 to 84728, 84730, 84732, 84741 to 84743, 84745,
 //   codeunits 84724 and 84725, 84729, 84731, 84733, 84739 and 84740, 84744, 84746, test codeunits 84734, 84747
 // Probe (review of al-runner PR 9617, 2026-11-30): the objects and tests of ListNewLineExtraCodeCodedLandingRelation.al (prefix
-//   LT NX8: the landing control with a TableRelation, six value classes) and of ListNewLineExtraCodeCodedLaterRelationCode.al
-//   (prefix LT NX9: the later control with a TableRelation over a table field with an OnValidate of its own, six value
-//   classes), line for line, with the properties of ListNewLineExtraCodeCodedPageProperties.al added: each host page carries
-//   Caption, Editable = true and Extensible = false; the related landing control carries StyleExpr = Rec.Status and a ToolTip;
-//   the related later control carries Editable = ValueEditable (a page variable OnOpenPage sets true), Lookup = false and a
-//   ToolTip. The readings and the expected values are those of the two probes. Measured on a local BC 29.1 OnPrem w1 container.
+//   LT NX8: the landing control with a TableRelation) and of ListNewLineExtraCodeCodedLaterRelationCode.al (prefix LT NX9: the
+//   later control with a TableRelation over a table field with an OnValidate of its own), line for line, with properties of
+//   ListNewLineExtraCodeCodedPageProperties.al added: each host page carries Caption, Editable = true and Extensible = false;
+//   the related landing control StyleExpr = Rec.Status and a ToolTip; the related later control Editable = ValueEditable (true
+//   from OnOpenPage), Lookup = false and a ToolTip. The readings and the expected values are those of the two probes.
 // Not measured: a TableRelation on a later control over a table field without code (SecondSetValue.al:859) on such a page, the
-//   other properties of ListNewLineExtraCodeCodedPageProperties.al on the related control, a false Editable expression on it.
-// BC versions: 27, 28, 29
+//   other properties of ListNewLineExtraCodeCodedPageProperties.al on the related control, a false Editable expression on it,
+//   and that file's other kinds next to a relation (other controls' properties, actions :1346, parts :1360).
+// BC versions: 27, 28, 29 (CI measured 27.5, 28.5 and 29.0 with the same values as a local BC 29.1 OnPrem w1 container)
 table 84720 "LT NX8 Line"
 {
     DataClassification = CustomerContent;
