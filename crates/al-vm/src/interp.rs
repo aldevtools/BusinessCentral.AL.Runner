@@ -76,6 +76,7 @@ impl Session {
             Some(Value::Codeunit(rc)) if id == ids::CODEUNIT_RUN_1 => {
                 self.codeunit_run_noting_caller(rc, receiver, &values, ret_used, f)
             }
+            None if id == ids::CODEUNIT_RUN_3 => self.codeunit_run_by_id_noting_caller(&values, ret_used, f),
             recv => self.codeunit_run(id, recv, &values, ret_used),
         }
     }

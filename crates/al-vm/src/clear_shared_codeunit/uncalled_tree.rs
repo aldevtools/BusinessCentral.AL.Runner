@@ -4,9 +4,12 @@
 //! the "Whse. Jnl.-Register Line" that "Whse.-Activity-Post" gave it through a setter (al-runner issue 8964). Which
 //! codeunits form the tree is [`Session::uncalled_tree_node`]'s, which call path and holder [`Session::uncalled_tree_path`]'s
 //! (one of the [`MEASURED`] paths, read from the [`RunCaller`]s that [`Session::codeunit_run_noting_caller`] keeps; also
-//! ClearSharedCodeunitNeverCalledShapes.al of PR 1650); the cell itself is [`super::measured`]'s.
+//! ClearSharedCodeunitNeverCalledShapes.al of PR 1650, and the paths Microsoft's warehouse tests take into the holder of
+//! open corpus PR 1723, ClearSharedCodeunitCallPaths.al: a yes/no codeunit, a library, `Codeunit.Run` by id and the posting
+//! preview, [`Runner`]); the cell itself is [`super::measured`]'s.
 //! Entry points: `Session::uncalled_tree_pair` (from `Session::store_kind_in`), `Session::uncalled_tree_path` (from
-//! `Session::measured_cell`), `Session::codeunit_run_noting_caller` (from `Session::vm_class_call`).
+//! `Session::measured_cell`), `Session::codeunit_run_noting_caller` and `Session::codeunit_run_by_id_noting_caller` (from
+//! `Session::vm_class_call`).
 
 use super::*;
 
@@ -20,8 +23,12 @@ pub(crate) struct RunCaller {
     run: Weak<RefCell<Instance>>,
     /// The Run's result is used (`if X.Run(...) then`).
     guarded: bool,
-    /// The one variable of the calling routine that holds the instance run, declared as its codeunit ([`Held`]).
+    /// The one variable of the calling routine that holds the instance run, declared as its codeunit ([`Held`]); `None`
+    /// for the form by id.
     held: Option<Held>,
+    /// The Run is `Codeunit.Run(Id, ...)`, the form by id (`Codeunit.Run#3`); `run` is then empty: the frame at `at` runs
+    /// the new instance.
+    by_id: bool,
 }
 
 /// The facts of the call path of a `ClearAll()` over a never-called register that corpus PR 1650 varies
@@ -45,9 +52,49 @@ enum Entry {
     PublicInOwnRun,
     /// A public procedure of the holder, called from a test codeunit, calls one local procedure that runs the owner.
     PublicThenLocal,
-    /// The holder's OnRun, entered from a test codeunit by the statement form of `Run` of a codeunit variable, calls a chain
-    /// of this many local procedures; the last runs the owner.
-    OwnRunThenLocals(u8),
+    /// The holder's OnRun, entered as [`Runner`] says, calls a chain of this many local procedures; the last runs the owner.
+    OwnRunThenLocals(u8, Runner),
+}
+
+/// Who entered the holder's OnRun, and how ([`Session::holder_runner`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Runner {
+    /// A test codeunit, by the statement form of `Run` of a codeunit variable.
+    Test,
+    /// The "Whse.-Act.-Post (Yes/No)" shape ([`Session::yes_no_run`]): a codeunit with a TableNo, no Subtype and not
+    /// SingleInstance holds the holder in a global and runs it by the statement form of `Run` in a local procedure, called by
+    /// a local procedure, called by its OnRun, all on one instance; that OnRun entered as [`YesNoRun`] says.
+    YesNo(YesNoRun),
+    /// The "Library - Warehouse" shape ([`Session::library_run`]): a codeunit with no TableNo, no Subtype and not
+    /// SingleInstance runs the holder by `Run` of a codeunit variable in a public procedure.
+    Library(Library),
+}
+
+/// How the OnRun of the [`Runner::YesNo`] codeunit was entered.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum YesNoRun {
+    /// By the `[Test]` method, by the statement form of `Run` of a declared local of it.
+    TestVariable,
+    /// By the `[Test]` method, by `Codeunit.Run(Codeunit::X, Row)`, its result used exactly when `guarded`.
+    TestById { guarded: bool },
+    /// The posting preview shape ([`Session::preview_subscriber`]): `Result := YesNo.Run(Row)` of a declared local of an
+    /// event subscriber of the same codeunit.
+    PreviewSubscriber,
+}
+
+/// The facts of a [`Runner::Library`] run that corpus PR 1723 varies.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Library {
+    /// The one variable of the library's procedure that holds the holder.
+    held: Held,
+    /// The Run's result is used (`if Holder.Run(Row) then`).
+    guarded: bool,
+    /// The procedure that runs the holder is called by a public procedure of the library on the same instance
+    /// ("PostInventoryActivity"), which the test calls; else the test calls it.
+    via_public: bool,
+    /// How many local procedures of the test codeunit, on the instance its `[Test]` method runs on, lie between that
+    /// method and the library.
+    test_locals: u8,
 }
 
 /// Which variable of the routine that runs the owner holds the owner ([`RunCaller::held`]).
@@ -81,13 +128,13 @@ fn access(r: &al_ir::Routine) -> Option<Access> {
     }
 }
 
-/// The call paths corpus PR 1650 measures. Each serves the never-called register the same way (the same values in every
+/// The call paths corpus PRs 1650 and 1723 measure. Each serves the never-called register the same way (the same values in every
 /// cell, on a local BC of the three supported majors). The base shape, ClearSharedCodeunitNeverCalledTree.al: the plain
 /// "CNC Holder" (:349-419) holds the register (:352) and the owner (:353) in globals and runs the owner by
 /// `SalesPost.Run(TempHeader)` (:368) from its public `Post` (:360), called from the test codeunit; "CNC Owner"'s OnRun
 /// (:295-301) reaches its ClearAll through the local "RunWithCheck" (:303) and the local "ClearAllVariables" (:314-317).
 /// Each other row changes the facts of ClearSharedCodeunitNeverCalledShapes.al (at 03b9f669) its comment names.
-const MEASURED: [Path; 7] = [
+const MEASURED: [Path; 18] = [
     // The base shape (NeverCalled_OwnerClearAll_EveryGlobal :470 to NeverCalled_OwnerRunsInOnRun_ThenHolderRuns :623).
     Path {
         holder: Owner::Plain,
@@ -136,13 +183,59 @@ const MEASURED: [Path; 7] = [
     // All four: "CNC Holder Activity" (:335-427, TableNo) entered by `H.Run(Row)`, OnRun -> local Code -> local
     // PostSourceDoc -> local PostSourceDocument, whose local SalesPost (:368) is "CNC Owner Internal"
     // (Activity_NeverCalled_* :812 :859 :884).
+    real_path(3, Runner::Test),
+    // The review round of PR 1650 (the file at its merge, 2026-11-29): "CNC Holder Activity4" (:1188) adds the local
+    // PostWhseActivityLine (Activity4_NeverCalled_* :930 :977).
+    real_path(4, Runner::Test),
+    // "CNC YesNo" (:1276-1298) runs "CNC Holder Activity" from its local SetParamsAndRunWhseActivityPost; the test runs it by
+    // `Y.Run(Row)` (YesNo_NeverCalled_* :1005 :1052).
+    real_path(3, Runner::YesNo(YesNoRun::TestVariable)),
+    // "CNC YesNo Real" (:1468) runs "CNC Holder Real" (:1343, four locals) (RealPath_NeverCalled_* :1086 :1137 :1161).
+    real_path(4, Runner::YesNo(YesNoRun::TestVariable)),
+    // Corpus PR 1723, ClearSharedCodeunitCallPaths.al: "CNP Library" (:116-193) runs "CNC Holder Real" from a local of its
+    // public PostAndPrintInventoryActivity (:127-149), called by its public PostInventoryActivity (:122), called by the test
+    // (Library_NeverCalled_* :576 :622 :643, LibraryLocal_* :762) or by two local procedures of it (:686-694,
+    // LibraryViaLocals_* :697 :718 :739).
+    library(Held::RunningLocal, false, true, 0),
+    library(Held::RunningLocal, false, true, 2),
+    // The test calls PostAndPrintInventoryActivity itself (Library_PostAndPrintDirect_OwnerWritesInOnRun :665).
+    library(Held::RunningLocal, false, false, 0),
+    // A global of the library holds the holder (PostWithGlobalHolder :151, LibraryGlobalHolder_* :784 :804).
+    library(Held::HolderGlobal, false, false, 0),
+    // `if WhseActivityPost.Run(Row) then` (PostGuarded :167) after a Commit (LibraryGuarded_*_AfterCommit :1162 :1183).
+    library(Held::RunningLocal, true, false, 0),
+    // `Codeunit.Run(Codeunit::"CNP YesNo Run", Row)` (:196-235) from the test (CodeunitRun_NeverCalled_* :876 :926 :949),
+    // and its guarded form after a Commit (CodeunitRunGuarded_NeverCalled_OwnerRunsInOnRun_ThenYesNoRuns_AfterCommit :1205).
+    real_path(4, Runner::YesNo(YesNoRun::TestById { guarded: false })),
+    real_path(4, Runner::YesNo(YesNoRun::TestById { guarded: true })),
+    // The preview: "CNP YesNo Prev" (:360-456) runs "CNP Holder Prev" (:238-357) after its subscriber's
+    // `Result := WhseActPostYesNo.Run(Row)` (:445) (Preview_*_AfterCommit :1233 :1298 :1328, PreviewNoRaise :1359).
+    real_path(4, Runner::YesNo(YesNoRun::PreviewSubscriber)),
+];
+
+/// A holder with a TableNo whose OnRun calls `locals` local procedures, entered as `runner` says, the last running the owner
+/// held by a declared local, whose first procedure is internal: the "Whse.-Activity-Post" shape.
+const fn real_path(locals: u8, runner: Runner) -> Path {
     Path {
         holder: Owner::TableNo,
-        entry: Entry::OwnRunThenLocals(3),
+        entry: Entry::OwnRunThenLocals(locals, runner),
         held: Held::RunningLocal,
         check: Access::Internal,
-    },
-];
+    }
+}
+
+/// [`real_path`] with four locals, run by a [`Runner::Library`] of these facts.
+const fn library(held: Held, guarded: bool, via_public: bool, test_locals: u8) -> Path {
+    real_path(
+        4,
+        Runner::Library(Library {
+            held,
+            guarded,
+            via_public,
+            test_locals,
+        }),
+    )
+}
 
 /// The references to the owner instance when its `Run` begins in a measured path: the one variable that holds it (1650
 /// runs the owner only through the declared variable: ClearSharedCodeunitNeverCalledShapes.al LocalProc :617, LocalOwner
@@ -166,6 +259,7 @@ impl Session {
             run: Rc::downgrade(&rc),
             guarded,
             held,
+            by_id: false,
         });
         let ran = self.codeunit_run(
             al_builtins::builtin_id::ids::CODEUNIT_RUN_1,
@@ -173,6 +267,26 @@ impl Session {
             values,
             guarded,
         );
+        self.run_callers.pop();
+        ran
+    }
+
+    /// `Codeunit.Run(Id, ...)` (`Codeunit.Run#3`) from frame `f`, noted in `run_callers` while it runs.
+    pub(crate) fn codeunit_run_by_id_noting_caller(
+        &mut self,
+        values: &[Value],
+        guarded: bool,
+        f: &Frame,
+    ) -> Result<Value, Signal> {
+        self.run_callers.push(RunCaller {
+            at: self.call_stack.len(),
+            caller: Rc::downgrade(&f.instance),
+            run: Weak::new(),
+            guarded,
+            held: None,
+            by_id: true,
+        });
+        let ran = self.codeunit_run(al_builtins::builtin_id::ids::CODEUNIT_RUN_3, None, values, guarded);
         self.run_callers.pop();
         ran
     }
@@ -296,32 +410,159 @@ impl Session {
                 _ => None,
             };
         }
-        self.own_run_from_test(first, holder)
-            .then_some(Entry::OwnRunThenLocals(locals))
+        self.holder_runner(first, holder)
+            .map(|runner| Entry::OwnRunThenLocals(locals, runner))
     }
 
     /// Whether frame `i` is the OnRun of instance `holder` that the codeunit variable run next below the current one entered
     /// by the statement form of `Run`, its result not used, called from a test codeunit.
     fn own_run_from_test(&self, i: usize, holder: &Rc<RefCell<Instance>>) -> bool {
-        let entered = self
-            .run_callers
-            .iter()
-            .rev()
-            .nth(1)
-            .is_some_and(|r| r.at == i && !r.guarded && r.run.upgrade().is_some_and(|x| Rc::ptr_eq(&x, holder)));
-        entered && self.is_on_run(i, holder) && i.checked_sub(1).is_some_and(|c| self.is_test_frame(c))
+        self.holder_runner(i, holder) == Some(Runner::Test)
+    }
+
+    /// Who entered frame `i`, the OnRun of instance `holder`, by `Run` of a codeunit variable, the Run next below the
+    /// current one ([`Runner`]).
+    fn holder_runner(&self, i: usize, holder: &Rc<RefCell<Instance>>) -> Option<Runner> {
+        let run = (self.run_callers.iter().rev().nth(1))
+            .filter(|r| r.at == i && !r.by_id && r.run.upgrade().is_some_and(|x| Rc::ptr_eq(&x, holder)))?;
+        let below = i.checked_sub(1)?;
+        if !self.is_on_run(i, holder) {
+            return None;
+        }
+        if !run.guarded && self.is_test_frame(below) {
+            return Some(Runner::Test);
+        }
+        let caller = run.caller.upgrade()?;
+        match (
+            self.owner_kind(caller.borrow().object as usize)?,
+            run.held?,
+            run.guarded,
+        ) {
+            (Owner::TableNo, Held::HolderGlobal, false) => self.yes_no_run(below, &caller).map(Runner::YesNo),
+            (Owner::Plain, held, guarded) => self.library_run(below, &caller, held, guarded).map(Runner::Library),
+            _ => None,
+        }
+    }
+
+    /// How the "Whse.-Act.-Post (Yes/No)" codeunit instance `yes_no` came to run the holder from frame `below`
+    /// ([`Runner::YesNo`]): `below` a local procedure, called by a local procedure, called by its OnRun, entered as
+    /// [`YesNoRun`] says by the Run next below the holder's.
+    fn yes_no_run(&self, below: usize, yes_no: &Rc<RefCell<Instance>>) -> Option<YesNoRun> {
+        let on_run = below.checked_sub(2)?;
+        let chain = self.frame_access(below, yes_no, false) == Some(Access::Local)
+            && self.frame_access(below - 1, yes_no, false) == Some(Access::Local)
+            && self.is_on_run(on_run, yes_no);
+        let run = (self.run_callers.iter().rev().nth(2)).filter(|r| chain && r.at == on_run)?;
+        let caller = on_run.checked_sub(1)?;
+        let runs_yes_no = || run.run.upgrade().is_some_and(|x| Rc::ptr_eq(&x, yes_no));
+        match (run.by_id, run.guarded, run.held) {
+            (true, guarded, None) if self.is_test_method_frame(caller) => Some(YesNoRun::TestById { guarded }),
+            (false, false, Some(Held::RunningLocal)) if runs_yes_no() && self.is_test_method_frame(caller) => {
+                Some(YesNoRun::TestVariable)
+            }
+            (false, true, Some(Held::RunningLocal)) if runs_yes_no() && self.preview_subscriber(caller, yes_no) => {
+                Some(YesNoRun::PreviewSubscriber)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether frame `s` is the posting preview's event subscriber that runs instance `yes_no`, as corpus PR 1723 has it
+    /// (ClearSharedCodeunitCallPaths.al): a local procedure with an EventSubscriber attribute of `yes_no`'s codeunit on
+    /// another instance ("CNP YesNo Prev".OnRunPreview :437-456), raised by an event (frame `s - 1`) from a local procedure
+    /// of a codeunit with no TableNo, no Subtype and not SingleInstance (RunPreview :482), called by a local procedure of it
+    /// with `[CommitBehavior(CommitBehavior::Error)]` (PreviewStart :469-480), called by a public procedure of it (Preview
+    /// :464), all three on one instance, called by a public procedure of `yes_no`'s codeunit on an instance other than
+    /// `yes_no` (Preview :398), called by the `[Test]` method.
+    fn preview_subscriber(&self, s: usize, yes_no: &Rc<RefCell<Instance>>) -> bool {
+        let Some(test) = s.checked_sub(6) else {
+            return false;
+        };
+        let object = yes_no.borrow().object as usize;
+        let at = |i: usize| self.frame_routine(i);
+        let other_yes_no = |i: usize, want: Access| {
+            at(i).is_some_and(|(o, inst, r)| {
+                o == object && inst != Rc::as_ptr(yes_no) && !r.is_trigger && access(r) == Some(want)
+            })
+        };
+        let subscriber = other_yes_no(s, Access::Local)
+            && at(s).is_some_and(|(_, _, r)| Session::has_attribute(r, "EventSubscriber"));
+        let preview = at(s - 4).filter(|(o, _, _)| self.owner_kind(*o) == Some(Owner::Plain));
+        let chain = preview.is_some_and(|(o, inst, r)| {
+            let same = |i: usize, want: Access| {
+                at(i).is_some_and(|(o2, i2, r2)| o2 == o && i2 == inst && !r2.is_trigger && access(r2) == Some(want))
+            };
+            !r.is_trigger
+                && access(r) == Some(Access::Public)
+                && same(s - 2, Access::Local)
+                && same(s - 3, Access::Local)
+                && at(s - 3).is_some_and(|(_, _, r3)| {
+                    r3.attributes.iter().any(|a| {
+                        crate::transactions::CommitBehavior::from_attribute(&a.text)
+                            == Some(crate::transactions::CommitBehavior::Error)
+                    })
+                })
+        });
+        subscriber
+            && self.call_stack.get(s - 1).is_some_and(|f| f.event)
+            && chain
+            && other_yes_no(s - 5, Access::Public)
+            && self.is_test_method_frame(test)
+    }
+
+    /// The facts of the "Library - Warehouse" codeunit instance `library` that runs the holder from frame `below`
+    /// ([`Runner::Library`]): `below` a public procedure of it, called by the test or by a public procedure of it on the same
+    /// instance, called by the test; the test its `[Test]` method or a chain of local procedures of the test codeunit on the
+    /// instance that method runs on.
+    fn library_run(&self, below: usize, library: &Rc<RefCell<Instance>>, held: Held, guarded: bool) -> Option<Library> {
+        if self.frame_access(below, library, false) != Some(Access::Public) {
+            return None;
+        }
+        let via_public = self.frame_access(below.checked_sub(1)?, library, false) == Some(Access::Public);
+        let top = below.checked_sub(1 + usize::from(via_public))?;
+        let (test_object, test_instance, _) = self.frame_routine(top)?;
+        let mut method = top;
+        while !self.is_test_method_frame(method) {
+            let (o, inst, r) = self.frame_routine(method)?;
+            let local_of_test =
+                o == test_object && inst == test_instance && !r.is_trigger && access(r) == Some(Access::Local);
+            if !local_of_test || self.owner_kind(o) != Some(Owner::Test) {
+                return None;
+            }
+            method = method.checked_sub(1)?;
+        }
+        let (o, inst, _) = self.frame_routine(method)?;
+        (o == test_object && inst == test_instance).then_some(Library {
+            held,
+            guarded,
+            via_public,
+            test_locals: u8::try_from(top - method).ok()?,
+        })
+    }
+
+    /// The object, the instance and the routine of frame `i`, not run as an event.
+    fn frame_routine(&self, i: usize) -> Option<(usize, *const RefCell<Instance>, &al_ir::Routine)> {
+        let frame = self.call_stack.get(i).filter(|f| !f.event)?;
+        let object = self.frames[i];
+        Some((
+            object,
+            frame.instance,
+            &self.engine.program.objects[object].routines[frame.routine],
+        ))
+    }
+
+    /// Whether frame `i` runs a `[Test]` method, not as an event.
+    fn is_test_method_frame(&self, i: usize) -> bool {
+        self.frame_routine(i)
+            .is_some_and(|(o, _, _)| self.is_test_method(o, self.call_stack[i].routine))
     }
 
     /// The access of the routine of frame `i` when it runs on `instance` (a routine of its codeunit), a trigger exactly when
     /// `trigger`, not run as an event.
     fn frame_access(&self, i: usize, instance: &Rc<RefCell<Instance>>, trigger: bool) -> Option<Access> {
         let object = instance.borrow().object as usize;
-        let frame = self
-            .call_stack
-            .get(i)
-            .filter(|f| self.frames[i] == object && std::ptr::eq(f.instance, Rc::as_ptr(instance)) && !f.event)?;
-        let r = &self.engine.program.objects[object].routines[frame.routine];
-        (r.is_trigger == trigger).then(|| access(r))?
+        let (o, at, r) = self.frame_routine(i)?;
+        (o == object && std::ptr::eq(at, Rc::as_ptr(instance)) && r.is_trigger == trigger).then(|| access(r))?
     }
 
     /// Whether frame `i` runs the OnRun trigger of its codeunit on `instance`, not as an event.
