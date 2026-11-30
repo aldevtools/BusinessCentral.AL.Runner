@@ -54,4 +54,48 @@ codeunit 61960 "FP CHF Review Tests"
     begin
         asserterror Json := NavApp.GetResourceAsJson('missing.json');
     end;
+
+    // The filter language measured by corpus PR 1757 ("LT NRS Resource Tests"): letter case counts, `?` is no wildcard,
+    // an empty filter lists every name. Main matched without case, read `?` as one character and listed nothing for ''.
+    [Test]
+    procedure FilterComparesCase()
+    var
+        Names: List of [Text];
+    begin
+        Names := NavApp.ListResources('*.XML');
+        if Names.Count() <> 0 then
+            Error('count %1', Names.Count());
+    end;
+
+    [Test]
+    procedure QuestionMarkIsNoWildcard()
+    var
+        Names: List of [Text];
+    begin
+        Names := NavApp.ListResources('evals/?.xml');
+        if Names.Count() <> 0 then
+            Error('count %1', Names.Count());
+    end;
+
+    [Test]
+    procedure EmptyFilterListsAll()
+    var
+        Names: List of [Text];
+    begin
+        Names := NavApp.ListResources('');
+        if Names.Count() <> 4 then
+            Error('count %1', Names.Count());
+    end;
+
+    // A filter with no folder and no leading `*` finds a file in a folder on BC (`a.yaml` finds `nrs/a.yaml`); the rule
+    // is not measured, so head refuses. Main listed nothing.
+    [Test]
+    procedure BareNameRefuses()
+    var
+        Names: List of [Text];
+    begin
+        Names := NavApp.ListResources('a.xml');
+        if Names.Count() <> 1 then
+            Error('count %1', Names.Count());
+    end;
 }

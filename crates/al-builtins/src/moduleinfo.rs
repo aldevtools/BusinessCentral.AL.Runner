@@ -550,16 +550,17 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     }
 }
 
-/// `*` and `?` wildcards; the filter language is the documented one, the corpus only calls it
-/// (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds, corpus:"Test Misc Complete"/NavApp_ListResources_WithFilter_Succeeds).
-/// A call with a filter runs through assumption `list-resources-filter-names-order` (al-runner issue 9817).
+/// Whether resource name `text` matches filter `pattern`: `*` matches any run of characters, `/` included; every other
+/// character, `?` and a backslash included, matches itself with its letter case (corpus PR 1757, "LT NRS Tests"
+/// ListResources_GlobalFilters_TestSession and ListResources_PathFilters_TestSession: `*.YAML`, `NRS/*`, `nrs/?.yaml`,
+/// `nrs\*`, `*/*.yaml`; an empty filter lists every name, as `*` does). A call with a filter runs through assumption
+/// `list-resources-filter-names-order`.
 fn glob(pattern: &str, text: &str) -> bool {
     fn go(p: &[char], t: &[char]) -> bool {
         match p.split_first() {
             None => t.is_empty(),
             Some(('*', rest)) => (0..=t.len()).any(|i| go(rest, &t[i..])),
-            Some(('?', rest)) => !t.is_empty() && go(rest, &t[1..]),
-            Some((c, rest)) => t.first().is_some_and(|x| x.eq_ignore_ascii_case(c)) && go(rest, &t[1..]),
+            Some((c, rest)) => t.first() == Some(c) && go(rest, &t[1..]),
         }
     }
     go(&pattern.chars().collect::<Vec<_>>(), &text.chars().collect::<Vec<_>>())
@@ -576,13 +577,19 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
                 .ok_or_else(|| Signal::Unsupported("a resource filter that is not text".into()))?,
         ),
     };
-    if filter.is_some() {
+    if let Some(f) = &filter {
+        // The measured filters (corpus PR 1757) are empty, start with `*` or name a folder. Another filter also finds a
+        // file in a folder (`a.yaml` finds `nrs/a.yaml`), by a rule not measured.
+        let measured = f.is_empty() || f.starts_with('*') || f.contains('/');
+        if !measured {
+            return unsupported("a resource filter with no folder that does not start with '*'");
+        }
         crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesFilterNamesOrder);
     }
     let items = resources
         .into_iter()
         .map(|(n, _)| n)
-        .filter(|n| filter.as_deref().is_none_or(|f| glob(f, n)))
+        .filter(|n| filter.as_deref().is_none_or(|f| f.is_empty() || glob(f, n)))
         .map(|s| Value::Text(s.into()))
         .collect();
     Ok(Value::List(Rc::new(RefCell::new(items))))

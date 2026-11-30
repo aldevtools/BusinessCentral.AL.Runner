@@ -1221,6 +1221,30 @@ fn resources_are_listed_with_an_optional_wildcard_filter() {
     assert_eq!(r.unwrap(), "51data.json0");
 }
 
+/// The filter compares letters with their case, `?` is no wildcard, and `*` also matches `/` (corpus PR 1757,
+/// "LT NRS Tests": `*.YAML`, `NRS/*`, `nrs/A.yaml`, `nrs/?.yaml`, `*.yaml` with resources in subfolders).
+#[test]
+fn a_resource_filter_compares_case_and_has_no_single_character_wildcard() {
+    let r = module_text(
+        "names := NavApp.ListResources('*.JSON'); a := Format(names.Count());
+         names := NavApp.ListResources('SUB/*'); a += Format(names.Count());
+         names := NavApp.ListResources('*/nested.tx?'); a += Format(names.Count());
+         names := NavApp.ListResources('*.txt'); a += Format(names.Count());
+         exit(a);",
+    );
+    assert_eq!(r.unwrap(), "0002");
+}
+
+/// A filter with no folder and no leading `*` matches a file name in a folder too (corpus PR 1757: `a.yaml` finds
+/// `nrs/a.yaml`); the rule behind it is not measured, so it refuses.
+#[test]
+fn a_resource_filter_without_folder_or_leading_star_refuses() {
+    for filter in ["nested.txt", "greeting*"] {
+        let r = module_text(&format!("names := NavApp.ListResources('{filter}'); exit('');"));
+        assert!(matches!(&r, Err(Signal::Unsupported(_))), "{filter}: {r:?}");
+    }
+}
+
 /// A filtered `ListResources` and a `GetResourceAsJson` that answers an object run through their assumption entries
 /// (al-runner issue 9817); the list without a filter and the pinned errors do not.
 #[test]

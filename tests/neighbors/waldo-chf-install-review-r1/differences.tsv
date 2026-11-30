@@ -1,4 +1,8 @@
 # key	entry
 # The new marks of round 1 (al-runner issue 9817). The other three tests keep main's clean pass.
-FP CHF Review Tests::ListWithFilterIsAssumed	ASSUMED list-resources-filter-names-order (corpus PR PROBE_PR)
-FP CHF Review Tests::JsonObjectIsAssumed	ASSUMED get-resource-as-json-object-value (corpus PR PROBE_PR)
+FP CHF Review Tests::ListWithFilterIsAssumed	ASSUMED list-resources-filter-names-order (corpus PR 1757)
+FP CHF Review Tests::JsonObjectIsAssumed	ASSUMED get-resource-as-json-object-value (corpus PR 1757)
+FP CHF Review Tests::FilterComparesCase	ASSUMED list-resources-filter-names-order (corpus PR 1757)
+FP CHF Review Tests::QuestionMarkIsNoWildcard	ASSUMED list-resources-filter-names-order (corpus PR 1757)
+FP CHF Review Tests::EmptyFilterListsAll	ASSUMED list-resources-filter-names-order (corpus PR 1757)
+FP CHF Review Tests::BareNameRefuses	REFUSED a filter with no folder and no leading star (corpus PR 1757 list(a.yaml) finds nrs/a.yaml; rule not measured)
