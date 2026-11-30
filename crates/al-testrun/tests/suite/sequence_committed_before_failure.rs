@@ -940,7 +940,7 @@ fn code_the_runner_runs_between_the_tests_keeps_mains_refusal() {
 
 // Codeunit 131006 of Microsoft's Permissions Mock app, which the runner runs around each test when it is installed
 // (runner_reset.rs; TestRunnerMgt.Codeunit.al:104-105). The cells TA-TM, UA-UD, EA-EG and CA-CR read the same with
-// Permissions Mock installed on local BCs 27.5, 28.5 and 29.0 under runners 130450 and 61301 (corpus PR 1713, probe
+// Permissions Mock installed on a local BC of each supported major under runners 130450 and 61301 (corpus PR 1713, probe
 // re-run of 2026-11-30 at 73d16905c). Its frames do not count; the same codeunit in a dependency app of another id does.
 #[test]
 fn the_permissions_mock_app_between_the_tests_keeps_the_sequence_and_another_app_does_not() {
