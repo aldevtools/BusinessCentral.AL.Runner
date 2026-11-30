@@ -185,56 +185,71 @@ impl Session {
         end: TestEnd,
         test: &runner_rollback::Stretch,
     ) {
-        use runner_rollback::{Facts, Kind, Left};
+        use runner_rollback::{Facts, Kind, Left, Scope};
         let company = self.cx.company.to_string();
         let Some(log) = &mut self.unmeasured.runner_log else {
             return;
         };
-        let left = |log: &runner_rollback::Log, kind, key: &Key, module_scope, plain| {
+        let left = |log: &runner_rollback::Log, kind, key: &Key, scope, plain| {
             let loose = loose(&key.0, &key.1);
             let facts = Facts {
                 kind,
                 key: &loose,
                 company: &company,
-                module_scope,
+                scope,
                 plain,
                 first_test: log.first_test(),
                 end,
             };
             runner_rollback::left(&facts, log.on_run(), test)
         };
+        // A slot's scope: Module, or Company of the session's company (sessionops `storage_scope`).
+        let company_scope = format!("company:{company}");
+        let scope_of = |scope: &str| match scope.split_once(':') {
+            _ if Session::module_scope(scope) => Scope::Module,
+            Some((_, rest)) if rest == company_scope => Scope::Company,
+            _ => Scope::Other,
+        };
         let (mut served_sequences, mut served_slots) = (Vec::new(), Vec::new());
-        changes.sequences.retain(|key| {
-            let answer = left(log, Kind::Sequence, key, false, false);
-            if answer == Left::Kept {
-                if let (Some(now), Some(then)) = (self.sequences.get(key), sequences.get(key)) {
-                    log.keep(key.clone(), now.clone(), then.clone());
-                    sequences.insert(key.clone(), now.clone());
+        changes
+            .sequences
+            .retain(|key| match left(log, Kind::Sequence, key, Scope::Other, false) {
+                Left::Kept(a) => {
+                    if let (Some(now), Some(then)) = (self.sequences.get(key), sequences.get(key)) {
+                        log.keep(key.clone(), now.clone(), then.clone());
+                        sequences.insert(key.clone(), now.clone());
+                    }
+                    served_sequences.push((key.clone(), a));
+                    false
                 }
-            }
-            if answer != Left::Unmeasured {
-                served_sequences.push(key.clone());
-            }
-            answer == Left::Unmeasured
-        });
+                Left::Restored(a) => {
+                    served_sequences.push((key.clone(), a));
+                    false
+                }
+                Left::Unmeasured => true,
+            });
         changes.isolated.retain(|slot| {
             let plain = checkpoint
                 .get(slot)
                 .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false));
-            let answer = left(log, Kind::Storage, slot, Session::module_scope(&slot.0), plain);
-            if answer == Left::Restored {
-                served_slots.push(slot.clone());
+            match left(log, Kind::Storage, slot, scope_of(&slot.0), plain) {
+                Left::Restored(a) => {
+                    served_slots.push((slot.clone(), a));
+                    false
+                }
+                Left::Kept(_) | Left::Unmeasured => true,
             }
-            answer != Left::Restored
         });
-        for key in &served_sequences {
-            self.assume_sequence(key, Assumption::RunnerFunctionStorage);
+        for (key, a) in &served_sequences {
+            self.assume_sequence(key, *a);
         }
-        for slot in &served_slots {
-            self.unmeasured
-                .assumed_keys
-                .insert(loose(&slot.0, &slot.1), Assumption::RunnerFunctionStorage);
+        for (slot, a) in &served_slots {
+            self.unmeasured.assumed_keys.insert(loose(&slot.0, &slot.1), *a);
         }
+        let (served_sequences, served_slots) = (
+            served_sequences.into_iter().map(|(k, _)| k).collect(),
+            served_slots.into_iter().map(|(k, _)| k).collect(),
+        );
         changes.served_sequences = served_sequences;
         changes.served_isolated = served_slots;
     }
@@ -269,6 +284,7 @@ impl Session {
                 runner_rollback::Kind::Sequence => {
                     if let Some(marks) = self.unmeasured.assumed.get_mut(&key) {
                         marks.remove(&Assumption::RunnerFunctionStorage);
+                        marks.remove(&Assumption::RunnerFunctionNoCommit);
                         if marks.is_empty() {
                             self.unmeasured.assumed.remove(&key);
                         }
