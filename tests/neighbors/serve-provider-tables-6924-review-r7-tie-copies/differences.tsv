@@ -1,6 +1,0 @@
-# key	entry
-# Review of round 7, HIGH 2: D1 and D2 have no dependency path; D1's install reads TestType of its own row through a := copy,
-# TransferFields, a temporary by-value parameter and after a change of the key. Main passes all; head at b6dde2e7e did not run them
-# (the column was held back). Corpus PR 1752 measures TestType as the test session's in every install session, so every copy holds it
-# and the read keeps the served footprint. Only the install baseline differs.
-<baseline>	ASSUMED codeunit-metadata-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)
