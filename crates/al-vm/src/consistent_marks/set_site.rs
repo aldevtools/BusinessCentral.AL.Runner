@@ -96,21 +96,19 @@ impl Setters {
             SiteRow::Inserted => s.calls == 2,
             SiteRow::Other => false,
         };
-        let fresh = a.row == SiteRow::Fresh && b.row == SiteRow::Fresh && first(a);
         // One variable marks again right after its lift (`fwa,twa,fwa`); two variables each mark first.
-        let second = |b: &SetSite| if same { b.calls == a.calls + 2 } else { first(b) };
-        if !second(b) {
+        let second = if same { b.calls == a.calls + 2 } else { first(b) };
+        if !(first(a) && second) {
             return None;
         }
+        let fresh = a.row == SiteRow::Fresh && b.row == SiteRow::Fresh;
         match (same, a.var) {
             (true, SiteVar::Local) => (one_frame && local(a) && fresh).then_some(Setters::One),
-            (false, SiteVar::Local) if one_frame && local(a) && local(b) && first(a) && b.peer_alive => {
-                match (a.row, b.row) {
-                    (SiteRow::Fresh, SiteRow::Fresh) => Some(Setters::TwoLocals),
-                    (SiteRow::Inserted, SiteRow::Inserted) => Some(Setters::TwoLocalsTwoRows),
-                    _ => None,
-                }
-            }
+            (false, SiteVar::Local) if one_frame && local(a) && local(b) && b.peer_alive => match (a.row, b.row) {
+                (SiteRow::Fresh, SiteRow::Fresh) => Some(Setters::TwoLocals),
+                (SiteRow::Inserted, SiteRow::Inserted) => Some(Setters::TwoLocalsTwoRows),
+                _ => None,
+            },
             (false, SiteVar::HolderGlobal) => {
                 let (fa, fb) = (a.frame?, b.frame?);
                 let holders = b.var == SiteVar::HolderGlobal
