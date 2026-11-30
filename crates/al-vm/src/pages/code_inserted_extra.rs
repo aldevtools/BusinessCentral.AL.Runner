@@ -297,7 +297,7 @@ impl Session {
         let table = self.table(&rec)?;
         let line = table.primary_key(&rec.borrow().fields);
         Ok(rows.iter().all(|row| {
-            let version = crate::stale_rename::row_version(&table, row);
+            let version = self.main_row_version_of(&table, row);
             match Self::same_key(&table.primary_key(row), &line) {
                 true if rewritten => began == Some(mark + 1),
                 true => version == Some(mark + 1),
@@ -388,7 +388,7 @@ impl Session {
                 return Ok(false);
             };
             for row in self.all_rows(&cx, &def)? {
-                let written = crate::stale_rename::row_version(&def, &row).is_some_and(|v| v > writes.0);
+                let written = self.main_row_version_of(&def, &row).is_some_and(|v| v > writes.0);
                 let inserted = matches!(
                     (&row[created], &row[modified]),
                     (Value::DateTime(c), Value::DateTime(m)) if c == m && *c > after
@@ -413,7 +413,7 @@ impl Session {
         let table = self.table(&self.page_rec(st))?;
         Ok(rows
             .iter()
-            .all(|row| crate::stale_rename::row_version(&table, row).is_some_and(|v| v <= mark)))
+            .all(|row| self.main_row_version_of(&table, row).is_some_and(|v| v <= mark)))
     }
 
     /// `CurrPage.Update(true)` after the save, when the code since kept what `Update(false)` needs kept (`view_kept`): the page
@@ -459,7 +459,7 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec).ok()?;
         let stored = self.stored_row(&rec).ok()??;
-        crate::stale_rename::row_version(&table, &stored)
+        self.main_row_version_of(&table, &stored)
     }
 
     /// Every stored row of the page's table after the save, which the code before `CurrPage.Update(false)` must leave as it is
@@ -538,7 +538,7 @@ impl Session {
         if mark.1 != at.writes.1 {
             return Ok(false);
         }
-        if mark.0 == at.writes.0 + 1 && crate::stale_rename::row_version(&table, &stored) == Some(mark.0) {
+        if mark.0 == at.writes.0 + 1 && self.main_row_version_of(&table, &stored) == Some(mark.0) {
             return Ok(true);
         }
         // The Modify of a row an uncommitted Insert left in the insert queue hands out a second row version (:630): the write

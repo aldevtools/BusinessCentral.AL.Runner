@@ -295,8 +295,9 @@ pub(crate) struct PendingRow {
 }
 
 /// A row a send gave its row version (`Session::send_pending`): its provisional value, the value it got and its entry's last
-/// value, which its Insert buffer then holds. Read by the stale-buffer rules (`Session::seen_row_version`); kept until the
-/// session's data is replaced. With `kept`, the rows of `table` whose row version lies in `provisional..=fin` instead: rows
+/// value, which its Insert buffer then holds; or a row a Modify or Rename gave a row version while rows were unsent
+/// (`Session::note_moved_bump`): main's value as `provisional`, the one it got as `fin` and `last`. Read by the stale-buffer
+/// rules (`Session::seen_row_version`) and by `Session::main_value_of`; kept until the session's data is replaced. With `kept`, the rows of `table` whose row version lies in `provisional..=fin` instead: rows
 /// that kept main's row version, sent after a row version sent ahead of them (`records/row_version_kept.rs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SentRow {

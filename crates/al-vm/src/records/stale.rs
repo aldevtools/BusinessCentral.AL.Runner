@@ -434,6 +434,7 @@ impl Session {
             self.tx.open.row_versions.provisional = None;
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
+            self.note_moved_bump(t.object);
         }
         let old = std::mem::replace(
             &mut rec.borrow_mut().fields[i],

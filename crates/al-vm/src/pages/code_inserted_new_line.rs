@@ -595,7 +595,7 @@ impl Session {
             return Ok(None);
         };
         let by_table_field = |v: i64| (line_mark + 1..=control_mark).contains(&v);
-        let Some(version) = crate::stale_rename::row_version(&table, &stored) else {
+        let Some(version) = self.main_row_version_of(&table, &stored) else {
             return Ok(None);
         };
         if by_table_field(version) {
@@ -658,7 +658,7 @@ impl Session {
                 let line = table.primary_key(&stored);
                 rows.iter().all(|row| {
                     Self::same_key(&table.primary_key(row), &line)
-                        || crate::stale_rename::row_version(&table, row).is_some_and(|v| v <= control_mark)
+                        || self.main_row_version_of(&table, row).is_some_and(|v| v <= control_mark)
                 })
             });
         Ok(rewritten.then_some(Inserted::Rewritten))

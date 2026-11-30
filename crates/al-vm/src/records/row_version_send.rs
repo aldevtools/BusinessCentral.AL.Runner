@@ -53,6 +53,51 @@ impl Session {
         self.bump_row_version(t, rec)
     }
 
+    /// The row version `bump_row_version` just handed out to a row of `table` that is not temporary, while rows nothing sent
+    /// yet stand before it: main's counter counted them, so main handed out `main_row_version()`, this runtime the counter.
+    /// Noted as a `SentRow` with main's value as `provisional`, so `main_value_of` turns it back into main's number and a
+    /// read of it is a read of the send's numbering (`note_sent_read`).
+    pub(super) fn note_moved_bump(&mut self, table: u32) {
+        let (fin, main) = (self.next_row_version, self.main_row_version());
+        if fin != main {
+            self.sent_rows.push(SentRow {
+                table,
+                provisional: main,
+                fin,
+                last: fin,
+                kept: false,
+            });
+        }
+    }
+
+    /// The SystemRowVersion of `fields`, a row of `t`, in main's numbering (`main_value_of`): what every reader that compares
+    /// a stored row version with a write mark (`Session::write_mark`, counted by `main_row_version`) reads.
+    pub(crate) fn main_row_version_of(&self, t: &TableDef, fields: &[Value]) -> Option<i64> {
+        crate::stale_rename::row_version(t, fields).map(|v| self.main_value_of(t.object, v))
+    }
+
+    /// Row version `v` of a row of `table` as main numbered it: a row a send or a Modify gave another value than main's
+    /// (`sent_rows`, not `kept`) held main's value; any other row holds it already. A row nothing sent yet holds its
+    /// provisional value, main's, so a value one of them holds stays as it is.
+    pub(crate) fn main_value_of(&self, table: u32, v: i64) -> i64 {
+        let unsent = self
+            .tx
+            .open
+            .row_versions
+            .pending_inserts
+            .iter()
+            .filter(|p| p.table == table)
+            .flat_map(|p| &p.rows)
+            .any(|row| row.provisional == v);
+        if unsent {
+            return v;
+        }
+        self.sent_rows
+            .iter()
+            .find(|x| (x.table, x.fin, x.kept) == (table, v, false))
+            .map_or(v, |x| x.provisional)
+    }
+
     /// Sends the pending entry of `table` in `company`, if any; returns the last row version it gave.
     pub(crate) fn send_own(&mut self, table: u32, company: &Option<String>) -> Option<i64> {
         let at = self
