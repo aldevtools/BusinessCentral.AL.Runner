@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedIndirectEnqueue => {
     probe: "Corpus pull request 1695 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedIndirectEnqueue.al, the cells :588-612, 2 tests: a local procedure, the repro of the item :588, and a procedure that is not local :602; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9655],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedIndirectEnqueue.al"],
+        cases: &[r#"corpus-pr1695:"LT NZ9 Tests""#],
         since: "2026-11-29",
     },
 }
