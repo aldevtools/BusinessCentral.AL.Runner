@@ -1,1 +1,3 @@
 # key	entry	version
+PM Earlier Commit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, not pushed yet: cells TA-TM, UA-UD, EA-EG and CA-CR read the same with Permissions Mock installed, local runs 20261130-0429/0436/0444-numseq-pm; main refuses, BC 29: main's sequence-after-failed-test answers the same)	27
+PM Earlier Commit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, not pushed yet: cells TA-TM, UA-UD, EA-EG and CA-CR read the same with Permissions Mock installed, local runs 20261130-0429/0436/0444-numseq-pm; main refuses, BC 29: main's sequence-after-failed-test answers the same)	28
