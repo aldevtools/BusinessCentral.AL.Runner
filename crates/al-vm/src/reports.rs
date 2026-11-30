@@ -516,7 +516,7 @@ impl Session {
                 let result = if quit {
                     Ok(())
                 } else {
-                    match self.report_enter_world(&schema, window, true) {
+                    match self.report_enter_world(&schema, window, ReportCall::variable(id == ids::REPORT_RUNMODAL_1)) {
                         Ok(enters) => {
                             let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
                             let ran = self.report_run_entered(&inst, &schema, Entry::Run, window, enters, None);
@@ -685,7 +685,7 @@ impl Session {
                 };
                 // Print never shows the request page, so only the TransactionType term applies
                 // (record/TestTxModelReportExec.al:227-239, Test11).
-                self.report_enter_world(&schema, false, false)?;
+                self.report_enter_world(&schema, false, ReportCall::Other)?;
                 unsupported(format!(
                     "Report.Print of \"{}\" (what printing a processing-only report does is not pinned)",
                     schema.name()
@@ -1372,7 +1372,7 @@ impl Session {
         // request page "defaults to true"), or a static call's RequestWindow. A report without a
         // requestpage section opens its page as well (reports/TestReportRuntimeContracts.al:416-440).
         let shows_page = entry == Entry::Run && window;
-        let enters = self.report_enter_world(schema, shows_page, false)?;
+        let enters = self.report_enter_world(schema, shows_page, ReportCall::Other)?;
         self.report_run_entered(inst, schema, entry, window, enters, record_ref)
     }
 
@@ -2618,7 +2618,7 @@ impl Session {
             RefCall::StaticSaveAs
         };
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
-        let enters = self.report_enter_world(&schema, false, false)?;
+        let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
         let plain_call = parameters.is_empty() && record_ref.is_none();
         let fresh = Dataset::for_report_save(id, &format, &target, plain_call, region.clone(), language);
         let outer = self.report.dataset.replace(fresh);
@@ -3795,6 +3795,7 @@ mod running;
 mod save_processing_only;
 mod save_trigger_error;
 pub(crate) mod transaction_world;
+use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;
 
 mod explicit_parent_link;
