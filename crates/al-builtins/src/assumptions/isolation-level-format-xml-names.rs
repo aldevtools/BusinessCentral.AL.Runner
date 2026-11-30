@@ -5,7 +5,7 @@ IsolationLevelFormatXmlNames => {
     probe: "Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1705 (open), format-evaluate/IsolationLevelFormatMatrix.al, codeunit 57561: every IsolationLevel value under Format without a number and 0, 1, 2 and 9, from a literal, a variable, Record.ReadIsolation and RecordRef.ReadIsolation (Literal, Variable, RecordReadIsolation, RecordRefReadIsolation), with Length 5, -20 and 20 (WithLength), and Evaluate back (EvaluateBack).",
     awaiting: Awaiting {
         issues: &[9685],
-        files: &["tests/al-language/format-evaluate/IsolationLevelFormatMatrix.al"],
+        cases: &[r#"corpus-pr1705:"FE Iso Format Matrix""#],
         since: "2026-11-29",
     },
 }

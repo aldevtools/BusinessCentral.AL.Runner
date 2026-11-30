@@ -53,9 +53,10 @@ ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 # A PINNED entry by token: a pinned corpus citation (al-test-cli citation.rs: an optional kind, the object name in double
 # quotes and not a `<placeholder>`, an optional member and cell), then nothing or a note after white space. A pending
 # one (`corpus-pr<N>:`) is no pin. The suite test `every_pinned_token_the_gate_accepts_is_a_citation_the_check_reads`
-# keeps this grammar inside the one `citation::find` reads.
+# keeps this grammar inside the one `citation::find` reads. A bare member is ASCII, as `citation.rs` reads it.
 PINNED_TOKEN = re.compile(
-    r"""corpus:(?:[a-z]+:)?"[^"<\n][^"\n]*"(?:/(?:"[^"\n]+"|[A-Za-z_]\w*))?(?:#'(?:[^'\n]|'')*')?(?:\s.*)?""", re.S
+    r"""corpus:(?:[a-z]+:)?"[^"<\n][^"\n]*"(?:/(?:"[^"\n]+"|[A-Za-z_][A-Za-z0-9_]*))?(?:#'(?:[^'\n]|'')*')?(?:\s.*)?""",
+    re.S,
 )
 
 

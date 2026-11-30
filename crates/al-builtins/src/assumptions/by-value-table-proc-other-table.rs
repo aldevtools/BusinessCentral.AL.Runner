@@ -5,7 +5,7 @@ ByValueTableProcOtherTable => {
         probe: "record/filters/ByValueTableProcedureView.al of corpus PR 1451, measured (not yet pinned): each cell named in al-vm records/by_value_view.rs `measured_callee`. Still to measure: the procedure called from the code of the callee's or the parameter's table (a trigger passing Rec, another of its procedures), from a table extension, page, report or other object, and through an interface; a table extension's procedure; a parameter of a TableType = Temporary table or declared temporary; a temporary record handed to the parameter; filter groups 1, 3, 5, 6 and 7, the caller standing in group -1, 1, 3 to 7; SetAscending(Field, false); a SetLoadFields of a caller that read a row; SetAutoCalcFields and ReadIsolation on the caller's record.",
     awaiting: Awaiting {
         issues: &[8385],
-        files: &["tests/al-language/record/filters/ByValueTableProcedureView.al"],
+        cases: &[r#"corpus-pr1451:"BVT By Value Table Proc Tests""#],
         since: "2026-11-19",
     },
 }

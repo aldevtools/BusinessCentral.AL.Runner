@@ -5,7 +5,7 @@ ForCharLiteralBounds => {
     probe: "Open corpus pull request 1525, tests/al-language/language/ForCharBounds.al (13 tests, plus must-not-compile 3801 to 3803), green on all three pinned majors of a local Business Central with no version difference.",
     awaiting: Awaiting {
         issues: &[7872],
-        files: &["tests/al-language/language/ForCharBounds.al"],
+        cases: &[r#"corpus-pr1525:"LT For Char Bounds""#],
         since: "2026-11-22",
     },
 }
