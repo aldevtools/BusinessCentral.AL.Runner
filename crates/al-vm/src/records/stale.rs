@@ -96,7 +96,7 @@ impl Session {
         match kind {
             TxWriteKind::Insert if new_versions => {
                 rv.accounted = rv.handed_out;
-                self.note_pending_row(table, company, row);
+                self.note_pending_row(table, company);
             }
             TxWriteKind::Modify if new_versions => {
                 // The Modify sent the inserted rows of its table before it took its row version (`take_row_version`).
@@ -430,15 +430,14 @@ impl Session {
             return None;
         }
         self.next_row_version += 1;
-        // A temporary row keeps main's value, the counter plus the rows nothing sent yet (`main_row_version`): it is not
-        // sent and nothing measured a value of its own for it.
+        // Every row holds main's value, the counter plus the rows nothing sent yet (`main_row_version`); a row that is not
+        // temporary shows the counter (`note_moved_bump`).
         let mut v = self.main_row_version();
         if !rec.borrow().temporary {
-            v = self.next_row_version;
             self.tx.open.row_versions.provisional = None;
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
-            self.note_moved_bump(t.object);
+            v = self.note_moved_bump(t.object);
         }
         let old = std::mem::replace(&mut rec.borrow_mut().fields[i], Value::BigInteger(v));
         Some((i, old))

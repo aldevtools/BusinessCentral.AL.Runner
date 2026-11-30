@@ -79,12 +79,11 @@ impl Session {
         if temporary || mine == 0 {
             return Ok(StaleVerdict::Fresh);
         }
-        let theirs = self.seen_row_version(t.object, mine, theirs);
         let committed = self
             .store_for(rec)?
             .committed_get(cx, t, pk)
             .and_then(|row| match row.get(i) {
-                Some(Value::BigInteger(n)) => Some(self.seen_row_version(t.object, mine, *n)),
+                Some(Value::BigInteger(n)) => Some(*n),
                 _ => None,
             });
         // Stale: the row changed since the buffer was read, and the last Commit already held a newer row than the buffer.

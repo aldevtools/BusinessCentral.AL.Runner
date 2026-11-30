@@ -1401,6 +1401,7 @@ impl Session {
             ) {
                 crate::sqltime::round_filters(t, schema, &mut stored);
                 crate::decimal_column::read_filters(t, schema, &mut stored, &r.decimal_cut_filters, count_by_al)?;
+                self.observed_filters(t, &mut stored)?;
             }
         }
         Ok((stored, flow_fields))

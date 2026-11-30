@@ -565,7 +565,7 @@ impl Session {
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
-                let old_version = self.provisional_row_version(&t, rec, &cx);
+                let old_version = self.provisional_row_version(&t, rec);
                 self.sql_timestamp_after(&t, rec);
                 let stamped = self.stamp_insert(&t, rec);
                 // The key is chosen below the trigger: OnInsert starts with it still 0 and a

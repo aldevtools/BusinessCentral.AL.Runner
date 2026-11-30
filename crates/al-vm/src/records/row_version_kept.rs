@@ -4,7 +4,7 @@
 //! Main stamped a row at its Insert, so a row sent after a higher row version held a lower value than BC's (corpus PR 1509,
 //! merged, not pinned: session-system/row-version-writes/RowVersionWrites.al:392 InsertTwoTables, `row/other` greater). The rows
 //! `row_version_send.rs` sends get BC's value; these rows do not: an entry without rows (a CRM row, or a transaction that keeps
-//! main's numbering, `keep_main_numbering`) and a pending row a read shows before main's numbering starts (`kept_ahead`).
+//! main's numbering, `keep_main_numbering`).
 //! They are noted at their send (`note_kept`, a `SentRow` with `kept`), and a read of their field (`kept_read`), a find that
 //! filters or sorts on it (`kept_find`) and a query that reads it (`kept_query`) are refused, as main refused them.
 
@@ -31,6 +31,7 @@ impl Session {
                 fin: to,
                 last: to,
                 kept: true,
+                commits: self.commits,
             });
         }
     }
@@ -106,22 +107,6 @@ impl Session {
         (self.kept(t.object, v, false) && self.shows_row_version(t, pos)).then(|| Self::kept_reason(t, pos))
     }
 
-    /// Why a read of field `pos` of the buffer `r` that would start main's numbering (`read_provisional`) is refused: a pending
-    /// row's provisional value is at or below a row version sent before it, so main's numbering would not give main's values
-    /// (main gave the rows sent ahead of it higher ones) and BC's value of the read is not measured.
-    pub(super) fn kept_ahead(&self, r: &RecordState, pos: usize) -> Option<String> {
-        let current = self.current_sent();
-        let ahead = self
-            .tx
-            .open
-            .row_versions
-            .pending_inserts
-            .iter()
-            .any(|p| !p.rows.is_empty() && p.first <= current);
-        let t = self.engine.tables.get(r.table as usize)?.as_deref()?;
-        ahead.then(|| Self::kept_reason(t, pos))
-    }
-
     /// A find of the buffer `r` of table `t` (`t` with the record's ad hoc key), read through `cx`, that filters or sorts on its
     /// row version while the table holds a row noted as kept: refused, the rows it finds and their order are not BC's. Get,
     /// GetBySystemId and CalcFields do not read the record's filters or key.
@@ -152,8 +137,9 @@ impl Session {
         Ok(())
     }
 
-    /// A query whose column, table filter or link reads the row version of a table that holds a row noted as kept, or a pending
-    /// row at or below the row version sent last: refused, as `kept_find`.
+    /// A query whose column, table filter or link reads the row version of a table that holds a row noted as kept, a pending
+    /// row at or below the row version sent last, or a row that shows another value than it holds (`moved_rows`): refused,
+    /// as `kept_find`.
     pub(crate) fn kept_query(&self, def: &al_ir::Query) -> Result<(), Signal> {
         if !self.sent_rows.iter().any(|x| x.kept) && self.tx.open.row_versions.pending_inserts.is_empty() {
             return Ok(());
@@ -190,10 +176,9 @@ impl Session {
             let Some(t) = self.engine.tables.get(def.items[i].table).and_then(|t| t.as_deref()) else {
                 continue;
             };
-            if self.moved_rows(t.object).next().is_some() {
-                assume(Assumption::RestampedRowVersionAtSend);
-            }
-            if self.holds_kept(&self.cx, t, true)? {
+            // A query reads the stored rows, in main's numbering, and does not show the values AL code sees
+            // (`observed_row_version`): a table with a row that shows another value is refused, as main refused it.
+            if self.moved_rows(t.object).next().is_some() || self.holds_kept(&self.cx, t, true)? {
                 return unsupported(format!(
                     "a query on SystemRowVersion of a table ({}) with rows the open transaction inserted before a row version sent ahead of them: BC gives them their row version when it sends them, this runtime the Insert's",
                     t.name

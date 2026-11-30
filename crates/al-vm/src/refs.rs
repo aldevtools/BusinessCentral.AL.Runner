@@ -1593,10 +1593,14 @@ impl Session {
                             "FieldRef.Value of the Test ID",
                         ));
                     }
-                    let order = self.read_provisional(&rec, pos).or_else(|| {
+                    let v = match self.observed_field(&rec, pos) {
+                        Ok(observed) => observed.map_or(v, Value::BigInteger),
+                        Err(why) => return unsupported(why),
+                    };
+                    let order = {
                         let r = rec.borrow();
                         self.install_row_order(r.table, r.temporary, pos, &r.fields)
-                    });
+                    };
                     if let Some(why) = order {
                         return unsupported(why);
                     }

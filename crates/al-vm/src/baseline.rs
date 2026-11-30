@@ -324,12 +324,15 @@ impl Baseline {
             let provisional = r.i64()?;
             let fin = r.i64()?;
             let last = r.i64()?;
+            let kept = r.u8()? == 1;
+            // A baseline's rows were noted before the session's transactions: `commits` matches none of them.
             sent_rows.push(crate::state::SentRow {
                 table,
                 provisional,
                 fin,
                 last,
-                kept: r.u8()? == 1,
+                kept,
+                commits: u64::MAX,
             });
         }
         if !r.is_empty() {
@@ -600,7 +603,17 @@ impl Session {
             .map(|(c, t, why)| ((c.clone(), *t), why.clone()))
             .collect();
         self.full_copies = b.full_copies.iter().cloned().collect();
-        self.sent_rows = b.sent_rows.clone();
+        // The baseline's rows were noted before the session's transactions (`SentRow::commits`), and it holds no buffer.
+        self.sent_rows = b
+            .sent_rows
+            .iter()
+            .map(|x| crate::state::SentRow {
+                commits: u64::MAX,
+                ..x.clone()
+            })
+            .collect();
+        self.sent_buffers.clear();
+        self.shown_sent.set(None);
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -684,6 +697,7 @@ mod tests {
                 fin: 1_000_000_004,
                 last: 1_000_000_007,
                 kept: true,
+                commits: u64::MAX,
             }],
             install_rows: None,
             origin: new_origin(),

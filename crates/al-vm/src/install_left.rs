@@ -278,6 +278,9 @@ impl Session {
             company_unknown: _,
             full_copies: _,
             sent_rows: _,
+            // The session's buffers and open transaction (`Session::observed_row_version`).
+            sent_buffers: _,
+            shown_sent: _,
             run_trigger_unknown: _,
             package_load: _,
             // Carried in InstallLeft.

@@ -30,7 +30,6 @@ mod key;
 mod key_value_tests;
 mod order_carry;
 mod replace;
-mod restamp;
 mod row_changes;
 mod scan;
 pub use row_changes::BeforeRows;
@@ -186,8 +185,6 @@ pub struct MemStore {
     /// 6924: each number taken from a No. Series Line moves it in the key of "Last Date Used" only).
     moves: crate::pmap::PMap<(Slot, usize), u64>,
     committed_moves: crate::pmap::PMap<(Slot, usize), u64>,
-    /// Per table, the stamp of `versions` a restamp gave it and the stamp of the write before (`restamp.rs`).
-    restamped: crate::pmap::PMap<Slot, (u64, u64)>,
     /// The tables a DeleteAll without filters emptied ([`MemStore::emptied`]). It follows `tables` through commit and
     /// rollback (and a snapshot), so it holds exactly while that DeleteAll stands.
     emptied: crate::pmap::PMap<Slot, ()>,
@@ -943,7 +940,7 @@ impl MemStore {
         self.footprint_changes_since(counter);
         self.versions
             .iter()
-            .filter(|(slot, v)| self.write_stamp(slot, **v) > counter && self.committed_versions.get(slot) != Some(*v))
+            .filter(|(slot, v)| **v > counter && self.committed_versions.get(slot) != Some(*v))
             .map(|((_, object), _)| *object)
             .collect()
     }
@@ -971,7 +968,7 @@ impl MemStore {
             .map(|(object, _)| *object);
         self.versions
             .iter()
-            .filter(|(slot, v)| self.write_stamp(slot, **v) > counter)
+            .filter(|(_, v)| **v > counter)
             .map(|((_, object), _)| *object)
             .chain(marked)
             .collect()

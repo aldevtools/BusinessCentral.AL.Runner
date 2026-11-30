@@ -215,6 +215,10 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // The Insert buffers of sent rows and the read of their values are the session's live buffers' and its open
+                // transaction's (`Session::observed_row_version`); a new session holds none.
+                sent_buffers,
+                shown_sent,
                 ret_used,
                 exited_with_value,
                 constants,

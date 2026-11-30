@@ -256,9 +256,9 @@ pub(crate) struct RowVersionTx {
     /// (`records/row_version_send.rs`).
     pub(crate) pending_inserts: Vec<PendingInsert>,
     pub(crate) sent: i64,
-    /// The provisional value, buffer and context of the Insert running now, until `note_row_versions` adds its row
+    /// The provisional value and buffer of the Insert running now, until `note_row_versions` adds its row
     /// (`Session::provisional_row_version`).
-    pub(crate) provisional: Option<(i64, InsertBuffer, al_data::AccessContext)>,
+    pub(crate) provisional: Option<(i64, InsertBuffer)>,
     /// A read showed a provisional value in a shape no probe measured: the transaction keeps main's numbering
     /// (`Session::read_provisional`).
     pub(crate) main_numbered: bool,
@@ -275,30 +275,30 @@ pub(crate) struct RowVersionTx {
 }
 
 /// The inserted rows of one table and company nothing sent yet (`RowVersionTx::pending_inserts`): the provisional range
-/// `first..=last` (for an entry without rows, the row versions main handed out), the context of the first Insert and the rows.
+/// `first..=last` (for an entry without rows, the row versions main handed out) and the rows.
 #[derive(Clone, Debug)]
 pub(crate) struct PendingInsert {
     pub(crate) table: u32,
     pub(crate) company: Option<String>,
     pub(crate) first: i64,
     pub(crate) last: i64,
-    pub(crate) cx: al_data::AccessContext,
     pub(crate) rows: Vec<PendingRow>,
 }
 
-/// A row of a [`PendingInsert`]: its key, provisional row version and Insert buffer.
+/// A row of a [`PendingInsert`]: its provisional row version and Insert buffer.
 #[derive(Clone, Debug)]
 pub(crate) struct PendingRow {
-    pub(crate) pk: Vec<al_builtins::value::Value>,
     pub(crate) provisional: i64,
     pub(crate) buffer: InsertBuffer,
 }
 
-/// A row a send gave its row version (`Session::send_pending`): its provisional value, the value it got and its entry's last
-/// value, which its Insert buffer then holds; or a row a Modify or Rename gave a row version while rows were unsent
-/// (`Session::note_moved_bump`): main's value as `provisional`, the one it got as `fin` and `last`. Read by the stale-buffer
-/// rules (`Session::seen_row_version`) and by `Session::main_value_of`; kept until the session's data is replaced. With `kept`, the rows of `table` whose row version lies in `provisional..=fin` instead: rows
-/// that kept main's row version, sent after a row version sent ahead of them (`records/row_version_kept.rs`).
+/// A row whose row version AL code sees other than the one stored (`Session::observed_row_version`). Stored rows and buffers
+/// keep main's numbering; `provisional` is that value. A row a send gave its row version (`Session::send_pending`): `fin` is the
+/// value it got, `last` its entry's last value, which its Insert buffer shows (`Session::sent_buffers`). A row a Modify or
+/// Rename gave a row version while rows were unsent (`Session::note_moved_bump`): `fin` and `last` are the value it got.
+/// `commits` is the session's commit count when it was noted (`Session::keep_main_numbering`). Kept until the session's data
+/// is replaced. With `kept`, the rows of `table` whose row version lies in `provisional..=fin` instead: rows that kept main's
+/// row version, sent after a row version sent ahead of them (`records/row_version_kept.rs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SentRow {
     pub(crate) table: u32,
@@ -306,6 +306,7 @@ pub(crate) struct SentRow {
     pub(crate) fin: i64,
     pub(crate) last: i64,
     pub(crate) kept: bool,
+    pub(crate) commits: u64,
 }
 
 /// A value per table and company ([`TableWrites`], [`WriteCounts`]), found by a hash of the table and a scan of its
