@@ -290,6 +290,31 @@ now compares with the rows the store before the session read for it (`row_change
 the safety net only; the login image keeps taking such a table whole). The refusal of a unit larger
 than three apps names, per reason, the call site, the install that reached it and the apps.
 
+### Amendment 2 (Accepted 2026-11-30, al-runner issue 9806): sidecar members measured as functions of their arguments
+
+Status: Accepted (owner, 2026-11-30).
+
+Amendment 1 keeps two exact lists. This adds a third, `SIDECAR_ARGUMENT_ONLY` in al-vm `install_footprint.rs`: members
+the .NET sidecar serves whose every answer a pinned corpus case measures as a function of the call's own arguments and
+receiver. Each row is the exact CLR type, the member (the constructor as `.ctor`, the member without regard to case) and
+the argument count of a measured cell. Such a call builds or reads a .NET object of the session only, as a member of
+`inproc.txt` does, so the reasoning of amendment 1 item 1 holds for it. Any other member, overload or argument count of
+the type keeps touching everything.
+
+- `System.Net.Mail.MailAddress`: the constructor with one argument (valid and invalid text, the invalid one caught by a
+  TryFunction) and with two arguments, `Address`, `DisplayName`, `User`, `Host` and `ToString()` (corpus
+  `tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al:21-31`, `:48-128`). Email Account Impl.
+  `ConvertEmailAddress` calls the constructor and `Address` from the Base app's install; on main that tied every
+  unordered install of an outside suite (al-runner issue 6924). `MailAddressCollection`, the constructor with three
+  arguments, `Equals`, `GetHashCode` and `GetType` are not listed. The list does not read whether a TryFunction traps
+  the error of an invalid text: that error's text depends only on the argument (`AfMailAddress.al:82`, `:93`, `:104`),
+  so the install order cannot change it.
+
+The list decides the install footprint only. The stop of install code (`stop_form`) still counts a call of the list as
+a host call, as on main: `install_footprint::dotnet_member_kept_at_stop` reads the two lists of amendment 1 only.
+
+Later corpus-measured sidecar members may join SIDECAR_ARGUMENT_ONLY with a corpus citation, without a new ADR.
+
 ### Clarification (Proposed, al-runner issue 9260): builtins whose reads the recorder attributes
 
 Status: Proposed; the maintainer accepts or rejects it on the pull request.
