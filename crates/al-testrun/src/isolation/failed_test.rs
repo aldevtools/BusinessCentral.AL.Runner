@@ -8,7 +8,7 @@
 //! refused too. Without a Commit(), the take-back runs only after a failed test that reached no table or reached tables
 //! through Record reads and writes alone ([`Reached`]); after any other access the new sequences are refused.
 //!
-//! Corpus PR 1465 (merged, not yet pinned; assumption `sequence-after-failed-test`) measured more under the runners of
+//! Corpus PR 1465 (pinned; assumption `sequence-after-failed-test`) measured more under the runners of
 //! [`failed_test_runner_measured`]: what a failed test reached of the tables decides ([`CodeunitSequences::measured_leaves`]).
 //!
 //! What a failed test under TestIsolation = Codeunit leaves of the number sequences:

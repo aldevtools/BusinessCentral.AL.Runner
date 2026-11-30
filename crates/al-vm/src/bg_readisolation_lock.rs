@@ -2,7 +2,7 @@
 //!
 //! The worker runs as another session (`pages/background.rs`). Under the test runner's TestIsolation = Codeunit every row the
 //! test codeunit wrote stays locked to it for the whole codeunit, also after Commit() and in a later test of the codeunit
-//! (corpus PR 1498, open: pages/background-tasks/BgTaskReadIsolationLock.al, assumption `bg-task-readisolation-lock`; a row an
+//! (pin pages/background-tasks/BgTaskReadIsolationLock.al; a row an
 //! earlier test inserted and committed, :563; an earlier test's uncommitted write of Isolated Storage,
 //! session-system/isolated-storage/IsolatedStorageInBackgroundTask.al:322-326):
 //! - a Get under ReadCommitted, RepeatableRead or UpdLock of such a row waits and fails with NDBCS:LockTimeout: a row the test
@@ -25,8 +25,8 @@
 //! wrote.
 //!
 //! a page background task's record read under ReadIsolation ReadCommitted, RepeatableRead or UpdLock
-//! of the rows the test codeunit wrote (al-runner issue 8638, corpus PR 1498
-//! BgTaskReadIsolationLock.al, assumption `bg-task-readisolation-lock`): under TestIsolation =
+//! of the rows the test codeunit wrote (al-runner issue 8638, pin
+//! pages/background-tasks/BgTaskReadIsolationLock.al): under TestIsolation =
 //! Codeunit the measured Get, FindFirst and Count wait on the test session's lock and fail with
 //! NDBCS:LockTimeout inside the worker's TryFunction; a Get of a key the codeunit did not write keeps
 //! its answer; a Get and a Count under ReadCommitted of a table whose every written row is still in
@@ -41,7 +41,6 @@
 //! text (`lock_timeout`, which `isolated_storage_reads.rs` uses). Entry points:
 //! `Session::row_locks_read`, called from `records.rs` `record_op_gated`.
 
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
@@ -124,7 +123,7 @@ impl CodeunitRowLocks {
 
 /// The lock timeout of a read that waited on another session's lock on a row of `table`, each line break of the message written
 /// as `line_break` (NDBCS:LockTimeout; `\\` in the test session, session-system/isolated-storage/IsolatedStorageInBackgroundTask.al:326;
-/// CR LF read in a worker, corpus PR 1498 BgTaskReadIsolationLock.al:70-71, :76-86).
+/// CR LF read in a worker, BgTaskReadIsolationLock.al:70-71, :76-86).
 pub(crate) fn lock_timeout(table: &str, line_break: &str) -> Signal {
     crate::transactions::al_error_code(
         &format!(
@@ -163,7 +162,7 @@ fn isolation_name(isolation: i32) -> &'static str {
 
 fn refuse<T>(why: &str) -> Result<T, Signal> {
     unsupported(format!(
-        "{REFUSAL} of a table the test codeunit wrote or locked: {why} (not measured, corpus PR 1498)"
+        "{REFUSAL} of a table the test codeunit wrote or locked: {why} (not measured)"
     ))
 }
 
@@ -323,11 +322,10 @@ impl Session {
                         })
                     });
             if only_queued {
-                assume(Assumption::BgTaskReadIsolationLock);
                 return Ok(());
             }
             return unsupported(format!(
-                "{REFUSAL} of a table the test codeunit wrote or locked: a row the test session's insert queue still holds, in a form no cell measures (corpus PR 1498 measures a ReadCommitted Get and Count while every row the codeunit wrote of the table is queued)"
+                "{REFUSAL} of a table the test codeunit wrote or locked: a row the test session's insert queue still holds, in a form no cell measures (BgTaskReadIsolationLock.al measures a ReadCommitted Get and Count while every row the codeunit wrote of the table is queued)"
             ));
         }
         let wrote = !self.row_locks.written.is_empty() || !self.row_locks.unknown.is_empty() || !unnoted.is_empty();
@@ -385,7 +383,6 @@ impl Session {
             }
             _ => return refuse(&format!("{method} under {}", isolation_name(isolation))),
         }
-        assume(Assumption::BgTaskReadIsolationLock);
         Err(lock_timeout(&t.name, "\r\n"))
     }
 

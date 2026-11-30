@@ -23,7 +23,7 @@
 //!   measure that case).
 //!   - **After a refusal**: where only System Application's login memos, read as corpus PR 1490 measured, made
 //!     Microsoft's code decide, and that code refused (not an AL error), the codeunit runs again from a new session
-//!     with Own (`Login::Raise { fallback }`, `login_memo.rs`, assumption `login-own-memo-alone`).
+//!     with Own (`Login::Raise { fallback }`, `login_memo.rs`; pinned: P2LoginMemoTests.al P2A_06, P2A_11).
 //! - **Own**: otherwise, in the session the pin measured (a Web client with GuiAllowed), the two events are raised to the
 //!   apps under test's own subscribers only, in the order the login raises them (:140), where "System Initialization
 //!   Impl." would raise the login ([`LOGIN_RAISER`]). The event code runs them, so `OnAfterLogin` stays an isolated event:
@@ -134,17 +134,14 @@ pub(crate) enum Login {
     /// because the subscribers read System Application's login memos the way `login_memo::filled_alone` accepts, and
     /// the test codeunit passes `login_memo::test_reads_measured`: when that code refuses (a refusal, not an AL error),
     /// the codeunit runs again from a new session with [`decide`]'s `after_refusal` (`runtime::run`), which gives
-    /// [`Login::Own`] with `memo_alone`.
+    /// [`Login::Own`]; what the subscribers leave in the memos is pinned (P2LoginMemoTests.al P2A_06, P2A_11).
     Raise { fallback: bool },
     /// The login events are raised to the apps under test's own subscribers only, before the first test, in this order:
     /// (publisher object, publisher routine, the subscribers (object, routine)). `watched`: why what BC does in this
     /// session is not known ([`NO_CLIENT`], [`DISABLED`]); a test that touches a table they wrote is then not run.
-    /// `memo_alone`: Own is used only because Microsoft's login code refused (`Raise { fallback }`); the subscribers' fill
-    /// of the login memos marks `login-own-memo-alone` at their reads (`partner_login::own_step`).
     Own {
         events: Vec<OwnEvent>,
         watched: Option<&'static str>,
-        memo_alone: bool,
     },
     /// The login is watched in this session and the test codeunit can see what the subscribers leave besides rows: the
     /// codeunit is not run.
@@ -475,8 +472,7 @@ fn own_events_of_microsoft(lowered: &Lowered, events: &Registry) -> Vec<(usize, 
 /// When the only such reads are of System Application's login memos ([`LoginLeaves::memo_only`]) and the test codeunit
 /// would get Own otherwise, reads no table Microsoft's login code writes and reads the memos only as the probe measured
 /// (`login_memo::test_reads_measured`), the login is still raised through Microsoft's code first (`Raise { fallback }`);
-/// `after_refusal`, the run again after that code refused, gives Own with `memo_alone` (assumption
-/// `login-own-memo-alone`).
+/// `after_refusal`, the run again after that code refused, gives Own (pinned: P2LoginMemoTests.al P2A_06, P2A_11).
 pub(crate) fn decide(
     engine: &Engine,
     lowered: &Lowered,
@@ -531,11 +527,7 @@ pub(crate) fn decide(
         && !own.touched.iter().any(|t| left.ms_writes.contains(t))
         && crate::login_memo::test_reads_measured(events, lowered, &index, &mine);
     match by_reach {
-        Login::Own { events, watched, .. } if after_refusal && fallback => Login::Own {
-            events,
-            watched,
-            memo_alone: true,
-        },
+        own @ Login::Own { .. } if after_refusal && fallback => own,
         _ => Login::Raise {
             fallback: fallback && !after_refusal,
         },
@@ -607,7 +599,6 @@ fn by_test_reach(
     Login::Own {
         events: login.own_events.clone(),
         watched,
-        memo_alone: false,
     }
 }
 

@@ -154,11 +154,9 @@ pub(crate) fn with_format_string(
         return Ok(());
     }
     if string_cell(integer_kind(v), INTEGER_STRING_CELLS, template, length > 0, fit) {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthIntegerString);
         return Ok(());
     }
     if culture && string_cell(temporal_kind(v), DATE_STRING_CELLS, template, length > 0, fit) {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateString);
         return Ok(());
     }
     Err(format!(
@@ -176,8 +174,7 @@ fn integer_kind(v: &Value) -> Option<bool> {
     }
 }
 
-/// The cells of corpus PR 1505 (open; format-evaluate/format-length/FormatLengthIntegerString.al, assumption
-/// `format-length-integer-string`): BigInteger or not, the exact format string, a positive length or not, and how the text
+/// The cells of format-evaluate/format-length/FormatLengthIntegerString.al (pinned): BigInteger or not, the exact format string, a positive length or not, and how the text
 /// without a length compares with it. The probe line of each cell follows it. A positive length pads a shorter text on the
 /// left and cuts a longer one; a negative length keeps a shorter text and cuts a longer one (the cut: `formatstr::format_codes`).
 const INTEGER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
@@ -263,8 +260,7 @@ pub(crate) const TIME_HOURS_MINUTES: &str = "<Hours24,2>:<Minutes,2>";
 const DATETIME_COMPACT: &str = "<Year4><Month,2><Day,2><Hours24,2><Minutes,2><Seconds,2>";
 const DATETIME_SEPARATED: &str = "<Year4>-<Month,2>-<Day,2> <Hours24,2>:<Minutes,2>";
 
-/// The cells of corpus PR 1557 (open; format-evaluate/format-length/FormatLengthDateString.al, assumption
-/// `format-length-date-string`): the kind of value, the exact format string, a positive length or not, and how the text without
+/// The cells of format-evaluate/format-length/FormatLengthDateString.al (pinned): the kind of value, the exact format string, a positive length or not, and how the text without
 /// a length compares with it. The probe lines of each cell follow it. A length shorter than the text cuts it (either sign), a
 /// longer positive length pads it on the left, a longer negative length keeps it (the cut: `cuts_to_length`). A defined Time
 /// in a positive length has no row: the pinned arm of `with_format_string` runs it under any string (Format.al:873, :885). The
@@ -757,20 +753,19 @@ mod tests {
         );
     }
 
-    /// An Integer as long as the length runs unmarked only under the cited string (corpus:"LT SG List Key Moves"/SeedThirty); under
-    /// `<Integer>` it runs through the assumption of corpus PR 1505 (FormatLengthIntegerString.al:33).
+    /// An Integer as long as the length runs unmarked under the cited string (corpus:"LT SG List Key Moves"/SeedThirty) and under
+    /// `<Integer>` (FormatLengthIntegerString.al:33).
     #[test]
-    fn an_integer_as_long_as_the_length_runs_unmarked_only_under_the_cited_string() {
+    fn an_integer_as_long_as_the_length_runs_unmarked() {
         let (r, hits) = fmt_string_hits(&Value::Integer(12), 2, "<Integer,2><Filler Character,0>");
         assert_eq!((r.unwrap().as_str(), hits.is_empty()), ("12", true));
         let (r, hits) = fmt_string_hits(&Value::Integer(12), 2, "<Integer>");
-        assert_eq!(r.unwrap(), "12");
-        assert_eq!(hits, [crate::assumptions::Assumption::FormatLengthIntegerString]);
+        assert_eq!((r.unwrap().as_str(), hits.is_empty()), ("12", true));
     }
 
-    /// Issue 8652: the cells of corpus PR 1505 (FormatLengthIntegerString.al) give the probe's text through the assumption.
+    /// Issue 8652: the cells of FormatLengthIntegerString.al give the probe's text, unmarked.
     #[test]
-    fn the_integer_string_cells_run_flagged() {
+    fn the_integer_string_cells_run_unmarked() {
         let int = Value::Integer;
         let big = Value::BigInteger;
         for (v, length, template, want) in [
@@ -791,11 +786,7 @@ mod tests {
         ] {
             let (r, hits) = fmt_string_hits(&v, length, template);
             assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
-            assert_eq!(
-                hits,
-                [crate::assumptions::Assumption::FormatLengthIntegerString],
-                "{v:?} {length} {template}"
-            );
+            assert!(hits.is_empty(), "{v:?} {length} {template}");
         }
     }
 
@@ -959,21 +950,17 @@ mod tests {
         Value::DateTime(day * 86_400_000 + TIME_MS)
     }
 
-    /// `Format(v, length, template)` gives `want` through the assumption `format-length-date-string`.
-    fn assert_date_string_flagged(v: &Value, length: i32, template: &str, want: &str) {
+    /// `Format(v, length, template)` gives `want`, unmarked (FormatLengthDateString.al).
+    fn assert_date_string_unmarked(v: &Value, length: i32, template: &str, want: &str) {
         let (r, hits) = fmt_string_hits(v, length, template);
         assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
-        assert_eq!(
-            hits,
-            [crate::assumptions::Assumption::FormatLengthDateString],
-            "{v:?} {length} {template}"
-        );
+        assert!(hits.is_empty(), "{v:?} {length} {template}");
     }
 
-    /// Issue 8890: the cells of corpus PR 1557 (FormatLengthDateString.al) give the probe's text through the assumption, the
+    /// Issue 8890: the cells of FormatLengthDateString.al give the probe's text, unmarked, the
     /// cut by a negative length included; the pinned cells of the same strings stay unmarked.
     #[test]
-    fn the_date_string_cells_run_flagged() {
+    fn the_date_string_cells_run_unmarked() {
         let (date, closing, time) = (date(), closing(), time());
         for (v, length, template, want) in [
             (&date, 8, DATE_COMPACT, "20240105"),                           // :55
@@ -1003,7 +990,7 @@ mod tests {
             (&time, -3, TIME_HOURS_MINUTES, " 9:"),                         // :196
             (&time, -7, TIME_HOURS_MINUTES, " 9:30"),                       // :197
         ] {
-            assert_date_string_flagged(v, length, template, want);
+            assert_date_string_unmarked(v, length, template, want);
         }
         // The cells a cited line pins keep running unmarked (corpus:"FLN Date Lengths"/FormatString_Year4_Length; corpus:"FLN Fmt Strings"/Date_Year4Month2Day2_Length;
         // corpus:"LT DtT Format"/TU_Time_Format_CodeNames).
@@ -1025,9 +1012,9 @@ mod tests {
         );
     }
 
-    /// Issue 8890: the DateTime cells of corpus PR 1557 (FormatLengthDateString.al:233-282) run flagged.
+    /// Issue 8890: the DateTime cells of FormatLengthDateString.al:233-282 run unmarked.
     #[test]
-    fn the_datetime_string_cells_run_flagged() {
+    fn the_datetime_string_cells_run_unmarked() {
         let dt = datetime();
         assert_eq!(fmt_string(&dt, 0, DATETIME_COMPACT).unwrap(), "20240105093005");
         for (v, length, template, want) in [
@@ -1045,7 +1032,7 @@ mod tests {
             (&dt, -10, DATETIME_SEPARATED, "2024-01-05"),                  // :281
             (&dt, -18, DATETIME_SEPARATED, "2024-01-05 09:30"),            // :282
         ] {
-            assert_date_string_flagged(v, length, template, want);
+            assert_date_string_unmarked(v, length, template, want);
         }
     }
 

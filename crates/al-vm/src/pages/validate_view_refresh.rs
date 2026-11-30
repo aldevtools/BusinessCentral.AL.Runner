@@ -7,7 +7,7 @@
 //! On a List without OnAfterGetCurrRecord a SetValue, the action and Close read the row first when the page's last read was
 //! of another row (`validate_view_read_row`). Main kept the typed value, and on a List the rows the client held.
 //!
-//! On a tree (ShowAsTree; al-runner issue 8833, corpus pull request 1539, tests/al-language/pages/currpage/
+//! On a tree (ShowAsTree; al-runner issue 8833, tests/al-language/pages/currpage/
 //! TreeValidateFilterRefresh.al, open) Update(false) saves the row as Update(true) does, and the refresh reads as on the List
 //! of the same row triggers, over the tree's hidden rows too; then the tree shows the rows of the new view
 //! (`validate_view_tree_refresh`). Main read only the typed row and saved nothing. When the filter leaves the row out of the
@@ -18,7 +18,7 @@
 //!
 //! Only on the probe's pages, line for line (`validate_view_cells.rs`; the repros of 8698, 8717, 8833 and 8846 read as four of
 //! them), as the test called them in the cells: assumption `list-validate-view-refresh` on a List without
-//! OnAfterGetCurrRecord, `tree-validate-view-refresh` on a tree, `validate-update-false-rereads-row` on the other pages. Any
+//! OnAfterGetCurrRecord, pin pages/currpage/TreeValidateFilterRefresh.al on a tree, `validate-update-false-rereads-row` on the other pages. Any
 //! other page, or calls the cells do not make before the rule changed anything, keep main's path; after it did they refuse.
 //! On a tree List page CurrPage.Update in a repeater control's OnValidate off the cells refuses (`tree_update_off_cells`):
 //! every measured tree contradicts main's refresh, and page 97499 of ListValidateViewReads.al reads by test, not by step.
@@ -29,7 +29,7 @@
 //! assumption `list-validate-view-refresh` without OnAfterGetCurrRecord, where a SetValue, the action
 //! and Close also read the row first when the page's last read was of another row); on the other
 //! pages main's refresh reads the stored row (assumption `validate-update-false-rereads-row`). On a
-//! tree (al-runner issue 8833, assumption `tree-validate-view-refresh`) Update(false) saves the row,
+//! tree (al-runner issue 8833, pin pages/currpage/TreeValidateFilterRefresh.al) Update(false) saves the row,
 //! and the refresh reads as on the List of the same row triggers over the tree's hidden rows too
 //! (`validate_view_tree_refresh`); the same over the other rows, Expand calls and pages of corpus
 //! pull request 1554 (al-runner issue 8882). Only on those pages, line for line (`pinned_body.rs`), and only
@@ -311,7 +311,9 @@ impl Session {
             return Ok(());
         }
         if let Some(page) = v.page {
-            assume(page.assumption());
+            if let Some(a) = page.assumption() {
+                assume(a);
+            }
         }
         v.ran = true;
         self.populate_current(st)?;
@@ -677,7 +679,9 @@ impl Session {
         }
         let done = match page {
             CellPage::Issue | CellPage::Wide | CellPage::Lines | CellPage::TreeLines => {
-                assume(page.assumption());
+                if let Some(a) = page.assumption() {
+                    assume(a);
+                }
                 self.reread_view_from_row(st, without_curr, without_parts, false)?;
                 // The note `read_list_again_from_row_as` leaves for a refresh without OnAfterGetCurrRecord would end the next
                 // one.
@@ -740,7 +744,6 @@ impl Session {
         without_curr: bool,
         without_parts: bool,
     ) -> Result<bool, Signal> {
-        assume(Assumption::TreeValidateViewRefresh);
         if matches!(page, CellPage::TreeCurr | CellPage::TreeDropCurr) {
             st.borrow_mut().dirty = false;
             return Ok(false);

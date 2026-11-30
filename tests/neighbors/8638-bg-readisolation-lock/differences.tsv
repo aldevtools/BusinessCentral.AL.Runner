@@ -2,7 +2,21 @@
 # Against main with #8648 merged, only the two cells of a row the insert queue still holds differ: main refuses them, this branch
 # reads them on the view without the queued rows (al-runner PR 8498). The two Queued neighbors refuse on both, with a new text; on
 # this branch the worker's read went through the view first, so the refusal carries its flag.
-RL Queue Count Tests::BgTaskReadIsolation_QueuedInsert_OtherHostPage_ReadCommittedCount_LeavesItOut	ASSUMED bg-task-insert-queue,bg-task-readisolation-lock (corpus PR 1498, merged at c83004ed, not pinned yet, BgTaskReadIsolationLock.al:583; the view without the queued rows of al-runner PR 8498)
-RL Queue Get Tests::BgTaskReadIsolation_QueuedInsert_OtherHostPage_ReadCommittedGet_NotFound	ASSUMED bg-task-insert-queue,bg-task-readisolation-lock (corpus PR 1498, merged at c83004ed, not pinned yet, BgTaskReadIsolationLock.al:606; the view without the queued rows of al-runner PR 8498)
+RL Queue Count Tests::BgTaskReadIsolation_QueuedInsert_OtherHostPage_ReadCommittedCount_LeavesItOut	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:583
+RL Queue Get Tests::BgTaskReadIsolation_QueuedInsert_OtherHostPage_ReadCommittedGet_NotFound	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:606
 RL NB Queued RepeatableRead::QueuedInsert_RepeatableReadGet	REFUSED page background task read under ReadIsolation of a table the test codeunit wrote or locked: a row the test session's insert queue still holds, in a form no cell measures
 RL NB Queued And Committed::QueuedInsert_NextToACommittedRow_ReadCommittedGet	REFUSED page background task read under ReadIsolation of a table the test codeunit wrote or locked: a row the test session's insert queue still holds, in a form no cell measures
+# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
+RL More Tests::BgTaskReadIsolation_PageEnqueued_ReadCommittedGet_RowTheTestModified_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:535
+RL More Tests::BgTaskReadIsolation_ReadCommittedGet_RowAnEarlierTestInsertedAndCommitted_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:563
+RL Tests::BgTaskReadIsolation_ReadCommittedCount_EmptyGroup_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:324
+RL Tests::BgTaskReadIsolation_ReadCommittedCount_GroupOfTheModifiedRow_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:309
+RL Tests::BgTaskReadIsolation_ReadCommittedFindFirst_GroupOfTheModifiedRow_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:294
+RL Tests::BgTaskReadIsolation_ReadCommittedGet_RowTheTestInsertedAndCommitted_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:250
+RL Tests::BgTaskReadIsolation_ReadCommittedGet_RowTheTestInsertedNotCommitted_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:352
+RL Tests::BgTaskReadIsolation_ReadCommittedGet_RowTheTestModifiedAndCommitted_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:264
+RL Tests::BgTaskReadIsolation_ReadCommittedGet_RowTheTestModified_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:175
+RL Tests::BgTaskReadIsolation_RepeatableReadGet_RowTheTestInsertedAndCommitted_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:368
+RL Tests::BgTaskReadIsolation_RepeatableReadGet_RowTheTestModified_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:190
+RL Tests::BgTaskReadIsolation_UpdLockGet_RowTheTestInsertedAndCommitted_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:380
+RL Tests::BgTaskReadIsolation_UpdLockGet_RowTheTestModified_WaitsOnTheLock	PINNED tests/al-language/pages/background-tasks/BgTaskReadIsolationLock.al:205

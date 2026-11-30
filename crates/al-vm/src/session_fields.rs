@@ -58,6 +58,10 @@
 //! - `crates/al-builtins/src/instance_cycles.rs` `static MADE`, `static PRUNE_AT`, `static GUARDS`, `static LIVE`:
 //!   follows, an instance is made by `instance_cycles::shared`, and a thread frees its cycles at its end (`RunEnd`).
 //!   `static PAGE_INSTANCES`: run (a function registered once).
+//! - `crates/al-builtins/src/xml/cycles.rs` `static NOTED`, `static SWEEP_AT`: run, weak handles of XML nodes that got a
+//!   parent and the registry length of the next sweep; a sweep frees only nodes no variable reaches, so AL never sees it.
+//! - `crates/al-builtins/src/xml/emptied.rs` `static EMPTIED`, `static PRUNE_AT`: run, weak handles of the empty XmlNode
+//!   cells that Clear, ClearAll or a SelectSingleNode that found nothing left, and the length at which dead ones are dropped.
 //! - `crates/al-data/src/memory.rs` `static STORE_OPS`: follows, `SqlCounters::restore_left` reads it again.
 //! - `crates/al-builtins/src/filter.rs` `static DATE_CONTEXT`, `crates/al-builtins/src/placeholder_output.rs`
 //!   `static UNANSWERED`, `crates/al-builtins/src/stream.rs` `static OBSERVED`, `static OBSERVED_ANY`,
@@ -345,7 +349,7 @@ macro_rules! session_fields {
                 part_open_running => |s: &Session| !s.part_open_running,
                 host_move_running => |s: &Session| s.host_move_running.is_none(),
                 part_sync_keeps_same_link => |s: &Session| s.part_sync_keeps_same_link.is_none(),
-                run_trigger_unknown => |s: &Session| s.run_trigger_unknown.is_none(),
+                copy_company_insert => |s: &Session| !s.copy_company_insert,
                 package_load => |s: &Session| !s.package_load,
                 get_load => |s: &Session| !s.get_load,
                 sysid_load => |s: &Session| !s.sysid_load,

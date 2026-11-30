@@ -5,11 +5,10 @@
 //! The built-in View and Edit actions of a TestPage: taking one from the variable
 //! (`take_mode_action`, by `pageops.rs`), Visible, Enabled and Invoke on a card and on a list
 //! (`builtin_mode_action`, by `test_control_op`), and an action bound to an earlier open of the
-//! variable (`bound_mode_action`, assumption `mode-actions-bound-to-earlier-open`).
+//! variable (`bound_mode_action`, pin testpage/lifecycle/ReopenAfterListModeSwitch.al).
 
 use super::state::EarlierOpen;
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -83,9 +82,8 @@ impl Session {
         }
     }
 
-    /// The built-in Edit (`edit`) or View action of `st`, taken on the `earlier` open of the variable (assumption
-    /// `mode-actions-bound-to-earlier-open`, corpus PR 1467, merged: testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a
-    /// local BC of each supported major). Measured on the probe's list (`reopen_probe_list`), reopened by the test in the test
+    /// The built-in Edit (`edit`) or View action of `st`, taken on the `earlier` open of the variable (pin
+    /// testpage/lifecycle/ReopenAfterListModeSwitch.al). Measured on the probe's list (`reopen_probe_list`), reopened by the test in the test
     /// method of the earlier open, after an earlier page that a clean `TestPage.Close()` closed in edit or view mode: Enabled
     /// answers what it answered when that page closed (`reopened|editEnabled`, `reopened|viewEnabled` of every reopen cell;
     /// Close_Reopen_Modes_PerOpenMode `view then openNew = Yes|Yes|Yes|No`), and Invoke, after an earlier page that closed in edit
@@ -104,7 +102,6 @@ impl Session {
             let (now, cursor) = (st.borrow().mode, st.borrow().cursor);
             match m {
                 PageMethod::Enabled => {
-                    assume(Assumption::ModeActionsBoundToEarlierOpen);
                     return Ok(Value::Boolean(edit == (mode == PageMode::View)));
                 }
                 PageMethod::Invoke
@@ -112,7 +109,6 @@ impl Session {
                         && matches!(now, PageMode::Edit | PageMode::View)
                         && cursor == Cursor::Row =>
                 {
-                    assume(Assumption::ModeActionsBoundToEarlierOpen);
                     return Err(Signal::Error(Box::new(AlError {
                         message: "Server page is not open.".into(),
                         code: al_builtins::native::UNPINNED_ERROR.into(),
@@ -126,7 +122,7 @@ impl Session {
         let name = if edit { "Edit" } else { "View" };
         unsupported(format!(
             "TestAction.{m} of the built-in {name} action taken on an earlier open of the TestPage (measured only for Enabled and \
-             Invoke on one list without a card, corpus PR 1467)"
+             Invoke on one list without a card)"
         ))
     }
 }

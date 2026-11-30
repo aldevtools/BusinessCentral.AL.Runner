@@ -73,7 +73,7 @@ codeunit 97120 "NBS Tests"
         BooleanForm(Report::"NBS Excel Rpt", 2, ReportFormat::Xml, 'false Dialog/N2');
     end;
 
-    // The probed shapes (assumption saveas-platform-error-before-triggers).
+    // The probed shapes (pin reports/layouts-saveas/SaveAsTriggerErrors.al).
 
     [Test]
     procedure Excel_OnPreReportError_PdfStatement_RaisesUnsupportedFormat()

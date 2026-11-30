@@ -339,7 +339,7 @@ fn a_nested_guarded_run_that_fails_leaves_the_outer_run_working() {
 }
 
 // codeunits/TestCodeunitRunErrorTextsAndModels.al:162-196: text and code of a run of an id no object declares. The number
-// is the emit version of the run's build (assumption `missing-object-emit-version-from-artifact`).
+// is the emit version of the run's build (pin errors/last-error/EmitVersion.al).
 #[test]
 fn running_a_codeunit_id_that_does_not_exist_raises_the_metadata_error() {
     let body = "procedure F(): Text begin Codeunit.Run(99990); exit(''); end;";

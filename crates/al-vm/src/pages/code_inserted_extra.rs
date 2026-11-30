@@ -1,8 +1,8 @@
 //! Code that is not a pinned page's around `CurrPage.SaveRecord()` and `CurrPage.Update` on the new line its table field
 //! inserted, on a List page without page triggers and parts (al-runner issues 8712 and 8713). The cells of
 //! `code_inserted_new_line.rs` run only the measured code, line for line (`code_inserted_pinned.rs`); on this page the gate is
-//! what the code did to the store, the row and Rec instead, as ListNewLineExtraCode.al (corpus pull request 1521, open, 14 of 14
-//! green on BC 29.1 in 3 runs) measures it, under the assumption `list-new-line-extra-code`:
+//! what the code did to the store, the row and Rec instead, as ListNewLineExtraCode.al (14 of 14
+//! green on BC 29.1 in 3 runs) measures it, under the pin pages/currpage/ListNewLineExtraCode.al:
 //! - the page's table declares no OnInsert, OnModify, OnDelete or OnRename trigger (:19-43, :102-126, :171-199), so a save runs
 //!   no table code;
 //! - before the save nothing but the table field's insert wrote the store; the save then writes Rec with every field it holds,
@@ -29,15 +29,15 @@
 //!
 //! - on a List page with OnAfterGetRecord, OnAfterGetCurrRecord and one CardPart FactBox (`Triggers::FactboxExtra`), the same
 //!   gate for SaveRecord under Page.RunModal on one group, with nothing but the insert written before the save, and the save
-//!   alone as the validation's last statement (ListNewLineExtraCodeFactbox.al, corpus pull request 1532, open, 18 of 18 green
-//!   on BC 29.1 in 3 runs, under the assumption `list-new-line-extra-code-factbox`); the refresh of the Update and its triggers
+//!   alone as the validation's last statement (ListNewLineExtraCodeFactbox.al, 18 of 18 green
+//!   on BC 29.1 in 3 runs, under the pin pages/currpage/ListNewLineExtraCodeFactbox.al); the refresh of the Update and its triggers
 //!   are `code_inserted_refresh`'s.
 //!
 //! Every other open, view and page keeps main's refusal (`UNMEASURED_CODE`).
 //!
 //! Code that is not a pinned page's around `CurrPage.SaveRecord()` and `CurrPage.Update` on the page
-//! without triggers of `code_inserted_new_line.rs` (al-runner issues 8712 and 8713; assumption `list-
-//! new-line-extra-code`, corpus pull request 1521): the gate is what the code did, not its lines.
+//! without triggers of `code_inserted_new_line.rs` (al-runner issues 8712 and 8713; pin
+//! pages/currpage/ListNewLineExtraCode.al): the gate is what the code did, not its lines.
 //! Before the save only the table field's insert wrote the store (`extra_code_cell`, by
 //! `code_inserted_cell` when `code_inserted_code` finds no pin); the save writes Rec as it is;
 //! between the save and `Update(false)` the row may change through another record or Rec may change,
@@ -59,11 +59,6 @@ use super::state::{CodeInsertedSave, SavedView};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
-/// A step of the effect gate runs under its assumption.
-pub(super) fn extra_code_assume() {
-    assume(Assumption::ListNewLineExtraCode);
-}
-
 impl Session {
     /// The SaveRecord or Update(true) cell `leave` on page `st` without triggers, opened as `opened` with the line in `view`, runs
     /// code that is not a pinned page's. It runs under the effect gate when the open and the view are measured (Page.RunModal on
@@ -73,7 +68,7 @@ impl Session {
     /// `rewritten`, that row once more inside the control's OnValidate, :443), or only other tables besides
     /// (`only_other_tables_written`); otherwise refused. On the page with triggers and a FactBox (`factbox`) only SaveRecord under
     /// Page.RunModal on one group, empty or with one row before, with nothing but the insert written before, is measured
-    /// (ListNewLineExtraCodeFactbox.al, `list-new-line-extra-code-factbox`).
+    /// (pin pages/currpage/ListNewLineExtraCodeFactbox.al).
     pub(super) fn extra_code_cell(
         &mut self,
         st: &St,
@@ -97,8 +92,6 @@ impl Session {
             if !(measured && only_the_insert && !rewritten && self.no_record_trigger(st)) {
                 return Err(Signal::unsupported(UNMEASURED_CODE));
             }
-            assume(Assumption::ListNewLineExtraCodeFactbox);
-            extra_code_assume();
             st.borrow_mut().code_inserted_extra = true;
             return Ok(());
         }
@@ -153,7 +146,6 @@ impl Session {
                 self.record_op(al_builtins::record_op::RecordOp::Modify, &rec, &mut [])?;
             }
         }
-        extra_code_assume();
         st.borrow_mut().code_inserted_extra = true;
         Ok(())
     }
@@ -238,7 +230,6 @@ impl Session {
         if !only_the_insert {
             assume(Assumption::ListNewLineWritesOtherTable);
         }
-        extra_code_assume();
         st.borrow_mut().code_inserted_extra = true;
         Ok(())
     }
@@ -338,7 +329,6 @@ impl Session {
             return Err(Signal::unsupported(UNMEASURED_CODE));
         }
         st.borrow_mut().coded_typed_save_at = Some((self.store.change_counter(), self.last_stamp));
-        extra_code_assume();
         st.borrow_mut().code_inserted_extra = true;
         Ok(())
     }
@@ -427,7 +417,6 @@ impl Session {
                  line onto the row the table field inserted, and the CurrPage.Update(true) after it (not measured)",
             );
         }
-        extra_code_assume();
         // The page writes Rec over the row as stored (:476); the table has no OnModify (`no_record_trigger`), so the write is
         // the page's whole save. Rec and xRec are then the same, and the save that follows writes nothing more.
         let rec = self.page_rec(st);

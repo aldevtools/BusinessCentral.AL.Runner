@@ -1,16 +1,16 @@
 # key	entry
-CKS Nested SI Test::D1P_Untouched_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D1P_Written_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D1P_WrittenByOtherVar_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D1_Untouched_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D1_Written_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D1_WrittenByOtherVar_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D2_Untouched_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D2_Written_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D2_WrittenByOtherVar_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D3_Untouched_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::D3_Written_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::Chain_Untouched_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::Chain_Written_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::Kinds_Untouched_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
-CKS Nested SI Test::Kinds_Written_OwnerClearAll	ASSUMED clear-all-register-single-instance (merged corpus PR 1599)
+CKS Nested SI Test::D1P_Untouched_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:1903
+CKS Nested SI Test::D1P_Written_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:1933
+CKS Nested SI Test::D1P_WrittenByOtherVar_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:1964
+CKS Nested SI Test::D1_Untouched_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:1995
+CKS Nested SI Test::D1_Written_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2025
+CKS Nested SI Test::D1_WrittenByOtherVar_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2056
+CKS Nested SI Test::D2_Untouched_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2087
+CKS Nested SI Test::D2_Written_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2117
+CKS Nested SI Test::D2_WrittenByOtherVar_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2148
+CKS Nested SI Test::D3_Untouched_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2179
+CKS Nested SI Test::D3_Written_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2209
+CKS Nested SI Test::Chain_Untouched_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2240
+CKS Nested SI Test::Chain_Written_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2270
+CKS Nested SI Test::Kinds_Untouched_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2301
+CKS Nested SI Test::Kinds_Written_OwnerClearAll	PINNED tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:2331

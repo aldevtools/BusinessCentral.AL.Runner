@@ -1,11 +1,11 @@
 //! The built-in View and Edit actions a TestPage variable handed out and the open each is bound to
 //! (`ModeActions`: free, taken on the open page, bound to an earlier open with the mode it closed in
 //! and the test method it opened in); it survives Close and reopen, `Clear(P)` frees it (al-runner
-//! issue 8501, assumption `mode-actions-bound-to-earlier-open`). Rules in `builtin_mode_action.rs`.
+//! issue 8501, pin testpage/lifecycle/ReopenAfterListModeSwitch.al). Rules in `builtin_mode_action.rs`.
 //! Entry points: `ModeActions`, field `PageState::mode_actions`.
 #![deny(clippy::wildcard_enum_match_arm)]
 //! The built-in View and Edit actions a TestPage variable handed out (`P.View()`, `P.Edit()`) and the open of the page each one
-//! is bound to (assumption `mode-actions-bound-to-earlier-open`, corpus PR 1467, merged): an action taken once stays bound to that
+//! is bound to (pin testpage/lifecycle/ReopenAfterListModeSwitch.al, merged): an action taken once stays bound to that
 //! open after Close; the next open of the variable does not take it over, and `Clear(P)` frees both. The rules that read it are in
 //! `pages/builtin_mode_action.rs`.
 

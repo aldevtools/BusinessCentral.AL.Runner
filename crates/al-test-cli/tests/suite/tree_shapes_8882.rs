@@ -1,11 +1,10 @@
 //! Al-runner issue 8882: a control's OnValidate that calls CurrPage.Update(false) on a tree page (ShowAsTree), over rows and
-//! with calls the cells of corpus pull request 1539 do not hold (al-vm pages/validate_view_refresh.rs, assumption
-//! tree-validate-view-refresh). The cells of corpus pull request 1554 (pages/currpage/TreeValidateFilterShapes.al) and the
+//! with calls the cells of pin pages/currpage/TreeValidateFilterRefresh.al do not hold (al-vm pages/validate_view_refresh.rs).
+//! The cells of pin pages/currpage/TreeValidateFilterShapes.al and the
 //! neighbors past them, as the neighbor app tests/neighbors/8882-tree-shapes holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use super::validate_view_refresh_8698::TREE_OFF;
-use al_builtins::assumptions::Assumption::TreeValidateViewRefresh;
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../../../../tests/neighbors/8882-tree-shapes/src/Probe.al");
@@ -20,7 +19,7 @@ fn shape_cells_pass() {
     o.extend(outcomes(PROBE, "LT TVS Drop Tests"));
     let bad: Vec<_> = o
         .iter()
-        .filter(|(_, r, marks)| *r != Outcome::Pass || *marks != [TreeValidateViewRefresh])
+        .filter(|(_, r, marks)| *r != Outcome::Pass || !marks.is_empty())
         .collect();
     assert!(o.len() == 12 && bad.is_empty(), "{o:#?}");
 }

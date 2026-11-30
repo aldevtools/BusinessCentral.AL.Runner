@@ -2,7 +2,7 @@
 //! tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al, and the shapes next to it): a page background task's
 //! worker has a last error and an error collection of its own (`al-vm` pages/background.rs `ChildParked`).
 
-use al_builtins::assumptions::Assumption::{self, BgTaskWorkerLastError};
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 use al_testrun::isolation::TestIsolation;
 
@@ -67,10 +67,7 @@ fn issue_8697_probe_cells() {
     assert_eq!(o.len(), 26);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        let clean = name == "WorkerUnhandledError_TestSessionCatchesIt"
-            || name == "ErrorTrigger_AfterAnUnhandledWorkerError_ReadsTheTestSessionsLastError"
-            || name.ends_with("_AssertErrorOnAProcedure_TheWorkersError");
-        assert_eq!(marks.contains(&BgTaskWorkerLastError), !clean, "{name}: {marks:?}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
 
@@ -82,13 +79,12 @@ fn issue_8697_neighbors() {
     assert_eq!(o.len(), 4);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        let clean = name == "WorkerUnhandledError_TryFunctionAroundTheCall_TheWorkersError";
-        assert_eq!(marks.contains(&BgTaskWorkerLastError), !clean, "{name}: {marks:?}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
 
 /// A collectible TestField the worker raises while the test session collects fails the task, as BC does; before issue
-/// 8697 it was collected in the test session's scope (corpus PR 1516, BgTaskWorkerSessionShapes.al:98).
+/// 8697 it was collected in the test session's scope (BgTaskWorkerSessionShapes.al:98).
 #[test]
 fn issue_8697_worker_collectible_testfield() {
     let o = outcomes("LWS Tests");
@@ -97,11 +93,11 @@ fn issue_8697_worker_collectible_testfield() {
         .find(|(n, ..)| n == "TestSessionCollects_WorkerCollectibleTestField_FailsTheTask")
         .expect("the cell");
     assert_eq!(*r, Outcome::Pass, "{name}");
-    assert!(marks.contains(&BgTaskWorkerLastError), "{name}: {marks:?}");
+    assert!(marks.is_empty(), "{name}: {marks:?}");
 }
 
 /// A PageHandler whose worker caught an error closes the page as one that caught none: the worker's count of caught errors
-/// is its own (corpus PR 1516, BgTaskWorkerSessionShapes.al:191, :198, :205; a Document's ModalPageHandler and a card from a
+/// is its own (BgTaskWorkerSessionShapes.al:191, :198, :205; a Document's ModalPageHandler and a card from a
 /// Page variable next to them, NeighborsMore.al).
 #[test]
 fn issue_8697_worker_caught_errors_in_a_page_handler() {
@@ -112,14 +108,14 @@ fn issue_8697_worker_caught_errors_in_a_page_handler() {
         if name.contains("_WorkerCaughtItsError_") {
             seen += 1;
             assert_eq!(*r, Outcome::Pass, "{name}");
-            assert!(marks.contains(&BgTaskWorkerLastError), "{name}: {marks:?}");
+            assert!(marks.is_empty(), "{name}: {marks:?}");
         }
     }
     assert_eq!(seen, 5);
 }
 
 /// A worker's GetLastErrorObject before an error of its own is null, as after ClearLastError, where the test session's refuses
-/// (corpus PR 1516, BgTaskWorkerLastErrorObject.al:91, :103, :114, :126; two tasks in a row, NeighborsMore.al).
+/// (BgTaskWorkerLastErrorObject.al:91, :103, :114, :126; two tasks in a row, NeighborsMore.al).
 #[test]
 fn issue_8697_worker_last_error_object() {
     let cells = outcomes("LWO Tests");
@@ -130,9 +126,7 @@ fn issue_8697_worker_last_error_object() {
         .filter(|(n, ..)| n.ends_with("_GetLastErrorObjectNull"));
     for (name, r, marks) in cells.iter().chain(two) {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        // The worker's own exception after it caught its error was the answer before issue 8697 too.
-        let clean = name == "WorkerCaughtItsError_WorkerGetLastErrorObject_DialogException";
-        assert_eq!(marks.contains(&BgTaskWorkerLastError), !clean, "{name}: {marks:?}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
 
@@ -184,5 +178,5 @@ codeunit 97389 "LEK Tests"
     let o = outcomes_with(extra, "LEK Tests");
     let (name, r, marks) = &o[0];
     assert_eq!(*r, Outcome::Pass, "{name}");
-    assert!(!marks.contains(&BgTaskWorkerLastError), "{name}: {marks:?}");
+    assert!(marks.is_empty(), "{name}: {marks:?}");
 }

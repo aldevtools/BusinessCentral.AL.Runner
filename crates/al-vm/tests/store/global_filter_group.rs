@@ -557,15 +557,15 @@ fn a_record_ref_metadata_call_under_an_unmeasured_filter_form_keeps_main_s_refus
     }
 }
 
-// Corpus pull request 1525, recordref-fieldref/RecordRefMetadataGlobalFilter.al (assumption `recordref-metadata-global-filter`):
-// a RecordRef answers its metadata and reads on a table whose filter group 1 a Record variable set, and the run is flagged.
+// Pin recordref-fieldref/RecordRefMetadataGlobalFilter.al: a RecordRef answers its metadata and reads on a table whose filter
+// group 1 a Record variable set, and the run is not flagged.
 #[test]
-fn a_record_ref_answers_the_measured_metadata_calls_flagged_while_a_record_s_global_filter_stands() {
+fn a_record_ref_answers_the_measured_metadata_calls_unflagged_while_a_record_s_global_filter_stands() {
     let mut b = Built::from_source(OTHER);
     al_builtins::assumptions::clear_hits();
     let v = b.run_in("G", "RefMetadata");
     assert_eq!(al_testkit::text(v), "LT G1 Plain 2 Yes 2");
-    assert!(!al_builtins::assumptions::take_hits().is_empty());
+    assert!(al_builtins::assumptions::take_hits().is_empty());
 }
 
 // The calls and the setters the probe did not measure keep main's refusal: FieldExist of a number it did not pass, another

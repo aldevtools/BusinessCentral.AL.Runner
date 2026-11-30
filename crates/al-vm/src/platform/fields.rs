@@ -260,9 +260,9 @@ fn table_entries(
         let extension = extension_packages(c, o, f, t);
         let row_packages = extension.as_deref().unwrap_or(&packages[..]);
         match field_row(c, o, f, t, blank, row_packages, &mut r) {
-            // RelationTableNo and RelationFieldNo of a relation whose condition rests on an assumption carry its flag
-            // (corpus PR 1437, merged, not pinned yet: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:353), and
-            // so do those of a relation without a field of a shape `field_relation` assumes (issue 8592).
+            // RelationTableNo and RelationFieldNo of a relation whose condition rests on an assumption carry its flag, and so do
+            // those of a relation without a field of a shape `field_relation` assumes (issue 8592). A condition named through
+            // the declaring file is pinned here (table-objects/extensions/ExtRelationEnumNamespace_Tests.al:353).
             Ok(relation) => out.push(match f.relation_condition_assumption().or(relation) {
                 Some(a) => Entry::ok(r).assuming_in(a, vec![pos(t, 21), pos(t, 22)]),
                 None => Entry::ok(r),

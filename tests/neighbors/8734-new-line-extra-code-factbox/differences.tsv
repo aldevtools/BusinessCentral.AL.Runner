@@ -1,39 +1,39 @@
 # key	entry
 # The probe's cells: the base refused the page with triggers and a FactBox at the Update; the effect gate runs them.
-LT NK Tests::NewLine_ExtraCodeOnPageWithTriggersAndFactBox_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK Tests::NewLine_ExtraCodeOnPageWithTriggersAndFactBox_RowBefore_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK Tests::NewLine_ExtraCodeOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK Tests::NewLine_ExtraCodeOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK Tests::NewLine_SaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK Tests::NewLine_SaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK Tests::NewLine_SaveRecordThenModifyThroughAnotherRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK Tests::NewLine_SaveRecordThenModifyThroughAnotherRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK Tests::NewLine_FieldSetBeforeSaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK Tests::NewLine_FieldSetBeforeSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
+LT NK Tests::NewLine_ExtraCodeOnPageWithTriggersAndFactBox_ShowsAndSavesTheRow	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:319
+LT NK Tests::NewLine_ExtraCodeOnPageWithTriggersAndFactBox_RowBefore_ShowsAndSavesTheRow	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:331
+LT NK Tests::NewLine_ExtraCodeOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:344
+LT NK Tests::NewLine_ExtraCodeOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:355
+LT NK Tests::NewLine_SaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:367
+LT NK Tests::NewLine_SaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:400
+LT NK Tests::NewLine_SaveRecordThenModifyThroughAnotherRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:378
+LT NK Tests::NewLine_SaveRecordThenModifyThroughAnotherRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:412
+LT NK Tests::NewLine_FieldSetBeforeSaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:389
+LT NK Tests::NewLine_FieldSetBeforeSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:424
 # The reviews' cells (after the tests): after the save a field of Rec set, a row of another table inserted or deleted,
 # each also with a row before.
-LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_AnotherTablesRowDeletedAfterSaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_AnotherTablesRowDeletedAfterSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
+LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:664
+LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:676
+LT NK More Tests::NewLine_AnotherTablesRowDeletedAfterSaveRecordOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:688
+LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:726
+LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:739
+LT NK More Tests::NewLine_AnotherTablesRowDeletedAfterSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:752
 # The save without an Update after it: main refused an earlier test of the codeunit while it ran; the step end takes it.
-LT NK More Tests::NewLine_SaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_SaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NG Tests::NewLine_SaveRecordWithoutUpdate_RowBefore_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
+LT NK More Tests::NewLine_SaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:701
+LT NK More Tests::NewLine_SaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:713
+LT NG Tests::NewLine_SaveRecordWithoutUpdate_RowBefore_ShowsAndSavesTheRow	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:713
 # The save, then a field of Rec set or a row of another table inserted or modified, with no Update: the same.
-LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NK More Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
+LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:766
+LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:778
+LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:791
+LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:803
+LT NK More Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:816
+LT NK More Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:829
 # After a save without Update, each in its own codeunit: Rec read again by its key (main answers it wrong) and a row of
 # another table modified run; a key field set, Rec moved to another row (main answers it wrong), and a key field set with a
 # write of another table are taken at the save, then refused at the validation end.
-LT NG Key Kept Tests::NewLine_RecFoundAgainAfterSaveRecordWithoutUpdate_KeepsTheRow	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
-LT NG Other Modified Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdate_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code,list-new-line-extra-code-factbox (corpus PR 1532, open: ListNewLineExtraCodeFactbox.al)
+LT NG Key Kept Tests::NewLine_RecFoundAgainAfterSaveRecordWithoutUpdate_KeepsTheRow	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:701
+LT NG Other Modified Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdate_ShowsAndSavesTheRow	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:816
 LT NG Key Set Tests::NewLine_KeyFieldSetAfterSaveRecordWithoutUpdate_ChangesTheKey	REFUSED CurrPage.SaveRecord moved the page from its new line onto the row the table field inserted, and the validation ended without
 LT NG Key Moved Tests::NewLine_RecMovedAfterSaveRecordWithoutUpdate_RowBefore_ChangesTheRow	REFUSED CurrPage.SaveRecord moved the page from its new line onto the row the table field inserted, and the validation ended without
 LT NG Key Other Tests::NewLine_KeyFieldSetAndAnotherTableWrittenAfterSaveRecordWithoutUpdate_ChangesTheKey	REFUSED CurrPage.SaveRecord moved the page from its new line onto the row the table field inserted, and the validation ended without
@@ -56,3 +56,21 @@ LT NG Tests::NewLine_SaveRecordThenUpdateTrue_ShowsAndSavesTheRow	REFUSED CurrPa
 # A write through another record or of another table before the save, the page without OnAfterGetCurrRecord, Update(true)
 # or Update() without a save, and OnAfterGetCurrRecord setting a field of the new line at New() keep the base's refusal, the
 # same on both.
+# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
+LT NG Key Kept Tests::NewLine_RecFoundAgainAfterSaveRecordWithoutUpdate_KeepsTheRow	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NG Other Modified Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdate_ShowsAndSavesTheRow	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NG Tests::NewLine_CurrRecordTriggerSetsAFieldOfTheNewLine_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NG Tests::NewLine_ModifyThroughAnotherRecordBeforeSaveRecord_SaveWritesRecOverIt	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NG Tests::NewLine_PageWithoutOnAfterGetCurrRecord_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NG Tests::NewLine_SaveRecordWithoutUpdate_RowBefore_ShowsAndSavesTheRow	ASSUMED host-save-record-refreshes-linked-parts,transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type,list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NG Tests::NewLine_UpdateTrueWithoutSaveRecord_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NG Tests::NewLine_UpdateWithoutSaveRecord_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NG Tests::NewLine_WriteAnotherTableBeforeSaveRecord_ShowsAndSavesTheRow	ASSUMED transaction-type-carries-to-next-test (main also carried commit-keeps-transaction-type, deleted by the corpus bump)
+LT NK More Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NK More Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NK More Tests::NewLine_SaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)
+LT NK More Tests::NewLine_SaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	ASSUMED host-save-record-refreshes-linked-parts (main also carried list-new-line-extra-code-factbox,list-new-line-extra-code, deleted by the corpus bump)

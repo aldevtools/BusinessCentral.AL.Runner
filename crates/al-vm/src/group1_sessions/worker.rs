@@ -1,6 +1,6 @@
 //! What a page background task's worker may do on a table whose filter group 1 entry of the test session it runs without
 //! ([`Group1Filters::enter_worker`]): the calls the cells measured, by the form and setter of the entry as the cells had them
-//! (assumption `bg-task-worker-filter-group-one`; corpus PR 1507, tests/al-language/pages/background-tasks/
+//! (pin pages/background-tasks/BgTaskWorkerFilterGroup1.al; tests/al-language/pages/background-tasks/
 //! BgTaskWorkerFilterGroup1.al, and corpus PR 1514, BgTaskWorkerFilterGroup1Shapes.al). Every other call on the table
 //! refuses with main's wording ([`Session::group1_refusal`]): main read the test session's entry there.
 //!

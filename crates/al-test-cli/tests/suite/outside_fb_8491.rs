@@ -1,10 +1,8 @@
-//! The corpus probe of al-runner issue 8491 (corpus pull request 1459, merged, not pinned yet, and the cells from :548 on in
-//! corpus pull request 1489, open: tests/al-language/pages/background-tasks/BgTaskInsertQueue.al, measured on BC 29.1, 34 of
-//! 34 green), the reporter's repro and the neighbors, read from the neighbor app tests/neighbors/8491-bg-insert-queue, run
-//! here until a bump pins the probe: a page background task's worker does not see the rows the test session's insert queue
-//! holds (`al-vm` records/insert_buffer.rs, `hide_queued_from_worker`). Delete this file when the pin is in the corpus.
+//! The probe of al-runner issue 8491 (pin pages/background-tasks/BgTaskInsertQueue.al), the reporter's repro and the
+//! neighbors, read from the neighbor app tests/neighbors/8491-bg-insert-queue: a page background task's worker does not see
+//! the rows the test session's insert queue holds (`al-vm` records/insert_buffer.rs, `hide_queued_from_worker`).
 
-use al_builtins::assumptions::Assumption::{self, BgTaskInsertQueue};
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../../../../tests/neighbors/8491-bg-insert-queue/src/Probe.al");
@@ -49,36 +47,15 @@ fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)
         .collect()
 }
 
-/// Every probe test passes; those whose worker runs while the queue holds rows are flagged, also while the error of an Insert
-/// is deferred (BgTaskInsertQueue.al:800, :830, :855, :879).
+/// Every probe test passes clean, also those whose worker runs while the queue holds rows or while the error of an Insert is
+/// deferred (BgTaskInsertQueue.al:800, :830, :855, :879).
 #[test]
 fn issue_8491_probe_cells() {
     let o = outcomes(PROBE, "IQ Tests");
     assert_eq!(o.len(), 34);
-    // The tests whose worker runs after the queue was sent: nothing is hidden.
-    let clean = [
-        "Insert_TestGet_TaskFindsIt",
-        "FiveInserts_TaskFindsAll",
-        "Insert_Commit_TaskFindsIt",
-        "InsertResultUsed_TaskFindsIt",
-        "BlobTable_Insert_TaskFindsIt",
-        "Insert_TestModifiesOtherRow_TaskFindsIt",
-        "Insert_TestFlowField_TaskFindsIt",
-        "Insert_TestGet_PageEnqueuedTaskFindsIt",
-        "SubscriberTable_SubscriberReadsRow_TaskFindsIt",
-        "Insert_TestCountApprox_TaskFindsIt",
-        "Insert_TestQuery_TaskFindsIt",
-        "Insert_TestGetBySystemId_TaskFindsIt",
-        "Insert_TestTableRelation_TaskFindsIt",
-    ];
     for (name, r, marks) in &o {
-        let short = name.trim_start_matches("BgTaskInsertQueue_");
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert_eq!(
-            marks.contains(&BgTaskInsertQueue),
-            !clean.contains(&short),
-            "{name}: {marks:?}"
-        );
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
 
@@ -88,11 +65,7 @@ fn issue_8491_repro() {
     let o = outcomes(REPRO, "Repro Buf Tests");
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert_eq!(
-            marks.contains(&BgTaskInsertQueue),
-            name.starts_with("InsertThenTask"),
-            "{name}: {marks:?}"
-        );
+        assert!(marks.is_empty(), "{name}: {marks:?}");
     }
 }
 
@@ -102,7 +75,7 @@ fn issue_8491_repro() {
 fn issue_8491_neighbors() {
     let o = outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "IQ Neighbor Tests");
     let get = |name: &str| o.iter().find(|(n, _, _)| n == name).expect("the test");
-    let flagged = |name: &str| get(name).2.contains(&BgTaskInsertQueue);
+    let clean = |name: &str| get(name).2.is_empty();
     // A worker's Get while the error is deferred raises nothing and runs on the view; the error comes out at the end of the test.
     for (name, error) in [
         ("DeferredDuplicate_TaskRead", "already exists"),
@@ -111,7 +84,7 @@ fn issue_8491_neighbors() {
     ] {
         let (_, r, _) = get(name);
         assert!(matches!(r, Outcome::Fail(w) if w.contains(error)), "{name}: {r:?}");
-        assert!(flagged(name), "{name}");
+        assert!(clean(name), "{name}");
     }
     for (name, refusal) in [
         (
@@ -133,10 +106,15 @@ fn issue_8491_neighbors() {
             "{name}: {r:?}"
         );
     }
-    // A worker's write raises the read-only error before it reads the store: nothing runs through the assumption.
+    // A worker's write raises the read-only error before it reads the store.
     assert_eq!(get("Queued_TaskModify").1, Outcome::Pass);
-    assert!(!flagged("Queued_TaskModify"));
-    // The count of five that a FlowField of the test session started again: the duplicate that is the 5th Insert raises.
-    assert_eq!(get("IndirectSend_FifthInsertDuplicateRaises").1, Outcome::Pass);
-    assert!(flagged("IndirectSend_FifthInsertDuplicateRaises"));
+    assert!(clean("Queued_TaskModify"));
+    // A duplicate Insert after a FlowField of the test session started the count of five again: no pin measures when its error
+    // comes out (BgTaskInsertQueue.al:708 measures the count without a duplicate, Y7407DuplicateInsertBuffer.al the duplicate
+    // without the read), so it refuses.
+    let (_, r, _) = get("IndirectSend_FifthInsertDuplicateRaises");
+    assert!(
+        matches!(r, Outcome::NotRun(w) if w.starts_with("a duplicate Insert into IQ Row after a read outside the record methods")),
+        "{r:?}"
+    );
 }

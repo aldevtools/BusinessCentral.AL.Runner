@@ -205,8 +205,8 @@ impl Session {
     }
 
     /// The missing-object error with the object it names as the caller. The text ends in the emit version of the run's
-    /// build, read from its platform artifact (`Engine::emit_version`; assumption
-    /// `missing-object-emit-version-from-artifact`: the corpus masks the number, errors/error-texts/AzErrorTexts.al:125).
+    /// build, read from its platform artifact (`Engine::emit_version`; pin
+    /// errors/last-error/EmitVersion.al; the corpus masks the number, errors/error-texts/AzErrorTexts.al:125).
     /// When the number is not known the error is raised with its pinned code and no text, so only a read of the text is
     /// refused.
     pub(crate) fn missing_object_from(&self, kind: &str, id: i64, caller: &str) -> Signal {
@@ -224,7 +224,6 @@ impl Session {
                 )));
             }
         };
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectEmitVersionFromArtifact);
         al_error_code(
             &format!(
                 "You tried to invoke the {kind} object with the ID {id} from the object {caller}. \

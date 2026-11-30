@@ -1461,14 +1461,10 @@ fn open_test_session_company(
         return Err(format!("the login: {}", crate::login::NO_CLIENT_RAISE).into());
     }
     let partner = crate::partner_login::subscribers(lowered, &engine.events, raise, watched);
-    let (own, watched, memo_alone): (&[crate::login::OwnEvent], _, _) = match &decision {
-        crate::login::Login::Own {
-            events,
-            watched,
-            memo_alone,
-        } => (events, *watched, *memo_alone),
+    let (own, watched): (&[crate::login::OwnEvent], _) = match &decision {
+        crate::login::Login::Own { events, watched } => (events, *watched),
         crate::login::Login::Refused(why) => return Err(why.clone().into()),
-        _ => (&[], None, false),
+        _ => (&[], None),
     };
     let steps = crate::partner_login::steps(lowered, &engine.events, own, &partner);
     // The subscribers to run, (object, routine); `None` for the login raised to the apps' own subscribers.
@@ -1493,7 +1489,7 @@ fn open_test_session_company(
     let mut own_wrote = BTreeSet::new();
     for step in subs {
         let Some((o, r)) = step else {
-            (own_wrote, wrote.partner_login) = own_login(lowered, session, &steps, watched, memo_alone)?;
+            (own_wrote, wrote.partner_login) = own_login(lowered, session, &steps, watched)?;
             continue;
         };
         let name = label(lowered, o, r);
@@ -1628,7 +1624,6 @@ fn own_login(
     session: &mut Session,
     steps: &[crate::partner_login::Step],
     watched: Option<&'static str>,
-    memo_alone: bool,
 ) -> Result<(BTreeSet<u32>, crate::partner_login::PartnerLogin), NotOpened> {
     let before = watched.map(|_| session.state_stamp());
     let mut wrote = BTreeSet::new();
@@ -1657,7 +1652,7 @@ fn own_login(
         call_before_first_test(lowered, session, &what, |s| s.raise_to(po, pr, &step.subscribers))?;
         let mut change = at.changed(&session.left_stamp());
         let singles = std::mem::take(&mut change.singles);
-        crate::partner_login::own_step(lowered, session, singles, &mut partner, memo_alone);
+        crate::partner_login::own_step(lowered, session, singles, &mut partner);
         session.mark_declared_form(&change);
         // On BC the registration events are raised inside Base Application's "Checklist Events" subscriber of the
         // isolated OnAfterLogin, whose own transaction commits before the app's OnAfterLogin subscribers run; an isolated

@@ -10,8 +10,8 @@
 //! The login is raised through Microsoft's code first, as for any read of what that code writes. Only when that code
 //! refuses (`install::NotOpened::retry_own_login`), and only for subscribers that read the memos as the probe's did
 //! ([`filled_alone`]) and a test codeunit that reads them as the probe's test did ([`test_reads_measured`]), does the
-//! codeunit run again with the subscribers raised alone (`login::Login::Own` with `memo_alone`). That they get there what
-//! they get inside the login is the assumption `login-own-memo-alone`, marked at the reads (`partner_login::own_step`).
+//! codeunit run again with the subscribers raised alone (`login::Login::Own`). That they get there what they get inside
+//! the login is pinned (P2LoginMemoTests.al:13-21, P2A_06 and P2A_11).
 //! The facades and memos are matched by id, name and publisher: Microsoft's apps are compiled from their real source
 //! (ADR-013), whose bodies on BC 27.5, 28.5 and 29.0 the probe ran.
 //!

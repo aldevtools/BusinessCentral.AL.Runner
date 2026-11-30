@@ -1604,9 +1604,8 @@ impl Rec<'_> {
 
     /// Notes the member calls and reads on `var` in `body` when `body` never runs: the body of a `foreach` whose `var`
     /// holds the item type of a UserInfo collection whose read raises on this tier (al-vm `unrun_item_type`; corpus PR
-    /// 1612, merged, not in the pin, Y93GraphNoDirectory.al header "Facts" line "ServicePlanInfo / RoleInfo / GroupInfo members
-    /// cannot be reached on this tier" and cells foreach_assigned_plans, foreach_roles, foreach_groups; assumption
-    /// graph-no-directory-members), over a UserInfo [`Rec::null_user`] accepts, and that assigns `var` nowhere, so each such member is the
+    /// 1612, Y93GraphNoDirectory.al header "Facts" line "ServicePlanInfo / RoleInfo / GroupInfo members cannot be reached
+    /// on this tier" and cells foreach_assigned_plans, foreach_roles, foreach_groups), over a UserInfo [`Rec::null_user`] accepts, and that assigns `var` nowhere, so each such member is the
     /// item's, as is a call or read on the result of a noted member (`X.DisplayName().ToUpper()`: the receiver chain starts
     /// at `var`; the post-order walk notes the receiver first). The item from any other source (a `:=`, a parameter,
     /// another collection, a UserInfo `null_user` refuses) keeps its members' count. The `foreach` itself counts as
@@ -2486,7 +2485,7 @@ mod tests {
         }
     }
 
-    // `Rec::null_user` (assumption graph-no-directory-members): only a declared local UserInfo, assigned from GetCurrentUser
+    // `Rec::null_user` (Y93GraphNoDirectory.al, corpus PR 1612): only a declared local UserInfo, assigned from GetCurrentUser
     // on a GraphQuery local the routine builds with the no-argument constructor, makes the foreach body unrun.
     fn null_user_of(decls: &str, body: &str, extra: &str) -> bool {
         let src = format!(

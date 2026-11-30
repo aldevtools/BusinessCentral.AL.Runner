@@ -8,68 +8,62 @@
 //! group, a user control, an anchor such as `addafter(Key)`) are not judged.
 //!
 //! AL0107 for a section named, unquoted, by one of the keywords alc rejects as a parameter name, at
-//! the name: a table or table extension field (`field(2; Integer)`, al-runner issue 8630, assumption
-//! `keyword-field-names`) and the page, page extension, enum, report, query, xmlport, key and field
-//! group sections its `NAMED` table lists (`field(Key; Rec.Key)`, issue 8634, assumption `keyword-
-//! section-names`)
+//! the name: a table or table extension field (`field(2; Integer)`, al-runner issue 8630) and the page, page extension, enum, report, query, xmlport, key and field
+//! group sections its `NAMED` table lists (`field(Key; Rec.Key)`, issue 8634)
 
 use super::{IDENTIFIER_EXPECTED, PARAM_NAME_KEYWORDS, push};
 use crate::workspace::{Diagnostic, ObjKind, Workspace};
-use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
 
 /// The sections whose name the probes measured: the object kind, the section keyword, the place of the name among the
-/// `;`-separated arguments, and the registry entry the rule rests on. A compile refusal ends before any test runs, so the entry
-/// carries no flagged-pass mark; the table names it so that deleting it at the pin names this check.
-const NAMED: &[(ObjKind, &str, usize, Assumption)] = {
-    const F: Assumption = Assumption::KeywordFieldNames;
-    const S: Assumption = Assumption::KeywordSectionNames;
+/// `;`-separated arguments (pinned by the must-not-compile cases from 3300 for table fields and from 3340 for the sections).
+const NAMED: &[(ObjKind, &str, usize)] = {
     use ObjKind::*;
     &[
-        (Table, "field", 1, F),
-        (TableExtension, "field", 1, F),
-        (Table, "key", 0, S),
-        (Table, "fieldgroup", 0, S),
-        (TableExtension, "key", 0, S),
-        (Page, "field", 0, S),
-        (Page, "group", 0, S),
-        (Page, "repeater", 0, S),
-        (Page, "part", 0, S),
-        (Page, "systempart", 0, S),
-        (Page, "cuegroup", 0, S),
-        (Page, "grid", 0, S),
-        (Page, "fixed", 0, S),
-        (Page, "label", 0, S),
-        (Page, "action", 0, S),
-        (Page, "actionref", 0, S),
-        (Page, "separator", 0, S),
-        (Page, "view", 0, S),
-        (PageExtension, "field", 0, S),
-        (PageExtension, "group", 0, S),
-        (PageExtension, "part", 0, S),
-        (PageExtension, "systempart", 0, S),
-        (PageExtension, "grid", 0, S),
-        (PageExtension, "fixed", 0, S),
-        (PageExtension, "action", 0, S),
-        (PageExtension, "actionref", 0, S),
-        (PageExtension, "separator", 0, S),
-        (Enum, "value", 1, S),
-        (EnumExtension, "value", 1, S),
-        (Report, "column", 0, S),
-        (Report, "dataitem", 0, S),
-        (Report, "field", 0, S),
-        (ReportExtension, "column", 0, S),
-        (ReportExtension, "dataitem", 0, S),
-        (ReportExtension, "field", 0, S),
-        (Query, "column", 0, S),
-        (Query, "dataitem", 0, S),
-        (Query, "filter", 0, S),
-        (XmlPort, "fieldelement", 0, S),
-        (XmlPort, "tableelement", 0, S),
-        (XmlPort, "textelement", 0, S),
-        (XmlPort, "fieldattribute", 0, S),
-        (XmlPort, "textattribute", 0, S),
-        (XmlPort, "field", 0, S),
+        (Table, "field", 1),
+        (TableExtension, "field", 1),
+        (Table, "key", 0),
+        (Table, "fieldgroup", 0),
+        (TableExtension, "key", 0),
+        (Page, "field", 0),
+        (Page, "group", 0),
+        (Page, "repeater", 0),
+        (Page, "part", 0),
+        (Page, "systempart", 0),
+        (Page, "cuegroup", 0),
+        (Page, "grid", 0),
+        (Page, "fixed", 0),
+        (Page, "label", 0),
+        (Page, "action", 0),
+        (Page, "actionref", 0),
+        (Page, "separator", 0),
+        (Page, "view", 0),
+        (PageExtension, "field", 0),
+        (PageExtension, "group", 0),
+        (PageExtension, "part", 0),
+        (PageExtension, "systempart", 0),
+        (PageExtension, "grid", 0),
+        (PageExtension, "fixed", 0),
+        (PageExtension, "action", 0),
+        (PageExtension, "actionref", 0),
+        (PageExtension, "separator", 0),
+        (Enum, "value", 1),
+        (EnumExtension, "value", 1),
+        (Report, "column", 0),
+        (Report, "dataitem", 0),
+        (Report, "field", 0),
+        (ReportExtension, "column", 0),
+        (ReportExtension, "dataitem", 0),
+        (ReportExtension, "field", 0),
+        (Query, "column", 0),
+        (Query, "dataitem", 0),
+        (Query, "filter", 0),
+        (XmlPort, "fieldelement", 0),
+        (XmlPort, "tableelement", 0),
+        (XmlPort, "textelement", 0),
+        (XmlPort, "fieldattribute", 0),
+        (XmlPort, "textattribute", 0),
+        (XmlPort, "field", 0),
     ]
 };
 
@@ -78,7 +72,7 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     let o = &ws.objects[oi];
     for section in obj.syntax().descendants().filter_map(ast::Section::cast) {
         let keyword = section.name();
-        let Some(&(.., at, _rests_on)) = NAMED
+        let Some(&(.., at)) = NAMED
             .iter()
             .find(|(kind, kw, ..)| *kind == o.kind && keyword.eq_ignore_ascii_case(kw))
         else {

@@ -3,7 +3,7 @@
 //! platform artifact. BC writes `NavEnvironment.EmitVersion` in the error for a missing object; that property is this
 //! constant unless the server setting `EmitVersionOverride` is set, which a container leaves at its default (-1).
 //!
-//! Read from the artifacts on 2026-11-20 (the BC runtime's use is assumption `missing-object-emit-version-from-artifact`):
+//! Read from the artifacts on 2026-11-20 (the BC runtime's use is pin errors/last-error/EmitVersion.al):
 //! 27.5.46862.48827 27024, 27.5.46862.58057 27025, 27.5.54899.58548 27025, 28.5.54151.54365 28014, 28.5.54151.58194 28015,
 //! 28.5.54976.58543 28015, 29.0.54011.55816 29022, 29.0.54011.56262 29022. So the number is a fact of the build, not of
 //! the BC minor.

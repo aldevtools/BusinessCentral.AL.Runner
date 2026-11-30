@@ -4,7 +4,7 @@
 //! on a List page without triggers (`al-vm` pages/code_inserted_extra.rs, `only_other_tables_written`). The probe is read from
 //! its copy in the neighbor app. Delete this file when the pin is in the corpus.
 
-use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineWritesOtherTable};
+use al_builtins::assumptions::Assumption::{ListNewLineCommitSinceNew, ListNewLineWritesOtherTable};
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
@@ -36,10 +36,7 @@ fn issue_8735_probe_cells() {
             true => assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}"),
             false => {
                 assert_eq!(*r, Outcome::Pass, "{name}");
-                assert!(
-                    marks.contains(&ListNewLineWritesOtherTable) && marks.contains(&ListNewLineExtraCode),
-                    "{name}: {marks:?}"
-                );
+                assert!(marks.contains(&ListNewLineWritesOtherTable), "{name}: {marks:?}");
             }
         }
     }
@@ -49,10 +46,7 @@ fn issue_8735_probe_cells() {
     ] {
         let (_, outcome, marks) = o.iter().find(|(n, _, _)| n == name).unwrap();
         assert_eq!(*outcome, Outcome::Pass, "{name}");
-        assert!(
-            marks.contains(&ListNewLineWritesOtherTable) && marks.contains(&ListNewLineExtraCode),
-            "{name}: {marks:?}"
-        );
+        assert!(marks.contains(&ListNewLineWritesOtherTable), "{name}: {marks:?}");
     }
 }
 
@@ -65,8 +59,9 @@ fn issue_8735_probe_cells() {
 /// those cells measure at most one Insert there. So do the shapes of the Copilot review of the train for #8878: an unchanged
 /// Modify of another table and a Commit before the insert, then an Insert of another table and the rewrite (the Commit empties
 /// the write log), and one or two Inserts into a temporary record before the rewrite (row versions no noted write accounts
-/// for). A Commit after New() leaves the row-version rule alone to decide, as on main: the line inserted then committed, or
-/// committed then inserted, and rewritten once runs as main ran it; a temporary Insert of the table field runs as on main too.
+/// for). A Commit after New() leaves the row-version rule alone to decide: the line inserted then committed, or committed then
+/// inserted, and rewritten once runs as main ran it, flagged by `list-new-line-commit-since-new` (corpus issue 1702); a
+/// temporary Insert of the table field runs as on main.
 #[test]
 fn issue_8735_neighbors_are_refused() {
     let o = super::outside_fb_8712::outcomes(NEIGHBORS, "LT NX Tests");
@@ -85,7 +80,7 @@ fn issue_8735_neighbors_are_refused() {
         .filter(
             |(name, r, marks)| match (run.contains(&name.as_str()), run_as_main.contains(&name.as_str())) {
                 (true, _) => !(*r == Outcome::Pass && marks.contains(&ListNewLineWritesOtherTable)),
-                (_, true) => !(*r == Outcome::Pass && marks == &[ListNewLineExtraCode]),
+                (_, true) => !(*r == Outcome::Pass && *marks == [ListNewLineCommitSinceNew]),
                 _ => !matches!(r, Outcome::NotRun(_)),
             },
         )

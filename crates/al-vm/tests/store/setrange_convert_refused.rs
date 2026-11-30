@@ -464,17 +464,16 @@ fn a_cell_of_the_earlier_conversion_in_another_shape_is_refused() {
     }
 }
 
-/// In the measured shape a cell that passes on the earlier conversion runs through its entry: true into a Code[20] field
-/// (BoolTrue_Cod, open corpus PR 1552) through setrange-bool-into-text, which owns every Boolean into a Code or Text field; a
-/// Decimal text through setrange-other-type-convert, unless a pin covers that call: `1.5` in a Variant given to
-/// FieldRef.SetRange (FieldRefFilterMatrix.al:819,822).
+/// In the measured shape a cell that passes on the earlier conversion runs clean where a pin covers it: true into a Code[20]
+/// field (SrcFilterConvertKinds.al:560 BoolTrue_Cod; every Boolean into a Code or Text field: SrcFilterBoolIntoText.al), and
+/// `1.5` in a Variant given to FieldRef.SetRange (FieldRefFilterMatrix.al:819,822); another Decimal text runs through
+/// setrange-other-type-convert.
 #[test]
 fn a_cell_of_the_earlier_conversion_in_the_measured_shape_is_flagged_unless_pinned() {
     clear_hits();
     assert_eq!(filter("TrueIntoCode"), "YES");
     let hits = take_hits();
-    assert!(hits.contains(&Assumption::SetRangeBoolIntoText), "{hits:?}");
-    assert!(!hits.contains(&Assumption::SetRangeOtherTypeConvert), "{hits:?}");
+    assert!(hits.is_empty(), "{hits:?}");
     clear_hits();
     assert_eq!(filter("DecimalTextVariant"), "1.5");
     assert!(!take_hits().contains(&Assumption::SetRangeOtherTypeConvert));
@@ -492,26 +491,23 @@ fn a_blank_option_member_into_a_date_is_refused() {
     refused("BlankOptionIntoDate");
 }
 
-/// False into a Code field is main's answer, `NO` (SrcFilterBoolIntoText.al:178-192 BoolFalse_Cod, corpus PR 1575, al-runner issue 9026),
-/// in the measured shape through the entry setrange-bool-into-text; refused on a temporary table
-/// (`a_cell_of_the_earlier_conversion_in_another_shape_is_refused`).
+/// False into a Code field is main's answer, `NO` (SrcFilterBoolIntoText.al:262 BoolFalse_Cod, al-runner issue 9026), clean in
+/// the measured shape; refused on a temporary table (`a_cell_of_the_earlier_conversion_in_another_shape_is_refused`).
 #[test]
-fn false_into_a_code_field_is_its_format_text_through_its_own_entry() {
+fn false_into_a_code_field_is_its_format_text_unmarked() {
     clear_hits();
     assert_eq!(filter("FalseIntoCode"), "NO");
     let hits = take_hits();
-    assert!(hits.contains(&Assumption::SetRangeBoolIntoText), "{hits:?}");
-    assert!(!hits.contains(&Assumption::SetRangeOtherTypeConvert), "{hits:?}");
+    assert!(hits.is_empty(), "{hits:?}");
 }
 
-/// SrcFilterBoolIntoText.al:421-436 (BoolFalse_Cod10) and 533-548 (BoolTrue_Txt2, corpus PR 1575, al-runner issue 9205): false into
-/// a Code[10] field is `NO`; true into a Text[2] field raises the string-length error with `Yes`; both through the entry
-/// setrange-bool-into-text.
+/// SrcFilterBoolIntoText.al:421 (BoolFalse_Cod10) and :533 (BoolTrue_Txt2, al-runner issue 9205): false into a Code[10] field is
+/// `NO`; true into a Text[2] field raises the string-length error with `Yes`; both unmarked.
 #[test]
 fn a_boolean_into_a_code_or_text_field_of_any_length_follows_the_measured_rule() {
     clear_hits();
     assert_eq!(filter("FalseIntoCode10"), "NO");
-    assert!(take_hits().contains(&Assumption::SetRangeBoolIntoText));
+    assert!(take_hits().is_empty());
     clear_hits();
     match run_in(SRC, "T", "TrueIntoText2") {
         Err(Signal::Error(e)) => {
@@ -523,19 +519,19 @@ fn a_boolean_into_a_code_or_text_field_of_any_length_follows_the_measured_rule()
         }
         other => panic!("expected the length error, got {other:?}"),
     }
-    assert!(take_hits().contains(&Assumption::SetRangeBoolIntoText));
+    assert!(take_hits().is_empty());
 }
 
-/// A Boolean into a Code field on a temporary table is a shape no cell of setrange-bool-into-text measures: the refusal names
-/// that entry (al-runner issue 9205), for false and for true.
+/// A Boolean into a Code field on a temporary table is a shape no cell of SrcFilterBoolIntoText.al measures: the refusal names
+/// that file (al-runner issue 9205), for false and for true.
 #[test]
-fn a_boolean_into_a_code_field_in_another_shape_is_refused_naming_its_entry() {
+fn a_boolean_into_a_code_field_in_another_shape_is_refused_naming_its_pin() {
     for routine in ["TrueIntoCodeOnTemporary", "FalseIntoCodeOnTemporary"] {
         match run_in(SRC, "T", routine) {
             Err(Signal::Unsupported(reason)) => {
                 assert!(reason.contains("in a shape no cell measures"), "{routine}: {reason}");
                 assert!(
-                    reason.contains("(assumption setrange-bool-into-text)"),
+                    reason.contains("(pin recordref-fieldref/fieldref/SrcFilterBoolIntoText.al)"),
                     "{routine}: {reason}"
                 );
             }
@@ -544,9 +540,8 @@ fn a_boolean_into_a_code_field_in_another_shape_is_refused_naming_its_entry() {
     }
 }
 
-/// SrcFilterBoolIntoText.al:226-240 (BoolFalse_Cod1) and 274-288 (BoolTrue_Cod1, corpus PR 1575): a Boolean into a Code[1] field
-/// raises the string-length error with the Format text of the value (`No`, `Yes`, not upper case), through the entry
-/// setrange-bool-into-text.
+/// SrcFilterBoolIntoText.al:310 (BoolFalse_Cod1) and :358 (BoolTrue_Cod1): a Boolean into a Code[1] field raises the
+/// string-length error with the Format text of the value (`No`, `Yes`, not upper case), unmarked.
 #[test]
 fn a_boolean_longer_than_a_code_field_raises_the_length_error_with_its_format_text() {
     for (routine, message) in [
@@ -568,10 +563,6 @@ fn a_boolean_longer_than_a_code_field_raises_the_length_error_with_its_format_te
             other => panic!("{routine}: expected the length error, got {other:?}"),
         }
         let hits = take_hits();
-        assert!(hits.contains(&Assumption::SetRangeBoolIntoText), "{routine}: {hits:?}");
-        assert!(
-            !hits.contains(&Assumption::SetRangeOtherTypeConvert),
-            "{routine}: {hits:?}"
-        );
+        assert!(hits.is_empty(), "{routine}: {hits:?}");
     }
 }

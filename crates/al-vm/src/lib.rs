@@ -1251,9 +1251,9 @@ pub struct Session {
     pub(crate) restamped_rows: Vec<crate::state::RestampedRows>,
     /// The row versions of temporary rows AL code reads as 0 (`records/temp_row_version.rs`).
     pub(crate) zero_stamps: crate::records::temp_row_version::ZeroStamps,
-    /// While `Database.CopyCompany` inserts the Company row: why the `RunTrigger` of the Company's insert events is not
-    /// known. The subscribers get it as an unknown value (`Session::table_event`).
-    pub(crate) run_trigger_unknown: Option<&'static str>,
+    /// While `Database.CopyCompany` inserts the Company row and no subscriber of its insert events runs: the Company's
+    /// insert events go to `Session::copy_company_insert_event` (`Session::table_event`).
+    pub(crate) copy_company_insert: bool,
     /// While `NavApp.LoadPackageData` inserts the rows of a data file: no table event is raised (`package_data`).
     pub(crate) package_load: bool,
     /// The time `Sleep` has waited, added to every clock reading.
@@ -1448,7 +1448,7 @@ impl Session {
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
             zero_stamps: Default::default(),
-            run_trigger_unknown: None,
+            copy_company_insert: false,
             package_load: false,
             sleep_budget: None,
             slept_in_test: 0,

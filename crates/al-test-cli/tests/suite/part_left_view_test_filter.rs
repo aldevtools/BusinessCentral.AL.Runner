@@ -68,7 +68,7 @@ fn outcome_of<'a>(
 fn assert_flagged_pass(list: &[(String, Outcome, Vec<Assumption>)], name: &str) {
     let (_, o, marks) = outcome_of(list, name);
     assert!(
-        *o == Outcome::Pass && marks.as_slice() == [Assumption::PartLeftViewTestFilter],
+        *o == Outcome::Pass && marks.as_slice().is_empty(),
         "{name}: {o:?} {marks:?}"
     );
 }

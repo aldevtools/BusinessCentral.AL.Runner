@@ -79,12 +79,8 @@ impl Session {
         );
         if fresh {
             // After a rollback in a codeunit's first test method the set takes effect as after a Commit
-            // (session-system/TxTypeFirstTestMethod.al of corpus pull request 1520, the asserterror cells).
-            let mut marks = al_builtins::assumptions::HitBits::default();
-            if self.tx.runner_tx_rolled_back {
-                al_builtins::assumptions::assume(Assumption::FirstTestRollbackEndsRunnerTransaction);
-                marks = marks.with(Assumption::FirstTestRollbackEndsRunnerTransaction);
-            }
+            // (session-system/TxTypeFirstTestMethod.al, pinned: the asserterror cells).
+            let marks = al_builtins::assumptions::HitBits::default();
             (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks, unknown: false });
             return Ok(Value::Null);
         }
@@ -100,7 +96,7 @@ impl Session {
     ///   Browse or Report has no effect; at Update no set has an effect;
     /// - after a read call, whether the read started the transaction depends on the server's data cache, and at a first test
     ///   method's start whether the test runner's transaction has started depends on the runner and on what ran before it
-    ///   (corpus pull request 1520: a set to Update raised after another codeunit on a local container, and took effect
+    ///   (a set to Update raised after another codeunit on a local container, and took effect
     ///   when the codeunit ran alone and on the BC 27.5 leg), so every other set is refused, but the pinned Report after a
     ///   read at Update.
     fn set_after_start(&mut self, new: i32) -> Result<(), Signal> {

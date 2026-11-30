@@ -1,5 +1,5 @@
 //! A control whose source is a Record method without parentheses (`field(Total; Rec.Count)`). The methods
-//! pages/controls/RecCountControl.al measured (open corpus PR 1525, assumption `page-control-rec-method-source`, issue 7875) on a
+//! pages/controls/RecCountControl.al measured (pin pages/controls/RecCountControl.al, issue 7875) on a
 //! List or Card page run, and the corpus case is their test. Every other method, page type and a table with a procedure of that
 //! name keep main's refusal (no corpus case pins them): "control Total is bound to unknown field <name>".
 

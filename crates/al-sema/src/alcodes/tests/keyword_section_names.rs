@@ -1,7 +1,7 @@
 //! al-runner issues 8630 and 8634: a section named, unquoted, by one of the words the AL compiler rejects as a parameter name
 //! does not compile. AL0107 at the name is the first diagnostic the AL compilers of the BC artifacts of every supported major and
-//! a BC container gave: a table or table extension field (assumption `keyword-field-names`), and the 44 other sections below
-//! (assumption `keyword-section-names`).
+//! a BC container gave: a table or table extension field (must-not-compile cases 3300-3327), and the 44 other sections below
+//! (must-not-compile cases 3340-3749).
 
 use super::*;
 

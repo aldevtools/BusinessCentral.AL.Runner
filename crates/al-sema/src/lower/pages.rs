@@ -30,7 +30,7 @@ impl Lowerer<'_> {
             .iter()
             .any(|r| !r.is_trigger() && r.name().eq_ignore_ascii_case(name) && r.params().next().is_none());
         // On the page's own layout (List or Card), `Rec.Count` and the five other Record methods language pages/controls/RecCountControl.al
-        // measured (open corpus PR 1525, assumption `page-control-rec-method-source`, issue 7875), when the table declares no
+        // measured (pin pages/controls/RecCountControl.al, issue 7875), when the table declares no
         // procedure of that name.
         let rec_method = own_rec_methods
             && crate::pages::rec_method::measured_name(name)
@@ -747,7 +747,7 @@ impl Lowerer<'_> {
                 }
                 LinkRhs::Filter(t) => ir::LinkEntry::Filter(pf, t),
                 // `filter(<> '')` on a measured shape (`not_blank_measured`): the rows whose field is not blank, the filter
-                // `<>''` (assumption link-filter-not-blank, al-runner issue 8873). Any other shape keeps the text it lowered
+                // `<>''` (pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al, al-runner issue 8873). Any other shape keeps the text it lowered
                 // to before.
                 LinkRhs::NotBlank(t) => {
                     if self.not_blank_measured(what, linked_page, &self.members[target_table].fields[pf]) {
@@ -801,7 +801,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether a `filter(<> '')` term of `what` on `field`, linking page `linked_page`, is a shape corpus PR 1548 measured
-    /// (assumption link-filter-not-blank, tests/al-language/pages/subpagelink-empty-term/SubPageLinkNotBlank.al): a Normal
+    /// (pin pages/subpagelink-empty-term/SubPageLinkNotBlank.al, tests/al-language/pages/subpagelink-empty-term/SubPageLinkNotBlank.al): a Normal
     /// Code or Text field (:30, :31), a SubPageLink of a ListPart (:39) or a RunPageLink of a List (:114).
     fn not_blank_measured(&self, what: &str, linked_page: usize, field: &crate::members::FieldInfo) -> bool {
         let measured_page = match what {

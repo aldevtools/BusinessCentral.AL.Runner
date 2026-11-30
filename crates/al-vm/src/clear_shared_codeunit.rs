@@ -123,16 +123,19 @@ impl Session {
                             Holding::Written => temp_rows_refusal(),
                         });
                     }
-                    assume(match self.store_kind_in(owner, rc.borrow().object as usize) {
-                        Some(Store::Kinds) => Assumption::ClearAllStoreGlobalKinds,
-                        Some(Store::TableNoKinds) => Assumption::ClearAllTableNoRegister,
-                        Some(Store::TableNoSingle) => Assumption::ClearAllRegisterSingleInstance,
-                        Some(Store::TableNoWhse) => Assumption::ClearAllWhseRegisterStore,
-                        Some(Store::Tree) => Assumption::ClearAllRegisterTree,
-                        Some(Store::UncalledTree) => Assumption::ClearAllUncalledRegisterTree,
-                        Some(Store::SelfTree) => Assumption::ClearAllSelfHoldingTree,
-                        _ => Assumption::ClearSharedCodeunit,
-                    });
+                    // A store of global kinds and the register of a SingleInstance codeunit are pinned
+                    // (codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al, ClearSharedCodeunitNestedSingleInstance.al).
+                    if let Some(a) = match self.store_kind_in(owner, rc.borrow().object as usize) {
+                        Some(Store::Kinds | Store::TableNoSingle) => None,
+                        Some(Store::TableNoKinds) => Some(Assumption::ClearAllTableNoRegister),
+                        Some(Store::TableNoWhse) => Some(Assumption::ClearAllWhseRegisterStore),
+                        Some(Store::Tree) => Some(Assumption::ClearAllRegisterTree),
+                        Some(Store::UncalledTree) => Some(Assumption::ClearAllUncalledRegisterTree),
+                        Some(Store::SelfTree) => Some(Assumption::ClearAllSelfHoldingTree),
+                        _ => Some(Assumption::ClearSharedCodeunit),
+                    } {
+                        assume(a);
+                    }
                     self.reset_keeping_rows(rc);
                     kept.push(i);
                 }
@@ -451,7 +454,7 @@ impl Session {
 
     /// Whether codeunit `object` is a store of the global kinds ClearSharedCodeunitGlobalKinds.al "CKK Store" (:104-145),
     /// ClearSharedCodeunitWhseRegister.al (:10-149) and ClearSharedCodeunitLateBinding.al (:12-67) hold (merged corpus PR
-    /// 1587, assumption clear-all-store-global-kinds): a plain codeunit without a TableNo whose every global is a Label with
+    /// 1587, pin codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al): a plain codeunit without a TableNo whose every global is a Label with
     /// text and no property, or declared no Label or TextConst and of a kind [`store_global_kind`] lists, a codeunit global
     /// again such a store. The probe stores hold Labels without a property only ("CKW Register" `Text000`, `Text001`). The measured stores nest three
     /// deep ("CKW Register", "CKW WMS", "CKW Tracking", "CKW UOM"); a deeper or cyclic nesting is no such store.
@@ -505,7 +508,7 @@ impl Session {
     }
 
     /// The first part of codeunit `object`, which is not SingleInstance and has a TableNo, that makes it no register of
-    /// merged corpus PR 1599 ([`Store::TableNoSingle`], assumption clear-all-register-single-instance): `None` when it is
+    /// ([`Store::TableNoSingle`], pin codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al): `None` when it is
     /// one. ClearSharedCodeunitNestedSingleInstance.al "CKS R D1PU" (:58-65) declares, besides `Rec`, records that are not
     /// temporary, codeunits, an Integer and a Boolean, and every other register of the probe ("CKS R D1PW" :155 to "CKS R
     /// KU") declares the same kinds; the register level admits only these. Each codeunit global is a
@@ -548,7 +551,7 @@ impl Session {
     }
 
     /// The first part of codeunit `object`, held at nesting `depth` below a register of [`Session::single_register_unpinned`],
-    /// that makes it no nested codeunit of merged corpus PR 1599 (ClearSharedCodeunitNestedSingleInstance.al): `None` when
+    /// that makes it no nested codeunit of ClearSharedCodeunitNestedSingleInstance.al: `None` when
     /// it is one. The measured codeunits sit one to three levels below the register (D1_* :1995, D2_* :2087, D3_* :2179,
     /// Chain_* :2240 "CKS Trk U" below "CKS WMS U") and have no TableNo. A SingleInstance one holds only the globals of
     /// [`Session::single_instance_unpinned`]. Any other holds Integers, records (temporary or not, "CKS Trk U" :1369-1371),
@@ -906,7 +909,7 @@ impl Session {
     /// ("CKT Reg" and "CKT Deep Reg" `Prime`, :107-118, :154-159), except, one level below the store, a global of the
     /// store's codeunit, which holds the store instance itself ("CKT Cyc" `Link` :185-189 from "CKT Cyc Reg" `Prime` :211-216, CycReg_Primed_OwnerRun :824)
     /// or an instance nothing made yet and nothing else holds. A record it holds read or wrote no row, and only it holds a
-    /// List or Dictionary: the codeunits of ClearSharedCodeunitNestedSingleInstance.al (merged corpus PR 1599) set field
+    /// List or Dictionary: the codeunits of ClearSharedCodeunitNestedSingleInstance.al set field
     /// values, insert into temporary records and add to their own Lists ("CKS Trk U" `SetN` :1377-1385, "CKS Nest U"
     /// :1691-1698). A SingleInstance codeunit global holds an instance that calls do not run on (the session's one
     /// instance is the one they run on), so nothing more is read below it. The register of [`Store::Register`] holds a
@@ -1010,7 +1013,7 @@ impl Session {
     fn reset_once(&mut self, rc: &Rc<RefCell<Instance>>, seen: &mut Vec<*const RefCell<Instance>>) {
         // A SingleInstance codeunit keeps its state and stays the session's one instance
         // (ClearSharedCodeunitNestedSingleInstance.al D1_Written_OwnerClearAll :2025, D3_Written_OwnerClearAll :2209,
-        // Chain_Written_OwnerClearAll :2270; assumption clear-all-register-single-instance).
+        // Chain_Written_OwnerClearAll :2270; pin codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al).
         if !rc.borrow().initialized
             || seen.contains(&Rc::as_ptr(rc))
             || !self.plain_codeunit(rc.borrow().object as usize)
@@ -1360,7 +1363,7 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // Shared only after a call made the instance and wrote; with no call (measured since b77f20dc, not opened yet) or
         // after calls that wrote nothing: refused.
         (Plain, TwoDimArray, Written | Shared) => true,
-        // Merged corpus PR 1587 (assumption clear-all-store-global-kinds). ClearSharedCodeunitGlobalKinds.al: the plain owner
+        // codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al: the plain owner
         // "CKK Owner" with the store written (ClearAll_SetterVar_* :707 to ClearAll_OwnerMadeGetterVar_* :1251), the
         // owner with a TableNo "CKK TNo Owner" (ClearAll_TableNoOwnerRun_* :1275 to :1393); ClearSharedCodeunitLateBinding.al,
         // the plain owner. ClearSharedCodeunitWhseRegister.al, the owner with a TableNo: the register written
@@ -1377,7 +1380,7 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // called (TableNoReg_NeverCalled_PlainOwner :739). Only read under the plain owner is not measured: refused.
         (TableNo, TableNoKinds, Shared | SharedUnwritten | SharedUncalled)
         | (Plain, TableNoKinds, Shared | SharedUncalled) => true,
-        // Merged corpus PR 1599 (assumption clear-all-register-single-instance), ClearSharedCodeunitNestedSingleInstance.al:
+        // codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al:
         // the owner with a TableNo only, the register written (D1P_Written_OwnerClearAll :1933, D1_Written_OwnerClearAll
         // :2025, D2_Written_OwnerClearAll :2117, D3_Written_OwnerClearAll :2209, Chain_Written_OwnerClearAll :2270,
         // Kinds_Written_OwnerClearAll :2331) and never called (the *_Untouched_* cells, D1P :1903 to Kinds :2301, and the
@@ -1460,7 +1463,7 @@ fn array_with(t: &RtType, dims: usize, el: fn(&RtType) -> bool) -> bool {
     matches!(t, RtType::Array(d, e) if d.len() == dims && el(e))
 }
 
-/// Whether `t` is a global kind of the stores of merged corpus PR 1587 ([`Session::kinds_store`]): the scalars of
+/// Whether `t` is a global kind of the stores of ClearSharedCodeunitGlobalKinds.al ([`Session::kinds_store`]): the scalars of
 /// ClearSharedCodeunitGlobalKinds.al "CKK Store" :107-122 (ClearAll_*_Scalars), a record temporary or not :123-124
 /// (ClearAll_*_Records), RecordRef, FieldRef and KeyRef :125-129 (ClearAll_*_Refs), a codeunit `store` accepts, an
 /// Interface, a Variant and an array of one dimension of such codeunits :130-134 (ClearAll_*_Codeunits), and the
@@ -1539,8 +1542,8 @@ fn tree_kind(g: &al_ir::Slot) -> bool {
         }
 }
 
-/// Whether `t` is one of the scalars of ClearSharedCodeunitGlobalKinds.al "CKK Store" :107-122 (merged corpus PR 1587,
-/// ClearAll_*_Scalars).
+/// Whether `t` is one of the scalars of ClearSharedCodeunitGlobalKinds.al "CKK Store" :107-122
+/// (ClearAll_*_Scalars).
 fn scalar_kind(t: &RtType) -> bool {
     matches!(
         t,
@@ -1564,8 +1567,8 @@ fn scalar_kind(t: &RtType) -> bool {
 /// Whether global `v` of a [`Store::Kinds`] store holds a write AL can read, against `fresh`, its declared value: a scalar
 /// by its value fingerprint, an open RecordRef, a FieldRef or KeyRef that points at a field or key, a JsonObject or
 /// JsonArray with a member, a TextBuilder with text. A value without a comparable form ([`crate::single_track::Fp::Opaque`])
-/// is no proof of a write: such a store a call made but that wrote nothing is not measured (assumption
-/// clear-all-store-global-kinds), so it refuses as main does.
+/// is no proof of a write: such a store a call made but that wrote nothing is not measured (pin
+/// codeunits/clear-instance/ClearSharedCodeunitGlobalKinds.al holds no such cell), so it refuses as main does.
 fn kinds_written(v: &Value, fresh: &Value, engine: &crate::Engine) -> bool {
     use crate::single_track::{Fp, fp};
     use al_builtins::json::JsonNode;
@@ -1660,14 +1663,14 @@ enum Store {
     /// "CLV Price Store" (ClearSharedCodeunitStoreShapes.al:1080-1086): exactly, in this order, a temporary record, an
     /// Enum, an Integer and a `Label 'text', Comment = 'text'` ([`ir::Slot::comment_label`]).
     PriceList,
-    /// A store of the global kinds of merged corpus PR 1587 ([`Session::kinds_store`], assumption
-    /// clear-all-store-global-kinds) that no shape above names.
+    /// A store of the global kinds of ClearSharedCodeunitGlobalKinds.al ([`Session::kinds_store`]) that no shape
+    /// above names.
     Kinds,
     /// A codeunit with a TableNo of the register kinds of merged corpus PR 1596 ([`Session::tableno_unpinned`], assumption
     /// clear-all-tableno-register) that is no [`Store::Register`].
     TableNoKinds,
     /// A codeunit with a TableNo of the register kinds whose nested codeunits are those of merged corpus PR 1599
-    /// ([`Session::single_register_unpinned`], assumption clear-all-register-single-instance), SingleInstance ones among
+    /// ([`Session::single_register_unpinned`], pin codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al), SingleInstance ones among
     /// them, that is no [`Store::TableNoKinds`].
     TableNoSingle,
     /// A codeunit with a TableNo of [`Session::single_register_unpinned`] when `wide` (corpus PR 1619 (merged, not pinned), assumption

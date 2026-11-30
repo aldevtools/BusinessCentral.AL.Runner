@@ -310,12 +310,10 @@ impl Session {
             match self.code_inserted_code(st)? {
                 Some(PinnedCode::Probe) if opened != Opened::OpenEditOneGroup && !rewritten => {}
                 // The repro is measured only when Page.RunModal opens it on one group with one row before the new line
-                // (Issue8285.al:146-211); OpenEdit and an empty group are not (review of #8305, round 4).
+                // (Issue8285.al:146-211, pinned by pages/currpage/ListNewLineSaveRecordRepro.al); OpenEdit and an empty group
+                // are not (review of #8305, round 4).
                 Some(PinnedCode::Repro)
-                    if opened == Opened::RunModalOneGroup && view == Some(View::AfterRow) && !rewritten =>
-                {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListNewLineSaveRecordRepro)
-                }
+                    if opened == Opened::RunModalOneGroup && view == Some(View::AfterRow) && !rewritten => {}
                 // Other code on the page without triggers: the effect gate of the cells of al-runner issues 8712 and 8713; on the
                 // page with triggers and a FactBox, of al-runner issue 8734.
                 None if matches!(triggers, Triggers::Quiet) => {
@@ -553,7 +551,8 @@ impl Session {
     /// wrote it exactly once, with no delete and either no other-table write or one Insert of another table, before or after
     /// it, the store's row versions moved by those writes only (`code_inserted_extra.rs`, ListNewLineExtraCode.al:443;
     /// ListNewLineWritesOtherTable.al:630, :654). After a Commit or rollback since `New()` the write log no longer holds the
-    /// writes before it: then only the row written once and nothing else written is `Inserted::Rewritten` (:443).
+    /// writes before it: then only the row written once and nothing else written is `Inserted::Rewritten` (:443), under the
+    /// assumption `list-new-line-commit-since-new`.
     fn inserted_by_table_field(&mut self, st: &St, manual_unbound: bool) -> Result<Option<Inserted>, Signal> {
         let (Some(start), Some((line_mark, _)), Some(line_record_writes), Some(control)) = ({
             let s = st.borrow();
@@ -609,11 +608,15 @@ impl Session {
         let began_on_line = control.row_version.is_some_and(by_table_field);
         // A Commit or rollback since New() emptied the write log, so it no longer holds the writes before it (`WriteLogMark`):
         // the row-version rule alone decides then, the row written once since the control's OnValidate began and nothing else
-        // written (ListNewLineExtraCode.al:443).
+        // written, as ListNewLineExtraCode.al:443 measures without the Commit (assumption `list-new-line-commit-since-new`,
+        // corpus issue 1702).
         let Some(line_writes) = self.tx.writes_since(line_record_writes) else {
             let once = began_on_line
                 && version == control_mark + 1
                 && self.write_mark() == (control_mark + 1, control_deletes);
+            if once {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListNewLineCommitSinceNew);
+            }
             return Ok(once.then_some(Inserted::Rewritten));
         };
         let page_table = object as u32;
@@ -1070,9 +1073,6 @@ impl Session {
             false => view.clone(),
         };
         st.borrow_mut().code_inserted_save = CodeInsertedSave::Asked(Box::new(asked));
-        if view.extra {
-            super::code_inserted_extra::extra_code_assume();
-        }
         if matches!(self.code_inserted_page(st)?, Some((Triggers::Coded, _))) {
             super::code_inserted_coded::coded_assume(st);
         }

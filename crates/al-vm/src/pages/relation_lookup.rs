@@ -43,9 +43,9 @@ impl Session {
         idx: usize,
         field: &ir::Field,
     ) -> Result<Option<ir::RelationArm>, Signal> {
-        // A condition whose member rests on an assumption is not measured for a lookup (corpus PR 1437, merged: table-objects/
-        // extensions/ExtRelationEnumNamespace_Tests.al measures Validate, a rename and the metadata only).
-        if field.relation_condition_assumption().is_some() {
+        // A condition whose member rests on an assumption, or that names it through the declaring file, is not measured for a
+        // lookup (table-objects/extensions/ExtRelationEnumNamespace_Tests.al measures Validate, a rename and the metadata only).
+        if field.relation_condition_assumption().is_some() || field.relation_condition_through_declaring_file() {
             return unsupported(
                 "Lookup over a TableRelation whose condition names a member of an enum the file that set it does not name (not pinned)",
             );

@@ -1,6 +1,6 @@
 //! al-runner issue 8635: one of 32 words of the AL language, unquoted after `.` in the code of a procedure or trigger, does not
 //! compile. AL0107 at the word is the first diagnostic the AL compilers of the BC artifacts of every supported major and a BC
-//! container gave, in every place below (assumption `keyword-member-names`).
+//! container gave, in every place below (must-not-compile cases 3410-3455).
 
 use super::*;
 

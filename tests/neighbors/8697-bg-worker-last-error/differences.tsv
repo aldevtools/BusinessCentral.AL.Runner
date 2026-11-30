@@ -1,33 +1,35 @@
 # key	entry
-LEW Tests::TestSessionHoldsLastError_WorkerGetLastErrorText_Empty	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:266)
-LEW Tests::TestSessionHoldsLastError_WorkerGetLastErrorCode_Empty	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:280)
-LEW Tests::TestSessionHoldsLastError_WorkerGetLastErrorCallStack_Empty	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:292)
-LEW Tests::WorkerCatchesItsOwnError_TestSessionKeepsItsLastError	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:303)
-LEW Tests::WorkerCatchesItsOwnError_TestSessionHoldsNone_StaysEmpty	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:320)
-LEW Tests::WorkerClearLastError_TestSessionKeepsItsLastError	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:333)
-LEW Tests::CompletionTrigger_AfterAWorkerCaughtItsError_ReadsTheTestSessionsLastError	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:359)
-LEW Tests::TwoTasks_SecondWorkerAfterAFirstCaughtItsError_Empty	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:394)
-LEW Tests::TestSessionCollectsErrors_WorkerIsCollectingErrors_No	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:409)
-LEW Tests::TestSessionHoldsLastError_WorkerGetLastErrorTextWithoutCustomerContent_Empty	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:426)
-LEW Tests::WorkerCatchesItsOwnError_TestSessionKeepsItsCallStack	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:437)
-LEW Tests::TestSessionCollectedAnError_WorkerHasCollectedErrors_Yes	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:451)
-LEW Tests::TestSessionCollectedAnError_WorkerGetCollectedErrors_None	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:472)
-LEW Tests::TestSessionCollectedAnError_WorkerClearCollectedErrors_TestKeepsItsError	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:481)
-LEW Tests::TestSessionCollects_WorkerCollectibleError_FailsTheTask	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:510)
-LEW Tests::WorkerUnhandledError_AssertErrorOnTheCall_TestSessionKeepsItsLastError	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:640)
-LEW Tests::WorkerUnhandledError_AssertErrorOnTheCall_TestSessionHoldsNone_Empty	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:660)
-LEW Tests::WorkerModifyRefused_AssertErrorOnTheCall_TestSessionKeepsItsLastError	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastError.al:674)
-LEN Tests::EnqueuedTask_TestSessionHoldsLastError_WorkerReadsEmpty	ASSUMED bg-task-worker-last-error (neighbor past the cells, measured on BC 29.1: '')
-LEN Tests::TryFunctionError_WorkerReadsEmpty	ASSUMED bg-task-worker-last-error (neighbor past the cells, measured on BC 29.1: '')
-LEN Tests::WorkerGuardedCodeunitRun_TestSessionKeepsItsLastError	ASSUMED bg-task-worker-last-error (neighbor past the cells, measured on BC 29.1: the worker's error, the test session's own)
-LWS Tests::TestSessionCollects_WorkerCollectibleTestField_FailsTheTask	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerSessionShapes.al:98)
-LWS Handler Tests::CardStaticRun_WorkerCaughtItsError_HandlerOk_NoError	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerSessionShapes.al:191)
-LWS Handler Tests::CardStaticRun_WorkerCaughtItsError_HandlerReturns_QueryCloseError	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerSessionShapes.al:198)
-LWS Handler Tests::CardStaticRun_WorkerCaughtItsError_HandlerError_NoError	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerSessionShapes.al:205)
-LWO Tests::TestSessionHoldsLastError_WorkerGetLastErrorObject_Null	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastErrorObject.al:91)
-LWO Tests::TestSessionHoldsNone_WorkerGetLastErrorObject_Null	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastErrorObject.al:103)
-LWO Tests::WorkerCaughtItsError_TestSessionGetLastErrorObject_ItsOwn	ASSUMED bg-task-worker-last-error (corpus PR 1516, BgTaskWorkerLastErrorObject.al:126)
-LEN More Tests::DocumentStaticRunModal_WorkerCaughtItsError_HandlerError_NoError	ASSUMED bg-task-worker-last-error (neighbor past the cells, measured on BC 29.1: the Document's pinned close after a handler error)
-LEN More Tests::CardVariableRun_WorkerCaughtItsError_HandlerOk_NoError	ASSUMED bg-task-worker-last-error (neighbor past the cells, measured on BC 29.1: the card's pinned close at OK)
-LEN More Tests::TestSessionCollects_WorkerCollectsItsOwnTestField_TheTaskSucceeds	ASSUMED bg-task-worker-last-error (neighbor past the cells, measured on BC 29.1: the worker collects it, the task succeeds)
-LEN More Tests::TwoTasks_SecondWorkerAfterAFirstCaughtItsError_GetLastErrorObjectNull	ASSUMED bg-task-worker-last-error (neighbor past the cells, measured on BC 29.1: null)
+LEW Tests::TestSessionHoldsLastError_WorkerGetLastErrorText_Empty	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:266
+LEW Tests::TestSessionHoldsLastError_WorkerGetLastErrorCode_Empty	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:280
+LEW Tests::TestSessionHoldsLastError_WorkerGetLastErrorCallStack_Empty	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:292
+LEW Tests::WorkerCatchesItsOwnError_TestSessionKeepsItsLastError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:303
+LEW Tests::WorkerCatchesItsOwnError_TestSessionHoldsNone_StaysEmpty	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:320
+LEW Tests::WorkerClearLastError_TestSessionKeepsItsLastError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:333
+LEW Tests::CompletionTrigger_AfterAWorkerCaughtItsError_ReadsTheTestSessionsLastError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:359
+LEW Tests::TwoTasks_SecondWorkerAfterAFirstCaughtItsError_Empty	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:394
+LEW Tests::TestSessionCollectsErrors_WorkerIsCollectingErrors_No	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:409
+LEW Tests::TestSessionHoldsLastError_WorkerGetLastErrorTextWithoutCustomerContent_Empty	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:426
+LEW Tests::WorkerCatchesItsOwnError_TestSessionKeepsItsCallStack	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:437
+LEW Tests::TestSessionCollectedAnError_WorkerHasCollectedErrors_Yes	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:451
+LEW Tests::TestSessionCollectedAnError_WorkerGetCollectedErrors_None	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:472
+LEW Tests::TestSessionCollectedAnError_WorkerClearCollectedErrors_TestKeepsItsError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:481
+LEW Tests::TestSessionCollects_WorkerCollectibleError_FailsTheTask	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:510
+LEW Tests::WorkerUnhandledError_AssertErrorOnTheCall_TestSessionKeepsItsLastError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:640
+LEW Tests::WorkerUnhandledError_AssertErrorOnTheCall_TestSessionHoldsNone_Empty	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:660
+LEW Tests::WorkerModifyRefused_AssertErrorOnTheCall_TestSessionKeepsItsLastError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:674
+LEN Tests::EnqueuedTask_TestSessionHoldsLastError_WorkerReadsEmpty	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:266
+LEN Tests::TryFunctionError_WorkerReadsEmpty	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:266
+LEN Tests::WorkerGuardedCodeunitRun_TestSessionKeepsItsLastError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:303
+LWS Tests::TestSessionCollects_WorkerCollectibleTestField_FailsTheTask	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerSessionShapes.al:98
+LWS Handler Tests::CardStaticRun_WorkerCaughtItsError_HandlerOk_NoError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerSessionShapes.al:191
+LWS Handler Tests::CardStaticRun_WorkerCaughtItsError_HandlerReturns_QueryCloseError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerSessionShapes.al:198
+LWS Handler Tests::CardStaticRun_WorkerCaughtItsError_HandlerError_NoError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerSessionShapes.al:205
+LWO Tests::TestSessionHoldsLastError_WorkerGetLastErrorObject_Null	PINNED tests/al-language-onprem-dotnet/dotnet/dotnet-interop/BgTaskWorkerLastErrorObject.al:91
+LWO Tests::TestSessionHoldsNone_WorkerGetLastErrorObject_Null	PINNED tests/al-language-onprem-dotnet/dotnet/dotnet-interop/BgTaskWorkerLastErrorObject.al:103
+LWO Tests::WorkerCaughtItsError_TestSessionGetLastErrorObject_ItsOwn	PINNED tests/al-language-onprem-dotnet/dotnet/dotnet-interop/BgTaskWorkerLastErrorObject.al:126
+LEN More Tests::DocumentStaticRunModal_WorkerCaughtItsError_HandlerError_NoError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerSessionShapes.al:205
+LEN More Tests::CardVariableRun_WorkerCaughtItsError_HandlerOk_NoError	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerSessionShapes.al:191
+LEN More Tests::TestSessionCollects_WorkerCollectsItsOwnTestField_TheTaskSucceeds	PINNED tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al:409
+LEN More Tests::TwoTasks_SecondWorkerAfterAFirstCaughtItsError_GetLastErrorObjectNull	PINNED tests/al-language-onprem-dotnet/dotnet/dotnet-interop/BgTaskWorkerLastErrorObject.al:103
+# Corpus bump to dd02a9fc: the flags of the entries it deletes drop from these rows; the rest of each result is main's.
+LEN More Tests::TestSessionCollects_WorkerCollectsItsOwnTestField_TheTaskSucceeds	ASSUMED testfield-errorinfo-collected-recordid,testfield-errorinfo-empty-message-collected (main also carried bg-task-worker-last-error, deleted by the corpus bump)

@@ -855,6 +855,11 @@ impl Session {
         let mut flow_fields = Vec::new();
         for f in &filters {
             if !cached_filter_group(f.group, self.global_group1.worker_owns_group1()) {
+                if f.group == 1 && self.global_group1.worker_owns_group1_beside_login(t.object) {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::BgTaskWorkerGroupOneBesideOwnEntry,
+                    );
+                }
                 return None;
             }
             if !t.fields.get(f.field)?.stored && !schema.fields.get(f.field)?.flow_filter {
