@@ -341,6 +341,12 @@ impl Session {
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::DeleteAll, &[]), false, Some(by))
     }
 
+    /// `note_bulk_write` of a `ModifyAll(.., run)`, with its writer and RunTrigger argument (`TxWrite::by`).
+    pub(crate) fn note_modify_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
+        let by = crate::state::WriteBy::of(rec, run);
+        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::ModifyAll, &[]), false, Some(by))
+    }
+
     /// `note_bulk_write` of a `Truncate(reset)`.
     pub(crate) fn note_truncate_write(&mut self, rec: &Rec, t: &TableDef, argument: bool) {
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::Truncate, &[]), argument, None);

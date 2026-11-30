@@ -17,6 +17,9 @@ const PROBE: &str =
 /// The neighbor just past the cells, with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-landing-other-writes/src/Neighbors.al");
 
+/// The write sequences the review of PR 9721 asks for, each with BC's answer (BC 29.1).
+const SEQUENCES: &str = include_str!("../../../../tests/neighbors/9655-landing-other-writes/src/SequenceNeighbors.al");
+
 /// Every cell passes: the five writes (the repro), the two Modify calls of one row and one Modify of each of two tables
 /// flagged with the new entry; the ModifyAll calls alone write nothing and take the path of no write.
 #[test]
@@ -54,5 +57,22 @@ fn issue_9655_landing_other_writes_neighbors() {
             ),
             _ => panic!("{name}: {r:?}"),
         }
+    }
+}
+
+/// The write sequences no cell measures keep main's refusal at the Update: Modify calls of three tables, a Modify next to an
+/// empty ModifyAll, and one record that modifies a row twice (review of PR 9721, 2026-11-30 09:31Z).
+#[test]
+fn issue_9721_sequence_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{SEQUENCES}"), "LT NX2 Sequence Nb Tests");
+    assert_eq!(o.len(), 3);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        assert!(
+            why.starts_with("a field of Rec set, or another table written, between"),
+            "{name}: {why}"
+        );
     }
 }
