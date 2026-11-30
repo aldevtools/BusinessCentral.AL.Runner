@@ -567,9 +567,10 @@ impl crate::Session {
     }
 
     /// Why the companies differ from `b`, one reason per cause (al-runner issue 9808; each one touches everything):
-    /// install code that stopped in another company (ADR-046 decision 6) names the tables it left not known there and
-    /// its stop, which names the routine and the site; `Database.CopyCompany` names the company it made; a delete of
-    /// such a copy names the company.
+    /// install code that did not run, or did not finish, in another company (ADR-046 decision 6; al-testrun
+    /// `install.rs` `refuse_in_other_company`) names the tables whose rows there are not known and its own text, which
+    /// names the routine and why; `Database.CopyCompany` names the company it made (a copy of the session company or of
+    /// such a copy, `companies.rs`); a delete of such a copy names the company.
     fn company_changes(&self, b: &Before) -> Vec<String> {
         let objects = &self.engine.program.objects;
         let table = |t: u32| {
@@ -595,19 +596,16 @@ impl crate::Session {
         for (why, mut tables) in stops {
             tables.sort();
             out.push(format!(
-                "install code stopped in another company, so its rows of {} there are not known: {why}",
+                "install code did not run, or did not finish, in another company, so its rows of {} there are not \
+                 known: {why}",
                 tables.join(", ")
             ));
         }
         for made in self.full_copies.difference(&b.full_copies) {
-            out.push(format!(
-                "Database.CopyCompany made company {made}, a copy of the session company"
-            ));
+            out.push(format!("Database.CopyCompany made company {made}"));
         }
         for gone in b.full_copies.difference(&self.full_copies) {
-            out.push(format!(
-                "company {gone}, a copy Database.CopyCompany made of the session company, was deleted"
-            ));
+            out.push(format!("company {gone}, which Database.CopyCompany made, was deleted"));
         }
         out
     }

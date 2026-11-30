@@ -359,8 +359,8 @@ fn a_change_the_recorder_did_not_note_touches_everything() {
     assert!(!fp.touches_everything(), "{fp:?}");
 }
 
-/// The reason of a company change names its cause (al-runner issue 9808): install code that stopped in another company
-/// names the tables it left not known there and the stop (its routine and site), `Database.CopyCompany` names the
+/// The reason of a company change names its cause (al-runner issue 9808): install code that did not run, or did not
+/// finish, in another company names the tables whose rows there are not known and its own text (routine and why), `Database.CopyCompany` names the
 /// company it made, a delete of such a copy names the company. Report text only: each still touches everything.
 #[test]
 fn a_company_change_names_its_cause() {
@@ -380,6 +380,19 @@ fn a_company_change_names_its_cause() {
     assert!(reasons[0].contains("Auto Row"), "{reasons:?}");
     assert!(reasons[0].contains(why), "{reasons:?}");
 
+    // Review of PR 9813, round 1 (LOW 1): install code that was not run at all (al-testrun `install.rs` `refuse`) is not
+    // said to have stopped.
+    let not_run = "install code Installer.OnInstallAppPerCompany was not run: X (in company EUR, ADR-046 decision 6)";
+    s.install_footprint_start();
+    s.mark_company_unknown("EUR", table, not_run.to_string());
+    let fp = s.install_footprint_take().unwrap();
+    let reasons: Vec<&String> = fp.everything.keys().collect();
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(reasons[0].contains(not_run), "{reasons:?}");
+    assert!(!reasons[0].contains("stopped"), "{reasons:?}");
+
+    // Review of PR 9813, round 1 (LOW 2): `Database.CopyCompany` also records a copy of a copy (`companies.rs`), so the
+    // reason does not say whose copy it is.
     s.install_footprint_start();
     s.full_copies.insert("Copy".into());
     let fp = s.install_footprint_take().unwrap();
@@ -389,6 +402,7 @@ fn a_company_change_names_its_cause() {
         reasons[0].contains("Database.CopyCompany") && reasons[0].contains("Copy"),
         "{reasons:?}"
     );
+    assert!(!reasons[0].contains("session company"), "{reasons:?}");
 
     s.install_footprint_start();
     s.full_copies.remove("Copy");
@@ -399,6 +413,7 @@ fn a_company_change_names_its_cause() {
         reasons[0].contains("Copy") && reasons[0].contains("deleted"),
         "{reasons:?}"
     );
+    assert!(!reasons[0].contains("session company"), "{reasons:?}");
 }
 
 #[test]
