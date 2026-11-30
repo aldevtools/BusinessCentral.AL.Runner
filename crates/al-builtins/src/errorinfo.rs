@@ -545,7 +545,7 @@ fn dialog_error(message: String, exception_message: Option<String>, main_text: O
 /// an ErrorInfo raises `raised`. For an Internal `info` of a measured shape, while exactly one collecting scope is open and
 /// holds no error, the copy gets the Message a measured collection gives (`collect_measured`; corpus PR 1674
 /// ErrorInfoInternalTextScopes.al:569, :596, GetLastErrorObjectInternal.al:266, :292, :323; without a Message corpus PR 1724
-/// ErrorInfoInternalTextProperties.al:1028, GetLastErrorObjectInternalProperties.al:1028), through assumption
+/// ErrorInfoInternalTextProperties.al:1045, GetLastErrorObjectInternalProperties.al:1044), through assumption
 /// `errorinfo-internal-text`, and the answer is true. Any other one keeps its Message (main's answer) and the answer is false.
 pub fn testfield_collect_internal(c: &mut dyn Ctx, info: &Value, copy: &Value, raised: &str) -> bool {
     let measured = matches!(
@@ -603,13 +603,13 @@ fn internal_measured(v: &Value) -> bool {
 /// Whether an `ErrorInfo` is an Internal one of a shape the probes measured (assumption `errorinfo-internal-text`). Either
 /// every property but Message and DetailedMessage as a fresh ErrorInfo has it, any Message and DetailedMessage, and no action
 /// (corpus PR 1666 errors/errorinfo/ErrorInfoInternalText.al; corpus PR 1674 ErrorInfoInternalTextScopes.al:413-481 for the
-/// properties set to their default value; corpus PR 1724 ErrorInfoInternalTextProperties.al:926, :1028, :1062 with a Message,
+/// properties set to their default value; corpus PR 1724 ErrorInfoInternalTextProperties.al:943, :1045, :1079 with a Message,
 /// without one and with a DetailedMessage). Or the same with exactly one of DataClassification and Verbosity set to another
-/// member, a Message and no DetailedMessage: every member was measured on every path, set before ErrorType, and SystemMetadata
-/// and Verbose also after it (corpus PR 1724 ErrorInfoInternalTextProperties.al:518-892, :960, :994;
-/// GetLastErrorObjectInternalProperties.al:308-932). Any other Internal shape keeps main's braced id: an open-valued property
-/// set or both enums set (measured on the raised text only, ErrorInfoInternalTextProperties.al:363-506), an enum property with
-/// a DetailedMessage or without a Message (:484, :495).
+/// member, a Message and no DetailedMessage: every member was measured on every path, set before ErrorType and set after it,
+/// so the order does not matter (corpus PR 1724 ErrorInfoInternalTextProperties.al:535-909, :977, :1011, :1113-1351;
+/// GetLastErrorObjectInternalProperties.al:324-948, :1140-1476). Any other Internal shape keeps main's braced id: an
+/// open-valued property set or both enums set (measured on the raised text only, ErrorInfoInternalTextProperties.al:380-523),
+/// an enum property with a DetailedMessage or without a Message (:501, :512).
 fn internal_text_measured(s: &ErrorInfoState) -> bool {
     let others_fresh = s.error_type == Some(1)
         && s.title.is_empty()
@@ -680,8 +680,8 @@ pub fn copy_of(v: &Value) -> Option<Value> {
 /// corpus PR 1666 ErrorInfoInternalText.al:365-389). Where the held Message is still the one a measured collection gave
 /// (`collect_measured`), through assumption `errorinfo-internal-text`: the exception `GetLastErrorObject` answers has the
 /// collected Message (corpus PR 1674 GetLastErrorObjectInternal.al:245, :266, :292, :323; corpus PR 1724
-/// GetLastErrorObjectInternalProperties.al:288-304), `GetLastErrorText(true)` answers the not-classified text (corpus PR 1724
-/// ErrorInfoInternalTextProperties.al:321, :330, :336, :338, :347, :351), and main's text and origin are kept for the readers the
+/// GetLastErrorObjectInternalProperties.al:304-320), `GetLastErrorText(true)` answers the not-classified text (corpus PR 1724
+/// ErrorInfoInternalTextProperties.al:338, :347, :353, :355, :364, :368), and main's text and origin are kept for the readers the
 /// probes did not measure (`AlError::read_after_test_run`). Any other held Message gets main's answer, and the flag refuses it.
 pub fn internal_scope_end_error(held: &Value, collected: &str) -> crate::native::AlError {
     let main_message = state_of(held, |s| {
