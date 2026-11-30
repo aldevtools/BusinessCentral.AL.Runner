@@ -57,13 +57,28 @@ fn object_of(program: &al_ir::Program, kind: al_ir::ObjKind, id: u32) -> Option<
 
 /// Writes the suite row for runner `runner` and the lines of test codeunit `object`: one codeunit line and one line per
 /// `[Test]` method in declaration order, `Run` true only for `selected` (routine indices). The value is a "Test Method
-/// Line" record whose "Test Suite" names the suite, as page 130455 passes its record to `RunNextTest`.
+/// Line" record whose "Test Suite" names the suite, as page 130455 passes its record to `RunNextTest`. With it, every
+/// assumption entry the step marked (a served read of a kept login cache, a read of an instance another entry marks, ...):
+/// each test of the unit runs on what the step read, and the runner clears the marks before each test (`run.rs`), so the
+/// caller hands them to every test (`al_runner.rs` `Steps::before`, runner issue 9740). The marks made before the step
+/// stay.
 pub(crate) fn write(
     session: &mut Session,
     runner: usize,
     object: usize,
     selected: &[usize],
 ) -> Result<(Value, Vec<al_builtins::assumptions::Assumption>), String> {
+    use al_builtins::assumptions as a;
+    let before = a::take_hit_bits();
+    let written = write_rows(session, runner, object, selected);
+    let marked = a::take_hits();
+    a::add_hit_bits(before);
+    marked.iter().copied().for_each(a::assume);
+    written.map(|rec| (rec, marked))
+}
+
+/// [`write`] but for the marks.
+fn write_rows(session: &mut Session, runner: usize, object: usize, selected: &[usize]) -> Result<Value, String> {
     let engine = session.engine.clone();
     let program = &engine.program;
     let (Some(lines), Some(suites)) = (
@@ -126,17 +141,16 @@ pub(crate) fn write(
         }
     };
     let held = crate::partner_login::row_step_held(session).next().is_some();
-    let mut served = Vec::new();
     for t in [lines, suites] {
         let name = &program.objects[t].name;
         let before = held.then(|| BeforeAsk::of(session, t));
         let asked = session.ask_database_triggers(t).map_err(refused)?;
-        match before.is_some_and(|before| ask_left_nothing(session, &asked, &before)) {
-            // The test runs on the served read's answer, also when a later write refuses the cache (`Steps::before`).
-            true => served.extend((asked.uses.read.iter()).filter_map(|&c| entry_of(session, c))),
-            false => kept(session, &asked.uses, &|| {
+        // A served read marked its entry when it ran ([`write`] hands the mark to the tests, also when a later write
+        // refuses the cache).
+        if !before.is_some_and(|before| ask_left_nothing(session, &asked, &before)) {
+            kept(session, &asked.uses, &|| {
                 format!("the Global Triggers setup of table \"{name}\"")
-            })?,
+            })?;
         }
         let (deleted, uses) = session.marked_uses_in(|s| s.delete_all_rows(t));
         kept(session, &uses, &|| format!("the reset of table \"{name}\""))?;
@@ -149,9 +163,7 @@ pub(crate) fn write(
     let rec = session.record_with(lines, &[(1, text(SUITE))]).map_err(refused)?;
     // The rows are there before the run starts, as BcContainerHelper's are.
     session.commit_transaction();
-    served.sort_unstable();
-    served.dedup();
-    Ok((rec, served))
+    Ok(rec)
 }
 
 /// The session before a setup ask of Test Runner table `table` (object index), for [`ask_left_nothing`]: what code left

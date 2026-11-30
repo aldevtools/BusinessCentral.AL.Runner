@@ -20,7 +20,8 @@ use std::rc::Rc;
 /// A test runner codeunit (object index) and the instance its OnRun runs on.
 pub(crate) type RunnerRef = (usize, Rc<RefCell<Instance>>);
 
-/// The assumption entries whose kept login cache answered a read the runner's row step served (`suite_rows::write`).
+/// The assumption entries the runner's row step marked (`suite_rows::write`): a served read of a kept login cache, a read
+/// of an instance another entry marks, ...
 pub(crate) type Served = [al_builtins::assumptions::Assumption];
 
 /// The outcome of each test of a codeunit, by name.
@@ -42,8 +43,8 @@ pub(crate) enum Steps {
         rows: std::collections::BTreeSet<u32>,
         /// Whether the test codeunit's OnRun trigger raised an error (`Steps::after_on_run`).
         on_run_error: std::cell::Cell<bool>,
-        /// The entries whose kept cache answered a read the row step served ([`Served`]): each test runs on that answer,
-        /// also when a later write of the rows refused the cache.
+        /// The entries the row step marked ([`Served`]): each test runs on what the step read, also when a later write
+        /// of the rows refused a kept cache, and the runner clears the marks before each test (runner issue 9740).
         served: Vec<al_builtins::assumptions::Assumption>,
     },
 }
@@ -440,7 +441,7 @@ struct Host<'a, R> {
     object: usize,
     /// The test codeunit run of `run.rs`, with the runner and its instance.
     body: &'a mut dyn FnMut(&mut Session, RunnerRef, &Served) -> R,
-    /// The row step's served entries ([`Served`]), handed to `body`.
+    /// The entries the row step marked ([`Served`]), handed to `body`.
     served: Vec<al_builtins::assumptions::Assumption>,
     /// What `Ok := Codeunit.Run(...)` returns for what `body` returned, or why that is not known.
     verdict: &'a dyn Fn(&R) -> Result<bool, String>,

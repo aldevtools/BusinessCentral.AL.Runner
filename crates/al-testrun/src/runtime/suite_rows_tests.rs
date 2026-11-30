@@ -890,6 +890,23 @@ fn a_served_kept_read_is_given_back_after_the_rows_refuse_the_cache() {
     assert_eq!(served, vec![entry]);
 }
 
+// A read in the row step of an instance marked by an entry that is not a kept login cache's is main's (the step does not
+// refuse it), and its mark reaches every test of the unit, which runs on what the step read: the hits of the step are
+// handed to the tests, not cleared before each test (runner issue 9740).
+#[test]
+fn an_entry_a_read_in_the_row_step_marks_flags_the_tests_of_the_unit() {
+    let src = format!("{FLIPPER}{}", test_codeunit(60480, ""));
+    let (engine, l) = compiled(&src);
+    let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60488));
+    let mut s = Session::new(engine.clone());
+    s.ask_database_triggers(table(&l, 60470)).expect("asked");
+    let entry = al_builtins::assumptions::Assumption::ClearSharedCodeunit;
+    s.mark_single_assumed(cache, entry);
+    al_builtins::assumptions::clear_hits();
+    let (_, served) = super::suite_rows::write(&mut s, runner, test, &[]).expect("rows written");
+    assert!(served.contains(&entry), "{served:?}");
+}
+
 // A kept global handed as the `var` argument of its own event in the ask, which the subscriber writes, refuses the rows
 // (handing it on reads it) and the cache from then on: the write-back after the event (al-vm `dispatch.rs`), and, when
 // the subscriber calls a procedure and then fails, only the alias write-back before that call (al-vm `interp.rs`), each
