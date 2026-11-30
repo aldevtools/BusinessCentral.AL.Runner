@@ -198,6 +198,7 @@ mod outside_fb_9605;
 mod outside_fb_9606;
 mod outside_fb_9655_field_relation;
 mod outside_fb_9712;
+mod outside_fb_9835;
 mod outside_fb_repros;
 mod outside_id_repros;
 mod outside_rt_pages;

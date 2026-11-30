@@ -217,12 +217,19 @@ impl Session {
             .get(table.object as usize)
             .and_then(Option::as_ref)
             .unwrap_or(&table);
-        // The sorted view only on the plain arm: no cell has a sorted view and the properties of
-        // ListNewLineExtraCodeCodedPageProperties.al together (review of al-runner PR 9610, 2026-11-29 16:28Z).
+        // Under `PropertyKinds::Wide` the sorted view only as ListNewLineExtraCodeCodedSortedViewPageProperties.al (corpus pull
+        // request 1761, open, issue 9835) measures it: on one field (the shape of SortedView.al :976; :1318-:1374 there), also
+        // with a related landing or later control in the shapes the related arms above take (SortedViewPagePropertiesRelation.al
+        // :587-:661, :1197-:1274). A view on two fields keeps main's way (SortedWideNeighbors.al); before #9835 the sorted view
+        // stayed on the plain arm (review of al-runner PR 9610, 2026-11-29 16:28Z).
+        let wide_sorting = |p: &(String, String)| {
+            Self::coded_sorting_view(p, base)
+                && crate::views::sorting_only(base, &p.1).is_some_and(|(fields, _)| fields.len() == 1)
+        };
         let pinned = properties.iter().all(|p| {
             super::code_inserted_new_line::pinned_property(p)
                 || (!wide && Self::coded_sorting_view(p, base))
-                || (wide && Self::coded_wide_page_property(p))
+                || (wide && (Self::coded_wide_page_property(p) || wide_sorting(p)))
         });
         drop(engine);
         Ok(split && pinned && host_triggers && controls && self.coded_extra_parts(st, kinds)?)
@@ -468,6 +475,9 @@ impl Session {
         // their assumption from its open on.
         if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
+            if sorted_view {
+                assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedSortedViewPageProperties);
+            }
         }
         let landing_related = if extra {
             self.landing_relation_controls(st)

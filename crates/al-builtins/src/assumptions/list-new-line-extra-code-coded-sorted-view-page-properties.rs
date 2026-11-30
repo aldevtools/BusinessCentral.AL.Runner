@@ -1,0 +1,11 @@
+ListNewLineExtraCodeCodedSortedViewPageProperties => {
+    id: "list-new-line-extra-code-coded-sorted-view-page-properties",
+    assumed: "A List page of the page-with-code shape with other code (list-new-line-extra-code-coded) that has both the SourceTableView of list-new-line-extra-code-coded-sorted-view, sorting ascending on one field that a two-field key has second and no key begins with, and the page, control, action and part properties of list-new-line-extra-code-coded-page-properties, with or without a TableRelation on the landing control or on the later control in the shapes list-new-line-extra-code-coded-landing-relation and list-new-line-extra-code-coded-later-relation-code take with those properties. Opened as under list-new-line-extra-code-coded-sorted-view: the open, the landing, its refresh and the later steps run as on that page without the sorted view. A view on two fields, and the TableRelation over a table field without code (list-new-line-extra-code-coded) on such a page, keep the earlier behavior.",
+    tests: "No Microsoft test: al-runner issue 9835 (the reporter's repro, 1 test, green on real Business Central 29.1).",
+    probe: "Corpus pull request 1761 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPageProperties.al, the cells :1318-1374, 5 tests: the cells of ListNewLineExtraCodeCodedPageProperties.al with the sorted view of ListNewLineExtraCodeCodedSortedView.al :976 added to every host page, every kind of property at once (the repro of 9835) :1318, the page's own properties :1332, the control properties :1346, the actions :1360, the parts :1374; and ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al, the cells of the merged relation probes with the properties of corpus pull request 1737 and the sorted view added, 12 tests: the landing control with a TableRelation :587-661, the later control with a TableRelation over a table field with code :1197-1274; green on a local Business Central 29.1 container, 3 runs of 3.",
+    awaiting: Awaiting {
+        issues: &[9835],
+        cases: &[r#"corpus-pr1761:"LT NY3 Tests""#, r#"corpus-pr1761:"LT NY5 Tests""#, r#"corpus-pr1761:"LT NY7 Tests""#],
+        since: "2026-11-30",
+    },
+}
