@@ -92,6 +92,8 @@ impl Session {
         running: super::Inst,
     ) -> Result<Value, Signal> {
         let (on, inst) = (receiver.clone(), running.clone());
+        let fresh = matches!(&receiver, Some(Value::Codeunit(rc)) if !rc.borrow().initialized && !self.report_method_ran_on(rc));
+        let outer_fresh = std::mem::replace(&mut self.report.fresh_receiver, fresh);
         let r = if !ENTRIES.contains(&id) {
             self.report_builtin(id, receiver, args, running)
         } else {
@@ -104,6 +106,7 @@ impl Session {
             self.report.excel_sheets = outer;
             r
         };
+        self.report.fresh_receiver = outer_fresh;
         self.note_report_method(on, &inst);
         r
     }

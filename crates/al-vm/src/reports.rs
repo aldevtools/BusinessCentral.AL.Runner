@@ -2640,7 +2640,7 @@ impl Session {
         let outer_language = self.report.curr_report_language.take();
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
-        let changes = self.start_save_run(schema.object);
+        let changes = self.start_save_run(schema.object, at != 0);
         let ran = self.report_in_world(enters, |s| {
             s.report_body(&inst, &schema, false, Some(&parameters), deferred)
         });

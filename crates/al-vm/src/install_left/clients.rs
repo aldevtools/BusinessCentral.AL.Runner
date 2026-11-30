@@ -392,6 +392,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         save_run: _,
         // Weak references, read only by a RunRequestPage during a SaveAs run.
         report_methods_ran: _,
+        // Set and restored around each report method call.
+        fresh_receiver: _,
         flow_unwind,
         request_only_page,
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].

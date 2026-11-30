@@ -76,13 +76,17 @@ enum Cover {
 impl Session {
     /// Called before the run of a SaveAs: no report trigger has failed yet. Returns the write mark, which
     /// [`FailedSave::changes`] carries.
-    pub(super) fn start_save_run(&mut self, report: usize) -> WriteMark {
+    pub(super) fn start_save_run(&mut self, report: usize, report_by_number: bool) -> WriteMark {
         self.clear_trigger_origin();
         // The report body the SaveAs is about to start counts one.
         let expected = self.report.reports_started + 1;
+        // A SaveAs by number always runs a new instance; one on a report variable, a fresh one only when the variable was not
+        // used before (`fresh_receiver`).
+        let fresh = report_by_number || self.report.fresh_receiver;
         self.report.save_run = Some(crate::state::SaveRun {
             report,
             expected,
+            fresh,
             pending: None,
             page_trigger: None,
         });
@@ -173,6 +177,14 @@ impl Session {
 
     /// Notes that a report method ran on the instance it was called on, or for a `CurrReport` call on the running one
     /// (`reports/excel_sheets.rs` `report_call`): that instance no longer had only procedure calls since it was made.
+    /// Whether a report method ran on `inst` since it was made (`report_methods_ran`).
+    pub(crate) fn report_method_ran_on(&self, inst: &Inst) -> bool {
+        self.report
+            .report_methods_ran
+            .iter()
+            .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+    }
+
     pub(crate) fn note_report_method(&mut self, receiver: Option<Value>, running: &Inst) {
         let inst = match receiver {
             Some(Value::Codeunit(rc)) => rc,
@@ -364,9 +376,14 @@ impl Session {
         schema: &Schema,
         call: &FailedSave,
     ) -> Cover {
-        let Some((_, kind)) = site.filter(|(object, _)| *object == schema.object) else {
+        // The origin is the report's own trigger, or the OnPreReport of its one report extension
+        // (SaveAsTriggerErrorsReportExt.al, `Extensions::OneAddingColumnsAndOnPreReport`, read below).
+        let Some((origin, kind)) =
+            site.filter(|(object, _)| *object == schema.object || schema.report().extensions.as_slice() == [*object])
+        else {
             return Cover::Not;
         };
+        let from_extension = origin != schema.object;
         // A measured RunRequestPage of another report's variable (`request_page_closed`): the error comes from its handler or
         // from the trigger that ran it, so it leaves that same trigger; and the cells save in the Boolean form, as Pdf or
         // Word, a Word report with no extension (SaveAsTriggerRequestPage.al `BooleanForm` :153-167, "RPT SaveAsReqPage
@@ -390,10 +407,16 @@ impl Session {
             return Cover::Not;
         }
         let r = save::report_facts_of(&self.engine.program, schema);
+        // With an extension that has an OnPreReport of its own, the cells raise in the report's OnPreReport (site 1) or in
+        // the extension's (site 5) and nowhere else (SaveAsTriggerErrorsReportExt.al `SRX Mode` :60-71).
+        let extension_trigger = r.extensions == Extensions::OneAddingColumnsAndOnPreReport;
+        if (from_extension || extension_trigger) && !(extension_trigger && kind == TrigKind::Pre) {
+            return Cover::Not;
+        }
         if page_trigger.is_some() && (r.kind != Kind::Word || r.extensions != Extensions::None) {
             return Cover::Not;
         }
-        if self.measured_trigger_error_save(&r, schema, call) {
+        if self.measured_trigger_error_save(&r, schema, call, from_extension) {
             return Cover::Assumed;
         }
         let report = schema.report();
@@ -412,11 +435,23 @@ impl Session {
     }
 
     /// The call, session and report facts of the assumed cells (see [`Session::trigger_error_cover`]).
-    fn measured_trigger_error_save(&self, r: &ReportFacts, schema: &Schema, call: &FailedSave) -> bool {
+    fn measured_trigger_error_save(
+        &self,
+        r: &ReportFacts,
+        schema: &Schema,
+        call: &FailedSave,
+        from_extension: bool,
+    ) -> bool {
+        // The variable form `Rep.SaveAs('', Format, OutStream)` on a fresh variable reads as the static form, measured for a
+        // report whose extension has an OnPreReport of its own (SaveAsTriggerErrorsReportExt.al, the `_Variable_` tests and
+        // the `_VariableAssigned_Pdf` ones).
+        let variable = call.by_variable
+            && r.extensions == Extensions::OneAddingColumnsAndOnPreReport
+            && self.report.save_run.is_some_and(|run| run.fresh);
         let session = match call.output {
             SaveOutput::Rendered(plan) if matches!(call.format, "Pdf" | "Word") => {
                 let f = plan.facts();
-                f.call == save::Call::StaticPlain
+                (f.call == save::Call::StaticPlain || (variable && f.call == save::Call::Other))
                     && f.target == save::Target::Stream
                     && !f.custom
                     && !f.company_build
@@ -427,7 +462,8 @@ impl Session {
             SaveOutput::Dataset if call.format == "Xml" => !self.company_build && !self.output_is_ignored(schema),
             _ => false,
         };
-        let report = !call.by_variable && !r.processing_only && r.data_items == DataItems::One && !r.init_triggers;
+        let report =
+            (!call.by_variable || variable) && !r.processing_only && r.data_items == DataItems::One && !r.init_triggers;
         let one_rendering_layout = r.sole_layout && r.decl == save::Decl::Rendering;
         let shape = match (r.kind, r.extensions) {
             (Kind::Word | Kind::Rdlc, Extensions::None | Extensions::OneAddingColumns) => one_rendering_layout,
@@ -435,6 +471,13 @@ impl Session {
             // No layout of its own; the extension's Word layout is not the default ("SAE No Layout Rpt", SaveAs_NoLayoutExtWord_*:
             // as Pdf and Word ReportNoLayout comes first, `cells_platform_first`).
             (Kind::Other, Extensions::OneAddingWordLayout) => call.format == "Xml",
+            // An extension that adds a column and an OnPreReport of its own: RDLC or Word ("SRX Rdlc Rpt", "SRX Word Rpt"),
+            // either OnPreReport; with no layout ("SRX No Layout Rpt") only the extension's, as Xml (as Pdf and Word
+            // ReportNoLayout comes first).
+            (Kind::Word | Kind::Rdlc, Extensions::OneAddingColumnsAndOnPreReport) => one_rendering_layout,
+            (Kind::Other, Extensions::OneAddingColumnsAndOnPreReport) => {
+                call.format == "Xml" && from_extension && !r.own_layout
+            }
             _ => false,
         };
         session && report && shape

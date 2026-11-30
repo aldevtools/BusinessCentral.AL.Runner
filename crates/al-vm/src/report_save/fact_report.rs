@@ -42,6 +42,8 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     let extensions = match report.extensions.as_slice() {
         [] => Extensions::None,
         [e] if adds_columns_only(program, *e) => Extensions::OneAddingColumns,
+        // SaveAsTriggerErrorsReportExt.al "SRX Rdlc Ext", "SRX Word Ext", "SRX No Layout Ext".
+        [e] if adds_columns_and_on_pre_report(program, *e) => Extensions::OneAddingColumnsAndOnPreReport,
         // To a report with no layout of its own and a data item with a column (SaveAsTriggerErrors.al "SAE No Layout Rpt",
         // `column(N; Number)`; without a column `no_valid_layout` gives no ReportNoLayout either).
         [e] if adds_nothing_to_the_run(program, *e)
@@ -111,6 +113,18 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
 /// Whether the reportextension (object index) only adds columns to the report's data items.
 fn adds_columns_only(program: &al_ir::Program, ext: usize) -> bool {
     changes_no_trigger_item_or_label(program, ext, |x| !x.adds.is_empty())
+}
+
+/// Whether the reportextension adds columns and an OnPreReport, and no OnPostReport, data item, label or `modify`.
+fn adds_columns_and_on_pre_report(program: &al_ir::Program, ext: usize) -> bool {
+    program.objects[ext].report_ext.as_ref().is_some_and(|x| {
+        x.on_pre.is_some()
+            && x.on_post.is_none()
+            && x.modifies.is_empty()
+            && x.added.is_empty()
+            && x.labels.is_empty()
+            && !x.adds.is_empty()
+    })
 }
 
 /// Whether the reportextension adds no column either: what it adds then is layouts (`ir::Report::extension_layouts`).
