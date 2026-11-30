@@ -296,8 +296,8 @@ pub(crate) struct Providers {
     media: al_builtins::media::MediaStore,
     /// (subscriber codeunit id, lower-case function) to (object, routine); built on first use.
     event_index: RefCell<Option<EventIndex>>,
-    /// CodeUnit Metadata as the install view of the last read in an install session shows it (`install_reads.rs`).
-    install_listed: RefCell<Option<install_reads::InstallListing>>,
+    /// Per provider table read in an install session: its listing and the last read worked out (`install_reads.rs`).
+    install_listed: RefCell<HashMap<Virtual, install_reads::InstallListing>>,
 }
 
 /// Per object index of the engine's program: the provider of that table, if it is a virtual platform table. It depends on
@@ -349,7 +349,7 @@ impl Providers {
             events,
             media,
             event_index: RefCell::new(None),
-            install_listed: RefCell::new(None),
+            install_listed: RefCell::default(),
         }
     }
 

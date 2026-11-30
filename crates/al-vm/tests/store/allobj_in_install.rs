@@ -9,7 +9,7 @@ table 2000000038 AllObj
 {
     fields
     {
-        field(1; "Object Type"; Option) { OptionMembers = TableData,Table,,Report,,Codeunit; }
+        field(1; "Object Type"; Option) { OptionMembers = TableData,Table,,Report,,Codeunit,,,Page; }
         field(3; "Object ID"; Integer) { }
         field(4; "Object Name"; Text[30]) { }
         field(60; "App Package ID"; Guid) { }
@@ -22,7 +22,7 @@ table 2000000058 AllObjWithCaption
 {
     fields
     {
-        field(1; "Object Type"; Option) { OptionMembers = TableData,Table,,Report,,Codeunit; }
+        field(1; "Object Type"; Option) { OptionMembers = TableData,Table,,Report,,Codeunit,,,Page; }
         field(3; "Object ID"; Integer) { }
         field(4; "Object Name"; Text[30]) { }
         field(20; "Object Caption"; Text[249]) { }
@@ -39,6 +39,7 @@ table 50111 BeforeT { fields { field(1; K; Integer) { } } }
 table 50112 AfterT { fields { field(1; K; Integer) { } } }
 table 50113 UnknownT { fields { field(1; K; Integer) { } } }
 table 50114 PlatformT { fields { field(1; K; Integer) { } } }
+page 50120 AfterP { }
 // BC's test environment has the Test Runner app's codeunits (AllObj lists them; platform/objects.rs).
 codeunit 130450 TR0 { }
 codeunit 130451 TR1 { }
@@ -109,6 +110,13 @@ codeunit 50100 C
         exit(O.Count());
     end;
 
+    procedure PageFound(Id: Integer): Boolean
+    var
+        O: Record AllObj;
+    begin
+        exit(O.Get(O."Object Type"::Page, Id));
+    end;
+
     procedure NameOf(Id: Integer): Text
     var
         O: Record AllObj;
@@ -149,7 +157,7 @@ fn built() -> al_testkit::Built {
         o.app = match o.name.as_str() {
             "AllObj" | "AllObjWithCaption" | "PlatformT" => 4,
             "BeforeT" | "TR0" | "TR1" | "TR2" | "TR3" | "TR4" | "TR5" => 1,
-            "AfterT" => 2,
+            "AfterT" | "AfterP" => 2,
             "UnknownT" => 3,
             _ => 0,
         };
@@ -293,19 +301,41 @@ fn an_allobj_read_that_keeps_a_platform_row_keeps_mains_answer() {
     keeps_mains_answer(|b| al_testkit::int(call(b, "Total", vec![])));
 }
 
-/// The probe reads only App Package ID of a found row: a read of another column has main's value and marks the
-/// unmeasured entry next to the served one.
+/// The probe reads only App Package ID of a found row: with no app of unknown install order, a read of another column has
+/// main's value and marks the unmeasured entry next to the served one.
 #[test]
 fn an_allobj_column_the_probe_did_not_measure_has_mains_value() {
-    let (want, got, marks, everything) =
-        outside_and_in_install(|b| al_testkit::text(call(b, "NameOf", vec![Value::Integer(50111)])));
+    let mut main = built();
+    let want = al_testkit::text(call(&mut main, "NameOf", vec![Value::Integer(50111)]));
+    let mut b = built();
+    b.session.set_apps_not_installed(Some([2].into()));
+    b.session.set_installing_app(Some(0));
+    let mut got = String::new();
+    let marks = hits(|| got = al_testkit::text(call(&mut b, "NameOf", vec![Value::Integer(50111)])));
     assert_eq!((want.as_str(), got.as_str()), ("BeforeT", "BeforeT"));
     assert!(marks.contains(&Assumption::AllobjInInstall), "{marks:?}");
     assert!(
         marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
         "{marks:?}"
     );
-    assert!(!everything);
+}
+
+/// While the install order of an app is not known, a column the probe did not read is unknown: a read of it refuses (main
+/// does not run such an install either: its footprint touches everything), and the measured App Package ID is served.
+#[test]
+fn an_allobj_column_the_probe_did_not_measure_refuses_while_an_install_order_is_not_known() {
+    let mut b = built();
+    installing(&mut b);
+    let err = call(&mut b, "NameOf", vec![Value::Integer(50111)]).unwrap_err();
+    assert!(format!("{err:?}").contains("install order of an app is not known"), "{err:?}");
+    assert_ne!(obj_pkg(&mut b, 50111), "No");
+}
+
+/// The probe measures the absence of an app installed later for its Table, TableData and Codeunit rows only: a Get of its
+/// page keeps main's answer.
+#[test]
+fn an_allobj_read_of_a_page_of_an_app_installed_later_keeps_mains_answer() {
+    keeps_mains_answer(|b| al_testkit::boolean(call(b, "PageFound", vec![Value::Integer(50120)])));
 }
 
 /// Outside an install session (no installing app) a read of either table keeps main's footprint: it touches everything,
