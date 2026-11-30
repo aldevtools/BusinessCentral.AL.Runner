@@ -471,7 +471,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `transaction_type_saved.rs`: An unknown `CurrentTransactionType` read only to set it back. Entry: `Session::read_saved_for_set_back`.
 - `transactions.rs`: Transactions as AL code sees them. Entry: `TxModel`.
 - `missing_object.rs`: The missing-object error: its text and the caller it names. Entry: `Session::missing_object`.
-- `consistent_marks.rs` (+ arg_facts, page_args, page_view, preview_args, set_site): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
+- `consistent_marks.rs` (+ its folder): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
 - `ui.rs`: Dialogs and test handlers. Entry: `UiKind`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
 - `clientless.rs`: What a dialog does in a session without a client.
