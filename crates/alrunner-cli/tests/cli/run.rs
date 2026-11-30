@@ -258,6 +258,47 @@ fn parity_leaves_out_the_tests_microsoft_disables_and_says_how_many() {
     );
 }
 
+/// Issue 9744: with --parity a disabled test does not run at all, as BCApps' CI passes the list to BcContainerHelper,
+/// which sets `Run = false` on its method line (ADR-066 decision 4): its global does not reach the later tests. A
+/// `--test` selection still runs the other tests of the codeunit whole.
+#[test]
+fn parity_does_not_run_a_disabled_test_so_its_state_does_not_reach_the_others() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("parity-state");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009744", "ParityState", &[]),
+    );
+    write(
+        &dir,
+        "src/Tests.al",
+        "codeunit 50700 \"Parity State\"\n{\n    Subtype = Test;\n\n    var\n        Counter: Integer;\n\n    [Test]\n    procedure Disabled()\n    begin\n        Counter += 1;\n    end;\n\n    [Test]\n    procedure Enabled()\n    begin\n        Counter += 10;\n    end;\n\n    [Test]\n    procedure Reads()\n    begin\n        if Counter <> 10 then\n            Error('counter=%1', Counter);\n    end;\n}\n",
+    );
+    let list = d.path().join("DisabledTests");
+    write(
+        &list.join("ParityState"),
+        "a.json",
+        r#"[{"codeunitId":50700,"codeunitName":"Parity State","method":"Disabled"}]"#,
+    );
+    let (a, l) = (dir.to_str().unwrap(), list.to_str().unwrap());
+    let o = alrunner(&["test", a, "--no-download", "--disabled-tests", l, "--parity"]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    assert!(text(&o).contains("Tests: 2 total, 2 passed"), "{}", text(&o));
+    let o = alrunner(&[
+        "test",
+        a,
+        "--no-download",
+        "--disabled-tests",
+        l,
+        "--parity",
+        "--test-exact",
+        "Codeunit50700.Reads",
+    ]);
+    assert_eq!(code(&o), 0, "Enabled still runs before Reads: {}", text(&o));
+    assert!(text(&o).contains("Tests: 1 total, 1 passed"), "{}", text(&o));
+}
+
 #[test]
 fn parity_without_a_list_and_a_list_without_json_are_start_up_errors() {
     let d = tempfile::tempdir().unwrap();

@@ -745,17 +745,44 @@ fn run_only_picks(
     selection: &Selection,
     found: &[Found],
 ) -> Option<Arc<std::collections::BTreeSet<(u32, String)>>> {
-    (selection.active() && !a.execute)
-        .then(|| {
-            let picked: std::collections::BTreeSet<(u32, String)> = found
-                .iter()
-                .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-                .filter(|(id, t)| selection.picks(*id, t))
-                .map(|(id, t)| (id, t.to_lowercase()))
-                .collect();
-            (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
-        })
-        .flatten()
+    if !selection.active() || a.execute {
+        return None;
+    }
+    let picked = picked_tests(selection, found);
+    let only_picked = selected_only(a) || (a.single_test_alone && picked.len() == 1);
+    run_set(selection, found, picked, only_picked)
+}
+
+/// The tests of `found` that `selection` picks, as (codeunit id, test name in lower case).
+fn picked_tests(selection: &Selection, found: &[Found]) -> std::collections::BTreeSet<(u32, String)> {
+    tests_where(found, |id, t| selection.picks(id, t))
+}
+
+/// The tests of `found` that `keep` holds for, as (codeunit id, test name in lower case).
+fn tests_where(found: &[Found], keep: impl Fn(u32, &str) -> bool) -> std::collections::BTreeSet<(u32, String)> {
+    found
+        .iter()
+        .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
+        .filter(|(id, t)| keep(*id, t))
+        .map(|(id, t)| (id, t.to_lowercase()))
+        .collect()
+}
+
+/// The tests that run (`RunOptions::run_only`): the picked ones when `only_picked`; else, under `--parity` (issue 9744),
+/// every test but those Microsoft disables, and the other tests of a selected codeunit still run whole. BCApps' CI hands
+/// its list to BcContainerHelper, which sets `Run = false` on each disabled method line (ADR-066 decision 4): Microsoft's
+/// runner then skips the method, so it leaves no state for the tests after it. `None`: every test runs.
+fn run_set(
+    selection: &Selection,
+    found: &[Found],
+    picked: std::collections::BTreeSet<(u32, String)>,
+    only_picked: bool,
+) -> Option<Arc<std::collections::BTreeSet<(u32, String)>>> {
+    if only_picked {
+        return Some(Arc::new(picked));
+    }
+    let disabled = selection.parity.as_ref()?;
+    Some(Arc::new(tests_where(found, |id, t| !disabled.is_disabled(id, t))))
 }
 
 /// ADR-046 decision 2: a companies list names the session company `session` first. The message names the serve field when the
@@ -884,14 +911,12 @@ fn entry_runs(
             // runner call per method does in BC (issue 7207; BC 28.4 measured by the reporter): the siblings that
             // would run first do not leave their WorkDate or other state behind. Entries are not in v2, so the
             // "selection runs whole codeunits" rule of the plain `test` field stays as it is.
-            let picked: std::collections::BTreeSet<(u32, String)> = found
-                .iter()
-                .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-                .filter(|(id, t)| sel.picks(*id, t))
-                .map(|(id, t)| (id, t.to_lowercase()))
-                .collect();
+            let picked = picked_tests(sel, found);
             let single_method = picked.len() == 1 && sel.active() && !a.execute;
-            let run_only = ((selected_only(a) && sel.active()) || single_method).then(|| Arc::new(picked));
+            let only_picked = (selected_only(a) && sel.active()) || single_method;
+            let run_only = (only_picked || !a.execute)
+                .then(|| run_set(sel, found, picked, only_picked))
+                .flatten();
             let resources = e.resources_in(
                 &inputs
                     .iter()
