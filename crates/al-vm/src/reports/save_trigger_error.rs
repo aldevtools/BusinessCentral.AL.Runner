@@ -576,8 +576,8 @@ impl Session {
         call: &FailedSave,
     ) -> Cover {
         // The origin is the report's own trigger, or the OnPreReport of its one report extension
-        // (corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at 04b9e4df: "SRX Rdlc Ext" :151-168, "SRX Word Ext"
-        // :208-225, "SRX No Layout Ext" :626-643; `Extensions::OneAddingColumnsAndOnPreReport`, read below).
+        // (corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at f19b3ef7: "SRX Rdlc Ext" :164-181, "SRX Word Ext"
+        // :221-238, "SRX No Layout Ext" :639-656; `Extensions::OneAddingColumnsAndOnPreReport`, read below).
         let Some((origin, kind)) =
             site.filter(|(object, _)| *object == schema.object || schema.report().extensions.as_slice() == [*object])
         else {
@@ -609,7 +609,7 @@ impl Session {
         }
         let r = save::report_facts_of(&self.engine.program, schema);
         // With an extension that has an OnPreReport of its own, the cells raise in the report's OnPreReport (site 1) or in
-        // the extension's (site 5) and nowhere else (SaveAsTriggerErrorsReportExt.al `SRX Mode` :60-70).
+        // the extension's (site 5) and nowhere else (SaveAsTriggerErrorsReportExt.al `SRX Mode` :73-83).
         let extension_trigger = r.extensions == Extensions::OneAddingColumnsAndOnPreReport;
         if (from_extension || extension_trigger) && !(extension_trigger && kind == TrigKind::Pre) {
             return Cover::Not;
@@ -644,10 +644,10 @@ impl Session {
         (kind, from_extension): (TrigKind, bool),
     ) -> bool {
         // The variable form `Rep.SaveAs('', Format, OutStream)` on a fresh variable reads as the static form, measured for a
-        // report whose extension has an OnPreReport of its own (SaveAsTriggerErrorsReportExt.al at 04b9e4df: the `_Variable_`
-        // tests :315-553 and the `_VariableAssigned_Pdf` ones :556-595 of "SRX SaveAs Report Ext Tests"), and for an RDLC or
-        // Word report whose extension only adds a column ("SRX Rdlc Col Ext" :690-699, "SRX Word Col Ext" :739-748), with the
-        // error in the report's OnPreReport ("SRX Col Ext Tests" :857-929).
+        // report whose extension has an OnPreReport of its own (SaveAsTriggerErrorsReportExt.al at f19b3ef7: the `_Variable_`
+        // tests :328-566 and the `_VariableAssigned_Pdf` ones :569-608 of "SRX SaveAs Report Ext Tests"), and for an RDLC or
+        // Word report whose extension only adds a column ("SRX Rdlc Col Ext" :703-712, "SRX Word Col Ext" :752-761), with the
+        // error in the report's OnPreReport ("SRX Col Ext Tests" :870-942).
         let variable = call.by_variable
             && match r.extensions {
                 Extensions::OneAddingColumnsAndOnPreReport => true,

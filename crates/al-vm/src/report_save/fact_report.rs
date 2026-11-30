@@ -42,8 +42,8 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     let extensions = match report.extensions.as_slice() {
         [] => Extensions::None,
         [e] if adds_columns_only(program, *e) => Extensions::OneAddingColumns,
-        // Corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at 04b9e4df: "SRX Rdlc Ext" :151-168, "SRX Word Ext"
-        // :208-225, "SRX No Layout Ext" :626-643.
+        // Corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at f19b3ef7: "SRX Rdlc Ext" :164-181, "SRX Word Ext"
+        // :221-238, "SRX No Layout Ext" :639-656.
         [e] if adds_columns_and_on_pre_report(program, *e) => Extensions::OneAddingColumnsAndOnPreReport,
         // To a report with no layout of its own and a data item with a column (SaveAsTriggerErrors.al "SAE No Layout Rpt",
         // `column(N; Number)`; without a column `no_valid_layout` gives no ReportNoLayout either).
