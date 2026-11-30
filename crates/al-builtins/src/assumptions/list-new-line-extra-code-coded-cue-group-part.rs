@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedCueGroupPart => {
     probe: "Corpus pull request 1694 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedCueGroupPart.al, the cells :992-1044, 4 tests: the repro of the item :992, the cuegroup field with ApplicationArea only :1006, the drill-down field outside a cuegroup :1020, the cuegroup with a Caption :1034; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9655],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedCueGroupPart.al"],
+        cases: &[r#"corpus-pr1694:"LT NZ8 Tests""#],
         since: "2026-11-29",
     },
 }
