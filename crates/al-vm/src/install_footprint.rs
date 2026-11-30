@@ -10,7 +10,7 @@
 //! - apps met: the objects whose code ran (the impact trace's `entered`, `impact.rs`) and `NavApp.GetModuleInfo`
 //!   (`ctx.rs` `module_by_id`); a read of an app table ([`APP_TABLES`]) meets every app;
 //! - touching everything, each reason with the call stack of its first site: a .NET member that is not kept
-//!   ([`dotnet_member_kept`], ADR-079 amendment 1, `dotnet/mod.rs`), a page, a report (`impact.rs`), every builtin
+//!   ([`dotnet_member_kept`], ADR-079 amendments 1 and 2, `dotnet/mod.rs`), a page, a report (`impact.rs`), every builtin
 //!   outside [`KEPT_RECEIVERS`] (HTTP, files, StartSession, TaskScheduler and so a Job Queue run, DataTransfer,
 //!   XMLports), a table served by a provider other than the app tables (the store), a whole-store read or a company
 //!   change (the store; the reason names its cause: `company_changes`).
@@ -446,13 +446,46 @@ const KEPT_METHODS: &[(&str, &[&str])] = &[
 ///   only the call without arguments (the `MemoryStream` constructor of Cryptography Management Impl. `GenerateHash`,
 ///   al-runner issue 9046);
 /// - a server class member whose implementation here answers with a constant or the host identity and keeps nothing
-///   (`server_classes::keeps_nothing`); what it answers does not depend on what an install did.
+///   (`server_classes::keeps_nothing`); what it answers does not depend on what an install did;
+/// - a sidecar member of [`SIDECAR_ARGUMENT_ONLY`] (ADR-079 amendment 2).
 ///
 /// Every other member touches everything (ADR-079 decision 1), every other server class member included.
 pub(crate) fn dotnet_member_kept(clr_type: &str, member: Option<&str>, args: usize) -> bool {
+    dotnet_member_kept_at_stop(clr_type, member, args)
+        || (SIDECAR_ARGUMENT_ONLY.iter())
+            .any(|(t, m, n)| *t == clr_type && *n == args && m.eq_ignore_ascii_case(member.unwrap_or(".ctor")))
+}
+
+/// The members of [`dotnet_member_kept`] that the stop of install code does not count as a host call
+/// (`dotnet/mod.rs` `host_calls`, read by `DotNetState::stop_form`): the first two lists only (ADR-079 amendment 1).
+/// A call of [`SIDECAR_ARGUMENT_ONLY`] counts there as on main (ADR-079 amendment 2 is about the footprint only).
+pub(crate) fn dotnet_member_kept_at_stop(clr_type: &str, member: Option<&str>, args: usize) -> bool {
     al_host::inproc::lists(clr_type, member, args)
         || member.is_some_and(|m| crate::dotnet::server_classes::keeps_nothing(clr_type, m))
 }
+
+/// The sidecar members whose every answer a pinned corpus case measures as a function of the call's own arguments and
+/// receiver (ADR-079 amendment 2, al-runner issue 9806): the exact CLR type, the member (the constructor as `.ctor`, as
+/// `inproc.txt` names it; the member without regard to case, as the registry matches it) and the argument count, each
+/// as a measured cell has it.
+/// Such a call builds or reads a .NET object of the session only, like a member of `inproc.txt`. Any other member,
+/// overload or argument count of the type keeps touching everything.
+///
+/// `System.Net.Mail.MailAddress` (Email Account Impl. `ConvertEmailAddress`, reached from the Base app's install): corpus
+/// `tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al:21-25` and `:48-107` (the constructor with one
+/// argument, valid and invalid text, then `Address`, `DisplayName`, `User`, `Host` and `ToString()`), `:27-31` and
+/// `:109-128` (the constructor with two arguments, then the four properties).
+const SIDECAR_ARGUMENT_ONLY: &[(&str, &str, usize)] = &[
+    (MAIL_ADDRESS, ".ctor", 1),
+    (MAIL_ADDRESS, ".ctor", 2),
+    (MAIL_ADDRESS, "Address", 0),
+    (MAIL_ADDRESS, "DisplayName", 0),
+    (MAIL_ADDRESS, "User", 0),
+    (MAIL_ADDRESS, "Host", 0),
+    (MAIL_ADDRESS, "ToString", 0),
+];
+
+const MAIL_ADDRESS: &str = "System.Net.Mail.MailAddress";
 
 /// The `NavApp` methods kept: the module info reads. `GetCallerCallstackModuleInfos` lists the apps of the methods on
 /// the call stack (corpus `tests/al-language/session-system/TestNavAppCallerCallstackModuleInfos.al:5-7`): apps whose

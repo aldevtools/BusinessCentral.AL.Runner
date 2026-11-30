@@ -612,6 +612,39 @@ fn the_memory_stream_of_generate_hash_keeps_nothing() {
     assert!(!kept("System.IO.FileStream", None, 0));
 }
 
+/// The `MailAddress` calls of Email Account Impl. `ConvertEmailAddress` (the constructor with one argument, then
+/// `Address`) and the other members corpus `AfMailAddress.al` pins keep nothing, though the sidecar serves them. Every
+/// constructor and member it does not pin, and `MailAddressCollection`, still touch everything (al-runner issue 9806).
+#[test]
+fn the_pinned_mail_address_members_keep_nothing() {
+    let kept = super::dotnet_member_kept;
+    let ma = "System.Net.Mail.MailAddress";
+    assert!(kept(ma, None, 1), "MailAddress(String)");
+    assert!(kept(ma, None, 2), "MailAddress(String, String)");
+    for member in ["Address", "DisplayName", "User", "Host", "ToString", "address"] {
+        assert!(kept(ma, Some(member), 0), "{member}");
+    }
+    assert!(!kept(ma, None, 0), "no constructor without arguments");
+    assert!(!kept(ma, None, 3), "MailAddress(String, String, Encoding)");
+    for member in ["Address", "DisplayName", "User", "Host", "ToString"] {
+        assert!(!kept(ma, Some(member), 1), "{member} with an argument");
+    }
+    for member in ["Equals", "GetHashCode", "GetType", "TryCreate"] {
+        assert!(!kept(ma, Some(member), 0), "{member}");
+        assert!(!kept(ma, Some(member), 1), "{member}");
+    }
+    assert!(!kept("System.Net.Mail.MailAddressCollection", None, 0));
+    assert!(!kept("System.Net.Mail.MailAddressCollection", Some("Add"), 1));
+    assert!(
+        !kept("system.net.mail.mailaddress", None, 1),
+        "the type matches exactly"
+    );
+    assert!(
+        !super::dotnet_member_kept_at_stop(ma, None, 1),
+        "the stop still counts the call (amendment 2 is the footprint only)"
+    );
+}
+
 /// Every method kept by name is the method of a real builtin: an entry no builtin has keeps nothing, and the builtin
 /// it meant still touches everything (issue 9046: `DT2Date` was listed as `DT`).
 #[test]
