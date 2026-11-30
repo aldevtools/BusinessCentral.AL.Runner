@@ -541,9 +541,9 @@ impl Session {
     fn op_assert(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, from: u16) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_stmt_depth();
-        self.tx.assert_depth += 1;
+        self.tx.assert_frames.push(self.call_stack.len());
         let body = self.run_range::<true>(chunk, f, pc, stop);
-        self.tx.assert_depth -= 1;
+        self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
                 self.refuse_pending_at_assert_end()?;
@@ -617,8 +617,11 @@ impl Session {
         use al_builtins::builtin_id::ids;
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
-                let cu = site.arg.map_or(Value::Null, |r| take(f, r, nl));
-                self.subscription(site.id == ids::SESSION_BINDSUBSCRIPTION_1, cu, site.ret_used)
+                let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
+                let bind = site.id == ids::SESSION_BINDSUBSCRIPTION_1;
+                let new_declared_local =
+                    matches!(&cu, Value::Codeunit(rc) if bind && self.binds_new_declared_local(f, rc));
+                self.subscription(bind, cu, site.ret_used, new_declared_local)
             }
             ids::RECORD_SETCURRFIELDNO_1 => {
                 let rec = match &site.place {
@@ -997,8 +1000,8 @@ impl Session {
             self.call_field_reads(site, &mut values, f)?;
         }
         // Taken by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        if !site.local_values.is_empty() {
-            self.next_own_locals = self.own_local_args(site, f);
+        if !site.local_values.is_empty() || self.engine.program.objects[f.object].kind == ir::ObjKind::Page {
+            self.next_arg_origins = self.by_value_arg_origins(site, f, &values);
         }
         let r = self.call_site(
             site.object,
@@ -1009,7 +1012,7 @@ impl Session {
             site.try_call,
             f,
         );
-        self.next_own_locals.clear();
+        self.next_arg_origins.clear();
         r
     }
 
@@ -1148,10 +1151,16 @@ impl Session {
     /// audits, the record and Blob bookkeeping and the TextConstant arguments. Shared by `run_builtin`, `run_plain_builtin`
     /// and `run_stream_builtin`.
     #[inline]
-    fn builtin_prologue(&self, site: &BuiltinSite, recv: Option<&Value>, values: &mut [Value]) -> Result<(), Signal> {
+    fn builtin_prologue(
+        &mut self,
+        site: &BuiltinSite,
+        recv: Option<&Value>,
+        values: &mut [Value],
+    ) -> Result<(), Signal> {
         if self.coverage.footprint_on {
             self.note_footprint_builtin(site.id);
         }
+        self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);

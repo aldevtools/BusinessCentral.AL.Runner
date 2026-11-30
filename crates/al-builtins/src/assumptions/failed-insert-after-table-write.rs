@@ -5,7 +5,7 @@ FailedInsertAfterTableWrite => {
     probe: "TestRecordFailedInsertMovedKey.al of corpus PR 1523 (open), not yet pinned; the same answers on every supported major (not version-gated). Still to measure (a DeleteAll or ModifyAll of no row alone first): a version taken in another company (the probe database has no second company), a version carried into another test, an own Insert rolled back, two rollbacks, two Commits after the version or a Commit after the TARGET Insert, the same key deleted and inserted again after the read, a RecordRef.LockTable, an IsolatedStorage write after the version, a write of another table after it, a Rename, bulk write, Truncate or RecordRef write before or after it, a second failed Insert, a Modify whose result is used, a table with triggers or subscribers, GetBySystemId and RecordRef reads, a Find with the key kept, an own Modify of the same key, a subscriber's or an interface call's by-value copy.",
     awaiting: Awaiting {
         issues: &[8721],
-        files: &["tests/al-language/record/crud/TestRecordFailedInsertMovedKey.al"],
+        cases: &[r#"corpus-pr1523:"REC MovedKey Tests""#],
         since: "2026-11-22",
     },
 }

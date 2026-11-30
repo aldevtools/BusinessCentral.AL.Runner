@@ -5,7 +5,7 @@ InstreamDotnetSeekBack => {
     probe: "TestExcelStream.Codeunit.al ExcelBuffer_SelectSheetThenRead_TempBlob_SameStream_PreservesCell and _StoredBlob_SameStream_PreservesCell (corpus pull request 1152); R7134ExcelStreamPosition.al (EOS after each call) on corpus branch al-runtime-rs-staging-r7132.",
     awaiting: Awaiting {
         issues: &[7134],
-        files: &["tests/al-language/streams/excel-buffer-roundtrip/R7134ExcelStreamPosition.al"],
+        cases: &["no-open-probe:R7134ExcelStreamPosition"],
         since: "2026-11-05",
     },
 }

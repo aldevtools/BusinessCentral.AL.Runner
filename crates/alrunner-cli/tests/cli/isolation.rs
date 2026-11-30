@@ -345,6 +345,60 @@ fn run_selected_only_serves_a_runner_function_sequence_only_from_the_codeunit_s_
     );
 }
 
+/// Issue 9744 (review round 1): under --parity a disabled first `[Test]` method does not run, so test a of the E1 cell
+/// of corpus PR 1624 (assumption `runner-function-storage`) is no longer the codeunit's first test. That is a shape no
+/// cell measures: the read after the change is refused, as with a selection that leaves an earlier test out.
+#[test]
+fn parity_without_the_first_test_refuses_a_runner_function_sequence_read() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("seq");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009746", "SeqParity", &[]),
+    );
+    write(
+        &dir,
+        "src/Tests.al",
+        "codeunit 50730 \"Seq Install\"\n{\n    Subtype = Install;\n\n    trigger OnInstallAppPerCompany()\n    begin\n        NumberSequence.Insert('CLS1', 100, 1, false);\n        if NumberSequence.Next('CLS1', false) = 0 then;\n    end;\n}\n\n\
+         codeunit 50731 \"Seq Parity\"\n{\n    Subtype = Test;\n\n    var\n        Base: BigInteger;\n\n    [Test]\n    procedure T0_Disabled()\n    begin\n    end;\n\n    [Test]\n    procedure T1_Changes()\n    begin\n        Base := NumberSequence.Current('CLS1', false);\n        Commit();\n        if NumberSequence.Next('CLS1', false) = 0 then;\n    end;\n\n    [Test]\n    procedure T2_Reads()\n    begin\n        if NumberSequence.Current('CLS1', false) <> Base + 1 then\n            Error('current %1, base %2', NumberSequence.Current('CLS1', false), Base);\n    end;\n}\n",
+    );
+    let list = d.path().join("DisabledTests");
+    write(
+        &list.join("SeqParity"),
+        "a.json",
+        r#"[{"codeunitId":50731,"codeunitName":"Seq Parity","method":"T0_Disabled"}]"#,
+    );
+    let o = alrunner(&[
+        "test",
+        dir.to_str().unwrap(),
+        "--no-download",
+        "--output-json",
+        "--isolation",
+        "test",
+        "--bc-version",
+        "28.5.0.0",
+        "--disabled-tests",
+        list.to_str().unwrap(),
+        "--parity",
+    ]);
+    let doc = json_of(&o);
+    assert!(!doc.to_string().contains("T0_Disabled"), "{doc}");
+    let reads = row(&doc, "Codeunit50731.T2_Reads");
+    assert_eq!(
+        (&reads["status"], &reads["notRun"]),
+        (&"error".into(), &true.into()),
+        "{doc}"
+    );
+    assert!(
+        reads["message"]
+            .as_str()
+            .unwrap()
+            .contains("changed number sequence 'CLS1' that existed before it"),
+        "{doc}"
+    );
+}
+
 /// Issue 6133 (finding 3): `AL_PROFILE` writes its file when the run ends, also for a run shorter than the profiler's
 /// periodic write (5 s), such as one test with `--run-selected-only`.
 #[test]

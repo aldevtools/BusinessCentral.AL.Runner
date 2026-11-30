@@ -5,7 +5,7 @@ OptionBlankTextBlankCaptions => {
     probe: "Corpus PR 1577 (open), format-evaluate/EvalOptionBlankCaptions.al OBC_Option_*: blank texts into Option fields with blank member names and captions.",
     awaiting: Awaiting {
         issues: &[8354],
-        files: &["tests/al-language/format-evaluate/EvalOptionBlankCaptions.al"],
+        cases: &[r#"corpus-pr1577:"LT OBC Evaluate""#, r#"corpus-pr1577:"LT OBC Evaluate More""#],
         since: "2026-11-25",
     },
 }

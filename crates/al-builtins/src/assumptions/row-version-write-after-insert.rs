@@ -5,7 +5,7 @@ RowVersionWriteAfterInsert => {
     probe: "session-system/row-version-writes/RowVersionWrites.al of corpus PR 1509 (merged), not yet pinned. Only relations are measured, never a number, and that the value stays the same is not measured (another session can write between two reads). DeleteAllAfterInsert and TruncateAfterInsert are measured but keep the refusal (the runtime does not count those store writes). Still to measure: a write after Inserts into two tables that no read sent, a write after another table's rows were sent, a write of a committed row of the table, a Rename or ModifyAll of a table the transaction did not insert into, a Rename that rewrites related rows.",
     awaiting: Awaiting {
         issues: &[8671],
-        files: &["tests/al-language/session-system/row-version-writes/RowVersionWrites.al"],
+        cases: &[r#"corpus-pr1509:"RVW Writes""#, r#"corpus-pr1509:"RVW Writes Codeunit Iso""#, r#"corpus-pr1509:"RVW Writes Function Iso""#],
         since: "2026-11-22",
     },
 }
