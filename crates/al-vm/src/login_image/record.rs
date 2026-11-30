@@ -327,7 +327,7 @@ impl Walker<'_> {
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,
             auto_calc_dropped: *auto_calc_dropped,
-            methods: methods.kept(),
+            methods: *methods,
         })
     }
 
@@ -568,7 +568,7 @@ impl Maker<'_> {
             page_view: Default::default(),
             rolled_read: Default::default(),
             auto_calc_dropped: *auto_calc_dropped,
-            methods: methods.kept(),
+            methods: *methods,
             temp_id,
         }
     }

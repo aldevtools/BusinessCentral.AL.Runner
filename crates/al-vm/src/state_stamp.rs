@@ -472,12 +472,14 @@ impl Session {
                 && r.globals.instances().is_empty()
                 && r.globals.xrec_instances().is_empty()
         };
-        // A clone drops the table's number, the own read, the rolled read, the probed source and the table globals (checked
-        // above): what is left is the rest of the record state, field values and view included.
+        // A clone drops the own read, the rolled read and the table globals (checked above); the table's number, the
+        // probed source and the record methods the variable ran are left out: what is left is the rest of the record
+        // state, field values and view included.
         let rest = |r: &RecordState| {
             let mut c = r.clone();
             c.temp_id = None;
             c.probed_source = Default::default();
+            c.methods = Default::default();
             content(&c)
         };
         never_written

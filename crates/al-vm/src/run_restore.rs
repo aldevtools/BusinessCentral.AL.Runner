@@ -33,3 +33,36 @@ pub(crate) fn caller_record(arg: Option<&Value>) -> Option<CallerRecord> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use al_builtins::record_op::RecordOp;
+    use al_builtins::value::RtType;
+    use al_testkit::Built;
+
+    const SRC: &str = r#"
+table 50100 T { fields { field(1; Id; Integer) { } } }
+codeunit 50100 C { procedure Run() begin end; }
+"#;
+
+    // A failed guarded run puts back the record of the same variable, and with it the record methods that variable ran
+    // (al-vm `consistent_marks/set_site.rs` reads them): the restore never makes it read as one that ran none.
+    #[test]
+    fn a_restore_keeps_the_methods_the_variable_ran() {
+        let mut b = Built::from_source(SRC);
+        let table = (b.session.engine.program.objects.iter())
+            .position(|o| o.name.eq_ignore_ascii_case("T"))
+            .unwrap() as u32;
+        let Value::Record(rec) = b.session.default_value(&RtType::Record(table, false)) else {
+            panic!("a record variable holds a record");
+        };
+        rec.borrow_mut().methods.note(RecordOp::LockTable);
+        let taken = CallerRecord::take(&rec);
+        rec.borrow_mut().methods.note(RecordOp::Insert);
+        taken.restore();
+        let r = rec.borrow();
+        let m = &r.methods;
+        assert!(m.calls == 1 && m.others_are(&[RecordOp::LockTable]));
+    }
+}
