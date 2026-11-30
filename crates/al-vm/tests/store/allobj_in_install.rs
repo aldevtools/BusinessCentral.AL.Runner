@@ -435,6 +435,20 @@ fn in_a_tie_a_table_row_column_is_served_and_a_codeunit_name_gets_mains_answer()
     assert_eq!(met, None);
 }
 
+/// Corpus PR 1608 TryCounts: the rows counted per App Package ID are the test session's, in both install orders. A Count
+/// returns no row, so no column the probes did not read reaches code: in a tie a Count of a package with Codeunit rows is
+/// served and meets only the apps of the rows it keeps.
+#[test]
+fn in_a_tie_a_count_of_a_package_with_codeunit_rows_is_served() {
+    let mut main = built();
+    let pkg = obj_pkg(&mut main, 50110);
+    let want = count_of_package(&mut main, &pkg);
+    let (got, marks, met) = in_a_tie(|b| count_of_package(b, &pkg));
+    assert_eq!(got, want);
+    assert!(marks.contains(&Assumption::AllobjInInstall), "{marks:?}");
+    assert_eq!(met, Some(vec![]));
+}
+
 /// The probe measures the absence of an app installed later for its Table, TableData and Codeunit rows only: a Get of its
 /// page keeps main's answer.
 #[test]

@@ -36,8 +36,8 @@
 //! refusal of a shape main runs; assumption `provider-tables-in-install-unmeasured`, except FK3): an AllObj or
 //! AllObjWithCaption filter on a column the probes did not read, a read whose key or filters could keep a row of no loaded
 //! app (the platform's objects) or a row the probe did not measure in its app's state ([`Spec::states`]), an AllObj or
-//! AllObjWithCaption read that keeps a row with a column the probes did not read while the install order of an app is not
-//! known (no probe measured those columns in a tie), a Feature Key filter on an unmeasured column, and a Feature Key read
+//! AllObjWithCaption read other than a Count that keeps a row with a column the probes did not read while the install
+//! order of an app is not known (no probe measured those columns in a tie), a Feature Key filter on an unmeasured column, and a Feature Key read
 //! after a Modify (FK3, which rests on `feature-key-enabled-modify`).
 //!
 //! Entry point: `Providers::install_listing`.
@@ -231,13 +231,15 @@ impl OwnedRead {
 impl Providers {
     /// The listing a read of `t` uses in an install session, with the read noted to the store's footprint and the
     /// assumption marked; `None` for every other table, and outside an install session (where a read of these tables is
-    /// noted as not known, so a footprint never takes it for one of an install session).
+    /// noted as not known, so a footprint never takes it for one of an install session). `count`: the read is a Count,
+    /// which returns no row to the code.
     pub(super) fn install_listing(
         &self,
         store: &MemStore,
         cx: &AccessContext,
         t: &TableDef,
         read: Read<'_>,
+        count: bool,
     ) -> Result<Option<Listed>, StoreError> {
         let kind = self.kind(t);
         let spec = spec_of(kind);
@@ -283,9 +285,10 @@ impl Providers {
             ));
         }
         // A kept row holds the test session's values in the columns the probe did not read. While the install order of
-        // an app is not known, only a probe that measured them in both orders serves them ([`Spec::rest_in_both_orders`]).
+        // an app is not known, only a probe that measured them in both orders serves them ([`Spec::rest_in_both_orders`]);
+        // a Count returns no row, so no such column reaches code (PR 1608 TryCounts counts per App Package ID in both orders).
         if met.partial {
-            if view.order_unknown.is_empty() || spec.rest_in_both_orders {
+            if view.order_unknown.is_empty() || spec.rest_in_both_orders || count {
                 assume(Assumption::ProviderTablesInInstallUnmeasured);
             } else {
                 return Ok(mains_answer(

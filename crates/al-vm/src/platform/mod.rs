@@ -1005,7 +1005,7 @@ impl VirtualTables for Providers {
     }
 
     fn get(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
-        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Key(pk))? {
+        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Key(pk), false)? {
             return match self.kind(t) {
                 Virtual::FeatureKey => feature_key::get_ignoring_case(&m, t, pk),
                 _ => m.get(t, pk),
@@ -1057,7 +1057,7 @@ impl VirtualTables for Providers {
     }
 
     fn next(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
-        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(scan.filters))? {
+        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(scan.filters), false)? {
             return m.next(t, scan);
         }
         if self.kind(t) == Virtual::TimeZone
@@ -1134,7 +1134,7 @@ impl VirtualTables for Providers {
         t: &TableDef,
         filters: &[FieldFilter],
     ) -> Result<usize, StoreError> {
-        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(filters))? {
+        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(filters), true)? {
             return m.count(t, filters);
         }
         if self.kind(t) == Virtual::TimeZone
