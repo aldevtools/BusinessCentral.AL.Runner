@@ -290,6 +290,25 @@ codeunit 69986 T
         if LastUsedRowVersion() <= Last then Error('did not grow');
     end;
 }
+// Own codeunit: no earlier refusal of T skips it.
+codeunit 69987 TT
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A temporary Insert between two unsent rows takes main's value (the counter plus the unsent rows), above row 1.
+    [Test]
+    procedure TempBetweenUnsentRows()
+    var Row1: Record "RS Row"; Row2: Record "RS Row"; Temp: Record "RS Row" temporary; V: BigInteger;
+    begin
+        Row1.DeleteAll(); Commit();
+        Row1.Id := 1; Row1.Insert();
+        Temp.Id := 5; Temp.Insert();
+        Row2.Id := 2; Row2.Insert();
+        V := Row1.SystemRowVersion;
+        if Temp.SystemRowVersion <= V then Error('temp not above row 1');
+    end;
+}
 "#;
 
 #[test]
@@ -333,4 +352,10 @@ fn rows_sent_after_another_table_show_a_higher_row_version_and_kept_rows_keep_ma
         "{:?}",
         of("DeleteInsertedRow")
     );
+}
+
+#[test]
+fn a_temporary_insert_between_unsent_rows_takes_mains_row_version() {
+    let out = outcomes_in(SRC, "TT");
+    assert!(matches!(&out[..], [(t, Outcome::Pass)] if t == "TempBetweenUnsentRows"), "{out:?}");
 }

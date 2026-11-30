@@ -430,16 +430,17 @@ impl Session {
             return None;
         }
         self.next_row_version += 1;
+        // A temporary row keeps main's value, the counter plus the rows nothing sent yet (`main_row_version`): it is not
+        // sent and nothing measured a value of its own for it.
+        let mut v = self.main_row_version();
         if !rec.borrow().temporary {
+            v = self.next_row_version;
             self.tx.open.row_versions.provisional = None;
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
             self.note_moved_bump(t.object);
         }
-        let old = std::mem::replace(
-            &mut rec.borrow_mut().fields[i],
-            Value::BigInteger(self.next_row_version),
-        );
+        let old = std::mem::replace(&mut rec.borrow_mut().fields[i], Value::BigInteger(v));
         Some((i, old))
     }
 
