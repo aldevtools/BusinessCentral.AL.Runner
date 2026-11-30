@@ -5,7 +5,7 @@ use al_sema::workspace::AppSource;
 
 /// The outcomes of test codeunit `test` run through test runner codeunit `runner` (ADR-066 decision 1), or through
 /// al-runner's own runner when `runner` is `None`.
-fn outcomes_through(src: &str, test: u32, runner: Option<u32>) -> Vec<(String, Outcome)> {
+pub(super) fn outcomes_through(src: &str, test: u32, runner: Option<u32>) -> Vec<(String, Outcome)> {
     outcomes_through_on(src, test, runner, None)
 }
 
@@ -33,7 +33,11 @@ fn outcomes_through_isolated(
     );
     assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
     let target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).unwrap()));
-    let engine = Engine::with_target(l.program.clone(), Vec::new().into_iter().collect(), target);
+    let mut engine = Engine::with_target(l.program.clone(), Vec::new().into_iter().collect(), target);
+    // A build to name in the missing-object error (`missing_object_caller_tests.rs`).
+    std::sync::Arc::get_mut(&mut engine)
+        .expect("a fresh engine")
+        .emit_version = al_vm::emit_version::EmitVersion::known(28015);
     let index = |id: u32| {
         l.program
             .objects

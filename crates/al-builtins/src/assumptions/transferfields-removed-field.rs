@@ -5,7 +5,7 @@ TransferFieldsRemovedField => {
     probe: "Written: corpus PR 1486, record/TransferFieldsRemovedField.al. Not measured: removed fields of two apps, other type pairs, RecordRef and FieldRef based copies.",
     awaiting: Awaiting {
         issues: &[8494],
-        files: &["tests/al-language/record/TransferFieldsRemovedField.al"],
+        cases: &[r#"corpus-pr1486:"TFR TransferFields Removed""#],
         since: "2026-11-21",
     },
 }

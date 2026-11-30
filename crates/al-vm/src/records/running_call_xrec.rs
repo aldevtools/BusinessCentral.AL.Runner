@@ -17,7 +17,8 @@
 //! Every such chain also needs the facts its cells share (`cell_facts`); the Validate called by other code than a test
 //! procedure, and an event with two subscribers, run through assumption `xrec-table-proc-callers-subscribers`
 //! (`callers_assumed`, `subscribers_measured`). A record changed after its OnBeforeValidateEvent returned on the two chains of
-//! al-runner issue 8284 runs through assumption `xrec-table-proc-routes` (al-runner issue 8974).
+//! al-runner issue 8284 runs through assumption `xrec-table-proc-routes` (al-runner issue 8974), as do the other combinations of
+//! record state and callers `xrec_route_cells.rs` lists (al-runner issue 9498).
 //!
 //! Under a write trigger of `write_trigger_below` (the table's OnInsert, OnModify or OnDelete, or a table extension's
 //! OnBeforeModify, record/validate/XRecTableProcThroughCodeunit.al), through a codeunit (`through_write_trigger`) and as
@@ -28,6 +29,7 @@
 //! procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
 
 use super::nested_validate::{ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+use super::xrec_route_cells::{CellChain, Subscribers, measured_cell};
 use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
@@ -377,7 +379,7 @@ impl Session {
         if !shape {
             return None;
         }
-        let (assumed, routes) = self.cell_facts(rc, self.frames[n - 1], n - 2, n - 2, false)?;
+        let (assumed, routes) = self.cell_facts(rc, self.frames[n - 1], n - 2, n - 2, CellChain::Straight)?;
         if ext_field && (assumed || routes) {
             return None;
         }
@@ -471,33 +473,27 @@ impl Session {
 
     /// The facts every cell of the two chains of al-runner issue 8284 shares beyond its frames (review of PR 8304, 2026-11-20):
     /// - the codeunit in `cu` (the subscriber's or the one the trigger calls) is not SingleInstance;
-    /// - the Validate whose trigger runs in frame `trigger` finds the record as it was when its triggers started: no record
-    ///   method ran on it since (`ValidateRun::touched`: a Modify, a Get, a Validate of another field), its fields are the same
-    ///   (`ValidateRun::entered`), and its buffer came from no TransferFields. Or, through assumption
-    ///   `xrec-table-proc-routes`, its fields changed only after its OnBeforeValidateEvent returned
-    ///   (`changed_after_before_event`), that Validate being the outermost one (`trigger == caller`) and called by a test
-    ///   codeunit's own procedures (record/validate/XRecTableProcRoutes.al, corpus PR 1583: `Codeunit_TriggerAssigns_TableProc`
-    ///   and `IntegrationEvent_TriggerAssigns`, the trigger assigning a field before it calls the codeunit or raises the event);
-    /// - the outermost Validate, whose trigger runs in frame `caller`, was called by a test codeunit's own procedures, as every
-    ///   cell's (`ValidateModeAndObserve` and the like): pinned. Or by the callers `callers_assumed` lists (`subscriber`: the
-    ///   subscriber chain's): assumed.
+    /// - what happened to the record since the Validate whose trigger runs in frame `trigger` started (`record_since`), and who
+    ///   called the outermost Validate, whose trigger runs in frame `caller` (`validate_callers`), are a combination
+    ///   `measured_cell` lists (records/xrec_route_cells.rs): the record untouched from a test codeunit's own procedures, as
+    ///   every pinned cell (`ValidateModeAndObserve` and the like), or from the callers `callers_assumed` lists (assumed); the
+    ///   other combinations through assumption `xrec-table-proc-routes` (record/validate/XRecTableProcRoutes.al, corpus PR
+    ///   1583).
     ///
     /// Whether a fact is only assumed by `xrec-table-proc-callers-subscribers`, and whether by `xrec-table-proc-routes`.
-    fn cell_facts(&self, rc: &Rec, cu: usize, trigger: usize, caller: usize, subscriber: bool) -> Option<(bool, bool)> {
+    fn cell_facts(&self, rc: &Rec, cu: usize, trigger: usize, caller: usize, chain: CellChain) -> Option<(bool, bool)> {
         let handle = Rc::as_ptr(rc) as usize;
         let run = self
             .validate_sites
             .iter()
             .find(|v| v.handle == handle && v.depth == trigger)?;
-        let untouched = self.untouched_since(run, rc);
-        let routes = !untouched && trigger == caller && self.changed_after_before_event(run, rc);
-        if self.engine.object_facts[cu].single_instance || !(untouched || routes) || caller == 0 {
+        if self.engine.object_facts[cu].single_instance || caller == 0 {
             return None;
         }
-        if self.only_test_codeunit_frames(0, self.frames.len() - caller) {
-            return Some((false, routes));
-        }
-        (!routes && self.callers_assumed(caller, subscriber)).then_some((true, false))
+        let since = self.record_since(run, rc, trigger, caller, chain)?;
+        let table = rc.borrow().table as usize;
+        let callers = self.validate_callers(caller, matches!(chain, CellChain::Subscriber(_)), table)?;
+        measured_cell(chain, since, callers, self.outer_nest(run, caller))
     }
 
     /// Whether the frames below frame `caller` (the outermost Validate's trigger) are the callers record/validate/
@@ -511,7 +507,7 @@ impl Session {
     /// codeunit's OnRun as a statement (`Sub_FromCodeunitRun`, `Nested_FromCodeunitRun`) and a report's OnAfterGetRecord that
     /// runs one, as a statement or guarded (`Sub_FromReportThroughCodeunitRun`, `Sub_FromReportThroughGuardedCodeunitRun`,
     /// `Nested_MaintainLineFromReportThroughGuardedCodeunitRun`).
-    fn callers_assumed(&self, caller: usize, subscriber: bool) -> bool {
+    pub(super) fn callers_assumed(&self, caller: usize, subscriber: bool) -> bool {
         let base = self.test_frame_base();
         if caller <= base || caller > self.frames.len() || self.call_stack.len() != self.frames.len() {
             return false;
@@ -583,7 +579,8 @@ impl Session {
         (ob, &ob.routines[self.call_stack[d].routine])
     }
 
-    fn has_attribute(r: &Routine, name: &str) -> bool {
+    /// Whether routine `r` carries the attribute `name`, with any arguments.
+    pub(crate) fn has_attribute(r: &Routine, name: &str) -> bool {
         r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case(name))
     }
 
@@ -641,12 +638,15 @@ impl Session {
         }
         let two_subscribers = self.subscribers_measured(pub_o, publisher)?;
         let handle = Rc::as_ptr(rc) as usize;
-        if self.sole_validate_from_al_at(handle, n - 3) {
-            let (assumed, routes) = self.cell_facts(rc, cu, n - 3, n - 3, true)?;
-            // The probe's events with a record changed since the Validate started have one subscriber.
-            if routes && two_subscribers {
-                return None;
+        let chain = CellChain::Subscriber(match two_subscribers {
+            false => Subscribers::One,
+            true if self.routes_subscriber_set(handle, (pub_o, pub_frame.routine), (cu, sub_frame.routine)) => {
+                Subscribers::TwoMeasured
             }
+            true => Subscribers::Two,
+        });
+        if self.sole_validate_from_al_at(handle, n - 3) {
+            let (assumed, routes) = self.cell_facts(rc, cu, n - 3, n - 3, chain)?;
             return Some(Chain {
                 assumed: assumed || two_subscribers,
                 routes,
@@ -654,7 +654,7 @@ impl Session {
             });
         }
         let (outer, inner) = self.nested_by_own_code(table, handle, n - 3)?;
-        let (assumed, routes) = self.cell_facts(rc, cu, n - 3, outer.depth, true)?;
+        let (assumed, routes) = self.cell_facts(rc, cu, n - 3, outer.depth, chain)?;
         // One xRec for both Validates (`nested_validate_xrec`): shared as a non-nested one is.
         let one_xrec = Rc::ptr_eq(&outer.xrec, &inner.xrec);
         (one_xrec || self.nested_xrecs_untouched(handle, &outer.xrec, &inner.xrec)).then(|| Chain {
@@ -673,18 +673,13 @@ impl Session {
     /// bind by name, so a subscriber that declares only another parameter is not measured (review of PR 8304, 2026-11-22).
     /// record/validate/XRecTableProcCallers.al, corpus PR 1482, merged at 5ad2970e, not pinned yet: assumed, `Some(true)`.
     fn subscribers_measured(&self, publisher_o: usize, publisher: &Routine) -> Option<bool> {
-        let subscribers = self
-            .engine
-            .events
-            .subscribers_at(publisher_o, &publisher.name.to_lowercase())?;
+        let subscribers = self.subscribers_of(publisher_o, publisher)?;
         let measured = |s: &crate::events::Subscriber| {
             let r = &self.engine.program.objects[s.object].routines[s.routine];
-            let only_the_record = r.params == 1
-                && matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == publisher_o);
             !s.manual
                 && !self.engine.object_facts[s.object].manual_subscriber
                 && !self.engine.object_facts[s.object].single_instance
-                && (r.params == publisher.params || only_the_record)
+                && (r.params == publisher.params || self.only_the_record(s, publisher_o))
                 && (0..r.params).all(|i| r.by_var.get(i) == Some(&true))
         };
         match subscribers.len() {
@@ -694,9 +689,31 @@ impl Session {
         }
     }
 
-    /// Whether `publisher` is marked `[IntegrationEvent(false, false)]`, the publisher record/validate/
-    /// XRecTableProcThroughSubscriber.al measured (no sender, not global).
-    fn integration_event_measured(publisher: &Routine) -> bool {
+    /// Whether subscriber `s` declares one parameter, a record of table `table`.
+    pub(super) fn only_the_record(&self, s: &crate::events::Subscriber, table: usize) -> bool {
+        Self::one_record_param_of(&self.engine.program.objects[s.object].routines[s.routine], table)
+    }
+
+    /// Whether routine `r` has one parameter, a record of table `table`.
+    pub(super) fn one_record_param_of(r: &Routine, table: usize) -> bool {
+        r.params == 1 && matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == table)
+    }
+
+    /// The subscribers of the event `publisher` of object `publisher_o`, in the order of `subscribers_at`.
+    pub(super) fn subscribers_of(
+        &self,
+        publisher_o: usize,
+        publisher: &Routine,
+    ) -> Option<&Vec<crate::events::Subscriber>> {
+        self.engine
+            .events
+            .subscribers_at(publisher_o, &publisher.name.to_lowercase())
+    }
+
+    /// Whether `publisher` is marked exactly `[IntegrationEvent(false, false)]` (no sender, not global, not isolated): the
+    /// publisher record/validate/XRecTableProcThroughSubscriber.al measured, and the one of probe Subscriber_Codeunit
+    /// (`missing_object.rs`). Each caller decides what the form means for it.
+    pub(crate) fn integration_event_measured(publisher: &Routine) -> bool {
         use al_ir::Const::Boolean;
         publisher
             .attributes
