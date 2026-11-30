@@ -5,7 +5,7 @@ TypeHelperNewLineCrlf => {
     probe: "tests/al-language/session-system/TypeHelperNewLineValue.al TypeHelper_NewLine_FullValue (corpus pull request 1281): StrLen and the code of each character of Type Helper.NewLine on every supported major; expect 2 and 13,10 once the bc-linux CR LF patch (bc-linux issues 227 and 228) is in the corpus CI.",
     awaiting: Awaiting {
         issues: &[6924],
-        files: &["tests/al-language/session-system/TypeHelperNewLineValue.al"],
+        cases: &["no-open-probe:TypeHelperNewLineValue"],
         since: "2026-11-10",
     },
 }

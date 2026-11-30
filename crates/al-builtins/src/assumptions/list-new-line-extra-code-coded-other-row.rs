@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedOtherRow => {
     probe: "Corpus pull request 1678 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedOtherRowModify.al, the cells :602-663, 4 tests: a codeunit modifies an existing row of another table, then reads Rec again :602 (the repro of 9605), the page modifies that row only :617, the row inserted by the test without a Commit before the open :630, a column of the page that reads the row after the update :652; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9605],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedOtherRowModify.al"],
+        cases: &[r#"corpus-pr1678:"LT NZ1 Tests""#],
         since: "2026-11-29",
     },
 }

@@ -1476,7 +1476,7 @@ impl CorpusRuntime {
                     .flat_map(|u| {
                         let names: Vec<String> = test_routines(&lowered.program.objects[u.oi])
                             .map(|r| r.name.to_lowercase())
-                            .filter(|n| u.run_only.as_ref().is_none_or(|k| k.contains(&(u.id, n.clone()))))
+                            .filter(|n| u.run_only.keeps(u.id, n))
                             .collect();
                         if names.len() < 2 {
                             return vec![u];
@@ -1484,7 +1484,10 @@ impl CorpusRuntime {
                         names
                             .into_iter()
                             .map(|n| Unit {
-                                run_only: Some(Arc::new([(u.id, n)].into_iter().collect())),
+                                run_only: RunOnly {
+                                    only: Some(Arc::new([(u.id, n)].into_iter().collect())),
+                                    ..u.run_only.clone()
+                                },
                                 ..u.clone()
                             })
                             .collect()

@@ -5,7 +5,7 @@ ListNewLineExtraCode => {
     probe: "Corpus pull request 1521 (open), tests/al-language/pages/currpage/ListNewLineExtraCode.al: the objects :19-329 and the cells :342-547, 14 tests (a row before the line for each effect the save and Update(false) run, :355, :414, :512, :524, :536), green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[8712, 8713],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCode.al"],
+        cases: &[r#"corpus-pr1521:"LT NE Tests""#],
         since: "2026-11-22",
     },
 }

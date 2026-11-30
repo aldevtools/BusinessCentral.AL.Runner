@@ -5,7 +5,7 @@ ReportColumnFieldUnitAmountFormat => {
     probe: "Corpus pull request 1652 (merged, not yet pinned) at cf6884b9, tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al: field :34 (AutoFormatType 2), columns :78 (dotted) and :114 (undotted), lines :236 and :286; field :354 (AutoFormatType 2, AutoFormatExpression ''), columns :389 (dotted) and :426 (undotted), lines :630 and :692. Measured on BC on Linux, on every supported major (the latest minor of each in corpus CI).",
     awaiting: Awaiting {
         issues: &[9330, 9392],
-        files: &["tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al"],
+        cases: &[r#"corpus-pr1652:"LT DQ Dotted Qualifier Tests""#, r#"corpus-pr1652:"LT DQ Typed Qualifier Tests""#],
         since: "2026-11-28",
     },
 }

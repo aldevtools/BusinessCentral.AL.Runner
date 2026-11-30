@@ -579,7 +579,8 @@ impl Session {
         (ob, &ob.routines[self.call_stack[d].routine])
     }
 
-    fn has_attribute(r: &Routine, name: &str) -> bool {
+    /// Whether routine `r` carries the attribute `name`, with any arguments.
+    pub(crate) fn has_attribute(r: &Routine, name: &str) -> bool {
         r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case(name))
     }
 
@@ -709,9 +710,10 @@ impl Session {
             .subscribers_at(publisher_o, &publisher.name.to_lowercase())
     }
 
-    /// Whether `publisher` is marked `[IntegrationEvent(false, false)]`, the publisher record/validate/
-    /// XRecTableProcThroughSubscriber.al measured (no sender, not global).
-    pub(super) fn integration_event_measured(publisher: &Routine) -> bool {
+    /// Whether `publisher` is marked exactly `[IntegrationEvent(false, false)]` (no sender, not global, not isolated): the
+    /// publisher record/validate/XRecTableProcThroughSubscriber.al measured, and the one of probe Subscriber_Codeunit
+    /// (`missing_object.rs`). Each caller decides what the form means for it.
+    pub(crate) fn integration_event_measured(publisher: &Routine) -> bool {
         use al_ir::Const::Boolean;
         publisher
             .attributes

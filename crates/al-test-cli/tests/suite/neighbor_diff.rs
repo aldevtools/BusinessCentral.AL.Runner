@@ -280,6 +280,8 @@ fn a_pinned_entry_may_name_its_case_by_a_pinned_citation_token() {
         "corpus:tests/al-language/x.al:12",
         "corpus: \"LT X\"",
         "corpus:Codeunit \"LT X\"",
+        // A member with a non-ASCII letter: the check reads member `T` only (review r2 of PR 9588, LOW 1).
+        "corpus:\"LT X\"/T\u{e4}",
     ];
     let mut m: Vec<(String, &str)> = ["A", "B", "C", "D", "E"]
         .iter()
@@ -322,7 +324,7 @@ fn a_pinned_entry_may_name_its_case_by_a_pinned_citation_token() {
         ),
         "{out}"
     );
-    assert!(out.contains("10 of 10 tests differ, 9 without an entry"), "{out}");
+    assert!(out.contains("11 of 11 tests differ, 10 without an entry"), "{out}");
 }
 
 /// The gate's token grammar (`compare_junit.py`) and the citation check's (`citation::find`) are one: every shape the
@@ -372,10 +374,12 @@ fn every_pinned_token_the_gate_accepts_is_a_citation_the_check_reads() {
     }
 }
 
-/// `entry` starts with a pinned citation that `citation::find` reads.
+/// `entry` starts with a pinned citation that `citation::find` reads, and the token ends at the end of the entry or
+/// before white space, so the check resolves the case the entry names (not a shorter member).
 fn assert_pinned_token(entry: &str, from: &str) {
     let found = al_test_cli::citation::find(entry);
     let ok = matches!(found.first(), Some(f) if f.at.start == 0
+        && entry[f.at.end..].chars().next().is_none_or(char::is_whitespace)
         && matches!(&f.citation, Ok(c) if c.status == al_test_cli::citation::Status::Pinned));
     assert!(ok, "{from}: `{entry}` is no pinned citation the check reads: {found:?}");
 }
