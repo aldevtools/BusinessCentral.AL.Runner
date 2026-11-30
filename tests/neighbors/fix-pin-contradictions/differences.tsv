@@ -1,0 +1,17 @@
+# key	entry	version
+NB RP Tests::OpenEdit_Extended	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	27
+NB RP Tests::OpenEdit_NoSource	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	27
+NB RP Tests::OpenEdit_Subscribed	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	27
+NB RP Tests::OpenEdit_WithTrigger	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	27
+NB RP Tests::OpenNew	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	27
+NB RP Tests::OpenView	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	27
+NB RP Tests::Trap_PageRun	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	27
+NB RP Tests::Pinned_OpenEdit_ErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned	27
+NB RP Tests::OpenEdit_Extended	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	28
+NB RP Tests::OpenEdit_NoSource	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	28
+NB RP Tests::OpenEdit_Subscribed	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	28
+NB RP Tests::OpenEdit_WithTrigger	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	28
+NB RP Tests::OpenNew	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	28
+NB RP Tests::OpenView	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	28
+NB RP Tests::Trap_PageRun	REFUSED an open of a ReportPreview page where its TestPage OpenEdit raises	28
+NB RP Tests::Pinned_OpenEdit_ErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned	28

@@ -303,6 +303,7 @@ impl Session {
         let mut handler = None;
         let engine = self.engine();
         let page = page_of(&engine, st);
+        self.report_preview_open(st, mode, test_open, as_part)?;
         for a in &page.assumes {
             al_builtins::assumptions::assume(*a);
         }
