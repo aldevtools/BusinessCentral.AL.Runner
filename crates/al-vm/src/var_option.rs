@@ -357,7 +357,7 @@ impl crate::Session {
     }
 
     /// The array `base` of an element store is, for `element_store`; also the place a `Clear` names
-    /// (`clear_shared_codeunit`).
+    /// (`clear_shared_codeunit`) and the place a `var` RecordRef write-back goes to (`recordref_variant::hands_back_handle`).
     pub(crate) fn array_of(&self, base: &al_ir::Place, f: &crate::Frame) -> ArrayOf {
         let r = &self.engine.program.objects[f.object].routines[f.routine];
         match base {

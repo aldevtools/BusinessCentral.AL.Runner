@@ -11,6 +11,7 @@
 //! RecordRef handed to a Variant parameter (:401), `RR2 := RR` with a Close of either side (:424-459), a move of either side
 //! seen by the other (:460-482) and a RecordRef parameter by value that the callee closes (:484-500).
 
+use al_builtins::assumptions::{self, Assumption};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
@@ -39,6 +40,10 @@ pub(crate) struct VariantRefs {
     typed_aliases: Vec<(WeakLib, WeakLib)>,
     /// RecordRef handles a Variant holds (`variant_copy`): a RecordRef assigned from one makes no typed alias.
     variant_held: Vec<WeakLib>,
+    /// RecordRef handles the write-back of a `var` parameter handed back (`note_handed_back`), each with whether its last
+    /// write-back went into a `var` parameter of the caller (the `var` chain still runs): a GetTable on a buffer one of them
+    /// holds runs through an assumption (`install_get_table_buffer`).
+    handed_back: Vec<(WeakLib, bool)>,
 }
 
 /// The value a copy of the RecordRef `h` holds: for an open one, a RecordRef of its own on the same buffer. A RecordRef that is
@@ -70,6 +75,20 @@ pub(crate) fn takes_param(ty: &RtType, by_var: bool) -> bool {
     }
 }
 
+/// Whether store `how` of a RecordRef into a RecordRef place hands the handle over as it is: the write-back of a `var` RecordRef
+/// parameter (`Store::CallBack`). The parameter got the caller's handle (`takes_param`), so the write-back gives the caller the
+/// callee's variable itself, never a copy: a copy would make a typed alias pair of one variable, and the callee's handle would
+/// stay a second holder of the buffer in every outer frame of a `var` chain (al-runner issue 8991; ASSUMED
+/// var-recordref-writeback-same-handle until its probe is pinned).
+pub(crate) fn hands_back_handle(how: crate::var_option::Store) -> bool {
+    matches!(how, crate::var_option::Store::CallBack)
+}
+
+/// Whether RecordRef `handle` is open on buffer `current`.
+fn holds_buffer(handle: &Lib, current: &crate::records::Rec) -> bool {
+    matches!(&*handle.borrow(), LibraryValue::RecordRef(rec) if Rc::ptr_eq(rec, current))
+}
+
 impl VariantRefs {
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until
     /// it is decided.
@@ -78,8 +97,9 @@ impl VariantRefs {
             get_table,
             typed_aliases,
             variant_held,
+            handed_back,
         } = self;
-        !get_table && typed_aliases.is_empty() && variant_held.is_empty()
+        !get_table && typed_aliases.is_empty() && variant_held.is_empty() && handed_back.is_empty()
     }
 
     /// Holds what a new session holds as far as code can tell: no `GetTable` runs, every Variant-held handle is gone and
@@ -91,12 +111,14 @@ impl VariantRefs {
             get_table,
             typed_aliases,
             variant_held,
+            handed_back,
         } = self;
         !get_table
             && typed_aliases
                 .iter()
                 .all(|(a, b)| a.strong_count() == 0 || b.strong_count() == 0)
             && variant_held.iter().all(|h| h.strong_count() == 0)
+            && handed_back.iter().all(|(h, _)| h.strong_count() == 0)
     }
 
     /// The value a parameter of type `ty` gets for RecordRef `handle` (`takes_param`). By value: a RecordRef of its own on
@@ -124,6 +146,30 @@ impl VariantRefs {
             self.note_variant_held(handle);
         }
         copy
+    }
+
+    /// Notes `handle` as handed back by the write-back of a `var` RecordRef parameter (`hands_back_handle`).
+    /// `into_var_parameter`: the place it went to is a `var` parameter of the caller.
+    pub(crate) fn note_handed_back(&mut self, handle: &Lib, into_var_parameter: bool) {
+        self.handed_back
+            .retain(|(h, _)| h.strong_count() > 0 && h.as_ptr() != Rc::as_ptr(handle));
+        self.handed_back.push((Rc::downgrade(handle), into_var_parameter));
+    }
+
+    /// Whether the last write-back that handed `handle` back went into a `var` parameter of the caller: the `var` chain still
+    /// runs, and its outer frames hold the handle too. Handed back into any other place, the handle reads as main's
+    /// write-back copy did.
+    fn in_var_chain(&self, handle: &Lib) -> bool {
+        self.handed_back
+            .iter()
+            .any(|(h, into_var_parameter)| *into_var_parameter && h.as_ptr() == Rc::as_ptr(handle))
+    }
+
+    /// Whether a live handle the write-back of a `var` parameter handed back holds buffer `current`.
+    fn handed_back_holds(&self, current: &crate::records::Rec) -> bool {
+        self.handed_back
+            .iter()
+            .any(|(h, _)| h.upgrade().is_some_and(|h| holds_buffer(&h, current)))
     }
 
     /// Notes `handle` as held by a Variant: a Variant's copy, or a RecordRef bound to a `var` Variant parameter.
@@ -161,10 +207,7 @@ impl VariantRefs {
             let (Some(a), Some(b)) = (a.upgrade(), b.upgrade()) else {
                 return false;
             };
-            Rc::ptr_eq(receiver, &b)
-                && [a, b]
-                    .iter()
-                    .all(|handle| matches!(&*handle.borrow(), LibraryValue::RecordRef(rec) if Rc::ptr_eq(rec, current)))
+            Rc::ptr_eq(receiver, &b) && holds_buffer(&a, current) && holds_buffer(&b, current)
         })
     }
 
@@ -174,6 +217,15 @@ impl VariantRefs {
     /// shared buffer is not temporary, unfiltered, in its primary key and held by exactly the two handles of the pair. With a
     /// Record and a buffer of that table, both not temporary, another filter, key or number of handles refuses. `record_source`:
     /// the argument was a Record, not a Variant. Every other GetTable gives the receiver a buffer of its own (main's path).
+    ///
+    /// A handle the write-back of a `var` parameter handed back (`hands_back_handle`) runs through the assumption
+    /// var-recordref-writeback-same-handle (al-runner issue 8991, measured on a local BC 29 by the probe
+    /// RecordRefVarWriteBack.al): the rule above on the copy of a live pair whose buffer such a handle holds; as the receiver
+    /// inside the `var` chain (`in_var_chain`), held by no other handle, a buffer of its own (the only handle reads the new
+    /// row, as the caller of the `var` chain does on BC: VarChainEventGetTableFilteredSeenByCaller); as the receiver inside the
+    /// chain, with more holders of the buffer (an assigned alias of the source, a FieldRef), it refuses: BC gives the other
+    /// RecordRef the new row (VarChainEventGetTableAssignedAliasOfCaller), a buffer of its own would not. Any other receiver
+    /// keeps main's path.
     pub(crate) fn install_get_table_buffer(
         &self,
         lib: &Lib,
@@ -182,22 +234,37 @@ impl VariantRefs {
     ) -> Result<(), Signal> {
         let shared = match &*lib.borrow() {
             LibraryValue::RecordRef(current)
-                if record_source && !copy.temporary && self.has_typed_alias(lib, current) && {
+                if record_source && !copy.temporary && {
                     let buffer = current.borrow();
                     !buffer.temporary && buffer.table == copy.table
                 } =>
             {
-                let pinned = {
-                    let buffer = current.borrow();
-                    let plain = |r: &RecordState| r.filters.is_empty() && r.key == 0 && r.adhoc.is_none();
-                    plain(&copy) && plain(&buffer) && Rc::strong_count(current) == 2
-                };
-                if !pinned {
-                    return Err(Signal::Unsupported(
-                        "GetTable on a RecordRef that shares its row with another handle, outside the pinned shape (two handles, unfiltered, primary key, same table, not temporary) (not pinned)".into(),
-                    ));
+                if self.has_typed_alias(lib, current) {
+                    let pinned = {
+                        let buffer = current.borrow();
+                        let plain = |r: &RecordState| r.filters.is_empty() && r.key == 0 && r.adhoc.is_none();
+                        plain(&copy) && plain(&buffer) && Rc::strong_count(current) == 2
+                    };
+                    if !pinned {
+                        return Err(Signal::Unsupported(
+                            "GetTable on a RecordRef that shares its row with another handle, outside the pinned shape (two handles, unfiltered, primary key, same table, not temporary) (not pinned)".into(),
+                        ));
+                    }
+                    if self.handed_back_holds(current) {
+                        assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
+                    }
+                    Some(current.clone())
+                } else if self.in_var_chain(lib) {
+                    if Rc::strong_count(current) >= 2 {
+                        return Err(Signal::Unsupported(
+                            "GetTable on a RecordRef a var parameter handed back, while another handle shares its row (not pinned)".into(),
+                        ));
+                    }
+                    assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
+                    None
+                } else {
+                    None
                 }
-                Some(current.clone())
             }
             _ => None,
         };

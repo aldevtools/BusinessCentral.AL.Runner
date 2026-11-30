@@ -2041,6 +2041,19 @@ impl Session {
                     copy
                 }
             }
+            // The write-back of a `var` RecordRef parameter hands the callee's handle back as it is
+            // (`recordref_variant::hands_back_handle`).
+            Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h)
+                if crate::recordref_variant::hands_back_handle(how)
+                    && matches!(
+                        self.place_type(p, f),
+                        RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef)
+                    ) =>
+            {
+                let into_var_parameter = self.array_of(p, f) == crate::var_option::ArrayOf::VarParameter;
+                self.variant_refs.note_handed_back(h, into_var_parameter);
+                Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h.clone())
+            }
             // A RecordRef assigned to a Variant or to another RecordRef: a RecordRef of its own on the same buffer
             // (`recordref_variant.rs`). A builtin's write-back of the receiver keeps its handle.
             Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h)

@@ -1,0 +1,9 @@
+# key	entry
+# Main refused these: its write-back of a var RecordRef parameter made a copy, so the frames of a var chain held two handles.
+# The head hands the handle back as it is; the probe (corpus branch probe-recref-var-8991, RecordRefVarWriteBack.al, local BC 29) measures each.
+NB VW MsShapeFiltered::MsShapeFiltered	ASSUMED var-recordref-writeback-same-handle (probe VarChainEventGetTableFilteredSeenByCaller)
+NB VW Unfiltered::Unfiltered	ASSUMED var-recordref-writeback-same-handle (probe VarChainEventGetTableUnfilteredSeenByCaller)
+NB VW AliasAfterInner::AliasInCalleeAfterInnerCall	ASSUMED var-recordref-writeback-same-handle (probe AliasGetTableInVarCalleeAfterInnerVarCall)
+# Main failed these: its write-back copy ended the assigned pair, so the other RecordRef kept its row; BC gives it the new row.
+NB VW CalleeAssigns::CalleeAssignsVarParameter	ASSUMED var-recordref-writeback-same-handle (probe VarCalleeAssignsThenCallerGetTable)
+NB VW OriginalHandedBack::OriginalHandedBackAliasGetTable	ASSUMED var-recordref-writeback-same-handle (pinned alias rule after a var call; probe AliasGetTableInVarCalleeAfterInnerVarCall)
