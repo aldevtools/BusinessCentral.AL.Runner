@@ -1894,6 +1894,9 @@ pub enum SingleMark {
     Refused(Rc<str>),
     /// What it holds is BC's value by this assumption entry: every read of one of its globals marks it.
     Assumed(crate::assumptions::Assumption),
+    /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;
+    /// a read in a handler function or one of the test runner's steps around a test is refused.
+    AssumedInTest(crate::assumptions::Assumption),
 }
 
 thread_local! {

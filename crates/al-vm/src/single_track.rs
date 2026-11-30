@@ -580,6 +580,7 @@ impl Session {
                 instance: b.instance.clone(),
                 // No cell measures a carried Option through a binding moved to another codeunit's session.
                 outside_subscriber: false,
+                bound_in: None,
             })
             .collect();
         MovedSingles {

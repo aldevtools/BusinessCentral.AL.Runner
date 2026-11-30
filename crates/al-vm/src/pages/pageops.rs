@@ -225,6 +225,13 @@ impl Session {
                             "page {n} belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
                         ));
                     }
+                    if method == PageOp::PageRunStatic {
+                        return Err(self.missing_object_of_run(
+                            crate::missing_object::RunById::PageRun,
+                            i64::from(n),
+                            args.len(),
+                        ));
+                    }
                     return Err(self.missing_object("Page", i64::from(n)));
                 };
                 let st = Rc::new(RefCell::new(PageState::closed(object as u32)));
@@ -894,7 +901,10 @@ impl Session {
                         }
                         None => unsupported(format!("CurrPage.Caption with {}", v.describe())),
                     },
-                    None => Ok(Value::Text(self.page_caption(st).into())),
+                    None => {
+                        self.refuse_assumed_open_curr_page_caption(st)?;
+                        Ok(Value::Text(self.page_caption(st).into()))
+                    }
                 }
             }
             // `ObjectId(UseNames)` (CurrPage and a Page variable alike, open or not): `Page <id>`, or with names, the

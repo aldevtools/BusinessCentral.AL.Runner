@@ -333,6 +333,30 @@ pub(super) fn relation_with_conditions(text: &str) -> Option<RelationShape> {
     Some((head, conditions))
 }
 
+/// A control's own literal TableRelation of the shape `Table.Field`, with or without a `where` part, as the gates of the
+/// page-with-code shape read it: the one table of the workspace it names, the position of the field in that table, and the
+/// conditions. `None` for another shape, a name that is not exactly one table, or a field that table does not have.
+pub(super) fn control_relation_target(
+    engine: &Engine,
+    control: &ir::Control,
+) -> Option<(Arc<al_data::TableDef>, usize, Vec<RelationCondition>)> {
+    let Some(ir::PropVal::Lit(text)) = control.prop("tablerelation") else {
+        return None;
+    };
+    let ((name, Some(target)), conditions) = relation_with_conditions(text)? else {
+        return None;
+    };
+    let related = match tables_named(engine, &name).as_slice() {
+        [t] => engine.tables[*t].clone()?,
+        _ => return None,
+    };
+    let field = related
+        .fields
+        .iter()
+        .position(|d| d.name.eq_ignore_ascii_case(&target))?;
+    Some((related, field, conditions))
+}
+
 /// The byte position of the word `where` outside double quotes and parentheses, after a space and before a `(`.
 fn top_level_where(text: &str) -> Option<usize> {
     let (mut quoted, mut depth) = (false, 0i32);

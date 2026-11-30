@@ -255,21 +255,41 @@ fn own_events(lowered: &Lowered, events: &Registry) -> Vec<OwnEvent> {
 /// The automatic subscribers, of any app, to "System Initialization".`OnAfterLogin` ([`LOGIN_EVENTS`]): the routines whose
 /// body sets a group 1 filter that ends with the install session (al-vm `group1_sessions.rs`, `Group1InstallShape::Login`).
 pub(crate) fn after_login_subscribers(lowered: &Lowered, events: &Registry) -> std::rc::Rc<[(usize, usize)]> {
-    let objects = &lowered.program.objects;
-    let Some(&(id, name, event)) = LOGIN_EVENTS.iter().find(|e| e.2 == "onafterlogin") else {
+    let Some(&event) = LOGIN_EVENTS.iter().find(|e| e.2 == "onafterlogin") else {
         return std::rc::Rc::from([]);
     };
-    (objects.heads().iter().enumerate())
-        .filter(|(i, o)| {
+    automatic_subscribers(lowered, events, event).collect()
+}
+
+/// "System Initialization".`OnAfterInitialization`, which System Application's Company Triggers subscriber raises in an
+/// install session before OnCompanyOpen (corpus PR 1589, install-upgrade/IsInstallSessionTests.al:65, subscriber at
+/// IsInstallSession.al:95).
+const AFTER_INITIALIZATION: (u32, &str, &str) = (150, "System Initialization", "onafterinitialization");
+
+/// The automatic subscribers, of any app, to the events System Application's Company Triggers subscribers raise in an
+/// install session (corpus PR 1589, IsInstallSessionTests.al:65): `OnAfterInitialization` and the [`LOGIN_EVENTS`].
+pub(crate) fn install_login_subscribers(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
+    (std::iter::once(&AFTER_INITIALIZATION).chain(LOGIN_EVENTS))
+        .flat_map(|&event| automatic_subscribers(lowered, events, event))
+        .collect()
+}
+
+/// The automatic subscribers of any app to event `(id, name, event)` of a dependency app's codeunit.
+fn automatic_subscribers<'a>(
+    lowered: &'a Lowered,
+    events: &'a Registry,
+    (id, name, event): (u32, &'a str, &'a str),
+) -> impl Iterator<Item = (usize, usize)> + 'a {
+    (lowered.program.objects.heads().iter().enumerate())
+        .filter(move |(i, o)| {
             o.is_kind(al_ir::ObjKind::Codeunit)
                 && lowered.dependency.get(*i).copied().unwrap_or(false)
                 && o.id == Some(id)
                 && o.name.eq_ignore_ascii_case(name)
         })
-        .flat_map(|(i, _)| events.subscribers.get(&(i, event.to_string())).into_iter().flatten())
+        .flat_map(move |(i, _)| events.subscribers.get(&(i, event.to_string())).into_iter().flatten())
         .filter(|s| !s.manual)
         .map(|s| (s.object, s.routine))
-        .collect()
 }
 
 /// The publisher routine (object, routine) of "System Initialization".`OnAfterLogin` in a dependency app ([`LOGIN_EVENTS`]).
@@ -431,24 +451,10 @@ pub(crate) fn single_instance(lowered: &Lowered, o: usize) -> bool {
 
 /// The automatic subscribers of the dependency apps (Microsoft's and any other) to the login events (object, routine).
 fn own_events_of_microsoft(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
-    let objects = &lowered.program.objects;
-    let mut out = Vec::new();
-    for &(id, name, event) in LOGIN_EVENTS {
-        for (i, o) in objects.heads().iter().enumerate() {
-            if o.is_kind(al_ir::ObjKind::Codeunit)
-                && lowered.dependency.get(i).copied().unwrap_or(false)
-                && o.id == Some(id)
-                && o.name.eq_ignore_ascii_case(name)
-            {
-                let subs = events.subscribers.get(&(i, event.to_string())).into_iter().flatten();
-                out.extend(
-                    subs.filter(|s| !s.manual && lowered.dependency[s.object])
-                        .map(|s| (s.object, s.routine)),
-                );
-            }
-        }
-    }
-    out
+    (LOGIN_EVENTS.iter())
+        .flat_map(|&event| automatic_subscribers(lowered, events, event))
+        .filter(|&(o, _)| lowered.dependency[o])
+        .collect()
 }
 
 /// How the test session of test codeunit `test` models the login ([`Login`]); `watched` is why what BC does in this

@@ -12,6 +12,7 @@
 //! Restart and Delete cells E4 and E5. Entry points: `begin_hub_sequence_log`, `refuse_hub_sequences`.
 
 use crate::Session;
+use crate::storage_checkpoint::runner_rollback::{Kind, writes};
 use std::collections::BTreeSet;
 
 type Key = (String, String);
@@ -48,7 +49,7 @@ impl Session {
         let Some(log) = &mut self.unmeasured.hub_log else {
             return;
         };
-        if let "Insert" | "Next" | "Range" | "Restart" | "Delete" = method {
+        if writes(Kind::Sequence, method) {
             let set = if log.in_tests {
                 &mut log.changed
             } else {

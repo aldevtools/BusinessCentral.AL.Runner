@@ -1369,6 +1369,8 @@ mod install_tests;
 mod install_unknown_tests;
 mod internals_grant;
 #[cfg(test)]
+mod login_enum_list_cache_tests;
+#[cfg(test)]
 mod login_explain_tests;
 #[cfg(test)]
 mod login_image_tests;
@@ -1382,9 +1384,13 @@ mod login_replay_tests;
 mod login_start_tests;
 #[cfg(test)]
 mod login_tests;
+#[cfg(test)]
+mod login_wrapper_cache_tests;
 pub mod memory;
 #[cfg(test)]
 mod min_row_version_tests;
+#[cfg(test)]
+mod missing_object_caller_tests;
 pub(crate) mod narrowing;
 mod not_run_link;
 mod numbers_taken;

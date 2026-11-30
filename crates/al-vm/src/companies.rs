@@ -164,6 +164,21 @@ impl Session {
             if let Some(why) = self.company_unknown.get(&(company.to_string(), t.object)) {
                 return unsupported(format!("{} in company {company}: {why}", t.name));
             }
+            if !company.is_empty()
+                && company != self.companies[0]
+                && self.companies.iter().any(|c| c == company)
+                && !self.backed_companies.iter().any(|known| known == company)
+                && !self.install_scope
+                && (self.engine.install_facts.get())
+                    .is_some_and(|f| f.company_open_elsewhere.contains(&(t.object as usize)))
+            {
+                return unsupported(al_builtins::refuse!(
+                    crate::refusal::keys::SESSION_INSTALL_EVENTS_OTHER_COMPANY,
+                    "{table} in company {company}: its rows there depend on subscribers that BC runs in each company of an install session (the dependency apps' Company Triggers subscribers, and the OnAfterInitialization and OnAfterLogin subscribers System Application raises there), which without backup data run only in the session company (ADR-046 decision 5; corpus PR 1589, install-upgrade/IsInstallSessionTests.al:65)",
+                    table = t.name,
+                    company = company
+                ));
+            }
             if self.decision_5_covers(company, t, r.temporary) {
                 if self.starts_empty_in(company, t) {
                     return Ok(AccessContext {

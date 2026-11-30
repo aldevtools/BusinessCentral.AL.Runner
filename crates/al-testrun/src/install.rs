@@ -184,7 +184,7 @@ pub(crate) fn install_code_of(
     seen
 }
 
-fn is_single_instance(o: &al_ir::ObjectHead) -> bool {
+pub(crate) fn is_single_instance(o: &al_ir::ObjectHead) -> bool {
     o.is_kind(al_ir::ObjKind::Codeunit) && al_ir::ObjectFacts::of_properties(&o.properties).single_instance
 }
 
@@ -252,23 +252,34 @@ pub(crate) fn label(lowered: &Lowered, object: usize, routine: usize) -> String 
 }
 
 /// What one install routine's static closure touches: the tables it writes (`tables_written`), the tables it has a
-/// record of (read), and the SingleInstance codeunits it reaches.
-struct Closure {
-    written: BTreeSet<u32>,
-    read: BTreeSet<u32>,
-    singles: BTreeSet<usize>,
+/// record of (read), the SingleInstance codeunits it reaches, and the objects whose routines it runs.
+pub(crate) struct Closure {
+    pub(crate) root: (usize, usize),
+    pub(crate) written: BTreeSet<u32>,
+    pub(crate) read: BTreeSet<u32>,
+    pub(crate) singles: BTreeSet<usize>,
+    pub(crate) objects: BTreeSet<usize>,
 }
 
-fn closure(lowered: &Lowered, object: usize, routine: usize) -> Closure {
+impl Closure {
+    /// It reads a table of `written` or reaches a SingleInstance codeunit of `singles`.
+    pub(crate) fn touches(&self, written: &BTreeSet<u32>, singles: &BTreeSet<usize>) -> bool {
+        self.read.intersection(written).next().is_some() || self.singles.intersection(singles).next().is_some()
+    }
+}
+
+pub(crate) fn closure(lowered: &Lowered, object: usize, routine: usize) -> Closure {
     let objs = &lowered.program.objects;
     let mut read = BTreeSet::new();
     let mut singles = BTreeSet::new();
+    let mut objects = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut stack = vec![(object, routine)];
     while let Some((o, r)) = stack.pop() {
         if !seen.insert((o, r)) {
             continue;
         }
+        objects.insert(o);
         let obj = &objs[o];
         if is_single_instance(&objs.heads()[o]) {
             singles.insert(o);
@@ -286,9 +297,11 @@ fn closure(lowered: &Lowered, object: usize, routine: usize) -> Closure {
         lowered.calls_into(o, r, &mut stack);
     }
     Closure {
+        root: (object, routine),
         written: crate::baseline::tables_written(lowered, object, routine),
         read,
         singles,
+        objects,
     }
 }
 
@@ -372,23 +385,8 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
                 // A4 item 4: the Company Triggers subscribers of every installed app run in the install session, per company and
                 // before the per-company routines ([`company_open`], pinned: see [`cross_app_order`]). Their order against the
                 // subscribers of another app is not: what relies on it is a flagged pass.
-                if !dependency && part == Part::Company && !routines.is_empty() {
-                    let others = cross_app_order(lowered, events, app.app);
-                    let written: BTreeSet<u32> = others.iter().flat_map(|c| c.written.iter().copied()).collect();
-                    let singles: BTreeSet<usize> = others.iter().flat_map(|c| c.singles.iter().copied()).collect();
-                    let assumption = al_builtins::assumptions::Assumption::InstallCompanyTriggersCrossAppOrder;
-                    for &t in &written {
-                        out.assumed.entry(t as usize).or_default().insert(assumption);
-                    }
-                    for c in &closures {
-                        if c.read.intersection(&written).next().is_some()
-                            || c.singles.intersection(&singles).next().is_some()
-                        {
-                            for &t in &c.written {
-                                out.assumed.entry(t as usize).or_default().insert(assumption);
-                            }
-                        }
-                    }
+                if !dependency && part == Part::Company {
+                    assume_cross_app_order(lowered, events, &closures, |o| installed(lowered, o, app.app), &mut out);
                 }
                 if routines.len() < 2 {
                     continue;
@@ -473,11 +471,129 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
     out
 }
 
+/// A4 item 4 (owner decision 2026-10-19): the Company Triggers subscribers of the apps installed before app `app`, and its
+/// own, run in its install session before its per-company routines (`closures`, [`company_open`]; pinned, see
+/// [`cross_app_order`]). Their order across apps is the assumption `install-company-triggers-cross-app-order`: what the
+/// subscribers whose order shows write (`installed_in_session` selects the subscribers of the session), and what a
+/// per-company routine that reads it or shares a SingleInstance codeunit with them writes ([`relying_on`]), relies on it.
+/// A test that touches such a table is a flagged pass. When one of them cannot run there, the routines do not run.
+fn assume_cross_app_order(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    closures: &[Closure],
+    installed_in_session: impl Fn(usize) -> bool,
+    out: &mut InstallFacts,
+) {
+    if closures.is_empty() {
+        return;
+    }
+    let others = cross_app_order(lowered, events, installed_in_session);
+    let written: BTreeSet<u32> = others.iter().flat_map(|c| c.written.iter().copied()).collect();
+    let singles: BTreeSet<usize> = others.iter().flat_map(|c| c.singles.iter().copied()).collect();
+    for t in relying_on(lowered, &written, &singles, closures)
+        .into_iter()
+        .chain(written.iter().copied())
+    {
+        (out.assumed.entry(t as usize).or_default())
+            .insert(al_builtins::assumptions::Assumption::InstallCompanyTriggersCrossAppOrder);
+    }
+}
+
+/// The tables the code of `closures` writes where a write depends on other code that runs before it (`written`,
+/// `singles`: the tables it changes and the SingleInstance codeunits it reaches), write by write
+/// (`install_reliance::relying_writes`; review of PR 9620, round 2).
+fn relying_on(
+    lowered: &Lowered,
+    written: &BTreeSet<u32>,
+    singles: &BTreeSet<usize>,
+    closures: &[Closure],
+) -> BTreeSet<u32> {
+    let mut writers: BTreeMap<u32, usize> = BTreeMap::new();
+    for t in closures.iter().flat_map(|c| &c.written) {
+        *writers.entry(*t).or_default() += 1;
+    }
+    let sources = crate::install_reliance::Sources { written, singles };
+    (closures.iter())
+        .filter(|c| c.touches(written, singles))
+        .flat_map(|c| crate::install_reliance::relying_writes(lowered, &sources, c, |t| writers.get(&t) == Some(&1)))
+        .collect()
+}
+
+/// [`assume_cross_app_order`] for the partner dependency apps, whose install session raises the Company Triggers
+/// too (`baseline_roots::RootRun::run_app`): installed before one are Microsoft's apps and the partner apps it depends on.
+/// A company data recipe that installs a partner app late keeps its marks (a flagged pass where a clean one would do).
+fn assume_partner_dependency_company_triggers(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    out: &mut InstallFacts,
+) {
+    let objs = &lowered.program.objects;
+    let view = InstallView::new(lowered, false);
+    let (toolkit, application, partner) = crate::install_orders::dependency_groups(lowered, &view, &BTreeSet::new());
+    let deps = depends_on(lowered);
+    for app in plan(lowered, events, true)
+        .iter()
+        .filter(|a| partner.contains(&(a.app as u32)))
+    {
+        let closures: Vec<Closure> = app.company.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
+        let in_session = |o: usize| {
+            let of = objs[o].app;
+            lowered.dependency[o]
+                && (of as usize == app.app
+                    || toolkit.contains(&of)
+                    || application.contains(&of)
+                    || deps[app.app].contains(&of))
+        };
+        assume_cross_app_order(lowered, events, &closures, in_session, out);
+    }
+}
+
+/// Issue 9470 item 2 (owner decision 2026-11-29: refuse): in every company the install session of an app under test
+/// raises the Company Triggers, and System Application's subscribers raise OnAfterInitialization and OnAfterLogin there
+/// (corpus PR 1589, IsInstallSessionTests.al:65). Without backup data the dependency apps' Company Triggers subscribers run
+/// only in the session company (decision 5, `install_app_under_test`), so in another declared company neither they nor
+/// the subscribers of the two login events run. The tables of the apps under test whose rows there depend on them are
+/// `InstallFacts::company_open_elsewhere`, refused in the other declared companies outside install code (al-vm
+/// `companies.rs`): what those subscribers can change, and what the apps under test's per-company install code and own
+/// Company Triggers subscribers write after they read such a table or reach a SingleInstance codeunit those subscribers
+/// reach ([`relying_on`]). Every other table keeps main's answer: install code writes it there as on BC
+/// (record/BfInstallTests.al:125-140).
+fn refuse_company_open_elsewhere(lowered: &Lowered, events: &al_vm::events::Registry, out: &mut InstallFacts) {
+    let missing = company_open_subscribers(lowered, events, |o| lowered.dependency[o]);
+    if missing.is_empty() {
+        return;
+    }
+    let missing: Vec<(usize, usize)> = missing
+        .into_iter()
+        .chain(crate::login::install_login_subscribers(lowered, events))
+        .collect();
+    let written: BTreeSet<u32> = (missing.iter())
+        .flat_map(|&(o, r)| crate::baseline::tables_changed_or_loaded(lowered, o, r))
+        .collect();
+    let singles: BTreeSet<usize> = (missing.iter())
+        .flat_map(|&(o, r)| closure(lowered, o, r).singles)
+        .collect();
+    let own: Vec<Closure> = (plan(lowered, events, false).into_iter().flat_map(|a| a.company))
+        .chain(company_open_subscribers(lowered, events, |o| !lowered.dependency[o]))
+        .map(|(o, r)| closure(lowered, o, r))
+        .collect();
+    let relying = relying_on(lowered, &written, &singles, &own);
+    let under_test = &out.under_test_tables;
+    out.company_open_elsewhere = (written.iter().chain(&relying))
+        .map(|&t| t as usize)
+        .filter(|t| under_test.contains(t))
+        .collect();
+}
+
 /// The facts of `engine`'s program, worked out at the first ask. `AL_INSTALL_FACTS=1` prints them, and the shared
 /// tables the dependency apps' per-company install code writes (ADR-046 decision 4, "Not decided": not refused).
 pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered) -> &'a InstallFacts {
     engine.install_facts.get_or_init(|| {
-        let f = facts(lowered, &engine.events);
+        let mut f = facts(lowered, &engine.events);
+        assume_partner_dependency_company_triggers(lowered, &engine.events, &mut f);
+        if engine.test_data.is_none() {
+            refuse_company_open_elsewhere(lowered, &engine.events, &mut f);
+        }
         if std::env::var_os("AL_INSTALL_FACTS").is_some() {
             print_facts(lowered, &engine.events, &f);
         }
@@ -704,7 +820,7 @@ fn install_app_under_test(
                 installed(lowered, o, app.app) && (with_dependencies || !lowered.dependency[o])
             });
             let open = if part == Part::Company {
-                company_open(lowered, session, skipped, with_dependencies)
+                company_open(lowered, session, skipped, with_dependencies, false)
             } else {
                 Ok(())
             };
@@ -1139,7 +1255,11 @@ fn company_trigger_subscribers(
 /// Application by install-upgrade/IsInstallSessionTests.al:71 (its OnCompanyOpen and OnCompanyOpenCompleted subscribers
 /// alone raise the OnAfterInitialization and OnAfterLogin logged there). The order across apps is the assumption
 /// `install-company-triggers-cross-app-order`; inside one app it is ascending codeunit id (record/BfInstallTests.al:125-140).
-fn cross_app_order(lowered: &Lowered, events: &al_vm::events::Registry, app: usize) -> Vec<Closure> {
+fn cross_app_order(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    installed_in_session: impl Fn(usize) -> bool,
+) -> Vec<Closure> {
     let objs = &lowered.program.objects;
     let shows = |a: &Closure, b: &Closure| {
         a.written.iter().any(|t| b.written.contains(t) || b.read.contains(t))
@@ -1149,7 +1269,7 @@ fn cross_app_order(lowered: &Lowered, events: &al_vm::events::Registry, app: usi
     let mut out = Vec::new();
     for event in COMPANY_OPEN_EVENTS {
         let subs: Vec<(u32, Closure)> =
-            company_trigger_subscribers(lowered, events, event, &|o| installed(lowered, o, app))
+            company_trigger_subscribers(lowered, events, event, &installed_in_session)
                 .into_iter()
                 .map(|(o, r)| (objs[o].app, closure(lowered, o, r)))
                 .collect();
@@ -1180,11 +1300,18 @@ fn cross_app_order(lowered: &Lowered, events: &al_vm::events::Registry, app: usi
 /// `with_dependencies` false (a company other than the session company under `--companies`): the dependency apps'
 /// subscribers do not run there without backup data (ADR-046 decision 5, amendment 2). Selected backup companies also
 /// run their subscribers (ADR-046 amendment 9). They run with the tables of `skipped` watched ([`watching_skipped`]).
+///
+/// A subscriber of an app whose install order against the installing app is not known (`InstallView`) stops the
+/// install code when its app is not a dependency app (an app under test while an app under test installs).
+/// `partner_session`: the install session of a partner dependency app (`baseline_roots::RootRun::run_app`), where such
+/// a subscriber of a partner dependency app stops it too. Every other caller skips a dependency app's subscriber of
+/// unknown order.
 pub(crate) fn company_open(
     lowered: &Lowered,
     session: &mut Session,
     skipped: &[al_vm::SkippedInstall],
     with_dependencies: bool,
+    partner_session: bool,
 ) -> Result<(), Stopped> {
     let engine = session.engine.clone();
     // What the session sees while the app installs (`InstallView::apply_ordered`, set by the caller).
@@ -1192,7 +1319,7 @@ pub(crate) fn company_open(
     let not_installed = session.apps_not_installed().cloned().unwrap_or_default();
     let objs = &lowered.program.objects;
     if let Some(&(o, r)) = company_open_subscribers(lowered, &engine.events, |o| {
-        !lowered.dependency[o] && unknown.contains(&objs[o].app)
+        (partner_session || !lowered.dependency[o]) && unknown.contains(&objs[o].app)
     })
     .first()
     {

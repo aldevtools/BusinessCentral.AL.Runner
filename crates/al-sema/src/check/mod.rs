@@ -282,7 +282,8 @@ pub struct Roots {
     /// The install baseline: the install codeunits of the dependency apps and Base Application's
     /// `Company-Initialize` (codeunit 2).
     pub baseline: bool,
-    /// Company Triggers raised by dependency installs in selected backup companies (ADR-046 amendment 9).
+    /// Company Triggers raised by dependency installs: in selected backup companies (ADR-046 amendment 9), and in a
+    /// partner dependency app's install session (al-testrun `baseline_roots.rs`).
     pub company_install_events: bool,
     /// With `baseline`: dependency codeunits (by id) whose `OnRun` the install baseline runs after `Company-Initialize`
     /// to build the company's data (`--company-data demotool`: the DemoTool's `Create Demo Data from Config`). Empty: none.

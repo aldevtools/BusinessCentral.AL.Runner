@@ -35,9 +35,25 @@ impl Session {
 
     /// The Global Triggers setup BC asked for each table (`events.global_setups`): a later first write to a table asks
     /// only when the table is not in it. By table object index, with the table's id.
-    fn global_setups_line(&self) -> String {
+    pub(crate) fn global_setups_line(&self) -> String {
+        self.setups_line_without(None)
+    }
+
+    /// [`Session::global_setups_line`] without the setup of table `table` (object index): the setups an ask of that table
+    /// did not make (al-testrun `suite_rows.rs`).
+    pub fn global_setups_line_without(&self, table: usize) -> String {
+        self.setups_line_without(Some(table))
+    }
+
+    /// Whether the setup of table `table` (object index) was asked in this session ([`Session::global_setup`]).
+    pub fn global_setup_cached(&self, table: usize) -> bool {
+        self.events.global_setups.contains_key(&table)
+    }
+
+    fn setups_line_without(&self, table: Option<usize>) -> String {
         let setups: BTreeMap<usize, (u32, crate::globaltriggers::GlobalSetup)> = (self.events.global_setups.iter())
-            .map(|(&t, &s)| (t, (self.engine.program.objects[t].id.unwrap_or(0), s)))
+            .filter(|&(&t, _)| Some(t) != table)
+            .map(|(&t, s)| (t, (self.engine.program.objects[t].id.unwrap_or(0), s.clone())))
             .collect();
         format!("global setups {}", content(&setups))
     }

@@ -241,9 +241,12 @@ macro_rules! session_fields {
                 row_locks => |s: &Session| s.row_locks.as_new(),
                 unmeasured => |s: &Session| s.unmeasured.as_new(),
                 // A task holds code to run.
-                tasks => |s: &Session| s.tasks.as_new(),
-                sessions_started => |s: &Session| s.sessions_started == 0,
-                crm_stores => |s: &Session| s.crm_stores.is_empty(),
+                tasks => |s: &Session| s.tasks.as_new();
+                    stop => |_| Stop::Value(|s| s.tasks.stop_form()),
+                sessions_started => |s: &Session| s.sessions_started == 0;
+                    stop => |_| Stop::Value(|s| crate::state_render::content(&s.sessions_started)),
+                crm_stores => |s: &Session| s.crm_stores.is_empty();
+                    stop => |_| Stop::Value(|s| s.crm_stop_form()),
                 // Set by al-testrun after install code ran (`start_singles`), not held of it.
                 si_track [image_only] => |s: &Session| s.si_track.is_none(),
                 singles_unclaimed => |s: &Session| s.singles_unclaimed.is_empty(),
@@ -269,30 +272,45 @@ macro_rules! session_fields {
                 // Install code is held to `as_new` (`install_left`); a list of gone handles answers as an empty one.
                 variant_refs [image_only] => |s: &Session| s.variant_refs.holds_no_live_handle(),
                 // The .NET host process is the session's own.
-                dotnet => |s: &Session| s.dotnet.as_new(),
+                dotnet => |s: &Session| s.dotnet.as_new();
+                    // What a later call can still reach; a stop that made a host call differs.
+                    stop => |_| Stop::Value(|s| s.dotnet.stop_form()),
                 sleep_budget => |s: &Session| s.sleep_budget.is_none(),
                 slept_in_test => |s: &Session| s.slept_in_test == 0,
                 // Files and placeholders live outside the session.
-                temp_files => |s: &Session| s.temp_files == 0,
-                render_pending_files => |s: &Session| s.render_pending_files.is_empty(),
-                placeholder_files => |s: &Session| s.placeholder_files.as_new(),
+                temp_files => |s: &Session| s.temp_files == 0;
+                    // The count names the next temporary file (`File.CreateTempFile`).
+                    stop => |_| Stop::Value(|s| crate::state_render::content(&s.temp_files)),
+                render_pending_files => |s: &Session| s.render_pending_files.is_empty();
+                    stop => |_| Stop::Value(|s| crate::login_image::fields::Canon::canon(&s.render_pending_files)),
+                placeholder_files => |s: &Session| s.placeholder_files.as_new();
+                    stop => |_| Stop::Value(|s| s.placeholder_files.stop_form()),
                 // What the run saw of a RecordRef over the database Field table lives with its buffer. Not held of
                 // install code, whose RecordRefs end with it.
                 relation_field_no_refs [image_only] => |s: &Session| s.relation_field_no_refs.as_new(),
                 // Set only by a test page call (`pages/part_update_left_view.rs`), which install code never makes.
                 test_filter_steps [image_only] => |s: &Session| s.test_filter_steps.is_none(),
-                pages => |s: &Session| crate::install_left::clients::pages_as_new(&s.pages),
+                pages => |s: &Session| crate::install_left::clients::pages_as_new(&s.pages, crate::install_left::reads::Weaks::All);
+                    // What code can still reach of its lists of weak references.
+                    stop => |s: &Session| {
+                        Stop::AsNew(crate::install_left::clients::pages_as_new(&s.pages, crate::install_left::reads::Weaks::Live))
+                    },
                 // The cell tap is report only and set from the run's flags (`observer_tap.rs`): the image takes a login
                 // whose tap recorded nothing, and the thaw's target keeps its own. Install code is held to a tap that is
                 // off besides.
                 coverage [install => |s: &Session| s.coverage.cells.is_none()]
-                    => |s: &Session| crate::install_left::clients::coverage_at_rest(&s.coverage),
-                report => |s: &Session| crate::install_left::clients::report_as_new(&s.report),
+                    => |s: &Session| crate::install_left::clients::coverage_at_rest(&s.coverage);
+                    // What AL code reads of it; the runner's own records keep the rest from a new session's value.
+                    stop => |_| Stop::Value(|s| crate::install_left::clients::coverage_read_by_al(&s.coverage)),
+                report => |s: &Session| crate::install_left::clients::report_as_new(&s.report, crate::install_left::reads::Weaks::All);
+                    // What code can still reach of its lists of weak references, and two flags by value.
+                    stop => |s: &Session| crate::install_left::clients::report_stop(&s.report),
             }
             rest {
                 depth => |s: &Session| s.depth == 0,
                 xp_pass_views => |s: &Session| s.xp_pass_views.is_empty(),
                 frames => |s: &Session| s.frames.is_empty(),
+                runner_steps => |s: &Session| s.runner_steps == 0,
                 // Set and cleared around one interface call (`run_iface`): false whenever no call runs.
                 next_interface_call => |s: &Session| !s.next_interface_call,
                 // Set by `run_call` and taken by the callee's frame or cleared after the call: empty whenever no call
@@ -378,7 +396,12 @@ macro_rules! session_fields {
                 // The session's own stop flag, set from another thread.
                 stop,
                 // Clock, identity, seeds and files, made from the run's settings; the files are the session's own.
-                host => |s: &Session| !s.host.files.changed(),
+                host => |s: &Session| !s.host.files.changed();
+                    // The writes and removals since the file system was made, where it counts them.
+                    stop => |s: &Session| match s.host.files.change_count() {
+                        Some(_) => Stop::Value(|s| crate::state_render::content(&s.host.files.change_count())),
+                        None => Stop::AsNew(!s.host.files.changed()),
+                    },
                 // Made from the host's identity and the engine's test data.
                 companies,
                 // Made from the shared test-data provider, the same in every session of the run.
@@ -400,9 +423,9 @@ macro_rules! session_classes {
         counter { $($c:ident,)* }
         linked { $($l:ident,)* }
         fresh { $($f:ident,)* }
-        refuse { $($r:ident $([$tag:ident $(=> $ip:expr)?])? => $rp:expr,)* }
+        refuse { $($r:ident $([$tag:ident $(=> $ip:expr)?])? => $rp:expr $(; stop => $rs:expr)?,)* }
         rest { $($s:ident => $sp:expr,)* }
-        own { $($o:ident $(=> $op:expr)?,)* }
+        own { $($o:ident $(=> $op:expr $(; stop => $os:expr)?)?,)* }
     ) => {
         // Every field in exactly one class, and each `plain` field of the type written next to it.
         const _: fn(&Session) = |session| {
@@ -431,14 +454,38 @@ macro_rules! session_classes {
             /// a requirement, that does not hold what a new session holds; `None` when each does. What install code
             /// that ran in a session of its own must leave as a new session holds it (`Session::install_left`).
             pub(crate) fn install_refused_field(&self) -> Option<&'static str> {
-                $(install_check!(self, $r $([$tag $(=> $ip)?])? => $rp);)*
+                self.install_refused_fields().into_iter().next()
+            }
+
+            /// Each field [`Session::install_refused_field`] checks, as stopped Company Triggers must leave it
+            /// (`stop_left.rs`): by the form written after `; stop =>` (a value, what code can still reach, or left to
+            /// the owner it names), else held to a new session's value.
+            pub(crate) fn refused_reads(&self) -> Vec<crate::install_left::reads::Read> {
+                use crate::install_left::reads::{Stop, with_stop};
+                let mut rows = Vec::new();
+                $(refused_read!(self, rows, $r $([$tag $(=> $ip)?])? => $rp $(; $rs)?);)*
+                $($({
+                    let holds: fn(&Session) -> bool = $op;
+                    let holds = holds(self);
+                    #[allow(unused_variables)]
+                    let stop = Stop::AsNew(holds);
+                    $(let form: fn(&Session) -> Stop = $os; let stop = form(self);)?
+                    rows.push(with_stop(holds, stringify!($o), stop));
+                })?)*
+                rows
+            }
+
+            /// Every field [`Session::install_refused_field`] checks that does not hold, in the order of the table.
+            fn install_refused_fields(&self) -> Vec<&'static str> {
+                let mut fields = Vec::new();
+                $(install_check!(self, fields, $r $([$tag $(=> $ip)?])? => $rp);)*
                 $($(
                     let holds: fn(&Session) -> bool = $op;
                     if !holds(self) {
-                        return Some(stringify!($o));
+                        fields.push(stringify!($o));
                     }
                 )?)*
-                None
+                fields
             }
 
             /// The first field of the `rest` class that does not hold a session at rest, by its name; `None` at rest:
@@ -456,21 +503,48 @@ macro_rules! session_classes {
     };
 }
 
-/// One `refuse` predicate in [`Session::install_refused_field`]: a predicate marked `[image_only]` is only type checked;
-/// the stricter one of `[install => ...]` is checked after its predicate.
+/// One `refuse` predicate in [`Session::install_refused_fields`]: a predicate marked `[image_only]` is only type checked;
+/// the field of one with `[install => ...]` does not hold when its predicate or the stricter one fails.
 macro_rules! install_check {
-    ($s:expr, $r:ident [image_only] => $rp:expr) => {
+    ($s:expr, $out:ident, $r:ident [image_only] => $rp:expr) => {
         let _: fn(&Session) -> bool = $rp;
     };
-    ($s:expr, $r:ident [install => $ip:expr] => $rp:expr) => {
-        install_check!($s, $r => $rp);
-        install_check!($s, $r => $ip);
+    ($s:expr, $out:ident, $r:ident [install => $ip:expr] => $rp:expr) => {
+        let (holds, stricter): (fn(&Session) -> bool, fn(&Session) -> bool) = ($rp, $ip);
+        if !holds($s) || !stricter($s) {
+            $out.push(stringify!($r));
+        }
     };
-    ($s:expr, $r:ident => $rp:expr) => {
+    ($s:expr, $out:ident, $r:ident => $rp:expr) => {
         let holds: fn(&Session) -> bool = $rp;
         if !holds($s) {
-            return Some(stringify!($r));
+            $out.push(stringify!($r));
         }
+    };
+}
+
+/// One `refuse` row of [`Session::refused_reads`]: none for a predicate marked `[image_only]`; the stricter predicate of
+/// `[install => ...]` besides; the stop form after `; stop =>`, else [`Stop::AsNew`](crate::install_left::reads::Stop).
+macro_rules! refused_read {
+    ($s:expr, $out:ident, $r:ident [image_only] => $rp:expr $(; $rs:expr)?) => {
+        let _: fn(&Session) -> bool = $rp;
+        $(let _: fn(&Session) -> Stop = $rs;)?
+    };
+    ($s:expr, $out:ident, $r:ident [install => $ip:expr] => $rp:expr $(; $rs:expr)?) => {
+        let (holds, stricter): (fn(&Session) -> bool, fn(&Session) -> bool) = ($rp, $ip);
+        refused_read!(@row $s, $out, $r, holds($s) && stricter($s) $(; $rs)?);
+    };
+    ($s:expr, $out:ident, $r:ident => $rp:expr $(; $rs:expr)?) => {
+        let holds: fn(&Session) -> bool = $rp;
+        refused_read!(@row $s, $out, $r, holds($s) $(; $rs)?);
+    };
+    (@row $s:expr, $out:ident, $r:ident, $holds:expr) => {
+        let holds = $holds;
+        $out.push(with_stop(holds, stringify!($r), Stop::AsNew(holds)));
+    };
+    (@row $s:expr, $out:ident, $r:ident, $holds:expr; $rs:expr) => {
+        let form: fn(&Session) -> Stop = $rs;
+        $out.push(with_stop($holds, stringify!($r), form($s)));
     };
 }
 

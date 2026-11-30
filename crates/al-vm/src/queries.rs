@@ -537,16 +537,16 @@ impl Session {
     /// `Query.SaveAsXml(Number, OutStream)`. Of a query: the file of the instance call with no filters, and Yes
     /// (reports/request-page/P105QryXmlContentSM.al:115-131 SaveAsXml_Static_Content). Of an id no query has: No, and
     /// nothing raises (reports/request-page/P105QryXml.al:163-177). With the answer dropped that raises MetadataNotFound
-    /// (queries/CgQueryLeads.al:656-690), which is not built: refused.
+    /// (queries/CgQueryLeads.al:656-690), served from the callers corpus PR 1716 measures (`Session::missing_object_of_run`)
+    /// and refused from every other.
     fn query_save_xml_static_op(&mut self, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Integer(id)) = args.first() else {
             return unsupported("Query.SaveAsXml with an id that is not an integer");
         };
         let Some(object) = self.query_static_object("SaveAsXml", i64::from(*id))? else {
             if !self.ret_used {
-                return unsupported(
-                    "Query.SaveAsXml(Number, OutStream) of an unknown id with the answer dropped (not pinned)",
-                );
+                let run = crate::missing_object::RunById::QuerySaveAsXml;
+                return Err(self.missing_object_of_run(run, i64::from(*id), args.len()));
             }
             return Ok(Value::Boolean(false));
         };

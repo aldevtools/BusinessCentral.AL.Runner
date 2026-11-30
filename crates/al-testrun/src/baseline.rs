@@ -281,12 +281,8 @@ pub fn run_traced_halting(
     let view = crate::install::InstallView::new(lowered, false);
     let under_test = crate::install::apps_under_test(lowered);
     let late_group = late_apps.clone().unwrap_or_default();
-    let early_group: BTreeSet<u32> = (0..lowered.program.apps.len() as u32)
-        .filter(|a| !under_test.contains(a) && !late_group.contains(a))
-        .collect();
-    let (toolkit_group, app_group): (BTreeSet<u32>, BTreeSet<u32>) =
-        early_group.iter().copied().partition(|a| toolkit.contains(a));
-    let (app_group, partner_group) = crate::install_orders::split_microsoft(lowered, &view, &app_group);
+    let (toolkit_group, app_group, partner_group) =
+        crate::install_orders::dependency_groups(lowered, &view, &late_group);
     let mut partner_roots: Vec<(usize, usize, bool, bool)> = Vec::new();
     let mut partner_apps: Vec<u32> = Vec::new();
     for app in crate::install::plan(lowered, &engine.events, true) {
@@ -480,7 +476,7 @@ pub fn run_traced_halting(
             } else {
                 view.apply(&mut session, app, &late_group, &under_test);
             }
-            st.run_app(&mut session, &(k..end).collect::<Vec<_>>());
+            st.run_app(&mut session, &(k..end).collect::<Vec<_>>(), false);
             k = end;
             continue;
         }
@@ -627,7 +623,7 @@ struct RecRefWrites {
 /// bodies of everything it calls (not of event subscribers). Temporary
 /// records are left out. Writes through a `RecordRef` are counted only by [`tables_written_or_loaded`].
 pub(crate) fn tables_written(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    tables_written_in(lowered, object, routine, false)
+    tables_written_in(lowered, object, routine, (false, false))
 }
 
 /// [`tables_written`] and the tables a `NavApp.LoadPackageData` with a constant table id fills (al-runner issue 7359): what
@@ -640,7 +636,14 @@ pub(crate) fn tables_written(lowered: &Lowered, object: usize, routine: usize) -
 /// did not write what came after the stop, and the static reach is all that shows it (review of al-runner PR 8119, probes
 /// n19d, n23).
 pub(crate) fn tables_written_or_loaded(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    tables_written_in(lowered, object, routine, true)
+    tables_written_in(lowered, object, routine, (true, false))
+}
+
+/// [`tables_written_or_loaded`] and the tables a record variable's `Delete` or `DeleteAll` in the reach deletes from: every
+/// table whose rows the reach can change. For the tables refused in another declared company
+/// (`install::refuse_company_open_elsewhere`).
+pub(crate) fn tables_changed_or_loaded(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
+    tables_written_in(lowered, object, routine, (true, true))
 }
 
 /// The tables the `RecordRef`s of routine `r` of `o` can open, by its own body ([`RecRefWrites::opens`]), whether or not
@@ -656,6 +659,7 @@ pub(crate) fn recordref_opens(lowered: &Lowered, o: usize, r: usize) -> Option<B
         globals: &obj.globals,
         heads: lowered.program.objects.heads(),
         loads: true,
+        deletes: false,
         out: &mut out,
         recref: &mut recref,
     }
@@ -666,6 +670,35 @@ pub(crate) fn recordref_opens(lowered: &Lowered, o: usize, r: usize) -> Option<B
 use al_builtins::value::RtType;
 use al_ir::{Arg, Expr, Place, Stmt};
 
+/// The variable place `p` is or indexes into (`Local` or `Global`); `None` for a field and for the variable of another
+/// object's instance (ADR-023: page and report extension code, which no install routine runs).
+pub(crate) fn variable_of(p: &Place) -> Option<&Place> {
+    match p {
+        Place::Local(_) | Place::Global(_) => Some(p),
+        Place::Index(inner, _) => variable_of(inner),
+        Place::Field(..) | Place::BaseGlobal(_) | Place::ExtGlobal(..) | Place::RecGlobal(..) => None,
+    }
+}
+
+/// The table of the record variable (not declared temporary) place `p` is, among `locals` and `globals`.
+pub(crate) fn record_table(locals: &[al_ir::Slot], globals: &[al_ir::Slot], p: &Place) -> Option<u32> {
+    let ty = match variable_of(p)? {
+        Place::Local(i) => &locals.get(*i)?.ty,
+        Place::Global(i) => &globals.get(*i)?.ty,
+        _ => return None,
+    };
+    match ty {
+        RtType::Record(t, false) => Some(*t),
+        _ => None,
+    }
+}
+
+/// The record methods [`tables_written`] counts as writes; `Delete` and `DeleteAll` too when `deletes`.
+pub(crate) fn is_record_write(method: &str, deletes: bool) -> bool {
+    matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll")
+        || (deletes && matches!(method, "Delete" | "DeleteAll"))
+}
+
 /// The walk of [`tables_written_in`] over one routine body.
 struct WriteWalk<'a> {
     locals: &'a [al_ir::Slot],
@@ -674,6 +707,8 @@ struct WriteWalk<'a> {
     globals: &'a [al_ir::Slot],
     heads: &'a [al_ir::ObjectHead],
     loads: bool,
+    /// A record variable's `Delete` and `DeleteAll` count too ([`tables_changed_or_loaded`]).
+    deletes: bool,
     out: &'a mut BTreeSet<u32>,
     recref: &'a mut RecRefWrites,
 }
@@ -743,25 +778,8 @@ impl WriteWalk<'_> {
             Some(RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef))
         )
     }
-    fn root(p: &Place) -> Option<&Place> {
-        match p {
-            Place::Local(_) | Place::Global(_) => Some(p),
-            Place::Index(inner, _) => Self::root(inner),
-            // The base object's variable (ADR-023): page and report extension code, which no
-            // install routine runs.
-            Place::Field(..) | Place::BaseGlobal(_) | Place::ExtGlobal(..) | Place::RecGlobal(..) => None,
-        }
-    }
     fn record_of(&self, p: &Place) -> Option<u32> {
-        let ty = match Self::root(p)? {
-            Place::Local(i) => &self.locals.get(*i)?.ty,
-            Place::Global(i) => &self.globals.get(*i)?.ty,
-            _ => return None,
-        };
-        match ty {
-            RtType::Record(t, false) => Some(*t),
-            _ => None,
-        }
+        record_table(self.locals, self.globals, p)
     }
     fn arg(&mut self, a: &Arg) {
         match a {
@@ -843,7 +861,7 @@ impl WriteWalk<'_> {
                 if let Some(r) = receiver {
                     if let Some(rest) = id.name().strip_prefix("Record.") {
                         let method = rest.split('#').next().unwrap_or("");
-                        if matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll") {
+                        if is_record_write(method, self.deletes) {
                             let place = match &**r {
                                 Arg::Ref(p) => Some(p),
                                 Arg::Value(Expr::Load(p)) => Some(p),
@@ -920,7 +938,12 @@ impl WriteWalk<'_> {
     }
 }
 
-fn tables_written_in(lowered: &Lowered, object: usize, routine: usize, loads: bool) -> BTreeSet<u32> {
+fn tables_written_in(
+    lowered: &Lowered,
+    object: usize,
+    routine: usize,
+    (loads, deletes): (bool, bool),
+) -> BTreeSet<u32> {
     let mut out = BTreeSet::new();
     let mut recref = RecRefWrites::default();
     let mut seen = BTreeSet::new();
@@ -937,6 +960,7 @@ fn tables_written_in(lowered: &Lowered, object: usize, routine: usize, loads: bo
             globals: &obj.globals,
             heads: lowered.program.objects.heads(),
             loads,
+            deletes,
             out: &mut out,
             recref: &mut recref,
         }
