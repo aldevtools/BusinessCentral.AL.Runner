@@ -10,3 +10,6 @@ XDR Tests::OrRightTrue_Code	PINNED corpus:"Test Type System Contracts"/Boolean_O
 XDR Tests::OrRightTrue_GreaterThan	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
 XDR Tests::OrRightRaises_ErrorStillRaised	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
 XDR Tests::OrRightSideEffect_RunsOnce	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrCodeAgainstText_RightTrue	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrIntegerAgainstDecimal_RightTrue	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrNestedOnOtherSide_RightTrue	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated

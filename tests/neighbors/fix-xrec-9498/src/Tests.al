@@ -87,6 +87,54 @@ codeunit 50942 "XDR Tests"
     end;
 
     [Test]
+    procedure OrCodeAgainstGuid_Refused()
+    var
+        Line: Record "XDR Line";
+        Cfg: Codeunit "XDR Cfg";
+    begin
+        Cfg.SetShape('or-code-guid');
+        Run(Line);
+        if not Cfg.GetResult() then
+            Error('or-code-guid: the result must be true');
+    end;
+
+    [Test]
+    procedure OrCodeAgainstText_RightTrue()
+    var
+        Line: Record "XDR Line";
+        Cfg: Codeunit "XDR Cfg";
+    begin
+        Cfg.SetShape('or-code-text');
+        Run(Line);
+        if not Cfg.GetResult() then
+            Error('or-code-text: the result must be true');
+    end;
+
+    [Test]
+    procedure OrIntegerAgainstDecimal_RightTrue()
+    var
+        Line: Record "XDR Line";
+        Cfg: Codeunit "XDR Cfg";
+    begin
+        Cfg.SetShape('or-integer-decimal');
+        Run(Line);
+        if not Cfg.GetResult() then
+            Error('or-integer-decimal: the result must be true');
+    end;
+
+    [Test]
+    procedure OrNestedOnOtherSide_RightTrue()
+    var
+        Line: Record "XDR Line";
+        Cfg: Codeunit "XDR Cfg";
+    begin
+        Cfg.SetShape('or-nested-other-side');
+        Run(Line);
+        if not Cfg.GetResult() then
+            Error('or-nested-other-side: the result must be true');
+    end;
+
+    [Test]
     procedure OrRightTrue_Text_Refused()
     var
         Line: Record "XDR Line";

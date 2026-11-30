@@ -15,6 +15,7 @@ table 50940 "XDR Line"
         field(5; Txt; Text[30]) { }
         field(6; Dt; Date) { }
         field(7; Flag; Boolean) { }
+        field(9; G; Guid) { }
         field(8; Mode; Integer)
         {
             trigger OnValidate()
@@ -59,6 +60,14 @@ table 50940 "XDR Line"
                 R := (xRec.Dt <> Rec.Dt) or (By = 3);
             'or-boolean':
                 R := (xRec.Flag <> Rec.Flag) or (By = 3);
+            'or-code-guid':
+                R := (xRec.Tag <> Rec.G) or (By = 3);
+            'or-code-text':
+                R := (xRec.Tag <> Rec.Txt) or (By = 3);
+            'or-integer-decimal':
+                R := (xRec.Qty <> Rec.Cost) or (By = 3);
+            'or-nested-other-side':
+                R := (xRec.Cost <> Rec.Cost) or ((By = 4) or (By = 3));
             'or-greater':
                 R := (xRec.Cost > Rec.Cost) or (By = 3);
             'and-right-false':

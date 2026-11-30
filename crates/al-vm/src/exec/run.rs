@@ -825,11 +825,7 @@ impl Session {
                 left_pos,
                 right,
                 right_pos,
-            } => {
-                let l = self.held_back_side(v, *left_pos)?;
-                let r = self.held_back_side(take(f, *right, nl), *right_pos)?;
-                crate::records::discarded_xrec_read::compared(*op, &l, &r)?
-            }
+            } => self.held_back_compare(*op, (v, *left_pos), (take(f, *right, nl), *right_pos))?,
             AuxSite::HeldBackOr { other } => crate::records::discarded_xrec_read::joined(&v, &take(f, *other, nl))?,
             AuxSite::VarDecimal { i, store } => {
                 self.var_decimal_store(f, *i, *store, &v)?;
