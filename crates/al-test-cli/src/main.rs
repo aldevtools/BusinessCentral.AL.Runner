@@ -397,14 +397,12 @@ fn awaiting_assumptions(
                 pending.insert(e.id.to_string());
             }
             awaiting::Verdict::Remove { .. } => {
-                println!("{m}");
                 let texts = match &mut texts {
                     Some(t) => t,
                     None => texts.insert(awaiting_remove::texts(root)?),
                 };
-                for edit in remove_edits(root, e, texts)? {
-                    println!("  edit: {edit}");
-                }
+                failed |= remove(args, root, e, &m, texts)?;
+                continue;
             }
             _ => println!("{m}"),
         }
@@ -414,17 +412,45 @@ fn awaiting_assumptions(
     Ok(ExitCode::from(u8::from(failed)))
 }
 
-/// The edits that remove landed entry `e` (`awaiting_remove.rs`), its registry variant read from its entry file.
-fn remove_edits(
+/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`): with `--apply-removals` and an
+/// automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>` per file; else it prints
+/// the edits and why the tool does not apply them. Whether the check fails.
+fn remove(
+    args: &Args,
     root: &Path,
     e: &al_test_cli::awaiting::Entry,
+    m: &str,
     texts: &[(PathBuf, String)],
-) -> Result<Vec<String>, String> {
+) -> Result<bool, String> {
     let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
     let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
-    Ok(awaiting_remove::edits(e, variant, texts))
+    match (awaiting_remove::plan(e, variant, texts), args.apply_removals) {
+        (awaiting_remove::Plan::Auto(edits), true) => {
+            println!("assumption `{}`: the pin landed: removed by the bump tool (ADR-081)", e.id);
+            for p in awaiting_remove::apply(root, &edits)? {
+                println!("  applied: {}", p.display());
+            }
+            Ok(false)
+        }
+        (plan, _) => {
+            println!("{m}");
+            for edit in awaiting_remove::edits(e, variant, texts) {
+                println!("  edit: {edit}");
+            }
+            match plan {
+                awaiting_remove::Plan::Auto(_) => {
+                    println!("  the bump tool removes it by itself: run with --apply-removals")
+                }
+                awaiting_remove::Plan::Manual(why) => {
+                    println!("  the bump tool cannot remove it by itself; apply the edits by hand:");
+                    why.iter().for_each(|w| println!("  cannot: {w}"));
+                }
+            }
+            Ok(true)
+        }
+    }
 }
 
 /// ADR-081: `metrics/awaiting-pending.txt` against the entries serving pending now (`pending`) at corpus pin `pin`.
@@ -490,7 +516,14 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     let oracle_dir = oracle_path.parent().unwrap_or(root);
     let mut changes = Vec::new();
     let mut carries = std::collections::BTreeMap::new();
+    // ADR-081: with --pass-loss-before, the old pin's flagged passes per major tell the true passes among the lines
+    // added for cases the base oracle had.
+    let mut true_lost = Vec::new();
     for v in &cfg.versions {
+        let before = match &args.pass_loss_before {
+            Some(f) => Some(pass_loss::Before::parse(&read(&per_version(f, v.major, true))?)?),
+            None => None,
+        };
         // ADR-065 amendment 1: the base lists in head keys, through the corpus rename map and app moves.
         let carry = base.carry(root, &cfg, oracle_dir, v.major, None)?;
         let lists =
@@ -500,17 +533,23 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
             let mut ids = base.oracle_ids(v.major, suite)?;
             let carried = carry.of(suite).cloned().unwrap_or_default();
             ids.extend(carried.known);
-            changes.push(not_passing::list_change(
-                rel,
-                &now,
-                &base.list(rel)?,
-                &carried.listed,
-                &ids,
-            ));
+            let change = not_passing::list_change(rel, &now, &base.list(rel)?, &carried.listed, &ids);
+            if let Some(b) = &before {
+                let lost = pass_loss::true_passes(suite, &change.accepted_regressions, b);
+                true_lost.extend(lost.into_iter().map(|c| format!("{rel}: {} {}", c.codeunit, c.name)));
+            }
+            changes.push(change);
         }
         carries.insert(v.major, carry);
     }
     print!("{}", not_passing::render_changes(rev, &changes));
+    if !true_lost.is_empty() {
+        println!(
+            "\n### Lines added for true passes of the old pin ({}): a true pass never becomes failed or not run (ADR-081 decision 1b)\n",
+            true_lost.len()
+        );
+        true_lost.iter().for_each(|l| println!("- {l}"));
+    }
     // ADR-065 amendment 1, item 2: a passing case the map sends to a key no head oracle has makes the bump red. Exit 4.
     let lost: Vec<String> = cfg
         .versions
@@ -554,6 +593,7 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     }
     let accepted = changes.iter().any(|c| !c.accepted_regressions.is_empty());
     Ok(ExitCode::from(match (grown, lost.is_empty()) {
+        _ if !true_lost.is_empty() => 5,
         (true, _) => 3,
         (false, false) => 4,
         (false, true) => u8::from(accepted),
@@ -2190,10 +2230,10 @@ fn check_lists(
                 // ADR-081: the old pin's flagged passes tell the true losses among the regressions.
                 let before = pass_loss::Before::parse(&read(&per_version(before, t.major, true))?)?;
                 let area_of = |cu| t.index.area_of(cu).map(str::to_string);
-                println!(
-                    "{}",
-                    pass_loss::table(&t.label, t.suite.as_deref(), &c.regressions, &before, &area_of).1
-                );
+                let (lost, table) = pass_loss::table(&t.label, t.suite.as_deref(), &c.regressions, &before, &area_of);
+                println!("{table}");
+                // ADR-081 decision 1b: a true pass never becomes failed or not run, also under --no-ratchet.
+                failed |= lost > 0;
             }
         }
         if args.no_ratchet {

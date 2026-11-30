@@ -1,18 +1,27 @@
-//! The edits that remove an awaited assumption whose pinned tests all pass (ADR-081 decision 3, `Verdict::Remove` of
-//! `awaiting.rs`). Deleting the entry is not safe to do alone: a gate on `assume(...)` may hold clauses the pin does
-//! not measure, and those must refuse after the bump (recurring finding 24). So `--awaiting-assumptions` prints the
-//! exact edits and the bump pull request applies them: the entry file, every line that names the registry variant,
-//! and every line that names one of the entry's corpus pull requests, with the pinned citation of each awaited case.
-//! Entry points: `edits` (pure), `texts` (reads the repository).
+//! The removal of an awaited assumption whose pinned tests all pass (ADR-081 decision 3, `Verdict::Remove` of
+//! `awaiting.rs`). Deleting the entry alone is not safe: a gate on `assume(...)` may admit shapes the pin does not
+//! measure, and those must refuse after the bump (recurring finding 24).
+//!
+//! `plan` decides. The bump tool removes the entry by itself (`Plan::Auto`, applied by `apply` under
+//! `--apply-removals`) only when all of these hold: the entry sets `awaited_cover_gates: true` (the reviewed statement
+//! that its awaited cases measure every shape its gates run); every line outside the entry file that names its registry
+//! variant is a one-line mark statement (`assume(...Assumption::<Variant>);`) that is not the only statement of its
+//! block and whose deletion leaves no unused import; and every other line that names the entry id or its corpus pull
+//! request is a citation token the pin makes pinned (`corpus-pr<N>:` to `corpus:`), outside other entry files and the
+//! generated table of `docs/probes-needed.md` (the bump regenerates it). Otherwise `Plan::Manual` names each line,
+//! `--awaiting-assumptions` prints the edits (`edits`) and the bump fails until a person applies them.
+//! Entry points: `plan`, `apply`, `edits` (pure but `apply`), `texts` (reads the repository).
 
 use crate::awaiting::{self, Awaited, Entry};
-use crate::citation::{Citation, Status};
+use crate::citation::{self, Citation, Status};
 use std::path::{Path, PathBuf};
 
 /// The folder of the registry's entry files, one `<id>.rs` each.
 pub const ENTRY_DIR: &str = "crates/al-builtins/src/assumptions";
 /// The folders whose texts may name an assumption or cite its probe.
 const SEARCHED: &[&str] = &["crates", "docs", "tests/neighbors"];
+/// The generated file whose table names every entry; the bump rewrites it from the registry (`--assumptions-doc`).
+const GENERATED: &str = "docs/probes-needed.md";
 
 /// The registry variant an entry file declares: the name before ` =>` on its first line.
 pub fn variant(entry_file: &str) -> Option<&str> {
@@ -54,19 +63,13 @@ pub fn edits(e: &Entry, variant: &str, texts: &[(PathBuf, String)]) -> Vec<Strin
     }
     let named = format!("Assumption::{variant}");
     let prs = prs(e);
-    let cites_probe = |l: &str| {
-        let low = l.to_lowercase();
-        let number = |pat: String| ends_word(&low, &pat, |c| c.is_ascii_digit());
-        prs.iter()
-            .any(|n| number(format!("-pr{n}")) || number(format!("pr {n}")))
-    };
     for (path, text) in texts {
         if path.ends_with(format!("{}.rs", e.id)) {
             continue;
         }
         for (i, l) in text.lines().enumerate() {
             let names = ends_word(l, &named, |c| c.is_ascii_alphanumeric());
-            let what = match (names, cites_probe(l)) {
+            let what = match (names, cites_probe(&prs, l)) {
                 (true, _) => "names the assumption: remove the gate or keep its unmeasured clauses refused",
                 (false, true) => "cites the probe: cite the pin",
                 (false, false) => continue,
@@ -79,6 +82,200 @@ pub fn edits(e: &Entry, variant: &str, texts: &[(PathBuf, String)]) -> Vec<Strin
             .into(),
     );
     out
+}
+
+/// Whether line `l` cites one of the corpus pull requests `prs` (a pending token `-pr<N>` or prose `PR <N>`).
+fn cites_probe(prs: &[u32], l: &str) -> bool {
+    let low = l.to_lowercase();
+    let number = |pat: String| ends_word(&low, &pat, |c| c.is_ascii_digit());
+    prs.iter()
+        .any(|n| number(format!("-pr{n}")) || number(format!("pr {n}")))
+}
+
+/// One file change of an automatic removal (paths relative to the repository root).
+#[derive(Debug, PartialEq, Eq)]
+pub enum FileEdit {
+    Delete(PathBuf),
+    Write(PathBuf, String),
+}
+
+/// What the bump does with a `Verdict::Remove` entry.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Plan {
+    /// The bump tool applies these edits itself.
+    Auto(Vec<FileEdit>),
+    /// Why it cannot (`path:line: reason: text`, or a reason about the entry); a person applies `edits`.
+    Manual(Vec<String>),
+}
+
+/// The removal plan of `e` (registry variant `variant`) over the repository texts `texts` (path, text): the rules of
+/// this file's header.
+pub fn plan(e: &Entry, variant: &str, texts: &[(PathBuf, String)]) -> Plan {
+    let mut why = Vec::new();
+    if !e.cover_gates {
+        why.push(format!(
+            "{}: the entry does not set `awaited_cover_gates: true`, so its gates may run shapes the pin does not measure (recurring finding 24)",
+            e.id
+        ));
+    }
+    let prs = prs(e);
+    let own = Path::new(ENTRY_DIR).join(format!("{}.rs", e.id));
+    let mut out = vec![FileEdit::Delete(own.clone())];
+    for (path, text) in texts {
+        if *path == own || path == Path::new(GENERATED) {
+            continue;
+        }
+        let pinned = pin_tokens(text, &prs);
+        if path.starts_with(ENTRY_DIR) && pinned != *text {
+            why.push(format!(
+                "{}: another entry awaits the same corpus pull request: remove both together",
+                path.display()
+            ));
+            continue;
+        }
+        let (kept, problems) = drop_marks(&pinned, variant, e.id, &prs);
+        why.extend(problems.into_iter().map(|p| format!("{}:{p}", path.display())));
+        if kept != *text {
+            out.push(FileEdit::Write(path.clone(), kept));
+        }
+    }
+    match why.is_empty() {
+        true => Plan::Auto(out),
+        false => Plan::Manual(why),
+    }
+}
+
+/// `text` with every pending citation token of a pull request of `prs` written as pinned.
+fn pin_tokens(text: &str, prs: &[u32]) -> String {
+    let (mut out, mut last) = (String::with_capacity(text.len()), 0);
+    for f in citation::find(text) {
+        let Ok(c) = f.citation else { continue };
+        if !matches!(c.status, Status::Pending(n) if prs.contains(&n)) {
+            continue;
+        }
+        out.push_str(&text[last..f.at.start]);
+        out.push_str(
+            &Citation {
+                status: Status::Pinned,
+                ..c
+            }
+            .to_string(),
+        );
+        last = f.at.end;
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+/// A one-line mark statement of `variant`: whether its call and its argument are bare names (they need an import).
+struct Mark {
+    bare_call: bool,
+    bare_arg: bool,
+}
+
+/// `t` (a trimmed line) as `[self.|path::]assume([path::]Assumption::<variant>);`.
+fn mark(t: &str, variant: &str) -> Option<Mark> {
+    let call = t.strip_suffix(';')?;
+    let (call, bare_call) = match call.strip_prefix("self.") {
+        Some(c) => (c, false),
+        None => {
+            let c = strip_path(call);
+            (c, c.len() == call.len())
+        }
+    };
+    let arg = call.strip_prefix("assume(")?.strip_suffix(')')?;
+    let bare = strip_path(arg);
+    (bare.strip_prefix("Assumption::")? == variant).then_some(Mark {
+        bare_call,
+        bare_arg: bare.len() == arg.len(),
+    })
+}
+
+/// `s` without a leading module path (`crate::assumptions::`, `al_builtins::assumptions::`).
+fn strip_path(mut s: &str) -> &str {
+    while let Some((seg, rest)) = s.split_once("::") {
+        if seg.is_empty() || !seg.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+            break;
+        }
+        s = rest;
+    }
+    s
+}
+
+/// The first line before (`back`) or after line `i` of `lines` that is neither blank nor a comment, trimmed.
+fn code_near<'a>(lines: &[&'a str], i: usize, back: bool) -> Option<&'a str> {
+    let code = |l: &&&'a str| !l.trim().is_empty() && !l.trim().starts_with("//");
+    match back {
+        true => lines[..i].iter().rev().find(code),
+        false => lines[i + 1..].iter().find(code),
+    }
+    .map(|l| l.trim())
+}
+
+/// `text` without the mark statements of `variant`, and the `line: reason: text` of each line the tool cannot rewrite:
+/// a line that names the variant but is no deletable mark, or one that names entry `id` or a pull request of `prs`.
+fn drop_marks(text: &str, variant: &str, id: &str, prs: &[u32]) -> (String, Vec<String>) {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let named = format!("Assumption::{variant}");
+    let (mut problems, mut marks) = (Vec::new(), Vec::new());
+    for (i, l) in lines.iter().enumerate() {
+        let what = if ends_word(l, &named, |c| c.is_ascii_alphanumeric()) {
+            match mark(l.trim(), variant) {
+                None => "names the assumption outside a one-line mark statement",
+                Some(_) if code_near(&lines, i, true).is_some_and(|p| p.ends_with('{'))
+                    && code_near(&lines, i, false).is_some_and(|n| n.starts_with('}')) =>
+                {
+                    "the mark is the only statement of its block"
+                }
+                Some(m) => {
+                    marks.push((i, m));
+                    continue;
+                }
+            }
+        } else if names_id(l, id) || cites_probe(prs, l) {
+            "names the entry or its probe in text the tool does not rewrite"
+        } else {
+            continue;
+        };
+        problems.push(format!("{}: {what}: {}", i + 1, l.trim()));
+    }
+    let kept: String = lines
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !marks.iter().any(|(m, _)| m == i))
+        .map(|(_, l)| *l)
+        .collect();
+    for (i, m) in &marks {
+        if (m.bare_call && !kept.contains("assume(")) || (m.bare_arg && !kept.contains("Assumption::")) {
+            problems.push(format!(
+                "{}: deleting the mark leaves its import unused: {}",
+                i + 1,
+                lines[*i].trim()
+            ));
+        }
+    }
+    (kept, problems)
+}
+
+/// Whether `l` names entry id `id` as a whole word (no letter, digit or hyphen next to it).
+fn names_id(l: &str, id: &str) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    l.match_indices(id)
+        .any(|(at, _)| !l[..at].ends_with(word) && !l[at + id.len()..].starts_with(word))
+}
+
+/// Applies an automatic removal under `root`; the paths it changed.
+pub fn apply(root: &Path, edits: &[FileEdit]) -> Result<Vec<PathBuf>, String> {
+    let mut done = Vec::new();
+    for e in edits {
+        let (path, r) = match e {
+            FileEdit::Delete(p) => (p, std::fs::remove_file(root.join(p))),
+            FileEdit::Write(p, text) => (p, std::fs::write(root.join(p), text)),
+        };
+        r.map_err(|err| format!("{}: {err}", path.display()))?;
+        done.push(path.clone());
+    }
+    Ok(done)
 }
 
 /// Whether `pat` occurs in `l` with no `more` character right after it (`Assumption::Logo` is not
@@ -97,6 +294,8 @@ pub fn texts(root: &Path) -> Result<Vec<(PathBuf, String)>, String> {
             crate::citation_scan::walk(&d, &mut files)?;
         }
     }
+    // The strict-order list names its codeunits by citation token.
+    files.extend(Some(root.join(crate::strict_order::LIST)).filter(|f| f.is_file()));
     Ok(files
         .into_iter()
         .filter_map(|f| {
@@ -129,6 +328,7 @@ mod tests {
                 cases: &[concat!("corpus", r#"-pr1594:"LT Logo""#)],
                 since: "2026-11-28",
             },
+            cover_gates: false,
         };
         let texts = vec![
             (
@@ -159,5 +359,108 @@ mod tests {
             ]
         );
         assert_eq!(got.len(), 5);
+    }
+
+    /// An entry `logo-sizes` (variant `Logo`) awaiting `corpus-pr1594:"LT Logo"`, declared covering or not.
+    fn logo(cover_gates: bool) -> Entry {
+        Entry {
+            id: "logo-sizes",
+            awaiting: Awaiting {
+                issues: &[1],
+                cases: &[concat!("corpus", r#"-pr1594:"LT Logo""#)],
+                since: "2026-11-28",
+            },
+            cover_gates,
+        }
+    }
+
+    fn t(path: &str, text: &str) -> (PathBuf, String) {
+        (PathBuf::from(path), text.to_string())
+    }
+
+    const OWN: &str = "crates/al-builtins/src/assumptions/logo-sizes.rs";
+
+    /// A gate that refuses the other shapes and then marks the entry, with the probe's pending citation.
+    fn gate() -> String {
+        concat!(
+            "fn logo(s: Shape) -> R {\n",
+            "    // ", "corpus", "-pr1594:\"LT Logo\" pins the size.\n",
+            "    if !s.measured() {\n",
+            "        return refuse();\n",
+            "    }\n",
+            "    crate::assumptions::assume(crate::assumptions::Assumption::Logo);\n",
+            "    size(s)\n",
+            "}\n"
+        )
+        .to_string()
+    }
+
+    #[test]
+    fn a_covering_entry_with_mark_statements_only_is_removed_by_the_tool() {
+        let texts = vec![
+            t(OWN, "Logo => {\n"),
+            t("crates/a.rs", &gate()),
+            t("docs/probes-needed.md", "| `logo-sizes` | open corpus PR 1594 |\n"),
+        ];
+        let want = concat!(
+            "fn logo(s: Shape) -> R {\n",
+            "    // ", "corpus", ":\"LT Logo\" pins the size.\n",
+            "    if !s.measured() {\n",
+            "        return refuse();\n",
+            "    }\n",
+            "    size(s)\n",
+            "}\n"
+        );
+        assert_eq!(
+            plan(&logo(true), "Logo", &texts),
+            Plan::Auto(vec![
+                FileEdit::Delete(PathBuf::from(OWN)),
+                FileEdit::Write(PathBuf::from("crates/a.rs"), want.to_string()),
+            ])
+        );
+    }
+
+    #[test]
+    fn an_entry_that_does_not_declare_cover_is_left_to_a_person() {
+        let texts = vec![t(OWN, "Logo => {\n"), t("crates/a.rs", &gate())];
+        let Plan::Manual(why) = plan(&logo(false), "Logo", &texts) else {
+            panic!("removed an entry that does not declare cover")
+        };
+        assert_eq!(why.len(), 1);
+        assert!(why[0].contains("awaited_cover_gates"), "{why:?}");
+    }
+
+    #[test]
+    fn every_text_the_tool_cannot_rewrite_is_named() {
+        let texts = vec![
+            t(OWN, "Logo => {\n"),
+            // Not a mark statement: an array of marks.
+            t("crates/b.rs", "    hits: [crate::assumptions::Assumption::Logo],\n"),
+            // The only statement of its block: deleting it leaves an empty `if`.
+            t("crates/c.rs", "    if ok {\n        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::Logo);\n    }\n"),
+            // A bare call: its file would keep an unused import.
+            t("crates/d.rs", "use crate::assumptions::{assume, Assumption};\nfn f() {\n    let x = 1;\n    assume(Assumption::Logo);\n    g(x)\n}\n"),
+            // Prose that cites the probe, and a neighbor row that names the entry.
+            t("docs/e.md", "open corpus PR 1594 (Us.al)\n"),
+            t("tests/neighbors/x/differences.tsv", "ASSUMED\tlogo-sizes\n"),
+            // Another entry that awaits the same probe.
+            t("crates/al-builtins/src/assumptions/other.rs", concat!("cases: &[r#\"", "corpus", "-pr1594:\"LT Other\"\"#],\n")),
+        ];
+        let Plan::Manual(why) = plan(&logo(true), "Logo", &texts) else {
+            panic!("removed an entry with texts the tool cannot rewrite")
+        };
+        let files: Vec<&str> = why.iter().map(|w| w.split(':').next().unwrap()).collect();
+        assert_eq!(
+            files,
+            [
+                "crates/b.rs",
+                "crates/c.rs",
+                "crates/d.rs",
+                "docs/e.md",
+                "tests/neighbors/x/differences.tsv",
+                "crates/al-builtins/src/assumptions/other.rs"
+            ],
+            "{why:#?}"
+        );
     }
 }

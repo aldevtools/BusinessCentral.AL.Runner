@@ -75,6 +75,26 @@ fn a_landed_pin_that_passes_says_remove_the_assumption() {
     assert!(out.contains(cite), "{out}{err}");
 }
 
+/// ADR-081 decision 3: `--apply-removals` removes nothing for an entry that does not declare `awaited_cover_gates`; the
+/// check prints why and fails.
+#[test]
+fn a_removal_the_tool_cannot_do_alone_fails_with_its_reasons() {
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{PRESENT}");
+    let (code, out, err) = cli(&["--awaiting-assumptions", "--apply-removals"], Some(&extra));
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("  the bump tool cannot remove it by itself; apply the edits by hand:"),
+        "{out}{err}"
+    );
+    assert!(
+        out.contains("  cannot: code-coverage-snapshot-while-logging: the entry does not set `awaited_cover_gates: true`"),
+        "{out}{err}"
+    );
+    assert!(!out.contains("  applied: "), "{out}{err}");
+    let entry = root().join("crates/al-builtins/src/assumptions/code-coverage-snapshot-while-logging.rs");
+    assert!(entry.is_file(), "the entry file was deleted");
+}
+
 /// A test codeunit that needs Microsoft's apps, so `--no-deps` does not run it.
 const NOT_RUN: &str = concat!("corpus", r#"-pr1:"LT U Moved Tests""#);
 

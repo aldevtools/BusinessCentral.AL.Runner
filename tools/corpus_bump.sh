@@ -20,10 +20,12 @@
 #      amendment 1); the last pass also prints the pass-loss table (ADR-081: the passes of the old pin each version
 #      lost, true and flagged apart, from the old pin's pass-rate report written before the pin moved; true passes
 #      lost must be 0); then the assumptions whose awaited corpus pin is now in the corpus
-#      (al-test-cli --awaiting-assumptions --update-awaiting-pending: wrong values and edits to apply, and the awaited
-#      tests that do not run yet, per area, kept in metrics/awaiting-pending.txt);
+#      (al-test-cli --awaiting-assumptions --update-awaiting-pending --apply-removals: wrong values, entries removed by
+#      the tool or edits to apply by hand, and the awaited tests that do not run yet, per area, kept in
+#      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py);
 #   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
-# It never edits a JUnit file and never edits docs/probes-needed.md: it prints the corpus files added
+# It never edits a JUnit file, and edits docs/probes-needed.md only to regenerate its table after an automatic removal
+# of an awaited assumption (step 6b): it prints the corpus files added
 # since the old pin, and the number of table rows of probes-needed before and after, so the person
 # running it can strike the rows the new probes settle.
 #
@@ -221,18 +223,31 @@ fi
 
 # 6b. The assumptions that waited for a corpus pin now in the corpus (Info::awaiting in
 # crates/al-builtins/src/assumptions.rs), ADR-081: a wrong value blocks (fix the code); when every awaited test passes
-# the check prints the edits that remove the entry (apply them in the bump); awaited tests that do not run yet are
-# serving pending: the entry stays, metrics/awaiting-pending.txt lists it (only a bump adds a line), and the
-# "pending-serve <area>:" lines below are the lists for one runner issue per area.
+# --apply-removals removes the entry by itself when its removal is automatic (awaiting_remove.rs: the entry sets
+# awaited_cover_gates and is named only by one-line marks and citation tokens); else it prints the edits and why, and
+# the check fails; awaited tests that do not run yet are serving pending: the entry stays,
+# metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens or
+# updates one runner issue per area from the "pending-serve <area>:" lines (the bot path, CORPUS_BUMP_LISTS=0, does
+# it in tools/corpus_bump_bot.sh).
 echo "assumptions waiting for a corpus pin:"
 awaiting_rc=0
-./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending >"$pending_file" 2>&1 || awaiting_rc=$?
-grep -E "^(assumption |warning: assumption |awaiting assumptions: |  edit: |metrics/awaiting-pending.txt)" "$pending_file" | sed 's/^/  /' || true
+./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals >"$pending_file" 2>&1 || awaiting_rc=$?
+grep -E "^(assumption |warning: assumption |awaiting assumptions: |  edit: |  cannot: |  applied: |  the bump tool |metrics/awaiting-pending.txt)" "$pending_file" | sed 's/^/  /' || true
 if [ "$awaiting_rc" != 0 ]; then
-  todo+=("assumptions: fix the code of each wrong value, apply the printed edits of each assumption whose pin passes (above)")
+  todo+=("assumptions: fix the code of each wrong value, apply the printed edits of each assumption the bump tool cannot remove by itself (above)")
 fi
-echo "serving pending, per area (one runner issue per area lists them; open or update it):"
+if grep -q "^  applied: " "$pending_file"; then
+  # The removed entries leave the registry: rebuild, then regenerate the table of docs/probes-needed.md from it.
+  cargo build --release -q
+  ./target/release/al-test-cli --root . --assumptions-doc
+  echo "add to the bump commit: docs/probes-needed.md $(sed -n 's/^  applied: //p' "$pending_file" | tr '\n' ' ')"
+fi
+echo "serving pending, per area (one runner issue per area):"
 grep -E "^pending-serve " "$pending_file" | sed 's/^/  /' || echo "  none"
+if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
+  python3 -I "$here/corpus_bump_area_issues.py" "$pending_file" \
+    || todo+=("area issues: tools/corpus_bump_area_issues.py failed (above); open or update them by hand")
+fi
 if [ -n "$body" ] && [ -f "$body" ]; then
   {
     echo

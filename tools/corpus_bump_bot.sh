@@ -11,7 +11,8 @@
 #       without the not-passing lists (pin, oracle, harness counts), then one run on the new pin that writes the two
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
 #       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081),
-#       the awaiting assumptions (rewriting metrics/awaiting-pending.txt), the
+#       the awaiting assumptions (rewriting metrics/awaiting-pending.txt, removing the entries whose removal is
+#       automatic, opening or updating one runner issue per area of tests not run yet), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
 #       (tools/corpus_bump_report.py) and commits with `commit`. What needs judgment does not stop it: the
 #       body lists it. It exits nonzero only when the bump itself or the commit is refused.
@@ -19,7 +20,8 @@
 #       Commits the bump in REPO: only the corpus submodule (at SHA), oracle/, the harness counts and the not-passing
 #       lists metrics/*/not-passing*.txt (and the strict-order lists, whose renamed lines a bump moves), and files of
 #       crates/, docs/ and metrics/strict-order-codeunits.txt whose every changed line holds a citation token (the
-#       citations the bump rewrote to the new pin, ADR-065 amendment 2). Any other changed path is refused. A list
+#       citations the bump rewrote to the new pin, ADR-065 amendment 2), and the files of an assumption the awaiting
+#       check removed by itself with docs/probes-needed.md (ADR-081). Any other changed path is refused. A list
 #       may only gain lines for cases the base oracle (HEAD) did not have and lose lines: `al-test-cli --list-changes
 #       HEAD` must find no line for a case HEAD's oracle had (that line would hide a regression; adding one is the
 #       owner's decision, CLAUDE.md hard rule 2) and no passing case the corpus rename map sends to no oracle (ADR-065
@@ -104,7 +106,15 @@ allowed() {
   case "$1" in
     corpus | oracle/* | "$harness" | metrics/*/not-passing*.txt | metrics/awaiting-pending.txt) return 0 ;;
   esac
-  return 1
+  removed "$1"
+}
+
+# Whether the awaiting check of this bump removed an assumption by itself and changed path $1 (its `  applied: ` lines
+# in OUT/awaiting.txt, ADR-081 decision 3); docs/probes-needed.md is regenerated after such a removal.
+removed() {
+  local log="${out:-}/awaiting.txt"
+  [ -n "${out:-}" ] && [ -f "$log" ] && grep -q "^  applied: " "$log" || return 1
+  [ "$1" = docs/probes-needed.md ] || grep -qxF "  applied: $1" "$log"
 }
 
 # Whether the working tree changed file $2 of repository $1 against HEAD (staged or not: the bot commits the whole
@@ -150,9 +160,11 @@ commit_bump() { # repository, commit, run
   # only when a list changed: a passing case the rename map sends to no oracle changes no list (exit 4, ADR-065
   # amendment 1, item 2).
   local cli="${CORPUS_BUMP_BOT_CLI:-$r/target/release/al-test-cli}" changes
-  changes="$("$cli" --root "$r" --list-changes HEAD 2>&1)" || {
+  local loss=()
+  [ -z "${out:-}" ] || [ ! -f "$out/before/pass-rate-27.json" ] || loss=(--pass-loss-before "$out/before/pass-rate.json")
+  changes="$("$cli" --root "$r" --list-changes HEAD "${loss[@]}" 2>&1)" || {
     printf '%s\n' "$changes" >&2
-    die "a not-passing list gained a line for a case the base oracle had (a regression), a strict-order list gained a line, or the rename map sends a passing case to no oracle; nothing committed"
+    die "a not-passing list gained a line for a case the base oracle had (a regression; exit 5: a true pass, ADR-081), a strict-order list gained a line, or the rename map sends a passing case to no oracle; nothing committed"
   }
   local now
   now="$(git -C "$r/corpus" rev-parse HEAD)"
@@ -162,6 +174,10 @@ commit_bump() { # repository, commit, run
   git -C "$r" add -A -- 'metrics/*/not-passing*.txt' 2>/dev/null || true
   git -C "$r" add -A -- 'metrics/*/strict-order-not-run.txt' 2>/dev/null || true
   git -C "$r" add -A -- metrics/awaiting-pending.txt 2>/dev/null || true
+  # ADR-081 decision 3: the files of the assumptions the awaiting check removed by itself.
+  if removed docs/probes-needed.md; then
+    git -C "$r" add -A -- docs/probes-needed.md $(sed -n 's/^  applied: //p' "$out/awaiting.txt")
+  fi
   [ ! -e "$r/$harness" ] || git -C "$r" add -- "$harness"
   # The citations the bump rewrote (checked above: every changed line holds a token).
   [ "${#cited[@]}" = 0 ] || git -C "$r" add -- "${cited[@]}"
@@ -210,9 +226,17 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
   keep diff ./target/release/al-test-cli --root . --all-versions --require-dotnet --baseline-diff \
     --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml" \
     --pass-loss-before "$out/before/pass-rate.json"
-  # ADR-081: wrong values block, landed entries whose tests all pass get their edits, tests not run yet are serving
-  # pending (per area, kept in metrics/awaiting-pending.txt, which this new pin may extend).
-  keep awaiting ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending
+  # ADR-081: wrong values block, landed entries whose tests all pass are removed by the tool when that is automatic
+  # (else their edits are printed), tests not run yet are serving pending (per area, kept in
+  # metrics/awaiting-pending.txt, which this new pin may extend, with one runner issue per area).
+  keep awaiting ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals
+  if grep -q "^  applied: " "$out/awaiting.txt"; then
+    # The removed entries leave the registry: rebuild, then regenerate the table of docs/probes-needed.md.
+    cargo build --release -q -p al-test-cli
+    keep assumptions-doc ./target/release/al-test-cli --root . --assumptions-doc
+  fi
+  # One runner issue per area for the awaited tests that do not run yet (ADR-081 decision 2).
+  keep area-issues python3 -I "$here/corpus_bump_area_issues.py" "$out/awaiting.txt"
   keep gates cargo test -q -p al-version --test gate_completeness
   keep harness cargo test -q --release -p al-test-cli --test corpus_harness
   keep golden cargo test -q --release -p al-test-cli --test corpus_resolve_deps -- --ignored

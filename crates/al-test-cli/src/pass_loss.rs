@@ -6,7 +6,9 @@
 //! The lost passes are the regressions of `--baseline-diff` (`not_passing::Check::regressions`: base oracle cases the
 //! base lists do not name, so they passed, that do not pass now). Which of them were flagged comes from the pass-rate
 //! report of the old pin (`--json`, its `flagged_passes` and each suite's), given as `--pass-loss-before FILE`.
-//! Pure functions; `main.rs` reads the file. Entry points: `Before::parse`, `table`.
+//! A line a pull request adds to a list for a case the base oracle had hides a lost pass from the regressions;
+//! `true_passes` finds the true ones among them for `--list-changes`. Pure functions; `main.rs` reads the file and
+//! fails on a true loss. Entry points: `Before::parse`, `table`, `true_passes`.
 
 use crate::oracle::CaseId;
 use std::collections::BTreeMap;
@@ -94,6 +96,13 @@ pub fn table(
     (lost, s)
 }
 
+/// The cases of `added` (lines a pull request adds to the list of app `suite` for cases the base oracle had, so they
+/// passed at the old pin) that were true passes there: each blocks the bump as a true regression does (ADR-081 decision
+/// 1b, `--list-changes REV --pass-loss-before FILE`).
+pub fn true_passes<'a>(suite: Option<&str>, added: &'a [CaseId], before: &Before) -> Vec<&'a CaseId> {
+    added.iter().filter(|id| before.flagged(suite, id).is_none()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,5 +155,15 @@ mod tests {
             )
         );
         assert!(Before::parse("{\"flagged_passes\": [{\"codeunit\": 1}]}").is_err());
+    }
+
+    /// A line a pull request adds for a case the base oracle had hides a lost pass from the regressions; a true pass
+    /// among them blocks as one does (ADR-081 decision 1b).
+    #[test]
+    fn accepted_lines_of_true_passes_are_found() {
+        let b = Before::parse(REPORT).unwrap();
+        let added = [id(1, "T"), id(3, "V"), id(2, "U")];
+        assert_eq!(true_passes(None, &added, &b), [&id(3, "V"), &id(2, "U")]);
+        assert_eq!(true_passes(Some("OnPrem"), &added, &b), [&id(1, "T"), &id(3, "V")]);
     }
 }

@@ -34,6 +34,9 @@ use al_testrun::{CaseId, Outcome};
 pub struct Entry {
     pub id: &'static str,
     pub awaiting: Awaiting,
+    /// `Info::awaited_cover_gates`: the awaited cases measure every shape the entry's gates run, so the bump removes a
+    /// REMOVE entry by itself (`awaiting_remove::plan`).
+    pub cover_gates: bool,
 }
 
 /// Every registry entry with `awaiting`, the oldest first (by `since`, then id).
@@ -43,7 +46,11 @@ pub fn entries() -> Vec<Entry> {
             .iter()
             .filter_map(|a| {
                 let i = a.info();
-                i.awaiting.map(|awaiting| Entry { id: i.id, awaiting })
+                i.awaiting.map(|awaiting| Entry {
+                    id: i.id,
+                    awaiting,
+                    cover_gates: i.awaited_cover_gates,
+                })
             })
             .collect(),
     )
@@ -74,6 +81,7 @@ pub fn with_extra(extra: Option<&str>) -> Result<Vec<Entry>, String> {
                 cases: Box::leak(cases.into_boxed_slice()),
                 since: Box::leak(since.to_string().into_boxed_str()),
             },
+            cover_gates: false,
         });
     }
     Ok(sorted(v))
@@ -616,6 +624,7 @@ mod tests {
         Entry {
             id,
             awaiting: Awaiting { since, ..A },
+            cover_gates: false,
         }
     }
 
@@ -728,7 +737,11 @@ mod tests {
                 missing: vec!["no-open-probe:R1Planned"],
             })
         );
-        let e = Entry { id: "a", awaiting: w };
+        let e = Entry {
+            id: "a",
+            awaiting: w,
+            cover_gates: false,
+        };
         assert_eq!(without_probe(&e.awaiting), vec!["no-open-probe:R1Planned"]);
         assert!(
             no_probe_warning(&e, &without_probe(&e.awaiting))

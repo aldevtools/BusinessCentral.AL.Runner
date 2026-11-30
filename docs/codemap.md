@@ -246,8 +246,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `args.rs`: Command-line parsing and the --help text. Entry: `parse`.
 - `awaiting.rs`: `--awaiting-assumptions [--summary]`. Entry: `with_extra`.
 - `awaiting_pending.rs`: `metrics/awaiting-pending.txt`, the serving-pending ratchet (ADR-081). Entry: `check`.
-- `awaiting_remove.rs`: The edits that remove a landed assumption (ADR-081). Entry: `edits`.
-- `pass_loss.rs`: The pass-loss table of a corpus bump (ADR-081). Entry: `table`.
+- `awaiting_remove.rs`: The removal of a landed assumption: automatic when safe, else printed edits (ADR-081). Entry: `plan`, `apply`, `edits`.
+- `pass_loss.rs`: The pass-loss table of a corpus bump and the true passes among added list lines (ADR-081). Entry: `table`, `true_passes`.
 - `config.rs`: Oracle/oracle.toml: versions, suites, corpus pin. Entry: `OracleFile`.
 - `corpus.rs`: Corpus discovery: test codeunits, their area folder and file. Entry: `discover`.
 - `coverage.rs`: The corpus coverage map. Entry: `collect_calls`.

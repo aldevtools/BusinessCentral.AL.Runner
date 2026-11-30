@@ -43,6 +43,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      # ADR-081 decision 2: tools/corpus_bump_area_issues.py opens or updates one runner issue per area.
+      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}

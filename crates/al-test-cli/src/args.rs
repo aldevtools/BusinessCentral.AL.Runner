@@ -28,7 +28,8 @@ pub struct Args {
     /// at REV (the base branch) does not have.
     pub list_new_cases: Option<String>,
     /// `--list-changes REV`: print how the not-passing lists changed against REV, then stop (the CI job summary); a line
-    /// added to a strict list (`strict_not_run.rs`) exits 3.
+    /// added to a strict list (`strict_not_run.rs`) exits 3; with `--pass-loss-before`, a line added for a true pass of
+    /// the old pin exits 5 (ADR-081 decision 1b).
     pub list_changes: Option<String>,
     /// `--update-work`: rewrite `metrics/<major>/work.json` from this run's counts (the work ratchet, `work.rs`).
     pub update_work: bool,
@@ -140,6 +141,9 @@ pub struct Args {
     /// `--update-awaiting-pending` (with `--awaiting-assumptions`): rewrite `metrics/awaiting-pending.txt`; it adds an
     /// id only at a new corpus pin (ADR-081, `awaiting_pending.rs`).
     pub update_awaiting_pending: bool,
+    /// `--apply-removals` (with `--awaiting-assumptions`): remove each landed entry whose removal plan is automatic
+    /// (ADR-081 decision 3, `awaiting_remove::plan`).
+    pub apply_removals: bool,
     /// `--pass-loss-before FILE` (with `--baseline-diff`): the `--json` report of the old pin (`pass-rate.json` names
     /// `pass-rate-<major>.json`); each version prints its pass-loss table (ADR-081, `pass_loss.rs`).
     pub pass_loss_before: Option<PathBuf>,
@@ -250,6 +254,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
         }
         if flag == "--update-awaiting-pending" {
             a.update_awaiting_pending = true;
+            continue;
+        }
+        if flag == "--apply-removals" {
+            a.apply_removals = true;
             continue;
         }
         if flag == "--top-assumptions" {
@@ -507,13 +515,15 @@ DIAGNOSE
                               area, and kept in metrics/awaiting-pending.txt (ADR-081); some files
                               present is a warning. Add --summary for one status line (count,
                               oldest first) without a run, --update-awaiting-pending to rewrite
-                              the pending list (adds only at a new corpus pin)
+                              the pending list (adds only at a new corpus pin), --apply-removals
+                              to remove each entry whose pin landed when its removal is
+                              automatic (awaited_cover_gates, mark statements only)
   --top-refusals-area FOLDER  the same for one corpus folder; also selects that folder
   --baseline-diff             per version and test app, by area: regressions (not listed, not passing),
                               stale lines to delete, the cases still listed, cases without an outcome
   --pass-loss-before FILE     with --baseline-diff: the --json report of the old corpus pin
                               (pass-rate.json names pass-rate-<major>.json); print the passes each
-                              version lost, true and flagged apart (ADR-081; true losses must be 0)
+                              version lost, true and flagged apart, and exit 1 on a true loss (ADR-081)
   --timings                   print how long loading, compiling and running took, and the slowest
                               test codeunits (the --json and --markdown reports always carry the
                               times); for the time per AL routine set AL_PROFILE=FILE (see the
@@ -539,7 +549,9 @@ NOT-PASSING LISTS (ADR-065) AND REPORTS
   --list-changes REV          print, as Markdown, the lines each list gained and lost against REV, the
                               gained ones split into new cases and accepted regressions (cases REV's oracle
                               had), then stop; exit 1 when a regression was accepted, exit 3 when a line was
-                              added to a strict list (metrics/<major>/strict-order-not-run.txt, which only shrinks)
+                              added to a strict list (metrics/<major>/strict-order-not-run.txt, which only shrinks);
+                              with --pass-loss-before FILE, exit 5 when a line was added for a true pass of the
+                              old pin (ADR-081: a true pass never becomes failed or not run)
   --update-work               rewrite metrics/<major>/work.json, the expected work counts, from this run
                               (refused unless the run is the full corpus without the compile cache)
   --no-ratchet                report only; do not check the not-passing lists
@@ -659,6 +671,7 @@ mod tests {
 
     #[test]
     fn assumptions_doc_is_a_flag() {
+        assert!(run(&["--apply-removals"]).unwrap().apply_removals);
         assert!(run(&["--assumptions-doc"]).unwrap().assumptions_doc);
         assert!(!run(&["--no-deps"]).unwrap().assumptions_doc);
     }
