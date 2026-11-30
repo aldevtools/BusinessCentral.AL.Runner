@@ -1,5 +1,6 @@
 // Neighbors of issue 9286 (follow-up of the review of pull request 9301): the Rename form of a temporary record after the
-// reads corpus pull request 1676 (BlobInsertUnloadedTempReads.al) measures, and after reads no cell measures yet. This
+// reads corpus pull request 1676 (BlobInsertUnloadedTempReads.al) measures; its second round measures the three
+// reads the tests named Unmeasured_* cover (T1_FindEqualsKeyNotSet, T1_FindSetNoNext, T1_RecordRefFindSet). This
 // change cites the cells and changes no answer, so every test gives the same answer on main and head. One test per
 // codeunit. Invented names only.
 table 50120 "TRF Row"
@@ -296,7 +297,7 @@ codeunit 50138 "TRF Case 09"
     var
         L: Codeunit "TRF Lib";
 
-    // not measured: Find('=') with the key not set (A1 read before), the T1 form.
+    // Find('=') with the key not set (A1 read before), the T1 form (T1_FindEqualsKeyNotSet of round 2).
     [Test]
     procedure Unmeasured_FindEqualsWithoutKey()
     var
@@ -320,7 +321,7 @@ codeunit 50139 "TRF Case 10"
     var
         L: Codeunit "TRF Lib";
 
-    // not measured: FindSet without Next on a filter, the T1 form.
+    // FindSet without Next on a filter, the T1 form (T1_FindSetNoNext of round 2).
     [Test]
     procedure Unmeasured_FindSetWithoutNext()
     var
@@ -345,7 +346,7 @@ codeunit 50140 "TRF Case 11"
     var
         L: Codeunit "TRF Lib";
 
-    // not measured: a RecordRef FindSet on a field filter and SetTable, the T1 form.
+    // A RecordRef FindSet on a field filter and SetTable, the T1 form (T1_RecordRefFindSet of round 2).
     [Test]
     procedure Unmeasured_RecordRefFindSet()
     var

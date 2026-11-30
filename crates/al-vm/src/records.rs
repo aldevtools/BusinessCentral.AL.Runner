@@ -41,6 +41,7 @@ mod sql_range;
 mod sql_range_code;
 pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
 use sql_range::InsertShape;
+pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
 mod nested_validate;
 mod running_call_xrec;
@@ -52,7 +53,7 @@ pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSit
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
-pub(crate) use by_value_view::{ByValueCall, EventArg, by_value_mark, primary_view};
+pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
 mod op_inner;
 mod own_rolled_back_modify;
 mod platform_rows;
@@ -829,7 +830,9 @@ impl Session {
             );
             return unsupported(self.order_unknown_refusal(&what, objects[e].app, None));
         }
-        for (o, r) in self.ext_triggers(t, name) {
+        let triggers = self.ext_triggers(t, name);
+        self.note_same_app_ext_order(t, name, &triggers);
+        for (o, r) in triggers {
             self.run_trigger(o, r, rec, xrec)?;
         }
         Ok(())
