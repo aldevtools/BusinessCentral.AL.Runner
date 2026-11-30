@@ -44,6 +44,15 @@ pub(crate) fn content(x: &dyn std::fmt::Debug) -> String {
     format!("{x:?}")
 }
 
+/// The record state the state comparisons compare: a clone without what is not the record's content, the temporary
+/// table's id (`temp_tables` numbers it) and the record methods the variable ran (al-builtins `MethodTrail`).
+pub(crate) fn compared(r: &RecordState) -> RecordState {
+    let mut view = r.clone();
+    view.temp_id = None;
+    view.methods = Default::default();
+    view
+}
+
 /// The renderer of one [`Session::state_lines`] call: what it numbered, and the lines it wrote for them.
 pub(crate) struct Render<'a> {
     session: &'a Session,
@@ -303,12 +312,9 @@ impl<'a> Render<'a> {
             ),
             _ => return Err("Record whose temporary flag and table disagree".into()),
         };
-        // A clone leaves out what is not the record's content (the temporary table's id, which `temp_tables` numbers,
-        // and the record methods the variable ran) and what a clone does not copy (the table globals, rendered below, the
-        // own read and the probed source).
-        let mut view = r.clone();
-        view.temp_id = None;
-        view.methods = Default::default();
+        // The view leaves out what a clone does not copy (the table globals, rendered below, the own read and the probed
+        // source).
+        let view = compared(&r);
         let mut text = format!(
             "{table}: {} own read {} probed {}",
             content(&view),
