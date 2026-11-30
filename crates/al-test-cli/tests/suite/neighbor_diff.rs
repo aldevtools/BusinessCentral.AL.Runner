@@ -817,3 +817,70 @@ fn the_main_run_gets_its_own_sidecar_when_the_sidecar_sources_differ() {
         "the main run drops ALRT_DOTNET_SIDECAR when its sidecar is its own"
     );
 }
+
+/// A test that passes clean on a head whose install baseline ran through an assumption rests on that assumption:
+/// its ASSUMED entry may name the baseline ids, and must name every new one.
+#[test]
+fn an_assumed_entry_of_a_test_counts_the_flagged_baseline_of_its_run() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", REFUSED), ("Z", "")]);
+    let head = junit_baseline(d.path(), "h.xml", "left-view-filter", &[("A", ""), ("Z", "")]);
+    let baseline = "<baseline>\tASSUMED left-view-filter\n";
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &head,
+        &format!("{baseline}P::A\tASSUMED left-view-filter\n"),
+    );
+    assert_eq!(code, 0, "{out}");
+    // An id that is neither the test's nor the baseline's still counts as missing.
+    let (code, out) = compare(d.path(), &main, &head, &format!("{baseline}P::A\tASSUMED other-id\n"));
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2 of 3 tests differ, 1 without an entry"), "{out}");
+    // A baseline id the entry leaves out is a new id of the head the entry does not name.
+    let two = junit_baseline(d.path(), "h2.xml", "left-view-filter,other-id", &[("A", ""), ("Z", "")]);
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &two,
+        "<baseline>\tASSUMED left-view-filter,other-id\nP::A\tASSUMED left-view-filter\n",
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2 of 3 tests differ, 1 without an entry"), "{out}");
+}
+
+/// The flagged baseline of a run covers a test only when the head ran it (pass or fail): a test the head did not run
+/// is never covered by an ASSUMED entry, or a whole suite refused after a flagged read would pass the check.
+#[test]
+fn an_assumed_entry_does_not_cover_a_test_the_head_did_not_run() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", "")]);
+    let head = junit_baseline(d.path(), "h.xml", "left-view-filter", &[("A", REFUSED)]);
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &head,
+        "<baseline>\tASSUMED left-view-filter\nP::A\tASSUMED left-view-filter\n",
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("MISSING"), "{out}");
+}
+
+/// A head that runs no test while main ran them is a difference per test, not a run that cannot be compared.
+#[test]
+fn a_head_that_runs_nothing_where_main_ran_is_a_difference_per_test() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", ""), ("B", "")]);
+    let head = junit(d.path(), "h.xml", &[("A", REFUSED), ("B", REFUSED)]);
+    let (code, out) = compare(d.path(), &main, &head, "");
+    assert_eq!(code, 1, "{out}");
+    assert!(!out.contains("not compared"), "{out}");
+    assert!(out.contains("2 of 2 tests differ, 2 without an entry"), "{out}");
+    let refused = "REFUSED First() on a part";
+    let (code, out) = compare(d.path(), &main, &head, &format!("P::A\t{refused}\nP::B\t{refused}\n"));
+    assert_eq!(code, 0, "{out}");
+    // The same holds the other way round: main ran nothing, head runs them.
+    let (code, out) = compare(d.path(), &head, &main, "");
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2 of 2 tests differ, 2 without an entry"), "{out}");
+}
