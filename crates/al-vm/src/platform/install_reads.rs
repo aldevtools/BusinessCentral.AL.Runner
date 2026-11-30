@@ -16,9 +16,9 @@
 //!
 //! And by corpus PR 1608 (merged 2026-11-30, 047751c5, not yet pinned: assumption `allobj-in-install`),
 //! tests/al-language/install-upgrade/install-triggers/Y79InstallUnrelated.al AoCheck :751-797 ([`ALL_OBJ`]): AllObj and
-//! AllObjWithCaption list every object of the installing app and of the apps installed before it, in both install orders
-//! of two apps with no dependency path, with the test session's App Package ID, and no Table, TableData or Codeunit row of
-//! an app installed later.
+//! AllObjWithCaption list every object of the installing app and of the apps installed before it, with the test session's
+//! App Package ID, and no Table, TableData or Codeunit row of an app installed later. Of two apps with no dependency path
+//! (CI installs A, D, B) it measures the one installed first (D) and the one installed second (B), each once.
 //!
 //! So a read of CodeUnit Metadata, AllObj or AllObjWithCaption observes the presence of exactly the apps whose rows pass
 //! its key or filters in the test session's listing, and a Feature Key read observes no app: each read notes that to the
@@ -42,7 +42,7 @@
 //!
 //! Entry point: `Providers::install_listing`.
 
-use super::mat::{Entry, Mat};
+use super::mat::Mat;
 use super::{InstallView, Listed, Providers, Virtual, pos};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
@@ -95,9 +95,9 @@ const CODEUNIT_METADATA: Spec = Spec {
 /// AllObj and AllObjWithCaption (Y79InstallUnrelated.al AoCheck :751-797, corpus PR 1608): Object Type, Object ID and App
 /// Package ID. Every object of the installing app and of an app installed before it is listed (TryCounts: the rows per App
 /// Package ID are the test session's); the Table, TableData and Codeunit rows of an app installed after it are not
-/// (AllObjRow, CaptionRow), its other rows are not measured. B and D have no dependency path, and both install orders are
-/// measured: an app of unknown order is listed as installed before, and the read meets it (`footprint_served_read`), so
-/// the order proof runs the other order too.
+/// (AllObjRow, CaptionRow), its other rows are not measured. B and D have no dependency path; CI installs A, D, B, so the
+/// app installed first (D) and the app installed second (B) are each measured once: an app of unknown order is listed as
+/// installed before, and the read meets it (`footprint_served_read`), so the order proof runs the other order too.
 ///
 /// And by the AllObj columns probe (assumption `allobj-in-install`; AllObjInstallColumns.al): every column of the Table and
 /// TableData rows of the installing app, of an app installed before it (Base Application's Contact too) and of the
@@ -286,7 +286,8 @@ impl Providers {
         }
         // A kept row holds the test session's values in the columns the probe did not read. While the install order of
         // an app is not known, only a probe that measured them in both orders serves them ([`Spec::rest_in_both_orders`]);
-        // a Count returns no row, so no such column reaches code (PR 1608 TryCounts counts per App Package ID in both orders).
+        // a Count returns no row, so no such column reaches code (PR 1608 TryCounts counts per App Package ID in the
+        // installs of D and B, the first and the second installed of two apps with no dependency path).
         if met.partial {
             if view.order_unknown.is_empty() || spec.rest_in_both_orders || count {
                 assume(Assumption::ProviderTablesInInstallUnmeasured);
@@ -413,7 +414,8 @@ impl InstallListing {
                 None => met.unmeasured = true,
             }
         }
-        // The rows of an app not installed yet are left out. Only the kept rows are needed to answer the read.
+        // The rows of an app not installed yet are left out. Only the kept rows are needed to answer the read; each keeps
+        // the marks of its entry in the listing.
         if !met.unmeasured && left_out {
             let entries = kept
                 .iter()
@@ -422,7 +424,7 @@ impl InstallListing {
                     self.row_app(t, spec, view, r)
                         .is_some_and(|(_, s)| s != AppState::After)
                 })
-                .map(|r| Entry::ok((*r).clone()))
+                .filter_map(|r| self.full.entry_of(t, &t.primary_key(r)))
                 .collect();
             met.own = Some(Listed::Own(Rc::new(Mat::new(t, entries))));
         }
