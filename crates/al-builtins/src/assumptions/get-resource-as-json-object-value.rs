@@ -4,7 +4,7 @@ GetResourceAsJsonObjectValue => {
     tests: "No Microsoft test. al-runner issue 6924: the CHF test app of an outside suite reads its eval resources in install code. al-runner issue 9817.",
     probe: "Corpus PR PROBE_PR: `GetResourceAsJson` of a resource that holds a JSON object, asserted with `WriteTo`.",
     awaiting: Awaiting {
-        issues: &[9817],
+        issues: &[6924, 9817],
         cases: &["no-open-probe:NavAppResourceReads"],
         since: "2026-11-30",
     },
