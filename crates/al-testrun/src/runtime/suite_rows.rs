@@ -57,8 +57,28 @@ fn object_of(program: &al_ir::Program, kind: al_ir::ObjKind, id: u32) -> Option<
 
 /// Writes the suite row for runner `runner` and the lines of test codeunit `object`: one codeunit line and one line per
 /// `[Test]` method in declaration order, `Run` true only for `selected` (routine indices). The value is a "Test Method
-/// Line" record whose "Test Suite" names the suite, as page 130455 passes its record to `RunNextTest`.
-pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selected: &[usize]) -> Result<Value, String> {
+/// Line" record whose "Test Suite" names the suite, as page 130455 passes its record to `RunNextTest`. With it, every
+/// assumption entry the step marked (a served read of a kept login cache, a read of an instance another entry marks, ...):
+/// each test of the unit runs on what the step read, and the runner clears the marks before each test (`run.rs`), so the
+/// caller hands them to every test (`al_runner.rs` `Steps::before`, runner issue 9740). The marks made before the step
+/// stay.
+pub(crate) fn write(
+    session: &mut Session,
+    runner: usize,
+    object: usize,
+    selected: &[usize],
+) -> Result<(Value, Vec<al_builtins::assumptions::Assumption>), String> {
+    use al_builtins::assumptions as a;
+    let before = a::take_hit_bits();
+    let written = write_rows(session, runner, object, selected);
+    let marked = a::take_hits();
+    a::add_hit_bits(before);
+    marked.iter().copied().for_each(a::assume);
+    written.map(|rec| (rec, marked))
+}
+
+/// [`write`] but for the marks.
+fn write_rows(session: &mut Session, runner: usize, object: usize, selected: &[usize]) -> Result<Value, String> {
     let engine = session.engine.clone();
     let program = &engine.program;
     let (Some(lines), Some(suites)) = (
@@ -101,9 +121,6 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     // a global of an instance with the mark of such an entry; the instances whose global `uses` wrote lose that mark for
     // the refusal either way.
     let kept = |session: &mut Session, uses: &al_vm::MarkedUses, what: &dyn Fn() -> String| {
-        let entry_of = |session: &Session, c: usize| {
-            (crate::partner_login::ROW_STEP_KEPT.iter().copied()).find(|&a| session.single_holds_assumed(c, a))
-        };
         let text = |did: &str, c: usize, a: al_builtins::assumptions::Assumption| {
             format!(
                 "{} {did} the state of {}, a login cache kept through assumption {}, a shape no probe measured",
@@ -126,9 +143,11 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     let held = crate::partner_login::row_step_held(session).next().is_some();
     for t in [lines, suites] {
         let name = &program.objects[t].name;
-        let before = held.then(|| (session.left_stamp(), session.store_mut().change_counter()));
+        let before = held.then(|| BeforeAsk::of(session, t));
         let asked = session.ask_database_triggers(t).map_err(refused)?;
-        if !before.is_some_and(|(stamp, since)| ask_left_nothing(session, &asked, &stamp, since)) {
+        // A served read marked its entry when it ran ([`write`] hands the mark to the tests, also when a later write
+        // refuses the cache).
+        if !before.is_some_and(|before| ask_left_nothing(session, &asked, &before)) {
             kept(session, &asked.uses, &|| {
                 format!("the Global Triggers setup of table \"{name}\"")
             })?;
@@ -147,19 +166,72 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     Ok(rec)
 }
 
-/// Whether a setup ask of a Test Runner table that read a kept login cache (`write`) is served: it turned on no database
-/// event and no Rename bit, wrote no global of any codeunit instance, and left the session as `before` (taken before it,
-/// with the store's change counter `since`) found it: the same SingleInstance codeunits and globals, session language,
-/// WorkDate, number sequences, isolated storage, Random sequence, manual bindings and group 1 filters, no row written,
-/// no platform table write pending, and no live manual binding, whose instance's temporary rows no stamp takes. NP
-/// Retail's asks of 130450 and 130451 have this shape (measured on its suite, PR 9703 round 4); every other shape is
-/// refused (`write`).
-fn ask_left_nothing(
-    session: &mut Session,
-    asked: &al_vm::TriggersAsked,
-    before: &al_vm::LeftStamp,
+/// The session before a setup ask of Test Runner table `table` (object index), for [`ask_left_nothing`]: what code left
+/// (al-vm `stop_left.rs` `BeforeCode`), the store's change counter, whether the table's setup was asked already, the
+/// setups of the other tables, the open transaction but for its count of database reads, and what the ends of
+/// transactions and the transaction type left (al-vm `stop_left.rs` `tx_ends_line`).
+pub(super) struct BeforeAsk {
+    code: al_vm::stop_left::BeforeCode,
     since: u64,
-) -> bool {
+    table: usize,
+    cached: bool,
+    setups: String,
+    tx: String,
+    ended: String,
+}
+
+impl BeforeAsk {
+    pub(super) fn of(session: &mut Session, table: usize) -> Self {
+        BeforeAsk {
+            code: session.before_code(),
+            since: session.store_mut().change_counter(),
+            table,
+            cached: session.global_setup_cached(table),
+            setups: session.global_setups_line_without(table),
+            tx: session.open_tx_line_but_reads(),
+            ended: session.tx_ends_line(),
+        }
+    }
+
+    /// Whether the row `field` of the session field table, changed by the ask or holding state before it, holds only the
+    /// ask's own effect, which `write` gives no test code to read:
+    /// - `events.global_setups`: the setup of the asked table was not cached before, and the setups of every other table
+    ///   are as they were. The new entry is the ask's answer, which turns nothing on ([`ask_left_nothing`]), so a later
+    ///   write of the table runs no global trigger with or without it (al-vm `globaltriggers.rs` `global_known_off`).
+    /// - `tx.open`: the open transaction is as it was but for its count of database reads (al-vm `stop_left.rs`
+    ///   `open_tx_line_but_reads`): the ask added no write, lock, locking read, read after a rollback or deferred error
+    ///   (and ended no transaction, [`ask_left_nothing`]).
+    ///   Before the second table's ask it holds the step's own reset of the first table. `write` ends with the runner's
+    ///   own Commit, which clears it before any test code runs. Until then the step's deletes and inserts run on it; of
+    ///   what the ask added, only the count of database reads is there, and its one reader, the locking read cell of the
+    ///   stale-buffer rule, gives no cell and refuses with more than one read (al-vm `records/locking_read_cells.rs`
+    ///   `locking_read_cell`, `records/stale_rule.rs` `stale_verdict`).
+    ///
+    /// Every other row is none.
+    pub(super) fn own_effect(&self, session: &Session, field: &str) -> bool {
+        match (field, self.cached) {
+            ("events.global_setups", false) => session.global_setups_line_without(self.table) == self.setups,
+            ("tx.open", _) => session.open_tx_line_but_reads() == self.tx,
+            _ => false,
+        }
+    }
+}
+
+/// Whether a setup ask of a Test Runner table that read a kept login cache (`write`) is served: it turned on no database
+/// event and no Rename bit; it wrote no global of any codeunit instance by an assignment, `Clear`/`ClearAll`, a record
+/// assigned in place, a builtin's write-back or a `var` write-back (al-vm `MarkedUses::wrote_global`; a field write
+/// `G.F := x` on a global record is none of these, and shows only in the stamp's SingleInstance globals); and it left
+/// nothing (al-vm `stop_left.rs` `CodeLeft::is_nothing`, read against `before` without a set-back): every SingleInstance
+/// codeunit and global, the session language, WorkDate, manual bindings, number sequences, isolated storage, Random
+/// sequence and group 1 filters, and every row of the session field table (the last error, the notifications sent and
+/// the rest of the UI state, ...) but the two rows of the ask's own effect ([`BeforeAsk::own_effect`]), the noted
+/// isolated storage keys and the count of bound instances, hold what they held; besides, no row was written since the
+/// store's change counter, no platform table write is pending, no manual binding is live, whose instance's temporary
+/// rows no stamp takes, and the ask ended no transaction (no Commit, no rollback) and set no transaction type
+/// (`BeforeAsk::ended`), which no row compares: a Commit on a clear transaction leaves every row as it was. NP Retail's
+/// asks of 130450 and 130451 have this shape (measured on its suite, PR 9703 rounds 4 to 6: the two own rows change, no
+/// other); every other shape is refused (`write`).
+fn ask_left_nothing(session: &mut Session, asked: &al_vm::TriggersAsked, before: &BeforeAsk) -> bool {
     let al_vm::TriggersAsked {
         turns_on: false,
         uses: al_vm::MarkedUses {
@@ -169,14 +241,17 @@ fn ask_left_nothing(
     else {
         return false;
     };
-    let after = session.left_stamp();
+    let nothing = (session.code_left(&before.code, &|s, f| before.own_effect(s, f))).is_nothing();
     let unbound = session.bound_subscriptions().is_empty();
     let store = session.store_mut();
-    let rows = (store.tables_changed_since(since), store.virtual_write_pending());
-    before.changed(&after) == al_vm::LeftChange::default()
-        && before.group1_changed(&after).is_empty()
-        && rows == (Default::default(), false)
-        && unbound
+    let rows = (store.tables_changed_since(before.since), store.virtual_write_pending());
+    let ended = session.tx_ends_line() == before.ended;
+    nothing && rows == (Default::default(), false) && unbound && ended
+}
+
+/// The entry of `partner_login::ROW_STEP_KEPT` whose mark the single instance of codeunit `c` carries.
+fn entry_of(session: &Session, c: usize) -> Option<al_builtins::assumptions::Assumption> {
+    (crate::partner_login::ROW_STEP_KEPT.iter().copied()).find(|&a| session.single_holds_assumed(c, a))
 }
 
 /// Inserts the suite row of runner `runner` and the lines of test codeunit `object` ([`write`]).

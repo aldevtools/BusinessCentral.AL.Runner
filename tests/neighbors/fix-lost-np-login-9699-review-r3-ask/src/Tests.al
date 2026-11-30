@@ -7,7 +7,7 @@
 // cache (it stores the value in another codeunit, or flips a global of the cache from it) refuse every unit of the
 // session on head and on main, so no test of an app next to them passes and the runs cannot be compared: the Rust tests
 // `a_runner_table_ask_that_stores_a_kept_read_elsewhere_and_turns_nothing_on_refuses_the_rows` and
-// `a_runner_table_ask_that_flips_a_kept_global_and_turns_nothing_on_refuses_the_rows` (al-testrun `suite_rows_tests.rs`)
+// `a_runner_table_ask_that_reads_a_kept_global_and_leaves_anything_refuses_the_rows` (al-testrun `suite_rows_tests.rs`)
 // reach them.
 codeunit 61480 "NR Install"
 {
