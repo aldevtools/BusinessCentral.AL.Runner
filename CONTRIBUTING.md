@@ -161,7 +161,7 @@ check them. The review then takes fewer rounds.
    For a shape no corpus test measures, write the probe that measures it. Do not ship it and narrow it later.
    Build the probe as one small standalone extension that proves the behavior on a local BC. Translate it into
    the corpus case. Corpus CI then confirms it. If the corpus case behaves differently from the extension,
-   analyze why and report it in the pull request. Do not change the case until it passes.
+   analyze why and report it in the pull request. Do not change the case just to make it pass.
    If the set of shapes has no clear end (for example "every type"), limit the change to the measured shapes.
    The full list of what review keeps finding is in
    [docs/agents/recurring-findings.md](docs/agents/recurring-findings.md).
