@@ -15,7 +15,12 @@
 //! - **S changed nothing its caller sees:** every `var` argument it gets (other than `Sender`) holds a plain value, and it
 //!   holds the same value after S, every other argument is a plain value or a record (a copy) (al-runner issue 6972: a trigger setup subscriber that answers from its own app's empty
 //!   setup table through a SingleInstance cache leaves the flags as they were), and S entered no codeunit of another app
-//!   that holds state, beyond what the next point allows.
+//!   that holds state, beyond what the next point allows. A SingleInstance codeunit of another app counts only when S
+//!   changed it (al-runner issue 9574): one of its globals holds another value after S than before (or than a new
+//!   instance holds, when S made it), or the manual bindings changed. Each global compares as a plain value, or as the
+//!   same codeunit instance whose globals compare the same way; any other kind of value counts as changed. Its globals left as they were, the code after S
+//!   reads the same instance whether S ran or not, so entering it changes nothing (a memo the install code filled before
+//!   the event, which S only reads, is such a case).
 //! - **Or S only handed something to `Sender`** (al-runner issue 6644 a, `Sender.Register(MyLogger)` of System
 //!   Application's "Telemetry Loggers"): S entered state of a codeunit of the publisher's app that is not SingleInstance,
 //!   so the change lives in the publisher's instance and ends with it. What the publisher then calls on what S handed
@@ -60,6 +65,9 @@ pub(crate) struct TrialState {
     pub read: BTreeSet<u32>,
     /// Apps whose subscriber handed something to its publisher: their code writes no row until the next app installs.
     pub guarded: BTreeSet<u32>,
+    /// Per SingleInstance codeunit (object index), the state of its globals ([`state_key`]) when the trial started, or
+    /// when the trial made the instance ([`Session::trial_made`]): what `trial_end` compares them with.
+    pub singles: std::collections::HashMap<usize, Vec<Option<Vec<u8>>>>,
 }
 
 /// What a trial showed.
@@ -80,6 +88,8 @@ pub(crate) struct Watch {
     uncommitted: bool,
     outer_trace: Option<Touches>,
     outer_on: bool,
+    /// The bound instances when the trial started, oldest binding first.
+    bound: Vec<*const std::cell::RefCell<al_builtins::value::Instance>>,
 }
 
 /// Whether `v` is a plain value whose equality before and after says whether S changed it.
@@ -106,6 +116,42 @@ fn plain(v: &Value) -> bool {
     )
 }
 
+/// The state of each global of `inst` ([`state_key`]).
+fn globals_state(inst: &std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>) -> Vec<Option<Vec<u8>>> {
+    let Ok(i) = inst.try_borrow() else {
+        return Vec::new();
+    };
+    (i.globals.iter())
+        .map(|v| {
+            let mut out = Vec::new();
+            state_key(v, 0, &mut out).then_some(out)
+        })
+        .collect()
+}
+
+/// Appends a key of `v` that two states share only when they are the same: a plain value by its encoding, a codeunit by
+/// its instance and, inside it, the keys of its globals (code reached through the instance reads them). False for every
+/// other kind of value, and past a depth of 4: such a global counts as changed (`Session::single_changed`).
+fn state_key(v: &Value, depth: u8, out: &mut Vec<u8>) -> bool {
+    if depth > 4 {
+        return false;
+    }
+    match v {
+        Value::Codeunit(c) => {
+            let Ok(i) = c.try_borrow() else { return false };
+            out.push(1);
+            out.extend_from_slice(&(std::rc::Rc::as_ptr(c) as usize as u64).to_le_bytes());
+            out.extend_from_slice(&(i.globals.len() as u64).to_le_bytes());
+            i.globals.iter().all(|g| state_key(g, depth + 1, out))
+        }
+        v if plain(v) => {
+            out.push(0);
+            al_builtins::value_codec::encode(v, out)
+        }
+        _ => false,
+    }
+}
+
 /// Whether two plain values are the same (their encodings agree).
 fn same(a: &Value, b: &Value) -> bool {
     let (mut x, mut y) = (Vec::new(), Vec::new());
@@ -121,6 +167,7 @@ impl Session {
         t.depth += 1;
         t.wrote = None;
         t.read.clear();
+        t.singles = (self.singletons.iter()).map(|(o, i)| (*o, globals_state(i))).collect();
         let outer_trace = self.coverage.impact.borrow_mut().replace(Touches::default());
         let outer_on = std::mem::replace(&mut self.coverage.impact_on, true);
         Watch {
@@ -132,7 +179,58 @@ impl Session {
             uncommitted: self.store.has_uncommitted(),
             outer_trace,
             outer_on,
+            bound: self.bound_now(),
         }
+    }
+
+    /// The bound instances now, oldest binding first.
+    fn bound_now(&self) -> Vec<*const std::cell::RefCell<al_builtins::value::Instance>> {
+        (self.events.bindings.iter())
+            .filter_map(|b| b.instance.upgrade())
+            .map(|i| std::rc::Rc::as_ptr(&i))
+            .collect()
+    }
+
+    /// A SingleInstance codeunit's instance was just made (`interp.rs` `shared_instance`): during a trial its globals as
+    /// new are what `trial_end` compares them with.
+    pub(crate) fn trial_made(
+        &mut self,
+        object: usize,
+        inst: &std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
+    ) {
+        if self.events.trial.depth > 0 {
+            let state = globals_state(inst);
+            self.events.trial.singles.entry(object).or_insert(state);
+        }
+    }
+
+    /// Why entering SingleInstance codeunit `object` during the trial may change what the code after it reads, or `None`
+    /// when its globals and the bindings are as they were (module comment; `singles` and `bound` from the trial's start).
+    fn single_changed(
+        &self,
+        object: usize,
+        singles: &std::collections::HashMap<usize, Vec<Option<Vec<u8>>>>,
+        bound: &[*const std::cell::RefCell<al_builtins::value::Instance>],
+    ) -> Option<String> {
+        let obj = &self.engine.program.objects[object];
+        let holds = format!("it enters {}, which holds state", obj.name);
+        let (Some(before), Some(now)) = (singles.get(&object), self.singletons.get(&object)) else {
+            return Some(holds);
+        };
+        if self.bound_now() != bound {
+            return Some(holds);
+        }
+        let now = globals_state(now);
+        if now.len() != before.len() {
+            return Some(holds);
+        }
+        let kept = |b: &Option<Vec<u8>>, a: &Option<Vec<u8>>| b.is_some() && b == a;
+        let changed = (before.iter().zip(&now)).position(|(b, a)| !kept(b, a))?;
+        let global = obj.globals.get(changed).map_or("?", |g| g.name.as_str());
+        Some(match (&before[changed], &now[changed]) {
+            (Some(_), Some(_)) => format!("{holds}, and changes its global {global}"),
+            _ => format!("{holds}, and its global {global} holds a value the trial does not compare"),
+        })
     }
 
     /// Ends a trial of subscriber `(object, routine)` that got `before` and gave back `after` (`by_var`, `sender`: per
@@ -149,6 +247,7 @@ impl Session {
         sender: &[bool],
         publisher: usize,
     ) -> Result<Verdict, String> {
+        let singles = std::mem::take(&mut self.events.trial.singles);
         let touched = std::mem::replace(&mut *self.coverage.impact.borrow_mut(), w.outer_trace).unwrap_or_default();
         self.coverage.impact_on = w.outer_on;
         if let Some(outer) = self.coverage.impact.borrow_mut().as_mut() {
@@ -234,6 +333,12 @@ impl Session {
             {
                 handed = true;
                 continue;
+            }
+            if single {
+                match self.single_changed(o, &singles, &w.bound) {
+                    None => continue,
+                    Some(why) => return Err(why),
+                }
             }
             return Err(format!("it enters {}, which holds state", obj.name));
         }

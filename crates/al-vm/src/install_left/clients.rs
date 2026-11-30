@@ -218,6 +218,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         wrote,
         read,
         guarded,
+        singles,
     } = trial;
     vec![
         reads::live_as_new(
@@ -287,6 +288,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(wrote.is_none(), "events.trial.wrote"),
         reads::as_new(read.is_empty(), "events.trial.read"),
         reads::as_new(guarded.is_empty(), "events.trial.guarded"),
+        reads::as_new(singles.is_empty(), "events.trial.singles"),
     ]
 }
 
