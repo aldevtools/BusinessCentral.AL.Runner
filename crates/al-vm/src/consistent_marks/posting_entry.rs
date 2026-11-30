@@ -9,7 +9,17 @@
 //! Application, by app id. The evidence is the five Microsoft tests that
 //! reach them and pass on real BC (assumption `guarded-run-consistent-preview-posting`).
 //!
-//! Entry point: `Session::posting_entry` (by `Session::preview_run_end`).
+//!
+//! The DocView arms of `preview_run_end` (the Document page's preview, and its Post action) are served with uses of the
+//! variables that mark (a record method or a buffer write after their `Consistent`), with any lifted marks and with uses of
+//! other variables only from the purchase entry points: the preview's `Purchase` entry, and the Post action's guarded run
+//! of codeunit 91 "Purch.-Post (Yes/No)" by the procedure `SendToPosting` of table 38 "Purchase Header"
+//! (`Session::purchase_post_entry`). The deep cells of corpus PR 1709 (`Doc_*_DeepHolders` and
+//! `Post_InvoiceCard_DeepHoldersCommitsThenFieldError`, codeunits 88468-88475 :1037-:1349) measure that call structure: a
+//! posting codeunit's global entry record that marks, inserts and marks again, and lifts; the Microsoft tests of codeunits
+//! 134762 and 134328 that reach these entries pass on real BC (assumption `guarded-run-consistent-preview-purchase`).
+//!
+//! Entry points: `Session::posting_entry`, `Session::purchase_post_entry` (by `Session::preview_run_end`).
 
 use super::RunStart;
 use crate::Session;
@@ -26,6 +36,9 @@ pub(super) enum PostingEntry {
     /// Codeunit 81 "Sales-Post (Yes/No)" runs codeunit 80 "Sales-Post" (codeunit 137050, SalesPreviewDoesNotCommitShipment):
     /// NoFilter.
     Sales,
+    /// Codeunit 91 "Purch.-Post (Yes/No)" runs codeunit 90 "Purch.-Post" (codeunit 134762, the Purchase document previews):
+    /// DocView.
+    Purchase,
 }
 
 /// The publisher frame, the subscriber and the run codeunit of each entry: (object id, object name, procedure name).
@@ -33,7 +46,7 @@ const PUBLISHER: (u32, &str, &str) = (19, "Gen. Jnl.-Post Preview", "OnRunPrevie
 const PUBLISHER_CALLER: &str = "RunPreview";
 /// An object by id and name.
 type Object = (u32, &'static str);
-const ENTRIES: [(PostingEntry, Object, Object); 3] = [
+const ENTRIES: [(PostingEntry, Object, Object); 4] = [
     (
         PostingEntry::WhseActivity,
         (7323, "Whse.-Act.-Post (Yes/No)"),
@@ -45,12 +58,53 @@ const ENTRIES: [(PostingEntry, Object, Object); 3] = [
         (5763, "Whse.-Post Shipment"),
     ),
     (PostingEntry::Sales, (81, "Sales-Post (Yes/No)"), (80, "Sales-Post")),
+    (
+        PostingEntry::Purchase,
+        (91, "Purch.-Post (Yes/No)"),
+        (90, "Purch.-Post"),
+    ),
 ];
+/// The Post action's entry: the table procedure that runs the posting codeunit guarded, and that codeunit.
+const POST_CALLER: (u32, &str, &str) = (38, "Purchase Header", "SendToPosting");
+const POST_RUN: Object = (91, "Purch.-Post (Yes/No)");
 const SUBSCRIBER: &str = "OnRunPreview";
 
 impl Session {
     /// The posting entry point the guarded run `start` was opened from; `None` for any other frame chain.
     pub(super) fn posting_entry(&self, start: &RunStart) -> Option<PostingEntry> {
+        let (frame, run) = self.base_frames(start)?;
+        let (caller, publisher, raiser) = (frame(1)?, frame(2)?, frame(3)?);
+        let chain_is = publisher == (PUBLISHER.0, PUBLISHER.1, PUBLISHER.2, true)
+            && raiser == (PUBLISHER.0, PUBLISHER.1, PUBLISHER_CALLER, false);
+        ENTRIES
+            .iter()
+            .find_map(|&(entry, (sub_id, sub_name), (run_id, run_name))| {
+                let measured = chain_is && caller == (sub_id, sub_name, SUBSCRIBER, false) && run == (run_id, run_name);
+                measured.then_some(entry)
+            })
+    }
+
+    /// Whether the guarded run `start` is the Post action's run of codeunit 91 "Purch.-Post (Yes/No)" by the procedure
+    /// `SendToPosting` of table 38 "Purchase Header", not called as an event subscriber, every object of Microsoft's Base
+    /// Application.
+    pub(super) fn purchase_post_entry(&self, start: &RunStart) -> bool {
+        self.base_frames(start).is_some_and(|(frame, run)| {
+            frame(1) == Some((POST_CALLER.0, POST_CALLER.1, POST_CALLER.2, false)) && run == POST_RUN
+        })
+    }
+
+    /// The frames below the guarded run `start` (`frame(depth)`: object id, object name, procedure name, called as an event
+    /// subscriber; `None` past the stack or for an object outside Microsoft's Base Application) and the run codeunit's id and
+    /// name; `None` when the frames as the run ended are not those below it as it started, or the run codeunit is outside
+    /// the Base Application.
+    #[allow(clippy::type_complexity)]
+    fn base_frames<'s>(
+        &'s self,
+        start: &'s RunStart<'_>,
+    ) -> Option<(
+        impl Fn(usize) -> Option<(u32, &'s str, &'s str, bool)> + 's,
+        (u32, &'s str),
+    )> {
         if !self.caller_frames_on_top(start) {
             return None;
         }
@@ -64,7 +118,7 @@ impl Session {
                 .is_some_and(|app| app.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID))
         };
         let objects = &program.objects;
-        let frame = |depth: usize| -> Option<(u32, &str, &str, bool)> {
+        let frame = move |depth: usize| -> Option<(u32, &'s str, &'s str, bool)> {
             let at = start.caller_frame.checked_sub(depth)?;
             let (object, call) = (&objects[*self.frames.get(at)?], self.call_stack.get(at)?);
             if !in_base_application(object) {
@@ -77,20 +131,10 @@ impl Session {
                 call.event,
             ))
         };
-        let (caller, publisher, raiser) = (frame(1)?, frame(2)?, frame(3)?);
         let run = &objects[start.run_object];
         if !in_base_application(run) {
             return None;
         }
-        let chain_is = publisher == (PUBLISHER.0, PUBLISHER.1, PUBLISHER.2, true)
-            && raiser == (PUBLISHER.0, PUBLISHER.1, PUBLISHER_CALLER, false);
-        ENTRIES
-            .iter()
-            .find_map(|&(entry, (sub_id, sub_name), (run_id, run_name))| {
-                let measured = chain_is
-                    && caller == (sub_id, sub_name, SUBSCRIBER, false)
-                    && (run.id, run.name.as_str()) == (Some(run_id), run_name);
-                measured.then_some(entry)
-            })
+        Some((frame, (run.id?, run.name.as_str())))
     }
 }
