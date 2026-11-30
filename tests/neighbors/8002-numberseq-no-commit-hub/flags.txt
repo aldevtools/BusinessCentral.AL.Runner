@@ -1,0 +1,3 @@
+# BC's TestRunnerHub with RequiredTestIsolation = Function on the test codeunits; cells of corpus PR 1749.
+--isolation
+required
