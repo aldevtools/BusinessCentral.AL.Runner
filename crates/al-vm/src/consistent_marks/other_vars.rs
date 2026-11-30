@@ -1,6 +1,6 @@
 //! What a guarded `Codeunit.Run` did with record variables that never set, released or marked again a mark, after a mark
 //! was set inside it: the record methods and field writes the cells of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al
-//! at 3c4f215ee, codeunit 88480 "GRV OV Steps" :1293, cells `OV_<Path>_<Category>_<Table>_<Arm>` :2657-:5713) run on such a
+//! at 9f6ebb6c3, codeunit 88480 "GRV OV Steps" :1350, cells `OV_<Path>_<Category>_<Table>_<Arm>` :3082-:6138) run on such a
 //! variable between the marks and after the last `Consistent` (`GuardedBody::other_use`). `preview_args.rs` serves a run with
 //! such uses only on the two paths the cells measure, and only when every use is one they measure.
 //!
@@ -69,15 +69,15 @@ impl OtherUses {
 /// How AL code wrote a field of a record buffer (`Session::note_write_after_consistent`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum BufferWrite {
-    /// `Rec.Field := value` (`Store::Assign`), as the write, bulk and OnValidate steps do (`OpV` :1356-:1382,
-    /// `GRV V` Name OnValidate `Upper := UpperCase(Name)` :311).
+    /// `Rec.Field := value` (`Store::Assign`), as the write, bulk and OnValidate steps do (`OpV` :1414-:1440,
+    /// `GRV V` Name OnValidate `Upper := UpperCase(Name)` :328).
     FieldAssign,
     /// A compound assignment, a `var` argument's write-back, `Evaluate`, a record assignment or `RecordRef.SetTable`.
     Other,
 }
 
-/// Whether the cells run `method` with these arguments on a variable that never marks (`OpV`, `OpU` :1322-:1500, `ofe-v`,
-/// `ofe-u` :1300-:1309): read `Get`, `FindFirst`, `FindLast`, `Find('-')`, `FindSet()`, `Next()`, `IsEmpty`, `Count`;
+/// Whether the cells run `method` with these arguments on a variable that never marks (`OpV`, `OpU` :1379-:1910, `ofe-v`,
+/// `ofe-u` :1357-:1366): read `Get`, `FindFirst`, `FindLast`, `Find('-')`, `FindSet()`, `Next()`, `IsEmpty`, `Count`;
 /// filter `SetRange` with one or two values, `SetFilter`, `SetCurrentKey`, `FilterGroup(n)`, `Reset`; write `Init`,
 /// `Insert(RunTrigger)`, `Insert()`, `Modify(RunTrigger)`, `Delete(RunTrigger)`; bulk `ModifyAll(Field, Value, RunTrigger)`,
 /// `DeleteAll(RunTrigger)`; `Validate(Field, Value)`; `TestField(Field[, Value])`; `LockTable()`; `Copy(Rec)`,
@@ -164,10 +164,10 @@ impl Session {
     }
 
     /// Whether the variable of the table with object index `table` that a record method or a write just reached is, as in
-    /// the cells, a declared local of a codeunit procedure (`GRV Steps.DoSteps` :683-:700, its `ferr` step :741-:745) or
-    /// such a local handed on by `var` parameters of codeunit procedures (`GRV OV Steps.DoStep` :1295 to `OpV` :1322), the
+    /// the cells, a declared local of a codeunit procedure (`GRV Steps.DoSteps` :704-:721, its `ferr` step :766-:770) or
+    /// such a local handed on by `var` parameters of codeunit procedures (`GRV OV Steps.DoStep` :1352 to `OpV` :1379), the
     /// innermost frame possibly a trigger of that table on its own Rec (Name OnValidate, OnInsert, OnModify, OnDelete of
-    /// `GRV V` :307-:345): from the innermost frame down, a trigger of the table declaring no variable of it, then
+    /// `GRV V` :324-:362): from the innermost frame down, a trigger of the table declaring no variable of it, then
     /// codeunit procedures (not triggers, of codeunits without a TableNo Rec) declaring parameters of the table and no local
     /// of it, then one declaring locals of it and no parameter of it; none of those objects declares a global or an array of
     /// the table. A global of a codeunit (a posting codeunit's entry record, a holder's `W`) and every other path is not.

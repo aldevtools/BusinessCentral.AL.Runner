@@ -41,7 +41,7 @@ impl Session {
         list_or_document && page.is_some_and(|p| p.extensions.is_empty())
     }
 
-    /// The page object is a Document page that no page extension extends (the pages of corpus PR 1709, :395-:615).
+    /// The page object is a Document page that no page extension extends (the pages of corpus PR 1709, :412-:632).
     fn page_view_document(&self, object: usize) -> bool {
         self.page_view_page(object) && self.engine.object_facts[object].page_type == Some(al_ir::PageType::Document)
     }
@@ -288,7 +288,7 @@ pub(crate) fn page_view_copied(from: &PageViewMark, target: &Rec, own: &PageView
 /// The by-value copy `copy` of the record `from` for a Variant parameter of a procedure or an event publisher keeps the page's
 /// view mark `from` holds: the posting preview hands the page's Rec on that way, through Variant parameters, to a subscriber
 /// that takes a `Record.Copy` of it (corpus PR 1709, ConsistentGuardedRunPreviewArgs.al `GRV YesNo.Preview` to
-/// `GRV YesNo.OnRunPreview`, the Doc cells :1781-:1916). The copy holds it through a Variant parameter (`PageViewMark`'s
+/// `GRV YesNo.OnRunPreview`, the Doc cells :2191-:2326). The copy holds it through a Variant parameter (`PageViewMark`'s
 /// `bool`) when `from` is the page's Rec itself or holds it that way: the cells hand the page's Rec by `var` to
 /// `GRV YesNo.Preview`, which passes it to the Variant parameter of `GRV Preview.Preview`. The copy is not the page's Rec,
 /// so the page view entry, which needs the Rec itself (`page_view_arg`), does not take it.

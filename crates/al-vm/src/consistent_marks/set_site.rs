@@ -1,9 +1,9 @@
 //! Where a record variable stood when it called `Record.Consistent` on a mark (`ConsistentMark::site`, `lift_site`,
 //! `again_site`): its frame, the frame below, how the variable belongs to that frame and its row. `preview_args.rs` reads
 //! it to tell apart the variable relations the cells of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al at
-//! 3c4f215ee) measure: one local variable of the step procedure `GRV Steps.DoSteps` (Doc_Order_AgainLifted :1796), two
-//! of its locals (Doc_Order_AgainLiftedTwoVars :2051), and the globals of two `GRV W Holder` instances that are its
-//! locals (Doc_Order_AgainLiftedTwoHolders :2066).
+//! 9f6ebb6c3) measure: one local variable of the step procedure `GRV Steps.DoSteps` (Doc_Order_AgainLifted :2206), two
+//! of its locals (Doc_Order_AgainLiftedTwoVars :2461), and the globals of two `GRV W Holder` instances that are its
+//! locals (Doc_Order_AgainLiftedTwoHolders :2476).
 //!
 //! Entry points: `Session::set_site` (by `Session::set_consistent`); `Setters::of` (by `preview_args.rs`);
 //! `Session::note_method_after_consistent` and `note_write_after_consistent` (a record method, a buffer write).
@@ -29,12 +29,12 @@ struct FrameKey {
 enum SiteVar {
     /// A declared local: a codeunit procedure that is not a trigger, of a codeunit without a `TableNo` Rec, declares a local
     /// Record of the table and no parameter of it, its codeunit no global of it, and no array of it is among them (`WA`,
-    /// `WB` of `GRV Steps.DoSteps`, :681-:757).
+    /// `WB` of `GRV Steps.DoSteps`, :698-:814).
     Local,
     /// The one global Record of the table of a codeunit instance whose procedure, not a trigger, declares no local or
     /// parameter of the table, of a codeunit without a `TableNo` Rec and no array of the table, the instance a declared
     /// local of the frame below: that routine declares a local of the codeunit and no parameter of it, its object no
-    /// global of it (`W` of `GRV W Holder`, :781-:795, the instances `HA`, `HB` of `DoSteps`).
+    /// global of it (`W` of `GRV W Holder`, :838-:852, the instances `HA`, `HB` of `DoSteps`).
     HolderGlobal,
     /// Any other variable.
     Other,
@@ -48,7 +48,7 @@ enum SiteRow {
     /// filter, no field written, no row read or written (`no_row_io`), no other record's fields.
     Fresh,
     /// That view, and the variable ran `Init`, then `Insert`, and no record method since but `Consistent`, with field
-    /// assignments between them and none after (steps `iwa1`, `iwb2`, `GRV Steps.InsertW` :758-:764): the row origin of
+    /// assignments between them and none after (steps `iwa1`, `iwb2`, `GRV Steps.InsertW` :815-:821): the row origin of
     /// its own Insert, the buffer as the Insert left it.
     Inserted,
     Other,
@@ -150,8 +150,8 @@ impl Setters {
 impl Session {
     /// A record method `method` of `rec` ended inside a guarded run (`guarded_body_record_op`). When it is not `Consistent`
     /// it is noted (`note_marker_used`): no cell runs a record method on a variable after its `Consistent` (the steps that
-    /// touch a marking variable after it marks are `Consistent` calls, `GRV Steps.DoSteps` :683-:755 and `GRV W Holder`
-    /// :781-:795). Before its first mark the window checks above read it. On a variable that never marked it is a use
+    /// touch a marking variable after it marks are `Consistent` calls, `GRV Steps.DoSteps` :704-:812 and `GRV W Holder`
+    /// :838-:852). Before its first mark the window checks above read it. On a variable that never marked it is a use
     /// `other_vars.rs` judges.
     pub(crate) fn note_method_after_consistent(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
         if method == RecordOp::Consistent {
@@ -165,8 +165,8 @@ impl Session {
     /// AL code writes a field of `rec`'s buffer or the buffer whole: `:=` into a field (also compound, a `var` argument's
     /// write-back and `Evaluate`), `:=` of a record, and `RecordRef.SetTable` (where `FieldRef.Value` and `FieldRef.Validate`
     /// reach the variable). On a variable that set, released or marked again a mark it is noted as a record method is
-    /// (`note_marker_used`): no cell writes such a variable after its `Consistent` (`GRV Steps.DoSteps` :683-:755,
-    /// `GRV W Holder` :781-:795). On any other variable it is a use `other_vars.rs` judges.
+    /// (`note_marker_used`): no cell writes such a variable after its `Consistent` (`GRV Steps.DoSteps` :704-:812,
+    /// `GRV W Holder` :838-:852). On any other variable it is a use `other_vars.rs` judges.
     #[inline]
     pub(crate) fn note_write_after_consistent(&mut self, rec: &Rec, write: BufferWrite) {
         if !self.tx.guarded_bodies.is_empty() && !self.note_marker_used(rec) {
