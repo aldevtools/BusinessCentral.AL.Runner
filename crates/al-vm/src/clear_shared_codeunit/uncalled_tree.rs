@@ -546,15 +546,14 @@ impl Session {
     /// Whether frame `i` is the event frame of a local procedure of codeunit `o` whose one attribute is
     /// `[IntegrationEvent(false, false)]`.
     fn own_integration_event(&self, i: usize, o: usize) -> bool {
-        use al_ir::Const::Boolean;
         let Some(frame) = self.call_stack.get(i).filter(|f| f.event && self.frames[i] == o) else {
             return false;
         };
         let r = &self.engine.program.objects[o].routines[frame.routine];
         access(r) == Some(Access::Local)
             && !r.is_trigger
-            && matches!(&r.attributes[..], [a] if a.name.eq_ignore_ascii_case("IntegrationEvent")
-                && a.args == [Boolean(false), Boolean(false)])
+            && r.attributes.len() == 1
+            && Session::integration_event_measured(r)
     }
 
     /// The facts of the "Library - Warehouse" codeunit instance `library` that runs the holder from frame `below`
