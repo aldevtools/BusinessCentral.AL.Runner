@@ -171,6 +171,7 @@ impl MemStore {
             committed_versions: _,
             committed_shapes: _,
             committed_moves: _,
+            restamped: _,
             committed_source_stamps: _,
             counter: _,
             written_stamps: _,

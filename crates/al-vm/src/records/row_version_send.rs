@@ -113,28 +113,24 @@ impl Session {
         last
     }
 
-    /// Writes row version `fin` to the stored row of `row` (SystemRowVersion and the SQLTimestamp fields). No write of AL code:
-    /// no trigger, event or write note of its own.
+    /// Writes row version `fin` to the stored row of `row` (SystemRowVersion and the SQLTimestamp fields), while it still holds
+    /// the provisional value. No write of AL code: no trigger, event or write note, and the store's change counter stays
+    /// (`MemStore::restamp`).
     fn restamp_stored(&mut self, entry: &PendingInsert, t: &TableDef, row: &PendingRow, fin: i64) {
         let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
             return;
         };
-        let Ok(Some(mut stored)) = self.store.get(&entry.cx, t, &row.pk) else {
+        let Ok(Some(stored)) = self.store.get(&entry.cx, t, &row.pk) else {
             return;
         };
         if !matches!(stored.get(version), Some(Value::BigInteger(v)) if *v == row.provisional) {
             return;
         }
-        stored[version] = Value::BigInteger(fin);
-        for &i in &self.engine.table_facts[t.object as usize].sql_timestamp {
-            stored[i] = Value::BigInteger(fin);
-        }
-        let before = self.store.change_counter();
-        let _ = self.store.modify(&entry.cx, t, stored);
-        // The change is the Insert's own row taking its value: the last noted write covers it (`writes_all_noted`).
-        if let Some(w) = self.tx.open.writes.last_mut().filter(|w| w.after == before) {
-            w.after = self.store.change_counter();
-        }
+        let cols: Vec<usize> = std::iter::once(version)
+            .chain(self.engine.table_facts[t.object as usize].sql_timestamp.iter().copied())
+            .collect();
+        self.store
+            .restamp(&entry.cx, t, &row.pk, &cols, &Value::BigInteger(fin));
     }
 
     /// Gives the live Insert buffer of `row`, while it still holds the row's key and provisional value, the value `last`.
@@ -155,6 +151,7 @@ impl Session {
             for &i in &self.engine.table_facts[t.object as usize].sql_timestamp {
                 b.fields[i] = Value::BigInteger(last);
             }
+            move_held_version(&mut b, row.provisional, last);
         }
     }
 
@@ -319,5 +316,32 @@ impl Session {
             }
             None => p.last = rv.last,
         }
+    }
+}
+
+/// The marks of buffer `b` that hold its row version `from` (where it came from, its version entry, its own read) hold `to`:
+/// the buffer keeps its Insert's origin through the send (corpus PR 1740, RowVersionCommitSend.al:1458: a Modify through
+/// the Insert buffer after the send runs; record/crud/Y76StaleBuffers.al for the own-Insert origin).
+fn move_held_version(b: &mut RecordState, from: i64, to: i64) {
+    if let Some(o) = b.row_origin.as_mut().filter(|o| o.version == from) {
+        o.version = to;
+    }
+    if let Some(e) = b.version_entry.0.as_mut().filter(|e| e.source.version == from) {
+        let s = &*e.source;
+        e.source = Rc::new(al_builtins::value::VersionSource {
+            version: to,
+            key: s.key.clone(),
+            how: s.how,
+            table_written: s.table_written,
+            company: s.company.clone(),
+            tests: s.tests,
+            commits: s.commits,
+            rollbacks: s.rollbacks,
+            writes: s.writes,
+            log: s.log,
+        });
+    }
+    if let Some(r) = b.own_read.0.as_mut().filter(|r| r.version == Some(from)) {
+        r.version = Some(to);
     }
 }
