@@ -2482,11 +2482,14 @@ impl Session {
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
+        // A read by SystemRowVersion of a temporary table compares the values AL code reads (records/temp_row_version.rs).
+        let held = self.show_held_versions(method, rec)?;
         let r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        let r = self.hide_held_versions(rec, held).and(r);
         self.show_queued_to_test_session(hidden);
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());

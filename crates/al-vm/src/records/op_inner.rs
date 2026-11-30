@@ -329,12 +329,6 @@ impl Session {
             // A read call starts it too (session-system/ProbeSystemEnumMembers.al:94-112).
             self.tx.phase = crate::transactions::TxPhase::Read;
         }
-        // The rows a read, DeleteAll or ModifyAll picks by SystemRowVersion of a temporary table (records/temp_row_version.rs).
-        if rec.borrow().temporary
-            && (Self::is_read_call(method) || matches!(method, RecordOp::DeleteAll | RecordOp::ModifyAll))
-        {
-            self.zero_stamp_find(&cx, &t, rec, method, &[])?;
-        }
         if !rec.borrow().temporary && Self::is_read_call(method) {
             // A read call is a step of the moment an Update report is measured at (`OpenTx::moment`).
             self.moment_db_call(method, false);
@@ -575,7 +569,7 @@ impl Session {
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
                 let old_version = self.bump_row_version(&t, rec);
-                self.note_zero_stamp(rec, super::temp_row_version::StampWrite::Insert, args, &old_version);
+                self.note_held_version(rec, super::temp_row_version::StampWrite::Insert, args, &old_version);
                 self.sql_timestamp_after(&t, rec);
                 let stamped = self.stamp_insert(&t, rec);
                 // The key is chosen below the trigger: OnInsert starts with it still 0 and a
@@ -861,7 +855,7 @@ impl Session {
                 self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
                 let old_version = self.modify_row_version(&t, rec, stored_row.as_deref());
-                self.note_zero_stamp(rec, super::temp_row_version::StampWrite::Modify, args, &old_version);
+                self.note_held_version(rec, super::temp_row_version::StampWrite::Modify, args, &old_version);
                 self.sql_timestamp_after(&t, rec);
                 let keeps_assigned = stored_row.as_deref().is_some_and(|s| {
                     crate::assigned_audit::modify_keeps_assigned_modified(&t, s, &rec.borrow().fields, &audit)
@@ -1999,7 +1993,8 @@ impl Session {
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
-                let _ = self.bump_row_version(&t, rec);
+                let old_version = self.bump_row_version(&t, rec);
+                self.note_held_version(rec, super::temp_row_version::StampWrite::Rename, args, &old_version);
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {

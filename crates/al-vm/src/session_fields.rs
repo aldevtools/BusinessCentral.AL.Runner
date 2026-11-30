@@ -151,7 +151,7 @@ macro_rules! session_fields {
                 // Kept until the session's data is replaced (`crate::state::RestampedRows`).
                 restamped_rows: Vec<crate::state::RestampedRows>,
                 // Forgotten above the baseline's row version at a restore (`records/temp_row_version.rs`).
-                zero_stamps: crate::records::temp_row_version::ZeroStamps,
+                held_versions: crate::records::temp_row_version::HeldVersions,
                 // The clock: offset, last system stamp, key and draws (state_stamp.rs `counters`).
                 waited_ms: i64,
                 encrypted: HashMap<String, String>,

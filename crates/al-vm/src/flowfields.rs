@@ -1300,6 +1300,18 @@ impl Session {
         }
     }
 
+    /// The error of a sum of field `pos` of table `t`, a field whose values are not numbers (`FieldRef.CalcSum`, refs.rs).
+    pub(crate) fn not_numeric_sum(&self, t: &TableDef, pos: usize) -> Signal {
+        crate::transactions::al_error_code(
+            &format!(
+                "Cannot calculate a sum of the values in the {} field in the {} table because one or more values are not normal numeric fields.",
+                self.field_caption(t, pos),
+                self.caption(t)
+            ),
+            "DB:Ok",
+        )
+    }
+
     /// `CalcSums`: the sum of stored number fields over the record's own
     /// filters (corpus record/TestRecordFlowField.al:109-160).
     ///
@@ -1325,7 +1337,7 @@ impl Session {
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         let mut sums = vec![Decimal::ZERO; positions.len()];
         let cx = self.cx_for(rec, &t)?;
-        self.zero_stamp_find(&cx, &t, rec, RecordOp::CalcSums, positions)?;
+        self.held_version_sum(&cx, &t, rec, positions)?;
         let mut add = |row: &[Value]| -> Result<(), Signal> {
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;

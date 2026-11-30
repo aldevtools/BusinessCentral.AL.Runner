@@ -184,11 +184,12 @@ impl Session {
         {
             return Some(Err(e));
         }
-        // Format(Record) and Format(RecordRef) leave the system fields out; Format(FieldRef) of SystemRowVersion shows it.
-        if let Some(Err(e)) = only.map(|p| self.refuse_zero_shown(&rec.borrow(), p, "Format of a FieldRef")) {
-            return Some(Err(e));
-        }
-        Some(self.format_record_fields(&rec, only))
+        // Format(Record) and Format(RecordRef) leave the system fields out; Format(FieldRef) of SystemRowVersion shows the
+        // value AL code reads (records/temp_row_version.rs).
+        Some(match only {
+            Some(p) => self.with_shown_row_version(&rec, p, |s| s.format_record_fields(&rec, only)),
+            None => self.format_record_fields(&rec, only),
+        })
     }
 
     /// `Format(FieldRef, Length, 1 | 2 | 9)` reads the field as `FieldRef.Value` does: the no-field RelationFieldNo 0 of the
@@ -207,8 +208,7 @@ impl Session {
             &rec,
             Some(pos),
             crate::platform::relation_field_no_readers::Reader::Format,
-        )?;
-        self.refuse_zero_shown(&rec.borrow(), pos, "Format of a FieldRef")
+        )
     }
 
     fn format_record_fields(&self, rec: &Rc<RefCell<RecordState>>, only: Option<usize>) -> Result<String, Signal> {
@@ -1189,8 +1189,8 @@ impl Session {
     }
 
     /// `TestField` or `FieldError` (`method`): both read the field's value, which on the no-field RelationFieldNo 0 of the
-    /// Field table (`relation_field_no_readers`) and on SystemRowVersion of a temporary row (`refuse_zero_shown`) is not
-    /// measured.
+    /// Field table (`relation_field_no_readers`) is not measured; SystemRowVersion reads the value AL code reads
+    /// (records/temp_row_version.rs).
     fn test_field_or_field_error(
         &mut self,
         method: RecordOp,
@@ -1200,12 +1200,13 @@ impl Session {
     ) -> Result<Value, Signal> {
         use crate::platform::relation_field_no_readers::Reader;
         self.relation_field_no_row_read(rec, Some(arg_pos(args, 0)?), Reader::TestFieldOrFieldError)?;
-        self.refuse_zero_shown(&rec.borrow(), arg_pos(args, 0)?, "TestField or FieldError")?;
-        if method == RecordOp::TestField {
-            self.test_field(rec, t, args)
-        } else {
-            self.field_error(rec, t, args)
-        }
+        self.with_shown_row_version(rec, arg_pos(args, 0)?, |s| {
+            if method == RecordOp::TestField {
+                s.test_field(rec, t, args)
+            } else {
+                s.field_error(rec, t, args)
+            }
+        })
     }
 
     pub(crate) fn test_field(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {

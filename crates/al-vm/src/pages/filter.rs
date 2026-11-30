@@ -178,7 +178,6 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 self.relation_field_no_page_filter(&rec, pos, self.field_page_open(st))?;
-                self.zero_stamp_page_view(&rec, Some(pos))?;
                 let expr = self
                     .parse_filter_text(&text, &ty)
                     .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?;

@@ -1249,8 +1249,8 @@ pub struct Session {
     pub(crate) full_copies: std::collections::BTreeSet<String>,
     /// Rows whose SystemRowVersion is the Insert's, not BC's (`crate::state::RestampedRows`).
     pub(crate) restamped_rows: Vec<crate::state::RestampedRows>,
-    /// The row versions of temporary rows AL code reads as 0 (`records/temp_row_version.rs`).
-    pub(crate) zero_stamps: crate::records::temp_row_version::ZeroStamps,
+    /// The row versions temporary writes handed out, with the value AL code reads for each (`records/temp_row_version.rs`).
+    pub(crate) held_versions: crate::records::temp_row_version::HeldVersions,
     /// While `Database.CopyCompany` inserts the Company row and no subscriber of its insert events runs: the Company's
     /// insert events go to `Session::copy_company_insert_event` (`Session::table_event`).
     pub(crate) copy_company_insert: bool,
@@ -1447,7 +1447,7 @@ impl Session {
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
-            zero_stamps: Default::default(),
+            held_versions: Default::default(),
             copy_company_insert: false,
             package_load: false,
             sleep_budget: None,

@@ -96,7 +96,7 @@ canon_by_debug!(
     crate::HeldLogins,
     crate::records::blob_saves::BlobSaves,
     crate::records::demo_written::DemoWritten,
-    crate::records::temp_row_version::ZeroStamps,
+    crate::records::temp_row_version::HeldVersions,
 );
 
 impl<T: std::fmt::Debug> Canon for Option<T> {

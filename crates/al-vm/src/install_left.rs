@@ -271,7 +271,7 @@ impl Session {
             full_copies: _,
             restamped_rows: _,
             // Versions of temporary rows, which end with the install session.
-            zero_stamps: _,
+            held_versions: _,
             copy_company_insert: _,
             package_load: _,
             // Carried in InstallLeft.

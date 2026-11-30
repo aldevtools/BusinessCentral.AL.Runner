@@ -1692,7 +1692,7 @@ impl Session {
                     return Err(Signal::unsupported(why));
                 }
                 // SystemRowVersion of a temporary row (records/temp_row_version.rs).
-                let v = self.shown_row_version(&r, *pos)?.unwrap_or(v);
+                let v = self.shown_row_version(&r, *pos).unwrap_or(v);
                 self.note_insert_value_read(&rc, &r, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their

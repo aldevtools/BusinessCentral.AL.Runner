@@ -84,8 +84,9 @@ impl Session {
                     );
                 }
                 let rec = self.page_rec(st);
-                self.refuse_zero_shown(&rec.borrow(), pos, "A page control")?;
-                let v = rec.borrow().fields[pos].clone();
+                // SystemRowVersion of a temporary row (records/temp_row_version.rs).
+                let shown = self.shown_row_version(&rec.borrow(), pos);
+                let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
                 // A column the platform row leaves unknown is not shown.
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
@@ -1522,7 +1523,6 @@ impl Session {
                 let Some(i) = table.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name)) else {
                     return unsupported(format!("DataCaptionFields names `{name}`, not a field of the table"));
                 };
-                self.refuse_zero_shown(&rec.borrow(), i, "A DataCaptionFields caption")?;
                 let v = rec.borrow().fields[i].clone();
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());

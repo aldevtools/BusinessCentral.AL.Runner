@@ -1,228 +1,338 @@
-//! Temporary rows whose SystemRowVersion AL code reads as 0: the row versions that mark them, and the one owner of the
-//! reads that show the field.
+//! SystemRowVersion of temporary rows: the value AL code reads is the one the buffer held before the write, and this module
+//! is the one owner of every read that shows it.
 //!
-//! BC: a temporary Record reads SystemRowVersion 0 before and after Insert(), after Modify() and after Get
-//! (corpus:"REC RPU Probe"/Temporary_SystemRowVersion), and a temporary RecordRef reads field 0 as 0 after Insert() and
-//! FindFirst(), as Code, Text and BigInteger (corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary). This
-//! runtime gives a temporary row a row version as it gives a database row one: the page client reads it as the row's
-//! write identity (`Session::same_values`, `Session::write_mark`). The versions the two measured writes hand out are
-//! noted in [`ZeroStamps`] (`note_zero_stamp`) and AL code reads them as 0 ([`Session::shown_row_version`]).
+//! BC: a temporary record never stamps a row. SystemRowVersion is what the buffer held before the write: 0 for a fresh row,
+//! the database row's version for a copy of one, through every write, copy and reader (corpus PR 1719,
+//! record/temporary/TempRowVersionCopies.al, assumption `temp-row-version-held`). Pinned: the variable whose own no-argument
+//! Insert() or Modify() wrote a fresh row reads 0, also after its Get (record/crud/RecordPathsUnpinned.al:505-512), and a
+//! temporary RecordRef reads field 0 as 0 after its Insert() and FindFirst() (recordref-fieldref/fieldref-value-convert/
+//! FvcTimestampField.al:280-286). A table with an SQLTimestamp field never stamps in the store (`stale.rs`
+//! `temp_never_stamps`); for every other table the store still gives a temporary row a row version, because the page client
+//! reads it as the row's write identity (`Session::same_values`, `Session::write_mark`).
 //!
-//! The measured writes, each fact of the pins read by equality: a temporary record, no argument (RecordPathsUnpinned.al:506,
-//! :509; FvcTimestampField.al:280), the statement form, and
-//! - Insert through a Record or a RecordRef of a buffer whose SystemRowVersion is 0;
-//! - Modify through a Record of a buffer whose SystemRowVersion is a noted version.
+//! So each row version a temporary write hands out is noted with the value AL code reads for it ([`HeldVersions`],
+//! `note_held_version`): Insert, Modify and Rename of a temporary record, ModifyAll's Modify of each row and the RecordRef
+//! writes all come through `record_op_inner`. The reads:
+//! - the Record field read (`interp.rs`), `FieldRef.Value` (`refs.rs`) and a var or value parameter bound to the field (a
+//!   field read) ask [`Session::shown_row_version`];
+//! - TestField, FieldError, Format of a FieldRef (`recmeta.rs`) and a page control (`pages/format.rs`) read the field
+//!   through [`Session::with_shown_row_version`];
+//! - a find, Count, IsEmpty, DeleteAll or ModifyAll whose filters name the field, and whose key does not, runs on the
+//!   shown values ([`Session::show_held_versions`], `records.rs` `record_op`); CalcSums of the field raises
+//!   (`held_version_sum`).
 //!
-//! Every other write keeps main's row version, which reads as it is (Rename, ModifyAll, an Insert or Modify with an
-//! argument, RecordRef.Modify, the Boolean form, an Insert of a buffer that holds another version).
-//!
-//! The reads: `shown_row_version` answers the Record field read (`interp.rs` `read_record_field`) and `FieldRef.Value`
-//! (`refs.rs`) of a temporary buffer, the reads the pins measure. A database buffer that holds a noted version (a copy
-//! by `:=`, TransferFields or RecordRef.SetTable) is refused there. Every other read that shows the field refuses
-//! through `refuse_zero_shown` (TestField and FieldError, an XMLport export, a page control, a DataCaptionFields
-//! caption, Format of a FieldRef), and a find, CalcSums, DeleteAll, ModifyAll or page view that filters, sorts or sums on it through
-//! `zero_stamp_find` and `zero_stamp_page_view`.
+//! Every other reader keeps main's value (the store's): a key that holds SystemRowVersion (BC orders the equal shown values by
+//! write, TempRowVersionCopies.al SetCurrentKey_Order), an XMLport export, a DataCaptionFields caption.
 
 use super::*;
 use crate::records::RecordOp;
-use al_data::AccessContext;
+use al_builtins::assumptions::{Assumption, assume};
+use al_data::{AccessContext, Store, memory::MemStore};
 
 /// The field id of SystemRowVersion.
 const ROW_VERSION: u32 = 2_000_000_005;
 
-/// The row versions of temporary rows AL code reads as 0 (see the module comment), as ranges of consecutive versions in
-/// ascending order: the session hands out row versions in ascending order, so a new one goes at the end.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct ZeroStamps(Vec<(i64, i64)>);
+/// What AL code reads for a row version a temporary write handed out.
+#[derive(Clone, Debug)]
+struct Held {
+    /// The value the buffer held before the write (itself read through this map).
+    shown: i64,
+    /// The write is the pinned one: no argument, a fresh row (`note_held_version`).
+    pinned: bool,
+    /// The buffer that wrote it (`writer_of`): only that variable's reads are pinned.
+    writer: (usize, Option<u64>),
+}
 
-impl ZeroStamps {
-    fn note(&mut self, v: i64) {
+impl Held {
+    fn same(&self, o: &Held) -> bool {
+        self.shown == o.shown && self.pinned == o.pinned && self.writer == o.writer
+    }
+}
+
+/// The row versions temporary writes handed out, as runs of consecutive versions with the same [`Held`], in ascending
+/// order: the session hands out row versions in ascending order, so a new one goes at the end.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct HeldVersions(Vec<(i64, i64, Held)>);
+
+impl HeldVersions {
+    fn note(&mut self, v: i64, h: Held) {
         match self.0.last_mut() {
-            Some((_, end)) if *end + 1 == v => *end = v,
-            _ => self.0.push((v, v)),
+            Some((_, end, last)) if *end + 1 == v && last.same(&h) => *end = v,
+            _ => self.0.push((v, v, h)),
         }
     }
 
-    fn holds(&self, v: i64) -> bool {
-        let at = self.0.partition_point(|&(_, end)| end < v);
-        self.0.get(at).is_some_and(|&(start, _)| start <= v)
+    fn get(&self, v: i64) -> Option<&Held> {
+        let at = self.0.partition_point(|&(_, end, _)| end < v);
+        self.0.get(at).filter(|&&(start, _, _)| start <= v).map(|(_, _, h)| h)
+    }
+
+    /// What AL code reads for the row version `v`.
+    fn shown(&self, v: i64) -> i64 {
+        self.get(v).map_or(v, |h| h.shown)
     }
 
     /// Forgets the versions above `v`: the session's row versions start again after `v` (`Session::restore_baseline`).
     pub(crate) fn forget_above(&mut self, v: i64) {
-        self.0.retain(|&(start, _)| start <= v);
-        if let Some((_, end)) = self.0.last_mut() {
+        self.0.retain(|&(start, _, _)| start <= v);
+        if let Some((_, end, _)) = self.0.last_mut() {
             *end = (*end).min(v);
         }
     }
 }
 
-/// The write that gave a temporary row its row version (`Session::note_zero_stamp`).
+/// The write that gave a temporary row its row version (`Session::note_held_version`).
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum StampWrite {
     Insert,
     Modify,
+    Rename,
+}
+
+/// A read running on the shown values of a temporary table ([`Session::show_held_versions`]).
+pub(crate) struct HeldView {
+    original: MemStore,
+    pos: usize,
+    /// The buffer's own row version before the read.
+    buffer: i64,
 }
 
 impl Session {
-    /// Notes the row version `bump_row_version` just gave the buffer `rec` when the write is one the pins measure (see the
-    /// module comment). `args`: the write's arguments, none in the measured statements (`Insert()`, `Modify()`; ModifyAll
-    /// writes each row as `Modify(RunTrigger)`). `old`: what `bump_row_version` returned (the position and the buffer's
-    /// version before the write).
-    pub(super) fn note_zero_stamp(
-        &mut self,
-        rec: &Rec,
-        write: StampWrite,
-        args: &[Value],
-        old: &Option<(usize, Value)>,
-    ) {
+    /// Notes the row version `bump_row_version` just gave the temporary buffer `rec`. `args`: the write's arguments; `old`:
+    /// what `bump_row_version` returned (the position and the buffer's version before the write). The pinned write
+    /// (RecordPathsUnpinned.al:506 `TempRow.Insert();`, :509 `TempRow.Modify();`, FvcTimestampField.al:280
+    /// `TempRef.Insert();`): no argument, the statement form, a buffer that held 0 (Insert) or the version its own pinned
+    /// write handed out (Modify of a Record; ModifyAll writes each row as `Modify(RunTrigger)`).
+    pub(super) fn note_held_version(&mut self, rec: &Rec, write: StampWrite, args: &[Value], old: &Option<(usize, Value)>) {
         let Some((i, Value::BigInteger(before))) = old else {
             return;
         };
+        let r = rec.borrow();
+        let (true, Value::BigInteger(v)) = (r.temporary, &r.fields[*i]) else {
+            return;
+        };
+        let v = *v;
+        drop(r);
+        let writer = writer_of(&rec.borrow());
+        let held = self.held_versions.get(*before);
+        let shown = held.map_or(*before, |h| h.shown);
         let measured_before = match write {
             StampWrite::Insert => *before == 0,
-            StampWrite::Modify => !self.through_recordref && !self.bulk_modify && self.zero_stamps.holds(*before),
+            StampWrite::Modify => {
+                !self.through_recordref
+                    && !self.bulk_modify
+                    && held.is_some_and(|h| h.pinned && h.writer == writer)
+            }
+            StampWrite::Rename => false,
         };
-        let r = rec.borrow();
-        if let (true, true, false, true, Value::BigInteger(v)) = (
-            r.temporary,
-            args.is_empty(),
-            self.ret_used,
-            measured_before,
-            &r.fields[*i],
-        ) {
-            let v = *v;
-            drop(r);
-            self.zero_stamps.note(v);
-        }
+        let pinned = matches!((args.is_empty(), self.ret_used, measured_before), (true, false, true));
+        self.held_versions.note(v, Held { shown, pinned, writer });
     }
 
-    /// Whether field `pos` of the buffer `r` is SystemRowVersion and holds a noted version.
-    fn holds_zero_stamp(&self, r: &RecordState, pos: usize) -> bool {
-        if self.zero_stamps.0.is_empty() {
-            return false;
-        }
+    /// The noted version field `pos` of the buffer `r` holds, when the field is SystemRowVersion.
+    fn held_of(&self, r: &RecordState, pos: usize) -> Option<&Held> {
         let Some(&Value::BigInteger(v)) = r.fields.get(pos) else {
-            return false;
+            return None;
         };
+        let held = self.held_versions.get(v)?;
         self.engine
             .tables
             .get(r.table as usize)
             .and_then(|t| t.as_deref())
             .is_some_and(|t| t.fields.get(pos).is_some_and(|f| f.id == ROW_VERSION))
-            && self.zero_stamps.holds(v)
+            .then_some(held)
     }
 
-    /// The value AL code reads for field `pos` of the buffer `r`, when it is not the buffer's own: 0 for SystemRowVersion
-    /// of a temporary buffer that holds a noted version. The one owner of that read: the Record field read (`interp.rs`)
-    /// and `FieldRef.Value` (`refs.rs`) ask it. A database buffer that holds one is refused (a copy of a temporary row;
-    /// what BC gives it is not measured).
-    pub(crate) fn shown_row_version(&self, r: &RecordState, pos: usize) -> Result<Option<Value>, Signal> {
-        if !self.holds_zero_stamp(r, pos) {
+    /// The value AL code reads for field `pos` of the buffer `r`, when it is not the buffer's own: SystemRowVersion holding a
+    /// version a temporary write handed out reads the held value. Clean for the pinned shape (the temporary buffer whose own
+    /// pinned write handed it out: 0); every other buffer (a copy by `:=`, Copy, TransferFields, RecordRef.SetTable, another
+    /// variable's Get, a database record) and write runs through `temp-row-version-held`.
+    pub(crate) fn shown_row_version(&self, r: &RecordState, pos: usize) -> Option<Value> {
+        let held = self.held_of(r, pos)?;
+        let own = held.writer == writer_of(r);
+        if !matches!((held.pinned, r.temporary, own), (true, true, true)) {
+            assume(Assumption::TempRowVersionHeld);
+        }
+        Some(Value::BigInteger(held.shown))
+    }
+
+    /// Runs `f`, a reader that shows field `pos` of `rec` (TestField, FieldError, Format of a FieldRef), with the value
+    /// [`Self::shown_row_version`] gives in the field.
+    pub(crate) fn with_shown_row_version<T>(
+        &mut self,
+        rec: &Rec,
+        pos: usize,
+        f: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
+        let Some(shown) = self.shown_row_version(&rec.borrow(), pos) else {
+            return f(self);
+        };
+        let own = std::mem::replace(&mut rec.borrow_mut().fields[pos], shown.clone());
+        let r = f(self);
+        let mut b = rec.borrow_mut();
+        if Self::same_values(std::slice::from_ref(&b.fields[pos]), std::slice::from_ref(&shown)) {
+            b.fields[pos] = own;
+        }
+        r
+    }
+
+    /// A find, Count, IsEmpty, DeleteAll or ModifyAll of the temporary record `rec` whose filters name SystemRowVersion and
+    /// whose key does not, while a row of its table holds a noted version: the table's store is swapped for a copy that holds
+    /// the shown values, and the buffer gets its shown value (Next starts from it), under `temp-row-version-held`
+    /// (TempRowVersionCopies.al Filter_Find, DeleteAll_Filtered, ModifyAll_Filtered, Page_Filter). [`Self::hide_held_versions`]
+    /// undoes it after the method.
+    pub(crate) fn show_held_versions(&mut self, method: RecordOp, rec: &Rec) -> Result<Option<HeldView>, Signal> {
+        use RecordOp::*;
+        if !matches!(method, Find | FindFirst | FindLast | FindSet | Next | Count | IsEmpty | DeleteAll | ModifyAll)
+            || !rec.borrow().temporary
+            || rec.borrow().filters.is_empty()
+            || self.held_versions.0.is_empty()
+        {
             return Ok(None);
         }
-        if r.temporary {
-            return Ok(Some(Value::BigInteger(0)));
+        let t = self.table(rec)?;
+        let Some(pos) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
+            return Ok(None);
+        };
+        let filtered = {
+            let r = rec.borrow();
+            r.filters.iter().any(|f| f.field == pos) && !t.keys.get(r.key).is_some_and(|k| k.contains(&pos))
+        };
+        if !filtered {
+            return Ok(None);
         }
-        unsupported("SystemRowVersion of a database record that holds a copy of a temporary row (not measured)")
+        let cx = self.cx_for(rec, &t)?;
+        let Ok(store) = self.store_for(rec) else {
+            return Ok(None);
+        };
+        let mut view = store.clone();
+        let mut shown_any = false;
+        for mut row in view.stored_rows(&cx, &t) {
+            let Some(&Value::BigInteger(v)) = row.get(pos) else {
+                continue;
+            };
+            let Some(h) = self.held_versions.get(v) else {
+                continue;
+            };
+            row[pos] = Value::BigInteger(h.shown);
+            Store::modify(&mut view, &cx, &t, row).map_err(store_refused)?;
+            shown_any = true;
+        }
+        if !shown_any {
+            return Ok(None);
+        }
+        assume(Assumption::TempRowVersionHeld);
+        let original = std::mem::replace(self.store_for(rec).map_err(|_| store_gone())?, view);
+        let buffer = match rec.borrow().fields[pos] {
+            Value::BigInteger(v) => v,
+            _ => 0,
+        };
+        rec.borrow_mut().fields[pos] = Value::BigInteger(self.held_versions.shown(buffer));
+        Ok(Some(HeldView { original, pos, buffer }))
     }
 
-    /// Refuses `what`, a read of field `pos` of the buffer `r` that shows its value other than the two reads
-    /// `shown_row_version` answers, when the field is SystemRowVersion and holds a noted version (not measured).
-    pub(crate) fn refuse_zero_shown(&self, r: &RecordState, pos: usize, what: &str) -> Result<(), Signal> {
-        if self.holds_zero_stamp(r, pos) {
-            return unsupported(format!(
-                "{what} of SystemRowVersion of a temporary row, which AL code reads as 0 (only the field read and FieldRef.Value are measured)"
-            ));
+    /// Puts back the store [`Self::show_held_versions`] swapped out, with the rows the method inserted, changed or deleted
+    /// in the copy, and the buffer's own row version when it still holds the shown one.
+    pub(crate) fn hide_held_versions(&mut self, rec: &Rec, view: Option<HeldView>) -> Result<(), Signal> {
+        let Some(HeldView { original, pos, buffer }) = view else {
+            return Ok(());
+        };
+        let t = self.table(rec)?;
+        let cx = self.cx_for(rec, &t)?;
+        let copy = std::mem::replace(self.store_for(rec).map_err(|_| store_gone())?, original);
+        let held = self.held_versions.clone();
+        let store = self.store_for(rec).map_err(|_| store_gone())?;
+        let shown_of = |row: &[Value]| {
+            let mut row = row.to_vec();
+            if let Value::BigInteger(v) = row[pos] {
+                row[pos] = Value::BigInteger(held.shown(v));
+            }
+            row
+        };
+        for row in copy.stored_rows(&cx, &t) {
+            match store.get(&cx, &t, &t.primary_key(&row)).map_err(store_refused)? {
+                None => drop(Store::insert(store, &cx, &t, row).map_err(store_refused)?),
+                Some(own) if Self::same_values(&shown_of(&own), &row) => {}
+                Some(_) => drop(Store::modify(store, &cx, &t, row).map_err(store_refused)?),
+            }
         }
+        for own in store.stored_rows(&cx, &t) {
+            let pk = t.primary_key(&own);
+            if copy.get(&cx, &t, &pk).map_err(store_refused)?.is_none() {
+                Store::delete(store, &cx, &t, &pk).map_err(store_refused)?;
+            }
+        }
+        let fields = rec.borrow().fields.to_vec();
+        let Value::BigInteger(now) = fields[pos] else {
+            return Ok(());
+        };
+        let stored = store.get(&cx, &t, &t.primary_key(&fields)).map_err(store_refused)?;
+        let own = match stored.as_ref().map(|s| &s[pos]) {
+            Some(&Value::BigInteger(v)) if held.shown(v) == now => v,
+            _ if held.shown(buffer) == now => buffer,
+            _ => return Ok(()),
+        };
+        rec.borrow_mut().fields[pos] = Value::BigInteger(own);
         Ok(())
     }
 
-    /// A find or CalcSums of the temporary buffer `r` of table `t` (with the record's ad hoc key), read through `cx`, that
-    /// filters, sorts or sums on SystemRowVersion while a row of the table holds a noted version: refused, the rows it
-    /// finds, their order and the sum are not measured. Get, GetBySystemId and CalcFields do not read the record's filters
-    /// or key. `sums`: the fields a CalcSums adds up.
-    pub(crate) fn zero_stamp_find(
-        &mut self,
-        cx: &AccessContext,
-        t: &TableDef,
-        rec: &Rec,
-        method: RecordOp,
-        sums: &[usize],
-    ) -> Result<(), Signal> {
-        if matches!(method, RecordOp::Get | RecordOp::GetBySystemId | RecordOp::CalcFields) {
-            return Ok(());
-        }
-        self.zero_stamp_rows_read(cx, t, rec, |version| sums.contains(&version))
-    }
-
-    /// A page whose view (its record's filters and key) or a TestFilter.SetFilter on field `filter` reads SystemRowVersion
-    /// of the temporary page record `rec` while a row of the table holds a noted version: refused as `zero_stamp_find`.
-    pub(crate) fn zero_stamp_page_view(&mut self, rec: &Rec, filter: Option<usize>) -> Result<(), Signal> {
-        if !rec.borrow().temporary || self.zero_stamps.0.is_empty() {
-            return Ok(());
-        }
-        let t = self.table(rec)?;
-        let cx = self.cx_for(rec, &t)?;
-        self.zero_stamp_rows_read(&cx, &t, rec, |version| filter == Some(version))
-    }
-
-    /// Refuses a read of the rows of the temporary table `t` through the record `rec` and `cx` whose filters or key, or
-    /// `more`, name SystemRowVersion while a row of the table (in `rec`'s own store) holds a noted version.
-    fn zero_stamp_rows_read(
-        &mut self,
-        cx: &AccessContext,
-        t: &TableDef,
-        rec: &Rec,
-        more: impl Fn(usize) -> bool,
-    ) -> Result<(), Signal> {
-        if !rec.borrow().temporary || self.zero_stamps.0.is_empty() {
-            return Ok(());
-        }
-        let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
+    /// CalcSums of SystemRowVersion (one of `sums`) of the temporary record `rec` of table `t`, read through `cx`, while a row
+    /// of the table holds a noted version: BC raises the not-numeric error (TempRowVersionCopies.al CalcSums_RowVersion, all
+    /// rows and a filter on one fresh row), under `temp-row-version-held`.
+    pub(crate) fn held_version_sum(&mut self, cx: &AccessContext, t: &TableDef, rec: &Rec, sums: &[usize]) -> Result<(), Signal> {
+        let Some(pos) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
             return Ok(());
         };
-        let reads = {
-            let r = rec.borrow();
-            r.filters.iter().any(|f| f.field == version)
-                || t.keys.get(r.key).is_some_and(|k| k.contains(&version))
-                || more(version)
-        };
-        if !reads {
+        if !rec.borrow().temporary || !sums.contains(&pos) || self.held_versions.0.is_empty() {
             return Ok(());
         }
         let mut held = false;
-        let stamps = self.zero_stamps.clone();
+        let versions = self.held_versions.clone();
         self.each_row_of(Some(rec), cx, t, &[], |row| {
-            held |= matches!(row.get(version), Some(Value::BigInteger(v)) if stamps.holds(*v));
+            held |= matches!(row.get(pos), Some(Value::BigInteger(v)) if versions.get(*v).is_some());
             Ok(())
         })?;
-        if held {
-            return unsupported(format!(
-                "a read that filters, sorts or sums on SystemRowVersion of a temporary table ({}) whose rows AL code reads as 0 (not measured)",
-                t.name
-            ));
+        if !held {
+            return Ok(());
         }
-        Ok(())
+        assume(Assumption::TempRowVersionHeld);
+        Err(self.not_numeric_sum(t, pos))
     }
+}
+
+/// The identity of the buffer `r`: its address and its temporary table. The address alone could be a later buffer's after this
+/// one is gone; with the table, such a buffer still reads the same held value, only unflagged.
+fn writer_of(r: &RecordState) -> (usize, Option<u64>) {
+    (std::ptr::from_ref(r) as usize, r.temp_id.as_ref().map(|t| t.id()))
+}
+
+fn store_refused(e: al_data::StoreError) -> Signal {
+    Signal::unsupported(format!("the shown SystemRowVersion of a temporary table: {e}"))
+}
+
+fn store_gone() -> Signal {
+    Signal::unsupported("the shown SystemRowVersion of a temporary table whose rows are not measured")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::ZeroStamps;
-
+    use super::{Held, HeldVersions};
+    
     #[test]
-    fn noted_versions_are_held_and_forgotten_above_a_version() {
-        let mut z = ZeroStamps::default();
+    fn noted_versions_keep_their_shown_value_and_are_forgotten_above_a_version() {
+        let mut z = HeldVersions::default();
+        let held = |shown| Held { shown, pinned: false, writer: (0, None) };
         for v in [3, 4, 5, 9, 12, 13] {
-            z.note(v);
+            z.note(v, held(0));
         }
-        assert_eq!(z.0, vec![(3, 5), (9, 9), (12, 13)]);
-        assert!([3, 4, 5, 9, 12, 13].iter().all(|&v| z.holds(v)));
-        assert!([1, 2, 6, 8, 10, 11, 14].iter().all(|&v| !z.holds(v)));
+        z.note(14, held(7));
+        assert_eq!(z.0.iter().map(|&(s, e, _)| (s, e)).collect::<Vec<_>>(), vec![(3, 5), (9, 9), (12, 13), (14, 14)]);
+        assert!([3, 4, 5, 9, 12, 13].iter().all(|&v| z.shown(v) == 0));
+        assert_eq!(z.shown(14), 7);
+        assert!([1, 2, 6, 8, 10, 11, 15].iter().all(|&v| z.get(v).is_none() && z.shown(v) == v));
         z.forget_above(12);
-        assert_eq!(z.0, vec![(3, 5), (9, 9), (12, 12)]);
+        assert_eq!(z.0.iter().map(|&(s, e, _)| (s, e)).collect::<Vec<_>>(), vec![(3, 5), (9, 9), (12, 12)]);
         z.forget_above(7);
-        assert_eq!(z.0, vec![(3, 5)]);
+        assert_eq!(z.0.len(), 1);
     }
 }
