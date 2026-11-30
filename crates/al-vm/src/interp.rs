@@ -76,6 +76,7 @@ impl Session {
             Some(Value::Codeunit(rc)) if id == ids::CODEUNIT_RUN_1 => {
                 self.codeunit_run_noting_caller(rc, receiver, &values, ret_used, f)
             }
+            None if id == ids::CODEUNIT_RUN_3 => self.codeunit_run_by_id_noting_caller(&values, ret_used, f),
             recv => self.codeunit_run(id, recv, &values, ret_used),
         }
     }
@@ -1197,7 +1198,7 @@ impl Session {
     pub(crate) fn global_value(&mut self, i: usize, f: &Frame) -> Result<Value, Signal> {
         self.alias_access(i, f)?;
         if let Some(mark) = &f.instance.borrow().unmeasured {
-            crate::single_unmeasured::read(mark)?;
+            self.single_marked_read(mark)?;
             self.marked_read(f.object);
         }
         self.single_read(&f.instance, i);
