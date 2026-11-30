@@ -1250,7 +1250,8 @@ fn run_codeunit_inner(
             // A read or write of any table an earlier Disabled codeunit left rows in is noted in `leak_hits`, whatever watched
             // table the test touched first (review of al-runner issue 7717, round five, probe p13).
             let touched = session.store_mut().watch_hits();
-            let hit = company_open.watch_hit(&touched, began);
+            let read = session.store_mut().watch_reads();
+            let hit = company_open.watch_hit(&touched, &read, began);
             // A test that read or wrote a table install code that could not run touches, through a path its record
             // variables do not show (a RecordRef): not run, as the static check does for a record variable (al-runner
             // issue 8115, scenario s03b).

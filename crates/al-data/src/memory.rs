@@ -15,6 +15,7 @@ use std::cmp::Ordering;
 mod alt_cache;
 #[cfg(test)]
 mod alt_cache_tests;
+mod append_watch;
 mod band;
 #[cfg(test)]
 mod collation_read_tests;
@@ -280,6 +281,10 @@ struct Watch {
     hit: Option<u32>,
     /// Every watched table that was read or written ([`MemStore::watch_hits`]).
     hits: std::collections::BTreeSet<u32>,
+    /// Every watched table that was read or written other than by an append ([`MemStore::watch_reads`]).
+    reads: std::collections::BTreeSet<u32>,
+    /// The table an append runs on now ([`MemStore::insert_appending`]): its accesses are no read.
+    appending: Option<u32>,
     window: Option<(std::collections::BTreeSet<u32>, Option<u32>)>,
 }
 
@@ -1061,6 +1066,9 @@ impl MemStore {
             if w.tables.contains(&object) {
                 w.hit.get_or_insert(object);
                 w.hits.insert(object);
+                if w.appending != Some(object) {
+                    w.reads.insert(object);
+                }
             }
             if let Some((tables, hit @ None)) = &mut w.window {
                 if tables.contains(&object) {
@@ -1080,6 +1088,7 @@ impl MemStore {
                 w.hit = w.tables.iter().next().copied();
             }
             w.hits = w.tables.clone();
+            w.reads = w.tables.clone();
             if let Some((tables, hit @ None)) = &mut w.window {
                 *hit = tables.iter().next().copied();
             }

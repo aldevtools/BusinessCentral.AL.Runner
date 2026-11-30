@@ -885,3 +885,55 @@ fn own_session_open_code_after_the_login_that_reads_its_table_refuses_the_codeun
         "{o:?}"
     );
 }
+
+/// The partner app with a table `Log Row` whose key is an AutoIncrement field; its subscriber adds a row of it and a row
+/// of `Other` (the shape of a change log a partner login turns on, al-runner issue 9699).
+fn run_appends(tests: &str) -> OutcomesAndHits {
+    let login = "var L: Record \"Log Row\"; U: Record \"Unique Log\"; O: Record Other; begin L.Note := 'login'; L.Insert(); U.Note := 'login' + Format(U.Count()); if U.Insert() then; O.No := Format(O.Count()); if O.Insert() then; end;";
+    let dep2 = format!(
+        "{}
+        table 60920 \"Log Row\" {{ fields {{ field(1; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} field(2; Note; Text[20]) {{ }} }}
+            keys {{ key(PK; \"Entry No.\") {{ }} }} }}
+        table 60921 \"Unique Log\" {{ fields {{ field(1; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} field(2; Note; Text[20]) {{ }} }}
+            keys {{ key(PK; \"Entry No.\") {{ }} key(N; Note) {{ Unique = true; }} }} }}",
+        partner(login)
+    );
+    outcomes_and_hits_with(
+        &[
+            ("dep", &[], &sys(false)),
+            ("dep2", &["dep"], &dep2),
+            ("main", &["dep2"], tests),
+        ],
+        &[("dep", "Microsoft"), ("dep2", "Probe")],
+        "T",
+        TestIsolation::Codeunit,
+    )
+}
+
+const APPEND_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+    codeunit 60912 T { Subtype = Test;
+        [Test] procedure Append() var L: Record \"Log Row\"; begin L.Note := 'a'; L.Insert(); end;
+        [Test] procedure AppendTrue() var L: Record \"Log Row\"; begin L.Note := 'b'; L.Insert(true); end;
+        [Test] procedure AppendRecordRef() var R: RecordRef; begin R.Open(Database::\"Log Row\"); R.Insert(); end;
+        [Test] procedure AppendThenCount() var L: Record \"Log Row\"; begin L.Insert(); if L.Count() = 0 then Error('none'); end;
+        [Test] procedure AppendThenGet() var L: Record \"Log Row\"; begin L.Insert(); L.Get(L.\"Entry No.\"); end;
+        [Test] procedure AppendThenModify() var L: Record \"Log Row\"; begin L.Insert(); L.Note := 'm'; L.Modify(); end;
+        [Test] procedure ExplicitKey() var L: Record \"Log Row\"; begin L.\"Entry No.\" := 100; L.Insert(); end;
+        [Test] procedure UniqueKeyAppend() var U: Record \"Unique Log\"; begin U.Note := 'u'; U.Insert(); end;
+        [Test] procedure KeyedInsert() var O: Record Other; begin O.No := 'Z'; O.Insert(); end; }";
+
+// An Insert whose key the AutoIncrement counter gave, into a table the partner login wrote, reads none of its rows
+// (`PartnerLogin::test_hit`): the test runs, clean, by Record (with and without its triggers) and by RecordRef. Every other access of that table, a unique
+// key's check, a key the test chose and a table without such a key keep main's refusal.
+#[test]
+fn an_append_to_a_table_the_partner_login_wrote_runs_and_other_accesses_stay_refused() {
+    let (o, hits) = run_appends(APPEND_TESTS);
+    assert_eq!(o.len(), 9, "{o:?}");
+    for (name, outcome) in &o[..3] {
+        assert_eq!(*outcome, Outcome::Pass, "{name}: {o:?}");
+    }
+    for (name, outcome) in &o[3..] {
+        assert!(not_run_for(outcome, "partner dependency apps"), "{name}: {o:?}");
+    }
+    assert!(clean(&hits), "{hits:?}");
+}
