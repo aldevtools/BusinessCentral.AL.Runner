@@ -5,7 +5,8 @@
 //! the neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedPageProperties,
+    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingRelation,
+    ListNewLineExtraCodeCodedLaterRelationCode, ListNewLineExtraCodeCodedPageProperties,
 };
 use al_test_cli::report::Outcome;
 
@@ -17,6 +18,15 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9602-page-prop
 
 /// The neighbors the review of PR 9617 asks for, each with BC's answer (BC 29.1).
 const REVIEW: &str = include_str!("../../../../tests/neighbors/9602-page-properties/src/ReviewNeighbors.al");
+
+/// The probe of the properties on pages with a related landing or later control (corpus pull request 1737, open, 24 of 24
+/// green on BC 29.1 in 3 runs), whole, as the neighbor app holds it.
+const RELATION: &str =
+    include_str!("../../../../tests/neighbors/9602-page-properties/src/ProbePagePropertiesRelation.al");
+
+/// The neighbors of that probe, each with BC's answer (BC 29.1).
+const RELATION_NEIGHBORS: &str =
+    include_str!("../../../../tests/neighbors/9602-page-properties/src/RelationNeighbors.al");
 
 /// Every cell passes, flagged with the new entry: every kind at once (the repro of 9602), and each kind alone.
 #[test]
@@ -77,5 +87,55 @@ fn issue_9617_review_neighbors() {
             "a call on a control of a List page of the shape of the page with code whose Visible, Editable or Enabled"
         };
         assert!(why.starts_with(want), "{name}: {why}");
+    }
+}
+
+/// The review of PR 9617 (2026-11-30): the properties on a page whose landing control, or whose later control over a table
+/// field with code, has a TableRelation pass, flagged with the properties' entry and the relation's.
+#[test]
+fn issue_9617_relation_cells() {
+    for (codeunit, relation) in [
+        ("LT NX8 Tests", ListNewLineExtraCodeCodedLandingRelation),
+        ("LT NX9 Tests", ListNewLineExtraCodeCodedLaterRelationCode),
+    ] {
+        let o = super::outside_fb_8712::outcomes(RELATION, codeunit);
+        assert_eq!(o.len(), 6, "{codeunit}");
+        for (name, r, marks) in &o {
+            assert_eq!(*r, Outcome::Pass, "{codeunit} {name}");
+            for id in [
+                ListNewLineExtraCodeCodedPageProperties,
+                relation,
+                ListNewLineExtraCodeCoded,
+            ] {
+                assert!(marks.contains(&id), "{codeunit} {name}: {marks:?}");
+            }
+        }
+    }
+}
+
+/// The properties with the later control's TableRelation over a table field without code, and a Caption on a related
+/// control, which no cell measures, keep main's refusal at the landing's refresh. A false Editable expression on the related
+/// later control is refused at the SetValue into it (review of PR 9617, 11:21Z).
+#[test]
+fn issue_9617_relation_neighbors_keep_main() {
+    for codeunit in [
+        "LT NW1 Nb Tests",
+        "LT NW2 Nb Tests",
+        "LT NW3 Nb Tests",
+        "LT NW5 Nb Tests",
+    ] {
+        let o = super::outside_fb_8712::outcomes(RELATION_NEIGHBORS, codeunit);
+        assert_eq!(o.len(), 1, "{codeunit}");
+        for (name, r, _) in &o {
+            let Outcome::NotRun(why) = r else {
+                panic!("{codeunit} {name}: {r:?}");
+            };
+            let want = if codeunit == "LT NW5 Nb Tests" {
+                "a call on a control of a List page of the shape of the page with code whose Visible, Editable or Enabled"
+            } else {
+                "CurrPage.Update on a page that shows no row"
+            };
+            assert!(why.starts_with(want), "{name}: {why}");
+        }
     }
 }
