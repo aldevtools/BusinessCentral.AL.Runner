@@ -31,6 +31,17 @@ table 69983 "RS Inst B"
     fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } }
 }
+query 69988 "RS Other Versions"
+{
+    elements
+    {
+        dataitem(Other; "RS Other")
+        {
+            column(Id; Id) { }
+            column(RowVersion; SystemRowVersion) { }
+        }
+    }
+}
 query 69984 "RS Versions"
 {
     elements
@@ -297,6 +308,74 @@ codeunit 69986 T
     end;
 }
 // Own codeunit: no earlier refusal of T skips it.
+codeunit 69989 TQ
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // RS Other's row is sent before RS Row's: it shows a row version below its stored one, main showed the stored one and
+    // ran the query (RS Other holds no row sent after a higher row version).
+    [Test]
+    procedure QueryOtherSentFirst()
+    var Row: Record "RS Row"; Other: Record "RS Other"; Q: Query "RS Other Versions";
+    begin
+        Row.DeleteAll(); Other.DeleteAll(); Commit();
+        Row.Id := 1; Row.Insert();
+        Other.Id := 1; Other.Insert();
+        Other.Get(1);
+        Q.SetFilter(RowVersion, '%1', Other.SystemRowVersion);
+        Q.Open();
+        if not Q.Read() then Error('no row');
+        if Q.RowVersion <> Other.SystemRowVersion then Error('query differs from the record');
+    end;
+
+    // A Modify of a committed RS Other row while RS Row holds an unsent row: main ran the query on RS Other.
+    [Test]
+    procedure QueryModifiedWhileUnsent()
+    var Row: Record "RS Row"; Other: Record "RS Other"; Q: Query "RS Other Versions";
+    begin
+        Row.DeleteAll(); Other.DeleteAll();
+        Other.Id := 1; Other.Insert(); Commit();
+        Row.Id := 1; Row.Insert();
+        Other.Name := 'x'; Other.Modify();
+        Other.Get(1);
+        Q.Open();
+        if not Q.Read() then Error('no row');
+        if Q.RowVersion <> Other.SystemRowVersion then Error('query differs from the record');
+    end;
+
+    // A read showed RS Row's value a send gave after RS Other's (main refused that read); a read of a copy of a second unsent
+    // row then would give the transaction main's numbering: refused.
+    [Test]
+    procedure CopyReadAfterShownRestampedRow()
+    var Row: Record "RS Row"; Other: Record "RS Other"; Copy: Record "RS Row"; V: BigInteger;
+    begin
+        Row.DeleteAll(); Other.DeleteAll(); Commit();
+        Row.Id := 1; Row.Insert();
+        Other.Id := 1; Other.Insert();
+        Other.Get(1);
+        Row.Get(1);
+        V := Row.SystemRowVersion;
+        Row.Id := 2; Row.Insert();
+        Copy := Row;
+        V := Copy.SystemRowVersion;
+    end;
+
+    // The same after a read of RS Other's value (main ran it): main's numbering from the copy read on, main's values.
+    [Test]
+    procedure CopyReadAfterShownOtherRow()
+    var Row: Record "RS Row"; Other: Record "RS Other"; Copy: Record "RS Row"; V: BigInteger;
+    begin
+        Row.DeleteAll(); Other.DeleteAll(); Commit();
+        Row.Id := 1; Row.Insert();
+        Other.Id := 1; Other.Insert();
+        Other.Get(1);
+        V := Other.SystemRowVersion;
+        Row.Id := 2; Row.Insert();
+        Copy := Row;
+        if Copy.SystemRowVersion <= V then Error('not above other');
+    end;
+}
 codeunit 69987 TT
 {
     Subtype = Test;
@@ -364,6 +443,23 @@ fn rows_sent_after_another_table_show_a_higher_row_version_and_kept_rows_keep_ma
         "{:?}",
         of("DeleteInsertedRow")
     );
+}
+
+#[test]
+fn a_query_main_ran_shows_the_observed_row_versions_and_a_switch_after_a_shown_value_main_refused_refuses() {
+    let out = outcomes_in(SRC, "TQ");
+    let of = |n: &str| out.iter().find(|(t, _)| t == n).map(|(_, o)| o.clone()).unwrap();
+    for t in [
+        "QueryOtherSentFirst",
+        "QueryModifiedWhileUnsent",
+        "CopyReadAfterShownOtherRow",
+    ] {
+        assert!(matches!(of(t), Outcome::Pass), "{t}: {:?}", of(t));
+    }
+    match of("CopyReadAfterShownRestampedRow") {
+        Outcome::NotRun(r) => assert!(r.contains("SystemRowVersion of a row of RS Row"), "{r}"),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]

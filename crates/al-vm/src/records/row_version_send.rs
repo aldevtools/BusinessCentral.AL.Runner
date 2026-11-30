@@ -107,7 +107,9 @@ impl Session {
         self.next_row_version = last;
         for (n, row) in entry.rows.into_iter().enumerate() {
             let fin = first + n as i64;
-            if (fin, last) != (row.provisional, row.provisional) {
+            // A row main noted as sent after a higher row version is noted too, so `main_restamped` finds it.
+            let restamped = self.sent_ahead(row.provisional, self.sent_rows.len());
+            if (fin, last) != (row.provisional, row.provisional) || restamped {
                 self.sent_rows.push(SentRow {
                     table: entry.table,
                     provisional: row.provisional,
@@ -206,7 +208,9 @@ impl Session {
         let shown = if insert_buffer { x.last } else { x.fin };
         if shown != v {
             assume(Assumption::RestampedRowVersionAtSend);
-            if x.commits == self.commits {
+            // Main refused this read (`main_restamped`; its Insert buffer's read ran, RowVersionReReadShapes.al `Run`): main's
+            // numbering after it would show the row another value (`keep_main_numbering`).
+            if (x.commits, insert_buffer, self.main_restamped(table, v)) == (self.commits, false, true) {
                 self.shown_sent.set(Some(self.commits));
             }
         }
@@ -247,6 +251,20 @@ impl Session {
         Ok(())
     }
 
+    /// A stored row of `t` as a query reads it (`queries.rs` `expand_to`, `expand_unlinked`, which filter the table through
+    /// `observed_filters`): each field that shows a row version holds the value AL code sees (`observed_row_version`, no
+    /// holder), so the columns, the links, the filters on the joined rows and the order read it.
+    pub(crate) fn observed_query_row(&self, t: &TableDef, row: &mut [Value]) {
+        if !self.sent_rows.iter().any(|x| (x.table, x.kept) == (t.object, false)) {
+            return;
+        }
+        for (pos, value) in row.iter_mut().enumerate() {
+            if let (true, &mut Value::BigInteger(v)) = (self.shows_row_version(t, pos), &mut *value) {
+                *value = Value::BigInteger(self.observed_row_version(t.object, v, None));
+            }
+        }
+    }
+
     /// The rows of `table` a send gave a row version other than their provisional one.
     pub(crate) fn moved_rows(&self, table: u32) -> impl Iterator<Item = &SentRow> {
         self.sent_rows
@@ -257,8 +275,9 @@ impl Session {
     /// The open transaction keeps main's numbering from here on (`read_provisional`, a read of field `pos` of `r`): the pending
     /// rows keep their provisional values, the counter takes them, the entries keep only their range, and the rows the open
     /// transaction noted (`SentRow`) show main's values again, so every value of the transaction is main's (review r2
-    /// KeptAheadTwoRows, KeptAheadCopy). When AL code already saw one of those noted values, main's numbering would show that
-    /// row a second value: the read is refused.
+    /// KeptAheadTwoRows, KeptAheadCopy). When AL code already saw the noted value of a row main refused to show
+    /// (`main_restamped`), main's numbering would show that row a second value: the read is refused, as main refused the first.
+    /// After any other shown value the transaction takes main's numbering, as main gave it.
     fn keep_main_numbering(&mut self, r: &RecordState, pos: usize) -> Option<String> {
         let commits = self.commits;
         if self.shown_sent.get() == Some(commits) {

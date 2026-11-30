@@ -43,21 +43,51 @@ impl Session {
             || self.engine.table_facts[t.object as usize].sql_timestamp.contains(&pos)
     }
 
-    /// Whether row version `v` of a row of `table` is noted as kept, or, with `unsent`, would be when the entries nothing sent
-    /// yet were sent now: a query reads them without sending them.
+    /// Whether row version `v` of a row of `table` is noted as kept, or, with `unsent` (a query), would be when the entries
+    /// nothing sent yet were sent now, or main noted it as sent after a higher row version (`main_restamped`).
     fn kept(&self, table: u32, v: i64, unsent: bool) -> bool {
         let current = self.current_sent();
         self.sent_rows
             .iter()
             .any(|x| (x.table, x.kept) == (table, true) && x.provisional <= v && v <= x.fin)
             || unsent
-                && self
+                && (self
                     .tx
                     .open
                     .row_versions
                     .pending_inserts
                     .iter()
                     .any(|p| p.table == table && p.first <= v && v <= p.last.min(current))
+                    || self.main_restamped(table, v))
+    }
+
+    /// Whether main noted inserted row version `v` of a row of `table` as sent after a higher row version, or would when it
+    /// were sent now: a row version handed out after it (main's numbering, `SentRow::provisional`) was sent before it. Main
+    /// refused a read of its field and a query on it (main's `restamped_rows`); a row version handed out later and sent
+    /// earlier always leaves a row a send or a Modify moved (`moved_rows`), so `sent_rows` holds it.
+    pub(super) fn main_restamped(&self, table: u32, v: i64) -> bool {
+        match self
+            .sent_rows
+            .iter()
+            .position(|x| (x.table, x.provisional, x.kept) == (table, v, false))
+        {
+            Some(at) => self.sent_ahead(v, at),
+            None => {
+                let rv = &self.tx.open.row_versions;
+                let mut unsent = rv
+                    .pending_inserts
+                    .iter()
+                    .filter(|p| p.table == table)
+                    .flat_map(|p| &p.rows);
+                unsent.any(|r| r.provisional == v) && self.sent_ahead(v, self.sent_rows.len())
+            }
+        }
+    }
+
+    /// Whether one of the first `n` rows of `sent_rows` that are not kept was handed out after row version `v` (main's
+    /// numbering): it was sent before a row that holds `v`.
+    pub(super) fn sent_ahead(&self, v: i64, n: usize) -> bool {
+        self.sent_rows[..n].iter().any(|y| !y.kept && y.provisional > v)
     }
 
     /// Whether a row of table `t` that `cx` reads holds a row version `kept` notes (`unsent` as there). Reads the table only
@@ -72,7 +102,8 @@ impl Session {
                     .row_versions
                     .pending_inserts
                     .iter()
-                    .any(|p| p.table == t.object && p.first <= current);
+                    .any(|p| p.table == t.object && (p.first <= current || !p.rows.is_empty()))
+            || unsent && self.sent_rows.iter().any(|x| x.table == t.object);
         let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
             return Ok(false);
         };
@@ -138,8 +169,8 @@ impl Session {
     }
 
     /// A query whose column, table filter or link reads the row version of a table that holds a row noted as kept, a pending
-    /// row at or below the row version sent last, or a row that shows another value than it holds (`moved_rows`): refused,
-    /// as `kept_find`.
+    /// row at or below the row version sent last, or a row main noted as sent after a higher row version
+    /// (`main_restamped`): refused, as main refused it.
     pub(crate) fn kept_query(&self, def: &al_ir::Query) -> Result<(), Signal> {
         if self.sent_rows.is_empty() && self.tx.open.row_versions.pending_inserts.is_empty() {
             return Ok(());
@@ -176,9 +207,9 @@ impl Session {
             let Some(t) = self.engine.tables.get(def.items[i].table).and_then(|t| t.as_deref()) else {
                 continue;
             };
-            // A query reads the stored rows, in main's numbering, and does not show the values AL code sees
-            // (`observed_row_version`): a table with a row that shows another value is refused, as main refused it.
-            if self.moved_rows(t.object).next().is_some() || self.holds_kept(&self.cx, t, true)? {
+            // Main's refusal: a row noted as kept, or one main noted as sent after a higher row version (`main_restamped`).
+            // Every other query reads the values AL code sees (`observed_query_row`).
+            if self.holds_kept(&self.cx, t, true)? {
                 return unsupported(format!(
                     "a query on SystemRowVersion of a table ({}) with rows the open transaction inserted before a row version sent ahead of them: BC gives them their row version when it sends them, this runtime the Insert's",
                     t.name
