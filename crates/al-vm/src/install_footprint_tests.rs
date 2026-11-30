@@ -126,19 +126,21 @@ fn store_resources_keep_the_store_rules() {
     assert!(extent.read_sees_write(&row) && row.writes_collide(&row) && !extent.writes_collide(&extent));
 }
 
+/// Whether builtin `name` (`Receiver.Method`, with or without `#n`) touches everything.
+fn touches_everything(name: &str) -> bool {
+    let (r, m) = name.split_once('.').unwrap_or((name, ""));
+    super::builtin_touches_everything(r, m.split('#').next().unwrap_or(m))
+}
+
 #[test]
 fn builtins_outside_the_kept_receivers_touch_everything() {
-    let all = |name: &str| {
-        let (r, m) = name.split_once('.').unwrap_or((name, ""));
-        super::builtin_touches_everything(r, m.split('#').next().unwrap_or(m))
-    };
     for kept in [
         "Record.Insert#2",
         "Text.StrSubstNo",
         "NavApp.GetModuleInfo",
         "Session.CurrentSessionId",
     ] {
-        assert!(!all(kept), "{kept}");
+        assert!(!touches_everything(kept), "{kept}");
     }
     for every in [
         "HttpClient.Send",
@@ -150,22 +152,26 @@ fn builtins_outside_the_kept_receivers_touch_everything() {
         "Media.ImportStream",
         "A.Receiver.Nobody.Named",
     ] {
-        assert!(all(every), "{every}");
+        assert!(touches_everything(every), "{every}");
     }
     // The real names have the `Receiver.Method` shape the classifier reads.
     let names: Vec<&str> = al_builtins::builtin_id::BuiltinId::all().map(|id| id.name()).collect();
-    assert!(names.iter().any(|&n| n.starts_with("HttpClient.") && all(n)));
-    assert!(names.iter().any(|&n| n.starts_with("Record.") && !all(n)));
+    assert!(
+        names
+            .iter()
+            .any(|&n| n.starts_with("HttpClient.") && touches_everything(n))
+    );
+    assert!(
+        names
+            .iter()
+            .any(|&n| n.starts_with("Record.") && !touches_everything(n))
+    );
 }
 
 /// The receivers kept by method (`System`, `Database`, `Blob`, `Query`): a method that reads or writes state the footprint
 /// does not hold touches everything, the encryption key's eight among them (the review of PR 8865, finding M2).
 #[test]
 fn methods_of_receivers_kept_by_method_that_reach_lasting_state_touch_everything() {
-    let all = |name: &str| {
-        let (r, m) = name.split_once('.').unwrap_or((name, ""));
-        super::builtin_touches_everything(r, m)
-    };
     for kept in [
         "System.Format",
         "System.CalcDate",
@@ -173,7 +179,7 @@ fn methods_of_receivers_kept_by_method_that_reach_lasting_state_touch_everything
         "Blob.CreateInStream",
         "Query.Read",
     ] {
-        assert!(!all(kept), "{kept}");
+        assert!(!touches_everything(kept), "{kept}");
     }
     for every in [
         "System.DeleteEncryptionKey",
@@ -195,7 +201,7 @@ fn methods_of_receivers_kept_by_method_that_reach_lasting_state_touch_everything
         "Blob.Export",
         "Query.SaveAsCsv",
     ] {
-        assert!(all(every), "{every}");
+        assert!(touches_everything(every), "{every}");
     }
 }
 
@@ -263,17 +269,23 @@ fn run_src(src: &str, routine: &str) -> InstallFootprint {
     run_src_ending(src, routine, false)
 }
 
-/// `run_src`, ended as an install session ends (`Session::install_footprint_commit`) when `commit`.
-fn run_src_ending(src: &str, routine: &str, commit: bool) -> InstallFootprint {
+/// A session over `src` compiled, with the object index of codeunit `Probe` and the index of its routine `routine`.
+fn probe_session(src: &str, routine: &str) -> (Session, usize, usize) {
     let l = al_testkit::compile(src);
     let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
     let probe = (engine.program.objects.iter())
         .position(|o| o.name == "Probe")
         .expect("Probe");
-    let mut s = Session::new(engine);
+    let s = Session::new(engine);
     let ri = (s.engine.program.objects[probe].routines.iter())
         .position(|r| r.name == routine)
         .expect("routine");
+    (s, probe, ri)
+}
+
+/// `run_src`, ended as an install session ends (`Session::install_footprint_commit`) when `commit`.
+fn run_src_ending(src: &str, routine: &str, commit: bool) -> InstallFootprint {
+    let (mut s, probe, ri) = probe_session(src, routine);
     s.install_footprint_start();
     let inst = s.codeunit_instance(probe);
     s.call(probe, ri, inst, vec![])
@@ -600,10 +612,6 @@ fn every_kept_method_names_a_builtin() {
 /// neighbor without a pin (`DaTi2Variant`) and every `TaskScheduler` method still touch everything.
 #[test]
 fn date_conversions_keep_nothing() {
-    let all = |name: &str| {
-        let (r, m) = name.split_once('.').unwrap_or((name, ""));
-        super::builtin_touches_everything(r, m)
-    };
     for kept in [
         "System.DT2Date",
         "System.DT2Time",
@@ -614,7 +622,7 @@ fn date_conversions_keep_nothing() {
         "System.Variant2Date",
         "System.Variant2Time",
     ] {
-        assert!(!all(kept), "{kept}");
+        assert!(!touches_everything(kept), "{kept}");
     }
     for every in [
         "System.DaTi2Variant",
@@ -625,7 +633,7 @@ fn date_conversions_keep_nothing() {
         "TaskScheduler.CancelTask",
         "TaskScheduler.SomethingNew",
     ] {
-        assert!(all(every), "{every}");
+        assert!(touches_everything(every), "{every}");
     }
 }
 
@@ -636,16 +644,12 @@ fn date_conversions_keep_nothing() {
 /// The other `CompanyProperty` and `NavApp` methods keep touching everything.
 #[test]
 fn company_property_reads_and_the_caller_callstack_keep_nothing() {
-    let all = |name: &str| {
-        let (r, m) = name.split_once('.').unwrap_or((name, ""));
-        super::builtin_touches_everything(r, m)
-    };
     for kept in [
         "CompanyProperty.DisplayName",
         "CompanyProperty.ID",
         "NavApp.GetCallerCallstackModuleInfos",
     ] {
-        assert!(!all(kept), "{kept}");
+        assert!(!touches_everything(kept), "{kept}");
     }
     for every in [
         "CompanyProperty.UrlName",
@@ -653,7 +657,7 @@ fn company_property_reads_and_the_caller_callstack_keep_nothing() {
         "NavApp.IsInstalling",
         "NavApp.GetArchiveRecordRef",
     ] {
-        assert!(all(every), "{every}");
+        assert!(touches_everything(every), "{every}");
     }
 }
 
@@ -725,10 +729,6 @@ fn company_property_reads_read_the_company_row() {
 /// other `NavApp` and `Xmlport` method keeps touching everything.
 #[test]
 fn app_resources_and_the_xmlport_import_keep_nothing() {
-    let all = |name: &str| {
-        let (r, m) = name.split_once('.').unwrap_or((name, ""));
-        super::builtin_touches_everything(r, m)
-    };
     for kept in [
         "NavApp.GetResource",
         "NavApp.GetResourceAsText",
@@ -738,7 +738,7 @@ fn app_resources_and_the_xmlport_import_keep_nothing() {
         "Xmlport.Import",
         "Xmlport.Skip",
     ] {
-        assert!(!all(kept), "{kept}");
+        assert!(!touches_everything(kept), "{kept}");
     }
     for every in [
         "NavApp.IsInstalling",
@@ -754,7 +754,7 @@ fn app_resources_and_the_xmlport_import_keep_nothing() {
         "Xmlport.Quit",
         "Xmlport.SomethingNew",
     ] {
-        assert!(all(every), "{every}");
+        assert!(touches_everything(every), "{every}");
     }
 }
 
@@ -873,15 +873,7 @@ codeunit 50100 Probe
 #[test]
 fn the_resource_reads_of_another_app_refuse() {
     for routine in ["ListOther", "TextOther", "StreamOther", "JsonOther"] {
-        let l = al_testkit::compile(RESOURCE_APP_ID_SRC);
-        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
-        let probe = (engine.program.objects.iter())
-            .position(|o| o.name == "Probe")
-            .expect("Probe");
-        let mut s = Session::new(engine);
-        let ri = (s.engine.program.objects[probe].routines.iter())
-            .position(|r| r.name == routine)
-            .expect("routine");
+        let (mut s, probe, ri) = probe_session(RESOURCE_APP_ID_SRC, routine);
         let inst = s.codeunit_instance(probe);
         let r = s.call(probe, ri, inst, vec![]);
         assert!(matches!(r, Err(crate::Signal::Unsupported(_))), "{routine}: {r:?}");
