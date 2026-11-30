@@ -1,8 +1,8 @@
 {
-  "bc_build": "28.5.54151.56267",
+  "bc_build": "28.5.54151.58194",
   "passes": {
     "extra apps: Tests-TestLibraries, Data Archive": {
-      "baseline_rows": 2734,
+      "baseline_rows": 2759,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -12,31 +12,31 @@
       "dependency_objects_lowered": 160,
       "dependency_routines_lowered": 4176,
       "objects_from_cache": 0,
-      "objects_from_kept": 19432,
-      "objects_loaded": 23380,
-      "objects_lowered": 3641,
-      "routines_lowered": 158,
-      "tests_run": 53
+      "objects_from_kept": 22064,
+      "objects_loaded": 26866,
+      "objects_lowered": 4495,
+      "routines_lowered": 168,
+      "tests_run": 63
     },
     "main": {
-      "baseline_rows": 2820,
+      "baseline_rows": 2875,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
       "dependency_apps": 9,
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 9,
-      "dependency_objects_lowered": 9126,
-      "dependency_routines_lowered": 105895,
+      "dependency_objects_lowered": 9128,
+      "dependency_routines_lowered": 105931,
       "objects_from_cache": 0,
       "objects_from_kept": 0,
-      "objects_loaded": 23484,
-      "objects_lowered": 13506,
-      "routines_lowered": 64849,
-      "tests_run": 26962
+      "objects_loaded": 27194,
+      "objects_lowered": 17214,
+      "routines_lowered": 90537,
+      "tests_run": 32754
     },
     "server settings: DisableWriteInsideTryFunctions=false": {
-      "baseline_rows": 2842,
+      "baseline_rows": 2867,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -46,28 +46,28 @@
       "dependency_objects_lowered": 32,
       "dependency_routines_lowered": 3789,
       "objects_from_cache": 0,
-      "objects_from_kept": 23035,
-      "objects_loaded": 23078,
+      "objects_from_kept": 26519,
+      "objects_loaded": 26562,
       "objects_lowered": 9,
       "routines_lowered": 54,
       "tests_run": 33
     },
     "total": {
-      "baseline_rows": 8396,
+      "baseline_rows": 8501,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 3,
       "dependency_apps": 33,
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 33,
-      "dependency_objects_lowered": 9318,
-      "dependency_routines_lowered": 113860,
+      "dependency_objects_lowered": 9320,
+      "dependency_routines_lowered": 113896,
       "objects_from_cache": 0,
-      "objects_from_kept": 42467,
-      "objects_loaded": 69942,
-      "objects_lowered": 17156,
-      "routines_lowered": 65061,
-      "tests_run": 27048
+      "objects_from_kept": 48583,
+      "objects_loaded": 80622,
+      "objects_lowered": 21718,
+      "routines_lowered": 90759,
+      "tests_run": 32850
     }
   }
 }
