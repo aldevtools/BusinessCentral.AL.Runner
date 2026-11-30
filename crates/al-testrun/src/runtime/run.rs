@@ -738,6 +738,7 @@ fn run_codeunit_inner(
             let partner = &company_open.partner_login;
             let watched = with_skipped(leak.iter().chain(partner.watched()), &skipped_installs);
             session.store_mut().watch(watched);
+            session.store_mut().watch_appends(partner.tables.clone());
             // Al-runner issue 5698: the time limit (CPU time, the wall backstop and the Sleep budget) applies to OnRun too,
             // with a budget of its own: its time counts toward no test method. A limit is tooling (ADR-009), not something
             // AL code observes.
@@ -956,6 +957,9 @@ fn run_codeunit_inner(
                         began = true;
                         let watched = with_skipped(company_open.watched().union(&leak), &skipped_installs);
                         session.store_mut().watch(watched);
+                        session
+                            .store_mut()
+                            .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);

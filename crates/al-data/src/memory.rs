@@ -285,6 +285,8 @@ struct Watch {
     reads: std::collections::BTreeSet<u32>,
     /// The table an append runs on now ([`MemStore::insert_appending`]): its accesses are no read.
     appending: Option<u32>,
+    /// The watched tables whose appends leave the key they took unmeasured ([`MemStore::watch_appends`]).
+    unmeasured_keys: std::collections::BTreeSet<u32>,
     window: Option<(std::collections::BTreeSet<u32>, Option<u32>)>,
 }
 

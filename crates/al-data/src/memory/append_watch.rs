@@ -9,7 +9,7 @@ impl MemStore {
     /// [`Store::insert`] of `row`; with `taken`, whose AutoIncrement key the caller took from the session's counter (al-vm
     /// `take_auto_increment`), the watch counts it as an append, no read, when it inserted the row into a table the store
     /// holds (not a provider's, [`MemStore::virtual_of`]); any other outcome is a read of the table. The flag answers whether
-    /// it counted an append to a watched table: the key it took is then not measured (the caller marks it, al-vm
+    /// it counted an append to a table of [`MemStore::watch_appends`]: the key it took is then not measured (the caller marks it, al-vm
     /// `Session::mark_appended_key`).
     pub fn insert_appending(
         &mut self,
@@ -30,9 +30,17 @@ impl MemStore {
             if !matches!(out, Ok(InsertOutcome::Inserted)) && w.tables.contains(&t.object) {
                 w.reads.insert(t.object);
             }
-            appended = matches!(out, Ok(InsertOutcome::Inserted)) && w.tables.contains(&t.object);
+            appended = matches!(out, Ok(InsertOutcome::Inserted)) && w.unmeasured_keys.contains(&t.object);
         }
         out.map(|o| (o, appended))
+    }
+
+    /// Of the tables watched now, those (`tables`) whose appends [`MemStore::insert_appending`] reports as appended: the key
+    /// value they took is not measured. The other watched tables (an own login's, whose counter is pinned) report none.
+    pub fn watch_appends(&mut self, tables: std::collections::BTreeSet<u32>) {
+        if let Some(w) = &self.watch {
+            w.borrow_mut().unmeasured_keys = tables;
+        }
     }
 
     /// Every watched table that was read or written since [`MemStore::watch`] other than by
