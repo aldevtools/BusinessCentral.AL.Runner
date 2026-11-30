@@ -18,13 +18,14 @@
 //! - a page control (`pages/format.rs`) asks [`Session::shown_row_version_unpinned_reader`], and TestField, FieldError and
 //!   Format of a FieldRef (`recmeta.rs`) read the field through [`Session::with_shown_row_version`]; the TestField and
 //!   FieldError texts name the field `timestamp` ([`Session::shown_row_version_caption`]);
-//! - Init keeps the field ([`Session::init_keeps_row_version`]);
+//! - Init keeps a noted version ([`Session::init_keeps_row_version`]);
 //! - a find, Count, IsEmpty, DeleteAll or ModifyAll whose filters name the field, and whose key does not, runs on the
 //!   shown values ([`Session::show_held_versions`], `records.rs` `record_op`); CalcSums of the field raises
 //!   (`held_version_sum`).
 //!
 //! Every other reader keeps main's value (the store's): a key that holds SystemRowVersion (BC orders the equal shown values by
-//! write, TempRowVersionCopies.al SetCurrentKey_Order), an XMLport export, a DataCaptionFields caption.
+//! write, TempRowVersionCopies.al SetCurrentKey_Order), an XMLport export, a DataCaptionFields caption, and Init of a buffer
+//! that holds a database row's version (0).
 
 use super::*;
 use crate::records::RecordOp;
@@ -223,11 +224,13 @@ impl Session {
         }
     }
 
-    /// Init of the temporary record `rec` of table `t` without an SQLTimestamp field keeps SystemRowVersion in `fresh`, the
-    /// fields Init gives (TempRowVersionCopies.al Init_AfterDbCopy: a database row's version stays, also through the Insert
-    /// and Get after it). A version no temporary write handed out (a copy of a database row) is read as it is, so the Init
-    /// that keeps one runs under `temp-row-version-held`; a noted one is flagged where it is read
-    /// ([`Self::shown_row_version`]). A table with an SQLTimestamp field: `stale.rs` `temp_never_stamps`.
+    /// Init of the temporary record `rec` of table `t` without an SQLTimestamp field keeps a SystemRowVersion a temporary write
+    /// handed out in `fresh`, the fields Init gives (TempRowVersionCopies.al Init_AfterDbCopy: the version stays, also through
+    /// the Insert and Get after it). The kept version is noted, so a read of it is flagged where it happens
+    /// ([`Self::shown_row_version`]). A database row's version (a buffer filled by `:=`, TransferFields or SetTable from a
+    /// database record) is not noted: Init gives main's 0 there, because a kept one could only be flagged at the Init, also
+    /// when nothing reads it (corpus SetTableTemporaryToPermanent.al SetTable_PermanentIntoTemporary_State). A table with an
+    /// SQLTimestamp field: `stale.rs` `temp_never_stamps`.
     pub(crate) fn init_keeps_row_version(
         &self,
         t: &TableDef,
@@ -238,15 +241,11 @@ impl Session {
         let Some(pos) = row_version_pos(t) else {
             return;
         };
-        if !r.temporary {
-            return;
+        if let (true, Value::BigInteger(v)) = (r.temporary, &r.fields[pos])
+            && self.held_versions.get(*v).is_some()
+        {
+            fresh[pos] = r.fields[pos].clone();
         }
-        match r.fields[pos] {
-            Value::BigInteger(0) => {}
-            Value::BigInteger(v) if self.held_versions.get(v).is_some() => {}
-            _ => assume(Assumption::TempRowVersionHeld),
-        }
-        fresh[pos] = r.fields[pos].clone();
     }
 
     /// A find, Count, IsEmpty, DeleteAll or ModifyAll of the temporary record `rec` whose filters name SystemRowVersion and
