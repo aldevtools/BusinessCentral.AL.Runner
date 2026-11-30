@@ -5,10 +5,7 @@ ClearAllSelfHoldingTree => {
     probe: "Corpus pull request 1672 (branch probe-clearall-self-holding-store, commit e8d2e91c), tests/al-language/codeunits/clear-instance/ClearSharedCodeunitSelfHold.al (self link: SelfOnly_ClearAll :177, SelfSess_ClearAll :202, SelfSess_Never_ClearAll :233, SelfSess_NoInit_ClearAll :259, :287, :316, :345, SelfSess_HolderClearAll :405, SelfSess_StoreClearAllSelf :432, SelfHolderLocal_ClearAll :459, SelfHolderGlobal_ClearAll :488, ClearAllAtEnd and NextTest :518 :538, PlainOwner_Sess_ClearAll :687, :718, SIOwner_Sess_ClearAll :740) and ClearSharedCodeunitSelfHoldNested.al (back links: LineSess_ClearAll :178, LineSess_LineHandle_ClearAll :204, :232, :272, :298 :311, BackSess_ClearAll :473, :518, :544 :557; depth 4 in a cycle: DeepSess_ClearAll :874, DeepSess_L3Handle_ClearAll :896, :937, :960 :973; depth 4 chain: ChainSess_ClearAll :1146). 38 tests pass on a local Business Central 29.0 and on the PR run of corpus CI on majors 27, 28 and 29. Open.",
     awaiting: Awaiting {
         issues: &[9483],
-        files: &[
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitSelfHold.al",
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitSelfHoldNested.al",
-        ],
+        cases: &[r#"corpus-pr1672:"CSH Self Tests""#, r#"corpus-pr1672:"CSH Self Owner Tests""#, r#"corpus-pr1672:"CSH Line Tests""#, r#"corpus-pr1672:"CSH Back Tests""#, r#"corpus-pr1672:"CSH Deep Tests""#, r#"corpus-pr1672:"CSH Chain Tests""#],
         since: "2026-11-28",
     },
 }

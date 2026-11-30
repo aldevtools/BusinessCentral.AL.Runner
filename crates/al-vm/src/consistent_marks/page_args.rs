@@ -41,7 +41,43 @@ pub(super) struct ArgFields<'a> {
     pub(super) table: Option<&'a TableDef>,
 }
 
-impl ArgFields<'_> {
+impl<'a> ArgFields<'a> {
+    /// The facts of table `table`, from the facts of each table's fields and the schema of each table.
+    pub(super) fn of(
+        table: u32,
+        field_facts: &'a [Vec<FieldFacts>],
+        tables: &'a [Option<std::sync::Arc<TableDef>>],
+    ) -> ArgFields<'a> {
+        ArgFields {
+            facts: field_facts.get(table as usize).map_or(&[][..], Vec::as_slice),
+            table: tables.get(table as usize).and_then(Option::as_deref),
+        }
+    }
+
+    /// The fields of the primary key, in key order.
+    fn primary_key(&self) -> Option<&'a [usize]> {
+        self.table?.keys.first().map(Vec::as_slice)
+    }
+
+    /// The types of the primary key's fields, in key order.
+    pub(super) fn primary_key_types(&self) -> Option<Vec<&'a RtType>> {
+        let t = self.table?;
+        self.primary_key()?
+            .iter()
+            .map(|k| t.fields.get(*k).map(|d| &d.ty))
+            .collect()
+    }
+
+    /// The field at position `i` of the primary key.
+    pub(super) fn key_field_at(&self, i: usize) -> Option<usize> {
+        self.primary_key()?.get(i).copied()
+    }
+
+    /// The position of the filter's field in the primary key; `None` for a field outside it.
+    pub(super) fn key_position(&self, f: &FieldFilter) -> Option<usize> {
+        self.primary_key()?.iter().position(|k| *k == f.field)
+    }
+
     fn class(&self, f: &FieldFilter) -> Option<FieldClass> {
         self.facts.get(f.field).map(|x| x.class)
     }
@@ -63,7 +99,7 @@ impl ArgFields<'_> {
 
     /// The one field of the primary key, when it has one field (`key(PK; Id)` of the probe's tables, :64, :80, :100).
     fn single_key(&self) -> Option<usize> {
-        match self.table?.keys.first()?.as_slice() {
+        match self.primary_key()? {
             [k] => Some(*k),
             _ => None,
         }
@@ -90,9 +126,9 @@ impl ArgFields<'_> {
 
     /// The two fields of a primary key of an Enum field then a Code field (`key(PK; "Doc Kind", "No.")` of corpus PR 1616,
     /// errors/ConsistentGuardedRunRecTwoKey.al:56-57, :67, the shape of Purchase Header); `None` for any other key.
-    fn enum_code_key(&self) -> Option<(usize, usize)> {
+    pub(super) fn enum_code_key(&self) -> Option<(usize, usize)> {
         let t = self.table?;
-        match t.keys.first()?.as_slice() {
+        match self.primary_key()? {
             [k1, k2] => match (&t.fields.get(*k1)?.ty, &t.fields.get(*k2)?.ty) {
                 (RtType::Enum(_), RtType::Code(_)) => Some((*k1, *k2)),
                 _ => None,
@@ -129,7 +165,7 @@ impl ArgFields<'_> {
     }
 
     /// The date a SetRange from 0D ends at, on a field of FieldClass FlowFilter (`"Date Filter"`, :58 and :94).
-    fn date_range_end(&self, f: &FieldFilter) -> Option<i32> {
+    pub(super) fn date_range_end(&self, f: &FieldFilter) -> Option<i32> {
         match (&f.expr, self.class(f)) {
             (
                 FilterExpr::Range(Some(Value::Date(0, false)), Some(Value::Date(d, false))),

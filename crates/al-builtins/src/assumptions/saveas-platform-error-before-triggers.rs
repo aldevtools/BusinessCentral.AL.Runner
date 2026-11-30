@@ -5,7 +5,7 @@ SaveasPlatformErrorBeforeTriggers => {
     probe: "tests/al-language/reports/layouts-saveas/SaveAsTriggerErrors.al (corpus pull request 1579, merged, not in the pinned corpus yet): codeunit 77388 SaveAs_Excel_* (:604-683) and SaveAs_ProcessingOnly_* (:684-763), SaveAs_NoLayoutExtWord_* (:764-842), each error site and the control in six calls: Pdf, Word and Xml, as a statement inside Codeunit.Run and in the Boolean form.",
     awaiting: Awaiting {
         issues: &[8486],
-        files: &["tests/al-language/reports/layouts-saveas/SaveAsTriggerErrors.al"],
+        cases: &[r#"corpus-pr1579:"SAE SaveAs Trigger Error Tests""#, r#"corpus-pr1579:"SAE Ext Column Tests""#],
         since: "2026-11-27",
     },
 }

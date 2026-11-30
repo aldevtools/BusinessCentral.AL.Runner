@@ -841,7 +841,6 @@
 73460 P164_FindFirstField_BareNameWithLocalOfTheSameName
 73500 Export_DecimalAndDateShapes
 73500 Export_SpecialChars
-73506 Static_ExportNonexistentId
 73506 Static_ExportWrongId
 73506 Static_ImportWrongId
 73510 Open_TwiceAfterRead
@@ -1822,8 +1821,6 @@
 80507 PY_GetValues_Statement_RequestHeaders
 80507 PY_GetValues_Statement_ResponseHeaders
 80606 PYD_MissingCodeunit_FromLocalProcedure
-80606 PYD_MissingCodeunit_TwoHelpersDeep
-80606 PYD_MissingXmlPort_OutsideTry
 80606 PYD_PageAction_OtherErrorCodes_1
 80606 PYD_PageAction_OtherErrorCodes_2
 80606 PYD_PageAction_OtherErrorCodes_3

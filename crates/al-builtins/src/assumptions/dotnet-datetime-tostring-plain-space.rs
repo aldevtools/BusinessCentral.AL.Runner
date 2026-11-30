@@ -5,7 +5,7 @@ DotnetDatetimeTostringPlainSpace => {
     probe: "tests/al-language-onprem-dotnet/dotnet/datetime-kind/DotNetDateTimeKind.al (corpus pull request 1653, codeunit 99362): the tostring step (DoStep :178) of every origin, PM at Origin_AlParam :377, Origin_CtorUnspecified :431, Origin_CtorLocal :467, Origin_AlSumTwoHoursParam :701 (2:00:00 PM), AM at Origin_ParseOffset :521 (10:00:00 AM).",
     awaiting: Awaiting {
         issues: &[9395],
-        files: &["tests/al-language-onprem-dotnet/dotnet/datetime-kind/DotNetDateTimeKind.al"],
+        cases: &[r#"corpus-pr1653:"LT DotNet DtKind""#],
         since: "2026-11-28",
     },
 }

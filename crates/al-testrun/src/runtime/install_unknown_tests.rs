@@ -220,6 +220,19 @@ fn a_test_session_company_triggers_subscriber_that_reads_a_stopped_table_refuses
     assert!(not_run(&o[1].1), "{o:?}");
 }
 
+// The reason of probe n15 names the record operation that reached the stopped table (al-runner issue 9114).
+#[test]
+fn the_reason_of_a_test_session_subscriber_that_reads_a_stopped_table_names_its_call_site() {
+    let b = app_b_open(
+        "[EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]",
+    );
+    let o = run_ab(&app_a(STOPS), &b);
+    assert!(
+        not_run_for(&o[0].1, "it read or wrote table Item [in codeunit 60966 \"Open\".O at "),
+        "{o:?}"
+    );
+}
+
 // The neighbor: A ran to its end, and the subscriber counts its two rows (main's result).
 #[test]
 fn a_test_session_company_triggers_subscriber_after_install_code_that_ran_runs() {

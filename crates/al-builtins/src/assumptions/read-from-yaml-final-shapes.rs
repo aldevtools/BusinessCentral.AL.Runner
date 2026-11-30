@@ -5,12 +5,7 @@ ReadFromYamlFinalShapes => {
     probe: "tests/al-language/json/JsonYamlFinalTags.al, JsonYamlFinalStructure.al, JsonYamlFinalChars.al and JsonYamlFinalStreams.al of corpus PR 1549 (open, not yet pinned).",
     awaiting: Awaiting {
         issues: &[8856],
-        files: &[
-            "tests/al-language/json/JsonYamlFinalTags.al",
-            "tests/al-language/json/JsonYamlFinalStructure.al",
-            "tests/al-language/json/JsonYamlFinalChars.al",
-            "tests/al-language/json/JsonYamlFinalStreams.al",
-        ],
+        cases: &[r#"corpus-pr1549:"YFN Yaml Tags""#, r#"corpus-pr1549:"YFN Yaml Structure""#, r#"corpus-pr1549:"YFN Yaml Chars""#, r#"corpus-pr1549:"YFN Yaml Streams""#],
         since: "2026-11-23",
     },
 }

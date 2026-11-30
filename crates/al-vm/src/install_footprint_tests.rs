@@ -323,6 +323,18 @@ fn a_read_of_another_served_table_touches_everything() {
     assert!(fp.touches_everything() && !fp.apps_all, "{fp:?}");
 }
 
+/// The reason for a served table names the call site of the first record operation on it, as the reasons for a builtin
+/// and a .NET member do (al-runner issue 9114).
+#[test]
+fn a_read_of_another_served_table_names_its_first_call_site() {
+    let fp = run_src(SERVED_SRC, "OtherServed");
+    let (why, site) = fp.everything.iter().next().expect("touches everything");
+    assert!(why.contains("table 2000000038"), "{fp:?}");
+    let probe = site.last().expect("a call site");
+    assert_ne!(probe.pos, al_ir::NO_POS, "{fp:?}");
+    assert_eq!(fp.everything.len(), 1, "one reason per table: {fp:?}");
+}
+
 #[test]
 fn a_change_the_recorder_did_not_note_touches_everything() {
     let l = al_testkit::compile(SRC);
