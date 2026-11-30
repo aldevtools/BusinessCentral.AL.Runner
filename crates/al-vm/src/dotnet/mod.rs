@@ -202,15 +202,15 @@ pub struct DotNetState {
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
     pub(crate) password_rng: Option<(u64, al_host::random::NetRandom)>,
     /// The calls of AL code that reached the host, other than the members that touch no lasting resource
-    /// (`install_footprint::dotnet_member_kept`): what such a call did to the host's own state, its statics included, is
-    /// not seen. Counted at the one member path (`dotnet_apply`). The other host paths are not counted, each because it
-    /// acts on an instance that dies with the code that made it, or only reads: the runner's own fixed-member calls
-    /// (GetType, Convert, MemoryStream, `Regex.Split`, formatting), `foreach` enumeration (`host_call`:
-    /// GetEnumerator, MoveNext, Current on the enumerated instance), CopyStream to and from a .NET stream
-    /// (`copy_stream_with_dotnet`: write into and read from the stream instance), the Dispose of a temporary entry stream
-    /// (`zip_entry_streams.rs` `close_entry_stream`), `host_static_call` (a registry member that builds a value, such as
-    /// `NavTenantSettingsHelper.GetPlatformVersion`), and `DateTimeOffset.Now|UtcNow` (a constructor from the host clock).
-    /// A new host path is decided here.
+    /// (`install_footprint::dotnet_member_kept_at_stop`, ADR-079 amendment 1): what such a call did to the host's own
+    /// state, its statics included, is not seen. Counted at the one member path (`dotnet_apply`). The other host paths
+    /// are not counted, each because it acts on an instance that dies with the code that made it, or only reads: the
+    /// runner's own fixed-member calls (GetType, Convert, MemoryStream, `Regex.Split`, formatting), `foreach`
+    /// enumeration (`host_call`: GetEnumerator, MoveNext, Current on the enumerated instance), CopyStream to and from a
+    /// .NET stream (`copy_stream_with_dotnet`: write into and read from the stream instance), the Dispose of a temporary
+    /// entry stream (`zip_entry_streams.rs` `close_entry_stream`), `host_static_call` (a registry member that builds a
+    /// value, such as `NavTenantSettingsHelper.GetPlatformVersion`), and `DateTimeOffset.Now|UtcNow` (a constructor
+    /// from the host clock). A new host path is decided here.
     host_calls: u64,
 }
 
@@ -749,7 +749,7 @@ impl Session {
                 &member
             },
         )?;
-        if !crate::install_footprint::dotnet_member_kept(&clr_type, footprint_member, values.len()) {
+        if !crate::install_footprint::dotnet_member_kept_at_stop(&clr_type, footprint_member, values.len()) {
             self.dotnet.host_calls += 1;
         }
         let dn = &mut self.dotnet;
