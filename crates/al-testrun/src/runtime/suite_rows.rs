@@ -92,10 +92,11 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     // measured neither (LwLoginWrapperTests.al W4 asks them at most once after the login, a count that depends on the
     // test runner, and measures no true answer and no event on the runner's rows): the setup ask of either table, and the
     // deletes and inserts of their rows. On main every read of that cache is refused. A read of a global of an instance
-    // with that entry's mark in either refuses the unit, whatever the ask answers: what the code does with the value
-    // depends on a count no probe measured. A write of such a global with no read changes what the cache holds by that
-    // count: the instance is refused from then on, as main refuses every read of it. An ask or write that reads and
-    // writes no such global is main's.
+    // with that entry's mark in either refuses the unit: what the code does with the value depends on a count no probe
+    // measured. One shape is served: a read in the ask that turns nothing on and leaves the session as it found it
+    // ([`ask_left_nothing`]), so every count of asks gives the same session. A write of such a global with no read
+    // changes what the cache holds by that count: the instance is refused from then on, as main refuses every read of it.
+    // An ask or write that reads and writes no such global is main's.
     // The same holds for every entry of `partner_login::ROW_STEP_KEPT`. `Err` with the refusal of `what` when `uses` read
     // a global of an instance with the mark of such an entry; the instances whose global `uses` wrote lose that mark for
     // the refusal either way.
@@ -122,12 +123,16 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
             None => Ok(()),
         }
     };
+    let held = crate::partner_login::row_step_held(session).next().is_some();
     for t in [lines, suites] {
         let name = &program.objects[t].name;
+        let before = held.then(|| (session.left_stamp(), session.store_mut().change_counter()));
         let asked = session.ask_database_triggers(t).map_err(refused)?;
-        kept(session, &asked, &|| {
-            format!("the Global Triggers setup of table \"{name}\"")
-        })?;
+        if !before.is_some_and(|(stamp, since)| ask_left_nothing(session, &asked, &stamp, since)) {
+            kept(session, &asked.uses, &|| {
+                format!("the Global Triggers setup of table \"{name}\"")
+            })?;
+        }
         let (deleted, uses) = session.marked_uses_in(|s| s.delete_all_rows(t));
         kept(session, &uses, &|| format!("the reset of table \"{name}\""))?;
         deleted.map_err(refused)?;
@@ -140,6 +145,38 @@ pub(crate) fn write(session: &mut Session, runner: usize, object: usize, selecte
     // The rows are there before the run starts, as BcContainerHelper's are.
     session.commit_transaction();
     Ok(rec)
+}
+
+/// Whether a setup ask of a Test Runner table that read a kept login cache (`write`) is served: it turned on no database
+/// event and no Rename bit, wrote no global of any codeunit instance, and left the session as `before` (taken before it,
+/// with the store's change counter `since`) found it: the same SingleInstance codeunits and globals, session language,
+/// WorkDate, number sequences, isolated storage, Random sequence, manual bindings and group 1 filters, no row written,
+/// no platform table write pending, and no live manual binding, whose instance's temporary rows no stamp takes. NP
+/// Retail's asks of 130450 and 130451 have this shape (measured on its suite, PR 9703 round 4); every other shape is
+/// refused (`write`).
+fn ask_left_nothing(
+    session: &mut Session,
+    asked: &al_vm::TriggersAsked,
+    before: &al_vm::LeftStamp,
+    since: u64,
+) -> bool {
+    let al_vm::TriggersAsked {
+        turns_on: false,
+        uses: al_vm::MarkedUses {
+            wrote_global: false, ..
+        },
+    } = asked
+    else {
+        return false;
+    };
+    let after = session.left_stamp();
+    let unbound = session.bound_subscriptions().is_empty();
+    let store = session.store_mut();
+    let rows = (store.tables_changed_since(since), store.virtual_write_pending());
+    before.changed(&after) == al_vm::LeftChange::default()
+        && before.group1_changed(&after).is_empty()
+        && rows == (Default::default(), false)
+        && unbound
 }
 
 /// Inserts the suite row of runner `runner` and the lines of test codeunit `object` ([`write`]).

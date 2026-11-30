@@ -5,9 +5,10 @@
 //! [`Session::mark_single_assumed`] when an assumption entry gives BC's value, then every such read marks the entry;
 //! `replace_single_assumed` swaps one entry for another and `refuse_single_assumed` one entry for the refusal. The read
 //! checks it ([`read`], from `Session::global_value`, interp.rs). [`Session::marked_uses_in`] notes, while code runs,
-//! which marked instances had a global read or written (`marked_read`, `marked_wrote`). The mark is on the instance: it
-//! moves with it to a later session (`take_single_instances`, `adopt_single_instances`) and goes when the session drops
-//! it (`reset_single_instances`). Set by al-testrun `partner_login::raise`.
+//! which marked instances had a global read or written (`marked_read`, `marked_wrote`), and whether any codeunit's global
+//! was written. The mark is on the instance: it moves with it to a later session (`take_single_instances`,
+//! `adopt_single_instances`) and goes when the session drops it (`reset_single_instances`). Set by al-testrun
+//! `partner_login::raise`.
 
 use crate::Session;
 use al_builtins::assumptions::Assumption;
@@ -17,11 +18,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// What code in a [`Session::marked_uses_in`] scope did with the globals of marked single instances: the codeunits (object
-/// index order) whose instance had one read by name, and those whose instance had one written.
+/// index order) whose instance had one read by name, and those whose instance had one written; and whether a global of
+/// any codeunit instance, marked or not, was written.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MarkedUses {
     pub read: Vec<usize>,
     pub wrote: Vec<usize>,
+    pub wrote_global: bool,
 }
 
 impl Session {
@@ -57,6 +60,7 @@ impl Session {
         if let Some(o) = &mut self.events.marked_uses {
             o.read.extend_from_slice(&uses.read);
             o.wrote.extend_from_slice(&uses.wrote);
+            o.wrote_global |= uses.wrote_global;
         }
         (r, uses)
     }
@@ -71,16 +75,15 @@ impl Session {
 
     /// A write of a global of `inst` that reads nothing of it (interp.rs `put_global`, a record assigned in place,
     /// `ClearAll`, the write-back of a `var` parameter that stands for the global), noted by the
-    /// [`Session::marked_uses_in`] scope that runs when `inst` carries a mark.
+    /// [`Session::marked_uses_in`] scope that runs: always as a global written, and by codeunit when `inst` carries a mark.
     #[inline]
     pub(crate) fn marked_wrote(&mut self, inst: &Rc<RefCell<Instance>>) {
-        if self.events.marked_uses.is_none() {
+        let Some(u) = &mut self.events.marked_uses else {
             return;
-        }
+        };
+        u.wrote_global = true;
         let i = inst.borrow();
-        if i.unmeasured.is_some()
-            && let Some(u) = &mut self.events.marked_uses
-        {
+        if i.unmeasured.is_some() {
             u.wrote.push(i.object as usize);
         }
     }

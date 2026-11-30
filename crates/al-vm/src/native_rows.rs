@@ -7,6 +7,15 @@ use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
+/// What [`Session::ask_database_triggers`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TriggersAsked {
+    /// The subscribers turn on a database event of the table, or the Rename bit of its global trigger mask.
+    pub turns_on: bool,
+    /// What the ask did with the globals of marked single instances (globaltriggers.rs `GlobalSetup::uses`).
+    pub uses: crate::MarkedUses,
+}
+
 impl Session {
     /// Inserts a row of table object `table`: the fields named by id in `values` hold those values (converted to the
     /// field's type), the others their InitValue, as a record variable initialized and inserted with `Insert(false)`.
@@ -31,18 +40,21 @@ impl Session {
     }
 
     /// Asks the subscribers of `Global Triggers` for the setup of table object `table` now, as the first write to the
-    /// table would ask them (once per session, `globaltriggers.rs`), so a write that follows asks nothing more, and returns
-    /// what the ask did with the globals of marked single instances (globaltriggers.rs `GlobalSetup::uses`).
-    pub fn ask_database_triggers(&mut self, table: usize) -> Result<crate::MarkedUses, Signal> {
+    /// table would ask them (once per session, `globaltriggers.rs`), so a write that follows asks nothing more.
+    pub fn ask_database_triggers(&mut self, table: usize) -> Result<TriggersAsked, Signal> {
         if !self.engine.events.has_global_triggers {
-            return Ok(crate::MarkedUses::default());
+            return Ok(TriggersAsked::default());
         }
         let rec = self.record_with(table, &[])?;
         let Value::Record(r) = &rec else {
             unreachable!("a record")
         };
         let t = self.table(r)?;
-        Ok(self.global_setup(&t)?.uses)
+        let s = self.global_setup(&t)?;
+        Ok(TriggersAsked {
+            turns_on: s.insert || s.modify || s.delete || s.rename || s.global_rename,
+            uses: s.uses,
+        })
     }
 
     /// A record variable of table object `table`, initialized, with the fields named by id in `values` set (converted

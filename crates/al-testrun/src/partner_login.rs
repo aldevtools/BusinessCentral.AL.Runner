@@ -47,9 +47,18 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 /// The assumption entries of [`kept`] whose kept login cache the test runner's row step meets (runtime `suite_rows::write`
-/// refuses a read of such a cache there and refuses the cache after a write there; runtime `al_runner.rs` `Steps::before`
-/// marks the entry on a unit whose rows were written while such a cache was held).
+/// refuses a read of such a cache there, but in a setup ask that turns nothing on and leaves nothing, and refuses the
+/// cache after a write there; runtime `al_runner.rs` `Steps::before` marks the entry on a unit whose rows were written
+/// while such a cache was held).
 pub(crate) const ROW_STEP_KEPT: &[Assumption] = &[Assumption::PartnerLoginWrapperEmptyCache];
+
+/// The entries of [`ROW_STEP_KEPT`] whose mark a single instance of `session` carries.
+pub(crate) fn row_step_held(session: &Session) -> impl Iterator<Item = Assumption> + '_ {
+    ROW_STEP_KEPT
+        .iter()
+        .copied()
+        .filter(|&a| session.holds_single_assumed(a))
+}
 
 /// What the partner dependency apps' login subscribers left in the test session ([`raise`]).
 #[derive(Debug, Default, Clone)]

@@ -556,21 +556,98 @@ codeunit 60488 "Flip Cache"
 }
 "#;
 
+// A setup ask of the runner's tables that reads a kept cache's state, turns nothing on and leaves the session as it found
+// it (no global of any codeunit written, no row, no session state, no live manual binding) writes the rows: however often
+// the runner asks, nothing differs (review round 3 of PR 9703, HIGH 1; NP Retail's ask of 130450 has this shape, PR body).
+// Here `Checked` is false, so the ask reads it and flips nothing.
 #[test]
-fn a_runner_table_ask_that_flips_a_kept_global_and_turns_nothing_on_refuses_the_rows() {
-    // The latch read alone, and the latch read with the flip written.
-    for flipper in [
-        FLIPPER.to_string(),
-        FLIPPER.replace("if Checked then", "if not Checked then"),
+fn a_runner_table_ask_that_only_reads_a_kept_global_writes_the_rows() {
+    let src = format!("{FLIPPER}{}", test_codeunit(60480, ""));
+    let (engine, l) = compiled(&src);
+    let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60488));
+    let mut s = kept_session(&engine, &l, cache);
+    assert_eq!(super::suite_rows::write(&mut s, runner, test, &[]).err(), None);
+}
+
+/// Codeunits the kept cache's setup subscriber reaches in the variants of
+/// `a_runner_table_ask_that_reads_a_kept_global_and_leaves_anything_refuses_the_rows`: an unmarked SingleInstance
+/// codeunit with a temporary record, a codeunit that is not SingleInstance, and a manual subscriber a SingleInstance
+/// binder keeps bound.
+const LEFT_BY_ASK: &str = r#"
+codeunit 60490 "Temp Holder"
+{
+    SingleInstance = true;
+    var Temp: Record "Spec Row" temporary;
+    procedure Add()
+    begin
+        Temp.No += 1;
+        Temp.Insert();
+    end;
+}
+codeunit 60491 "Plain State"
+{
+    var N: Integer;
+    procedure Bump()
+    begin
+        N += 1;
+    end;
+}
+codeunit 60492 "Manual Sub"
+{
+    EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseModify', '', false, false)]
+    local procedure Modified(RecRef: RecordRef)
+    begin
+    end;
+}
+codeunit 60493 "Binder"
+{
+    SingleInstance = true;
+    var B: Codeunit "Manual Sub";
+    trigger OnRun()
+    begin
+        BindSubscription(B);
+    end;
+}
+"#;
+
+// The same ask that, besides the read, turns on an event or leaves anything behind refuses the rows: what it leaves
+// depends on how often the runner asks, which the wrapper probe did not measure (W4). On main the read itself is refused.
+#[test]
+fn a_runner_table_ask_that_reads_a_kept_global_and_leaves_anything_refuses_the_rows() {
+    for (body, bind) in [
+        ("OnDatabaseInsert := true;", false),
+        ("OnDatabaseRename := true;", false),
+        ("Disabled := not Disabled;", false),
+        ("Plain.Bump();", false),
+        ("Holder.Add();", false),
+        ("Row.No := Row.Count() + 1; Row.Insert();", false),
+        ("WorkDate(CalcDate('<+1D>', WorkDate()));", false),
+        ("if Random(10) = 0 then;", false),
+        (
+            "if TableId = Database::\"Test Method Line\" then begin Row.FilterGroup(1); Row.SetRange(No, 1); end;",
+            false,
+        ),
+        ("exit;", true),
     ] {
-        let src = format!("{flipper}{}", test_codeunit(60480, ""));
+        let flipper = FLIPPER
+            .replace("Disabled := not Disabled;", body)
+            .replace(
+                "    begin\n        if Checked then",
+                "    var\n        Plain: Codeunit \"Plain State\";\n        Holder: Codeunit \"Temp Holder\";\n        Row: Record \"Spec Row\";\n    begin\n        if not Checked then",
+            );
+        assert!(flipper.contains("Plain State") && flipper.contains(body), "{body}");
+        let src = format!("{flipper}{LEFT_BY_ASK}{}", test_codeunit(60480, ""));
         let (engine, l) = compiled(&src);
         let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60488));
         let mut s = kept_session(&engine, &l, cache);
-        let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+        if bind {
+            assert!(s.run_codeunit_by_id(60493).is_ok());
+        }
+        let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err(body);
         assert!(
             why.contains("\"Test Method Line\"") && why.contains("read the state of Flip Cache"),
-            "{why}"
+            "{body}: {why}"
         );
     }
 }
