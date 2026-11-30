@@ -20,11 +20,11 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 
 /// The start of the text of an error out of OnClosePage (`page_close`, CcPageLeads.al:624-633).
-pub(super) const CLOSING_ERRORS: &str = "One or more errors occurred while closing the page.";
+pub(crate) const CLOSING_ERRORS: &str = "One or more errors occurred while closing the page.";
 
 /// The error an error of OnClosePage with the text `message` comes out as: `CLOSING_ERRORS`, two line breaks (shown as two
 /// backslashes) and the text, with the code TestWrapped (CcPageLeads.al:624-633).
-pub(in crate::pages) fn closing_error(message: &str) -> Signal {
+pub(crate) fn closing_error(message: &str) -> Signal {
     error_code(format!("{CLOSING_ERRORS}\\\\{message}"), "TestWrapped")
 }
 
