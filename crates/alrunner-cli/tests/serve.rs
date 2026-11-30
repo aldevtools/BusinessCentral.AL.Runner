@@ -557,7 +557,9 @@ fn rss_mb(pid: u32) -> u64 {
 fn memory_stays_bounded_over_fifty_requests_that_change_the_source_every_time() {
     let d = tempfile::tempdir().unwrap();
     let a = app(d.path(), "many", MIXED);
-    let mut s = Server::start(&["--no-download", "--no-test-data"]);
+    // mimalloc keeps freed pages resident until its purge delay runs out, so on a busy machine the resident memory
+    // also counted memory the server had already freed. Purged at once, it counts what the server holds (issue 9761).
+    let mut s = Server::start_with(&["--no-download", "--no-test-data"], &[("MIMALLOC_PURGE_DELAY", "0")]);
     s.line();
     let pid = s.child.id();
     let mut at_10 = 0;
