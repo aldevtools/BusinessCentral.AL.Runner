@@ -1,8 +1,4 @@
 # key	entry
-# The new marks of round 1 (al-runner issue 9817) and the filter that corpus PR 1757 measured; a bare file name filter is refused (PR 1757 list(a.yaml) finds nrs/a.yaml by a rule not measured). The other three tests keep main's clean pass.
-FP CHF Review Tests::ListWithFilterIsAssumed	ASSUMED list-resources-filter-names-order (corpus PR 1757)
+# The new marks of rounds 1 and 2 (al-runner issue 9817). The other three tests keep main's clean pass.
+FP CHF Review Tests::ListWithoutFilterIsAssumed	ASSUMED list-resources-names-order (corpus PR 1757)
 FP CHF Review Tests::JsonObjectIsAssumed	ASSUMED get-resource-as-json-object-value (corpus PR 1757)
-FP CHF Review Tests::FilterComparesCase	ASSUMED list-resources-filter-names-order (corpus PR 1757)
-FP CHF Review Tests::QuestionMarkIsNoWildcard	ASSUMED list-resources-filter-names-order (corpus PR 1757)
-FP CHF Review Tests::EmptyFilterListsAll	ASSUMED list-resources-filter-names-order (corpus PR 1757)
-FP CHF Review Tests::BareNameRefuses	REFUSED a resource filter with no folder that does not start with '*'
