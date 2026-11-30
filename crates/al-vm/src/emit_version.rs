@@ -1,5 +1,5 @@
 //! The emit version of the BC build a run is (`NavEnvironment.EmitVersion` on BC), the number BC writes in the error for a
-//! missing object (`transactions.rs` `missing_object_from`). The front end reads it from the build's platform artifact
+//! missing object (`missing_object.rs` `missing_object_from`). The front end reads it from the build's platform artifact
 //! (`al_deps::emit_version`) and hands the reader in: a core crate does no OS access (ADR-006). The reader runs the first
 //! time the number is asked for, so a run that raises no such error never fetches the file it is read from.
 //!

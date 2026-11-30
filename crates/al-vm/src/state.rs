@@ -751,6 +751,9 @@ pub(crate) struct EventState {
     /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
     /// they make under a restricted set (permission_trigger_setup.rs).
     pub(crate) db_setup_table: Option<usize>,
+    /// While `Session::marked_uses_in` runs: the codeunits whose marked single instance had a global read or written
+    /// (single_unmeasured.rs). `None`: none runs.
+    pub(crate) marked_uses: Option<crate::MarkedUses>,
     /// The watch of the `Global Triggers` raises, while one runs (raise_watch.rs). `None`: none runs.
     pub(crate) raise_watch: Option<Box<crate::raise_watch::RaiseWatch>>,
     /// The trial runs of subscribers whose install order is not known (order_trial.rs).
@@ -786,6 +789,8 @@ pub(crate) struct CoverageState {
     pub(crate) install_footprint: std::cell::RefCell<Option<Box<crate::install_footprint::Recording>>>,
     /// `install_footprint` is `Some`: the one branch a builtin call costs when no footprint is recorded.
     pub(crate) footprint_on: bool,
+    /// What stopped Company Triggers of a partner app's install session left, and the watch for it (`stop_left.rs`).
+    pub(crate) stop_left: crate::stop_left::StopLeft,
 }
 
 /// `Language` and `FormatRegion` set on a report variable outside a run.
@@ -892,6 +897,9 @@ pub(crate) struct ReportState {
     /// The report running now was started by the static `Report.Run` or `Report.RunModal` with the report id as its only
     /// argument and not swapped by SubstituteReport (`run_started_as`): not on a report variable, not another overload.
     pub(crate) run_bare: bool,
+    /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
+    /// (`run_started_as`); read by `report_procedure_caller` (records/xrec_route_cells.rs).
+    pub(crate) run_by_variable: bool,
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).
     pub(crate) system_printer: bool,
@@ -907,7 +915,49 @@ pub(crate) struct ReportState {
     pub(crate) dataset: Option<crate::dataset::Dataset>,
 }
 
+/// How the report running now was started: `run_modal`, `run_bare` and `run_by_variable` of [`ReportState`].
+#[derive(Clone, Copy)]
+pub(crate) struct RunStart {
+    pub(crate) modal: bool,
+    pub(crate) bare: bool,
+    pub(crate) by_variable: bool,
+}
+
 impl ReportState {
+    /// Sets how the report that starts now was started, and answers how the one running before it was (`end_run`).
+    pub(crate) fn start_run(&mut self, start: RunStart) -> RunStart {
+        self.set_start(start)
+    }
+
+    /// `start_run` for `Run` (`modal` false) or `RunModal` on a report variable (`reports.rs`).
+    pub(crate) fn start_variable_run(&mut self, modal: bool) -> RunStart {
+        self.start_run(RunStart {
+            modal,
+            bare: false,
+            by_variable: true,
+        })
+    }
+
+    /// Restores how the report running before a run was started (`start_run`).
+    pub(crate) fn end_run(&mut self, outer: RunStart) {
+        self.set_start(outer);
+    }
+
+    /// Sets `run_modal`, `run_bare` and `run_by_variable` from `start` and answers their values before.
+    fn set_start(&mut self, start: RunStart) -> RunStart {
+        let before = RunStart {
+            modal: self.run_modal,
+            bare: self.run_bare,
+            by_variable: self.run_by_variable,
+        };
+        RunStart {
+            modal: self.run_modal,
+            bare: self.run_bare,
+            by_variable: self.run_by_variable,
+        } = start;
+        before
+    }
+
     /// The `SetTableView` filters of `rec`, if it got any.
     pub(crate) fn view_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&Vec<ViewFilterKey>> {
         self.set_view_filters

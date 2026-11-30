@@ -17,6 +17,7 @@ use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, Value};
 use al_ir as ir;
+use al_ir::BuiltinId;
 use quit_in_init::InitQuit;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -517,10 +518,9 @@ impl Session {
                 } else {
                     match self.report_enter_world(&schema, window, true) {
                         Ok(enters) => {
-                            let outer = std::mem::replace(&mut self.report.run_modal, id == ids::REPORT_RUNMODAL_1);
-                            let outer_bare = std::mem::replace(&mut self.report.run_bare, false);
+                            let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
                             let ran = self.report_run_entered(&inst, &schema, Entry::Run, window, enters, None);
-                            (self.report.run_modal, self.report.run_bare) = (outer, outer_bare);
+                            self.report.end_run(outer);
                             ran
                         }
                         // A RunModal whose request page the platform refuses to open (a pending write) leaves the
@@ -561,7 +561,9 @@ impl Session {
                 // Run_Swap_HandlerB `Sub(91650,Normal,xmlLen=0,in=-1)`, `Sub(91650,RunModal,...)`, corpus master).
                 let mode = if id == ids::REPORT_RUN_3 { 0 } else { 5 };
                 let number = self.substitute_static(args.first(), mode, "")?;
-                let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
+                // A number SubstituteReport set is no form the missing-object caller measures (0 arguments).
+                let run_args = if number.is_none() { args.len() } else { 0 };
+                let (inst, schema) = self.report_of_run(id, number.as_ref().or(args.first()), run_args)?;
                 // An explicit RequestWindow decides, in both directions, as UseRequestPage does on a variable: `true` shows the
                 // page of a report declaring `UseRequestPage = false` (reports/PnH2UseRp.al:347-355), `false`
                 // hides it and `CurrReport.UseRequestPage()` answers false
@@ -901,6 +903,11 @@ impl Session {
 
     /// The report that runs after SubstituteReport, for a static call: its instance claims the call's admission.
     fn report_by_number(&mut self, id: al_ir::BuiltinId, arg: Option<&Value>) -> Result<(Inst, Schema), Signal> {
+        self.report_of_run(id, arg, 0)
+    }
+
+    /// [`Session::report_by_number`] of a static run with `args` arguments (`Session::missing_report`).
+    fn report_of_run(&mut self, id: BuiltinId, arg: Option<&Value>, args: usize) -> Result<(Inst, Schema), Signal> {
         let Some(Value::Integer(n)) = arg else {
             return unsupported(format!("{id} with an id that is not an integer"));
         };
@@ -912,17 +919,7 @@ impl Session {
                     "{id} of report {n}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
                 ));
             }
-            // Run and RunModal raise the missing-object error, from the test method itself (naming Test Runner - Mgt,
-            // reports/request-page/P91Run.al:117-139 Run_InvalidIds) and from a try function (naming the
-            // test codeunit, errors/W5MissingObject.al:49); Execute only from the test method itself is pinned (P91Run.al:154-165).
-            let pinned = matches!(id, ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3)
-                || (id == ids::REPORT_EXECUTE_3 && self.in_test_method_itself());
-            if pinned {
-                return Err(self.missing_object("Report", i64::from(*n)));
-            }
-            return unsupported(format!(
-                "{id} of id {n}, which no report declares (error text not pinned)"
-            ));
+            return Err(self.missing_report(id, *n, args));
         };
         let inst = self.instance(object);
         // `instance` hands out a made instance: OnInitReport has not run on it yet.
