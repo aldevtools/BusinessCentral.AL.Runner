@@ -3,6 +3,7 @@
 //! row-version notes (`note_write`, `note_bulk_write`/`note_bulk_end` for ModifyAll, DeleteAll,
 //! Rename, Truncate), `modify_row_version` and `bump_row_version`.
 
+use super::restamped::SendBy;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -137,7 +138,7 @@ impl Session {
                     .iter()
                     .position(|(o, c, _, _)| *o == table && c == company)
                 {
-                    self.send_pending_insert(at, super::restamped::SendBy::Unmeasured);
+                    self.send_pending_insert(at, SendBy::Unmeasured);
                 }
                 let rv = &mut self.tx.open.row_versions;
                 rv.accounted = rv.handed_out;
@@ -175,7 +176,7 @@ impl Session {
                     rv.write_sends = Some((table, company.clone(), kind));
                 }
                 if let Some(at) = rv.pending_inserts.len().checked_sub(1) {
-                    let (v, _) = self.send_pending_insert(at, super::restamped::SendBy::Unmeasured);
+                    let (v, _) = self.send_pending_insert(at, SendBy::Unmeasured);
                     let rv = &mut self.tx.open.row_versions;
                     rv.sent = rv.sent.max(v);
                     rv.sent_by.raise(false);
@@ -265,7 +266,6 @@ impl Session {
         sends: bool,
         measured: bool,
     ) -> Option<(i64, i64)> {
-        use super::restamped::SendBy;
         let rv = &mut self.tx.open.row_versions;
         if rv.pending_inserts.is_empty() {
             return None;
