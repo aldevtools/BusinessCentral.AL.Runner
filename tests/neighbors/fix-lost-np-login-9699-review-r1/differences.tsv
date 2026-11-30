@@ -1,0 +1,5 @@
+# key	entry
+NR Review Tests::OwnTableFirst	ASSUMED partner-login-wrapper-empty-cache (corpus PR 1571 merged, not pinned; wrapper probe corpus PR 1715, head 7cf385767)
+NR Review Tests::ReadBeforeFill	ASSUMED partner-login-wrapper-empty-cache (corpus PR 1571 merged, not pinned; wrapper probe corpus PR 1715, head 7cf385767)
+NR Review Tests::ReadByOtherLoginSubscriber	ASSUMED partner-login-wrapper-empty-cache (corpus PR 1571 merged, not pinned; wrapper probe corpus PR 1715, head 7cf385767)
+NR Review Tests::ReadsNothing	ASSUMED partner-login-wrapper-empty-cache (corpus PR 1571 merged, not pinned; wrapper probe corpus PR 1715, head 7cf385767)
