@@ -307,10 +307,16 @@ impl Session {
                     .is_some_and(|&(_, r)| {
                         Self::routine_calls(&engine, part_object, r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
                     });
+            // The cue marks of `coded_cue_group_part` only in the third part, the one the cells change, over no FlowField
+            // (review of al-runner PR 9708, 2026-11-30 09:17Z; ReviewNeighbors.al).
+            let third = want.len() == 2;
+            let cue_ok = !Self::coded_cue_group_part(part_page)
+                || (third && !Self::binds_flow_field(&engine, part_object, part_page));
             if !(control_ok
                 && Self::is_card_part(&engine, part_object)
                 && properties
                 && part_controls
+                && cue_ok
                 && (names == want || (want.len() == 2 && names == [want[0], want[1], "onpagebackgroundtaskerror"]))
                 && enqueues)
             {
@@ -395,8 +401,8 @@ impl Session {
             let engine = self.engine();
             st.borrow()
                 .parts
-                .iter()
-                .any(|(_, part)| Self::coded_cue_group_part(page_of(&engine, part)))
+                .last()
+                .is_some_and(|(_, part)| Self::coded_cue_group_part(page_of(&engine, part)))
         };
         if extra && cue_part {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedCueGroupPart);
@@ -1117,6 +1123,40 @@ impl Session {
                         _ => false,
                     }))
         })
+    }
+
+    /// Whether a field control of part page `page` (object `object`) shows a FlowField or FlowFilter: a field of Rec, or a field
+    /// of a record variable read through its binding, that is not stored. The cells' cue shows a page variable (:992); a cue
+    /// over a FlowField is a neighbor (ReviewNeighbors.al, NewLine_CueFieldBoundToAFlowField).
+    fn binds_flow_field(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
+        let o = &engine.program.objects[object];
+        let table_of = |slot: usize| match o.globals.get(slot).map(|g| &g.ty) {
+            Some(RtType::Record(t, _)) => engine.tables.get(*t as usize).and_then(Option::as_ref),
+            _ => None,
+        };
+        let unstored = |slot: Option<usize>, f: usize| {
+            slot.and_then(table_of)
+                .and_then(|t| t.fields.get(f))
+                .is_some_and(|d| !d.stored)
+        };
+        page.controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Field)
+            .any(|c| match c.binding {
+                ir::Binding::Field(f) => unstored(o.rec_slot, f),
+                ir::Binding::Expr(r) => o.routines.get(r).is_some_and(|routine| {
+                    let mut flow = false;
+                    al_ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
+                        if let ir::Expr::Load(ir::Place::Field(base, f)) = e
+                            && let ir::Place::Global(g) = **base
+                        {
+                            flow |= unstored(Some(g), *f);
+                        }
+                    });
+                    flow
+                }),
+                _ => false,
+            })
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the

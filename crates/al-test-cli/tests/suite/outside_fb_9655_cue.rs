@@ -15,6 +15,9 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/9655-cue-group-par
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/Neighbors.al");
 
+/// The neighbors the review of PR 9708 asks for, each with BC's answer (BC 29.1).
+const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/ReviewNeighbors.al");
+
 /// Every cell passes, flagged with the new entry: the repro, a plain cue field, the drill-down field outside a cuegroup, and a
 /// cuegroup with a Caption.
 #[test]
@@ -39,6 +42,31 @@ fn issue_9655_cue_group_neighbors() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ8 Nb Tests");
     assert_eq!(o.len(), 2);
     for (name, r, _) in &o {
-        assert!(matches!(r, Outcome::NotRun(_)), "{name}: {r:?}");
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        let want = if name.contains("DrilledDown") {
+            "a call on a List page with a CardPart FactBox, on the row its new line became"
+        } else {
+            "CurrPage.Update on a page that shows no row"
+        };
+        assert!(why.starts_with(want), "{name}: {why}");
+    }
+}
+
+/// A cuegroup in the first FactBox and a cue over a FlowField keep main's refusal at the landing's refresh (review of PR 9708,
+/// 2026-11-30 09:17Z).
+#[test]
+fn issue_9708_review_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ8 Review Nb Tests");
+    assert_eq!(o.len(), 2);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        assert!(
+            why.starts_with("CurrPage.Update on a page that shows no row"),
+            "{name}: {why}"
+        );
     }
 }
