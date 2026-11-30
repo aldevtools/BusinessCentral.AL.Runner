@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedArrayElementControl => {
     probe: "Corpus pull request 1693 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedArrayElementControl.al, the cells :688-726, 3 tests: the repro of the item :688, the control without its CaptionClass :702, the element set in OnAfterGetRecord, shown as Resolved :716; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9655],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedArrayElementControl.al"],
+        cases: &[r#"corpus-pr1693:"LT NZ7 Tests""#],
         since: "2026-11-29",
     },
 }
