@@ -1,7 +1,7 @@
 // The RunRequestPage shapes around a SaveAs that corpus pull request 1687 measures (issue 8486), and the neighbors it does not
-// measure: the static form with a ReportHandler, from OnPostReport or followed by a trigger error, a SetupPrinters error with a
-// handler error or a Cancel (main's unwrapped answer, kept), a SaveAs inside the run of another SaveAs, and a RunRequestPage
-// after a nested SaveAs returned.
+// measure: the static form with a ReportHandler, from OnPostReport or followed by a trigger error, a SetupPrinters error that
+// is not a literal Error or whose caller is not one the cells measure (main's answer, kept), a SaveAs inside the run of
+// another SaveAs, and a RunRequestPage after a nested SaveAs returned.
 table 97240 "NBW Row"
 {
     DataClassification = SystemMetadata;
@@ -57,7 +57,8 @@ report 97241 "NBW Other Rpt"
 // What the report triggers do. Kind 1: the variable's RunRequestPage. Kind 2: the static RunRequestPage. Kind 3: the static
 // RunRequestPage, then Error('W2'). Kind 4: SaveAs of "NBW Inner Rpt", then the variable's RunRequestPage. Kind 5: SaveAs of
 // "NBW Inner Rpt", whose OnPreReport runs the variable's RunRequestPage. The handler answers with OK (0), Error('W1') (1) or
-// Cancel (2); the SetupPrinters subscriber raises Error('W3') while PrintersFail is set.
+// Cancel (2); the SetupPrinters subscriber raises Error('W3') while PrintersFail is set, or the TestField error of an empty
+// field while PrintersTestField is set too. HandlerCalls counts the request page handler's calls.
 codeunit 97242 "NBW Mode"
 {
     SingleInstance = true;
@@ -68,6 +69,8 @@ codeunit 97242 "NBW Mode"
         Kind: Integer;
         HandlerMode: Integer;
         PrintersFail: Boolean;
+        PrintersTestField: Boolean;
+        HandlerCalls: Integer;
 
     procedure Set(NewSite: Integer; NewKind: Integer; NewHandlerMode: Integer; NewPrintersFail: Boolean)
     begin
@@ -75,6 +78,8 @@ codeunit 97242 "NBW Mode"
         Kind := NewKind;
         HandlerMode := NewHandlerMode;
         PrintersFail := NewPrintersFail;
+        PrintersTestField := false;
+        HandlerCalls := 0;
         Clear(Other);
         Other.Mark();
     end;
@@ -89,9 +94,45 @@ codeunit 97242 "NBW Mode"
         exit(PrintersFail);
     end;
 
+    procedure SetPrintersTestField()
+    begin
+        PrintersTestField := true;
+    end;
+
+    procedure GetPrintersTestField(): Boolean
+    begin
+        exit(PrintersTestField);
+    end;
+
+    procedure CountHandler()
+    begin
+        HandlerCalls += 1;
+    end;
+
+    procedure GetHandlerCalls(): Integer
+    begin
+        exit(HandlerCalls);
+    end;
+
     procedure RunStatic(): Text
     begin
         exit(Report.RunRequestPage(Report::"NBW Other Rpt"));
+    end;
+
+    // A TryFunction whose result is used, opened here, in a codeunit that is not a test codeunit.
+    procedure CatchStatic(): Text
+    begin
+        if TryRunStatic() then
+            exit('returned');
+        exit('raised ' + GetLastErrorCode() + '/' + GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TryRunStatic()
+    var
+        Params: Text;
+    begin
+        Params := RunStatic();
     end;
 
     procedure Fire(Where: Integer)
@@ -144,9 +185,13 @@ codeunit 97243 "NBW Printers"
     local procedure FailSetupPrinters(var Printers: Dictionary of [Text[250], JsonObject])
     var
         Mode: Codeunit "NBW Mode";
+        TempRow: Record "NBW Row" temporary;
     begin
-        if Mode.GetPrintersFail() then
-            Error('W3');
+        if not Mode.GetPrintersFail() then
+            exit;
+        if Mode.GetPrintersTestField() then
+            TempRow.TestField(Code);
+        Error('W3');
     end;
 }
 
@@ -238,5 +283,17 @@ codeunit 97247 "NBW Statement"
     begin
         TempRow.Data.CreateOutStream(OutS);
         Report.SaveAs(Report::"NBW Word Rpt", '', ReportFormat::Xml, OutS);
+    end;
+}
+
+// The Codeunit.Run caller of the static RunRequestPage, as "RPT SaveAsReqPage Top Run" of the cells.
+codeunit 97249 "NBW Top Run"
+{
+    trigger OnRun()
+    var
+        Mode: Codeunit "NBW Mode";
+        Params: Text;
+    begin
+        Params := Mode.RunStatic();
     end;
 }

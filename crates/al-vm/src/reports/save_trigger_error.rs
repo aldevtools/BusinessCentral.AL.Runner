@@ -76,6 +76,12 @@ pub(super) struct WriteMark {
     reports: u64,
 }
 
+/// An `Error('literal')`: code Dialog, of the Dialog kind (the error the cells raise in their triggers, handlers and
+/// SetupPrinters subscriber).
+fn literal_error(e: &AlError) -> bool {
+    e.code == "Dialog" && e.exception == ExceptionKind::Dialog
+}
+
 /// What measures the error of a SaveAs.
 #[derive(PartialEq)]
 enum Cover {
@@ -162,10 +168,8 @@ impl Session {
         call: &PageCall,
     ) -> Result<bool, Signal> {
         let answered = call.seed.is_none() && self.report_handler_answers(inst, schema)?;
-        // A held SetupPrinters error with a [ReportHandler]: not measured, it comes out as it is.
-        if answered && let Some(e) = &call.printers_error {
-            return Err(Signal::Error(e.clone()));
-        }
+        // A held SetupPrinters error is not held with a [ReportHandler] bound (`report_page_facts`).
+        debug_assert!(!(answered && call.printers_error.is_some()));
         let pending = if answered {
             None
         } else {
@@ -180,13 +184,21 @@ impl Session {
     /// How the page of a `RunRequestPage` closed (`run_request_page.rs` `report_request_only`).
     ///
     /// An error a SetupPrinters subscriber raised during the static call (held by `report_run_request_page`) comes out now,
-    /// wrapped as an error of the page's close, after the handler ran (corpus pull request 1687,
-    /// reports/layouts-saveas/SaveAsTriggerRequestPage.al:536-556 SaveAsReqPage_StaticTopLevel_SetupPrintersError, outside
-    /// any report: `TestWrapped/One or more errors occurred while closing the page.\\P1`, handler calls 1; :517-531
-    /// SaveAsReqPage_OnPreReport_StaticSetupPrintersError_SixCallForms, from a SaveAs report's OnPreReport). Measured only
-    /// when the handler closes the page with OK, the page and its report are the cells' (`request_page_facts`), and the call
-    /// is outside any report (`outside_reports`) or the measured one of a SaveAs run. In every other shape the error comes
-    /// out as it is, the answer the runtime gave before the cells (not measured: a handler error, a Cancel).
+    /// after the handler ran (corpus pull request 1687, reports/layouts-saveas/SaveAsTriggerRequestPage.al at d5fd5e3a; handler
+    /// calls 1 or 6 in every cell). Only an error of the shape `printers_shape` reads is held, and the call must still be
+    /// that shape (the instance's facts, `request_page_facts`, and in a SaveAs run the measured call, `pending`):
+    /// - the handler closed the page with OK or Cancel: the subscriber's error comes out wrapped as an error of the page's
+    ///   close, `TestWrapped/One or more errors occurred while closing the page.\\P1` (OK: :547-569
+    ///   SaveAsReqPage_StaticTopLevel_SetupPrintersError, :647-667 _AssertError, :670-692 _CodeunitRun outside any report,
+    ///   :528-544 SaveAsReqPage_OnPreReport_StaticSetupPrintersError_SixCallForms in a SaveAs report's OnPreReport; Cancel:
+    ///   :633-644 SaveAsReqPage_StaticTopLevel_SetupPrintersErrorCancel, :600-616
+    ///   _OnPreReport_StaticSetupPrintersErrorCancel_SixCallForms);
+    /// - the handler raised a literal error of its own: that error comes out as it is, `Dialog/H1`, not wrapped (:620-631
+    ///   SaveAsReqPage_StaticTopLevel_SetupPrintersErrorHandlerError, :582-598
+    ///   _OnPreReport_StaticSetupPrintersErrorHandlerError_SixCallForms).
+    ///
+    /// Any other close of a held error (another kind of handler error, another report started meanwhile) is refused: no
+    /// cell measures it, and main's answer, the error before the page opened, can no longer be given.
     ///
     /// In a measured shape of a SaveAs run, the call is the RunRequestPage the cells measure: the page closed with OK or
     /// with an error (its handler's, as the page runs no trigger of its own; or the held SetupPrinters error), and for the
@@ -204,15 +216,27 @@ impl Session {
         let mut closed = closed;
         let mut wrapped = false;
         if let Some(e) = call.printers_error.take() {
-            let measured = matches!(closed, Ok((RequestClosed::Ok, _)))
-                && (pending.is_some() || self.outside_reports())
-                && self.request_page_facts(inst, schema);
-            if !measured {
-                return Err(Signal::Error(e));
+            // The facts the hold read (`printers_shape`), now with the instance, the count of a SaveAs run (`pending`) and
+            // the close. The handler closed the page with OK or Cancel: the subscriber's error comes out wrapped. The handler
+            // raised a literal error of its own: that error comes out, not wrapped, and the subscriber's is dropped. Any other
+            // close of a held error is refused: the handler has run, so main's answer, the error before the page opened, can
+            // no longer be given, and no cell measures it.
+            let shape = (pending.is_some() || self.measured_caller()) && self.request_page_facts(inst, schema);
+            match &closed {
+                Ok((RequestClosed::Ok | RequestClosed::Cancel, _)) if shape => {
+                    closed = Err(closing_error(&e.message));
+                    wrapped = true;
+                }
+                Err(Signal::Error(own)) if shape && literal_error(own) => {}
+                _ => {
+                    return unsupported(format!(
+                        "an error of a SetupPrinters subscriber in a static RunRequestPage whose page closed in a way, or \
+                         in a call, that is not measured: {}",
+                        e.message
+                    ));
+                }
             }
             assumptions::assume(Assumption::SaveasTriggerErrorReachesCaller);
-            closed = Err(closing_error(&e.message));
-            wrapped = true;
         }
         let (own, static_form) = match call.form {
             PageForm::Variable => (1, false),
@@ -250,14 +274,15 @@ impl Session {
     }
 
     /// The trigger of the SaveAs report that runs this RunRequestPage, when the call is a shape corpus pull request 1687
-    /// measures (reports/layouts-saveas/SaveAsTriggerRequestPage.al at 5d0774d3, codeunit 77423): during a SaveAs run
+    /// measures (reports/layouts-saveas/SaveAsTriggerRequestPage.al at d5fd5e3a, codeunit 77423): during a SaveAs run
     /// (`save_run`) in which no other report started, with no parameters, the first RunRequestPage of the run, of another
     /// report whose page and report are the cells' (`request_page_facts`), either
-    /// - on a report variable, from the SaveAs report's own OnPreReport or OnPostReport (:321-367 the Boolean form as Pdf and
-    ///   Word; :389-495 the _SixCallForms tests, Pdf, Word and Xml, each as the statement form inside Codeunit.Run and as the
-    ///   Boolean form): the variable was cleared and then had only procedure calls (`UseOtherEarlier` :127-131); or
+    /// - on a report variable, from the SaveAs report's own OnPreReport or OnPostReport (:334-380 the Boolean form as Pdf and
+    ///   Word; :402-508 the _SixCallForms tests, Pdf, Word and Xml, each as the statement form inside Codeunit.Run and as the
+    ///   Boolean form): the variable was cleared and then had only procedure calls (`UseOtherEarlier` :135-139); or
     /// - as the static `Report.RunRequestPage(Id)` with no SubstituteReport swap, from the SaveAs report's own OnPreReport
-    ///   (:497-531 SaveAsReqPage_OnPreReport_StaticHandlerError_SixCallForms and _StaticSetupPrintersError_SixCallForms):
+    ///   (:510-544 SaveAsReqPage_OnPreReport_StaticHandlerError_SixCallForms and _StaticSetupPrintersError_SixCallForms, and
+    ///   :582-616 _StaticSetupPrintersErrorHandlerError_SixCallForms and _StaticSetupPrintersErrorCancel_SixCallForms):
     ///   it counts its call and its new instance's first use, and the other report has no OnInitReport.
     ///
     /// Then the error may only come from the request page handler, the held SetupPrinters error, or for the variable form
@@ -282,28 +307,69 @@ impl Session {
     }
 
     /// Whether the error a SetupPrinters subscriber raised in a static RunRequestPage is held until the page closes
-    /// (`report_run_request_page`, before OnInitReport and the page): only when the call has no parameters and no swap
-    /// (`plain`), the report has no OnInitReport, its report and page are the cells' (`report_page_facts`), and the call is
-    /// outside any report or in an OnPreReport during a SaveAs run (`request_page_closed` decides the rest). Otherwise the error comes out at once,
-    /// before the page opens, as the runtime did before the cells. A held error runs the handler also when the handler then
-    /// raises or cancels; the error that comes out then is the unwrapped one the runtime gave before.
+    /// (`report_run_request_page`, before OnInitReport and the page). One predicate, `printers_shape`, over the facts the
+    /// cells have, which `request_page_closed` reads again with the close; otherwise the error comes out at once, before the
+    /// page opens, as the runtime did before the cells.
     pub(super) fn printers_error_held(
         &self,
         e: Box<AlError>,
         plain: bool,
         schema: &Schema,
     ) -> Result<Box<AlError>, Signal> {
-        let held = plain
-            && schema.report().on_init.is_none()
-            && self.report_page_facts(schema)
-            && (self.outside_reports() || self.in_save_run_pre_report());
-        if !held {
+        if !self.printers_shape(&e, plain, schema) {
             return Err(Signal::Error(e));
         }
-        // That the page opens and its handler runs is what the cells measure (handler calls 1 and 6, :528 and :553),
-        // whatever the handler then does.
+        // That the page opens and its handler runs is what the cells measure (handler calls 6 and 1, :541 and :566).
         assumptions::assume(Assumption::SaveasTriggerErrorReachesCaller);
         Ok(e)
+    }
+
+    /// The shape of a SetupPrinters error the cells measure (SaveAsTriggerRequestPage.al:528-544, :547-569, :582-692,
+    /// codeunit 77425 :728-741 `Error('P1')`): a literal error (`literal_error`), a call with no parameters and no swap
+    /// (`plain`) of a report with no OnInitReport whose report and page are the cells' (`report_page_facts`), made either
+    /// - outside any report, from a procedure that one catcher opened in a test codeunit calls (`measured_caller`), or
+    /// - in an OnPreReport during a SaveAs run in which only the run's own report body and this call started
+    ///   (`in_save_run_pre_report`; `measured_request_page` then counts the call's first use as well).
+    fn printers_shape(&self, e: &AlError, plain: bool, schema: &Schema) -> bool {
+        let in_save_run = self.in_save_run_pre_report()
+            && self.report.save_run.is_some_and(|run| {
+                run.page.is_none() && run.report != schema.object && run.expected + 1 == self.report.reports_started
+            });
+        literal_error(e)
+            && plain
+            && schema.report().on_init.is_none()
+            && self.report_page_facts(schema)
+            && (in_save_run || self.measured_caller())
+    }
+
+    /// Outside any report (`outside_reports`), the routine running is a procedure that exactly one catcher calls, and a
+    /// routine of a test codeunit opened that catcher (the test method, :547-569, :647-667, :670-692, or a local procedure
+    /// of the test codeunit, `TopLevelTry` :694-709 for :620-644). The callers the cells measure, each calling
+    /// `RunStaticTopLevel` :95-99:
+    /// - a TryFunction whose result is used (`TryStaticTopLevel` :571-578);
+    /// - an `asserterror` (:647-667 SaveAsReqPage_StaticTopLevel_SetupPrintersError_AssertError);
+    /// - a guarded `Codeunit.Run` whose OnRun calls the procedure (`RPT SaveAsReqPage Top Run` :744-753, :670-692
+    ///   SaveAsReqPage_StaticTopLevel_SetupPrintersError_CodeunitRun).
+    fn measured_caller(&self) -> bool {
+        let tx = &self.tx;
+        let depth = self.call_stack.len();
+        // The frame the catcher opened, and the call stack depth the call runs at below it.
+        let (opened, below) = match (
+            tx.used_tries.as_slice(),
+            tx.assert_frames.as_slice(),
+            tx.guarded_runs.as_slice(),
+        ) {
+            ([t], [], []) => (t.frame(), 2),
+            ([], [a], []) => (*a, 1),
+            ([], [], [g]) => (*g, 2),
+            _ => return false,
+        };
+        self.outside_reports()
+            && opened > 0
+            && depth == opened + below
+            && self
+                .declared_subtype(self.frames[opened - 1])
+                .is_some_and(|t| t.eq_ignore_ascii_case("Test"))
     }
 
     /// A SaveAs run is in progress and the report trigger that runs is an OnPreReport, where the cells call the static form
@@ -319,7 +385,7 @@ impl Session {
         self.report.save_run.is_none() && self.report.report_running.is_empty() && self.report.report_trigger.is_none()
     }
 
-    /// The facts of the other report and its instance that the cells have ("RPT SaveAsReqPage Other Rpt" :151-185): the
+    /// The facts of the other report and its instance that the cells have ("RPT SaveAsReqPage Other Rpt" :159-193): the
     /// instance is initialized and no report method ran on it since it was made (`note_report_method`), and the report and
     /// its page are the cells' (`report_page_facts`).
     fn request_page_facts(&self, inst: &Inst, schema: &Schema) -> bool {
@@ -333,7 +399,7 @@ impl Session {
 
     /// The other report as the cells have it: processing-only, with no SaveValues, no RequestFilterFields and no extension;
     /// its request page has no SourceTable, no trigger of its own, no control trigger and no extension, and a
-    /// `[RequestPageHandler]` is bound to it.
+    /// `[RequestPageHandler]` is bound to it and no `[ReportHandler]`.
     fn report_page_facts(&self, schema: &Schema) -> bool {
         let o = &self.engine.program.objects[schema.object];
         let report = schema.report();
@@ -356,6 +422,7 @@ impl Session {
             && o.rec_slot.is_none()
             && page_plain
             && self.has_page_handler(UiKind::RequestPage, schema.object as u32)
+            && !self.has_page_handler(UiKind::Report, schema.object as u32)
     }
 
     fn save_write_mark(&self) -> WriteMark {
@@ -491,13 +558,14 @@ impl Session {
         };
         // A measured RunRequestPage of another report (`request_page_closed`): the error comes from its handler, the held
         // SetupPrinters error or the trigger that ran it, so it leaves that same trigger; and the cells save a Word report with
-        // no extension ("RPT SaveAsReqPage Word Rpt", SaveAsTriggerRequestPage.al:187-226), in the six call forms
-        // (`Cell6` :256-270). The SetupPrinters error comes out wrapped (:517-531).
+        // no extension ("RPT SaveAsReqPage Word Rpt", SaveAsTriggerRequestPage.al:195-234), in the six call forms
+        // (`Cell6` :264-279). The SetupPrinters error comes out wrapped (:528-544, :600-616), or the handler's own
+        // error comes out (:582-598).
         let page = call.page;
         if page.is_some_and(|p| p.trigger != kind) {
             return Cover::Not;
         }
-        let literal = e.code == "Dialog" && e.exception == ExceptionKind::Dialog;
+        let literal = literal_error(e);
         let wrapped =
             page.is_some_and(|p| p.wrapped) && e.code == "TestWrapped" && e.message.starts_with(CLOSING_ERRORS);
         let measured_pair = match kind {

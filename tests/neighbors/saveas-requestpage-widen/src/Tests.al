@@ -124,17 +124,18 @@ codeunit 97248 "NBW Top Tests"
 {
     Subtype = Test;
 
-    local procedure TopLevel(HandlerMode: Integer; Expected: Text)
+    // The TryFunction is called right from the test method, as in the cell (SaveAsReqPage_StaticTopLevel_SetupPrintersError).
+    local procedure Got(Returned: Boolean): Text
+    begin
+        if Returned then
+            exit('returned');
+        exit('raised ' + GetLastErrorCode() + '/' + GetLastErrorText());
+    end;
+
+    local procedure Check(Got: Text; Expected: Text)
     var
         Mode: Codeunit "NBW Mode";
-        Got: Text;
     begin
-        Mode.Set(0, 0, HandlerMode, true);
-        ClearLastError();
-        if TryStatic() then
-            Got := 'returned'
-        else
-            Got := 'raised ' + GetLastErrorCode() + '/' + GetLastErrorText();
         Mode.Set(0, 0, 0, false);
         if Got <> Expected then
             Error('expected %1 but was %2', Expected, Got);
@@ -152,24 +153,125 @@ codeunit 97248 "NBW Top Tests"
     [Test]
     [HandlerFunctions('OtherPage')]
     procedure TopLevel_StaticRunRequestPage_SetupPrintersError_Measured()
+    var
+        Mode: Codeunit "NBW Mode";
     begin
-        TopLevel(0, 'raised TestWrapped/One or more errors occurred while closing the page.\\W3');
+        Mode.Set(0, 0, 0, true);
+        ClearLastError();
+        Check(Got(TryStatic()), 'raised TestWrapped/One or more errors occurred while closing the page.\\W3');
+    end;
+
+    // A TestField error in the subscriber: only the literal Error the cells raise is held, so this one comes out at once,
+    // before the page opens, as on main (the handler is not called).
+    [Test]
+    [HandlerFunctions('OtherPage')]
+    procedure TopLevel_StaticRunRequestPage_SetupPrintersTestFieldError_NotMeasured()
+    var
+        Mode: Codeunit "NBW Mode";
+        Got: Text;
+        Params: Text;
+    begin
+        Mode.Set(0, 0, 0, true);
+        Mode.SetPrintersTestField();
+        ClearLastError();
+        if TryStatic() then
+            Got := 'returned'
+        else
+            Got := 'raised ' + GetLastErrorCode() + ', handler calls ' + Format(Mode.GetHandlerCalls());
+        Mode.Set(0, 0, 0, false);
+        // One call with the subscriber quiet, so that the bound handler runs once in every runtime.
+        Params := Mode.RunStatic();
+        if Got <> 'raised TestField, handler calls 0' then
+            Error('expected raised TestField, handler calls 0 but was %1', Got);
+    end;
+
+    // The same call under asserterror in the test method, a caller the cells measure (SaveAsReqPage_StaticTopLevel_
+    // SetupPrintersError_AssertError): wrapped, after the handler ran.
+    [Test]
+    [HandlerFunctions('OtherPage')]
+    procedure AssertError_StaticRunRequestPage_SetupPrintersError_Measured()
+    var
+        Mode: Codeunit "NBW Mode";
+        Got: Text;
+    begin
+        Mode.Set(0, 0, 0, true);
+        ClearLastError();
+        asserterror Mode.RunStatic();
+        Got := GetLastErrorCode() + '/' + GetLastErrorText() + ', handler calls ' + Format(Mode.GetHandlerCalls());
+        Check(Got, 'TestWrapped/One or more errors occurred while closing the page.\\W3, handler calls 1');
+    end;
+
+    // The same call inside a guarded Codeunit.Run whose OnRun calls it, a caller the cells measure
+    // (SaveAsReqPage_StaticTopLevel_SetupPrintersError_CodeunitRun): wrapped.
+    [Test]
+    [HandlerFunctions('OtherPage')]
+    procedure CodeunitRun_StaticRunRequestPage_SetupPrintersError_Measured()
+    var
+        Mode: Codeunit "NBW Mode";
+    begin
+        Mode.Set(0, 0, 0, true);
+        ClearLastError();
+        Check(Got(Codeunit.Run(Codeunit::"NBW Top Run")), 'raised TestWrapped/One or more errors occurred while closing the page.\\W3');
+    end;
+
+    // The handler raises its own error (it comes out, not wrapped) or cancels (the subscriber's error comes out wrapped), as
+    // the cells measure (SaveAsReqPage_StaticTopLevel_SetupPrintersErrorHandlerError and _SetupPrintersErrorCancel).
+    [Test]
+    [HandlerFunctions('OtherPage')]
+    procedure TopLevel_StaticRunRequestPage_SetupPrintersErrorAndHandlerError_Measured()
+    var
+        Mode: Codeunit "NBW Mode";
+    begin
+        Mode.Set(0, 0, 1, true);
+        ClearLastError();
+        Check(Got(TryStatic()), 'raised Dialog/W1');
     end;
 
     [Test]
     [HandlerFunctions('OtherPage')]
-    procedure TopLevel_StaticRunRequestPage_SetupPrintersErrorAndHandlerError_NotMeasured()
+    procedure TopLevel_StaticRunRequestPage_SetupPrintersErrorAndCancel_Measured()
+    var
+        Mode: Codeunit "NBW Mode";
     begin
-        // Not measured: the subscriber's error comes out unwrapped, before the page opens (main's answer, kept).
-        TopLevel(1, 'raised Dialog/W3');
+        Mode.Set(0, 0, 2, true);
+        ClearLastError();
+        Check(Got(TryStatic()), 'raised TestWrapped/One or more errors occurred while closing the page.\\W3');
     end;
 
+    // The TryFunction called from a local procedure of the test codeunit, as the cells call it (`TopLevelTry`): measured.
     [Test]
     [HandlerFunctions('OtherPage')]
-    procedure TopLevel_StaticRunRequestPage_SetupPrintersErrorAndCancel_NotMeasured()
+    procedure TopLevel_StaticRunRequestPage_SetupPrintersError_TryFromHelper_Measured()
+    var
+        Mode: Codeunit "NBW Mode";
     begin
-        // Not measured: the subscriber's error comes out unwrapped (main's answer, kept).
-        TopLevel(2, 'raised Dialog/W3');
+        Mode.Set(0, 0, 0, true);
+        ClearLastError();
+        Check(Helper(), 'raised TestWrapped/One or more errors occurred while closing the page.\\W3');
+    end;
+
+    local procedure Helper(): Text
+    begin
+        exit(Got(TryStatic()));
+    end;
+
+    // The TryFunction and its caller in a codeunit that is not a test codeunit: not a caller the cells measure, so main's
+    // answer is kept, the error before the page opens (the handler is not called).
+    [Test]
+    [HandlerFunctions('OtherPage')]
+    procedure TopLevel_StaticRunRequestPage_SetupPrintersError_TryInNormalCodeunit_NotMeasured()
+    var
+        Mode: Codeunit "NBW Mode";
+        Got: Text;
+        Params: Text;
+    begin
+        Mode.Set(0, 0, 0, true);
+        ClearLastError();
+        Got := Mode.CatchStatic() + ', handler calls ' + Format(Mode.GetHandlerCalls());
+        Mode.Set(0, 0, 0, false);
+        // One call with the subscriber quiet, so that the bound handler runs once in every runtime.
+        Params := Mode.RunStatic();
+        Check(Got, 'raised Dialog/W3, handler calls 0');
     end;
 
     [RequestPageHandler]
@@ -177,6 +279,7 @@ codeunit 97248 "NBW Top Tests"
     var
         Mode: Codeunit "NBW Mode";
     begin
+        Mode.CountHandler();
         case Mode.GetHandlerMode() of
             1:
                 Error('W1');

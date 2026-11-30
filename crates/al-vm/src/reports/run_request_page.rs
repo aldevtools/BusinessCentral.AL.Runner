@@ -39,15 +39,18 @@ impl Session {
             // In the shape corpus pull request 1687 measures, an error of a subscriber does not stop the call: the request
             // page still opens and its handler runs, and the error comes out when the page closes (`request_page_closed`).
             // In any other shape the error comes out at once, as before (`printers_error_held`).
-            printers_error = match self.raise_setup_printers() {
+            let raised = match self.raise_setup_printers() {
                 Ok(()) => None,
                 Err(Signal::Error(e)) => Some(e),
                 Err(other) => return Err(other),
             };
-            let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
-            if let Some(e) = printers_error.take() {
-                let plain = args.len() == 1 && number.is_none();
-                printers_error = Some(self.printers_error_held(e, plain, &schema)?);
+            // With a subscriber's error pending, an error of the lookup is not reached: the subscriber's comes out.
+            let (inst, schema) = match self.report_by_number(id, number.as_ref().or(args.first())) {
+                Ok(found) => found,
+                Err(e) => return Err(raised.map_or(e, Signal::Error)),
+            };
+            if let Some(e) = raised {
+                printers_error = Some(self.printers_error_held(e, args.len() == 1 && number.is_none(), &schema)?);
             }
             // OnInitReport runs first, so the views the data items get next are what the handler sees
             // (reports/W3ReportRequestPageRun.al:280, RunRequestPage_OrderOfReportAndRequestPageTriggers: `view=[1..3]`).
