@@ -287,11 +287,12 @@ impl std::fmt::Display for RecordOp {
 /// The record methods a record variable ran, noted by al-vm `record_op_gated` as each one returns (every record method AL
 /// code calls on the variable, and every one the platform calls on it, passes there). Read only by al-vm
 /// `consistent_marks/set_site.rs`: the cells of corpus PR 1709 measure a variable that ran no method but `Consistent`, or
-/// `Init` and `Insert` before it, and a lift that is the variable's next method after its set.
+/// `Init` and `Insert` before it, and a lift that is the variable's next method after its set (a method after a variable's
+/// `Consistent` is noted by `note_method_after_consistent` there).
 ///
-/// Every copy of the record state keeps it (al-vm `run_restore.rs` writes a copy back into the same variable). Only the
-/// state comparisons leave it out of the view they compare, al-vm `state_render.rs` and `state_stamp.rs`: it is not the
-/// record's content.
+/// Every copy of the record state keeps it. It is not the record's content: the state comparisons leave it out of the view
+/// they compare (al-vm `state_render.rs` and `state_stamp.rs`), and al-vm `run_restore.rs`, which writes a saved copy back
+/// into the same variable, keeps the live one.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct MethodTrail {
     /// Every record method the variable ran, `Consistent` included.

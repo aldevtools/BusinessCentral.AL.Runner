@@ -146,6 +146,28 @@ impl Setters {
 }
 
 impl Session {
+    /// A record method `method` of `rec` ended inside a guarded run (`guarded_body_record_op`). When it is not `Consistent`
+    /// and `rec` set, released or marked again a mark of the open transaction or one a running guarded run saw lifted,
+    /// every running guarded run notes it (`GuardedBody::marker_ran_method`): no cell runs a record method on such a
+    /// variable after its `Consistent` (the steps that touch a marking variable after it marks are `Consistent` calls,
+    /// `GRV Steps.DoSteps` :562-:620 and `GRV W Holder` :646-:660). Before its first mark the window checks above read it.
+    pub(crate) fn note_method_after_consistent(&mut self, method: RecordOp, rec: &Rec) {
+        if method == RecordOp::Consistent {
+            return;
+        }
+        let at = std::rc::Rc::as_ptr(rec);
+        // A mark's `Weak` keeps the variable's allocation, so its address names no other variable.
+        let marked_by =
+            |m: &super::ConsistentMark| [&m.by, &m.released_by, &m.again_by].iter().any(|w| w.as_ptr() == at);
+        let marker = self.tx.open.inconsistent.iter().any(marked_by)
+            || self.tx.guarded_bodies.iter().any(|b| b.lifted.iter().any(marked_by));
+        if marker {
+            for body in &mut self.tx.guarded_bodies {
+                body.marker_ran_method = true;
+            }
+        }
+    }
+
     /// Where `rec` calls `Consistent` now; `peer` the variable whose liveness `SetSite::peer_alive` keeps.
     pub(super) fn set_site(&self, rec: &Rec, peer: Option<&Weak<RefCell<RecordState>>>) -> SetSite {
         let depth = self.frames.len();

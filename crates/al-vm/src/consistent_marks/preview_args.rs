@@ -216,7 +216,8 @@ impl Session {
     /// PR 1709: then the run returns false with the inner error and the marks set inside it are gone (it marks the
     /// assumption). Every cell is a run not nested in another guarded run (`top_level`), started with no mark, with no
     /// guarded run inside it, whose argument is a database record of a table no mark names that the run left as it was,
-    /// and whose marks were each set, released and marked again only by database variables other than the argument. The
+    /// and whose marks were each set, released and marked again only by database variables other than the argument, none of
+    /// which ran a record method other than `Consistent` after its first `Consistent` on a mark (`marker_ran_method`). The
     /// cells (marks at the end in the order set: M held by the setter, R released by another variable, A marked again by
     /// another), with no Commit since the start unless noted:
     /// - DocView with the member Order, Invoice, Credit Memo or Return Order, and without the No. filter, on a Record.Copy of
@@ -257,6 +258,7 @@ impl Session {
         let run_shape = top_level
             && start.marks.is_empty()
             && !start.runs_inside
+            && !start.marker_ran_method
             && !start.marks_dropped_inside
             && facts.table == ArgTable::Unmarked
             && facts.kept_and_passive()

@@ -22,8 +22,12 @@ impl CallerRecord {
     /// field, key, filter and mark changes, a failure raised directly, in a nested procedure, in a subscriber).
     /// The statement form under asserterror keeps the changes (RunFailedRecordState.al:305-307) and does not call this.
     /// The rows of a temporary table are not part of the state: the run's row changes stay (:457-484).
+    /// The record methods the variable ran are the runner's own fact, not the record's content (`state_render::compared`
+    /// leaves them out too): the live ones stay.
     pub(crate) fn restore(self) {
-        *self.0.borrow_mut() = self.1;
+        let CallerRecord(rec, mut state) = self;
+        state.methods = rec.borrow().methods;
+        *rec.borrow_mut() = state;
     }
 }
 
@@ -46,8 +50,8 @@ table 50100 T { fields { field(1; Id; Integer) { } } }
 codeunit 50100 C { procedure Run() begin end; }
 "#;
 
-    // A failed guarded run puts back the record of the same variable, and with it the record methods that variable ran
-    // (al-vm `consistent_marks/set_site.rs` reads them): the restore never makes it read as one that ran none.
+    // A failed guarded run puts back the record's content, not the record methods the variable ran (al-vm
+    // `consistent_marks/set_site.rs` reads them): a method OnRun ran on it still counts after the restore.
     #[test]
     fn a_restore_keeps_the_methods_the_variable_ran() {
         let mut b = Built::from_source(SRC);
@@ -63,6 +67,6 @@ codeunit 50100 C { procedure Run() begin end; }
         taken.restore();
         let r = rec.borrow();
         let m = &r.methods;
-        assert!(m.calls == 1 && m.others_are(&[RecordOp::LockTable]));
+        assert!(m.calls == 2 && m.others_are(&[RecordOp::LockTable, RecordOp::Insert]));
     }
 }
