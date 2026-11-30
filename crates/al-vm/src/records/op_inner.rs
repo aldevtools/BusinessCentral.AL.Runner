@@ -373,12 +373,14 @@ impl Session {
                     _ => false,
                 };
             let sends = more || super::stale::is_row_version_send_read(method);
-            self.note_read_for_row_versions(
+            if let Some(renumber) = self.note_read_for_row_versions(
                 t.object,
                 &company,
                 sends,
                 self.measured_send_read(method, find_form, &rec.borrow()),
-            );
+            ) {
+                self.renumber_sent_row(&cx, &t, rec, renumber)?;
+            }
             self.restamped_find(&cx, &t, &rec.borrow(), method)?;
             use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
             // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does

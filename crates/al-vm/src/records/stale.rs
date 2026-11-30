@@ -137,7 +137,7 @@ impl Session {
                     .iter()
                     .position(|(o, c, _, _)| *o == table && c == company)
                 {
-                    self.send_pending_insert(at, false);
+                    self.send_pending_insert(at, super::restamped::SendBy::Unmeasured);
                 }
                 let rv = &mut self.tx.open.row_versions;
                 rv.accounted = rv.handed_out;
@@ -175,7 +175,7 @@ impl Session {
                     rv.write_sends = Some((table, company.clone(), kind));
                 }
                 if let Some(at) = rv.pending_inserts.len().checked_sub(1) {
-                    let v = self.send_pending_insert(at, false);
+                    let (v, _) = self.send_pending_insert(at, super::restamped::SendBy::Unmeasured);
                     let rv = &mut self.tx.open.row_versions;
                     rv.sent = rv.sent.max(v);
                     rv.sent_by.raise(false);
@@ -256,38 +256,46 @@ impl Session {
     /// _ReadOtherThenSame, UK_InsertTwoTablesThenGetOne, UK_InsertReadInsertRead, UK_InsertThenModifyOtherTable). The rows
     /// get their row versions at the Insert here, so a read after a Modify handed out a higher one takes a new one to grow
     /// the value as BC does (UK_InsertThenModifyOtherTable `findfirst` greater). Other reads are not pinned. `measured`: a read
-    /// corpus PR 1613 sends the row with (`RestampedRows::insert_value_read`).
+    /// corpus PR 1613 sends the row with (`RestampedRows::insert_value_read`, `SentBy::Read`). Returns the Insert's row version
+    /// and the new one of a row the read sends that `send_pending_insert` renumbers (`Session::renumber_sent_row`).
     pub(crate) fn note_read_for_row_versions(
         &mut self,
         table: u32,
         company: &Option<String>,
         sends: bool,
         measured: bool,
-    ) {
+    ) -> Option<(i64, i64)> {
+        use super::restamped::SendBy;
         let rv = &mut self.tx.open.row_versions;
         if rv.pending_inserts.is_empty() {
-            return;
+            return None;
         }
         if !sends {
             rv.unpinned = Some("a read other than Get, FindFirst, FindLast, FindSet, IsEmpty, Count or CalcSums");
-            return;
+            return None;
         }
-        let Some(pos) = rv
+        let pos = rv
             .pending_inserts
             .iter()
-            .position(|(o, c, _, _)| *o == table && c == company)
-        else {
-            return;
-        };
+            .position(|(o, c, _, _)| *o == table && c == company)?;
         let current = self.tx.committed_row_version.max(rv.sent);
-        let v = self.send_pending_insert(pos, measured);
+        let (first, last) = (rv.pending_inserts[pos].2, rv.pending_inserts[pos].3);
+        let by = if measured {
+            SendBy::MeasuredRead
+        } else {
+            SendBy::Unmeasured
+        };
+        let (v, renumber) = self.send_pending_insert(pos, by);
+        let rv = &mut self.tx.open.row_versions;
         if v > current {
-            self.tx.open.row_versions.sent = v;
-            self.tx.open.row_versions.sent_by.raise(false);
+            rv.sent = v;
+            rv.sent_by.raise_by_read(measured && first == last);
+            None
         } else {
             self.next_row_version += 1;
-            self.tx.open.row_versions.sent = self.next_row_version;
-            self.tx.open.row_versions.sent_by.raise(false);
+            rv.sent = self.next_row_version;
+            rv.sent_by.raise(false);
+            renumber.map(|new| (first, new))
         }
     }
 

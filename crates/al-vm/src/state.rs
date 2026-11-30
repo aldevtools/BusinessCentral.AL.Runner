@@ -249,8 +249,9 @@ pub(crate) struct BulkEnd {
 /// The Record buffer an Insert ran on (`RowVersionTx::insert_buffers`).
 pub(crate) type InsertBuffer = std::rc::Weak<std::cell::RefCell<al_builtins::value::RecordState>>;
 
-/// What raised `RowVersionTx::sent` in the open transaction. Only `Modify` is the send corpus PR 1613 measures
-/// (RowVersionReReadShapes.al `Run`: one Modify of the row the other table's Insert wrote, which sends that row).
+/// What raised `RowVersionTx::sent` in the open transaction. `Modify` and `Read` are the sends corpus PR 1613 measures
+/// (RowVersionReReadShapes.al `Run` and `Unbuffered`: one Modify of the row the other table's Insert wrote, which sends that row;
+/// `Unbuffered` send `get`: one Get of that row).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum SentBy {
     /// Nothing raised it.
@@ -258,7 +259,10 @@ pub(crate) enum SentBy {
     Nothing,
     /// That one Modify raised it, and no Insert followed it.
     Modify,
-    /// Anything else raised it, or a second raise or an Insert followed that Modify. Kept until the transaction ends.
+    /// One read `Session::measured_send_read` names raised it by sending the one inserted row of its table, and no Insert
+    /// followed it.
+    Read,
+    /// Anything else raised it, or a second raise or an Insert followed that Modify or read. Kept until the transaction ends.
     Other,
 }
 
@@ -272,9 +276,18 @@ impl SentBy {
         };
     }
 
-    /// An Insert that hands out a row version: after the measured Modify, the shape is no longer the measured one.
+    /// A raise of `sent` by a read that sent inserted rows; `measured_read` when it is the read `SentBy::Read` names.
+    pub(crate) fn raise_by_read(&mut self, measured_read: bool) {
+        *self = if (*self, measured_read) == (SentBy::Nothing, true) {
+            SentBy::Read
+        } else {
+            SentBy::Other
+        };
+    }
+
+    /// An Insert that hands out a row version: after the measured Modify or read, the shape is no longer the measured one.
     pub(crate) fn insert(&mut self) {
-        if *self == SentBy::Modify {
+        if matches!(*self, SentBy::Modify | SentBy::Read) {
             *self = SentBy::Other;
         }
     }
@@ -320,6 +333,9 @@ pub(crate) struct RestampedRows {
     /// SystemRowVersion was read before a Modify sent the higher row version, sent by a Commit or a measured read
     /// (`Session::send_pending_insert`). A read of its SystemRowVersion gives the Insert's value.
     pub(crate) insert_value_read: bool,
+    /// The row version the send gave the one row of the range in the store, as BC gives it (`Session::renumber_sent_row`,
+    /// assumption `restamped-row-version-at-send`). A buffer that still holds the Insert's value keeps the refusal of its read.
+    pub(crate) renumbered: Option<i64>,
 }
 
 /// A value per table and company ([`TableWrites`], [`WriteCounts`]), found by a hash of the table and a scan of its

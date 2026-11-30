@@ -70,7 +70,7 @@ impl Session {
         let Some(stored) = self.store.get(cx, t, &old_pk).map_err(store_err)? else {
             return Ok(());
         };
-        let theirs = row_version(t, &stored).unwrap_or(0);
+        let theirs = self.seen_row_version(t.object, mine, row_version(t, &stored).unwrap_or(0));
         if theirs <= mine {
             return Ok(());
         }

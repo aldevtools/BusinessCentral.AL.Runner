@@ -79,6 +79,7 @@ impl Session {
         if temporary || mine == 0 {
             return Ok(StaleVerdict::Fresh);
         }
+        let theirs = self.seen_row_version(t.object, mine, theirs);
         let committed = self
             .store_for(rec)?
             .committed_get(cx, t, pk)

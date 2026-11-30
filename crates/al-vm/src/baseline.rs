@@ -87,7 +87,8 @@ fn new_origin() -> u64 {
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
 /// Layout 12: the tables marked as written (`MemStore::written_tables`) follow the deleted companies (al-runner issue 8981).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0c";
+/// Layout 13: each restamped range carries the row version a send renumbered its row to (`RestampedRows::renumbered`).
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0d";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -218,6 +219,7 @@ impl Baseline {
             put_i64(&mut out, r.from);
             put_i64(&mut out, r.to);
             out.push(u8::from(r.insert_value_read));
+            put_i64(&mut out, r.renumbered.unwrap_or(0));
         }
         Some(out)
     }
@@ -326,6 +328,7 @@ impl Baseline {
                 from,
                 to,
                 insert_value_read: r.u8()? == 1,
+                renumbered: Some(r.i64()?).filter(|&v| v != 0),
             });
         }
         if !r.is_empty() {
@@ -679,6 +682,7 @@ mod tests {
                 from: 1_000_000_002,
                 to: 1_000_000_004,
                 insert_value_read: true,
+                renumbered: Some(1_000_000_007),
             }],
             install_rows: None,
             origin: new_origin(),

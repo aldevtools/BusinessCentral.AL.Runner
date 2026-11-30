@@ -1,0 +1,13 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-899300000001",
+  "name": "Neighbors 8993 a row the open transaction inserted gets its row version when a read sends it",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 89930, "to": 89949 }
+  ],
+  "dependencies": []
+}
