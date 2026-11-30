@@ -1403,7 +1403,7 @@ impl Session {
         // FieldRef.Value and FieldRef.Validate write the RecordRef's GetTable copy (`gettable_record_copy`), which no mark
         // names (`Consistent` is a Record method); their write reaches a record variable here.
         if let Some(Value::Record(dst)) = args.first() {
-            self.note_write_after_consistent(dst);
+            self.note_write_after_consistent(dst, crate::consistent_marks::BufferWrite::Other);
         }
         let done = self.rr_set_table_into(rec, lib, args);
         crate::blob_transfer::recordref_set_table_ran(rec);

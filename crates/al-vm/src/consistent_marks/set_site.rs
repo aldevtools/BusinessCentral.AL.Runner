@@ -8,10 +8,11 @@
 //! Entry points: `Session::set_site` (by `Session::set_consistent`); `Setters::of` (by `preview_args.rs`);
 //! `Session::note_method_after_consistent` and `note_write_after_consistent` (a record method, a buffer write).
 
+use super::BufferWrite;
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{DirtyBase, ReadBy, RecordState, RowOrigin, RtType};
+use al_builtins::value::{DirtyBase, ReadBy, RecordState, RowOrigin, RtType, Value};
 use std::cell::RefCell;
 use std::rc::Weak;
 
@@ -150,29 +151,32 @@ impl Session {
     /// A record method `method` of `rec` ended inside a guarded run (`guarded_body_record_op`). When it is not `Consistent`
     /// it is noted (`note_marker_used`): no cell runs a record method on a variable after its `Consistent` (the steps that
     /// touch a marking variable after it marks are `Consistent` calls, `GRV Steps.DoSteps` :562-:620 and `GRV W Holder`
-    /// :646-:660). Before its first mark the window checks above read it.
-    pub(crate) fn note_method_after_consistent(&mut self, method: RecordOp, rec: &Rec) {
+    /// :646-:660). Before its first mark the window checks above read it. On a variable that never marked it is a use
+    /// `other_vars.rs` judges.
+    pub(crate) fn note_method_after_consistent(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
         if method == RecordOp::Consistent {
             return;
         }
-        self.note_marker_used(rec);
+        if !self.note_marker_used(rec) {
+            self.note_other_method(method, rec, args);
+        }
     }
 
     /// AL code writes a field of `rec`'s buffer or the buffer whole: `:=` into a field (also compound, a `var` argument's
     /// write-back and `Evaluate`), `:=` of a record, and `RecordRef.SetTable` (where `FieldRef.Value` and `FieldRef.Validate`
     /// reach the variable). On a variable that set, released or marked again a mark it is noted as a record method is
     /// (`note_marker_used`): no cell writes such a variable after its `Consistent` (`GRV Steps.DoSteps` :562-:620,
-    /// `GRV W Holder` :646-:660).
+    /// `GRV W Holder` :646-:660). On any other variable it is a use `other_vars.rs` judges.
     #[inline]
-    pub(crate) fn note_write_after_consistent(&mut self, rec: &Rec) {
-        if !self.tx.guarded_bodies.is_empty() {
-            self.note_marker_used(rec);
+    pub(crate) fn note_write_after_consistent(&mut self, rec: &Rec, write: BufferWrite) {
+        if !self.tx.guarded_bodies.is_empty() && !self.note_marker_used(rec) {
+            self.note_other_write(rec, write);
         }
     }
 
     /// When `rec` set, released or marked again a mark of the open transaction or one a running guarded run saw lifted,
-    /// every running guarded run notes it (`GuardedBody::marker_used`).
-    fn note_marker_used(&mut self, rec: &Rec) {
+    /// every running guarded run notes it (`GuardedBody::marker_used`) and this answers true.
+    fn note_marker_used(&mut self, rec: &Rec) -> bool {
         let at = std::rc::Rc::as_ptr(rec);
         // A mark's `Weak` keeps the variable's allocation, so its address names no other variable.
         let marked_by =
@@ -184,6 +188,7 @@ impl Session {
                 body.marker_used = true;
             }
         }
+        marker
     }
 
     /// Where `rec` calls `Consistent` now; `peer` the variable whose liveness `SetSite::peer_alive` keeps.

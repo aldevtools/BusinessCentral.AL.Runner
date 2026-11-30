@@ -9,7 +9,7 @@
 use super::page_args::ArgFields;
 use super::page_view::PageRecFacts;
 use super::set_site::Setters;
-use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, RunArg, RunEnd, RunStart};
+use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, OtherUse, RunArg, RunEnd, RunStart};
 use crate::Session;
 use crate::transactions::CommitBehavior;
 use al_builtins::assumptions::{Assumption, assume};
@@ -309,6 +309,14 @@ impl Session {
         let behavior = self.tx.commit_behavior;
         let preview = caller == RunCaller::Subscriber && behavior == CommitBehavior::Error && commits == 0;
         let doc_view = |date_end: i32| date_end == self.work_date();
+        // Record methods and field writes on variables that never mark, after the run's first mark (`other_vars.rs`): the
+        // OV cells measure them on the Order card's Preview path and the Invoice card's Post path only
+        // (OV_Preview_* :2657-:4176, OV_Post_* :4193-:5713).
+        let others_measured_on = |path: bool| match start.other_use {
+            OtherUse::None => true,
+            OtherUse::Measured => path,
+            OtherUse::Unmeasured => false,
+        };
         let measured = match (arg, states.as_slice(), end) {
             (
                 PreviewArg::DocView {
@@ -341,11 +349,15 @@ impl Session {
                     Lifted::TwiceOtherTable(Setters::TwoLocalsTwoRows) | Lifted::Interleaved { .. } => invoice_trapped,
                     Lifted::OnceEndTable { .. } => false,
                 };
-                preview && lifts && doc_view(date_end)
+                // The Order card's Preview action: the page run with a record under Trap, member Order.
+                let order_path = trapped && ordinal == 1;
+                preview && lifts && doc_view(date_end) && others_measured_on(order_path)
             }
             (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog"))
             | (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog"))
-            | (PreviewArg::NoFilter, [M, M], RunEnd::Failed("DB:Ok")) => preview && lifted == Lifted::None,
+            | (PreviewArg::NoFilter, [M, M], RunEnd::Failed("DB:Ok")) => {
+                preview && lifted == Lifted::None && others_measured_on(false)
+            }
             (
                 PreviewArg::DocView {
                     ordinal: 2,
@@ -369,6 +381,7 @@ impl Session {
                 let commits_measured = matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1));
                 // The page's Rec itself, the page opened by OpenEdit and GoToRecord (Post_InvoiceCard_* :1658-:1688).
                 caller == RunCaller::TableProcedure
+                    && others_measured_on(true)
                     && page_measured(PageViewOpen::TestOpenEdit, (true, false), &[])
                     && behavior == CommitBehavior::Allow
                     && commits_measured

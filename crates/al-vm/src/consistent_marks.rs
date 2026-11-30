@@ -31,10 +31,12 @@ use al_builtins::filter::FieldFilter;
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, Value};
 use al_ir::FieldFacts;
+pub(crate) use other_vars::{BufferWrite, OtherUse};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 mod arg_facts;
+mod other_vars;
 mod page_args;
 mod page_view;
 mod preview_args;
@@ -237,6 +239,8 @@ pub(crate) struct RunStart<'a> {
     /// A variable that had called `Consistent` on a mark ran another record method or had its buffer written after it
     /// (`GuardedBody::marker_used`).
     pub(crate) marker_used: bool,
+    /// What variables that never marked did after a mark was set in the run (`GuardedBody::other_use`).
+    pub(crate) other_use: OtherUse,
     /// The marks a `Consistent(true)` lifted while the run ran (`GuardedBody::lifted`).
     pub(crate) lifted: &'a [ConsistentMark],
     /// The frames below the run: the caller of `Codeunit.Run` is at index `caller_frame - 1` of `Session::frames`.

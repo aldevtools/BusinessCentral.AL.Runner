@@ -1,5 +1,5 @@
-// Neighbors of review round 5 of runner PR 9719 (record methods after a variable's last Consistent call; the other
-// objects are the round-3 app's) (corpus PR 1709 at 6c97a626e, ConsistentGuardedRunPreviewArgs.al, copied
+// Neighbors of review rounds 5 to 7 of runner PR 9719 (round 7: uses of variables that never mark; the other
+// objects are the round-3 app's) (corpus PR 1709 at 3c4f215ee, ConsistentGuardedRunPreviewArgs.al, copied
 // unchanged next to this file). The cells hand the page's Rec on through Variant parameters to a subscriber that copies it;
 // every variable that marks and lifts is a declared local of the step procedure (or a holder's global) that no method used,
 // or, in the two-row cell, one that did Init, field assignments and Insert, and it lifts on the row it set with. Each test
@@ -80,6 +80,12 @@ codeunit 50142 "SGV Steps"
         FR: FieldRef;
         HA: Codeunit "SGV Holder";
         HB: Codeunit "SGV Holder";
+        ZM: Record "GRV Y";
+        TZ: Record "GRV Y" temporary;
+        TB: Record "SGV B" temporary;
+        BA: Record "SGV B";
+        BC: Record "SGV B";
+        OS: OutStream;
         Step: Text;
     begin
         foreach Step in Mode.GetSteps().Split(',') do
@@ -170,6 +176,44 @@ codeunit 50142 "SGV Steps"
                         YA.Get(1);
                         YA.FieldError(Name);
                     end;
+                // Round 7: uses of variables that never mark (ZN, ZM, TZ, TB of DoSteps, W of a holder).
+                'gzn':
+                    ZN.Get(1);
+                'nzn':
+                    ZN.Name := 'x';
+                'czn':
+                    ZN.CalcFields(Name);
+                'kzn':
+                    ZN.SetLoadFields(Name);
+                'rzn':
+                    begin
+                        ZN.Get(1);
+                        ZN.Rename(7);
+                    end;
+                'fsn':
+                    if ZN.FindSet(true) then;
+                'izt':
+                    begin
+                        TZ.Init();
+                        TZ.Id := 5;
+                        TZ.Insert();
+                    end;
+                'gzc':
+                    ZN.Name += 'c';
+                'azn':
+                    ZN := ZM;
+                'hrg':
+                    HA.ReadW();
+                'otb':
+                    TB.Blob.CreateOutStream(OS);
+                'oba':
+                    BA.Blob.CreateOutStream(OS);
+                'fba':
+                    BA.Consistent(false);
+                'fbc':
+                    BC.Consistent(false);
+                'owt':
+                    OS.WriteText('x');
             end;
     end;
 
@@ -223,6 +267,28 @@ codeunit 50143 "SGV Holder"
     begin
         W.LockTable();
     end;
+
+    procedure ReadW()
+    begin
+        if W.IsEmpty() then;
+    end;
+}
+
+// A table with a Blob field (round 7: a stream write after the marks).
+table 50156 "SGV B"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Blob; Blob) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
 }
 
 // The inner codeunit for GRV D: with a first step tp, pg, nr or ar its OnRun first marks and lifts twice
@@ -781,6 +847,154 @@ codeunit 50153 "SGV Tests"
         SD: Record "SGV D";
     begin
         Initialize('commit,fwa,twa,fwb,ferr');
+        SD.Get(SD."Doc Kind"::Invoice, '1');
+        Card.OpenEdit();
+        Card.GoToRecord(SD);
+        asserterror Card.Post.Invoke();
+        AssertRunFalse();
+    end;
+    // Round 7: record methods and field writes on variables that never mark, after the run's first mark. Served only for the
+    // kinds the OV cells of corpus PR 1709 at 3c4f215ee measure, on the Order card's Preview and the Invoice card's Post path.
+    [Test]
+    procedure Doc_Order_AgainGetOnOtherVariable()
+    begin
+        PreviewOrder('startx,fya,fyc,gzn,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainFieldAssignOnOtherVariable()
+    begin
+        PreviewOrder('startx,fya,fyc,nzn,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainCalcFieldsOnOtherVariable()
+    begin
+        PreviewOrder('startx,fya,fyc,czn,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainSetLoadFieldsOnOtherVariable()
+    begin
+        PreviewOrder('startx,fya,fyc,kzn,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainRenameOnOtherVariable()
+    begin
+        PreviewOrder('startx,fya,fyc,rzn,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainFindSetForUpdateOnOtherVariable()
+    begin
+        PreviewOrder('startx,fya,fyc,fsn,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainInsertOnTemporaryRecord()
+    begin
+        PreviewOrder('startx,fya,fyc,izt,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainCompoundWriteOnOtherVariable()
+    begin
+        PreviewOrder('startx,fya,fyc,gzc,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainRecordAssignOnOtherVariable()
+    begin
+        PreviewOrder('startx,fya,fyc,azn,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainReadOnHolderGlobal()
+    begin
+        PreviewOrder('startx,fya,fyc,hrg,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainStreamWriteAfterMarks()
+    begin
+        // The stream is made on a temporary record's Blob before any mark and written after the marks.
+        PreviewOrder('otb,startx,fya,fyc,owt,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_StreamWriteIntoSetterBlob()
+    begin
+        // The stream is made on the setter's Blob field before its mark and written after the marks.
+        PreviewOrder('oba,fba,fbc,owt,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_CalcFieldsBeforeFirstMark()
+    begin
+        // Before the run's first mark: not a use the window counts (kept as in round 6).
+        PreviewOrder('czn,fya,fyc,err');
+    end;
+
+    [Test]
+    procedure Doc_Invoice_AgainGetOnOtherVariable()
+    begin
+        PreviewInvoice('startx,fya,fyc,gzn,err');
+    end;
+
+    [Test]
+    procedure A3_ThreeKey_ReleasedThenHeldReadOnOtherVariable()
+    var
+        A3: Record "GRV A3";
+        V: Record "GRV V";
+        U: Record "GRV U";
+        YesNo: Codeunit "GRV YesNo";
+    begin
+        Initialize('startx,txb,fya,o-read-u-b,err');
+        Mode.Set('startx,txb,fya,o-read-u-b,err', 'a3');
+        V.DeleteAll();
+        U.DeleteAll();
+        A3.DeleteAll();
+        V.Id := 1;
+        V.Insert();
+        U.Id := 1;
+        U.Insert();
+        A3."Activity Type" := A3."Activity Type"::"Put-away";
+        A3."No." := '1';
+        A3."Line No." := 10000;
+        A3."Source Type" := 39;
+        A3."Source No." := 'S1';
+        A3.Insert();
+        Commit();
+        A3.SetRange("Source Type", 39);
+        A3.SetRange("Source No.", 'S1');
+        A3.SetRange("Activity Type", A3."Activity Type"::"Put-away");
+        A3.FindFirst();
+        asserterror YesNo.PreviewA3(A3);
+        AssertRunFalse();
+    end;
+
+    [Test]
+    procedure Post_InvoiceCard_GetOnOtherVariable()
+    var
+        Card: TestPage "SGV RD Invoice Card";
+        SD: Record "SGV D";
+    begin
+        Initialize('commit,fwa,twa,fwa,gzn,ferr');
+        SD.Get(SD."Doc Kind"::Invoice, '1');
+        Card.OpenEdit();
+        Card.GoToRecord(SD);
+        asserterror Card.Post.Invoke();
+        AssertRunFalse();
+    end;
+
+    [Test]
+    procedure Post_InvoiceCard_CalcFieldsOnOtherVariable()
+    var
+        Card: TestPage "SGV RD Invoice Card";
+        SD: Record "SGV D";
+    begin
+        Initialize('commit,fwa,twa,fwa,czn,ferr');
         SD.Get(SD."Doc Kind"::Invoice, '1');
         Card.OpenEdit();
         Card.GoToRecord(SD);
