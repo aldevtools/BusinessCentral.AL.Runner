@@ -394,9 +394,13 @@ impl Session {
             r.key == 0 && r.adhoc.is_none()
         };
         // The cells of ListNewLineExtraCodeCodedSortedView.al open the page on a record in the primary key, and the page's
-        // SourceTableView sorts the view (`coded_view_sorted`).
+        // SourceTableView sorts the view (`coded_view_sorted`). With a related control the sorted view is measured on the
+        // landing control and on the later control over a table field with code (ListNewLineExtraCodeCodedSortedViewRelation.al,
+        // corpus pull request 1679, :573-647, :1175-1252); the later control over a table field without code
+        // (SecondSetValue.al:859) on a sorted page is its neighbor and keeps main's way (review of al-runner PR 9610,
+        // 2026-11-30 11:21Z; RelationNeighbors.al).
         let has_view = self.engine().object_facts[st.borrow().object as usize].has_source_table_view;
-        let sorted_view = extra && has_view && self.coded_view_sorted(st)?;
+        let sorted_view = extra && has_view && !self.related_value_control(st) && self.coded_view_sorted(st)?;
         let measured_sort = match has_view {
             true => sorted_view,
             false => primary_key,
@@ -797,6 +801,17 @@ impl Session {
                     }
                     None => Self::later_value_field(&engine, c, &table),
                 })
+    }
+
+    /// Whether host `st` has a control with a TableRelation in the shape of `coded_related_value_field` (SecondSetValue.al:859).
+    fn related_value_control(&self, st: &St) -> bool {
+        self.table(&self.page_rec(st)).is_ok_and(|table| {
+            let engine = self.engine();
+            page_of(&engine, st)
+                .controls
+                .iter()
+                .any(|c| c.prop("tablerelation").is_some() && Self::coded_related_value_field(&engine, c, &table))
+        })
     }
 
     /// The controls of host `st` whose TableRelation `coded_extra_shape` takes only as the landing control's

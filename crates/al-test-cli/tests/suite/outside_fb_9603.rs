@@ -5,7 +5,8 @@
 //! Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedSortedView,
+    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingRelation,
+    ListNewLineExtraCodeCodedLaterRelationCode, ListNewLineExtraCodeCodedSortedView,
 };
 use al_test_cli::report::Outcome;
 
@@ -17,6 +18,13 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9603-sorted-vi
 
 /// The neighbors the review of PR 9610 asks for, each with BC's answer (3 runs of 3 on BC 29.1).
 const REVIEW: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/ReviewNeighbors.al");
+
+/// The probe of the sorted view on pages with a related landing or later control (added to corpus pull request 1679, 24 of
+/// 24 green on BC 29.1 in 3 runs), whole, as the neighbor app holds it.
+const RELATION: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/ProbeSortedViewRelation.al");
+
+/// The neighbor of that probe, with BC's answer (3 runs of 3 on BC 29.1).
+const RELATION_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/RelationNeighbors.al");
 
 /// The ascending views pass, flagged with the new entry: one field no key begins with (the repro of 9603), the whole secondary
 /// key and the primary key written out. The descending ones are measured too and keep main's refusal.
@@ -71,5 +79,41 @@ fn issue_9610_review_neighbors_keep_main() {
             ),
             _ => panic!("{name}: {r:?}"),
         }
+    }
+}
+
+/// The review of PR 9610 (2026-11-30): the sorted view on a page whose landing control, or whose later control over a table
+/// field with code, has a TableRelation passes, flagged with the sorted view's entry and the relation's.
+#[test]
+fn issue_9610_relation_cells() {
+    for (codeunit, relation) in [
+        ("LT NX6 Tests", ListNewLineExtraCodeCodedLandingRelation),
+        ("LT NX7 Tests", ListNewLineExtraCodeCodedLaterRelationCode),
+    ] {
+        let o = super::outside_fb_8712::outcomes(RELATION, codeunit);
+        assert_eq!(o.len(), 6, "{codeunit}");
+        for (name, r, marks) in &o {
+            assert_eq!(*r, Outcome::Pass, "{codeunit} {name}");
+            for id in [ListNewLineExtraCodeCodedSortedView, relation, ListNewLineExtraCodeCoded] {
+                assert!(marks.contains(&id), "{codeunit} {name}: {marks:?}");
+            }
+        }
+    }
+}
+
+/// The sorted view with the later control's TableRelation over a table field without code, which no cell measures, keeps
+/// main's refusal at the landing's refresh.
+#[test]
+fn issue_9610_relation_neighbor_keeps_main() {
+    let o = super::outside_fb_8712::outcomes(RELATION_NEIGHBORS, "LT NW4 Nb Tests");
+    assert_eq!(o.len(), 1);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        assert!(
+            why.starts_with("CurrPage.Update on a page that shows no row"),
+            "{name}: {why}"
+        );
     }
 }
