@@ -57,3 +57,12 @@ fn by_value_event_argument_pair_handed_back_is_refused() {
         "{results:?}"
     );
 }
+
+/// The same pair, but the subscriber itself hands its RecordRef to a `var` procedure, which hands it back into the by-value
+/// parameter: the receiver is outside the `var` chain, so main's path runs (a buffer of its own, not flagged) and the
+/// subscriber reads its new row, as on main.
+#[test]
+fn by_value_subscriber_own_var_hop_keeps_main_path() {
+    let (outcome, results) = outcome_of(FIXTURE, "ByValueSubscriberHopReturnsGetTable");
+    assert_eq!(outcome, Some(Outcome::Pass), "{results:?}");
+}

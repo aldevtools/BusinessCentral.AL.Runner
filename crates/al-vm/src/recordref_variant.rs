@@ -181,11 +181,13 @@ impl VariantRefs {
             .any(|(h, into_var_parameter)| *into_var_parameter && h.as_ptr() == Rc::as_ptr(handle))
     }
 
-    /// Whether a live handle the write-back of a `var` parameter handed back holds buffer `current`.
-    fn handed_back_holds(&self, current: &crate::records::Rec) -> bool {
+    /// The live handles the write-back of a `var` parameter handed back that hold buffer `current`, each with whether it went
+    /// into a `var` parameter of the caller (`note_handed_back`).
+    fn handed_back_holders<'a>(&'a self, current: &'a crate::records::Rec) -> impl Iterator<Item = (Lib, bool)> + 'a {
         self.handed_back
             .iter()
-            .any(|(h, _)| h.upgrade().is_some_and(|h| holds_buffer(&h, current)))
+            .filter_map(|(h, into_var_parameter)| Some((h.upgrade()?, *into_var_parameter)))
+            .filter(|(h, _)| holds_buffer(h, current))
     }
 
     /// Notes `handle` as held by a Variant: a Variant's copy, or a RecordRef bound to a `var` Variant parameter.
@@ -226,6 +228,56 @@ impl VariantRefs {
         })
     }
 
+    /// The buffer GetTable with a Record of the same table writes for receiver `lib`, the copy of a live typed pair made
+    /// `made` on `current` (`install_get_table_buffer`): `None` for a buffer of its own.
+    fn typed_pair_buffer(
+        &self,
+        lib: &Lib,
+        current: &crate::records::Rec,
+        made: PairMade,
+        copy: &RecordState,
+    ) -> Result<Option<crate::records::Rec>, Signal> {
+        let handed_back = self.handed_back_holders(current).next().is_some();
+        if handed_back && made == PairMade::EventArgument {
+            // No probe cell measures an event-argument pair after a hand-back, so each shape keeps main's answer, which
+            // main's write-back copy decided. The receiver handed back into a by-value place: the copy replaced its handle,
+            // the pair was gone, and it got a buffer of its own.
+            if self
+                .handed_back_holders(current)
+                .any(|(h, into_var_parameter)| !into_var_parameter && Rc::ptr_eq(&h, lib))
+            {
+                return Ok(None);
+            }
+            // A holder handed back into a `var` parameter: main's copy was a third holder of the row, and main refused.
+            if self
+                .handed_back_holders(current)
+                .any(|(_, into_var_parameter)| into_var_parameter)
+            {
+                return Err(Signal::Unsupported(
+                    "GetTable on a by-value event argument's RecordRef that a var parameter handed back (not pinned)"
+                        .into(),
+                ));
+            }
+        }
+        let pinned = {
+            let buffer = current.borrow();
+            let plain = |r: &RecordState| r.filters.is_empty() && r.key == 0 && r.adhoc.is_none();
+            plain(copy) && plain(&buffer) && Rc::strong_count(current) == 2
+        };
+        if !pinned {
+            return Err(Signal::Unsupported(
+                "GetTable on a RecordRef that shares its row with another handle, outside the pinned shape (two handles, unfiltered, primary key, same table, not temporary) (not pinned)".into(),
+            ));
+        }
+        if handed_back {
+            // Probe cells measure an assigned pair (AliasGetTableInVarCalleeAfterInnerVarCall,
+            // OriginalHandedBackThenAliasGetTable, VarEventGetTableAssignedAlias). An event-argument pair here has its source
+            // handed back into a by-value place, where main's copy made the same two holders.
+            assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
+        }
+        Ok(Some(current.clone()))
+    }
+
     /// GetTable on the copy of a typed alias pair (an assigned RecordRef or a by-value subscriber argument) with a Record of the
     /// same table replaces the row both handles share, in the pinned shape only (recordref-fieldref/recordref/
     /// TestRecordRefGetTableAlias.al:13-29 and :37-52): the Record is not temporary, unfiltered and in its primary key, and the
@@ -236,7 +288,7 @@ impl VariantRefs {
     /// A handle the write-back of a `var` parameter handed back (`hands_back_handle`) runs through the assumption
     /// var-recordref-writeback-same-handle (al-runner issue 8991, measured on local BC 27.5, 28.5 and 29.0 by the probe
     /// RecordRefVarWriteBack.al, corpus pull request 1726): the rule above on the copy of a live assigned pair whose buffer
-    /// such a handle holds (an event-argument pair refuses: no cell measures it); as the receiver
+    /// such a handle holds; an event-argument pair keeps main's answer (`typed_pair_buffer`); as the receiver
     /// inside the `var` chain (`in_var_chain`), held by no other handle, a buffer of its own (the only handle reads the new
     /// row, as the caller of the `var` chain does on BC: VarChainEventGetTableFilteredSeenByCaller); as the receiver inside the
     /// chain, with more holders of the buffer (an assigned alias of the source, a FieldRef), it refuses: BC gives the other
@@ -256,27 +308,7 @@ impl VariantRefs {
                 } =>
             {
                 if let Some(made) = self.typed_alias(lib, current) {
-                    let pinned = {
-                        let buffer = current.borrow();
-                        let plain = |r: &RecordState| r.filters.is_empty() && r.key == 0 && r.adhoc.is_none();
-                        plain(&copy) && plain(&buffer) && Rc::strong_count(current) == 2
-                    };
-                    if !pinned {
-                        return Err(Signal::Unsupported(
-                            "GetTable on a RecordRef that shares its row with another handle, outside the pinned shape (two handles, unfiltered, primary key, same table, not temporary) (not pinned)".into(),
-                        ));
-                    }
-                    if self.handed_back_holds(current) {
-                        // Probe cells measure an assigned pair only (AliasGetTableInVarCalleeAfterInnerVarCall,
-                        // OriginalHandedBackThenAliasGetTable, VarEventGetTableAssignedAlias).
-                        if made == PairMade::EventArgument {
-                            return Err(Signal::Unsupported(
-                                "GetTable on a by-value event argument's RecordRef that a var parameter handed back (not pinned)".into(),
-                            ));
-                        }
-                        assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
-                    }
-                    Some(current.clone())
+                    self.typed_pair_buffer(lib, current, made, &copy)?
                 } else if self.in_var_chain(lib) {
                     if Rc::strong_count(current) >= 2 {
                         return Err(Signal::Unsupported(

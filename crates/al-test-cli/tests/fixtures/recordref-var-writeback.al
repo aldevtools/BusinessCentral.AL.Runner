@@ -15,6 +15,9 @@ codeunit 50953 T
     EventSubscriberInstance = Manual;
     TestPermissions = Disabled;
 
+    var
+        Seen: Text;
+
     [Test]
     procedure VarChainEventGetTableFilteredSeenByCaller()
     var
@@ -87,6 +90,45 @@ codeunit 50953 T
         Input.Id := 1;
         Input.Category := 7;
         Ref.GetTable(Input);
+    end;
+
+    [Test]
+    procedure ByValueSubscriberHopReturnsGetTable()
+    var
+        Row: Record "Probe Ref Row";
+        Ref: RecordRef;
+        Handler: Codeunit T;
+    begin
+        Initialize();
+        Row.Id := 1;
+        Ref.GetTable(Row);
+        BindSubscription(Handler);
+        OnByValueSelfHop(Ref);
+        UnbindSubscription(Handler);
+        if Handler.GetSeen() <> '7' then
+            Error('The subscriber read %1.', Handler.GetSeen());
+    end;
+
+    procedure GetSeen(): Text
+    begin
+        exit(Seen);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnByValueSelfHop(Ref: RecordRef)
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::T, 'OnByValueSelfHop', '', false, false)]
+    local procedure HandleByValueSelfHop(Ref: RecordRef)
+    var
+        Input: Record "Probe Ref Row";
+    begin
+        Touch(Ref);
+        Input.Id := 1;
+        Input.Category := 7;
+        Ref.GetTable(Input);
+        Seen := Format(Ref.Field(2).Value);
     end;
 
     local procedure OuterVar(var Ref: RecordRef)
