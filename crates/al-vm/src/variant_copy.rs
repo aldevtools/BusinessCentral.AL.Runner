@@ -281,29 +281,10 @@ impl Session {
         routine && is_cell((source, target, held, filters)) && self.record_measured(rec)
     }
 
-    /// The record: of a normal table declared temporary, in no other company, with the marks, key, read isolation, load
-    /// fields, auto-calculated fields and SecurityFiltering a new variable has (the probe's records are new local variables
-    /// that only assigned fields, inserted and, in C7, set one range).
+    /// The record: of a normal table declared temporary, with the view a new variable has (`declared_view`; the probe's
+    /// records are new local variables that only assigned fields, inserted and, in C7, set one range).
     fn record_measured(&self, rec: &RecordState) -> bool {
-        rec.filter_group == 0
-            && rec.marks.is_empty()
-            && !rec.marked_only
-            && rec.key == 0
-            && rec.adhoc.is_none()
-            && rec.ascending
-            && rec.field_descending == 0
-            && rec.company.is_none()
-            && rec.unpinned_buffer.is_none()
-            && rec.run_page_link.is_none()
-            && rec.read_isolation == 0
-            && rec.load.request.is_none()
-            && !rec.load.partial
-            && rec.auto_calc.is_empty()
-            && rec.security_filtering == 0
-            && rec.declared_security_filtering == 0
-            && !rec.security_filtering_unpinned
-            && !rec.declared_security_filtering_unpinned
-            && !self.engine.object_facts[rec.table as usize].temporary()
+        crate::records::declared_view(rec) && !self.engine.object_facts[rec.table as usize].temporary()
     }
 }
 
