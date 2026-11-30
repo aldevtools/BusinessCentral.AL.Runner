@@ -884,6 +884,8 @@ pub struct Session {
     /// The objects of the routines on the call stack, innermost last (builtins scoped to an app,
     /// `NavApp.GetCallerModuleInfo`).
     pub(crate) frames: Vec<usize>,
+    /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
+    pub(crate) runner_steps: u32,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
@@ -1527,6 +1529,7 @@ impl Session {
             error_finals: None,
             var_alias_watch: Vec::new(),
             frames: Vec::new(),
+            runner_steps: 0,
             next_interface_call: false,
             next_arg_origins: Vec::new(),
             call_stack: Vec::new(),

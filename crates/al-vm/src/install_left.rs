@@ -79,6 +79,7 @@ impl Session {
             spare_vecs: _,
             xp_pass_views: _,
             frames: _,
+            runner_steps: _,
             next_interface_call: _,
             next_arg_origins: _,
             xp_unlinked_passes: _,

@@ -617,8 +617,11 @@ impl Session {
         use al_builtins::builtin_id::ids;
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
-                let cu = site.arg.map_or(Value::Null, |r| take(f, r, nl));
-                self.subscription(site.id == ids::SESSION_BINDSUBSCRIPTION_1, cu, site.ret_used)
+                let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
+                let bind = site.id == ids::SESSION_BINDSUBSCRIPTION_1;
+                let new_declared_local =
+                    matches!(&cu, Value::Codeunit(rc) if bind && self.binds_new_declared_local(f, rc));
+                self.subscription(bind, cu, site.ret_used, new_declared_local)
             }
             ids::RECORD_SETCURRFIELDNO_1 => {
                 let rec = match &site.place {
