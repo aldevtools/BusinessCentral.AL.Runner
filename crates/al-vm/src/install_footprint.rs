@@ -12,7 +12,8 @@
 //! - touching everything, each reason with the call stack of its first site: a .NET member that is not kept
 //!   ([`dotnet_member_kept`], ADR-079 amendment 1, `dotnet/mod.rs`), a page, a report (`impact.rs`), every builtin
 //!   outside [`KEPT_RECEIVERS`] (HTTP, files, StartSession, TaskScheduler and so a Job Queue run, DataTransfer,
-//!   XMLports), a table served by a provider other than the app tables (the store), a whole-store read or a company
+//!   XMLports), a table served by a provider other than the app tables and the reads `platform/install_reads.rs` notes
+//!   (the store), a whole-store read or a company
 //!   change (the store).
 //!
 //! - the row version read by the SystemRowVersion field: the routines the session ran (`install_footprint_row_version.rs`).
@@ -191,13 +192,20 @@ impl InstallFootprint {
         }
     }
 
-    /// Adds what the store recorded. A table served by a provider (`served`, object indexes of `engine`) is a read of the
-    /// presence of every app when it lists the apps ([`APP_TABLES`]), else it touches everything, noted with the call
+    /// Adds what the store recorded. A table served by a provider (`served`, object indexes of `engine`) meets the apps its
+    /// provider noted for every read of it (`served_reads`), else it is a read of the presence of every app when it lists
+    /// the apps ([`APP_TABLES`]), else it touches everything, noted with the call
     /// stack of the first record operation on it (`sites`, [`Session::note_footprint_table`]; empty when none was noted).
     fn add_store(&mut self, s: StoreFootprint, engine: &crate::Engine, sites: &BTreeMap<u32, Vec<FaultFrame>>) {
         self.reads.extend(s.reads.into_iter().map(Lasting::Store));
         self.writes.extend(s.writes.into_iter().map(Lasting::Store));
         for o in s.served {
+            // A table whose provider noted every read (and no write) observes only the apps it names
+            // (`platform/install_reads.rs`: CodeUnit Metadata and Feature Key in an install session).
+            if let Some(Some(apps)) = s.served_reads.get(&o) {
+                self.apps_met.extend(apps);
+                continue;
+            }
             let id = engine.program.objects.get(o as usize).and_then(|ob| ob.id);
             match id.and_then(al_builtins::platform::virtual_table) {
                 Some(v) if APP_TABLES.contains(&v) => self.apps_all = true,
