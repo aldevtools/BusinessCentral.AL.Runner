@@ -938,11 +938,11 @@ fn code_the_runner_runs_between_the_tests_keeps_mains_refusal() {
     }
 }
 
-// The code the cells run between the tests: codeunit 131006 of Microsoft's Permissions Mock app (a dependency of the corpus
-// apps, tests/al-language/app.json:59-60), which the runner runs around each test (runner_reset.rs). Its frames do not
-// count; the same codeunit in a dependency app of another id does.
+// Codeunit 131006 of Microsoft's Permissions Mock app, which the runner runs around each test when it is there
+// (runner_reset.rs): the cells' app depends on Test Runner alone and their local BCs kept only it, so no cell ran 131006
+// between the tests. Its frames count, as the same codeunit in a dependency app of another id does.
 #[test]
-fn the_permissions_mock_app_between_the_tests_keeps_the_sequence_and_another_app_does_not() {
+fn the_permissions_mock_app_between_the_tests_keeps_mains_refusal() {
     let mock = |id: &str| {
         al_sema::workspace::AppSource {
         id: id.into(),
@@ -961,16 +961,16 @@ fn the_permissions_mock_app_between_the_tests_keeps_the_sequence_and_another_app
             let deps = vec![(mock(id), al_sema::AppKind::Dependency)];
             results_with(&src, deps, TestIsolation::Codeunit, Some(&target))
         };
-        flagged(
-            &run(al_builtins::moduleinfo::PERMISSIONS_MOCK_APP_ID),
-            "C_BTReads",
-            "OBS cur=1 next=2",
-        );
-        let o = run("6d1f3c20-1a2b-4c3d-9e8f-947300000099");
-        let r = row(&o, "C_BTReads");
-        assert!(
-            not_run(&r.2, "number sequence") && !r.3.contains(&ID),
-            "BC {major}: {r:?}\n{o:?}"
-        );
+        for id in [
+            al_builtins::moduleinfo::PERMISSIONS_MOCK_APP_ID,
+            "6d1f3c20-1a2b-4c3d-9e8f-947300000099",
+        ] {
+            let o = run(id);
+            let r = row(&o, "C_BTReads");
+            assert!(
+                not_run(&r.2, "number sequence") && !r.3.contains(&ID),
+                "BC {major} {id}: {r:?}\n{o:?}"
+            );
+        }
     }
 }

@@ -13,13 +13,14 @@
 //! is judged by what it does, as a procedure is; a `[PageHandler]` does not count, and instead every frame entered,
 //! Record write, AL Commit(), Page or TestPage call other than Close and error leaving a frame while it runs counts.
 //!
-//! Between the tests the cells run only code of Microsoft's Test Runner app (runner 130450, or the
-//! `Test Runner - Mgt` calls of the probe's runner 61301, IsolProbeRunnerCodeunit.Codeunit.al:25-37) and of its
-//! Permissions Mock app (codeunit 131006, which the runner runs around each test; a dependency of the corpus apps,
-//! tests/al-language/app.json:59-60). So every frame entered between the tests counts but one of those two apps
-//! compiled from their packages ([`runner_app`]): codeunits 130301, 130302 and 132553 (`runner_reset.rs`), a
-//! subscriber, an ITestHandler callback, and the triggers of a runner codeunit outside those apps, the probe's 61301
-//! too (its triggers are not compared with the probe's, so under it the assumption does not answer).
+//! Between the tests the cells run only code of Microsoft's Test Runner app (runner 130450, or the `Test Runner - Mgt`
+//! calls of the probe's runner 61301, IsolProbeRunnerCodeunit.Codeunit.al:25-37): their app,
+//! tests/al-language-isolation-probe/app.json, depends on Test Runner alone, and the local BCs that measured them kept
+//! only that app and its dependencies, so `Test Runner - Mgt` found no codeunit 131006 "Permissions Mock" to run
+//! (runner_reset.rs). So every frame entered between the tests counts but one of the Test Runner app compiled from its
+//! package ([`runner_app`]): codeunits 131006, 130301, 130302 and 132553 (`runner_reset.rs`), a subscriber, an
+//! ITestHandler callback, and the triggers of a runner codeunit outside that app, the probe's 61301 too (its triggers
+//! are not compared with the probe's, so under it the assumption does not answer).
 
 use crate::Session;
 use crate::ui::UiKind;
@@ -65,12 +66,10 @@ impl SideCode {
     }
 }
 
-/// `app` is Microsoft's Test Runner or Permissions Mock app, compiled from its package: the code the cells run between
-/// the tests (the file header).
+/// `app` is Microsoft's Test Runner app, compiled from its package: the code the cells run between the tests (the file
+/// header).
 pub(crate) fn runner_app(app: &ir::AppInfo) -> bool {
-    use al_builtins::moduleinfo::{PERMISSIONS_MOCK_APP_ID, TEST_RUNNER_APP_ID};
-    app.dependency
-        && (app.id.eq_ignore_ascii_case(TEST_RUNNER_APP_ID) || app.id.eq_ignore_ascii_case(PERMISSIONS_MOCK_APP_ID))
+    app.dependency && app.id.eq_ignore_ascii_case(al_builtins::moduleinfo::TEST_RUNNER_APP_ID)
 }
 
 impl Session {
@@ -181,16 +180,16 @@ mod tests {
     }
 
     #[test]
-    fn only_the_test_runner_and_permissions_mock_packages_are_runner_apps() {
+    fn only_the_test_runner_package_is_a_runner_app() {
         let app = |id: &str, dependency: bool| ir::AppInfo {
             id: id.into(),
             dependency,
             ..Default::default()
         };
         use al_builtins::moduleinfo::{APPLICATION_APP_ID, PERMISSIONS_MOCK_APP_ID, TEST_RUNNER_APP_ID};
-        assert!(runner_app(&app(TEST_RUNNER_APP_ID, true)));
-        assert!(runner_app(&app(&PERMISSIONS_MOCK_APP_ID.to_uppercase(), true)));
-        assert!(!runner_app(&app(PERMISSIONS_MOCK_APP_ID, false)));
+        assert!(runner_app(&app(&TEST_RUNNER_APP_ID.to_uppercase(), true)));
+        assert!(!runner_app(&app(TEST_RUNNER_APP_ID, false)));
+        assert!(!runner_app(&app(PERMISSIONS_MOCK_APP_ID, true)), "no cell ran it");
         assert!(!runner_app(&app(APPLICATION_APP_ID, true)));
         assert!(
             !runner_app(&app("5d86850b-0d76-4eca-bd7b-951ad998e997", true)),

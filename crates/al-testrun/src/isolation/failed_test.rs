@@ -344,7 +344,7 @@ impl CodeunitSequences {
     /// or in a guarded run inside another; another builtin kind or run between the insert and the Commit(); another Page
     /// or TestPage call or page type; a trigger other than a codeunit's OnRun, event subscriber, handler or page code
     /// inside a test body between the insert and the rollback but EG's PageHandler that only closes its page, and any
-    /// frame entered between the test bodies then but one of Microsoft's Test Runner and Permissions Mock apps (al-vm
+    /// frame entered between the test bodies then but one of Microsoft's Test Runner app (al-vm
     /// `sequence_start/side_code.rs`); a failed test that writes no Record after the Commit().
     /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
