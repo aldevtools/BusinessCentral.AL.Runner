@@ -4,6 +4,7 @@ codeunit 50770 "ALR Same App TableExt Repro"
     // Reason Code.Description both run, in ascending object id: 50700 "ALR Reason Ext Z" then 50701 "ALR Reason Ext A"
     // gives 'ZA'. With the ids swapped BC gave 'AZ', so object names and file names play no part.
     // AL Runner 3.0.0-alpha.15+edge.20261124 refuses every test that validates the field when name order and
+    // Here "Reason Code" is a stand-in table of another app (deps/reason-app), so the run stays in the neighbor memory cap.
     // id order disagree (as here): "more than one table extension declares OnBeforeValidate or OnAfterValidate
     // for it (their order is not pinned)". When they agree it runs the tests and they pass.
     Subtype = Test;

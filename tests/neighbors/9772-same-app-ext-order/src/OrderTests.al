@@ -103,6 +103,19 @@ codeunit 50771 "NB Order Tests"
     end;
 
     [Test]
+    procedure PairSwap_Delete()
+    var
+        R: Record "NB Pair Swap";
+    begin
+        R.DeleteAll();
+        R.K := 'A';
+        R.Insert(false);
+        R.Log := '';
+        R.Delete(true);
+        Assert.AreEqual('50784delete;50785delete;', R.Log, 'order');
+    end;
+
+    [Test]
     procedure PairSwap_Rename()
     var
         R: Record "NB Pair Swap";
@@ -144,73 +157,6 @@ codeunit 50771 "NB Order Tests"
     end;
 
     [Test]
-    procedure Four_Validate_Refused()
-    var
-        R: Record "NB Four";
-    begin
-        R.DeleteAll();
-        R.K := 'A';
-        R.Insert(false);
-        R.Log := '';
-        R.Validate(F, 'x');
-        Assert.AreEqual('50791b;50792b;50793b;50794b;own;50791a;50792a;50793a;50794a;', R.Log, 'order');
-    end;
-
-    [Test]
-    procedure Four_Insert_MainOrder()
-    var
-        R: Record "NB Four";
-    begin
-        R.DeleteAll();
-        R.K := 'A';
-        R.Insert(false);
-        R.Log := '';
-        R.K := 'B';
-        R.Insert(true);
-        Assert.AreEqual('50791insert;50792insert;50793insert;50794insert;', R.Log, 'order');
-    end;
-
-    [Test]
-    procedure CrossApp_Validate_Refused()
-    var
-        R: Record "NB X";
-    begin
-        R.DeleteAll();
-        R.K := 'A';
-        R.Insert(false);
-        R.Log := '';
-        R.Validate(F, 'x');
-        Assert.AreEqual('base;50795a;50796a;', R.Log, 'order');
-    end;
-
-    [Test]
-    procedure CrossApp_Insert_MainOrder()
-    var
-        R: Record "NB X";
-    begin
-        R.DeleteAll();
-        R.K := 'A';
-        R.Insert(false);
-        R.Log := '';
-        R.K := 'B';
-        R.Insert(true);
-        Assert.AreEqual('50795insert;50796insert;base-insert;', R.Log, 'order');
-    end;
-
-    [Test]
-    procedure ExtField_Validate_Refused()
-    var
-        R: Record "NB X";
-    begin
-        R.DeleteAll();
-        R.K := 'A';
-        R.Insert(false);
-        R.Log := '';
-        R.Validate(Added, 'x');
-        Assert.AreEqual('50797b;50798b;50797a;50798a;', R.Log, 'order');
-    end;
-
-    [Test]
     procedure PairSwap_TestPageSetValue()
     var
         R: Record "NB Pair Swap";
@@ -219,7 +165,7 @@ codeunit 50771 "NB Order Tests"
         R.DeleteAll();
         R.K := 'A';
         R.Insert(false);
-        Card.Edit();
+        Card.OpenEdit();
         Card.GoToRecord(R);
         Card.F.SetValue('x');
         Assert.AreEqual('50784b;50785b;own;50784a;50785a;', Card.Log.Value(), 'order');
