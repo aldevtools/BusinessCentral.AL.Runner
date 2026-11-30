@@ -1,0 +1,4 @@
+{ "id": "97720000-0000-4000-8000-000000000001", "name": "Repro 9772 App", "publisher": "Neighbor 9772", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "application": "27.0.0.0", "runtime": "15.0",
+  "idRanges": [ { "from": 50700, "to": 50710 } ],
+  "dependencies": [] }

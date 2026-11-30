@@ -829,7 +829,9 @@ impl Session {
             );
             return unsupported(self.order_unknown_refusal(&what, objects[e].app, None));
         }
-        for (o, r) in self.ext_triggers(t, name) {
+        let triggers = self.ext_triggers(t, name);
+        self.note_same_app_ext_order(&triggers);
+        for (o, r) in triggers {
             self.run_trigger(o, r, rec, xrec)?;
         }
         Ok(())
