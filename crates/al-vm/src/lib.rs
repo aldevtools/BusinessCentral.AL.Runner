@@ -888,10 +888,9 @@ pub struct Session {
     pub(crate) runner_steps: u32,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
-    /// Per argument of the next call, set by `exec/run.rs` `run_call`: a plain local of a procedure of the callee's own
-    /// table or table extension, on the same instance (`Session::own_local_args`); taken by the callee's frame
-    /// (`records::ByValueCall`).
-    pub(crate) next_own_locals: Vec<bool>,
+    /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
+    /// taken by the callee's frame (`records::ByValueCall`).
+    pub(crate) next_arg_origins: Vec<records::ArgOrigin>,
     /// The state of each table element without LinkTable right below another table element at the end of its last pass of the
     /// running export, by (xmlport instance address, node) (`xmlports.rs` `xp_unlinked_pass_start`).
     pub(crate) xp_unlinked_passes: Vec<(usize, usize, xmlports::UnlinkedPass)>,
@@ -1532,7 +1531,7 @@ impl Session {
             frames: Vec::new(),
             runner_steps: 0,
             next_interface_call: false,
-            next_own_locals: Vec::new(),
+            next_arg_origins: Vec::new(),
             call_stack: Vec::new(),
             error_raised_in: None,
             runner_frames: String::new(),
@@ -2488,12 +2487,12 @@ impl Session {
         let aliases = std::mem::take(&mut self.events.next_aliases);
         let subscriber = std::mem::take(&mut self.events.next_is_subscriber);
         let by_value = records::ByValueCall::new(
-            object,
+            (object, routine),
             &instance,
             subscriber,
             std::mem::take(&mut self.next_interface_call),
             std::mem::take(&mut self.events.next_event_args),
-            std::mem::take(&mut self.next_own_locals),
+            std::mem::take(&mut self.next_arg_origins),
         );
         let measured_event = std::mem::take(&mut self.events.next_blob_event);
         self.note_routine(object, routine);
