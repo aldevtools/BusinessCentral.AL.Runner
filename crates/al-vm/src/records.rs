@@ -41,6 +41,7 @@ mod sql_range;
 mod sql_range_code;
 pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
 use sql_range::InsertShape;
+pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
 mod nested_validate;
 mod running_call_xrec;
