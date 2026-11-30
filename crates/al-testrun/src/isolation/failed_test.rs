@@ -220,6 +220,26 @@ fn fate(log: &[TxPoint], at: usize, failure: usize, outside: OutsideEnd, newest:
 }
 
 /// Where in `log` the failed test's rollback is: the first end after the last body.
+/// The commit at `log[at]`, the first transaction end after a sequence's insert, is one the cells measure ending the
+/// insert's transaction: an AL Commit() outside any guarded run begun in the body, in the body's own frame (SqMixedAccess.al
+/// MA, SqEarlierCommit.al EA-EG), in a procedure it calls (corpus PR 1713, commit 73d16905c (not pushed yet), SqCalledCommit.al CA :28,
+/// CB :103, CC :174, CN :1032) or in an unguarded Codeunit.Run below it (CD :248, CE :322, CL :880, CR :1334); an AL
+/// Commit() inside one guarded Codeunit.Run whose own commit ends the next transaction (CO :1112, CP :1186); the own
+/// commit of one guarded Codeunit.Run (CQ :1260). No cell has a Commit() in a guarded run that fails after it, in a
+/// guarded run inside another, or below an event subscriber.
+fn measured_commit(session: &Session, log: &[TxPoint], at: usize) -> bool {
+    let commit = |i: usize| log.get(i).map(|p| (p.kind, session.commit_place_at(i)));
+    let one_run = Some(CommitPlace::OneGuardedRun);
+    match commit(at) {
+        Some((TxPointKind::Commit(CommitBy::Statement), Some(CommitPlace::Unguarded))) => true,
+        Some((TxPointKind::Commit(CommitBy::Statement), place)) if place == one_run => {
+            commit(at + 1) == Some((TxPointKind::Commit(CommitBy::GuardedRun), one_run))
+        }
+        Some((TxPointKind::Commit(CommitBy::GuardedRun), place)) => place == one_run,
+        _ => false,
+    }
+}
+
 fn failure_at(log: &[TxPoint]) -> Option<usize> {
     let last_body = log.iter().rposition(|p| p.kind == TxPointKind::BodyEnd)?;
     Some(last_body + log[last_body..].iter().position(|p| p.kind != TxPointKind::BodyEnd)?)
@@ -314,15 +334,18 @@ impl CodeunitSequences {
     /// (EC :226; ED :298 the control, passing), an asserterror after the failed test's own Commit() (EE :374), two failed
     /// tests after (EF :460) and a Page.Run in the failed test after the Commit() (EG :536). Each cell has the Commit() in
     /// the inserting body's own frame, a failure the runner trusts, and a Record write in the failed test's own body after
-    /// the Commit() (MA's B2, EA-EG's C1 and C2). Corpus PR 1713, commit f9d58561f (not pushed yet),
-    /// SqTestPageAfterCommit.al TA-TM: the TestPage calls al-vm `sequence_start/page_kinds.rs` names, on pages with no
-    /// code, between the Commit() and the failure (TA-TL) and between the insert and the Commit() (TM). Not measured: a
-    /// Commit() in a procedure the body calls, a handler, an unguarded or guarded Codeunit.Run or an event subscriber; a
-    /// builtin of another kind between the insert and the Commit(); another Page or TestPage call or page type; a trigger,
-    /// event subscriber, handler or page code inside a test body between the insert and the rollback but EG's PageHandler
-    /// that only closes its page, and any frame entered between the test bodies then but one of Microsoft's Test Runner
-    /// and Permissions Mock apps (al-vm `sequence_start/side_code.rs`); a failed test that writes no Record after the
-    /// Commit().
+    /// the Commit() (MA's B2, EA-EG's C1 and C2). Corpus PR 1713, commit f9d58561f (not pushed yet), SqTestPageAfterCommit.al TA-TM: the
+    /// TestPage calls al-vm `sequence_start/page_kinds.rs` names, on pages with no code, between the Commit() and the
+    /// failure (TA-TL) and between the insert and the Commit() (TM). Corpus PR 1713, commit 73d16905c (not pushed yet), SqCalledCommit.al
+    /// CA-CR: the Commit() in a procedure the body calls, in an unguarded Codeunit.Run or in one guarded Codeunit.Run
+    /// ([`measured_commit`]), with at most one Codeunit.Run begun (CL, open at the Commit()) or ended (CR, CQ) between the
+    /// insert and the Commit(), the sequence made in the failed test that way (CF), the failed test or a test that passes
+    /// posting again (CJ, CK). Not measured: a Commit() in a handler or an event subscriber, in a guarded run that fails
+    /// or in a guarded run inside another; another builtin kind or run between the insert and the Commit(); another Page
+    /// or TestPage call or page type; a trigger other than a codeunit's OnRun, event subscriber, handler or page code
+    /// inside a test body between the insert and the rollback but EG's PageHandler that only closes its page, and any
+    /// frame entered between the test bodies then but one of Microsoft's Test Runner and Permissions Mock apps (al-vm
+    /// `sequence_start/side_code.rs`); a failed test that writes no Record after the Commit().
     /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
@@ -346,16 +369,20 @@ impl CodeunitSequences {
                 else {
                     return false;
                 };
-                // `log[at]`, the first point after the insert, is the AL Commit() of the same body: no body start or end
-                // lies between.
+                // `log[at]`, the first point after the insert, is the commit of the same body: no body start or end lies
+                // between.
                 let in_body = log[..at]
                     .iter()
                     .rfind(|p| matches!(p.kind, TxPointKind::BodyStart | TxPointKind::BodyEnd))
                     .is_some_and(|p| p.kind == TxPointKind::BodyStart);
                 log.get(at).is_some_and(|commit| {
                     let failed_test_writes = commit.access.record_writes.max(failed_body.access.record_writes);
-                    commit.kind == TxPointKind::Commit(CommitBy::Statement)
-                        && session.statement_commit_place(at) == Some(CommitPlace::Body)
+                    let runs = (
+                        commit.access.runs_begun - insert.runs_begun,
+                        commit.access.runs_ended - insert.runs_ended,
+                    );
+                    measured_commit(session, log, at)
+                        && matches!(runs, (0, 0) | (0, 1) | (1, 0))
                         && commit.access.record_writes > insert.record_writes
                         && commit.access.unmeasured_stretch_page_calls == insert.unmeasured_stretch_page_calls
                         && commit.access.unmeasured_kind_calls == insert.unmeasured_kind_calls

@@ -495,7 +495,7 @@ impl<'a> Compiler<'a> {
         }
         self.chunk.specials.push(SpecialSite {
             id,
-            measured_kind: crate::sequence_start::of_measured_kind(id, usize::from(arg.is_some())),
+            measured_kind: crate::sequence_start::of_measured_kind(id, usize::from(arg.is_some()), ret_used),
             place,
             arg,
             ret_used,
@@ -653,7 +653,7 @@ impl<'a> Compiler<'a> {
                 ));
                 self.chunk.builtins.push(BuiltinSite {
                     id: *id,
-                    measured_kind: crate::sequence_start::of_measured_kind(*id, kept.len()),
+                    measured_kind: crate::sequence_start::of_measured_kind(*id, kept.len(), *ret_used),
                     vm_class: vm,
                     native,
                     class: id.class(),

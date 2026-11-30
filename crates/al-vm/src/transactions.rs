@@ -829,6 +829,7 @@ impl Session {
         // A codeunit without an OnRun runs as a no-op and succeeds
         // (types/TestLanguageEdgeCases.al:CodeunitRun_Success_ReturnsTrue,
         // codeunits/TestCodeunitRunContracts.al:Codeunit_Run_SetsErrorTextOnFailure).
+        self.note_codeunit_run(on_run.is_some());
         let Some(on_run) = on_run else {
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
@@ -860,6 +861,7 @@ impl Session {
         }
         let caller_frame = self.frames.len();
         let result = self.call(object, on_run, inst, Vec::new());
+        self.note_codeunit_run_ended();
         if runner {
             self.leave_test_runner();
         }

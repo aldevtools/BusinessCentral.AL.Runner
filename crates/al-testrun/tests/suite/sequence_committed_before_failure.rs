@@ -215,18 +215,6 @@ codeunit 50816 "P9 Run Between"
     [Test] procedure B_WritesFails() begin Rows.Put('RB-C1'); Error('B deliberate'); end;
     [Test] procedure C_RBReads() begin Error('OBS %1', F.State('P9RB')); end;
 }
-codeunit 50805 "P9 Committer"
-{
-    trigger OnRun() var F: Codeunit "P9 Read"; begin NumberSequence.Insert('P9GR', 1, 1); NumberSequence.Next('P9GR'); F.Mixed('GR-B1'); Commit(); end;
-}
-codeunit 50806 "P9 Guarded"
-{
-    Subtype = Test;
-    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
-    [Test] procedure A_RunsCommitter() begin if Codeunit.Run(Codeunit::"P9 Committer") then; end;
-    [Test] procedure B_WritesFails() begin Rows.Put('GR-C1'); Error('B deliberate'); end;
-    [Test] procedure C_GRReads() begin Error('OBS %1', F.State('P9GR')); end;
-}
 codeunit 50807 "P9 Pub"
 {
     procedure Raise() begin OnCommitHere(); end;
@@ -253,7 +241,6 @@ fn shapes_the_cells_do_not_measure_keep_mains_refusal() {
     for test in [
         "C_NWReads",
         "C_PBReads",
-        "C_GRReads",
         "C_SBReads",
         "C_WAReads",
         "C_WIReads",
@@ -266,20 +253,8 @@ fn shapes_the_cells_do_not_measure_keep_mains_refusal() {
     }
 }
 
-// A Commit() in a procedure the body calls (the Initialize shape of the SCM tests), in a MessageHandler, or in the OnRun
-// of a codeunit the body runs without a guard: no cell measures a Commit() outside the body's own frame ending the
-// insert's transaction (SqFailedSeq.al S1H :843 and S1P :935 commit in the inserting body), so main's refusal stays on
-// every major.
-const CALLED: &str = r#"
-codeunit 50810 "P9 Called"
-{
-    Subtype = Test;
-    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
-    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9CA', 1, 1); NumberSequence.Next('P9CA'); F.Mixed('CA-B1'); CommitHere(); end;
-    [Test] procedure B_WritesFails() begin Rows.Put('CA-C1'); Error('B deliberate'); end;
-    [Test] procedure C_CAReads() begin Error('OBS %1', F.State('P9CA')); end;
-    local procedure CommitHere() begin Commit(); end;
-}
+// A Commit() in a MessageHandler: no cell has a handler, so main's refusal stays on every major.
+const HANDLER: &str = r#"
 codeunit 50817 "P9 Handler"
 {
     Subtype = Test;
@@ -288,6 +263,140 @@ codeunit 50817 "P9 Handler"
     [Test] procedure B_WritesFails() begin Rows.Put('HA-C1'); Error('B deliberate'); end;
     [Test] procedure C_HAReads() begin Error('OBS %1', F.State('P9HA')); end;
     [MessageHandler] procedure CommitOnMessage(Msg: Text[1024]) begin Commit(); end;
+}
+"#;
+
+#[test]
+fn a_commit_in_a_handler_keeps_mains_refusal_on_every_major() {
+    for target in majors() {
+        let o = cells_on(HANDLER, target.as_ref());
+        let r = row(&o, "C_HAReads");
+        assert!(not_run(&r.2, "number sequence"), "{target:?}: {o:?}");
+        assert!(!r.3.contains(&ID), "{r:?}");
+    }
+}
+
+/// The codeunits of the called-Commit() cells (corpus PR 1713, commit 73d16905c, SqCalledCommitFixture.al): a poster
+/// run on a row (Commit(), insert, Record write, Commit() two calls deep, Record write), a releaser that inserts and
+/// writes, a document poster that runs the releaser and commits in its OnRun, a receipt poster that runs the poster
+/// guarded, a committer whose OnRun commits in a local procedure.
+const CALLED_FIXTURE: &str = r#"
+codeunit 50860 "P9 Poster"
+{
+    TableNo = "Row";
+    trigger OnRun() begin Code(Rec); end;
+    local procedure Code(R: Record "Row") var Rows: Codeunit "Rows"; N: Text; begin
+        Commit();
+        N := 'P9' + CopyStr(R.K, 1, 2);
+        if not NumberSequence.Exists(N) then NumberSequence.Insert(N, 1, 1);
+        NumberSequence.Next(N);
+        Rows.Put(R.K);
+        Finish();
+        Rows.Put(R.K + 'X');
+    end;
+    local procedure Finish() begin Commit(); end;
+}
+codeunit 50861 "P9 Releaser"
+{
+    TableNo = "Row";
+    trigger OnRun() var Rows: Codeunit "Rows"; N: Text; begin
+        N := 'P9' + CopyStr(Rec.K, 1, 2);
+        NumberSequence.Insert(N, 1, 1);
+        NumberSequence.Next(N);
+        Rows.Put(Rec.K);
+    end;
+}
+codeunit 50862 "P9 Doc Poster"
+{
+    TableNo = "Row";
+    trigger OnRun() var Rows: Codeunit "Rows"; begin Codeunit.Run(Codeunit::"P9 Releaser", Rec); Commit(); Rows.Put(Rec.K + 'X'); end;
+}
+codeunit 50863 "P9 Receipt Poster"
+{
+    TableNo = "Row";
+    trigger OnRun() var Poster: Codeunit "P9 Poster"; Rows: Codeunit "Rows"; begin
+        Commit();
+        if Poster.Run(Rec) then;
+        Rows.Put(Rec.K + 'Y');
+        Commit();
+    end;
+}
+codeunit 50864 "P9 Local Committer"
+{
+    trigger OnRun() begin CommitInLocal(); end;
+    procedure CommitNow() begin Commit(); end;
+    local procedure CommitInLocal() begin Commit(); end;
+}
+codeunit 50865 "P9 Library"
+{
+    procedure PostById(K: Text) var R: Record "Row"; begin R.K := CopyStr(K, 1, 30); Codeunit.Run(Codeunit::"P9 Poster", R); end;
+    procedure PostByVariable(K: Text) var R: Record "Row"; P: Codeunit "P9 Poster"; begin R.K := CopyStr(K, 1, 30); P.Run(R); end;
+    procedure PostGuarded(K: Text) var R: Record "Row"; begin R.K := CopyStr(K, 1, 30); Commit(); if Codeunit.Run(Codeunit::"P9 Poster", R) then; end;
+    procedure ReleaseGuarded(K: Text) var R: Record "Row"; begin R.K := CopyStr(K, 1, 30); Commit(); if Codeunit.Run(Codeunit::"P9 Releaser", R) then; end;
+    procedure PostDocument(K: Text) var R: Record "Row"; P: Codeunit "P9 Doc Poster"; begin R.K := CopyStr(K, 1, 30); P.Run(R); end;
+    procedure PostReceipt(K: Text) var R: Record "Row"; P: Codeunit "P9 Receipt Poster"; begin R.K := CopyStr(K, 1, 30); P.Run(R); end;
+}
+"#;
+
+// SqCalledCommit.al (corpus PR 1713, commit 73d16905c), measured on BC 27.5, 28.5 and 29.0 under runners 130450 and
+// 61301: CA :28 a Commit() in a local procedure, CB :103 in a method of another codeunit, CD :248 two calls deep in a
+// poster run by id on a row, CE :322 run through a codeunit variable, CF :396 the poster in the failed test, CJ :710 the
+// failed test posts again, CL :880 a Codeunit.Run by id between the insert and the Commit() in its OnRun, CN :1032 two
+// levels deep, CO :1112 the poster run guarded inside an unguarded run, CP :1186 the poster run guarded, CQ :1260 a
+// guarded run that inserts and commits only by its own end, CR :1334 inserted in a nested run, committed in the outer
+// OnRun. UG: a Commit() directly in the OnRun of a codeunit run by id (CR commits directly in OnRun, CL runs by id); GR:
+// the guarded run of CP without a row.
+const CALLED: &str = r#"
+codeunit 50810 "P9 Called"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9CA', 1, 1); NumberSequence.Next('P9CA'); Rows.Put('CA-B1'); CommitHere(); Rows.Put('CA-B2'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('CA-C1'); Error('B deliberate'); end;
+    [Test] procedure C_CAReads() begin Error('OBS %1', F.State('P9CA')); end;
+    local procedure CommitHere() begin Commit(); end;
+}
+codeunit 50866 "P9 Other Codeunit"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read"; C: Codeunit "P9 Local Committer";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9CB', 1, 1); NumberSequence.Next('P9CB'); Rows.Put('CB-B1'); C.CommitNow(); Rows.Put('CB-B2'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('CB-C1'); Error('B deliberate'); end;
+    [Test] procedure C_CBReads() begin Error('OBS %1', F.State('P9CB')); end;
+}
+codeunit 50867 "P9 Two Levels"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9CN', 1, 1); NumberSequence.Next('P9CN'); Rows.Put('CN-B1'); Level1(); Rows.Put('CN-B2'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('CN-C1'); Error('B deliberate'); end;
+    [Test] procedure C_CNReads() begin Error('OBS %1', F.State('P9CN')); end;
+    local procedure Level1() begin Level2(); end;
+    local procedure Level2() begin Commit(); end;
+}
+codeunit 50869 "P9 Posts In Failed"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read"; L: Codeunit "P9 Library";
+    [Test] procedure A_CommitsPasses() begin Rows.Put('CF-B1'); Commit(); end;
+    [Test] procedure B_PostsFails() begin Rows.Put('CF-C1'); L.PostById('CF-C2'); Rows.Put('CF-C3'); Error('B deliberate'); end;
+    [Test] procedure C_CFReads() begin Error('OBS %1', F.State('P9CF')); end;
+}
+codeunit 50870 "P9 Posts Again"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read"; L: Codeunit "P9 Library";
+    [Test] procedure A_Posts() begin L.PostById('CJ-B1'); end;
+    [Test] procedure B_PostsAgainFails() begin Rows.Put('CJ-C1'); L.PostById('CJ-C2'); Rows.Put('CJ-C3'); Error('B deliberate'); end;
+    [Test] procedure C_CJReads() begin Error('OBS %1', F.State('P9CJ')); end;
+}
+codeunit 50871 "P9 Run In Stretch"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsRunsCommitter() begin NumberSequence.Insert('P9CL', 1, 1); NumberSequence.Next('P9CL'); Rows.Put('CL-B1'); Codeunit.Run(Codeunit::"P9 Local Committer"); Rows.Put('CL-B2'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('CL-C1'); Error('B deliberate'); end;
+    [Test] procedure C_CLReads() begin Error('OBS %1', F.State('P9CL')); end;
 }
 codeunit 50818 "P9 Commit OnRun" { trigger OnRun() begin Commit(); end; }
 codeunit 50819 "P9 Unguarded"
@@ -298,17 +407,184 @@ codeunit 50819 "P9 Unguarded"
     [Test] procedure B_WritesFails() begin Rows.Put('UG-C1'); Error('B deliberate'); end;
     [Test] procedure C_UGReads() begin Error('OBS %1', F.State('P9UG')); end;
 }
+codeunit 50805 "P9 Committer"
+{
+    trigger OnRun() var F: Codeunit "P9 Read"; begin NumberSequence.Insert('P9GR', 1, 1); NumberSequence.Next('P9GR'); F.Mixed('GR-B1'); Commit(); end;
+}
+codeunit 50806 "P9 Guarded"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_RunsCommitter() begin if Codeunit.Run(Codeunit::"P9 Committer") then; end;
+    [Test] procedure B_WritesFails() begin Rows.Put('GR-C1'); Error('B deliberate'); end;
+    [Test] procedure C_GRReads() begin Error('OBS %1', F.State('P9GR')); end;
+}
 "#;
 
+/// `test` failed with `seen`, through `ID` on BC 27 and 28; on BC 29 the arms of `sequence-after-failed-test` that
+/// corpus PR 1572 pins there (SqFailedSeq.al S1H :843, S1P :935: a Commit() in a called codeunit) may answer it first.
+fn kept(o: &[Row], test: &str, seen: &str, target: Option<&al_version::Target>) {
+    if target.is_some_and(|t| t.bc.major == 29) {
+        let r = row(o, test);
+        assert_eq!(r.2, Outcome::Fail(seen.into()), "{test}: {r:?}");
+        assert!(r.3 == [ID] || r.3 == ["sequence-after-failed-test"], "{test}: {r:?}");
+    } else {
+        flagged(o, test, seen);
+    }
+}
+
+/// One codeunit per poster cell: an earlier test posts `cell`-B1 through `procedure` of P9 Library, then writes; a test
+/// writes and fails; the reader.
+fn poster_cell(id: u32, cell: &str, procedure: &str) -> String {
+    format!(
+        r#"
+codeunit {id} "P9 Posts {cell}"
+{{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read"; L: Codeunit "P9 Library";
+    [Test] procedure A_Posts() begin L.{procedure}('{cell}-B1'); Rows.Put('{cell}-B2'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('{cell}-C1'); Error('B deliberate'); end;
+    [Test] procedure C_{cell}Reads() begin Error('OBS %1', F.State('P9{cell}')); end;
+}}"#
+    )
+}
+
 #[test]
-fn a_commit_outside_the_bodys_own_frame_keeps_mains_refusal_on_every_major() {
+fn a_commit_in_a_called_procedure_or_codeunit_run_of_the_cells_keeps_the_sequence_on_every_major() {
+    let posters = [
+        (50881, "CD", "PostById"),
+        (50882, "CE", "PostByVariable"),
+        (50883, "CP", "PostGuarded"),
+        (50884, "CQ", "ReleaseGuarded"),
+        (50885, "CR", "PostDocument"),
+        (50886, "CO", "PostReceipt"),
+    ]
+    .map(|(id, cell, procedure)| poster_cell(id, cell, procedure))
+    .concat();
     for target in majors() {
-        let o = cells_on(CALLED, target.as_ref());
-        for test in ["C_CAReads", "C_HAReads", "C_UGReads"] {
-            let r = row(&o, test);
-            assert!(not_run(&r.2, "number sequence"), "{test} {target:?}: {o:?}");
-            assert!(!r.3.contains(&ID), "{test}: {r:?}");
+        let o = cells_on(&format!("{CALLED_FIXTURE}\n{CALLED}\n{posters}"), target.as_ref());
+        for test in [
+            "C_CAReads",
+            "C_CBReads",
+            "C_CNReads",
+            "C_CDReads",
+            "C_CEReads",
+            "C_CPReads",
+            "C_CQReads",
+            "C_CRReads",
+            "C_COReads",
+            "C_CLReads",
+            "C_UGReads",
+            "C_GRReads",
+        ] {
+            kept(&o, test, "OBS cur=1 next=2", target.as_ref());
         }
+        kept(&o, "C_CJReads", "OBS cur=2 next=3", target.as_ref());
+        // CF, inserted in the failed test before its own Commit(): assumption `sequence-after-failed-test` answers it
+        // first (SqFailedSeq.al S2A :1612), with the same reading.
+        let r = row(&o, "C_CFReads");
+        assert_eq!(r.2, Outcome::Fail("OBS cur=1 next=2".into()), "{r:?}");
+        assert_eq!(r.3, ["sequence-after-failed-test"], "{r:?}");
+    }
+}
+
+// Shapes beside the called-Commit() cells: a run that ends between the insert and the Commit() after one began there
+// (two runs nested, a codeunit with no OnRun), a run through a codeunit variable or on a row between them, a guarded run
+// that fails after its Commit(), a guarded run inside a guarded run, a Commit() in a table trigger an OnRun reaches.
+const CALLED_NOT_MEASURED: &str = r#"
+codeunit 50872 "P9 Runs Committer" { trigger OnRun() begin Codeunit.Run(Codeunit::"P9 Local Committer"); end; }
+codeunit 50873 "P9 No OnRun" { procedure Nothing() begin end; }
+codeunit 50874 "P9 Commits Then Fails"
+{
+    trigger OnRun() var Rows: Codeunit "Rows"; begin NumberSequence.Insert('P9FG', 1, 1); NumberSequence.Next('P9FG'); Rows.Put('FG-B1'); Commit(); Error('run fails'); end;
+}
+codeunit 50875 "P9 Outer Guarded" { trigger OnRun() begin if Codeunit.Run(Codeunit::"P9 Committer 2") then; end; }
+codeunit 50876 "P9 Committer 2"
+{
+    trigger OnRun() var Rows: Codeunit "Rows"; begin NumberSequence.Insert('P9NG', 1, 1); NumberSequence.Next('P9NG'); Rows.Put('NG-B1'); Commit(); end;
+}
+table 50877 "P9 Trigger Row"
+{
+    fields { field(1; K; Code[30]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+    trigger OnInsert() begin Commit(); end;
+}
+codeunit 50878 "P9 Trigger Inserter" { trigger OnRun() var T: Record "P9 Trigger Row"; begin T.K := 'TT'; T.Insert(true); end; }
+codeunit 50880 "P9 Doc Commit" { TableNo = "Row"; trigger OnRun() begin Commit(); end; }
+"#;
+
+/// One codeunit per shape beside the cells: a test runs `body`, a test writes and fails, the reader of `P9{cell}`.
+fn beside_cell(id: u32, cell: &str, body: &str) -> String {
+    format!(
+        r#"
+codeunit {id} "P9 Beside {cell}"
+{{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_Runs() var R: Record "Row"; C: Codeunit "P9 Local Committer"; begin {body} end;
+    [Test] procedure B_WritesFails() begin Rows.Put('{cell}-C1'); Error('B deliberate'); end;
+    [Test] procedure C_{cell}Reads() begin Error('OBS %1', F.State('P9{cell}')); end;
+}}"#
+    )
+}
+
+#[test]
+fn shapes_beside_the_called_commit_cells_keep_mains_refusal_on_every_major() {
+    let insert = |cell: &str| {
+        format!("NumberSequence.Insert('P9{cell}', 1, 1); NumberSequence.Next('P9{cell}'); Rows.Put('{cell}-B1');")
+    };
+    let cells = [
+        (
+            50887,
+            "TR",
+            format!("{} Codeunit.Run(Codeunit::\"P9 Runs Committer\");", insert("TR")),
+        ),
+        (
+            50888,
+            "NO",
+            format!("{} Codeunit.Run(Codeunit::\"P9 No OnRun\"); Commit();", insert("NO")),
+        ),
+        (50889, "VR", format!("{} C.Run();", insert("VR"))),
+        (
+            50890,
+            "RR",
+            format!(
+                "{} R.K := 'RR-RUN'; Codeunit.Run(Codeunit::\"P9 Doc Commit\", R);",
+                insert("RR")
+            ),
+        ),
+        (
+            50891,
+            "FG",
+            "Commit(); if Codeunit.Run(Codeunit::\"P9 Commits Then Fails\") then;".into(),
+        ),
+        (
+            50892,
+            "NG",
+            "Commit(); if Codeunit.Run(Codeunit::\"P9 Outer Guarded\") then;".into(),
+        ),
+        (
+            50893,
+            "TT",
+            format!("{} Codeunit.Run(Codeunit::\"P9 Trigger Inserter\");", insert("TT")),
+        ),
+    ];
+    let src = cells
+        .iter()
+        .map(|(id, cell, body)| beside_cell(*id, cell, body))
+        .collect::<String>();
+    for target in majors() {
+        let o = cells_on(
+            &format!("{CALLED_FIXTURE}\n{CALLED_NOT_MEASURED}\n{src}"),
+            target.as_ref(),
+        );
+        // On BC 29 the arms of `sequence-after-failed-test` that corpus PR 1572 pins there answer some of them, as on main.
+        let newest = target.as_ref().is_some_and(|t| t.bc.major == 29);
+        let served: Vec<&Row> = (cells.iter())
+            .map(|(_, cell, _)| row(&o, &format!("C_{cell}Reads")))
+            .filter(|r| r.3.contains(&ID) || !(newest || not_run(&r.2, "number sequence")))
+            .collect();
+        assert!(served.is_empty(), "{target:?}: {served:?}");
     }
 }
 

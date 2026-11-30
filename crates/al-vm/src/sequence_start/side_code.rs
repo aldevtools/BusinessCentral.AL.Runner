@@ -3,13 +3,15 @@
 //! `isolation/failed_test.rs` `committed_after_insert`). Entry points: `SideCode::of`, `runner_app`,
 //! `Session::note_frame_entered`.
 //!
-//! Inside a test body the cells call only procedures of codeunits: the pages and the table of corpus PR 1713
+//! Inside a test body the cells call only procedures of codeunits and the OnRun triggers of the codeunits corpus PR 1713,
+//! commit 73d16905c (not pushed yet), SqCalledCommitFixture.al runs by Codeunit.Run, guarded and unguarded (LT SQC Committer, Poster,
+//! Releaser, Doc Poster and Receipt Poster; SqCalledCommit.al CD-CR): the pages and the table of corpus PR 1713
 //! SqTestPageAfterCommit.al TA-TM (SqTestPageFixture.al page 79585, SqMixedAccessFixture.al page 79523, table 79520)
 //! have no triggers, and no cell has an event subscriber or a handler but the `[PageHandler]` of SqEarlierCommit.al EG
-//! (:536), which only closes its page. So every frame entered inside a test body whose routine is a trigger, an event
-//! subscriber, a handler or a routine of a page or page extension counts; a `[PageHandler]` does not, and instead every
-//! frame entered, Record write, AL Commit(), Page or TestPage call other than Close and error leaving a frame while it
-//! runs counts.
+//! (:536), which only closes its page. So every frame entered inside a test body whose routine is a trigger other than
+//! a codeunit's OnRun, an event subscriber, a handler or a routine of a page or page extension counts; a codeunit's OnRun
+//! is judged by what it does, as a procedure is; a `[PageHandler]` does not count, and instead every frame entered,
+//! Record write, AL Commit(), Page or TestPage call other than Close and error leaving a frame while it runs counts.
 //!
 //! Between the tests the cells run only code of Microsoft's Test Runner app (runner 130450, or the
 //! `Test Runner - Mgt` calls of the probe's runner 61301, IsolProbeRunnerCodeunit.Codeunit.al:25-37) and of its
@@ -27,10 +29,11 @@ use al_ir as ir;
 /// What a routine is to [`Session::note_frame_entered`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum SideCode {
-    /// A procedure of a codeunit, table, report or other object that is no page: the code of the cells.
+    /// A procedure of a codeunit, table, report or other object that is no page, or a codeunit's OnRun: the code of the cells.
     #[default]
     Plain,
-    /// A trigger, an event subscriber, a handler other than a `[PageHandler]`, or a routine of a page or page extension.
+    /// A trigger other than a codeunit's OnRun, an event subscriber, a handler other than a `[PageHandler]`, or a routine
+    /// of a page or page extension.
     Counted,
     /// A `[PageHandler]` (EG's handler).
     PageHandler,
@@ -39,13 +42,16 @@ pub(crate) enum SideCode {
 impl SideCode {
     /// The kind of routine `r` of an object of kind `kind`.
     pub(crate) fn of(r: &ir::Routine, kind: ir::ObjKind) -> SideCode {
-        SideCode::of_parts(r.is_trigger, &r.attributes, kind)
+        let on_run = kind == ir::ObjKind::Codeunit && r.is_trigger && r.name.eq_ignore_ascii_case("OnRun");
+        SideCode::of_parts(r.is_trigger, on_run, &r.attributes, kind)
     }
 
-    fn of_parts(is_trigger: bool, attributes: &[ir::Attribute], kind: ir::ObjKind) -> SideCode {
+    /// `on_run`: the routine is a codeunit's OnRun trigger.
+    fn of_parts(is_trigger: bool, on_run: bool, attributes: &[ir::Attribute], kind: ir::ObjKind) -> SideCode {
         match attributes.iter().find_map(|a| UiKind::from_attribute(&a.name)) {
             Some(UiKind::Page) => SideCode::PageHandler,
             Some(_) => SideCode::Counted,
+            None if on_run => SideCode::Plain,
             None if is_trigger
                 || matches!(kind, ir::ObjKind::Page | ir::ObjKind::PageExtension)
                 || attributes
@@ -133,6 +139,10 @@ mod tests {
     use super::*;
 
     fn of(is_trigger: bool, attribute: Option<&str>, kind: ir::ObjKind) -> SideCode {
+        of_routine(is_trigger, false, attribute, kind)
+    }
+
+    fn of_routine(is_trigger: bool, on_run: bool, attribute: Option<&str>, kind: ir::ObjKind) -> SideCode {
         let attributes: Vec<ir::Attribute> = (attribute.into_iter())
             .map(|name| ir::Attribute {
                 name: name.into(),
@@ -141,7 +151,7 @@ mod tests {
                 publisher: ir::PublisherRef::NotSubscriber,
             })
             .collect();
-        SideCode::of_parts(is_trigger, &attributes, kind)
+        SideCode::of_parts(is_trigger, on_run, &attributes, kind)
     }
 
     #[test]
@@ -150,6 +160,12 @@ mod tests {
         assert_eq!(of(false, None, codeunit), SideCode::Plain);
         assert_eq!(of(false, None, ir::ObjKind::Table), SideCode::Plain);
         assert_eq!(of(true, None, ir::ObjKind::Table), SideCode::Counted);
+        assert_eq!(of(true, None, codeunit), SideCode::Counted, "another codeunit trigger");
+        assert_eq!(
+            of_routine(true, true, None, codeunit),
+            SideCode::Plain,
+            "a codeunit's OnRun"
+        );
         assert_eq!(of(false, None, ir::ObjKind::Page), SideCode::Counted);
         assert_eq!(of(false, None, ir::ObjKind::PageExtension), SideCode::Counted);
         for counted in [

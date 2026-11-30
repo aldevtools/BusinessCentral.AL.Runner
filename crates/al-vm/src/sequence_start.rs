@@ -92,11 +92,15 @@ pub struct DataAccess {
     /// Calls from AL code of a builtin of a kind the stretch of the committed-before-failure cells does not reach
     /// (`stretch_kinds.rs`), a DotNet call among them; read only between a sequence's insert and the Commit() after it.
     pub unmeasured_kind_calls: u64,
+    /// `Codeunit.Run` calls begun, and the ones of them that ended (normally or by an error; a codeunit without OnRun ends
+    /// as it begins): read only between a sequence's insert and the Commit() after it.
+    pub runs_begun: u64,
+    pub runs_ended: u64,
 }
 
 impl DataAccess {
     /// These counts without the ones only al-testrun `committed_after_insert` reads (`record_writes`, the kinds of
-    /// builtin and page calls, `page_code_effects`): what main's rules compare.
+    /// builtin and page calls, `side_code_effects`, the runs): what main's rules compare.
     pub fn mains_counts(&self) -> DataAccess {
         DataAccess {
             record_writes: 0,
@@ -104,6 +108,8 @@ impl DataAccess {
             unmeasured_stretch_page_calls: 0,
             side_code_effects: 0,
             unmeasured_kind_calls: 0,
+            runs_begun: 0,
+            runs_ended: 0,
             ..*self
         }
     }
@@ -127,7 +133,7 @@ pub(crate) struct Notes {
     between_tests: bool,
     /// How many `[PageHandler]` frames are on the call stack (`side_code.rs`).
     page_handlers: u32,
-    /// Where in `tx_log` an AL Commit() ran, and where it ran ([`Session::statement_commit_place`]).
+    /// Where in `tx_log` an AL Commit() or a guarded run committed, and where it ran ([`Session::commit_place_at`]).
     commit_places: HashMap<usize, CommitPlace>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
     tx_log: Option<Vec<TxPoint>>,
@@ -197,15 +203,18 @@ pub enum CommitBy {
     Other,
 }
 
-/// Where an AL `Commit()` ran, against the test method body it ran in ([`Session::statement_commit_place`]).
+/// Where a commit by an AL `Commit()` or by a guarded `Codeunit.Run` ran, against the test method body it ran in
+/// ([`Session::commit_place_at`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitPlace {
-    /// In the body itself.
-    Body,
-    /// In a procedure the body calls, with no guarded `Codeunit.Run` and no event subscriber between.
-    Called,
-    /// Inside a guarded `Codeunit.Run` the body started, or inside an event subscriber.
-    RunOrSubscriber,
+    /// In the body itself or in a procedure or unguarded `Codeunit.Run` below it, with no guarded `Codeunit.Run` begun
+    /// since the body began and no event subscriber between.
+    Unguarded,
+    /// Inside one guarded `Codeunit.Run` begun since the body began (the run's own commit counts as inside it), with no
+    /// other guarded run and no event subscriber between.
+    OneGuardedRun,
+    /// Inside two or more guarded runs begun since the body began, or below a frame of an event subscriber.
+    Other,
 }
 
 /// The number sequences when a test codeunit's tests begin (after its OnRun), and which of them the session had
@@ -484,6 +493,17 @@ impl Session {
         self.access_notes.access.unmeasured_kind_calls += 1;
     }
 
+    /// A `Codeunit.Run` begins; `on_run`: its codeunit has an OnRun, else it ends here too ([`DataAccess::runs_begun`]).
+    pub(crate) fn note_codeunit_run(&mut self, on_run: bool) {
+        self.access_notes.access.runs_begun += 1;
+        self.access_notes.access.runs_ended += u64::from(!on_run);
+    }
+
+    /// The OnRun of a `Codeunit.Run` returned, normally or by an error.
+    pub(crate) fn note_codeunit_run_ended(&mut self) {
+        self.access_notes.access.runs_ended += 1;
+    }
+
     /// AL code called a Page or TestPage method on page object `page` (`None`: not known) ([`DataAccess::page_calls`]).
     pub(crate) fn note_page_call(&mut self, method: PageOp, page: Option<usize>) {
         let page_type = page
@@ -557,8 +577,9 @@ impl Session {
         self.access_notes.commit_places.clear();
     }
 
-    /// Where the AL Commit() at `at` in [`Session::tx_log`] ran; `None` when no AL Commit() is there.
-    pub fn statement_commit_place(&self, at: usize) -> Option<CommitPlace> {
+    /// Where the commit at `at` in [`Session::tx_log`] by an AL Commit() or a guarded run ran; `None` when no such commit is
+    /// there.
+    pub fn commit_place_at(&self, at: usize) -> Option<CommitPlace> {
         self.access_notes.commit_places.get(&at).copied()
     }
 
@@ -604,8 +625,8 @@ impl Session {
     pub(crate) fn note_tx_end(&mut self, commit: bool) {
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
-        if let (true, CommitBy::Statement, Some(log)) = (commit, by, &self.access_notes.tx_log) {
-            let place = self.commit_place();
+        if let (true, CommitBy::Statement | CommitBy::GuardedRun, Some(log)) = (commit, by, &self.access_notes.tx_log) {
+            let place = self.commit_place(by);
             self.access_notes.commit_places.insert(log.len(), place);
         }
         self.note_tx_point(match commit {
@@ -614,22 +635,20 @@ impl Session {
         });
     }
 
-    /// Where the running AL Commit() is: inside a guarded run begun since the body began or below a frame of an event
-    /// subscriber, else in the body's own frame (the first frame pushed after [`Session::note_body`]) or in a procedure
-    /// it calls.
-    fn commit_place(&self) -> CommitPlace {
+    /// Where the running commit by `by` (an AL Commit() or the end of a guarded run, popped from the guarded runs by then)
+    /// is: inside how many guarded runs begun since the body began, below a frame of an event subscriber or not.
+    fn commit_place(&self, by: CommitBy) -> CommitPlace {
         let (depth, runs) = self.access_notes.body_base;
         let program = &self.engine.program;
         let subscriber = (self.frames.iter().zip(&self.call_stack).skip(depth)).any(|(&object, frame)| {
             (program.objects[object].routines[frame.routine].attributes.iter())
                 .any(|a| a.name.eq_ignore_ascii_case("EventSubscriber"))
         });
-        if self.tx.guarded_runs.len() > runs || subscriber {
-            CommitPlace::RunOrSubscriber
-        } else if self.call_stack.len() == depth + 1 {
-            CommitPlace::Body
-        } else {
-            CommitPlace::Called
+        let guarded = (self.tx.guarded_runs.len() + usize::from(by == CommitBy::GuardedRun)).saturating_sub(runs);
+        match (subscriber, guarded) {
+            (false, 0) => CommitPlace::Unguarded,
+            (false, 1) => CommitPlace::OneGuardedRun,
+            _ => CommitPlace::Other,
         }
     }
 
