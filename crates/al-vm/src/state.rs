@@ -751,6 +751,9 @@ pub(crate) struct EventState {
     /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
     /// they make under a restricted set (permission_trigger_setup.rs).
     pub(crate) db_setup_table: Option<usize>,
+    /// While `Session::marked_uses_in` runs: the codeunits whose marked single instance had a global read or written
+    /// (single_unmeasured.rs). `None`: none runs.
+    pub(crate) marked_uses: Option<crate::MarkedUses>,
     /// The watch of the `Global Triggers` raises, while one runs (raise_watch.rs). `None`: none runs.
     pub(crate) raise_watch: Option<Box<crate::raise_watch::RaiseWatch>>,
     /// The trial runs of subscribers whose install order is not known (order_trial.rs).
