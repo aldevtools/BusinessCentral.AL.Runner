@@ -165,7 +165,7 @@ codeunit 52801 "N95 Commit OnRun"
     end;
 }
 
-// Review round 1: a Commit() in a procedure the body calls (now refused as on main).
+// Review round 1: a Commit() in a procedure the body calls (served since fix round 5, SqCalledCommit.al CA).
 codeunit 52810 "N95 Commit In Called"
 {
     Subtype = Test;
@@ -175,7 +175,8 @@ codeunit 52810 "N95 Commit In Called"
     [Test] procedure C_Reads() begin Error('OBS %1', Fx.State('N95CC')); end;
 }
 
-// Review round 1: a Commit() in the OnRun of a codeunit the body runs without a guard.
+// Review round 1: a Commit() in the OnRun of a codeunit the body runs without a guard (served since fix round 5,
+// SqCalledCommit.al CL runs by id, CR commits directly in OnRun).
 codeunit 52811 "N95 Commit In Run Unguarded"
 {
     Subtype = Test;

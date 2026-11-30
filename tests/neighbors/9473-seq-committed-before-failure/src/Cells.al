@@ -277,7 +277,7 @@ codeunit 52702 "N94 Committer"
     end;
 }
 
-// The insert and the AL Commit() inside a guarded Codeunit.Run.
+// The insert and the AL Commit() inside a guarded Codeunit.Run: served since fix round 5 (SqCalledCommit.al CP, without the row).
 codeunit 52733 "N94 Commit In Guarded Run"
 {
     Subtype = Test;
@@ -309,7 +309,7 @@ codeunit 52734 "N94 Commit In Subscriber"
     [Test] procedure C_Reads() begin Error('OBS %1', Fx.State('N94CS')); end;
 }
 
-// The AL Commit() in a procedure the body calls (the Initialize shape): kept on BC 29 alone.
+// The AL Commit() in a procedure the body calls (the Initialize shape): served since fix round 5 (SqCalledCommit.al CA).
 codeunit 52735 "N94 Commit In Called"
 {
     Subtype = Test;

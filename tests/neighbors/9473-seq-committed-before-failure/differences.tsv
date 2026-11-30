@@ -8,3 +8,5 @@ N94 Two Failures::C_CommitsTakesFails	ASSUMED sequence-committed-before-failure 
 N94 Two Failures::D_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA)
 N94 Write In Codeunit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA) (on BC 29 the cells of corpus PR 1572 answer it as main does)	27
 N94 Write In Codeunit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al; corpus PR 1647 SqMixedAccess.al MA) (on BC 29 the cells of corpus PR 1572 answer it as main does)	28
+N94 Commit In Called::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, not pushed yet, SqCalledCommit.al CA :28)
+N94 Commit In Guarded Run::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, not pushed yet, SqCalledCommit.al CP :1186, the guarded run without its row)

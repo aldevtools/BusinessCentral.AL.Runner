@@ -6,3 +6,5 @@ N95 TI Pages Pass::D_Reads	ASSUMED sequence-committed-before-failure (corpus PR 
 N95 TK Own Commit::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TK)
 N95 TL Trap Run::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TL)
 N95 TM Edit Between::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit f9d58561f, not pushed yet, SqTestPageAfterCommit.al TM)
+N95 Commit In Called::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, not pushed yet, SqCalledCommit.al CA :28)
+N95 Commit In Run Unguarded::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, not pushed yet, SqCalledCommit.al CL :880 run by id, CR :1334 Commit() directly in OnRun)

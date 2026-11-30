@@ -219,14 +219,14 @@ fn fate(log: &[TxPoint], at: usize, failure: usize, outside: OutsideEnd, newest:
     inserted.then_some(true)
 }
 
-/// Where in `log` the failed test's rollback is: the first end after the last body.
-/// The commit at `log[at]`, the first transaction end after a sequence's insert, is one the cells measure ending the
-/// insert's transaction: an AL Commit() outside any guarded run begun in the body, in the body's own frame (SqMixedAccess.al
-/// MA, SqEarlierCommit.al EA-EG), in a procedure it calls (corpus PR 1713, commit 73d16905c (not pushed yet), SqCalledCommit.al CA :28,
-/// CB :103, CC :174, CN :1032) or in an unguarded Codeunit.Run below it (CD :248, CE :322, CL :880, CR :1334); an AL
-/// Commit() inside one guarded Codeunit.Run whose own commit ends the next transaction (CO :1112, CP :1186); the own
-/// commit of one guarded Codeunit.Run (CQ :1260). No cell has a Commit() in a guarded run that fails after it, in a
-/// guarded run inside another, or below an event subscriber.
+/// Where in `log` the failed test's rollback is: the first end after the last body. The commit at `log[at]`, the first
+/// transaction end after a sequence's insert, is one the cells measure ending the insert's transaction: an AL Commit()
+/// outside any guarded run begun in the body, in the body's own frame (SqMixedAccess.al MA, SqEarlierCommit.al EA-EG),
+/// in a procedure it calls (corpus PR 1713, commit 73d16905c (not pushed yet), SqCalledCommit.al CA :28, CB :103, CC
+/// :174, CN :1032) or in an unguarded Codeunit.Run below it (CD :248, CE :322, CL :880, CR :1334); an AL Commit()
+/// inside one guarded Codeunit.Run whose own commit ends the next transaction (CO :1112, CP :1186); the own commit of
+/// one guarded Codeunit.Run (CQ :1260). No cell has a Commit() in a guarded run that fails after it, in a guarded run
+/// inside another, or below an event subscriber.
 fn measured_commit(session: &Session, log: &[TxPoint], at: usize) -> bool {
     let commit = |i: usize| log.get(i).map(|p| (p.kind, session.commit_place_at(i)));
     let one_run = Some(CommitPlace::OneGuardedRun);
@@ -328,25 +328,26 @@ impl CodeunitSequences {
     /// transaction (assumption `sequence-committed-before-failure`): what the failed test and the rollbacks after that
     /// Commit() do no longer reaches them. Corpus PR 1647 (open), SqMixedAccess.al MA: inserted in the failed test, a
     /// stretch of Record writes, a temporary Record, session builtins, a Query read and RecordRef calls (al-vm
-    /// `sequence_start/stretch_kinds.rs`), then Commit(), kept on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301.
-    /// Corpus PR 1713 (open), SqEarlierCommit.al, measured the same way: the same stretch in an earlier test that passes,
-    /// kept with failed tests before the insert (EA :60), rollbacks after the Commit() (EB :152), a failed test after it
-    /// (EC :226; ED :298 the control, passing), an asserterror after the failed test's own Commit() (EE :374), two failed
-    /// tests after (EF :460) and a Page.Run in the failed test after the Commit() (EG :536). Each cell has the Commit() in
-    /// the inserting body's own frame, a failure the runner trusts, and a Record write in the failed test's own body after
-    /// the Commit() (MA's B2, EA-EG's C1 and C2). Corpus PR 1713, commit f9d58561f (not pushed yet), SqTestPageAfterCommit.al TA-TM: the
-    /// TestPage calls al-vm `sequence_start/page_kinds.rs` names, on pages with no code, between the Commit() and the
-    /// failure (TA-TL) and between the insert and the Commit() (TM). Corpus PR 1713, commit 73d16905c (not pushed yet), SqCalledCommit.al
-    /// CA-CR: the Commit() in a procedure the body calls, in an unguarded Codeunit.Run or in one guarded Codeunit.Run
-    /// ([`measured_commit`]), with at most one Codeunit.Run begun (CL, open at the Commit()) or ended (CR, CQ) between the
-    /// insert and the Commit(), the sequence made in the failed test that way (CF), the failed test or a test that passes
-    /// posting again (CJ, CK). Not measured: a Commit() in a handler or an event subscriber, in a guarded run that fails
-    /// or in a guarded run inside another; another builtin kind or run between the insert and the Commit(); another Page
-    /// or TestPage call or page type; a trigger other than a codeunit's OnRun, event subscriber, handler or page code
-    /// inside a test body between the insert and the rollback but EG's PageHandler that only closes its page, and any
-    /// frame entered between the test bodies then but one of Microsoft's Test Runner app (al-vm
-    /// `sequence_start/side_code.rs`); a failed test that writes no Record after the Commit().
-    /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
+    /// `sequence_start/stretch_kinds.rs`), then Commit(), kept on BC 27.5, 28.5 and 29.0 under runners 130450 and
+    /// 61301. Corpus PR 1713 (open), SqEarlierCommit.al, measured the same way: the same stretch in an earlier test
+    /// that passes, kept with failed tests before the insert (EA :60), rollbacks after the Commit() (EB :152), a failed
+    /// test after it (EC :226; ED :298 the control, passing), an asserterror after the failed test's own Commit() (EE
+    /// :374), two failed tests after (EF :460) and a Page.Run in the failed test after the Commit() (EG :536). Each of
+    /// these cells has the Commit() in the inserting body's own frame, a failure the runner trusts, and a Record write
+    /// in the failed test's own body after the Commit() (MA's B2, EA-EG's C1 and C2). Corpus PR 1713, commit f9d58561f
+    /// (not pushed yet), SqTestPageAfterCommit.al TA-TM: the TestPage calls al-vm `sequence_start/page_kinds.rs` names,
+    /// on pages with no code, between the Commit() and the failure (TA-TL) and between the insert and the Commit()
+    /// (TM). Corpus PR 1713, commit 73d16905c (not pushed yet), SqCalledCommit.al CA-CR: the Commit() in a procedure
+    /// the body calls, in an unguarded Codeunit.Run or in one guarded Codeunit.Run ([`measured_commit`]), with at most
+    /// one Codeunit.Run begun (CL, open at the Commit()) or ended (CR, CQ) between the insert and the Commit(), the
+    /// sequence made in the failed test that way (CF), the failed test or a test that passes posting again (CJ, CK).
+    /// Not measured: a Commit() in a handler or an event subscriber, in a guarded run that fails or in a guarded run
+    /// inside another; another builtin kind or run between the insert and the Commit(); another Page or TestPage call
+    /// or page type; a trigger other than a codeunit's OnRun, event subscriber, handler or page code inside a test body
+    /// between the insert and the rollback but EG's PageHandler that only closes its page, and any frame entered
+    /// between the test bodies then but the code of Microsoft's Test Runner app (al-vm `sequence_start/side_code.rs`);
+    /// a failed test that writes no Record after the Commit(). `None`: a shape they do not measure, which
+    /// [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
             return None;
@@ -369,8 +370,8 @@ impl CodeunitSequences {
                 else {
                     return false;
                 };
-                // `log[at]`, the first point after the insert, is the commit of the same body: no body start or end lies
-                // between.
+                // `log[at]`, the first point after the insert, is the commit of the same body: no body start or end
+                // lies between.
                 let in_body = log[..at]
                     .iter()
                     .rfind(|p| matches!(p.kind, TxPointKind::BodyStart | TxPointKind::BodyEnd))
