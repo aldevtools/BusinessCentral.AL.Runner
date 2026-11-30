@@ -15,7 +15,8 @@
 //! `carry`), a citation resolved at the old pin goes to the new pin: a test through the rename map (`rename_map.rs`);
 //! a codeunit and its other members by its id, unless the map moves the codeunit's tests to other codeunits and none
 //! stays (then to the one codeunit they all go to, else left with a note); any other object by its kind and id. A
-//! codeunit that keeps its id and has codeunit-name lines must reach its new pin name through them, else a note.
+//! codeunit that keeps its id must reach its new pin name through the codeunit-name lines that start at its cited
+//! name, and its cited name must be at no other id at the new pin, else a note.
 //! A test reads a corpus file by an object it holds (`Corpus::file_of`), not by its path.
 //! Entry points: `find`, `Corpus`, `Corpus::file_of`, `resolve`, `canonical`, `rewrite`, `carry`.
 
@@ -275,6 +276,11 @@ impl Corpus {
         self.held(kind, name).len()
     }
 
+    /// The ids of the objects of `kind` named `name` (any case) at this pin.
+    fn ids_named(&self, kind: &str, name: &str) -> Vec<Option<u32>> {
+        self.held(kind, name).iter().map(|&o| self.objects[o].decl.id).collect()
+    }
+
     /// The objects of `kind` named `name` (any case) at this pin, as indexes into `objects`.
     fn held(&self, kind: &str, name: &str) -> &[usize] {
         self.by_name
@@ -491,12 +497,21 @@ pub fn carry(
 }
 
 /// The name at `new` of codeunit `id`, cited as `cited` at the old pin, that is codeunit `new_id` at `new`: the new
-/// pin's name of `new_id`. When the codeunit keeps its id and a codeunit-name line of `map` starts at `cited`, the
-/// lines must lead to that name (`RenameMap::codeunit_name`, issue 9763); else an error, and the citation keeps its
-/// note.
+/// pin's name of `new_id`. When the codeunit keeps its id, every codeunit `new` names `cited` must be `new_id` (a kept
+/// id is no kept codeunit: one renumbered without test lines leaves its name at another id; review r1 of PR 9769,
+/// MED 1), and when a codeunit-name line of `map` starts at `cited`, the lines must lead to that name
+/// (`RenameMap::codeunit_name`, issue 9763). Else an error, and the citation keeps its note.
 fn codeunit_name(cited: &str, id: u32, new_id: u32, new: &Corpus, map: &RenameMap) -> Result<String, String> {
     let name = new.name_of("codeunit", new_id)?;
     if id == new_id {
+        let ids = new.ids_named("codeunit", cited);
+        if !ids.iter().all(|i| *i == Some(new_id)) {
+            let at: Vec<String> = ids.iter().flatten().map(u32::to_string).collect();
+            return Err(format!(
+                "codeunit {id} is \"{name}\" at the new pin, and \"{cited}\" is codeunit {}; cite it by hand",
+                at.join(", ")
+            ));
+        }
         let lower = name.to_lowercase();
         map.codeunit_name(id, cited, &|n| n.to_lowercase() == lower)?;
     }
@@ -718,6 +733,24 @@ mod tests {
             notes.len() == 2 && notes.iter().all(|n| n.contains("codeunit 50100")),
             "{notes:?}"
         );
+    }
+
+    // Review r1 of PR 9769, MED 1: a codeunit renumbered without test lines whose old id another codeunit takes keeps
+    // its name at another id; the citation is not sent to the new holder of the id, with or without a name line.
+    #[test]
+    fn a_reused_id_whose_old_name_is_at_another_id_leaves_a_note() {
+        let old = corpus(&[("app", src(50100, "LT Helper", &["A"]))]);
+        let new = corpus(&[
+            ("app", src(50100, "LT Other", &["B"])),
+            ("app", src(50200, "LT Helper", &["A"])),
+        ]);
+        let text = cite(":\"LT Helper\"");
+        for lines in ["", "codeunit-name/50100/LT Helper\tcodeunit-name/50100/LT Other\n"] {
+            let map = RenameMap::parse(&format!("old_key\tnew_key\n{lines}")).unwrap();
+            let (out, notes) = rewrite(&text, &old, &new, &map);
+            assert_eq!(out, text, "{lines}");
+            assert!(notes.len() == 1 && notes[0].contains("50200"), "{lines}: {notes:?}");
+        }
     }
 
     // Review r1 of PR 9432, M4: a renumbered codeunit whose old id another codeunit takes is followed by the map.

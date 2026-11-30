@@ -9,11 +9,13 @@
 //! (`.github/scripts/facts.py`). Unlike facts.py, the runner follows chains and calls a key gone when no head oracle of
 //! the major has it (facts.py: when the corpus sources lack it). A base key that a head oracle still has keeps its key;
 //! a gone key goes to its new keys, following a chain through new keys that are gone too (a bump can span several
-//! corpus pull requests). A split sends one key to many, a merge many keys to one. A gone key without a line is a
-//! removed case (ADR-065 section 3); a gone key whose only line is a self line is a dead target, as is a new key no
-//! head oracle has; a must-not-compile key (`mnc/<stem>`) is in no list and is skipped. A codeunit-name line
-//! (`codeunit-name/<id>/<old name>` to `codeunit-name/<id>/<new name>`, the same id; corpus PR 1728) is no case key:
-//! `codeunit_name` alone reads it, for a citation of a renamed codeunit (`citation.rs`).
+//! corpus pull requests; a key already on the way is a dead end, so a rename back and a rename again reach the last
+//! key, and only lines that run nowhere but round a cycle are an error: `walk`). A split sends one key to many, a merge
+//! many keys to one. A gone key without a line is a removed case (ADR-065 section 3); a gone key whose only line is a
+//! self line is a dead target, as is a new key no head oracle has; a must-not-compile key (`mnc/<stem>`) is in no list
+//! and is skipped. A codeunit-name line (`codeunit-name/<id>/<old name>` to `codeunit-name/<id>/<new name>`, the same
+//! id; corpus PR 1728) is no case key: `codeunit_name` alone reads it, for a citation of a renamed codeunit
+//! (`citation.rs`).
 //!
 //! `carry` gives, per list of the major, the base cases in head keys: the moved list lines, and the new keys whose old key
 //! passed on the old pin, which must pass on the new one. Pure; `base_oracle.rs` reads the files. Entry points:
@@ -80,9 +82,15 @@ fn key(text: &str) -> Result<Key, String> {
     }))
 }
 
-/// The codeunit id `id` of map key `text`.
+/// The codeunit id `id` of map key `text`: ASCII digits only, as facts.py `map_key` reads it (a sign is no part of an
+/// id; review r1 of PR 9769).
 fn codeunit_id(text: &str, id: &str) -> Result<u32, String> {
-    id.parse().map_err(|_| format!("`{text}`: `{id}` is not a codeunit id"))
+    match !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+        true => id
+            .parse()
+            .map_err(|_| format!("`{text}`: `{id}` is too large for a codeunit id")),
+        false => Err(format!("`{text}`: `{id}` is not a codeunit id")),
+    }
 }
 
 impl RenameMap {
@@ -119,12 +127,38 @@ impl RenameMap {
 
     /// Where `key` went: itself when `at_head` has it, else its new keys through the map. A line that moves a key to
     /// itself (an app move written as a line) is followed nowhere: a gone key whose only line is such a line is dead.
+    /// An error when the lines from `key` only run in a cycle.
     pub fn translate(&self, key: &CaseId, at_head: &dyn Fn(&CaseId) -> bool) -> Result<Translation, String> {
         let mut t = Translation {
             keys: BTreeSet::new(),
             dead: BTreeSet::new(),
         };
-        self.follow(key, at_head, &mut Vec::new(), &mut t)?;
+        let w = walk(key, &|k: &CaseId| match at_head(k) {
+            true => Vec::new(),
+            false => self
+                .next
+                .get(k)
+                .into_iter()
+                .flatten()
+                .filter(|n| *n != k)
+                .cloned()
+                .collect(),
+        });
+        for (k, led) in w.ends {
+            if at_head(&k) {
+                t.keys.insert(k);
+            } else if led || self.next.contains_key(&k) {
+                // Reached through the map, or named by a self line only: a key the map sends nowhere. A base key
+                // without a line is a removed case.
+                t.dead.insert(k);
+            }
+        }
+        if w.looped && t.keys.is_empty() && t.dead.is_empty() {
+            return Err(format!(
+                "tests/rename-map.tsv leads {} {} only round a cycle",
+                key.codeunit, key.name
+            ));
+        }
         Ok(t)
     }
 
@@ -138,87 +172,82 @@ impl RenameMap {
     /// The name of codeunit `id`, named `old` at the old pin, at head through the codeunit-name lines (corpus PR 1728),
     /// following a chain over several corpus pull requests: the first name on the way that `at_head` has (AL compares
     /// names without case). `None` when no line starts at (`id`, `old`): the codeunit keeps its name or the caller
-    /// names it by its id. An error when the lines reach no name `at_head` has, or run in a cycle.
+    /// names it by its id. An error when no branch of the lines reaches a name `at_head` has.
     pub fn codeunit_name(&self, id: u32, old: &str, at_head: &dyn Fn(&str) -> bool) -> Result<Option<String>, String> {
         if !self.names.contains_key(&(id, old.to_lowercase())) {
             return Ok(None);
         }
-        let mut ends = Vec::new();
-        if let Some(name) = self.follow_name(id, old, at_head, &mut Vec::new(), &mut ends)? {
-            return Ok(Some(name));
+        let w = walk(&Name(old.to_string()), &|n: &Name| match at_head(&n.0) {
+            true => Vec::new(),
+            false => self
+                .names
+                .get(&(id, n.0.to_lowercase()))
+                .into_iter()
+                .flatten()
+                .map(|s| Name(s.clone()))
+                .collect(),
+        });
+        if let Some((found, _)) = w.ends.iter().find(|(n, _)| at_head(&n.0)) {
+            return Ok(Some(found.0.clone()));
         }
+        if w.ends.is_empty() {
+            return Err(format!(
+                "tests/rename-map.tsv leads codeunit {id} \"{old}\" only round a cycle of names"
+            ));
+        }
+        let ends: BTreeSet<String> = w.ends.iter().map(|(n, _)| format!("\"{}\"", n.0)).collect();
         Err(format!(
             "the rename map renames codeunit {id} \"{old}\" to {}, a name the new pin does not give it",
-            ends.join(", ")
+            ends.into_iter().collect::<Vec<_>>().join(", ")
         ))
     }
+}
 
-    /// `codeunit_name` from `name`, `path` the lower-case names on the way to it; `ends` collects the names without a
-    /// further line.
-    fn follow_name(
-        &self,
-        id: u32,
-        name: &str,
-        at_head: &dyn Fn(&str) -> bool,
-        path: &mut Vec<String>,
-        ends: &mut Vec<String>,
-    ) -> Result<Option<String>, String> {
-        if at_head(name) {
-            return Ok(Some(name.to_string()));
+/// A codeunit name in the map's lines; AL compares names without case.
+#[derive(Clone)]
+struct Name(String);
+
+impl PartialEq for Name {
+    fn eq(&self, other: &Name) -> bool {
+        self.0.to_lowercase() == other.0.to_lowercase()
+    }
+}
+
+/// What the lines of the map reach from one key.
+struct Walk<N> {
+    /// The keys on the way that `next` sends nowhere, each with whether a line led to it (`false`: the start key).
+    ends: Vec<(N, bool)>,
+    /// A line led back to a key already on the way.
+    looped: bool,
+}
+
+/// The depth-first walk of the map's lines from `start`, the one walk of test keys and codeunit names: `next(n)` gives
+/// the keys the lines send `n` to, none when `n` ends (at head, or no line goes on). A key already on the way is a
+/// dead end, not an error: a key renamed back and renamed again (A to B, B to A, A to C) reaches C on its other branch
+/// (review r1 of PR 9769). The caller decides what a walk that only loops means.
+fn walk<N: Clone + PartialEq>(start: &N, next: &dyn Fn(&N) -> Vec<N>) -> Walk<N> {
+    fn step<N: Clone + PartialEq>(n: &N, next: &dyn Fn(&N) -> Vec<N>, path: &mut Vec<N>, w: &mut Walk<N>) {
+        if path.contains(n) {
+            w.looped = true;
+            return;
         }
-        let lower = name.to_lowercase();
-        let Some(next) = self.names.get(&(id, lower.clone())) else {
-            ends.push(format!("\"{name}\""));
-            return Ok(None);
-        };
-        if path.contains(&lower) {
-            return Err(format!(
-                "tests/rename-map.tsv has a cycle of names of codeunit {id} through \"{name}\""
-            ));
+        let to = next(n);
+        if to.is_empty() {
+            w.ends.push((n.clone(), !path.is_empty()));
+            return;
         }
-        path.push(lower);
-        for n in next {
-            if let Some(found) = self.follow_name(id, n, at_head, path, ends)? {
-                return Ok(Some(found));
-            }
+        path.push(n.clone());
+        for t in &to {
+            step(t, next, path, w);
         }
         path.pop();
-        Ok(None)
     }
-
-    fn follow(
-        &self,
-        key: &CaseId,
-        at_head: &dyn Fn(&CaseId) -> bool,
-        path: &mut Vec<CaseId>,
-        t: &mut Translation,
-    ) -> Result<(), String> {
-        if at_head(key) {
-            t.keys.insert(key.clone());
-            return Ok(());
-        }
-        let next: Vec<&CaseId> = self.next.get(key).into_iter().flatten().filter(|n| *n != key).collect();
-        if next.is_empty() {
-            // Reached through the map, or named by a self line only: a key the map sends nowhere. A base key without
-            // a line is a removed case.
-            if !path.is_empty() || self.next.contains_key(key) {
-                t.dead.insert(key.clone());
-            }
-            return Ok(());
-        }
-        if path.contains(key) {
-            return Err(format!(
-                "tests/rename-map.tsv has a cycle through {} {}",
-                key.codeunit, key.name
-            ));
-        }
-        path.push(key.clone());
-        for n in next {
-            self.follow(n, at_head, path, t)?;
-        }
-        path.pop();
-        Ok(())
-    }
+    let mut w = Walk {
+        ends: Vec::new(),
+        looped: false,
+    };
+    step(start, next, &mut Vec::new(), &mut w);
+    w
 }
 
 /// One not-passing list of a BC major at the base revision (the old pin).
@@ -616,6 +645,47 @@ mod tests {
             "codeunit-name/1/B\tcodeunit-name/1/A",
         ]);
         assert!(cycle.codeunit_name(1, "A", &is("Z")).unwrap_err().contains("cycle"));
+    }
+
+    // Review r1 of PR 9769, HIGH 1 and LOW 4: a codeunit renamed back and renamed again (A to B, B to A, A to C; each
+    // step passes facts.py `map_check`) reaches its head name from either old name; a name already on the way is a
+    // dead end, not an error, and a fork whose first branch ends tries the next one.
+    #[test]
+    fn a_codeunit_name_renamed_back_and_again_reaches_its_head_name() {
+        let m = map(&[
+            "codeunit-name/50100/A\tcodeunit-name/50100/B",
+            "codeunit-name/50100/B\tcodeunit-name/50100/A",
+            "codeunit-name/50100/A\tcodeunit-name/50100/C",
+        ]);
+        let c = |n: &str| n.eq_ignore_ascii_case("c");
+        assert_eq!(m.codeunit_name(50100, "A", &c).unwrap().as_deref(), Some("C"));
+        assert_eq!(m.codeunit_name(50100, "B", &c).unwrap().as_deref(), Some("C"));
+        let fork = map(&[
+            "codeunit-name/50100/A\tcodeunit-name/50100/B",
+            "codeunit-name/50100/A\tcodeunit-name/50100/D",
+            "codeunit-name/50100/D\tcodeunit-name/50100/C",
+        ]);
+        assert_eq!(fork.codeunit_name(50100, "A", &c).unwrap().as_deref(), Some("C"));
+        // No branch reaches the head name: an error naming the ends.
+        let e = fork.codeunit_name(50100, "A", &|n| n == "Z").unwrap_err();
+        assert!(e.contains("\"B\"") && e.contains("\"C\""), "{e}");
+    }
+
+    // Review r1 of PR 9769, LOW 1: the test-key walk shares the rule, so a test renamed back and renamed again reaches
+    // its head key too.
+    #[test]
+    fn a_test_renamed_back_and_again_reaches_its_head_key() {
+        let m = map(&["a/1/A\ta/1/B", "a/1/B\ta/1/A", "a/1/A\ta/1/C"]);
+        let at = |k: &CaseId| *k == id(1, "C");
+        assert_eq!(m.translate(&id(1, "A"), &at).unwrap().keys, set(&[(1, "C")]));
+        assert_eq!(m.translate(&id(1, "B"), &at).unwrap().keys, set(&[(1, "C")]));
+    }
+
+    // Review r1 of PR 9769, LOW 3: a codeunit id is ASCII digits only, as facts.py `map_key` reads it.
+    #[test]
+    fn a_codeunit_id_with_a_sign_is_no_codeunit_id() {
+        assert!(RenameMap::parse("a/+1/A\ta/1/B\n").is_err());
+        assert!(RenameMap::parse("codeunit-name/+1/A\tcodeunit-name/+1/B\n").is_err());
     }
 
     #[test]
