@@ -148,10 +148,9 @@ impl Setters {
 
 impl Session {
     /// A record method `method` of `rec` ended inside a guarded run (`guarded_body_record_op`). When it is not `Consistent`
-    /// and `rec` set, released or marked again a mark of the open transaction or one a running guarded run saw lifted,
-    /// every running guarded run notes it (`GuardedBody::marker_used`): no cell runs a record method on such a
-    /// variable after its `Consistent` (the steps that touch a marking variable after it marks are `Consistent` calls,
-    /// `GRV Steps.DoSteps` :562-:620 and `GRV W Holder` :646-:660). Before its first mark the window checks above read it.
+    /// it is noted (`note_marker_used`): no cell runs a record method on a variable after its `Consistent` (the steps that
+    /// touch a marking variable after it marks are `Consistent` calls, `GRV Steps.DoSteps` :562-:620 and `GRV W Holder`
+    /// :646-:660). Before its first mark the window checks above read it.
     pub(crate) fn note_method_after_consistent(&mut self, method: RecordOp, rec: &Rec) {
         if method == RecordOp::Consistent {
             return;
