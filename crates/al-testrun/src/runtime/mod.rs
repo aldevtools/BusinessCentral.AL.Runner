@@ -1362,6 +1362,8 @@ mod install_snapshot;
 mod install_unknown_tests;
 mod internals_grant;
 #[cfg(test)]
+mod login_enum_list_cache_tests;
+#[cfg(test)]
 mod login_explain_tests;
 #[cfg(test)]
 mod login_image_tests;

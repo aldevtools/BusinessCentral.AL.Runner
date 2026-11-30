@@ -749,7 +749,8 @@ fn run_codeunit_inner(
             if let Err(why) = runner.before_on_run(session, obj) {
                 return Err(on_run_refused(why));
             }
-            let ran = session.call(object, on_run, instance.clone(), Vec::new());
+            // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps (`Session::in_runner_step`).
+            let ran = session.in_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
             if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                 return Err(on_run_refused(why));
             }

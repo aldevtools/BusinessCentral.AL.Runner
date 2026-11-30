@@ -122,12 +122,14 @@ pub(crate) fn library_seed(session: &mut Session, seed: i32) -> Result<(), Strin
         ));
     };
     let instance = session.codeunit_instance(object);
-    match session.call(
-        object,
-        routine,
-        instance,
-        vec![al_builtins::value::Value::Integer(seed)],
-    ) {
+    match session.in_runner_step(|s| {
+        s.call(
+            object,
+            routine,
+            instance,
+            vec![al_builtins::value::Value::Integer(seed)],
+        )
+    }) {
         Ok(_) => Ok(()),
         Err(Signal::Unsupported(r)) => Err(format!(
             "the stability variant calls {}.SetSeed({seed}), and it was refused: {r}",
@@ -149,7 +151,7 @@ fn run(session: &mut Session, codeunit: &Option<(u32, String)>, at: &str) -> Res
     let Some((id, name)) = codeunit else {
         return Ok(());
     };
-    match session.run_codeunit_by_id(*id) {
+    match session.in_runner_step(|s| s.run_codeunit_by_id(*id)) {
         Ok(()) => Ok(()),
         Err(Signal::Unsupported(r)) => Err(format!(
             "BC's test runner runs codeunit {id} \"{name}\" around each test method (Test Runner app, {at}), and it was refused: {r}"
