@@ -856,8 +856,8 @@ impl Session {
         if !(target_ok && conditions.iter().all(|c| link(c) || constant(c))) {
             return None;
         }
-        // Only the (field, const) counts the cells measure (review of al-runner PR 9739, 2026-11-30 16:28Z): measured counts keep main's refusal: 1/0, 0/1, 5/3 and 3/4
-        // are the neighbors (ReviewNeighbors.al).
+        // Only the (field, const) counts the cells measure (review of al-runner PR 9739, 2026-11-30 16:28Z); other counts keep
+        // main's refusal: 1/0, 0/1, 5/3 and 3/4 are the neighbors (ReviewNeighbors.al).
         let counts = (
             conditions.iter().filter(|c| link(c)).count(),
             conditions.iter().filter(|c| constant(c)).count(),
