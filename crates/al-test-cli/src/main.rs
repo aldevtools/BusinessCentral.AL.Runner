@@ -428,7 +428,10 @@ fn remove(
     let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
     match (awaiting_remove::plan(e, variant, texts), args.apply_removals) {
         (awaiting_remove::Plan::Auto(edits), true) => {
-            println!("assumption `{}`: the pin landed: removed by the bump tool (ADR-081)", e.id);
+            println!(
+                "assumption `{}`: the pin landed: removed by the bump tool (ADR-081)",
+                e.id
+            );
             for p in awaiting_remove::apply(root, &edits)? {
                 println!("  applied: {}", p.display());
             }

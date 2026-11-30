@@ -441,8 +441,9 @@ mod tests {
 
     /// The problem of an entry that sets `awaited_cover_gates` without `awaiting`.
     fn cover_problem(id: &str, awaiting: Option<&Awaiting>, cover: bool) -> Option<String> {
-        (cover && awaiting.is_none())
-            .then(|| format!("{id}: `awaited_cover_gates: true` without `awaiting`: no awaited case measures the gates"))
+        (cover && awaiting.is_none()).then(|| {
+            format!("{id}: `awaited_cover_gates: true` without `awaiting`: no awaited case measures the gates")
+        })
     }
 
     /// The problems of one entry's `awaiting`, given the al-runner issues its texts and docs name.

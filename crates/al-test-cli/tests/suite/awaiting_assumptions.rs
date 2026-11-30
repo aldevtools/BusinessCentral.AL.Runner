@@ -87,7 +87,9 @@ fn a_removal_the_tool_cannot_do_alone_fails_with_its_reasons() {
         "{out}{err}"
     );
     assert!(
-        out.contains("  cannot: code-coverage-snapshot-while-logging: the entry does not set `awaited_cover_gates: true`"),
+        out.contains(
+            "  cannot: code-coverage-snapshot-while-logging: the entry does not set `awaited_cover_gates: true`"
+        ),
         "{out}{err}"
     );
     assert!(!out.contains("  applied: "), "{out}{err}");

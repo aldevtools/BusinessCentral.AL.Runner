@@ -222,8 +222,9 @@ fn drop_marks(text: &str, variant: &str, id: &str, prs: &[u32]) -> (String, Vec<
         let what = if ends_word(l, &named, |c| c.is_ascii_alphanumeric()) {
             match mark(l.trim(), variant) {
                 None => "names the assumption outside a one-line mark statement",
-                Some(_) if code_near(&lines, i, true).is_some_and(|p| p.ends_with('{'))
-                    && code_near(&lines, i, false).is_some_and(|n| n.starts_with('}')) =>
+                Some(_)
+                    if code_near(&lines, i, true).is_some_and(|p| p.ends_with('{'))
+                        && code_near(&lines, i, false).is_some_and(|n| n.starts_with('}')) =>
                 {
                     "the mark is the only statement of its block"
                 }
@@ -384,7 +385,9 @@ mod tests {
     fn gate() -> String {
         concat!(
             "fn logo(s: Shape) -> R {\n",
-            "    // ", "corpus", "-pr1594:\"LT Logo\" pins the size.\n",
+            "    // ",
+            "corpus",
+            "-pr1594:\"LT Logo\" pins the size.\n",
             "    if !s.measured() {\n",
             "        return refuse();\n",
             "    }\n",
@@ -404,7 +407,9 @@ mod tests {
         ];
         let want = concat!(
             "fn logo(s: Shape) -> R {\n",
-            "    // ", "corpus", ":\"LT Logo\" pins the size.\n",
+            "    // ",
+            "corpus",
+            ":\"LT Logo\" pins the size.\n",
             "    if !s.measured() {\n",
             "        return refuse();\n",
             "    }\n",
@@ -437,14 +442,23 @@ mod tests {
             // Not a mark statement: an array of marks.
             t("crates/b.rs", "    hits: [crate::assumptions::Assumption::Logo],\n"),
             // The only statement of its block: deleting it leaves an empty `if`.
-            t("crates/c.rs", "    if ok {\n        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::Logo);\n    }\n"),
+            t(
+                "crates/c.rs",
+                "    if ok {\n        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::Logo);\n    }\n",
+            ),
             // A bare call: its file would keep an unused import.
-            t("crates/d.rs", "use crate::assumptions::{assume, Assumption};\nfn f() {\n    let x = 1;\n    assume(Assumption::Logo);\n    g(x)\n}\n"),
+            t(
+                "crates/d.rs",
+                "use crate::assumptions::{assume, Assumption};\nfn f() {\n    let x = 1;\n    assume(Assumption::Logo);\n    g(x)\n}\n",
+            ),
             // Prose that cites the probe, and a neighbor row that names the entry.
             t("docs/e.md", "open corpus PR 1594 (Us.al)\n"),
             t("tests/neighbors/x/differences.tsv", "ASSUMED\tlogo-sizes\n"),
             // Another entry that awaits the same probe.
-            t("crates/al-builtins/src/assumptions/other.rs", concat!("cases: &[r#\"", "corpus", "-pr1594:\"LT Other\"\"#],\n")),
+            t(
+                "crates/al-builtins/src/assumptions/other.rs",
+                concat!("cases: &[r#\"", "corpus", "-pr1594:\"LT Other\"\"#],\n"),
+            ),
         ];
         let Plan::Manual(why) = plan(&logo(true), "Logo", &texts) else {
             panic!("removed an entry with texts the tool cannot rewrite")
