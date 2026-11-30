@@ -6,16 +6,17 @@ use super::MemStore;
 use crate::{AccessContext, InsertOutcome, Row, Store, StoreError, TableDef};
 
 impl MemStore {
-    /// [`Store::insert`] of `row`, whose AutoIncrement key the caller took from the session's counter (al-vm
-    /// `take_auto_increment`). The watch counts it as an append, no read, when it inserted the row into a table the store
+    /// [`Store::insert`] of `row`; with `taken`, whose AutoIncrement key the caller took from the session's counter (al-vm
+    /// `take_auto_increment`), the watch counts it as an append, no read, when it inserted the row into a table the store
     /// holds (not a provider's, [`MemStore::virtual_of`]); any other outcome is a read of the table.
     pub fn insert_appending(
         &mut self,
         cx: &AccessContext,
         t: &TableDef,
         row: Row,
+        taken: bool,
     ) -> Result<InsertOutcome, StoreError> {
-        let watch = self.watch.clone().filter(|_| self.virtual_of(t).is_none());
+        let watch = (self.watch.clone()).filter(|_| taken && self.virtual_of(t).is_none());
         if let Some(w) = &watch {
             w.borrow_mut().appending = Some(t.object);
         }
