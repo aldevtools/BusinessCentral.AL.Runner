@@ -379,6 +379,18 @@ impl Session {
         if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
         }
+        let joined = {
+            let engine = self.engine();
+            let object = st.borrow().object as usize;
+            page_of(&engine, st).controls.iter().any(|c| {
+                c.kind == ir::ControlKind::Action
+                    && c.prop("visible")
+                        .is_some_and(|v| Self::joined_visible(&engine, object, v))
+            })
+        };
+        if extra && joined {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedJoinedVisible);
+        }
         if extra && !self.landing_relation_controls(st).is_empty() {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingRelation);
         }
@@ -1102,7 +1114,8 @@ impl Session {
             (Place::HostField, "obsoletestate") => lit(value, "pending"),
             (Place::HostActionGroup, "caption") => text(),
             (Place::HostAction, "applicationarea" | "caption" | "image" | "tooltip") => text(),
-            (Place::HostAction, "visible" | "enabled") => pure(),
+            (Place::HostAction, "visible") => pure() || Self::joined_visible(engine, object, value),
+            (Place::HostAction, "enabled") => pure(),
             (Place::HostPart, "applicationarea" | "subpagelink") => text(),
             (Place::HostPart, "updatepropagation") => lit(value, "subpart"),
             (Place::PartGroup, "caption") => text(),
@@ -1121,27 +1134,40 @@ impl Session {
     /// comparison of such a value with a constant. Arithmetic, which BC may fail on when it evaluates the expression, and any
     /// call are other forms.
     pub(super) fn measured_expression(engine: &crate::Engine, object: usize, routine: usize) -> bool {
-        let Some(r) = engine.program.objects.get(object).and_then(|o| o.routines.get(routine)) else {
+        let Some(e) = Self::exit_expression(engine, object, routine) else {
             return false;
         };
-        let [ir::Stmt::Exit(Some(e))] = r.body.stmts().as_slice() else {
+        Self::measured_comparison(e) || Self::measured_value(e)
+    }
+
+    /// Whether host action property Visible `value` of object `object` joins two comparisons of `measured_expression`'s form
+    /// with `and` or `or`, as ListNewLineExtraCodeCodedActionVisibleJoined.al does (corpus pull request 1720, open, al-runner
+    /// issues 9731 and 9732: an enum comparison and an Integer comparison with `and` :550, two enum comparisons with `or`
+    /// :561; no cell touches the action). Three comparisons keep main's way (the neighbor
+    /// NewLine_ActionVisibleJoinsThreeComparisons). A page with such an action runs under
+    /// `list-new-line-extra-code-coded-joined-visible` from its open on.
+    pub(super) fn joined_visible(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> bool {
+        let ir::PropVal::Routine(r) = value else {
             return false;
         };
-        fn global(p: &ir::Place) -> bool {
-            matches!(p, ir::Place::Global(_))
+        matches!(
+            Self::exit_expression(engine, object, *r),
+            Some(ir::Expr::Binary(ir::BinOp::And | ir::BinOp::Or, a, b))
+                if Self::measured_comparison(a) && Self::measured_comparison(b)
+        )
+    }
+
+    /// The expression of routine `routine` of object `object` when its body is one `exit` of it.
+    fn exit_expression(engine: &crate::Engine, object: usize, routine: usize) -> Option<&ir::Expr> {
+        let r = engine.program.objects.get(object)?.routines.get(routine)?;
+        match r.body.stmts().as_slice() {
+            [ir::Stmt::Exit(Some(e))] => Some(e),
+            _ => None,
         }
-        fn value(e: &ir::Expr) -> bool {
-            match e {
-                ir::Expr::Convert(_, x) => value(x),
-                ir::Expr::Load(ir::Place::Global(_)) => true,
-                ir::Expr::Load(ir::Place::Index(base, index)) => {
-                    global(base) && matches!(index.as_slice(), [ir::Expr::Const(_)])
-                }
-                ir::Expr::Load(ir::Place::Field(base, _)) => global(base),
-                ir::Expr::FieldOf(x, _) => matches!(**x, ir::Expr::Load(ir::Place::Global(_))),
-                _ => false,
-            }
-        }
+    }
+
+    /// Whether `e` is one `=` or `<>` comparison of a `measured_value` with a constant.
+    fn measured_comparison(e: &ir::Expr) -> bool {
         fn constant(e: &ir::Expr) -> bool {
             match e {
                 ir::Expr::Convert(_, x) => constant(x),
@@ -1151,9 +1177,27 @@ impl Session {
         }
         match e {
             ir::Expr::Binary(ir::BinOp::Eq | ir::BinOp::Ne, a, b) => {
-                (value(a) && constant(b)) || (constant(a) && value(b))
+                (Session::measured_value(a) && constant(b)) || (constant(a) && Session::measured_value(b))
             }
-            _ => value(e),
+            _ => false,
+        }
+    }
+
+    /// Whether `e` is a variable of the page, an element of an array variable at a constant index, or a field of Rec or of a
+    /// record variable.
+    fn measured_value(e: &ir::Expr) -> bool {
+        fn global(p: &ir::Place) -> bool {
+            matches!(p, ir::Place::Global(_))
+        }
+        match e {
+            ir::Expr::Convert(_, x) => Self::measured_value(x),
+            ir::Expr::Load(ir::Place::Global(_)) => true,
+            ir::Expr::Load(ir::Place::Index(base, index)) => {
+                global(base) && matches!(index.as_slice(), [ir::Expr::Const(_)])
+            }
+            ir::Expr::Load(ir::Place::Field(base, _)) => global(base),
+            ir::Expr::FieldOf(x, _) => matches!(**x, ir::Expr::Load(ir::Place::Global(_))),
+            _ => false,
         }
     }
 

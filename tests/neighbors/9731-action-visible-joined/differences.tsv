@@ -1,0 +1,5 @@
+# key	entry
+# An action's Visible joining two comparisons with and or with or: the base kept main's way and refused the landing's refresh;
+# the head runs the page-with-code steps.
+LT NX4 Tests::NewLine_ActionVisibleJoinsTwoComparisonsWithAnd_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-joined-visible,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1720, open: ListNewLineExtraCodeCodedActionVisibleJoined.al:550)
+LT NX4 Tests::NewLine_ActionVisibleJoinsTwoComparisonsWithOr_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-joined-visible,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1720, open: ListNewLineExtraCodeCodedActionVisibleJoined.al:561)
