@@ -197,6 +197,10 @@ impl Session {
                     matches!(c.binding, ir::Binding::Field(_) | ir::Binding::Var(_))
                         && props(&["applicationarea", "editable", "tablerelation"], Place::HostField)
                         && triggers("onvalidate")
+                        // The literals only on a control bound to a field of Rec, with or without an OnValidate of its own
+                        // (ListNewLineExtraCodeCodedLiteralPropertiesValidate.al, corpus pull request 1754, open; review of
+                        // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way.
+                        && (!Self::carries_literal(c) || matches!(c.binding, ir::Binding::Field(_)))
                         && (!related
                             || (!wide && Self::coded_related_value_field(&engine, c, &table))
                             || (Self::coded_landing_related_field(&engine, c, &table) && related_wide(RELATED_WIDE.0))
@@ -1077,6 +1081,19 @@ fn lit(value: &ir::PropVal, want: &str) -> bool {
     matches!(value, ir::PropVal::Lit(v) if v.trim().trim_matches('\'').eq_ignore_ascii_case(want))
 }
 
+/// Whether host field control property `name` = `value` is one of the literals of ListNewLineExtraCodeCodedLiteralProperties.al
+/// (issue 9655): Editable = true, Visible = false or Style = None. The one list the gate (`coded_wide_control_prop`, with the
+/// binding rule of `coded_extra_shape_as`), the flag (`coded_literal_control_props`) and the refused SetValue
+/// (`coded_expressions_true`) read.
+fn literal_prop(name: &str, value: &ir::PropVal) -> bool {
+    match name {
+        "editable" => lit(value, "true"),
+        "visible" => lit(value, "false"),
+        "style" => lit(value, "none"),
+        _ => false,
+    }
+}
+
 impl Session {
     /// Whether host page property `(name, value)`, beyond `pinned_property`, is one the repro of 9602 and the page cell declare
     /// (:1304, :1318): Caption, Editable = true, Extensible = false.
@@ -1100,17 +1117,16 @@ impl Session {
     }
 
     /// Whether a field control of page `page` carries one of the literals of ListNewLineExtraCodeCodedLiteralProperties.al
-    /// (issue 9655): Editable = true, Visible = false or Style = None.
+    /// (issue 9655): Editable = true, Visible = false or Style = None (`literal_prop`).
     pub(super) fn coded_literal_control_props(page: &ir::Page) -> bool {
-        page.controls.iter().any(|c| {
-            c.kind == ir::ControlKind::Field
-                && c.props.iter().any(|(k, v)| match k.as_str() {
-                    "editable" => lit(v, "true"),
-                    "visible" => lit(v, "false"),
-                    "style" => lit(v, "none"),
-                    _ => false,
-                })
-        })
+        page.controls
+            .iter()
+            .any(|c| c.kind == ir::ControlKind::Field && Self::carries_literal(c))
+    }
+
+    /// Whether field control `c` carries one of the literals of `literal_prop`.
+    fn carries_literal(c: &ir::Control) -> bool {
+        c.props.iter().any(|(k, v)| literal_prop(k, v))
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
@@ -1133,12 +1149,12 @@ impl Session {
             (Place::HostRepeater, "indentationcolumn") => lit(value, "0"),
             (Place::HostField, "applicationarea" | "caption" | "tooltip" | "obsoletetag" | "obsoletereason") => text(),
             // Editable = true, Visible = false and Style = None as literals: ListNewLineExtraCodeCodedLiteralProperties.al
-            // (issue 9655, `coded_literal_control_props`).
-            (Place::HostField, "editable") => lit(value, "false") || lit(value, "true") || pure(),
+            // (issue 9655, `literal_prop`; `coded_extra_shape_as` takes them only on a control bound to a field of Rec).
+            (Place::HostField, "editable") => lit(value, "false") || literal_prop(name, value) || pure(),
             (Place::HostField, "styleexpr") => named(),
-            (Place::HostField, "visible") => lit(value, "false") || pure(),
+            (Place::HostField, "visible") => literal_prop(name, value) || pure(),
             (Place::HostField, "captionclass") => pure(),
-            (Place::HostField, "style") => lit(value, "strong") || lit(value, "none"),
+            (Place::HostField, "style") => lit(value, "strong") || literal_prop(name, value),
             (Place::HostField, "blankzero") => lit(value, "true"),
             (Place::HostField, "drilldown" | "lookup") => lit(value, "false"),
             (Place::HostField, "obsoletestate") => lit(value, "pending"),
@@ -1256,6 +1272,19 @@ impl Session {
             call,
             Some(TestCall::Write(_)) | Some(TestCall::Other(PageMethod::Invoke))
         );
+        // The cells never write a control that carries a literal of `literal_prop` (review of al-runner PR 9666, 2026-11-30
+        // 09:17Z; ReviewNeighbors.al: BC takes such a SetValue on the landing and on the later control).
+        let literal_write = matches!(call, Some(TestCall::Write(_)))
+            && page_of(&self.engine(), st)
+                .controls
+                .get(idx)
+                .is_some_and(Self::carries_literal);
+        if literal_write {
+            return unsupported(
+                "a SetValue into a control of a List page of the shape of the page with code that carries Editable = true, \
+                 Visible = false or Style = None (not measured)",
+            );
+        }
         let refused = (expression(self, "visible") && !self.control_visible(st, idx)?)
             || (acts && expression(self, "editable") && !self.control_editable(st, idx)?)
             || (acts && expression(self, "enabled") && !self.control_enabled(st, idx)?);

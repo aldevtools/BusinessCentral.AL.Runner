@@ -15,6 +15,14 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/9655-literal-prope
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/Neighbors.al");
 
+/// The cells with an OnValidate on the controls that carry the literals (corpus pull request 1754, open, 4 of 4 green on BC
+/// 29.1 in 3 runs), whole, as the neighbor app holds it.
+const VALIDATE: &str =
+    include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralPropertiesValidate.al");
+
+/// The neighbors the review of PR 9666 asks for, each with BC's answer (BC 29.1).
+const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ReviewNeighbors.al");
+
 /// Every cell passes, flagged with the new entry: both controls of the repro, and each literal alone.
 #[test]
 fn issue_9655_literal_property_cells() {
@@ -54,5 +62,38 @@ fn issue_9655_literal_property_neighbors() {
                 _ => panic!("{name}: {r:?}"),
             }
         }
+    }
+}
+
+/// The cells of corpus pull request 1754 pass, flagged with the entry: the literals on controls with an OnValidate of their own.
+#[test]
+fn issue_9666_validate_cells() {
+    let o = super::outside_fb_8712::outcomes(VALIDATE, "LT NY2 Tests");
+    assert_eq!(o.len(), 4);
+    for (name, r, marks) in &o {
+        assert_eq!(*r, Outcome::Pass, "{name}");
+        assert!(
+            marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+            "{name}: {marks:?}"
+        );
+    }
+}
+
+/// A SetValue into the landing or the later control that carries a literal is refused at the call; the literal on a control bound
+/// to a variable keeps main's refusal at the landing's refresh (review of PR 9666, 2026-11-30 09:17Z).
+#[test]
+fn issue_9666_review_neighbors() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ6 Review Nb Tests");
+    assert_eq!(o.len(), 3);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        let want = if name.contains("VariableControl") {
+            "CurrPage.Update on a page that shows no row"
+        } else {
+            "a SetValue into a control of a List page of the shape of the page with code that carries"
+        };
+        assert!(why.starts_with(want), "{name}: {why}");
     }
 }
