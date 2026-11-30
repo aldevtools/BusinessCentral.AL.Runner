@@ -276,7 +276,9 @@ codeunit 88439 "CNN Preview Ignore"
 
 // The manual yes/no preview shape subscribed to shapes 2 to 4 and to "CNN Preview Ignore". Preview binds a new declared local,
 // as in the corpus, except for shape 2, where the test bound the instance Preview runs on, and shape 6, where Preview binds a
-// global. Shape 5 calls "CNN Preview Ignore".Preview, shape 7 its PreviewIgnored.
+// global. Shape 5 calls "CNN Preview Ignore".Preview, shape 7 its PreviewIgnored. Shape 8 binds the global while a local
+// holds it too, shape 9 binds a local that a global holds too, shape 10 binds nothing and previews the instance BindKept
+// bound in an earlier call.
 codeunit 88448 "CNN YesNo Shapes"
 {
     TableNo = "CKK Row";
@@ -321,6 +323,20 @@ codeunit 88448 "CNN YesNo Shapes"
                     BindSubscription(BoundYesNo);
                     GenJnlPostPreview.Preview(BoundYesNo, Row, 2);
                 end;
+            8:
+                begin
+                    WhseActPostYesNo := BoundYesNo;
+                    BindSubscription(BoundYesNo);
+                    GenJnlPostPreview.Preview(BoundYesNo, Row, 2);
+                end;
+            9:
+                begin
+                    WhseActPostYesNo := BoundYesNo;
+                    BindSubscription(WhseActPostYesNo);
+                    GenJnlPostPreview.Preview(WhseActPostYesNo, Row, 2);
+                end;
+            10:
+                GenJnlPostPreview.Preview(BoundYesNo, Row, 2);
             7:
                 begin
                     BindSubscription(WhseActPostYesNo);
@@ -331,6 +347,46 @@ codeunit 88448 "CNN YesNo Shapes"
                 GenJnlPostPreview.Preview(WhseActPostYesNo, Row, Shape);
             end;
         end;
+    end;
+
+    // The measured Preview (CallPaths.al :398-405): its first statement binds a new declared local.
+    procedure PreviewFirstBindsLocal(var Row: Record "CKK Row")
+    var
+        WhseActPostYesNo: Codeunit "CNN YesNo Shapes";
+        GenJnlPostPreview: Codeunit "CNN Preview Shapes";
+    begin
+        BindSubscription(WhseActPostYesNo);
+        GenJnlPostPreview.Preview(WhseActPostYesNo, Row, 2);
+    end;
+
+    // As PreviewFirstBindsLocal, but the first statement binds a global.
+    procedure PreviewFirstBindsGlobal(var Row: Record "CKK Row")
+    var
+        GenJnlPostPreview: Codeunit "CNN Preview Shapes";
+    begin
+        BindSubscription(BoundYesNo);
+        GenJnlPostPreview.Preview(BoundYesNo, Row, 2);
+    end;
+
+    // As PreviewFirstBindsLocal, but the binding of the new declared local is the second statement.
+    procedure PreviewSecondBindsLocal(var Row: Record "CKK Row")
+    var
+        WhseActPostYesNo: Codeunit "CNN YesNo Shapes";
+        GenJnlPostPreview: Codeunit "CNN Preview Shapes";
+        Shape: Integer;
+    begin
+        Shape := 2;
+        BindSubscription(WhseActPostYesNo);
+        GenJnlPostPreview.Preview(WhseActPostYesNo, Row, Shape);
+    end;
+
+    // Binds a new declared local and keeps it in a global, so the binding outlives this call (shape 10 previews it).
+    procedure BindKept()
+    var
+        WhseActPostYesNo: Codeunit "CNN YesNo Shapes";
+    begin
+        BindSubscription(WhseActPostYesNo);
+        BoundYesNo := WhseActPostYesNo;
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"CNN Preview Shapes", 'OnRunPreviewCaller', '', false, false)]
@@ -639,5 +695,78 @@ codeunit 88449 "CNN Path Neighbors"
         Header(Row);
         Commit();
         asserterror YesNo.Preview(Row, 7);
+    end;
+
+    // Path (18) with Preview binding the global while a declared local holds the same instance.
+    [Test]
+    procedure Preview_BindsGlobalAlsoInLocal()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.Preview(Row, 8);
+    end;
+
+    // Path (18) with Preview binding a declared local whose instance a global of the yes/no codeunit holds too.
+    [Test]
+    procedure Preview_BindsLocalOfGlobal()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.Preview(Row, 9);
+    end;
+
+    // Path (18) with the binding made by an earlier call of the same instance at the same depth (BindKept), not by Preview.
+    [Test]
+    procedure Preview_BindingFromEarlierCall()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        YesNo.BindKept();
+        asserterror YesNo.Preview(Row, 10);
+    end;
+
+    // Path (18) in the codeunits of this app, as measured: Preview's first statement binds a new declared local.
+    [Test]
+    procedure Preview_FirstBindsLocal()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.PreviewFirstBindsLocal(Row);
+    end;
+
+    // Path (18) with Preview's first statement binding a global, not a declared local.
+    [Test]
+    procedure Preview_FirstBindsGlobal()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.PreviewFirstBindsGlobal(Row);
+    end;
+
+    // Path (18) with the binding of the new declared local as Preview's second statement.
+    [Test]
+    procedure Preview_SecondBindsLocal()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.PreviewSecondBindsLocal(Row);
     end;
 }

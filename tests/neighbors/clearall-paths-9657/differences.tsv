@@ -25,3 +25,4 @@ CNP Path Test::Preview_NeverCalled_OwnerWritesInOnRun_AfterCommit	ASSUMED clear-
 CNP Path Test::Preview_NeverCalled_OwnerRunsInOnRun_AfterCommit	ASSUMED clear-all-uncalled-register-tree (open corpus PR 1723)
 CNP Path Test::Preview_NeverCalled_OwnerRunsInOnRun_HolderRunsInOnRun_AfterCommit	ASSUMED clear-all-uncalled-register-tree (open corpus PR 1723)
 CNP Path Test::PreviewNoRaise_NeverCalled_OwnerRunsInOnRun_AfterCommit	ASSUMED clear-all-uncalled-register-tree (open corpus PR 1723)
+CNN Path Neighbors::Preview_FirstBindsLocal	ASSUMED clear-all-uncalled-register-tree (open corpus PR 1723) the measured Preview shape in the codeunits of this app

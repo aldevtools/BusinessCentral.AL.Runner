@@ -59,17 +59,17 @@ pub(crate) struct Binding {
     pub bound_in: Option<BoundIn>,
 }
 
-/// The frame whose `BindSubscription` made a [`Binding`] (read by the posting preview's call path,
+/// The call whose `BindSubscription` made a [`Binding`] (read by the posting preview's call path,
 /// `Session::preview_subscriber`).
 #[derive(Clone, Copy)]
 pub(crate) struct BoundIn {
     /// Its index in `Session::call_stack`.
     pub frame: usize,
-    /// The instance it runs on, compared by address only.
-    pub binder: *const RefCell<Instance>,
-    /// A declared local of the frame's routine (not a parameter, not the return value), declared as the instance's
-    /// codeunit, held the instance bound.
-    pub declared_local: bool,
+    /// Its serial (`CallFrame::serial`): a later call at the same index has another one.
+    pub serial: u64,
+    /// The statement was the first of the routine and bound a new declared local
+    /// (`Session::binds_new_declared_local`).
+    pub new_declared_local: bool,
 }
 
 /// The error of a failed `BindSubscription` statement, code `EventBinding`.
@@ -218,6 +218,7 @@ impl Session {
             routine,
             pos: al_ir::NO_POS,
             instance: std::ptr::null(),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
@@ -876,14 +877,14 @@ impl Session {
             .collect()
     }
 
-    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`; `declared_local`: a declared local of the
-    /// calling routine holds the codeunit ([`BoundIn::declared_local`]).
+    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`; `new_declared_local`: see
+    /// [`BoundIn::new_declared_local`].
     pub(crate) fn subscription(
         &mut self,
         bind: bool,
         cu: Value,
         ret_used: bool,
-        declared_local: bool,
+        new_declared_local: bool,
     ) -> Result<Value, Signal> {
         let Value::Codeunit(rc) = cu else {
             return unsupported(format!("BindSubscription of {}", cu.describe()));
@@ -930,8 +931,8 @@ impl Session {
                 outside_subscriber: self.events.subscriber_stack.is_empty(),
                 bound_in: (self.call_stack.len().checked_sub(1)).map(|frame| BoundIn {
                     frame,
-                    binder: self.call_stack[frame].instance,
-                    declared_local,
+                    serial: self.call_stack[frame].serial,
+                    new_declared_local,
                 }),
             });
             self.note_page_binding(&inst);

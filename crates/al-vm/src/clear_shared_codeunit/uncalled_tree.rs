@@ -252,6 +252,8 @@ const fn library(held: Held, guarded: bool, via_public: bool, test_locals: u8) -
 /// The references to the owner instance when its `Run` begins in a measured path: the one variable that holds it (1650
 /// runs the owner only through the declared variable: ClearSharedCodeunitNeverCalledShapes.al LocalProc :617, LocalOwner
 /// :682) and the receiver moved into the Run. A parameter copy, a variable of the test or of another codeunit adds one.
+/// The same two hold the instance Preview binds when its `BindSubscription` runs: the new declared local and the argument
+/// moved into the call (CallPaths.al :398-405, `Session::binds_new_declared_local`).
 const HELD_AT_RUN: usize = 2;
 
 impl Session {
@@ -338,8 +340,35 @@ impl Session {
         }
     }
 
+    /// Whether the `BindSubscription` frame `f` runs now binds a new declared local, as Preview does (CallPaths.al :398-405,
+    /// its first statement `BindSubscription(WhseActPostYesNo)` on a declared local): the statement that runs is the first
+    /// of the routine, in the statement form, its argument a declared local itself (`Expr::Load(Place::Local(l))`), and
+    /// that local is the one variable that holds `rc` ([`Session::held_by`], [`HELD_AT_RUN`]: the local and the argument
+    /// moved into the call). At the first statement nothing of the routine ran on the local yet.
+    pub(crate) fn binds_new_declared_local(&self, f: &Frame, rc: &Rc<RefCell<Instance>>) -> bool {
+        use al_ir::{Arg, Expr, Stmt};
+        let r = &self.engine.program.objects[f.object].routines[f.routine];
+        let at = self.call_stack.last().map(|c| c.pos);
+        match r.body.stmts().as_slice() {
+            [
+                Stmt::Pos(p),
+                Stmt::Expr(Expr::Builtin {
+                    id,
+                    receiver: None,
+                    args,
+                    ret_used: false,
+                }),
+                ..,
+            ] if Some(*p) == at && *id == al_builtins::builtin_id::ids::SESSION_BINDSUBSCRIPTION_1 => {
+                matches!(args.as_slice(), [Arg::Value(Expr::Load(place @ al_ir::Place::Local(_)))]
+                    if self.held_by(f, rc, Some(&Arg::Ref(place.clone()))) == Some(Held::RunningLocal))
+            }
+            _ => false,
+        }
+    }
+
     /// How many declared locals of frame `f` (not a parameter, not the return value) declared as `rc`'s codeunit hold `rc`.
-    pub(crate) fn declared_locals_holding(&self, f: &Frame, rc: &Rc<RefCell<Instance>>) -> usize {
+    fn declared_locals_holding(&self, f: &Frame, rc: &Rc<RefCell<Instance>>) -> usize {
         let r = &self.engine.program.objects[f.object].routines[f.routine];
         (f.locals.iter().zip(&r.locals).enumerate())
             .filter(|&(i, (v, s))| i >= r.params && r.ret_local != Some(i) && holds(v, &s.ty, rc))
@@ -490,8 +519,8 @@ impl Session {
     /// (ClearSharedCodeunitCallPaths.al), every fact by equality:
     /// - `s`: a local procedure with an EventSubscriber attribute of `yes_no`'s codeunit ("CNP YesNo Prev".OnRunPreview
     ///   :437-456), a codeunit that states `EventSubscriberInstance = Manual` (:363),
-    ///   on an instance other than `yes_no` whose one binding `BindSubscription` of a declared local of frame `s - 5` made,
-    ///   `s - 5` running on another instance (Preview binds a new declared local, :398-405);
+    ///   on an instance other than `yes_no` whose one binding the call that is frame `s - 5` now made by its first statement,
+    ///   `BindSubscription` of a new declared local, `s - 5` running on another instance (Preview, :398-405; `bound_in`);
     /// - `s - 1`: the event frame of a local procedure of the preview codeunit with exactly the attribute
     ///   `[IntegrationEvent(false, false)]` (OnRunPreview :490-493);
     /// - `s - 2`: a local procedure of a codeunit with no TableNo, no Subtype and not SingleInstance, with no CommitBehavior
@@ -529,15 +558,15 @@ impl Session {
         subscriber && chain && other_yes_no(s - 5, Access::Public) && self.is_test_method_frame(test)
     }
 
-    /// Whether the instance at address `inst` has one binding, made by `BindSubscription` of a declared local in frame `i`,
-    /// which runs on an instance other than `inst`.
+    /// Whether the instance at address `inst` has one binding, made by the call that is frame `i` now (its index and its
+    /// serial) with `BindSubscription` of a new declared local ([`Session::binds_new_declared_local`]), frame `i` running on
+    /// an instance other than `inst`.
     fn bound_in(&self, i: usize, inst: *const RefCell<Instance>) -> bool {
         let mut bindings = (self.events.bindings.iter())
             .filter(|b| b.instance.upgrade().is_some_and(|x| std::ptr::eq(Rc::as_ptr(&x), inst)));
-        let frame = self.call_stack.get(i).map(|f| f.instance);
-        match (bindings.next(), bindings.next(), frame) {
-            (Some(b), None, Some(own)) => b.bound_in.is_some_and(|by| {
-                by.frame == i && std::ptr::eq(by.binder, own) && by.declared_local && !std::ptr::eq(own, inst)
+        match (bindings.next(), bindings.next(), self.call_stack.get(i)) {
+            (Some(b), None, Some(call)) => b.bound_in.is_some_and(|by| {
+                by.frame == i && by.serial == call.serial && by.new_declared_local && !std::ptr::eq(call.instance, inst)
             }),
             _ => false,
         }
