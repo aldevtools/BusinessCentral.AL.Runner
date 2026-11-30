@@ -5,7 +5,7 @@ TablefilterQuotedBlankKept => {
     probe: "format-evaluate/tablefilter-neutral/R7132QuotedBlankForms.al TableFilterEvaluate_QuotedBlankForms (corpus branch al-runtime-rs-staging-r7132): what Evaluate returns and what Format gives back for `''` and `<>''` on Code, Text, an Enum with and without a blank member and an Option.",
     awaiting: Awaiting {
         issues: &[7132, 7165],
-        files: &["tests/al-language/format-evaluate/tablefilter-neutral/R7132QuotedBlankForms.al"],
+        cases: &["no-open-probe:R7132QuotedBlankForms"],
         since: "2026-11-05",
     },
 }

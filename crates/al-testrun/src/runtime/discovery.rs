@@ -462,7 +462,8 @@ pub(super) fn run_pass(
                 session.start_sleep_budget(limit);
                 al_builtins::assumptions::clear_hits();
                 let instance = session.codeunit_instance(oi);
-                let ran = session.call(oi, r, instance, Vec::new());
+                // The discovery pass is one of the test runner's steps (`Session::in_runner_step`).
+                let ran = session.in_runner_step(|s| s.call(oi, r, instance, Vec::new()));
                 let timed_out = watchdog.and_then(super::run::Watchdog::finish).is_some();
                 let marks = al_builtins::assumptions::take_hits();
                 match ran {
@@ -548,7 +549,7 @@ pub(super) fn run_pass(
 /// rows: the run calls its OnRun and runs no method (the file header of corpus:"LT SW OnRun Writes").
 pub(super) fn skip_methods_if_raised(u: &mut Unit, raised: &[(usize, u32)]) {
     if raised.contains(&(u.si, u.id)) {
-        u.run_only = Some(Arc::new(BTreeSet::new()));
+        u.run_only = super::RunOnly::nothing();
     }
 }
 

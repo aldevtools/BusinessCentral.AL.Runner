@@ -92,6 +92,12 @@ impl Session {
         self.runner_host.base
     }
 
+    /// The test runner codeunit (object index) whose OnRun runs the test codeunit now running, the innermost; `None`
+    /// outside a runner codeunit (al-runner's own runner).
+    pub(crate) fn running_test_runner(&self) -> Option<usize> {
+        self.runner_host.runners.last().map(|(o, _)| *o)
+    }
+
     pub(crate) fn enter_test_runner(&mut self, object: usize, inst: Rc<RefCell<Instance>>) {
         self.runner_host.runners.push((object, inst));
     }

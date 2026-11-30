@@ -5,7 +5,7 @@ CuegroupFieldValue => {
     probe: "Corpus pull request 1538 (open), tests/al-language/testpage/GetFieldByControlId.al:742 (CueTypes_ValueByNameAndById on a Card: every type above by its name and by its id, the wide cuegroup's Code and Integer), :856 on a CardPart, :923 on a ListPart, :990 on a List, :1076 on a RoleCenter (not found), and :653 (a Text field on a Card by both); :2116 on a Document page (by its name and by its id), :2166 on the CardPart of :856 read through a Card by its name, and :3159 by its id through the Card's TestPart, :2216 a DateFormula and a wide Boolean on a Card (by both), and :3209 a blank formula and false, head d4684a46; on a local Business Central 29.1, 3 runs.",
     awaiting: Awaiting {
         issues: &[8845],
-        files: &["tests/al-language/testpage/GetFieldByControlId.al"],
+        cases: &[r#"corpus-pr1538:"LT GFI Tests""#, r#"corpus-pr1538:"LT GFI Missing Tests""#, r#"corpus-pr1538:"LT GFI Cue More Tests""#, r#"corpus-pr1538:"LT GFI Kinds Tests""#, r#"corpus-pr1538:"LT GFI Ext Area Tests""#, r#"corpus-pr1538:"LT GFI Owner Tests""#, r#"corpus-pr1538:"LT GFI Cue Review Tests""#],
         since: "2026-11-23",
     },
 }

@@ -5,7 +5,7 @@ CodeunitToVarInterface => {
     probe: "Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1564 (merged at 8d22b51f, not pinned yet): must-not-compile 3833.",
     awaiting: Awaiting {
         issues: &[8980],
-        files: &["tests/must-not-compile/cases/3833-codeunit-to-var-interface-parameter.al"],
+        cases: &["must-not-compile:3833-codeunit-to-var-interface-parameter"],
         since: "2026-11-29",
     },
 }

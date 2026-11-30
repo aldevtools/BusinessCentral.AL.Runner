@@ -5,7 +5,7 @@ PostLeftOtherKeyOnNewLine => {
     probe: "testpage/R7821JournalPostNewLine.al: the repro's page with one, two and three rows, opened with OpenEdit and with Page.Run, on every supported major.",
     awaiting: Awaiting {
         issues: &[7821],
-        files: &["tests/al-language/testpage/R7821JournalPostNewLine.al"],
+        cases: &[r#"corpus-pr1333:"TP R7821 Tests""#],
         since: "2026-11-12",
     },
 }
