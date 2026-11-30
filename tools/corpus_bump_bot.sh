@@ -161,7 +161,7 @@ commit_bump() { # repository, commit, run
   git -C "$r" add -- corpus oracle
   git -C "$r" add -A -- 'metrics/*/not-passing*.txt' 2>/dev/null || true
   git -C "$r" add -A -- 'metrics/*/strict-order-not-run.txt' 2>/dev/null || true
-  git -C "$r" add -- metrics/awaiting-pending.txt
+  git -C "$r" add -A -- metrics/awaiting-pending.txt 2>/dev/null || true
   [ ! -e "$r/$harness" ] || git -C "$r" add -- "$harness"
   # The citations the bump rewrote (checked above: every changed line holds a token).
   [ "${#cited[@]}" = 0 ] || git -C "$r" add -- "${cited[@]}"

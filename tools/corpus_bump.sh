@@ -101,8 +101,9 @@ old_pin_report() {
   dir="$(mktemp -d)"
   (cd "$root" && cargo build --release -q) || die "cargo build --release failed (output above)"
   echo "the pass-rate report of the old pin (for the pass-loss table):"
-  "$root/target/release/al-test-cli" --root "$root" --all-versions --fetch-deps >/dev/null 2>&1 \
-    || die "al-test-cli --all-versions --fetch-deps at the old pin failed: run it to see why"
+  local fetched
+  fetched="$("$root/target/release/al-test-cli" --root "$root" --all-versions --fetch-deps 2>&1)" \
+    || { printf '%s\n' "$fetched" >&2; explain_setup_error "$fetched"; die "al-test-cli --all-versions --fetch-deps at the old pin failed (above)"; }
   "$root/target/release/al-test-cli" --root "$root" --all-versions --no-ratchet --json "$dir/pass-rate.json" \
     >/dev/null 2>&1 || rc=$?
   [ "$rc" -le 1 ] || die "the pass-rate run of the old pin failed (exit $rc)"
