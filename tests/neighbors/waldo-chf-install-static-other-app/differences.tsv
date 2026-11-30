@@ -1,3 +1,3 @@
 # key	entry
-# Main and head: the installs are not placed (main: the import touches everything, so the four installs tie;
-# head: the import meets the port's app B, which has no dependency path to A). No test differs.
+# Main and head: the installs are not placed (main: every xmlport import touches everything; head: a static import of
+# a port of an app the caller does not depend on touches everything, note_footprint_static_import). No test differs.

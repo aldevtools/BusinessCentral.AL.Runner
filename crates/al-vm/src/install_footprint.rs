@@ -436,10 +436,10 @@ const KEPT_METHODS: &[(&str, &[&str])] = &[
     ),
     // The import of an xmlport instance (al-runner issue 6924, the AI Test Toolkit's `ImportAITestSuite` in install
     // code): `SetSource` keeps the InStream on the instance, `Skip` sets the instance's request, and `Import`, in both
-    // forms, meets the port's app (`xp_run` notes the port entered, also a port with no trigger), reads that stream,
-    // runs the port's and the tables' triggers as code (entered, each builtin noted on its own) and reads and writes
-    // rows through the store, which records them (`xmlports/mod.rs`; the safety net of `footprint_check` catches any
-    // other change). What it does is main's behavior, pinned where it runs (instance import and Skip:
+    // forms, reads that stream, runs the port's and the tables' triggers as code (entered, each builtin noted on its
+    // own) and reads and writes rows through the store, which records them (`xmlports/mod.rs`; the safety net of
+    // `footprint_check` catches any other change). A static import of a port of an app the caller does not depend on
+    // touches everything (`note_footprint_static_import`). What it does is main's behavior, pinned where it runs (instance import and Skip:
     // corpus:"LT P112 Xml Tests"/P112_Import_Skip; static import: corpus:"LT XpT Import Options"/Import_Attributes);
     // only the order proof reads this entry.
     // `Export`, `SetDestination`, `Filename`, `ImportFile`, `Run`, `Break`, `BreakUnbound`, `Quit` and every other
@@ -691,6 +691,27 @@ impl crate::Session {
     pub(crate) fn note_footprint_dotnet(&self, clr_type: &str, member: Option<&str>, args: usize, shown: &str) {
         if self.coverage.footprint_on && !dotnet_member_kept(clr_type, member, args) {
             self.note_footprint_everything(|| format!("a .NET call ({shown})"));
+        }
+    }
+
+    /// A static `Xmlport.Import` of xmlport `port` (object index) while a footprint is recorded
+    /// (`xmlports/builtin_calls.rs`): `Import` keeps nothing ([`KEPT_METHODS`]) only for a port of an app the calling
+    /// code's app sees, its own or one it depends on. A port of another app is there only when that app installed first,
+    /// which the runner does not model (an app held back in a unit run keeps its objects), so that import touches
+    /// everything, as every import did before (review of al-runner PR 9816; neighbor app
+    /// `waldo-chf-install-static-other-app`). The instance form names its port's type, so its app is always seen.
+    pub(crate) fn note_footprint_static_import(&self, port: usize) {
+        if !self.coverage.footprint_on {
+            return;
+        }
+        let objects = &self.engine.program.objects;
+        let caller = self.frames.last().map(|&o| objects[o].app);
+        let port_app = objects[port].app;
+        if !caller.is_some_and(|c| crate::platform::objects::app_sees(&self.engine, c, port_app)) {
+            self.note_footprint_object(
+                "static import of an xmlport of an app the calling app does not depend on",
+                port,
+            );
         }
     }
 

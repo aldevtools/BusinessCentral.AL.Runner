@@ -321,9 +321,9 @@ decision 1's own rule. `Xmlport` joins the receivers kept by method. It changes 
   the archive methods and `LoadPackageData` keep touching everything.
 - `Xmlport.SetSource` keeps an InStream on the xmlport instance, `Xmlport.Skip` sets the instance's request, and
   `Xmlport.Import` (instance and static form) reads that stream, runs the port's and the tables' triggers as code, and
-  reads and writes rows through the store, which records them; the safety net of step 1 catches any other change. An
-  import meets the app of the port, also when the port has no trigger: a static import by number finds the port of an
-  app with no dependency path only when that app is installed first.
+  reads and writes rows through the store, which records them; the safety net of step 1 catches any other change. A
+  static import by number keeps nothing only for a port of the calling app or of an app it depends on: the port of an
+  app with no dependency path is there only when that app installed first, so that import touches everything.
   Every other `Xmlport` method (`Export`, `SetDestination`, `Filename`, `ImportFile`, `Run`, `Break`, `BreakUnbound`,
   `Quit`, ...) keeps touching everything. The AI Test Toolkit's `ImportAITestSuite` runs these three in the install of
   a test app of an outside suite (issue 6924), which tied every unordered install of that suite.

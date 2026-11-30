@@ -958,12 +958,12 @@ const INSTANCE_SRC: &str = r#"
     end;
 "#;
 
-/// An import meets the app of the xmlport it runs, also when the port has no trigger and so runs none of that app's code
-/// (review of al-runner PR 9816): on BC a static import of the port of an app with no dependency path to the caller finds
-/// the port only when that app is installed first, so the order proof must see the two apps meet.
+/// A static import keeps nothing only for a port of an app the calling app sees (review of al-runner PR 9816): a port of
+/// an app with no dependency path is there on BC only when that app installed first, so that import touches everything.
+/// Through a dependency (static or instance form) it keeps nothing.
 #[test]
-fn an_xmlport_import_meets_the_app_of_the_port() {
-    let port_app = |dependent: bool| {
+fn a_static_import_of_another_apps_port_touches_everything() {
+    let apps = |dependent: bool| {
         let b = al_sema::workspace::AppSource {
             id: "b".into(),
             ..al_testkit::app_named("B", PORT_APP_SRC)
@@ -975,16 +975,24 @@ fn an_xmlport_import_meets_the_app_of_the_port() {
         }
         vec![b, a]
     };
-    for (routine, dependent) in [("Static", false), ("Instance", true)] {
-        let (mut s, probe, ri) = probe_session_of(al_testkit::compile_apps(port_app(dependent)), routine);
-        let objects = &s.engine.program.objects;
-        let port = objects.iter().find(|o| o.name == "RowImport").expect("port").app;
-        assert_ne!(port, objects[probe].app, "two apps");
+    let why = "a static import of an xmlport of an app the calling app does not depend on (50102)";
+    for (routine, dependent, everything) in [
+        ("Static", false, true),
+        ("Static", true, false),
+        ("Instance", true, false),
+    ] {
+        let (mut s, probe, ri) = probe_session_of(al_testkit::compile_apps(apps(dependent)), routine);
         s.install_footprint_start();
         let inst = s.codeunit_instance(probe);
         s.call(probe, ri, inst, vec![])
             .unwrap_or_else(|e| panic!("{routine}: {e:?}"));
+        s.install_footprint_commit();
         let fp = s.install_footprint_take().expect("recorded");
-        assert!(fp.apps_met.contains(&port), "{routine}: {fp:?}");
+        assert_eq!(
+            fp.everything.contains_key(why),
+            everything,
+            "{routine} {dependent}: {fp:?}"
+        );
+        assert_eq!(fp.touches_everything(), everything, "{routine} {dependent}: {fp:?}");
     }
 }
