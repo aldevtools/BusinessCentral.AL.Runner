@@ -125,7 +125,7 @@ impl crate::Session {
         if self.live_active_instances() == live {
             *self.events.event_stats.active.borrow_mut() = cache;
         }
-        self.rows_left(&before.reads)
+        self.rows_left(&before.reads, &|_, _| false)
     }
 
     /// The session now, for [`Session::code_left`] or [`Session::left_by_stopped_code`].
@@ -146,7 +146,7 @@ impl crate::Session {
             isolated_set,
             active,
         } = &before.fields;
-        let fields = self.rows_left_but(reads, own).or_else(|| {
+        let fields = self.rows_left(reads, own).or_else(|| {
             let keys = [&self.isolated_set_in_test, &self.isolated_written_in_codeunit];
             let count = (
                 self.events.event_stats.active.borrow().clone(),
@@ -226,13 +226,9 @@ impl crate::Session {
         }
     }
 
-    /// The first row of the session field table that differs from `before` ([`Session::left_by_stop`]).
-    fn rows_left(&self, before: &[Seen]) -> Option<String> {
-        self.rows_left_but(before, &|_, _| false)
-    }
-
-    /// [`Session::rows_left`], but a row whose field `own` names as the code's own effect, changed or holding state before.
-    fn rows_left_but(&self, before: &[Seen], own: &dyn Fn(&Self, &str) -> bool) -> Option<String> {
+    /// The first row of the session field table that differs from `before` ([`Session::left_by_stop`]), but a row whose
+    /// field `own` names as the code's own effect, changed or holding state before.
+    fn rows_left(&self, before: &[Seen], own: &dyn Fn(&Self, &str) -> bool) -> Option<String> {
         let rows: Vec<_> = self.seen_rows().into_iter().zip(before).collect();
         let changed = rows.iter().find(|((f, now), then)| {
             let differs = match (*then, now) {
