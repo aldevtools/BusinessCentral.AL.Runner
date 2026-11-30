@@ -132,7 +132,11 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     let miss = lookup::after_run(&CELLS, &f).expect_err("a miss");
     let why = miss.reason("Report.SaveAs as Pdf of report \"X\"");
     assert!(
-        why.contains("Never measured: data items = another tree (measured: one; three top-level; two top-level)"),
+        why.contains(
+            "Never measured: data items = another tree (measured: one; one inside one inside one, the top one breaks as \
+             measured; one inside one inside one, the top one empty as measured; one inside one, the top one breaks as \
+             measured; one inside one, the top one empty as measured; three top-level; two top-level)"
+        ),
         "{why}"
     );
     // A `DefaultLayout = Word` report with OnPreReport saved as Pdf with no dataset row: each value is measured, not
@@ -441,6 +445,151 @@ fn report_save_top_level_items_with_no_row_answer_as_the_probe_measured() {
         },
         after(Format::Pdf, Kind::Rdlc, DataItems::ThreeTopLevel, AnswerForm::Used),
         after(Format::Pdf, Kind::Rdlc, DataItems::TwoTopLevel, AnswerForm::Statement),
+    ] {
+        assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
+    }
+}
+
+/// Nested items whose top-level item yields no row, no dataset row (corpus pull request 1717, reports/layouts-word-render/
+/// WrSaveAsNestedNoRows.al:203-334, :459-615): a Word layout as Pdf answers false with `ReportResultEmpty` in both forms and
+/// marks the assumption. One fact changed each keeps main's answer: a miss, or a row of another assumption.
+#[test]
+fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured() {
+    use al_builtins::assumptions::Assumption;
+    let after = |data_items, answer| Facts {
+        format: Format::Pdf,
+        data_items,
+        answer,
+        rows: Some(Rows::Zero),
+        named: Some(false),
+        dataset_rgba: Some(false),
+        ..base()
+    };
+    let answer = |f: &Facts| lookup::after_run(&CELLS, f).map(|c| (c.answer, c.evidence.marks()));
+    let marks = Some(Assumption::ReportSaveNestedItemsTopEmpty);
+    // The empty-parent value applies only to a run that wrote no dataset row: a run with rows keeps main's value, so the
+    // Html render of a nested tree keeps the rgba column of its row (al-runner PR 9737 review).
+    let tree = Some(DataItems::ParentAndChildTopEmpty);
+    let pre = Facts {
+        data_items: DataItems::ParentAndChild,
+        named: Some(false),
+        dataset_rgba: Some(false),
+        ..base()
+    };
+    let with_rows = pre.with_rows(Rows::Some, tree);
+    assert_eq!(with_rows.data_items, DataItems::ParentAndChild);
+    assert!(lookup::after_run(&CELLS, &with_rows).expect("a row").rgba);
+    assert_eq!(
+        pre.with_rows(Rows::Zero, tree).data_items,
+        DataItems::ParentAndChildTopEmpty
+    );
+    assert_eq!(pre.with_rows(Rows::Zero, None).data_items, DataItems::ParentAndChild);
+    let two = after(DataItems::ParentAndChildTopEmpty, AnswerForm::Used);
+    // Pdf for every way the parent yields no row; Word and Html only for the parent that breaks (corpus pull request 1717,
+    // the cells of "RPT SaveNest No Rows Fmt Tests" and "RPT SaveNest Three Fmt Tests").
+    let breaks = [DataItems::ParentAndChildTopBreaks, DataItems::ThreeLevelsTopBreaks];
+    let empties = [DataItems::ParentAndChildTopEmpty, DataItems::ThreeLevelsTopEmpty];
+    for items in breaks.into_iter().chain(empties) {
+        let formats: &[Format] = if breaks.contains(&items) {
+            &[Format::Pdf, Format::Word, Format::Html]
+        } else {
+            &[Format::Pdf]
+        };
+        for &format in formats {
+            for form in [AnswerForm::Used, AnswerForm::Statement] {
+                let f = Facts {
+                    format,
+                    ..after(items, form)
+                };
+                assert!(matches!(lookup::before_run(&CELLS, &f), Before::Run(_)), "{f:?}");
+                assert_eq!(answer(&f).ok(), Some((Answer::Empty, marks)), "{f:?}");
+            }
+        }
+    }
+    for items in breaks {
+        // Excel answers before the run (main's answer); Xml never reaches the table.
+        let f = Facts {
+            format: Format::Excel,
+            ..after(items, AnswerForm::Used)
+        };
+        assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
+        let f = Facts {
+            kind: Kind::Rdlc,
+            layout: Layout::Rdlc,
+            ..after(items, AnswerForm::Used)
+        };
+        assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
+    }
+    // With a row (not reachable for these reports, whose top item always breaks) the Pdf placeholder of main.
+    let with_row = Facts {
+        rows: Some(Rows::Some),
+        ..two
+    };
+    assert_eq!(
+        answer(&with_row).ok().map(|a| a.0),
+        Some(Answer::Placeholder(Renders::Default))
+    );
+    for f in [
+        after(DataItems::ParentAndChild, AnswerForm::Used),
+        after(DataItems::ParentAndChild, AnswerForm::Statement),
+        after(DataItems::Other, AnswerForm::Used),
+        Facts {
+            format: Format::Word,
+            ..two
+        },
+        Facts {
+            format: Format::Html,
+            ..two
+        },
+        Facts {
+            format: Format::Excel,
+            ..two
+        },
+        Facts {
+            kind: Kind::Rdlc,
+            layout: Layout::Rdlc,
+            ..two
+        },
+        Facts {
+            triggers: Triggers::WithoutOnPost,
+            ..two
+        },
+        Facts {
+            decl: Decl::Legacy,
+            ..two
+        },
+        Facts {
+            extensions: Extensions::OneAddingColumns,
+            ..two
+        },
+        Facts {
+            call: Call::Other,
+            ..two
+        },
+        Facts {
+            call: Call::StaticRecordRef,
+            ..two
+        },
+        Facts {
+            target: Target::File,
+            ..two
+        },
+        Facts {
+            init_triggers: true,
+            ..two
+        },
+        Facts {
+            sole_layout: false,
+            ..two
+        },
+        Facts {
+            selection: Selection::SameKind,
+            ..two
+        },
+        Facts {
+            named: Some(true),
+            ..two
+        },
     ] {
         assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
     }
