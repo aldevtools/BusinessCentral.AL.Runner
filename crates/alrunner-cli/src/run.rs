@@ -1694,8 +1694,7 @@ fn test_inner(
         test_driver: driver,
         // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
         run_only: run_only_picks(a, &selection, &found),
-        // `--parity` (issue 9744): the tests on Microsoft's list do not run, in every entry.
-        disabled_tests: selection.parity.clone(),
+        disabled_tests: selection.parity.clone(), // `--parity` (issue 9744): Microsoft's disabled tests do not run.
         test_data: test_data.as_ref().map(|(d, _)| d.clone()),
         company_data: company_data.clone(),
         workspace_cache: crate::workspace_layer::options(a, &inputs),
