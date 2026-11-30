@@ -593,7 +593,7 @@ impl Session {
                     // too (codeunits/TestCodeunitRunMissing.al). Text and code:
                     // codeunits/TestCodeunitRunErrorTextsAndModels.al:162-196.
                     return Err(self.missing_object_of_run(
-                        crate::missing_object::RunById::CodeunitRun,
+                        crate::missing_object::RunById::CodeunitRun { guarded },
                         i64::from(*n),
                         args.len(),
                     ));
