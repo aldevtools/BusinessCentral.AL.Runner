@@ -1,1 +1,5 @@
 # key	entry
+# Two apps with no dependency path. D1 reads D2's codeunit in CodeUnit Metadata. BC lists it only when D2 installed first
+# (corpus PR 1730: no row of an app installed later). Main (the read touches everything; both orders tried) and head (the
+# read meets D2; both orders tried) refuse the log readers the same way: no row differs.
+<baseline>	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3)

@@ -1,1 +1,6 @@
 # key	entry
+# Two apps with no dependency path. D1 reads the caption of D2's codeunit (CalcFields of a lookup on AllObjWithCaption).
+# BC shows that row only when D2 installed first (corpus PR 1608 AoCheck). Main shows it in both orders: a false pass.
+# Head meets D2, proves both orders, and they differ: not run.
+IPO Tests::TiedInstallCalcFieldsTheOtherAppsCodeunitCaption	REFUSED the install order of apps IPO D1, IPO D2 is not known
+<baseline>	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3)

@@ -23,18 +23,6 @@
       "name": "IPC D2",
       "publisher": "IPD Nb",
       "version": "1.0.0.0"
-    },
-    {
-      "id": "9aa36924-0000-4000-8000-000000000003",
-      "name": "IPC D3",
-      "publisher": "IPD Nb",
-      "version": "1.0.0.0"
-    },
-    {
-      "id": "9aa36924-0000-4000-8000-000000000004",
-      "name": "IPC D4",
-      "publisher": "IPD Nb",
-      "version": "1.0.0.0"
     }
   ]
 }
