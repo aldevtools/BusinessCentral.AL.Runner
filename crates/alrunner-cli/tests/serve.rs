@@ -562,21 +562,21 @@ fn memory_stays_bounded_over_fifty_requests_that_change_the_source_every_time() 
     let mut s = Server::start_with(&["--no-download", "--no-test-data"], &[("MIMALLOC_PURGE_DELAY", "0")]);
     s.line();
     let pid = s.child.id();
-    let mut at_10 = 0;
+    let mut rss = Vec::new();
     for i in 0..50 {
         // A changed file every time: the compile is dropped and made again 50 times.
         write(&a, "src/T.al", &format!("{MIXED}\n// request {i}\n"));
         s.send(json!({"command": "runTests", "sourcePaths": [a]}));
         let lines = s.until_summary();
         assert_eq!(lines.last().unwrap()["total"], 2, "{lines:?}");
-        if i == 9 {
-            at_10 = rss_mb(pid);
-        }
+        rss.push(rss_mb(pid));
     }
-    let at_50 = rss_mb(pid);
+    // The lowest of ten requests: one sample can catch a request's memory before it is dropped (on a loaded machine
+    // 74 MB after 10 requests and 265 MB after 50, then back down). A leak raises the lowest one too.
+    let (early, late) = (rss[10..20].iter().min().unwrap(), rss[40..50].iter().min().unwrap());
     assert!(
-        at_50 < at_10 + 60,
-        "resident memory grew from {at_10} MB after 10 requests to {at_50} MB after 50"
+        *late < early + 60,
+        "resident memory grew from {early} MB at requests 11-20 to {late} MB at requests 41-50: {rss:?}"
     );
     s.send(json!({"command": "shutdown"}));
     s.line();
