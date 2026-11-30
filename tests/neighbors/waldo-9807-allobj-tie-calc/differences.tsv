@@ -1,0 +1,6 @@
+# key	entry
+# Two apps with no dependency path; D1 reads Object Name of its own Codeunit row through a lookup FlowField (CalcFields) over
+# AllObjWithCaption. In a tie the unmeasured column is unknown and CalcFields is not a reader that gets main's answer, so the install stops.
+# New refusal of a shape main runs: open design question for the reviewer (see the PR body, Main kept).
+<baseline>	ASSUMED allobj-in-install,allobjwithcaption-tabledata-columns (corpus PR 1608)
+AOK Tests::TiedInstallReadsTheOwnCodeunitName	REFUSED AOK D1 Log row not found

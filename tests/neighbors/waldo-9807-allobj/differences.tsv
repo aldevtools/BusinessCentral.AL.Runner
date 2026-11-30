@@ -1,1 +1,5 @@
 # key	entry
+# Two apps with no dependency path read AllObj and AllObjWithCaption in install code (al-runner issue 9807, corpus PR 1608).
+# Main lists a table of an app installed later; head leaves it out (Y79InstallUnrelated.al AoCheck, corpus PR 1608).
+<baseline>	ASSUMED allobj-in-install (corpus PR 1608)
+AO Tests::InstallDoesNotSeeATableOfAnAppInstalledLater	ASSUMED allobj-in-install (corpus PR 1608)

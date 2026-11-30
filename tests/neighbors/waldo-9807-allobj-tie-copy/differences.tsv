@@ -1,0 +1,6 @@
+# key	entry
+# Two apps with no dependency path; D1 reads Object Name of its own Codeunit row from a := copy of the buffer. In a tie the unmeasured
+# column is unknown, and only a read of the buffer that holds the row gets main's answer (PR 9795 round 7 rule), so the install stops.
+# New refusal of a shape main runs: open design question for the reviewer (see the PR body, Main kept).
+<baseline>	ASSUMED allobj-in-install (corpus PR 1608)
+AOY Tests::TiedInstallReadsTheOwnCodeunitName	REFUSED AOY D1 Log row not found

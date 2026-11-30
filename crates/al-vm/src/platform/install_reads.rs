@@ -413,7 +413,10 @@ impl InstallListing {
             let entries = kept
                 .iter()
                 .flatten()
-                .filter(|r| self.row_app(t, spec, view, r).is_some_and(|(_, s)| s != AppState::After))
+                .filter(|r| {
+                    self.row_app(t, spec, view, r)
+                        .is_some_and(|(_, s)| s != AppState::After)
+                })
                 .map(|r| {
                     let mut row = (*r).clone();
                     if tie && !spec.whole_row(t, r) {
