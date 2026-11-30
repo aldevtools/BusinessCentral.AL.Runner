@@ -129,14 +129,19 @@ pub(super) enum Read<'a> {
     Filtered(&'a [FieldFilter]),
 }
 
-/// A provider table as an install session reads it: the test session's listing, the apps its rows name, and the last read
-/// worked out (the reads of one Find and its Next calls are worked out once).
+/// A provider table as an install session reads it: the test session's listing, the apps its rows name, and the last
+/// reads worked out (the reads of one Find and its Next calls are worked out once, also with other reads in the loop).
 pub(super) struct InstallListing {
     full: Listed,
     /// The app (index in `Program::apps`) each value of the app column names; the platform's objects name none.
     apps: HashMap<[u8; 16], u32>,
-    last: Option<(OwnedRead, InstallView, Rc<Met>)>,
+    /// The last reads worked out, newest last; at most [`READS_KEPT`].
+    last: Vec<(OwnedRead, InstallView, Rc<Met>)>,
 }
+
+/// How many reads an [`InstallListing`] keeps worked out: a scan of a big listing (AllObj) is not repeated for each Next
+/// of a loop that reads the table again inside.
+const READS_KEPT: usize = 4;
 
 /// What one read could keep of the test session's listing.
 struct Met {
@@ -214,7 +219,7 @@ impl Providers {
             std::collections::hash_map::Entry::Vacant(e) => e.insert(InstallListing {
                 full: self.listed(t, kind)?,
                 apps: self.app_keys(spec.by_package),
-                last: None,
+                last: Vec::new(),
             }),
         };
         let met = listing.met(t, spec, &view, &read);
@@ -314,10 +319,7 @@ impl InstallListing {
     /// filters do not decide a row (a filter whose match is not pinned) keeps every row, and so does a scan of a listing
     /// with a poisoned row (its values are not known).
     fn met(&mut self, t: &TableDef, spec: &Spec, view: &InstallView, read: &Read<'_>) -> Rc<Met> {
-        if let Some((last, v, m)) = &self.last
-            && v == view
-            && last.is(read)
-        {
+        if let Some((_, _, m)) = self.last.iter().find(|(r, v, _)| v == view && r.is(read)) {
             return m.clone();
         }
         let mut kept: Vec<Option<&Row>> = Vec::new();
@@ -378,7 +380,10 @@ impl InstallListing {
             met.own = Some(Listed::Own(Rc::new(Mat::new(t, entries))));
         }
         let met = Rc::new(met);
-        self.last = Some((OwnedRead::of(read), view.clone(), met.clone()));
+        if self.last.len() == READS_KEPT {
+            self.last.remove(0);
+        }
+        self.last.push((OwnedRead::of(read), view.clone(), met.clone()));
         met
     }
 
