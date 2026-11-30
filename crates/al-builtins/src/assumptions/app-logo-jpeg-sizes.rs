@@ -5,7 +5,7 @@ AppLogoJpegSizes => {
     probe: "Corpus PR 1594: the four logos above on majors 27, 28 and 29 (the bump pins Height, Width and the logo's bytes on 28 too; it does not pin the Mime Type or the icon's bytes (Ignore at 12c6a982), so after the bump those clauses stay under this entry); the other columns of the logo's Media row (a 'columns' observation as UsAppLogoJpeg.al has); the Mime Type on Windows major 28; and logos with another JFIF header (units 1, 96 dpi as System.Drawing writes it), other sizes, and other encodings.",
     awaiting: Awaiting {
         issues: &[9111],
-        files: &["tests/al-language-onprem/session-system/UsAppLogoJpegSizes.al"],
+        cases: &[r#"corpus-pr1594:"LT US App Logo Jpeg Sizes""#],
         since: "2026-11-28",
     },
 }

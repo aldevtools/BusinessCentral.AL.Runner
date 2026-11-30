@@ -76,6 +76,7 @@ impl Session {
             Some(Value::Codeunit(rc)) if id == ids::CODEUNIT_RUN_1 => {
                 self.codeunit_run_noting_caller(rc, receiver, &values, ret_used, f)
             }
+            None if id == ids::CODEUNIT_RUN_3 => self.codeunit_run_by_id_noting_caller(&values, ret_used, f),
             recv => self.codeunit_run(id, recv, &values, ret_used),
         }
     }
@@ -355,7 +356,8 @@ impl Session {
         };
         keep.extend(self.clear_all_in_place(object, &site, &keep)?);
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
-        let fresh = self.slot_defaults(&o.globals);
+        let fresh = self.cleared_slot_defaults(&o.globals);
+        self.marked_wrote(&f.instance);
         let mut inst = f.instance.borrow_mut();
         for (i, v) in fresh.into_iter().enumerate() {
             if !keep.contains(&i) {
@@ -398,7 +400,7 @@ impl Session {
                         .collect();
                     let ext_globals = ext.borrow().globals.clone();
                     self.clear_all_bound_globals(&ext_globals, &keep, false)?;
-                    let fresh = self.slot_defaults(&eo.globals);
+                    let fresh = self.cleared_slot_defaults(&eo.globals);
                     let mut ei = ext.borrow_mut();
                     for (i, v) in fresh.into_iter().enumerate() {
                         if keep.contains(&i) {
@@ -462,7 +464,7 @@ impl Session {
                         .into(),
                 ));
             }
-            let fresh = self.slot_defaults(&o.globals);
+            let fresh = self.cleared_slot_defaults(&o.globals);
             let mut b = rc.borrow_mut();
             for (k, nv) in fresh.into_iter().enumerate() {
                 if k < b.globals.len() {
@@ -511,7 +513,7 @@ impl Session {
         }
         for (o, inst) in others {
             let keep = slots(o);
-            let fresh = self.slot_defaults(&objects[o].globals);
+            let fresh = self.cleared_slot_defaults(&objects[o].globals);
             let mut i = inst.borrow_mut();
             for (g, v) in fresh.into_iter().enumerate() {
                 if keep.contains(&g) {
@@ -965,6 +967,7 @@ impl Session {
         for (slot, inst, g) in &f.aliases {
             // The global a `var` parameter of this frame stands for gets the parameter's value: a write (ADR-066
             // amendment 3, R1).
+            self.marked_wrote(inst);
             self.single_wrote(inst, *g);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
@@ -1195,7 +1198,8 @@ impl Session {
     pub(crate) fn global_value(&mut self, i: usize, f: &Frame) -> Result<Value, Signal> {
         self.alias_access(i, f)?;
         if let Some(mark) = &f.instance.borrow().unmeasured {
-            crate::single_unmeasured::read(mark)?;
+            self.single_marked_read(mark)?;
+            self.marked_read(f.object);
         }
         self.single_read(&f.instance, i);
         Ok(f.instance.borrow().globals[i].clone())
@@ -1330,6 +1334,7 @@ impl Session {
         if !self.singletons.contains_key(&object) {
             let inst = self.instance(object);
             self.single_made(object, &inst);
+            self.trial_made(object, &inst);
             self.singletons.insert(object, inst);
         } else if !self.singles_unclaimed.is_empty() {
             self.claim_carried_single(object);
@@ -1820,6 +1825,7 @@ impl Session {
     /// `variant_copy.rs`). `assign` is false for a builtin's write-back.
     pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, assign: bool) -> Result<(), Signal> {
         self.alias_access(i, f)?;
+        self.marked_wrote(&f.instance);
         // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
         let noted = if assign {
             self.single_wrote(&f.instance, i);
@@ -1925,6 +1931,7 @@ impl Session {
                     }
                     if !Rc::ptr_eq(src, &dst) {
                         if let ir::Place::Global(i) = p {
+                            self.marked_wrote(&f.instance);
                             self.single_replaced(&f.instance, *i);
                         }
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).

@@ -150,6 +150,7 @@ pub(crate) fn thaw(session: &mut Session, image: &super::LoginImage) {
             // The image does not carry whether the login bound it outside a subscriber; `false` keeps a carried
             // Option's origin away from its manual subscribers, so such a hand-on refuses instead of running.
             outside_subscriber: false,
+            bound_in: None,
         })
         .collect();
     let fields: Vec<_> = (image.temp_blob_fields.iter())
@@ -287,6 +288,10 @@ fn fill(m: &Maker<'_>) {
                     && let Some(stack) = &e.callstack
                 {
                     al_builtins::errorinfo::set_callstack_of(&Value::Library(kind.clone(), r.clone()), stack);
+                }
+                // An empty XmlNode's mark, in this thread's side table by the new cell (al-builtins xml/emptied.rs).
+                if let super::library::LibraryNode::Empty(Some(how)) = n {
+                    al_builtins::xml::set_emptied_of(r, *how);
                 }
             }
             (Node::Query(q), Made::Query(r)) => {

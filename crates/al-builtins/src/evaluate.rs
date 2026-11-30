@@ -1492,6 +1492,30 @@ pub fn evaluate_variable(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]
     evaluate_with_max(c, a, false, None, false, Place::Variable)
 }
 
+/// `Evaluate` into an IsolationLevel variable of the routine's `var` section (`System.EvaluateIsolationLevelVariable#1`, al-sema
+/// `evaluate_id`): the target carries the shared member list of its declared type (`sysenum::isolation_level_members`), which
+/// `option_text::field` reads; the rest is [`evaluate`]. The shared list lives only during the call: the variable keeps its own,
+/// so a copy of it (into a Variant) is told apart as before.
+pub fn evaluate_isolation_level_variable(
+    c: &mut dyn Ctx,
+    r: Option<&mut Value>,
+    a: &mut [Value],
+) -> Result<Value, Signal> {
+    let own = match a.first() {
+        Some(Value::Option(o, members)) => {
+            let own = members.clone();
+            a[0] = Value::Option(*o, crate::sysenum::isolation_level_members());
+            Some(own)
+        }
+        _ => None,
+    };
+    let result = evaluate(c, r, a);
+    if let (Some(own), Some(Value::Option(o, _))) = (own, a.first()) {
+        a[0] = Value::Option(*o, own);
+    }
+    result
+}
+
 /// The fifth argument of `System.EvaluateOptionField#1` (al-sema `lower/call.rs`): where the fourth, the captions, comes from.
 /// No fifth argument: the field's plain OptionCaption.
 pub mod option_captions {
@@ -2437,7 +2461,7 @@ fn evaluate_with_max(
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,
         // The blank-like texts store the empty formula; garbage fails and leaves the value
-        // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Duration"/Formats, corpus:"Probe DateFormula Duration"/Duration_StandardFormats_ZeroAndMillisecondsOnly, corpus:"Probe DateFormula Leftovers").
+        // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Leftovers").
         // The letters of the global language (corpus:"LT Y62 DateFormula Format", `date_formula_language`).
         // A comparison operator before a slashed date is no formula, with the result used: Filter Tokens.MakeDateFilter gives
         // `<=11/09/26`, `>=11/09/26` and `<=11/09/2026` back unchanged, which needs its Evaluate into a DateFormula to answer

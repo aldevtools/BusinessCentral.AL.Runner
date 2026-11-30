@@ -5,11 +5,7 @@ PartnerLoginEnvInfoPair => {
     probe: "Corpus PR 1571 (aldevtools/BusinessCentral.AL.Language.Tests, merged 2026-11-24, not yet in the pinned corpus), tests/al-language/events/platform-triggers/LmLoginCacheTests.al and tests/al-language-testlibraries/test-framework/login-caches/LmLoginCacheTlTests.al EnvInfo_AfterLogin (cell E1) with the two login subscribers of tests/al-language-xapp-a/LmXaLoginCaches.al in ascending id order (IsSandbox(), then IsSaaS()): the test reads the values each subscriber got. Measured first on a local BC of the newest supported major; corpus CI at corpus commit 75a209af (workflow run 45829421054, the oracle of the next pin bump) passes it on each of the three supported majors in both jobs. The probe measures only that equality: whether its subscribers are the first to fill the memo is not controlled. The next corpus pin bump pins it and deletes this entry.",
     awaiting: Awaiting {
         issues: &[8945],
-        files: &[
-            "tests/al-language/events/platform-triggers/LmLoginCacheTests.al",
-            "tests/al-language-testlibraries/test-framework/login-caches/LmLoginCacheTlTests.al",
-            "tests/al-language-xapp-a/LmXaLoginCaches.al",
-        ],
+        cases: &[r#"corpus-pr1571:"LT LM Login Cache Tests""#, r#"corpus-pr1571:"LT LM Login Cache Tests B""#, r#"corpus-pr1571:"LT LM Login Cache TL Tests""#, r#"corpus-pr1571:"LT LM Login Cache TL Tests B""#],
         since: "2026-11-24",
     },
 }

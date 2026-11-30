@@ -1,0 +1,3 @@
+# key	entry
+IS Events Tests::PartnerDependency_EarlierAppsSubscribers_RunInItsSession	ASSUMED install-company-triggers-all-apps (corpus PR 1589, IsInstallSessionTests.al:89, merged, not pinned)
+IS Events Tests::PartnerDependency_OwnSubscribers_BeforeItsInstallCode	ASSUMED install-company-triggers-all-apps (own subscribers: record/BfInstallTests.al:125-140; the login events through System Application: corpus PR 1589, IsInstallSessionTests.al:65)

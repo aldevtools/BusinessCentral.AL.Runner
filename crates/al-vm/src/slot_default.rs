@@ -39,6 +39,14 @@ impl Session {
     pub(crate) fn slot_defaults(&mut self, slots: &[al_ir::Slot]) -> Vec<Value> {
         slots.iter().map(|s| self.slot_default(s)).collect()
     }
+
+    /// The values `ClearAll` leaves in `slots`: the initial values, with each XmlNode marked as cleared, as `Clear` leaves
+    /// it (al-builtins `xml/emptied.rs`; a cleared XmlNode answers fewer members than a never-assigned one).
+    pub(crate) fn cleared_slot_defaults(&mut self, slots: &[al_ir::Slot]) -> Vec<Value> {
+        let fresh = self.slot_defaults(slots);
+        fresh.iter().for_each(al_builtins::xml::mark_cleared);
+        fresh
+    }
 }
 
 /// Calls `f` on the record `v` holds, or on every record element of the array `v` holds.

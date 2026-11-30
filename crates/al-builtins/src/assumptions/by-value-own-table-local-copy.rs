@@ -5,10 +5,7 @@ ByValueOwnTableLocalCopy => {
     probe: "record/filters/ByValueOwnTableLocalCopy.al of corpus PR 1578, merged, not yet pinned: `CallerT`/`CalleeT` (:53-71) and `CallerX`/`CalleeX` (:134-152), cells :163-303. record/filters/ByValueOwnTableViewFacts.al of corpus PR 1638 (merged, not pinned yet): codeunit 73793, cells :338-967, one per view fact, combined (:884) and an undefined key (:926); codeunit 73794, :969-1061, SetLoadFields in a plain caller. Still to measure: Rec, xRec, a global or a parameter of the caller as the argument; `Other.Proc(Item)` on another record; a call from a trigger; an extension calling the base table's or another extension's procedure; a filter in group 1, 3, 5, 6 or 7 or on a FlowField; the caller in a group other than 0 and 2; SetAscending(Field, false); marks with MarkedOnly off; MarkedOnly on without marks; SetAutoCalcFields and ReadIsolation on the caller's record. SetLoadFields keeps main's answer: in the cells :758 and :779 the caller read the row fully before, so AreFieldsLoaded reads Yes in the caller too (codeunit 73794 shows a plain caller's answer depends on that), and they cannot tell whether the copy keeps the load request.",
     awaiting: Awaiting {
         issues: &[8596],
-        files: &[
-            "tests/al-language/record/filters/ByValueOwnTableLocalCopy.al",
-            "tests/al-language/record/filters/ByValueOwnTableViewFacts.al",
-        ],
+        cases: &[r#"corpus-pr1578:"BVO By Value Local Copy Tests""#, r#"corpus-pr1638:"BVF View Facts Tests""#, r#"corpus-pr1638:"BVF Load Fields Tests""#],
         since: "2026-11-27",
     },
 }
