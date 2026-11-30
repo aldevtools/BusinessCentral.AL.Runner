@@ -487,7 +487,7 @@ pub(crate) struct CallSite {
     /// `Session::call_field_reads` says. Empty for almost every call.
     pub field_reads: Box<[(u16, crate::blob_transfer::FieldRead)]>,
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
-    /// argument index (`records::Session::own_local_args`). Empty for almost every call.
+    /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
 }
 
