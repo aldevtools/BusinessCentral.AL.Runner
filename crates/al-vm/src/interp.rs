@@ -1066,7 +1066,7 @@ impl Session {
                 return Err(crate::var_option::heard_publisher_error());
             }
             if let Some(finals) = self.error_finals.take() {
-                self.write_backs(args, finals.into_iter(), &kept, f)?;
+                self.write_backs((object, routine), args, finals.into_iter(), &kept, f)?;
             }
         }
         let (ret, finals) = match (result, try_call) {
@@ -1084,7 +1084,7 @@ impl Session {
         };
         let mut finals = finals;
         crate::var_option::heard_finals(&heard, &finals)?;
-        self.write_backs(args, finals.drain(..), &kept, f)?;
+        self.write_backs((object, routine), args, finals.drain(..), &kept, f)?;
         self.return_vec(finals);
         Ok(ret)
     }
@@ -1283,8 +1283,10 @@ impl Session {
     /// out before from it.
     /// Stores the final values of a call's `var` arguments back into the caller's places, except the arguments in `kept`:
     /// those an event publisher no subscriber hears leaves as they were (`var_option::unheard_publisher_caller`).
+    /// `callee`: the object and routine of the call, whose parameter declarations tell the store of each write-back.
     fn write_backs(
         &mut self,
+        callee: (usize, usize),
         args: &[ir::Arg],
         finals: impl Iterator<Item = Value>,
         kept: &[usize],
@@ -1295,13 +1297,17 @@ impl Session {
             if let ir::Arg::Ref(p) = a
                 && !kept.contains(&i)
             {
-                self.write_back(p, v, f)?;
+                let r = &self.engine.program.objects[callee.0].routines[callee.1];
+                let var_recordref = r.locals.get(i).is_some_and(|l| {
+                    crate::recordref_variant::var_recordref_param(&l.ty, r.by_var.get(i) == Some(&true))
+                });
+                self.write_back(p, v, f, Store::CallBack { var_recordref })?;
             }
         }
         Ok(())
     }
 
-    fn write_back(&mut self, p: &ir::Place, v: Value, f: &mut Frame) -> Result<(), Signal> {
+    fn write_back(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
         if let Value::Library(n, cell) = &v {
             if n == "HttpContent" {
                 if let Ok(Value::Library(_, current)) = self.read(p, f) {
@@ -1321,7 +1327,7 @@ impl Session {
         };
         // A `var Text` parameter can stand for a variable of a declared length.
         let v = self.rendered_into_place(p, v, f)?;
-        self.write_as(p, v, f, Store::CallBack)
+        self.write_as(p, v, f, how)
     }
 
     /// The instance a call on codeunit value `i` runs on: the session's
@@ -2048,6 +2054,20 @@ impl Session {
                     copy
                 }
             }
+            // The write-back of a `var` RecordRef parameter hands the callee's handle back as it is
+            // (`recordref_variant::hands_back_handle`).
+            Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h)
+                if crate::recordref_variant::hands_back_handle(how)
+                    && matches!(
+                        self.place_type(p, f),
+                        RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef)
+                    ) =>
+            {
+                let into_var_parameter = self.array_of(p, f) == crate::var_option::ArrayOf::VarParameter;
+                self.variant_refs
+                    .note_handed_back(h, into_var_parameter, self.call_stack.len());
+                Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h.clone())
+            }
             // A RecordRef assigned to a Variant or to another RecordRef: a RecordRef of its own on the same buffer
             // (`recordref_variant.rs`). A builtin's write-back of the receiver keeps its handle.
             Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h)
@@ -2060,7 +2080,8 @@ impl Session {
                 if matches!(self.place_type(p, f), RtType::Variant) {
                     self.variant_refs.variant_copy(h)
                 } else {
-                    self.variant_refs.copy_typed_alias(h)
+                    self.variant_refs
+                        .copy_typed_alias(h, crate::recordref_variant::PairMade::Assignment)
                 }
             }
             // A Blob assigned to a local Variant: the Variant holds a copy (`blob_transfer::moved`), whatever field or holder
