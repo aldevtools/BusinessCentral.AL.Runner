@@ -370,50 +370,42 @@ fn a_company_change_names_its_cause() {
         .position(|o| o.name == "Auto Row")
         .expect("Auto Row") as u32;
     let mut s = Session::new(engine);
+    // The one reason a recorded install session gives when `change` is all it does.
+    let reason_of = |s: &mut Session, change: &dyn Fn(&mut Session)| {
+        s.install_footprint_start();
+        change(s);
+        let fp = s.install_footprint_take().unwrap();
+        let reasons: Vec<&String> = fp.everything.keys().collect();
+        assert_eq!(reasons.len(), 1, "{reasons:?}");
+        reasons[0].clone()
+    };
     let why = "install routine Installer.OnInstallAppPerCompany could not run: X at Installer.Run line 3 (in company CHF, \
                ADR-046 decision 6)";
-    s.install_footprint_start();
-    s.mark_company_unknown("CHF", table, why.to_string());
-    let fp = s.install_footprint_take().unwrap();
-    let reasons: Vec<&String> = fp.everything.keys().collect();
-    assert_eq!(reasons.len(), 1, "{reasons:?}");
-    assert!(reasons[0].contains("Auto Row"), "{reasons:?}");
-    assert!(reasons[0].contains(why), "{reasons:?}");
+    let reason = reason_of(&mut s, &|s| s.mark_company_unknown("CHF", table, why.to_string()));
+    assert!(reason.contains("Auto Row") && reason.contains(why), "{reason}");
 
     // Review of PR 9813, round 1 (LOW 1): install code that was not run at all (al-testrun `install.rs` `refuse`) is not
     // said to have stopped.
     let not_run = "install code Installer.OnInstallAppPerCompany was not run: X (in company EUR, ADR-046 decision 6)";
-    s.install_footprint_start();
-    s.mark_company_unknown("EUR", table, not_run.to_string());
-    let fp = s.install_footprint_take().unwrap();
-    let reasons: Vec<&String> = fp.everything.keys().collect();
-    assert_eq!(reasons.len(), 1, "{reasons:?}");
-    assert!(reasons[0].contains(not_run), "{reasons:?}");
-    assert!(!reasons[0].contains("stopped"), "{reasons:?}");
+    let reason = reason_of(&mut s, &|s| s.mark_company_unknown("EUR", table, not_run.to_string()));
+    assert!(reason.contains(not_run) && !reason.contains("stopped"), "{reason}");
 
     // Review of PR 9813, round 1 (LOW 2): `Database.CopyCompany` also records a copy of a copy (`companies.rs`), so the
     // reason does not say whose copy it is.
-    s.install_footprint_start();
-    s.full_copies.insert("Copy".into());
-    let fp = s.install_footprint_take().unwrap();
-    let reasons: Vec<&String> = fp.everything.keys().collect();
-    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    let reason = reason_of(&mut s, &|s| {
+        s.full_copies.insert("Copy".into());
+    });
     assert!(
-        reasons[0].contains("Database.CopyCompany") && reasons[0].contains("Copy"),
-        "{reasons:?}"
+        reason.contains("Database.CopyCompany") && reason.contains("Copy"),
+        "{reason}"
     );
-    assert!(!reasons[0].contains("session company"), "{reasons:?}");
+    assert!(!reason.contains("session company"), "{reason}");
 
-    s.install_footprint_start();
-    s.full_copies.remove("Copy");
-    let fp = s.install_footprint_take().unwrap();
-    let reasons: Vec<&String> = fp.everything.keys().collect();
-    assert_eq!(reasons.len(), 1, "{reasons:?}");
-    assert!(
-        reasons[0].contains("Copy") && reasons[0].contains("deleted"),
-        "{reasons:?}"
-    );
-    assert!(!reasons[0].contains("session company"), "{reasons:?}");
+    let reason = reason_of(&mut s, &|s| {
+        s.full_copies.remove("Copy");
+    });
+    assert!(reason.contains("Copy") && reason.contains("deleted"), "{reason}");
+    assert!(!reason.contains("session company"), "{reason}");
 }
 
 #[test]
