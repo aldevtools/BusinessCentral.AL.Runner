@@ -1,0 +1,154 @@
+// More neighbors of cells K4 and K5 of corpus PR 1749: the test order, a new key, another isolation, a later codeunit.
+
+// K5's shape, then a third test reads the key: the cells read it in the next test only.
+codeunit 98170 "N15 Third Test Reads"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NB30', 'v1', DataScope::Company);
+    end;
+
+    [Test]
+    procedure B_ReadsNothing()
+    begin
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB30', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+}
+
+// K5's shape in the second test: a read-only test runs first, so the writer is not the codeunit's first test.
+codeunit 98171 "N15 Not First Test"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_ReadsOnly()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB31', DataScope::Company, V);
+    end;
+
+    [Test]
+    procedure B_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NB31', 'v1', DataScope::Company);
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB31', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+}
+
+// K5's shape on a key the install code did not set.
+codeunit 98172 "N15 New Key"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NB32', 'v1', DataScope::Company);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if IsolatedStorage.Contains('NB32', DataScope::Company) then
+            Error('found');
+    end;
+}
+
+// K5's shape under RequiredTestIsolation = Codeunit.
+codeunit 98173 "N15 Codeunit Isolation"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NB33', 'v1', DataScope::Company);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB33', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+}
+
+// K5's shape, then the next test writes the key again and a later codeunit reads it.
+codeunit 98174 "N15 Next Test Writes"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NB34', 'v1', DataScope::Company);
+    end;
+
+    [Test]
+    procedure B_ReadsAndWrites()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB34', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+        IsolatedStorage.Set('NB34', 'v2', DataScope::Company);
+    end;
+}
+
+codeunit 98175 "N15 Later Codeunit Reads"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB34', DataScope::Company, V);
+        if V <> 'v0' then
+            Error('got %1', V);
+    end;
+}

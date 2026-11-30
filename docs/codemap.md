@@ -374,7 +374,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.
-- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner, on the call paths of corpus PRs 1650 and 1723. Entry: `uncalled_tree_pair`, `uncalled_tree_path`, `codeunit_run_noting_caller`, `codeunit_run_by_id_noting_caller`.
+- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of an uncalled shared register tree, TableNo owner (corpus PRs 1650, 1723). Entry: `uncalled_tree_pair`, `uncalled_tree_path`, `codeunit_run_noting_caller`, `codeunit_run_by_id_noting_caller`.
 - `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree (open corpus PR 1672). Entry: `self_tree`.
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
@@ -451,7 +451,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.
 - `raise_to.rs`: `Session::raise_to`, an event raised to some…
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test… Entry: `storage_checkpoint`.
-- `storage_checkpoint/runner_rollback.rs`: Keys, sequences a runner's rollback leaves. Entry: `left`.
+- `storage_checkpoint/runner_rollback.rs`, `storage_checkpoint/hub_rollback.rs`: What Function rollback leaves. Entry: `left`, `restored`.
 - `sequence_start.rs`: Number sequences as a test codeunit's tests… Entry: `SequenceStart`.
 - `setrange_convert.rs`: SetRange/SetFilter values of another type. Entries: `fieldref_setrange_convert`, `record_setrange_convert`.
 - `state_stamp.rs`: Session language, WorkDate. Entry: `Session::state_stamp`.

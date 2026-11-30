@@ -609,12 +609,14 @@ impl Session {
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
         self.note_footprint_storage(method, &slot);
-        // The runner log keeps the writes by name, a Set of a value that is not a Text apart; a read is logged as one
-        // (runner_rollback.rs).
+        // The runner log keeps the writes by name, a Set or SetEncrypted of a value that is not a Text apart; a read is
+        // logged as one (runner_rollback.rs).
+        let text = matches!(args.get(1), Some(Value::Text(_)));
         let logged = match method {
-            "Set" if matches!(args.get(1), Some(Value::Text(_))) => "Set",
+            "Set" if text => "Set",
             "Set" => "SetNotText",
-            "SetEncrypted" => "SetEncrypted",
+            "SetEncrypted" if text => "SetEncrypted",
+            "SetEncrypted" => "SetEncryptedNotText",
             "Delete" => "Delete",
             _ => "Get",
         };

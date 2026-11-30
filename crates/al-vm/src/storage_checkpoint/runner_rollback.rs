@@ -46,11 +46,21 @@ pub(crate) struct Call {
 #[derive(Debug, Default)]
 pub(crate) struct Stretch {
     calls: HashMap<(Kind, Key), Vec<Call>>,
-    commits: u32,
+    pub(crate) commits: u32,
 }
 
 impl Stretch {
-    fn writes(&self, kind: Kind, key: &Key) -> Vec<Call> {
+    /// A stretch whose only calls are `calls` on `key`, with `commits` AL Commit() statements in all.
+    #[cfg(test)]
+    pub(crate) fn of(kind: Kind, key: Key, calls: Vec<Call>, commits: u32) -> Stretch {
+        Stretch {
+            calls: HashMap::from([((kind, key), calls)]),
+            commits,
+        }
+    }
+
+    /// The calls on `key` that change it, in order.
+    pub(crate) fn writes(&self, kind: Kind, key: &Key) -> Vec<Call> {
         let calls = self.calls.get(&(kind, key.clone()));
         calls
             .into_iter()
@@ -61,12 +71,16 @@ impl Stretch {
     }
 }
 
-/// The methods that change a sequence or a slot (`SetNotText`: an `IsolatedStorage.Set` of a value that is not a Text, as
-/// the log names it); every other call (Exists, Current, Contains, Get) reads.
+/// The methods that change a sequence or a slot (`SetNotText`, `SetEncryptedNotText`: an `IsolatedStorage.Set` or
+/// `SetEncrypted` of a value that is not a Text, as the log names it); every other call (Exists, Current, Contains, Get)
+/// reads.
 pub(crate) fn writes(kind: Kind, method: &str) -> bool {
     match kind {
         Kind::Sequence => matches!(method, "Insert" | "Next" | "Range" | "Restart" | "Delete"),
-        Kind::Storage => matches!(method, "Set" | "SetNotText" | "SetEncrypted" | "Delete"),
+        Kind::Storage => matches!(
+            method,
+            "Set" | "SetNotText" | "SetEncrypted" | "SetEncryptedNotText" | "Delete"
+        ),
     }
 }
 

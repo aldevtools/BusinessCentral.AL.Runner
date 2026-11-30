@@ -1,0 +1,13 @@
+# key	entry	version
+# Cells K4 and K5 of corpus PR 1749 (SqNextNoCommit.al, one local BC 29 reading through the hub): the next test reads the
+# key as it was before test a (al-vm storage_checkpoint/hub_rollback.rs). BC 27 and 28 keep main's result.
+Hub Key Test::B_ReadsModuleKey	ASSUMED hub-function-storage (corpus PR 1749)	29
+N15 K4 Module SetEncrypted::B_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
+N15 K5 Company Set::B_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
+N15 Next Test Writes::B_ReadsAndWrites	ASSUMED hub-function-storage (corpus PR 1749)	29
+# No read of the key in OnRun or in test a (the repro's Company key): the gate reads the writes and Commit() statements
+# only, as assumption runner-function-storage does; reads do not change the key.
+N15 No Reads::B_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
+# A third test: the cells read the key in the next test only.
+Hub Key Test::C_ReadsCompanyKey	REFUSED an earlier test of this codeunit, A_Changes, changed isolated storage key 'HUBKEY2'	29
+N15 Third Test Reads::C_Reads	REFUSED an earlier test of this codeunit, A_Changes, changed isolated storage key 'NB30'	29

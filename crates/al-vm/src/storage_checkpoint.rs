@@ -7,9 +7,13 @@
 //! What the rollback of a runner codeunit's Function isolation leaves of a key or sequence the test changed is decided by
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through assumption `runner-function-storage`; the rest is put back and refused (al-runner
-//! issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
+//! issue 8002). Under BC's TestRunnerHub with RequiredTestIsolation = Function the same log decides which keys the end
+//! of a test puts back (`hub_rollback.rs`, assumption `hub-function-storage`, al-runner issue 9815); every other key stays
+//! as the test left it. Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
+//! `restore_hub_keys`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
 
+mod hub_rollback;
 pub(crate) mod runner_rollback;
 pub use runner_rollback::TestEnd;
 
@@ -54,12 +58,13 @@ pub(crate) struct Unmeasured {
     in_body: HashMap<Key, String>,
     /// The NumberSequence log of a test codeunit under the hub's Function isolation (`hub_sequences.rs`).
     pub(crate) hub_log: Option<crate::hub_sequences::Log>,
-    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`).
+    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`, `hub-function-storage`).
     assumed_keys: HashMap<Key, Assumption>,
-    /// The calls of a test codeunit under a runner codeunit's Function isolation (`runner_rollback.rs`).
+    /// The calls of a test codeunit under a runner codeunit's or the hub's Function isolation (`runner_rollback.rs`,
+    /// `hub_rollback.rs`).
     runner_log: Option<runner_rollback::Log>,
     /// Refusals that begin when the next test ends ([`Session::end_next_test_marks`]): of the slots and sequences served
-    /// by assumption `runner-function-storage`, whose cells read them in the next test only.
+    /// by assumption `runner-function-storage` or `hub-function-storage`, whose cells read them in the next test only.
     next_refusals: Vec<(runner_rollback::Kind, Key, String)>,
 }
 
@@ -117,9 +122,10 @@ impl Session {
         }
     }
 
-    /// A test codeunit begins (before its OnRun). Under a test runner codeunit with TestIsolation = Function (`on`) the
-    /// NumberSequence and IsolatedStorage calls of its OnRun and of each test are logged until the codeunit ends, for
-    /// [`Session::restore_storage_checkpoint`]; otherwise no log is kept, also none an earlier codeunit left. The caller
+    /// A test codeunit begins (before its OnRun). Under a test runner codeunit or BC's TestRunnerHub with TestIsolation =
+    /// Function (`on`) the NumberSequence and IsolatedStorage calls of its OnRun and of each test are logged until the
+    /// codeunit ends, for [`Session::restore_storage_checkpoint`] or [`Session::restore_hub_keys`]; otherwise no log is
+    /// kept, also none an earlier codeunit left. The caller
     /// passes `on` only when the tests that run are the codeunit's `[Test]` methods in declaration order from its first one,
     /// none left out between them (al-testrun `run.rs` `runs_from_the_first_test`), so test a is the codeunit's first test.
     pub fn begin_runner_log(&mut self, on: bool) {
@@ -258,7 +264,8 @@ impl Session {
 
     /// A test of the running codeunit ended: what the test before it served for the next test only
     /// ([`Session::refuse_key_after_next_test`]) loses its assumption and is refused from now on. Only al-runner's own
-    /// runner is served (al-testrun `isolation::runner_function_measured`), and it skips no test, so each test ends here.
+    /// runner (al-testrun `isolation::runner_function_measured`) and the hub are served, and they skip no test, so each
+    /// test ends here or in [`Session::restore_hub_keys`].
     fn end_next_test_marks(&mut self) {
         for (kind, key, reason) in std::mem::take(&mut self.unmeasured.next_refusals) {
             match kind {
