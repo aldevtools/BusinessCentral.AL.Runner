@@ -126,19 +126,21 @@ fn store_resources_keep_the_store_rules() {
     assert!(extent.read_sees_write(&row) && row.writes_collide(&row) && !extent.writes_collide(&extent));
 }
 
+/// Whether builtin `name` (`Receiver.Method`, with or without `#n`) touches everything.
+fn touches_everything(name: &str) -> bool {
+    let (r, m) = name.split_once('.').unwrap_or((name, ""));
+    super::builtin_touches_everything(r, m.split('#').next().unwrap_or(m))
+}
+
 #[test]
 fn builtins_outside_the_kept_receivers_touch_everything() {
-    let all = |name: &str| {
-        let (r, m) = name.split_once('.').unwrap_or((name, ""));
-        super::builtin_touches_everything(r, m.split('#').next().unwrap_or(m))
-    };
     for kept in [
         "Record.Insert#2",
         "Text.StrSubstNo",
         "NavApp.GetModuleInfo",
         "Session.CurrentSessionId",
     ] {
-        assert!(!all(kept), "{kept}");
+        assert!(!touches_everything(kept), "{kept}");
     }
     for every in [
         "HttpClient.Send",
@@ -150,22 +152,26 @@ fn builtins_outside_the_kept_receivers_touch_everything() {
         "Media.ImportStream",
         "A.Receiver.Nobody.Named",
     ] {
-        assert!(all(every), "{every}");
+        assert!(touches_everything(every), "{every}");
     }
     // The real names have the `Receiver.Method` shape the classifier reads.
     let names: Vec<&str> = al_builtins::builtin_id::BuiltinId::all().map(|id| id.name()).collect();
-    assert!(names.iter().any(|&n| n.starts_with("HttpClient.") && all(n)));
-    assert!(names.iter().any(|&n| n.starts_with("Record.") && !all(n)));
+    assert!(
+        names
+            .iter()
+            .any(|&n| n.starts_with("HttpClient.") && touches_everything(n))
+    );
+    assert!(
+        names
+            .iter()
+            .any(|&n| n.starts_with("Record.") && !touches_everything(n))
+    );
 }
 
 /// The receivers kept by method (`System`, `Database`, `Blob`, `Query`): a method that reads or writes state the footprint
 /// does not hold touches everything, the encryption key's eight among them (the review of PR 8865, finding M2).
 #[test]
 fn methods_of_receivers_kept_by_method_that_reach_lasting_state_touch_everything() {
-    let all = |name: &str| {
-        let (r, m) = name.split_once('.').unwrap_or((name, ""));
-        super::builtin_touches_everything(r, m)
-    };
     for kept in [
         "System.Format",
         "System.CalcDate",
@@ -173,7 +179,7 @@ fn methods_of_receivers_kept_by_method_that_reach_lasting_state_touch_everything
         "Blob.CreateInStream",
         "Query.Read",
     ] {
-        assert!(!all(kept), "{kept}");
+        assert!(!touches_everything(kept), "{kept}");
     }
     for every in [
         "System.DeleteEncryptionKey",
@@ -195,7 +201,7 @@ fn methods_of_receivers_kept_by_method_that_reach_lasting_state_touch_everything
         "Blob.Export",
         "Query.SaveAsCsv",
     ] {
-        assert!(all(every), "{every}");
+        assert!(touches_everything(every), "{every}");
     }
 }
 
@@ -260,19 +266,37 @@ codeunit 50100 Probe
 "#;
 
 fn run_src(src: &str, routine: &str) -> InstallFootprint {
-    let l = al_testkit::compile(src);
+    run_src_ending(src, routine, false)
+}
+
+/// A session over `src` compiled, with the object index of codeunit `Probe` and the index of its routine `routine`.
+fn probe_session(src: &str, routine: &str) -> (Session, usize, usize) {
+    probe_session_of(al_testkit::compile(src), routine)
+}
+
+/// `probe_session` over the compiled apps `l`.
+fn probe_session_of(l: al_sema::lower::Lowered, routine: &str) -> (Session, usize, usize) {
     let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
     let probe = (engine.program.objects.iter())
         .position(|o| o.name == "Probe")
         .expect("Probe");
-    let mut s = Session::new(engine);
+    let s = Session::new(engine);
     let ri = (s.engine.program.objects[probe].routines.iter())
         .position(|r| r.name == routine)
         .expect("routine");
+    (s, probe, ri)
+}
+
+/// `run_src`, ended as an install session ends (`Session::install_footprint_commit`) when `commit`.
+fn run_src_ending(src: &str, routine: &str, commit: bool) -> InstallFootprint {
+    let (mut s, probe, ri) = probe_session(src, routine);
     s.install_footprint_start();
     let inst = s.codeunit_instance(probe);
     s.call(probe, ri, inst, vec![])
         .unwrap_or_else(|e| panic!("{routine}: {e:?}"));
+    if commit {
+        s.install_footprint_commit();
+    }
     s.install_footprint_take().expect("recorded")
 }
 
@@ -357,6 +381,55 @@ fn a_change_the_recorder_did_not_note_touches_everything() {
     s.call(probe, routine.unwrap_or(0), inst, vec![]).unwrap();
     let fp = s.install_footprint_take().unwrap();
     assert!(!fp.touches_everything(), "{fp:?}");
+}
+
+/// The reason of a company change names its cause (al-runner issue 9808): install code that did not run, or did not
+/// finish, in another company names the tables whose rows there are not known and its own text (routine and why), `Database.CopyCompany` names the
+/// company it made, a delete of such a copy names the company. Report text only: each still touches everything.
+#[test]
+fn a_company_change_names_its_cause() {
+    let l = al_testkit::compile(SRC);
+    let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    let table = (engine.program.objects.iter())
+        .position(|o| o.name == "Auto Row")
+        .expect("Auto Row") as u32;
+    let mut s = Session::new(engine);
+    // The one reason a recorded install session gives when `change` is all it does.
+    let reason_of = |s: &mut Session, change: &dyn Fn(&mut Session)| {
+        s.install_footprint_start();
+        change(s);
+        let fp = s.install_footprint_take().unwrap();
+        let reasons: Vec<&String> = fp.everything.keys().collect();
+        assert_eq!(reasons.len(), 1, "{reasons:?}");
+        reasons[0].clone()
+    };
+    let why = "install routine Installer.OnInstallAppPerCompany could not run: X at Installer.Run line 3 (in company CHF, \
+               ADR-046 decision 6)";
+    let reason = reason_of(&mut s, &|s| s.mark_company_unknown("CHF", table, why.to_string()));
+    assert!(reason.contains("Auto Row") && reason.contains(why), "{reason}");
+
+    // Review of PR 9813, round 1 (LOW 1): install code that was not run at all (al-testrun `install.rs` `refuse`) is not
+    // said to have stopped.
+    let not_run = "install code Installer.OnInstallAppPerCompany was not run: X (in company EUR, ADR-046 decision 6)";
+    let reason = reason_of(&mut s, &|s| s.mark_company_unknown("EUR", table, not_run.to_string()));
+    assert!(reason.contains(not_run) && !reason.contains("stopped"), "{reason}");
+
+    // Review of PR 9813, round 1 (LOW 2): `Database.CopyCompany` also records a copy of a copy (`companies.rs`), so the
+    // reason does not say whose copy it is.
+    let reason = reason_of(&mut s, &|s| {
+        s.full_copies.insert("Copy".into());
+    });
+    assert!(
+        reason.contains("Database.CopyCompany") && reason.contains("Copy"),
+        "{reason}"
+    );
+    assert!(!reason.contains("session company"), "{reason}");
+
+    let reason = reason_of(&mut s, &|s| {
+        s.full_copies.remove("Copy");
+    });
+    assert!(reason.contains("Copy") && reason.contains("deleted"), "{reason}");
+    assert!(!reason.contains("session company"), "{reason}");
 }
 
 #[test]
@@ -563,6 +636,39 @@ fn the_memory_stream_of_generate_hash_keeps_nothing() {
     assert!(!kept("System.IO.FileStream", None, 0));
 }
 
+/// The `MailAddress` calls of Email Account Impl. `ConvertEmailAddress` (the constructor with one argument, then
+/// `Address`) and the other members corpus `AfMailAddress.al` pins keep nothing, though the sidecar serves them. Every
+/// constructor and member it does not pin, and `MailAddressCollection`, still touch everything (al-runner issue 9806).
+#[test]
+fn the_pinned_mail_address_members_keep_nothing() {
+    let kept = super::dotnet_member_kept;
+    let ma = "System.Net.Mail.MailAddress";
+    assert!(kept(ma, None, 1), "MailAddress(String)");
+    assert!(kept(ma, None, 2), "MailAddress(String, String)");
+    for member in ["Address", "DisplayName", "User", "Host", "ToString", "address"] {
+        assert!(kept(ma, Some(member), 0), "{member}");
+    }
+    assert!(!kept(ma, None, 0), "no constructor without arguments");
+    assert!(!kept(ma, None, 3), "MailAddress(String, String, Encoding)");
+    for member in ["Address", "DisplayName", "User", "Host", "ToString"] {
+        assert!(!kept(ma, Some(member), 1), "{member} with an argument");
+    }
+    for member in ["Equals", "GetHashCode", "GetType", "TryCreate"] {
+        assert!(!kept(ma, Some(member), 0), "{member}");
+        assert!(!kept(ma, Some(member), 1), "{member}");
+    }
+    assert!(!kept("System.Net.Mail.MailAddressCollection", None, 0));
+    assert!(!kept("System.Net.Mail.MailAddressCollection", Some("Add"), 1));
+    assert!(
+        !kept("system.net.mail.mailaddress", None, 1),
+        "the type matches exactly"
+    );
+    assert!(
+        !super::dotnet_member_kept_at_stop(ma, None, 1),
+        "the stop still counts the call (amendment 2 is the footprint only)"
+    );
+}
+
 /// Every method kept by name is the method of a real builtin: an entry no builtin has keeps nothing, and the builtin
 /// it meant still touches everything (issue 9046: `DT2Date` was listed as `DT`).
 #[test]
@@ -592,10 +698,6 @@ fn every_kept_method_names_a_builtin() {
 /// neighbor without a pin (`DaTi2Variant`) and every `TaskScheduler` method still touch everything.
 #[test]
 fn date_conversions_keep_nothing() {
-    let all = |name: &str| {
-        let (r, m) = name.split_once('.').unwrap_or((name, ""));
-        super::builtin_touches_everything(r, m)
-    };
     for kept in [
         "System.DT2Date",
         "System.DT2Time",
@@ -606,7 +708,7 @@ fn date_conversions_keep_nothing() {
         "System.Variant2Date",
         "System.Variant2Time",
     ] {
-        assert!(!all(kept), "{kept}");
+        assert!(!touches_everything(kept), "{kept}");
     }
     for every in [
         "System.DaTi2Variant",
@@ -617,7 +719,7 @@ fn date_conversions_keep_nothing() {
         "TaskScheduler.CancelTask",
         "TaskScheduler.SomethingNew",
     ] {
-        assert!(all(every), "{every}");
+        assert!(touches_everything(every), "{every}");
     }
 }
 
@@ -628,16 +730,12 @@ fn date_conversions_keep_nothing() {
 /// The other `CompanyProperty` and `NavApp` methods keep touching everything.
 #[test]
 fn company_property_reads_and_the_caller_callstack_keep_nothing() {
-    let all = |name: &str| {
-        let (r, m) = name.split_once('.').unwrap_or((name, ""));
-        super::builtin_touches_everything(r, m)
-    };
     for kept in [
         "CompanyProperty.DisplayName",
         "CompanyProperty.ID",
         "NavApp.GetCallerCallstackModuleInfos",
     ] {
-        assert!(!all(kept), "{kept}");
+        assert!(!touches_everything(kept), "{kept}");
     }
     for every in [
         "CompanyProperty.UrlName",
@@ -645,7 +743,7 @@ fn company_property_reads_and_the_caller_callstack_keep_nothing() {
         "NavApp.IsInstalling",
         "NavApp.GetArchiveRecordRef",
     ] {
-        assert!(all(every), "{every}");
+        assert!(touches_everything(every), "{every}");
     }
 }
 
@@ -709,4 +807,274 @@ fn company_property_reads_read_the_company_row() {
         !fp.touches_everything() && fp.reads.is_empty() && fp.writes.is_empty(),
         "{fp:?}"
     );
+}
+
+/// Issue 6924 (the install of the CHF test app): `NavApp.GetResource`, `GetResourceAsText`, `GetResourceAsJson` and
+/// `ListResources` read the files of the running app's package, which no install changes; `Xmlport.SetSource`,
+/// `Import` and `Skip` set or run the xmlport instance of the session, whose reads and writes the store records. Every
+/// other `NavApp` and `Xmlport` method keeps touching everything.
+#[test]
+fn app_resources_and_the_xmlport_import_keep_nothing() {
+    for kept in [
+        "NavApp.GetResource",
+        "NavApp.GetResourceAsText",
+        "NavApp.GetResourceAsJson",
+        "NavApp.ListResources",
+        "Xmlport.SetSource",
+        "Xmlport.Import",
+        "Xmlport.Skip",
+    ] {
+        assert!(!touches_everything(kept), "{kept}");
+    }
+    for every in [
+        "NavApp.IsInstalling",
+        "NavApp.GetArchiveRecordRef",
+        "NavApp.LoadPackageData",
+        "Xmlport.Export",
+        "Xmlport.Run",
+        "Xmlport.ImportFile",
+        "Xmlport.Filename",
+        "Xmlport.SetDestination",
+        "Xmlport.Break",
+        "Xmlport.BreakUnbound",
+        "Xmlport.Quit",
+        "Xmlport.SomethingNew",
+    ] {
+        assert!(touches_everything(every), "{every}");
+    }
+}
+
+/// An xmlport import (instance `SetSource` and `Import`, and a `Skip` in `OnBeforeInsertRecord`) as install code runs
+/// it: the rows it writes are recorded writes, and it does not touch everything.
+const XMLPORT_SRC: &str = r#"
+table 50100 Row
+{
+    fields
+    {
+        field(1; Code; Code[20]) { }
+        field(2; Description; Text[50]) { }
+    }
+    keys { key(PK; Code) { } }
+}
+table 50101 Holder
+{
+    TableType = Temporary;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; Id) { } }
+}
+xmlport 50102 RowImport
+{
+    Direction = Import;
+    Format = Xml;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(RowEl; Row)
+            {
+                XmlName = 'Row';
+                fieldattribute(Code; RowEl.Code) { }
+                fieldattribute(Description; RowEl.Description) { }
+                trigger OnBeforeInsertRecord()
+                begin
+                    if RowEl.Code = 'SKIP' then
+                        currXMLport.Skip();
+                end;
+            }
+        }
+    }
+}
+codeunit 50103 Probe
+{
+    procedure Import()
+    var
+        H: Record Holder;
+        Port: XmlPort RowImport;
+        Out: OutStream;
+        Source: InStream;
+    begin
+        H.Data.CreateOutStream(Out);
+        Out.WriteText('<Root><Row Code="A" Description="one"/><Row Code="SKIP" Description="no"/></Root>');
+        H.Data.CreateInStream(Source);
+        Port.SetSource(Source);
+        Port.Import();
+    end;
+}
+"#;
+
+#[test]
+fn an_xmlport_import_records_its_rows_and_keeps_nothing_else() {
+    let fp = run_src_ending(XMLPORT_SRC, "Import", true);
+    assert!(!fp.touches_everything(), "{fp:?}");
+    let row_written = |r: &Lasting| matches!(r, Lasting::Store(Resource::Row(_, 0, _)));
+    assert!(fp.writes.iter().any(row_written), "{fp:?}");
+}
+
+/// The BC 29 overloads that name another app (`GetResource(AppId, ...)`, `ListResources(AppId, ...)`) share the builtin
+/// ids of the kept resource reads, but read a package that is there only when that app is installed. The natives refuse
+/// them (an app id is not a resource name), so no install that calls them is placed. Serving them must take them out of
+/// `NAVAPP_KEPT_METHODS`, or note the app they read.
+const RESOURCE_APP_ID_SRC: &str = r#"
+codeunit 50100 Probe
+{
+    procedure ListOther()
+    var
+        Names: List of [Text];
+        Other: Guid;
+    begin
+        Other := CreateGuid();
+        Names := NavApp.ListResources(Other, '*.txt');
+    end;
+    procedure TextOther()
+    var
+        T: Text;
+        Other: Guid;
+    begin
+        Other := CreateGuid();
+        T := NavApp.GetResourceAsText(Other, 'a.txt');
+    end;
+    procedure StreamOther()
+    var
+        S: InStream;
+        Other: Guid;
+    begin
+        Other := CreateGuid();
+        NavApp.GetResource(Other, 'a.txt', S);
+    end;
+    procedure JsonOther()
+    var
+        J: JsonObject;
+        Other: Guid;
+    begin
+        Other := CreateGuid();
+        J := NavApp.GetResourceAsJson(Other, 'a.json');
+    end;
+}
+"#;
+
+#[test]
+fn the_resource_reads_of_another_app_refuse() {
+    for routine in ["ListOther", "TextOther", "StreamOther", "JsonOther"] {
+        let (mut s, probe, ri) = probe_session(RESOURCE_APP_ID_SRC, routine);
+        let inst = s.codeunit_instance(probe);
+        let r = s.call(probe, ri, inst, vec![]);
+        assert!(matches!(r, Err(crate::Signal::Unsupported(_))), "{routine}: {r:?}");
+    }
+}
+
+/// App B: a table and an import xmlport with no trigger, so none of B's code runs when the port imports.
+const PORT_APP_SRC: &str = r#"
+table 50100 Row
+{
+    fields
+    {
+        field(1; Code; Code[20]) { }
+    }
+    keys { key(PK; Code) { } }
+}
+xmlport 50102 RowImport
+{
+    Direction = Import;
+    Format = Xml;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(RowEl; Row)
+            {
+                XmlName = 'Row';
+                fieldattribute(Code; RowEl.Code) { }
+            }
+        }
+    }
+}
+"#;
+
+/// App A: install code that imports through B's port by number (`Static`, no dependency needed), and with
+/// `INSTANCE_SRC` (A depends on B) through a variable (`Instance`).
+const PORT_CALLER_SRC: &str = r#"
+table 50110 Holder
+{
+    TableType = Temporary;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; Id) { } }
+}
+codeunit 50113 Probe
+{
+    procedure Static()
+    var
+        H: Record Holder;
+        Out: OutStream;
+        Source: InStream;
+    begin
+        H.Data.CreateOutStream(Out);
+        Out.WriteText('<Root><Row Code="A"/></Root>');
+        H.Data.CreateInStream(Source);
+        Xmlport.Import(50102, Source);
+    end;
+    // INSTANCE
+}
+"#;
+
+const INSTANCE_SRC: &str = r#"
+    procedure Instance()
+    var
+        H: Record Holder;
+        Out: OutStream;
+        Port: XmlPort RowImport;
+        Source: InStream;
+    begin
+        H.Data.CreateOutStream(Out);
+        Out.WriteText('<Root><Row Code="A"/></Root>');
+        H.Data.CreateInStream(Source);
+        Port.SetSource(Source);
+        Port.Import();
+    end;
+"#;
+
+/// A static import keeps nothing only for a port of an app the calling app sees (review of al-runner PR 9816): a port of
+/// an app with no dependency path is there on BC only when that app installed first, so that import touches everything.
+/// Through a dependency (static or instance form) it keeps nothing.
+#[test]
+fn a_static_import_of_another_apps_port_touches_everything() {
+    let apps = |dependent: bool| {
+        let b = al_sema::workspace::AppSource {
+            id: "b".into(),
+            ..al_testkit::app_named("B", PORT_APP_SRC)
+        };
+        let mut a = al_testkit::app_named("A", PORT_CALLER_SRC);
+        if dependent {
+            a.dependencies = vec!["b".into()];
+            a.files[0].1 = PORT_CALLER_SRC.replace("    // INSTANCE\n", INSTANCE_SRC);
+        }
+        vec![b, a]
+    };
+    let why = "a static import of an xmlport of an app the calling app does not depend on (50102)";
+    for (routine, dependent, everything) in [
+        ("Static", false, true),
+        ("Static", true, false),
+        ("Instance", true, false),
+    ] {
+        let (mut s, probe, ri) = probe_session_of(al_testkit::compile_apps(apps(dependent)), routine);
+        s.install_footprint_start();
+        let inst = s.codeunit_instance(probe);
+        s.call(probe, ri, inst, vec![])
+            .unwrap_or_else(|e| panic!("{routine}: {e:?}"));
+        s.install_footprint_commit();
+        let fp = s.install_footprint_take().expect("recorded");
+        assert_eq!(
+            fp.everything.contains_key(why),
+            everything,
+            "{routine} {dependent}: {fp:?}"
+        );
+        assert_eq!(fp.touches_everything(), everything, "{routine} {dependent}: {fp:?}");
+    }
 }
