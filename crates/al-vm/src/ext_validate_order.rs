@@ -129,17 +129,16 @@ impl Session {
     /// `ext_triggers`) run the triggers of extensions of one app in the order the assumption covers. Main's id order
     /// stays for every other shape.
     pub(crate) fn note_same_app_ext_order(&self, triggers: &[(usize, usize)]) {
+        if triggers.len() < 2 {
+            return;
+        }
         let objects = &self.engine.program.objects;
         let exts: Vec<usize> = triggers.iter().map(|&(e, _)| e).collect();
         let one_app = exts.windows(2).all(|w| objects[w[0]].app == objects[w[1]].app);
         let mut distinct = exts.clone();
         distinct.sort_unstable();
         distinct.dedup();
-        if exts.len() >= 2
-            && one_app
-            && distinct.len() == exts.len()
-            && same_app_order(objects, &exts) == SameAppOrder::Assumed
-        {
+        if one_app && distinct.len() == exts.len() && same_app_order(objects, &exts) == SameAppOrder::Assumed {
             assume(Assumption::SameAppTableExtOrderById);
         }
     }
