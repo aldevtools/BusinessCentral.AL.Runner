@@ -39,11 +39,11 @@ impl Session {
         let Some(pos) = pos else {
             return Ok(v);
         };
-        if let Value::Record(rc) = &v {
+        if let Value::Record(rc) = &v
+            && let Some(why) = held_back_mark(rc, pos)
+        {
             self.connection_check(rc)?;
-            if let Some(why) = held_back_mark(rc, pos) {
-                return Ok(Value::Unknown(why.into()));
-            }
+            return Ok(Value::Unknown(why.into()));
         }
         self.read_record_field(v, pos)
     }

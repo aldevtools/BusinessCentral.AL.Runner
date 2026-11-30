@@ -566,7 +566,7 @@ pub(crate) enum AuxSite {
         why: String,
     },
     /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
-    /// whose field `*_pos` is read (`Session::held_back_field`) or, without a position, the value; then
+    /// whose field `*_pos` is read (`Session::held_back_side`) or, without a position, the value; then
     /// `records::discarded_xrec_read::compared`.
     HeldBackCompare {
         op: ir::BinOp,
