@@ -397,12 +397,12 @@ enum PageKey {
 enum CalleeParams {
     /// Exactly one, the by-value Record (`OwnLocal(Copy)`, `Describe(Copy)`).
     Record,
-    /// The by-value Record, then an Integer by value (`ByValue_PageTrigger_RowProcRowTwoParams_Group2` :890,
+    /// The by-value Record, then an Integer by value (`ByValue_PageTrigger_RowProcRowTwoParams_Group2` :891,
     /// `DescribeTwo(Copy; Tag: Integer)`).
     RecordAndInteger,
 }
 
-/// The facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit e610440a, open) that
+/// The facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit 535d9a0d, open) that
 /// differ between the cells: the page type (lower case), the page code that makes the call, the `Rec`'s one filter as
 /// its filter group and the position of its field in the primary key (`None`: no filter; 0 is `"Head No."`, 1 `"Line
 /// No."`), its key, and the callee's parameters. [`Session::page_cell`] requires one row by equality.
@@ -416,8 +416,8 @@ struct PageCell {
 
 /// Shape 1 of al-runner issue 8596: the page's `Rec` to a local procedure of the same page, one row per cell.
 const OWN_PROCEDURE_CELLS: &[PageCell] = &[
-    // `ByValue_CardPartLink_OwnLocalProc_FromOnAfterGetRecord` :577, `_ThenEvent` :626,
-    // `ByValue_HostRunModal_SetTableView_CardPart` :661: the part's SubPageLink filter in group 4.
+    // `ByValue_CardPartLink_OwnLocalProc_FromOnAfterGetRecord` :578, `_ThenEvent` :627,
+    // `ByValue_HostRunModal_SetTableView_CardPart` :662: the part's SubPageLink filter in group 4.
     PageCell {
         page_type: "cardpart",
         caller: PageCaller::Trigger("OnAfterGetRecord", None),
@@ -425,7 +425,7 @@ const OWN_PROCEDURE_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::Record,
     },
-    // `_FromOnOpenPage` :592.
+    // `_FromOnOpenPage` :593.
     PageCell {
         page_type: "cardpart",
         caller: PageCaller::Trigger("OnOpenPage", None),
@@ -433,7 +433,7 @@ const OWN_PROCEDURE_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::Record,
     },
-    // `_ViaPageProc` :813 (the Base Application factbox's CalcNoOfRecords).
+    // `_ViaPageProc` :814 (the Base Application factbox's CalcNoOfRecords).
     PageCell {
         page_type: "cardpart",
         caller: PageCaller::ProcFrom("OnAfterGetRecord"),
@@ -441,7 +441,7 @@ const OWN_PROCEDURE_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::Record,
     },
-    // `_ViaPageProc_FromOnOpenPage` :828.
+    // `_ViaPageProc_FromOnOpenPage` :829.
     PageCell {
         page_type: "cardpart",
         caller: PageCaller::ProcFrom("OnOpenPage"),
@@ -449,7 +449,7 @@ const OWN_PROCEDURE_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::Record,
     },
-    // `ByValue_ListPartLink_PageFieldOnValidate_OwnLocalProc` :607.
+    // `ByValue_ListPartLink_PageFieldOnValidate_OwnLocalProc` :608.
     PageCell {
         page_type: "listpart",
         caller: PageCaller::Trigger("OnValidate", Some("field")),
@@ -457,7 +457,7 @@ const OWN_PROCEDURE_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::Record,
     },
-    // `ByValue_PageRec_Group0_OwnLocalProc` :641: Page.Run of a record on the key ByKind with a group 0 filter.
+    // `ByValue_PageRec_Group0_OwnLocalProc` :642: Page.Run of a record on the key ByKind with a group 0 filter.
     PageCell {
         page_type: "list",
         caller: PageCaller::Trigger("OnAfterGetRecord", None),
@@ -469,7 +469,7 @@ const OWN_PROCEDURE_CELLS: &[PageCell] = &[
 
 /// Shape 3 of al-runner issue 8596: `Rec.Proc(Rec)` from a Worksheet's code, one row per cell.
 const ROW_PROC_CELLS: &[PageCell] = &[
-    // `ByValue_PageTrigger_RowProcRow_Group2_StoredRow` :687 and `_Group2_NewLineSetValue` :702.
+    // `ByValue_PageTrigger_RowProcRow_Group2_StoredRow` :688 and `_Group2_NewLineSetValue` :703.
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::Trigger("OnAfterGetCurrRecord", None),
@@ -477,7 +477,7 @@ const ROW_PROC_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::Record,
     },
-    // `_Group0` :720.
+    // `_Group0` :721.
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::Trigger("OnAfterGetCurrRecord", None),
@@ -485,7 +485,7 @@ const ROW_PROC_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::Record,
     },
-    // `ByValue_PageAction_RowProcRow_Group2` :735.
+    // `ByValue_PageAction_RowProcRow_Group2` :736.
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::Trigger("OnAction", Some("action")),
@@ -493,7 +493,7 @@ const ROW_PROC_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::Record,
     },
-    // `ByValue_PageTrigger_RowProcRowTwoParams_Group2` :890: Rec.DescribeTwo(Rec, 7).
+    // `ByValue_PageTrigger_RowProcRowTwoParams_Group2` :891: Rec.DescribeTwo(Rec, 7).
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::Trigger("OnAfterGetCurrRecord", None),
@@ -501,7 +501,7 @@ const ROW_PROC_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::RecordAndInteger,
     },
-    // `ByValue_PageTrigger_RowProcRow_Group2_SecondKeyField` :905: the group 2 filter on "Line No.".
+    // `ByValue_PageTrigger_RowProcRow_Group2_SecondKeyField` :906: the group 2 filter on "Line No.".
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::Trigger("OnAfterGetCurrRecord", None),
@@ -509,7 +509,7 @@ const ROW_PROC_CELLS: &[PageCell] = &[
         key: PageKey::Primary,
         params: CalleeParams::Record,
     },
-    // `ByValue_PageTrigger_ProcNoReceiver_Group2` :751.
+    // `ByValue_PageTrigger_ProcNoReceiver_Group2` :752.
     PageCell {
         page_type: "worksheet",
         caller: PageCaller::ProcFrom("OnAfterGetCurrRecord"),
@@ -534,11 +534,17 @@ enum AdhocFilter {
 }
 
 /// The filters of the cells of the ad hoc key arm (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus
-/// commit e610440a, open; [`Session::temporary_adhoc_key_cell`]), one row per cell, each in filter group 0: no filter
-/// (`ByValue_TemporaryAdHocKey_ToStoredParameter` :783), `"Line No."`, the second primary key field
-/// (`ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter` :844, `SetRange("Line No.", 2, 3)`), and the ad hoc key's
-/// field (`ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter` :867, `SetRange(Note, 'a')`).
-const ADHOC_FILTERS: &[Option<AdhocFilter>] = &[None, Some(AdhocFilter::PrimaryKey(1)), Some(AdhocFilter::AdhocField)];
+/// commit 535d9a0d, open; [`Session::temporary_adhoc_key_cell`]), one row per cell, each in filter group 0: no filter
+/// (`ByValue_TemporaryAdHocKey_ToStoredParameter` :784), `"Line No."`, the second primary key field
+/// (`ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter` :845, `SetRange("Line No.", 2, 3)`), and the ad hoc key's
+/// field (`ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter` :868, `SetRange(Note, 'a')`), and `"Head No."`, the first
+/// primary key field (`ByValue_TemporaryAdHocKeyHeadNoFilter_ToStoredParameter` :923, `SetRange("Head No.", 'T')`).
+const ADHOC_FILTERS: &[Option<AdhocFilter>] = &[
+    None,
+    Some(AdhocFilter::PrimaryKey(1)),
+    Some(AdhocFilter::AdhocField),
+    Some(AdhocFilter::PrimaryKey(0)),
+];
 
 /// Whether `r` is trigger `name` of the page object (`section` `None`) or of a control of `section`.
 fn page_trigger(r: &ir::Routine, name: &str, section: Option<&str>) -> bool {
@@ -845,7 +851,7 @@ impl Session {
         .then_some(page)
     }
 
-    /// `by-value-page-rec`, shape 1 (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus commit e610440a,
+    /// `by-value-page-rec`, shape 1 (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus commit 535d9a0d,
     /// open; al-runner issue 8596): a page hands its own `Rec` (argument `index`, [`ArgOrigin::CallerPageRec`]) to a `local`
     /// procedure of the same page, not an event publisher, called without a receiver (the
     /// callee's instance holds `source` as its `Rec`), in a row of [`OWN_PROCEDURE_CELLS`].
@@ -859,7 +865,7 @@ impl Session {
             && !self.engine.routine_facts(call.callee, call.routine).publisher
     }
 
-    /// `by-value-page-rec`, shape 3 (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus commit e610440a,
+    /// `by-value-page-rec`, shape 3 (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus commit 535d9a0d,
     /// open; al-runner issue 8596): `Rec.Proc(Rec)` (the receiver is `source`, checked by the caller) of the page's source
     /// table, `source` the page's own `Rec` (argument `index`, [`ArgOrigin::CallerPageRec`]), in a row of
     /// [`ROW_PROC_CELLS`].
@@ -869,7 +875,7 @@ impl Session {
     }
 
     /// The view of `s` in every page cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit
-    /// e610440a, open), every fact by equality: each filter on a Normal field; the caller standing in group 0; no ad hoc
+    /// 535d9a0d, open), every fact by equality: each filter on a Normal field; the caller standing in group 0; no ad hoc
     /// key; ascending, no field sorted descending, no marks, MarkedOnly off, no SetLoadFields, and the state
     /// [`plain_state`] names. The filter's group and field and the key are a cell's own ([`PageCell`]).
     fn page_rec_view(&self, s: &RecordState) -> bool {
@@ -1200,7 +1206,7 @@ impl Session {
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter of the procedure of `call`, called by name, has
-    /// the facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit e610440a, open;
+    /// the facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit 535d9a0d, open;
     /// al-runner issue 9662), every fact by equality: a procedure of a codeunit of Subtype Normal called from a test codeunit
     /// (another object); an ad hoc key on one Normal field that is in no key of the table, which `st` stands on
     /// (`SetCurrentKey(Note)`); no filter or the one filter of a row of [`ADHOC_FILTERS`]; the caller standing

@@ -819,17 +819,16 @@ codeunit 50494 "BVPG Tests"
         Callee.Expect(Callee.AdHoc(Temp), 'temp=No key=Kind,Line No. view=VERSION(1) SORTING(Kind,Line No.)');
     end;
 
-    // Neighbor: the filter on "Head No.", the first primary key field, with the ad hoc key, no cell (the key-field cell
-    // filters "Line No."): main's answer, the caller's view.
+    // ByValue_TemporaryAdHocKeyHeadNoFilter_ToStoredParameter: the filter on "Head No.", the first primary key field.
     [Test]
-    procedure TemporaryAdHocKeyHeadNoFilter_ToStoredParameter_KeepsMain()
+    procedure TemporaryAdHocKeyHeadNoFilter_ToStoredParameter_Flagged()
     var
         Temp: Record "BVPG Row" temporary;
     begin
         Callee.Seed();
         AddTemp(Temp);
         Temp.SetRange("Head No.", 'T');
-        Callee.Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Note f={Head No.: T} view=VERSION(1) SORTING(Note) WHERE(Head No.=FILTER(T))');
+        Callee.Expect(Callee.AdHocFiltered(Temp), 'temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)');
     end;
 
     // Neighbor: the test codeunit's own local procedure as the callee, no cell (every cell calls another codeunit): main's

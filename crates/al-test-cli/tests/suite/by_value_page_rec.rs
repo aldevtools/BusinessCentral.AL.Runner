@@ -70,7 +70,7 @@ fn a_temporary_record_with_an_ad_hoc_key_gives_a_stored_parameter_the_primary_ke
         ),
         ("TemporaryDeclaredKey_ToStoredParameter_KeepsMain", PASS, false),
         ("TemporaryAdHocKey_TestCodeunitOwnLocal_KeepsMain", PASS, false),
-        ("TemporaryAdHocKeyHeadNoFilter_ToStoredParameter_KeepsMain", PASS, false),
+        ("TemporaryAdHocKeyHeadNoFilter_ToStoredParameter_Flagged", PASS, true),
         ("TemporaryAdHocKeyOnKeyField_ToStoredParameter_KeepsMain", PASS, false),
     ];
     check(&o, &want);
