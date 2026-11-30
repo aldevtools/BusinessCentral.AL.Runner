@@ -122,18 +122,25 @@ impl Providers {
             // A read after a Modify of Enabled (FK3) is not measured in an install session: it keeps main's provider
             // (the stored row, `feature-key-enabled-modify`) and main's footprint (owner 2026-11-30: no new refusal).
             if !store.stored_rows(cx, t).is_empty() {
-                store.footprint_served_read(t.object, None);
-                return Ok(None);
+                return Ok(mains_answer(store, t, None));
             }
             if filters_unmeasured(t, &read, FEATURE_KEY_MEASURED) {
-                return Ok(mains_answer(store, t));
+                return Ok(mains_answer(
+                    store,
+                    t,
+                    Some(Assumption::ProviderTablesInInstallUnmeasured),
+                ));
             }
             assume(Assumption::FeatureKeyInInstall);
             store.footprint_served_read(t.object, Some(&BTreeSet::new()));
             return Ok(Some(self.feature_key_in_install(t)));
         }
         if filters_unmeasured(t, &read, CODEUNIT_METADATA_MEASURED) {
-            return Ok(mains_answer(store, t));
+            return Ok(mains_answer(
+                store,
+                t,
+                Some(Assumption::ProviderTablesInInstallUnmeasured),
+            ));
         }
         let fresh = self.install_listed.borrow().as_ref().is_none_or(|l| l.view != view);
         if fresh {
@@ -144,7 +151,11 @@ impl Providers {
         let listing = cache.as_ref().expect("built above");
         let met = listing.met(t, &read);
         if met.unmeasured {
-            return Ok(mains_answer(store, t));
+            return Ok(mains_answer(
+                store,
+                t,
+                Some(Assumption::ProviderTablesInInstallUnmeasured),
+            ));
         }
         assume(Assumption::CodeunitMetadataInInstall);
         store.footprint_served_read(t.object, Some(&met.apps));
@@ -198,8 +209,8 @@ impl Providers {
         if let Some(a) = super::host_tables::feature_key_assumption(&self.engine()) {
             assume(a);
         }
-        let entries = self.list_rows(t, Virtual::FeatureKey);
-        let entries = entries
+        let entries = self
+            .list_rows(t, Virtual::FeatureKey)
             .into_iter()
             .map(|e| e.assuming(Assumption::ProviderTablesInInstallUnmeasured))
             .collect();
@@ -249,9 +260,12 @@ fn filters_unmeasured(t: &TableDef, read: &Read<'_>, measured: &[u32]) -> bool {
 }
 
 /// A read in an install session whose shape the probe did not measure: main's provider answers it (`None`) and the read
-/// touches everything, as one outside an install session (owner 2026-11-30, `provider-tables-in-install-unmeasured`).
-fn mains_answer(store: &MemStore, t: &TableDef) -> Option<Listed> {
-    assume(Assumption::ProviderTablesInInstallUnmeasured);
+/// touches everything, as one outside an install session (owner 2026-11-30), marking `assumed` when the shape rests on
+/// one here (`provider-tables-in-install-unmeasured`; FK3 rests on main's `feature-key-enabled-modify`).
+fn mains_answer(store: &MemStore, t: &TableDef, assumed: Option<Assumption>) -> Option<Listed> {
+    if let Some(a) = assumed {
+        assume(a);
+    }
     store.footprint_served_read(t.object, None);
     None
 }
