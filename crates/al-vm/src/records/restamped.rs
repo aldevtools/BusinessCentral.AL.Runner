@@ -49,7 +49,7 @@ pub(crate) enum UnbufferedRead {
 /// A send that gives its row the row version BC gives it (`Session::renumbers_at_read_send`): the new value, and the other
 /// table's row whose send raised the row version sent, with the writes of the transaction to that table in the measured cell.
 pub(crate) struct Renumber {
-    pub(crate) new: i64,
+    new: i64,
     raiser: Raiser,
     raiser_writes: &'static [TxWriteKind],
 }
@@ -58,7 +58,7 @@ impl Session {
     /// The re-reads corpus PR 1613 sends the row with (RowVersionReReadShapes.al `ReRead`): Get, FindFirst, FindSet and
     /// Find('-') through a Record variable, RecordRef.FindFirst (`note_read_for_row_versions`, `send_pending_insert`), of a
     /// buffer `r` with no filter and no mark filter on the primary key, as `ReRead` declares them.
-    pub(crate) fn measured_send_read(&self, method: RecordOp, find_form: Option<&str>, r: &RecordState) -> bool {
+    fn measured_send_read(&self, method: RecordOp, find_form: Option<&str>, r: &RecordState) -> bool {
         (r.filters.is_empty(), r.key, r.marked_only) == (true, 0, false)
             && matches!(
                 (method, self.through_recordref, find_form),
