@@ -16,11 +16,14 @@
 //!   holds the same value after S, every other argument is a plain value or a record (a copy) (al-runner issue 6972: a trigger setup subscriber that answers from its own app's empty
 //!   setup table through a SingleInstance cache leaves the flags as they were), and S entered no codeunit of another app
 //!   that holds state, beyond what the next point allows. A SingleInstance codeunit of another app counts only when S
-//!   changed it (al-runner issue 9574): one of its globals holds another value after S than before (or than a new
-//!   instance holds, when S made it), or the manual bindings changed. Each global compares as a plain value, or as the
-//!   same codeunit instance whose globals compare the same way; any other kind of value counts as changed. Its globals left as they were, the code after S
-//!   reads the same instance whether S ran or not, so entering it changes nothing (a memo the install code filled before
-//!   the event, which S only reads, is such a case).
+//!   changed it (al-runner issue 9574; a subscriber runs in an install exactly when its app installed first,
+//!   install-upgrade/install-triggers/Y79InstallUnrelated.al:119-123, and the SingleInstance state of an install session is
+//!   new per company, record/BfInstallTests.al:97-98): one of its globals holds another value after S than before (or
+//!   than a new instance holds, when S made it), or the manual bindings, the last error (with the count of caught errors)
+//!   or the `Random` state changed. Each global compares as a plain value, or as the same codeunit instance whose globals
+//!   compare the same way; any other kind of value, and an instance the trial cannot borrow, counts as changed. All of it
+//!   left as it was, the code after S reads the same instance whether S ran or not, so entering it changes nothing (a
+//!   memo the install code filled before the event, which S only reads, is such a case).
 //! - **Or S only handed something to `Sender`** (al-runner issue 6644 a, `Sender.Register(MyLogger)` of System
 //!   Application's "Telemetry Loggers"): S entered state of a codeunit of the publisher's app that is not SingleInstance,
 //!   so the change lives in the publisher's instance and ends with it. What the publisher then calls on what S handed
@@ -69,10 +72,14 @@ pub(crate) struct TrialState {
     pub read: BTreeSet<u32>,
     /// Apps whose subscriber handed something to its publisher: their code writes no row until the next app installs.
     pub guarded: BTreeSet<u32>,
-    /// Per SingleInstance codeunit (object index), the state of its globals ([`state_key`]) when the trial started, or
-    /// when the trial made the instance ([`Session::trial_made`]): what `trial_end` compares them with.
-    pub singles: std::collections::HashMap<usize, Vec<Option<Vec<u8>>>>,
+    /// Per SingleInstance codeunit (object index) of an app other than the subscriber's, the state of its globals
+    /// ([`globals_state`]) when the trial started, or when the trial made the instance ([`Session::trial_made`]): what
+    /// `trial_end` compares them with.
+    pub singles: Singles,
 }
+
+/// Per SingleInstance codeunit, the state of its globals ([`globals_state`]).
+pub(crate) type Singles = std::collections::HashMap<usize, Option<Vec<Option<Vec<u8>>>>>;
 
 /// What a trial showed.
 pub(crate) enum Verdict {
@@ -94,6 +101,10 @@ pub(crate) struct Watch {
     outer_on: bool,
     /// The bound instances when the trial started, oldest binding first.
     bound: Vec<InstPtr>,
+    /// The last error and the count of caught errors (caught_errors.rs) when the trial started.
+    last_error: (al_builtins::native::AlError, u64),
+    /// The `Random` state when the trial started ([`Session::random_state`]).
+    random: crate::state_stamp::RandomState,
 }
 
 /// Whether `v` is a plain value whose equality before and after says whether S changed it.
@@ -120,17 +131,15 @@ fn plain(v: &Value) -> bool {
     )
 }
 
-/// The state of each global of `inst` ([`state_key`]).
-fn globals_state(inst: &Inst) -> Vec<Option<Vec<u8>>> {
-    let Ok(i) = inst.try_borrow() else {
-        return Vec::new();
-    };
-    (i.globals.iter())
-        .map(|v| {
-            let mut out = Vec::new();
-            state_key(v, 0, &mut out).then_some(out)
-        })
-        .collect()
+/// The state of each global of `inst` ([`state_key`]); `None` when the instance cannot be borrowed: a state the trial
+/// cannot compare, which counts as changed (`Session::single_changed`).
+fn globals_state(inst: &Inst) -> Option<Vec<Option<Vec<u8>>>> {
+    let i = inst.try_borrow().ok()?;
+    let state = (i.globals.iter()).map(|v| {
+        let mut out = Vec::new();
+        state_key(v, 0, &mut out).then_some(out)
+    });
+    Some(state.collect())
 }
 
 /// Appends a key of `v` that two states share only when they are the same: a plain value by its encoding, a codeunit by
@@ -165,13 +174,17 @@ fn same(a: &Value, b: &Value) -> bool {
 }
 
 impl Session {
-    /// Starts a trial: notes what lasts, and watches the routines S enters.
-    pub(crate) fn trial_start(&mut self) -> Watch {
+    /// Starts a trial of a subscriber of object `subscriber`: notes what lasts, and watches the routines S enters.
+    pub(crate) fn trial_start(&mut self, subscriber: usize) -> Watch {
+        let objects = &self.engine.program.objects;
+        let app = objects[subscriber].app;
         let t = &mut self.events.trial;
         t.depth += 1;
         t.wrote = None;
         t.read.clear();
-        t.singles = (self.singletons.iter()).map(|(o, i)| (*o, globals_state(i))).collect();
+        // Only codeunits of another app: `trial_end` skips those of the subscriber's own app.
+        let other = (self.singletons.iter()).filter(|(o, _)| objects[**o].app != app);
+        t.singles = other.map(|(o, i)| (*o, globals_state(i))).collect();
         let outer_trace = self.coverage.impact.borrow_mut().replace(Touches::default());
         let outer_on = std::mem::replace(&mut self.coverage.impact_on, true);
         Watch {
@@ -184,6 +197,8 @@ impl Session {
             outer_trace,
             outer_on,
             bound: self.bound_now(),
+            last_error: (self.last_error.clone(), self.caught_errors()),
+            random: self.random_state(),
         }
     }
 
@@ -205,22 +220,28 @@ impl Session {
     }
 
     /// Why entering SingleInstance codeunit `object` during the trial may change what the code after it reads, or `None`
-    /// when its globals and the bindings are as they were (module comment; `singles` and `bound` from the trial's start).
-    fn single_changed(
-        &self,
-        object: usize,
-        singles: &std::collections::HashMap<usize, Vec<Option<Vec<u8>>>>,
-        bound: &[InstPtr],
-    ) -> Option<String> {
+    /// when its globals, the bindings, the last error and the `Random` state are as they were (module comment; `singles`
+    /// and `w` from the trial's start).
+    fn single_changed(&self, object: usize, singles: &Singles, w: &Watch) -> Option<String> {
         let obj = &self.engine.program.objects[object];
         let holds = format!("it enters {}, which holds state", obj.name);
-        let (Some(before), Some(now)) = (singles.get(&object), self.singletons.get(&object)) else {
+        let (Some(Some(before)), Some(now)) = (singles.get(&object), self.singletons.get(&object)) else {
             return Some(holds);
         };
-        if self.bound_now() != bound {
+        if self.bound_now() != w.bound {
             return Some(holds);
         }
-        let now = globals_state(now);
+        let kept_error = self.last_error == w.last_error.0 && self.caught_errors() == w.last_error.1;
+        if !kept_error {
+            return Some(format!("{holds}, and changes the last error"));
+        }
+        let kept_random = self.random_state() == w.random;
+        if !kept_random {
+            return Some(format!("{holds}, and changes the Random sequence"));
+        }
+        let Some(now) = globals_state(now) else {
+            return Some(holds);
+        };
         if now.len() != before.len() {
             return Some(holds);
         }
@@ -239,7 +260,7 @@ impl Session {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn trial_end(
         &mut self,
-        w: Watch,
+        mut w: Watch,
         object: usize,
         before: &[Value],
         after: Option<&[Value]>,
@@ -248,7 +269,8 @@ impl Session {
         publisher: usize,
     ) -> Result<Verdict, String> {
         let singles = std::mem::take(&mut self.events.trial.singles);
-        let touched = std::mem::replace(&mut *self.coverage.impact.borrow_mut(), w.outer_trace).unwrap_or_default();
+        let touched =
+            std::mem::replace(&mut *self.coverage.impact.borrow_mut(), w.outer_trace.take()).unwrap_or_default();
         self.coverage.impact_on = w.outer_on;
         if let Some(outer) = self.coverage.impact.borrow_mut().as_mut() {
             outer.extend(&touched);
@@ -335,7 +357,7 @@ impl Session {
                 continue;
             }
             if single {
-                match self.single_changed(o, &singles, &w.bound) {
+                match self.single_changed(o, &singles, &w) {
                     None => continue,
                     Some(why) => return Err(why),
                 }
@@ -453,9 +475,24 @@ mod tests {
         let l = al_testkit::compile("codeunit 50100 Probe { }");
         let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
         s.enable_impact_trace();
-        let w = s.trial_start();
+        let w = s.trial_start(0);
         s.note_indirect_read(7);
         let _ = s.trial_end(w, 0, &[], None, &[], &[], 0);
         assert!(s.take_impact_trace().indirect_reads.contains(&7));
+    }
+
+    /// A SingleInstance codeunit whose globals the trial cannot borrow, at its start and at its end, counts as changed: a
+    /// state the trial cannot compare is never the same (module comment; review of PR 9758, round 1, finding M1).
+    #[test]
+    fn a_single_instance_the_trial_cannot_borrow_counts_as_changed() {
+        let l = al_testkit::compile("codeunit 50100 S { SingleInstance = true; var N: Integer; }");
+        let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        let inst = s.instance(0);
+        s.singletons.insert(0, inst.clone());
+        let held = inst.borrow_mut();
+        let w = s.trial_start(0);
+        let singles = [(0, super::globals_state(&inst))].into();
+        assert!(s.single_changed(0, &singles, &w).is_some());
+        drop(held);
     }
 }

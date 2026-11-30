@@ -52,18 +52,27 @@ impl Session {
         (!self.fault_site_lost && !self.fault_site.is_empty()).then_some(&self.fault_site[..])
     }
 
-    /// A record operation on table `table` (object index, `records/op_inner.rs`): the first one on a table the store's
-    /// access watch watches keeps its call stack.
+    /// A record operation on table `table` (object index, `records/op_inner.rs`): between [`Session::arm_watch_sites`] and
+    /// [`Session::take_watch_sites`], the first one on a table the store's access watch watches keeps its call stack.
     pub(crate) fn note_watch_site(&mut self, table: u32) {
-        if self.store.watches(table) && !self.coverage.watch_sites.contains_key(&table) {
+        let Some(sites) = &self.coverage.watch_sites else {
+            return;
+        };
+        if self.store.watches(table) && !sites.contains_key(&table) {
             let site = self.stack_now();
-            self.coverage.watch_sites.insert(table, site);
+            self.coverage.watch_sites.get_or_insert_default().insert(table, site);
         }
     }
 
-    /// The call stack of the first record operation on each watched table since the last call, and forgets them.
+    /// Starts keeping the call sites of record operations on watched tables (al-testrun `watching_skipped_installs`).
+    pub fn arm_watch_sites(&mut self) {
+        self.coverage.watch_sites = Some(Default::default());
+    }
+
+    /// The call stack of the first record operation on each watched table since [`Session::arm_watch_sites`], and stops
+    /// keeping them.
     pub fn take_watch_sites(&mut self) -> std::collections::BTreeMap<u32, Vec<FaultFrame>> {
-        std::mem::take(&mut self.coverage.watch_sites)
+        self.coverage.watch_sites.take().unwrap_or_default()
     }
 
     /// The call stack now, outermost first.
@@ -84,5 +93,32 @@ impl Session {
         if !deeper_branch_already_seen {
             self.fault_site = now;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Engine, Session};
+
+    /// A record operation on a table the store watches outside `al-testrun`'s watch of skipped installs (the watch of an
+    /// OnRun or a test method) keeps no call site: the coverage state stays at rest (review of PR 9758, round 1, L1).
+    #[test]
+    fn a_watched_table_outside_the_skipped_install_watch_keeps_no_site() {
+        let l = al_testkit::compile(
+            "table 50100 T { fields { field(1; K; Integer) { } } }
+             codeunit 50101 Probe { procedure Read() var R: Record T; begin if R.FindFirst() then; end; }",
+        );
+        let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        let probe = (s.engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let table = (s.engine.program.objects.iter())
+            .position(|o| o.name == "T")
+            .expect("T") as u32;
+        s.store_mut().watch([table].into());
+        let inst = s.codeunit_instance(probe);
+        s.call(probe, 0, inst, vec![]).expect("Read");
+        s.store_mut().watch(Default::default());
+        assert!(crate::install_left::clients::coverage_at_rest(&s.coverage));
     }
 }

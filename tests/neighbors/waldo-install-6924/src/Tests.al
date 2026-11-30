@@ -83,4 +83,26 @@ codeunit 69350 "SI Trial Tests"
         Row.Get('ROW9');
     end;
 
+    [Test]
+    procedure SetsLastErrorInASingleInstance()
+    var
+        Row: Record "SI Trial Row10";
+    begin
+        // B1's install routine 10 writes the last error after raising the event C's subscriber handles
+        Row.Get('ROW10');
+        if Row.LastError <> '' then
+            Error('The last error after the event is %1', Row.LastError);
+    end;
+
+    [Test]
+    procedure DrawsRandomInASingleInstance()
+    var
+        Row: Record "SI Trial Row11";
+    begin
+        // B1's install routine 11 draws after Randomize(1) and the event C's subscriber handles
+        Row.Get('ROW11');
+        if Row.Drawn = 0 then
+            Error('No number was drawn');
+    end;
+
 }

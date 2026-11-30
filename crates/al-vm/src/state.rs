@@ -792,9 +792,9 @@ pub(crate) struct CoverageState {
     pub(crate) footprint_on: bool,
     /// What stopped Company Triggers of a partner app's install session left, and the watch for it (`stop_left.rs`).
     pub(crate) stop_left: crate::stop_left::StopLeft,
-    /// Per table the store's access watch watches (object index), the call stack of the first record operation on it
-    /// (`faultsite.rs`, [`Session::take_watch_sites`]).
-    pub(crate) watch_sites: std::collections::BTreeMap<u32, Vec<crate::FaultFrame>>,
+    /// Per table the store's access watch watches (object index), the call stack of the first record operation on it, from
+    /// [`Session::arm_watch_sites`] to [`Session::take_watch_sites`]; `None` outside (`faultsite.rs`).
+    pub(crate) watch_sites: Option<std::collections::BTreeMap<u32, Vec<crate::FaultFrame>>>,
 }
 
 /// `Language` and `FormatRegion` set on a report variable outside a run.

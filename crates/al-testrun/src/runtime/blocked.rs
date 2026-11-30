@@ -73,7 +73,7 @@ pub(crate) fn watching_skipped_installs<R>(
         return (run(session), None);
     }
     session.store_mut().watch(tables);
-    session.take_watch_sites();
+    session.arm_watch_sites();
     let ran = run(session);
     let hits = session.store_mut().watch_hits();
     session.store_mut().watch(Default::default());

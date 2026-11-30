@@ -250,3 +250,57 @@ codeunit 69269 "SI Trial B1 Install9"
     end;
 }
 
+
+table 69280 "SI Trial Row10"
+{
+    fields
+    {
+        field(1; "Code"; Code[20]) { }
+        field(2; LastError; Text[250]) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+codeunit 69290 "SI Trial B1 Install10"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Events: Codeunit "SI Trial Events";
+        Row: Record "SI Trial Row10";
+    begin
+        ClearLastError();
+        Events.Raise10();
+        Row."Code" := 'ROW10';
+        Row.LastError := CopyStr(GetLastErrorText(), 1, MaxStrLen(Row.LastError));
+        if Row.Insert() then;
+    end;
+}
+
+table 69281 "SI Trial Row11"
+{
+    fields
+    {
+        field(1; "Code"; Code[20]) { }
+        field(2; Drawn; Integer) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+codeunit 69291 "SI Trial B1 Install11"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Events: Codeunit "SI Trial Events";
+        Row: Record "SI Trial Row11";
+    begin
+        Randomize(1);
+        Events.Raise11();
+        Row."Code" := 'ROW11';
+        Row.Drawn := Random(100);
+        if Row.Insert() then;
+    end;
+}

@@ -90,6 +90,26 @@ codeunit 69200 "SI Trial Events"
     begin
     end;
 
+    procedure Raise10()
+    begin
+        OnPhase10();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPhase10()
+    begin
+    end;
+
+    procedure Raise11()
+    begin
+        OnPhase11();
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPhase11()
+    begin
+    end;
+
 }
 
 codeunit 69201 "SI Trial St1"
@@ -315,4 +335,38 @@ table 69211 "SI Trial Shared"
         field(2; Owner; Code[20]) { }
     }
     keys { key(PK; "Code") { Clustered = true; } }
+}
+
+codeunit 69212 "SI Trial St10"
+{
+    SingleInstance = true;
+
+    var
+        N: Integer;
+
+    procedure Check()
+    begin
+        // the error is trapped here and no global changes
+        if not TryFail() then;
+    end;
+
+    [TryFunction]
+    local procedure TryFail()
+    begin
+        Error('St10 failed');
+    end;
+}
+
+codeunit 69213 "SI Trial St11"
+{
+    SingleInstance = true;
+
+    var
+        N: Integer;
+
+    procedure Draw(): Integer
+    begin
+        // a draw from the session's Random; no global changes
+        exit(Random(100));
+    end;
 }

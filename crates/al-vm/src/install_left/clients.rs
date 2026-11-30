@@ -324,7 +324,7 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         && install_footprint.borrow().is_none()
         && !footprint_on
         && stop_left.is_off()
-        && watch_sites.is_empty()
+        && watch_sites.is_none()
 }
 
 /// What AL code reads of the coverage state, in a form equal values share: `CodeCoverageLog()` answers `code_coverage`

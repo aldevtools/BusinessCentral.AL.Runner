@@ -133,6 +133,10 @@ codeunit 61010 S1
     procedure Peek(): Integer begin exit(N); end;
     procedure Touch() begin N += 1; end;
     procedure Memo(): Integer begin if not Init then begin Init := true; V := 5; end; exit(V); end;
+    procedure Check() begin if not TryIt() then; end;
+    [TryFunction]
+    local procedure TryIt() begin Error('S1 failed'); end;
+    procedure Draw(): Integer begin exit(Random(100)); end;
 }
 "#;
 
@@ -191,6 +195,32 @@ fn a_trial_that_writes_a_single_instance_global_of_another_app_is_refused() {
     match single_instance_trial("S.Touch();", "") {
         Outcome::NotRun(why) => assert!(
             why.contains("running it once showed: it enters S1, which holds state, and changes its global N"),
+            "{why}"
+        ),
+        other => panic!("expected not run, got {other:?}"),
+    }
+}
+
+/// The subscriber traps an error inside S1 and changes no global: the last error the install code reads after the event
+/// depends on whether the subscriber ran, so it is refused as on main (review of PR 9758, round 1).
+#[test]
+fn a_trial_that_sets_the_last_error_in_a_single_instance_of_another_app_is_refused() {
+    match single_instance_trial("S.Check();", "ClearLastError();") {
+        Outcome::NotRun(why) => assert!(
+            why.contains("running it once showed: it enters S1, which holds state, and changes the last error"),
+            "{why}"
+        ),
+        other => panic!("expected not run, got {other:?}"),
+    }
+}
+
+/// The subscriber draws from Random inside S1 and changes no global: the numbers the install code draws after the event
+/// depend on whether the subscriber ran, so it is refused as on main (review of PR 9758, round 1).
+#[test]
+fn a_trial_that_draws_random_in_a_single_instance_of_another_app_is_refused() {
+    match single_instance_trial("if S.Draw() = 0 then;", "Randomize(1);") {
+        Outcome::NotRun(why) => assert!(
+            why.contains("running it once showed: it enters S1, which holds state, and changes the Random sequence"),
             "{why}"
         ),
         other => panic!("expected not run, got {other:?}"),

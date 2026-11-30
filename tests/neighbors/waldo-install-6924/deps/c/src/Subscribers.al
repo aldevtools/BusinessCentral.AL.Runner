@@ -72,4 +72,20 @@ codeunit 69300 "SI Trial C Subscribers"
         if St9.Peek() = 0 then;
     end;
 
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SI Trial Events", 'OnPhase10', '', false, false)]
+    local procedure OnPhase10()
+    var
+        St10: Codeunit "SI Trial St10";
+    begin
+        St10.Check();
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SI Trial Events", 'OnPhase11', '', false, false)]
+    local procedure OnPhase11()
+    var
+        St11: Codeunit "SI Trial St11";
+    begin
+        if St11.Draw() = 0 then;
+    end;
+
 }
