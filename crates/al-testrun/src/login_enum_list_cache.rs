@@ -5,12 +5,17 @@
 //! untouched, and every test that opens a page reads it.
 //!
 //! Measured, not yet pinned (assumption `partner-login-enum-list-cache`): the probe on corpus branch
-//! `probe-login-cache-unchanged-list-9699` (local commit cd31ca222, not yet pushed), UlLoginUnchangedListTests.al with
-//! the codeunits of UlXaLoginUnchangedList.al (XApp A): "LT UL XA Filter" (98921, line 34; the login sets one Boolean
-//! and leaves both lists untouched) and "LT UL XA Filled" (98922, line 117; the login fills both lists), each with five
-//! Booleans, a list of a non-extensible and one of an extensible enum of XApp A, and a locked Label (in 98921). The
-//! test session reads what the login left in the first test (:21), after a test's change in the second test (:50) and
-//! in a second codeunit (:83); the same on a local BC of each supported major. No enumextension extends the probe's enums.
+//! `probe-login-cache-unchanged-list-9699` (corpus PR 1721, head c539e5d8a), UlLoginUnchangedListTests.al with the
+//! codeunits of UlXaLoginUnchangedList.al (XApp A). Its global sets are [`MEASURED_SETS`]: "LT UL XA Filter" (98921,
+//! line 34; the login sets one Boolean and leaves both lists untouched), "LT UL XA Filled" (98922, :117; the login fills
+//! both lists), "LT UL XA One" (98925, :217; NP Retail's set, the login sets one Boolean and leaves the list empty) and
+//! "LT UL XA Three" (98926, :259; the login fills the third list). The enums are 98920 (`Extensible = false`) and 98924
+//! (no Extensible property); no enumextension extends them. The test session reads what the login left in the first
+//! test (:21, :249), after a test's change in the second test (:50, :270) and in a second codeunit (:83, :296), from test
+//! code, the OnInsert trigger of an Insert(true) (:160) and an OnCompanyOpenCompleted subscriber after the login (:184);
+//! the same on a local BC 27.5, 28.5 and 29.0. No cell reads it from a handler function or the test runner's steps
+//! (`partner_login.rs` `TEST_READS_ONLY`). Cell "LT UL XA Ask One" (98927), a setup-ask fill before a second login
+//! subscriber's change, is not served here: `partner_login::kept` asks that no login subscriber changed the codeunit before.
 //!
 //! [`watched`] names the codeunits the raise watch of `partner_login::raise` stamps, so that [`measured`], the gate
 //! `partner_login::kept` asks, can read where each global changed. Entry points: [`watched`], [`measured`].
@@ -20,9 +25,15 @@ use al_builtins::value::RtType;
 use al_sema::lower::Lowered;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Whether codeunit `memo` is a SingleInstance codeunit of a partner dependency app whose every global is a Boolean, a
-/// `Label '...', Locked = true`, or a List of [Enum] of an enum of the codeunit's own app that no enumextension of the
-/// run extends, with at least one such List: the globals of the probe's codeunits 98921 and 98922.
+/// The measured global sets, as (Booleans, lists of an enum declared `Extensible = false`, lists of an enum with no
+/// Extensible property, Labels declared `Locked = true`): "LT UL XA Filter" (98921, UlXaLoginUnchangedList.al:34),
+/// "LT UL XA Filled" (98922, :117), "LT UL XA One" (98925, :217; NP Retail's "NPR License App Area Filter" has this
+/// set) and "LT UL XA Three" (98926, :259).
+const MEASURED_SETS: [(usize, usize, usize, usize); 4] = [(5, 1, 1, 1), (5, 1, 1, 0), (5, 1, 0, 1), (5, 2, 1, 0)];
+
+/// Whether codeunit `memo` is a SingleInstance codeunit of a partner dependency app whose globals are Booleans, Labels
+/// declared `Locked = true` and List of [Enum] of enums of the codeunit's own app that no enumextension of the run
+/// extends, each enum declared `Extensible = false` or with no Extensible property, in one of [`MEASURED_SETS`].
 fn shape(lowered: &Lowered, memo: usize) -> bool {
     let objs = &lowered.program.objects;
     let obj = &objs[memo];
@@ -30,16 +41,33 @@ fn shape(lowered: &Lowered, memo: usize) -> bool {
     let extension_of =
         |e: &al_ir::Object, x: &al_ir::Object| x.is_kind(al_ir::ObjKind::EnumExtension) && x.extends_id == e.id;
     let unextended = |e: &al_ir::Object| objs.iter().filter(|x| extension_of(e, x)).count() == 0;
-    let own_enum = |e: u32| {
-        (objs.get(e as usize)).is_some_and(|e| e.is_kind(al_ir::ObjKind::Enum) && e.app == obj.app && unextended(e))
+    // The enum's Extensible property: `Some(text)` when declared.
+    let extensible = |e: &al_ir::Object| {
+        (e.properties.iter().find(|(n, _)| n.eq_ignore_ascii_case("Extensible")))
+            .map(|(_, v)| v.trim().to_ascii_lowercase())
     };
-    let own_list = |ty: &RtType| matches!(ty, RtType::List(e) if matches!(**e, RtType::Enum(e) if own_enum(e)));
-    let global = |g: &al_ir::Slot| (g.ty == RtType::Boolean && !g.label) || g.locked_label || own_list(&g.ty);
+    // A global List of [Enum] of an own unextended enum, with the enum's Extensible property.
+    let own_list = |ty: &RtType| match ty {
+        RtType::List(e) => match **e {
+            RtType::Enum(e) => (objs.get(e as usize))
+                .filter(|e| e.is_kind(al_ir::ObjKind::Enum) && e.app == obj.app && unextended(e))
+                .map(extensible),
+            _ => None,
+        },
+        _ => None,
+    };
+    let globals = &obj.globals;
+    let count = |f: &dyn Fn(&al_ir::Slot) -> bool| globals.iter().filter(|g| f(g)).count();
+    let booleans = count(&|g| g.ty == RtType::Boolean && !g.label);
+    let closed = count(&|g| own_list(&g.ty) == Some(Some("false".into())));
+    let undeclared = count(&|g| own_list(&g.ty) == Some(None));
+    let locked = count(&|g| g.locked_label);
+    let set = (booleans, closed, undeclared, locked);
     crate::login::single_instance(lowered, memo)
         && lowered.dependency[memo]
         && crate::install_orders::is_partner(lowered, obj.app)
-        && obj.globals.iter().all(global)
-        && obj.globals.iter().any(|g| own_list(&g.ty))
+        && globals.len() == booleans + closed + undeclared + locked
+        && MEASURED_SETS.contains(&set)
 }
 
 /// The codeunits of [`shape`], each with all its globals, for the raise watch of a partner login subscriber.

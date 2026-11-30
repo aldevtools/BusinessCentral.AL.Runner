@@ -730,3 +730,47 @@ fn a_record_method_on_a_kept_temporary_record_in_the_runner_rows_refuses_them() 
     let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
     assert!(why.contains("Write Cache"), "{why}");
 }
+
+/// [`kept_session`], with `cache` marked as the login marks a cache kept through entry partner-login-enum-list-cache.
+fn enum_list_session(engine: &Arc<Engine>, l: &Lowered, cache: usize) -> Session {
+    let mut s = Session::new(engine.clone());
+    let spec = (l.program.objects.iter())
+        .position(|o| o.id == Some(60470) && o.kind == al_ir::ObjKind::Table)
+        .unwrap();
+    s.ask_database_triggers(spec).expect("asked");
+    s.mark_single_assumed_in_test(cache, al_builtins::assumptions::Assumption::PartnerLoginEnumListCache);
+    s
+}
+
+// Review round 1 of PR 9727, H2: a cache kept through entry partner-login-enum-list-cache meets the runner's rows as the
+// wrapper entry's does, and its probe measured no reader there either. A setup ask that reads it and turns on an event,
+// and an insert subscriber that reads it on the runner's rows, refuse the rows; an ask that reads it and leaves nothing
+// gives the same session however often the runner asks, so the rows are written (the rule of every entry of
+// `partner_login::ROW_STEP_KEPT`, `suite_rows::write`).
+#[test]
+fn a_kept_enum_list_cache_read_while_the_runner_rows_are_written_refuses_them_unless_the_ask_left_nothing() {
+    let refuses = |src: String, cache: u32, what: &str| {
+        let (engine, l) = compiled(&src);
+        let (runner, test) = (codeunit(&l, 130460), codeunit(&l, 60480));
+        let mut s = enum_list_session(&engine, &l, codeunit(&l, cache));
+        let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+        assert!(
+            why.contains(what) && why.contains("partner-login-enum-list-cache"),
+            "{why}"
+        );
+    };
+    refuses(
+        format!("{TRUE_FOR_ROWS}{}", test_codeunit(60480, "")),
+        60479,
+        "\"Test Method Line\"",
+    );
+    refuses(
+        format!("{BACKUP}{INSERT_READER}{}", test_codeunit(60480, "")),
+        60484,
+        "Insert Reader Cache",
+    );
+    let (engine, l) = compiled(&format!("{FLIPPER}{}", test_codeunit(60480, "")));
+    let (runner, test) = (codeunit(&l, 130460), codeunit(&l, 60480));
+    let mut s = enum_list_session(&engine, &l, codeunit(&l, 60488));
+    assert_eq!(super::suite_rows::write(&mut s, runner, test, &[]).err(), None);
+}

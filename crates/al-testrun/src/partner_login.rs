@@ -50,7 +50,14 @@ use std::collections::BTreeSet;
 /// refuses a read of such a cache there, but in a setup ask that turns nothing on and leaves nothing, and refuses the
 /// cache after a write there; runtime `al_runner.rs` `Steps::before` marks the entry on a unit whose rows were written
 /// while such a cache was held).
-pub(crate) const ROW_STEP_KEPT: &[Assumption] = &[Assumption::PartnerLoginWrapperEmptyCache];
+pub(crate) const ROW_STEP_KEPT: &[Assumption] = &[
+    Assumption::PartnerLoginWrapperEmptyCache,
+    Assumption::PartnerLoginEnumListCache,
+];
+
+/// The assumption entries of [`kept`] whose probe measured reads from test methods, the code they reach and session-open
+/// code only (al-vm `Session::mark_single_assumed_in_test`: a read in a handler function or a runner step is refused).
+const TEST_READS_ONLY: &[Assumption] = &[Assumption::PartnerLoginEnumListCache];
 
 /// The entries of [`ROW_STEP_KEPT`] whose mark a single instance of `session` carries.
 pub(crate) fn row_step_held(session: &Session) -> impl Iterator<Item = Assumption> + '_ {
@@ -318,7 +325,7 @@ pub(crate) fn raise(
     // With the `Global Triggers` events whose raise changed each global (al-vm `RaiseChanges`).
     let mut singles_by: Vec<((usize, usize), Singles, al_vm::WatchNotes)> = Vec::new();
     let mut watched = crate::login_memo::raise_watched(lowered);
-    // First, so that the other rules' own watch of a codeunit replaces this one (the gate then refuses an unstamped global).
+    // Every watch below stamps all globals of its codeunits, so a codeunit two of them name is stamped the same either way.
     watched.extend(crate::login_enum_list_cache::watched(lowered));
     watched.extend(crate::login_ask_cache::ask_watched(lowered, &session.engine));
     watched.extend(crate::login_wrapper_cache::wrapper_watched(lowered, &session.engine));
@@ -381,6 +388,7 @@ pub(crate) fn raise(
             });
             match verdict {
                 Kept::Pinned => {}
+                Kept::Assumed(a) if TEST_READS_ONLY.contains(&a) => session.mark_single_assumed_in_test(*o, a),
                 Kept::Assumed(a) => session.mark_single_assumed(*o, a),
                 // The first subscriber's change was kept through the 3702/3703 arm; the pair's entry covers both.
                 Kept::Again(a) => session.replace_single_assumed(*o, Assumption::PartnerLoginMemoKept, a),
@@ -512,7 +520,9 @@ fn kept(
     if earlier.is_empty() && crate::login_wrapper_cache::empty_fill(lowered, session, memo, by) {
         return Kept::Assumed(Assumption::PartnerLoginWrapperEmptyCache);
     }
-    // After setup-ask fills, the facts below judge this change as if the fills had not happened; their mark stays.
+    // After setup-ask fills, the facts below judge this change as if the fills had not happened; their mark stays. The
+    // enum-list arm reads `all_earlier`: its probe measured no change before the subscriber's.
+    let all_earlier = earlier;
     let earlier: Vec<Change> = earlier.iter().filter(|c| !c.in_ask).cloned().collect();
     let earlier = &earlier[..];
     if !lowered.dependency[memo] {
@@ -576,7 +586,7 @@ fn kept(
         |ty: &RtType| matches!(ty, RtType::Boolean | RtType::Integer | RtType::Text(None)) || *ty == list_of_text;
     match globals.iter().find(|g| !measured_type(&g.ty)) {
         None => Kept::Assumed(Assumption::PartnerLoginMemoKept),
-        Some(_) if earlier.is_empty() && crate::login_enum_list_cache::measured(lowered, memo, by) => {
+        Some(_) if all_earlier.is_empty() && crate::login_enum_list_cache::measured(lowered, memo, by) => {
             Kept::Assumed(Assumption::PartnerLoginEnumListCache)
         }
         Some(other) => Kept::Refused(format!(
