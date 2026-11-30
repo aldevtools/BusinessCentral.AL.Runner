@@ -225,7 +225,10 @@ fn hits(f: impl FnOnce()) -> Vec<Assumption> {
 #[test]
 fn allobj_in_an_install_holds_the_installing_app_and_the_apps_installed_before_it() {
     let mut b = built();
-    let pkgs: Vec<String> = [50110, 50111, 50112, 50113].iter().map(|&id| obj_pkg(&mut b, id)).collect();
+    let pkgs: Vec<String> = [50110, 50111, 50112, 50113]
+        .iter()
+        .map(|&id| obj_pkg(&mut b, id))
+        .collect();
     let counts: Vec<String> = pkgs.iter().map(|p| count_of_package(&mut b, p)).collect();
     assert!(pkgs.iter().all(|p| p != "No"), "{pkgs:?}");
     installing(&mut b);
@@ -266,14 +269,21 @@ fn an_allobj_read_in_an_install_meets_the_apps_of_the_rows_it_keeps() {
         fp.apps_met.iter().copied().filter(|&a| a != 0).collect::<Vec<_>>()
     };
     assert_eq!(met(&|b| drop(obj_pkg(b, 50110))), Vec::<u32>::new());
-    assert_eq!(met(&|b| { cap_found(b, 50110); }), Vec::<u32>::new());
-    assert_eq!(met(&|b| { cap_found(b, 50113); }), [3]);
+    assert_eq!(
+        met(&|b| {
+            cap_found(b, 50110);
+        }),
+        Vec::<u32>::new()
+    );
+    assert_eq!(
+        met(&|b| {
+            cap_found(b, 50113);
+        }),
+        [3]
+    );
     assert_eq!(met(&|b| drop(obj_pkg(b, 50112))), [2]);
     assert_eq!(met(&|b| drop(obj_pkg(b, 50199))), Vec::<u32>::new());
-    assert_eq!(
-        met(&|b| drop(al_testkit::text(call(b, "Listed", vec![])))),
-        [1, 2, 3]
-    );
+    assert_eq!(met(&|b| drop(al_testkit::text(call(b, "Listed", vec![])))), [1, 2, 3]);
 }
 
 /// What `f` answers outside an install session (main's answer there too), and in one: its answer, the assumptions it
@@ -351,7 +361,10 @@ fn an_allobj_read_of_a_platform_table_row_is_served() {
     assert_eq!(got, want);
     assert!(want.1.starts_with("AllObj|"), "{want:?}");
     assert!(marks.contains(&Assumption::AllobjInInstall), "{marks:?}");
-    assert!(!marks.contains(&Assumption::ProviderTablesInInstallUnmeasured), "{marks:?}");
+    assert!(
+        !marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+        "{marks:?}"
+    );
     assert_eq!(met, Some(vec![]));
 }
 
@@ -377,11 +390,17 @@ fn an_allobj_column_of_a_table_row_is_served_and_of_a_codeunit_row_has_mains_val
     assert_eq!(got.unwrap(), want);
     assert!(want.0.starts_with("BeforeT|"), "{want:?}");
     assert!(marks.contains(&Assumption::AllobjInInstall), "{marks:?}");
-    assert!(!marks.contains(&Assumption::ProviderTablesInInstallUnmeasured), "{marks:?}");
+    assert!(
+        !marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+        "{marks:?}"
+    );
     let mut got_cu = String::new();
     let marks = hits(|| got_cu = al_testkit::text(call(&mut b, "CodeunitName", vec![Value::Integer(130450)])));
     assert_eq!((want_cu.as_str(), got_cu.as_str()), ("TR0", "TR0"));
-    assert!(marks.contains(&Assumption::ProviderTablesInInstallUnmeasured), "{marks:?}");
+    assert!(
+        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+        "{marks:?}"
+    );
 }
 
 /// While the install order of app 3 is not known, the measured columns of a Table row (ModuleOwnsTable's Object Name and
@@ -402,11 +421,17 @@ fn in_a_tie_a_table_row_column_is_served_and_a_codeunit_name_gets_mains_answer()
             .collect::<Vec<_>>()
     });
     assert_eq!(got, want);
-    assert!(!marks.contains(&Assumption::ProviderTablesInInstallUnmeasured), "{marks:?}");
+    assert!(
+        !marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+        "{marks:?}"
+    );
     assert_eq!(met, Some(vec![1, 3]));
     let (got, marks, met) = in_a_tie(|b| al_testkit::text(call(b, "CodeunitName", vec![Value::Integer(130450)])));
     assert_eq!(got, "TR0");
-    assert!(marks.contains(&Assumption::ProviderTablesInInstallUnmeasured), "{marks:?}");
+    assert!(
+        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+        "{marks:?}"
+    );
     assert_eq!(met, None);
 }
 
@@ -423,7 +448,9 @@ fn an_allobj_read_of_a_page_of_an_app_installed_later_keeps_mains_answer() {
 fn an_allobj_read_outside_an_install_session_keeps_touching_everything() {
     let mut b = built();
     b.session.install_footprint_start();
-    let marks = hits(|| { cap_found(&mut b, 50110); });
+    let marks = hits(|| {
+        cap_found(&mut b, 50110);
+    });
     let fp = b.session.install_footprint_take().unwrap();
     assert!(fp.touches_everything());
     assert!(!marks.contains(&Assumption::AllobjInInstall), "{marks:?}");

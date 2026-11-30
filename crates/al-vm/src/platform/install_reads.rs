@@ -129,6 +129,15 @@ impl Spec {
     }
 }
 
+/// The probe's [`Spec`] of a provider table read in an install session (Feature Key has none: its rows name no app).
+fn spec_of(kind: Virtual) -> Option<&'static Spec> {
+    match kind {
+        Virtual::CodeunitMetadata => Some(&CODEUNIT_METADATA),
+        Virtual::AllObj | Virtual::AllObjWithCaption => Some(&ALL_OBJ),
+        _ => None,
+    }
+}
+
 /// Where a row's app stands to the install that runs.
 #[derive(Clone, Copy, PartialEq)]
 enum AppState {
@@ -229,12 +238,10 @@ impl Providers {
         read: Read<'_>,
     ) -> Result<Option<Listed>, StoreError> {
         let kind = self.kind(t);
-        let spec = match kind {
-            Virtual::CodeunitMetadata => Some(&CODEUNIT_METADATA),
-            Virtual::AllObj | Virtual::AllObjWithCaption => Some(&ALL_OBJ),
-            Virtual::FeatureKey => None,
-            _ => return Ok(None),
-        };
+        let spec = spec_of(kind);
+        if spec.is_none() && kind != Virtual::FeatureKey {
+            return Ok(None);
+        }
         if self.events.install_read_as_main.get() {
             return Ok(mains_answer(
                 store,
@@ -507,11 +514,10 @@ impl crate::Session {
                 .position
                 .as_deref()
                 .is_some_and(|at| crate::query_cache::same_rows(at, &pk));
-            let unmeasured = match kind {
-                Virtual::CodeunitMetadata => !CODEUNIT_METADATA.reads(&t, &r.fields, t.fields[pos].id),
-                Virtual::AllObj | Virtual::AllObjWithCaption => !ALL_OBJ.reads(&t, &r.fields, t.fields[pos].id),
-                Virtual::FeatureKey => !FEATURE_KEY_MEASURED.contains(&t.fields[pos].id),
-                _ => false,
+            let col = t.fields[pos].id;
+            let unmeasured = match spec_of(kind) {
+                Some(spec) => !spec.reads(&t, &r.fields, col),
+                None => kind == Virtual::FeatureKey && !FEATURE_KEY_MEASURED.contains(&col),
             };
             (tie && same_row && !r.temporary && !r.fields_from_other && unmeasured).then_some(pk)
         };
