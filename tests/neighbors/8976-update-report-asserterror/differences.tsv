@@ -1,0 +1,3 @@
+# key	entry
+NB TxA FilterPath_Repor 0::FilterPath_ReportFails	ASSUMED update-report-by-session-type,update-report-library-in-asserterror (local corpus branch probe-8976-update-report-asserterror, TxA01)
+NB TxA FilterPath_Error 1::FilterPath_ErrorAfterRun	ASSUMED update-report-by-session-type,update-report-library-in-asserterror (local corpus branch probe-8976-update-report-asserterror, TxA03)

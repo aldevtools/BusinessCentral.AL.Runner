@@ -44,6 +44,28 @@ pub(crate) struct Moment {
     /// The phase the kept steps gave the transaction: a call that changed it otherwise (an isolated storage write, say) is a
     /// step no cell has.
     phase: TxPhase,
+    /// The asserterror depth of the Commit that began it (`TxState::assert_depth`); 0 at the test's start.
+    assert_depth: usize,
+}
+
+/// The call that runs a report, as the transaction-world decision reads it: the cells after a Commit or a set run a report
+/// variable's Run or RunModal.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReportCall {
+    VariableRun,
+    VariableRunModal,
+    /// Any other call: a static Run, RunModal, Execute, SaveAs or Print, RunRequestPage.
+    Other,
+}
+
+impl ReportCall {
+    pub(crate) fn variable(modal: bool) -> Self {
+        if modal {
+            ReportCall::VariableRunModal
+        } else {
+            ReportCall::VariableRun
+        }
+    }
 }
 
 /// What began a [`Moment`].
@@ -63,6 +85,7 @@ impl Moment {
             runs: 0,
             first_run_clean: false,
             phase: TxPhase::Fresh,
+            assert_depth: 0,
         }
     }
 
@@ -102,6 +125,7 @@ impl Session {
             && self.in_test_code();
         self.tx.open.moment = plain.then(|| Moment {
             depth: Some(self.depth),
+            assert_depth: self.tx.assert_depth,
             ..Moment::at(MomentStart::Commit)
         });
     }
@@ -186,13 +210,13 @@ impl Session {
     /// `TransactionModel::AutoRollback` is exempt (record/TestTxModelReportRun.al:1-35, record/TestTxModelReportExec.al:1-30).
     /// Entering one is refused while the caller holds an uncommitted write (:117-148 Test04/05/08;
     /// TestTxModelReportExec.al:77-102, 138-150, 214-239). An Update report without its request page runs only at a moment a
-    /// cell measures ([`Self::update_report_cell`]); `variable_run` says a report variable's Run or RunModal runs it, the only
-    /// calls the cells after a Commit or a set make. Returns whether a world is entered.
+    /// cell measures ([`Self::update_report_cell`]); `call` says which call runs it (the cells after a Commit or a set run a
+    /// report variable). Returns whether a world is entered.
     pub(super) fn report_enter_world(
         &mut self,
         schema: &Schema,
         shows_page: bool,
-        variable_run: bool,
+        call: ReportCall,
     ) -> Result<bool, Signal> {
         // Every report run ends the moment it ran at; a run that enters no world keeps it, counted (`Moment::runs`).
         let moment = self.tx.open.moment.take();
@@ -223,7 +247,7 @@ impl Session {
         if update_report && !shows_page {
             // The decision reads the session's type: a type that is not known refuses with that reason.
             self.transaction_type_seen()?;
-            match self.update_report_cell(moment, variable_run) {
+            match self.update_report_cell(moment, call) {
                 None => {
                     return unsupported(format!(
                         "TransactionType = Update report \"{}\" run without its request page at a moment no corpus cell \
@@ -272,7 +296,7 @@ impl Session {
     /// Test10/Test11 under AutoCommit, :241-257 Test12 under AutoRollback. Every other cell is the open probe of corpus pull
     /// request 1488 (`update-report-by-session-type`): no world while the session's type is Update, a world for every other
     /// type.
-    fn update_report_cell(&self, moment: Option<Moment>, variable_run: bool) -> Option<Cell> {
+    fn update_report_cell(&self, moment: Option<Moment>, call: ReportCall) -> Option<Cell> {
         use MomentStart::{Commit, TestStart};
         use TxPhase::{Fresh, Read, Write};
         let mut m = moment?;
@@ -282,7 +306,7 @@ impl Session {
             return (matches!(self.tx.phase, Fresh | Write) && model).then_some(Cell::World);
         }
         // Every cell of the probe runs a report variable under AutoCommit, in the code of the moment, with no lock.
-        let plain = variable_run
+        let plain = matches!(call, ReportCall::VariableRun | ReportCall::VariableRunModal)
             && self.tx_model == TxModel::AutoCommit
             && self.tx.tx_world == 0
             && self.tx.try_depth == 0
@@ -315,11 +339,36 @@ impl Session {
             (Commit, Some(SNAPSHOT | REPORT | BROWSE), Fresh, false, 0) => Cell::World,
             _ => return None,
         };
-        // The cells run a report that enters no world outside an asserterror; the world cells refuse inside one too.
+        // The cells of the probe run a report that enters no world outside an asserterror (its world cells refuse inside one
+        // too); inside one, only the steps of the library cells.
         if cell == Cell::NoWorld && self.tx.assert_depth != 0 {
-            return None;
+            if !self.library_steps_in_one_assert_error(&m, call) {
+                return None;
+            }
+            assumptions::assume(Assumption::UpdateReportLibraryInAssertError);
         }
         assumptions::assume(Assumption::UpdateReportBySessionType);
         Some(cell)
+    }
+
+    /// The library steps of the asserterror cells (record/TxTypeUpdateReportAssertError.al TxA01 and TxA03 of the local
+    /// corpus branch `probe-8976-update-report-asserterror`, `update-report-library-in-asserterror`): inside one asserterror
+    /// of the test method, a Commit, one CurrentTransactionType(Update) set, no database call, then a report variable's
+    /// RunModal, the first run since, in the code of the Commit (`moment_depth`), a codeunit procedure the test method called.
+    fn library_steps_in_one_assert_error(&self, m: &Moment, call: ReportCall) -> bool {
+        let n = self.frames.len();
+        let called_by_test = n >= 2
+            && n == self.call_stack.len()
+            && self.is_test_method(self.frames[n - 2], self.call_stack[n - 2].routine);
+        called_by_test
+            && m.start == MomentStart::Commit
+            && m.set == Some(UPDATE)
+            && m.assert_depth == 1
+            && self.tx.assert_depth == 1
+            && !m.read
+            && m.runs == 0
+            // `update_report_cell` has required the moment's phase before the first run.
+            && self.tx.phase == TxPhase::Fresh
+            && call == ReportCall::VariableRunModal
     }
 }

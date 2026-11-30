@@ -91,6 +91,24 @@ codeunit 50306 "Repro Subscriber"
     end;
 }
 
+// The steps of the asserterror cells of the local corpus branch probe-8976-update-report-asserterror
+// (record/TxTypeUpdateReportAssertError.al TxA03), in the procedure the test calls.
+codeunit 50307 "Repro Library"
+{
+    procedure RefreshThenError(Modal: Boolean)
+    var
+        ReproUpdateReport: Report "Repro Update Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if Modal then
+            ReproUpdateReport.RunModal()
+        else
+            ReproUpdateReport.Run();
+        Error('after the run');
+    end;
+}
+
 codeunit 50302 "Repro Report Tx Tests"
 {
     Subtype = Test;
@@ -394,6 +412,35 @@ codeunit 50302 "Repro Report Tx Tests"
         ReproUpdateReport.Run();
     end;
 
+    // The library steps inside an asserterror (TxA03): no world, so the trapped error rolls back the report's Modify; the
+    // type stays Update.
+    [Test]
+    procedure LibraryStepsInAssertError()
+    var
+        ReproRow: Record "Repro Row";
+        ReproLibrary: Codeunit "Repro Library";
+    begin
+        ReproRow."Entry No." := 30;
+        ReproRow.Insert();
+        asserterror ReproLibrary.RefreshThenError(true);
+        if GetLastErrorText() <> 'after the run' then
+            Error('error: %1', GetLastErrorText());
+        ReproRow.Get(30);
+        if ReproRow.Touched then
+            Error('the report entered a world');
+        if Format(CurrentTransactionType()) <> 'Update' then
+            Error('type: %1', CurrentTransactionType());
+    end;
+
+    // The same steps with Run: the cells run RunModal inside an asserterror.
+    [Test]
+    procedure LibraryStepsRunInAssertError()
+    var
+        ReproLibrary: Codeunit "Repro Library";
+    begin
+        asserterror ReproLibrary.RefreshThenError(false);
+    end;
+
     // The run inside an asserterror: the probe runs a report that enters no world only outside one.
     [Test]
     procedure CommitSetUpdateRunInAssertError()
@@ -625,6 +672,7 @@ fn an_update_report_without_its_page_runs_at_the_measured_moments_and_is_refused
         "CommitSetUpdateLockTable",
         "CommitSetUpdateRunInTry",
         "CommitSetUpdateRunInAssertError",
+        "LibraryStepsRunInAssertError",
         "CommitSetUpdateThreeRuns",
         "CommitSetSnapshotThenRead",
         "SetUpdateAtStartDeleteAll",
@@ -651,6 +699,7 @@ fn an_update_report_without_its_page_runs_at_the_measured_moments_and_is_refused
         "AtTestStartWithoutWrite",
         "AfterCommitWithRequestPage",
         "AutoRollbackAtTestStart",
+        "LibraryStepsInAssertError",
     ] {
         let o = run_alone(&[t]);
         if o != Outcome::Pass {
