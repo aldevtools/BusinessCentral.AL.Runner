@@ -1,0 +1,12 @@
+# key	entry
+# The comparison of an unmeasured xRec field under `or` whose other operand is true: the field value cannot reach the result
+# (or truth table: corpus:"Test Type System Contracts"/Boolean_TruthTable_ORAndAND); both operands still run (the cited cell).
+XDR Tests::OrRightTrue_Decimal	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrLeftTrue_XRecRight	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::IfCondition_OrRightTrue	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrRightTrue_XRecAgainstLiteral	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrRightTrue_Integer	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrRightTrue_Code	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrRightTrue_GreaterThan	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrRightRaises_ErrorStillRaised	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+XDR Tests::OrRightSideEffect_RunsOnce	PINNED corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
