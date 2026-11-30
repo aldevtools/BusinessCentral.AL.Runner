@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedLiteralProperties => {
     probe: "Corpus pull request 1692 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLiteralProperties.al, the cells :826-878, 4 tests: both controls of the repro of the item of 9655 :826, Editable = true alone :840, Style = None alone :854, Visible = false alone on a control the test does not read :868; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9655],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLiteralProperties.al"],
+        cases: &[r#"corpus-pr1692:"LT NZ6 Tests""#],
         since: "2026-11-29",
     },
 }
