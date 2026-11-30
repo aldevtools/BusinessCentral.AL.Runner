@@ -237,22 +237,20 @@ impl VariantRefs {
         made: PairMade,
         copy: &RecordState,
     ) -> Result<Option<crate::records::Rec>, Signal> {
-        let handed_back = self.handed_back_holders(current).next().is_some();
+        let holders: Vec<(Lib, bool)> = self.handed_back_holders(current).collect();
+        let handed_back = !holders.is_empty();
         if handed_back && made == PairMade::EventArgument {
             // No probe cell measures an event-argument pair after a hand-back, so each shape keeps main's answer, which
             // main's write-back copy decided. The receiver handed back into a by-value place: the copy replaced its handle,
             // the pair was gone, and it got a buffer of its own.
-            if self
-                .handed_back_holders(current)
-                .any(|(h, into_var_parameter)| !into_var_parameter && Rc::ptr_eq(&h, lib))
+            if holders
+                .iter()
+                .any(|(h, into_var_parameter)| !into_var_parameter && Rc::ptr_eq(h, lib))
             {
                 return Ok(None);
             }
             // A holder handed back into a `var` parameter: main's copy was a third holder of the row, and main refused.
-            if self
-                .handed_back_holders(current)
-                .any(|(_, into_var_parameter)| into_var_parameter)
-            {
+            if holders.iter().any(|(_, into_var_parameter)| *into_var_parameter) {
                 return Err(Signal::Unsupported(
                     "GetTable on a by-value event argument's RecordRef that a var parameter handed back (not pinned)"
                         .into(),
