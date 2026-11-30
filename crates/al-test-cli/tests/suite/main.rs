@@ -94,6 +94,7 @@ mod explain_site;
 mod failure_after_left_binding;
 mod field_extension_package_ids;
 mod field_relation_field_no;
+mod field_relation_field_no_key_field;
 mod field_relation_field_no_key_shapes;
 mod field_relation_field_no_reader_neighbors;
 mod field_relation_field_no_readers;
