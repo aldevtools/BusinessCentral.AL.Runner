@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedLaterOtherWrites => {
     probe: "Corpus pull request 1714 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterOtherWrites.al, the cells :1267-1356, 6 tests: two Modify calls of one row through two records, two ModifyAll calls of the page's table that write the line, and a Modify of a row of a third table, then Rec read again, the repro of the item :1267; the two Modify calls alone :1282; one Modify of each of two tables :1312; one Modify alone :1342; the two ModifyAll calls alone :1297, and with RunTrigger true :1327 (no other table modified: they take the earlier path); green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9655],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterOtherWrites.al"],
+        cases: &[r#"corpus-pr1714:"LT NX3 Tests""#],
         since: "2026-11-29",
     },
 }
