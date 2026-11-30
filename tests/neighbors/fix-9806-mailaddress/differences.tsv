@@ -1,0 +1,9 @@
+# key	entry
+# Main: every MailAddress call touches everything and the four installs tie (more than three: refused). Head: the
+# constructor and members AfMailAddress.al pins keep nothing (ADR-079 amendment 2), so the installs do not tie. The
+# order does not matter: each install session starts with fresh session state (ADR-079 fact 1).
+FP MailAddr Tests::RowOfAExists	PINNED corpus:"LT AF MailAddress"/AF_MailAddress_Valid (the value; fact 1: corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder)
+FP MailAddr Tests::RowOfBExists	PINNED corpus:"LT AF MailAddress"/AF_MailAddress_WithDisplayName (the value; fact 1: corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder)
+FP MailAddr Tests::RowOfCExists	PINNED corpus:"LT AF MailAddress"/AF_MailAddress_TwoArguments (the value; fact 1: corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder)
+FP MailAddr Tests::RowOfDExists	PINNED corpus:"LT AF MailAddress"/AF_MailAddress_Invalid_NoAt (the value; fact 1: corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder)
+FP MailAddr Tests::ControlTouchesNoInstalledTable	PINNED corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder (fact 1: fresh session state per install session)
