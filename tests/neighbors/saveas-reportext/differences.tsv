@@ -2,3 +2,4 @@
 NBX Tests::Rdlc_BaseOnPreReport_VariableAssigned_Pdf_Measured	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 1747, open, at 377d0b34: SaveAsTriggerErrorsReportExt.al SaveAs_RdlcExt_BaseOnPreReport_VariableAssigned_Pdf)
 NBX Tests::Word_ExtOnPreReport_VariableBoolean_Word_Measured	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 1747, open, at 377d0b34: SaveAsTriggerErrorsReportExt.al SaveAs_WordExt_ExtOnPreReport_Variable_SixCallForms)
 NBX Tests::Rdlc_ExtOnPreReport_StaticStatement_Xml_Measured	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 1747, open, at 377d0b34: SaveAsTriggerErrorsReportExt.al SaveAs_RdlcExt_ExtOnPreReport_Static_SixCallForms)
+NBX Tests::RdlcColExt_BaseOnPreReport_VariableAssigned_Pdf_Measured	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 1747, open, at 377d0b34: SaveAsTriggerErrorsReportExt.al SaveAs_RdlcColExt_BaseOnPreReport_VariableAssigned_Pdf)

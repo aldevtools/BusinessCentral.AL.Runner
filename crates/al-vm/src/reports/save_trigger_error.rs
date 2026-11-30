@@ -408,7 +408,7 @@ impl Session {
         }
         let r = save::report_facts_of(&self.engine.program, schema);
         // With an extension that has an OnPreReport of its own, the cells raise in the report's OnPreReport (site 1) or in
-        // the extension's (site 5) and nowhere else (SaveAsTriggerErrorsReportExt.al `SRX Mode` :60-71).
+        // the extension's (site 5) and nowhere else (SaveAsTriggerErrorsReportExt.al `SRX Mode` :60-70).
         let extension_trigger = r.extensions == Extensions::OneAddingColumnsAndOnPreReport;
         if (from_extension || extension_trigger) && !(extension_trigger && kind == TrigKind::Pre) {
             return Cover::Not;
@@ -416,7 +416,7 @@ impl Session {
         if page_trigger.is_some() && (r.kind != Kind::Word || r.extensions != Extensions::None) {
             return Cover::Not;
         }
-        if self.measured_trigger_error_save(&r, schema, call, from_extension) {
+        if self.measured_trigger_error_save(&r, schema, call, (kind, from_extension)) {
             return Cover::Assumed;
         }
         let report = schema.report();
@@ -440,13 +440,18 @@ impl Session {
         r: &ReportFacts,
         schema: &Schema,
         call: &FailedSave,
-        from_extension: bool,
+        (kind, from_extension): (TrigKind, bool),
     ) -> bool {
         // The variable form `Rep.SaveAs('', Format, OutStream)` on a fresh variable reads as the static form, measured for a
         // report whose extension has an OnPreReport of its own (SaveAsTriggerErrorsReportExt.al, the `_Variable_` tests and
-        // the `_VariableAssigned_Pdf` ones).
+        // the `_VariableAssigned_Pdf` ones of "SRX SaveAs Report Ext Tests"), and for an RDLC or Word report whose extension
+        // only adds a column, with the error in the report's OnPreReport ("SRX Col Ext Tests").
         let variable = call.by_variable
-            && r.extensions == Extensions::OneAddingColumnsAndOnPreReport
+            && match r.extensions {
+                Extensions::OneAddingColumnsAndOnPreReport => true,
+                Extensions::OneAddingColumns => kind == TrigKind::Pre && matches!(r.kind, Kind::Word | Kind::Rdlc),
+                _ => false,
+            }
             && self.report.save_run.is_some_and(|run| run.fresh);
         let session = match call.output {
             SaveOutput::Rendered(plan) if matches!(call.format, "Pdf" | "Word") => {

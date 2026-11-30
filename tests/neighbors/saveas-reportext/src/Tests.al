@@ -62,6 +62,24 @@ codeunit 97272 "NBX Tests"
         Check(GetLastErrorCode() + '/' + GetLastErrorText(), 'Dialog/X5');
     end;
 
+    // The issue's exact call: an extension that only adds a column, a fresh report variable, the result assigned
+    // (SaveAs_RdlcColExt_BaseOnPreReport_VariableAssigned_Pdf).
+    [Test]
+    procedure RdlcColExt_BaseOnPreReport_VariableAssigned_Pdf_Measured()
+    var
+        Mode: Codeunit "NBX Mode";
+        Rep: Report "NBX Rdlc Col Rpt";
+        TempRow: Record "NBX Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Mode.Set(1);
+        ClearLastError();
+        TempRow.Data.CreateOutStream(OutS);
+        Ok := Rep.SaveAs('', ReportFormat::Pdf, OutS);
+        Check(Answer(Ok), 'ok=No, last=Dialog/X1');
+    end;
+
     // OnAfterGetRecord of the report: not a site the cells raise at with this extension.
     [Test]
     procedure Word_BaseOnAfterGetRecord_VariableBoolean_Pdf_NotMeasured()
@@ -133,5 +151,21 @@ codeunit 97272 "NBX Tests"
         ClearLastError();
         TempRow.Data.CreateOutStream(OutS);
         Check(Answer(Report.SaveAs(Report::"NBX Excel Rpt", '', ReportFormat::Xml, OutS)), 'ok=No, last=Dialog/X5');
+    end;
+
+    // The same report through a variable, with the error in OnAfterGetRecord: the variable form is measured for a
+    // column-only extension only with the error in OnPreReport.
+    [Test]
+    procedure RdlcColExt_BaseOnAfterGetRecord_VariableBoolean_Xml_NotMeasured()
+    var
+        Mode: Codeunit "NBX Mode";
+        Rep: Report "NBX Rdlc Col Rpt";
+        TempRow: Record "NBX Row" temporary;
+        OutS: OutStream;
+    begin
+        Mode.Set(2);
+        ClearLastError();
+        TempRow.Data.CreateOutStream(OutS);
+        Check(Answer(Rep.SaveAs('', ReportFormat::Xml, OutS)), 'ok=No, last=Dialog/X2');
     end;
 }

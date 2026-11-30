@@ -349,3 +349,56 @@ reportextension 97271 "NBX Excel Ext" extends "NBX Excel Rpt"
     var
         Mode: Codeunit "NBX Mode";
 }
+
+// The issue's shape: an RDLC report whose one extension only adds a column ("SRX Rdlc Col Rpt" of the cells).
+report 97273 "NBX Rdlc Col Rpt"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Int; Integer)
+        {
+            column(N; Number) { }
+
+            trigger OnPreDataItem()
+            begin
+                SetRange(Number, 1, 1);
+            end;
+
+            trigger OnAfterGetRecord()
+            begin
+                Mode.Fire(2);
+            end;
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/NbxRdlcCol.rdl';
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        Mode.Fire(1);
+    end;
+
+    var
+        Mode: Codeunit "NBX Mode";
+}
+
+reportextension 97274 "NBX Rdlc Col Ext" extends "NBX Rdlc Col Rpt"
+{
+    dataset
+    {
+        add(Int)
+        {
+            column(XN; Number) { }
+        }
+    }
+}
