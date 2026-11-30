@@ -5,7 +5,7 @@ ListNewLineCodedFactboxesRepro => {
     probe: "Corpus pull request 1517 (open), tests/al-language/pages/currpage/ListNewLineFactboxesRepro.al: the repro's objects :18-597 and its test :611-683, as filed with object names and ids changed only.",
     awaiting: Awaiting {
         issues: &[8434],
-        files: &["tests/al-language/pages/currpage/ListNewLineFactboxesRepro.al"],
+        cases: &[r#"corpus-pr1517:"LT NFR Line Tests""#],
         since: "2026-11-22",
     },
 }

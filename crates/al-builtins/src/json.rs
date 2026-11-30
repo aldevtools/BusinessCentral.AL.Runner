@@ -1,7 +1,7 @@
 //! JsonObject, JsonArray, JsonToken and JsonValue.
 //!
 //! All four AL types are handles onto the same node tree (corpus
-//! json/TestJsonToken.al: `JTok := JObj.AsToken(); JAsObj := JTok.AsObject()`
+//! corpus:"Test JsonToken": `JTok := JObj.AsToken(); JAsObj := JTok.AsObject()`
 //! reach the object that was built). A node is an `Rc<RefCell<LibraryValue>>`;
 //! containers hold their children as such handles, so a token obtained with
 //! `Get` shares the child. Behaviour the corpus does not pin (error texts,
@@ -13,14 +13,21 @@ use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
 use crate::value::{LibraryValue, Value};
-use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 mod filter;
+mod parse;
+pub use parse::object_from_text;
+#[cfg(test)]
+use parse::parse;
+pub(crate) use parse::{ObjectRead, invalid_json, read_object};
+use parse::{PResult, ParseError, Parser, ReadInto, Reader, parse_at, parse_by, parse_read_from};
 mod read_stream;
 mod read_string;
-use read_string::StringAt;
+mod scalars;
+mod tolerant;
+use scalars::*;
 mod text_number;
 mod used_return;
 mod walk;
@@ -53,8 +60,14 @@ pub enum Scalar {
     /// Char, Date, Time, DateTime, Duration or Option.
     Val(Value),
     /// A number the way .NET writes it, when no AL value holds it: an exponent form, `-0.0`, an integer beyond a
-    /// Decimal (json/TestProbeJsonContracts.al:ExponentNumbers_ReadAndWrite). Written as it is; no AL read of it is pinned.
+    /// Decimal (corpus:"PA Json Contracts"/ExponentNumbers_ReadAndWrite). Written as it is; no AL read of it is pinned.
     Raw(String),
+    /// A double beyond the range of numbers (`Infinity`, `1e400`), written as the text `"Infinity"` or `"-Infinity"`
+    /// (corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2). Only writing it and asking its kind are
+    /// pinned; every typed getter refuses.
+    Infinite {
+        negative: bool,
+    },
 }
 
 fn error(message: impl Into<String>, code: &str) -> Signal {
@@ -66,7 +79,7 @@ fn error(message: impl Into<String>, code: &str) -> Signal {
     }))
 }
 
-/// A failed conversion, as .NET words it (json/TestJsonRuntimeContracts.al:JsonObject_Errors_TextAndCode).
+/// A failed conversion, as .NET words it (corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode).
 fn conversion(from: &str, to: &str) -> Signal {
     error(format!("Unable to convert from {from} to {to}."), "Conversion")
 }
@@ -101,10 +114,10 @@ fn handle_of(v: &Value) -> Result<Handle, Signal> {
         let node = match name.to_ascii_lowercase().as_str() {
             "jsonobject" => JsonNode::Object(Vec::new()),
             "jsonarray" => JsonNode::Array(Vec::new()),
-            // A cleared JsonValue is null, not undefined (types/ProbeTypeFormsAndFilters.al:
+            // A cleared JsonValue is null, not undefined (corpus:"Probe Type Forms":
             // Clear_JsonTypes_GiveFreshUnassigned, BC 27.5); a never-used one is the same state (assumed).
             "jsonvalue" => JsonNode::Scalar(Scalar::Null),
-            // An unassigned JsonToken acts as a JSON null (json/TestJsonTokenUnassignedEvaluateGuidContracts.al).
+            // An unassigned JsonToken acts as a JSON null (corpus:"Probe JsonToken Unassigned").
             "jsontoken" => JsonNode::Scalar(Scalar::Null),
             other => return unsupported(format!("use of an unassigned {other}")),
         };
@@ -204,7 +217,7 @@ fn is_ancestor_or_self(maybe_ancestor: &Handle, h: &Handle) -> bool {
 fn attachable(container: &Handle, child: Handle) -> Handle {
     let attached = parent_of(&child).is_some();
     // A value token is copied whether or not it has a parent: a JsonValue set to another value afterwards leaves the
-    // container as it was (json/TestProbeJsonContracts.al:ValueTypes_DurationTimeDateTime).
+    // container as it was (corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime).
     let scalar = with_node(&child, |n| matches!(n, JsonNode::Scalar(_)));
     if attached || scalar || is_ancestor_or_self(&child, container) {
         deep_clone(&child)
@@ -243,7 +256,7 @@ fn node_for(v: &Value) -> Result<Handle, Signal> {
         | Value::Duration(_)
         | Value::Option(..) => Ok(new_handle(JsonNode::Scalar(Scalar::Val(v.clone())))),
         // A Guid is stored as its text, braced and in upper case
-        // (json/TestJsonRuntimeContracts.al:JsonObject_WriteTo_GuidIsBracedUpperCase).
+        // (corpus:"Probe Json Contracts"/JsonObject_WriteTo_GuidIsBracedUpperCase).
         Value::Guid(g) => Ok(new_handle(JsonNode::Scalar(Scalar::Val(Value::Text(
             guid_text(g).into(),
         ))))),
@@ -263,7 +276,7 @@ fn path_of(h: &Handle) -> String {
     while let Some(p) = parent_of(&cur) {
         let seg = with_node(&p, |n| match n {
             JsonNode::Object(kids) => kids.iter().find(|(_, c)| Rc::ptr_eq(c, &cur)).map(|(k, _)| {
-                // An empty key adds nothing to the path (json/json/P88ObjectPathYaml.al:Path_SpecialKeys).
+                // An empty key adds nothing to the path (corpus:"LT P88 Object Path Yaml"/Path_SpecialKeys).
                 if k.is_empty() {
                     String::new()
                 } else if k.chars().all(|c| c.is_alphanumeric() || c == '_') {
@@ -280,399 +293,6 @@ fn path_of(h: &Handle) -> String {
     }
     let joined: String = segs.iter().rev().cloned().collect();
     joined.strip_prefix('.').map_or(joined.clone(), str::to_string)
-}
-
-// ---------------------------------------------------------------- parsing
-
-struct Parser<'a> {
-    s: &'a [u8],
-    i: usize,
-    depth: usize,
-    /// Set when the text holds a `//` comment: whether the reader takes it is not pinned.
-    line_comment: bool,
-    /// Set when a form feed stands where the reader has not been measured to take it as a blank.
-    form_feed: bool,
-    /// Who reads the text: the raw control characters and the form feed are measured for `ReadFrom(Text)` only.
-    reader: Reader,
-    /// The type whose `ReadFrom` reads the text (`None`: no `ReadFrom`); the raw control characters were measured per type.
-    into: Option<ReadInto>,
-}
-
-/// The type whose `ReadFrom` reads a JSON text.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum ReadInto {
-    Object,
-    Token,
-    Array,
-    Value,
-}
-
-impl ReadInto {
-    /// From the `want` of `read_from`: the JsonToken reads any kind (`None`).
-    fn of(want: Option<&str>) -> Self {
-        match want {
-            Some("object") => Self::Object,
-            Some("array") => Self::Array,
-            Some("value") => Self::Value,
-            _ => Self::Token,
-        }
-    }
-}
-
-/// Who reads a JSON text. Only `ReadFrom(Text)` of JsonObject, JsonToken, JsonArray and JsonValue was measured with raw control
-/// characters (json/JsonReadFrom.al:440-555; corpus pull request 1327); every other reader refuses them.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Reader {
-    /// `ReadFrom` with a Text argument.
-    ReadFromText,
-    /// `ReadFrom` with an InStream argument.
-    ReadFromStream,
-    /// `Evaluate`, the runtime's own reads.
-    Other,
-}
-
-type PResult<T> = Result<T, ParseError>;
-
-#[derive(Debug)]
-enum ParseError {
-    /// Not valid JSON: ReadFrom reports failure.
-    Invalid,
-    /// Valid JSON the model does not represent (duplicate keys, huge nesting).
-    Unsupported(&'static str),
-}
-
-impl Parser<'_> {
-    /// Blanks and `/* */` comments (json/JsonReadFrom.al:ObjectReadFromErrors `comment`).
-    fn ws(&mut self) {
-        loop {
-            while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
-                self.i += 1;
-            }
-            // A form feed is measured right after the colon of a member only (`colon_form_feed`); anywhere else it is not.
-            if self.s.get(self.i) == Some(&0x0c) {
-                self.form_feed = true;
-            }
-            if self.s[self.i..].starts_with(b"/*") {
-                match self.s[self.i + 2..].windows(2).position(|w| w == b"*/") {
-                    Some(end) => {
-                        self.i += 2 + end + 2;
-                        continue;
-                    }
-                    None => return,
-                }
-            }
-            if self.s[self.i..].starts_with(b"//") {
-                self.line_comment = true;
-            }
-            return;
-        }
-    }
-    /// A form feed right after the colon of a member is a blank in `ReadFrom(Text)` (json/JsonReadFrom.al:553 `tok_12_between`:
-    /// `{"a":<12>"v"}` reads; character 1 there is not JSON: :552). Elsewhere, and for other readers, it is not measured.
-    fn colon_form_feed(&mut self) {
-        if self.reader == Reader::ReadFromText && self.s.get(self.i) == Some(&0x0c) {
-            self.i += 1;
-        }
-    }
-    fn eat(&mut self, c: u8) -> bool {
-        if self.s.get(self.i) == Some(&c) {
-            self.i += 1;
-            true
-        } else {
-            false
-        }
-    }
-    fn lit(&mut self, word: &str) -> bool {
-        if self.s[self.i..].starts_with(word.as_bytes()) {
-            self.i += word.len();
-            true
-        } else {
-            false
-        }
-    }
-
-    /// A value standing at `at`: the root, a member value or an array element (never `StringAt::Key`).
-    fn value(&mut self, at: StringAt) -> PResult<Handle> {
-        self.ws();
-        self.depth += 1;
-        if self.depth > 256 {
-            return Err(ParseError::Unsupported("JSON nested deeper than 256 levels"));
-        }
-        let h = match self.s.get(self.i) {
-            Some(b'{') => self.object()?,
-            Some(b'[') => self.array()?,
-            Some(b'"' | b'\'') => {
-                let t = self.string(at)?;
-                new_handle(JsonNode::Scalar(Scalar::Val(Value::Text(t.into()))))
-            }
-            Some(b't') if self.lit("true") => new_handle(JsonNode::Scalar(Scalar::Val(Value::Boolean(true)))),
-            Some(b'f') if self.lit("false") => new_handle(JsonNode::Scalar(Scalar::Val(Value::Boolean(false)))),
-            Some(b'n') if self.lit("null") => new_handle(JsonNode::Scalar(Scalar::Null)),
-            Some(b'-' | b'0'..=b'9') => self.number()?,
-            // `NaN` reads as the text "NaN" (ReadFrom_Invalid `nan`); Infinity and the like are not pinned.
-            Some(b'N') if self.lit("NaN") => new_handle(JsonNode::Scalar(Scalar::Val(Value::Text("NaN".into())))),
-            Some(b'I') if self.s[self.i..].starts_with(b"Infinity") => {
-                return Err(ParseError::Unsupported("JSON Infinity (not pinned)"));
-            }
-            _ => return Err(ParseError::Invalid),
-        };
-        self.depth -= 1;
-        Ok(h)
-    }
-
-    fn object(&mut self) -> PResult<Handle> {
-        self.i += 1;
-        let mut kids: Vec<(String, Handle)> = Vec::new();
-        self.ws();
-        if !self.eat(b'}') {
-            loop {
-                self.ws();
-                // A closing brace after a comma ends the object (`{"a":1,}`: json/JsonReadFrom.al:ObjectReadFromErrors `trailing_comma`).
-                if !kids.is_empty() && self.eat(b'}') {
-                    break;
-                }
-                let k = match self.s.get(self.i) {
-                    Some(b'"' | b'\'') => self.string(StringAt::Key)?,
-                    // An unquoted key (`{a:1}`: `unquoted_key`); only plain names are taken.
-                    Some(c) if c.is_ascii_alphabetic() || *c == b'_' => {
-                        let from = self.i;
-                        while self
-                            .s
-                            .get(self.i)
-                            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
-                        {
-                            self.i += 1;
-                        }
-                        String::from_utf8_lossy(&self.s[from..self.i]).into_owned()
-                    }
-                    _ => return Err(ParseError::Invalid),
-                };
-                self.ws();
-                if !self.eat(b':') {
-                    return Err(ParseError::Invalid);
-                }
-                self.colon_form_feed();
-                let v = self.value(StringAt::Member)?;
-                if kids.iter().any(|(e, _)| *e == k) {
-                    return Err(ParseError::Unsupported("duplicate keys in a JSON object"));
-                }
-                kids.push((k, v));
-                self.ws();
-                if self.eat(b',') {
-                    continue;
-                }
-                if self.eat(b'}') {
-                    break;
-                }
-                return Err(ParseError::Invalid);
-            }
-        }
-        let h = new_handle(JsonNode::Object(kids));
-        adopt_children(&h);
-        Ok(h)
-    }
-
-    fn array(&mut self) -> PResult<Handle> {
-        self.i += 1;
-        let mut kids = Vec::new();
-        self.ws();
-        if !self.eat(b']') {
-            loop {
-                kids.push(self.value(StringAt::Element)?);
-                self.ws();
-                if self.eat(b',') {
-                    // `[1,]` is `[1]` (json/JsonReadFrom.al:ArrayReadFromErrors `trailing_comma`).
-                    self.ws();
-                    if self.eat(b']') {
-                        break;
-                    }
-                    if self.s.get(self.i) == Some(&b',') {
-                        return Err(ParseError::Unsupported("an empty element in a JSON array (not pinned)"));
-                    }
-                    continue;
-                }
-                if self.eat(b']') {
-                    break;
-                }
-                return Err(ParseError::Invalid);
-            }
-        }
-        let h = new_handle(JsonNode::Array(kids));
-        adopt_children(&h);
-        Ok(h)
-    }
-
-    fn number(&mut self) -> PResult<Handle> {
-        let start = self.i;
-        self.eat(b'-');
-        let int_start = self.i;
-        while self.s.get(self.i).is_some_and(u8::is_ascii_digit) {
-            self.i += 1;
-        }
-        let int_len = self.i - int_start;
-        if int_len == 0 {
-            return Err(ParseError::Invalid);
-        }
-        // `007` reads as 7 (json/json/P88ValueReadFrom.al:ReadFrom_Invalid `leading_zero`); what a leading zero
-        // does in front of a fraction or an exponent is not pinned.
-        if int_len > 1 && self.s[int_start] == b'0' && matches!(self.s.get(self.i), Some(b'.' | b'e' | b'E')) {
-            return Err(ParseError::Unsupported(
-                "a JSON number with leading zeros and a fraction or exponent (not pinned)",
-            ));
-        }
-        let mut is_int = true;
-        if self.eat(b'.') {
-            is_int = false;
-            let f = self.i;
-            while self.s.get(self.i).is_some_and(u8::is_ascii_digit) {
-                self.i += 1;
-            }
-            if self.i == f {
-                return Err(ParseError::Invalid);
-            }
-        }
-        if matches!(self.s.get(self.i), Some(b'e' | b'E')) {
-            is_int = false;
-            self.i += 1;
-            if matches!(self.s.get(self.i), Some(b'+' | b'-')) {
-                self.i += 1;
-            }
-            let f = self.i;
-            while self.s.get(self.i).is_some_and(u8::is_ascii_digit) {
-                self.i += 1;
-            }
-            if self.i == f {
-                return Err(ParseError::Invalid);
-            }
-        }
-        let text = std::str::from_utf8(&self.s[start..self.i]).map_err(|_| ParseError::Invalid)?;
-        let v = if is_int {
-            match text.parse::<i64>() {
-                Ok(n) => Value::BigInteger(n),
-                // An integer beyond a BigInteger keeps its digits when written back (json/TestJsonRuntimeContracts.al:
-                // JsonObject_ReadFrom_NumbersKeepTheirWrittenForm, 12345678901234567890; ExponentNumbers_ReadAndWrite, `f`),
-                // while a Decimal set from AL is cut at 18 significant digits (WriteTo_NumberForms). A read as a Decimal
-                // parses the digits.
-                Err(_) => return Ok(new_handle(JsonNode::Scalar(Scalar::Raw(text.to_string())))),
-            }
-        } else {
-            // A number with a fraction or an exponent is read as a double and written back the
-            // way .NET writes a double: `1.0`, `100.0` for `1e2`, `0.1`
-            // (json/TestJsonRuntimeContracts.al:JsonObject_ReadFrom_NumbersKeepTheirWrittenForm).
-            let f: f64 = text.parse().map_err(|_| ParseError::Invalid)?;
-            if !f.is_finite() {
-                return Err(ParseError::Unsupported("a JSON number outside the double range"));
-            }
-            // .NET writes a double in the exponent form `1E-05`, `1.5E+300` when its decimal exponent is below -4
-            // or above 16, else in fixed notation with at least one decimal place; `-0.0` keeps its sign
-            // (json/TestProbeJsonContracts.al:ExponentNumbers_ReadAndWrite).
-            let exp10 = if f == 0.0 { 0 } else { f.abs().log10().floor() as i32 };
-            if f.is_sign_negative() && f == 0.0 {
-                return Ok(new_handle(JsonNode::Scalar(Scalar::Raw("-0.0".into()))));
-            }
-            if f != 0.0 && !(-4..=16).contains(&exp10) {
-                let sci = format!("{f:e}");
-                let (mant, ex) = sci.split_once('e').expect("exponent form");
-                let ex: i32 = ex.parse().expect("exponent");
-                let written = format!("{mant}E{}{:02}", if ex < 0 { '-' } else { '+' }, ex.abs());
-                return Ok(new_handle(JsonNode::Scalar(Scalar::Raw(written))));
-            }
-            let mut written = format!("{f}");
-            if !written.contains('.') {
-                written.push_str(".0");
-            }
-            Value::Decimal(
-                written
-                    .parse::<Decimal>()
-                    .map_err(|_| ParseError::Unsupported("number outside the Decimal range"))?,
-            )
-        };
-        Ok(new_handle(JsonNode::Scalar(Scalar::Val(v))))
-    }
-}
-
-/// `text` as a reader other than `ReadFrom(Text)` reads it; `Ok(None)`: not valid JSON.
-fn parse(text: &str) -> Result<Option<Handle>, Signal> {
-    parse_by(text, Reader::Other, None)
-}
-
-/// `text` as `ReadFrom(Text)` of the type `want` names (`read_from`) reads it; `Ok(None)`: not valid JSON.
-fn parse_read_from(text: &str, want: Option<&str>) -> Result<Option<Handle>, Signal> {
-    parse_by(text, Reader::ReadFromText, Some(ReadInto::of(want)))
-}
-
-fn parse_by(text: &str, reader: Reader, into: Option<ReadInto>) -> Result<Option<Handle>, Signal> {
-    Ok(parse_at(text, reader, into)?.map(|(h, _)| h))
-}
-
-/// `parse_by`, with whether only blanks follow the first value (`true`) or more text (ignored by `parse_by`).
-fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Result<Option<(Handle, bool)>, Signal> {
-    let mut p = Parser {
-        s: text.as_bytes(),
-        i: 0,
-        depth: 0,
-        line_comment: false,
-        form_feed: false,
-        reader,
-        into,
-    };
-    const FORM_FEED: &str =
-        "a form feed in JSON text other than right after the colon of a member in ReadFrom(Text) (not pinned)";
-    match p.value(StringAt::Root) {
-        Ok(h) => {
-            // A form feed after the value is text after it, which is ignored like any other (below).
-            let form_feed = p.form_feed;
-            p.ws();
-            if p.line_comment {
-                return unsupported("a // comment in JSON text (not pinned)");
-            }
-            if form_feed {
-                return unsupported(FORM_FEED);
-            }
-            // Text after the first value is ignored (json/TestProbeJsonContracts.al:ReadFrom_Invalid_Statement,
-            // `trailing_garbage`: `{"a":1} trailing` raises nothing).
-            Ok(Some((h, p.i == p.s.len())))
-        }
-        Err(ParseError::Invalid) if p.line_comment => unsupported("a // comment in JSON text (not pinned)"),
-        Err(ParseError::Invalid) if p.form_feed => unsupported(FORM_FEED),
-        Err(ParseError::Invalid) => Ok(None),
-        Err(ParseError::Unsupported(what)) => unsupported(what),
-    }
-}
-
-/// A JsonObject value holding `text`, or `None` when the text is not a JSON object.
-pub fn object_from_text(text: &str) -> Result<Option<Value>, Signal> {
-    match read_object(text)? {
-        ObjectRead::Object(v) => Ok(Some(v)),
-        ObjectRead::OtherKind | ObjectRead::NotJson => Ok(None),
-    }
-}
-
-/// What a text read as a JSON object holds.
-pub(crate) enum ObjectRead {
-    /// A JSON object, as a `JsonObject` value.
-    Object(Value),
-    /// Valid JSON of another kind (an array or a value).
-    OtherKind,
-    /// No JSON at all.
-    NotJson,
-}
-
-pub(crate) fn read_object(text: &str) -> Result<ObjectRead, Signal> {
-    let Some(h) = parse(text)? else {
-        return Ok(ObjectRead::NotJson);
-    };
-    if with_node(&h, |n| matches!(n, JsonNode::Object(_))) {
-        Ok(ObjectRead::Object(Value::Library("JsonObject".into(), h)))
-    } else {
-        Ok(ObjectRead::OtherKind)
-    }
-}
-
-/// The error the statement form of `ReadFrom` raises for a text that is no JSON at all
-/// (json/TestJsonRuntimeContracts.al:JsonObject_ReadFrom_InvalidJson_ReturnsFalse_AndStatementFormThrows).
-pub(crate) fn invalid_json() -> Signal {
-    error("The data does not represent a valid JSON token.", "InvalidJsonData")
 }
 
 // ---------------------------------------------------------------- writing
@@ -696,7 +316,7 @@ fn write_string(out: &mut String, s: &str) {
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
             c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            // The line and paragraph separators are written as escapes (json/JsonWriteTo.al:UnicodeAndEscapes `line_sep`;
+            // The line and paragraph separators are written as escapes (corpus:"LT JsT WriteTo Streams"/UnicodeAndEscapes `line_sep`;
             // U+0085 and U+2029 follow Json.NET's list, not pinned).
             c @ ('\u{85}' | '\u{2028}' | '\u{2029}') => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
@@ -706,8 +326,27 @@ fn write_string(out: &mut String, s: &str) {
 }
 
 /// Compact JSON (no whitespace); the corpus only pins `{}`, `[]` and that keys appear quoted
-/// (json/TestJsonXmlDeepContracts.al, TestJsonObject.al JsonObject_WriteTo_SerializesJSON).
+/// (corpus:"Test Json Xml Deep Contracts", corpus:"Test JsonObject" JsonObject_WriteTo_SerializesJSON). An undefined value and an
+/// infinite number are refused: only `WriteTo(Text)` was measured with them (`write_to_text`).
 fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
+    write_by(h, out, Writer::Other)
+}
+
+/// Who writes a JSON text: an undefined value and an infinite number were measured in `WriteTo(Text)` only.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Writer {
+    /// `WriteTo(Text)` of a JsonObject, JsonArray, JsonValue or JsonToken.
+    WriteToText,
+    /// Every other writer: `WriteTo(OutStream)`, `Format`, `GetText` of a container, `WriteToYaml`, `WriteWithSecretsTo`.
+    Other,
+}
+
+/// The written text of an infinite number: .NET writes the double as a string.
+pub(crate) fn infinite_text(negative: bool) -> &'static str {
+    if negative { "\"-Infinity\"" } else { "\"Infinity\"" }
+}
+
+fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> {
     enum Step {
         Object(Vec<(String, Handle)>),
         Array(Vec<Handle>),
@@ -727,7 +366,7 @@ fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
                 }
                 write_string(out, k);
                 out.push(':');
-                write(c, out)?;
+                write_by(c, out, writer)?;
             }
             out.push('}');
         }
@@ -737,29 +376,38 @@ fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
                 if i > 0 {
                     out.push(',');
                 }
-                write(c, out)?;
+                write_by(c, out, writer)?;
             }
             out.push(']');
         }
         Step::Scalar(Scalar::Null) => out.push_str("null"),
+        // `undefined`, alone and inside an object or an array (corpus:"LT JsT Value Setters"/NullAndUndefined, corpus:"LT JsT Value Setters"/UndefinedInContainers; corpus:"LT JsT ReadFrom"/ArrayReadFrom).
+        Step::Scalar(Scalar::Undefined) if writer == Writer::WriteToText => out.push_str("undefined"),
         Step::Scalar(Scalar::Undefined) => return unsupported("serialising an undefined JsonValue"),
+        // corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2.
+        Step::Scalar(Scalar::Infinite { negative }) if writer == Writer::WriteToText => {
+            out.push_str(infinite_text(negative))
+        }
+        Step::Scalar(Scalar::Infinite { .. }) => {
+            return unsupported("writing an infinite JSON number here (not pinned)");
+        }
         Step::Scalar(Scalar::Raw(t)) => out.push_str(&t),
         Step::Scalar(Scalar::Val(v)) => match v {
             Value::Boolean(b) => out.push_str(if b { "true" } else { "false" }),
             Value::Integer(n) => out.push_str(&n.to_string()),
             Value::BigInteger(n) => out.push_str(&n.to_string()),
             Value::Byte(n) => out.push_str(&n.to_string()),
-            // A Duration is its milliseconds (json/TestProbeJsonContracts.al:ValueTypes_DurationTimeDateTime, `"dur":1500`).
+            // A Duration is its milliseconds (corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime, `"dur":1500`).
             Value::Duration(n) => out.push_str(&n.to_string()),
             Value::Option(n, _) => out.push_str(&n.to_string()),
             // A decimal keeps its scale: 1.50 is written as 1.50
-            // (json/TestJsonRuntimeContracts.al:JsonObject_WriteTo_IsCompactAndKeepsInsertionOrder).
-            // A decimal beyond 18 significant digits is cut there (json/TestProbeJsonContracts.al:WriteTo_NumberForms:
+            // (corpus:"Probe Json Contracts"/JsonObject_WriteTo_IsCompactAndKeepsInsertionOrder).
+            // A decimal beyond 18 significant digits is cut there (corpus:"PA Json Contracts"/WriteTo_NumberForms:
             // 12345678901234567890.0 is written 12345678901234567900.0).
             Value::Decimal(d) => {
                 let digits = d.abs().mantissa().to_string().len();
                 let text = if digits > 18 {
-                    // The zeros the cut leaves behind are not written (json/JsonWriteTo.al:NumberFormattingInWriteTo, 12345678901234567900.0).
+                    // The zeros the cut leaves behind are not written (corpus:"LT JsT WriteTo Streams"/NumberFormattingInWriteTo, 12345678901234567900.0).
                     let t = d.round_sf(18).unwrap_or(d).to_string();
                     if t.contains('.') {
                         t.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -769,14 +417,14 @@ fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
                 } else {
                     d.to_string()
                 };
-                // A whole decimal is written with `.0` (json/json/P101ArrayAdd.al:P101_Add_Decimal: 0 is `0.0`).
+                // A whole decimal is written with `.0` (corpus:"LT P101 Array Add"/P101_Add_Decimal: 0 is `0.0`).
                 out.push_str(&text);
                 if !text.contains('.') {
                     out.push_str(".0");
                 }
             }
             // An undefined Date, Time and DateTime are written as the first day, midnight and the first day at midnight, the
-            // date-time without the `Z` (json/json/P101ArrayAdd.al:P101_Add_Date `0001-01-01`, P101_Add_Time
+            // date-time without the `Z` (corpus:"LT P101 Array Add"/P101_Add_Date `0001-01-01`, P101_Add_Time
             // `00:00:00`, P101_Add_DateTime `0001-01-01T00:00:00.0000000`).
             Value::Date(0, _) => write_string(out, "0001-01-01"),
             Value::Time(0) => write_string(out, "00:00:00"),
@@ -786,8 +434,8 @@ fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
                 write_string(out, &format!("{y:04}-{m:02}-{day:02}"));
             }
             // A time with milliseconds adds them without trailing zeros, as `Format(T, 0, 9)`; a date-time adds seven digits
-            // (json/TestProbeJsonContracts.al:ValueTypes_DurationTimeDateTime: `10:00:00.123`, `2024-01-15T10:20:30.0450000Z`;
-            // json/RwJsonTimeMs.al:116 RW_JsonTime_InMemory_Milliseconds: `.001`, `.01`, `.12`, `.5`).
+            // (corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime: `10:00:00.123`, `2024-01-15T10:20:30.0450000Z`;
+            // corpus:"LT RW Json Time Ms"/RW_JsonTime_InMemory_Milliseconds RW_JsonTime_InMemory_Milliseconds: `.001`, `.01`, `.12`, `.5`).
             Value::Time(t) if t > 0 => {
                 let ms = (t - 1) % 1000;
                 let s = (t - 1) / 1000;
@@ -815,7 +463,7 @@ fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
                 );
             }
             Value::Text(s) | Value::Code(s) => write_string(out, &s),
-            // A Char is its code (P101ArrayAdd.al:P101_Add_Char: `A` is 65).
+            // A Char is its code (corpus:"LT P101 Array Add"/P101_Add_Char: `A` is 65).
             Value::Char(c) => out.push_str(&c.to_string()),
             other => {
                 return unsupported(format!(
@@ -826,366 +474,6 @@ fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
         },
     }
     Ok(())
-}
-
-// ---------------------------------------------------------------- scalars
-
-fn scalar_of(h: &Handle) -> Result<Scalar, Signal> {
-    with_node(h, |n| match n {
-        JsonNode::Scalar(s) => Ok(s.clone()),
-        JsonNode::Object(_) => unsupported("a value was read from a JSON object (error text not pinned yet)"),
-        JsonNode::Array(_) => unsupported("a value was read from a JSON array (error text not pinned yet)"),
-    })
-}
-
-fn as_i64(s: &Scalar) -> Result<i64, Signal> {
-    match s {
-        Scalar::Val(Value::Integer(n)) => Ok(i64::from(*n)),
-        Scalar::Val(Value::BigInteger(n)) => Ok(*n),
-        Scalar::Val(Value::Byte(n)) => Ok(i64::from(*n)),
-        Scalar::Val(Value::Option(n, _)) => Ok(i64::from(*n)),
-        Scalar::Val(Value::Duration(n)) => Ok(*n),
-        Scalar::Val(Value::Decimal(d)) if d.fract().is_zero() => {
-            i64::try_from(d.trunc().mantissa() / 10i128.pow(d.trunc().scale()))
-                .or_else(|_| unsupported("number out of range"))
-        }
-        other => unsupported(format!(
-            "reading {other} as a whole number (conversion not pinned yet)",
-            other = other.describe()
-        )),
-    }
-}
-
-fn as_boolean(s: &Scalar) -> Result<Value, Signal> {
-    match s {
-        Scalar::Val(Value::Boolean(b)) => Ok(Value::Boolean(*b)),
-        // json/JsonValueGetters.al:202 `truetext_asboolean`: the text "true" reads Yes.
-        Scalar::Val(Value::Text(t) | Value::Code(t)) if &**t == "true" => Ok(Value::Boolean(true)),
-        // json/JsonValueGetters.al UN_BooleanTextGetters* (writer UN's corpus branch, commit d3bcc580; assumption
-        // `json-boolean-text-spellings`): "True", "TRUE", " true", "true " read Yes; "false", "False", "FALSE" read No.
-        Scalar::Val(Value::Text(t) | Value::Code(t))
-            if matches!(&**t, "True" | "TRUE" | " true" | "true " | "false" | "False" | "FALSE") =>
-        {
-            // Pinned by json/JsonValueGetters.al UN_BooleanTextGetters, UN_BooleanTextGetters_5 (was assumption `json-boolean-text-spellings`).
-            Ok(Value::Boolean(t.trim().eq_ignore_ascii_case("true")))
-        }
-        // Other spellings of true and false (mixed case, blanks around false, other blanks) are not pinned.
-        Scalar::Val(Value::Text(t) | Value::Code(t))
-            if t.trim().eq_ignore_ascii_case("true") || t.trim().eq_ignore_ascii_case("false") =>
-        {
-            unsupported(format!("reading Text '{t}' as Boolean (conversion not pinned yet)"))
-        }
-        // json/JsonValueGetters.al:172 `text_asboolean`: a text of letters ("hello") raises the conversion error.
-        Scalar::Val(Value::Text(t) | Value::Code(t)) if !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphabetic()) => {
-            Err(conversion(NAV_JSON_VALUE, "System.Boolean"))
-        }
-        // An empty text and a text of digits raise the same error (json/JsonValueGetters.al UN_BooleanTextGetters_2 "0",
-        // UN_BooleanTextGetters_3 "1", UN_BooleanTextGetters_4 ""), and so does any other text: blanks inside, punctuation,
-        // a mix of letters and digits ('not a boolean', 'a1', '-', 'true!': record/Y70Probes.al:557-596,
-        // JsonValue_AsBooleanOtherText, JsonValue_OtherGettersOtherText).
-        Scalar::Val(Value::Text(_) | Value::Code(_)) => Err(conversion(NAV_JSON_VALUE, "System.Boolean")),
-        // A JSON number 0 reads No and 1 reads Yes (json/JsonValueGetters.al UN_BooleanTextGetters_5, same branch and
-        // assumption). Other numbers are not pinned.
-        Scalar::Val(Value::Integer(n @ (0 | 1))) => {
-            // Pinned by json/JsonValueGetters.al UN_BooleanTextGetters, UN_BooleanTextGetters_5 (was assumption `json-boolean-text-spellings`).
-            Ok(Value::Boolean(*n == 1))
-        }
-        Scalar::Val(Value::BigInteger(n @ (0 | 1))) => {
-            // Pinned by json/JsonValueGetters.al UN_BooleanTextGetters, UN_BooleanTextGetters_5 (was assumption `json-boolean-text-spellings`).
-            Ok(Value::Boolean(*n == 1))
-        }
-        other => unsupported(format!(
-            "reading {} as Boolean (conversion not pinned yet)",
-            other.describe()
-        )),
-    }
-}
-
-fn as_integer(s: &Scalar) -> Result<Value, Signal> {
-    if matches!(s, Scalar::Null) {
-        return Err(conversion(NAV_JSON_VALUE, "System.Int32"));
-    }
-    // A JSON `true` read as an Integer is 1 (json/PnAJsonGetters.al:191-210, ArrayWrongKindAtIndex
-    // `int-of-bool`); `false` is not pinned.
-    if let Scalar::Val(Value::Boolean(true)) = s {
-        return Ok(Value::Integer(1));
-    }
-    if let Scalar::Val(Value::Text(t) | Value::Code(t)) = s {
-        match t.trim().parse::<i32>() {
-            Ok(n) => return Ok(Value::Integer(n)),
-            Err(_) => return Err(conversion(NAV_JSON_VALUE, "System.Int32")),
-        }
-    }
-    // A Char is a number in JSON: its code (json/json/JsonTypedCharRead.al:48 `int` 65, :52 0, :55 65535).
-    if let Scalar::Val(Value::Char(n)) = s {
-        return Ok(Value::Integer(i32::from(*n)));
-    }
-    // A number with a fraction rounds to the nearest whole number, a tie to the even one (corpus master, corpus PR 871:
-    // json/Np4FormatJson.al NP4_JsonValue_AsInteger_SetValueDecimal, _FromText: 1324.55 1325, 2.5 2, 1.5 2,
-    // 0.5 0, -0.5 0, -1.5 -2, -2.5 -2, 3.4999 3).
-    if let Scalar::Val(Value::Decimal(d)) = s
-        && !d.fract().is_zero()
-    {
-        let r = d.round_dp_with_strategy(0, rust_decimal::RoundingStrategy::MidpointNearestEven);
-        return i32::try_from(r.mantissa() / 10i128.pow(r.scale()))
-            .map(Value::Integer)
-            .or_else(|_| unsupported("number out of Integer range"));
-    }
-    i32::try_from(as_i64(s)?)
-        .map(Value::Integer)
-        .or_else(|_| unsupported("number out of Integer range"))
-}
-
-/// A JSON string read by AsBigInteger, AsByte or AsOption (json/JsonValueGetters.al Sq_DigitText_BigIntegerByteOption): digits with
-/// an optional `-` and leading blanks are the number (`"42"`, `" 42"`, `"-5"`, `"3000000000"`), `Some(None)` for a number with a
-/// fraction (`"4.5"`, the conversion error); `None` for any other text, which is not pinned.
-fn digit_text(s: &Scalar) -> Option<Option<i64>> {
-    let (Scalar::Val(Value::Text(t)) | Scalar::Val(Value::Code(t))) = s else {
-        return None;
-    };
-    let t = t.trim_start_matches(' ');
-    let digits = t.strip_prefix('-').unwrap_or(t);
-    if all_digits(digits) {
-        return t.parse::<i64>().ok().map(Some);
-    }
-    if text_number::outside_number_alphabet(t) {
-        // `n/a`: the conversion error (json/JsonValueGetters.al:532 Y65_NotANumberText_EveryGetter).
-        return Some(None);
-    }
-    match t.split_once('.') {
-        Some((a, b)) if all_digits(a) && all_digits(b) => Some(None),
-        _ => None,
-    }
-}
-
-fn as_biginteger(s: &Scalar) -> Result<Value, Signal> {
-    match digit_text(s) {
-        Some(Some(n)) => return Ok(Value::BigInteger(n)),
-        Some(None) => {
-            return Err(conversion(
-                NAV_JSON_VALUE,
-                "Microsoft.Dynamics.Nav.Runtime.NavBigInteger",
-            ));
-        }
-        None => {}
-    }
-    as_i64(s).map(Value::BigInteger)
-}
-
-fn as_byte(s: &Scalar) -> Result<Value, Signal> {
-    if let Some(n) = digit_text(s) {
-        return n
-            .and_then(|n| u8::try_from(n).ok())
-            .map(Value::Byte)
-            .ok_or_else(|| conversion(NAV_JSON_VALUE, "System.Byte"));
-    }
-    u8::try_from(as_i64(s)?)
-        .map(Value::Byte)
-        .or_else(|_| unsupported("number out of Byte range"))
-}
-
-fn as_option(s: &Scalar) -> Result<Value, Signal> {
-    let n = match digit_text(s) {
-        Some(n) => n
-            .and_then(|n| i32::try_from(n).ok())
-            .ok_or_else(|| conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavOption"))?,
-        None => i32::try_from(as_i64(s)?).or_else(|_| unsupported("number out of Option range"))?,
-    };
-    Ok(Value::Option(n, std::sync::Arc::from(Vec::<String>::new())))
-}
-
-fn as_duration(s: &Scalar) -> Result<Value, Signal> {
-    // A number or a numeric text is the milliseconds (json/TestProbeJsonContracts.al:IsoText_ReadAsDateTimeKinds,
-    // `n_as_duration`, `nd_as_duration`).
-    if let Scalar::Val(Value::Text(t) | Value::Code(t)) = s {
-        if let Ok(n) = t.trim().parse::<i64>() {
-            return Ok(Value::Duration(n));
-        }
-        // `n/a`: the conversion error (json/JsonValueGetters.al TextGetters `text_asduration` "hello"; :532
-        // Y65_NotANumberText_EveryGetter).
-        if text_number::outside_number_alphabet(t) {
-            return Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDuration"));
-        }
-    }
-    as_i64(s).map(Value::Duration)
-}
-
-fn all_digits(t: &str) -> bool {
-    !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())
-}
-
-fn decimal_from_text(t: &str) -> Result<Value, Signal> {
-    use text_number::TextNumber;
-    match text_number::decimal_text(t) {
-        TextNumber::Number(value) => {
-            // Beyond the Decimal range: the range error (JsonValueGetters.al Y65_DecimalShapedText_AsDecimal_2, writer Y65).
-            match crate::format::decimal_range_error(&value) {
-                Some(crate::format::FormatFail::Error { message, code }) => Err(error(message, &code)),
-                Some(crate::format::FormatFail::Unsupported(why)) => unsupported(why),
-                None => Ok(Value::Decimal(value)),
-            }
-        }
-        TextNumber::NotANumber => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.Decimal18")),
-        TextNumber::Unpinned => unsupported(format!("reading Text '{t}' as Decimal (conversion not pinned yet)")),
-    }
-}
-
-fn as_decimal(s: &Scalar) -> Result<Value, Signal> {
-    match s {
-        Scalar::Val(Value::Decimal(d)) => Ok(Value::Decimal(*d)),
-        Scalar::Val(Value::Integer(n)) => Ok(Value::Decimal(Decimal::from(*n))),
-        Scalar::Val(Value::BigInteger(n)) => Ok(Value::Decimal(Decimal::from(*n))),
-        Scalar::Val(Value::Byte(n)) => Ok(Value::Decimal(Decimal::from(*n))),
-        // JsonTypedCharRead.al:49 `dec` 65.
-        Scalar::Val(Value::Char(n)) => Ok(Value::Decimal(Decimal::from(*n))),
-        Scalar::Raw(t) if t.parse::<Decimal>().is_ok() && t.bytes().all(|b| b.is_ascii_digit() || b == b'-') => {
-            Ok(Value::Decimal(t.parse::<Decimal>().expect("checked")))
-        }
-        // The shapes of a text and what they read as: `json/text_number.rs`.
-        Scalar::Val(Value::Text(t) | Value::Code(t)) => decimal_from_text(t),
-        other => unsupported(format!(
-            "reading {} as Decimal (conversion not pinned yet)",
-            other.describe()
-        )),
-    }
-}
-
-fn as_text(s: &Scalar) -> Result<Value, Signal> {
-    match s {
-        Scalar::Val(Value::Text(t) | Value::Code(t)) => Ok(Value::Text(t.clone())),
-        // A Char is a number in JSON, so its text is the code (P101ValueSetValue.al:P101_SetValue_Char `text0` = 65).
-        Scalar::Val(Value::Char(c)) => Ok(Value::Text(c.to_string().into())),
-        Scalar::Null => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavText")),
-        // json/TestProbeJsonContracts.al:TypedGetters_WrongKinds: a number and a Boolean read as text (`True`).
-        Scalar::Val(Value::Integer(n)) => Ok(Value::Text(n.to_string().into())),
-        Scalar::Val(Value::BigInteger(n)) => Ok(Value::Text(n.to_string().into())),
-        // A whole number read as a double keeps the one decimal place only in the written JSON, not in its text
-        // (json/json/P88ValueReadFrom.al:ReadFrom_Scalars `exp`: text 1000, json 1000.0).
-        Scalar::Val(Value::Decimal(d)) if d.scale() == 1 && d.fract().is_zero() => {
-            Ok(Value::Text(d.trunc().to_string().into()))
-        }
-        Scalar::Val(Value::Decimal(d)) => Ok(Value::Text(d.to_string().into())),
-        Scalar::Val(Value::Boolean(b)) => Ok(Value::Text(if *b { "True" } else { "False" }.into())),
-        Scalar::Raw(t) => Ok(Value::Text(t.clone().into())),
-        // A Byte, an Option, a Duration, a Date, a Time and a DateTime read as the text they are written as, without the quotes
-        // (json/json/P101ValueSetValue.al: P101_SetValue_Byte :120-125, _Option :268-271, _Date :299-304,
-        // _Time :332-337, _DateTime :360-363, _Duration :391-396). A Time or DateTime with milliseconds reads as written too
-        // (json/json/P88DateTimeReadback.al:121-210: `14:30:15.123`, `2024-03-15T14:30:15.1230000Z`).
-        Scalar::Val(
-            v @ (Value::Byte(_)
-            | Value::Option(..)
-            | Value::Duration(_)
-            | Value::Date(..)
-            | Value::Time(_)
-            | Value::DateTime(_)),
-        ) => {
-            let mut out = String::new();
-            write(&new_handle(JsonNode::Scalar(Scalar::Val(v.clone()))), &mut out)?;
-            let text = out.strip_prefix('"').and_then(|t| t.strip_suffix('"')).unwrap_or(&out);
-            Ok(Value::Text(text.to_string().into()))
-        }
-        other => unsupported(format!(
-            "reading {} as Text (conversion not pinned yet)",
-            other.describe()
-        )),
-    }
-}
-
-fn as_code(s: &Scalar) -> Result<Value, Signal> {
-    match as_text(s)? {
-        Value::Text(t) => crate::ops::convert(Value::Text(t), &crate::value::RtType::Code(None)),
-        other => Ok(other),
-    }
-}
-
-fn as_char(s: &Scalar) -> Result<Value, Signal> {
-    match s {
-        Scalar::Val(Value::Char(c)) => Ok(Value::Char(*c)),
-        Scalar::Val(Value::Text(t) | Value::Code(t)) => {
-            let u: Vec<u16> = t.encode_utf16().collect();
-            match u.as_slice() {
-                [c] => Ok(Value::Char(*c)),
-                // A text of three or four characters does not convert (json/json/P101PathValues.al:164
-                // `text_as_char` 'xyz', :203 'text'), and neither do an empty text and texts of 5 and 36 characters
-                // (json/JsonValueGetters.al:169 `text_aschar` 'hello', NumericTextGetters `empty_aschar`, `long_aschar`).
-                _ if matches!(u.len(), 0 | 3 | 4 | 5 | 36) => Err(conversion(NAV_JSON_VALUE, "System.Char")),
-                _ => unsupported(format!("reading text of length {} as Char", u.len())),
-            }
-        }
-        // A whole number is the character of that code (P101PathValues.al:162 `int_as_char` 8364 is €, :170 0, :202 5;
-        // json/json/P88ObjectGetCharValues.al:28 7). Codes from the surrogates up are not pinned.
-        Scalar::Val(Value::Integer(n)) if (0..0xD800).contains(n) => Ok(Value::Char(*n as u16)),
-        Scalar::Val(Value::BigInteger(n)) if (0..0xD800).contains(n) => Ok(Value::Char(*n as u16)),
-        // P101PathValues.al:167 `bool_as_char`.
-        Scalar::Val(Value::Boolean(_)) => Err(conversion(NAV_JSON_VALUE, "System.Char")),
-        other => unsupported(format!(
-            "reading {} as Char (conversion not pinned yet)",
-            other.describe()
-        )),
-    }
-}
-
-fn as_date(s: &Scalar) -> Result<Value, Signal> {
-    match s {
-        Scalar::Val(Value::Date(d, c)) => Ok(Value::Date(*d, *c)),
-        // Only `yyyy-MM-dd` reads as a Date (json/TestProbeJsonContracts.al:IsoText_ReadAsDateTimeKinds: a date-time
-        // text, `15.01.2024` and `01/15/2024` do not).
-        Scalar::Val(Value::Text(t)) => match crate::iso::parse_date(t).filter(|_| t.len() == 10) {
-            Some(d) => Ok(Value::Date(d, false)),
-            None => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDate")),
-        },
-        // A Time or DateTime held reads as no Date (json/json/P88DateTimeReadback.al:121-210, Time_Readback and
-        // DateTime_Readback `_asdate`).
-        Scalar::Val(
-            Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Time(_) | Value::DateTime(_),
-        ) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDate")),
-        other => unsupported(format!(
-            "reading {} as Date (conversion not pinned yet)",
-            other.describe()
-        )),
-    }
-}
-
-fn as_datetime(s: &Scalar) -> Result<Value, Signal> {
-    match s {
-        Scalar::Val(Value::DateTime(d)) => Ok(Value::DateTime(*d)),
-        // The exact string of the minimum UTC DateTime reads as 0DT, on a temporary record and through a stored field
-        // (record/crud/TestMinimumUtcDateTimeStorage.al:46-51; al-runner issue 7907, from draft PR 7913).
-        Scalar::Val(Value::Text(t)) if t.as_ref() == "0001-01-01T00:00:00Z" => Ok(Value::DateTime(0)),
-        Scalar::Val(Value::Text(t)) => match crate::iso::parse_datetime(t) {
-            Some(d) => Ok(Value::DateTime(d)),
-            None => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDateTime")),
-        },
-        // A Date or Time held reads as no DateTime (P88DateTimeReadback.al:78-163, Date_Readback and Time_Readback `_asdatetime`).
-        Scalar::Val(
-            Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Date(..) | Value::Time(_),
-        ) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDateTime")),
-        other => unsupported(format!(
-            "reading {} as DateTime (conversion not pinned yet)",
-            other.describe()
-        )),
-    }
-}
-
-fn as_time(s: &Scalar) -> Result<Value, Signal> {
-    match s {
-        // An undefined Time is written `"00:00:00"` and reads back as midnight (json/json/P88DateTimeReadback.al:
-        // 121-163 Time_Readback `time_blank_astime`).
-        Scalar::Val(Value::Time(0)) => Ok(Value::Time(1)),
-        Scalar::Val(Value::Time(t)) => Ok(Value::Time(*t)),
-        Scalar::Val(Value::Text(t)) => match crate::iso::parse_time(t) {
-            Some(t) => Ok(Value::Time(t)),
-            None => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavTime")),
-        },
-        // A Date or DateTime held reads as no Time (P88DateTimeReadback.al:78-119, :166-210, `_astime`).
-        Scalar::Val(
-            Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Date(..) | Value::DateTime(_),
-        ) => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavTime")),
-        other => unsupported(format!(
-            "reading {} as Time (conversion not pinned yet)",
-            other.describe()
-        )),
-    }
 }
 
 type Coerce = fn(&Scalar) -> Result<Value, Signal>;
@@ -1221,7 +509,7 @@ fn object_add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result
     let h = recv(r)?;
     let key = key_text(&a[0])?;
     if object_get_child(&h, &a[0])?.is_some() {
-        // json/TestJsonRuntimeContracts.al:JsonObject_Errors_TextAndCode, json/JsonObjectBasics.al:35-55 (statement form)
+        // corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode, corpus:"LT JsT Object Basics"/AddAndGet (statement form)
         let raised = error(
             format!("The JSON object already contains the key '{key}'."),
             "DuplicateJsonProperty",
@@ -1239,7 +527,7 @@ fn object_add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result
 
 /// `Replace(Key, Value)`: removes the key and adds it again at the END; true when the key was there.
 /// A missing key answers false when the result is used and raises "There is no property with the '<key>'
-/// key on the JSON object." (JsonPropertyNotFound) as a statement (json/TestJsonObjectReplaceKeysContracts.al).
+/// key on the JSON object." (JsonPropertyNotFound) as a statement (corpus:"Probe Json Replace Keys").
 fn object_replace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let key = key_text(&a[0])?;
@@ -1279,8 +567,8 @@ fn object_keys(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Resul
     Ok(Value::List(Rc::new(std::cell::RefCell::new(keys.into()))))
 }
 
-/// `Values()`: the values as tokens, in order, as the object was at the call (json/json/P101PathValues.al:
-/// P101_Values `count` 6 and `count_after_add_snapshot`; json/json/P88ObjectGetCharValues.al:50-58).
+/// `Values()`: the values as tokens, in order, as the object was at the call (corpus:"LT P101 Path Values":
+/// P101_Values `count` 6 and `count_after_add_snapshot`; corpus:"LT P88 Object GetChar Values"/Object_Values).
 fn object_values(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let values = with_node(&h, |n| match n {
@@ -1293,8 +581,8 @@ fn object_values(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Res
     Ok(Value::List(Rc::new(std::cell::RefCell::new(values.into()))))
 }
 
-/// `RemoveAt(Index)`: the element goes, the rest moves up (json/JsonArrayBasics.al:182-193 `text` [1,3,2]; json/json/
-/// P88ArrayIndex.al:126 answers true). An index outside the array raises "Index out of bounds." (JsonArrayBasics.al:186-195),
+/// `RemoveAt(Index)`: the element goes, the rest moves up (corpus:"LT JsT Array Basics"/RemoveAtAndRemove `text` [1,3,2]; json/json/
+/// corpus:"LT P88 Array Index"/GetAndRemoveErrors answers true). An index outside the array raises "Index out of bounds." (corpus:"LT JsT Array Basics"/RemoveAtAndRemove),
 /// pinned in statement form only; with the result used see [`used_return::failed`].
 fn array_remove_at(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
@@ -1311,8 +599,8 @@ fn array_remove_at(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> R
             set_parent(&child, None);
             Ok(Value::Boolean(true))
         }
-        // GetLastErrorText(true) leaves the text of an index past the end (errors/last-error/LastErrorFlagRuntimeCodes.al:192,
-        // :197); a negative index is not measured.
+        // GetLastErrorText(true) leaves the text of an index past the end (corpus:"ERR LastErr Codes Test"/IndexOutOfBounds_ExcludeFlag,
+        // corpus:"ERR LastErr Codes Test"/IndexOutOfBounds_ExcludeFlag); a negative index is not measured.
         None if i >= 0 => {
             let mut e = index_out_of_bounds();
             if let Signal::Error(err) = &mut e {
@@ -1338,7 +626,7 @@ fn object_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
         // As a statement a missing key raises JsonPropertyNotFound and leaves the token as it was
-        // (format-evaluate/Y14Small.al:389, corpus master).
+        // (corpus:"LT Y14 SM Tests"/JsonObject_Get_MissingNameResultNotUsed, corpus master).
         None => Err(missing_key(&a[0])),
     }
 }
@@ -1356,19 +644,19 @@ fn object_remove(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Res
             Ok(Value::Boolean(true))
         }
         // A missing key answers false and raises nothing, also in statement form, in a TryFunction and on an empty object
-        // (json/JsonObjectBasics.al:397-425 QV_RemoveMissingKey_StatementForm; AL Runner issue 5680).
+        // (corpus:"LT JsT Object Basics"/QV_RemoveMissingKey_StatementForm QV_RemoveMissingKey_StatementForm; AL Runner issue 5680).
         None => Ok(Value::Boolean(false)),
     }
 }
 
 /// `GetX(Key [, DefaultIfNotFound])`. The corpus pins that a missing key throws even with
-/// `DefaultIfNotFound = false` (json/TestJsonTypedGetters.al JsonObject_GetBoolean_MissingKey_Throws)
+/// `DefaultIfNotFound = false` (corpus:"Test Json Typed Getters" JsonObject_GetBoolean_MissingKey_Throws)
 /// but not the text, nor the `true` case.
 fn object_typed(r: Option<&mut Value>, a: &mut [Value], coerce: Coerce) -> Result<Value, Signal> {
     let h = recv(r)?;
     match object_get_child(&h, &a[0])? {
         Some(child) => {
-            // GetText of a null, an object or an array raises nothing (json/TestProbeJsonContracts.al:
+            // GetText of a null, an object or an array raises nothing (corpus:"PA Json Contracts":
             // TypedGetters_WrongKinds `gettext_of_null`, `gettext_of_object`); the null reads as the empty text and the
             // other two as their compact JSON.
             if coerce as *const () == as_text as *const () {
@@ -1395,7 +683,7 @@ fn object_typed(r: Option<&mut Value>, a: &mut [Value], coerce: Coerce) -> Resul
     }
 }
 
-/// json/TestJsonRuntimeContracts.al:JsonObject_Errors_TextAndCode
+/// corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode
 fn missing_key(key: &Value) -> Signal {
     match crate::native::text_of(key) {
         Some(k) => error(
@@ -1420,11 +708,12 @@ fn token_type_name(h: &Handle) -> Result<&'static str, Signal> {
             other => unsupported(format!("the JSON type name of {}", other.describe())),
         },
         JsonNode::Scalar(Scalar::Undefined) => unsupported("the JSON type name of an undefined value"),
+        JsonNode::Scalar(Scalar::Infinite { .. }) => unsupported("the JSON type name of an infinite number"),
         JsonNode::Scalar(Scalar::Raw(_)) => Ok("Float"),
     })
 }
 
-/// json/TestProbeJsonContracts.al:TypedGetters_OutOfRangeAndMissing (index 5 and -1 of a one element array).
+/// corpus:"PA Json Contracts"/TypedGetters_OutOfRangeAndMissing (index 5 and -1 of a one element array).
 fn index_out_of_bounds() -> Signal {
     error("Index out of bounds.", "IndexOutOfBounds")
 }
@@ -1438,7 +727,7 @@ fn array_typed(r: Option<&mut Value>, a: &mut [Value], coerce: Coerce) -> Result
 }
 
 /// A failed conversion of a typed getter in the language in force: the .NET text of [`conversion`] in 1033; in 1031 the
-/// German text, pinned for a Date (format-evaluate/EvalLastError.al:463-481, BT_Evaluate_DottedDate_Language1031
+/// German text, pinned for a Date (corpus:"LT SyT Evaluate"/BT_Evaluate_DottedDate_Language1031, BT_Evaluate_DottedDate_Language1031
 /// `1031 json`). Any other conversion error in another language is not pinned and is refused.
 fn in_language(language: i32, result: Result<Value, Signal>) -> Result<Value, Signal> {
     match result {
@@ -1462,7 +751,7 @@ fn in_language(language: i32, result: Result<Value, Signal>) -> Result<Value, Si
 }
 
 /// `JsonValue.AsX` of a JSON null (read from text, never assigned, or after `SetValueToNull`) raises the conversion error
-/// into the getter's .NET type, `$null` below, on BC 27.5, 28.5 and 29.0 (json/JsonNullGetters.al:NullFromText_EveryGetter,
+/// into the getter's .NET type, `$null` below, on BC 27.5, 28.5 and 29.0 (corpus:"JSN Null Getters Test"/NullFromText_EveryGetter,
 /// NeverAssigned_EveryGetter, SetValueToNull_EveryGetter). Only the JsonValue getters are measured: `GetX` of a null
 /// property or element goes on to the getter's own rule (GetText reads the empty text, the others stay refused there).
 macro_rules! typed_getters {
@@ -1501,7 +790,7 @@ typed_getters! {
 }
 
 /// `JsonValue.AsText` of a Boolean is `true` or `false`, where `GetText` of a property or an element says `True`
-/// (json/json/P101ValueSetValue.al:P101_SetValue_Boolean against TestProbeJsonContracts.al:TypedGetters_WrongKinds).
+/// (corpus:"LT P101 Value SetValue"/P101_SetValue_Boolean against corpus:"PA Json Contracts"/TypedGetters_WrongKinds).
 fn val_text_json(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     match scalar_of(&recv(r)?)? {
         Scalar::Val(Value::Boolean(b)) => Ok(Value::Text((if b { "true" } else { "false" }).into())),
@@ -1532,7 +821,7 @@ fn child_as(child: Handle, want: &str, tag: &str) -> Result<Value, Signal> {
 }
 
 /// `GetObject` / `GetArray` of a key: a child of another kind is a conversion error between
-/// .NET token types (json/TestJsonRuntimeContracts.al:JsonObject_Errors_TextAndCode).
+/// .NET token types (corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode).
 fn obj_get_kind(r: Option<&mut Value>, a: &mut [Value], want: &str, tag: &str, to: &str) -> Result<Value, Signal> {
     let h = recv(r)?;
     match object_get_child(&h, &a[0])? {
@@ -1601,7 +890,7 @@ fn array_index(v: &Value) -> Result<i64, Signal> {
 }
 
 /// `Insert(Index, Value)`: the value goes in before that index; an index from 0 to the count is allowed, another raises
-/// `Index out of bounds.` / IndexOutOfBounds (json/json/P101ArrayInsert.al:P101_Insert_Boolean `ins_oob`, and the
+/// `Index out of bounds.` / IndexOutOfBounds (corpus:"LT P101 Array Insert"/P101_Insert_Boolean `ins_oob`, and the
 /// same for every other type).
 fn array_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
@@ -1623,7 +912,7 @@ fn array_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Resu
 }
 
 /// `Set(Index, Value)`: the value replaces the one at that index; an index from 0 to the count minus one is allowed
-/// (P101ArraySet.al:P101_Set_Boolean `set_oob` is the count itself).
+/// (corpus:"LT P101 Array Set"/P101_Set_Boolean `set_oob` is the count itself).
 fn array_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let i = array_index(&a[0])?;
@@ -1646,10 +935,9 @@ fn array_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<
 }
 
 /// `IndexOf(Value)`: the index of the first element that is the value, -1 when there is none. A typed value compares by value
-/// (P101ArrayIndexOf.al:P101_IndexOf_Boolean `dup_first`, `empty`); a JsonObject or JsonArray is found only when the array holds that
+/// (corpus:"LT P101 Array IndexOf"/P101_IndexOf_Boolean `dup_first`, `empty`); a JsonObject or JsonArray is found only when the array holds that
 /// very object, never an equal copy (:P101_IndexOf_JsonObject, :P101_IndexOf_JsonArray). A typed value against an element of
-/// another type, and a JsonToken or JsonValue that holds a scalar (BC finds the token it was added as, which a copied scalar
-/// cannot show), are refused.
+/// another type is refused, and so is a JsonToken or JsonValue that holds a scalar outside `scalar_token_found_alone`.
 fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let kids: Vec<Handle> = with_node(&h, |n| match n {
@@ -1657,9 +945,19 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
         _ => unsupported("JsonArray.IndexOf on a JSON value that is not an array"),
     })?;
     let needle = &a[0];
+    // A JsonToken never assigned is in no array that holds no null (json/JsonArrayBasics.al:229/:245 `indexof_foreign` -1).
+    let unassigned_token = matches!(needle, Value::Library(name, h)
+        if name.eq_ignore_ascii_case("jsontoken") && matches!(&*h.borrow(), LibraryValue::Empty));
+    if unassigned_token
+        && !kids
+            .iter()
+            .any(|k| with_node(k, |n| matches!(n, JsonNode::Scalar(Scalar::Null))))
+    {
+        return Ok(Value::Integer(-1));
+    }
     let found = if matches!(needle, Value::Library(..)) {
         let target = handle_of(needle)?;
-        if with_node(&target, |n| matches!(n, JsonNode::Scalar(_))) {
+        if with_node(&target, |n| matches!(n, JsonNode::Scalar(_))) && !scalar_token_found_alone(&kids, &target) {
             return unsupported(
                 "JsonArray.IndexOf of a JsonToken or JsonValue holding a scalar (which element it names is not modelled)",
             );
@@ -1671,7 +969,7 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
             let same = with_node(k, |n| match n {
                 JsonNode::Scalar(Scalar::Val(v)) => {
                     // A Text against a Code element and the other way round: texts that differ also when the case is
-                    // ignored do not match (json/json/P101CodeLabel.al:115-120, `indexof_label` 1 and
+                    // ignored do not match (corpus:"LT P101 Code Label"/P101_ArrayCodeLabelValues, `indexof_label` 1 and
                     // `indexof_text10` 2 pass the Code "ABC" at 0). Texts that differ only in case, or are equal, are not pinned.
                     let strings = matches!(
                         (&*v, needle),
@@ -1688,10 +986,10 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
                     } else if std::mem::discriminant(v) == std::mem::discriminant(needle) {
                         Some(crate::ops::compare(v, needle).is_ok_and(|o| o == std::cmp::Ordering::Equal))
                     } else {
-                        // json/json/JsonTypedIndexOfCross.al: a stored Integer or Byte matches an Integer,
-                        // Byte or BigInteger of the same number (:37-38 `byte_7`, `big_7`; :98-100 `int_255`, `byte_0`); an Integer
-                        // never matches a Decimal or a Text (:36 `dec_7`, :39 `text_7`), nor a Decimal an Integer, Byte or
-                        // BigInteger (:67-69). Other pairs are not pinned.
+                        // corpus:"LT JsonTyped IndexOf Cross": a stored Integer or Byte matches an Integer,
+                        // Byte or BigInteger of the same number (corpus:"LT JsonTyped IndexOf Cross"/P192_IndexOf_IntegerStored_OtherTypes `byte_7`, `big_7`; corpus:"LT JsonTyped IndexOf Cross"/P192_IndexOf_ByteAndInteger_Mixed `int_255`, `byte_0`); an Integer
+                        // never matches a Decimal or a Text (corpus:"LT JsonTyped IndexOf Cross"/P192_IndexOf_IntegerStored_OtherTypes#'dec_7' `dec_7`, corpus:"LT JsonTyped IndexOf Cross"/P192_IndexOf_IntegerStored_OtherTypes#'text_7' `text_7`), nor a Decimal an Integer, Byte or
+                        // BigInteger (corpus:"LT JsonTyped IndexOf Cross"/P192_IndexOf_DecimalStored_OtherTypes). Other pairs are not pinned.
                         let whole = |x: &Value| match x {
                             Value::Integer(n) => Some(i64::from(*n)),
                             Value::Byte(n) => Some(i64::from(*n)),
@@ -1700,8 +998,8 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
                             _ => None,
                         };
                         match (&*v, needle) {
-                            // A stored Char and an Integer compare as numbers (json/json/JsonTypedCharRead.al:
-                            // 132 `idx_int_70` 0, :134 `idx_missing` passes the Integer 2 for Char 72).
+                            // A stored Char and an Integer compare as numbers (corpus:"LT JsonTyped Char Read":
+                            // 132 `idx_int_70` 0, corpus:"LT JsonTyped Char Read"/P192_Array_Char_Insert_Set_IndexOf#'idx_missing' `idx_missing` passes the Integer 2 for Char 72).
                             (Value::Char(_), Value::Integer(_)) | (Value::Integer(_), Value::Char(_)) => {
                                 Some(whole(v) == whole(needle))
                             }
@@ -1717,6 +1015,8 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
                         }
                     }
                 }
+                // Whether an infinite number matches anything is not pinned.
+                JsonNode::Scalar(Scalar::Infinite { .. }) => None,
                 _ => Some(false),
             });
             match same {
@@ -1735,12 +1035,35 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
     Ok(Value::Integer(found.map_or(-1, |i| i as i32)))
 }
 
+/// Whether `IndexOf` of a token holding a scalar is the token's own place in the array: the token is an element of this
+/// array (taken with `Get`, or a copy of such a token), and every element before it is a number while the token holds a
+/// text, or it is the first element (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_two' `indexof_two` 1 after the number 1, corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_alias' `indexof_alias`
+/// 0). Whether BC compares such a token by value or by place is not pinned, so every other array refuses.
+fn scalar_token_found_alone(kids: &[Handle], target: &Handle) -> bool {
+    let Some(at) = kids.iter().position(|k| Rc::ptr_eq(k, target)) else {
+        return false;
+    };
+    let number = |h: &Handle| {
+        with_node(h, |n| {
+            matches!(
+                n,
+                JsonNode::Scalar(Scalar::Val(
+                    Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)
+                ))
+            )
+        })
+    };
+    at == 0
+        || (with_node(target, |n| matches!(n, JsonNode::Scalar(Scalar::Val(Value::Text(_)))))
+            && kids[..at].iter().all(number))
+}
+
 /// The tokens of a JsonArray as `JsonToken` values, for `foreach`: in order, and as the array was when the
-/// loop started (an element added inside is not visited; corpus types/PVLabelSplitForeach.al on the
+/// loop started (an element added inside is not visited; corpus:"PV Label Foreach Probe" on the
 /// staging branch). `None` for any other value.
 pub fn array_items(v: &Value) -> Option<Vec<Value>> {
     let Value::Library(name, h) = v else { return None };
-    // A never-used or cleared JsonArray has no items (json/JsonArrayBasics.al:274-281, ForeachAndPath).
+    // A never-used or cleared JsonArray has no items (corpus:"LT JsT Array Basics"/ForeachAndPath, ForeachAndPath).
     if matches!(&*h.borrow(), LibraryValue::Empty) && name.eq_ignore_ascii_case("jsonarray") {
         return Some(Vec::new());
     }
@@ -1769,7 +1092,7 @@ fn array_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        // json/TestJsonRuntimeContracts.al:JsonObject_Errors_TextAndCode
+        // corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode
         None => Err(error("Index out of bounds.", "IndexOutOfBounds")),
     }
 }
@@ -1801,8 +1124,8 @@ fn read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value], want: Opti
     };
     let answer = read_text_into(used, r, &text, want, reader)?;
     // A text that is no JSON at all, with the result used: false, and the statement's error "The data does not represent a
-    // valid JSON token." (InvalidJsonData) is left as the last error without raising it (json/json/JsonObjectUsedReturn.al:594-595;
-    // JsonArrayTokenUsedReturn.al:543-544, :606-607, :740-741 for a JsonArray, JsonToken
+    // valid JSON token." (InvalidJsonData) is left as the last error without raising it (corpus:"JSON Object Used Return"/ObjectReadFrom_InvalidText_UsedForms;
+    // corpus:"JSON Array Used Return"/ArrayReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/TokenReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/ValueReadFrom_InvalidText_UsedForms for a JsonArray, JsonToken
     // and JsonValue). Only the text argument is pinned: a stream keeps the answer it had.
     if used && !from_stream && matches!(answer, Value::Boolean(false)) && parse_read_from(&text, want)?.is_none() {
         if let Signal::Error(e) = invalid_json() {
@@ -1858,11 +1181,11 @@ fn marks_only_in_string_values(text: &str, want: Option<&str>) -> bool {
 
 /// `Evaluate(JsonArray, Text)`: the text is read as `ReadFrom` reads it, and a text that is no array leaves the array as it was
 /// and fails with ReadFrom's statement error, which the form with a used result leaves as the last error and answers false
-/// (format-evaluate/UfEvaluateJsonRfc.al:88-176: an array, an empty one and one with blanks around it are
+/// (corpus:"LT UF Evaluate Json Rfc"/JsonArray_Texts, corpus:"LT UF Evaluate Json Rfc"/JsonArray_UsedAfterEvaluate: an array, an empty one and one with blanks around it are
 /// read; an object, a number, a string and null fail InvalidJsonType, `[1,`, the empty text and `not json` InvalidJsonData;
-/// :178-194 the array is usable afterwards; al-runner issue 6175).
+/// corpus:"LT UF Evaluate Json Rfc"/JsonArray_UsedAfterEvaluate the array is usable afterwards; al-runner issue 6175).
 pub fn evaluate_array(c: &mut dyn Ctx, slot: &mut Value, text: &str) -> Result<Value, Signal> {
-    // Pinned by format-evaluate/UfEvaluateJsonRfc.al JsonArray_Texts, JsonArray_UsedAfterEvaluate (was assumption `evaluate-json-array`).
+    // Pinned by corpus:"LT UF Evaluate Json Rfc" JsonArray_Texts, JsonArray_UsedAfterEvaluate (was assumption `evaluate-json-array`).
     match read_text_into(false, Some(slot), text, Some("array"), Reader::Other) {
         Err(Signal::Error(e)) if c.ret_used() => {
             c.set_last_error(*e);
@@ -1884,7 +1207,7 @@ fn read_text_into(
     let mut r = r;
     let mut h = recv(r.as_deref_mut())?;
     // A variable whose node sits inside a container (it was added) reads into a new node of its own: the container keeps what it
-    // holds (json/json/P101ArrayAdd.al:P101_Add_JsonToken, `Tk.ReadFrom(..)` after `A.Add(Tk)` leaves `A` as it was).
+    // holds (corpus:"LT P101 Array Add"/P101_Add_JsonToken, `Tk.ReadFrom(..)` after `A.Add(Tk)` leaves `A` as it was).
     if parent_link(&h).and_then(|w| w.upgrade()).is_some() {
         if let Some(slot @ Value::Library(..)) = r {
             let Value::Library(name, _) = &*slot else {
@@ -1913,8 +1236,8 @@ fn read_text_into(
         } else if syntax.is_none() {
             Err(invalid_json())
         } else {
-            // json/TestProbeJsonContracts.al:ReadFrom_ArrayIntoObject_Statement, ReadFrom_ObjectIntoArray_Statement.
-            // A scalar names its own type (json/PnAJsonReadKinds.al:StatementForm_WrongKind: Integer, String,
+            // corpus:"PA Json Contracts"/ReadFrom_ArrayIntoObject_Statement, ReadFrom_ObjectIntoArray_Statement.
+            // A scalar names its own type (corpus:"LT PnA Json ReadKinds"/StatementForm_WrongKind: Integer, String,
             // Null, Boolean); a fractional number is not pinned.
             let kind = syntax.as_ref().map(|p| {
                 with_node(p, |n| match n {
@@ -1969,7 +1292,7 @@ fn any_read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Res
     read_from(c, r, a, None)
 }
 /// A JsonValue takes scalars only: an object or an array is refused like a scalar into an object (misc/lt-probes-needed-1/
-/// PnAJsonReadKinds.al:StatementForm_WrongKind `val<-object`, `val<-array`).
+/// corpus:"LT PnA Json ReadKinds"/StatementForm_WrongKind `val<-object`, `val<-array`).
 fn value_read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     read_from(c, r, a, Some("value"))
 }
@@ -1977,13 +1300,13 @@ fn value_read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> R
 fn write_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let mut out = String::new();
-    write(&h, &mut out)?;
+    write_by(&h, &mut out, Writer::WriteToText)?;
     a[0] = Value::Text(out.into());
     Ok(Value::Boolean(true))
 }
 
 /// `WriteTo(OutStream)`: the compact text of `WriteTo(Text)` goes to the stream
-/// (json/TestJsonArray.al:90 pins the text; the bytes are an assumption, see
+/// (corpus:"Test JsonArray"/JsonArray_WriteTo_ProducesArray pins the text; the bytes are an assumption, see
 /// [`crate::stream::write_serialised_text`]).
 fn write_to_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
@@ -1998,10 +1321,10 @@ fn as_token(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<V
 }
 
 /// AsObject / AsArray of a token that holds a value raise a conversion error between the .NET token
-/// types (json/TestJsonTokenUnassignedEvaluateGuidContracts.al:UnassignedJsonToken_ActsAsANull, a null).
+/// types (corpus:"Probe JsonToken Unassigned"/UnassignedJsonToken_ActsAsANull, a null).
 fn token_as_object(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
-    // A value (a number, a null) is no object (json/TestProbeJsonContracts.al:TypedGetters_WrongKinds, `value_asobject`).
+    // A value (a number, a null) is no object (corpus:"PA Json Contracts"/TypedGetters_WrongKinds, `value_asobject`).
     if with_node(&h, |n| matches!(n, JsonNode::Scalar(_) | JsonNode::Array(_))) {
         return Err(conversion(
             "Microsoft.Dynamics.Nav.Runtime.NavJsonToken",
@@ -2025,8 +1348,8 @@ fn token_as_value(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Re
     if with_node(&h, |n| matches!(n, JsonNode::Scalar(_))) {
         Ok(tagged("JsonValue", h))
     } else {
-        // json/TestJsonRuntimeContracts.al:JsonObject_Errors_TextAndCode. GetLastErrorText(true) leaves the text for an object
-        // (errors/last-error/LastErrorFlagRuntimeCodes.al InvalidOperationSites_ExcludeFlag `asvalue_true`; corpus pull request
+        // corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode. GetLastErrorText(true) leaves the text for an object
+        // (corpus:"ERR LastErr Codes Test" InvalidOperationSites_ExcludeFlag `asvalue_true`; corpus pull request
         // 1327); an array is not measured.
         let e = Err(conversion(
             "Microsoft.Dynamics.Nav.Runtime.NavJsonToken",
@@ -2081,7 +1404,7 @@ fn set_scalar(h: &Handle, s: Scalar) -> Result<Value, Signal> {
 }
 
 /// `SetValue` on a value that sits in an object or array leaves that tree as it is: the variable takes a value of its own
-/// (json/JsonWriteTo.al:ModifyNestedThroughToken, `after_value_setvalue`).
+/// (corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`).
 fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Value, Signal> {
     let Some(v) = r else {
         return unsupported("JSON method without a receiver");
@@ -2135,14 +1458,14 @@ enum Seg {
     Filter(filter::Filter),
 }
 
-/// A path the platform cannot read: an indexer with no `]` (json/JsonObjectBasics.al:329 `select_bad`, :371
-/// `select_token_unclosed`) or one that is neither a number, a quoted name, `*` nor a slice (:369 `select_token_bad_index`).
+/// A path the platform cannot read: an indexer with no `]` (corpus:"LT JsT Object Basics"/PathAndSelect#'select_bad' `select_bad`, corpus:"LT JsT Object Basics"/SelectTokenErrors
+/// `select_token_unclosed`) or one that is neither a number, a quoted name, `*` nor a slice (corpus:"LT JsT Object Basics"/SelectTokenErrors `select_token_bad_index`).
 enum PathErr {
     Unclosed,
     BadIndex,
     /// A filter the platform cannot read (`filter::FilterErr::Invalid`).
     InvalidFilter,
-    /// A name in double quotes, `["a"]`: false when the result is used (json/DcJsonLeads.al:306, :340).
+    /// A name in double quotes, `["a"]`: false when the result is used (corpus:"LT DC Json Leads"/Item54_SelectTokenFilterMatches).
     DoubleQuoted,
     Refused(Signal),
 }
@@ -2345,11 +1668,11 @@ fn select_token(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Resu
         return unsupported("SelectToken path that is not text");
     };
     let used = c.ret_used();
-    // A path the platform cannot read answers false when the result is used (json/JsonObjectBasics.al:329 `select_bad`, an
+    // A path the platform cannot read answers false when the result is used (corpus:"LT JsT Object Basics"/PathAndSelect#'select_bad' `select_bad`, an
     // unclosed indexer), with the last error "The requested operation cannot be performed in this context."
-    // (InvalidOperation) set without raising it (json/json/JsonObjectUsedReturn.al:526-527, JsonArrayTokenUsedReturn.al:475-476),
+    // (InvalidOperation) set without raising it (corpus:"JSON Object Used Return"/ObjectSelectToken_UnclosedPath_UsedForms, corpus:"JSON Array Used Return"/ArraySelectToken_UnclosedPath_UsedForms),
     // and raises "The requested operation cannot be performed in this context." (InvalidOperation) as a
-    // statement (:369-380). A bad index, a trailing dot or a blank in a name with the result used: false and the same last
+    // statement (corpus:"JSON Array Used Return"/ArraySelectToken_MissingPath_UsedForms). A bad index, a trailing dot or a blank in a name with the result used: false and the same last
     // error without raising (json/DbJPathLeads.al:665 `index_letters_used`, :465 `trailing_dot`).
     let invalid_op = || {
         error(
@@ -2359,7 +1682,7 @@ fn select_token(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Resu
     };
     let segs = match parse_path(&p) {
         Ok(s) => s,
-        // GetLastErrorText(true) leaves the text for the path `[` on a JsonObject (errors/last-error/LastErrorFlagRuntimeCodes.al
+        // GetLastErrorText(true) leaves the text for the path `[` on a JsonObject (corpus:"ERR LastErr Codes Test"
         // InvalidOperationSites_ExcludeFlag `selecttoken_true`; corpus pull request 1327); other paths and receivers are not measured.
         Err(PathErr::Unclosed) if used && p == "[" && with_node(&h, |n| matches!(n, JsonNode::Object(_))) => {
             return Ok(filter::invalid(c, crate::native::ErrorOrigin::SameText));
@@ -2383,8 +1706,8 @@ fn select_token(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Resu
 
 // ----------------------------------------------------------- SelectTokens
 
-/// One step of a `SelectTokens` path. Only the forms json/json/SelectTokensList.al,
-/// json/AyJsonTokenSelectTokens.al and json/DcJsonLeads.al:412-442 pin.
+/// One step of a `SelectTokens` path. Only the forms corpus:"LT S Array SelectTokens", corpus:"LT S Object SelectTokens",
+/// corpus:"LT AY JsonToken SelectTokens" and corpus:"LT DC Token SelectTokens"/Item59_TokenSelectTokens pin.
 enum ManySeg {
     Key(String),
     Index(i64),
@@ -2394,8 +1717,8 @@ enum ManySeg {
     ObjectWild,
     Slice(usize, usize),
     Descent(String),
-    /// `[?(@.name > n)]` with a whole number n (SelectTokensList.al:265 `filter`, AyJsonTokenSelectTokens.al:62,
-    /// DcJsonLeads.al:422).
+    /// `[?(@.name > n)]` with a whole number n (corpus:"LT S Object SelectTokens"/SelectTokens_Object `filter`, corpus:"LT AY JsonToken SelectTokens"/SelectTokens_ObjectToken_1,
+    /// corpus:"LT DC Token SelectTokens"/Item59_TokenSelectTokens).
     Greater(String, i64),
 }
 
@@ -2407,7 +1730,7 @@ enum ManyErr {
 
 fn parse_many(p: &str) -> Result<Vec<ManySeg>, ManyErr> {
     // An indexer that is never closed is a path the platform cannot read: `$[`, `$.a[?(@.x`, `a..[`, `$.a.[`, `$[?(`
-    // (SelectTokensList.al:124-206), `$.a[` (AyJsonTokenSelectTokens.al:136), `order_line[` (DcJsonLeads.al:427).
+    // (corpus:"LT S Array SelectTokens"), `$.a[` (corpus:"LT AY JsonToken SelectTokens"/SelectTokens_InvalidPath_1), `order_line[` (corpus:"LT DC Token SelectTokens"/Item59_TokenSelectTokens).
     if let Some(open) = p.rfind('[')
         && !p[open..].contains(']')
     {
@@ -2447,7 +1770,7 @@ fn parse_many(p: &str) -> Result<Vec<ManySeg>, ManyErr> {
                     ));
                 }
                 let rhs = rhs.trim();
-                // `$.a[?(@.p >)]`: no right operand (AyJsonTokenSelectTokens.al:137 `bad_filter`).
+                // `$.a[?(@.p >)]`: no right operand (corpus:"LT AY JsonToken SelectTokens"/SelectTokens_InvalidPath_1 `bad_filter`).
                 if rhs.is_empty() {
                     return Err(ManyErr::Invalid);
                 }
@@ -2514,7 +1837,7 @@ fn step_many(h: &Handle, seg: &ManySeg) -> Result<Vec<Handle>, Signal> {
                     JsonNode::Object(f) => Ok(f.iter().find(|(e, _)| e == name).map(|(_, c)| c.clone())),
                     _ => Err(()),
                 });
-                // An element without the name is left out (SelectTokensList.al:265 `{"x":30}`, AyJsonTokenSelectTokens.al:62
+                // An element without the name is left out (corpus:"LT S Object SelectTokens"/SelectTokens_Object `{"x":30}`, corpus:"LT AY JsonToken SelectTokens"/SelectTokens_ObjectToken_1
                 // `{"n":3}`).
                 let field = match field {
                     Ok(Some(f)) => f,
@@ -2538,10 +1861,10 @@ fn step_many(h: &Handle, seg: &ManySeg) -> Result<Vec<Handle>, Signal> {
             (JsonNode::Object(kids), ManySeg::Key(k)) => {
                 Ok(kids.iter().filter(|(e, _)| e == k).map(|(_, c)| c.clone()).collect())
             }
-            // A name on an array or a value selects nothing (SelectTokensList.al:46 `$[*].a` skips the array element
-            // `[{"a":4}]`; AyJsonTokenSelectTokens.al:117 `$.a` on the value 7).
+            // A name on an array or a value selects nothing (corpus:"LT S Array SelectTokens"/SelectTokens_Array `$[*].a` skips the array element
+            // `[{"a":4}]`; corpus:"LT AY JsonToken SelectTokens"/SelectTokens_ArrayAndValueToken_2 `$.a` on the value 7).
             (JsonNode::Array(_) | JsonNode::Scalar(_), ManySeg::Key(_)) => Ok(Vec::new()),
-            // An index past the end selects nothing (SelectTokensList.al:44 `$[9]`).
+            // An index past the end selects nothing (corpus:"LT S Array SelectTokens"/SelectTokens_Array `$[9]`).
             (JsonNode::Array(kids), ManySeg::Index(i)) if *i >= 0 => Ok(usize::try_from(*i)
                 .ok()
                 .and_then(|i| kids.get(i).cloned())
@@ -2549,7 +1872,7 @@ fn step_many(h: &Handle, seg: &ManySeg) -> Result<Vec<Handle>, Signal> {
                 .collect()),
             (JsonNode::Array(kids), ManySeg::ArrayWild) => Ok(kids.clone()),
             (JsonNode::Object(kids), ManySeg::ObjectWild) => Ok(kids.iter().map(|(_, c)| c.clone()).collect()),
-            // `[1:3]` and `[0:2]` inside the array (SelectTokensList.al:52, AyJsonTokenSelectTokens.al:104).
+            // `[1:3]` and `[0:2]` inside the array (corpus:"LT S Array SelectTokens"/SelectTokens_Array, corpus:"LT AY JsonToken SelectTokens"/SelectTokens_ArrayAndValueToken_1).
             (JsonNode::Array(kids), ManySeg::Slice(a, z)) if a < z && *z <= kids.len() => Ok(kids[*a..*z].to_vec()),
             _ => Err(Signal::Unsupported(
                 "SelectTokens: this step on this kind of token (not pinned)".into(),
@@ -2559,10 +1882,10 @@ fn step_many(h: &Handle, seg: &ManySeg) -> Result<Vec<Handle>, Signal> {
 }
 
 /// `SelectTokens(Path, var List of [JsonToken])`: true and the list replaced by the matches, none included
-/// (SelectTokensList.al:61-72, the pre-filled list :92-95; AyJsonTokenSelectTokens.al:79-80). `''` and `$` select the token
-/// itself (SelectTokensList.al:157 `bad3`, AyJsonTokenSelectTokens.al:138 `empty`, :116 `value_root`). A path the platform
+/// (corpus:"LT S Array SelectTokens"/SelectTokens_Array, the pre-filled list corpus:"LT S Array SelectTokens"/SelectTokens_Array_PrefilledList; corpus:"LT AY JsonToken SelectTokens"/SelectTokens_ObjectToken_2). `''` and `$` select the token
+/// itself (corpus:"LT S Array SelectTokens"/SelectTokens_Array_Bad3 `bad3`, corpus:"LT AY JsonToken SelectTokens"/SelectTokens_InvalidPath_1 `empty`, corpus:"LT AY JsonToken SelectTokens"/SelectTokens_ArrayAndValueToken_2 `value_root`). A path the platform
 /// cannot read answers false, leaves the list as it was and sets the last error "The requested operation cannot be performed
-/// in this context." (InvalidOperation) without raising it (:144 `unclosed_prefilled`). Only the used result is pinned.
+/// in this context." (InvalidOperation) without raising it (corpus:"LT AY JsonToken SelectTokens"/SelectTokens_InvalidPath_2 `unclosed_prefilled`). Only the used result is pinned.
 fn select_tokens(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let Some(p) = crate::native::text_of(&a[0]) else {
@@ -2605,7 +1928,7 @@ fn select_tokens(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Res
 
 // ---------------------------------------------------- WriteWithSecretsTo
 
-/// The text of a SecretText argument: a cleared one is empty (json/json/WriteWithSecrets.al:63
+/// The text of a SecretText argument: a cleared one is empty (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath
 /// `empty_secret`).
 fn secret_text(v: &Value) -> Result<String, Signal> {
     match v {
@@ -2619,9 +1942,9 @@ fn secret_text(v: &Value) -> Result<String, Signal> {
 }
 
 /// Puts `secret` at `path` in the copy `root`: `Ok(false)` when the platform answers false. Pinned by
-/// json/json/WriteWithSecrets.al: a dotted name with or without `$.` that names a string is replaced
-/// (:40-45); a number, an object or an array element that is a number (:46-51, :126 `$.n`), a missing name (:52), an empty
-/// path (:55), an unclosed indexer (:70) and `a..b` on a missing `a` (:73) answer false.
+/// corpus:"LT S Write With Secrets": a dotted name with or without `$.` that names a string is replaced
+/// (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath); a number, an object or an array element that is a number (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath, corpus:"LT S Write With Secrets"/WriteWithSecretsTo_Dictionary `$.n`), a missing name (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath), an empty
+/// path (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath), an unclosed indexer (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath) and `a..b` on a missing `a` (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath) answer false.
 fn put_secret(root: &Handle, path: &str, secret: &str) -> Result<bool, Signal> {
     let segs = match parse_path(path) {
         Ok(s) => s,
@@ -2685,8 +2008,8 @@ fn put_secret(root: &Handle, path: &str, secret: &str) -> Result<bool, Signal> {
 }
 
 /// Writes a copy of the object with every `(path, secret)` put in it to `a[out]` as a SecretText and answers true; the
-/// object itself is not changed (WriteWithSecrets.al:67 and :128 `source_unchanged`). When one path fails the answer is
-/// false and the result keeps what it held (:46-58 and :124-127; a cleared result stays empty, :59-62). Whether a false
+/// object itself is not changed (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath, corpus:"LT S Write With Secrets"/WriteWithSecretsTo_Dictionary `source_unchanged`). When one path fails the answer is
+/// false and the result keeps what it held (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath, corpus:"LT S Write With Secrets"/WriteWithSecretsTo_Dictionary; a cleared result stays empty, corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath). Whether a false
 /// as a statement raises an error is not pinned.
 fn write_with_secrets(
     c: &mut dyn Ctx,
@@ -2713,7 +2036,7 @@ fn write_with_secrets(
     Ok(Value::Boolean(true))
 }
 
-/// `WriteWithSecretsTo(Path, Secret, var Result)` (json/json/WriteWithSecrets.al:30-90).
+/// `WriteWithSecretsTo(Path, Secret, var Result)` (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath).
 fn write_with_secret_path(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let Some(path) = crate::native::text_of(&a[0]) else {
         return unsupported("WriteWithSecretsTo path that is not text");
@@ -2723,8 +2046,8 @@ fn write_with_secret_path(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
 }
 
 /// `WriteWithSecretsTo(Secrets: Dictionary of [Text, SecretText], var Result)`: every key is a path; an empty dictionary
-/// writes the object as it is (json/json/WriteWithSecrets.al:92-138). Microsoft's Shopify Connector
-/// calls it with `$.name` keys (Shpfy Authentication Mgt. ExecuteTokenRequest), the form :40-43 and :112-115 pin.
+/// writes the object as it is (corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath, corpus:"LT S Write With Secrets"/WriteWithSecretsTo_Dictionary). Microsoft's Shopify Connector
+/// calls it with `$.name` keys (Shpfy Authentication Mgt. ExecuteTokenRequest), the form corpus:"LT S Write With Secrets"/WriteWithSecretsTo_SinglePath, corpus:"LT S Write With Secrets"/WriteWithSecretsTo_Dictionary pin.
 fn write_with_secret_dictionary(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let Value::Dictionary(d) = &a[0] else {
         return unsupported(format!("WriteWithSecretsTo with {} for the secrets", a[0].describe()));
@@ -2862,8 +2185,29 @@ mod tests {
         assert!(parse("{\"a\":\"\\ud83d\\ude00\"}").is_ok());
     }
 
+    /// An undefined value and an infinite number are written only by `WriteTo(Text)` (corpus:"LT JsT Value Setters"/NullAndUndefined,
+    /// corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip); every other writer (`WriteTo(OutStream)`, Format, WriteToYaml) refuses.
+    #[test]
+    fn undefined_and_infinite_are_written_only_by_write_to_text() {
+        for node in [Scalar::Undefined, Scalar::Infinite { negative: true }] {
+            let arr = new_handle(JsonNode::Array(vec![new_handle(JsonNode::Scalar(node))]));
+            let mut text = String::new();
+            assert!(write_by(&arr, &mut text, Writer::WriteToText).is_ok());
+            assert!(text == "[undefined]" || text == "[\"-Infinity\"]", "{text}");
+            let r = write(&arr, &mut String::new());
+            assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
+        }
+    }
+
+    /// The JSON type name of an infinite number is not pinned.
+    #[test]
+    fn the_type_name_of_an_infinite_number_refuses() {
+        let h = new_handle(JsonNode::Scalar(Scalar::Infinite { negative: false }));
+        assert!(matches!(token_type_name(&h), Err(Signal::Unsupported(_))));
+    }
+
     /// A text above the Decimal range whose 18-digit form is below 1,000,000,000,000,000 refuses (not pinned); the
-    /// pinned negative of 16 integer digits keeps the range error (json/DbJsonLeads.al:252).
+    /// pinned negative of 16 integer digits keeps the range error (corpus:"LT DB Json Leads"/DecimalRange_SetValueAndAdd).
     #[test]
     fn a_decimal_text_just_above_the_range_refuses() {
         let r = decimal_from_text("999999999999999.9900001");
@@ -2873,7 +2217,7 @@ mod tests {
         assert!(matches!(decimal_from_text("999999999999999.99"), Ok(Value::Decimal(_))));
     }
 
-    /// Np4FormatJson.al NP4_JsonValue_AsInteger_SetValueDecimal (corpus master, corpus PR 871).
+    /// corpus:"LT NP4 Format Json" NP4_JsonValue_AsInteger_SetValueDecimal (corpus master, corpus PR 871).
     #[test]
     fn a_fraction_read_as_integer_rounds_ties_to_even() {
         for (v, want) in [
@@ -2896,7 +2240,7 @@ mod tests {
         }
     }
 
-    /// json/JsonValueGetters.al UN_BooleanTextGetters* (writer UN's corpus branch, commit d3bcc580).
+    /// corpus:"LT JsT Value Getters" UN_BooleanTextGetters* (writer UN's corpus branch, commit d3bcc580).
     #[test]
     fn as_boolean_reads_the_pinned_spellings_and_numbers() {
         let text = |t: &str| as_boolean(&Scalar::Val(Value::Text(t.into())));

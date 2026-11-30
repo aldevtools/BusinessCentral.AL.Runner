@@ -123,10 +123,15 @@ impl ChainReport {
         self.discovery_wrote.extend(other.discovery_wrote);
     }
 
-    /// The order line the run output prints with or without `--timings` (ADR-070 decision 4): how many passing tests
-    /// read SingleInstance state an earlier codeunit would have left differently on BC. None when there are none.
-    pub fn run_output_lines(&self) -> Vec<String> {
-        self.single_lane.passing_line().into_iter().collect()
+    /// The order line the run output prints with or without `--timings` (ADR-070 decision 4): how many of the
+    /// `reported` passing tests read SingleInstance state an earlier codeunit would have left differently on BC. None when
+    /// there are none. A test that ran but is left out of the report is not counted (al-runner issue 9332).
+    pub fn run_output_lines(&self, reported: &[&super::TestResult]) -> Vec<String> {
+        let n = reported
+            .iter()
+            .filter(|r| matches!(r.outcome, crate::Outcome::Pass) && r.order_hint.is_some())
+            .count();
+        super::single_lane::LaneReport::passing_line(n).into_iter().collect()
     }
 
     /// The `--timings` lines: the codeunits of the chain and their time, by reason.
@@ -246,11 +251,11 @@ pub(super) fn member_why(isolation: TestIsolation, carry: Option<ChainWhy>) -> C
 /// Whether the `OnRun` trigger of test codeunit `oi` can write a table ([`ChainWhy::OnRunWritesTable`]) or isolated
 /// storage or a number sequence ([`ChainWhy::OnRunWritesState`]). Under Microsoft's runner 130450 it runs outside the
 /// codeunit isolation: what it writes, committed or not, reaches the later codeunits (codeunits/run-onrun/
-/// RqIsolationModes.al:357-369, :493-505 and :616, the `#else` branches the BC 27 legs run), so such a codeunit carries
+/// corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees, corpus:"LT RQ Function B"/RQ_F11_NextCodeunitSees, corpus:"LT RQ Disabled B"/RQ_D11_NextCodeunitSees, the `#else` branches the BC 27 legs run), so such a codeunit carries
 /// what its OnRun left to them (`Unit::carry`). On the TestRunnerHub, Codeunit and Function isolation roll it back
-/// (:357-362, :493-498) and Disabled carries it with the rest. Isolated storage and number sequences OnRun changes,
-/// committed and open, carry the same way (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al
-/// C301_B1_OnRunCommittedStorage, C301_B1_OnRunSequences, C301_B1_OnRunOpenWrites), so an OnRun whose reach can write
+/// (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees, corpus:"LT RQ Function B"/RQ_F11_NextCodeunitSees) and Disabled carries it with the rest. Isolated storage and number sequences OnRun changes,
+/// committed and open, carry the same way (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
+/// corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites), so an OnRun whose reach can write
 /// them counts too. An OnRun whose reach is not fully known counts only through what it is known to write, as for tables
 /// (a refused OnRun that names nothing does not hold back the later codeunits).
 fn onrun_writes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> Option<ChainWhy> {
@@ -276,7 +281,7 @@ fn onrun_writes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> Op
 }
 
 /// Whether a test of test codeunit `oi` can take a number from a number sequence. Under runner 130450 the codeunit's rollback
-/// does not give it back (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al:30-31, C302_B2_TestWritesStorage :457), so
+/// does not give it back (testlibraries the file header of corpus:"LT Y35 A0 Prepare", C302_B2_TestWritesStorage corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage), so
 /// such a codeunit joins the carry chain as one whose OnRun writes (`numbers_taken.rs`). Counted only through what the
 /// tests are known to write, as for OnRun.
 fn tests_take_numbers(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
@@ -330,7 +335,7 @@ mod tests {
 
     /// Which OnRun triggers join the chain by what they write (al-runner issue 7622). An insert, a modify or a rename
     /// through a record not declared temporary leaves rows for the later codeunits (codeunits/run-onrun/
-    /// RqIsolationModes.al:357-369 pins inserted rows), also in a subscriber the OnRun raises, or through a RecordRef
+    /// corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees pins inserted rows), also in a subscriber the OnRun raises, or through a RecordRef
     /// local opened by `Open(<constant id>)` (alone or with `false`, on a table whose `TableType` is unstated or
     /// `Normal`) or `GetTable` of a local record not declared temporary. A write to a temporary record leaves nothing, a
     /// page variable is not a write, a delete-only OnRun is not measured, and a RecordRef opened temporary, on a

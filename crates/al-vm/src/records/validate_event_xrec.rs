@@ -85,9 +85,13 @@ impl Session {
         let r = self.table_event(t, event, rec, Some(xrec), false, Some(&field.name));
         self.validate_events.pop();
         if before && r.is_ok() {
+            // The innermost Validate of the record: a nested one too (`cell_facts` in `running_call_xrec.rs` reads it).
             let kept = no_ext_validate
                 && self
-                    .sole_validate_run(handle)
+                    .validate_sites
+                    .iter()
+                    .rev()
+                    .find(|v| v.handle == handle)
                     .is_some_and(|run| Self::same_values(&rec.borrow().fields, &run.entered));
             self.note_kept_by_before_event(handle, kept);
         }
@@ -247,6 +251,14 @@ impl Session {
     /// TransferFields), and a change of a field that is no Normal field (CalcFields of a FlowField). Also read by `cell_facts`
     /// in `running_call_xrec.rs`.
     pub(super) fn changed_after_before_event(&self, run: &ValidateRun, rc: &Rec) -> bool {
+        !run.touched() && self.changed_by_measured_writers(run, rc)
+    }
+
+    /// [`Session::changed_after_before_event`] but for the record methods that ran (`ValidateRun::touches`), which the caller
+    /// checks: no other record's fields put into the record, the OnBeforeValidateEvent returned with the fields the Validate
+    /// started with, the field has no table extension validate trigger, every changed field is a Normal field, and the buffer
+    /// holds no lock-only read. Also read by `record_since` in `xrec_route_cells.rs`.
+    pub(super) fn changed_by_measured_writers(&self, run: &ValidateRun, rc: &Rec) -> bool {
         let r = rc.borrow();
         let facts = &self.engine.field_facts[r.table as usize];
         let normal_changes = r
@@ -258,8 +270,7 @@ impl Session {
                 Self::same_values(std::slice::from_ref(now), std::slice::from_ref(then))
                     || facts.get(i).is_some_and(|f| f.class == al_ir::FieldClass::Normal)
             });
-        !run.touched
-            && !run.whole_write
+        !run.whole_write
             && run.kept_by_before_event
             && r.fields.len() == run.entered.len()
             && normal_changes
@@ -271,7 +282,7 @@ impl Session {
     /// `running_call_xrec.rs`.
     pub(super) fn untouched_since(&self, run: &ValidateRun, rc: &Rec) -> bool {
         let r = rc.borrow();
-        !run.touched && Self::same_values(&r.fields, &run.entered) && r.row_origin.is_none_or(|o| !o.lock_only)
+        !run.touched() && Self::same_values(&r.fields, &run.entered) && r.row_origin.is_none_or(|o| !o.lock_only)
     }
 
     /// Whether the one Validate of the record at `handle` that runs now came from a caller the cells measured; the code that
@@ -290,6 +301,7 @@ impl Session {
                 ValidateSite::FieldRef
                 | ValidateSite::TestPageControl {
                     new_line_of_trapped_static_card: false,
+                    ..
                 },
             ) => test_code(),
             _ => false,

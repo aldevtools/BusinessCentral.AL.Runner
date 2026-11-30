@@ -13,10 +13,7 @@ use al_ir as ir;
 
 /// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back.
 type RemovedMedia = (al_builtins::media::Id, al_builtins::media::MediaObject);
-use std::cell::RefCell;
-use std::cmp::Ordering;
-use std::rc::Rc;
-use std::sync::Arc;
+use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
 
 mod autoinc;
 mod bg_readisolation_lock;
@@ -41,9 +38,13 @@ mod held_login;
 pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
 mod hub_sequences;
 mod sequence_start;
+pub use native_rows::TriggersAsked;
+pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
-pub use storage_checkpoint::{StorageCheckpoint, Unkept};
+pub use autoinc::AutoIncrementCounters;
+pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
 mod capture;
 mod ctx;
 mod debug;
@@ -58,13 +59,14 @@ pub use exec::{disassemble as exec_disassemble, report as exec_report};
 pub use faultsite::FaultFrame;
 pub(crate) use interp::constant;
 #[doc(hidden)]
-pub use platform::{FieldGetByKey, field_get_by_key_pairs};
+pub use platform::{FieldGetByKey, RECORD_LINK, field_get_by_key_pairs};
 pub use profile::frame_name as profile_frame_name;
 pub use profile::{
     DbStat, PosStat, ProfFrame, ProfNode, ProfileMode, ProfileTree, reaches_database,
     routine_label as profile_routine_label,
 };
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
+pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
 mod auto_format_writer;
 mod callstack;
@@ -115,6 +117,8 @@ pub mod install_footprint;
 mod install_footprint_row_version;
 mod install_left;
 mod login_image;
+mod raise_watch;
+pub mod stop_left;
 pub use login_image::{
     BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase,
 };
@@ -154,6 +158,7 @@ mod recordref_load_fields;
 mod recordref_variant;
 mod records;
 mod refs;
+pub mod refusal;
 mod relations;
 mod rename;
 mod rename_blank_key;
@@ -165,6 +170,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 pub use report_render::WORD_HTML_NEEDS;
+pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
@@ -202,6 +208,7 @@ mod user_account_keys;
 mod user_email;
 mod user_password;
 mod usertable;
+mod var_decimal_field;
 mod var_option;
 mod variant_copy;
 mod version_entry;
@@ -356,6 +363,9 @@ pub struct InstallFacts {
     /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
     /// table outside install code is a flagged pass, through each of them.
     pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
+    /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
+    /// al-testrun `install::refuse_company_open_elsewhere`.
+    pub company_open_elsewhere: std::collections::HashSet<usize>,
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -392,6 +402,9 @@ pub(crate) struct RoutineFacts {
     pub option_carries: bool,
     /// A `var` Codeunit parameter, of a routine that is no publisher (`Frame::var_codeunits`).
     pub var_codeunits: bool,
+    /// A `var` Decimal parameter of a routine that is no trigger (`var_decimal_field::may_bind_decimal_fields`,
+    /// `Frame::decimal_fields`).
+    pub var_decimals: bool,
 }
 
 fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
@@ -418,6 +431,7 @@ fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
     f.var_lens = r.reads_var_max_len && !publisher;
     f.var_codeunits = !publisher
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Codeunit(_)));
+    f.var_decimals = var_decimal_field::may_bind_decimal_fields(r);
     f.option_hops = !publisher && crate::var_option::has_var_option_param(r, false);
     f.option_carries = crate::var_option::has_var_option_param(r, true);
     f
@@ -487,7 +501,7 @@ impl Engine {
                                 name: f.name.clone(),
                                 ty: f.ty.clone(),
                                 stored: f.stored,
-                                code_storage: code_storage(f),
+                                code_storage: code_storage_check::code_storage(f),
                             })
                             .collect(),
                         keys: t.keys.clone(),
@@ -870,6 +884,8 @@ pub struct Session {
     /// The objects of the routines on the call stack, innermost last (builtins scoped to an app,
     /// `NavApp.GetCallerModuleInfo`).
     pub(crate) frames: Vec<usize>,
+    /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
+    pub(crate) runner_steps: u32,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: a plain local of a procedure of the callee's own
@@ -928,9 +944,8 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
-    /// The `Engine::demo_tables` the running test's own code (not install code) wrote to (`records/op_inner.rs`): a read of
-    /// one of the others is refused before the session's own code wrote it.
-    demo_written: std::collections::HashSet<u32>,
+    /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
+    demo_written: crate::records::demo_written::DemoWritten,
     /// The running test's own code (not install code) wrote General Ledger Setup (table 98), before any caption of areas 1 or 101
     /// was resolved (`setup_caption_read_early`): such captions read the test's row (`refuse_setup_caption`).
     pub(crate) gl_setup_written: bool,
@@ -1015,18 +1030,14 @@ pub struct Session {
     /// `SessionId()` of an install session, which is not the test session (ADR-046 amendment 1, A4 item 1).
     session_id_override: Option<i32>,
     /// Last AutoIncrement value handed out per table (and company). It is not part of the
-    /// store: a rollback undoes rows but not the counter (corpus
-    /// record/TestAutoIncrementExplicitKey.al:154).
+    /// store: a rollback undoes rows but not the counter (corpus record/TestAutoIncrementExplicitKey.al:154).
     pub(crate) autoinc: std::collections::HashMap<(String, u32), i64>,
-    /// The counter each table had before the first Truncate of the open transaction; a
-    /// rollback puts it back (corpus record/TestAutoIncrementEdges.al:36-170).
+    /// The counter each table had before the first Truncate of the open transaction; a rollback puts it back (corpus record/TestAutoIncrementEdges.al:36-170).
     pub(crate) truncate_undo: std::collections::HashMap<(String, u32), i64>,
-    /// Records inside an OnValidate (by handle) with the field values from before the outermost
-    /// Validate, which nested Validates of the same record see as xRec (corpus
-    /// record/TestXRecContracts.al:133), and the mark that xRec gets (`records::BeforeImage`).
+    /// Records inside an OnValidate (by handle) with the field values from before the outermost Validate, which nested
+    /// Validates of the same record see as xRec (corpus record/TestXRecContracts.al:133), and the mark that xRec gets (`records::BeforeImage`).
     pub(crate) validating: Vec<(usize, crate::records::BeforeImage)>,
-    /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the
-    /// platform validates the link value, so the entry holds whatever code runs at that moment.
+    /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
     pub(crate) stamp_validating: Vec<usize>,
     /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
     pub(crate) validate_events: Vec<crate::records::ValidateEvent>,
@@ -1034,6 +1045,8 @@ pub struct Session {
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
     pub(crate) validate_sites: Vec<crate::records::ValidateRun>,
+    /// The insert, modify and delete triggers running now, innermost last (`records/running_call_xrec.rs` `WriteTriggerRun`).
+    pub(crate) write_trigger_runs: Vec<crate::records::WriteTriggerRun>,
     /// The table procedures that run on a record by a plain call (no operation of the record called them), innermost
     /// last: the record's handle, the depth of `call_stack` inside the procedure and its blank xRec. A Validate of that
     /// record in the procedure's own body passes this xRec (`RecordOp::Validate`).
@@ -1089,6 +1102,8 @@ pub struct Session {
     /// The test codeunit runs under Disabled isolation: from the hub (`isolation_from_hub` set) or from a test runner's
     /// TestIsolation = Disabled.
     pub hub_disabled: bool,
+    /// What Insert and Modify keep of a Blob the record never loaded (`records/blob_saves.rs`).
+    pub(crate) blob_saves: crate::records::blob_saves::BlobSaves,
     /// `MinimumActiveRowVersion` while the tests of a test codeunit run (`min_row_version.rs`).
     pub(crate) iso_min: min_row_version::IsoMin,
     /// The test runner's step that assigns the permission sets of a test method runs (codeunit 130302 "Set State Test
@@ -1181,13 +1196,11 @@ pub struct Session {
     /// and ends the running test with `Signal::Unsupported` (the runner's per-test time limit).
     pub(crate) stop: Arc<std::sync::atomic::AtomicBool>,
     /// How many times the session made its changes durable (`commit_transaction`). A runner reads
-    /// it around a test method to see whether the method committed (test isolation, `isolation.rs`
-    /// in al-test-cli).
+    /// it around a test method to see whether the method committed (test isolation, `isolation.rs` in al-test-cli).
     pub commits: u64,
     /// Whether a record of the session may be a measured Blob source (`blob_transfer::Sources`).
     pub(crate) blob_sources: blob_transfer::Sources,
-    /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold
-    /// (see `errorcollect.rs`).
+    /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold (see `errorcollect.rs`).
     pub(crate) error_scopes: errorcollect::Scopes,
     /// The field values of a fresh record, by table: see `Session::initial_fields`.
     pub(crate) initial_cache: std::collections::HashMap<usize, records::InitialFields>,
@@ -1496,6 +1509,7 @@ impl Session {
             validate_events: Vec::new(),
             validate_site: None,
             validate_sites: Vec::new(),
+            write_trigger_runs: Vec::new(),
             plain_proc_xrec: Vec::new(),
             ext_xrec_triggers: 0,
             ext_before_watch: Default::default(),
@@ -1516,6 +1530,7 @@ impl Session {
             error_finals: None,
             var_alias_watch: Vec::new(),
             frames: Vec::new(),
+            runner_steps: 0,
             next_interface_call: false,
             next_own_locals: Vec::new(),
             call_stack: Vec::new(),
@@ -1554,6 +1569,7 @@ impl Session {
             isolation_from_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,
+            blob_saves: Default::default(),
             runner_permission_step: false,
             runner_host: Default::default(),
             ignore_permission_mock: false,
@@ -1709,6 +1725,7 @@ impl Session {
         self.tx.open.runner_tx = runner_tx;
         self.tx.rolled_back = true;
         self.isolated_storage = self.isolated_committed.clone();
+        self.demo_written.rollback();
         // What SaveValues pages stored is kept in the database: a rollback takes back what was stored since the last commit. An
         // asserterror under TestIsolation = Codeunit (one transaction for the codeunit) takes back what an earlier test stored
         // (pages/PnF02SaveValuesExt.al:207-234, SaveValues_Ext_CancelThenReopen after SaveValues_Ext_OkThenReopen),
@@ -2657,6 +2674,7 @@ impl Session {
             hand_on_origins,
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
+            decimal_fields: self.take_decimal_fields(facts.var_decimals),
         };
         let is_try = facts.is_try;
         // [CommitBehavior] governs the whole dynamic extent of the procedure and ends when it
@@ -2682,6 +2700,7 @@ impl Session {
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, false);
         if self.capture.is_some() {
@@ -2892,6 +2911,9 @@ pub(crate) struct CallFrame {
     /// The instance the routine runs on, compared by address only (the frame keeps the instance alive while it runs);
     /// null for an event publisher's frame and a frame of an error's stack text.
     pub(crate) instance: *const RefCell<Instance>,
+    /// The call's serial (`Session::calls_made` when it began): tells two calls of one routine at one depth apart; 0 for a
+    /// frame of an error's stack text.
+    pub(crate) serial: u64,
 }
 
 /// A global passed by `var` to a running procedure call (`Session::var_alias_watch`).
@@ -2924,6 +2946,8 @@ struct Frame {
     option_carried: Vec<crate::var_option::Carried>,
     /// Per parameter: what a `var` Codeunit parameter got from its caller (set by `finish_call`, `clear_shared_codeunit`).
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
+    /// The `var` Decimal parameters bound to a record field, with the field's value (`var_decimal_field::Bound`).
+    decimal_fields: Option<Box<var_decimal_field::Bound>>,
 }
 
 fn int(v: &Value) -> Result<i64, Signal> {
@@ -2969,26 +2993,5 @@ impl std::hash::Hasher for PtrHash {
     }
     fn write_usize(&mut self, n: usize) {
         self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
-}
-
-/// How the database stores field `f`: a Code field's `SQLDataType` (record/table-properties/XTableObjects.al:127-129).
-/// `Varchar` and no property store it as text; any other value that is no Integer or BigInteger is `Other`.
-fn code_storage(f: &al_ir::Field) -> al_data::CodeStorage {
-    if !matches!(f.ty, RtType::Code(_)) {
-        return al_data::CodeStorage::Text;
-    }
-    match f
-        .properties
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("SQLDataType"))
-        .map(|(_, v)| v.trim())
-    {
-        Some(v) if v.eq_ignore_ascii_case("Integer") => al_data::CodeStorage::Integer,
-        Some(v) if v.eq_ignore_ascii_case("BigInteger") => al_data::CodeStorage::BigInteger,
-        Some(v) if v.eq_ignore_ascii_case("Variant") => al_data::CodeStorage::Variant,
-        Some(v) if v.eq_ignore_ascii_case("Varchar") => al_data::CodeStorage::Text,
-        Some(_) => al_data::CodeStorage::Other,
-        None => al_data::CodeStorage::Text,
     }
 }

@@ -5,10 +5,11 @@ TestPageSetValueTableRelation => {
     probe: "Pin corpus PRs 1646, 1665 and 1668. Not served (a Text variable refuses, a Code variable and a table field keep main's path): a lower-case exact key inside a filter, a Code variable with a where(), other where() shapes and constants with filter operators, conditional relations on a variable, compound or non-Code keys and Integer storage beyond E:439, CaptionML beyond E:417, a non-English session (its texts are the platform's Dutch ones: E:522, E:546), padded text beside an exact key or on a Code variable, a key longer than a Text variable or a held control, page extension controls and parts, other page types, and a table field with a where() relation (its filter applies to the exact key too: S:1170).",
     awaiting: Awaiting {
         issues: &[9336],
-        files: &[
-            "tests/al-language/testpage/SetValueTableRelation.al",
-            "tests/al-language/testpage/SetValueTableRelationMore.al",
-            "tests/al-language/testpage/SetValueTableRelationEdges.al",
+        cases: &[
+            r#"corpus-pr1646:"LT TSV SetValue Tests""#,
+            r#"corpus-pr1646:"LT TSV SetValue More Tests""#,
+            r#"corpus-pr1665:"LT TSF SetValue Tests""#,
+            r#"corpus-pr1668:"LT TSG SetValue Tests""#,
         ],
         since: "2026-11-28",
     },

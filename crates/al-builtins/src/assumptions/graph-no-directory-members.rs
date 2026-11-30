@@ -5,7 +5,7 @@ GraphNoDirectoryMembers => {
     probe: "Corpus PR 1612 (merged on corpus master, not in the runner pin), Y93GraphNoDirectory.al: the cells named above. Still to measure: the members on a GraphQuery that holds no object, the UserInfo members read without parentheses, the members of ServicePlanInfo, RoleInfo and GroupInfo on a tier with Entra ID, and other argument shapes.",
     awaiting: Awaiting {
         issues: &[7914],
-        files: &["tests/al-language-onprem-dotnet/dotnet/graph-mock/Y93GraphNoDirectory.al"],
+        cases: &[r#"corpus-pr1612:"LT Y93 Graph No Directory""#],
         since: "2026-11-26",
     },
 }

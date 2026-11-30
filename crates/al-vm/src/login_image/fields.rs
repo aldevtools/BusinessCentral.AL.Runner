@@ -20,9 +20,9 @@ macro_rules! plain_fields {
         counter { $($c:ident,)* }
         linked { $($l:ident,)* }
         fresh { $($f:ident,)* }
-        refuse { $($r:ident $([$tag:ident $(=> $ip:expr)?])? => $rp:expr,)* }
+        refuse { $($r:ident $([$tag:ident $(=> $ip:expr)?])? => $rp:expr $(; stop => $rs:expr)?,)* }
         rest { $($s:ident => $sp:expr,)* }
-        own { $($o:ident $(=> $op:expr)?,)* }
+        own { $($o:ident $(=> $op:expr $(; stop => $os:expr)?)?,)* }
     ) => {
         /// The `plain` fields of a session, by value.
         #[derive(Clone)]
@@ -94,6 +94,8 @@ canon_by_debug!(
     crate::blob_transfer::Sources,
     crate::EncryptionKey,
     crate::HeldLogins,
+    crate::records::blob_saves::BlobSaves,
+    crate::records::demo_written::DemoWritten,
 );
 
 impl<T: std::fmt::Debug> Canon for Option<T> {

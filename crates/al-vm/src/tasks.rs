@@ -49,6 +49,12 @@ impl Tasks {
         open.is_empty() && committed.is_empty()
     }
 
+    /// The tasks by value, for stopped Company Triggers (`stop_left.rs`): those [`Tasks::as_new`] names.
+    pub(crate) fn stop_form(&self) -> String {
+        let Tasks { open, committed } = self;
+        crate::state_render::content(&(open, committed))
+    }
+
     pub(crate) fn commit(&mut self) {
         let open = std::mem::take(&mut self.open);
         self.committed.extend(open);
@@ -59,8 +65,8 @@ impl Tasks {
     }
 }
 
-/// Table "Scheduled Task" (al-builtins platform.rs).
-const SCHEDULED_TASK: u32 = 2_000_000_175;
+/// Table "Scheduled Task" (al-builtins platform.rs); the reach walk of al-testrun names it too.
+pub const SCHEDULED_TASK: u32 = 2_000_000_175;
 
 impl Session {
     /// A TaskScheduler builtin, or `None` for any other id.

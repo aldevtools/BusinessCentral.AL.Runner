@@ -554,12 +554,18 @@ impl CorpusRuntime {
         // with the compile cache keeps a baseline.
         let uncovered = use_cache.then(|| super::baseline_key::uncovered_apps(manifests, &identities, n_cached));
         let any_lazy = lazy.iter().any(Option::is_some);
-        let company_install_events = opts.test_data.is_some()
+        // The dependency apps' Company Triggers subscribers run in dependency installs: in selected backup companies
+        // (ADR-046 amendment 9), and in a partner dependency app's install session (`baseline_roots::RootRun::run_app`).
+        let backup_companies = opts.test_data.is_some()
             && match crate::host::companies() {
                 al_host::Companies::One => false,
                 al_host::Companies::List(companies) => companies.len() > 1,
                 al_host::Companies::All => true,
             };
+        let partner_dependency = kinds.iter().zip(manifests).any(|(k, m)| {
+            *k == al_sema::AppKind::Dependency && !crate::install_orders::is_microsoft_publisher(&m.publisher)
+        });
+        let company_install_events = backup_companies || (baseline_wanted && partner_dependency);
         let fill_all = |apps: &mut Vec<al_sema::workspace::AppSource>| {
             for (a, l) in apps.iter_mut().zip(&lazy) {
                 if let Some(l) = l {
@@ -1020,6 +1026,7 @@ impl CorpusRuntime {
             return CorpusRuntime {
                 outcomes: Default::default(),
                 times: Default::default(),
+                default_order: Default::default(),
                 suites: suites.iter().map(|s| s.name.clone()).collect(),
                 panics: 0,
                 phases: Phases {
@@ -1469,7 +1476,7 @@ impl CorpusRuntime {
                     .flat_map(|u| {
                         let names: Vec<String> = test_routines(&lowered.program.objects[u.oi])
                             .map(|r| r.name.to_lowercase())
-                            .filter(|n| u.run_only.as_ref().is_none_or(|k| k.contains(&(u.id, n.clone()))))
+                            .filter(|n| u.run_only.keeps(u.id, n))
                             .collect();
                         if names.len() < 2 {
                             return vec![u];
@@ -1477,7 +1484,10 @@ impl CorpusRuntime {
                         names
                             .into_iter()
                             .map(|n| Unit {
-                                run_only: Some(Arc::new([(u.id, n)].into_iter().collect())),
+                                run_only: RunOnly {
+                                    only: Some(Arc::new([(u.id, n)].into_iter().collect())),
+                                    ..u.run_only.clone()
+                                },
                                 ..u.clone()
                             })
                             .collect()
@@ -1494,12 +1504,12 @@ impl CorpusRuntime {
             use super::chain_walk::Link;
             super::order_hint::numbers_unchained(&mut units, opts.strict_order);
             // Codeunits runner 130450 runs whose OnRun can write (`Unit::carry`) join the chain after them: the hub runs
-            // its codeunits first (RqIsolationModes.al:12), and each carries what its OnRun left (leg 1).
+            // its codeunits first (the file header of corpus:"LT RQ Codeunit A"), and each carries what its OnRun left (leg 1).
             let discovery: Vec<(usize, u8, u32, Link)> = plans.iter().filter_map(|p| p.link(&units)).collect();
             let mut chain: Vec<(usize, u8, u32, Link)> = (0..units.len())
                 // A test runner's TestIsolation = Disabled (al-runner --isolation disabled, a runner codeunit of the suite)
                 // runs every codeunit this way, in id order: corpus PR 735, IsolProbeReader.Codeunit.al:82-89 and
-                // SdIsolCommitReader.Codeunit.al:3-4 (the reader, a higher id, runs after the writer and sees its rows).
+                // the file header of corpus:"LT SD Isol Commit Reader" (the reader, a higher id, runs after the writer and sees its rows).
                 .filter(|&k| units[k].isolation == TestIsolation::Disabled || units[k].carry.is_some())
                 .map(|k| {
                     (
@@ -1519,7 +1529,7 @@ impl CorpusRuntime {
                 .collect();
             // `order.codeunits` of a stability run (ADR-058): under al-runner's `--isolation disabled` the runner picks the
             // order of the test codeunits, so a variant may run them in another order. The TestRunnerHub's ascending id
-            // order (RequiredTestIsolation = Disabled, QuCommitIsolation.al:18-20) is BC's and stays.
+            // order (RequiredTestIsolation = Disabled, the file header of corpus:"LT QU Codeunit A") is BC's and stays.
             let mut place: std::collections::HashMap<(usize, u32), u32> = std::collections::HashMap::new();
             if opts.isolation == Some(TestIsolation::Disabled)
                 && opts.perturb.codeunit_order != crate::stability::MethodOrder::Declared
@@ -1839,6 +1849,7 @@ impl CorpusRuntime {
         CorpusRuntime {
             outcomes,
             times: times_by_case,
+            default_order: Default::default(),
             suites,
             panics,
             phases: Phases {
@@ -2080,12 +2091,18 @@ impl CorpusRuntime {
 impl CorpusRuntime {
     /// ADR-066 amendment 12 (owner, 2026-11-09): the cases of the test codeunits `listed` (run name, codeunit id) take
     /// their outcome, time and assumptions from `from`, a `--strict-order` run of those codeunits alone. The corpus
-    /// harness does this for the order probes of `metrics/strict-order-files.txt`. What this run recorded for them is
-    /// dropped first, so a case `from` did not record has no outcome.
+    /// harness does this for the order probes of `metrics/strict-order-codeunits.txt`. What this run recorded for them
+    /// is dropped first, so a case `from` did not record has no outcome.
     pub fn adopt_cases(&mut self, from: &CorpusRuntime, listed: &BTreeSet<(String, u32)>) {
         let picked =
             |suites: &[String], si: usize, cu: u32| suites.get(si).is_some_and(|s| listed.contains(&(s.clone(), cu)));
         let suites = self.suites.clone();
+        self.default_order = self
+            .outcomes
+            .iter()
+            .filter(|((si, cu, _), _)| picked(&suites, *si, *cu))
+            .map(|(k, o)| (k.clone(), o.clone()))
+            .collect();
         self.outcomes.retain(|(si, cu, _), _| !picked(&suites, *si, *cu));
         self.times.retain(|(si, cu, _), _| !picked(&suites, *si, *cu));
         self.marks.retain(|(si, cu, _), _| !picked(&suites, *si, *cu));
@@ -2107,6 +2124,17 @@ impl CorpusRuntime {
                 }
             }
         }
+    }
+
+    /// The outcome `case` had in this run's default order before [`adopt_cases`](Self::adopt_cases) gave it the
+    /// strict run's (ADR-070 decision 5): in the run named `suite`, the first run when `None`. `None` when the case was
+    /// not adopted or the default run recorded nothing for it.
+    pub fn default_order_recorded(&self, suite: Option<&str>, case: &CaseId) -> Option<Outcome> {
+        let si = match suite {
+            Some(name) => self.suites.iter().position(|s| s == name)?,
+            None => 0,
+        };
+        super::case_lookup::find(&self.default_order, si, case.codeunit, &case.name.to_lowercase())
     }
 
     /// The outcome of `case` in the first run (the main corpus app, or the only run).
@@ -2253,8 +2281,9 @@ fn take_kept_engines(
 
 /// The isolation BC's TestRunnerHub runs test codeunit `oi` under: its `RequiredTestIsolation`, `None` when that is
 /// Codeunit or not set (the codeunit then runs as under Microsoft's runner 130450, QuCommitIsolation.al:331-399 and
-/// :719-860 QU_C and QU_N). What the corpus pins are codeunits without handlers (QuCommitIsolation.al:10-16), with or
-/// without an `OnRun` trigger (RqIsolationModes.al); the rest is refused, with the reason.
+/// :719-860 QU_C and QU_N). What the corpus pins are codeunits without handlers (the file header of corpus:"LT QU Codeunit A"), with or
+/// without an `OnRun` trigger (with: corpus:"LT RQ Codeunit A", corpus:"LT RQ Function A", corpus:"LT RQ Disabled A";
+/// without: corpus:"LT RQ Codeunit B", corpus:"LT RQ Function B", corpus:"LT RQ Disabled B"); the rest is refused, with the reason.
 fn hub_isolation(lowered: &Lowered, oi: usize) -> Result<Option<TestIsolation>, String> {
     let o = &lowered.program.objects[oi];
     let Some(value) = o
@@ -2393,8 +2422,8 @@ fn unit_runner(
 
 /// Whether BC runs test codeunit `oi` on the TestRunnerHub: `hub` (its RequiredTestIsolation is Function or Disabled), or
 /// on the hub path (`RunOptions::required_isolation`, no runner codeunit) a codeunit without handlers and with
-/// TestPermissions = Disabled, which the hub runs under Codeunit isolation (RqIsolationModes.al:9-15). Whether the hub
-/// runs its codeunits before runner 130450 runs the others is not pinned (:12 states it in the header only; corpus issue
+/// TestPermissions = Disabled, which the hub runs under Codeunit isolation (the file header of corpus:"LT RQ Codeunit A"). Whether the hub
+/// runs its codeunits before runner 130450 runs the others is not pinned (the file header of corpus:"LT RQ Codeunit A" states it in the header only; corpus issue
 /// #1559; `strict_walk.rs` `Unpinned`).
 fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
     let o = &lowered.program.objects[oi];

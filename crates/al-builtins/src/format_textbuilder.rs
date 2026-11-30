@@ -4,7 +4,7 @@ use crate::format::{FormatFail, no_such_format};
 use crate::value::LibraryValue;
 
 /// A TextBuilder formats as the text it holds in the standard formats 0, 1, 2 and 9; the formats 3 and 10 do not exist
-/// for it (text/textbuilder-bigtext/TxCTextBuilderEdit.al:700-714 Format_TextBuilder_StandardFormats). The other numbers
+/// for it (corpus:"LT TxC TB Text Interop"/Format_TextBuilder_StandardFormats, corpus:"LT TxC TB Text Interop"/Format_TextBuilder_LengthAndFormatString Format_TextBuilder_StandardFormats). The other numbers
 /// are not pinned.
 pub(crate) fn text(l: &LibraryValue, standard: i32) -> Result<String, FormatFail> {
     match standard {
@@ -19,7 +19,7 @@ pub(crate) fn text(l: &LibraryValue, standard: i32) -> Result<String, FormatFail
     }
 }
 
-/// A TextBuilder cuts at a positive length and pads it on the right (TxCTextBuilderEdit.al:716-733 `length2` `[ab]`,
+/// A TextBuilder cuts at a positive length and pads it on the right (corpus:"LT TxC TB Text Interop"/Format_TextBuilder_LengthAndFormatString `length2` `[ab]`,
 /// `length8` `[abc def ]`). A negative length is not pinned.
 pub(crate) fn with_length(s: &str, length: i32) -> Result<String, FormatFail> {
     if length < 0 {

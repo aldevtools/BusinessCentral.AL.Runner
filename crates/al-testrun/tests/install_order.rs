@@ -1,8 +1,8 @@
 //! BC installs apps one at a time in dependency order. While an app installs, only the apps installed before it and the app
 //! itself are installed: subscribers of an app installed later do not run, and `NavApp.GetModuleInfo` does not find that app.
-//! Measured on BC 29 (corpus branch al-runtime-rs-staging-y3: tests/al-language-xapp-a/Y3XaInstallEvents.al,
-//! tests/al-language-xapp-b/Y3XbInstallEvents.al, tests/al-language/install-upgrade/install-order/
-//! InstallOrderSubscriberTests.al:66-79, :90-91, :104-117, :139-144): during XApp A's install only A's own subscribers ran, for its integration event and for
+//! Measured on BC 29 (corpus branch al-runtime-rs-staging-y3: corpus:"LT Y3 XA Install",
+//! corpus:"LT Y3 XA Self Subs", corpus:"LT Y3 XB Install", corpus:"LT Y3 XB Subs",
+//! corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps, corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp, corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers, corpus:"LT Install Order Subscribers"/TestTime_Subscribers): during XApp A's install only A's own subscribers ran, for its integration event and for
 //! the OnAfterInsertEvent of its table, and GetModuleInfo(B) was false; during B's install A's and B's ran, the main app's did
 //! not; at test time all of them ran.
 //!
@@ -118,6 +118,112 @@ codeunit 63000 CSubs
             ),
             other => panic!("expected not run, got {other:?}"),
         }
+    }
+}
+
+/// App A's SingleInstance codeunit S1: a plain read, a write, and a memo that a first call fills (al-runner issue 9574).
+const A_SINGLE: &str = r#"
+codeunit 61010 S1
+{
+    SingleInstance = true;
+    var
+        N: Integer;
+        Init: Boolean;
+        V: Integer;
+    procedure Peek(): Integer begin exit(N); end;
+    procedure Touch() begin N += 1; end;
+    procedure Memo(): Integer begin if not Init then begin Init := true; V := 5; end; exit(V); end;
+    procedure Check() begin if not TryIt() then; end;
+    [TryFunction]
+    local procedure TryIt() begin Error('S1 failed'); end;
+    procedure Draw(): Integer begin exit(Random(100)); end;
+}
+"#;
+
+/// C's subscriber calls `call` on A's S1 in B's install, whose order to C is not known; B's install code runs `before`
+/// first.
+fn single_instance_trial(call: &str, before: &str) -> Outcome {
+    let c = format!(
+        "codeunit 63000 CSubs {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::Events, 'OnPhase', '', false, false)]
+            local procedure OnPhase(Phase: Text) var S: Codeunit S1; begin {call} end; }}"
+    );
+    let b = B
+        .replace("E.Raise('b-install');", &format!("{before} E.Raise('b-install');"))
+        .replace(
+            "        E: Codeunit Events;\n    begin\n        ",
+            "        E: Codeunit Events;\n        S: Codeunit S1;\n    begin\n        ",
+        );
+    let mut apps = with_c();
+    apps[0] = app(A_ID, &[], &format!("{A}{A_SINGLE}"));
+    apps[1] = app(B_ID, &[A_ID], &b);
+    apps[2] = app(C_ID, &[A_ID], &c);
+    outcome(apps, "InstallSeesOnlyAppsInstalledBefore")
+}
+
+/// A trial run that enters a SingleInstance codeunit of another app and leaves its globals as they were changes nothing
+/// the install code after it can read: running the subscriber and not running it leave the same state (al-runner issue
+/// 9574).
+#[test]
+fn a_trial_that_only_reads_a_single_instance_of_another_app_has_no_effect() {
+    assert_eq!(single_instance_trial("if S.Peek() = 0 then;", ""), Outcome::Pass);
+}
+
+/// A memo the install code filled before the event: the subscriber's call finds it filled and changes nothing.
+#[test]
+fn a_trial_that_finds_a_memo_filled_has_no_effect() {
+    assert_eq!(
+        single_instance_trial("if S.Memo() = 0 then;", "S.Memo();"),
+        Outcome::Pass
+    );
+}
+
+/// The subscriber fills the memo itself: a global changes, and the refusal names it.
+#[test]
+fn a_trial_that_fills_a_memo_of_another_app_is_refused_naming_the_global() {
+    match single_instance_trial("if S.Memo() = 0 then;", "") {
+        Outcome::NotRun(why) => assert!(
+            why.contains("running it once showed: it enters S1, which holds state, and changes its global Init"),
+            "{why}"
+        ),
+        other => panic!("expected not run, got {other:?}"),
+    }
+}
+
+/// The subscriber writes a global: refused as on main, naming the global.
+#[test]
+fn a_trial_that_writes_a_single_instance_global_of_another_app_is_refused() {
+    match single_instance_trial("S.Touch();", "") {
+        Outcome::NotRun(why) => assert!(
+            why.contains("running it once showed: it enters S1, which holds state, and changes its global N"),
+            "{why}"
+        ),
+        other => panic!("expected not run, got {other:?}"),
+    }
+}
+
+/// The subscriber traps an error inside S1 and changes no global: the last error the install code reads after the event
+/// depends on whether the subscriber ran, so it is refused as on main (review of PR 9758, round 1).
+#[test]
+fn a_trial_that_sets_the_last_error_in_a_single_instance_of_another_app_is_refused() {
+    match single_instance_trial("S.Check();", "ClearLastError();") {
+        Outcome::NotRun(why) => assert!(
+            why.contains("running it once showed: it enters S1, which holds state, and changes the last error"),
+            "{why}"
+        ),
+        other => panic!("expected not run, got {other:?}"),
+    }
+}
+
+/// The subscriber draws from Random inside S1 and changes no global: the numbers the install code draws after the event
+/// depend on whether the subscriber ran, so it is refused as on main (review of PR 9758, round 1).
+#[test]
+fn a_trial_that_draws_random_in_a_single_instance_of_another_app_is_refused() {
+    match single_instance_trial("if S.Draw() = 0 then;", "Randomize(1);") {
+        Outcome::NotRun(why) => assert!(
+            why.contains("running it once showed: it enters S1, which holds state, and changes the Random sequence"),
+            "{why}"
+        ),
+        other => panic!("expected not run, got {other:?}"),
     }
 }
 
@@ -415,8 +521,8 @@ codeunit 64001 T
 
 /// The table extension of an app installed later is not active while an earlier app installs: XApp A's install inserts a row
 /// with Insert(true) and XApp B's OnBeforeInsert does not run on it nor does B's field InitValue apply; during B's own install
-/// and at test time both do (install-upgrade/install-order/Y8InstallOrderTests.al:88-110, fixtures tests/al-language-xapp-a/
-/// Y8XaInstallOrder.al and tests/al-language-xapp-b/Y8XbInstallOrder.al).
+/// and at test time both do (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall, fixtures
+/// corpus:table:"LT Y8 XA Data" with corpus:"LT Y8 XA Install", and corpus:tableextension:"LT Y8 XB Data Ext" with corpus:"LT Y8 XB Install").
 #[test]
 fn a_later_apps_table_extension_is_not_active_during_an_earlier_install() {
     const XA: &str = r#"

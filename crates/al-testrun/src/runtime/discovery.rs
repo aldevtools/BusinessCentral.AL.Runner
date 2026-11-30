@@ -3,16 +3,16 @@
 //! Two drivers start BC's tests, and the corpus pins both:
 //! - [`TestDriver::BcLinux`], the corpus Linux legs (bc-linux's runner): OnRun runs once per test codeunit, a codeunit
 //!   without handlers runs on the TestRunnerHub on BC 28 and later, and under runner 130450 what OnRun writes reaches the
-//!   later codeunits (codeunits/run-onrun/RqIsolationModes.al:300-308, :357-369 `#else`). The default.
+//!   later codeunits (corpus:"LT RQ Codeunit A"/RQ_C02_SecondTest, corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees `#else`). The default.
 //! - [`TestDriver::BcContainerHelper`], `Run-TestsInBcContainer` as AL-Go runs tests (page 130455 in one client session,
 //!   measured by the corpus Windows nightly run 43058375098, BC 28.4, and on BC 27.5, 28.5 and 29.0): there is no hub; a
 //!   discovery pass first runs the OnRun trigger of every test codeunit of the range in the test session, without test
 //!   isolation, and what it writes and the SingleInstance state it changes stay into the run
-//!   (tests/al-language-isolation-probe/src/SwOnRunRunner.al:19-23, codeunit 97013 and the reader
-//!   `OnRunWrites_DiscoveryRowAndRollback` :282-286). The run then calls OnRun again inside the runner's isolation: its
-//!   rows are rolled back after the codeunit (:21-23). A codeunit whose OnRun raised in the discovery pass gets no method
-//!   rows; the run still calls its OnRun and runs no method (:24-26, codeunit 97015 and the reader
-//!   `OnRunRaisesInDiscovery_Rows` :289-294).
+//!   (the file header of corpus:"LT SW OnRun Writes", codeunit 97013 and the reader
+//!   `OnRunWrites_DiscoveryRowAndRollback` corpus:"LT SW OnRun Reader"/OnRunWrites_DiscoveryRowAndRollback). The run then calls OnRun again inside the runner's isolation: its
+//!   rows are rolled back after the codeunit (the file header of corpus:"LT SW OnRun Writes"). A codeunit whose OnRun raised in the discovery pass gets no method
+//!   rows; the run still calls its OnRun and runs no method (the file header of corpus:"LT SW OnRun Writes", codeunit 97015 and the reader
+//!   `OnRunRaisesInDiscovery_Rows` corpus:"LT SW OnRun Reader"/OnRunRaisesInDiscovery_Rows).
 //!
 //! This module owns every difference between the two: the hub ([`TestDriver::has_hub`]), whether the run's OnRun carries
 //! ([`TestDriver::run_onrun_carries`]), the pass ([`run_pass`], a link of the carry chain at the front of each BC
@@ -94,7 +94,7 @@ impl TestDriver {
 
     /// Whether what the run's call of OnRun writes reaches the later codeunits under runner 130450 (`chain.rs`
     /// `carry_why`, `Scratch::onrun_carry`). Under BcContainerHelper the run's OnRun runs inside the runner's isolation
-    /// and its rows are rolled back after the codeunit (SwOnRunRunner.al:21-23).
+    /// and its rows are rolled back after the codeunit (the file header of corpus:"LT SW OnRun Writes").
     pub(super) fn run_onrun_carries(self) -> bool {
         self == TestDriver::BcLinux
     }
@@ -242,7 +242,7 @@ impl Plan {
 
 /// Why the runner and isolation the test codeunits of `suite` run under are not what BcContainerHelper's discovery pass was
 /// measured under; `None`: they are. Measured (an allowlist; everything else is refused):
-/// - runner 130450 "Test Runner - Isol. Codeunit", TestIsolation = Codeunit (SwOnRunRunner.al:3-6, run with
+/// - runner 130450 "Test Runner - Isol. Codeunit", TestIsolation = Codeunit (the file header of corpus:"LT SW OnRun Writes", run with
 ///   `-testRunnerCodeunitId 130450`), which al-runner's own runner and Microsoft's runner run when no runner codeunit,
 ///   `--isolation` other than `codeunit` or `--isolation required` is asked for;
 /// - the runner codeunit of a corpus harness suite whose oracle BcContainerHelper recorded through exactly that runner
@@ -319,7 +319,7 @@ pub(super) fn take_found() -> Found {
 /// Refuses the tests a discovery pass makes unknown (`ChainReport`): every test of a session whose pass changed session
 /// state the run does not carry, and without `strict` (ADR-066 amendment 12: each test codeunit starts with fresh single
 /// instances) every test of a codeunit whose reach reads a SingleInstance global the pass changed; on BC the run sees
-/// what the pass left there (SwOnRunRunner.al:19-23, the reader expects two OnRun calls).
+/// what the pass left there (the file header of corpus:"LT SW OnRun Writes", the reader expects two OnRun calls).
 pub(super) fn refuse_after_pass(
     slots: &mut [Option<UnitResult>],
     report: &super::ChainReport,
@@ -360,7 +360,7 @@ pub(super) fn refuse_after_pass(
 }
 
 /// Why codeunit `r` cannot be run after what the discovery pass of its session changed. Only the rows and the
-/// SingleInstance state the pass leaves are pinned (SwOnRunRunner.al:19-26), and only for the codeunits the Test Runner
+/// SingleInstance state the pass leaves are pinned (the file header of corpus:"LT SW OnRun Writes"), and only for the codeunits the Test Runner
 /// runs after the writer. So the codeunit is refused when the pass changed a number sequence or isolated storage (or the
 /// session language or WorkDate) and its reach can read them, whichever codeunit's OnRun changed them (its own included);
 /// and when the OnRun of a later codeunit wrote a table the codeunit can read: one its static reach touches, or, when its
@@ -406,7 +406,7 @@ fn unpinned_reach(
 }
 
 /// What the run's call of a codeunit's OnRun leaves under BcContainerHelper (`run.rs`; `left` is what it left, as
-/// bc-linux carries it, `start` the state before it): its rows are rolled back with the codeunit (SwOnRunRunner.al:21-23),
+/// bc-linux carries it, `start` the state before it): its rows are rolled back with the codeunit (the file header of corpus:"LT SW OnRun Writes"),
 /// so the later codeunits start from `start`. Whether a number sequence or isolated storage it changed stays is not
 /// pinned: a later codeunit whose reach can touch them is refused (`Carried::storage_why`).
 pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &str) -> Carried {
@@ -427,7 +427,7 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
 }
 
 /// Runs the discovery pass in `session` (opened as a test codeunit's session is, `run.rs`): the OnRun trigger of each of
-/// `objects`, in order, each committed after it (130452 has no test isolation, SwOnRunRunner.al:21-22). Sets `CARRIED` to
+/// `objects`, in order, each committed after it (130452 has no test isolation, the file header of corpus:"LT SW OnRun Writes"). Sets `CARRIED` to
 /// what the pass left and `FOUND` ([`take_found`]) to the codeunits whose OnRun raised and what else it changed. `company_open_wrote`: the session's
 /// Company Triggers subscribers wrote when it opened the company; each unit opens it again, so how those writes meet
 /// what the pass left is not pinned.
@@ -462,7 +462,8 @@ pub(super) fn run_pass(
                 session.start_sleep_budget(limit);
                 al_builtins::assumptions::clear_hits();
                 let instance = session.codeunit_instance(oi);
-                let ran = session.call(oi, r, instance, Vec::new());
+                // The discovery pass is one of the test runner's steps (`Session::in_runner_step`).
+                let ran = session.in_runner_step(|s| s.call(oi, r, instance, Vec::new()));
                 let timed_out = watchdog.and_then(super::run::Watchdog::finish).is_some();
                 let marks = al_builtins::assumptions::take_hits();
                 match ran {
@@ -475,9 +476,9 @@ pub(super) fn run_pass(
                         Some("it ends while Consistent(false) marks a table".to_string())
                     }
                     Err(Signal::Unsupported(why)) => Some(why.to_string()),
-                    // The codeunit gets no method rows (SwOnRunRunner.al:24-26). What the pass keeps of what the OnRun
+                    // The codeunit gets no method rows (the file header of corpus:"LT SW OnRun Writes"). What the pass keeps of what the OnRun
                     // changed before it raised is not pinned; the single instances it changed stay (the reader expects
-                    // two OnRun calls, :289-294).
+                    // two OnRun calls, corpus:"LT SW OnRun Reader"/OnRunRaisesInDiscovery_Rows).
                     Err(Signal::Error(_)) => {
                         raised.push(obj.id.unwrap_or(0));
                         let wrote = session.store_mut().has_uncommitted()
@@ -545,10 +546,10 @@ pub(super) fn run_pass(
 }
 
 /// A codeunit whose OnRun raised in the discovery pass (`raised`, from `ChainReport::discovery_raised`) gets no method
-/// rows: the run calls its OnRun and runs no method (SwOnRunRunner.al:24-26).
+/// rows: the run calls its OnRun and runs no method (the file header of corpus:"LT SW OnRun Writes").
 pub(super) fn skip_methods_if_raised(u: &mut Unit, raised: &[(usize, u32)]) {
     if raised.contains(&(u.si, u.id)) {
-        u.run_only = Some(Arc::new(BTreeSet::new()));
+        u.run_only = super::RunOnly::nothing();
     }
 }
 

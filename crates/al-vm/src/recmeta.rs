@@ -12,6 +12,8 @@
 
 use crate::Session;
 use crate::blob_transfer::BlobMove;
+use crate::permission_bulk_no_match::RecordCaller;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
@@ -32,6 +34,25 @@ fn error_redacted(message: String, code: &str, redacted: String) -> Signal {
         origin: al_builtins::native::ErrorOrigin::Redacted(redacted),
         ..Default::default()
     }))
+}
+
+const EMPTY_FIELD_MID: &str = " must have a value in ";
+const EMPTY_FIELD_END: &str = ". It cannot be zero or empty.";
+
+/// The TestField error of a field that holds no value, code TestField: "<field> must have a value in <table>: <key>. It
+/// cannot be zero or empty." The flag hides the key (P86LastError.al:233, :236, P70_02LastErrFlag.al:123, :141).
+fn empty_field_error(caption: &str, table: &str, key: &str) -> Signal {
+    error_redacted(
+        format!("{caption}{EMPTY_FIELD_MID}{table}: {key}{EMPTY_FIELD_END}"),
+        "TestField",
+        format!("{caption}{EMPTY_FIELD_MID}{table}: <redacted>{EMPTY_FIELD_END}"),
+    )
+}
+
+/// Whether `e` is the error [`empty_field_error`] makes (`reports/save_trigger_error.rs` tells it from the other TestField
+/// errors).
+pub(crate) fn is_empty_field_error(e: &AlError) -> bool {
+    e.code == "TestField" && e.message.contains(EMPTY_FIELD_MID) && e.message.ends_with(EMPTY_FIELD_END)
 }
 
 fn error(message: String, code: &str) -> Signal {
@@ -469,11 +490,7 @@ impl Session {
             );
         }
         let (caption, table, key) = (self.field_caption(t, pos), self.caption(t), self.key_text(t, &row)?);
-        Err(error_redacted(
-            format!("{caption} must have a value in {table}: {key}. It cannot be zero or empty."),
-            "TestField",
-            format!("{caption} must have a value in {table}: <redacted>. It cannot be zero or empty."),
-        ))
+        Err(empty_field_error(&caption, &table, &key))
     }
 
     fn key_text(&self, t: &TableDef, fields: &[Value]) -> Result<String, Signal> {
@@ -813,7 +830,7 @@ impl Session {
                 self.set_position(rec, t, &text).map(|()| Value::Null)
             }
             RecordOp::TransferFields => self.transfer_fields(rec, t, args),
-            RecordOp::GetBySystemId => self.get_by_system_id(rec, t, args),
+            RecordOp::GetBySystemId => self.get_by_system_id(rec, t, args, RecordCaller::Record),
             RecordOp::ModifyAll => self.modify_all(rec, t, args),
             // Doc (Record.Ascending): with an argument sets the sort direction of the current key,
             // without one reads it (corpus record/TestRecordSort.al:111, TestCopyOntoTemporaryRecord.al).
@@ -1050,9 +1067,7 @@ impl Session {
                             .collect(),
                     )
                 };
-                if !self.ext_before_watch.borrow().is_empty() {
-                    self.note_ext_before_touch(None, dst);
-                }
+                self.note_record_touch(None, dst);
                 Self::put_copied_filters(dst, to, to_group, copied);
                 Ok(Value::Null)
             }
@@ -1227,6 +1242,9 @@ impl Session {
                                     al_builtins::assumptions::Assumption::TestfieldErrorinfoEmptyMessageCollected,
                                 );
                                 al_builtins::errorinfo::set_message_of(&copy, &e.message);
+                            } else if al_builtins::errorinfo::is_internal(info) {
+                                // An Internal one may get the generic text with a correlation id (al-builtins errorinfo).
+                                al_builtins::errorinfo::testfield_collect_internal(self, info, &copy);
                             }
                             // The collected error names the record it was raised on: Gen. Jnl.-Check Line's callers match it
                             // with the line (ErrInfo.RecordId in Error Message Management.CollectErrors).
@@ -1271,11 +1289,7 @@ impl Session {
                     }
                     let key = self.key_text(t, &row)?;
                     // The flag hides the key: P86LastError.al:233, :236, P70_02LastErrFlag.al:123, :141.
-                    return Err(error_redacted(
-                        format!("{caption} must have a value in {table}: {key}. It cannot be zero or empty."),
-                        "TestField",
-                        format!("{caption} must have a value in {table}: <redacted>. It cannot be zero or empty."),
-                    ));
+                    return Err(empty_field_error(&caption, &table, &key));
                 }
             }
             Some(want) => {
@@ -2058,8 +2072,16 @@ impl Session {
     /// `GetBySystemId(Guid)`: loads the row holding that SystemId, whatever the filters; a miss is
     /// `false` and leaves the buffer. A miss with the result unused raises, for a Record
     /// (record/PnD04_GetBySystemId.al:36-47, :111-124 the null Guid) and a RecordRef
-    /// (types/PXEnumRecordRef.al:199-301).
-    pub(crate) fn get_by_system_id(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
+    /// (types/PXEnumRecordRef.al:199-301). The null Guid is a miss, except on the Field table without
+    /// `Gate::FieldRowSystemIdFrom28` and on a temporary record ([`Session::null_system_id_measured`]). `caller` says
+    /// whether a Record variable or a RecordRef calls.
+    pub(crate) fn get_by_system_id(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        args: &[Value],
+        caller: RecordCaller,
+    ) -> Result<Value, Signal> {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return unsupported("GetBySystemId on a table without SystemId");
         };
@@ -2093,27 +2115,17 @@ impl Session {
         let null_field_rows = self.engine.program.objects[t.object as usize].id == Some(2_000_000_041)
             && !self.has(al_version::Gate::FieldRowSystemIdFrom28);
         let found = if *g == [0; 16] && !null_field_rows {
-            None
+            let first = if self.null_system_id_measured(rec, caller) {
+                self.first_row_where(rec, t, i, al_builtins::filter::FilterExpr::Eq(Value::Guid(*g)))?
+            } else {
+                None
+            };
+            if first.is_some() {
+                assume(Assumption::TempGetBySystemIdNullFirstRow);
+            }
+            first
         } else {
-            let filters = [al_builtins::filter::FieldFilter {
-                lang: al_builtins::filter::filter_language(),
-                field: i,
-                expr: al_builtins::filter::FilterExpr::Eq(Value::Guid(*g)),
-                group: 0,
-            }];
-            let cx = self.cx.clone();
-            self.store_for(rec)?
-                .next(
-                    &cx,
-                    t,
-                    &al_data::Scan {
-                        key: 0,
-                        filters: &filters,
-                        ascending: true,
-                        after: None,
-                    },
-                )
-                .map_err(|e| Signal::unsupported(format!("{e}")))?
+            self.first_row_where(rec, t, i, al_builtins::filter::FilterExpr::Eq(Value::Guid(*g)))?
         };
         match found {
             Some(row) => {
@@ -2156,6 +2168,57 @@ impl Session {
                 })))
             }
         }
+    }
+
+    /// GetBySystemId of the null Guid on a temporary record reads the first row in primary key order whose SystemId is
+    /// null, as a row an Insert() of a buffer with the null SystemId leaves (record/PnASystemFields.al:50,
+    /// record/TestSystemFieldStampsContracts.al:115). It skips rows with another SystemId and ignores the record's view
+    /// (filters of every filter group, marks and MarkedOnly, the key, ad hoc or declared, and the order) and its
+    /// position, in the statement form and the Boolean form through a Record and in the statement form through a
+    /// RecordRef (the Boolean form through a RecordRef is not measured and keeps the miss), for a variable declared
+    /// temporary, a table declared TableType = Temporary and a page Rec with SourceTableTemporary. Measured by
+    /// record/lt-blob-field-assign/BlobInsertUnloadedTemp.al T1_GetBySystemIdNull, T12_GetBySystemIdNull and
+    /// TS_TempSystemIds of corpus pull request 1670 (merged at 06dc758f, not pinned yet) and by every test of
+    /// record/system-fields/TestRecordGetBySystemIdTempNull.al of corpus pull request 1675 (open), among them
+    /// TableTypeTemporary_ThreeRows, SourceTableTemporary_PageRec, FilterGroup2_WithFilter, MarkedOnly_NoMarks,
+    /// MarkedOnly_T2Marked, AdHocKey_Amount, SetAscending_IdFalse and RecordRef_GetTableThenGetBySystemId: assumption
+    /// `temp-getbysystemid-null-first-row`. A database record keeps the miss
+    /// (events/binding-senders/DbtSystemFields.al:311-321).
+    fn null_system_id_measured(&self, rec: &Rec, caller: RecordCaller) -> bool {
+        rec.borrow().temporary
+            && matches!(
+                (caller, self.ret_used),
+                (RecordCaller::Record, _) | (RecordCaller::RecordRef, false)
+            )
+    }
+
+    /// The first row in primary key order whose field `field` passes `expr`, the record's own view left aside.
+    fn first_row_where(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        field: usize,
+        expr: al_builtins::filter::FilterExpr,
+    ) -> Result<Option<al_data::Row>, Signal> {
+        let filters = [al_builtins::filter::FieldFilter {
+            lang: al_builtins::filter::filter_language(),
+            field,
+            expr,
+            group: 0,
+        }];
+        let cx = self.cx.clone();
+        self.store_for(rec)?
+            .next(
+                &cx,
+                t,
+                &al_data::Scan {
+                    key: 0,
+                    filters: &filters,
+                    ascending: true,
+                    after: None,
+                },
+            )
+            .map_err(|e| Signal::unsupported(format!("{e}")))
     }
 
     /// `ModifyAll(Field, Value [, RunTrigger])`: every row passing the filters, as they stand when

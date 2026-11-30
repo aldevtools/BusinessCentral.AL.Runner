@@ -187,6 +187,9 @@ pub struct SavedView {
     /// Rec may both have changed since the save, the Update reads the row as stored
     /// (ListNewLineExtraCodeCodedRecModify.al, `update_after_code_inserted_save`).
     pub rec_free: bool,
+    /// The end of the transaction's write log when the view was noted: what the code wrote after it
+    /// (`extra_coded_other_row_modified`).
+    pub noted_log: crate::state::WriteLogMark,
 }
 
 /// The calls measured on the FactBox host after the page left its new line for the row (`code_inserted_new_line.rs`).
@@ -554,9 +557,9 @@ pub struct PageState {
     /// The DataCaptionExpression of this page ran at the open as `data_caption_open.rs` measured: a TestPage's Caption() shows
     /// what that run left (`data_caption_value`) and does not evaluate the expression again. Cleared at the next open.
     pub data_caption_at_open: bool,
-    /// This Worksheet's DataCaptionExpression did not run at the open, where BC runs it, in a shape
-    /// DataCaptionKeptOpen.al pins (`data_caption_kept_open.rs`): a TestPage's Caption() refuses. Cleared at the next open.
-    pub data_caption_open_kept: bool,
+    /// This Worksheet's DataCaptionExpression did not run at the open, where BC runs it, in this cell of
+    /// `data_caption_kept_open.rs`: a TestPage's Caption() refuses, and CurrPage.Caption on an assumed cell. Cleared at the next open.
+    pub data_caption_open_kept: Option<crate::pages::data_caption_kept_open::KeptOpen>,
     /// What this page variable's `SetTableView` and `RunModal` calls were, for the modal shape of `data_caption_kept_open.rs`.
     pub data_caption_kept_modal: crate::pages::data_caption_kept_open::KeptModalCalls,
     /// The measured cell of WorksheetTriggersOpen.al this page opened in (`ws_trigger_order.rs`). Cleared at the next open.
@@ -1079,6 +1082,9 @@ pub struct PageState {
     /// The store's change counter when the page began to open (`open_page`): `coded_open_on_empty_view` tells by it whether
     /// OnOpenPage or a part's trigger wrote at the open.
     pub open_changes: u64,
+    /// The last SystemModifiedAt stamp when the page began to open: a row whose SystemCreatedAt is not later was stored before
+    /// it (`extra_coded_other_row_modified`).
+    pub open_stamp: i64,
     /// Rec as the later SetValue of a page of the page-with-code shape with other code found it (`coded_typed_begins`): its
     /// save must find Rec's view so (`extra_code_typed_save`).
     pub coded_typed_view: Option<Box<RecordState>>,
@@ -1277,7 +1283,7 @@ impl PageState {
         self.pinned_end = None;
         self.validate_view = Default::default();
         self.data_caption_at_open = false;
-        self.data_caption_open_kept = false;
+        self.data_caption_open_kept = None;
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
         self.open_editable = OpenEditable::Unset;

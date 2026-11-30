@@ -1,5 +1,5 @@
 //! A filter in filter group 1 across install sessions (al-runner issue 8071; pinned by
-//! tests/al-language/install-upgrade/G1sInstallSessionTests.al, owner al-vm `group1_sessions.rs`).
+//! corpus:"LT G1S Install Session Tests", owner al-vm `group1_sessions.rs`).
 use super::tests::outcomes_and_hits_of_apps;
 use super::*;
 
@@ -58,7 +58,7 @@ fn passes_clean(a: &str, b: &str) {
     assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
 }
 
-// The reporter's repro (issue 8071; G1sXaInstall.al:116-124, G1sInstallSessionTests.al:87-105): a group 1 filter A's
+// The reporter's repro (issue 8071; corpus:"LT G1S XA Log"/OnAfterLogin, corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode): a group 1 filter A's
 // OnAfterLogin subscriber set in A's install session is not there in B's install session, where the subscriber sets it
 // again. B's install code runs, and its tests pass clean.
 #[test]
@@ -66,7 +66,7 @@ fn a_group1_filter_of_one_install_session_does_not_reach_the_next() {
     passes_clean(&app_a(LOGIN, SET_BY_RECORD), APP_B);
 }
 
-// Cell b (G1sInstallSessionTests.al:55-63; G1sXaInstall.al:151-153): a filter A's install routine left set, read with a new
+// Cell b (corpus:"LT G1S Install Session Tests"/G1S_B_OtherAppInstallSession; corpus:"LT G1S XA Install"/OnInstallAppPerCompany): a filter A's install routine left set, read with a new
 // record in B's install session: both rows, no filter.
 #[test]
 fn the_next_install_session_reads_the_table_without_the_filter() {
@@ -85,7 +85,7 @@ fn the_next_install_session_reads_the_table_without_the_filter() {
 }
 
 // A dependency app's install session (the install baseline, `baseline_roots.rs`): a filter its install routine left set
-// is not there in the app under test's install session (G1sInstallSessionTests.al:65-73). The tests pass clean on the
+// is not there in the app under test's install session (corpus:"LT G1S Install Session Tests"/G1S_Main_InstallSession). The tests pass clean on the
 // baseline.
 #[test]
 fn a_dependency_apps_install_session_ends_its_group1_filter() {
@@ -175,10 +175,10 @@ fn app_a_other(tail: &str, more: &str) -> String {
     )
 }
 
-/// In A's install trigger: the filter set in the trigger's own body (G1sXaInstall.al:151-153).
+/// In A's install trigger: the filter set in the trigger's own body (corpus:"LT G1S XA Install"/OnInstallAppPerCompany).
 const SET_IN_TRIGGER: &str = "G.FilterGroup(1); G.SetRange(Blocked, true); G.FilterGroup(0);";
 
-// The probe measured a setter routine that ran to its end (G1sXaInstall.al:131-155). A's install trigger sets the filter
+// The probe measured a setter routine that ran to its end (corpus:"LT G1S XA Install"/OnInstallAppPerCompany). A's install trigger sets the filter
 // and then stops (a new record of the table in the same session, which main refuses): its rows are rolled back, and its
 // filter keeps main's refusal in B's install session.
 #[test]
@@ -235,7 +235,7 @@ fn a_filter_of_an_own_event_subscriber_keeps_mains_refusal() {
 const SET_OTHER_BODY: &str =
     "var G: Record Other; begin G.FilterGroup(1); G.SetRange(Blocked, true); G.FilterGroup(0); end;";
 
-// Out of the measured shape (the probe sets the filter in the OnAfterLogin subscriber's body, G1sXaInstall.al:121-123), main's
+// Out of the measured shape (the probe sets the filter in the OnAfterLogin subscriber's body, corpus:"LT G1S XA Log"/OnAfterLogin), main's
 // refusal stays: a procedure the subscriber calls sets it (the reporter's layout otherwise).
 #[test]
 fn a_filter_of_a_procedure_the_login_subscriber_calls_keeps_mains_refusal() {
@@ -257,7 +257,7 @@ fn on_dependency_baseline(dep: &str, main: &str) -> Vec<(Outcome, bool)> {
         .collect()
 }
 
-// Cell d (G1sInstallSessionTests.al:75-85): the test session reads the table whose filter a dependency app's install
+// Cell d (corpus:"LT G1S Install Session Tests"/G1S_TestSession): the test session reads the table whose filter a dependency app's install
 // session ended, with no install code after it, on the install baseline.
 #[test]
 fn a_test_reads_the_ended_table_on_the_baseline() {

@@ -300,3 +300,101 @@ pub(super) fn simple_relation(text: &str) -> Option<(String, Option<String>)> {
         _ => None,
     }
 }
+
+/// One condition of a `TableRelation`'s `where` part: the field, the kind of its value in lower case (`const`, `field`,
+/// `filter`) and the text inside the kind's parentheses, names without their double quotes.
+pub(super) type RelationCondition = (String, String, String);
+
+/// A `TableRelation` read into its plain part (table, field) and its `where` conditions.
+pub(super) type RelationShape = ((String, Option<String>), Vec<RelationCondition>);
+
+/// A `TableRelation` of the shape `Table`, `Table.Field` or either followed by `where(Field = kind(value), ...)`: the plain part
+/// as [`simple_relation`] reads it, and each condition. Any other shape (`if`, a `where` part that does not end the text) gives
+/// `None`.
+pub(super) fn relation_with_conditions(text: &str) -> Option<RelationShape> {
+    let Some(at) = top_level_where(text) else {
+        return Some((simple_relation(text)?, Vec::new()));
+    };
+    let head = simple_relation(&text[..at])?;
+    let inner = text[at + "where".len()..].trim().strip_prefix('(')?.strip_suffix(')')?;
+    let mut conditions = Vec::new();
+    for item in split_outside(inner, ',') {
+        let (field, condition) = item.split_once('=')?;
+        let condition = condition.trim();
+        let open = condition.find('(')?;
+        let value = condition[open..].strip_prefix('(')?.strip_suffix(')')?;
+        let unquote = |s: &str| s.trim().trim_matches('"').to_string();
+        conditions.push((
+            unquote(field),
+            condition[..open].trim().to_ascii_lowercase(),
+            unquote(value),
+        ));
+    }
+    Some((head, conditions))
+}
+
+/// A control's own literal TableRelation of the shape `Table.Field`, with or without a `where` part, as the gates of the
+/// page-with-code shape read it: the one table of the workspace it names, the position of the field in that table, and the
+/// conditions. `None` for another shape, a name that is not exactly one table, or a field that table does not have.
+pub(super) fn control_relation_target(
+    engine: &Engine,
+    control: &ir::Control,
+) -> Option<(Arc<al_data::TableDef>, usize, Vec<RelationCondition>)> {
+    let Some(ir::PropVal::Lit(text)) = control.prop("tablerelation") else {
+        return None;
+    };
+    let ((name, Some(target)), conditions) = relation_with_conditions(text)? else {
+        return None;
+    };
+    let related = match tables_named(engine, &name).as_slice() {
+        [t] => engine.tables[*t].clone()?,
+        _ => return None,
+    };
+    let field = related
+        .fields
+        .iter()
+        .position(|d| d.name.eq_ignore_ascii_case(&target))?;
+    Some((related, field, conditions))
+}
+
+/// The byte position of the word `where` outside double quotes and parentheses, after a space and before a `(`.
+fn top_level_where(text: &str) -> Option<usize> {
+    let (mut quoted, mut depth) = (false, 0i32);
+    for (i, c) in text.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth -= 1,
+            _ if quoted || depth != 0 => {}
+            _ if text.get(i..i + 5).is_some_and(|w| w.eq_ignore_ascii_case("where")) => {
+                let before = text[..i].chars().next_back().is_some_and(char::is_whitespace);
+                if before && text[i + 5..].trim_start().starts_with('(') {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `text` split at each `sep` outside double quotes, single quotes and parentheses.
+fn split_outside(text: &str, sep: char) -> Vec<&str> {
+    let (mut out, mut start, mut depth, mut quote) = (Vec::new(), 0, 0i32, None);
+    for (i, c) in text.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '(') => depth += 1,
+            (None, ')') => depth -= 1,
+            (None, c) if c == sep && depth == 0 => {
+                out.push(&text[start..i]);
+                start = i + c.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    out.push(&text[start..]);
+    out
+}

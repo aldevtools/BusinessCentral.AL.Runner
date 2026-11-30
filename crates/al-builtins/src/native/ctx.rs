@@ -20,11 +20,23 @@ pub enum ModuleLookup {
 pub enum CodeunitShape {
     /// No codeunit of the program has this id.
     Missing,
-    /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` or neither.
-    Normal,
+    /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` (`on_run`) or neither.
+    Normal { on_run: bool },
     /// Any other codeunit, and why it is not `Normal`: it declares a `Subtype` (also `Normal`), it has `OnRun` without
     /// `TableNo` or `TableNo` without `OnRun`, or it is a dependency shell that was not compiled.
     Other(&'static str),
+}
+
+/// Whether a codeunit declares a procedure of a name, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProcedureLookup {
+    /// Not known: no compiled codeunit has this id (a missing id, a dependency shell that was not compiled), or the session
+    /// knows no program.
+    Unknown,
+    /// The compiled codeunit declares a procedure (not a trigger) of that name, in any letter case.
+    Declared,
+    /// The compiled codeunit declares no procedure of that name; `own_app`: it is a codeunit of the app under test.
+    NotDeclared { own_app: bool },
 }
 
 impl CodeunitShape {
@@ -39,7 +51,7 @@ pub struct HttpOutgoing {
     /// `GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD` or the request's own method, upper case.
     pub method: String,
     /// The absolute uri in its normal form; for a relative path with no base address (or a request with no uri) the path as
-    /// written, which only a request that no handler sees can carry (http/client/HttpRelativeRequestPath.al).
+    /// written, which only a request that no handler sees can carry (corpus:"LT P168 Http Relative Path").
     pub url: String,
     pub has_secret_uri: bool,
     /// The uri came from joining a path to the client's base address in a form the corpus does not pin (registry entry
@@ -181,6 +193,23 @@ pub trait Ctx: FormatCtx {
     fn record_setrange_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetRange, rec, args)
     }
+    /// `Record.SetRange(Field, FR.Value())` (lowering picks `Record.SetRangeFieldRefValue#1`): the same.
+    fn record_setrange_fieldref_value(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetRange, rec, args)
+    }
+    /// `Record.SetRange(Field, V, FR.Value())` (lowering picks `Record.SetRangeVariantFieldRefValue#1`): the same.
+    fn record_setrange_variant_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetRange, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, V, ...)` with every value written as a Variant (lowering picks
+    /// `Record.SetFilterVariant#1`): the same.
+    fn record_setfilter_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
     /// `TestPage` / `TestField` / `TestAction` methods: the VM's test client
     /// implements them (ADR-012). `method` is `Receiver.Name`.
     fn page(
@@ -318,7 +347,7 @@ pub trait Ctx: FormatCtx {
         None
     }
     /// The profile id, the profile's app id and the company of the session user's User Personalization row, which
-    /// `SessionSettings.Init` reads (session-system/W6UserPersonalization.al). `None` where the context has none.
+    /// `SessionSettings.Init` reads (corpus:"W6 User Personalization"). `None` where the context has none.
     fn session_profile(&self) -> Option<(String, [u8; 16], String)> {
         None
     }
@@ -378,6 +407,10 @@ pub trait Ctx: FormatCtx {
     /// What codeunit `id` (greater than 0) names in the program.
     fn codeunit_shape(&self, _id: u32) -> CodeunitShape {
         CodeunitShape::UNKNOWN
+    }
+    /// Whether codeunit `id` declares a procedure named `name` (see [`ProcedureLookup`]).
+    fn codeunit_procedure(&self, _id: u32, _name: &str) -> ProcedureLookup {
+        ProcedureLookup::Unknown
     }
     /// Whether table `number` (`Database::"Name"`) is declared in the workspace.
     fn workspace_table(&self, _number: i32) -> bool {
@@ -445,6 +478,11 @@ pub trait Ctx: FormatCtx {
     fn collect_error(&mut self, _info: &Value) -> bool {
         false
     }
+    /// How many `[ErrorBehavior(Collect)]` scopes are open, how many errors they hold and how many of those are Internal
+    /// ones, `(open, held, held Internal)`; `(0, 0, 0)` in a context without collecting scopes.
+    fn error_scopes_open_and_held(&self) -> (usize, usize, usize) {
+        (0, 0, 0)
+    }
     /// The session's media objects and media sets (`Media` and `MediaSet` fields).
     fn media_store(&mut self) -> Option<&mut crate::media::MediaStore> {
         None
@@ -479,6 +517,12 @@ pub trait Ctx: FormatCtx {
     fn fs_write(&mut self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("this context has no file system".into())
     }
+    /// Writes a byte copy of the file at `from` (read with [`Ctx::fs_read_to_move`]) to `to`, or, with no `from`, bytes no
+    /// file AL code knows holds (a buffer that carried a mark): as [`Ctx::fs_write`], but the bytes are not content AL code
+    /// knows unless `from` held such content.
+    fn fs_write_moved(&mut self, _from: Option<&str>, to: &str, bytes: &[u8]) -> Result<(), String> {
+        self.fs_write(to, bytes)
+    }
     /// Deletes the file at `path`; `false` if there was none.
     fn fs_remove(&mut self, _path: &str) -> Result<bool, Signal> {
         Err(Signal::Unsupported("File: this context has no file system".into()))
@@ -499,6 +543,10 @@ pub trait Ctx: FormatCtx {
     }
     /// `File.Create` or `File.Open` opened an AL File on `path` (not a temporary file); it holds the file until `fs_closed`.
     fn fs_opened(&mut self, _path: &str) {}
+    /// `File.Open` opened `buffer`, the AL File's copy of the file at `path`, after `fs_read_to_open` or `fs_placeholder`.
+    fn fs_opened_buffer(&mut self, _path: &str, _buffer: &crate::stream::BlobRef) {}
+    /// `File.Close` of a File opened for writing is about to write `buffer` to its file.
+    fn fs_closing_write(&mut self, _buffer: &crate::stream::BlobRef) {}
     /// `File.Close` closed an AL File that was open on `path` (not a temporary file), after the close wrote what it writes.
     fn fs_closed(&mut self, _path: &str, _handle: &crate::file::FileHandle) {}
     /// Whether `Clear` of a DotNet variable holding the host object `handle` of type `clr_type` changes nothing AL can see, so
@@ -565,7 +613,7 @@ pub trait Ctx: FormatCtx {
         Err(Signal::Unsupported("Message: this context has no UI".into()))
     }
     /// `Confirm(question, default)`: the question is NOT substituted
-    /// (corpus ui-handlers/TestConfirmFormatArgs.al).
+    /// (corpus:"Test Confirm Format Args").
     /// `Hyperlink(url)` in a test with a bound `[HyperlinkHandler]`: runs the handler with the URL and answers true. False
     /// when no such handler is bound (the caller then raises `Unhandled UI: Hyperlink <url>`).
     fn ui_hyperlink(&mut self, _url: String) -> Result<bool, Signal> {

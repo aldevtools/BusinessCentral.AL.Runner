@@ -5,7 +5,7 @@ TextSurrogateHalfReaders => {
     probe: "Corpus PR 1605, tests/al-language/text/LtSurrogateHalves.al, codeunit \"LT SH Ops\": Ops_tb_1, Ops_tb_2, Ops_tb_3 (TextBuilder) and Ops_cmp_1 to Ops_cmp_10 (comparison); measured identical on the three supported majors.",
     awaiting: Awaiting {
         issues: &[9153],
-        files: &["tests/al-language/text/LtSurrogateHalves.al"],
+        cases: &[r#"corpus-pr1605:"LT SH Ops""#],
         since: "2026-11-26",
     },
 }

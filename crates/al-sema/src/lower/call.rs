@@ -369,7 +369,9 @@ impl Lowerer<'_> {
             // (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:532-597).
             "TestField.SetValue#1" if variant(0) => Some("TestField.SetValueVariant#1"),
             // A value of another type than the field's converts by how it is written (al-vm `setrange_convert`).
-            "FieldRef.SetRange#1" | "FieldRef.SetFilter#1" | "Record.SetRange#1" => self.setrange_written_id(id, args),
+            "FieldRef.SetRange#1" | "FieldRef.SetFilter#1" | "Record.SetRange#1" | "Record.SetFilter#1" => {
+                self.setrange_written_id(id, args)
+            }
             _ => None,
         }
     }
@@ -721,7 +723,8 @@ impl Lowerer<'_> {
                     None
                 };
                 let emit_id = if id == "System.Evaluate#1" {
-                    self.evaluate_id(args.first(), option_captions.is_some()).to_string()
+                    self.evaluate_id(args.first(), option_captions.is_some(), args.len())
+                        .to_string()
                 } else if id == "Dialog.Error#2" && args.first().is_some_and(|a| a.kind() != SyntaxKind::Literal) {
                     self.error_variant_id(args)
                 } else if id.starts_with("ErrorInfo.Create#")
@@ -973,13 +976,7 @@ impl Lowerer<'_> {
                     // 'Variant' (corpus types/decimal-integer/ScT70052.al): `System.FormatVariant#1` checks the number when it runs,
                     // a literal, a variable or an expression alike.
                     } else if id.starts_with("System.Format#") && i == 0 {
-                        ir::Arg::Value(self.format_option_field(
-                            args.len() == 1,
-                            args.len() == 3
-                                && args[1].text_string().trim() == "0"
-                                && args[2].text_string().trim() == "9",
-                            a,
-                        )?)
+                        ir::Arg::Value(self.format_value_arg(&id, args, a)?)
                     // The substituted values of StrSubstNo, Message and Error are `Format`ted: an Option
                     // field shows its caption (corpus xmlports/PWXmlPortFormatEvaluate.al:Import_Xml_Option,
                     // `%3` of a field with OptionCaption).

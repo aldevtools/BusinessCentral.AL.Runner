@@ -24,7 +24,7 @@ pub trait FormatCtx {
         1033
     }
     /// Whether the language in force is a `CurrReport.Language := 2067` set in a running report (SaveAs, Execute, Run), the one
-    /// place the Dutch month and weekday names are pinned (reports/runtime/ReportLanguageNotRunFormats.al:242, :370).
+    /// place the Dutch month and weekday names are pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
     /// `GlobalLanguage(2067)` is not.
     fn dutch_report_language(&self) -> bool {
         false
@@ -35,7 +35,7 @@ pub trait FormatCtx {
     }
     /// Whether the month names of the language in force are pinned with the format region: false where a report reads a
     /// language it did not set itself together with a region (only a trigger's `CurrReport.Language` then
-    /// `CurrReport.FormatRegion` is measured, reports/runtime/BdRegionTests.al:1712-1912).
+    /// `CurrReport.FormatRegion` is measured, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R).
     fn region_language_pinned(&self) -> bool {
         true
     }
@@ -137,8 +137,8 @@ impl FormatCtx for WithoutRegion<'_> {
 }
 
 /// `Format` while a report's `FormatRegion` is set (by `CurrReport.FormatRegion` or the report property). Pinned: de-DE through
-/// the setter (reports/PnC06ReportLanguage.al:Language_SetAndRead), de-DE, fr-FR and da-DK through the setter
-/// (reports/PnH4CurrReport.al:Culture_FormatRegion_ChangesFormat: Decimal, Date, Boolean) and de-DE, en-GB,
+/// the setter (corpus:"LT PnC Report Language"/Language_SetAndRead), de-DE, fr-FR and da-DK through the setter
+/// (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat: Decimal, Date, Boolean) and de-DE, en-GB,
 /// fr-FR, ja-JP and zz-ZZ through the property (reports/runtime/YReportPropsTests.al:34-148: Decimal, Date, long Date,
 /// DateTime, Integer). Texts are not culture sensitive; every other value, shape and region is refused.
 fn format_in_region(
@@ -157,14 +157,14 @@ fn format_in_region(
     };
     match v {
         Value::Null | Value::Text(_) | Value::Code(_) => return format_value(v, length, standard, &plain),
-        // An Integer has no thousands separator in any culture, as in en-US: `lang2:1033` under de-DE (PnC06ReportLanguage.al:Language_SetAndRead),
+        // An Integer has no thousands separator in any culture, as in en-US: `lang2:1033` under de-DE (corpus:"LT PnC Report Language"/Language_SetAndRead),
         // `1234567` in every region (YReportPropsTests.al:34-148).
         Value::Integer(_) | Value::BigInteger(_) if standard == 0 => return format_value(v, length, standard, &plain),
         _ => {}
     }
     let r = Region::parse_setter(region).ok_or_else(refuse)?;
     let text = match v {
-        // `bool=Yes` under de-DE, fr-FR and da-DK (PnH4CurrReport.al:241-249).
+        // `bool=Yes` under de-DE, fr-FR and da-DK (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat).
         Value::Boolean(_) if standard == 0 && matches!(r, Region::DeDE | Region::FrFR | Region::DaDK) => {
             format_value(v, 0, standard, &plain)?
         }
@@ -188,19 +188,19 @@ fn format_in_region(
             }
         }
         // `31.01.25 14:30`: the short date, a space and the 24-hour time without seconds; zz-ZZ keeps en-US's `01/31/25 02:30 PM`
-        // (YReportPropsTests.al:34-148, BdRegionTests.al:131-398 with the hour 09).
+        // (YReportPropsTests.al:34-148, corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat with the hour 09).
         Value::DateTime(t) if *t != 0 && standard == 0 => match r {
             Region::ZzZZ | Region::EnUS => format_value(v, 0, standard, &plain)?,
             _ => r.date_time_text(t - 1).ok_or_else(refuse)?,
         },
-        // A Time: 24 hours, two digits each (reports/W3ReportObjectIdPreviewLanguage.al:912 `09:30:05`, BdRegionTests.al:131
-        // `14:30:15#09:05:07`), ja-JP and es-ES ` 9:05:07` (:199, :344); zz-ZZ keeps en-US's `2:30:15 PM`. Milliseconds are not measured.
+        // A Time: 24 hours, two digits each (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE `09:30:05`, corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat
+        // `14:30:15#09:05:07`), ja-JP and es-ES ` 9:05:07` (corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat); zz-ZZ keeps en-US's `2:30:15 PM`. Milliseconds are not measured.
         Value::Time(t) if *t != 0 && standard == 0 => match r {
             Region::ZzZZ | Region::EnUS => format_value(v, 0, standard, &plain)?,
             _ => r.clock(t - 1, false).ok_or_else(refuse)?,
         },
         // The separators of the region (`1.234,5`, fr-FR groups with U+00A0); a negative amount is measured in every region of
-        // BdRegionTests.al (`-1.234,5`).
+        // corpus:"BD Region Tests" (`-1.234,5`).
         Value::Decimal(_) if standard == 0 => {
             let en = format_value(v, 0, standard, &plain)?;
             let (group, decimal) = r.separators();
@@ -225,15 +225,15 @@ fn format_in_region(
 }
 
 /// The text of a multi-language property (`ENU = 'a,b', DEU = 'x,y'`) in session language `language`: the entry of its
-/// language code, else the ENU entry. Pinned for OptionCaptionML (record/table-properties/XTablePropsTests.al:175-232 on a
-/// table field: 1033 ENU, 1031 DEU, 1036 falls back to ENU; :741-785 on a report column: an ENU-only list in 1031 gives ENU).
+/// language code, else the ENU entry. Pinned for OptionCaptionML (corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage on a
+/// table field: 1033 ENU, 1031 DEU, 1036 falls back to ENU; corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage on a report column: an ENU-only list in 1031 gives ENU).
 /// Another language and a list without the entry and without ENU are not pinned: the error says why.
 pub fn ml_text_in_language(ml: &str, language: i32) -> Result<String, String> {
     let code = match language {
         1033 => "ENU",
         1031 => "DEU",
         1036 => "FRA",
-        // format-evaluate/EvalLanguageBoolean.al EL_Option_* (a list with an entry for each of these languages).
+        // corpus:"LT EL Evaluate Language" EL_Option_* (a list with an entry for each of these languages).
         1030 => "DAN",
         1043 => "NLD",
         2067 => "NLB",
@@ -310,8 +310,8 @@ pub fn try_format(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) ->
     })
 }
 
-/// `Format(BigText)`: the text it holds, all of it (streams/StTBigText.al:248 ConvertTextAndBack `direct`;
-/// streams/DdStreamLeads.al:595, two AddText calls; xmlports/shapes-properties/XmlPortBigText.al: 218, 0 to 50000 characters).
+/// `Format(BigText)`: the text it holds, all of it (corpus:"LT StT BigText"/ConvertTextAndBack ConvertTextAndBack `direct`;
+/// corpus:"LT DD Stream Leads"/Item73_Base64FromBigText, two AddText calls; corpus:"LT XmlPort BigText": 218, 0 to 50000 characters).
 /// Only the plain Format(BigText) is pinned. Rendered content comes out with its marks in the changed form (owner decision
 /// 2026-11-12, ADR-040 amendment 2026-11-12, P3): whether BC returns a long rendered text whole is not probed.
 fn bigtext_text(l: &crate::value::LibraryValue) -> Result<String, String> {
@@ -329,10 +329,10 @@ fn bigtext_text(l: &crate::value::LibraryValue) -> Result<String, String> {
 fn format_unread(v: &Value, length: i32, standard: i32) -> Option<Result<String, FormatFail>> {
     match v {
         Value::Unknown(why) => Some(Err(FormatFail::Unsupported(why.to_string()))),
-        // `Format(x)` of a counter value gives digits only (SqlCounters.al P6924_Counters_Format_DigitsOnly), which digits
+        // `Format(x)` of a counter value gives digits only (corpus:"LT BL Sql Counters" P6924_Counters_Format_DigitsOnly), which digits
         // nothing pins: a marked text that may be passed on and logged, and that no text function reads (`Txt::has_marker`).
-        // Standard format 9 of a whole number gives its digits too, with no error (format-evaluate/EvalDecimalEn.al:205
-        // `Format(1000, 0, 9)`, types/decimal-integer/ScT70052.al:123 `Format(0, 0, 9)`; al-runner issue 6924 logs
+        // Standard format 9 of a whole number gives its digits too, with no error (corpus:"LT P175 Eval Dec En"/P175_En_FormatOfSameValues
+        // `Format(1000, 0, 9)`, corpus:"LT ScT Fmt Integer"/Integer_Extremes `Format(0, 0, 9)`; al-runner issue 6924 logs
         // `Format(x, 0, 9)` of a difference).
         Value::SqlCount(_) if length == 0 && (standard == 0 || standard == 9) => {
             Some(Ok(crate::native::SQL_COUNT_TEXT_MARK.to_string()))
@@ -349,8 +349,8 @@ fn format_unread(v: &Value, length: i32, standard: i32) -> Option<Result<String,
 }
 
 /// A member with an empty name (a value named `""`) formats as its ordinal, at any position, and so does an ordinal no member has
-/// (format-evaluate/EvalLanguageBoolean.al:1233 WA_BlankEnum3_ES_1034, `Format blank` is `[0]`; format-evaluate/format-matrix/
-/// FMOptionBlankEnum.al `EnumBlank_MQ_Format`, `EnumBlank_LQ_Format`). A Caption on the value replaces the empty name before this.
+/// (corpus:"LT EL Evaluate Language"/WA_BlankEnum3_ES_1034 WA_BlankEnum3_ES_1034, `Format blank` is `[0]`; format-evaluate/format-matrix/
+/// corpus:"LT OB Enum" `EnumBlank_MQ_Format`, `EnumBlank_LQ_Format`). A Caption on the value replaces the empty name before this.
 fn enum_member_text(name: String, ordinal: i32) -> String {
     if name.is_empty() { ordinal.to_string() } else { name }
 }
@@ -364,13 +364,42 @@ fn char_text(c: u16) -> Result<String, FormatFail> {
 }
 
 /// An option value with no member name at its place: the name of a platform member AL cannot name
-/// (format-evaluate/SoEvaluateSystemOptions.al:114 Numbers `num 2` Form), else its number.
+/// (corpus:"LT SO Eval ObjectType"/Numbers Numbers `num 2` Form), else its number.
 fn unnamed_member_text(members: &[String], o: i32) -> String {
     crate::system_option_eval::hidden_name(members, o).map_or_else(|| o.to_string(), str::to_string)
 }
 
+/// The text of a value whose declared type is IsolationLevel (`sysenum::is_declared_isolation_level`) in standard format 2 or 9 (an
+/// arm of [`option_text`]): its member name. The sources: a literal, a variable, `Record.ReadIsolation` and `RecordRef.ReadIsolation`.
+/// - Format 2 with Length 0, every member: Default, UpdLock, ReadCommitted, RepeatableRead (corpus:"LT PnA PlatformOptions"/IsolationLevel_Members,
+///   format-evaluate/PnAPlatformOptions.al:81-88), ReadUncommitted (corpus:"LT AX Format Option"/IsolationLevel_Format,
+///   format-evaluate/AxFormatOption.al:221,226; corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:44).
+/// - Format 9 with Length 0: Default and ReadUncommitted (AxFormatOption.al:221-227); ReadCommitted, RepeatableRead and UpdLock through
+///   the assumption `isolation-level-format-xml-names` (al-runner issue 9685).
+/// - A Length other than 0: no cell measures it. ReadUncommitted refuses, as main did; the other members keep main's answer (the name, cut
+///   by [`format_value`]).
+/// - An ordinal no member has refuses.
+fn isolation_level_text(o: i32, members: &[String], standard: i32, length: i32) -> Result<String, FormatFail> {
+    let name = usize::try_from(o).ok().and_then(|i| members.get(i)).map(String::as_str);
+    match (standard, length, name) {
+        (2, 0, Some(m @ ("Default" | "ReadUncommitted" | "ReadCommitted" | "RepeatableRead" | "UpdLock")))
+        | (9, 0, Some(m @ ("Default" | "ReadUncommitted"))) => Ok(m.to_string()),
+        (9, 0, Some(m @ ("ReadCommitted" | "RepeatableRead" | "UpdLock"))) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::IsolationLevelFormatXmlNames);
+            Ok(m.to_string())
+        }
+        (2 | 9, _, Some(m @ ("Default" | "ReadCommitted" | "RepeatableRead" | "UpdLock"))) => Ok(m.to_string()),
+        (_, _, Some(m)) => Err(FormatFail::Unsupported(format!(
+            "Format of IsolationLevel::{m} with the length {length} and the standard format {standard} (not pinned)"
+        ))),
+        (_, _, None) => Err(FormatFail::Unsupported(format!(
+            "Format of the IsolationLevel ordinal {o}, which no member has (not pinned)"
+        ))),
+    }
+}
+
 /// The text of an Option value in a standard format (an arm of [`format_value`]).
-fn option_text(o: &i32, members: &Arc<[String]>, standard: i32) -> Result<String, FormatFail> {
+fn option_text(o: &i32, members: &Arc<[String]>, standard: i32, length: i32) -> Result<String, FormatFail> {
     Ok(match standard {
         2 | 9 if crate::sysenum::is_field_table_type(members) => FIELD_TABLE_TYPE_ORDINALS
             .get(*o as usize)
@@ -378,8 +407,11 @@ fn option_text(o: &i32, members: &Arc<[String]>, standard: i32) -> Result<String
         2 | 9 if crate::sysenum::platform_ordinal(members, *o).is_some() => {
             crate::sysenum::platform_ordinal(members, *o).unwrap_or(*o).to_string()
         }
-        // The IsolationLevel option shows member names for format 2 (format-evaluate/PnAPlatformOptions.al:
-        // IsolationLevel_Members: Default, UpdLock, ReadCommitted, RepeatableRead). ReadUncommitted is not pinned.
+        2 | 9 if crate::sysenum::is_declared_isolation_level(members) => {
+            isolation_level_text(*o, members, standard, length)?
+        }
+        // An option with the IsolationLevel members whose declared type is not known here (a user Option with these members, an
+        // IsolationLevel value read back from a Variant) keeps main's arm: the member name, and ReadUncommitted refuses.
         2 | 9 if crate::sysenum::is_isolation_level(members) => match members.get(*o as usize).map(String::as_str) {
             Some("ReadUncommitted") | None => {
                 return Err(FormatFail::Unsupported(
@@ -390,12 +422,12 @@ fn option_text(o: &i32, members: &Arc<[String]>, standard: i32) -> Result<String
         },
         2 | 9 if !crate::sysenum::ordinals_hidden(members, standard) => o.to_string(),
         // `Option` declared without members is the one empty name: it shows the number
-        // (types/decimal-integer/ScT70062.al:Option_Defaults `nomembers_len`, `nomembers_3`).
+        // (corpus:"LT ScT Option"/Option_Defaults `nomembers_len`, `nomembers_3`).
         _ if crate::option_members::memberless(members) => o.to_string(),
-        // A member with a blank name shows as one space (types/decimal-integer/ScT70053.al:Option_Format `blank_len`).
+        // A member with a blank name shows as one space (corpus:"LT ScT Fmt Bool Char Opt"/Option_Format `blank_len`).
         _ => match members.get(*o as usize) {
-            // An unquoted empty member shows its number (text/P69OptionInText.al:Option_StrSubstNo
-            // `subst_2`; record/crud/RcBInit.al:Props_BlankZero_Option_Caption `opt blank member`).
+            // An unquoted empty member shows its number (corpus:"LT P69 Option In Text"/Option_StrSubstNo
+            // `subst_2`; corpus:"LT RcB Init"/Props_BlankZero_Option_Caption `opt blank member`).
             Some(m) if m.is_empty() => unnamed_member_text(members, *o),
             Some(m) => crate::system_option_eval::shown_name(members, m).map_or_else(|| m.clone(), str::to_string),
             None => unnamed_member_text(members, *o),
@@ -410,7 +442,7 @@ fn guid_text(g: &[u8; 16], standard: i32) -> Result<String, FormatFail> {
         3 => format_guid(g).replace(['{', '}', '-'], ""),
         4 => format_guid(g).replace(['{', '}'], ""),
         // 5 is in parentheses, 6 the C struct form `{0X12345678,0X1234,0X5678,{0X9A,...}}`; 7, 8 and 10 do not exist
-        // (format-evaluate/format-matrix/FMGuid.al:78-83, :168-173, :258-263, corpus PR 1256, English and German).
+        // (corpus:"LT FM Guid"/Format_Guid_empty_1, corpus:"LT FM Guid"/Format_Guid_value_1, corpus:"LT FM Guid"/Format_Guid_value_de_1, corpus PR 1256, English and German).
         5 => format!("({})", format_guid(g).trim_matches(['{', '}'])),
         6 => {
             let hex = format_guid(g).replace(['{', '}', '-'], "");
@@ -463,8 +495,8 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         // Boolean_FormatNumbers: `Standard format number 3 does not exist for the type 'Char'.`).
         Value::Boolean(_) if (3..=8).contains(&standard) => return Err(no_such_format(standard, "Char")),
         // Standard format 10 does not exist for a Boolean or an Enum, nor 3 to 8 and 10 for a Text, a Code, a Char, an Option, an
-        // Integer and a BigInteger (format-evaluate/format-matrix/FMBoolean.al:68, FMEnum.al:68, FMText.al:61-83, FMCode.al:61-83,
-        // FMChar.al:61-83, FMOption.al:61-83, FMNumeric.al:134 `<Standard Format,3>`, corpus PRs 1249 and 1256). The type name
+        // Integer and a BigInteger (corpus:"LT FM Boolean"/Format_Boolean_true_1, corpus:"LT FM Enum"/Format_Enum_blank_1, corpus:"LT FM Text"/Format_Text_empty_1, corpus:"LT FM Code"/Format_Code_empty_1,
+        // corpus:"LT FM Char"/Format_Char_65_1, corpus:"LT FM Option"/Format_Option_0_1, corpus:"LT FM Numeric"/Format_Integer_0_2 `<Standard Format,3>`, corpus PRs 1249 and 1256). The type name
         // in the error text is not pinned for them.
         Value::Boolean(_) | Value::Enum(..) if standard == 10 => return Err(no_such_format_unpinned()),
         Value::Text(_)
@@ -481,24 +513,24 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         Value::Boolean(b) => crate::format_boolean::boolean_text(*b, standard, ctx.language())?,
         Value::Integer(i) => i.to_string(),
         Value::BigInteger(i) => i.to_string(),
-        // A Byte formats as the character of that code (streams/TestProbeStreamContracts.al:Read_IntoTypes,
+        // A Byte formats as the character of that code (corpus:"PA Stream Contracts"/Read_IntoTypes,
         // `integer_into_byte`: 2 is `\u0002`).
         // A byte from 0x80 up reads as the default (code page 437) stream encoding reads it: the bytes of a UTF-8 text
         // `C3 A9 E2 82 AC` format as the characters `\u201C \u0014 \u00CB \u00E9 \u00BC` (misc/lt-probes-needed-3/
-        // PnC20JsonStreams.al:WriteTo_NonAscii_PerEncoding).
-        // Byte 200 formats as U+02DC (streams/instream-outstream/StreamLengthIntegers.al:Byte_WriteReadLength_1 `n200_rd` 1/˜/Yes/2,
-        // streams/media/P102ReadTyped.al:187-188 `r1_v`).
-        // Also in every standard format that exists for it (types/decimal-integer/ScT70052.al:173-187).
+        // corpus:"LT PnC Json Streams"/WriteTo_NonAscii_PerEncoding).
+        // Byte 200 formats as U+02DC (corpus:"LT Q Stream Len Int"/Byte_WriteReadLength_1 `n200_rd` 1/˜/Yes/2,
+        // corpus:"LT P102 Read Typed"/P102_ReadByte `r1_v`).
+        // Also in every standard format that exists for it (corpus:"LT ScT Fmt Integer"/Byte_Format).
         Value::Byte(200) => "\u{2DC}".into(),
         Value::Byte(b) if *b >= 0x80 && crate::stream::Encoding::MsDos.decode_pinned(&[*b]) => {
             crate::stream::Encoding::MsDos.decode(&[*b])
         }
         // Kept, not pinned: a byte from 0x80 up whose character no corpus test pins shows as the Latin-1 character of its
-        // code; json/TestJsonComplete.al:JsonObject_GetByte_ReturnsValue (Assert.AreEqual of Byte 200) passes through it.
+        // code; corpus:"Test Json Complete"/JsonObject_GetByte_ReturnsValue (Assert.AreEqual of Byte 200) passes through it.
         Value::Byte(b) => char::from(*b).to_string(),
         Value::Char(c) => char_text(*c)?,
         // Under GlobalLanguage 1031 a standard format a Decimal does not have raises the German text
-        // (format-evaluate/FormatPrecStdDe.al:52-55, `Die Standardformatnummer 5 ist für den Typ 'Decimal'
+        // (corpus:"LT P175 Prec Std De"/P175_PrecStd_Pos, `Die Standardformatnummer 5 ist für den Typ 'Decimal'
         // nicht vorhanden.`).
         Value::Decimal(d) => format_decimal(d, standard).map_err(|f| match f {
             FormatFail::Error { code, .. } if code == "InvalidStandardFormat" && ctx.language() == 1031 => {
@@ -509,11 +541,11 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             }
             f => f,
         })?,
-        // A NUL character inside a text is kept (format-evaluate/format-matrix/FMEvalText.al:141-143 and FMEvalCode3.al:141-143,
-        // corpus PR 1256: `Format(V, 0, 9)` of a text holding NUL shows it). LTP89StreamText.al `nul_between` gets no NUL here:
+        // A NUL character inside a text is kept (corpus:"LT FM Eval Text"/Evaluate_Text_2 and corpus:"LT FM Eval Code3"/Evaluate_Code3_2,
+        // corpus PR 1256: `Format(V, 0, 9)` of a text holding NUL shows it). corpus:"LT P89 Stream Text" `nul_between` gets no NUL here:
         // `Wide[1] := 0` ends the text (interp `write_char`).
         Value::Text(t) | Value::TextConst(t, _) | Value::Code(t) => t.to_string(),
-        Value::Option(o, members) => option_text(o, members, standard)?,
+        Value::Option(o, members) => option_text(o, members, standard, length)?,
         // Nor for an enum, named 'Option' (the enum test Enum_FormatNumbers `blue3`).
         Value::Enum(..) if (3..=8).contains(&standard) => return Err(no_such_format(standard, "Option")),
         Value::Enum(id, o) => match standard {
@@ -526,7 +558,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             }
         },
         // Numbers 0, 1, 2 and 9 are the braced form; 3 has neither braces nor dashes, 4 only the dashes (metadata/platform-tables/
-        // PlTGuid.al:Format_Numbers, NullGuid_Values); the others are not pinned for a Guid.
+        // corpus:"LT PlT Guid"/Format_Numbers, NullGuid_Values); the others are not pinned for a Guid.
         Value::Guid(g) => guid_text(g, standard)?,
         Value::Blob(b) => blob_text(b, ctx),
         // The bookmark (`recordid_number`).
@@ -539,10 +571,10 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         Value::DateTime(t) => format_datetime(t - 1, standard)?,
         Value::Duration(ms) => format_duration(*ms, standard, ctx.language())?,
         Value::DateFormula(f) => date_formula_text(f, length, standard, ctx.language())?,
-        // A Version reads `major.minor.build.revision` (session-system/TestBCPlatformContracts.al:120-136
+        // A Version reads `major.minor.build.revision` (corpus:"Test BC Platform Contracts"/NavApp_GetCurrentModuleInfo_AppVersion_MatchesAppJsonManifest
         // compares the formatted AppVersion with the manifest's `1.0.0.0`).
         Value::Library(crate::library_kind::LibraryKind::Version, _) if standard == 9 => {
-            // session-system/TestProbeSessionMiscContracts.al:Version_Forms.
+            // corpus:"PA Misc Contracts"/Version_Forms.
             return Err(no_such_format(9, "Version"));
         }
         // A BigText formats as the text it holds (`bigtext_text`).
@@ -557,8 +589,8 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             _ => return Err("Format of a Version nobody set".to_string().into()),
         },
         // A SessionSettings renders its properties in this layout (a fresh instance: session-system/session/
-        // SessionSettingsFreshReads.al:57); it shows the time zone and differs when a property differs
-        // (session-system/TestSessionSettings.al:457-493). ProfileSystemScope reads No (its setter keeps nothing, sessiontypes.rs).
+        // corpus:"LT P161 Session Settings"/P161_FreshInstance_FormatText); it shows the time zone and differs when a property differs
+        // (corpus:"Test SessionSettings"/SessionSettings_Init_OverwritesValuesAssignedBeforehand, corpus:"Test SessionSettings"/SessionSettings_RequestSessionUpdate_InvokesTheSessionSettingsHandler, corpus:"Test SessionSettings"/SessionSettings_RequestSessionUpdate_PassesTheAssignedSettingsToTheHandler). ProfileSystemScope reads No (its setter keeps nothing, sessiontypes.rs).
         Value::Library(crate::library_kind::LibraryKind::SessionSettings, l) => {
             let fresh = crate::value::SessionSettingsState::default();
             let b = l.borrow();
@@ -577,8 +609,8 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             )
         }
         // The text form of a FilterPageBuilder is only known to be non-empty
-        // (pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Format_ReturnsANonEmptyRendering).
-        // A builder nobody added a control to formats as an empty text (pages/filterpagebuilder/W3FilterPageBuilder.al:
+        // (corpus:"Test Filter Page Builder"/FilterPageBuilder_Format_ReturnsANonEmptyRendering).
+        // A builder nobody added a control to formats as an empty text (corpus:"W3 FilterPage Probe":
         // PageCaption_DefaultOfAFreshBuilder, BC 27.5 and 29.0).
         Value::Library(crate::library_kind::LibraryKind::FilterPageBuilder, l) => match &*l.borrow() {
             crate::value::LibraryValue::FilterPageBuilder(s) if !s.controls.is_empty() => {
@@ -588,7 +620,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         },
         // A TableFilter field nobody set holds no filter: empty text. Base App's Change Log
         // Management.HasValue formats such a value on every insert and the tests pass on BC
-        // (permissions/TestMetadataExpandedPermission.al:219-235); the text of a set filter is not
+        // (corpus:"Test Metadata Expanded Perm"/ExpandedPermission_OpenVariable_SeesATenantSetInsertedAfterItsFirstRead, corpus:"Test Metadata Expanded Perm"/InsertTenantGrant); the text of a set filter is not
         // pinned (docs/probes-needed.md).
         Value::Library(crate::library_kind::LibraryKind::Media, l)
             if matches!(&*l.borrow(), crate::value::LibraryValue::Text(_)) =>
@@ -604,7 +636,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             String::new()
         }
         // A TableFilter Evaluate set formats as the text it was given
-        // (permissions/permission-sets/AvSetPermissionFilter.al:131,158; evaluate.rs into_table_filter).
+        // (corpus:"LT AV Set Permission Filter"/SetPermissionFilter_TenantSetWithSecurityFilter; evaluate.rs into_table_filter).
         Value::Library(name, l)
             if name == "TableFilter" && matches!(&*l.borrow(), crate::value::LibraryValue::Text(_)) =>
         {
@@ -613,7 +645,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
                 _ => unreachable!(),
             }
         }
-        // A document type or an XML declaration formats as its markup (xml/xml/DocTypeErrors.al:
+        // A document type or an XML declaration formats as its markup (corpus:"LT P83 DocType Errors":
         // FormatOfUninitialisedAndInitialised); an unassigned one raises.
         Value::Library(name, l) if matches!(name.as_str(), "XmlDocumentType" | "XmlDeclaration") => {
             match crate::xml::format_node(name, l) {
@@ -631,31 +663,31 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         Value::Library(name, l) if matches!(name.as_str(), "JsonObject" | "JsonArray" | "JsonValue" | "JsonToken") => {
             crate::format_json::format_json(name.as_str(), l, standard)?
         }
-        // A WebServiceActionContext has no text form (session-system/TestWebServiceActionContext.al:615-650).
+        // A WebServiceActionContext has no text form (corpus:"Test WebServiceActionContext"/WSAC_Assignment_SharesTheUnderlyingContext, corpus:"Test WebServiceActionContext"/WSAC_Assignment_SharesTheEntityKeysToo, corpus:"Test WebServiceActionContext"/WSAC_ResultCode_FormatsToItsMemberName).
         Value::Library(crate::library_kind::LibraryKind::WebServiceActionContext, _) => String::new(),
-        // A RecordId reads `Table: key1,key2` (corpus record/TestRecordRecordId.al:42-56 only needs
+        // A RecordId reads `Table: key1,key2` (corpus:"Test Record RecordId"/Record_RecordId_CompositeKey_RecordIdContainsAllKeyFields only needs
         // the key values in it; the layout is docs/probes-needed.md).
         Value::Library(crate::library_kind::LibraryKind::RecordId, l) => match &*l.borrow() {
             crate::value::LibraryValue::RecordId { table, name, key, .. } => {
                 // The numbers 3 to 8 do not exist for a RecordId; 2 and 9 format the key values with that number (types/
-                // lt-implicit-conversions/P79RecordId.al:CodeKey_FormatNumbers, DateKey_FormatNumbers); others are refused.
+                // corpus:"LT P79 RId Format Numbers"/CodeKey_FormatNumbers, DateKey_FormatNumbers); others are refused.
                 let key_standard = recordid_number::recordid_key_standard(standard)?;
-                // A key that is empty or holds a comma is quoted (record/TestProbeRecordRefContracts.al:RecordId_FormatForms;
-                // P79RecordId.al:NeverRead_BlankRecordId, a blank Date too).
+                // A key that is empty or holds a comma is quoted (corpus:"PA RecordRef Contracts"/RecordId_FormatForms;
+                // corpus:"LT P79 RId Blank Temp"/NeverRead_BlankRecordId, a blank Date too).
                 let key = key
                     .iter()
                     .map(|k| {
                         format_value(k, 0, key_standard, ctx).map(|t| {
                             // A text that starts with a double quote is quoted and doubles its quotes (format-evaluate/
-                            // EvaluateRecordIdComposite.al:RoundTrip_KeyValueWithComma `dquote`: `"Q"` reads `"""Q"""`); a quote further in
-                            // is left as it is (types/operators-expressions/P79RecordId.al:CompositeKey_SpecialCharacters: `A"B`).
+                            // corpus:"LT EVR Tests"/RoundTrip_KeyValueWithComma `dquote`: `"Q"` reads `"""Q"""`); a quote further in
+                            // is left as it is (corpus:"LT P79 RId Format Numbers"/CompositeKey_SpecialCharacters: `A"B`).
                             // An Option key value whose member is a blank (` `) is quoted too: `" "`
-                            // (errors/WcUnpinnedSingles.al:129, :140).
+                            // (corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey).
                             if t.is_empty()
                                 || (matches!(k, Value::Option(..)) && t.trim().is_empty())
                                 || (matches!(k, Value::Text(_) | Value::Code(_))
                                     && (t.contains(',') || t.starts_with('"')))
-                                // A Text key that starts with a blank is quoted: `" lead"` (format-evaluate/Y14Small.al:173,
+                                // A Text key that starts with a blank is quoted: `" lead"` (corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey,
                                 // corpus master). A trailing blank is not pinned.
                                 || (matches!(k, Value::Text(_)) && t.starts_with(' '))
                             {
@@ -668,8 +700,8 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
                     .collect::<Result<Vec<_>, _>>()?;
                 let shown = recordid_number::table_shown(standard, *table, name, ctx)?;
                 // A RecordId made by Evaluate from a table name alone has no key values and reads as the name
-                // (format-evaluate/P128EvalRecordId.al:P128_Evaluate_IntoRecordId_OtherTexts `table name only`); format 9 of a
-                // table in a namespace reads as the bracketed name alone (language/namespaces/RecordIdFormat9Evaluate.al:285-286,
+                // (corpus:"LT P128 Eval RecordId"/P128_Evaluate_IntoRecordId_OtherTexts `table name only`); format 9 of a
+                // table in a namespace reads as the bracketed name alone (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_QuotesAddedOrLeftOut,
                 // `[LT.R7003.Data."R7003.Dot"]`). Format 1 is not pinned.
                 if key.is_empty() {
                     if shown != *name && standard != 9 {
@@ -686,7 +718,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             _ => String::new(),
         },
         // A KeyRef reads `Field<no>` for each field of the key, in key order, joined by commas; format numbers 0, 1, 2 and 9 give
-        // the same text, and a length shorter than the text cuts it (recordref-fieldref/recordref/Y12KeyRefFormat.al:33-87, corpus
+        // the same text, and a length shorter than the text cuts it (corpus:"LT Y12 KeyRef Format"/Y12_Format_KeyRef_StandardFormat, corpus:"LT Y12 KeyRef Format"/Y12_Format_KeyRef_FormatNumbers, corpus:"LT Y12 KeyRef Format"/Y12_Format_KeyRef_FromGetTableAndTemporary, corpus
         // branch al-runtime-rs-staging-y12, al-runner issue 6437). Other numbers, a length that would pad, and the implicit
         // SystemId key are not pinned.
         Value::Library(crate::library_kind::LibraryKind::KeyRef, l) => {
@@ -716,7 +748,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             }
             return Err(format!("Format of a KeyRef with length {length} (padding is not pinned yet)").into());
         }
-        // A BigText formats as its text (streams/StTBigText.al:ConvertTextAndBack `format` direct).
+        // A BigText formats as its text (corpus:"LT StT BigText"/ConvertTextAndBack `format` direct).
         Value::Library(name, l) if name.as_str() == "BigText" && standard == 0 => match &*l.borrow() {
             crate::value::LibraryValue::Text(t) => t.to_string(),
             crate::value::LibraryValue::Empty => String::new(),
@@ -732,7 +764,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             .into());
         }
     };
-    // A Boolean pads on the right and cuts at the length (types/TestProbeScalarContracts.al:FormatBoolean_Numbers:
+    // A Boolean pads on the right and cuts at the length (corpus:"PA Scalar Contracts"/FormatBoolean_Numbers:
     // `Format(true, 10)` is `Yes       `, `Format(true, 2)` is `Ye`).
     if matches!(
         v,
@@ -745,7 +777,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             " ".repeat((length as usize).saturating_sub(cut.chars().count()))
         ));
     }
-    // A Text shorter than the length is padded on the right (types/decimal-integer/ScT70053.al:Text_FormatNumbers `len30`).
+    // A Text shorter than the length is padded on the right (corpus:"LT ScT Fmt Bool Char Opt"/Text_FormatNumbers `len30`).
     if let (Value::Text(_) | Value::Code(_), true) = (v, length > 0) {
         let n = s.chars().count();
         if n < length as usize {
@@ -755,15 +787,15 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
     if let (Value::Library(crate::library_kind::LibraryKind::TextBuilder, _), true) = (v, length != 0) {
         return crate::format_textbuilder::with_length(&s, length);
     }
-    // A RecordId is padded on the right too (types/operators-expressions/P79RecordId.al:409,421 `len-30`).
+    // A RecordId is padded on the right too (corpus:"LT P79 RId Format Numbers"/CustomFormatStrings#'len-30' `len-30`).
     if let (Value::Library(crate::library_kind::LibraryKind::RecordId, _), true) = (v, length > 0) {
         let n = s.chars().count();
         if n < length as usize {
             return Ok(format!("{s}{}", " ".repeat(length as usize - n)));
         }
     }
-    // A negative length cuts a Text the same way (types/decimal-integer/ScT70053.al:Text_FormatNumbers `len-5`), and a Date
-    // (types/date-time/Format.al:525,535: `Format(20240305D, -1, 9)` is `2`), and a RecordId (P79RecordId.al:410,422).
+    // A negative length cuts a Text the same way (corpus:"LT ScT Fmt Bool Char Opt"/Text_FormatNumbers `len-5`), and a Date
+    // (corpus:"LT DtT Format"/Format_Length_Truncation: `Format(20240305D, -1, 9)` is `2`), and a RecordId (corpus:"LT P79 RId Format Numbers"/CustomFormatStrings).
     if let (
         Value::Text(_)
         | Value::Code(_)
@@ -776,7 +808,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             return Ok(s.chars().take(length.unsigned_abs() as usize).collect());
         }
     }
-    // A text longer than the length is cut to it (text/textbuilder-bigtext/TxCLabel.al:Label_Value_And_Format `Format(Plain, 5)`).
+    // A text longer than the length is cut to it (corpus:"LT TxC Label Attributes"/Label_Value_And_Format `Format(Plain, 5)`).
     if matches!(
         v,
         Value::Text(_)
@@ -787,7 +819,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             | Value::Date(..)
             | Value::Time(_)
             | Value::DateTime(_)
-            // types/operators-expressions/P79RecordId.al:RecordId_InLongerTexts `comp-subst-width`.
+            // corpus:"LT P79 RId In Messages"/RecordId_InLongerTexts `comp-subst-width`.
             | Value::Library(crate::library_kind::LibraryKind::RecordId, _)
     ) && length > 0
         && s.chars().count() > length as usize
@@ -799,7 +831,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
 
 /// The value's type in a refusal text: a name, never the value's contents (a Record holds its
 /// whole row, filters and state, which made one refusal reason of a single test a page long).
-/// A Blob shows `*` when it holds data and one space when it does not (record/TestFormatRecordContracts.al:132-136, the cleared
+/// A Blob shows `*` when it holds data and one space when it does not (corpus:"Probe Format Record"/FormatRecord_ClearedRecord_ShowsInitialValues, the cleared
 /// record shows the blank form).
 fn blob_text(b: &crate::stream::BlobRef, ctx: &dyn FormatCtx) -> String {
     let buf = b.borrow();
@@ -827,10 +859,10 @@ fn blob_text(b: &crate::stream::BlobRef, ctx: &dyn FormatCtx) -> String {
     }
 }
 
-/// A formula prints without its angle brackets in formats 0 and 9 (types/TestDateRoundFormatStringContracts.al:
-/// DateFormula_Evaluate_ThenFormat_PrintsTheNormalizedFormula; format-evaluate/RandomFormat.al:484-505). Formats 0 and 1
+/// A formula prints without its angle brackets in formats 0 and 9 (corpus:"Probe Date Round Format":
+/// DateFormula_Evaluate_ThenFormat_PrintsTheNormalizedFormula; corpus:"LT SyT Format Basic"/Format_OtherTypes). Formats 0 and 1
 /// print the letters of the global language, format 9 the English letters, format 2 the English letters in angle brackets (the
-/// empty formula `<>`), and formats 3 to 8 raise (format-evaluate/Y62DateFormulaFormat.al, writer Y62; see
+/// empty formula `<>`), and formats 3 to 8 raise (corpus:"LT Y62 DateFormula Format", writer Y62; see
 /// `date_formula_language`). Formats 3 to 8 in another language than 1033 and the other numbers are refused.
 fn date_formula_text(f: &str, length: i32, standard: i32, language: i32) -> Result<String, FormatFail> {
     date_formula_length(length)?;
@@ -848,7 +880,7 @@ fn date_formula_text(f: &str, length: i32, standard: i32, language: i32) -> Resu
 }
 
 /// The one length a DateFormula is formatted with: 0, the length of every pinned case (types/
-/// TestDateRoundFormatStringContracts.al:128, `Format(Formula)`). Every other length is refused, with a standard format number or a format
+/// corpus:"Probe Date Round Format"/DateFormula_Evaluate_ThenFormat_PrintsTheNormalizedFormula, `Format(Formula)`). Every other length is refused, with a standard format number or a format
 /// string alike; al-runner issue 8198 measured a cut on BC 28.4 (`Format(DF, 4)` of `1Y+1M+1D` is `1Y+1`), which waits
 /// for a probe.
 pub(crate) fn date_formula_length(length: i32) -> Result<(), FormatFail> {
@@ -881,7 +913,7 @@ fn type_phrase(v: &Value) -> String {
     name.to_string()
 }
 
-/// A positive length right-aligns in that many characters (text/TestFormat.al:
+/// A positive length right-aligns in that many characters (corpus:"Test Format":
 /// `Format(42, 5) = '   42'`).
 pub(crate) fn pad(s: String, length: i32) -> String {
     let n = crate::value::Value::text_len(&s);
@@ -892,18 +924,18 @@ pub(crate) fn pad(s: String, length: i32) -> String {
     }
 }
 
-/// The error of a Decimal outside +-999,999,999,999,999.99 (format-evaluate/RandomFormat.al:Format_Decimal `af191`, `af193`;
-/// a Duration converted into a Decimal: types/duration/D_Duration.al:Duration_To_Integer_BeyondRange `af126`).
+/// The error of a Decimal outside +-999,999,999,999,999.99 (corpus:"LT SyT Format Basic"/Format_Decimal `af191`, `af193`;
+/// a Duration converted into a Decimal: corpus:"LT P85 Duration Convert"/Duration_To_Integer_BeyondRange `af126`).
 /// `Unsupported` for a value whose 18-digit form is below 1,000,000,000,000,000: no pin shows that text.
 pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFail> {
     if d.abs() <= rust_decimal::Decimal::new(99_999_999_999_999_999, 2) {
         return None;
     }
-    // The shown value keeps 18 significant digits: an integer (types/decimal-integer/ScT70058.al:119 `af83`,
-    // ScT70059.al:294 `af205`) and a fraction, whose decimals inside the 18 digits stay
-    // (errors/PnBDateFormat.al:581 `af422`, :583 `af425`; types/decimal-integer/DecimalDigits.al:113 `af76`;
-    // a negative read from a JSON text, json/DbJsonLeads.al:252; one decimal,
-    // types/decimal-integer/Y8BigIntegerFractionCompare.al:131). Every pin has 16 or more integer digits.
+    // The shown value keeps 18 significant digits: an integer (corpus:"LT ScT Dec Arith"/Decimal_Digits `af83`,
+    // corpus:"LT ScT Round"/Power_Values `af205`) and a fraction, whose decimals inside the 18 digits stay
+    // (corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits `af422`, corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits `af425`; corpus:"LT P163 Decimal Digits"/P163_Decimal_Multiplication_KeepsDigits `af76`;
+    // a negative read from a JSON text, corpus:"LT DB Json Leads"/DecimalRange_SetValueAndAdd; one decimal,
+    // corpus:"LT Y8 BigInt Fraction Compare"/Y8_Decimal_Limit_16Digits). Every pin has 16 or more integer digits.
     let kept = d
         .round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
         .unwrap_or(*d)
@@ -913,6 +945,18 @@ pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFai
             "the range error of the Decimal {kept}, below 1,000,000,000,000,000 when kept to 18 digits (not pinned)"
         )));
     }
+    Some(range_error_text(kept))
+}
+
+/// The range error of +-999,999,999,999,999.995, the one value below 1,000,000,000,000,000 whose text a cell shows, for
+/// the record field writers `ops/decimal_overflow/field_range.rs` admits (corpus pull request 1669 at c67f59c1,
+/// DecimalOverflowMore.al `field_assign_995`: `The current value is: 999,999,999,999,999.995.`). `None` for any other.
+pub(crate) fn range_error_at_995(d: &rust_decimal::Decimal) -> Option<FormatFail> {
+    (d.abs() == rust_decimal::Decimal::new(999_999_999_999_999_995, 3)).then(|| range_error_text(d.normalize()))
+}
+
+/// The range error text of `kept`, a Decimal of 18 significant digits or fewer, normalized.
+fn range_error_text(kept: rust_decimal::Decimal) -> FormatFail {
     let kept = kept.to_string();
     let (sign, unsigned) = kept.strip_prefix('-').map_or(("", kept.as_str()), |r| ("-", r));
     let (digits, decimals) = unsigned.split_once('.').map_or((unsigned, ""), |(i, f)| (i, f));
@@ -927,22 +971,22 @@ pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFai
         shown.push('.');
         shown.push_str(decimals);
     }
-    Some(FormatFail::Error {
+    FormatFail::Error {
         message: format!(
             "The value of Decimal parameter  is outside of the permitted range. The current value is: {sign}{shown}. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99."
         ),
         code: "OutsidePermittedRange".into(),
-    })
+    }
 }
 
 /// Format 0 groups thousands (`1,234,567.891`); formats 1, 2 and 9 do not
-/// (types/TestFormatEvaluateTextContracts.al:Format_Decimal_StandardFormats). Trailing zeros of the
+/// (corpus:"Probe Format Eval Text"/Format_Decimal_StandardFormats). Trailing zeros of the
 /// decimals are not printed. The other numbers are not pinned.
 fn format_decimal(d: &rust_decimal::Decimal, standard: i32) -> Result<String, FormatFail> {
     if let Some(e) = decimal_range_error(d) {
         return Err(e);
     }
-    // A Decimal keeps 18 significant digits: 123456789012345.123456 shows as 123456789012345.123 (types/decimal-integer/ScT70050.al:
+    // A Decimal keeps 18 significant digits: 123456789012345.123456 shows as 123456789012345.123 (corpus:"LT ScT Fmt Decimal Nums":
     // FormatNumbers_Large).
     let int_digits = if d.trunc().is_zero() {
         0
@@ -957,7 +1001,7 @@ fn format_decimal(d: &rust_decimal::Decimal, standard: i32) -> Result<String, Fo
     };
     let n = d.normalize();
     // A negative value that is too small to show reads `-0` in the XML form, not `0` (misc/lt-probes-needed-1/
-    // PnAStreamDecimalBytes.al:Write_Decimal_Tiny `minus-1E-28`), and in the default format 0 too (types/decimal-integer/
+    // corpus:"LT PnA Stream DecBytes"/Write_Decimal_Tiny `minus-1E-28`), and in the default format 0 too (types/decimal-integer/
     // DecimalDigits.al:480-541 QE_Decimal_SmallResults_DecimalPlaces, `neg tiny quotient default format`). The other
     // standard formats are not pinned for it.
     if n.is_zero() && orig.is_sign_negative() && !orig.is_zero() {
@@ -975,7 +1019,7 @@ fn format_decimal(d: &rust_decimal::Decimal, standard: i32) -> Result<String, Fo
     }
     // Format 4 is format 1 and 3 is format 0 with the sign behind the number: a trailing blank when it is not negative, a
     // trailing minus when it is (format-evaluate/P86FormatDecimal.al:Num_*; text/
-    // TestProbeTextDateFormatContracts.al:Format_FormatStrings_Number). Numbers 5 to 8 do not exist for a Decimal.
+    // corpus:"PA Text Date Format"/Format_FormatStrings_Number). Numbers 5 to 8 do not exist for a Decimal.
     if (5..=8).contains(&standard) {
         return Err(no_such_format(standard, "Decimal"));
     }
@@ -1052,7 +1096,7 @@ fn hour12(h: i64) -> (i64, &'static str) {
 }
 
 /// `hh:mm AM/PM` for a time of day in milliseconds, the hour padded with a zero
-/// (types/TestFormatEvaluateTextContracts.al:Format_DateTime_StandardFormats).
+/// (corpus:"Probe Format Eval Text"/Format_DateTime_StandardFormats).
 fn format_time_12h(ms_of_day: i64) -> String {
     let (h, m) = (ms_of_day / 3_600_000, ms_of_day / 60_000 % 60);
     let (h12, ap) = hour12(h);
@@ -1060,7 +1104,7 @@ fn format_time_12h(ms_of_day: i64) -> String {
 }
 
 /// The milliseconds of a time of day as `.fff` without trailing zeros, nothing when there are none
-/// (text/TestProbeTextDateFormatContracts.al:Format_MillisecondsTimeDateTimeDuration: `.007`, `.12`, `.5`).
+/// (corpus:"PA Text Date Format"/Format_MillisecondsTimeDateTimeDuration: `.007`, `.12`, `.5`).
 fn millis(ms: i64) -> String {
     if ms == 0 {
         String::new()
@@ -1069,11 +1113,11 @@ fn millis(ms: i64) -> String {
     }
 }
 
-/// A Time, from its milliseconds since midnight (types/TestFormatEvaluateTextContracts.al:
+/// A Time, from its milliseconds since midnight (corpus:"Probe Format Eval Text":
 /// Format_Time_StandardFormats). Format 0 and 1 are a 12-hour clock whose hour is padded with a
 /// space; format 1 adds the milliseconds (a time without any is not measured: refused); format 2 is
 /// the AL literal; format 9 the round-trip form.
-/// A standard format number the type does not have (text/TestProbeTextDateFormatContracts.al:Format_StandardNumbers_Time).
+/// A standard format number the type does not have (corpus:"PA Text Date Format"/Format_StandardNumbers_Time).
 /// [`no_such_format`] where the type name the platform puts in the text is not pinned: the code is, the text is marked unpinned.
 pub(crate) fn no_such_format_unpinned() -> FormatFail {
     FormatFail::Error {
@@ -1111,10 +1155,10 @@ fn format_time(ms_of_day: i64, standard: i32) -> Result<String, FormatFail> {
 }
 
 /// A DateTime, from its milliseconds since 0001-01-01. Formats 0 and 2 render to the minute
-/// (`09/20/26 01:10 PM`, pages/record-save/TestPageSaveDataLayer.al:199-206); format 1 adds seconds and
+/// (`09/20/26 01:10 PM`, corpus:"ALT Page Save Data Layer"/PageSave_ModifiedRow_MovesModifiedStampAndLeavesCreatedStamp); format 1 adds seconds and
 /// milliseconds (refused without milliseconds); format 9 is the round-trip form
 /// (`2026-09-20T11:10:12.851Z`, no fraction when there are no milliseconds:
-/// types/TestFormatEvaluateTextContracts.al:Format_DateTime_StandardFormats). The session time zone
+/// corpus:"Probe Format Eval Text"/Format_DateTime_StandardFormats). The session time zone
 /// is taken to be UTC.
 /// The years a short date shows with two digits (the en-US two-digit year window).
 const TWO_DIGIT_YEARS: std::ops::RangeInclusive<i32> = 1950..=2049;
@@ -1143,7 +1187,7 @@ fn format_datetime(ms: i64, standard: i32) -> Result<String, FormatFail> {
             let (h12, ap) = hour12(h);
             format!("{date} {h12:02}:{mi:02}:{s:02}{} {ap}", millis(f))
         }
-        // Format 3 shows the seconds, never the milliseconds (text/TestProbeTextDateFormatContracts.al:Format_StandardNumbers_DateTime).
+        // Format 3 shows the seconds, never the milliseconds (corpus:"PA Text Date Format"/Format_StandardNumbers_DateTime).
         3 => {
             let (h12, ap) = hour12(h);
             format!("{date} {h12:02}:{mi:02}:{s:02} {ap}")
@@ -1155,9 +1199,9 @@ fn format_datetime(ms: i64, standard: i32) -> Result<String, FormatFail> {
 
 /// A Duration. Formats 0 and 1 spell the units (`1 day 1 hour 1 minute 1 second 1 millisecond`, a
 /// zero unit left out, a zero duration blank, every unit negative for a negative one:
-/// testpage/TestPageFieldFormats_Tests.al:599-602, testpage/TestPageRuntimeContracts.al:162);
-/// format 9 is `P1DT1H1M1.001S` (types/TestFormatEvaluateTextContracts.al:Format_Duration_StandardFormats)
-/// with `.0` for whole seconds (json/TestJsonRuntimeContracts.al:214, `P0DT0H0M5.0S`).
+/// corpus:"TPF Tests"/Value_Duration, corpus:"Probe TestPage Contracts"/TestPage_Control_Texts_GuidDurationAndBlankNumbers);
+/// format 9 is `P1DT1H1M1.001S` (corpus:"Probe Format Eval Text"/Format_Duration_StandardFormats)
+/// with `.0` for whole seconds (corpus:"Probe Json Contracts"/JsonToken_ReadAsDateTimeTimeDuration, `P0DT0H0M5.0S`).
 /// The words of a Duration (`1 day 1 hour`, every unit negative for a negative one, blank for zero).
 /// A TestPage control shows the same text (`pagefmt`).
 pub(crate) fn duration_words(ms: i64) -> String {
@@ -1207,9 +1251,9 @@ fn duration_parts(ms: i64) -> Vec<(i64, usize)> {
 }
 
 /// Formats 0 and 1 of a Duration, and 2: the words of the units, a zero unit left out, blank for
-/// zero, and the sign on the first unit only (types/TestDateFormulaDurationFormatContracts.al:75-120).
+/// zero, and the sign on the first unit only (corpus:"Probe DateFormula Duration").
 /// Format 2 is a list of pairs `<count> <unit code>`, the code being 0 day, 1 days, 2 hour, 3 hours,
-/// 4 minute, 5 minutes, 6 second, 7 seconds, 8 millisecond, 9 milliseconds (:11-15, :83-100).
+/// 4 minute, 5 minutes, 6 second, 7 seconds, 8 millisecond, 9 milliseconds (the file header of corpus:"Probe DateFormula Duration", corpus:"Probe DateFormula Duration"/Duration_StandardFormats_WholeUnitsAndMixed, corpus:"Probe DateFormula Duration"/Duration_StandardFormats_MoreThanADay).
 fn duration_format(ms: i64, codes: bool, lang: i32) -> Result<String, FormatFail> {
     let mut out: Vec<String> = Vec::new();
     for (k, (n, i)) in duration_parts(ms).into_iter().enumerate() {
@@ -1231,8 +1275,8 @@ fn duration_format(ms: i64, codes: bool, lang: i32) -> Result<String, FormatFail
 }
 
 /// The word for a Duration unit (index into `DURATION_UNITS`) in a language. English has all of them; German and French only the
-/// forms the probe measured: `1 Stunde 2 Minuten 3 Sekunden` (types/operators-expressions/P142ToTextLang.al:190) and
-/// `1 heure 2 minutes 3 secondes` (:214). Every other form is refused.
+/// forms the probe measured: `1 Stunde 2 Minuten 3 Sekunden` (corpus:"LT P142 ToText Lang"/P142_TimeDateTimeDuration_Language) and
+/// `1 heure 2 minutes 3 secondes` (corpus:"LT P142 ToText Lang"/P142_TimeDateTimeDuration_Language_French). Every other form is refused.
 fn unit_word(lang: i32, unit: usize, plural: bool) -> Option<String> {
     match (lang, unit, plural) {
         (1031, 1, false) => Some("Stunde".into()),
@@ -1241,7 +1285,7 @@ fn unit_word(lang: i32, unit: usize, plural: bool) -> Option<String> {
         (1036, 1, false) => Some("heure".into()),
         (1036, 2, true) => Some("minutes".into()),
         (1036, 3, true) => Some("secondes".into()),
-        // format-evaluate/AxLanguageFormats.al:134-163: `1 Tag;2 Tage;2 Stunden;1 Minute;1 Sekunde;1 Millisekunde`
+        // corpus:"LT AX Language Formats"/Durations_English, corpus:"LT AX Language Formats"/Durations_German, corpus:"LT AX Language Formats"/Durations_French: `1 Tag;2 Tage;2 Stunden;1 Minute;1 Sekunde;1 Millisekunde`
         // and `1 jour;2 jours;2 heures;1 minute;1 seconde;1 milliseconde`.
         (1031, 0, false) => Some("Tag".into()),
         (1031, 0, true) => Some("Tage".into()),
@@ -1249,7 +1293,7 @@ fn unit_word(lang: i32, unit: usize, plural: bool) -> Option<String> {
         (1031, 2, false) => Some("Minute".into()),
         (1031, 3, false) => Some("Sekunde".into()),
         (1031, 4, false) => Some("Millisekunde".into()),
-        // `7 Millisekunden` (format-evaluate/format-matrix/FMEvalDuration.al:353-433, corpus PR 1250).
+        // `7 Millisekunden` (corpus:"LT FM Eval Duration"/Evaluate_Duration_de_1, corpus:"LT FM Eval Duration"/Evaluate_Duration_de_2, corpus PR 1250).
         (1031, 4, true) => Some("Millisekunden".into()),
         (1036, 0, false) => Some("jour".into()),
         (1036, 0, true) => Some("jours".into()),
@@ -1263,9 +1307,9 @@ fn unit_word(lang: i32, unit: usize, plural: bool) -> Option<String> {
 }
 
 fn format_duration(ms: i64, standard: i32, lang: i32) -> Result<String, FormatFail> {
-    // A Duration of 9223372028264841218 ms raises the overflow with the default format (D_Duration.al:Duration_To_Integer_BeyondRange
+    // A Duration of 9223372028264841218 ms raises the overflow with the default format (corpus:"LT P85 Duration Convert"/Duration_To_Integer_BeyondRange
     // `af128`, `Format(D)`). Up to 1.8e16 ms it formats: 922337203685478 ms, 3e15 ms and 5000000000 hours (types/date-time/
-    // Evaluate.al:640-670; D_Duration.al:421-443 `big_number`). Other values above 1.8e16 ms, that value with another format and a
+    // corpus:"LT DtT Evaluate"/FormatDurationErr, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan; corpus:"LT P85 Duration Arith"/Duration_Evaluate `big_number`). Other values above 1.8e16 ms, that value with another format and a
     // negative Duration below -922337203685477 ms (the largest .NET TimeSpan) are not pinned.
     if ms == 9_223_372_028_264_841_218 && standard == 0 {
         return Err(FormatFail::Error {
@@ -1282,7 +1326,7 @@ fn format_duration(ms: i64, standard: i32, lang: i32) -> Result<String, FormatFa
         0 | 1 => duration_format(ms, false, lang),
         2 => duration_format(ms, true, lang),
         9 => {
-            // The sign goes in front of the P (types/TestDateFormulaDurationFormatContracts.al:114-120).
+            // The sign goes in front of the P (corpus:"Probe DateFormula Duration"/Duration_StandardFormats_Negative).
             let sign = if ms < 0 { "-" } else { "" };
             let a = ms.unsigned_abs() as i64;
             let (d, h, m, s, f) = (
@@ -1318,7 +1362,7 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 
-// The month names of AxLanguageFormats.al:79-131 (formats 4 and 7 in German, French and Spanish).
+// The month names of corpus:"LT AX Language Formats"/Months_Format4_German, corpus:"LT AX Language Formats"/Months_Format7_German, corpus:"LT AX Language Formats"/Months_Format4_French, corpus:"LT AX Language Formats"/Months_Format7_French, corpus:"LT AX Language Formats"/Months_Format4_Spanish, corpus:"LT AX Language Formats"/Months_Format7_Spanish (formats 4 and 7 in German, French and Spanish).
 pub(crate) const MONTHS_DE: [&str; 12] = [
     "Januar",
     "Februar",
@@ -1371,8 +1415,8 @@ const MONTHS_ES_SHORT: [&str; 12] = [
     "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic",
 ];
 
-/// Dutch month names of formats 4 and 7, the same in 1043 and 2067 (format-evaluate/MonthNamesLanguages.al:71-96 for 2067,
-/// :108-133 for 1043).
+/// Dutch month names of formats 4 and 7, the same in 1043 and 2067 (corpus:"LT Month Names Languages"/Months_Dutch_Belgium_2067 for 2067,
+/// corpus:"LT Month Names Languages"/Months_Dutch_1043 for 1043).
 const MONTHS_NL: [&str; 12] = [
     "januari",
     "februari",
@@ -1391,9 +1435,9 @@ const MONTHS_NL_SHORT: [&str; 12] = [
     "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec",
 ];
 
-/// The letter of a closing date under GlobalLanguage `lang`: English `C` (types/date-time/Format.al:172-175); under 1030, 1031,
-/// 1036, 1044 and 1053 (localization/global-language/GlobalLanguageClosingDate.al:155 for 1030, :264 for 1053, and the
-/// `Format` line of each test in :177-257): `U` under 1030, 1031 and 1044, `S` under 1053, `C` under 1036. `None` for
+/// The letter of a closing date under GlobalLanguage `lang`: English `C` (corpus:"LT DtT Format"/Date_Format_Custom); under 1030, 1031,
+/// 1036, 1044 and 1053 (corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Danish1030 for 1030, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Swedish1053 for 1053, and the
+/// `Format` line of each test in corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_German1031, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_French1036, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Norwegian1044): `U` under 1030, 1031 and 1044, `S` under 1053, `C` under 1036. `None` for
 /// every other language.
 fn language_closing_letter(lang: i32) -> Option<char> {
     match lang {
@@ -1405,7 +1449,7 @@ fn language_closing_letter(lang: i32) -> Option<char> {
 }
 
 /// The letter that marks a closing date in standard formats 0, 1 and 2 (`standard` `Some(n)`) and in the code `<Closing>`
-/// (`None`); format 9 shows no mark and does not ask. English `C` is pinned (types/date-time/Format.al:172-175). Under another
+/// (`None`); format 9 shows no mark and does not ask. English `C` is pinned (corpus:"LT DtT Format"/Date_Format_Custom). Under another
 /// language only standard format 0 runs, with the letter of [`language_closing_letter`]; every other language, format and the
 /// code refuse.
 pub(crate) fn closing_mark(standard: Option<i32>, lang: i32) -> Result<&'static str, String> {
@@ -1427,16 +1471,16 @@ pub(crate) fn closing_mark(standard: Option<i32>, lang: i32) -> Result<&'static 
             ));
         }
     };
-    // Standard format 0 under each language: GlobalLanguageClosingDate.al:155, :158 (1030), :264, :267 (1053) and the same
-    // lines of the 1031, 1036 and 1044 tests (:177-257).
+    // Standard format 0 under each language: corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Danish1030 (1030), corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Swedish1053 (1053) and the same
+    // lines of the 1031, 1036 and 1044 tests (corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_German1031, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_French1036, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Norwegian1044).
     Ok(letter)
 }
 
 /// A closing-date text a reader takes under GlobalLanguage `lang` (1030, 1031, 1036, 1044 or 1053; `None` for English, whose
-/// reading is pinned, types/date-time/P143Date_FieldRef.al:89-113, and for every other language): the letter C, U or S as written
+/// reading is pinned, corpus:"LT P143 FieldRef"/P143_EvaluateRelations, and for every other language): the letter C, U or S as written
 /// in either case, followed by a date of two digits, `/`, two digits, `/` and two digits, the measured form
-/// (localization/global-language/GlobalLanguageClosingDate.al:90 for Evaluate, `C12/31/23`, `u12/31/23`, `U01/05/24` and
-/// more; record/filters/FilterGlobalLanguageDateBool.al:117 and :125 for a Date filter, `C12/31/23`, `U12/31/23`, `S12/31/23`).
+/// (corpus:"LT GL Closing Date"/Run for Evaluate, `C12/31/23`, `u12/31/23`, `U01/05/24` and
+/// more; corpus:"LT GL Filter Language"/DateRegionForms, corpus:"LT GL Filter Language"/DateClosingLetters for a Date filter, `C12/31/23`, `U12/31/23`, `S12/31/23`).
 /// The answer: whether the letter is the language's own, the letter as written, and the date part. The caller checks its own
 /// measured facts and answers; no mark is set here.
 pub fn closing_letter_text(text: &str, lang: i32) -> Option<(bool, char, &str)> {
@@ -1458,11 +1502,11 @@ pub fn closing_letter_text(text: &str, lang: i32) -> Option<(bool, char, &str)> 
     form.then_some((letter.to_ascii_uppercase() == own, letter, rest))
 }
 
-/// The standard formats of a Date, en-US (types/TestFormatEvaluateTextContracts.al:Format_Date_StandardFormats):
+/// The standard formats of a Date, en-US (corpus:"Probe Format Eval Text"/Format_Date_StandardFormats):
 /// 0 and 1 `mm/dd/yy`, 2 `mmddyyD`, 3 `yy/mm/dd`, 4 `March 5, 2024`, 5 `mmddyy`, 6 `yymmdd`,
 /// 7 `Mar 5, 2024`, 9 `yyyy-mm-dd`. Number 8 does not exist
 /// (:Format_Date_Format8_DoesNotExist). A closing date is marked in formats 0, 1 and 2 ([`closing_mark`]); format 9 shows
-/// no mark (types/date-time/Format.al:172-175); the others are not pinned for one.
+/// no mark (corpus:"LT DtT Format"/Date_Format_Custom); the others are not pinned for one.
 fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<String, FormatFail> {
     let (y, m, d) = civil_from_day(day);
     let yy = y.rem_euclid(100);
@@ -1475,7 +1519,7 @@ fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<Stri
         ""
     };
     // The month names of formats 4 and 7 follow the language: English, German, French and Spanish are pinned for every month
-    // (format-evaluate/AxLanguageFormats.al:52-132; P142ToTextLang.al:109,117). Another language is refused.
+    // (corpus:"LT AX Language Formats"/Months_Format4_English, corpus:"LT AX Language Formats"/Months_Format7_English, corpus:"LT AX Language Formats"/Months_Format4_German, corpus:"LT AX Language Formats"/Months_Format7_German, corpus:"LT AX Language Formats"/Months_Format4_French, corpus:"LT AX Language Formats"/Months_Format7_French, corpus:"LT AX Language Formats"/Months_Format4_Spanish, corpus:"LT AX Language Formats"/Months_Format7_Spanish; corpus:"LT P142 ToText Lang"/P142_Date_Language). Another language is refused.
     let month = match (lang, standard) {
         (1033, _) => MONTHS[m as usize - 1],
         (1031, 4) => MONTHS_DE[m as usize - 1],
@@ -1484,11 +1528,11 @@ fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<Stri
         (1036, 7) => MONTHS_FR_SHORT[m as usize - 1],
         (3082, 4) => MONTHS_ES[m as usize - 1],
         (3082, 7) => MONTHS_ES_SHORT[m as usize - 1],
-        // Danish December, format 4 only (format-evaluate/EvalLanguageBoolean.al EL_Date_DAN_1030: `december 31, 2026`); the other
+        // Danish December, format 4 only (corpus:"LT EL Evaluate Language" EL_Date_DAN_1030: `december 31, 2026`); the other
         // Danish months are not pinned. Dutch (1043, 2067) December of format 4 is pinned there too (EL_Date_NLD_1043, EL_Date_NLB_2067).
         (1030, 4) if m == 12 => "december",
         (1043 | 2067, 4) if m == 12 => MONTHS_NL[11],
-        // Every Dutch month of formats 4 and 7: format-evaluate/MonthNamesLanguages.al:71-96 (2067), :108-133 (1043).
+        // Every Dutch month of formats 4 and 7: corpus:"LT Month Names Languages"/Months_Dutch_Belgium_2067 (2067), corpus:"LT Month Names Languages"/Months_Dutch_1043 (1043).
         (1043 | 2067, 4) => MONTHS_NL[m as usize - 1],
         (1043 | 2067, 7) => MONTHS_NL_SHORT[m as usize - 1],
         (_, 4 | 7) => {
@@ -1512,12 +1556,12 @@ fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<Stri
         // types/date-time/Y49DateTime9999.al:172-209).
         0 | 1 if TWO_DIGIT_YEARS.contains(&y) => format!("{c}{m:02}/{d:02}/{yy:02}"),
         0 | 1 => format!("{c}{m:02}/{d:02}/{y:04}"),
-        // Format 2 too: 1753-01-01 and 9999-12-31 give `01011753D` and `12319999D` (format-evaluate/format-matrix/FMDateTime.al:599,
-        // :721, corpus PR 1250); the two-digit form from 1950 to 2049 is the one format 0 has.
+        // Format 2 too: 1753-01-01 and 9999-12-31 give `01011753D` and `12319999D` (corpus:"LT FM Date Time"/Format_Date_17530101D_1,
+        // corpus:"LT FM Date Time"/Format_Date_99991231D_1, corpus PR 1250); the two-digit form from 1950 to 2049 is the one format 0 has.
         2 if TWO_DIGIT_YEARS.contains(&y) => format!("{m:02}{d:02}{yy:02}{c}D"),
         2 => format!("{m:02}{d:02}{y:04}{c}D"),
         3 => format!("{yy:02}/{m:02}/{d:02}"),
-        // The year has four digits: `June 15, 0001` (types/Y81DMY2Date.al:94-114 Y81_DMY2Date_Year1_Arithmetic
+        // The year has four digits: `June 15, 0001` (corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year1_Arithmetic Y81_DMY2Date_Year1_Arithmetic
         // `format 4`; needs corpus bump).
         4 => format!("{month} {d}, {y:04}"),
         5 => format!("{m:02}{d:02}{yy:02}"),
@@ -1559,7 +1603,7 @@ mod tests {
 
     #[test]
     fn dutch_month_names_of_formats_4_and_7() {
-        // format-evaluate/MonthNamesLanguages.al:71-96 (2067), :108-133 (1043).
+        // corpus:"LT Month Names Languages"/Months_Dutch_Belgium_2067 (2067), corpus:"LT Month Names Languages"/Months_Dutch_1043 (1043).
         let day = |m: u32, d: u32| day_from_civil(2026, m, d);
         let long = [
             "januari",
@@ -1589,8 +1633,8 @@ mod tests {
     }
 
     /// A value above the range whose 18-digit form is below 1,000,000,000,000,000 is not pinned: every pin of the
-    /// range error's text has 16 or more integer digits (errors/PnBDateFormat.al:581, :583; json/DbJsonLeads.al:252;
-    /// types/decimal-integer/Y8BigIntegerFractionCompare.al:131). Such a value refuses; a pinned one keeps the error.
+    /// range error's text has 16 or more integer digits (corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits; corpus:"LT DB Json Leads"/DecimalRange_SetValueAndAdd;
+    /// corpus:"LT Y8 BigInt Fraction Compare"/Y8_Decimal_Limit_16Digits). Such a value refuses; a pinned one keeps the error.
     #[test]
     fn a_range_error_below_sixteen_integer_digits_refuses() {
         for s in ["999999999999999.991", "999999999999999.995", "-999999999999999.995"] {
@@ -1607,7 +1651,7 @@ mod tests {
 
     #[test]
     fn integers() {
-        // text/TestFormat.al: Format(42) = '42', Format(-7) = '-7', Format(0) = '0'.
+        // corpus:"Test Format": Format(42) = '42', Format(-7) = '-7', Format(0) = '0'.
         assert_eq!(f(Value::Integer(42)), "42");
         assert_eq!(f(Value::Integer(-7)), "-7");
         assert_eq!(f(Value::Integer(0)), "0");
@@ -1616,13 +1660,13 @@ mod tests {
 
     #[test]
     fn length_right_aligns() {
-        // text/TestFormat.al: Format(42, 5) = '   42'.
+        // corpus:"Test Format": Format(42, 5) = '   42'.
         assert_eq!(format(&Value::Integer(42), 5, 0, &Ctx), "   42");
     }
 
     #[test]
     fn booleans() {
-        // text/TestFormat.al: Format(true) = 'Yes', Format(false) = 'No' (the doc's
+        // corpus:"Test Format": Format(true) = 'Yes', Format(false) = 'No' (the doc's
         // True/False is wrong for BC); <Standard Format,2> gives 1/0.
         assert_eq!(f(Value::Boolean(true)), "Yes");
         assert_eq!(f(Value::Boolean(false)), "No");
@@ -1661,6 +1705,34 @@ mod tests {
         assert_eq!(f2(Value::Enum(7, 1)), "1");
     }
 
+    /// The refusals of `isolation_level_text`: ReadUncommitted with a Length under format 2 and 9, and an ordinal no member has.
+    /// A user Option with the same members is no IsolationLevel value: ReadUncommitted under 2 and 9 refuses, as on main.
+    #[test]
+    fn isolation_level_refuses_unmeasured_shapes() {
+        let members = crate::sysenum::isolation_level_members();
+        let refused = |v: Value, length: i32, standard: i32| {
+            let e = try_format(&v, length, standard, &Ctx).unwrap_err();
+            assert!(e.to_string().contains("(not pinned)"), "{v:?} {length} {standard}: {e}");
+        };
+        refused(Value::Option(1, members.clone()), 5, 9);
+        refused(Value::Option(1, members.clone()), -5, 2);
+        refused(Value::Option(7, members.clone()), 0, 2);
+        refused(Value::Option(7, members.clone()), 0, 9);
+        let same_members: Arc<[String]> = members.iter().cloned().collect();
+        refused(Value::Option(1, same_members.clone()), 0, 2);
+        refused(Value::Option(1, same_members.clone()), 0, 9);
+        assert_eq!(format(&Value::Option(2, same_members), 0, 9, &Ctx), "ReadCommitted");
+        assert_eq!(
+            format(&Value::Option(1, members.clone()), 0, 9, &Ctx),
+            "ReadUncommitted"
+        );
+        assert_eq!(
+            format(&Value::Option(1, members.clone()), 0, 2, &Ctx),
+            "ReadUncommitted"
+        );
+        assert_eq!(format(&Value::Option(4, members), 5, 9, &Ctx), "UpdLo");
+    }
+
     #[test]
     fn guids_are_upper_case_in_braces() {
         // Corpus: '{63CA2FA4-4F03-4F2B-A480-172FEF340D3F}'.
@@ -1688,7 +1760,7 @@ mod tests {
 
     #[test]
     fn date_times_in_the_two_standard_formats_the_corpus_measured() {
-        // pages/record-save/TestPageSaveDataLayer.al:199-206 (measured on BC): Format(_, 0, 2) of a DateTime
+        // corpus:"ALT Page Save Data Layer"/PageSave_ModifiedRow_MovesModifiedStampAndLeavesCreatedStamp (measured on BC): Format(_, 0, 2) of a DateTime
         // renders to the minute ('09/20/26 01:10 PM'); Format(_, 0, 9) is the round-trip form
         // ('2026-09-20T11:10:12.851Z'). The session time zone is taken to be UTC here.
         let day = i64::from(day_from_civil(2026, 9, 20)) - 1;
@@ -1704,15 +1776,15 @@ mod tests {
 
     #[test]
     fn times_are_distinct_per_minute_in_format_2() {
-        // Assert.AreEqual/AreNotEqual compare Times through Format(_, 0, 2) (Assert.al Equal);
-        // types/TestFormatEvaluateTextContracts.al:Format_Time_StandardFormats: format 2 is the AL literal.
+        // Assert.AreEqual/AreNotEqual compare Times through Format(_, 0, 2) (corpus:"Assert" Equal);
+        // corpus:"Probe Format Eval Text"/Format_Time_StandardFormats: format 2 is the AL literal.
         assert_eq!(f2(Value::Time(13 * 3_600_000 + 10 * 60_000 + 1)), "131000T");
         assert_eq!(f2(Value::Time(1)), "000000T");
     }
 
     #[test]
     fn language_changes_month_names_duration_words_and_booleans_as_measured() {
-        // types/operators-expressions/P142ToTextLang.al:109,117,153,190,214
+        // corpus:"LT P142 ToText Lang"/P142_Date_Language, corpus:"LT P142 ToText Lang"/P142_Boolean_Language, corpus:"LT P142 ToText Lang"/P142_TimeDateTimeDuration_Language, corpus:"LT P142 ToText Lang"/P142_TimeDateTimeDuration_Language_French
         struct L(i32);
         impl FormatCtx for L {
             fn enum_name(&self, _: u32, o: i32) -> String {
@@ -1727,7 +1799,7 @@ mod tests {
         assert_eq!(format_value(&d, 0, 4, &L(1036)).unwrap(), "mars 15, 2024");
         assert_eq!(format_value(&d, 0, 0, &L(1036)).unwrap(), "03/15/24");
         let jan = Value::Date(day_from_civil(2024, 1, 15), false);
-        // format-evaluate/AxLanguageFormats.al:79.
+        // corpus:"LT AX Language Formats"/Months_Format4_German.
         assert_eq!(format_value(&jan, 0, 4, &L(1031)).unwrap(), "Januar 15, 2024");
         assert!(matches!(
             format_value(&d, 0, 4, &L(1030)),
@@ -1743,7 +1815,7 @@ mod tests {
             "1 heure 2 minutes 3 secondes"
         );
         assert_eq!(format_value(&du, 0, 0, &L(1033)).unwrap(), "1 hour 2 minutes 3 seconds");
-        // AxLanguageFormats.al:151; the plural of a millisecond in German: format-matrix/FMEvalDuration.al:353.
+        // corpus:"LT AX Language Formats"/Durations_German; the plural of a millisecond in German: corpus:"LT FM Eval Duration"/Evaluate_Duration_de_1.
         assert_eq!(
             format_value(&Value::Duration(86_400_000), 0, 0, &L(1031)).unwrap(),
             "1 Tag"
@@ -1762,7 +1834,7 @@ mod tests {
 
     #[test]
     fn a_format_region_rewrites_date_and_decimal_and_refuses_the_rest() {
-        // reports/PnC06ReportLanguage.al:Language_SetAndRead
+        // corpus:"LT PnC Report Language"/Language_SetAndRead
         struct R;
         impl FormatCtx for R {
             fn enum_name(&self, _: u32, o: i32) -> String {
@@ -1780,14 +1852,14 @@ mod tests {
             format_value(&Value::Time(5), 0, 0, &R),
             Err(FormatFail::Unsupported(_))
         ));
-        // A long date with a one-digit day is pinned (BdRegionTests.al:131 `5. March 2024`).
+        // A long date with a one-digit day is pinned (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat `5. March 2024`).
         assert_eq!(format_value(&d, 0, 4, &R).unwrap(), "5. March 2024");
     }
 
     #[test]
     fn the_report_format_regions_the_corpus_pins() {
         // reports/runtime/YReportPropsTests.al:34-148 (31 January 2025 14:30:15, 1234567.891, 1234567) and
-        // reports/PnH4CurrReport.al:241-249 (5 March 2024, 1234.5, true).
+        // corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat (5 March 2024, 1234.5, true).
         struct R(&'static str);
         impl FormatCtx for R {
             fn enum_name(&self, _: u32, o: i32) -> String {
@@ -1843,7 +1915,7 @@ mod tests {
             assert_eq!(got, want, "{r}");
         }
         // Neighbours no test pins stay refused: a region that is not in the table and a Time with milliseconds. The texts of en-GB,
-        // da-DK and nl-NL are the same on BC 27 and 28 (BdRegionTests.al:1506-1710 Y89_Old_*).
+        // da-DK and nl-NL are the same on BC 27 and 28 (corpus:"BD Region Tests"/Y89_Old_Property_Gb, corpus:"BD Region Tests"/Y89_Old_Property_Dk, corpus:"BD Region Tests"/Y89_Old_Property_Nl, corpus:"BD Region Tests"/Y89_Old_Property_Es, corpus:"BD Region Tests"/Y89_Old_Property_Se, corpus:"BD Region Tests"/Y89_Old_Property_No, corpus:"BD Region Tests"/Y89_Old_Setter_EnGB_D, corpus:"BD Region Tests"/Y89_Old_Setter_EnGB_R, corpus:"BD Region Tests"/Y89_Old_Setter_NlNL_D, corpus:"BD Region Tests"/Y89_Old_Setter_NlNL_R, corpus:"BD Region Tests"/Y89_Old_Setter_SvSE_D, corpus:"BD Region Tests"/Y89_Old_Setter_SvSE_R, corpus:"BD Region Tests"/Y89_Old_Setter_DaDK_D, corpus:"BD Region Tests"/Y89_Old_Setter_DaDK_R Y89_Old_*).
         let refused = |v: &Value, n: i32, r: &'static str| {
             matches!(format_value(v, 0, n, &R(r)), Err(FormatFail::Unsupported(_)))
         };
@@ -1855,8 +1927,8 @@ mod tests {
 
     #[test]
     fn a_zz_zz_dataset_column_pads_month_and_day() {
-        // reports/runtime/YReportPropsTests.al:128 (`01/31/2025`, `01/31/2025 14:30:15`, BC 27, 28, 29) and
-        // reports/runtime/BdRegionTests.al:213,220 (`03/05/2024`).
+        // corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError (`01/31/2025`, `01/31/2025 14:30:15`, BC 27, 28, 29) and
+        // corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat (`03/05/2024`).
         let day = Value::Date(day_from_civil(2025, 1, 31), false);
         let stamp = Value::DateTime((i64::from(day_from_civil(2025, 1, 31)) - 1) * 86_400_000 + 52_215_000 + 1);
         let march = Value::Date(day_from_civil(2024, 3, 5), false);
@@ -1870,7 +1942,7 @@ mod tests {
 
     #[test]
     fn fr_fr_groups_with_a_no_break_space_on_every_version() {
-        // reports/PnH4CurrReport.al:247 and :311 and reports/runtime/YReportPropsTests.al:74: U+00A0 on
+        // reports/PnH4CurrReport.al:247 and :311 and corpus:"LT Y Report Props Tests"/FormatRegion_FrFR_XmlAndFormat: U+00A0 on
         // BC 27, 28 and 29 (corpus bump 62; the older Linux image gave U+202F on BC 27 and 28).
         struct R;
         impl FormatCtx for R {
@@ -1887,7 +1959,7 @@ mod tests {
 
     #[test]
     fn the_standard_formats_the_probe_pins() {
-        // types/TestFormatEvaluateTextContracts.al:Format_Decimal_StandardFormats, Format_Date_StandardFormats,
+        // corpus:"Probe Format Eval Text"/Format_Decimal_StandardFormats, Format_Date_StandardFormats,
         // Format_Time_StandardFormats, Format_DateTime_StandardFormats, Format_Duration_StandardFormats.
         let fmt = |v: Value, n: i32| format(&v, 0, n, &Ctx);
         assert_eq!(fmt(dec("1234567.891"), 0), "1,234,567.891");
@@ -1930,17 +2002,17 @@ mod tests {
         let dur = Value::Duration(90_061_001);
         assert_eq!(fmt(dur.clone(), 0), "1 day 1 hour 1 minute 1 second 1 millisecond");
         assert_eq!(fmt(dur, 9), "P1DT1H1M1.001S");
-        // json/TestJsonRuntimeContracts.al:214.
+        // corpus:"Probe Json Contracts"/JsonToken_ReadAsDateTimeTimeDuration.
         assert_eq!(fmt(Value::Duration(5000), 9), "P0DT0H0M5.0S");
-        // types/TestDateFormulaDurationFormatContracts.al:114-120: Format carries the sign on the
-        // first unit only (a TestPage control shows every unit negative, testpage/TestPageRuntimeContracts.al:162).
+        // corpus:"Probe DateFormula Duration"/Duration_StandardFormats_Negative: Format carries the sign on the
+        // first unit only (a TestPage control shows every unit negative, corpus:"Probe TestPage Contracts"/TestPage_Control_Texts_GuidDurationAndBlankNumbers).
         assert_eq!(
             fmt(Value::Duration(-90_061_001), 0),
             "-1 day 1 hour 1 minute 1 second 1 millisecond"
         );
     }
 
-    // types/TestDateFormulaDurationFormatContracts.al:75-120: formats 0, 1, 2 and 9 of a Duration.
+    // corpus:"Probe DateFormula Duration": formats 0, 1, 2 and 9 of a Duration.
     #[test]
     fn duration_standard_formats_0_1_2_and_9() {
         let fmt = |v: Value, n: i32| format(&v, 0, n, &Ctx);
@@ -1983,7 +2055,7 @@ mod tests {
 
     #[test]
     fn a_date_formula_prints_without_brackets() {
-        // types/TestDateRoundFormatStringContracts.al:DateFormula_Evaluate_ThenFormat_PrintsTheNormalizedFormula.
+        // corpus:"Probe Date Round Format"/DateFormula_Evaluate_ThenFormat_PrintsTheNormalizedFormula.
         assert_eq!(f(Value::DateFormula("<1D>".into())), "1D");
         assert_eq!(f(Value::DateFormula("<+1M>".into())), "+1M");
         assert_eq!(f(Value::DateFormula("1D+1M".into())), "1D+1M");
@@ -2054,7 +2126,7 @@ mod tests {
         assert_eq!(f2(Value::Time(1)), "000000T");
         assert_eq!(f2(Value::Time(86_400_000)), "235959.999T");
     }
-    // D_Duration.al:Duration_To_Integer_BeyondRange `af128`; types/date-time/Evaluate.al:640-670.
+    // corpus:"LT P85 Duration Convert"/Duration_To_Integer_BeyondRange `af128`; corpus:"LT DtT Evaluate"/FormatDurationErr, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan.
     #[test]
     fn duration_overflow_only_where_pinned() {
         use super::format_duration;
@@ -2078,7 +2150,7 @@ mod tests {
         }
     }
 
-    // format-evaluate/AxLanguageFormats.al:52-163.
+    // corpus:"LT AX Language Formats"/Months_Format4_English, corpus:"LT AX Language Formats"/Months_Format7_English, corpus:"LT AX Language Formats"/Months_Format4_German, corpus:"LT AX Language Formats"/Months_Format7_German, corpus:"LT AX Language Formats"/Months_Format4_French, corpus:"LT AX Language Formats"/Months_Format7_French, corpus:"LT AX Language Formats"/Months_Format4_Spanish, corpus:"LT AX Language Formats"/Months_Format7_Spanish, corpus:"LT AX Language Formats"/Durations_English, corpus:"LT AX Language Formats"/Durations_German, corpus:"LT AX Language Formats"/Durations_French.
     #[test]
     fn month_names_and_duration_words_in_other_languages() {
         use super::{day_from_civil, duration_format, format_date};
@@ -2092,7 +2164,7 @@ mod tests {
         assert_eq!(duration_format(1, false, 1036).ok().unwrap(), "1 milliseconde");
     }
 
-    // format-evaluate/EvalLanguageBoolean.al:1063 WA_BlankEnum1_ES_1034: `Primero` is the ESP entry, read under 1034.
+    // corpus:"LT EL Evaluate Language"/WA_BlankEnum1_ES_1034 WA_BlankEnum1_ES_1034: `Primero` is the ESP entry, read under 1034.
     #[test]
     fn spanish_caption_is_read_under_1034() {
         assert_eq!(

@@ -157,96 +157,6 @@ pub(crate) fn al_error_code(message: &str, code: &str) -> Signal {
 }
 
 impl Session {
-    /// The error BC raises when code names an object that no app declares
-    /// (codeunits/TestCodeunitRunErrorTextsAndModels.al:162-196 for `CodeUnit`,
-    /// recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:30 for `Table`). The text names the outermost running object (the test codeunit when a
-    /// helper issues the call).
-    pub(crate) fn missing_object(&self, kind: &str, id: i64) -> Signal {
-        // The outermost running object is named, not the helper that issued the call: a test that calls a helper
-        // codeunit that runs a missing codeunit reads "from the object <the test codeunit>" (errors/W5MissingObject.al:
-        // MissingCodeunit_FromHelperCodeunit, BC 27.5 and 29.0).
-        // Under a test runner codeunit (ADR-066) its frames are below the test codeunit's and do not count.
-        let caller = self
-            .frames
-            .get(self.test_frame_base())
-            .map(|&o| self.engine.program.objects[o].name.as_str())
-            .unwrap_or_default();
-        // A page is opened by the client side of the test runner, which is what the error names
-        // (errors/last-error/P70_06RunModalField.al:RunModal_UnknownPageId: Page.RunModal and Page.Run of
-        // an unknown id, and of id 0).
-        // Inside a try function the page error names the outermost object as the other kinds do (platform/
-        // lt-xmlport-session-navapp-cookie/P94PageRun.al:211 Run_UnknownPage, errors/W5MissingObject.al:52 `run_missing_page`).
-        // A codeunit the test method runs itself, outside a try function, names the test runner too
-        // (errors/error-texts/AzErrorTexts.al:110-134 CodeunitRun_MissingId_RawText). Deeper calls from the test codeunit
-        // keep the outermost object: only a helper codeunit is pinned (MissingCodeunit_FromHelperCodeunit above).
-        // A report the test method runs itself names the test runner as well (reports/request-page/
-        // P91Run.al:117-165, Report.Run, RunModal and Execute).
-        let caller = if (kind == "Page" && self.tx.try_depth == 0)
-            || (matches!(kind, "CodeUnit" | "Report") && self.in_test_method_itself())
-        {
-            "Test Runner - Mgt"
-        } else {
-            caller
-        };
-        self.missing_object_from(kind, id, caller)
-    }
-
-    /// Whether the running code is the test method itself, outside a try function: the call stack holds only a
-    /// test codeunit.
-    pub(crate) fn in_test_method_itself(&self) -> bool {
-        self.tx.try_depth == 0
-            && self.frames.len() == self.test_frame_base() + 1
-            && self.frames.last().is_some_and(|&o| {
-                self.engine.program.objects[o]
-                    .properties
-                    .iter()
-                    .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"))
-            })
-    }
-
-    /// The missing-object error with the object it names as the caller. The text ends in the emit version of the run's
-    /// build, read from its platform artifact (`Engine::emit_version`; assumption
-    /// `missing-object-emit-version-from-artifact`: the corpus masks the number, errors/error-texts/AzErrorTexts.al:125).
-    /// When the number is not known the error is raised with its pinned code and no text, so only a read of the text is
-    /// refused.
-    pub(crate) fn missing_object_from(&self, kind: &str, id: i64, caller: &str) -> Signal {
-        if let Some(why) = self.missing_may_be_skipped(kind, id) {
-            return Signal::unsupported(why);
-        }
-        let emit_version = match self.engine.emit_version.get() {
-            Ok(n) => n,
-            Err(why) => {
-                return Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
-                    "AL:MetadataNotFound",
-                    &format!(
-                        "the missing-object text: it ends with the emit version of the run's BC build, which is not known ({why})"
-                    ),
-                )));
-            }
-        };
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectEmitVersionFromArtifact);
-        al_error_code(
-            &format!(
-                "You tried to invoke the {kind} object with the ID {id} from the object {caller}. \
-                 An object with that ID does not exist in the current application compiled with emit version {emit_version}."
-            ),
-            "AL:MetadataNotFound",
-        )
-    }
-
-    /// Why an object of `kind` and `id` that no loaded app declares may still exist on BC: the run skipped a dependency
-    /// app, and the object may be one of its own (al-runner issue 5749). `None`: no app was skipped, or the id is none an
-    /// app can declare (0, or the platform's range from 2 000 000 000).
-    pub(crate) fn missing_may_be_skipped(&self, kind: &str, id: i64) -> Option<String> {
-        let skipped = &self.engine.skipped_apps;
-        ((1..2_000_000_000).contains(&id) && !skipped.is_empty()).then(|| {
-            format!(
-                "{kind} object {id} is in no app that was loaded, and the run skipped the dependency {} (no package with its AL source was found): the object may be one of its own, which BC would find",
-                skipped.join(", ")
-            )
-        })
-    }
-
     /// Whether the session holds an open write transaction
     /// (codeunits/TestWriteTxTestBoundary.al:Test02/Test03, `Database.IsInWriteTransaction`).
     ///
@@ -390,7 +300,7 @@ impl Session {
     /// running.
     pub(crate) fn in_own_used_try(&self) -> bool {
         let top = (self.frames.last().copied()).zip(self.call_stack.last().map(|c| c.routine));
-        self.tx.assert_depth == 0
+        self.tx.assert_frames.is_empty()
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
     }
 
@@ -682,7 +592,11 @@ impl Session {
                     // The object is resolved before the run begins, so the guarded form raises
                     // too (codeunits/TestCodeunitRunMissing.al). Text and code:
                     // codeunits/TestCodeunitRunErrorTextsAndModels.al:162-196.
-                    return Err(self.missing_object("CodeUnit", i64::from(*n)));
+                    return Err(self.missing_object_of_run(
+                        crate::missing_object::RunById::CodeunitRun { guarded },
+                        i64::from(*n),
+                        args.len(),
+                    ));
                 };
                 let fresh = self.instance(object);
                 (self.shared_instance(fresh), args.get(1))
@@ -882,6 +796,7 @@ impl Session {
                 arg_record: arg_record.as_ref(),
                 marks_dropped_inside: body.as_ref().is_some_and(|b| b.marks_dropped_inside),
                 runs_inside: body.as_ref().is_some_and(|b| b.runs_inside),
+                lifted: body.as_ref().map_or(&[], |b| b.lifted.as_slice()),
                 caller_frame,
             };
             if let Some(e) = self.guarded_run_end_marks(start, end)? {
@@ -1025,6 +940,7 @@ impl Session {
         self.tx.rollback_unpinned = None;
         self.tx.rollback_kind = None;
         self.isolated_committed = self.isolated_storage.clone();
+        self.demo_written.commit();
         self.pages.saved_values_committed = self.pages.saved_values.clone();
         self.tasks.commit();
         let removed = std::mem::take(&mut self.media_removed.0);

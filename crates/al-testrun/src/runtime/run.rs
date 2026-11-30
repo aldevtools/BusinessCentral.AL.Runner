@@ -128,10 +128,10 @@ pub fn run_codeunit_limited(
 /// The frames follow the routing of the test codeunit: one BC runs on the TestRunnerHub (`hub_leg`, `corpus.rs` `on_hub`:
 /// on BC 28 and later a codeunit without `[HandlerFunctions]` and with `TestPermissions = Disabled`, or one with
 /// RequiredTestIsolation Function or Disabled) shows no runner frame from BC 28 on, so the text ends at the separator
-/// (session-system/callstack/CallstackRunnerFrames.al:17-20, every `Plain` case, BC 28.5 and 29.0; the hub adds no AL frame).
+/// (corpus:"LT RF Callstack Frames Plain", every `Plain` case, BC 28.5 and 29.0; the hub adds no AL frame).
 /// Every other codeunit, and on BC 27 every codeunit, runs under Microsoft's runner 130450
-/// (codeunits/run-onrun/RqIsolationModes.al:9-12) and shows the six frames (CallstackRunnerFrames.al, every `Handler` case
-/// on BC 27.5, 28.5 and 29.0 and every `Plain` case on 27.5). A run without the corpus routing (`hub_leg` not set) shows
+/// (the file header of corpus:"LT RQ Codeunit A") and shows the six frames (corpus:"LT RF Callstack Frames Handler", every case
+/// on BC 27.5, 28.5 and 29.0, and corpus:"LT RF Callstack Frames Plain", every case on 27.5). A run without the corpus routing (`hub_leg` not set) shows
 /// the six frames, as before the hub leg was told apart.
 pub(crate) fn runner_frames(program: &al_ir::Program, engine: &Engine, hub_leg: bool) -> String {
     if hub_leg
@@ -233,6 +233,11 @@ fn open_company(
                 Some(opened) => opened,
                 None => {
                     let before = session.capture_baseline();
+                    // In the runner session the login runs again on the data that session's one login ran on.
+                    if let Some(first) = held_login::runner_login_data(&shared, runner) {
+                        let engine = session.engine.clone();
+                        session.undo_login_writes(&first.thaw(Some(&engine)));
+                    }
                     let (wrote, hits) = login(session)?;
                     session.undo_login_writes(&before);
                     (
@@ -253,7 +258,7 @@ fn open_company(
                 let image = session.login_image(&base).map_err(|not| not.reason());
                 let opened = Box::new(held_login::HeldOpened::of(session, wrote.clone(), hits));
                 match runner {
-                    true => session.hold_runner_login(image, opened),
+                    true => session.hold_runner_login(image, opened, &base),
                     false => session.hold_login(image, opened),
                 }
             }
@@ -373,9 +378,10 @@ fn enter_test_codeunit(session: &mut Session, scratch: &Scratch, object: usize, 
     session.mark_install_end();
     session.in_test_codeunit = true;
     session.isolation_from_hub = scratch.hub && isolation != TestIsolation::Codeunit;
-    // StartSession starts a session under Disabled isolation, from the hub (RqIsolationModes.al:573-600) and from a runner
-    // (corpus PR 735, SdIsolStartSession.Codeunit.al:20-22): refused there, as no second session is modelled.
+    // StartSession starts a session under Disabled isolation, from the hub (corpus:"LT RQ Disabled A"/RQ_D03_StartSession, corpus:"LT RQ Disabled A"/RQ_D04_AfterStartSession) and from a runner
+    // (corpus PR 735, the file header of corpus:"LT SD Isol StartSession"): refused there, as no second session is modelled.
     session.hub_disabled = isolation == TestIsolation::Disabled;
+    session.set_isolation_codeunit(isolation == TestIsolation::Codeunit);
     session.test_object = Some(object);
 }
 
@@ -448,7 +454,7 @@ fn runner_key(lowered: &Lowered, object: Option<usize>) -> Option<(u32, &str)> {
 }
 
 /// The runner commits a test that passes: with a table still marked by Consistent(false) what BC does there is not pinned
-/// (only Commit() is, errors/CuCommitTests.al:405-419), so the test is not run. `handled`: every handler the test
+/// (only Commit() is, corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit), so the test is not run. `handled`: every handler the test
 /// declares ran.
 fn refuse_inconsistent_end<T>(
     session: &Session,
@@ -540,12 +546,7 @@ fn run_codeunit_checked(
                         .iter()
                         .any(|a| a.name.eq_ignore_ascii_case("Test") || a.name.eq_ignore_ascii_case("TestDataSource"))
                 })
-                .filter(|r| {
-                    scratch
-                        .run_only
-                        .as_ref()
-                        .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), r.name.to_lowercase())))
-                })
+                .filter(|r| scratch.run_only.keeps(obj.id.unwrap_or(0), &r.name))
                 .map(|r| (r.name.clone(), Outcome::NotRun(why.clone())))
                 .collect()
         }
@@ -596,12 +597,7 @@ fn run_codeunit_inner(
     } else {
         data_driven_tests(lowered, object)
             .into_iter()
-            .filter(|&r| {
-                scratch
-                    .run_only
-                    .as_ref()
-                    .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), obj.routines[r].name.to_lowercase())))
-            })
+            .filter(|&r| scratch.run_only.keeps(obj.id.unwrap_or(0), &obj.routines[r].name))
             .collect()
     };
     let all = |o: Outcome| {
@@ -694,7 +690,7 @@ fn run_codeunit_inner(
     };
     // A test codeunit with SingleInstance = true runs its tests on the session's single instance: a variable of its own type
     // and its manual subscriber share its globals, and the second test sees what the first left
-    // (codeunits/QiSingleInstanceTestCodeunit.al:57 QI_SI_1_OwnTypeVariableAndManualSubscriber, :98 QI_SI_2_SecondTestSeesTheFirst).
+    // (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst QI_SI_2_SecondTestSeesTheFirst).
     // Taken after the install code and the company open, which drop the session's single instances.
     // A codeunit with data-driven tests (ADR-059) stays on al-runner's own runner: their rows and the runner's answers for
     // them are not built yet.
@@ -702,6 +698,8 @@ fn run_codeunit_inner(
     // Corpus PR 1465 measured what a failed test leaves under this runner (isolation::failed_test_runner_measured).
     let runner = runner_key(lowered, al_runner_object);
     let measured_runner = crate::isolation::failed_test_runner_measured(isolation, runner, scratch.hub, execute);
+    // Corpus PR 1624 ran under this runner with TestIsolation = Function (isolation::runner_function_measured).
+    let runner_function_measured = crate::isolation::runner_function_measured(runner);
     // The test codeunit run: called here, or from the OnRun of the test runner codeunit `al_runner_object` when it runs
     // the test codeunit (ADR-066 decision 1, `al_runner.rs`). An error is a result that skips what follows below.
     let ends = std::cell::Cell::new(super::Ends::default());
@@ -710,8 +708,11 @@ fn run_codeunit_inner(
      -> Result<super::al_runner::Outcomes, super::al_runner::Outcomes> {
         let instance = session.codeunit_instance(object);
         begin_hub_log(session, isolation, scratch.hub, execute);
+        // A runner codeunit with TestIsolation = Function: the calls of OnRun and of each test decide what the end of a
+        // test leaves of a key or sequence there before (al-vm `storage_checkpoint/runner_rollback.rs`).
+        session.begin_runner_log(runner_function && runs_from_the_first_test(obj, &tests, &data_driven));
         let measured_bindings = measured_runner.then_some((lowered, &instance));
-        // The ITestHandler callbacks (BC 29): OnBeforeTestCodeunitRun comes before OnRun (BiTestHandlerDefault.al:15, :329).
+        // The ITestHandler callbacks (BC 29): OnBeforeTestCodeunitRun comes before OnRun (the file header of corpus:"LT BI DD Only", corpus:"LT BI DH Default Only"/BiDh_Z_Observe).
         let th = super::test_handlers::Handlers::begin(session, lowered, object, execute)
             .map_err(|w| all(Outcome::NotRun(w)))?;
         let on_run_rows = scratch.on_run_rows;
@@ -720,6 +721,9 @@ fn run_codeunit_inner(
         // Under `OnRunRows::TestRunner`, the tests of a codeunit with a declared OnRun that did not raise: their rows rest on
         // the unprobed reporting of OnRun (ADR-055).
         let mut on_run_shape_assumed = false;
+        // What a successful OnRun ran through (al-runner issue 8620): every test starts from what OnRun left, so its marks
+        // count for each test, as the company open's do.
+        let mut on_run_marks = al_builtins::assumptions::HitBits::EMPTY;
         if let Some(on_run) = (0..obj.routines.len())
             .find(|&r| obj.routines[r].is_trigger && obj.routines[r].name.eq_ignore_ascii_case("OnRun"))
             .filter(|_| !execute)
@@ -745,7 +749,8 @@ fn run_codeunit_inner(
             if let Err(why) = runner.before_on_run(session, obj) {
                 return Err(on_run_refused(why));
             }
-            let ran = session.call(object, on_run, instance.clone(), Vec::new());
+            // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps (`Session::in_runner_step`).
+            let ran = session.in_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
             if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                 return Err(on_run_refused(why));
             }
@@ -769,7 +774,7 @@ fn run_codeunit_inner(
                 Ok(_) => {
                     session.commit_transaction();
                     // OnRun ran outside the codeunit isolation of runner 130450: the later codeunits start from what it left,
-                    // committed and open, whatever the tests do (RqIsolationModes.al:357-369 #else).
+                    // committed and open, whatever the tests do (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else).
                     if let Some(start) = &onrun_from {
                         let left =
                             super::numbers_taken::onrun_left(session, start, baseline, &skipped_installs, changes_from);
@@ -814,6 +819,7 @@ fn run_codeunit_inner(
                 }
                 Err(_) => {}
             }
+            on_run_marks = al_builtins::assumptions::take_hit_bits();
             on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
         }
         let (checkpoint, mut sequences) = start_isolation(session, isolation, (measured_runner, execute), changes_from);
@@ -952,7 +958,7 @@ fn run_codeunit_inner(
                         session.store_mut().watch(watched);
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
-                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks);
+                        mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -972,7 +978,7 @@ fn run_codeunit_inner(
                         // The session language and WorkDate a refusal while the test runs puts back.
                         let carried = session.carried_state();
                         // A runner codeunit's OnBeforeTestRun that answers false skips the method: no body, no row
-                        // (corpus tests/al-language-isolation-probe/src/RpReader.Codeunit.al:20-24 P1; ADR-059's Skipped
+                        // (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1; ADR-059's Skipped
                         // outcome is not built yet).
                         let mut reset = runner.before_or_skip(session, obj, routine, &mut skipped);
                         // `random.librarySeed` of a stability run (ADR-058, owner decision 2) or `--seed-library`
@@ -991,7 +997,7 @@ fn run_codeunit_inner(
                             runner_refused = Some(why.clone());
                         }
                         // The AL test runner enables every application area before each test method
-                        // (corpus session-system/TestSessionApplicationAreaTestBoundary.al:115-119, :131-134).
+                        // (corpus:"Test AppArea Test Runner Reset"/A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne, corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled).
                         session.start_test_method();
                         let model = models.get(&r).copied().unwrap_or_default();
                         // TransactionModel::None is handled before the method body: every active
@@ -1122,9 +1128,9 @@ fn run_codeunit_inner(
                         let unexecuted = session.end_ui_scope();
                         let result = refuse_inconsistent_end(session, result, model, unexecuted.is_empty());
                         // A duplicate-key Insert whose error is still deferred when the test ends: the next access to the
-                        // table or a Commit raises it (record/TestRecordRuntimeTextsAndViews.al:180-209). At the end of the
+                        // table or a Commit raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). At the end of the
                         // test the runner raises it: the test fails with the error, whose AL call stack has no frame of the
-                        // test, and is rolled back (tests/al-language-isolation-probe/src/IsolProbeFixture.Codeunit.al:118-160,
+                        // test, and is rolled back (corpus:"Isol Probe Fixture"/T8_EndsWithDeferredDuplicateInsert, corpus:"Isol Probe Fixture"/T9_RowOfT8IsGoneAfterItsDeferredDuplicate, corpus:"Isol Probe Fixture"/T10_EndsWithDeferredDuplicateInsertAfterCommit, corpus:"Isol Probe Fixture"/T11_CommittedRowOfT10IsGone,
                         // T8-T11, under TestIsolation = Codeunit and Function, oracle of BC 28.5). A row committed before stays
                         // under Codeunit; under Function the checkpoint restore removes it (T11). Measured for the default
                         // TransactionModel only: AutoRollback is not run. TestIsolation = Disabled is refused before the run.
@@ -1204,7 +1210,7 @@ fn run_codeunit_inner(
                         };
                         // The runner's step after the method. It only changes what later tests of the codeunit start
                         // from; if it cannot run, their failures are not trusted.
-                        // A skipped method gets no OnAfterTestRun (RpReader.Codeunit.al:20-24 P1).
+                        // A skipped method gets no OnAfterTestRun (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1).
                         if let Err(why) = runner.after(session, obj, routine, (&outcome, failure.as_ref()), skipped) {
                             session.rollback_transaction();
                             runner_refused.get_or_insert(why);
@@ -1368,12 +1374,12 @@ fn run_codeunit_inner(
                 object,
             );
             // A Commit() inside a test under Function isolation is rolled back with the rest of the test: under BC's
-            // TestRunnerHub with RequiredTestIsolation = Function (QuCommitIsolation.al:466-488 QU_F04_NextTestSees, :530-551
+            // TestRunnerHub with RequiredTestIsolation = Function (corpus:"LT QU Function A"/QU_F05_WriteTxAroundCommit, corpus:"LT QU Function A"/QU_F06_CodeunitRunAfterCommit QU_F04_NextTestSees, corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows
             // QU_F09_LaterTestSeesCommittedRows), and under a runner codeunit's TestIsolation = Function, the part before the
-            // Commit() too, whether the test passes or fails (corpus PR 735, IsolProbeCommit.Codeunit.al C1-C3,
-            // SdIsolCommitError.Codeunit.al:24-25 E2-E5 under runner 61300, measured on real BC by writer SD).
+            // Commit() too, whether the test passes or fails (corpus PR 735, corpus:"LT DJ Isol Commit" C1-C3,
+            // the file header of corpus:"LT SD Isol Commit Error" E2-E5 under runner 61300, measured on real BC by writer SD).
             // The checkpoint below restores it. A failed test after a Commit() is pinned by the nightly oracle (isolation
-            // probe T10 and T11 under runner 61300, IsolProbeFixture.Codeunit.al:118-160).
+            // probe T10 and T11 under runner 61300, corpus:"Isol Probe Fixture"/T8_EndsWithDeferredDuplicateInsert, corpus:"Isol Probe Fixture"/T9_RowOfT8IsGoneAfterItsDeferredDuplicate, corpus:"Isol Probe Fixture"/T10_EndsWithDeferredDuplicateInsertAfterCommit, corpus:"Isol Probe Fixture"/T11_CommittedRowOfT10IsGone).
             if let Some(observe) = observe.as_mut() {
                 observe(
                     &name,
@@ -1381,13 +1387,19 @@ fn run_codeunit_inner(
                     &Observed::of_test(session, failure.as_ref(), refused_in),
                 );
             }
+            let ending = match (failed, &outcome) {
+                (true, _) => crate::isolation::TestEnding::Failed {
+                    trusted: ended == Some(Ended::Failed),
+                },
+                (false, Outcome::Pass) => crate::isolation::TestEnding::Passed,
+                (false, _) => crate::isolation::TestEnding::NotRun,
+            };
             crate::isolation::after_test(
                 session,
                 checkpoint.as_ref(),
-                runner_function,
+                runner_function.then_some(runner_function_measured),
                 sequences.as_mut(),
-                failed,
-                ended == Some(Ended::Failed),
+                ending,
                 &routine.name,
             );
             if let (Outcome::Fail(_), Some(e)) = (&outcome, &failure) {
@@ -1494,8 +1506,8 @@ fn run_codeunit_inner(
     };
     // RequiredTestIsolation = Disabled under the TestRunnerHub: everything persists into the next codeunit, the write
     // still open when a test ended included, as the boundary commits it (QuCommitIsolation.al:695-718 QU_D11_NextCodeunitSees).
-    // What a test that did not pass leaves is not pinned there (QuCommitIsolation.al:22). Under a runner's TestIsolation =
-    // Disabled a failed test leaves what it committed and nothing else (corpus PR 735, SdIsolCommitReader.Codeunit.al:13-15,
+    // What a test that did not pass leaves is not pinned there (the file header of corpus:"LT QU Codeunit A"). Under a runner's TestIsolation =
+    // Disabled a failed test leaves what it committed and nothing else (corpus PR 735, the file header of corpus:"LT SD Isol Commit Reader",
     // IsolProbeReader.Codeunit.al:113-120 R3): only a test that was not run leaves something not known.
     if let Some(start) = carried_from {
         carry_disabled(
@@ -1686,7 +1698,7 @@ fn ends_of(unfinished: &[Unfinished], test_panicked: bool) -> super::Ends {
 }
 
 /// The routines of `obj` a run calls: its OnRun trigger for a scratch run (`execute`), else its test methods, those
-/// `--run-selected-only` keeps (issue 5611).
+/// `--run-selected-only` (issue 5611) and `--parity` (issue 9744) keep (`RunOnly::keeps`).
 fn test_routines(obj: &al_ir::Object, scratch: &Scratch, execute: bool) -> Vec<usize> {
     let is_on_run = |r: usize| obj.routines[r].is_trigger && obj.routines[r].name.eq_ignore_ascii_case("OnRun");
     (0..obj.routines.len())
@@ -1694,16 +1706,24 @@ fn test_routines(obj: &al_ir::Object, scratch: &Scratch, execute: bool) -> Vec<u
             if execute {
                 return is_on_run(r);
             }
-            obj.routines[r]
-                .attributes
-                .iter()
-                .any(|a| a.name.eq_ignore_ascii_case("Test"))
-                && scratch
-                    .run_only
-                    .as_ref()
-                    .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), obj.routines[r].name.to_lowercase())))
+            is_test(&obj.routines[r]) && scratch.run_only.keeps(obj.id.unwrap_or(0), &obj.routines[r].name)
         })
         .collect()
+}
+
+/// The tests that run (`tests`, after `--run-selected-only` and a stability run's method order) are the codeunit's
+/// `[Test]` methods in declaration order from its first one, none left out or moved before or between them, and no
+/// data-driven case runs (`data_driven`). Every cell of corpus PR 1624 runs test a as the codeunit's first `[Test]`
+/// method and test b, the next one, right after it (assumption `runner-function-storage`); a test BC's runner skips
+/// before them, or a data-driven case, is a shape no cell measures.
+fn runs_from_the_first_test(obj: &al_ir::Object, tests: &[usize], data_driven: &[usize]) -> bool {
+    let declared: Vec<usize> = (0..obj.routines.len()).filter(|&r| is_test(&obj.routines[r])).collect();
+    (tests.first(), data_driven.first()) == (declared.first(), None) && declared.starts_with(tests)
+}
+
+/// The routine is a `[Test]` method.
+fn is_test(r: &al_ir::Routine) -> bool {
+    r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))
 }
 
 /// A codeunit's session from the install baseline; in the lane with the single instances of the codeunit before.
@@ -2249,8 +2269,8 @@ impl Unfinished {
     }
 
     /// Why a later failure is not trusted when this failed test left a manual binding that the later test started with.
-    /// The binding outlives the test (codeunits/TestEventManualBinding.al:161-200, Contract 9), and a second
-    /// `BindSubscription` of the instance raises "already been bound" (TestEventManualBinding.al:150-158, Contract 8). On BC
+    /// The binding outlives the test (corpus:"Test Event Manual Binding"/ManualSubscriber_Test09a_BindsAndDeliberatelyNeverUnbinds, corpus:"Test Event Manual Binding"/ManualSubscriber_Test09b_RebindOnSameInstanceAfterPriorTestNeverUnbound, Contract 9), and a second
+    /// `BindSubscription` of the instance raises "already been bound" (corpus:"Test Event Manual Binding"/BindSubscription_StatementForm_AlreadyBoundInstance_Raises, Contract 8). On BC
     /// the earlier test may pass and unbind, so the later test would start without it.
     fn left_binding_reason(&self, bound_at_start: &[usize]) -> Option<String> {
         self.bindings.untrusted.iter().any(|b| bound_at_start.contains(b)).then(|| {
@@ -2407,7 +2427,7 @@ fn start_isolation(
 }
 
 /// MinimumActiveRowVersion takes its value when the codeunit's tests begin, under TestIsolation = Codeunit and under
-/// RequiredTestIsolation = Function on the hub (corpus metadata/platform-tables/MinimumActiveRowVersionStages.al:4-8, codeunits
+/// RequiredTestIsolation = Function on the hub (corpus the file header of corpus:"MRV Default Tests", codeunits
 /// 97988 and 97989 at lines 152-206). Other isolations are not probed.
 fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: bool) {
     match isolation {

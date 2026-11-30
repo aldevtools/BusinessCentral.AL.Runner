@@ -135,7 +135,7 @@ impl Session {
                     other.and_then(Result::ok).describe()
                 )),
             },
-            ids::SYSTEM_RANDOM_1 => self.random_op(args),
+            ids::SYSTEM_RANDOM_1 => self.random_left_guard().and_then(|()| self.random_op(args)),
             ids::SYSTEM_RANDOMIZE_1 => match args.first() {
                 // `new Random(seed)` (ALSystemNumeric.ALRandomize(int)); the sequence is .NET's.
                 // The sequence is the session's: the next test of the codeunit goes on with it, no reset per test
@@ -143,6 +143,7 @@ impl Session {
                 Some(Value::Integer(seed)) => {
                     self.reseeded_in_test = true;
                     self.randomized_with_seed = true;
+                    self.random_left_clear();
                     self.rng = al_host::random::NetRandom::new(*seed);
                     Ok(Value::Null)
                 }

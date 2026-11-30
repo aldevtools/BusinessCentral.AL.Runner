@@ -1,7 +1,7 @@
 //! The rows install code inserts into its own app's tables, where constants show them (al-runner issue 6971).
 //!
 //! While an app installs, a subscriber of an app under test with no dependency path to it runs only if BC installed the
-//! subscriber's app first (ADR-046 amendment 6, install-upgrade/install-order/InstallOrderSubscriberTests.al:66-79), and
+//! subscriber's app first (ADR-046 amendment 6, corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps), and
 //! then the subscriber's own tables hold what its app's install code wrote. For a table that only its own app's install
 //! code writes, this module finds the rows that code may insert: a record local whose fields are assigned constants and
 //! that is then inserted. A field assigned anything else, or not assigned, counts as any value. The table is left out (its

@@ -11,6 +11,8 @@ impl Session {
         receiver: Option<Value>,
         args: &[Value],
     ) -> Result<Value, Signal> {
+        // Counted before any AL code the call runs (SubstituteReport, SetupPrinters, OnInitReport, the request page).
+        self.request_page_call_starts();
         let (inst, schema, seed, pinned_call) = if id == ids::REPORT_RUNREQUESTPAGE_1 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             if quit {
@@ -53,7 +55,7 @@ impl Session {
         };
         // RunRequestPage always shows the page, so it always enters a transaction world
         // (record/TestTxModelReportExec.al:77-102, Test02 and Test03).
-        let enters = self.report_enter_world(&schema, true, false)?;
+        let enters = self.report_enter_world(&schema, true, super::ReportCall::Other)?;
         self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, seed.as_deref()))
             .map(|s| Value::Text(s.into()))
     }

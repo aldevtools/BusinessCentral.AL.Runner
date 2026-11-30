@@ -111,7 +111,7 @@ fn lexical(path: &std::path::Path) -> Vec<String> {
 }
 
 /// The files the `.al` files of `dir` name with `LayoutFile = '...'` and with the legacy report properties `RDLCLayout` and
-/// `WordLayout` (reports/layouts-saveas/Y17LayoutExportTests.al:105-124 Export_LegacyProperties exports the files of these
+/// `WordLayout` (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties Export_LegacyProperties exports the files of these
 /// two; no corpus case exports the file of a legacy `ExcelLayout`), read where they exist under `dir`: the path is relative
 /// to `dir` (the written path from the app's folder), content bytes.
 fn load_layout_files(dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
@@ -264,6 +264,9 @@ pub struct CorpusRuntime {
     outcomes: std::collections::HashMap<(usize, u32, String), Outcome>,
     /// How long each test that ran took, keyed like `outcomes`.
     times: std::collections::HashMap<(usize, u32, String), std::time::Duration>,
+    /// The outcome each case `adopt_cases` gave a strict run's outcome had in this run, keyed like `outcomes`: the
+    /// default-order outcome of the codeunits of `metrics/strict-order-codeunits.txt` (ADR-070 decision 5, al-runner issue 8943).
+    default_order: std::collections::HashMap<(usize, u32, String), Outcome>,
     suites: Vec<String>,
     pub panics: usize,
     /// How long the compile, the install baseline and the tests took.
@@ -711,8 +714,8 @@ pub(crate) struct Unit {
     clock_set: bool,
     /// Note what each test raised and touched (`RunOptions::impact_trace`).
     impact: bool,
-    /// See `RunOptions::run_only`.
-    run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// The test methods that run (`compiled::RunOnly`).
+    run_only: compiled::RunOnly,
     /// See `Scratch::hub`.
     hub: bool,
     /// BC runs it on the TestRunnerHub (`corpus.rs` `on_hub`), before the codeunits runner 130450 runs.
@@ -786,8 +789,8 @@ pub(crate) struct Scratch {
     skipped: Vec<(String, String)>,
     /// With `trace`: the workspace objects each test entered and whether it ran DotNet (`TestResult::entered`).
     entered: Vec<(String, Vec<String>, bool)>,
-    /// See `RunOptions::run_only`.
-    run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// The test methods that run (`compiled::RunOnly`).
+    run_only: compiled::RunOnly,
     /// The isolation is the codeunit's `RequiredTestIsolation` under BC's TestRunnerHub (`RunOptions::required_isolation`).
     hub: bool,
     /// See `Unit::hub_leg`. Not set (a run outside the corpus routing): runner 130450, as before the hub leg existed.
@@ -985,9 +988,8 @@ fn not_reached(lowered: &Lowered, u: &Unit, mut done: UnitOutcomes) -> UnitOutco
     };
     let o = &lowered.program.objects[u.oi];
     for r in test_routines(o) {
-        let key = (o.id.unwrap_or(0), r.name.to_lowercase());
-        let selected = u.run_only.as_ref().is_none_or(|keep| keep.contains(&key));
-        if selected && !done.0.iter().any(|(t, _)| t.eq_ignore_ascii_case(&r.name)) {
+        if u.run_only.keeps(o.id.unwrap_or(0), &r.name) && !done.0.iter().any(|(t, _)| t.eq_ignore_ascii_case(&r.name))
+        {
             done.0.push((r.name.clone(), Outcome::NotRun(why.clone())));
         }
     }
@@ -1194,7 +1196,7 @@ fn scratch_unit(
         clock,
         clock_set: false,
         impact: opts.impact_trace,
-        run_only: None,
+        run_only: Default::default(),
         hub: false,
         hub_leg: false,
         carry: None,
@@ -1360,6 +1362,8 @@ mod install_snapshot;
 mod install_unknown_tests;
 mod internals_grant;
 #[cfg(test)]
+mod login_enum_list_cache_tests;
+#[cfg(test)]
 mod login_explain_tests;
 #[cfg(test)]
 mod login_image_tests;
@@ -1373,9 +1377,13 @@ mod login_replay_tests;
 mod login_start_tests;
 #[cfg(test)]
 mod login_tests;
+#[cfg(test)]
+mod login_wrapper_cache_tests;
 pub mod memory;
 #[cfg(test)]
 mod min_row_version_tests;
+#[cfg(test)]
+mod missing_object_caller_tests;
 pub(crate) mod narrowing;
 mod not_run_link;
 mod numbers_taken;

@@ -17,6 +17,7 @@ use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, Value};
 use al_ir as ir;
+use al_ir::BuiltinId;
 use quit_in_init::InitQuit;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -515,12 +516,11 @@ impl Session {
                 let result = if quit {
                     Ok(())
                 } else {
-                    match self.report_enter_world(&schema, window, true) {
+                    match self.report_enter_world(&schema, window, ReportCall::variable(id == ids::REPORT_RUNMODAL_1)) {
                         Ok(enters) => {
-                            let outer = std::mem::replace(&mut self.report.run_modal, id == ids::REPORT_RUNMODAL_1);
-                            let outer_bare = std::mem::replace(&mut self.report.run_bare, false);
+                            let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
                             let ran = self.report_run_entered(&inst, &schema, Entry::Run, window, enters, None);
-                            (self.report.run_modal, self.report.run_bare) = (outer, outer_bare);
+                            self.report.end_run(outer);
                             ran
                         }
                         // A RunModal whose request page the platform refuses to open (a pending write) leaves the
@@ -561,7 +561,9 @@ impl Session {
                 // Run_Swap_HandlerB `Sub(91650,Normal,xmlLen=0,in=-1)`, `Sub(91650,RunModal,...)`, corpus master).
                 let mode = if id == ids::REPORT_RUN_3 { 0 } else { 5 };
                 let number = self.substitute_static(args.first(), mode, "")?;
-                let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
+                // A number SubstituteReport set is no form the missing-object caller measures (0 arguments).
+                let run_args = if number.is_none() { args.len() } else { 0 };
+                let (inst, schema) = self.report_of_run(id, number.as_ref().or(args.first()), run_args)?;
                 // An explicit RequestWindow decides, in both directions, as UseRequestPage does on a variable: `true` shows the
                 // page of a report declaring `UseRequestPage = false` (reports/PnH2UseRp.al:347-355), `false`
                 // hides it and `CurrReport.UseRequestPage()` answers false
@@ -683,7 +685,7 @@ impl Session {
                 };
                 // Print never shows the request page, so only the TransactionType term applies
                 // (record/TestTxModelReportExec.al:227-239, Test11).
-                self.report_enter_world(&schema, false, false)?;
+                self.report_enter_world(&schema, false, ReportCall::Other)?;
                 unsupported(format!(
                     "Report.Print of \"{}\" (what printing a processing-only report does is not pinned)",
                     schema.name()
@@ -901,6 +903,11 @@ impl Session {
 
     /// The report that runs after SubstituteReport, for a static call: its instance claims the call's admission.
     fn report_by_number(&mut self, id: al_ir::BuiltinId, arg: Option<&Value>) -> Result<(Inst, Schema), Signal> {
+        self.report_of_run(id, arg, 0)
+    }
+
+    /// [`Session::report_by_number`] of a static run with `args` arguments (`Session::missing_report`).
+    fn report_of_run(&mut self, id: BuiltinId, arg: Option<&Value>, args: usize) -> Result<(Inst, Schema), Signal> {
         let Some(Value::Integer(n)) = arg else {
             return unsupported(format!("{id} with an id that is not an integer"));
         };
@@ -912,17 +919,7 @@ impl Session {
                     "{id} of report {n}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
                 ));
             }
-            // Run and RunModal raise the missing-object error, from the test method itself (naming Test Runner - Mgt,
-            // reports/request-page/P91Run.al:117-139 Run_InvalidIds) and from a try function (naming the
-            // test codeunit, errors/W5MissingObject.al:49); Execute only from the test method itself is pinned (P91Run.al:154-165).
-            let pinned = matches!(id, ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3)
-                || (id == ids::REPORT_EXECUTE_3 && self.in_test_method_itself());
-            if pinned {
-                return Err(self.missing_object("Report", i64::from(*n)));
-            }
-            return unsupported(format!(
-                "{id} of id {n}, which no report declares (error text not pinned)"
-            ));
+            return Err(self.missing_report(id, *n, args));
         };
         let inst = self.instance(object);
         // `instance` hands out a made instance: OnInitReport has not run on it yet.
@@ -979,7 +976,7 @@ impl Session {
 
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
     fn report_init_by(&mut self, inst: &Inst, start: crate::state::ReportStart) -> Result<bool, Signal> {
-        let first = !inst.borrow().initialized;
+        let first = self.first_report_use(inst);
         if first {
             self.report
                 .prepared
@@ -1150,6 +1147,7 @@ impl Session {
         let saved = self.report.report_trigger.replace((self.depth + 1, kind));
         self.report.report_flow = None;
         let r = self.call(object, routine, inst, Vec::new());
+        self.note_trigger_end(object, kind, &r);
         self.report.report_trigger = saved;
         self.report.flow_unwind = None;
         let flow = self.report.report_flow.take();
@@ -1374,7 +1372,7 @@ impl Session {
         // request page "defaults to true"), or a static call's RequestWindow. A report without a
         // requestpage section opens its page as well (reports/TestReportRuntimeContracts.al:416-440).
         let shows_page = entry == Entry::Run && window;
-        let enters = self.report_enter_world(schema, shows_page, false)?;
+        let enters = self.report_enter_world(schema, shows_page, ReportCall::Other)?;
         self.report_run_entered(inst, schema, entry, window, enters, record_ref)
     }
 
@@ -1487,7 +1485,7 @@ impl Session {
     fn report_request_only(&mut self, inst: &Inst, schema: &Schema, seed: Option<&str>) -> Result<String, Signal> {
         // A [ReportHandler] answers RunRequestPage as well, and the parameters are empty
         // (reports/reporthandler/AeReportHandler.al:146-158 RunRequestPage_WithReportHandler).
-        if seed.is_none() && self.report_handler_answers(inst, schema)? {
+        if self.request_page_only_starts(inst, schema, seed)? {
             return Ok(String::new());
         }
         let run = self.report_prepare(inst, schema, false)?;
@@ -1506,7 +1504,7 @@ impl Session {
                 self.pages.saved_values.remove(&(schema.object as u32));
             }
         }
-        match closed? {
+        match self.request_page_closed(closed)? {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
             (RequestClosed::SavedAsXml, _) => {
@@ -1658,7 +1656,7 @@ impl Session {
         save_as: Option<&str>,
         record_ref: Option<Value>,
     ) -> Result<bool, Signal> {
-        if self.report_handler_takes_run(inst, schema, shows_page, save_as.is_some())? {
+        if self.report_body_starts(inst, schema, shows_page, save_as.is_some())? {
             return Ok(true);
         }
         let execute_parameters = self.report.execute_parameters.take();
@@ -2620,7 +2618,7 @@ impl Session {
             RefCall::StaticSaveAs
         };
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
-        let enters = self.report_enter_world(&schema, false, false)?;
+        let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
         let plain_call = parameters.is_empty() && record_ref.is_none();
         let fresh = Dataset::for_report_save(id, &format, &target, plain_call, region.clone(), language);
         let outer = self.report.dataset.replace(fresh);
@@ -2642,6 +2640,7 @@ impl Session {
         let outer_language = self.report.curr_report_language.take();
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
+        let changes = self.start_save_run(schema.object);
         let ran = self.report_in_world(enters, |s| {
             s.report_body(&inst, &schema, false, Some(&parameters), deferred)
         });
@@ -2678,44 +2677,10 @@ impl Session {
                 Ok(Value::Boolean(saved))
             }
             Ok(false) => unsupported("CurrReport.Quit during a SaveAs (what the dataset holds is not pinned)"),
-            // An error a trigger raises: with no layout it reaches the caller
-            // (reportextension/TestReportExtensionTriggers.al:SaveAsXml_ExtPreReportError_FailsTheSave); in a
-            // report with an RDLC layout SaveAs answers false and leaves the stream alone
-            // (streams/TestReportSaveAsRecordRefFilter.al:TestReport_SaveAs_NoRecordRef_LeavesDataItemUnfiltered).
-            // That GetLastErrorText then holds the error is not pinned.
             Err(Signal::Error(e)) => {
-                let layout = schema.report().layout;
-                let extended = !schema.report().extensions.is_empty();
-                match (layout, extended) {
-                    (ir::ReportLayout::None, _) if !result_used => Err(Signal::Error(e)),
-                    // With the answer used, a report without a layout answers false and raises nothing
-                    // (text/PnBReportSaveAs.al:412-413, TriggerError_InPreReport). What the last error
-                    // holds then is not pinned: GetLastErrorText and GetLastErrorCode are refused.
-                    // The error of a DataItemTableView `const(0D)` stays the last error
-                    // (streams/CjDataset.al:190-211: `save err|code` Evaluate).
-                    (ir::ReportLayout::None, false) => {
-                        self.last_error = if std::mem::take(&mut self.report.zero_date_view_failed) {
-                            *e
-                        } else {
-                            al_builtins::native::unpinned_error()
-                        };
-                        Ok(Value::Boolean(false))
-                    }
-                    // An error of a trigger reaches a SaveAs whose result is not used, also with a layout
-                    // (streams/TestReportCurrReportLanguage.al:TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid:
-                    // `asserterror Probe.SaveAs(..)` on a report with an RDLC layout).
-                    (ir::ReportLayout::Rdlc, false) if !result_used => Err(Signal::Error(e)),
-                    (ir::ReportLayout::Rdlc, false) => {
-                        self.hold_error(*e)?;
-                        Ok(Value::Boolean(false))
-                    }
-                    _ => unsupported(format!(
-                        "an error in a SaveAs of report \"{}\", which has a layout of this kind or an extension \
-                         (whether SaveAs raises it or answers false is not pinned): {}",
-                        schema.name(),
-                        e.message
-                    )),
-                }
+                let call =
+                    save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+                self.save_trigger_error(e, &schema, call.after(&output, changes))
             }
             Err(other) => Err(other),
         }
@@ -3729,10 +3694,10 @@ impl Session {
                     None => n.to_string(),
                 }
             }
-            // An Option field shows its OptionCaption (`Beta cap`), the way Format(Opt) does; its OptionCaptionML the caption
-            // of the session language (XTablePropsTests.al:741-785, `Plain` shows `Zwei` in 1031).
-            Value::Option(n, _) if t.is_some() && c.field.is_some() => {
-                let (t, pos) = (t.as_ref().expect("checked"), c.field.expect("checked"));
+            // An Option field (`blob_column::option_field`) shows its OptionCaption (`Beta cap`), the way Format(Opt) does;
+            // its OptionCaptionML the caption of the session language (XTablePropsTests.al:741-785, `Plain` shows `Zwei` in 1031).
+            Value::Option(n, _) if blob_column::option_field(&t, c).is_some() => {
+                let (t, pos) = blob_column::shown_option_field(&t, c).expect("checked");
                 match self.members_of_field_in(t, pos, true)? {
                     Some((enum_field, members)) => match members.iter().find(|(ord, _, _)| ord == n) {
                         Some((_, name, caption)) => {
@@ -3828,7 +3793,9 @@ use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_P
 mod request_unshown;
 mod running;
 mod save_processing_only;
+mod save_trigger_error;
 pub(crate) mod transaction_world;
+use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;
 
 mod explicit_parent_link;

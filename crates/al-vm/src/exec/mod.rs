@@ -34,6 +34,13 @@ pub(crate) enum Op {
         d: u16,
         k: u32,
     },
+    /// `d := constant k`, a Decimal literal beside another Decimal literal in a binary expression, as main builds it: a
+    /// literal at the limit keeps its digits (`interp::literal_beside_literal`), so the two give BC's folded value as main
+    /// does.
+    ConstBesideLiteral {
+        d: u16,
+        k: u32,
+    },
     /// `d := Global i`.
     LoadGlobal {
         d: u16,
@@ -65,6 +72,9 @@ pub(crate) enum Op {
         a: u16,
         /// The source is a direct FieldRef.Value read and the destination is a record field.
         fr: bool,
+        /// The value is a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field, which al-sema marks
+        /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
+        own: Option<ir::BinOp>,
     },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).
@@ -537,6 +547,12 @@ pub(crate) enum AuxSite {
         column: usize,
         /// The query is a global variable of the routine's object: its slot (`query_reopen`).
         global: Option<usize>,
+    },
+    /// The value `:=` or a loop stores into `var` Decimal parameter `i` (`Session::var_decimal_store`): checked before the
+    /// store for a right side `var_decimal_field::checked_store` names (`store`), and marking the parameter written.
+    VarDecimal {
+        i: u16,
+        store: Option<al_builtins::ops::VarStore>,
     },
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {

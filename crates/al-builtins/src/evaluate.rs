@@ -22,7 +22,7 @@ use rust_decimal::prelude::ToPrimitive;
 
 /// Whether `t` is a short list of numbers: two or three pieces of digits (one may hold a point) or nothing, with blanks around them,
 /// joined by one of `;`, `|`, `:`, `/` or `&` used throughout. Format number 0 rejects such a text for Decimal, Integer and BigInteger
-/// (format-evaluate/EvaluateLists.al:13-29 Inputs, :48-142: `1;5;10`, `1;`, `;1`, `;`, `1|5|10`, `1:5`, `1/5`, `1&5`,
+/// (corpus:"LT BL Evaluate Lists"/Inputs Inputs, corpus:"LT BL Evaluate Lists"/Separators_Decimal, corpus:"LT BL Evaluate Lists"/Separators_Integer, corpus:"LT BL Evaluate Lists"/Separators_BigInteger: `1;5;10`, `1;`, `;1`, `;`, `1|5|10`, `1:5`, `1/5`, `1&5`,
 /// `1;5.5`, ` 1 ; 5 `). Longer lists and mixed separators are not pinned.
 fn number_list(t: &str) -> bool {
     let Some(sep) = t.chars().find(|c| matches!(c, ';' | '|' | ':' | '/' | '&')) else {
@@ -40,12 +40,12 @@ fn number_list(t: &str) -> bool {
 }
 
 /// Blanks `Evaluate` drops around a number: spaces, tab, carriage return and line feed
-/// (format-evaluate/EvaluateDecimal.al:QR_Evaluate_WhiteSpace_Number0, _Number9, QR_Evaluate_Integer_OddCharacters `int tab`).
+/// (corpus:"LT Evaluate Decimal"/QR_Evaluate_WhiteSpace_Number0, corpus:"LT Evaluate Decimal"/QR_Evaluate_WhiteSpace_Number9, QR_Evaluate_Integer_OddCharacters `int tab`).
 const EDGE_BLANKS: [char; 4] = [' ', '\t', '\r', '\n'];
 
 /// Characters that make a text no number wherever they stand, with format number 0 and 9: the punctuation
 /// `/ : # & = ' " ; [ ] { } * @`, the currency signs `€` and `£`, letters outside ASCII (`ä`, `Ä1`), the no-break spaces
-/// U+00A0 and U+202F, and the full-width and Arabic-Indic digits (format-evaluate/EvaluateDecimal.al:
+/// U+00A0 and U+202F, and the full-width and Arabic-Indic digits (corpus:"LT Evaluate Decimal":
 /// QR_Evaluate_Punctuation_NoNumber, _Number0, _Number9, QR_Evaluate_WhiteSpace_Number0, _Number9,
 /// QR_Evaluate_Statement_OddCharacters). Other characters outside ASCII are not pinned.
 fn rejected_characters(text: &str) -> bool {
@@ -81,21 +81,21 @@ fn date_start(d: i32) -> Value {
 
 /// A whole number as `Evaluate` reads it into an Integer. Spaces around it are dropped, one sign is allowed and the
 /// digits are ASCII; number 0 also reads properly grouped thousands (`1,234`), number 9 does not. Everything else is
-/// rejected, an overflow too (format-evaluate/P86Eval.al, codeunit "LT P86 Eval Integer":
+/// rejected, an overflow too (corpus:"LT P86 Eval Integer":
 /// `+1`, `007`, `-0`, `1 234`, `1.5`, `1e3`, `0x1F`, Arabic digits, `1-`, `--1`, `2147483648`).
 fn integer(text: &str, number: i64) -> Result<Parsed, Signal> {
     // Number 0 reads the text as a Decimal and takes it when it is whole: `1,5` is 15, `1,000` is 1000, `1.0` is 1 and `1E3` is
-    // 1000, while `1.5` is rejected (types/decimal-integer/ScT70055.al:EvaluateInteger_Invalid `comma`, `thousand`, `exp`,
-    // `decimal0`, `decimal`, `hex`, `two_signs`, `bigval`; P86Eval.al "LT P86 Eval Integer").
+    // 1000, while `1.5` is rejected (corpus:"LT ScT Evaluate Num"/EvaluateInteger_Invalid `comma`, `thousand`, `exp`,
+    // `decimal0`, `decimal`, `hex`, `two_signs`, `bigval`; corpus:"LT P86 Eval Integer").
     // A tab around the number is dropped and a no-break space rejects, as for a Decimal (format-evaluate/
-    // EvaluateDecimal.al:QR_Evaluate_Integer_OddCharacters `int tab`, `int nbsp`).
+    // corpus:"LT Evaluate Decimal"/QR_Evaluate_Integer_OddCharacters `int tab`, `int nbsp`).
     if number == 0 && text.contains(['\u{A0}', '\u{202F}']) {
         return Ok(Parsed::Rejected);
     }
     let edged = text.trim_matches(EDGE_BLANKS);
     // A line feed or tab inside the number goes to the Decimal reading, which rejects it
-    // (types/decimal-integer/ScEvalDecimalWhitespace.al:158,166). So do a carriage return, vertical tab and
-    // form feed: dropped before and after the number, rejected inside it and alone (Y6EvalWhitespaceMore.al:111-143, corpus
+    // (corpus:"LT SC Eval Decimal WS"/Integer_WhiteSpace). So do a carriage return, vertical tab and
+    // form feed: dropped before and after the number, rejected inside it and alone (corpus:"LT Y6 Eval Whitespace More"/Integer_VerticalTabFormFeedCarriageReturn, corpus
     // master).
     if number == 0
         && text.is_ascii()
@@ -115,7 +115,7 @@ fn integer(text: &str, number: i64) -> Result<Parsed, Signal> {
         });
     }
     // Number 9 drops a TAB before the number and reads a point with no fraction (`\t5`, `5.`: format-evaluate/format-matrix/
-    // FMEvalInteger.al:152, :232, corpus PR 1249).
+    // corpus:"LT FM Eval Integer"/Evaluate_Integer_2, corpus:"LT FM Eval Integer"/Evaluate_Integer_3, corpus PR 1249).
     let text = if number == 9 {
         text.trim_start_matches(['\t', ' '])
     } else {
@@ -170,15 +170,15 @@ fn integer(text: &str, number: i64) -> Result<Parsed, Signal> {
 /// A BigInteger as `Evaluate` reads it: spaces around it, one sign (a `+` may be followed by blanks: `+ 7` is 7, while an Integer
 /// rejects it), digits with commas dropped (`1,000` is 1000, `1,00` is 100), and a fraction of zeros (`12.0`, `110.0`). A letter,
 /// `%`, `_`, an embedded blank, a fraction that is not zero, no digit and a value outside the 64 bit range are rejected
-/// (types/decimal-integer/ScT70055.al:EvaluateBigInteger; types/P129Evaluate.al:
+/// (corpus:"LT ScT Evaluate Num"/EvaluateBigInteger; corpus:"LT P129 Evaluate":
 /// P129_Evaluate_IntegerAndBigInteger_BlanksAndOddForms; the BigInteger cases of types/TestProbeBigInteger: `%PDF-1.4`).
 /// An exponent, commas in format number 9, a `-` followed by blanks and a point with no fraction are not pinned.
 fn big_integer(text: &str, number: i64) -> Result<Parsed, Signal> {
-    // The matrix (format-evaluate/format-matrix/FMEvalBigInteger.al, corpus PR 1249): a TAB before the number is dropped (`\t5`
-    // :231-233); NUL, `?` and `1''000` are rejected (:225-230, :301-303); `(5)` is -5 with format 0 and rejected with 9 (:304,
-    // :340-341); an exponent reads with format 0 when the value is whole and in range (`1e3`, `1E3` :163-168), else it is
-    // rejected (`09e738195`, `1e-5` :169-215), and format 9 rejects it; commas with format 9 are rejected (:99, :146); a point
-    // with no fraction is dropped (`5.` :151-153).
+    // The matrix (corpus:"LT FM Eval BigInteger", corpus PR 1249): a TAB before the number is dropped (`\t5`
+    // corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_3); NUL, `?` and `1''000` are rejected (corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_3, corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_4); `(5)` is -5 with format 0 and rejected with 9 (corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_4,
+    // corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_5); an exponent reads with format 0 when the value is whole and in range (`1e3`, `1E3` corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_2), else it is
+    // rejected (`09e738195`, `1e-5` corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_2, corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_3), and format 9 rejects it; commas with format 9 are rejected (corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_1, corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_2); a point
+    // with no fraction is dropped (`5.` corpus:"LT FM Eval BigInteger"/Evaluate_BigInteger_2).
     let text = text.strip_prefix('\t').unwrap_or(text);
     if matches!(text, "\0" | "?" | "1''000") {
         return Ok(Parsed::Rejected);
@@ -230,7 +230,7 @@ fn big_integer(text: &str, number: i64) -> Result<Parsed, Signal> {
             "Evaluate of `{text}` into BigInteger (form not pinned by the corpus)"
         ));
     }
-    // `100-` reads as -100 with format number 0 (format-evaluate/EvaluateDecimal.al:QR_Evaluate_Integer_OddCharacters
+    // `100-` reads as -100 with format number 0 (corpus:"LT Evaluate Decimal"/QR_Evaluate_Integer_OddCharacters
     // `big trailing minus`); other trailing-sign forms are not pinned.
     if number == 0 {
         if let Some(digits) = t
@@ -283,28 +283,28 @@ fn big_integer(text: &str, number: i64) -> Result<Parsed, Signal> {
 /// A Decimal as `Evaluate` reads it. Number 0 takes `[sign] digits [. digits] [e [sign] digits]` with spaces around it;
 /// commas in the integer part are dropped wherever they stand (`12,5` is 125, `12,5.5` is 125.5), a comma after the point
 /// rejects, and `$` in front is a currency sign (`$5` is 5). Number 9 does not take commas.
-/// Pins: format-evaluate/EvalDecimalEn.al:P175_En_ReturnValueAndLeftBehind and `...ret9[...]` (EvalDecimalDe.al
-/// the same in German), types/decimal-integer/ScT70055.al:EvaluateDecimal_Valid and EvaluateDecimal_Invalid
+/// Pins: corpus:"LT P175 Eval Dec En"/P175_En_ReturnValueAndLeftBehind and `...ret9[...]` (corpus:"LT P175 Eval Dec De"
+/// the same in German), corpus:"LT ScT Evaluate Num"/EvaluateDecimal_Valid and EvaluateDecimal_Invalid
 /// (`+1.5`, `.5`, `5.`, `1E3`, `1.5e-2`, `1E`, `1E40`, `1.2.3`, `.`, `50%`, `$5`, `NaN`), format-evaluate.
 fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
-    // NUL and `?` are no number (format-evaluate/format-matrix/FMEvalDecimal.al:225-230, FMEvalInteger.al:225-230, corpus PR 1249).
+    // NUL and `?` are no number (corpus:"LT FM Eval Decimal"/Evaluate_Decimal_3, corpus:"LT FM Eval Integer"/Evaluate_Integer_3, corpus PR 1249).
     if rejected_characters(text) || matches!(text, "\0" | "?") {
         return Ok(Parsed::Rejected);
     }
     // Tab, carriage return and line feed around the number are dropped like spaces, with format number 0 and 9
-    // (format-evaluate/EvaluateDecimal.al:QR_Evaluate_WhiteSpace_Number0, _Number9). Inside it they are not pinned.
+    // (corpus:"LT Evaluate Decimal"/QR_Evaluate_WhiteSpace_Number0, corpus:"LT Evaluate Decimal"/QR_Evaluate_WhiteSpace_Number9). Inside it they are not pinned.
     let mut t = text.trim_matches(EDGE_BLANKS);
     if number == 0 {
         // A trailing vertical tab or form feed is dropped too (types/decimal-integer/
-        // ScEvalDecimalWhitespace.al:58-59,69-70), and leading ones too: `<VT>1.5`, `<FF>1.5`, `<VT><FF>1.5`, `<FF>-1.5`
-        // (types/decimal-integer/Y6EvalWhitespaceMore.al:49-73, corpus master).
+        // corpus:"LT SC Eval Decimal WS"/Decimal_TrailingWhiteSpace), and leading ones too: `<VT>1.5`, `<FF>1.5`, `<VT><FF>1.5`, `<FF>-1.5`
+        // (corpus:"LT Y6 Eval Whitespace More"/Decimal_LeadingVerticalTabAndFormFeed, corpus master).
         t = t.trim_end_matches([' ', '\t', '\r', '\n', '\u{B}', '\u{C}']);
         t = t.trim_start_matches(['\u{B}', '\u{C}']);
         // A line feed or tab inside the number rejects it, like a space: `1<LF>5`, `1<TAB>5`, `-<LF>1.5`, `1<LF>.5`
-        // (ScEvalDecimalWhitespace.al:116-120,126-140; for an Integer :158,166). Before a trailing minus it is not pinned
+        // (corpus:"LT SC Eval Decimal WS"/Decimal_InnerWhiteSpace; for an Integer corpus:"LT SC Eval Decimal WS"/Integer_WhiteSpace). Before a trailing minus it is not pinned
         // (`100 -` reads as -100), nor before a group of three digits (`1<TAB>000` might group thousands). A carriage return,
         // vertical tab or form feed inside rejects the same way: `1<CR>5`, `1<CR><LF>5`, `1<VT>5`, `1<FF>5`, `1<CR>.5`,
-        // `1.<CR>5`, `-<CR>1.5` (Y6EvalWhitespaceMore.al:75-109, corpus master).
+        // `1.<CR>5`, `-<CR>1.5` (corpus:"LT Y6 Eval Whitespace More"/Decimal_InnerCarriageReturnVerticalTabFormFeed, corpus master).
         let inner = |c: char| matches!(c, '\n' | '\t' | '\r' | '\u{B}' | '\u{C}');
         let before_group = t.char_indices().filter(|(_, c)| inner(*c)).any(|(i, _)| {
             let rest = &t.as_bytes()[i + 1..];
@@ -325,7 +325,7 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
             "Evaluate of `{text}` into Decimal with white space other than spaces (not pinned)"
         ));
     }
-    // `100 -` reads as -100 with format number 0, and is rejected with 9 (EvaluateDecimal.al:QR_Evaluate_Signs_Number0,
+    // `100 -` reads as -100 with format number 0, and is rejected with 9 (corpus:"LT Evaluate Decimal"/QR_Evaluate_Signs_Number0,
     // _Number9 `100 -`).
     let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit() || b == b',' || b == b'.');
     if number == 0 {
@@ -345,15 +345,15 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
         }
     }
     if t.contains(' ') {
-        // `1 3` (format-evaluate via the oracle, P129Evaluate.al).
+        // `1 3` (format-evaluate via the oracle, corpus:"LT P129 Evaluate").
         return Ok(Parsed::Rejected);
     }
     if number == 0 && number_list(t) {
         return Ok(Parsed::Rejected);
     }
     // A trailing minus sign and parentheses mark a negative number: `100-` and `(100)` read as -100
-    // (format-evaluate/EvaluateDecimal.al:Evaluate_SignsBlanksAndGarbage `trailing_minus`, `parentheses`).
-    // Pinned for a plain number (digits, commas, a point); format number 9 rejects both (EvaluateDecimal.al:
+    // (corpus:"LT Evaluate Decimal"/Evaluate_SignsBlanksAndGarbage `trailing_minus`, `parentheses`).
+    // Pinned for a plain number (digits, commas, a point); format number 9 rejects both (corpus:"LT Evaluate Decimal":
     // QR_Evaluate_Signs_Number9 `100-`, `(100)`; QR_Evaluate_Statement_OddCharacters `parentheses 9`). `(-100)` is rejected
     // (QR_Evaluate_Signs_Number0); other forms are refused.
     if t.strip_prefix("(-")
@@ -381,7 +381,7 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
             other => Ok(other),
         };
     }
-    // With format number 0 a `$` after a plain number is a currency sign too: `5$` is 5 (EvaluateDecimal.al:
+    // With format number 0 a `$` after a plain number is a currency sign too: `5$` is 5 (corpus:"LT Evaluate Decimal":
     // QR_Evaluate_Punctuation_Number0, _NoNumber). Format number 9 rejects every `$` form (_Number9).
     if number == 0 {
         if let Some(body) = t.strip_suffix('$').filter(|b| b.bytes().all(|c| c.is_ascii_digit())) {
@@ -461,7 +461,7 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
                     }
                 }
                 // A huge positive exponent of a number that is not zero is beyond the range: rejected (format-evaluate/format-matrix/
-                // FMEvalDecimal.al:169-171, FMEvalInteger.al:169-171 `09e738195`, corpus PR 1249).
+                // corpus:"LT FM Eval Decimal"/Evaluate_Decimal_2, corpus:"LT FM Eval Integer"/Evaluate_Integer_2 `09e738195`, corpus PR 1249).
                 _ if !eneg && format!("{int}{frac}").bytes().any(|b| b != b'0') => return Ok(Parsed::Rejected),
                 _ => {
                     return unsupported(format!(
@@ -477,14 +477,14 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
         return Ok(Parsed::Value(Value::Decimal(Decimal::ZERO)));
     }
     // More than 17 digits before the point do not evaluate (`123456789012345678` fails, `123456789012.345678` reads;
-    // `1E40` fails); a value below 1E-28 reads as zero (types/TestProbeStreamContracts.al:WriteDecimal_ManyDigits,
+    // `1E40` fails); a value below 1E-28 reads as zero (corpus:"PA Stream Contracts"/WriteDecimal_ManyDigits,
     // `19_digits_text`, `1e_minus_29`).
     let int_digits = int.len() as i64 + exp - lead as i64;
     if int_digits >= 18 {
         return Ok(Parsed::Rejected);
     }
     // 16 and 17 digits before the point do not evaluate either, with or without a fraction, a plus sign or format number 9;
-    // 15 do (format-evaluate/EvaluateWideDecimal.al:Evaluate_Decimal_IntegerDigits d15 against d16, _Fraction, _Negative).
+    // 15 do (corpus:"LT Evaluate Wide Decimal"/Evaluate_Decimal_IntegerDigits d15 against d16, _Fraction, _Negative).
     // The same size written with an exponent is not pinned.
     if int_digits >= 16 {
         if exp != 0 {
@@ -494,11 +494,11 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
         }
         return Ok(Parsed::Rejected);
     }
-    // With an integer part of zero, up to 29 fractional digits read (types/decimal-integer/DecimalDigits.al:
+    // With an integer part of zero, up to 29 fractional digits read (corpus:"LT P163 Decimal Digits":
     // P163_Decimal_Operands_RoundTrip `19_decimals`, `28_decimals`, `29_decimals`; Format shows 18 of them).
     // With a nonzero integer part, only 18 significant digits are pinned: more is refused.
     // With a nonzero integer part the digits past the 18th are dropped: `1.123456789012345678901` reads as 1.12345678901234567
-    // (format-evaluate/EvalLastError.al:Evaluate_Decimal `many decimals`). Pinned without an exponent only.
+    // (corpus:"LT SyT Evaluate"/Evaluate_Decimal `many decimals`). Pinned without an exponent only.
     let mut frac = frac;
     if all.len() - lead > 18 && int_digits > 0 {
         if exp != 0 {
@@ -509,8 +509,8 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
         frac = &frac[..(18 - int_digits as usize).min(frac.len())];
     }
     // With an integer part of zero, the digits past the 18th fractional one are dropped, not rounded: `0.1234567890123456789`
-    // and the 28 and 29 digit forms read as 0.123456789012345678 (format-evaluate/EvaluateDecimal.al:37 and :50,
-    // types/decimal-integer/DecimalDigits.al:P163_Decimal_Operands_RoundTrip, AddSubtract_KeepsDigits). Pinned with a first
+    // and the 28 and 29 digit forms read as 0.123456789012345678 (corpus:"LT Evaluate Decimal"/Evaluate_PlainAndSeparators,
+    // corpus:"LT P163 Decimal Digits"/P163_Decimal_Operands_RoundTrip, AddSubtract_KeepsDigits). Pinned with a first
     // fractional digit other than zero and no exponent only; other forms keep every digit as before.
     if int_digits <= 0 && frac.len() > 18 && exp == 0 && !frac.starts_with('0') {
         frac = &frac[..18];
@@ -530,8 +530,8 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
 
 fn boolean(text: &str, number: i64) -> Result<Parsed, Signal> {
     // Format number 9 reads `true`, `false`, `1` and `0`, and rejects `Yes`, `No` and the empty text (misc/lt-system-functions/
-    // EvalLastError.al:Evaluate_Boolean_Format9); other texts are read as with number 0 and `Maybe`-like garbage is rejected.
-    // The matrix (format-evaluate/format-matrix/FMEvalBoolean.al, corpus PR 1256) pins number 9 in English and German: `true`,
+    // corpus:"LT SyT Evaluate"/Evaluate_Boolean_Format9); other texts are read as with number 0 and `Maybe`-like garbage is rejected.
+    // The matrix (corpus:"LT FM Eval Boolean", corpus PR 1256) pins number 9 in English and German: `true`,
     // `false` in any case, `1`, `0`, `T` and `F` read; `yes`, `Y`, `n`, `Yes `, ` No`, `-1`, `2`, `Ja`, `on`, NUL, `?`, blanks
     // and the empty text are rejected. Lower-case `t` and `f` and blanks around a word that reads are not pinned.
     if number == 9 {
@@ -552,11 +552,11 @@ fn boolean(text: &str, number: i64) -> Result<Parsed, Signal> {
             _ => Ok(Parsed::Rejected),
         };
     }
-    // text/TestEvaluate.al: 'true' / 'false'; types/TestFormatBooleanContracts.al:112
+    // corpus:"Test Evaluate": 'true' / 'false'; corpus:"Test Format Boolean Contracts"/Format_Boolean_Evaluate_Roundtrip
     // evaluates Format(true), which is 'Yes' (Format(false) is 'No'). In any case, `1` and `T` are
     // true and anything else, `Ja` for one, is refused
-    // (types/TestFormatEvaluateTextContracts.al:Evaluate_Boolean_AcceptsTrueFalseYesNoOneAndT_IgnoringCase).
-    // types/TestProbeScalarContracts.al:Evaluate_BooleanTexts: `0 F f 1 T t true TRUE false Yes no Y N y n` read, with
+    // (corpus:"Probe Format Eval Text"/Evaluate_Boolean_AcceptsTrueFalseYesNoOneAndT_IgnoringCase).
+    // corpus:"PA Scalar Contracts"/Evaluate_BooleanTexts: `0 F f 1 T t true TRUE false Yes no Y N y n` read, with
     // surrounding blanks; `2`, the empty text, `on` and `Ja` do not.
     match text.trim().to_ascii_lowercase().as_str() {
         "true" | "yes" | "1" | "t" | "y" => Ok(Parsed::Value(Value::Boolean(true))),
@@ -573,7 +573,7 @@ fn boolean(text: &str, number: i64) -> Result<Parsed, Signal> {
 }
 
 /// A Boolean text under a language other than English (see [`crate::filter_boolean_words::evaluate_boolean_word`]).
-/// German texts that are no word of the table are pinned too (xmlports/shapes-properties/Y83XpMiscTests.al:Boolean_VT_German,
+/// German texts that are no word of the table are pinned too (corpus:"LT Y83 Misc Tests"/Boolean_VT_German,
 /// Boolean_XML_German: `TRUE` reads as in English). Other texts are not pinned and are refused.
 fn language_boolean(language: i32, text: &str, ret_used: bool) -> Option<Result<Parsed, Signal>> {
     use crate::filter_boolean_words::{EvaluateWord, evaluate_boolean_word};
@@ -603,7 +603,7 @@ fn raise_boolean_error(language: i32, text: &str) -> Result<Value, Signal> {
 }
 
 /// The error text of a rejected Boolean under Danish, French or Dutch (the quotes of the French text are \u{ab} and \u{bb}
-/// with a no-break space inside; format-evaluate/EvalLanguageBoolean.al EL_Errors_NLB_2067, _NLD_1043, _FRA_1036, _DAN_1030).
+/// with a no-break space inside; corpus:"LT EL Evaluate Language" EL_Errors_NLB_2067, _NLD_1043, _FRA_1036, _DAN_1030).
 fn boolean_error(language: i32, text: &str) -> String {
     match language {
         1036 => {
@@ -615,11 +615,11 @@ fn boolean_error(language: i32, text: &str) -> String {
 }
 
 fn guid(text: &str) -> Result<Parsed, Signal> {
-    // Blanks around the text do not count (types/decimal-integer/ScT70054.al:Guid_EvaluateInvalid `spaces`).
+    // Blanks around the text do not count (corpus:"LT ScT Guid"/Guid_EvaluateInvalid `spaces`).
     let text = text.trim_matches(' ');
     // The braced, the plain (36 characters) and the 32 digit forms; anything else, the empty text
-    // included, is rejected (types/TestJsonTokenUnassignedEvaluateGuidContracts.al:EvaluateGuid_Forms_AndFailures).
-    // Parentheses wrap it like braces (types/TestProbeScalarContracts.al:Guid_EvaluateAndFormat).
+    // included, is rejected (corpus:"Probe JsonToken Unassigned"/EvaluateGuid_Forms_AndFailures).
+    // Parentheses wrap it like braces (corpus:"PA Scalar Contracts"/Guid_EvaluateAndFormat).
     let inner = text
         .strip_prefix('{')
         .and_then(|t| t.strip_suffix('}'))
@@ -646,8 +646,8 @@ fn guid(text: &str) -> Result<Parsed, Signal> {
     Ok(Parsed::Value(Value::Guid(out)))
 }
 
-/// `Evaluate` into a Byte or a Char (types/decimal-integer/ScT70055.al:205-249, EvaluateByte_Char; misc/lt-system-functions/
-/// EvalLastError.al:342-343): one character is its code (`0` is 48, `x`, `A`); a number of two or more characters (`255`,
+/// `Evaluate` into a Byte or a Char (corpus:"LT ScT Evaluate Num"/EvaluateByte_Char, EvaluateByte_Char; misc/lt-system-functions/
+/// corpus:"LT SyT Evaluate"/Evaluate_Text_Code_Option_Other): one character is its code (`0` is 48, `x`, `A`); a number of two or more characters (`255`,
 /// `256`, `-1`, `65`, `70000`) and, for a Char, the empty text are rejected. Every other text is not pinned and is refused.
 fn byte_or_char(target: &Value, text: &str) -> Result<Parsed, Signal> {
     let mut chars = text.chars();
@@ -691,7 +691,7 @@ fn byte_or_char(target: &Value, text: &str) -> Result<Parsed, Signal> {
 /// docs/probes-needed.md); a two-digit year below 50 is 20yy and from 50 on 19yy. Number 9: ISO `yyyy-MM-dd`.
 /// `today` is the host's current day, for the text `T`.
 ///
-/// Pinned by format-evaluate/P86Eval.al, codeunit "LT P86 Eval Date": number 0 reads
+/// Pinned by corpus:"LT P86 Eval Date": number 0 reads
 /// `yyyy-mm-dd`, `m/d/yyyy`, `m/d/yy` and `T`; it rejects `15.01.2024`, `150124`, `15012024`, `20240115`,
 /// `2024-01-15T00:00:00Z`, `0D` and `15-01-2024`. Number 9 reads `yyyy-mm-dd` with spaces around it and the empty text
 /// (which leaves the date empty) and rejects everything else, `T` and the slash forms included.
@@ -699,15 +699,15 @@ fn byte_or_char(target: &Value, text: &str) -> Result<Parsed, Signal> {
 /// (`1010` is that day of this year, `10101` is 2001-10-10, `101010` is 2010-10-10, `1010101` is 0101-10-10, `10162026`), and three numbers
 /// split by one `/`, `.` or `-` (`1/2/3`, `10.16.26`, `10-16-2026`), month first. A year of one or two digits is 20xx below 50 and 19xx
 /// from 50. A month or day that does not exist rejects (`161026`, `311299`, `16/10/26`, `16.10.2026`). `16 Oct 2026` reads, while
-/// `Oct 16, 2026`, `16 10 26` and `16/10` do not (types/P130EvaluateDate.al: Default_SixAndEightDigits,
-/// Default_SlashAndDotForms; types/date-time/Evaluate.al: Date_Other_Formats, Date_Default_Evaluate `formatted 4`). `None` for
+/// `Oct 16, 2026`, `16 10 26` and `16/10` do not (corpus:"LT P130 Evaluate Date": Default_SixAndEightDigits,
+/// Default_SlashAndDotForms; corpus:"LT DtT Evaluate": Date_Other_Formats, Date_Default_Evaluate `formatted 4`). `None` for
 /// every other shape, which the caller handles; a shape the corpus does not pin is refused.
 fn date_month_first(text: &str, today: Option<i32>) -> Option<Result<Parsed, Signal>> {
     let ymd = |y: i32, m: u32, d: u32| -> Result<Parsed, Signal> {
         if !(1..=12).contains(&m) || d < 1 {
             return Ok(Parsed::Rejected);
         }
-        // The first day of the calendar is the empty date, as in the ISO form (format-evaluate/format-matrix/FMEvalDate.al:196-198
+        // The first day of the calendar is the empty date, as in the ISO form (corpus:"LT FM Eval Date"/Evaluate_Date_3
         // `1/1/0001`, corpus PR 1250).
         if (y, m, d) == (1, 1, 1) {
             return Ok(Parsed::Value(Value::Date(0, false)));
@@ -774,7 +774,7 @@ fn date_month_first(text: &str, today: Option<i32>) -> Option<Result<Parsed, Sig
             });
         }
     }
-    // A year of five digits after slashes is no date (format-evaluate/EvaluateDate3DigitYear.al:
+    // A year of five digits after slashes is no date (corpus:"LT Evaluate Date 3 Digit Year":
     // Evaluate_Date_ThreeDigitYear_English `en_slash_5digit` `01/02/12026`, also German and British English).
     {
         let parts: Vec<&str> = text.split('/').collect();
@@ -841,9 +841,9 @@ fn blank_padded_numeric_date(text: &str) -> Option<&str> {
 fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_first: bool) -> Result<Parsed, Signal> {
     if number == 9 {
         // White space alone reads as the empty date, and around a date it is dropped (corpus master, corpus PR 886:
-        // format-evaluate/EvaluateDateFormat9Space.al:49-81 TAB, blanks, CR, LF, CR LF, VT, FF,
-        // no-break space alone; :90-113 TAB, blank, CR LF, LF and no-break space around 2026-10-16). A TAB inside the date rejects
-        // it (:114-120). Other white space, VT or FF next to a date and other white space inside one are not pinned.
+        // corpus:"LT Y7 Evaluate Date Fmt9 Space"/Y7_EvaluateDate_Format9_WhiteSpaceAlone TAB, blanks, CR, LF, CR LF, VT, FF,
+        // no-break space alone; corpus:"LT Y7 Evaluate Date Fmt9 Space"/Y7_EvaluateDate_Format9_WhiteSpaceAround TAB, blank, CR LF, LF and no-break space around 2026-10-16). A TAB inside the date rejects
+        // it (corpus:"LT Y7 Evaluate Date Fmt9 Space"/Y7_EvaluateDate_Format9_WhiteSpaceAround). Other white space, VT or FF next to a date and other white space inside one are not pinned.
         const PINNED_WS: [char; 7] = [' ', '\t', '\r', '\n', '\u{B}', '\u{C}', '\u{A0}'];
         if text.chars().any(|c| c.is_whitespace() && !PINNED_WS.contains(&c)) {
             return unsupported(format!(
@@ -869,7 +869,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
             ));
         }
         // The first day of the calendar reads as the empty date, and year 0 as the day after it
-        // (types/date-time/Evaluate.al:Date_Format9 `iso min`, `iso 0D` and `iso year 0`).
+        // (corpus:"LT DtT Evaluate"/Date_Format9 `iso min`, `iso 0D` and `iso year 0`).
         if t == "0001-01-01" {
             return Ok(Parsed::Value(Value::Date(0, false)));
         }
@@ -883,7 +883,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
             },
         );
     }
-    // The empty text leaves the date empty in format 0 as in format 9 (types/date-time/Evaluate.al:Date_Default_Evaluate,
+    // The empty text leaves the date empty in format 0 as in format 9 (corpus:"LT DtT Evaluate"/Date_Default_Evaluate,
     // oracle: Yes and an empty date).
     if text.is_empty() {
         return Ok(Parsed::Value(Value::Date(0, false)));
@@ -895,7 +895,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
         };
     }
     // `W` is the work date and `CD` the closing date of today; `C` and a date is that day's closing date
-    // (types/date-time/P143Date_FieldRef.al:P143_EvaluateRelations `eval_w_equals_workdate`,
+    // (corpus:"LT P143 FieldRef"/P143_EvaluateRelations `eval_w_equals_workdate`,
     // `eval_cd_equals_today` No, `eval_closing_count_on`).
     if text.eq_ignore_ascii_case("w") {
         return match work {
@@ -913,7 +913,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
         .strip_prefix(['C', 'c'])
         .filter(|r| r.starts_with(|c: char| c.is_ascii_digit()))
     {
-        // The ISO form after the C is no closing date (types/date-time/Evaluate.al:Date_Default_Evaluate `closing`: No).
+        // The ISO form after the C is no closing date (corpus:"LT DtT Evaluate"/Date_Default_Evaluate `closing`: No).
         if month_first && rest.len() == 10 && rest.as_bytes()[4] == b'-' {
             return Ok(Parsed::Rejected);
         }
@@ -922,7 +922,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
             _ => Parsed::Rejected,
         });
     }
-    // The ISO form is read in format 0 too (types/TestFormatEvaluateTextContracts.al:Evaluate_Date_TwoDigitYear_PivotsAt50).
+    // The ISO form is read in format 0 too (corpus:"Probe Format Eval Text"/Evaluate_Date_TwoDigitYear_PivotsAt50).
     if text.len() == 10 && text.as_bytes()[4] == b'-' {
         return match crate::iso::parse_date(text) {
             Some(d) => Ok(Parsed::Value(Value::Date(d, false))),
@@ -934,7 +934,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
             return r;
         }
         // Blanks before and after a date of three numbers split by `-`, `.` or `/`, or an ISO date, are dropped
-        // (format-evaluate/Y71EvaluateDashedDates.al:73-145: `01-01-2012 `, ` 01-01-2012 `, `11-11-12 `,
+        // (corpus:"LT Y71 Evaluate Dashed Dates"/Evaluate_DashedDate_Blanks, corpus:"LT Y71 Evaluate Dashed Dates"/Evaluate_DashedDate_AfterLeadingBlanksRemoved, corpus:"LT Y71 Evaluate Dashed Dates"/Evaluate_DottedAndSlashed_Blanks: `01-01-2012 `, ` 01-01-2012 `, `11-11-12 `,
         // `2012-01-31 `, `05.03.2024 `, ` 3/5/24 `, and the statement form with one or two trailing blanks).
         if let Some(trimmed) = blank_padded_numeric_date(text) {
             return date(trimmed, number, today, work, month_first);
@@ -958,7 +958,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
             parts[1].parse().unwrap(),
             parts[2].parse().unwrap(),
         );
-        // types/TestFormatEvaluateTextContracts.al:Evaluate_Date_TwoDigitYear_PivotsAt50.
+        // corpus:"Probe Format Eval Text"/Evaluate_Date_TwoDigitYear_PivotsAt50.
         let y = if parts[2].len() == 4 {
             yy
         } else if yy < 50 {
@@ -980,7 +980,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
         }
         return Ok(Parsed::Rejected);
     }
-    // Text with no digit at all is no date (types/TestFormatEvaluateTextContracts.al:
+    // Text with no digit at all is no date (corpus:"Probe Format Eval Text":
     // Evaluate_Failed_LeavesTheVariableUnchanged: `garbage`).
     if !text.bytes().any(|b| b.is_ascii_digit()) {
         return Ok(Parsed::Rejected);
@@ -998,7 +998,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
         return Ok(Parsed::Rejected);
     }
     // Digits in groups split by one blank are no date: `2024 03 05`, and `12 34`, which with the result used leaves a last
-    // error (format-evaluate/Y49EvaluateDateBlanks.al:79-107, :207-233 `err=Yes`).
+    // error (corpus:"LT Y49 Evaluate Date Blanks"/EvalStmt_Date_TextWithBlanks, corpus:"LT Y49 Evaluate Date Blanks"/EvalStmt_Date_ResultUsed_SameTexts `err=Yes`).
     let groups: Vec<usize> = text.split(' ').map(str::len).collect();
     if text.bytes().all(|b| b.is_ascii_digit() || b == b' ') {
         match groups.as_slice() {
@@ -1012,14 +1012,14 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
         }
     }
     // A day, a month written as the German word `Dezember` and a year is no date in either language
-    // (xmlports/shapes-properties/Y83XpMiscTests.al:DateDecimal_VT_German, DateDecimal_VT_English `31. Dezember 2024`, needs the
+    // (corpus:"LT Y83 Misc Tests"/DateDecimal_VT_German, DateDecimal_VT_English `31. Dezember 2024`, needs the
     // corpus bump). Another month word is not pinned.
     if let Some((day, rest)) = text.split_once(". Dezember ") {
         if digits(day, 1..=2) && digits(rest, 4..=4) {
             return Ok(Parsed::Rejected);
         }
     }
-    // A day, a month word and a year, in every session language (format-evaluate/EvalLanguageBoolean.al EL_Date_*, the same on the
+    // A day, a month word and a year, in every session language (corpus:"LT EL Evaluate Language" EL_Date_*, the same on the
     // three supported majors and under 1030, 1031, 1033, 1036, 1043 and 2067): `31 december 2026` reads as 2026-12-31, while
     // `31 Dezember 2026` and `Dec 31 2026` are rejected. Other month words and days are not pinned.
     {
@@ -1048,7 +1048,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
 }
 
 /// `31. Dezember 2024`: a day, the German month word and a year is no date in either language, and gets the date error
-/// (xmlports/shapes-properties/Y83XpMiscTests.al:DateDecimal_VT_German, needs the corpus bump).
+/// (corpus:"LT Y83 Misc Tests"/DateDecimal_VT_German, needs the corpus bump).
 fn dezember_date_text(text: &str) -> bool {
     let all =
         |t: &str, n: std::ops::RangeInclusive<usize>| n.contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit());
@@ -1058,7 +1058,7 @@ fn dezember_date_text(text: &str) -> bool {
 
 /// A time of day, as a `Value::Time` holds it (milliseconds since midnight, plus one).
 ///
-/// Pinned by format-evaluate/P86Eval.al, codeunit "LT P86 Eval Time". Number 0 reads
+/// Pinned by corpus:"LT P86 Eval Time". Number 0 reads
 /// `h:m[:s[.f]]` with one or two digits per part, `h.m.s`, `hhmm`, and `h:m[:s] AM|PM`; it rejects hours from 24, minutes
 /// or seconds from 60, a minus sign, a trailing `Z` and `0T`. Number 9 reads exactly `hh:mm:ss[.f]` with an optional `Z`
 /// and rejects everything else. Spaces around the text are dropped and the empty text leaves the time empty in both.
@@ -1079,9 +1079,9 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         Some(n * 10_i64.pow(3 - s.len() as u32))
     };
     let in_range = |h: i64, m: i64, s: i64| h < 24 && m < 60 && s < 60;
-    // Format 0 (format-evaluate/format-matrix/FMEvalTime.al, corpus PR 1250): a clock followed by `T` or `D` (`12:00:00T`
-    // :196-201), a colon at either end (`12:`, `:30` :271-276, :385-390) and four digits of a second (`12:00:00.1234` :145-147)
-    // are rejected; a comma before the milliseconds reads as a point (`12:00:00,123` :148-150).
+    // Format 0 (corpus:"LT FM Eval Time", corpus PR 1250): a clock followed by `T` or `D` (`12:00:00T`
+    // corpus:"LT FM Eval Time"/Evaluate_Time_3), a colon at either end (`12:`, `:30` corpus:"LT FM Eval Time"/Evaluate_Time_4, corpus:"LT FM Eval Time"/Evaluate_Time_de_2) and four digits of a second (`12:00:00.1234` corpus:"LT FM Eval Time"/Evaluate_Time_2)
+    // are rejected; a comma before the milliseconds reads as a point (`12:00:00,123` corpus:"LT FM Eval Time"/Evaluate_Time_2).
     if number != 9 {
         let clock = |c: &str| {
             let p: Vec<&str> = c.split(':').collect();
@@ -1110,7 +1110,7 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         let parts: Vec<&str> = clock.split(':').collect();
         let strict = parts.len() == 3 && parts.iter().all(|p| p.len() == 2);
         let f = match frac {
-            // Four digits keep the milliseconds: `13:45:06.1234` is 13:45:06.123 (types/date-time/Evaluate.al:209,233
+            // Four digits keep the milliseconds: `13:45:06.1234` is 13:45:06.123 (corpus:"LT DtT Evaluate"/Time_Format9
             // Time_Format9 `hms ms 4 digits`). Whether a fourth digit of 5 or more rounds up, and more digits, are not pinned.
             Some(f) if f.len() >= 4 && f.bytes().all(|b| b.is_ascii_digit()) => {
                 if f.len() == 4 && f.as_bytes()[3] < b'5' {
@@ -1149,8 +1149,8 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         return Ok(Parsed::Rejected);
     }
     // AM or PM after a blank, after a narrow no-break space (U+202F; Format itself writes a blank) or right after the
-    // number, in any case, and a narrow no-break space after it (format-evaluate/AjScalars.al:QR_Evaluate_Time_NarrowNoBreakSpace:
-    // `12:00:00~PM`, `12:00:00~pm`, `12:00:00PM`, `12:00:00 PM`, `12:00:00~PM~`; P86Eval.al `h:m[:s] AM|PM`).
+    // number, in any case, and a narrow no-break space after it (corpus:"LT AJ Scalars"/QR_Evaluate_Time_NarrowNoBreakSpace:
+    // `12:00:00~PM`, `12:00:00~pm`, `12:00:00PM`, `12:00:00 PM`, `12:00:00~PM~`; corpus:"LT P86 Eval Time" `h:m[:s] AM|PM`).
     let designated = t.strip_suffix('\u{202F}').unwrap_or(t);
     let (body, meridiem) = match designated
         .len()
@@ -1180,7 +1180,7 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         _ => (t, None),
     };
     // Two date-shaped texts read as a time with format number 0: `2021-12-19` is 20:21:12.19 (hhmm, seconds, hundredths) and
-    // `12/19/21` is 12:19:21 (format-evaluate/AjScalars.al:Evaluate_Time_FromDateText). Pinned for these exact shapes and
+    // `12/19/21` is 12:19:21 (corpus:"LT AJ Scalars"/Evaluate_Time_FromDateText). Pinned for these exact shapes and
     // values inside the clock only; anything else of that kind stays refused.
     let digits_at = |s: &str, at: &[usize]| {
         s.bytes()
@@ -1249,14 +1249,14 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         num(&body[..2], 2).zip(num(&body[2..], 2)).map(|(h, m)| (h, m, 0, 0))
     } else if body.len() == 6 && number == 0 {
         // `hhmmss` reads as hours, minutes and seconds and an hour from 24 is rejected (format-evaluate/
-        // AxEvaluateText.al:28-102: `085606`, `246000`), and so are minutes or seconds from 60 (record/
-        // Y70Probes.al:123-170 `086000`, `085960`).
+        // corpus:"LT AX Evaluate Text"/Evaluate_Time_DigitTexts_NoFormat, corpus:"LT AX Evaluate Text"/Evaluate_Time_DigitTexts_Format9, corpus:"LT AX Evaluate Text"/TryEvalTime, corpus:"LT AX Evaluate Text"/Evaluate_Time_Invalid_StatementForm: `085606`, `246000`), and so are minutes or seconds from 60 (record/
+        // corpus:"LT Y70 Probes"/EvaluateTime_DigitForms, corpus:"LT Y70 Probes"/DateToDateTime_Paths `086000`, `085960`).
         num(&body[..2], 2)
             .zip(num(&body[2..4], 2))
             .zip(num(&body[4..], 2))
             .map(|((h, m), s)| (h, m, s, 0))
     } else if (1..=2).contains(&body.len()) && number == 0 && body.bytes().all(|b| b.is_ascii_digit()) {
-        // One or two digits are an hour; 24 is rejected (AxEvaluateText.al:28-102: `23`, `5`, `24`).
+        // One or two digits are an hour; 24 is rejected (corpus:"LT AX Evaluate Text"/Evaluate_Time_DigitTexts_NoFormat, corpus:"LT AX Evaluate Text"/Evaluate_Time_DigitTexts_Format9, corpus:"LT AX Evaluate Text"/TryEvalTime, corpus:"LT AX Evaluate Text"/Evaluate_Time_Invalid_StatementForm: `23`, `5`, `24`).
         num(body, 2).map(|h| (h, 0, 0, 0))
     } else {
         None
@@ -1267,7 +1267,7 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
         ));
     };
     if let Some(pm) = meridiem {
-        // `0:30:00 AM` is 00:30:00 and `13:00:00 PM` is rejected (AjScalars.al:QR_Evaluate_Time_NarrowNoBreakSpace); an hour
+        // `0:30:00 AM` is 00:30:00 and `13:00:00 PM` is rejected (corpus:"LT AJ Scalars"/QR_Evaluate_Time_NarrowNoBreakSpace); an hour
         // of 0 with PM, 13 with AM and 14 to 23 are not pinned.
         if h == 0 && !pm {
             return Ok(if in_range(h, m, s) {
@@ -1295,7 +1295,7 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
 
 /// A date and time in UTC (`Value::DateTime`).
 ///
-/// Pinned by format-evaluate/P86Eval.al, codeunit "LT P86 Eval DateTime". Number 9 reads
+/// Pinned by corpus:"LT P86 Eval DateTime". Number 9 reads
 /// `yyyy-mm-dd[Thh:mm:ss[.f][Z|+hh:mm]]` (no zone means UTC) and the empty text, and rejects everything else. Number 0
 /// reads the same with `Z` or an offset, the empty text, `m/d/y h:mm[:ss] [AM|PM]` and the forms of `datetime_forms`; it
 /// rejects a time past 23:59:59, a day that does not exist and `0D`, `0T`, `0DT`. Not read: the ISO form without a zone in
@@ -1336,7 +1336,7 @@ fn datetime(text: &str, number: i64, today: Option<i32>) -> Result<Parsed, Signa
         None => {}
     }
     if iso && t.as_bytes().get(10) == Some(&b'T') {
-        // Without a zone it is rejected, and the statement form raises `The date is not valid.` (P86Eval.al:933-1110, `t2`
+        // Without a zone it is rejected, and the statement form raises `The date is not valid.` (corpus:"LT P86 Eval DateTime", `t2`
         // `2024-01-15T10:20:30` without a number and with 0).
         if !(t.ends_with(['Z', 'z']) || t[11..].contains(['+', '-'])) {
             return Ok(Parsed::RejectedWith("The date is not valid.", "DateInvalid"));
@@ -1366,8 +1366,8 @@ fn datetime(text: &str, number: i64, today: Option<i32>) -> Result<Parsed, Signa
 
 /// The RFC 1123 form of an HTTP date header, `Fri, 05 Sep 2025 14:23:45 GMT`, in number 0 (and without a number): read as UTC
 /// with `GMT` or `+0000`; a weekday that is not the date's is rejected without an error; without the weekday the text is rejected
-/// and the error is `The date is not valid.`, also when the result is used (format-evaluate/UfEvaluateJsonRfc.al:
-/// 19-60, :62-85; al-runner issue 6172). Number 9 rejects it (the ISO reader above). Another zone or offset, a one-digit day and
+/// and the error is `The date is not valid.`, also when the result is used (corpus:"LT UF Evaluate Json Rfc":
+/// 19-60, corpus:"LT UF Evaluate Json Rfc"/DateTime_Rfc1123, corpus:"LT UF Evaluate Json Rfc"/JsonArray_Texts; al-runner issue 6172). Number 9 rejects it (the ISO reader above). Another zone or offset, a one-digit day and
 /// a time or date out of range are not pinned: `None`, and the caller refuses.
 fn rfc1123(t: &str) -> Option<Parsed> {
     const MONTHS: [&str; 12] = [
@@ -1386,7 +1386,7 @@ fn rfc1123(t: &str) -> Option<Parsed> {
         return None;
     }
     if weekday.is_none() {
-        // Pinned by format-evaluate/UfEvaluateJsonRfc.al DateTime_Rfc1123 (was assumption `evaluate-rfc-date-time`).
+        // Pinned by corpus:"LT UF Evaluate Json Rfc" DateTime_Rfc1123 (was assumption `evaluate-rfc-date-time`).
         return Some(Parsed::RejectedLastError(
             "The date is not valid.".into(),
             "DateInvalid",
@@ -1398,7 +1398,7 @@ fn rfc1123(t: &str) -> Option<Parsed> {
     let weekday = DAYS.iter().position(|x| Some(*x) == weekday)? as i32 + 1;
     let v = crate::iso::parse_datetime(&format!("{y}-{month:02}-{d}T{clock}Z"))?;
     let day = crate::iso::parse_date(&format!("{y}-{month:02}-{d}"))?;
-    // Pinned by format-evaluate/UfEvaluateJsonRfc.al DateTime_Rfc1123 (was assumption `evaluate-rfc-date-time`).
+    // Pinned by corpus:"LT UF Evaluate Json Rfc" DateTime_Rfc1123 (was assumption `evaluate-rfc-date-time`).
     if crate::datefns::weekday(day) != weekday {
         return Some(Parsed::Rejected);
     }
@@ -1414,8 +1414,8 @@ fn is_blank_tabs(text: &str) -> bool {
 /// variable to evaluate into: `None` for any other type, a text that is no such value, or a form not pinned.
 pub fn read_text(ty: &crate::value::RtType, text: &str) -> Option<Value> {
     use crate::value::RtType as T;
-    // `Format(ClosingDate(D))` is `C` and the date (corpus types/date-time/DateFuncs.al:47 `C12/31/23`,
-    // format-evaluate/RandomFormat.al:432): the closing date of that day.
+    // `Format(ClosingDate(D))` is `C` and the date (corpus:"LT DtT DateFuncs"/ClosingNormal `C12/31/23`,
+    // corpus:"LT SyT Format Basic"/Format_DateTimeTypes): the closing date of that day.
     if let (T::Date, Some(rest)) = (ty, text.strip_prefix('C')) {
         return match date(rest, 0, None, None, false).ok()? {
             Parsed::Value(Value::Date(d, false)) => Some(Value::Date(d, true)),
@@ -1439,8 +1439,8 @@ pub fn read_text(ty: &crate::value::RtType, text: &str) -> Option<Value> {
 
 /// `Evaluate(Date, Text)` of a closing-date text of [`crate::format::closing_letter_text`] (the letter and mm/dd/yy) under a
 /// language whose letter is measured, `number` the format number when one is given. Pinned by
-/// localization/global-language/GlobalLanguageClosingDate.al:40 (`Ok := Evaluate(D, Txt)`) of the texts at :90, asserted at
-/// :166-172 (1030), :275-281 (1053) and the `Evaluate` lines of :177-257 (1031, 1036, 1044):
+/// corpus:"LT GL Closing Date"/TryEvaluate (`Ok := Evaluate(D, Txt)`) of the texts at corpus:"LT GL Closing Date"/Run, asserted at
+/// corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Danish1030 (1030), corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Swedish1053 (1053) and the `Evaluate` lines of corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_German1031, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_French1036, corpus:"LT GL Closing Date"/ClosingDate_FormatEvaluate_Norwegian1044 (1031, 1036, 1044):
 /// without a format number, with the result used, C and U in either case and upper-case S: `Some(Ok(Some(date)))` for the
 /// language's letter, `Some(Ok(None))` (false, the variable unchanged) for another language's letter. Format number 9 keeps its
 /// own rule, and so does a date part that does not read (`None`); the statement form, another number and a lower-case s refuse.
@@ -1468,8 +1468,8 @@ fn closing_in_language(c: &dyn Ctx, text: &str, number: Option<i64>) -> Option<R
 }
 
 /// A text of ASCII letters, digits and `-./` with letters, read with number 0, 9 or none: its failed Evaluate statement into a
-/// Date raises the Date-format error (types/date-time/Evaluate.al:188-197 Date_Evaluate_Raises `abc` with no number;
-/// types/P130EvaluateDate.al UN_Evaluate_Statement_NotADate_ByTarget on writer UN's corpus branch,
+/// Date raises the Date-format error (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises Date_Evaluate_Raises `abc` with no number;
+/// corpus:"LT P130 Evaluate Date" UN_Evaluate_Statement_NotADate_ByTarget on writer UN's corpus branch,
 /// commit d3bcc580: `not-a-date` with 9, 0 and the default, former assumption `evaluate-date-letters-statement` (pinned on corpus master since bump 1030)). Other texts and
 /// numbers are not pinned.
 fn letters_date_text(text: &str, number: i64) -> bool {
@@ -1490,6 +1490,30 @@ pub fn evaluate(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Resu
 /// (`System.EvaluateEnumVariable#1`: `enum_text` reads the shapes measured on such a variable).
 pub fn evaluate_variable(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     evaluate_with_max(c, a, false, None, false, Place::Variable)
+}
+
+/// `Evaluate` into an IsolationLevel variable of the routine's `var` section (`System.EvaluateIsolationLevelVariable#1`, al-sema
+/// `evaluate_id`): the target carries the shared member list of its declared type (`sysenum::isolation_level_members`), which
+/// `option_text::field` reads; the rest is [`evaluate`]. The shared list lives only during the call: the variable keeps its own,
+/// so a copy of it (into a Variant) is told apart as before.
+pub fn evaluate_isolation_level_variable(
+    c: &mut dyn Ctx,
+    r: Option<&mut Value>,
+    a: &mut [Value],
+) -> Result<Value, Signal> {
+    let own = match a.first() {
+        Some(Value::Option(o, members)) => {
+            let own = members.clone();
+            a[0] = Value::Option(*o, crate::sysenum::isolation_level_members());
+            Some(own)
+        }
+        _ => None,
+    };
+    let result = evaluate(c, r, a);
+    if let (Some(own), Some(Value::Option(o, _))) = (own, a.first()) {
+        a[0] = Value::Option(*o, own);
+    }
+    result
 }
 
 /// The fifth argument of `System.EvaluateOptionField#1` (al-sema `lower/call.rs`): where the fourth, the captions, comes from.
@@ -1549,7 +1573,7 @@ pub fn evaluate_memberless_var_option_element(
 
 /// `Evaluate` into an Option field that declares an OptionCaption (the lowering appends the captions as a comma list, or the
 /// OptionCaptionML property text and a fifth argument 1): the text names a member by its caption first, else by its name, else
-/// it is an ordinal of any size (corpus recordref-fieldref/P128EvalBasic.al:P128_Evaluate_IntoOptionField_NumericCaptions:
+/// it is an ordinal of any size (corpus:"LT P128 Eval Basic"/P128_Evaluate_IntoOptionField_NumericCaptions:
 /// with captions `1,2,3` the text `1` is the first member, `3` the third and `4` the ordinal 4; with `Ten,Twenty,Thirty` `twenty`
 /// is the second member, `Two` the third by its name and `Three` is rejected). Pinned by format-evaluate/
 /// OptionEvaluateCaptions.al:
@@ -1564,8 +1588,8 @@ pub fn evaluate_memberless_var_option_element(
 ///   InvalidOptionString (:330 ResultUnused_Errors).
 ///
 /// A field that declares no caption reads the same way with its member names as captions: a name in any case, else an ordinal of
-/// any size; with the result unused the error lists the names (record/filters/P68I_TransferEnumOption.al:303-332 `16`, `6`, `M9`;
-/// errors/P137OptionEvaluate.al:155-231 field Three).
+/// any size; with the result unused the error lists the names (corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_ValidateAndEvaluate `16`, `6`, `M9`;
+/// corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldWithoutCaption, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldResultUnused field Three).
 ///
 /// A rejected text gives `false` with the result used.
 pub fn evaluate_option_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
@@ -1601,7 +1625,7 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value,
     };
     let t = text.trim();
     // A field without a caption (fifth argument 2, the fourth its member names): an empty or blank text names a member
-    // declared as `" "`, not one declared as `""` (format-evaluate/AxFormatOption.al:208-211).
+    // declared as `" "`, not one declared as `""` (corpus:"LT AX Format Option"/BlankFirstMember_Evaluate).
     let no_caption = matches!(a.get(4), Some(Value::Integer(option_captions::NONE)));
     let same = |n: &str| {
         if t.is_empty() {
@@ -1634,7 +1658,7 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value,
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        // The code is pinned for a FieldRef (FMFields.al:510-511 `Draft `, ` Draft`), the text is not.
+        // The code is pinned for a FieldRef (corpus:"LT FM Fields Tests"/FieldRef_Evaluate_Option_1 `Draft `, ` Draft`), the text is not.
         None if text.as_str() != t || text.chars().any(char::is_control) => {
             Err(Signal::Error(Box::new(crate::native::unpinned_text_error(
                 "InvalidOptionString",
@@ -1661,13 +1685,13 @@ fn evaluate_with(c: &mut dyn Ctx, a: &mut [Value], variable_option: bool) -> Res
     evaluate_with_max(c, a, variable_option, None, false, Place::Other)
 }
 
-/// `Evaluate` into a Text or a Code (corpus recordref-fieldref/P128EvalBasic.al:P128_Evaluate_IntoText,
+/// `Evaluate` into a Text or a Code (corpus:"LT P128 Eval Basic"/P128_Evaluate_IntoText,
 /// P128_Evaluate_IntoCode, P128_Evaluate_IntoCode_ResultUnused, P128_Evaluate_IntoShortText_ResultUnused): a Text takes the
 /// text as written (blanks kept), a Code takes it trimmed and in capitals; text that is too long for the variable gives
 /// `false` when the result is used and the length error (with the text as given) when it is not, and the variable keeps
 /// its value. A format number is not pinned.
 fn text_or_code(c: &mut dyn Ctx, a: &Value, text: &str, number: i64, max: Option<u32>) -> Result<Parsed, Signal> {
-    // The numbers 0, 1, 2 and 9 read a Text and a Code alike (format-evaluate/EvaluateTextCodeDecimal.al:
+    // The numbers 0, 1, 2 and 9 read a Text and a Code alike (corpus:"LT EVT Tests":
     // Text_FormatNumbers, Code_FormatNumbers); the others are not pinned.
     if !matches!(number, 0 | 1 | 2 | 9) {
         return unsupported(format!(
@@ -1695,7 +1719,7 @@ fn text_or_code(c: &mut dyn Ctx, a: &Value, text: &str, number: i64, max: Option
                 crate::ops::shown_in_length_error(text)
             );
             // With the result used the call answers false and leaves this error as the last one (format-evaluate/
-            // EvaluateTextCodeDecimal.al:Code_FormatNumbers `tooLong0Ok` No with `tooLong0Err`).
+            // corpus:"LT EVT Tests"/Code_FormatNumbers `tooLong0Ok` No with `tooLong0Err`).
             if c.ret_used() {
                 c.set_last_error(crate::native::AlError {
                     message,
@@ -1738,10 +1762,10 @@ pub fn evaluate_typed(
 }
 
 /// The tail of the error for an unknown table name: a space, then each part after a real backslash and six spaces, the last one after
-/// four spaces (xmlports/shapes-properties/Y88XmlPortProbes.al:209 and :241; W4PlatformAndMeta.al:706 pins the head up to the backslash).
+/// four spaces (corpus:"LT Y88 XmlPort Probes"/Y88_EvaluateTableFilter_UnqualifiedErrorText, corpus:"LT Y88 XmlPort Probes"/Y88_XmlPortImport_UnqualifiedFilterErrorText; corpus:"W4 Platform Tests"/TableFilterEvaluate_ErrorsAsStatement pins the head up to the backslash).
 const METADATA_NOT_FOUND_TAIL: &str = " \\      The metadata object Table -1 was not found.\\      The application might be incompatible with the current compiler. Please unpublish the application that contains the application object Table -1 and republish it. \\      Or, run a technical upgrade of the application database with the 'Force' flag set.\\    ";
 
-/// `Evaluate(TableFilterField, Text)` (al-runner issues 5998 and 6006), pinned by record/W4PlatformAndMeta.al (writer SI:
+/// `Evaluate(TableFilterField, Text)` (al-runner issues 5998 and 6006), pinned by corpus:"W4 Platform Tests" (writer SI:
 /// TableFilterEvaluate_AcceptedForms, _RejectedForms, _ErrorsAsStatement, _StoredValue; writer SR: TableFilterEvaluate_SeveralCodeFields,
 /// _SrMultiFieldForms, _SrSecondFieldTypes, _SrExpressionForms, _SrRejectedForms, _SrStoredSpaceValue). The text is
 /// `<table>: <field>=<filter>,<field>=<filter>`: the table by its name in any casing, quoted or by number (not by caption); `:`
@@ -1786,7 +1810,7 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
         .unwrap_or(table);
     let def = match c.table_filter_table(table) {
         Some(Ok(Some(def))) => def,
-        // An unknown table name: the whole text is pinned by xmlports/shapes-properties/Y88XmlPortProbes.al:209 (Y88_EvaluateTableFilter_
+        // An unknown table name: the whole text is pinned by corpus:"LT Y88 XmlPort Probes"/Y88_EvaluateTableFilter_UnqualifiedErrorText (Y88_EvaluateTableFilter_
         // UnknownTableErrorText, 27-29), see METADATA_NOT_FOUND_TAIL.
         Some(Ok(None)) if table.parse::<i64>().is_err() => {
             return reject(c, METADATA_NOT_FOUND_TAIL, "Evaluate:MetadataNotFound");
@@ -1815,7 +1839,7 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
             // A second condition without '=': false and no error (`missing_equals_second`). The first condition without '=',
             // and the error as a statement, are not pinned.
             // The thousands comma of an unquoted Decimal `>=100,000` cuts the condition: the whole text is the error
-            // (format-evaluate/tablefilter-stored/TableFilterStoredText.al TableFilter_Decimal_UnquotedGroupedGE, a statement).
+            // (corpus:"LT TF Stored Test" TableFilter_Decimal_UnquotedGroupedGE, a statement).
             if !ret_used && i > 0 && crate::evaluate_table_filter_forms::grouped_split_error(all_parts[i - 1], part) {
                 return reject(c, "", "Evaluate");
             }
@@ -1854,7 +1878,7 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
                 }
             }
         };
-        // A field by its number when no name or caption matches (types/TestTableFilterEvaluate.al:26-36
+        // A field by its number when no name or caption matches (corpus:"TableFilter Evaluate Tests"/TableFilter_Evaluate_NumericIds_NormalizesValue
         // TableFilter_Evaluate_NumericIds_NormalizesValue: `67021: 2=1`). A number no field has is not pinned.
         let found = match found {
             None if !field.is_empty() && field.chars().all(|ch| ch.is_ascii_digit()) => {
@@ -1916,7 +1940,7 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
 }
 
 /// The filter `value` of a TableFilter condition on field `f` as the stored text gives it back, `Ok(Err(text))` with the error
-/// text after `can't be evaluated into type TableFilter.`, or a refusal for a form no test pins (record/W4PlatformAndMeta.al):
+/// text after `can't be evaluated into type TableFilter.`, or a refusal for a form no test pins (corpus:"W4 Platform Tests"):
 /// - a value starting `'`: a comma inside cut it at the split, `An single quote (') is missing.` (`single_quoted_comma`); a Code
 ///   value in quotes is unquoted, kept in quotes when it holds `|` (`single_quoted_space`, `single_quoted_pipe`); a Code value in
 ///   double quotes is unquoted (`double_quoted_value`);
@@ -1952,7 +1976,7 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
             && s.split(' ')
                 .all(|w| !w.is_empty() && w.chars().all(|ch| ch.is_ascii_alphanumeric()))
     };
-    // Forms stored as pinned by format-evaluate/tablefilter-stored/TableFilterStoredText.al (al-runner issues 7188 and 7190).
+    // Forms stored as pinned by corpus:"LT TF Stored Test" (al-runner issues 7188 and 7190).
     let ordinals: Option<Vec<i32>> = match &f.options {
         Ok(Some(m)) => Some(m.iter().map(|x| x.0).collect()),
         _ => None,
@@ -2049,7 +2073,7 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
             if v.strip_prefix("<>").is_some_and(int) || v.split('|').all(range) {
                 return Ok(Ok(v.to_string()));
             }
-            // A number in quotes is stored without them (Y67XpTableFilter.al:207 `Id='1'` gives `Id=1`).
+            // A number in quotes is stored without them (corpus:"LT Y67 TF Tests"/TableFilterField_Evaluate_Forms `Id='1'` gives `Id=1`).
             if let Some(n) = v
                 .strip_prefix('\'')
                 .and_then(|w| w.strip_suffix('\''))
@@ -2058,7 +2082,7 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
                 return Ok(Ok(n.to_string()));
             }
             // An alternative after `|` that reads as another condition, `<name>=...`: the name is the bad Integer
-            // (Y67XpTableFilter.al:206 `Id=1..5|Note=a`, `The value "Note" can't be evaluated into type Integer.`).
+            // (corpus:"LT Y67 TF Tests"/TableFilterField_Evaluate_Forms `Id=1..5|Note=a`, `The value "Note" can't be evaluated into type Integer.`).
             let (first, rest) = v.split_once('|').unwrap_or((v, ""));
             if range(first) {
                 if let Some((name, _)) = rest
@@ -2101,9 +2125,9 @@ fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Resul
                 return Ok(Ok(v.to_string()));
             }
             match crate::evaluate_table_filter_member::member_filter(members, v) {
-                // One Option member: W4PlatformAndMeta.al. Enum members by name, caption or ordinal, lists, `<>` and ranges of
-                // Option and Enum members: format-evaluate/tablefilter-neutral/TableFilterEnumForms.al:253
-                // TableFilterEvaluate_EnumMemberForms, :277 _EnumExpressions, :301 _OptionExpressions, :317 _EnumRoundTrip.
+                // One Option member: corpus:"W4 Platform Tests". Enum members by name, caption or ordinal, lists, `<>` and ranges of
+                // Option and Enum members: corpus:"LT R6951 Tests"/TableFilterEvaluate_EnumMemberForms
+                // TableFilterEvaluate_EnumMemberForms, corpus:"LT R6951 Tests"/TableFilterEvaluate_EnumExpressions _EnumExpressions, corpus:"LT R6951 Tests"/TableFilterEvaluate_OptionExpressions _OptionExpressions, corpus:"LT R6951 Tests"/TableFilterEvaluate_EnumRoundTrip _EnumRoundTrip.
                 Some(r) => Ok(r),
                 None => refuse(),
             }
@@ -2124,7 +2148,7 @@ fn store_table_filter(a: &mut [Value], text: &str) -> Value {
 }
 
 /// `Evaluate(RecordId, Text)`: a table name and the primary key after a colon, or only the table name; the empty text gives the
-/// blank RecordId, also for one that is not blank (format-evaluate/EvaluateRecordIdComposite.al:Evaluate_IntoSetRecordId
+/// blank RecordId, also for one that is not blank (corpus:"LT EVR Tests"/Evaluate_IntoSetRecordId
 /// `emptyResult`, `emptyUnusedResult`). A text that names no table, has more key values than the key has fields or holds a value that
 /// is none of its field's type is rejected: with the result used the answer is false, the RecordId stays as it was and the error is the
 /// last error; with the result unused the error is raised (`garbageResult`, `garbageUnusedErr`, Evaluate_WrongNumberOfValues). The
@@ -2142,7 +2166,7 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) -> 
             other => Err(other),
         }
     };
-    // A text of blanks is the empty text (recordref-fieldref/N582EvalFieldRefUnused.al:87 `blank`, :97-99: no error, the blank RecordId).
+    // A text of blanks is the empty text (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText `blank`, corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText: no error, the blank RecordId).
     let new = if text.trim().is_empty() {
         crate::value::LibraryValue::Empty
     } else {
@@ -2162,7 +2186,7 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) -> 
         }
     };
     // The variable gets a RecordId of its own: another variable assigned from it keeps its value
-    // (format-evaluate/EvaluateRecordIdComposite.al:Evaluate_IntoSetRecordId, `Rid := Start` then Evaluate(Rid, ...)).
+    // (corpus:"LT EVR Tests"/Evaluate_IntoSetRecordId, `Rid := Start` then Evaluate(Rid, ...)).
     a[0] = Value::Library(
         crate::library_kind::LibraryKind::RecordId,
         std::rc::Rc::new(std::cell::RefCell::new(new)),
@@ -2172,7 +2196,7 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) -> 
 
 /// `Evaluate(FieldRef, Text)`: the field takes the value the text reads as for the field's type, a Text or Code that is too
 /// long for it, or a text that is no value, gives `false` and leaves the field (corpus errors/lt-ms-refusals-128/
-/// P128EvalFieldRef.al: a Text, Code, Integer, Decimal, Boolean, Date and Option field, with the result used). A failure
+/// corpus:"LT P128 Eval FieldRef": a Text, Code, Integer, Decimal, Boolean, Date and Option field, with the result used). A failure
 /// with the result unused is pinned for an Integer field only (it raises the error of the type), and an Option field with an
 /// OptionCaption is not pinned and stays refused.
 fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value, Signal> {
@@ -2182,7 +2206,7 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
     };
     let current = target.rec.borrow().fields[target.pos].clone();
     // With the result unused a text that is no value raises the error of the type and leaves the field, as for a variable
-    // (format-evaluate/EvaluateRecordIdComposite.al:Evaluate_IntoFieldRef `invalidUnusedErr`, an Integer field;
+    // (corpus:"LT EVR Tests"/Evaluate_IntoFieldRef `invalidUnusedErr`, an Integer field;
     // recordref-fieldref/N582EvalFieldRefUnused.al:71-169: Decimal, Date, Boolean, Code, Text, an Option without an
     // OptionCaption and Integer; :218-249 N582_Evaluate_FieldRef_Guid_Statement, a Guid: the spellings, `abc` and an empty
     // text give InvalidGuidFormat and keep the field; :251-332 BigInteger, Time, DateTime, DateFormula and Duration; :334-364
@@ -2222,7 +2246,7 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
     };
     // An Option field with an OptionCaption reads as `evaluate_option_field` does: the empty text, a blank and NUL name the blank
     // member, an ordinal of any size is kept, a member name or a caption names its member, and every other text raises
-    // InvalidOptionString with the result unused (format-evaluate/format-matrix/FMFields.al:467-521 FieldRef_Evaluate_Option_1,
+    // InvalidOptionString with the result unused (corpus:"LT FM Fields Tests"/FieldRef_Evaluate_Option_1 FieldRef_Evaluate_Option_1,
     // corpus PR 1256; al-runner issue 7472).
     if let (Some(captions), Value::Option(..)) = (&target.option_captions, &current) {
         let text = match crate::native::text_of(&a[1]) {
@@ -2242,7 +2266,7 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
         return Ok(ok);
     }
     let mut tmp = vec![current, a[1].clone(), Value::Integer(number as i32)];
-    // A Date field names any text in the date error, letters too (N582EvalFieldRefUnused.al:92, `abc`).
+    // A Date field names any text in the date error, letters too (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText, `abc`).
     let ok = evaluate_with_max(c, &mut tmp, !target.option_caption, max, true, Place::Other)?;
     if matches!(ok, Value::Boolean(true)) {
         let v = crate::ops::convert(tmp.swap_remove(0), &target.ty)?;
@@ -2253,7 +2277,7 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
 
 /// One value of the key text of `Evaluate(RecordId, Text)`: read as `Evaluate` reads a variable of type `ty`, and a text that is
 /// no value raises the error of that type (a Date says so for any text), whether the caller uses the result or not; the caller
-/// turns the error into the last error when it does (corpus format-evaluate/EvaluateRecordIdComposite.al:
+/// turns the error into the last error when it does (corpus:"LT EVR Tests":
 /// Evaluate_WrongNumberOfValues `badInteger`, `badEnum`, `badDate`, `codeTooLong`). The caller sets the context to "result unused".
 pub fn evaluate_key_part(c: &mut dyn Ctx, ty: &crate::value::RtType, text: &str, number: i64) -> Result<Value, Signal> {
     let max = match ty {
@@ -2289,16 +2313,16 @@ fn pinned_number(number: i64, target: &Value, variable_option: bool) -> Option<i
         || (matches!(number, 1 | 2) && matches!(target, Value::Text(_) | Value::Code(_)))
         || (matches!(number, 1..=3) && matches!(target, Value::Duration(_)))
         || matches!(target, Value::Date(..))
-        // An Option variable reads number 2 as 0 (format-evaluate/OptionEvaluateCaptions.al:270 FormatNumber
+        // An Option variable reads number 2 as 0 (corpus:"LT Option Evaluate Captions"/FormatNumber FormatNumber
         // `var 2 lower`).
         || (number == 2 && variable_option && matches!(target, Value::Option(..)))
-        // An Enum reads number 2 as 0 (format-evaluate/format-matrix/FMOptionBlankEnum.al:127 `evf2_empty`, :133, :139).
+        // An Enum reads number 2 as 0 (corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat#'evf2_empty' `evf2_empty`, corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat).
         || (number == 2 && matches!(target, Value::Enum(..)))
-        // So do the platform's option types (format-evaluate/SoEvaluateSystemOptions.al:264 Format9 `f2 1`).
+        // So do the platform's option types (corpus:"LT SO Eval ObjectType"/Format9 Format9 `f2 1`).
         || (number == 2 && matches!(target, Value::Option(_, m) if crate::system_option_eval::reads(m)))
         // Number 10 is the bookmark of a RecordId (`into_record_id`).
         || (number == 10 && matches!(target, Value::Library(crate::library_kind::LibraryKind::RecordId, _)));
-    // A Text, an Integer and a Guid read number 10 as the default (format-evaluate/Y49RecordIdFormat10.al:265-301
+    // A Text, an Integer and a Guid read number 10 as the default (corpus:"LT Y49 RecordId Format10"/Evaluate10_OtherTargets, corpus:"LT Y49 RecordId Format10"/ObsStmtRecId
     // `text` `Yes [x]`, `integer` `Yes 12`, `guid`, also as a statement).
     if number == 10 && matches!(target, Value::Text(_) | Value::Integer(_) | Value::Guid(_)) {
         return Some(0);
@@ -2316,7 +2340,7 @@ fn evaluate_with_max(
     place: Place,
 ) -> Result<Value, Signal> {
     // A Guid source reads as its text `{XXXXXXXX-...}`: into a Text, a Code and a Guid (types/duration/
-    // E_Guid.al:224-311). Other sources that are not text are not pinned.
+    // corpus:"LT P85 Guid To Text"/Evaluate_Text_From_Guid, corpus:"LT P85 Guid To Text"/Evaluate_Guid_From_Text_Forms, corpus:"LT P85 Guid To Text"/Evaluate_Text_From_Guid_TryFunction). Other sources that are not text are not pinned.
     let text = match &a[1] {
         Value::Guid(g) => Some(crate::text::Txt::from(crate::format::format_guid(g))),
         other => crate::native::text_of(other),
@@ -2343,7 +2367,7 @@ fn evaluate_with_max(
     if matches!(&a[0], Value::Library(name, _) if name == "TableFilter") {
         return into_table_filter(c, a, &text, number);
     }
-    // Into a JsonArray, without a format number (format-evaluate/UfEvaluateJsonRfc.al:88-194); with one it is not pinned.
+    // Into a JsonArray, without a format number (corpus:"LT UF Evaluate Json Rfc"/JsonArray_Texts, corpus:"LT UF Evaluate Json Rfc"/JsonArray_UsedAfterEvaluate); with one it is not pinned.
     if matches!(&a[0], Value::Library(name, _) if name == "JsonArray") {
         if a.len() > 2 {
             return unsupported("Evaluate into a JsonArray with a format number (not pinned)");
@@ -2378,7 +2402,7 @@ fn evaluate_with_max(
         Value::Guid(_) => guid(&text)?,
         // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
         // empty text, two characters and more (`AB`, `65`, `256`, `-1`, `a b`, `1D`) are rejected (format-evaluate/format-matrix/
-        // FMEvalChar.al, corpus PR 1256). A character outside the 16-bit range is not pinned.
+        // corpus:"LT FM Eval Char", corpus PR 1256). A character outside the 16-bit range is not pinned.
         Value::Char(_) if matches!(number, 0 | 9) => {
             let mut chars = text.chars();
             match (chars.next(), chars.next()) {
@@ -2394,13 +2418,13 @@ fn evaluate_with_max(
             }
         }
         Value::Byte(_) if number == 0 => byte_or_char(&a[0], &text)?,
-        // Every number but 9 reads a Date as the default does (types/date-time/Evaluate.al:Date_Other_Formats `fmt 1` to `fmt 8`,
+        // Every number but 9 reads a Date as the default does (corpus:"LT DtT Evaluate"/Date_Other_Formats `fmt 1` to `fmt 8`,
         // `fmt 10`, `fmt -1`; types/P130EvaluateDate.al:P130_EvaluateDate_EveryFormat_*).
         // Evaluate reads a TAB, two TABs and one space as the empty date (corpus master, corpus PR 871:
-        // format-evaluate/Np4Misc.al NP4_Evaluate_Tab_Date). Pinned for
+        // corpus:"LT NP4 Misc Tests" NP4_Evaluate_Tab_Date). Pinned for
         // Evaluate only: `read_text` and the other readers of `date` do not take it.
         Value::Date(..) if number != 9 && is_blank_tabs(&text) => Parsed::Value(Value::Date(0, false)),
-        // In German `T` is no date (format-evaluate/format-matrix/FMEvalDate.al:376-378, corpus PR 1250).
+        // In German `T` is no date (corpus:"LT FM Eval Date"/Evaluate_Date_de_1, corpus PR 1250).
         Value::Date(..) if text.as_str() == "T" && c.language() == 1031 => Parsed::Rejected,
         Value::Date(..) => date(
             &text,
@@ -2412,8 +2436,8 @@ fn evaluate_with_max(
         Value::Time(_) => time(&text, number)?,
         Value::DateTime(_) => datetime(&text, number, c.today_day())?,
         // The text is kept as written once it is a form the runtime can calculate with
-        // (types/TestDateFormulaContracts.al:21-139); what Format prints is docs/probes-needed.md.
-        // `Evaluate(V, '1.2.3.4')`: the four-part form (session-system/TestMiscTypes.al:44-80).
+        // (corpus:"Test DateFormula Contracts"); what Format prints is docs/probes-needed.md.
+        // `Evaluate(V, '1.2.3.4')`: the four-part form (corpus:"Test Misc Types"/Version_Major_ReturnsPositive, corpus:"Test Misc Types"/Version_Minor_ReturnsMinor, corpus:"Test Misc Types"/Version_Revision_ReturnsRevision, corpus:"Test Misc Types"/CompanyProperty_DisplayName_ReturnsText).
         Value::Library(crate::library_kind::LibraryKind::Version, cell) => {
             let parts: Vec<&str> = text.split('.').collect();
             let nums: Option<Vec<i32>> = parts
@@ -2437,25 +2461,25 @@ fn evaluate_with_max(
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,
         // The blank-like texts store the empty formula; garbage fails and leaves the value
-        // (types/TestDateFormulaDurationFormatContracts.al:28-74, TestDateFormulaEvaluateLeftoversContracts.al).
-        // The letters of the global language (format-evaluate/Y62DateFormulaFormat.al, `date_formula_language`).
+        // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Leftovers").
+        // The letters of the global language (corpus:"LT Y62 DateFormula Format", `date_formula_language`).
         // A comparison operator before a slashed date is no formula, with the result used: Filter Tokens.MakeDateFilter gives
         // `<=11/09/26`, `>=11/09/26` and `<=11/09/2026` back unchanged, which needs its Evaluate into a DateFormula to answer
-        // false (format-evaluate/Y71EvaluateDashedDates.al FilterTokens_MakeDateFilter_OperatorTexts, corpus PR 1247; System
+        // false (corpus:"LT Y71 Evaluate Dashed Dates" FilterTokens_MakeDateFilter_OperatorTexts, corpus PR 1247; System
         // Application Filter Tokens Impl.ResolveDateFilterToken). The statement form is not pinned.
         Value::DateFormula(_) if c.ret_used() && date_forms::operator_before_slashed_date(&text) => Parsed::Rejected,
         Value::DateFormula(_) => {
             match crate::date_formula_language::evaluate(&text, c.language(), number, c.ret_used())? {
                 crate::datefns::Evaluated::Stored(f) => Parsed::Value(Value::DateFormula(f)),
-                // A statement form raises the formula's error (types/date-time/DateFormulaEdges.al:SignsAndDigits_ErrorTexts).
+                // A statement form raises the formula's error (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts).
                 crate::datefns::Evaluated::Rejected(Some(m)) if !c.ret_used() => {
                     return crate::native::raise(m, "Evaluate");
                 }
                 crate::datefns::Evaluated::Rejected(_) => Parsed::Rejected,
                 crate::datefns::Evaluated::Failed(m) if !c.ret_used() => return crate::native::raise(m, "Evaluate"),
                 // With the result used, both errors of this kind answer false and leave the value
-                // (types/date-time/P128CalcDateForms.al:154-169: date texts, "should include a
-                // time unit"; types/date-time/P131CalcDate.al:140,152: `<1D>+`, "should include a number").
+                // (corpus:"LT P128 CalcDate Forms"/P128_Evaluate_DateFormula_DateText: date texts, "should include a
+                // time unit"; corpus:"LT P131 CalcDate"/P131_EvaluateDateFormula_OddBrackets#'<1D>+': `<1D>+`, "should include a number").
                 crate::datefns::Evaluated::Failed(_) => Parsed::Rejected,
             }
         }
@@ -2483,8 +2507,8 @@ fn evaluate_with_max(
             }
             other => other,
         },
-        // The error of a failed statement form (session-system/TestProbeSessionMiscContracts.al:Arithmetic_ErrorTexts,
-        // `evaluate_int_overflow_statement`; types/TestProbeScalarContracts.al:Evaluate_BooleanFailureError).
+        // The error of a failed statement form (corpus:"PA Misc Contracts"/Arithmetic_ErrorTexts,
+        // `evaluate_int_overflow_statement`; corpus:"PA Scalar Contracts"/Evaluate_BooleanFailureError).
         Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_)
             if matches!(
                 a[0],
@@ -2507,36 +2531,36 @@ fn evaluate_with_max(
                 _ => "Boolean",
             };
             // A Boolean's error shows a TAB, two TABs or a space as the empty value `""` (corpus master, corpus PR 871:
-            // format-evaluate/Np4Misc.al NP4_Evaluate_Tab_Boolean).
+            // corpus:"LT NP4 Misc Tests" NP4_Evaluate_Tab_Boolean).
             // Integer and Decimal show them as written (NP4_Evaluate_Tab_Integer, _Decimal).
             let text = if ty == "Boolean" && is_blank_tabs(&text) {
                 String::new()
             } else {
                 text.to_string()
             };
-            // In German the text is pinned for Decimal only (format-evaluate/EvalDecimalDe.al:
+            // In German the text is pinned for Decimal only (corpus:"LT P175 Eval Dec De":
             // P175_De_StatementErrorText, P175_De_Format9StatementErrorText).
             match (c.session_locale().map(|l| l.0), ty) {
-                // ... and Boolean (errors/WcUnpinnedSingles.al:79-113 `vielleicht`).
+                // ... and Boolean (corpus:"LT WC Unpinned Singles"/WC_Evaluate_Boolean_German, corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey `vielleicht`).
                 (Some(1031), "Decimal" | "Boolean") => crate::native::raise(
                     format!("Der Wert „{text}“ kann nicht in Typ {ty} ausgewertet werden."),
                     "Evaluate",
                 ),
-                // The code of the other types is pinned (format-evaluate/format-matrix/FMEvalInteger.al:370-447, FMEvalDateTime.al:372-442,
+                // The code of the other types is pinned (corpus:"LT FM Eval Integer"/Evaluate_Integer_de_1, corpus:"LT FM Eval Integer"/Evaluate_Integer_de_2, corpus:"LT FM Eval DateTime"/Evaluate_DateTime_de_1, corpus:"LT FM Eval DateTime"/Evaluate_DateTime_de_2,
                 // corpus PRs 1249 and 1250), the German text is not.
                 (Some(1031), _) => Err(Signal::Error(Box::new(crate::native::unpinned_text_error(
                     "Evaluate",
                     "the German text of the Evaluate error of a number, a Time or a DateTime",
                 )))),
-                // format-evaluate/EvalLanguageBoolean.al EL_Errors_NLB_2067, _NLD_1043, _FRA_1036, _DAN_1030 (the quotes of the
+                // corpus:"LT EL Evaluate Language" EL_Errors_NLB_2067, _NLD_1043, _FRA_1036, _DAN_1030 (the quotes of the
                 // French text are « and » with a no-break space inside).
                 (Some(n @ (1030 | 1036 | 1043 | 2067)), "Boolean") => raise_boolean_error(n, &text),
                 // Under 1044 and 1053 only the form with the result used is pinned (localization/global-language/
-                // GlobalLanguageBoolean.al:217-274); the error text of the statement form is not.
+                // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053); the error text of the statement form is not.
                 (Some(n @ (1044 | 1053)), "Boolean") if number == 0 => unsupported(format!(
                     "the error of Evaluate into a Boolean under GlobalLanguage {n} (not measured)"
                 )),
-                // The flag hides the text (errors/last-error/P70_02LastErrFlag.al:Flag_EvaluateAndOverflow
+                // The flag hides the text (corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow
                 // `eval_int|true`, `eval_int_var|true`); for the other types it is not pinned.
                 (_, "Integer") => crate::native::raise_redacted(
                     format!("The value \"{text}\" can't be evaluated into type {ty}."),
@@ -2551,7 +2575,7 @@ fn evaluate_with_max(
         }
         // The error of a rejected date that looks like one (P86Eval.al:Dflt3_Error_FNone, Fmt03_Error_F0, Fmt93_Error_F9: the same
         // text as a date filter gives, SetFilter on a Date).
-        // In English every text gives this error (format-evaluate/Y49EvaluateDateBlanks.al:79-205: blanks,
+        // In English every text gives this error (corpus:"LT Y49 Evaluate Date Blanks": blanks,
         // `,`, `_`, `!`, with and without number 9).
         Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_)
             if matches!(a[0], Value::Date(..))
@@ -2560,17 +2584,17 @@ fn evaluate_with_max(
                     || text
                         .bytes()
                         .all(|b| b.is_ascii_digit() || matches!(b, b'-' | b'.' | b'/'))
-                    // A TAB inside an ISO date with format 9 (corpus master, corpus PR 886: EvaluateDateFormat9Space.al:114-120).
+                    // A TAB inside an ISO date with format 9 (corpus master, corpus PR 886: corpus:"LT Y7 Evaluate Date Fmt9 Space"/Y7_EvaluateDate_Format9_WhiteSpaceAround).
                     || (number == 9 && text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'-' | b'\t')))
                     || letters_date_text(&text, number)) =>
         {
-            // Letters alone with no number are pinned on master (types/date-time/Evaluate.al:188-197 Date_Evaluate_Raises `abc`,
-            // errors/last-error/P70_02LastErrFlag.al:286 `notadate`); number 9 and letters with `-./` wait for the
+            // Letters alone with no number are pinned on master (corpus:"LT DtT Evaluate"/Date_Evaluate_Raises Date_Evaluate_Raises `abc`,
+            // corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow `notadate`); number 9 and letters with `-./` wait for the
             // branch pin.
-            // Number 9 and letters with `-./`: pinned by types/P130EvaluateDate.al
+            // Number 9 and letters with `-./`: pinned by corpus:"LT P130 Evaluate Date"
             // UN_Evaluate_Statement_NotADate_ByTarget (was assumption `evaluate-date-letters-statement`).
-            // In German (format-evaluate/EvalLastError.al:463-481, BT_Evaluate_DottedDate_Language1031). Another
-            // language is not pinned. The flag hides the text in English (P70_02LastErrFlag.al:Flag_EvaluateAndOverflow
+            // In German (corpus:"LT SyT Evaluate"/BT_Evaluate_DottedDate_Language1031, BT_Evaluate_DottedDate_Language1031). Another
+            // language is not pinned. The flag hides the text in English (corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow
             // `eval_date|true`); its German text is not pinned.
             match c.language() {
                 1033 => crate::native::raise_redacted(
@@ -2589,10 +2613,10 @@ fn evaluate_with_max(
                 n => unsupported(format!("the Evaluate error of a Date in the language {n} (not pinned)")),
             }
         }
-        // With format 9 (types/date-time/Evaluate.al:640-661 `eval 3000000000 fmt 9`) and 0 (format-evaluate/
-        // Y49EvaluateDateBlanks.al:251-297 `abc`). With another format it is not pinned.
-        // In German the code is pinned and the text is not (format-evaluate/format-matrix/FMEvalDuration.al:375-433,
-        // FMEvalDate.al:442 `March 9, 2026`, corpus PR 1250).
+        // With format 9 (corpus:"LT DtT Evaluate"/FormatDurationErr, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan `eval 3000000000 fmt 9`) and 0 (format-evaluate/
+        // corpus:"LT Y49 Evaluate Date Blanks"/EvalStmt_Duration_Number0, corpus:"LT Y49 Evaluate Date Blanks"/TryEvalDf, corpus:"LT Y49 Evaluate Date Blanks"/TryEvalCh, corpus:"LT Y49 Evaluate Date Blanks"/TryEvalBi `abc`). With another format it is not pinned.
+        // In German the code is pinned and the text is not (corpus:"LT FM Eval Duration"/Evaluate_Duration_de_1, corpus:"LT FM Eval Duration"/Evaluate_Duration_de_2,
+        // corpus:"LT FM Eval Date"/Evaluate_Date_de_2 `March 9, 2026`, corpus PR 1250).
         Parsed::Rejected if matches!(a[0], Value::Duration(_) | Value::Date(..)) && c.language() == 1031 => {
             Err(Signal::Error(Box::new(crate::native::unpinned_text_error(
                 "Evaluate",
@@ -2603,7 +2627,7 @@ fn evaluate_with_max(
             format!("The value \"{text}\" can't be evaluated into type Duration."),
             "Evaluate",
         ),
-        // GetLastErrorText(true) leaves the text (errors/last-error/LastErrorFlagRuntimeCodes.al:238, :248).
+        // GetLastErrorText(true) leaves the text (corpus:"ERR LastErr Codes Test"/Conversions_ExcludeFlag).
         Parsed::Rejected if matches!(a[0], Value::Guid(_)) => {
             crate::native::raise_same_text(crate::native::INVALID_GUID_FORMAT, "InvalidGuidFormat")
         }
@@ -2617,7 +2641,7 @@ fn evaluate_with_max(
 mod tests {
     use super::*;
 
-    /// Corpus master (corpus PR 871) format-evaluate/Np4Misc.al NP4_Evaluate_Tab_Date: a TAB, two TABs and a space read as
+    /// Corpus master (corpus PR 871) corpus:"LT NP4 Misc Tests" NP4_Evaluate_Tab_Date: a TAB, two TABs and a space read as
     /// the empty date in format 0.
     #[test]
     fn tabs_and_a_space_read_as_the_empty_date() {
@@ -2638,7 +2662,7 @@ mod tests {
         }
     }
 
-    /// types/date-time/Evaluate.al:209,233 Time_Format9: `13:45:06.1234` with format 9 is 13:45:06.123; a fourth digit of 5 or
+    /// corpus:"LT DtT Evaluate"/Time_Format9 Time_Format9: `13:45:06.1234` with format 9 is 13:45:06.123; a fourth digit of 5 or
     /// more and longer fractions are refused (rounding not pinned).
     #[test]
     fn a_time_with_four_digits_of_a_second_keeps_the_milliseconds() {
@@ -2656,7 +2680,7 @@ mod tests {
         }
     }
 
-    // format-evaluate/P86Eval.al, codeunit "LT P86 Eval Integer"
+    // corpus:"LT P86 Eval Integer"
     #[test]
     fn integers_read_spaces_signs_and_grouping_by_format_number() {
         let int = |s: &str, n: i64| value(integer(s, n)).map(|v| matches!(v, Value::Integer(_)));
@@ -2669,7 +2693,7 @@ mod tests {
         assert_eq!(int("1 234", 0), None);
     }
 
-    // types/decimal-integer/ScEvalDecimalWhitespace.al:51-170 (format number 0): a trailing vertical tab or form
+    // corpus:"LT SC Eval Decimal WS" (format number 0): a trailing vertical tab or form
     // feed is dropped, a line feed or tab inside the number rejects, for a Decimal and an Integer.
     #[test]
     fn decimals_and_integers_drop_edge_white_space_and_reject_inner_line_feeds() {
@@ -2693,7 +2717,7 @@ mod tests {
         assert!(matches!(value(integer("\t15", 0)), Some(Value::Integer(15))));
     }
 
-    // types/decimal-integer/Y6EvalWhitespaceMore.al (corpus master, format number 0): a leading vertical tab or form
+    // corpus:"LT Y6 Eval Whitespace More" (corpus master, format number 0): a leading vertical tab or form
     // feed is dropped; one alone, or a carriage return, vertical tab or form feed inside the number, rejects. For an Integer the
     // three are dropped on either side and reject inside.
     #[test]
@@ -2757,7 +2781,7 @@ mod tests {
         assert_eq!(ms("085606", 9), None);
     }
 
-    // types/date-time/Evaluate.al:Date_Default_Evaluate: the empty text reads as the empty date in format 0 too.
+    // corpus:"LT DtT Evaluate"/Date_Default_Evaluate: the empty text reads as the empty date in format 0 too.
     #[test]
     fn the_empty_text_reads_as_the_empty_date_in_format_0() {
         assert!(matches!(
@@ -2781,7 +2805,7 @@ mod tests {
         assert_eq!(day("20240115", 0), None);
     }
 
-    // format-evaluate/EvaluateDecimal.al:Evaluate_SignsBlanksAndGarbage `trailing_minus`, `parentheses`
+    // corpus:"LT Evaluate Decimal"/Evaluate_SignsBlanksAndGarbage `trailing_minus`, `parentheses`
     #[test]
     fn decimals_read_a_trailing_minus_and_parentheses_as_negative() {
         let dec = |s: &str, n: i64| match decimal(s, n) {
@@ -2791,7 +2815,7 @@ mod tests {
         assert_eq!(dec("100-", 0).as_deref(), Some("-100"));
         assert_eq!(dec("(100)", 0).as_deref(), Some("-100"));
         assert_eq!(dec("  1,000.5- ", 0).as_deref(), Some("-1000.5"));
-        // Format number 9 rejects both (EvaluateDecimal.al:QR_Evaluate_Signs_Number9); other combinations are not pinned.
+        // Format number 9 rejects both (corpus:"LT Evaluate Decimal"/QR_Evaluate_Signs_Number9); other combinations are not pinned.
         assert!(matches!(decimal("(100)", 9), Ok(Parsed::Rejected)));
         assert!(matches!(decimal("100-", 9), Ok(Parsed::Rejected)));
         assert!(decimal("(100", 0).is_err());
@@ -2849,7 +2873,7 @@ mod tests {
         assert!(dec("1\t000", 0).is_err());
     }
 
-    // EvaluateDecimal.al:QR_Evaluate_Integer_OddCharacters
+    // corpus:"LT Evaluate Decimal"/QR_Evaluate_Integer_OddCharacters
     #[test]
     fn integers_and_big_integers_read_the_pinned_odd_forms() {
         assert!(matches!(value(integer("\t100", 0)), Some(Value::Integer(100))));
@@ -2858,7 +2882,7 @@ mod tests {
         assert!(matches!(value(big_integer("100-", 0)), Some(Value::BigInteger(-100))));
     }
 
-    // format-evaluate/AjScalars.al:QR_Evaluate_Time_NarrowNoBreakSpace
+    // corpus:"LT AJ Scalars"/QR_Evaluate_Time_NarrowNoBreakSpace
     #[test]
     fn times_read_am_and_pm_after_a_narrow_no_break_space() {
         let ms = |s: &str, n: i64| match time(s, n) {
@@ -2883,7 +2907,7 @@ mod tests {
         assert!(ms("14:00:00\u{202F}PM", 0).is_err());
         assert!(ms("23:00:00 PM", 0).is_err());
         assert!(ms("13:00:00 AM", 0).is_err());
-        // AjScalars.al:Evaluate_Time_FromDateText.
+        // corpus:"LT AJ Scalars"/Evaluate_Time_FromDateText.
         assert_eq!(ms("2021-12-19", 0), Ok(Some(((20 * 60 + 21) * 60 + 12) * 1000 + 190)));
         assert_eq!(ms("12/19/21", 0), Ok(Some(((12 * 60 + 19) * 60 + 21) * 1000)));
         assert_eq!(ms("2021-12-19", 9), Ok(None));
@@ -2918,7 +2942,7 @@ mod tests {
         assert_eq!(ms("-1500", 9), None);
         assert_eq!(ms("2 days 3 h 4 min 5 sec 6 ms", 0), None);
         assert_eq!(ms("1500", 2), Some(1500 * 3_600_000));
-        // types/P131EvalScalars.al:144-226.
+        // corpus:"LT P131 Eval Dur"/P131_EvaluateDuration_PlainNumbers, corpus:"LT P131 Eval Dur"/P131_EvaluateDuration_FormatRoundTrip.
         assert_eq!(ms("  7 ", 0), Some(7 * 3_600_000));
         for t in ["+5", "12abc", "0 ms", "1,5", "1e3"] {
             assert_eq!(ms(t, 0), None, "{t}");

@@ -55,6 +55,21 @@ pub(crate) struct Binding {
     /// Bound by `BindSubscription` with no subscriber running: the only bindings whose manual subscribers take a carried
     /// Option's origin (`var_option::carried::manual_takes_carried`).
     pub outside_subscriber: bool,
+    /// Where `BindSubscription` made it ([`BoundIn`]); `None` for a binding copied into another session.
+    pub bound_in: Option<BoundIn>,
+}
+
+/// The call whose `BindSubscription` made a [`Binding`] (read by the posting preview's call path,
+/// `Session::preview_subscriber`).
+#[derive(Clone, Copy)]
+pub(crate) struct BoundIn {
+    /// Its index in `Session::call_stack`.
+    pub frame: usize,
+    /// Its serial (`CallFrame::serial`): a later call at the same index has another one.
+    pub serial: u64,
+    /// The statement was the first of the routine and bound a new declared local
+    /// (`Session::binds_new_declared_local`).
+    pub new_declared_local: bool,
 }
 
 /// The error of a failed `BindSubscription` statement, code `EventBinding`.
@@ -79,6 +94,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let origins = std::mem::take(&mut self.events.var_origins);
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
+        let decimal_fields = std::mem::take(&mut self.events.next_decimal_fields);
         let engine = self.engine.clone();
         let p = &engine.events.publishers[&(object, routine)];
         // The origin marks reach the subscribers only under the event contract of OptionVarMembersBatch.al (corpus PR 1569):
@@ -96,6 +112,9 @@ impl Session {
             Vec::new()
         };
         self.note_event(p.object, &p.event, None);
+        if !self.validate_sites.is_empty() {
+            self.note_raise_under_validate(object, routine);
+        }
         let r = &engine.program.objects[object].routines[routine];
         let blob_publisher = crate::blob_transfer::measured_publisher(engine.program.objects[object].kind, r);
         let mut values = Vec::with_capacity(r.params);
@@ -199,6 +218,7 @@ impl Session {
             routine,
             pos: al_ir::NO_POS,
             instance: std::ptr::null(),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
@@ -209,6 +229,7 @@ impl Session {
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;
         self.events.publisher_option_carried = carried;
+        self.events.publisher_decimal_fields = self.publisher_decimal_fields(decimal_fields, p);
         let raised = self.raise(&call, &mut values);
         self.events.publisher_option_carried.clear();
         self.events.sender_refused = None;
@@ -286,6 +307,7 @@ impl Session {
         // 30). An event the platform raises has none: MaxStrLen refuses there when it runs.
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
         let carried = std::mem::take(&mut self.events.publisher_option_carried);
+        let decimal_fields = std::mem::take(&mut self.events.publisher_decimal_fields);
         // The publisher's global a `var` argument names is the variable itself while the event runs: whoever changes it (a subscriber
         // through its parameter, or through the sender) changes what the next subscriber receives and what the publisher's caller sees.
         let refresh = |args: &mut [Value]| {
@@ -368,7 +390,7 @@ impl Session {
                 .entry((s.object, s.routine))
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
-            let before = isolate.then(|| self.store.clone());
+            let before = isolate.then(|| (self.store.clone(), self.demo_written.clone()));
             let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
@@ -402,6 +424,9 @@ impl Session {
                     })
                     .collect();
             }
+            // Called for every subscriber: it marks the publisher parameters this one reaches written.
+            self.events.next_decimal_fields =
+                self.subscriber_decimal_fields(decimal_fields.as_deref(), (s.object, s.routine), &map);
             self.events.next_is_subscriber = true;
             self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), &s, &map, subscribers);
             self.events.next_blob_event = crate::blob_transfer::measured_subscriber(blob_publisher, s.manual);
@@ -416,8 +441,10 @@ impl Session {
             self.events.subscriber_stack.push(recursion_text);
             let trial = trials.contains(&(s.object, s.routine));
             let snapshot: Vec<Value> = if trial { call_args.clone() } else { Vec::new() };
-            let watch = trial.then(|| self.trial_start());
+            let watch = trial.then(|| self.trial_start(s.object));
+            self.raise_watch_subscriber(Some((s.object, s.routine)));
             let called = self.call(s.object, s.routine, inst, call_args);
+            self.raise_watch_subscriber(None);
             self.events.subscriber_stack.pop();
             self.events.next_option_carried.clear();
             if let Some(w) = watch {
@@ -457,8 +484,9 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
-                    self.store = before.expect("snapshot taken when isolating");
-                    // The subscriber's own transaction is gone with its writes.
+                    // The subscriber's own transaction is gone with its writes, and so are its writes of demo tables (al-runner
+                    // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
+                    (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
                     self.tx.phase = phase;
                     self.catch_error(*e)?;
                     continue;
@@ -473,6 +501,7 @@ impl Session {
                     args[*j] = finals[i].clone();
                     if let Some(Some((inst, g))) = origins.get(*j) {
                         // A write of the publisher's global through a subscriber's `var` parameter (ADR-066 amendment 3, R1).
+                        self.marked_wrote(inst);
                         self.single_wrote(inst, *g);
                         inst.borrow_mut().globals[*g] = finals[i].clone();
                         self.single_written(inst, *g);
@@ -824,13 +853,18 @@ impl Session {
     /// The bound instances per manual subscriber codeunit, for the Event Subscription table.
     pub(crate) fn sync_active_instances(&mut self) {
         self.events.bindings.retain(|b| b.instance.strong_count() > 0);
+        *self.events.event_stats.active.borrow_mut() = self.live_active_instances();
+    }
+
+    /// What [`Session::sync_active_instances`] would write: the bound instances still alive, per subscriber codeunit.
+    pub(crate) fn live_active_instances(&self) -> std::collections::HashMap<usize, i64> {
         let mut active = std::collections::HashMap::new();
         for b in &self.events.bindings {
             if let Some(i) = b.instance.upgrade() {
                 *active.entry(i.borrow().object as usize).or_insert(0) += 1;
             }
         }
-        *self.events.event_stats.active.borrow_mut() = active;
+        active
     }
 
     /// The codeunit instances bound by `BindSubscription` and still alive, as addresses: a test runner compares them
@@ -843,8 +877,15 @@ impl Session {
             .collect()
     }
 
-    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`.
-    pub(crate) fn subscription(&mut self, bind: bool, cu: Value, ret_used: bool) -> Result<Value, Signal> {
+    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`; `new_declared_local`: see
+    /// [`BoundIn::new_declared_local`].
+    pub(crate) fn subscription(
+        &mut self,
+        bind: bool,
+        cu: Value,
+        ret_used: bool,
+        new_declared_local: bool,
+    ) -> Result<Value, Signal> {
         let Value::Codeunit(rc) = cu else {
             return unsupported(format!("BindSubscription of {}", cu.describe()));
         };
@@ -888,6 +929,11 @@ impl Session {
             self.events.bindings.push(Binding {
                 instance: Rc::downgrade(&inst),
                 outside_subscriber: self.events.subscriber_stack.is_empty(),
+                bound_in: (self.call_stack.len().checked_sub(1)).map(|frame| BoundIn {
+                    frame,
+                    serial: self.call_stack[frame].serial,
+                    new_declared_local,
+                }),
             });
             self.note_page_binding(&inst);
             self.sync_active_instances();

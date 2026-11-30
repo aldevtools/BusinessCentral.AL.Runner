@@ -643,7 +643,7 @@ impl Session {
             // Opened from a helper or inside a try function it is not pinned.
             if self.only_moved_table(no) {
                 if self.in_test_method_itself() {
-                    return Err(self.missing_object_from("Table", no, "Test Runner - Mgt"));
+                    return Err(self.missing_object_from("Table", no, crate::missing_object::TEST_RUNNER_MGT));
                 }
                 return Err(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
                     "AL:MetadataNotFound",
@@ -1188,7 +1188,7 @@ impl Session {
                 if self.permission_checks() {
                     self.permission_gate_record(RecordOp::GetBySystemId, &rec, args, RecordCaller::RecordRef)?;
                 }
-                self.get_by_system_id(&rec, &t, args)
+                self.get_by_system_id(&rec, &t, args, RecordCaller::RecordRef)
             }
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
                 self.record_links(record_method(method), &rec, &t, args)
@@ -1662,6 +1662,9 @@ impl Session {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
                     let v = self.fieldref_value_into(&t, pos, &field.ty, v)?;
+                    if let Value::Decimal(d) = &v {
+                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
+                    }
                     let mut r = rec.borrow_mut();
                     let kind = || self.blob_field_kind(t.object as usize, pos);
                     let v = crate::blob_transfer::moved(

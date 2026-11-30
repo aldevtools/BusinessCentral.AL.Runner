@@ -3,9 +3,9 @@
 //! holds it (`login_once_on_hub`, `first_login`), how each session logs in (`login_plan`: a later session takes a held
 //! login with `thaw_held`), which later codeunits run their own login (`runs_own_login`), in the one session runner
 //! 130450 runs them in (`own_session_id`; corpus PR 1657), or see other rows (`login_rows_as_held`) and what their tests
-//! may not read (`held_reads`), and how a Disabled codeunit's login writes meet what it carries
-//! (`carried_company_open`). Called by run.rs `open_company` and `run_codeunit_inner`. Entry points: `login_plan`,
-//! `HeldOpened::of`, `held_reads`.
+//! may not read (`held_reads`), the data its login runs again on without an image (`runner_login_data`), and how a
+//! Disabled codeunit's login writes meet what it carries (`carried_company_open`). Called by run.rs `open_company` and
+//! `run_codeunit_inner`. Entry points: `login_plan`, `HeldOpened::of`, `held_reads`.
 
 use super::*;
 
@@ -41,7 +41,7 @@ pub(super) fn first_login(hub: bool, isolation: TestIsolation, session: &Session
 /// A session that starts from data holding a login it shares (`held`: the run's one login, or the login of the session
 /// runner 130450 runs its codeunits in, al-vm `Session::runner_login`) takes that login's session state from its image in
 /// place of a second login, and what the runner noted of it, marked (LgnDisabledLoginWrites.al:471, :546: no second
-/// login; SingleInstance state lasts for the session, TestCuP7BReader.al:24-37; runner 130450: corpus PR 1657,
+/// login; SingleInstance state lasts for the session, corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft; runner 130450: corpus PR 1657,
 /// LgnRunnerSessions.al:424, :426). `None`: no image, or the session is not a thaw target; nothing of it changed.
 pub(super) fn thaw_held(
     session: &mut Session,
@@ -90,6 +90,15 @@ impl HeldOpened {
     }
 }
 
+/// The data the login of the session runner 130450 runs its codeunits in after the held login ran on, for a later codeunit
+/// of that session (`runner`) when that login left no image to thaw: the login runs again on it, so its SingleInstance
+/// codeunits hold what the session's one login set (assumption `hub-login-later-runners`; corpus PR 1657,
+/// LgnRunnerSessions.al:790 one login row at the session's first login, where a login on the current data counts 2; :791 the
+/// SecretText it set is kept; :789 one login call). `None`: not that session, or the login left an image.
+pub(super) fn runner_login_data(held: &al_vm::HeldLogin, runner: bool) -> Option<&al_vm::SharedBaseline> {
+    held.ran_on.as_ref().filter(|_| runner)
+}
+
 /// The tables a login wrote: those its dependency apps' login code wrote, and those the apps under test's own login
 /// subscribers wrote where they are watched.
 fn written(w: &crate::install::CompanyOpenWrites) -> std::collections::BTreeSet<u32> {
@@ -121,7 +130,8 @@ pub(super) enum LoginPlan {
     /// The session's data holds a login it shares with the codeunits before it in its session ([`shared_login`]): it
     /// takes that login's session state from its image ([`thaw_held`]); with no image it runs the login and undoes its
     /// writes, since BC runs no second login in a session (LgnDisabledLoginWrites.al:471, :546; corpus PR 1657,
-    /// LgnRunnerSessions.al:424). `runner`: the session runner 130450 runs its codeunits in after the held login.
+    /// LgnRunnerSessions.al:424). `runner`: the session runner 130450 runs its codeunits in after the held login, where
+    /// that login runs on the data the session's one login ran on ([`runner_login_data`]).
     Shared {
         held: std::sync::Arc<al_vm::HeldLogin>,
         runner: bool,
@@ -165,10 +175,12 @@ fn shared_login(session: &Session, own_login: bool) -> Option<std::sync::Arc<al_
 /// tables the held login wrote when their rows are not as the probe measured them (`rows_as_held` false,
 /// `login_rows_as_held`), and without the held image (`thawed` false) the SingleInstance codeunits the held login left,
 /// whose state this session's own login set again. In the session runner 130450 runs its codeunits in after the held
-/// login (`own_login`) nothing, main's answer: a later codeunit sees the committed rows as the codeunits before it left
-/// them, with no second login row (corpus PR 1657, LgnRunnerSessions.al:429-:434 measures them where no earlier codeunit
-/// changed them; after an earlier one changed them, not measured), and without the image the SingleInstance codeunits
-/// as the login, run again on the current data and undone, filled them (not measured). `None`: nothing.
+/// login (`own_login`) nothing: a later codeunit sees the committed rows as the codeunits before it left them, with no
+/// second login row (corpus PR 1657, LgnRunnerSessions.al:429-:434, :792-:794; what an earlier codeunit's OnRun wrote
+/// there is carried, main's answer, runner issue 9538), and without the image the SingleInstance codeunits as the login,
+/// run again on the data the session's one login ran on, filled them ([`runner_login_data`], :789-:791); where that data
+/// was not kept (that login left an image this codeunit cannot thaw, or a row with no bytes form), main's answer: the
+/// login runs again on the current data, undone (not measured). `None`: nothing.
 pub(super) fn held_reads(
     held: &al_vm::HeldLogin,
     own_login: bool,

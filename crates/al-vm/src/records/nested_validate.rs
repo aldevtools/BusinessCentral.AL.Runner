@@ -51,6 +51,10 @@ pub(crate) enum ProcXrec {
     SharedReadOnly(Rec),
     /// The blank xRec of a plain call (`enter_record`).
     Plain,
+    /// The xRec of a plain call holding a copy of the running write trigger's xRec values (`running_call_xrec.rs`
+    /// `write_trigger_own_call_xrec` and `through_write_trigger`): a read gets the trigger's values; an assignment or a filter
+    /// stays in the procedure, as on a plain call.
+    PlainWith(Fields),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
     /// `ext_trigger_xrec.rs` `XREC_OF_EXT_INSERT_DELETE_TRIGGER`).
     PlainUnpinned(&'static str),
@@ -69,8 +73,12 @@ pub(crate) enum ValidateSite {
     FieldRef,
     /// The write of a TestPage control (SetValue and the like). `new_line_of_trapped_static_card`: the control is on the line
     /// `New()` started on a Card that a static `Page.Run(Id, Rec)` opened and `TestPage.Trap()` caught
-    /// (`Session::new_line_of_trapped_static_card`).
-    TestPageControl { new_line_of_trapped_static_card: bool },
+    /// (`Session::new_line_of_trapped_static_card`). `after_go_to_key_on_card`: the control is written on a Card right after
+    /// `GoToKey`, the test's only call since the open (`Session::write_after_go_to_key_on_card`).
+    TestPageControl {
+        new_line_of_trapped_static_card: bool,
+        after_go_to_key_on_card: bool,
+    },
     /// The field element or attribute of an XmlPort import.
     XmlPortField,
     /// A part's link value stamped on its new line.
@@ -93,10 +101,10 @@ pub(crate) struct ValidateRun {
     pub(crate) xrec: Rec,
     /// The record's fields when its triggers start, the new value in.
     pub(crate) entered: Vec<Value>,
-    /// A record method that writes the record or reads it again ran on it since (`Session::note_record_op_under_validate`),
-    /// or a builtin wrote into a field of it (`Session::note_builtin_field_write`, `Session::note_by_ref_write`,
-    /// `Session::note_blob_load_under_validate`).
-    pub(crate) touched: bool,
+    /// The record methods that write the record or read it again run on it since (`Session::note_record_op_under_validate`),
+    /// and the builtins that wrote into a field of it (`Session::note_builtin_field_write`, `Session::note_by_ref_write`,
+    /// `Session::note_blob_load_under_validate`), in order, the first [`TOUCHES_KEPT`] of them (`ValidateRun::touched`).
+    pub(crate) touches: Vec<Touch>,
     /// The OnBeforeValidateEvent returned with the fields in `entered`, the field having no table extension validate trigger
     /// (`Session::validate_event`).
     pub(crate) kept_by_before_event: bool,
@@ -107,6 +115,46 @@ pub(crate) struct ValidateRun {
     /// The source of the row version the record's buffer held when the Validate started (`HeldVersion::source`): a nested
     /// Validate shares the xRec only while the buffer still holds it (`Session::nested_validate_xrec`).
     pub(crate) version_at_start: Option<Rc<VersionSource>>,
+    /// The event publishers (object, routine) AL code raised since the Validate started, each with how often
+    /// (`Session::note_raise_under_validate`); read by `routes_subscriber_set` (xrec_route_cells.rs).
+    pub(crate) raises: Vec<(usize, usize, u32)>,
+}
+
+/// How many touches a `ValidateRun` keeps: one more than the longest sequence a cell measured (`xrec_route_cells.rs`
+/// `validated_by_codeunit`), so a longer sequence matches none.
+const TOUCHES_KEPT: usize = 4;
+
+/// A Validate's field position, its call site (`Session::validate_at`) and whether it hands a value (`Touch::validate`).
+pub(crate) type ValidateCall = (usize, Option<ValidateSite>, bool);
+
+/// A record method or a builtin's field write on a record while a Validate of it runs (`ValidateRun::touches`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Touch {
+    /// The record method; `None` for a builtin that wrote into a field (through its receiver or a by-reference argument) and
+    /// for the load of a Blob field.
+    pub(crate) op: Option<RecordOp>,
+    /// The `call_stack` depth when it ran: the index of the frame that called it, plus one.
+    pub(crate) depth: usize,
+    /// The object and the routine of the frame that called it, and whether that frame runs as an event.
+    pub(crate) caller: Option<(usize, usize, bool)>,
+    /// For a Validate: what it validates and from where.
+    pub(crate) validate: Option<ValidateCall>,
+}
+
+impl ValidateRun {
+    /// Whether a record method that writes the record or reads it again ran on it, or a builtin wrote into a field of it,
+    /// since the Validate started.
+    pub(crate) fn touched(&self) -> bool {
+        !self.touches.is_empty()
+    }
+
+    /// How often AL code raised the event publisher `publisher` (object, routine) since the Validate started.
+    pub(crate) fn raises_of(&self, publisher: (usize, usize)) -> u32 {
+        self.raises
+            .iter()
+            .find(|(o, r, _)| (*o, *r) == publisher)
+            .map_or(0, |(_, _, n)| *n)
+    }
 }
 
 impl Session {
@@ -177,10 +225,11 @@ impl Session {
             depth: self.call_stack.len(),
             xrec: xrec.clone(),
             entered: rec.borrow().fields.to_vec(),
-            touched: false,
+            touches: Vec::new(),
             kept_by_before_event: false,
             whole_write: false,
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
+            raises: Vec::new(),
         });
         let r = hooks(self);
         self.validate_sites.pop();
@@ -224,7 +273,7 @@ impl Session {
     /// not. CalcFields of FlowFields changes FlowFields only, which shows in the fields (`ValidateRun::entered`); its load of a
     /// Blob field touches (`Session::note_blob_load_under_validate`). CalcSums writes Normal fields, so it touches (review of
     /// PR 9063, round 3).
-    pub(crate) fn note_record_op_under_validate(&mut self, method: RecordOp, rec: &Rec) {
+    pub(crate) fn note_record_op_under_validate(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
         use RecordOp::*;
         let writes_or_reads = match method {
             CalcSums | ChangeCompany | Clear | Copy | Delete | DeleteAll | Find | FindFirst | FindLast | FindSet
@@ -240,7 +289,14 @@ impl Session {
             | SetRange | SetRecFilter | SetView | TableCaption | TableName | TestField | WritePermission => false,
         };
         if writes_or_reads {
-            self.mark_validates_touched(rec);
+            let validate = (method == Validate).then(|| {
+                let handle = Rc::as_ptr(rec) as usize;
+                let site = self.validate_site.filter(|(h, _)| *h == handle).map(|(_, s)| s);
+                super::arg_pos(args, 0)
+                    .ok()
+                    .map(|pos| (pos, site, args.get(1).is_some()))
+            });
+            self.mark_validates_touched(rec, Some(method), validate.flatten());
         }
     }
 
@@ -281,28 +337,56 @@ impl Session {
     /// `call_ref` such as `Dictionary.TryGetValue`, and the by-reference values the .NET sidecar returns such as
     /// `Int32.TryParse`) (issue 9161, reviews of PR 9163). No cell of assumption `xrec-table-proc-routes` writes a field
     /// through one.
+    /// It also marks a bound `var` Decimal parameter written (`var_decimal_field::mark_place_written`, issue 9548).
     pub(crate) fn note_by_ref_write(&mut self, place: &al_ir::Place, f: &mut Frame) -> Result<(), Signal> {
+        crate::var_decimal_field::mark_place_written(f, place);
         if self.validate_sites.is_empty() {
             return Ok(());
         }
         if let al_ir::Place::Field(base, _) = place
             && let Value::Record(rc) = self.read(base, f)?
         {
-            self.mark_validates_touched(&rc);
+            self.mark_validates_touched(&rc, None, None);
         }
         Ok(())
+    }
+
+    /// Notes that AL code raised the event publisher `routine` of object `object` (`dispatch.rs` `publish`), on every running
+    /// Validate of any record.
+    pub(crate) fn note_raise_under_validate(&mut self, object: usize, routine: usize) {
+        for v in &mut self.validate_sites {
+            match v.raises.iter_mut().find(|(o, r, _)| (*o, *r) == (object, routine)) {
+                Some((_, _, n)) => *n = n.saturating_add(1),
+                None => v.raises.push((object, routine, 1)),
+            }
+        }
     }
 
     /// Notes that `CalcFields` loaded a Blob field of `rec` from its stored row (`flowfields.rs` `calc_fields_asked`): a
     /// Normal field written, so each running Validate of it counts as touched (issue 9161).
     pub(crate) fn note_blob_load_under_validate(&mut self, rec: &Rec) {
-        self.mark_validates_touched(rec);
+        self.mark_validates_touched(rec, None, None);
     }
 
-    fn mark_validates_touched(&mut self, rec: &Rec) {
+    /// Notes the touch `op` (`validate`: the Validate's field, site and value) on each running Validate of `rec`.
+    fn mark_validates_touched(&mut self, rec: &Rec, op: Option<RecordOp>, validate: Option<ValidateCall>) {
         let handle = Rc::as_ptr(rec) as usize;
+        let depth = self.call_stack.len();
+        let caller = self
+            .frames
+            .last()
+            .zip(self.call_stack.last())
+            .map(|(&o, f)| (o, f.routine, f.event));
+        let touch = Touch {
+            op,
+            depth,
+            caller,
+            validate,
+        };
         for v in self.validate_sites.iter_mut().filter(|v| v.handle == handle) {
-            v.touched = true;
+            if v.touches.len() < TOUCHES_KEPT {
+                v.touches.push(touch);
+            }
         }
     }
 
@@ -315,15 +399,13 @@ impl Session {
     /// the fields it replaced.
     pub(crate) fn replace_record_fields(&mut self, rec: &Rec, d: &mut RecordState, fields: Fields) -> Fields {
         self.note_fields_from_other_record(rec, d);
-        if !self.ext_before_watch.borrow().is_empty() {
-            self.note_ext_before_touch(None, rec);
-        }
+        self.note_record_touch(None, rec);
         std::mem::replace(&mut d.fields, fields)
     }
 
     /// Notes that another record's fields went into the record `rec` (its state `d`, borrowed), which keeps its row version:
-    /// on every running Validate of `rec` (`ValidateRun::whole_write`) and on the buffer's row version
-    /// (`HeldVersion::fields_replaced`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
+    /// on every running Validate of `rec` (`ValidateRun::whole_write`), on the buffer's row version
+    /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
     pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState) {
         let handle = Rc::as_ptr(rec) as usize;
@@ -333,6 +415,7 @@ impl Session {
         if let Some(h) = d.version_entry.0.as_mut() {
             h.fields_replaced = true;
         }
+        d.fields_from_other = true;
     }
 
     /// The depth of the call stack the trigger of the one Validate of the record at `handle` runs at, when that Validate is a
@@ -366,10 +449,13 @@ impl Session {
     ///   `xrec-table-proc-from-field-validate` (al-runner issue 7785), and only when that xRec holds other values than the blank
     ///   record a plain call gets (else the two read the same).
     ///
-    /// Every other call from the table's or a table extension's own code keeps the blank xRec of a plain call, unprobed (OnInsert,
-    /// OnModify, OnDelete, OnRename, OnBeforeValidate, another record variable, a table extension's own procedure, a table
-    /// extension's trigger at a call site that is not measured). A subscriber of a validate event calling it on Rec:
-    /// [`Session::validate_event_xrec`]. A call from other code: [`Session::running_call_xrec`].
+    /// A call from the table's own OnInsert, OnModify or OnDelete or a table extension's OnBeforeModify, in the chains
+    /// record/validate/XRecTableProcThroughCodeunit.al pins (`Rec.Proc()`, :577-647, :722-737): a copy of the trigger's xRec
+    /// values (`running_call_xrec.rs` `write_trigger_own_call_xrec`). Every other call from the table's or a table extension's
+    /// own code keeps the blank xRec of a plain call, unprobed (those triggers on other buffers or through other procedures,
+    /// OnRename, OnBeforeValidate, another record variable, a table extension's own procedure, a table extension's trigger at a
+    /// call site that is not measured). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
+    /// A call from other code: [`Session::running_call_xrec`].
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         if let Some(x) = self.frame_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
@@ -425,8 +511,13 @@ impl Session {
 
     /// Whether object `x` is table `object` itself or one of its table extensions.
     pub(super) fn table_or_its_extension(&self, x: usize, object: usize) -> bool {
+        x == object || self.objects_extension_of(x, object)
+    }
+
+    /// Whether object `x` is a table extension of table `table`.
+    pub(super) fn objects_extension_of(&self, x: usize, table: usize) -> bool {
         let objects = &self.engine.program.objects;
-        x == object || (objects[x].kind == ObjKind::TableExtension && objects[x].extends_id == objects[object].id)
+        objects[x].kind == ObjKind::TableExtension && objects[x].extends_id == objects[table].id
     }
 
     /// The before-image of the innermost running Validate of the record at `handle`, when the Validate about to start is

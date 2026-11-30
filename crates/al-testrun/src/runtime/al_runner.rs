@@ -7,7 +7,7 @@
 //! runner's instance ([`Steps::Al`]) in place of the four steps `runner_reset.rs` replays by hand ([`Steps::Builtin`]).
 //!
 //! How the platform calls the triggers is pinned by ADR-066 probes P1-P5 and P8 (the isolation-probe app's runners 61330
-//! and 61331 and its reader, corpus tests/al-language-isolation-probe/src/RpReader.Codeunit.al, Windows nightly on BC
+//! and 61331 and its reader, corpus:"LT RP Reader", Windows nightly on BC
 //! 27.5, 28.5 and 29.0): once for the codeunit itself with FunctionName '' around everything, then around a declared
 //! OnRun and each method; their writes are committed and survive the isolation rollback (probe P4).
 
@@ -19,6 +19,10 @@ use std::rc::Rc;
 
 /// A test runner codeunit (object index) and the instance its OnRun runs on.
 pub(crate) type RunnerRef = (usize, Rc<RefCell<Instance>>);
+
+/// The assumption entries the runner's row step marked (`suite_rows::write`): a served read of a kept login cache, a read
+/// of an instance another entry marks, ...
+pub(crate) type Served = [al_builtins::assumptions::Assumption];
 
 /// The outcome of each test of a codeunit, by name.
 pub(crate) type Outcomes = Vec<(String, Outcome)>;
@@ -39,20 +43,18 @@ pub(crate) enum Steps {
         rows: std::collections::BTreeSet<u32>,
         /// Whether the test codeunit's OnRun trigger raised an error (`Steps::after_on_run`).
         on_run_error: std::cell::Cell<bool>,
+        /// The entries the row step marked ([`Served`]): each test runs on what the step read, also when a later write
+        /// of the rows refused a kept cache, and the runner clears the marks before each test (runner issue 9740).
+        served: Vec<al_builtins::assumptions::Assumption>,
     },
 }
 
 impl Steps {
     /// The steps of a unit: with `al` the runner whose OnRun runs the test codeunit; a scratch run (`execute`) has no
     /// runner.
-    pub(crate) fn new(
-        engine: &Engine,
-        execute: bool,
-        al: Option<(usize, Rc<RefCell<Instance>>)>,
-        session: &Session,
-    ) -> Steps {
+    pub(crate) fn new(engine: &Engine, execute: bool, al: Option<(RunnerRef, &Served)>, session: &Session) -> Steps {
         match al {
-            Some((runner, instance)) => Steps::Al {
+            Some(((runner, instance), served)) => Steps::Al {
                 runner,
                 instance,
                 rows_from: std::cell::Cell::new(session.row_versions_handed_out()),
@@ -61,6 +63,7 @@ impl Steps {
                     false => Default::default(),
                 },
                 on_run_error: Default::default(),
+                served: served.to_vec(),
             },
             None if execute => Steps::Builtin(RunnerReset::default()),
             None => Steps::Builtin(RunnerReset::of(engine)),
@@ -91,7 +94,19 @@ impl Steps {
     ) -> Result<bool, String> {
         match self {
             Steps::Builtin(reset) => reset.before(session, obj, routine).map(|()| true),
-            Steps::Al { runner, instance, .. } => {
+            Steps::Al {
+                runner,
+                instance,
+                rows,
+                served,
+                ..
+            } => {
+                // The unit's rows were written on the session's one setup ask of the Test Runner's tables, which a cache
+                // kept through one of these entries may have answered (`suite_rows::write`): the test runs on that answer.
+                if !rows.is_empty() {
+                    crate::partner_login::row_step_held(session).for_each(al_builtins::assumptions::assume);
+                }
+                served.iter().copied().for_each(al_builtins::assumptions::assume);
                 let permissions = test_permissions(obj, routine);
                 before_test_run(session, *runner, instance, obj, &routine.name, &permissions)
             }
@@ -172,9 +187,8 @@ impl Steps {
             Steps::Builtin(reset) => reset.after(session),
             Steps::Al { runner, instance, .. } => {
                 session.clear_stop();
-                // OnAfterTestRun reads the failure as the last error (RpReader.Codeunit.al:44-53 P2).
                 if let Some(e) = failure {
-                    session.last_error = e.clone();
+                    session.last_error = e.read_after_test_run();
                 }
                 let permissions = test_permissions(obj, routine);
                 after_test_run(
@@ -251,7 +265,7 @@ impl Steps {
     }
 
     /// Before the test codeunit's declared OnRun trigger: the runner gets `OnBeforeTestRun` with FunctionName
-    /// `OnRun` (RpReader.Codeunit.al:56-62 P3; `TestRunnerMgt.Codeunit.al:92-96` answers true for it). An answer of
+    /// `OnRun` (corpus:"LT RP Reader"/P3_DeclaredOnRun P3; `TestRunnerMgt.Codeunit.al:92-96` answers true for it). An answer of
     /// false is not probed and refuses the codeunit.
     pub(crate) fn before_on_run(&self, session: &mut Session, obj: &al_ir::Object) -> Result<(), String> {
         let Steps::Al {
@@ -303,7 +317,7 @@ impl Steps {
         // The OnRun error stays the last error: `Ok := Codeunit.Run(...)` in the runner finds it
         // (RpReader.Codeunit.al:119-125 P5).
         if let Some(e) = error {
-            session.last_error = e.clone();
+            session.last_error = e.read_after_test_run();
         }
         let permissions = codeunit_permissions(obj);
         let on_run_wrote = session.row_versions_handed_out() != rows_from.get();
@@ -367,7 +381,7 @@ fn before_test_run(
     // reached from this trigger through OnBeforeTestMethodRun) are the runner's, as in `runner_reset.rs`.
     session.runner_permission_step = true;
     let before = session.row_versions_handed_out();
-    let ran = session.call(runner, r, instance.clone(), trigger_args(obj, function, permissions));
+    let ran = session.in_runner_step(|s| s.call(runner, r, instance.clone(), trigger_args(obj, function, permissions)));
     session.runner_permission_step = false;
     let answer = match ran {
         Ok((Value::Boolean(b), _)) => b,
@@ -397,7 +411,7 @@ fn after_test_run(
     let mut args = trigger_args(obj, function, permissions);
     args.push(Value::Boolean(success));
     let before = session.row_versions_handed_out();
-    match session.call(runner, r, instance.clone(), args) {
+    match session.in_runner_step(|s| s.call(runner, r, instance.clone(), args)) {
         Ok(_) => {
             session.runner_trigger_ran(before);
             Ok(())
@@ -426,7 +440,9 @@ struct Host<'a, R> {
     /// The unit's test codeunit.
     object: usize,
     /// The test codeunit run of `run.rs`, with the runner and its instance.
-    body: &'a mut dyn FnMut(&mut Session, RunnerRef) -> R,
+    body: &'a mut dyn FnMut(&mut Session, RunnerRef, &Served) -> R,
+    /// The entries the row step marked ([`Served`]), handed to `body`.
+    served: Vec<al_builtins::assumptions::Assumption>,
     /// What `Ok := Codeunit.Run(...)` returns for what `body` returned, or why that is not known.
     verdict: &'a dyn Fn(&R) -> Result<bool, String>,
     /// What `body` returned; `Some` once the runner ran the test codeunit.
@@ -449,10 +465,10 @@ impl<R> al_vm::TestCodeunitHost for Host<'_, R> {
             )));
         }
         session.in_test_codeunit = true;
-        let r = (self.body)(session, runner);
+        let r = session.outside_runner_step(|session| (self.body)(session, runner, &self.served));
         session.in_test_codeunit = false;
         self.ran = Some(r);
-        // The runner's Codeunit.Run raises nothing, whatever the tests did (RpRunnerLogic.Codeunit.al:34-43 P5b, read by
+        // The runner's Codeunit.Run raises nothing, whatever the tests did (corpus:"LT RP Runner Logic"/RunTestCodeunit P5b, read by
         // RpReaderB.Codeunit.al:21-30: `asserterror Codeunit.Run(...)` fails for want of an error).
         Ok(())
     }
@@ -501,7 +517,7 @@ pub(crate) fn run_unit(
     inner: &mut dyn FnMut(&mut Session, &Steps) -> Result<Outcomes, Outcomes>,
 ) -> Result<Outcomes, Outcomes> {
     let obj = &engine.program.objects[object];
-    let mut body = |session: &mut Session, al: Option<RunnerRef>| {
+    let mut body = |session: &mut Session, al: Option<(RunnerRef, &Served)>| {
         let steps = Steps::new(engine, execute, al, session);
         steps.around_codeunit(session, obj, refuse, |s| inner(s, &steps))
     };
@@ -512,7 +528,7 @@ pub(crate) fn run_unit(
             runner,
             object,
             tests,
-            &mut |s, al| body(s, Some(al)),
+            &mut |s, al, served| body(s, Some((al, served))),
             &|(ran, on_run_error)| run_result(ran, *on_run_error),
         )
         .map_or_else(|why| Err(refuse(why)), |(ran, _)| ran),
@@ -528,29 +544,34 @@ pub(crate) fn drive<R>(
     runner: usize,
     object: usize,
     selected: &[usize],
-    body: &mut dyn FnMut(&mut Session, RunnerRef) -> R,
+    body: &mut dyn FnMut(&mut Session, RunnerRef, &Served) -> R,
     verdict: &dyn Fn(&R) -> Result<bool, String>,
 ) -> Result<R, String> {
     let name = runner_name(session, runner);
     let Some(id) = session.engine.program.objects[runner].id else {
         return Err(format!("the test runner codeunit {name} has no id"));
     };
-    let rows = if super::suite_rows::reads_rows(&session.engine.program, runner) {
-        Some(super::suite_rows::write(session, runner, object, selected)?)
+    let (rows, served) = if super::suite_rows::reads_rows(&session.engine.program, runner) {
+        let (rec, served) = super::suite_rows::write(session, runner, object, selected)?;
+        (Some(rec), served)
     } else {
-        None
+        (None, Vec::new())
     };
     let mut host = Host {
         object,
         body,
         verdict,
+        served,
         ran: None,
     };
     // The runner's own code runs outside the test codeunit (the nesting check of `Codeunit.Run` holds only inside it).
     let in_test = std::mem::replace(&mut session.in_test_codeunit, false);
-    let result = session.with_test_codeunit_host(&mut host, |s| match rows {
-        Some(rec) => super::suite_rows::run_next_test(s, rec),
-        None => s.run_codeunit_by_id(id),
+    // The runner's own code is one of its steps (`Session::in_runner_step`); the test codeunit it runs is not.
+    let result = session.in_runner_step(|session| {
+        session.with_test_codeunit_host(&mut host, |s| match rows {
+            Some(rec) => super::suite_rows::run_next_test(s, rec),
+            None => s.run_codeunit_by_id(id),
+        })
     });
     session.in_test_codeunit = in_test;
     match (result, host.ran) {

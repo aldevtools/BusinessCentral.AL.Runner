@@ -1,0 +1,8 @@
+# key	entry
+LT EIO Last Error Object::Internal_Asserterror_LastErrorObject	ASSUMED errorinfo-internal-text (corpus PR 1674, probe copy)
+LT EIO Last Error Object::Internal_CodeunitRun_LastErrorObject	ASSUMED errorinfo-internal-text (corpus PR 1674, probe copy)
+LT EIO Last Error Object::Internal_CollectedLeave_LastErrorObject	ASSUMED errorinfo-internal-text (corpus PR 1674, probe copy)
+LT EIO Last Error Object::TestField_FreshMessage_LastErrorObject	ASSUMED errorinfo-internal-text,testfield-errorinfo-collected-recordid (corpus PR 1674, probe copy)
+LT EIO Last Error Object::TestField_ReturnedErrorInfo_LastErrorObject	ASSUMED errorinfo-internal-text,testfield-errorinfo-collected-recordid (corpus PR 1674, probe copy)
+LT EIO Last Error Object::TestField_WrittenMessage_LastErrorObject	ASSUMED errorinfo-internal-text,testfield-errorinfo-collected-recordid (corpus PR 1674, probe copy)
+NB EIT TestField::ReturnedMessageSet_OwnMessage	ASSUMED errorinfo-internal-text,testfield-errorinfo-collected-recordid (corpus PR 1674; the first collection is the measured one; TestField of it after the test changed its Message keeps that Message, main's answer)

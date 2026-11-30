@@ -28,7 +28,7 @@
 use crate::Session;
 
 mod arena;
-mod fields;
+pub(crate) mod fields;
 mod freeze;
 mod library;
 mod plain;
@@ -206,6 +206,11 @@ impl LoginBase {
     /// The shape of the store before the login.
     pub fn shape(&self) -> &BaseShape {
         &self.shape
+    }
+
+    /// The session's data before the login, without a Commit (`Session::data_now`); `None` only for the test base.
+    pub fn data(&self) -> Option<&crate::Baseline> {
+        self.data.as_ref()
     }
 
     /// [`Session::thaw_target_why`] before the login.

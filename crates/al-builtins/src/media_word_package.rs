@@ -14,15 +14,15 @@
 use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
 
-/// The Word document MIME type (MediaDocxRezip.al:44; Y48TenantMediaRows.al:626 'attach H').
+/// The Word document MIME type (MediaDocxRezip.al:44; corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames#'attach H' 'attach H').
 pub(crate) const DOCX_MIME: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 /// The Tenant Media MIME type of a `.dotx` file (MediaDocxRezip.al:830).
 const DOTX_MIME: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.template";
 /// The Tenant Media MIME type of a `.docm` file (MediaDocxRezip.al:866).
 const DOCM_MIME: &str = "application/vnd.ms-word.document.macroEnabled.12";
-/// The Excel workbook MIME type of the four-argument import of a `.xlsx` (Y48TenantMediaRows.al:618 'attach D').
+/// The Excel workbook MIME type of the four-argument import of a `.xlsx` (corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames#'attach D' 'attach D').
 const XLSX_MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-/// The package every cell of MediaDocxRezip.al imports: the 911-byte .docx of MediaFiles.al (MediaDocxRezip.al:46-57 DocxBase64; its
+/// The package every cell of MediaDocxRezip.al imports: the 911-byte .docx of corpus:"LT S Media Files" (MediaDocxRezip.al:46-57 DocxBase64; its
 /// parts :383). Only these bytes are measured: a zip Data Compression builds of the same parts is stored as it is (facts header :18).
 const MEASURED: &[u8] = include_bytes!("media_word_package.docx");
 
@@ -50,8 +50,8 @@ pub(crate) fn is_measured_package(b: &[u8]) -> bool {
 }
 
 /// A four-argument import (blank description and MIME type) named `.xlsx` or `.docx` reads the content as an Office document:
-/// text content raises MediaUnsupportedFormat and no media is made (streams/media/Y48TenantMediaRows.al:601
-/// TM_RowOfFourArgImport_MoreNames, :618 `attach D`, :626 `attach H`, writer Y57). Other content under those names imports as before.
+/// text content raises MediaUnsupportedFormat and no media is made (corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames
+/// TM_RowOfFourArgImport_MoreNames, corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames#'attach D' `attach D`, corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames#'attach H' `attach H`, writer Y57). Other content under those names imports as before.
 pub(crate) fn office_header_check(bytes: &[u8], description: &str, mime: &str, file_name: &str) -> Result<(), Signal> {
     if file_name.is_empty() || !description.is_empty() || !mime.is_empty() {
         return Ok(());
@@ -88,7 +88,7 @@ fn is_plain_text(b: &[u8]) -> bool {
 /// of `media::import_file`.
 pub(crate) fn media_import_file(name: &str, bytes: &[u8], empty: bool) -> Option<FileImport> {
     let ext = name.rsplit_once('.').map(|(_, e)| e).unwrap_or_default();
-    // A .docx in any letter case holding a zip: the import MediaFiles.al:470-526 RD_Media_ImportFile_Docx pins (HasValue Yes, the Word
+    // A .docx in any letter case holding a zip: the import corpus:"LT S Media Files"/RD_Media_ImportFile_Docx RD_Media_ImportFile_Docx pins (HasValue Yes, the Word
     // MIME type, width and height 0), stored re-zipped on every major (MediaDocxRezip.al:392 Docx_MediaImportFile_Stored, :754
     // _UpperCaseExtension). The mark only refuses; the import answers what main answered.
     if ext.eq_ignore_ascii_case("docx") && bytes.starts_with(b"PK\x03\x04") {

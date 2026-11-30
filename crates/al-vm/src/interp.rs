@@ -76,6 +76,7 @@ impl Session {
             Some(Value::Codeunit(rc)) if id == ids::CODEUNIT_RUN_1 => {
                 self.codeunit_run_noting_caller(rc, receiver, &values, ret_used, f)
             }
+            None if id == ids::CODEUNIT_RUN_3 => self.codeunit_run_by_id_noting_caller(&values, ret_used, f),
             recv => self.codeunit_run(id, recv, &values, ret_used),
         }
     }
@@ -148,6 +149,9 @@ impl Session {
         f: &mut Frame,
     ) -> Result<(), Signal> {
         al_builtins::text::check_unaudited()?;
+        if f.decimal_fields.is_some() {
+            self.var_decimal_builtin_back(id, args, values, f)?;
+        }
         if let Some((p, v)) = recv {
             self.write_native_back(p, v, f, id)?;
         }
@@ -343,9 +347,17 @@ impl Session {
         let globals = f.instance.borrow().globals.clone();
         let bound = self.clear_all_bound_globals(&globals, &keep, true)?;
         let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
-        keep.extend(self.clear_all_in_place(object, &globals, &keep)?);
+        let site = crate::clear_shared_codeunit::ClearAllSite {
+            instance: &f.instance,
+            object: f.object,
+            routine: f.routine,
+            locals: &f.locals,
+            globals: &globals,
+        };
+        keep.extend(self.clear_all_in_place(object, &site, &keep)?);
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
-        let fresh = self.slot_defaults(&o.globals);
+        let fresh = self.cleared_slot_defaults(&o.globals);
+        self.marked_wrote(&f.instance);
         let mut inst = f.instance.borrow_mut();
         for (i, v) in fresh.into_iter().enumerate() {
             if !keep.contains(&i) {
@@ -388,7 +400,7 @@ impl Session {
                         .collect();
                     let ext_globals = ext.borrow().globals.clone();
                     self.clear_all_bound_globals(&ext_globals, &keep, false)?;
-                    let fresh = self.slot_defaults(&eo.globals);
+                    let fresh = self.cleared_slot_defaults(&eo.globals);
                     let mut ei = ext.borrow_mut();
                     for (i, v) in fresh.into_iter().enumerate() {
                         if keep.contains(&i) {
@@ -452,7 +464,7 @@ impl Session {
                         .into(),
                 ));
             }
-            let fresh = self.slot_defaults(&o.globals);
+            let fresh = self.cleared_slot_defaults(&o.globals);
             let mut b = rc.borrow_mut();
             for (k, nv) in fresh.into_iter().enumerate() {
                 if k < b.globals.len() {
@@ -501,7 +513,7 @@ impl Session {
         }
         for (o, inst) in others {
             let keep = slots(o);
-            let fresh = self.slot_defaults(&objects[o].globals);
+            let fresh = self.cleared_slot_defaults(&objects[o].globals);
             let mut i = inst.borrow_mut();
             for (g, v) in fresh.into_iter().enumerate() {
                 if keep.contains(&g) {
@@ -835,8 +847,14 @@ impl Session {
                             _ => None,
                         }
                     });
-                    if let (crate::records::ProcXrec::PlainUnpinned(mark), Some(Some(x))) = (&proc_xrec, &plain) {
-                        x.borrow_mut().unpinned_buffer = Some(mark);
+                    match (&proc_xrec, &plain) {
+                        (crate::records::ProcXrec::PlainUnpinned(mark), Some(Some(x))) => {
+                            x.borrow_mut().unpinned_buffer = Some(mark);
+                        }
+                        (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
+                            x.borrow_mut().fields.clone_from(fields);
+                        }
+                        _ => {}
                     }
                     let pushed = if let Some(Some(x)) = plain {
                         self.plain_proc_xrec.push((handle, self.call_stack.len() + 1, x));
@@ -949,6 +967,7 @@ impl Session {
         for (slot, inst, g) in &f.aliases {
             // The global a `var` parameter of this frame stands for gets the parameter's value: a write (ADR-066
             // amendment 3, R1).
+            self.marked_wrote(inst);
             self.single_wrote(inst, *g);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
@@ -976,6 +995,9 @@ impl Session {
         }
         if facts.var_codeunits {
             self.events.next_var_codeunits = self.var_codeunits_of(object, routine, args, &values, f);
+        }
+        if facts.var_decimals {
+            self.events.next_decimal_fields = self.decimal_fields_of((object, routine), args, &values, try_call, f);
         }
         let var_lens = facts.var_lens;
         if var_lens {
@@ -1019,6 +1041,8 @@ impl Session {
         if facts.var_codeunits {
             self.events.next_var_codeunits.clear();
         }
+        // A call refused before its frame was made leaves them behind.
+        self.events.next_decimal_fields = None;
         if var_lens {
             self.events.next_var_lens.clear();
         } else if facts.publisher {
@@ -1174,7 +1198,8 @@ impl Session {
     pub(crate) fn global_value(&mut self, i: usize, f: &Frame) -> Result<Value, Signal> {
         self.alias_access(i, f)?;
         if let Some(mark) = &f.instance.borrow().unmeasured {
-            crate::single_unmeasured::read(mark)?;
+            self.single_marked_read(mark)?;
+            self.marked_read(f.object);
         }
         self.single_read(&f.instance, i);
         Ok(f.instance.borrow().globals[i].clone())
@@ -1265,6 +1290,7 @@ impl Session {
         kept: &[usize],
         f: &mut Frame,
     ) -> Result<(), Signal> {
+        crate::var_decimal_field::mark_written_back(f, args);
         for (i, (a, v)) in args.iter().zip(finals).enumerate() {
             if let ir::Arg::Ref(p) = a
                 && !kept.contains(&i)
@@ -1308,6 +1334,7 @@ impl Session {
         if !self.singletons.contains_key(&object) {
             let inst = self.instance(object);
             self.single_made(object, &inst);
+            self.trial_made(object, &inst);
             self.singletons.insert(object, inst);
         } else if !self.singles_unclaimed.is_empty() {
             self.claim_carried_single(object);
@@ -1699,6 +1726,90 @@ impl Session {
         }
     }
 
+    /// `v`, already converted to the field's type, into field `pos` of the record `rc` holds: the end of
+    /// [`Self::write_as_general`] for a field place. `how` names the store: a builtin's write-back is no assignment.
+    fn write_record_field(
+        &mut self,
+        rc: &Rc<RefCell<al_builtins::value::RecordState>>,
+        pos: usize,
+        v: Value,
+        how: Store,
+    ) -> Result<(), Signal> {
+        let assign = how.assigns();
+        self.connection_check(rc)?;
+        // The range check of the measured writers (`ops::field_write_range`); a `var` argument's write-back
+        // (`Store::CallBack`; BC checks at the `:=` inside the callee, `FieldWrite::VarArgument` in
+        // `var_decimal_field.rs`) and a builtin's keep main's store.
+        if let Value::Decimal(d) = &v {
+            let write = match how {
+                Store::Assign => Some(ops::FieldWrite::Assign),
+                Store::AssignCompound(op) => compound_write(op),
+                _ => None,
+            };
+            if let Some(write) = write {
+                self.decimal_field_range(rc, pos, *d, write)?;
+            }
+        }
+        let mut r = rc.borrow_mut();
+        if let Some(why) = r.unpinned_buffer {
+            crate::records::held_part_field_write(why)?;
+        }
+        let how = if assign {
+            crate::blob_transfer::assign_into(&r, &v)
+        } else {
+            BlobMove::WriteBack
+        };
+        let v = crate::blob_transfer::moved(Some(&r.fields[pos]), v, how, Holder::Other, || FieldKind::Plain)?;
+        r.before_field_write();
+        r.fields[pos] = v;
+        r.touched = true;
+        r.assigned = true;
+        if r.load.partial {
+            r.load.written(pos);
+        }
+        Ok(())
+    }
+
+    /// `value`, a Validate's new value of field `pos` of `rec`, after the range check (`ops::field_write_range`): an AL
+    /// `Validate` and `FieldRef.Validate` are the measured sites; every other site keeps main's store.
+    pub(crate) fn range_checked(
+        &self,
+        site: Option<&crate::records::ValidateSite>,
+        rec: &Rc<RefCell<al_builtins::value::RecordState>>,
+        pos: usize,
+        value: Value,
+    ) -> Result<Value, Signal> {
+        let write = match site {
+            Some(crate::records::ValidateSite::AlRecordValidate) => ops::FieldWrite::Validate,
+            Some(crate::records::ValidateSite::FieldRef) => ops::FieldWrite::FieldRefValidate,
+            _ => return Ok(value),
+        };
+        if let Value::Decimal(d) = &value {
+            self.decimal_field_range(rec, pos, *d, write)?;
+        }
+        Ok(value)
+    }
+
+    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`): the value is tested
+    /// first, the field's kind (stored, and the record temporary or not) only for a value past the range.
+    pub(crate) fn decimal_field_range(
+        &self,
+        rec: &Rc<RefCell<al_builtins::value::RecordState>>,
+        pos: usize,
+        d: rust_decimal::Decimal,
+        write: ops::FieldWrite,
+    ) -> Result<(), Signal> {
+        ops::field_write_range(d, write, || {
+            let r = rec.borrow();
+            let stored = self.engine.program.objects[r.table as usize]
+                .table
+                .as_ref()
+                .and_then(|s| s.fields.get(pos))
+                .is_some_and(|f| f.stored);
+            stored.then_some(r.temporary)
+        })
+    }
+
     pub(crate) fn write(&mut self, p: &ir::Place, v: Value, f: &mut Frame) -> Result<(), Signal> {
         self.write_as(p, v, f, Store::Assign)
     }
@@ -1714,6 +1825,7 @@ impl Session {
     /// `variant_copy.rs`). `assign` is false for a builtin's write-back.
     pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, assign: bool) -> Result<(), Signal> {
         self.alias_access(i, f)?;
+        self.marked_wrote(&f.instance);
         // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
         let noted = if assign {
             self.single_wrote(&f.instance, i);
@@ -1819,6 +1931,7 @@ impl Session {
                     }
                     if !Rc::ptr_eq(src, &dst) {
                         if let ir::Place::Global(i) = p {
+                            self.marked_wrote(&f.instance);
                             self.single_replaced(&f.instance, *i);
                         }
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
@@ -1848,8 +1961,8 @@ impl Session {
                                             loaded: b.loaded,
                                             fetched: b.fetched,
                                             refetch: true,
-                                            persisted: false,
                                             temp_row: b.temp_row,
+                                            temp_read: b.temp_read,
                                             uncompressed: b.uncompressed,
                                             // An unsaved stream write comes over as unsaved: CalcFields keeps it on a stored row
                                             // (`Session::load_blobs`, al-runner issue 7360).
@@ -1857,17 +1970,10 @@ impl Session {
                                             written_base: b.written_base.clone(),
                                             render_pending: b.render_pending.clone(),
                                             inserted: b.inserted,
-                                            temp_inserted: false,
                                             // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
                                             db_row: false,
-                                            first_write_truncates: false,
-                                            file: false,
-                                            dotnet_view: 0,
-                                            dotnet_rewritten: false,
-                                            unread_content: false,
-                                            assigned_unsaved: false,
-                                            assigned_write: al_builtins::stream::AssignedWrite::No,
                                             utf16_binary: b.utf16_binary,
+                                            // Every other field starts as a new buffer's (not persisted, no stream).
                                             ..Default::default()
                                         },
                                     )))
@@ -1921,28 +2027,7 @@ impl Session {
                 ops::convert(v, &ty)?
             };
             return match self.read(base, f)? {
-                Value::Record(rc) => {
-                    self.connection_check(&rc)?;
-                    let mut r = rc.borrow_mut();
-                    if let Some(why) = r.unpinned_buffer {
-                        crate::records::held_part_field_write(why)?;
-                    }
-                    let how = if assign {
-                        crate::blob_transfer::assign_into(&r, &v)
-                    } else {
-                        BlobMove::WriteBack
-                    };
-                    let v =
-                        crate::blob_transfer::moved(Some(&r.fields[*pos]), v, how, Holder::Other, || FieldKind::Plain)?;
-                    r.before_field_write();
-                    r.fields[*pos] = v;
-                    r.touched = true;
-                    r.assigned = true;
-                    if r.load.partial {
-                        r.load.written(*pos);
-                    }
-                    Ok(())
-                }
+                Value::Record(rc) => self.write_record_field(&rc, *pos, v, how),
                 other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
             };
         }
@@ -2387,8 +2472,52 @@ impl Session {
             return v.clone();
         }
         let v = constant(c);
-        self.constants.insert(key, v.clone());
+        // A literal at the limit of a Decimal is built on every run, so each run marks its assumption.
+        if !ops::held_at_limit(&v) {
+            self.constants.insert(key, v.clone());
+        }
         v
+    }
+}
+
+/// The field writer of a compound assignment with operator `op`, for the four the cells measure.
+fn compound_write(op: ir::BinOp) -> Option<ops::FieldWrite> {
+    let arith = match op {
+        ir::BinOp::Add => ops::Arith::Add,
+        ir::BinOp::Sub => ops::Arith::Sub,
+        ir::BinOp::Mul => ops::Arith::Mul,
+        ir::BinOp::Div => ops::Arith::Div,
+        _ => return None,
+    };
+    Some(ops::FieldWrite::Compound(arith))
+}
+
+/// The value of Decimal literal `s`: 18 significant digits (types/operators-expressions/ExpressionLiteralsRisky.al:
+/// P195_Literal_DecimalTwentyDigits: `123456789012345.12345 * 2` is `246913578024690.246`), or `Err` with its digits for
+/// one whose 18-digit round-up passes the largest .NET Decimal.
+fn decimal_literal(s: &str) -> Result<rust_decimal::Decimal, rust_decimal::Decimal> {
+    let d: rust_decimal::Decimal = s.parse().expect("decimal literal from the lowerer");
+    if d.abs().mantissa() <= 999_999_999_999_999_999 {
+        return Ok(d);
+    }
+    d.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+        .ok_or(d)
+}
+
+/// Whether `l` and `r` are both Decimal literals and one of them is at the limit of a Decimal (`Op::ConstBesideLiteral`).
+pub(crate) fn literals_at_limit(l: &ir::Expr, r: &ir::Expr) -> bool {
+    let lit = |e: &ir::Expr| match e {
+        ir::Expr::Const(ir::Const::Decimal(s)) => Some(decimal_literal(s).is_err()),
+        _ => None,
+    };
+    matches!((lit(l), lit(r)), (Some(a), Some(b)) if a || b)
+}
+
+/// The Decimal literal `c` as main builds it beside another literal: a literal at the limit keeps its digits.
+pub(crate) fn literal_beside_literal(c: &ir::Const) -> Value {
+    match c {
+        ir::Const::Decimal(s) => Value::Decimal(decimal_literal(s).unwrap_or_else(|d| d)),
+        other => constant(other),
     }
 }
 
@@ -2397,17 +2526,8 @@ pub(crate) fn constant(c: &ir::Const) -> Value {
         ir::Const::Boolean(b) => Value::Boolean(*b),
         ir::Const::Integer(i) => Value::Integer(*i),
         ir::Const::BigInteger(i) => Value::BigInteger(*i),
-        ir::Const::Decimal(s) => {
-            // A literal keeps 18 significant digits (types/operators-expressions/ExpressionLiteralsRisky.al:
-            // P195_Literal_DecimalTwentyDigits: `123456789012345.12345 * 2` is `246913578024690.246`).
-            let d: rust_decimal::Decimal = s.parse().expect("decimal literal from the lowerer");
-            Value::Decimal(if d.abs().mantissa() > 999_999_999_999_999_999 {
-                d.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
-                    .unwrap_or(d)
-            } else {
-                d
-            })
-        }
+        // One whose round-up passes the largest .NET Decimal holds what `ops::literal_at_limit` says.
+        ir::Const::Decimal(s) => Value::Decimal(decimal_literal(s).unwrap_or_else(ops::literal_at_limit)),
         ir::Const::Text(s) => Value::Text(s.clone().into()),
         ir::Const::Date(d) => Value::Date(*d, false),
         ir::Const::Time(t) => Value::Time(*t),

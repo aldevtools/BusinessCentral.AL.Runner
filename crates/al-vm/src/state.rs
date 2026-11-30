@@ -95,8 +95,9 @@ pub(crate) struct TxState {
     pub(crate) immediate_errors: bool,
     /// Try functions on the call stack (Truncate is refused inside them).
     pub(crate) try_depth: usize,
-    /// `asserterror` statements whose body is running.
-    pub(crate) assert_depth: usize,
+    /// The `asserterror` statements whose body is running, innermost last: each holds the call stack's length where it opened
+    /// (its routine's frame is the last one then).
+    pub(crate) assert_frames: Vec<usize>,
     /// The TryFunction calls on the call stack whose result is used, innermost last: a write inside one fails with
     /// TryFunctionWrite (`transactions::try_write_error`).
     pub(crate) used_tries: Vec<transactions::UsedTry>,
@@ -416,27 +417,20 @@ impl WriteCounts {
     }
 }
 
-/// A position in the open transaction's write log (`OpenTx::writes`), with the transaction it was taken in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WriteLogMark {
-    ended: u64,
-    len: usize,
-}
+pub use al_builtins::value::WriteLogMark;
 
 impl TxState {
     /// The end of the write log now.
     pub(crate) fn write_log_mark(&self) -> WriteLogMark {
-        WriteLogMark {
-            ended: self.ended,
-            len: self.open.writes.len(),
-        }
+        WriteLogMark::new(self.ended, self.open.writes.len())
     }
 
     /// The Record writes noted since `mark`; `None` when the transaction `mark` was taken in has ended since (a Commit or a
     /// rollback emptied the log, so the writes since then are not all in it).
     pub(crate) fn writes_since(&self, mark: WriteLogMark) -> Option<&[TxWrite]> {
-        if mark.ended == self.ended {
-            self.open.writes.get(mark.len..)
+        let (ended, len) = mark.parts();
+        if ended == self.ended {
+            self.open.writes.get(len..)
         } else {
             None
         }
@@ -459,6 +453,21 @@ pub(crate) struct TxWrite {
     pub(crate) through_recordref: bool,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
+    /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
+    /// for other writes.
+    pub(crate) by: Option<WriteBy>,
+    /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
+    /// changed (`Session::modified_fields`). Empty for other writes.
+    pub(crate) changed: Vec<u32>,
+}
+
+/// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WriteBy {
+    /// The record variable that wrote (`Rc::as_ptr` of its state).
+    pub(crate) writer: usize,
+    /// The write's RunTrigger argument.
+    pub(crate) run_trigger: bool,
 }
 
 /// What a bulk Record write's record carried when it wrote (`Session::note_bulk_write`).
@@ -506,7 +515,7 @@ impl TxState {
             deferred_raised: 0,
             immediate_errors: false,
             try_depth: 0,
-            assert_depth: 0,
+            assert_frames: Vec::new(),
             used_tries: Vec::new(),
             guarded_runs: Vec::new(),
             guarded_bodies: Vec::new(),
@@ -694,6 +703,10 @@ pub(crate) struct EventState {
     pub(crate) next_var_lens: Vec<Option<i32>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_codeunits`).
     pub(crate) next_var_codeunits: Vec<Option<crate::clear_shared_codeunit::VarCodeunit>>,
+    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::decimal_fields`).
+    pub(crate) next_decimal_fields: Option<Box<crate::var_decimal_field::Bound>>,
+    /// Set by `publish` for the raise, taken by `raise_to_subscribers` (`var_decimal_field`).
+    pub(crate) publisher_decimal_fields: Option<Box<crate::var_decimal_field::Bound>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::option_hops`).
     pub(crate) next_option_hops: Vec<bool>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::hand_on_origins`).
@@ -739,6 +752,11 @@ pub(crate) struct EventState {
     /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
     /// they make under a restricted set (permission_trigger_setup.rs).
     pub(crate) db_setup_table: Option<usize>,
+    /// While `Session::marked_uses_in` runs: the codeunits whose marked single instance had a global read or written
+    /// (single_unmeasured.rs). `None`: none runs.
+    pub(crate) marked_uses: Option<crate::MarkedUses>,
+    /// The watch of the `Global Triggers` raises, while one runs (raise_watch.rs). `None`: none runs.
+    pub(crate) raise_watch: Option<Box<crate::raise_watch::RaiseWatch>>,
     /// The trial runs of subscribers whose install order is not known (order_trial.rs).
     pub(crate) trial: crate::order_trial::TrialState,
     /// What the subscribers of `Global Triggers` answered, per table object (globaltriggers.rs).
@@ -772,6 +790,11 @@ pub(crate) struct CoverageState {
     pub(crate) install_footprint: std::cell::RefCell<Option<Box<crate::install_footprint::Recording>>>,
     /// `install_footprint` is `Some`: the one branch a builtin call costs when no footprint is recorded.
     pub(crate) footprint_on: bool,
+    /// What stopped Company Triggers of a partner app's install session left, and the watch for it (`stop_left.rs`).
+    pub(crate) stop_left: crate::stop_left::StopLeft,
+    /// Per table the store's access watch watches (object index), the call stack of the first record operation on it, from
+    /// [`Session::arm_watch_sites`] to [`Session::take_watch_sites`]; `None` outside (`faultsite.rs`).
+    pub(crate) watch_sites: Option<std::collections::BTreeMap<u32, Vec<crate::FaultFrame>>>,
 }
 
 /// `Language` and `FormatRegion` set on a report variable outside a run.
@@ -812,6 +835,23 @@ pub(crate) struct ReportState {
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
     pub(crate) report_trigger: Option<(usize, crate::reports::TrigKind)>,
     pub(crate) report_flow: Option<crate::reports::Flow>,
+    /// The report trigger the error now unwinding first left, (object index, kind): what a SaveAs that failed reads to tell
+    /// where its error came from (`reports/save_trigger_error.rs`). Set by the first trigger call the error leaves and kept
+    /// while it unwinds through the triggers of outer reports; cleared when a trigger returns, when AL code or a SaveAs
+    /// catches an error (`caught_errors.rs`) and when a SaveAs run starts.
+    pub(crate) failed_trigger: Option<(usize, crate::reports::TrigKind)>,
+    /// The reports that started in the session: each first initialization of a report instance, each start of a report
+    /// body and each RunRequestPage counts one, except the one RunRequestPage a SaveAs run may make in its measured shape
+    /// (`reports/save_trigger_error.rs` `request_page_closed`). Read only as a difference over one SaveAs run: another
+    /// report that ran during it leaves the cells' shape.
+    pub(crate) reports_started: u64,
+    /// The last SaveAs run the trigger-error gate read (`reports/save_trigger_error.rs`), set anew by each `start_save_run`. It
+    /// stays after the run ends; it is read only while `reports_started` holds the count it expects (plus the one of the
+    /// RunRequestPage under way) and a report trigger runs, which after the run means another report started.
+    pub(crate) save_run: Option<SaveRun>,
+    /// Report instances a report method ran on (`reports/excel_sheets.rs` `report_call`, after the call): an instance that is
+    /// not listed had only procedure calls since it was made, the one instance fact of the measured RunRequestPage.
+    pub(crate) report_methods_ran: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
     /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction
@@ -861,6 +901,9 @@ pub(crate) struct ReportState {
     /// The report running now was started by the static `Report.Run` or `Report.RunModal` with the report id as its only
     /// argument and not swapped by SubstituteReport (`run_started_as`): not on a report variable, not another overload.
     pub(crate) run_bare: bool,
+    /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
+    /// (`run_started_as`); read by `report_procedure_caller` (records/xrec_route_cells.rs).
+    pub(crate) run_by_variable: bool,
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).
     pub(crate) system_printer: bool,
@@ -876,7 +919,49 @@ pub(crate) struct ReportState {
     pub(crate) dataset: Option<crate::dataset::Dataset>,
 }
 
+/// How the report running now was started: `run_modal`, `run_bare` and `run_by_variable` of [`ReportState`].
+#[derive(Clone, Copy)]
+pub(crate) struct RunStart {
+    pub(crate) modal: bool,
+    pub(crate) bare: bool,
+    pub(crate) by_variable: bool,
+}
+
 impl ReportState {
+    /// Sets how the report that starts now was started, and answers how the one running before it was (`end_run`).
+    pub(crate) fn start_run(&mut self, start: RunStart) -> RunStart {
+        self.set_start(start)
+    }
+
+    /// `start_run` for `Run` (`modal` false) or `RunModal` on a report variable (`reports.rs`).
+    pub(crate) fn start_variable_run(&mut self, modal: bool) -> RunStart {
+        self.start_run(RunStart {
+            modal,
+            bare: false,
+            by_variable: true,
+        })
+    }
+
+    /// Restores how the report running before a run was started (`start_run`).
+    pub(crate) fn end_run(&mut self, outer: RunStart) {
+        self.set_start(outer);
+    }
+
+    /// Sets `run_modal`, `run_bare` and `run_by_variable` from `start` and answers their values before.
+    fn set_start(&mut self, start: RunStart) -> RunStart {
+        let before = RunStart {
+            modal: self.run_modal,
+            bare: self.run_bare,
+            by_variable: self.run_by_variable,
+        };
+        RunStart {
+            modal: self.run_modal,
+            bare: self.run_bare,
+            by_variable: self.run_by_variable,
+        } = start;
+        before
+    }
+
     /// The `SetTableView` filters of `rec`, if it got any.
     pub(crate) fn view_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&Vec<ViewFilterKey>> {
         self.set_view_filters
@@ -891,6 +976,20 @@ impl ReportState {
             .retain(|(w, _)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
         self.set_view_filters.push((Rc::downgrade(rec), origin));
     }
+}
+
+/// A SaveAs run, for the RunRequestPage its trigger may run (corpus pull request 1687, `reports/save_trigger_error.rs`).
+#[derive(Clone, Copy)]
+pub(crate) struct SaveRun {
+    /// The report the SaveAs runs (object index).
+    pub(crate) report: usize,
+    /// The count of reports started that the run expects: its own report body, and no other.
+    pub(crate) expected: u64,
+    /// The report trigger of the SaveAs report that runs a RunRequestPage of the measured shape, until its page closes.
+    pub(crate) pending: Option<crate::reports::TrigKind>,
+    /// The report trigger of the SaveAs report that ran the one measured RunRequestPage of another report's variable, whose
+    /// page closed with OK or with its request page handler's error.
+    pub(crate) page_trigger: Option<crate::reports::TrigKind>,
 }
 
 /// One report run in progress (`ReportState::report_running`).

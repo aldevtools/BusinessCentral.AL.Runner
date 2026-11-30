@@ -11,7 +11,8 @@
 //! AL0666), `member.rs`, `protected_member.rs`, `fit.rs` (argument fit), `conv.rs` (the implicit-conversion matrix),
 //! `field_enum.rs`, `enum_overload.rs`, `blank_member.rs`, `variant_args.rs`, `diag_index.rs`, `posmap.rs`,
 //! `demand.rs` and `demand/` (demand-driven compile), `tdd.rs` and `tdd_decl.rs` (`--tdd`), `recordref_record_arg.rs`
-//! (a RecordRef as a run call's record), `joker_compound.rs` (compound assignment of a FieldRef value), `tests.rs`.
+//! (a RecordRef as a run call's record), `joker_compound.rs` (compound assignment of a FieldRef value), `builtin_args.rs` (builtin arguments the AL compiler
+//! rejects: AL0130, AL0133), `unused_return.rs` (AL0192), `fold_overflow.rs` (AL0371), `tests.rs`.
 
 use crate::members::{MemberTable, ProcSig};
 use crate::types::Ty;
@@ -281,7 +282,8 @@ pub struct Roots {
     /// The install baseline: the install codeunits of the dependency apps and Base Application's
     /// `Company-Initialize` (codeunit 2).
     pub baseline: bool,
-    /// Company Triggers raised by dependency installs in selected backup companies (ADR-046 amendment 9).
+    /// Company Triggers raised by dependency installs: in selected backup companies (ADR-046 amendment 9), and in a
+    /// partner dependency app's install session (al-testrun `baseline_roots.rs`).
     pub company_install_events: bool,
     /// With `baseline`: dependency codeunits (by id) whose `OnRun` the install baseline runs after `Company-Initialize`
     /// to build the company's data (`--company-data demotool`: the DemoTool's `Create Demo Data from Config`). Empty: none.
@@ -1245,9 +1247,33 @@ pub(crate) fn is_this_keyword(node: &SyntaxNode) -> bool {
             .is_some_and(|t| t.kind == SyntaxKind::Ident && t.text.eq_ignore_ascii_case("this"))
 }
 
+/// Whether `node` sits in a procedure (no trigger) of a codeunit, with no `with` statement around it: the call site that
+/// must-not-compile 2628, 2640 and 3833 measure.
+fn in_codeunit_procedure_without_with(ws: &Workspace, sc: &Scope, node: &SyntaxNode) -> bool {
+    ws.objects[sc.oi].kind == ObjKind::Codeunit
+        && sc.withs.is_empty()
+        && node
+            .ancestors()
+            .find_map(ast::Routine::cast)
+            .is_some_and(|r| r.syntax().kind() == SyntaxKind::Procedure)
+}
+
 /// Whether a variable of this name is in scope, whatever frame.
 fn sc_has_var(sc: &Scope, name: &str) -> bool {
     sc.globals.contains_key(name) || sc.vars.iter().any(|frame| frame.contains_key(name))
+}
+
+/// Whether `node` is a bare name of a variable the enclosing routine declares in its own `var` section (not a parameter,
+/// a return value or a global).
+fn is_local_var_ref(node: &SyntaxNode) -> bool {
+    if node.kind() != SyntaxKind::NameRef || is_this_keyword(node) {
+        return false;
+    }
+    let name = name_of(node);
+    node.ancestors().find_map(ast::Routine::cast).is_some_and(|r| {
+        r.local_var_decls()
+            .any(|v| v.names().iter().any(|n| n.eq_ignore_ascii_case(&name)))
+    })
 }
 
 fn name_of(node: &SyntaxNode) -> String {
@@ -1585,6 +1611,9 @@ fn system_option_of_property(base: &SyntaxNode, member: &str) -> Option<(&'stati
 mod blank_member;
 mod calls;
 pub(crate) use calls::BARE_REPORT_MEMBERS;
+mod builtin_args;
+#[cfg(test)]
+mod compile_parity_tests;
 mod conv;
 mod diag_index;
 mod enum_overload;
@@ -1592,6 +1621,7 @@ mod field_enum;
 pub(crate) use enum_overload::EnumFit;
 pub(crate) use infer::in_request_page;
 mod fit;
+mod fold_overflow;
 mod infer;
 mod joker_compound;
 mod member;
@@ -1603,6 +1633,7 @@ pub mod tdd;
 pub mod tdd_decl;
 #[cfg(test)]
 mod tests;
+mod unused_return;
 mod variant_args;
 
 pub(crate) use self::fit::*;

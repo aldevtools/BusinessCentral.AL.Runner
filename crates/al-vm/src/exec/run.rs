@@ -1,6 +1,7 @@
 //! The bytecode loop. Every instruction calls the helpers of its operation (`ops`, `Session::read`, `write`, ...).
 
 use super::*;
+use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
 use al_builtins::describe::Describe;
@@ -69,14 +70,22 @@ fn release(f: &mut Frame, r: u16, nl: u16) {
 }
 
 impl Session {
-    /// `Op::StorePlace`: `v` written to place `p`.
+    /// `Op::ReadPlace`: the value of place `p` into register `d`.
+    #[inline(always)]
+    fn read_place_into(&mut self, chunk: &Chunk, (d, p, value): (u16, u32, bool), f: &mut Frame) -> Result<(), Signal> {
+        let v = self.read_place(&chunk.places[p as usize], value, f)?;
+        set(&mut f.locals[d as usize], v);
+        Ok(())
+    }
+
+    /// `Op::StorePlace`: `v` written to place `p`; `own` is the operator of the compound form into a record field.
     fn store_place(
         &mut self,
         chunk: &Chunk,
         p: u32,
         v: Value,
         f: &mut Frame,
-        from_fieldref: bool,
+        (from_fieldref, own): (bool, Option<ir::BinOp>),
     ) -> Result<(), Signal> {
         let place = &chunk.places[p as usize];
         let v = if from_fieldref && matches!(v, Value::Option(..)) {
@@ -85,7 +94,11 @@ impl Session {
             v
         };
         mark_assigned_stream(&v);
-        self.write(place, v, f)
+        let how = match own {
+            Some(op) => crate::var_option::Store::AssignCompound(op),
+            None => crate::var_option::Store::Assign,
+        };
+        self.write_as(place, v, f, how)
     }
 
     // Corpus PR 1464, VariantEnumOptionToText.al: FieldRef_Value_OptionToTextAndCode_UsesCaption.
@@ -226,15 +239,13 @@ impl Session {
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::Const { d, k } => set(&mut f.locals[d as usize], self.constant_once(&chunk.consts[k as usize])),
+                Op::ConstBesideLiteral { d, k } => set(&mut f.locals[d as usize], beside(&chunk.consts[k as usize])),
                 Op::LoadGlobal { d, i } => {
                     let v = self.global_value(i as usize, f)?;
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::SingleWrite { i, kind } => self.single_write_op(i as usize, kind, f),
-                Op::ReadPlace { d, p, value } => {
-                    let v = self.read_place(&chunk.places[p as usize], value, f)?;
-                    set(&mut f.locals[d as usize], v);
-                }
+                Op::ReadPlace { d, p, value } => self.read_place_into(chunk, (d, p, value), f)?,
                 Op::StoreLocal { i, a, p } => {
                     let v = take(f, a, nl);
                     // A Blob goes through `write` too: a Variant takes a copy (`blob_transfer::moved`).
@@ -244,7 +255,7 @@ impl Session {
                         set(&mut f.locals[i as usize], v);
                     }
                 }
-                Op::StorePlace { p, a, fr } => self.store_place(chunk, p, take(f, a, nl), f, fr)?,
+                Op::StorePlace { p, a, fr, own } => self.store_place(chunk, p, take(f, a, nl), f, (fr, own))?,
                 Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {
@@ -476,6 +487,8 @@ impl Session {
                 Op::DotNet { s, d } => self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?,
                 Op::ThisInstance { d } => Self::op_this(f, d),
                 Op::BaseInstance { d } => self.op_base(f, d)?,
+                // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
+                Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from } => pc = self.op_assert(chunk, f, pc, stop as usize, from)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
@@ -528,9 +541,9 @@ impl Session {
     fn op_assert(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, from: u16) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_stmt_depth();
-        self.tx.assert_depth += 1;
+        self.tx.assert_frames.push(self.call_stack.len());
         let body = self.run_range::<true>(chunk, f, pc, stop);
-        self.tx.assert_depth -= 1;
+        self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
                 self.refuse_pending_at_assert_end()?;
@@ -604,8 +617,11 @@ impl Session {
         use al_builtins::builtin_id::ids;
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
-                let cu = site.arg.map_or(Value::Null, |r| take(f, r, nl));
-                self.subscription(site.id == ids::SESSION_BINDSUBSCRIPTION_1, cu, site.ret_used)
+                let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
+                let bind = site.id == ids::SESSION_BINDSUBSCRIPTION_1;
+                let new_declared_local =
+                    matches!(&cu, Value::Codeunit(rc) if bind && self.binds_new_declared_local(f, rc));
+                self.subscription(bind, cu, site.ret_used, new_declared_local)
             }
             ids::RECORD_SETCURRFIELDNO_1 => {
                 let rec = match &site.place {
@@ -804,6 +820,10 @@ impl Session {
                 }
                 _ => v,
             },
+            AuxSite::VarDecimal { i, store } => {
+                self.var_decimal_store(f, *i, *store, &v)?;
+                v
+            }
             AuxSite::TddStub { stub, ty } => {
                 drop(v);
                 if !self.tdd_reached.contains(stub) {
@@ -1606,4 +1626,20 @@ fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(
     al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {
         matches!(site.args.get(i), Some(ir::Arg::Ref(_)))
     })
+}
+
+impl Session {
+    /// `Some` when `site` is the store of a `var` Decimal parameter, emitted with `d == a` (the value stays in its register):
+    /// `Session::var_decimal_store` reads the value in register `a` where it is, and a frame with no bound field skips the
+    /// call (nothing to check or mark). `None` for any other site.
+    #[inline]
+    fn var_decimal_aux(&self, site: &AuxSite, f: &Frame, d: u16, a: u16) -> Option<Result<(), Signal>> {
+        let (AuxSite::VarDecimal { i, store }, true) = (site, d == a) else {
+            return None;
+        };
+        if f.decimal_fields.is_none() {
+            return Some(Ok(()));
+        }
+        Some(self.var_decimal_store(f, *i, *store, &f.locals[a as usize]))
+    }
 }

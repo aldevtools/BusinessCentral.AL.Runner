@@ -1,6 +1,6 @@
 //! CalcDate at the ends of the date range (0001-01-01 to 9999-12-31): which formulas raise "The date is not valid." (code
 //! DateInvalid), and which results from the closing date C9999-12-31 stay closing dates. Each cell is pinned by
-//! tests/al-language/types/date-time/CalcDate.al:458-480 or by tests/al-language/types/date-time/CalcDateOverflow.al:250-534
+//! corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors or by corpus:"LT DtT CalcDate Overflow"
 //! (cited per cell as CalcDateOverflow.al:LINE). Every other shape at the ends is refused.
 //!
 //! CalcDate at the ends of the date range: the cells that raise DateInvalid (bases 0001-01-01 and
@@ -33,7 +33,7 @@ fn date_invalid<T>() -> Result<T, Signal> {
 }
 
 /// `CalcDate('<+10000Y>', D)`: the year step is above 9999 and BC raises the "too large" formula error with the sign in the
-/// message (code Evaluate; CalcDateOverflow.al:250, :367, cases 4 and 9). Measured with the date omitted (Today) and with
+/// message (code Evaluate; corpus:"LT DtT CalcDate Overflow"/CodeunitRun_OverflowCases_ReturnFalse, corpus:"LT DtT CalcDate Overflow"/TryFunction_OverflowCases_ReturnFalse, cases 4 and 9). Measured with the date omitted (Today) and with
 /// Today: a defined date that is not a closing date and is after 0001-01-02, through the text overload. The undefined date
 /// raised its own error before this runs; the low bases were refused by [`low_base`]; on a closing date the formula goes on to
 /// [`past_edge`], which refuses it. Other numbers above 9999 also go on (refused past the range, a date inside it).
@@ -55,13 +55,13 @@ pub(super) fn low_base(terms: &[Term], base: Base, overload: Overload) -> Result
         return Ok(());
     }
     match (base.closing, overload, base.day, terms) {
-        // CalcDate.al:466-467 (`<-1D>` from 0001-01-01).
+        // corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors (`<-1D>` from 0001-01-01).
         (false, Overload::Text, FIRST_DAY, [Step(Day, -1)]) => date_invalid(),
-        // CalcDateOverflow.al:285, :421 (`<+0D>`, `<+1D>`, `<-CY>`) and :250, :394 (`<-1Y>`).
+        // corpus:"LT DtT CalcDate Overflow"/CodeunitRun_BoundaryCases, corpus:"LT DtT CalcDate Overflow"/TryFunction_BoundaryCases (`<+0D>`, `<+1D>`, `<-CY>`) and corpus:"LT DtT CalcDate Overflow"/CodeunitRun_OverflowCases_ReturnFalse, corpus:"LT DtT CalcDate Overflow"/TryFunction_OverflowCases2_ReturnFalse (`<-1Y>`).
         (false, Overload::Text, FIRST_DAY, [Step(Day, 0 | 1) | Edge { unit: Year, end: false } | Step(Year, -1)]) => {
             date_invalid()
         }
-        // CalcDateOverflow.al:313, :483 (`<+0D>`, `<-1D>`, `<-2D>` from 0001-01-02).
+        // corpus:"LT DtT CalcDate Overflow"/CodeunitRun_MinDateNeighbors, corpus:"LT DtT CalcDate Overflow"/TryFunction_MinDateNeighbors (`<+0D>`, `<-1D>`, `<-2D>` from 0001-01-02).
         (false, Overload::Text, SECOND_DAY, [Step(Day, -2..=0)]) => date_invalid(),
         _ => unsupported(
             "CalcDate on the base 0001-01-01 or 0001-01-02 with this formula, overload or a closing date (not measured)",
@@ -75,24 +75,24 @@ pub(super) fn past_edge<T>(terms: &[Term], base: Base, overload: Overload) -> Re
     use Term::{Edge, Step};
     use Unit::{Day, Month, Week, Year};
     match (base.closing, overload, terms) {
-        // CalcDate.al:470 (`<1D>`), :474 (`<1Y>` from 9999-01-01), :478 (`<1M>`), :480 (`<1W>`) from 9999-12-31.
+        // corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors (`<1D>`), corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors (`<1Y>` from 9999-01-01), corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors (`<1M>`), corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors (`<1W>`) from 9999-12-31.
         (false, Overload::Text, [Step(Day | Week | Month | Year, 1)]) => date_invalid(),
-        // CalcDate.al:476 (`<-1Y>` from 0001-06-01).
+        // corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors (`<-1Y>` from 0001-06-01).
         (false, Overload::Text, [Step(Year, -1)]) => date_invalid(),
-        // CalcDateOverflow.al:313, :483 (`<+9999Y>` from Today). Other step sizes are not measured.
+        // corpus:"LT DtT CalcDate Overflow"/CodeunitRun_MinDateNeighbors, corpus:"LT DtT CalcDate Overflow"/TryFunction_MinDateNeighbors (`<+9999Y>` from Today). Other step sizes are not measured.
         (false, Overload::Text, [Step(Year, 9999)]) => date_invalid(),
-        // CalcDateOverflow.al:250, :367 (`<CM+1D>` from 9999-12-31).
+        // corpus:"LT DtT CalcDate Overflow"/CodeunitRun_OverflowCases_ReturnFalse, corpus:"LT DtT CalcDate Overflow"/TryFunction_OverflowCases_ReturnFalse (`<CM+1D>` from 9999-12-31).
         (false, Overload::Text, [Edge { unit: Month, end: true }, Step(Day, 1)]) => date_invalid(),
-        // CalcDateOverflow.al:250, :394 (the DateFormula `<+1Y>` from 9999-12-31).
+        // corpus:"LT DtT CalcDate Overflow"/CodeunitRun_OverflowCases_ReturnFalse, corpus:"LT DtT CalcDate Overflow"/TryFunction_OverflowCases2_ReturnFalse (the DateFormula `<+1Y>` from 9999-12-31).
         (false, Overload::Formula, [Step(Year, 1)]) => date_invalid(),
-        // CalcDateOverflow.al:250, :394 (`<+1D>` from C9999-12-31).
+        // corpus:"LT DtT CalcDate Overflow"/CodeunitRun_OverflowCases_ReturnFalse, corpus:"LT DtT CalcDate Overflow"/TryFunction_OverflowCases2_ReturnFalse (`<+1D>` from C9999-12-31).
         (true, Overload::Text, [Step(Day, 1)]) if base.day == LAST_DAY => date_invalid(),
         _ => unsupported("CalcDate result outside 0001-9999 (error text not pinned)"),
     }
 }
 
 /// A result of 0001-01-01 from a base after 0001-01-02 is not measured (from 0001-01-02, `<-1D>` raises DateInvalid,
-/// CalcDateOverflow.al:313): refused. Every other result in range is kept.
+/// corpus:"LT DtT CalcDate Overflow"/CodeunitRun_MinDateNeighbors): refused. Every other result in range is kept.
 pub(super) fn first_day_result(day: i32) -> Result<(), Signal> {
     if day == FIRST_DAY {
         return unsupported("CalcDate result 0001-01-01 from a later base (not measured)");
@@ -101,7 +101,7 @@ pub(super) fn first_day_result(day: i32) -> Result<(), Signal> {
 }
 
 /// Whether the result is a closing date: from C9999-12-31, the text formulas `<+0D>`, `<-1D>` and `<CY>` give closing dates
-/// (CalcDateOverflow.al:512). Every other result is a plain date, as before (not measured for other closing dates).
+/// (corpus:"LT DtT CalcDate Overflow"/ClosingDate_Results_StayClosing). Every other result is a plain date, as before (not measured for other closing dates).
 pub(super) fn closing_result(terms: &[Term], base: Base, overload: Overload) -> bool {
     use Term::{Edge, Step};
     base.closing
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn the_calcdate_al_cells_raise() {
-        // types/date-time/CalcDate.al:466-480.
+        // corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors.
         date_invalid(calc("<1D>", date(9999, 12, 31)), false);
         date_invalid(calc("<1W>", date(9999, 12, 31)), false);
         date_invalid(calc("<1M>", date(9999, 12, 31)), false);
@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn the_calcdate_overflow_cells_raise_unmarked() {
-        // CalcDateOverflow.al:250, :285, :313.
+        // corpus:"LT DtT CalcDate Overflow"/CodeunitRun_OverflowCases_ReturnFalse, corpus:"LT DtT CalcDate Overflow"/CodeunitRun_BoundaryCases, corpus:"LT DtT CalcDate Overflow"/CodeunitRun_MinDateNeighbors.
         date_invalid(calc("<CM+1D>", date(9999, 12, 31)), false);
         date_invalid(calc("<+9999Y>", date(2026, 11, 13)), false);
         date_invalid(calc("<+1D>", closing(9999, 12, 31)), false);
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn closing_results_from_c9999_12_31_stay_closing_only_for_the_measured_formulas() {
-        // CalcDateOverflow.al:512.
+        // corpus:"LT DtT CalcDate Overflow"/ClosingDate_Results_StayClosing.
         let last = day_from_civil(9999, 12, 31);
         assert!(matches!(calc("<-1D>", closing(9999, 12, 31)), (Ok(Value::Date(d, true)), false) if d == last - 1));
         assert!(matches!(calc("<CY>", closing(9999, 12, 31)), (Ok(Value::Date(d, true)), false) if d == last));

@@ -291,6 +291,114 @@ fn run_selected_only_leaves_the_other_tests_of_the_codeunit_out() {
     assert!(text(&o).contains("Tests: 1 total, 1 passed"), "{}", text(&o));
 }
 
+/// Issue 8002 (review round 3 of PR 9572): assumption `runner-function-storage` serves the E1 cell of corpus PR 1624 only
+/// when test a is the codeunit's first `[Test]` method. A selection that leaves an earlier test out keeps main's
+/// refusal (BC's runner skipping it is a shape no cell measures); one that leaves out only later tests is still served.
+#[test]
+fn run_selected_only_serves_a_runner_function_sequence_only_from_the_codeunit_s_first_test() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("seq");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000008002", "Seq", &[]),
+    );
+    let reads = "        if NumberSequence.Current('CLS1', false) <> Base + 1 then\n            Error('current %1, base %2', NumberSequence.Current('CLS1', false), Base);\n";
+    let changes = "        Base := NumberSequence.Current('CLS1', false);\n        Commit();\n        if NumberSequence.Next('CLS1', false) = 0 then;\n";
+    write(
+        &dir,
+        "src/Tests.al",
+        &format!(
+            "codeunit 50690 \"Seq Install\"\n{{\n    Subtype = Install;\n\n    trigger OnInstallAppPerCompany()\n    begin\n        NumberSequence.Insert('CLS1', 100, 1, false);\n        if NumberSequence.Next('CLS1', false) = 0 then;\n    end;\n}}\n\n\
+             codeunit 50691 \"Seq Read First\"\n{{\n    Subtype = Test;\n\n    var\n        Base: BigInteger;\n\n    [Test]\n    procedure T1_Reads()\n    begin\n        if NumberSequence.Current('CLS1', false) = 0 then;\n    end;\n\n    [Test]\n    procedure T2_Changes()\n    begin\n{changes}    end;\n\n    [Test]\n    procedure T3_Reads()\n    begin\n{reads}    end;\n}}\n\n\
+             codeunit 50692 \"Seq Changes First\"\n{{\n    Subtype = Test;\n\n    var\n        Base: BigInteger;\n\n    [Test]\n    procedure T1_Changes()\n    begin\n{changes}    end;\n\n    [Test]\n    procedure T2_Reads()\n    begin\n{reads}    end;\n\n    [Test]\n    procedure T3_Other()\n    begin\n    end;\n}}\n"
+        ),
+    );
+    let o = alrunner(&[
+        "test",
+        dir.to_str().unwrap(),
+        "--no-download",
+        "--output-json",
+        "--isolation",
+        "test",
+        "--bc-version",
+        "28.5.0.0",
+        "--run-selected-only",
+        "--test-exact",
+        "Codeunit50691.T2_Changes",
+        "--test-exact",
+        "Codeunit50691.T3_Reads",
+        "--test-exact",
+        "Codeunit50692.T1_Changes",
+        "--test-exact",
+        "Codeunit50692.T2_Reads",
+    ]);
+    let doc = json_of(&o);
+    // T1_Reads is declared before test a and left out: main's refusal of the read after the unmeasured change.
+    assert_eq!(row(&doc, "Codeunit50691.T3_Reads")["status"], "error", "{doc}");
+    // Only T3_Other, after test b, is left out: the E1 cell, served through the assumption.
+    let served = row(&doc, "Codeunit50692.T2_Reads");
+    assert_eq!(
+        (&served["status"], &served["flagged"]),
+        (&"pass".into(), &true.into()),
+        "{doc}"
+    );
+}
+
+/// Issue 9744 (review round 1): under --parity a disabled first `[Test]` method does not run, so test a of the E1 cell
+/// of corpus PR 1624 (assumption `runner-function-storage`) is no longer the codeunit's first test. That is a shape no
+/// cell measures: the read after the change is refused, as with a selection that leaves an earlier test out.
+#[test]
+fn parity_without_the_first_test_refuses_a_runner_function_sequence_read() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("seq");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009746", "SeqParity", &[]),
+    );
+    write(
+        &dir,
+        "src/Tests.al",
+        "codeunit 50730 \"Seq Install\"\n{\n    Subtype = Install;\n\n    trigger OnInstallAppPerCompany()\n    begin\n        NumberSequence.Insert('CLS1', 100, 1, false);\n        if NumberSequence.Next('CLS1', false) = 0 then;\n    end;\n}\n\n\
+         codeunit 50731 \"Seq Parity\"\n{\n    Subtype = Test;\n\n    var\n        Base: BigInteger;\n\n    [Test]\n    procedure T0_Disabled()\n    begin\n    end;\n\n    [Test]\n    procedure T1_Changes()\n    begin\n        Base := NumberSequence.Current('CLS1', false);\n        Commit();\n        if NumberSequence.Next('CLS1', false) = 0 then;\n    end;\n\n    [Test]\n    procedure T2_Reads()\n    begin\n        if NumberSequence.Current('CLS1', false) <> Base + 1 then\n            Error('current %1, base %2', NumberSequence.Current('CLS1', false), Base);\n    end;\n}\n",
+    );
+    let list = d.path().join("DisabledTests");
+    write(
+        &list.join("SeqParity"),
+        "a.json",
+        r#"[{"codeunitId":50731,"codeunitName":"Seq Parity","method":"T0_Disabled"}]"#,
+    );
+    let o = alrunner(&[
+        "test",
+        dir.to_str().unwrap(),
+        "--no-download",
+        "--output-json",
+        "--isolation",
+        "test",
+        "--bc-version",
+        "28.5.0.0",
+        "--disabled-tests",
+        list.to_str().unwrap(),
+        "--parity",
+    ]);
+    let doc = json_of(&o);
+    assert!(!doc.to_string().contains("T0_Disabled"), "{doc}");
+    let reads = row(&doc, "Codeunit50731.T2_Reads");
+    assert_eq!(
+        (&reads["status"], &reads["notRun"]),
+        (&"error".into(), &true.into()),
+        "{doc}"
+    );
+    assert!(
+        reads["message"]
+            .as_str()
+            .unwrap()
+            .contains("changed number sequence 'CLS1' that existed before it"),
+        "{doc}"
+    );
+}
+
 /// Issue 6133 (finding 3): `AL_PROFILE` writes its file when the run ends, also for a run shorter than the profiler's
 /// periodic write (5 s), such as one test with `--run-selected-only`.
 #[test]

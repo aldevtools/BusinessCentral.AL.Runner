@@ -63,7 +63,7 @@ pub(crate) fn days_in_month(y: i32, m: u32) -> u32 {
 }
 
 /// A whole number of any kind DMY2Date takes: an Integer, and a Byte, BigInteger, Decimal, Option or Char that holds the same
-/// number (format-evaluate/Y71EvaluateDashedDates.al:150-228, all give 2026-03-01 for 3). A Decimal with a
+/// number (corpus:"LT Y71 Evaluate Dashed Dates"/TryDmy, corpus:"LT Y71 Evaluate Dashed Dates"/Dmy, corpus:"LT Y71 Evaluate Dashed Dates"/DMY2Date_ArgumentKinds, all give 2026-03-01 for 3). A Decimal with a
 /// fraction and a BigInteger beyond Integer are no number it takes ([`int_overflow`]).
 fn int_of(v: Option<&Value>) -> Option<i32> {
     use rust_decimal::prelude::ToPrimitive;
@@ -78,7 +78,7 @@ fn int_of(v: Option<&Value>) -> Option<i32> {
 }
 
 /// The ConversionCast a Decimal with a fraction or a BigInteger beyond Integer raises as a DMY2Date argument, before any range
-/// check (types/Y81DMY2Date.al:183-215 Y81_DMY2Date_DecimalArguments, _BigIntegerArguments; needs corpus bump).
+/// check (corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_DecimalArguments, corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_BigIntegerArguments Y81_DMY2Date_DecimalArguments, _BigIntegerArguments; needs corpus bump).
 fn int_overflow(v: Option<&Value>) -> Option<String> {
     let (shown, ty) = match v? {
         Value::Decimal(d) if !d.fract().is_zero() => {
@@ -103,10 +103,10 @@ fn plain_date(v: &Value, what: &str) -> Result<i32, Signal> {
     }
 }
 
-/// `DMY2Date(Day [, Month [, Year]])` (recordref-fieldref/fieldref/TestFieldRefValue.al:122, record/TestDateVirtualTableFlowField.al:65,83).
+/// `DMY2Date(Day [, Month [, Year]])` (corpus:"Test FieldRef Value"/FieldRef_Value_DateField_ReturnsDate, corpus:"Test Date Virtual Table FF"/FlowField_CountOverDate_RangeOpenAtTheLowEnd_ReachesTheFirstPeriodStart, corpus:"Test Date Virtual Table FF"/FlowField_CountOverDate_RangeOpenAtTheHighEnd_ReachesTheLastPeriodStart).
 /// A missing month and year come from Today, never from the work date, and then bound the day like given ones
-/// (types/P133DateEvaluateFormat.al:104-218); without a host clock the short forms are refused.
-/// One part outside the calendar raises the range error that names it (types/date-time/DateFuncs.al:243-302,
+/// (corpus:"LT P133 Date Eval Format"/P133_DMY2Date_DayOnly_And_DayMonth_RelativeToToday, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_DayOnly_FollowsWorkDateOrToday, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ShortForms_Errors); without a host clock the short forms are refused.
+/// One part outside the calendar raises the range error that names it (corpus:"LT DtT DateFuncs"/DMY2Date_Invalid,
 /// DMY2Date_Invalid): the day against the length of its month (30 February 2024: 1 to 29), the month against 1 to 12, the year
 /// against 1 to 9999. With several parts out of range the month is named first, then the year, then the day. Year 0 is
 /// valid only as (1, 1, 0).
@@ -127,7 +127,7 @@ fn dmy2date(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         }
     };
     // GetLastErrorText(true) hides the value and keeps the range, for the three-argument form: parameter 2
-    // (errors/last-error/LastErrorFlagRuntimeCodes.al:236, :245), parameters 1 and 3 (DateAndConversionSites_ExcludeFlag
+    // (corpus:"ERR LastErr Codes Test"/Conversions_ExcludeFlag), parameters 1 and 3 (DateAndConversionSites_ExcludeFlag
     // `dmy2dateday_true`, `dmy2dateyear_true`; corpus pull request 1327). Short forms are not measured.
     let three = a.len() == 3;
     let range = |n: u8, v: i32, hi: u32| {
@@ -150,12 +150,12 @@ fn dmy2date(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     // The parts are checked in a fixed order, and the first one out of range is named: the month, then the year, then the day
     // (types/P133DateEvaluateFormat.al:608-629 P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange: 32.13.2024, 0.0.2024 and
     // 57.52.0 name the month, 31.2.0 the year; :588-605 57.52.2076 the month). The day's range is the length of its month
-    // (types/date-time/DateFuncs.al:243-302 DMY2Date_Invalid; P133DateEvaluateFormat.al:599 31.2.2024: 1 to 29).
+    // (corpus:"LT DtT DateFuncs"/DMY2Date_Invalid DMY2Date_Invalid; P133DateEvaluateFormat.al:599 31.2.2024: 1 to 29).
     if !(1..=12).contains(&m) {
         return range(2, m, 12);
     }
     // Year 0 is valid only as (1, 1, 0): a date with the parts 1, 1, 0 that formats as 0001-01-02, which is (2, 1, 1)
-    // (P133DateEvaluateFormat.al:667-718 P133_DMY2Date_YearZero_*; types/Y81DMY2Date.al:41-64). Any other day and month in year 0
+    // (corpus:"LT P133 Date Eval Format"/P133_DMY2Date_YearZero_LiteralArgs_AssertError, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_YearZero_VariableArgs_Direct, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_YearZero_TryFunction P133_DMY2Date_YearZero_*; corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year0_A, corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year0_B). Any other day and month in year 0
     // is the year's error (P133DateEvaluateFormat.al:674 15.6.0, :623 31.2.0).
     if y == 0 && (d, m) == (1, 1) {
         return Ok(Value::Date(day_from_civil(1, 1, 2), false));
@@ -167,8 +167,8 @@ fn dmy2date(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if d < 1 || d as u32 > last {
         return range(1, d, last);
     }
-    // DMY2Date(1, 1, 1) is the undefined date, not the 00010101D literal (types/date-time/DateFuncs.al:213, :227: Format(.., 0, 9)
-    // is ''; record/filters/P130DateFilters.al:261-262).
+    // DMY2Date(1, 1, 1) is the undefined date, not the 00010101D literal (corpus:"LT DtT DateFuncs"/DMY2Date_Valid: Format(.., 0, 9)
+    // is ''; corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert).
     if (d, m, y) == (1, 1, 1) {
         return Ok(Value::Date(0, false));
     }
@@ -176,8 +176,8 @@ fn dmy2date(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 /// `CreateDateTime(Date, Time)`. A defined date with `0T` is midnight
-/// (testpage/TestPageTemporalSetValue_Tests.al:85). Two blanks give the blank DateTime; a blank
-/// date with a time is an error (types/TestDateRoundFormatStringContracts.al:CreateDateTime_MidnightBlankAndInvalid).
+/// (corpus:"Test TestPage Temporal Value"/TemporalSetValue_RecBoundDateTimeControlTakesADateTimeVariable). Two blanks give the blank DateTime; a blank
+/// date with a time is an error (corpus:"Probe Date Round Format"/CreateDateTime_MidnightBlankAndInvalid).
 fn create_datetime(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let Value::Time(t) = a[1] else {
         return unsupported(format!("CreateDateTime with {}", a[1].describe()));
@@ -189,13 +189,13 @@ fn create_datetime(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> O
         return raise("The date is not valid.", "DateInvalid");
     }
     // A closing date is its day plus 23:59:59: with 12:00 PM the result reads 11:59 AM of the next day, with 0T 11:59 PM of the same
-    // day (errors/PnBDateFormat.al:CreateDateTime_ClosingDate pins the minutes; the seconds are 59:
-    // types/variant/Y67VariantNumeric.al:226-236 Variant_DateTimes_A `dt closing` 2026-01-16T11:59:59Z).
+    // day (corpus:"LT PnB Date2DWY Create"/CreateDateTime_ClosingDate pins the minutes; the seconds are 59:
+    // corpus:"LT Y67 Variant Numeric"/Variant_DateTimes_A, corpus:"LT Y67 Variant Numeric"/Variant_Numbers_A Variant_DateTimes_A `dt closing` 2026-01-16T11:59:59Z).
     let (day, closing) = match &a[0] {
         Value::Date(n, c) if *n > 0 => (*n, *c),
         other => return plain_date(other, "CreateDateTime").map(|_| unreachable!()),
     };
-    // 0001-01-01 is no date a DateTime can be made of (types/date-time/DateTimeFuncs.al:CreateDateTime_Variants `af32`,
+    // 0001-01-01 is no date a DateTime can be made of (corpus:"LT DtT DateTimeFuncs"/CreateDateTime_Variants `af32`,
     // RoundDateTime_Edges `af118`).
     if day == 1 {
         return raise("The date is not valid.", "DateInvalid");
@@ -204,13 +204,13 @@ fn create_datetime(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> O
     Ok(Value::DateTime((i64::from(day) - 1) * MS_PER_DAY + time_of_day + 1))
 }
 
-/// `RoundDateTime(DateTime [, Precision [, Direction]])` (types/TestRoundDateTimeContracts.al): the
+/// `RoundDateTime(DateTime [, Precision [, Direction]])` (corpus:"Probe RoundDateTime"): the
 /// precision is in milliseconds (default 1000; a BigInteger, Integer or Duration), the direction `=`
 /// (nearest, a tie rounds up; the default), `<` (down) or `>` (up). A precision of 0 or less and an
 /// unknown direction raise Argument errors; the undefined DateTime stays undefined.
 ///
 /// Where the multiples of a precision start is pinned only by one case: 12:00:31 on 2024-03-05 with 700000 ms
-/// rounds to 12:00:00 and 12:11:40 (types/TestRoundDateTimeContracts.al:61-72, BC 27.5). Every origin at a
+/// rounds to 12:00:00 and 12:11:40 (corpus:"Probe RoundDateTime"/PrecisionThatDoesNotDivideADay_AndOtherTypes, BC 27.5). Every origin at a
 /// midnight that fits it is a Saturday (a day shifts the multiples by 300000 ms, a week by none), so the
 /// candidates (1899-12-30, 2000-01-01, ...) differ by whole weeks. They give the same multiples exactly when a
 /// week is a whole number of precisions; any other precision is refused instead of choosing an origin.
@@ -266,7 +266,7 @@ fn round_datetime(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
             _ => below,
         }
     };
-    // A result past 9999-12-31 is not a DateTime (DateTimeFuncs.al:RoundDateTime_Edges `af126`, `af130`, RoundDateTime_Errors).
+    // A result past 9999-12-31 is not a DateTime (corpus:"LT DtT DateTimeFuncs"/RoundDateTime_Edges `af126`, `af130`, RoundDateTime_Errors).
     if rounded >= 3_652_059 * MS_PER_DAY {
         return raise("The date is not valid.", "DateInvalid");
     }
@@ -283,9 +283,9 @@ fn defined_datetime(v: &Value, what: &str) -> Result<i64, Signal> {
     }
 }
 
-/// testpage/TestPageTemporalSetValue_Tests.al:118.
+/// corpus:"Test TestPage Temporal Value"/TemporalSetValue_RecBoundDateTimeControlKeepsANonMidnightTimeOfDay.
 fn dt2date(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
-    // The undefined DateTime gives the undefined Date (text/TestProbeTextDateFormatContracts.al:Dates_CreateDateTimeRoundTrip).
+    // The undefined DateTime gives the undefined Date (corpus:"PA Text Date Format"/Dates_CreateDateTimeRoundTrip).
     if matches!(a[0], Value::DateTime(0)) {
         return Ok(Value::Date(0, false));
     }
@@ -294,7 +294,7 @@ fn dt2date(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 /// `DateTime.Date()` is `DT2Date` of the receiver, the undefined DateTime included
-/// (types/date-time/DateTimeDateTimeMethods.al:27 DateTime_DateAndTimeMethods_SetValue, :51 _Undefined).
+/// (corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_SetValue DateTime_DateAndTimeMethods_SetValue, corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_Undefined _Undefined).
 fn datetime_date(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let Some(v) = r else {
         return unsupported("DateTime.Date without a receiver");
@@ -303,7 +303,7 @@ fn datetime_date(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out
 }
 
 /// `DateTime.Time()` is `DT2Time` of the receiver, the undefined DateTime included
-/// (types/date-time/DateTimeDateTimeMethods.al:27 DateTime_DateAndTimeMethods_SetValue, :51 _Undefined).
+/// (corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_SetValue DateTime_DateAndTimeMethods_SetValue, corpus:"LT DateTime Date Time Methods"/DateTime_DateAndTimeMethods_Undefined _Undefined).
 fn datetime_time(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let Some(v) = r else {
         return unsupported("DateTime.Time without a receiver");
@@ -311,7 +311,7 @@ fn datetime_time(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out
     dt2time(c, None, &mut [v.clone()])
 }
 
-/// testpage/TestPageTemporalSetValue_Tests.al:117.
+/// corpus:"Test TestPage Temporal Value"/TemporalSetValue_RecBoundDateTimeControlKeepsANonMidnightTimeOfDay.
 fn dt2time(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if matches!(a[0], Value::DateTime(0)) {
         return Ok(Value::Time(0));
@@ -320,15 +320,15 @@ fn dt2time(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     Ok(Value::Time(ms.rem_euclid(MS_PER_DAY) + 1))
 }
 
-/// `Date2DMY(Date, 1|2|3)`: day, month, year (session-system/TestCalcDateNotificationContracts.al:21,22,32).
-/// Any other part raises (types/TestDateRoundFormatStringContracts.al:Date2DMY_Part4_Throws, measured for 4).
+/// `Date2DMY(Date, 1|2|3)`: day, month, year (corpus:"Test CalcDate Notification"/CalcDate_NegCM_ReturnsStartOfCurrentMonth, corpus:"Test CalcDate Notification"/CalcDate_1M1D_ReturnsLastDayOfCurrentMonth).
+/// Any other part raises (corpus:"Probe Date Round Format"/Date2DMY_Part4_Throws, measured for 4).
 fn date2dmy(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let day = match &a[0] {
-        // The undefined date raises DateInvalid for the parts 1, 2 and 3 (errors/PnBDateFormat.al:135-163,
+        // The undefined date raises DateInvalid for the parts 1, 2 and 3 (corpus:"LT PnB Date2DWY Create"/Date2DWY_PartsOutOfRange,
         // Date2DWY_PartsOutOfRange `undefinedDmy`; corpus master types/date-time/DateFuncs.al:507-530,
-        // Date2DMY_UndefinedDate_DayMonthYear_RaiseDateInvalid) and the same for 0 and 4 (types/date-time/DateFuncs.al
+        // Date2DMY_UndefinedDate_DayMonthYear_RaiseDateInvalid) and the same for 0 and 4 (corpus:"LT DtT DateFuncs"
         // Date2DMY_Invalid `0D what 0`, `0D what 4`).
-        // Part 5 too (format-evaluate/format-matrix/FMDateTime.al:4000, :4013, corpus PR 1250).
+        // Part 5 too (corpus:"LT FM Date Time"/Date2DMY_Date2DWY_0D, corpus PR 1250).
         Value::Date(0, _) if matches!(int_of(a.get(1)), Some(0..=5)) => {
             return raise("The date is not valid.", "DateInvalid");
         }
@@ -338,8 +338,8 @@ fn date2dmy(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         Value::Date(n, _) if *n > 0 => *n,
         other => return plain_date(other, "Date2DMY").map(|_| unreachable!()),
     };
-    // 0001-01-02, the first defined date, reads as 1 January of year 0 (types/date-time/DateFuncs.al:477 UN_DMY2Date_YearZero_Value
-    // `1.1.0`: day=1, month=1, year=0; types/Y81DMY2Date.al:62 `2.1.1` reads the same; needs corpus bump for the second).
+    // 0001-01-02, the first defined date, reads as 1 January of year 0 (corpus:"LT DtT DateFuncs"/UN_DMY2Date_YearZero_Value UN_DMY2Date_YearZero_Value
+    // `1.1.0`: day=1, month=1, year=0; corpus:"LT Y81 DMY2Date"/Y81_DMY2Date_Year0_B `2.1.1` reads the same; needs corpus bump for the second).
     let (y, m, d) = if day == 2 { (0, 1, 1) } else { civil_from_day(day) };
     match int_of(a.get(1)) {
         Some(1) => Ok(Value::Integer(d as i32)),
@@ -356,10 +356,10 @@ fn date2dmy(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 /// `Date2DWY(Date, 1|2|3)`: the weekday (Monday is 1), the ISO 8601 week number
-/// (types/TestDateRoundFormatStringContracts.al:Date2DWY_WeekNumbers_AreIso8601) and the year. The year is
-/// the ISO week-year (text/TestProbeTextDateFormatContracts.al:Dates_Date2DWY_WeekAndYear).
+/// (corpus:"Probe Date Round Format"/Date2DWY_WeekNumbers_AreIso8601) and the year. The year is
+/// the ISO week-year (corpus:"PA Text Date Format"/Dates_Date2DWY_WeekAndYear).
 fn date2dwy(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
-    // text/TestProbeTextDateFormatContracts.al:Dates_Date2DWY_BadPart: the undefined date raises, a closing date counts as
+    // corpus:"PA Text Date Format"/Dates_Date2DWY_BadPart: the undefined date raises, a closing date counts as
     // its day, a part outside 1 to 3 raises.
     let day = match &a[0] {
         Value::Date(0, _) => return raise("The date is not valid.", "DateInvalid"),
@@ -371,7 +371,7 @@ fn date2dwy(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     match int_of(a.get(1)) {
         Some(1) => Ok(Value::Integer(weekday(day))),
         Some(2) => Ok(Value::Integer((thursday - day_from_civil(iso_year, 1, 1)) / 7 + 1)),
-        // The ISO year of the week (text/TestProbeTextDateFormatContracts.al:Dates_Date2DWY_WeekAndYear: 2021-01-01 is in 2020).
+        // The ISO year of the week (corpus:"PA Text Date Format"/Dates_Date2DWY_WeekAndYear: 2021-01-01 is in 2020).
         Some(3) => Ok(Value::Integer(iso_year)),
         Some(n) => raise(
             format!(
@@ -384,7 +384,7 @@ fn date2dwy(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 /// `DWY2Date(WeekDay [, Week [, Year]])`: the date of an ISO 8601 weekday (Monday is 1), week and year
-/// (types/date-time/DateFuncs.al:311-346 `DWY2Date_Valid`). A missing Week is the ISO week of today and a missing
+/// (corpus:"LT DtT DateFuncs"/DWY2Date_Valid `DWY2Date_Valid`). A missing Week is the ISO week of today and a missing
 /// Year the ISO year of today (`only day`, `day week`, lines 324-325 and 339-340). Week 1 holds January 4th
 /// (`mon w1 2020` is 2019-12-30, line 334). A week 53 the year does not have, and a day after 9999-12-31, raise
 /// "The date is not valid." (`DateInvalid`, `DWY2Date_Invalid` lines 349-399). A part outside its range raises with the
@@ -438,36 +438,36 @@ fn dwy2date(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if !(1..=LAST_DAY).contains(&day) || !in_week_year {
         return raise("The date is not valid.", "DateInvalid");
     }
-    // 0001-01-01 is BC's blank date (`w1 1` formats as '', DateFuncs.al:326 and :341), the one day this can reach below week 1 of year 2.
+    // 0001-01-01 is BC's blank date (`w1 1` formats as '', corpus:"LT DtT DateFuncs"/DWY2Date_Valid#'w1 1'), the one day this can reach below week 1 of year 2.
     Ok(Value::Date(if day == 1 { 0 } else { day }, false))
 }
 
-/// record/TestDateVirtualTable.al:188-190: a closing date gives its plain day, a plain date is unchanged.
+/// corpus:"Test Date Virtual Table"/Record_Date_PeriodEnd_IsAClosingDate: a closing date gives its plain day, a plain date is unchanged.
 fn normal_date(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     match &a[0] {
         Value::Date(n, _) if *n > 0 => Ok(Value::Date(*n, false)),
-        // types/date-time/DateFuncs.al:34 and :60-61 (`NormalDate(0D)`, error af34), as ClosingDate(0D) (:30-33).
+        // corpus:"LT DtT DateFuncs"/ClosingNormal (`NormalDate(0D)`, error af34), as ClosingDate(0D) (corpus:"LT DtT DateFuncs"/ClosingNormal).
         Value::Date(0, _) => raise("The date is not valid.".to_string(), "DateInvalid"),
         other => unsupported(format!("NormalDate of {}", other.describe())),
     }
 }
 
-/// record/TestFilterContracts.al:56,58.
+/// corpus:"Test Filter Contracts"/ClosingDate_InFilter_MatchesClosingDate.
 fn closing_date(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     match &a[0] {
         Value::Date(n, _) if *n > 0 => Ok(Value::Date(*n, true)),
-        // streams/TestProbeStreamContracts.al:WriteDate_ClosingDates, `closing_0D`.
+        // corpus:"PA Stream Contracts"/WriteDate_ClosingDates, `closing_0D`.
         Value::Date(0, _) => raise("The date is not valid.".to_string(), "DateInvalid"),
         other => unsupported(format!("ClosingDate of {}", other.describe())),
     }
 }
 
-/// 1 = Monday (session-system/TestSystemExtended.al:278). Day 1 (0001-01-01) is a Monday.
+/// 1 = Monday (corpus:"Test System Extended"/DateDayOfWeek_MondayReturnsOne). Day 1 (0001-01-01) is a Monday.
 pub(crate) fn weekday(day: i32) -> i32 {
     (day - 1).rem_euclid(7) + 1
 }
 
-/// The day number of a defined date; a closing date counts as its day (format-evaluate/P93Date.al
+/// The day number of a defined date; a closing date counts as its day (corpus:"LT P93 Date"
 /// BT_DayOfWeek_WeekNo_Year `closing 2024-12-30`: `1|1|2024`, as 2024-12-30).
 fn receiver_date(r: Option<&mut Value>, what: &str) -> Result<i32, Signal> {
     match r {
@@ -477,7 +477,7 @@ fn receiver_date(r: Option<&mut Value>, what: &str) -> Result<i32, Signal> {
     }
 }
 
-/// The undefined date raises DateInvalid (P93Date.al BT_DayOfWeek_WeekNo_Year `0D`).
+/// The undefined date raises DateInvalid (corpus:"LT P93 Date" BT_DayOfWeek_WeekNo_Year `0D`).
 fn day_of_week(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     if let Some(Value::Date(0, _)) = r.as_deref() {
         return raise("The date is not valid.", "DateInvalid");
@@ -485,12 +485,12 @@ fn day_of_week(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     Ok(Value::Integer(weekday(receiver_date(r, "Date.DayOfWeek")?)))
 }
 
-/// `Date.Day/Month/Year()`: the parts of a normal or closing date (format-evaluate/P93Date.al:51-78,
-/// :98-121); the undefined date raises "The date is not valid." (`DateInvalid`, P93Date.al:81-95).
+/// `Date.Day/Month/Year()`: the parts of a normal or closing date (corpus:"LT P93 Date"/DayMonthYear_Normal,
+/// corpus:"LT P93 Date"/DayMonthYear_ClosingDates); the undefined date raises "The date is not valid." (`DateInvalid`, corpus:"LT P93 Date"/DayMonthYear_Zero).
 fn date_part(r: Option<&mut Value>, what: &str, pick: fn((i32, u32, u32)) -> i32) -> Out {
     match r {
         Some(Value::Date(0, _)) => raise("The date is not valid.", "DateInvalid"),
-        // 0001-01-01: BC raises "The date is not valid." before the part is taken (P93Date.al:59-60, also :169-172 for
+        // 0001-01-01: BC raises "The date is not valid." before the part is taken (corpus:"LT P93 Date"/DayMonthYear_Normal, also corpus:"LT P93 Date"/ToText_Closing for
         // ToText), outside the TryFunction that takes it; where exactly is not pinned, so the part is refused.
         Some(Value::Date(1, _)) => unsupported(format!("{what} of 0001-01-01")),
         Some(Value::Date(n, _)) if *n > 1 => Ok(Value::Integer(pick(civil_from_day(*n)))),
@@ -499,7 +499,7 @@ fn date_part(r: Option<&mut Value>, what: &str, pick: fn((i32, u32, u32)) -> i32
 }
 
 /// The ISO 8601 week: the week that holds the year's first Thursday is week 1. The corpus pins
-/// the range and the first week of a year (session-system/TestSystemExtended.al:285-300); the rule
+/// the range and the first week of a year (corpus:"Test System Extended"/DateWeekNo_ReturnsValidWeekNumber, corpus:"Test System Extended"/DateWeekNo_FirstDayOfYear_ReturnsFirstWeek); the rule
 /// itself is the documented one (docs/probes-needed.md).
 fn week_no(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let day = receiver_date(r, "Date.WeekNo")?;
@@ -508,7 +508,7 @@ fn week_no(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     Ok(Value::Integer((thursday - day_from_civil(y, 1, 1)) / 7 + 1))
 }
 
-/// `Time.Hour/Minute/Second/Millisecond` (session-system/TestMiscTypes.al:22-42). The undefined time is not pinned.
+/// `Time.Hour/Minute/Second/Millisecond` (corpus:"Test Misc Types"/Time_Hour_ReturnsHour, corpus:"Test Misc Types"/Time_Minute_ReturnsMinute, corpus:"Test Misc Types"/Time_Millisecond_ReturnsMillisecond). The undefined time is not pinned.
 fn time_part(r: Option<&mut Value>, unit_ms: i64, modulo: i64) -> Out {
     match r {
         Some(Value::Time(t)) if *t > 0 => Ok(Value::Integer((((*t - 1) / unit_ms) % modulo) as i32)),
@@ -551,14 +551,14 @@ enum Term {
 }
 
 /// A formula as stored or typed, without the angle brackets: how `Format` prints it
-/// (types/TestDateRoundFormatStringContracts.al:DateFormula_Evaluate_ThenFormat_PrintsTheNormalizedFormula).
+/// (corpus:"Probe Date Round Format"/DateFormula_Evaluate_ThenFormat_PrintsTheNormalizedFormula).
 pub fn formula_text(text: &str) -> String {
     let t = text.strip_prefix('<').unwrap_or(text);
     t.strip_suffix('>').unwrap_or(t).to_string()
 }
 
 /// The time-unit error of `<=` and a formatted date (`'<=' + Format(D)`, a date filter text used as a formula): BC shows the whole
-/// text; Evaluate with its result used answers false (record/filters/DateFormulaOperatorFilterText.al:149-182, staging r6980;
+/// text; Evaluate with its result used answers false (corpus:"LT R6 Date Formula Filter"/Evaluate_And_CalcDate_OperatorAndDate, staging r6980;
 /// al-runner issue 6998). Only `<=` before digits and slashes is pinned.
 fn less_or_equal_date(text: &str) -> Option<String> {
     let rest = text.strip_prefix("<=")?;
@@ -569,15 +569,15 @@ fn less_or_equal_date(text: &str) -> Option<String> {
     })
 }
 
-/// Parses `<term...>` or the same without brackets (types/TestDateRoundFormatStringContracts.al:
+/// Parses `<term...>` or the same without brackets (corpus:"Probe Date Round Format":
 /// CalcDate_WeeksQuartersWeekDaysAndCurrentPeriods), where a term is `[+|-][digits](D|W|M|Q|Y)`,
 /// `[+|-]C(D|W|M|Q|Y)` or `[+|-]WD(1-7)`. After the first term every term carries its sign. A formula
 /// with no term, lower case letters and the like are not pinned.
 fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
     let refuse = || unsupported(format!("date formula `{text}`: this form is not pinned by the corpus"));
     // The empty formula, `<>`, `<` and a text of white space are formulas without a term; CalcDate with
-    // them returns the date (types/TestDateFormulaDurationFormatContracts.al:28-74,
-    // types/date-time/DateFormulaEdges.al:ClosingBracket_MissingAfterPlus).
+    // them returns the date (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage,
+    // corpus:"LT Date Formula Edges"/ClosingBracket_MissingAfterPlus).
     if is_blank_formula(text) {
         return Ok(Vec::new());
     }
@@ -606,7 +606,7 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
         _ => None,
     };
     // A formula opened with one `<` and never closed shows the bracket in the message; with a closing bracket it shows the
-    // body alone (text/text-methods/P136Text.al:P136_CalcDate_OneAngleBracket `noNumber`, `noNumberOpen`). More than
+    // body alone (corpus:"LT P136 CalcDate"/P136_CalcDate_OneAngleBracket `noNumber`, `noNumberOpen`). More than
     // one opening bracket without a closing one is not pinned.
     let err_number = || {
         let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
@@ -671,13 +671,13 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
             }
             _ => false,
         };
-        // A sign followed by a sign has no number (DateFormulaEdges.al:SignsAndDigits_ErrorTexts, `++1D`, `+-1D`).
+        // A sign followed by a sign has no number (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts, `++1D`, `+-1D`).
         if plus && matches!(b.get(i), Some(b'+' | b'-')) {
             return err_number();
         }
         // A sign at the end of a formula opened with `<` has no number. The message shows the text between the brackets
-        // when it ends with `>`, else the whole text (types/date-time/P131CalcDate.al:80-81 `<+` and `<->`,
-        // :116-117 `<1D>+` and `<1D+>`; types/P132DateFormula.al:142 `<+>`). Without the opening bracket, or with lower case letters, it is not
+        // when it ends with `>`, else the whole text (corpus:"LT P131 CalcDate"/P131_CalcDate_OneBracket `<+` and `<->`,
+        // corpus:"LT P131 CalcDate"/P131_CalcDate_BracketsAroundAPart `<1D>+` and `<1D+>`; corpus:"LT P132 DateFormula"/P132_CalcDate_InnerBrackets `<+>`). Without the opening bracket, or with lower case letters, it is not
         // pinned.
         if (plus || negative) && i == b.len() {
             let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
@@ -713,7 +713,7 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
                 if i + 2 == b.len() {
                     return err_number();
                 }
-                // `WD0` is an error whose text is not pinned (types/date-time/CalcDate.al:188,204: Evaluate answers false).
+                // `WD0` is an error whose text is not pinned (corpus:"LT DtT CalcDate A"/WD_Numbers#'WD0': Evaluate answers false).
                 if b.get(i + 2) == Some(&b'0') && !b.get(i + 3).is_some_and(u8::is_ascii_digit) {
                     return Err(Signal::Error(Box::new(crate::native::unpinned_error())));
                 }
@@ -726,7 +726,7 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
             i += 3;
             continue;
         }
-        // `W17` and `Q3` forward (corpus master, corpus PR 871: types/date-time/Np4DateFormulas.al NP4_CalcDate_W17,
+        // `W17` and `Q3` forward (corpus master, corpus PR 871: corpus:"LT NP4 Date Formulas" NP4_CalcDate_W17,
         // NP4_CalcDate_Q3): see `apply`. Other numbers, `-Wn` and
         // `-Qn` are not pinned.
         if !negative && matches!(b.get(i), Some(b'W' | b'Q')) && b.get(i + 1).is_some_and(u8::is_ascii_digit) {
@@ -737,7 +737,7 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
                 i += 1;
             }
             match (letter, &body[start..i]) {
-                // `W21` and `W25`: corpus master (corpus PR 886) types/date-time/DateFormulaInsidePeriod.al:64, :90.
+                // `W21` and `W25`: corpus master (corpus PR 886) corpus:"LT Y7 Date Formula In Period"/Y7_CalcDate_W21, corpus:"LT Y7 Date Formula In Period"/Y7_CalcDate_W25.
                 (b'W', "17") => terms.push(Term::WeekLetterFirst { n: 17 }),
                 (b'W', "21") => terms.push(Term::WeekLetterFirst { n: 21 }),
                 (b'W', "25") => terms.push(Term::WeekLetterFirst { n: 25 }),
@@ -772,7 +772,7 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
             }
             continue;
         }
-        // A `D` before its number is accepted (`D1`, types/TestDateFormulaEvaluateLeftoversContracts.al:
+        // A `D` before its number is accepted (`D1`, corpus:"Probe DateFormula Leftovers":
         // Evaluate_Accepted); what CalcDate does with it is pinned for one date only (`apply`). The other letters before a
         // number are not pinned.
         if b.get(i) == Some(&b'D') && b.get(i + 1).is_some_and(u8::is_ascii_digit) {
@@ -792,7 +792,7 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
             i += 1;
         }
         if start == i {
-            // A unit with no number, as the whole formula, with or without a sign (DateFormulaEdges.al:
+            // A unit with no number, as the whole formula, with or without a sign (corpus:"LT Date Formula Edges":
             // SignsAndDigits_ErrorTexts `D`, `+D`, `-D`; WeekAndWeekdayUnits `W`, `WD`; TextsFromTheTestLibraries `Y`;
             // Placeholders_PercentN `+%D`). The other units (M, Q) are not pinned.
             let rest = &b[i..];
@@ -800,7 +800,7 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
             if matches!(rest, b"D" | b"W" | b"WD" | b"Y" | b"%D" | b"%Q" | b"%Y") {
                 return err_number();
             }
-            // Letters that start with no unit letter are the unit error: `abc` shows `ABC` (types/date-time/CalcDate.al:463,
+            // Letters that start with no unit letter are the unit error: `abc` shows `ABC` (corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors,
             // 478). Other letters are not pinned.
             if i == 0
                 && rest.iter().all(u8::is_ascii_alphabetic)
@@ -813,11 +813,11 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
         let Ok(n) = body[start..i].parse::<i32>() else {
             return refuse();
         };
-        // `nWD` moves n days (DateFormulaEdges.al:WeekAndWeekdayUnits `2WD`, `1WD+1D`; types/W7EvaluateTests.al:
+        // `nWD` moves n days (corpus:"LT Date Formula Edges"/WeekAndWeekdayUnits `2WD`, `1WD+1D`; corpus:"W7 Evaluate Probes":
         // EvaluateDateFormula_Format2_NonEnglishFormulas, Friday + `1WD` is the Saturday). Pinned without a sign only.
         if b.get(i) == Some(&b'W') && b.get(i + 1) == Some(&b'D') && !b.get(i + 2).is_some_and(u8::is_ascii_digit) {
             // With a sign as the first term, `+1WD` and `-1WD` move one day too, with or without the brackets
-            // (types/date-time/DateFormulaSignedWd.al:41-88). Another number with a sign, and a signed later
+            // (corpus:"LT AD Date Formula Signed WD"/SignedWD_Plus, corpus:"LT AD Date Formula Signed WD"/SignedWD_Minus, corpus:"LT AD Date Formula Signed WD"/Percent_Quarter). Another number with a sign, and a signed later
             // term, are not pinned.
             if (plus || negative) && !(n == 1 && start == 1) {
                 return refuse();
@@ -826,16 +826,16 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
             i += 2;
             continue;
         }
-        // A number before a current period (`2CW`) is an error whose text is not pinned (types/date-time/CalcDate.al:100,117:
+        // A number before a current period (`2CW`) is an error whose text is not pinned (corpus:"LT DtT CalcDate A"/Weeks#'2CW':
         // Evaluate answers false).
         if b.get(i) == Some(&b'C') && unit_of(b.get(i + 1)).is_some() {
             return Err(Signal::Error(Box::new(crate::native::unpinned_error())));
         }
         let Some(unit) = unit_of(b.get(i)) else {
             // A number with no unit: at the end of the formula or before a slash (`+5`, `5`, `01/01/26`), or
-            // a text of digits and hyphens, a date (types/date-time/P128CalcDateForms.al:
+            // a text of digits and hyphens, a date (corpus:"LT P128 CalcDate Forms":
             // P128_CalcDate_DateTextIsNotAFormula `2026-10-16`, `10-16-26`).
-            // A number and one letter that is no unit is the unit error (types/date-time/CalcDate.al:465,480 `1X`).
+            // A number and one letter that is no unit is the unit error (corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors `1X`).
             if i + 1 == b.len() && start == 0 && b[i].is_ascii_alphabetic() && b[i] != b'C' {
                 return err_unit();
             }
@@ -856,14 +856,14 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
 
 /// The formulas without a term: the empty text, `<>` and white space. `Evaluate` accepts them and
 /// stores the empty formula, which `Format` prints as an empty text
-/// (types/TestDateFormulaDurationFormatContracts.al:28-74: `''`, `'<>'`, `' '`).
+/// (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage: `''`, `'<>'`, `' '`).
 pub fn is_blank_formula(text: &str) -> bool {
     matches!(text, "<>" | "<") || text.trim().is_empty()
 }
 
 /// `<A><B>`: two bracketed steps (`digits` and a unit) with no sign between them. The second step has no sign, so the
 /// formula raises the missing-sign error, with the text between the outer brackets
-/// (types/date-time/P131CalcDate.al:111 `<1D><1D>` gives '1D><1D'). Only this shape is pinned; any other
+/// (corpus:"LT P131 CalcDate"/P131_CalcDate_BracketsAroundAPart#'<1D><1D>' `<1D><1D>` gives '1D><1D'). Only this shape is pinned; any other
 /// bracket inside a term stays refused (see [`normalize_formula`]).
 fn bracketed_steps_without_sign(text: &str) -> Option<&str> {
     let body = text.strip_prefix('<')?.strip_suffix('>')?;
@@ -878,7 +878,7 @@ fn bracketed_steps_without_sign(text: &str) -> Option<&str> {
 }
 
 /// `<A>+` or `<A>-`: one bracketed step (`digits` and a unit) followed by a sign. `Evaluate` with its result used answers
-/// false (types/date-time/P131CalcDate.al:152 `<1D>+`); the statement form and other trailing signs are not
+/// false (corpus:"LT P131 CalcDate"/P131_EvaluateDateFormula_OddBrackets#'<1D>+' `<1D>+`); the statement form and other trailing signs are not
 /// pinned for `Evaluate`.
 fn bracketed_step_then_sign(text: &str) -> bool {
     let Some(rest) = text.strip_prefix('<') else {
@@ -895,13 +895,13 @@ fn bracketed_step_then_sign(text: &str) -> bool {
 
 /// The formula in upper case without spaces, angle brackets and `%` placeholders. Brackets are read where the corpus
 /// pins them: any number of `<` at the start or right after a sign, and of `>` at the end or right before a sign
-/// (DateFormulaEdges.al:ClosingBracket_MissingAfterPlus `<1D>>`, `<<1D>`; TextsFromTheTestLibraries `8D+<1D>`,
+/// (corpus:"LT Date Formula Edges"/ClosingBracket_MissingAfterPlus `<1D>>`, `<<1D>`; TextsFromTheTestLibraries `8D+<1D>`,
 /// `<8D>+<1D>`, `<8D+<1D>>`). Elsewhere they are refused. A `%` before a number is dropped after a sign or at the
-/// start, for the units D, W and M (DateFormulaEdges.al:Placeholders_PercentN).
+/// start, for the units D, W and M (corpus:"LT Date Formula Edges"/Placeholders_PercentN).
 fn normalize_formula(text: &str) -> Result<String, Signal> {
     let refuse = |why: &str| unsupported(format!("date formula `{text}`: {why} is not pinned by the corpus"));
     // Spaces are ignored: inside the brackets (types/date-time/Evaluate.al:Format_Evaluate `< 1D >`) and between the terms
-    // (types/date-time/DateFormulaSpaces.al: CalcDate_Spaces, EvaluateDateFormula_Spaces).
+    // (corpus:"LT Date Formula Spaces": CalcDate_Spaces, EvaluateDateFormula_Spaces).
     let chars: Vec<char> = text
         .chars()
         .filter(|c| !c.is_whitespace())
@@ -949,7 +949,7 @@ fn normalize_formula(text: &str) -> Result<String, Signal> {
 
 /// Whether `Evaluate` rejects `text` as a date formula: it holds a letter that no formula uses
 /// (the letters are C, D, W, M, Q and Y). Only `xyz` is pinned
-/// (types/TestDateFormulaDurationFormatContracts.al:68); the rest of the texts the parser does not
+/// (corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage); the rest of the texts the parser does not
 /// know stay refused, not rejected (docs/probes-needed.md).
 pub fn is_garbage_formula(text: &str) -> bool {
     text.bytes()
@@ -957,7 +957,7 @@ pub fn is_garbage_formula(text: &str) -> bool {
 }
 
 /// The "should include a time unit" error of a formula text with a letter no formula uses (`<1T>`: `1T`), which `evaluate_formula`
-/// rejects without a message. xmlports/PWXmlPortFormatEvaluateMoreTypes.al:Import_Xml_DateFormula `df_localized_german` pins
+/// rejects without a message. corpus:"LT AI XmlPort Types"/Import_Xml_DateFormula `df_localized_german` pins
 /// this text for an XmlPort import; the statement form of Evaluate is not pinned for such a text.
 pub fn time_unit_error(text: &str) -> Option<String> {
     match parse_formula(text) {
@@ -977,7 +977,7 @@ pub enum Evaluated {
     Failed(String),
 }
 
-/// `Evaluate` into a DateFormula (types/TestDateFormulaEvaluateLeftoversContracts.al:35-69, BC 27.5):
+/// `Evaluate` into a DateFormula (corpus:"Probe DateFormula Leftovers"/Evaluate_Accepted, corpus:"Probe DateFormula Leftovers"/Evaluate_Refused, corpus:"Probe DateFormula Leftovers"/CalcDate_EmptyFormula, BC 27.5):
 /// lower case letters are read, angle brackets and white space are ignored (`< >` is the empty
 /// formula), a sign in front is kept. A `D` or `WD` before its number is a formula (`D1`, `WD1`).
 /// Rejected: a letter no formula uses (`1X`, `LW`), a `D` alone, a number alone, a decimal point,
@@ -1068,7 +1068,7 @@ pub fn check_formula(text: &str) -> Result<(), Signal> {
 }
 
 /// The day `months` months from `(y, m, d)`; the day of the month is cut back to the month's length
-/// (types/TestDateRoundFormatStringContracts.al:CalcDate_MonthYearClamping). `None` when the year leaves 0001-9999.
+/// (corpus:"Probe Date Round Format"/CalcDate_MonthYearClamping). `None` when the year leaves 0001-9999.
 fn add_months(y: i32, m: u32, d: u32, months: i64) -> Option<i32> {
     let total = i64::from(y) * 12 + i64::from(m) - 1 + months;
     let (ny, nm) = (total.div_euclid(12), total.rem_euclid(12) as u32 + 1);
@@ -1141,9 +1141,9 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
             }
             // `Dn` forward: day n of the date's month, cut back to the month's length, when the date's day is below n; else day n
             // of the next month, cut back the same way (`<D29>` on 2023-02-28 stays 2023-02-28, `<D31>` on 2023-01-31 is
-            // 2023-02-28). Pinned for D1 (types/date-time/DateFormulaInsidePeriod.al:36-47, types/
-            // TestDateFormulaEvaluateLeftoversContracts.al:45), D15, D28, D29, D31 (types/date-time/Np4DateFormulas.al
-            // NP4_CalcDate_D15, _D28, _D29, _D31), D29, D30, D31 on seven dates each (DateFormulaEdges.al SG_DayOfMonth_D29_D30_D31)
+            // 2023-02-28). Pinned for D1 (corpus:"LT Y7 Date Formula In Period"/Y7_CalcDate_D1_NotLastDay, types/
+            // corpus:"Probe DateFormula Leftovers"/Evaluate_Accepted), D15, D28, D29, D31 (corpus:"LT NP4 Date Formulas"
+            // NP4_CalcDate_D15, _D28, _D29, _D31), D29, D30, D31 on seven dates each (corpus:"LT Date Formula Edges" SG_DayOfMonth_D29_D30_D31)
             // and D5 after CM (SG_DayOfMonth_Combined); every number of 1 to 31 follows the same rule.
             Term::DayLetterFirst { n, forward: true } if (1..=31).contains(&n) => {
                 let n = n as u32;
@@ -1154,7 +1154,7 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
                 }
             }
             // `-Dn`: day n of the date's month when the date is after it, else of the month before, cut back to the month's length
-            // (DateFormulaInsidePeriod.al:46-47; DateFormulaEdges.al SG_DayOfMonth_Backward `-D1`, `-D15`, `-D31` on seven dates each:
+            // (corpus:"LT Y7 Date Formula In Period"/Y7_CalcDate_D1_NotLastDay; corpus:"LT Date Formula Edges" SG_DayOfMonth_Backward `-D1`, `-D15`, `-D31` on seven dates each:
             // `<-D31>` on 2024-12-31 is 2024-11-30).
             Term::DayLetterFirst { n, forward: false } if (1..=31).contains(&n) => {
                 let n = n as u32;
@@ -1169,7 +1169,7 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
             }
             // The Monday of ISO week n of the date's year when it is after the date, else of the next year's week n
             // (NP4_CalcDate_W17: 2023-04-15 2023-04-24, 2023-06-30 2024-04-22). A date inside week n, its Monday included, goes to the
-            // next year too (DateFormulaInsidePeriod.al:64-77 `<W21>` on 2024-05-20 to 2024-05-26 is 2025-05-19, :114-125 `<W17>`).
+            // next year too (corpus:"LT Y7 Date Formula In Period"/Y7_CalcDate_W21 `<W21>` on 2024-05-20 to 2024-05-26 is 2025-05-19, corpus:"LT Y7 Date Formula In Period"/Y7_CalcDate_W17_InsideWeek `<W17>`).
             Term::WeekLetterFirst { n } => {
                 let monday = |year: i32| {
                     // ISO week 1 holds January 4.
@@ -1181,7 +1181,7 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
             }
             // The first day of quarter n of the date's year when it is after the date, else of the next year
             // (NP4_CalcDate_Q3: 2023-06-30 2023-07-01, 2023-12-31 2024-07-01). A date inside quarter n, its first day included, goes
-            // to the next year (DateFormulaInsidePeriod.al:134-147).
+            // to the next year (corpus:"LT Y7 Date Formula In Period"/Y7_CalcDate_Q3_InsideQuarter).
             Term::QuarterLetterFirst { n } => {
                 let first = (n - 1) * 3 + 1;
                 if m < first {
@@ -1249,7 +1249,7 @@ fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range:
     }
     let terms = parsed?;
     // Without a date the calculation counts from TODAY, not from WorkDate (types/
-    // TestDateTimeIntegerCalcDateContracts.al:CalcDateWithoutADate_UsesToday_NotWorkDate).
+    // corpus:"Probe DateTime Int CalcDate"/CalcDateWithoutADate_UsesToday_NotWorkDate).
     let today = base
         .is_none()
         .then(|| ctx.today_day())
@@ -1259,7 +1259,7 @@ fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range:
         return unsupported("CalcDate without a date needs the host's clock");
     };
     if matches!(base, Value::Date(0, _)) {
-        // types/TestDateRoundFormatStringContracts.al:CalcDate_UndefinedDate_Throws (CR and backslash line breaks).
+        // corpus:"Probe Date Round Format"/CalcDate_UndefinedDate_Throws (CR and backslash line breaks).
         return raise(
             format!(
                 "You cannot base a date calculation on an undefined date.\\\\Date: 0D\\Formula: {}.",
@@ -1337,7 +1337,7 @@ mod tests {
         call("System.CalcDate#2", vec![t(formula), from])
     }
 
-    /// Corpus master (corpus PR 871) types/date-time/Np4DateFormulas.al NP4_CalcDate_*.
+    /// Corpus master (corpus PR 871) corpus:"LT NP4 Date Formulas" NP4_CalcDate_*.
     #[test]
     fn letter_first_formulas_follow_the_pins() {
         type Ymd = (i32, u32, u32);
@@ -1365,7 +1365,7 @@ mod tests {
         }
     }
 
-    /// Corpus master (corpus PR 886) types/date-time/DateFormulaInsidePeriod.al: `<D1>` and `<-D1>` from any day,
+    /// Corpus master (corpus PR 886) corpus:"LT Y7 Date Formula In Period": `<D1>` and `<-D1>` from any day,
     /// `<W21>`, `<W25>`, `<W17>` and `<Q3>` from a date inside the period.
     #[test]
     fn letter_first_formulas_inside_the_period_go_to_the_next_one() {
@@ -1405,7 +1405,7 @@ mod tests {
         refused(calc("<W22>", date(2024, 1, 1)));
     }
 
-    /// types/date-time/DateFuncs.al Date2DMY_Invalid `0D what 0`, `0D what 4`: the undefined date raises DateInvalid for the parts
+    /// corpus:"LT DtT DateFuncs" Date2DMY_Invalid `0D what 0`, `0D what 4`: the undefined date raises DateInvalid for the parts
     /// 0 and 4 as for 1. Corpus master types/date-time/DateFuncs.al:507-530 (Date2DMY_UndefinedDate_DayMonthYear_RaiseDateInvalid,
     /// al-runner issue 7468): the parts 2 and 3 raise the same.
     #[test]
@@ -1424,15 +1424,15 @@ mod tests {
         }
     }
 
-    // `D1` on 2024-01-31 is 2024-02-01 (types/TestDateFormulaEvaluateLeftoversContracts.al:45).
+    // `D1` on 2024-01-31 is 2024-02-01 (corpus:"Probe DateFormula Leftovers"/Evaluate_Accepted).
     #[test]
     fn d1_at_the_end_of_a_month_and_d31_at_the_start() {
         is_date(calc("D1", date(2024, 1, 31)), 2024, 2, 1);
-        // `<D31>` is pinned on corpus master now (Np4DateFormulas.al NP4_CalcDate_D31).
+        // `<D31>` is pinned on corpus master now (corpus:"LT NP4 Date Formulas" NP4_CalcDate_D31).
         is_date(calc("<D31>", date(2024, 1, 1)), 2024, 1, 31);
     }
 
-    /// types/date-time/DateFormulaEdges.al SG_DayOfMonth_D29_D30_D31 and SG_DayOfMonth_Backward (the dates
+    /// corpus:"LT Date Formula Edges" SG_DayOfMonth_D29_D30_D31 and SG_DayOfMonth_Backward (the dates
     /// 2024-01-10, 01-15, 01-31, 02-29, 2023-02-28, 2024-04-30, 12-31), SG_DayOfMonth_Combined (`D5` after `CM`).
     #[test]
     fn a_day_letter_before_its_number_follows_the_corpus_tables() {
@@ -1508,7 +1508,7 @@ mod tests {
         is_date(calc("<CM+D5>", date(2024, 1, 31)), 2024, 2, 5);
     }
 
-    // types/TestRoundDateTimeContracts.al:61-72: a precision of 700000 ms does not divide a day but a week.
+    // corpus:"Probe RoundDateTime"/PrecisionThatDoesNotDivideADay_AndOtherTypes: a precision of 700000 ms does not divide a day but a week.
     #[test]
     fn round_date_time_counts_a_precision_that_divides_a_week_but_not_a_day() {
         let at = |h: u32, m: u32, s: u32| {
@@ -1578,8 +1578,8 @@ mod tests {
 
     #[test]
     fn dmy2date_builds_a_date() {
-        // recordref-fieldref/fieldref/TestFieldRefValue.al:122 `DMY2Date(1, 1, 2024)`; record/TestDateVirtualTableFlowField.al:65
-        // `DMY2Date(3, 1, 1)` and :83 `DMY2Date(31, 12, 9999)` are the ends of the range.
+        // corpus:"Test FieldRef Value"/FieldRef_Value_DateField_ReturnsDate `DMY2Date(1, 1, 2024)`; corpus:"Test Date Virtual Table FF"/FlowField_CountOverDate_RangeOpenAtTheLowEnd_ReachesTheFirstPeriodStart
+        // `DMY2Date(3, 1, 1)` and corpus:"Test Date Virtual Table FF"/FlowField_CountOverDate_RangeOpenAtTheHighEnd_ReachesTheLastPeriodStart `DMY2Date(31, 12, 9999)` are the ends of the range.
         let d = |a: i32, b: i32, c: i32| {
             call(
                 "System.DMY2Date#1",
@@ -1590,16 +1590,16 @@ mod tests {
         is_date(d(31, 12, 9999), 9999, 12, 31);
         is_date(d(3, 1, 1), 1, 1, 3);
         is_date(d(29, 2, 2024), 2024, 2, 29);
-        // DMY2Date(1, 1, 1) is the undefined date: Format(.., 0, 9) gives '' (types/date-time/DateFuncs.al:213, :227), which
+        // DMY2Date(1, 1, 1) is the undefined date: Format(.., 0, 9) gives '' (corpus:"LT DtT DateFuncs"/DMY2Date_Valid), which
         // the 00010101D literal does not (it raises), and a Date field stored with it reads back equal and blank
-        // (record/filters/P130DateFilters.al:261-262).
+        // (corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert).
         assert!(matches!(d(1, 1, 1), Ok(Value::Date(0, false))), "{:?}", d(1, 1, 1));
     }
 
     #[test]
     fn dmy2date_year_zero_is_pinned_only_as_the_first_defined_date() {
         let d = |args: Vec<i32>| call("System.DMY2Date#1", args.into_iter().map(Value::Integer).collect());
-        // (1, 1, 0) is the first defined date, 0001-01-02 (types/date-time/DateFuncs.al:477 UN_DMY2Date_YearZero_Value).
+        // (1, 1, 0) is the first defined date, 0001-01-02 (corpus:"LT DtT DateFuncs"/UN_DMY2Date_YearZero_Value UN_DMY2Date_YearZero_Value).
         assert!(
             matches!(d(vec![1, 1, 0]), Ok(Value::Date(2, false))),
             "{:?}",
@@ -1614,7 +1614,7 @@ mod tests {
         refused(d(vec![1, 1]));
     }
 
-    /// types/date-time/DateFuncs.al:243-302 DMY2Date_Invalid: the one part out of range is named with its number, its value and
+    /// corpus:"LT DtT DateFuncs"/DMY2Date_Invalid DMY2Date_Invalid: the one part out of range is named with its number, its value and
     /// its range; the day's range is the length of its month; a month out of range in year 0 is the month's error.
     #[test]
     fn dmy2date_names_the_part_out_of_range() {
@@ -1648,7 +1648,7 @@ mod tests {
             ((0, 5, 2024), (1, 0, 31)),
             ((1, 0, 0), (2, 0, 12)),
             // Several parts out of range: the month is checked first, then the year, then the day
-            // (types/P133DateEvaluateFormat.al:608-629 P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange, :588-605).
+            // (corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange P133_DMY2Date_ThreeArgs_SeveralPartsOutOfRange, corpus:"LT P133 Date Eval Format"/P133_DMY2Date_ThreeArgs_OutOfRange).
             ((57, 52, 2076), (2, 52, 12)),
             ((32, 13, 2024), (2, 13, 12)),
             ((0, 0, 2024), (2, 0, 12)),
@@ -1664,8 +1664,8 @@ mod tests {
 
     #[test]
     fn create_datetime_joins_date_and_time() {
-        // json/TestJsonTypedGetters.al:351 `CreateDateTime(Today(), 120000T)`;
-        // testpage/TestPageTemporalSetValue_Tests.al:85 pairs a date with 0T (midnight).
+        // corpus:"Test Json Typed Getters"/JsonValue_AsDateTime_ReturnsDateTime `CreateDateTime(Today(), 120000T)`;
+        // corpus:"Test TestPage Temporal Value"/TemporalSetValue_RecBoundDateTimeControlTakesADateTimeVariable pairs a date with 0T (midnight).
         let day = i64::from(day_from_civil(2024, 1, 15)) - 1;
         let noon = Value::Time(43_200_000 + 1);
         assert!(matches!(
@@ -1676,7 +1676,7 @@ mod tests {
             call("System.CreateDateTime#1", vec![date(2024, 1, 15), Value::Time(0)]),
             Ok(Value::DateTime(n)) if n == day * 86_400_000 + 1
         ));
-        // types/TestDateRoundFormatStringContracts.al:CreateDateTime_MidnightBlankAndInvalid.
+        // corpus:"Probe Date Round Format"/CreateDateTime_MidnightBlankAndInvalid.
         assert!(matches!(
             call("System.CreateDateTime#1", vec![Value::Date(0, false), Value::Time(0)]),
             Ok(Value::DateTime(0))
@@ -1688,7 +1688,7 @@ mod tests {
             (e.message.as_str(), e.code.as_str()),
             ("The date is not valid.", "DateInvalid")
         );
-        // A closing date reads as its day (types/TestProbeScalarContracts.al is silent; text/TestProbeTextDateFormatContracts.al:
+        // A closing date reads as its day (corpus:"PA Scalar Contracts" is silent; corpus:"PA Text Date Format":
         // closing dates are dates here), which this build reads as the plain date.
         assert!(matches!(
             call("System.CreateDateTime#1", vec![Value::Date(5, true), Value::Time(1)]),
@@ -1698,7 +1698,7 @@ mod tests {
 
     #[test]
     fn dt2date_and_dt2time_split_a_datetime() {
-        // testpage/TestPageTemporalSetValue_Tests.al:117-118.
+        // corpus:"Test TestPage Temporal Value"/TemporalSetValue_RecBoundDateTimeControlKeepsANonMidnightTimeOfDay.
         let dt = call(
             "System.CreateDateTime#1",
             vec![date(2024, 3, 17), Value::Time(52_200_000 + 1)],
@@ -1739,7 +1739,7 @@ mod tests {
 
     #[test]
     fn dati2variant_is_a_datetime() {
-        // session-system/TestSystemExtended.al:168.
+        // corpus:"Test System Extended"/DaTi2Variant_CombinesDateTime_ReturnsVariant.
         assert!(matches!(
             call("System.DaTi2Variant#1", vec![date(2024, 1, 1), Value::Time(43_200_001)]),
             Ok(Value::DateTime(_))
@@ -1748,11 +1748,11 @@ mod tests {
 
     #[test]
     fn date2dmy_picks_a_part() {
-        // session-system/TestCalcDateNotificationContracts.al:61 `Date2DMY(D, 1)` is the day, :79 `..., 2)` the
-        // month; :32 `..., 3)` the year.
+        // corpus:"Test CalcDate Notification"/CalcDate_CM_LastDayOfMonth `Date2DMY(D, 1)` is the day, corpus:"Test CalcDate Notification"/CalcDate_CQ_ReturnsLastDayOfQuarter `..., 2)` the
+        // month; corpus:"Test CalcDate Notification"/CalcDate_1M1D_ReturnsLastDayOfCurrentMonth `..., 3)` the year.
         let part = |n: i32| int(call("System.Date2DMY#1", vec![date(2024, 3, 15), Value::Integer(n)]));
         assert_eq!((part(1), part(2), part(3)), (15, 3, 2024));
-        // types/TestDateRoundFormatStringContracts.al:Date2DMY_Part4_Throws.
+        // corpus:"Probe Date Round Format"/Date2DMY_Part4_Throws.
         let Err(Signal::Error(e)) = call("System.Date2DMY#1", vec![date(2024, 3, 15), Value::Integer(4)]) else {
             panic!("part 4 must raise");
         };
@@ -1761,7 +1761,7 @@ mod tests {
             e.message
                 .ends_with("The current value is: 4. The permitted range is: from 1 to 3.")
         );
-        // Date2DMY of the undefined date raises for part 1 (errors/PnBDateFormat.al, undefinedDmy); the
+        // Date2DMY of the undefined date raises for part 1 (corpus:"LT PnB Date2DWY Create"/Date2DWY_PartsOutOfRange#'undefinedDmy'); the
         // other parts are not pinned.
         let Err(Signal::Error(e)) = call("System.Date2DMY#1", vec![Value::Date(0, false), Value::Integer(1)]) else {
             panic!("0D must raise");
@@ -1771,7 +1771,7 @@ mod tests {
 
     #[test]
     fn date2dwy_is_iso_8601() {
-        // types/TestDateRoundFormatStringContracts.al:Date2DWY_WeekNumbers_AreIso8601.
+        // corpus:"Probe Date Round Format"/Date2DWY_WeekNumbers_AreIso8601.
         let part = |y, m, d, n| int(call("System.Date2DWY#1", vec![date(y, m, d), Value::Integer(n)]));
         assert_eq!(part(2024, 1, 1, 3), 2024);
         assert_eq!(part(2024, 1, 1, 2), 1);
@@ -1781,7 +1781,7 @@ mod tests {
         assert_eq!(part(2021, 1, 3, 2), 53);
         assert_eq!(part(2020, 12, 31, 2), 53);
         assert_eq!(part(2024, 3, 5, 1), 2);
-        // The year is the ISO week-year (text/TestProbeTextDateFormatContracts.al:Dates_Date2DWY_WeekAndYear: 2027-01-01 is
+        // The year is the ISO week-year (corpus:"PA Text Date Format"/Dates_Date2DWY_WeekAndYear: 2027-01-01 is
         // week 53 of 2026).
         assert_eq!(part(2021, 1, 1, 3), 2020);
         assert_eq!(part(2027, 1, 1, 3), 2026);
@@ -1789,7 +1789,7 @@ mod tests {
 
     #[test]
     fn normal_date_and_closing_date() {
-        // record/TestDateVirtualTable.al:188-190 and record/TestFilterContracts.al:56.
+        // corpus:"Test Date Virtual Table"/Record_Date_PeriodEnd_IsAClosingDate and corpus:"Test Filter Contracts"/ClosingDate_InFilter_MatchesClosingDate.
         assert!(matches!(
             call("System.ClosingDate#1", vec![date(2024, 12, 31)]),
             Ok(Value::Date(n, true)) if n == day_from_civil(2024, 12, 31)
@@ -1805,7 +1805,7 @@ mod tests {
 
     #[test]
     fn day_of_week_counts_from_monday() {
-        // session-system/TestSystemExtended.al:278 `20240101D.DayOfWeek()` is 1 (Monday).
+        // corpus:"Test System Extended"/DateDayOfWeek_MondayReturnsOne `20240101D.DayOfWeek()` is 1 (Monday).
         assert_eq!(int(on("Date.DayOfWeek#1", date(2024, 1, 1))), 1);
         assert_eq!(int(on("Date.DayOfWeek#1", date(2024, 1, 7))), 7);
         assert_eq!(int(on("Date.DayOfWeek#1", date(2024, 1, 3))), 3);
@@ -1822,7 +1822,7 @@ mod tests {
 
     #[test]
     fn date_day_month_year_methods() {
-        // format-evaluate/P93Date.al:51-78 (normal dates, 9999-12-31, 1753, leap days).
+        // corpus:"LT P93 Date"/DayMonthYear_Normal (normal dates, 9999-12-31, 1753, leap days).
         let parts = |v: Value| {
             (
                 int(on("Date.Day#1", v.clone())),
@@ -1834,12 +1834,12 @@ mod tests {
         assert_eq!(parts(date(2024, 2, 29)), (29, 2, 2024));
         assert_eq!(parts(date(9999, 12, 31)), (31, 12, 9999));
         assert_eq!(parts(date(1753, 1, 1)), (1, 1, 1753));
-        // P93Date.al:98-121: a closing date gives the parts of its day.
+        // corpus:"LT P93 Date"/DayMonthYear_ClosingDates: a closing date gives the parts of its day.
         let closing = call("System.ClosingDate#1", vec![date(2023, 12, 31)]).unwrap();
         assert_eq!(parts(closing), (31, 12, 2023));
-        // P93Date.al:59-60: 0001-01-01 raises outside the part; not pinned where, so refused.
+        // corpus:"LT P93 Date"/DayMonthYear_Normal: 0001-01-01 raises outside the part; not pinned where, so refused.
         refused(on("Date.Year#1", date(1, 1, 1)));
-        // P93Date.al:81-95: the undefined date raises.
+        // corpus:"LT P93 Date"/DayMonthYear_Zero: the undefined date raises.
         for id in ["Date.Day#1", "Date.Month#1", "Date.Year#1"] {
             assert!(matches!(
                 on(id, Value::Date(0, false)),
@@ -1850,7 +1850,7 @@ mod tests {
 
     #[test]
     fn week_no_is_the_iso_week() {
-        // session-system/TestSystemExtended.al:285-300 pins the range 1..53 and the first week of a year.
+        // corpus:"Test System Extended"/DateWeekNo_ReturnsValidWeekNumber, corpus:"Test System Extended"/DateWeekNo_FirstDayOfYear_ReturnsFirstWeek pins the range 1..53 and the first week of a year.
         assert_eq!(int(on("Date.WeekNo#1", date(2024, 1, 1))), 1);
         assert_eq!(int(on("Date.WeekNo#1", date(2024, 1, 15))), 3);
         assert_eq!(int(on("Date.WeekNo#1", date(2021, 1, 3))), 53);
@@ -1859,7 +1859,7 @@ mod tests {
 
     #[test]
     fn time_parts() {
-        // session-system/TestMiscTypes.al:22-42.
+        // corpus:"Test Misc Types"/Time_Hour_ReturnsHour, corpus:"Test Misc Types"/Time_Minute_ReturnsMinute, corpus:"Test Misc Types"/Time_Millisecond_ReturnsMillisecond.
         let t = Value::Time(((12 * 60 + 30) * 60 + 5) * 1000 + 250 + 1);
         assert_eq!(int(on("Time.Hour#1", t.clone())), 12);
         assert_eq!(int(on("Time.Minute#1", t.clone())), 30);
@@ -1870,8 +1870,8 @@ mod tests {
 
     #[test]
     fn calcdate_day_month_year_steps() {
-        // types/TestDate.al:28-38 (`<+1D>`, `<-1D>`), session-system/TestDateTimeContracts.al:29 (`<-1M>`),
-        // :38 and :47 (`<1Y>` clamps Feb 29 to Feb 28).
+        // corpus:"Test Date"/Date_CalcDate_AddsDays, corpus:"Test Date"/Date_CalcDate_SubtractsDays (`<+1D>`, `<-1D>`), corpus:"Test DateTime Contracts"/CalcDate_MinusOneMonth_FromMarch1_ReturnsFeb1 (`<-1M>`),
+        // corpus:"Test DateTime Contracts"/CalcDate_PlusOneYear_FromFeb29_ReturnsFeb28, corpus:"Test DateTime Contracts"/CalcDate_PlusOneYear_FromFeb28 (`<1Y>` clamps Feb 29 to Feb 28).
         is_date(calc("<+1D>", date(2024, 1, 1)), 2024, 1, 2);
         is_date(calc("<-1D>", date(2024, 1, 2)), 2024, 1, 1);
         is_date(calc("<1D>", date(2024, 2, 28)), 2024, 2, 29);
@@ -1885,7 +1885,7 @@ mod tests {
 
     #[test]
     fn calcdate_ends_of_periods() {
-        // session-system/TestCalcDateNotificationContracts.al:16-80.
+        // corpus:"Test CalcDate Notification"/CalcDate_NegCM_ReturnsStartOfCurrentMonth, corpus:"Test CalcDate Notification"/CalcDate_1M1D_ReturnsLastDayOfCurrentMonth, corpus:"Test CalcDate Notification"/CalcDate_CY_ReturnsDecember31, corpus:"Test CalcDate Notification"/CalcDate_NegCY_ReturnsJanuary1, corpus:"Test CalcDate Notification"/CalcDate_CM_LastDayOfMonth, corpus:"Test CalcDate Notification"/CalcDate_CM_LastDayOfShortMonth, corpus:"Test CalcDate Notification"/CalcDate_CQ_ReturnsLastDayOfQuarter.
         is_date(calc("<CM>", date(2024, 3, 15)), 2024, 3, 31);
         is_date(calc("<CM>", date(2024, 2, 15)), 2024, 2, 29);
         is_date(calc("<-CM>", date(2024, 3, 15)), 2024, 3, 1);
@@ -1896,7 +1896,7 @@ mod tests {
 
     #[test]
     fn calcdate_terms_apply_left_to_right() {
-        // session-system/TestCalcDateNotificationContracts.al:30 `<1M-1D>` from the first of a month stays in it.
+        // corpus:"Test CalcDate Notification"/CalcDate_1M1D_ReturnsLastDayOfCurrentMonth `<1M-1D>` from the first of a month stays in it.
         is_date(calc("<1M-1D>", date(2024, 3, 1)), 2024, 3, 31);
         is_date(calc("<CM+1D>", date(2024, 3, 10)), 2024, 4, 1);
     }
@@ -1909,14 +1909,14 @@ mod tests {
         ] {
             refused(calc(f, from.clone()));
         }
-        // A result off the calendar raises DateInvalid (types/date-time/CalcDate.al:474-477; `range` has the cells).
+        // A result off the calendar raises DateInvalid (corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors; `range` has the cells).
         for r in [calc("<1Y>", date(9999, 6, 1)), calc("<-1Y>", date(1, 6, 1))] {
             assert!(matches!(&r, Err(Signal::Error(e)) if e.code == "DateInvalid"), "{r:?}");
         }
         refused(call("System.CalcDate#2", vec![t("<1D>")]));
     }
 
-    // types/date-time/DateFormulaEdges.al: from Monday 2024-01-15.
+    // corpus:"LT Date Formula Edges": from Monday 2024-01-15.
     #[test]
     fn calcdate_edges_of_the_grammar() {
         let mon = date(2024, 1, 15);
@@ -1941,7 +1941,7 @@ mod tests {
             ("<+%D>", "The date formula '+%D' should include a number."),
             ("<WD>", "The date formula 'WD' should include a number."),
             // With the opening bracket and no closing one, the text keeps the bracket
-            // (text/text-methods/P136Text.al:P136_CalcDate_OneAngleBracket `noNumberOpen`).
+            // (corpus:"LT P136 CalcDate"/P136_CalcDate_OneAngleBracket `noNumberOpen`).
             ("<W", "The date formula '<W' should include a number."),
             ("<+5>", "The date formula '+5' should include a time unit."),
             ("01/01/26", "The date formula '01/01/26' should include a time unit."),
@@ -1960,7 +1960,7 @@ mod tests {
 
     #[test]
     fn two_bracketed_terms_without_a_sign() {
-        // types/date-time/P131CalcDate.al:111 (CalcDate) and :147 (Evaluate with its result used).
+        // corpus:"LT P131 CalcDate"/P131_CalcDate_BracketsAroundAPart (CalcDate) and corpus:"LT P131 CalcDate"/P131_EvaluateDateFormula_OddBrackets (Evaluate with its result used).
         let Err(Signal::Error(e)) = calc("<1D><1D>", date(2024, 1, 15)) else {
             panic!("`<1D><1D>` must raise");
         };
@@ -1975,7 +1975,7 @@ mod tests {
             super::evaluate_formula("<1D><1D>"),
             Ok(super::Evaluated::Rejected(Some(_)))
         ));
-        // A sign at the end (P131CalcDate.al:80-81, 116-117, 152; P132DateFormula.al:142 `<+>`).
+        // A sign at the end (P131CalcDate.al:80-81, 116-117, 152; corpus:"LT P132 DateFormula"/P132_CalcDate_InnerBrackets `<+>`).
         for (f, shown) in [
             ("<+", "<+"),
             ("<->", "-"),
@@ -2008,7 +2008,7 @@ mod tests {
 
     #[test]
     fn calcdate_probe_forms_from_the_text_probe() {
-        // text/TestProbeTextDateFormatContracts.al:Dates_CalcDate_Formulas.
+        // corpus:"PA Text Date Format"/Dates_CalcDate_Formulas.
         let mon = date(2024, 1, 15);
         let wed = date(2024, 1, 17);
         // A weekday formula on a day that already is that weekday moves a week.
@@ -2058,7 +2058,7 @@ mod tests {
 
     #[test]
     fn calcdate_forms_the_probe_pins() {
-        // types/TestDateRoundFormatStringContracts.al:CalcDate_MonthYearClamping and
+        // corpus:"Probe Date Round Format"/CalcDate_MonthYearClamping and
         // CalcDate_WeeksQuartersWeekDaysAndCurrentPeriods.
         let tue = date(2024, 3, 5);
         is_date(calc("<1M>", date(2024, 1, 31)), 2024, 2, 29);
@@ -2083,7 +2083,7 @@ mod tests {
 
     #[test]
     fn calcdate_of_an_undefined_date_raises() {
-        // types/TestDateRoundFormatStringContracts.al:CalcDate_UndefinedDate_Throws.
+        // corpus:"Probe Date Round Format"/CalcDate_UndefinedDate_Throws.
         let Err(Signal::Error(e)) = calc("<1D>", Value::Date(0, false)) else {
             panic!("must raise");
         };
@@ -2096,17 +2096,17 @@ mod tests {
 
     #[test]
     fn calcdate_takes_a_date_formula() {
-        // types/TestDateFormulaContracts.al:45-125.
+        // corpus:"Test DateFormula Contracts".
         let c = |f: &str, d| call("System.CalcDate#1", vec![Value::DateFormula(f.into()), d]);
         is_date(c("<1D>", date(2024, 1, 1)), 2024, 1, 2);
         is_date(c("<1M>", date(2024, 1, 1)), 2024, 2, 1);
         is_date(c("<-1D>", date(2024, 1, 2)), 2024, 1, 1);
         is_date(c("<1Y>", date(2024, 1, 1)), 2025, 1, 1);
-        // types/TestDateFormulaDurationFormatContracts.al:30-43: the empty formula moves nothing.
+        // corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate: the empty formula moves nothing.
         is_date(c("", date(2024, 1, 1)), 2024, 1, 1);
         is_date(call("System.CalcDate#2", vec![t(""), date(2024, 3, 5)]), 2024, 3, 5);
         // The empty formula on the undefined date raises the same error as any other formula
-        // (types/TestDateFormulaEvaluateLeftoversContracts.al:CalcDate_EmptyFormula).
+        // (corpus:"Probe DateFormula Leftovers"/CalcDate_EmptyFormula).
         let Err(Signal::Error(e)) = c("", Value::Date(0, false)) else {
             panic!("expected an AL error")
         };
@@ -2118,7 +2118,7 @@ mod tests {
         );
     }
 
-    // types/TestDateFormulaDurationFormatContracts.al:28-74.
+    // corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage.
     #[test]
     fn evaluate_reads_the_blank_like_formulas_and_rejects_garbage() {
         let f = lookup("System.Evaluate#1").unwrap();
@@ -2138,7 +2138,7 @@ mod tests {
         assert_eq!(eval("<0D>", "xyz"), (false, "0D".into()));
     }
 
-    // types/TestDateFormulaEvaluateLeftoversContracts.al:35-69 (BC 27.5): what Format prints back and what
+    // corpus:"Probe DateFormula Leftovers"/Evaluate_Accepted, corpus:"Probe DateFormula Leftovers"/Evaluate_Refused, corpus:"Probe DateFormula Leftovers"/CalcDate_EmptyFormula (BC 27.5): what Format prints back and what
     // CalcDate(formula, 2024-01-31) gives, for the inputs the other tests leave open.
     #[test]
     fn evaluate_reads_lower_case_brackets_white_space_signs_and_a_letter_before_its_number() {
@@ -2183,7 +2183,7 @@ mod tests {
 
     #[test]
     fn evaluate_reads_a_date_formula() {
-        // types/TestDateFormulaContracts.al:21,31,43,139: Evaluate then Format, CalcDate.
+        // corpus:"Test DateFormula Contracts"/DateFormula_Evaluate_PlusOneDay_Parseable, corpus:"Test DateFormula Contracts"/DateFormula_Evaluate_PlusOneMonth_Parseable, corpus:"Test DateFormula Contracts"/DateFormula_CalcDate_PlusOneDay, corpus:"Test DateFormula Contracts"/DateFormula_Comparison_Equal: Evaluate then Format, CalcDate.
         let mut args = vec![Value::DateFormula(String::new()), t("<1D>")];
         let f = lookup("System.Evaluate#1").unwrap();
         assert!(matches!(
@@ -2191,13 +2191,13 @@ mod tests {
             Ok(Value::Boolean(true))
         ));
         assert!(matches!(&args[0], Value::DateFormula(s) if s == "<1D>"));
-        // A text with letters no formula uses is rejected (types/TestDateFormulaDurationFormatContracts.al:68).
+        // A text with letters no formula uses is rejected (corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage).
         let mut args = vec![Value::DateFormula(String::new()), t("not a formula")];
         assert!(matches!(
             f(&mut TestCtx::default(), None, &mut args),
             Ok(Value::Boolean(false))
         ));
-        // A formula with one bracket missing is accepted (text/TestProbeTextDateFormatContracts.al:DateFormula_EvaluateForms, `<1D`).
+        // A formula with one bracket missing is accepted (corpus:"PA Text Date Format"/DateFormula_EvaluateForms, `<1D`).
         let mut args = vec![Value::DateFormula(String::new()), t("<1D")];
         assert!(matches!(
             f(&mut TestCtx::default(), None, &mut args),
@@ -2219,7 +2219,7 @@ mod tests {
         }
     }
 
-    // types/date-time/DateFuncs.al:311-346 DWY2Date_Valid.
+    // corpus:"LT DtT DateFuncs"/DWY2Date_Valid DWY2Date_Valid.
     #[test]
     fn dwy2date_valid_cases_of_the_corpus() {
         for ((d, w, y), want) in [
@@ -2248,7 +2248,7 @@ mod tests {
         }
     }
 
-    // types/date-time/DateFuncs.al:349-399 DWY2Date_Invalid.
+    // corpus:"LT DtT DateFuncs"/DWY2Date_Invalid DWY2Date_Invalid.
     #[test]
     fn dwy2date_invalid_cases_of_the_corpus() {
         for (d, w, y) in [
@@ -2286,7 +2286,7 @@ mod tests {
             vec![t("x"), Value::Integer(1), Value::Integer(2024)],
         ));
     }
-    // types/date-time/DateFormulaSignedWd.al:41-136; types/date-time/CalcDate.al:100,117,188,204,463-480.
+    // types/date-time/DateFormulaSignedWd.al:41-136; corpus:"LT DtT CalcDate A"/Weeks, corpus:"LT DtT CalcDate A"/WD_Numbers, corpus:"LT DtT CalcDate A"/CalcDate_Text_Overload_Errors.
     #[test]
     fn calcdate_signed_working_day_percent_units_and_letter_errors() {
         let fri = date(2024, 1, 12);
@@ -2364,7 +2364,7 @@ mod tests {
             panic!("2M2 must raise")
         };
         assert_eq!(e.message, "The date formula '2M2' must include plus (+) or minus (-).");
-        // Forward from the first day of month n: the next year's (corpus master, Np4DateFormulas.al NP4_CalcDate_M1); backward
+        // Forward from the first day of month n: the next year's (corpus master, corpus:"LT NP4 Date Formulas" NP4_CalcDate_M1); backward
         // is not pinned.
         is_date(calc("<M2>", date(2024, 2, 1)), 2025, 2, 1);
         refused(calc("<-M2>", date(2024, 2, 1)));

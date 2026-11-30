@@ -254,7 +254,7 @@ pub fn run_traced_halting(
     // Per dependency app, in dependency order: its install code (install codeunit triggers and "Extension Triggers"
     // subscribers, ADR-046 decision 1), every per-company routine, then every per-database routine, which runs last and
     // with CompanyName() empty. Measured on real BC 27.5 (a fresh install with two companies, a scratch app;
-    // docs/probes-needed.md) and pinned by record/BfInstallTests.al:138-140, :239.
+    // docs/probes-needed.md) and pinned by corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder.
     //
     // With a company data codeunit whose recipe installs only some apps first (`CompanyData::installed_first`; Microsoft's
     // Legacy lane, BCApps build/scripts/ImportTestDataInBcContainer.ps1:907-923: `Install-BaseAppsForDemoTool`,
@@ -281,12 +281,8 @@ pub fn run_traced_halting(
     let view = crate::install::InstallView::new(lowered, false);
     let under_test = crate::install::apps_under_test(lowered);
     let late_group = late_apps.clone().unwrap_or_default();
-    let early_group: BTreeSet<u32> = (0..lowered.program.apps.len() as u32)
-        .filter(|a| !under_test.contains(a) && !late_group.contains(a))
-        .collect();
-    let (toolkit_group, app_group): (BTreeSet<u32>, BTreeSet<u32>) =
-        early_group.iter().copied().partition(|a| toolkit.contains(a));
-    let (app_group, partner_group) = crate::install_orders::split_microsoft(lowered, &view, &app_group);
+    let (toolkit_group, app_group, partner_group) =
+        crate::install_orders::dependency_groups(lowered, &view, &late_group);
     let mut partner_roots: Vec<(usize, usize, bool, bool)> = Vec::new();
     let mut partner_apps: Vec<u32> = Vec::new();
     for app in crate::install::plan(lowered, &engine.events, true) {
@@ -395,7 +391,7 @@ pub fn run_traced_halting(
     // company build run, they are not installed, so none of their subscribers runs there (no `OnCompanyInitialize`
     // subscriber, no `OnGetPerCompanyUpgradeTags` subscriber answering `SetAllUpgradeTags`). Their per-company install code
     // then sees `HasUpgradeTag` = No for its own tag and no row its `OnCompanyInitialize` subscriber writes
-    // (install-upgrade/BfUpgradeTagInstallTests.al:42-43).
+    // (corpus:"LT UT Install Tests"/InstallRun_UpgradeTagAndCompanyInitialize_PerCompany).
     let mut held = late_apps.clone().unwrap_or_default();
     held.extend(under_test.iter().copied());
     session.set_apps_not_installed(Some(held.clone()));
@@ -480,7 +476,7 @@ pub fn run_traced_halting(
             } else {
                 view.apply(&mut session, app, &late_group, &under_test);
             }
-            st.run_app(&mut session, &(k..end).collect::<Vec<_>>());
+            st.run_app(&mut session, &(k..end).collect::<Vec<_>>(), false);
             k = end;
             continue;
         }
@@ -502,9 +498,9 @@ pub fn run_traced_halting(
     session.set_environment(run_environment);
     session.trace_faults(false);
     // ADR-046 amendment 4: under `--companies`, a run without test data models the corpus CI database, whose session
-    // company is an evaluation company (record/BfInstallTests.al:61). Its Company-Initialize ran
+    // company is an evaluation company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder). Its Company-Initialize ran
     // with the row of the default mode, which gives Experience Tier Essential there
-    // (session-system/company/CompanySetupRows.al:50-66); from here on the apps under test and the tests see the
+    // (corpus:"LT P166 Company Setup Rows"/ExperienceTierSetup_RowOfTheCompany_Flags); from here on the apps under test and the tests see the
     // flag. With test data, or with a company the run builds, the row stays as it is.
     if company.is_none() && engine.test_data.is_none() && session.companies().len() > 1 {
         session.mark_evaluation_company();
@@ -558,14 +554,14 @@ impl BaselineRun {
 
 /// The Base Application tables whose rows the corpus database's company holds and the runtime does not: Accounting Period
 /// (36 rows, 2025-01-01 to 2027-12-01) and Company Information (one row) (session-system/company/
-/// CompanyInformationValues.al:45 QG_CompanyInformation_CorpusRow `count` 1, :89 QG_AccountingPeriod_CorpusRows `count` 36).
+/// corpus:"LT Company Information Values"/QG_CompanyInformation_CorpusRow QG_CompanyInformation_CorpusRow `count` 1, corpus:"LT Company Information Values"/QG_AccountingPeriod_CorpusRows QG_AccountingPeriod_CorpusRows `count` 36).
 /// ADR-047 (seed them) is rejected, so without test data a `Count` or `IsEmpty` of one of them before the test's own code
 /// wrote to it is refused, the shape those two tests read (install code may have written a row with other values). Other reads stay answered: refusing every read of those tables lost 116 BC 29
 /// baseline cases (reports and pages that read Company Information without asserting its values). General Ledger Setup holds
 /// one demo row there too (record/captions/QdCaptionClassAreas.al:804 QF_GLSetup_CorpusRow `count` 1, :815).
-/// G/L Entry holds demo entries there (test-framework/RlWorkDateAtStart.al:48 `G/L entries exist` Yes, a company
-/// whose Company Information says Demo Company = Yes, :47); the runtime's has none.
-/// The platform table Media Resources holds 46 rows there (metadata/platform-tables/PtCloudTables.al:269
+/// G/L Entry holds demo entries there (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart#'G/L entries exist' `G/L entries exist` Yes, a company
+/// whose Company Information says Demo Company = Yes, corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart); the runtime's has none.
+/// The platform table Media Resources holds 46 rows there (corpus:"LT PT Cloud Tables"/QX_MediaResources_FreshTenantCodes
 /// QX_MediaResources_FreshTenantCodes); al-vm records.rs refuses every read of it, not only Count and IsEmpty.
 /// Object indexes of the dependency tables 17, 50, 79, 98 and 2000000182.
 pub fn demo_row_tables(lowered: &Lowered) -> std::collections::HashSet<usize> {
@@ -674,6 +670,35 @@ pub(crate) fn recordref_opens(lowered: &Lowered, o: usize, r: usize) -> Option<B
 use al_builtins::value::RtType;
 use al_ir::{Arg, Expr, Place, Stmt};
 
+/// The variable place `p` is or indexes into (`Local` or `Global`); `None` for a field and for the variable of another
+/// object's instance (ADR-023: page and report extension code, which no install routine runs).
+pub(crate) fn variable_of(p: &Place) -> Option<&Place> {
+    match p {
+        Place::Local(_) | Place::Global(_) => Some(p),
+        Place::Index(inner, _) => variable_of(inner),
+        Place::Field(..) | Place::BaseGlobal(_) | Place::ExtGlobal(..) | Place::RecGlobal(..) => None,
+    }
+}
+
+/// The table of the record variable (not declared temporary) place `p` is, among `locals` and `globals`.
+pub(crate) fn record_table(locals: &[al_ir::Slot], globals: &[al_ir::Slot], p: &Place) -> Option<u32> {
+    let ty = match variable_of(p)? {
+        Place::Local(i) => &locals.get(*i)?.ty,
+        Place::Global(i) => &globals.get(*i)?.ty,
+        _ => return None,
+    };
+    match ty {
+        RtType::Record(t, false) => Some(*t),
+        _ => None,
+    }
+}
+
+/// The record methods [`tables_written`] counts as writes; `Delete` and `DeleteAll` too when `deletes`.
+pub(crate) fn is_record_write(method: &str, deletes: bool) -> bool {
+    matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll")
+        || (deletes && matches!(method, "Delete" | "DeleteAll"))
+}
+
 /// The walk of [`tables_written_in`] over one routine body.
 struct WriteWalk<'a> {
     locals: &'a [al_ir::Slot],
@@ -753,25 +778,8 @@ impl WriteWalk<'_> {
             Some(RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef))
         )
     }
-    fn root(p: &Place) -> Option<&Place> {
-        match p {
-            Place::Local(_) | Place::Global(_) => Some(p),
-            Place::Index(inner, _) => Self::root(inner),
-            // The base object's variable (ADR-023): page and report extension code, which no
-            // install routine runs.
-            Place::Field(..) | Place::BaseGlobal(_) | Place::ExtGlobal(..) | Place::RecGlobal(..) => None,
-        }
-    }
     fn record_of(&self, p: &Place) -> Option<u32> {
-        let ty = match Self::root(p)? {
-            Place::Local(i) => &self.locals.get(*i)?.ty,
-            Place::Global(i) => &self.globals.get(*i)?.ty,
-            _ => return None,
-        };
-        match ty {
-            RtType::Record(t, false) => Some(*t),
-            _ => None,
-        }
+        record_table(self.locals, self.globals, p)
     }
     fn arg(&mut self, a: &Arg) {
         match a {
@@ -798,9 +806,10 @@ impl WriteWalk<'_> {
             | Expr::Fail { .. }
             | Expr::ControlAddInCall { .. } => {}
             Expr::TddStub { args, .. } => args.iter().for_each(|a| self.expr(a)),
-            Expr::TddFit { inner, .. } | Expr::FitOrRefuse { inner, .. } | Expr::VarSectionValue(inner) => {
-                self.expr(inner)
-            }
+            Expr::TddFit { inner, .. }
+            | Expr::FitOrRefuse { inner, .. }
+            | Expr::VarSectionValue(inner)
+            | Expr::CompoundFieldValue(inner) => self.expr(inner),
             Expr::Load(p) => self.place(p),
             Expr::Unary(_, a) | Expr::Convert(_, a) | Expr::DotNetCoerce(_, a) | Expr::DotNetOperand(a, _) => {
                 self.expr(a)
@@ -851,9 +860,7 @@ impl WriteWalk<'_> {
                 if let Some(r) = receiver {
                     if let Some(rest) = id.name().strip_prefix("Record.") {
                         let method = rest.split('#').next().unwrap_or("");
-                        if matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll")
-                            || (self.deletes && matches!(method, "Delete" | "DeleteAll"))
-                        {
+                        if is_record_write(method, self.deletes) {
                             let place = match &**r {
                                 Arg::Ref(p) => Some(p),
                                 Arg::Value(Expr::Load(p)) => Some(p),

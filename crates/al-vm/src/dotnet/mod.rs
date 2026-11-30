@@ -201,6 +201,17 @@ pub struct DotNetState {
     /// The generator behind `PasswordGenerator.GeneratePassword` (`server_helpers`), with the clock key of the test method
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
     pub(crate) password_rng: Option<(u64, al_host::random::NetRandom)>,
+    /// The calls of AL code that reached the host, other than the members that touch no lasting resource
+    /// (`install_footprint::dotnet_member_kept`): what such a call did to the host's own state, its statics included, is
+    /// not seen. Counted at the one member path (`dotnet_apply`). The other host paths are not counted, each because it
+    /// acts on an instance that dies with the code that made it, or only reads: the runner's own fixed-member calls
+    /// (GetType, Convert, MemoryStream, `Regex.Split`, formatting), `foreach` enumeration (`host_call`:
+    /// GetEnumerator, MoveNext, Current on the enumerated instance), CopyStream to and from a .NET stream
+    /// (`copy_stream_with_dotnet`: write into and read from the stream instance), the Dispose of a temporary entry stream
+    /// (`zip_entry_streams.rs` `close_entry_stream`), `host_static_call` (a registry member that builds a value, such as
+    /// `NavTenantSettingsHelper.GetPlatformVersion`), and `DateTimeOffset.Now|UtcNow` (a constructor from the host clock).
+    /// A new host path is decided here.
+    host_calls: u64,
 }
 
 impl DotNetState {
@@ -225,6 +236,7 @@ impl DotNetState {
             al_datetime_args,
             null_string,
             password_rng,
+            host_calls,
         } = self;
         session.is_none()
             && release.borrow().is_empty()
@@ -244,6 +256,66 @@ impl DotNetState {
             && *al_datetime_args == 0
             && !null_string
             && password_rng.is_none()
+            && *host_calls == 0
+    }
+
+    /// Its form for the stop of install code (`stop_left.rs`): what a later call can still reach. A call that reached
+    /// the host counts, so a stop that made one differs. Left out: the host session and its availability (opened and
+    /// asked once, by the first call; nothing AL reads), the handles dropped since the last call (`release`: their
+    /// variables are gone), bridges whose stream every holder dropped, and the three fields one call sets and the next
+    /// takes (`result_ty`, `al_datetime_args`, `null_string`).
+    pub(crate) fn stop_form(&self) -> String {
+        let DotNetState {
+            session: _,
+            release,
+            available: _,
+            bridges,
+            net_writes,
+            element_streams,
+            open_workbooks,
+            closed_workbooks,
+            worksheets,
+            workbook_readers,
+            worksheet_readers,
+            cleared,
+            entry_streams,
+            result_ty: _,
+            al_datetime_args: _,
+            null_string: _,
+            password_rng,
+            host_calls,
+        } = self;
+        let released = release.borrow();
+        let kept = |handles: &mut dyn Iterator<Item = (DotNetHandle, Option<DotNetHandle>)>| {
+            let mut kept: Vec<_> = handles.filter(|(h, _)| !released.contains(h)).collect();
+            kept.sort_unstable();
+            kept
+        };
+        // Bridge ids are not handles: only the bridge's stream decides whether code still reaches it.
+        let mut live_bridges: Vec<_> = (bridges.iter().filter(|(_, b)| b.cell.strong_count() > 0))
+            .map(|(id, _)| id)
+            .collect();
+        live_bridges.sort_unstable();
+        let mut written: Vec<_> = net_writes.keys().collect();
+        written.sort_unstable();
+        let sets = [
+            kept(&mut open_workbooks.keys().map(|h| (*h, None))),
+            kept(&mut closed_workbooks.iter().map(|h| (*h, None))),
+            kept(&mut worksheets.iter().map(|(h, w)| (*h, Some(*w)))),
+            kept(&mut workbook_readers.iter().map(|h| (*h, None))),
+            kept(&mut worksheet_readers.iter().map(|(h, w)| (*h, Some(*w)))),
+            kept(&mut cleared.iter().map(|h| (*h, None))),
+            kept(&mut entry_streams.iter().map(|h| (*h, None))),
+        ];
+        let content = crate::state_render::content;
+        format!(
+            "{host_calls} {} {} {} {} {}",
+            content(&live_bridges),
+            content(&written),
+            element_streams.all_gone(),
+            content(&sets),
+            content(password_rng)
+        )
     }
 
     pub(crate) fn clear_null_string(&mut self) {
@@ -677,6 +749,9 @@ impl Session {
                 &member
             },
         )?;
+        if !crate::install_footprint::dotnet_member_kept(&clr_type, footprint_member, values.len()) {
+            self.dotnet.host_calls += 1;
+        }
         let dn = &mut self.dotnet;
         let session = dn.session.as_mut().expect("opened by dotnet_ready");
         let reply = match (kind, &target) {
@@ -716,12 +791,7 @@ impl Session {
                     // A document holding content carried unread (owner decision 2026-10-23 "Carry bytes unread": the
                     // DemoTool's RapidStart package with a re-encoded or re-zipped media) is saved as a marked file.
                     let wrote = if self.company_build && holds_carried_text(&bytes) {
-                        self.host.files.write(&path, &[]).map(|()| {
-                            self.render_pending_files.insert(
-                                crate::ctx::pending_key(&path),
-                                al_builtins::stream::PACKAGE_CARRIED.into(),
-                            );
-                        })
+                        al_builtins::native::Ctx::fs_write_unproduced(self, &path, al_builtins::stream::PACKAGE_CARRIED)
                     } else {
                         self.render_pending_files.remove(&crate::ctx::pending_key(&path));
                         self.host.files.write(&path, &bytes)
@@ -792,7 +862,10 @@ impl Session {
                     _ => return None,
                 };
                 match fs.remove_dir(&path, recursive) {
-                    Ok(()) => Some(Ok(Value::Null)),
+                    Ok(()) => {
+                        self.placeholder_files.removed_dir(&path);
+                        Some(Ok(Value::Null))
+                    }
                     Err(why) => refused(why),
                 }
             }
@@ -800,6 +873,7 @@ impl Session {
             // Deleting a file that is not there is not pinned.
             ("system.io.file", "delete", []) => {
                 if fs.remove(&path) {
+                    self.placeholder_files.written(&path);
                     Some(Ok(Value::Null))
                 } else {
                     refused("the file does not exist (what .NET does then is not pinned)".into())
@@ -919,7 +993,8 @@ impl Session {
             && let Some((path, blob)) = self.dotnet.open_workbooks.remove(h)
         {
             let bytes = blob.borrow().bytes.clone();
-            al_builtins::native::Ctx::fs_write(self, &path, &bytes)?;
+            // .NET wrote the bytes, not AL code: the file is not the session's own (`placeholder_files.rs`).
+            al_builtins::native::Ctx::fs_write_moved(self, None, &path, &bytes)?;
             self.dotnet.closed_workbooks.insert(*h);
         }
         Ok(())
@@ -1002,6 +1077,7 @@ impl Session {
                     self.refuse_pending_file(path)?;
                 }
                 if self.host.files.remove(path) {
+                    self.placeholder_files.written(path);
                     Ok(Value::Null)
                 } else {
                     refused("the file does not exist (what .NET does then is not pinned)")
@@ -1016,7 +1092,10 @@ impl Session {
             ("system.io.directory", "delete", [] | [Value::Boolean(_)]) => {
                 let recursive = matches!(rest, [Value::Boolean(true)]);
                 match self.host.files.remove_dir(path, recursive) {
-                    Ok(()) => Ok(Value::Null),
+                    Ok(()) => {
+                        self.placeholder_files.removed_dir(path);
+                        Ok(Value::Null)
+                    }
                     Err(why) => refused(&why),
                 }
             }
