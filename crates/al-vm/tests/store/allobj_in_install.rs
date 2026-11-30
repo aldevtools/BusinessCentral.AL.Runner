@@ -249,8 +249,8 @@ fn an_allobj_read_in_an_install_meets_the_apps_of_the_rows_it_keeps() {
         fp.apps_met.iter().copied().filter(|&a| a != 0).collect::<Vec<_>>()
     };
     assert_eq!(met(&|b| drop(obj_pkg(b, 50110))), Vec::<u32>::new());
-    assert_eq!(met(&|b| drop(cap_found(b, 50110))), Vec::<u32>::new());
-    assert_eq!(met(&|b| drop(cap_found(b, 50113))), [3]);
+    assert_eq!(met(&|b| { cap_found(b, 50110); }), Vec::<u32>::new());
+    assert_eq!(met(&|b| { cap_found(b, 50113); }), [3]);
     assert_eq!(met(&|b| drop(obj_pkg(b, 50112))), [2]);
     assert_eq!(met(&|b| drop(obj_pkg(b, 50199))), Vec::<u32>::new());
     assert_eq!(
@@ -344,7 +344,7 @@ fn an_allobj_read_of_a_page_of_an_app_installed_later_keeps_mains_answer() {
 fn an_allobj_read_outside_an_install_session_keeps_touching_everything() {
     let mut b = built();
     b.session.install_footprint_start();
-    let marks = hits(|| drop(cap_found(&mut b, 50110)));
+    let marks = hits(|| { cap_found(&mut b, 50110); });
     let fp = b.session.install_footprint_take().unwrap();
     assert!(fp.touches_everything());
     assert!(!marks.contains(&Assumption::AllobjInInstall), "{marks:?}");
