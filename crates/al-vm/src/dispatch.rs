@@ -123,6 +123,12 @@ impl Session {
                 (Value::Record(rc), false) => {
                     let copy = self.record_by_value_unmeasured(&rc);
                     crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
+                    if matches!(
+                        r.locals.get(i).map(|l| &l.ty),
+                        Some(al_builtins::value::RtType::Variant)
+                    ) {
+                        crate::consistent_marks::page_view_into_variant(&rc, &copy);
+                    }
                     copy
                 }
                 // A Notification handed by value to an event is the caller's own notification: a subscriber's SetData and Message
@@ -498,6 +504,9 @@ impl Session {
             }
             for (i, m) in map.iter().enumerate() {
                 if let (Some(j), true) = (m, r.by_var[i]) {
+                    if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = &finals[i] {
+                        self.variant_refs.note_passed_back(h, self.call_stack.len());
+                    }
                     args[*j] = finals[i].clone();
                     if let Some(Some((inst, g))) = origins.get(*j) {
                         // A write of the publisher's global through a subscriber's `var` parameter (ADR-066 amendment 3, R1).
