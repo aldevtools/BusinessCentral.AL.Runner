@@ -133,7 +133,8 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     let why = miss.reason("Report.SaveAs as Pdf of report \"X\"");
     assert!(
         why.contains(
-            "Never measured: data items = another tree (measured: one; one inside one inside one, the top one empty as \
+            "Never measured: data items = another tree (measured: one; one inside one inside one, the top one breaks as \
+             measured; one inside one inside one, the top one empty as measured; one inside one, the top one breaks as \
              measured; one inside one, the top one empty as measured; three top-level; two top-level)"
         ),
         "{why}"
@@ -484,12 +485,40 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     );
     assert_eq!(pre.with_rows(Rows::Zero, None).data_items, DataItems::ParentAndChild);
     let two = after(DataItems::ParentAndChildTopEmpty, AnswerForm::Used);
-    for items in [DataItems::ParentAndChildTopEmpty, DataItems::ThreeLevelsTopEmpty] {
-        for form in [AnswerForm::Used, AnswerForm::Statement] {
-            let f = after(items, form);
-            assert!(matches!(lookup::before_run(&CELLS, &f), Before::Run(_)), "{f:?}");
-            assert_eq!(answer(&f).ok(), Some((Answer::Empty, marks)), "{f:?}");
+    // Pdf for every way the parent yields no row; Word and Html only for the parent that breaks (corpus pull request 1717,
+    // the cells of "RPT SaveNest No Rows Fmt Tests" and "RPT SaveNest Three Fmt Tests").
+    let breaks = [DataItems::ParentAndChildTopBreaks, DataItems::ThreeLevelsTopBreaks];
+    let empties = [DataItems::ParentAndChildTopEmpty, DataItems::ThreeLevelsTopEmpty];
+    for items in breaks.into_iter().chain(empties) {
+        let formats: &[Format] = if breaks.contains(&items) {
+            &[Format::Pdf, Format::Word, Format::Html]
+        } else {
+            &[Format::Pdf]
+        };
+        for &format in formats {
+            for form in [AnswerForm::Used, AnswerForm::Statement] {
+                let f = Facts {
+                    format,
+                    ..after(items, form)
+                };
+                assert!(matches!(lookup::before_run(&CELLS, &f), Before::Run(_)), "{f:?}");
+                assert_eq!(answer(&f).ok(), Some((Answer::Empty, marks)), "{f:?}");
+            }
         }
+    }
+    for items in breaks {
+        // Excel answers before the run (main's answer); Xml never reaches the table.
+        let f = Facts {
+            format: Format::Excel,
+            ..after(items, AnswerForm::Used)
+        };
+        assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
+        let f = Facts {
+            kind: Kind::Rdlc,
+            layout: Layout::Rdlc,
+            ..after(items, AnswerForm::Used)
+        };
+        assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
     }
     // With a row (not reachable for these reports, whose top item always breaks) the Pdf placeholder of main.
     let with_row = Facts {

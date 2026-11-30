@@ -300,6 +300,19 @@ codeunit 51067 "SN Tests"
     procedure ThreePdfStatement(): Text begin exit(Statement(Report::"SN Three No Rows", ReportFormat::Pdf)); end;
     procedure ChildEmptyPdf(): Text begin exit(Used(Report::"SN Child Empty", ReportFormat::Pdf)); end;
     procedure TwoWord(): Text begin exit(Used(Report::"SN No Rows", ReportFormat::Word)); end;
+    procedure TwoWordStatement(): Text begin exit(Statement(Report::"SN No Rows", ReportFormat::Word)); end;
+    procedure TwoHtmlStatement(): Text begin exit(Statement(Report::"SN No Rows", ReportFormat::Html)); end;
+    procedure ThreeWord(): Text begin exit(Used(Report::"SN Three No Rows", ReportFormat::Word)); end;
+    procedure ThreeHtmlStatement(): Text begin exit(Statement(Report::"SN Three No Rows", ReportFormat::Html)); end;
+    procedure ViewEmptyWord(): Text begin exit(Used(Report::"SN View Empty", ReportFormat::Word)); end;
+    procedure TableEmptyHtml(): Text begin NoRow(); exit(SavedAs(Report::"SN Table Empty", ReportFormat::Html)); end;
+    procedure TwoXml(): Text
+    var Tmp: Record "RT Row" temporary; Out: OutStream; Ok: Boolean;
+    begin
+        Tmp.Data.CreateOutStream(Out, TextEncoding::UTF8);
+        Ok := Report.SaveAs(Report::"SN No Rows", '', ReportFormat::Xml, Out);
+        exit(Format(Ok) + '|' + Format(Tmp.Data.HasValue()) + '|' + GetLastErrorCode());
+    end;
     procedure TwoHtml(): Text begin exit(Used(Report::"SN No Rows", ReportFormat::Html)); end;
     procedure EmptyTablePdf(): Text begin exit(Used(Report::"SN Empty Table", ReportFormat::Pdf)); end;
     procedure ConditionalPdf(): Text begin exit(Used(Report::"SN Conditional", ReportFormat::Pdf)); end;
@@ -330,10 +343,15 @@ codeunit 51067 "SN Tests"
     end;
 
     local procedure Saved(ReportId: Integer): Text
+    begin
+        exit(SavedAs(ReportId, ReportFormat::Pdf));
+    end;
+
+    local procedure SavedAs(ReportId: Integer; Fmt: ReportFormat): Text
     var Tmp: Record "RT Row" temporary; Out: OutStream; Ok: Boolean;
     begin
         Tmp.Data.CreateOutStream(Out, TextEncoding::UTF8);
-        Ok := Report.SaveAs(ReportId, '', ReportFormat::Pdf, Out);
+        Ok := Report.SaveAs(ReportId, '', Fmt, Out);
         exit(Format(Ok) + '|' + Format(Tmp.Data.HasValue()) + '|' + GetLastErrorCode() + '|' + GetLastErrorText());
     end;
 }
@@ -354,7 +372,8 @@ fn refused(proc: &str, want: &str) {
 }
 
 /// WrSaveAsNestedNoRows.al:209, :296, :465, :519 and :573 (the answer used), :227, :314, :487, :541 and :593 (the
-/// statement): false or raised, ReportResultEmpty, the stream empty; each marks the assumption.
+/// statement), and as Word and Html where the parent breaks (:698-870): false or raised, ReportResultEmpty, the stream empty;
+/// each marks the assumption.
 #[test]
 fn a_nested_word_report_whose_top_item_is_empty_answers_the_empty_report_error_as_pdf() {
     for p in [
@@ -363,6 +382,9 @@ fn a_nested_word_report_whose_top_item_is_empty_answers_the_empty_report_error_a
         "ViewEmptyPdf",
         "ThreeViewEmptyPdf",
         "TableEmptyPdf",
+        "TwoWord",
+        "TwoHtml",
+        "ThreeWord",
     ] {
         assumptions::clear_hits();
         assert_eq!(
@@ -381,6 +403,9 @@ fn a_nested_word_report_whose_top_item_is_empty_answers_the_empty_report_error_a
         "ViewEmptyPdfStatement",
         "ThreeViewEmptyPdfStatement",
         "TableEmptyPdfStatement",
+        "TwoWordStatement",
+        "TwoHtmlStatement",
+        "ThreeHtmlStatement",
     ] {
         assumptions::clear_hits();
         assert_eq!(
@@ -409,15 +434,15 @@ fn a_nested_word_report_whose_parent_wrote_a_row_keeps_main_s_pdf() {
     }
 }
 
-/// One fact changed each: another format, a view that filters the row out instead of the Break, a Break under a condition,
+/// One fact changed each: Word or Html where the parent's view or table is empty, a view that filters the row out instead of the Break, a Break under a condition,
 /// another trigger of the parent, a trigger of the child, the items on another table than Integer, another view of the parent,
 /// another view of the parent that matches no row either.
 /// Main refuses each; so does this runtime.
 #[test]
 fn the_nested_shapes_the_probe_did_not_measure_keep_main_s_refusal() {
     for p in [
-        "TwoWord",
-        "TwoHtml",
+        "ViewEmptyWord",
+        "TableEmptyHtml",
         "EmptyTablePdf",
         "ConditionalPdf",
         "BreakPostPdf",
@@ -428,4 +453,12 @@ fn the_nested_shapes_the_probe_did_not_measure_keep_main_s_refusal() {
     ] {
         refused(p, "not measured on BC");
     }
+}
+
+/// As Xml the empty nested report saves its dataset with no error (WrSaveAsNestedNoRows.al:760), as on main.
+#[test]
+fn a_nested_word_report_whose_top_item_breaks_saves_its_xml_dataset() {
+    assumptions::clear_hits();
+    assert_eq!(al_testkit::text(run("TwoXml")), "Yes|Yes|");
+    assert!(!assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty));
 }

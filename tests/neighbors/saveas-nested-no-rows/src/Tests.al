@@ -1,8 +1,8 @@
 // One test per shape, each in a codeunit of its own (a refused test leaves its codeunit's later tests not run). The probed
 // shapes (as Pdf, both forms: 97302 and 97304 whose parent breaks, 97315 and 97316 whose parent's view matches no row, 97305
-// whose parent's table is empty) expect what corpus pull request 1717 measured (reports/layouts-word-render/
-// WrSaveAsNestedNoRows.al:203-334, :459-615); every other shape keeps main's answer: the rows cases (97335, 97336, 97360)
-// main's Pdf, the others main's refusal or answer. Where main refuses, the expectation is the probed answer, so a head that
+// whose parent's table is empty; as Word and Html, both forms: 97302 and 97304) expect what corpus pull request 1717
+// measured (reports/layouts-word-render/WrSaveAsNestedNoRows.al:203-334, :459-615, :692-938); every other shape keeps
+// main's answer: the rows cases (97335, 97336, 97360) main's Pdf, the others main's refusal or answer. Where main refuses, the expectation is the probed answer, so a head that
 // served the shape would show as a difference.
 codeunit 97329 "NBN Save"
 {
@@ -139,12 +139,12 @@ codeunit 97336 "NBN ChildEmpty_PdfBoolean_Sav"
     end;
 }
 
-codeunit 97337 "NBN NestedNoRows_WordBoolean_"
+codeunit 97337 "NBN NestedNoRows_WordBoolean_F"
 {
     Subtype = Test;
 
     [Test]
-    procedure NestedNoRows_WordBoolean_NotMeasured()
+    procedure NestedNoRows_WordBoolean_FalseWithResultEmpty()
     var
         Save: Codeunit "NBN Save";
     begin
@@ -152,12 +152,12 @@ codeunit 97337 "NBN NestedNoRows_WordBoolean_"
     end;
 }
 
-codeunit 97338 "NBN NestedNoRows_HtmlStatemen"
+codeunit 97338 "NBN NestedNoRows_HtmlStatement"
 {
     Subtype = Test;
 
     [Test]
-    procedure NestedNoRows_HtmlStatement_NotMeasured()
+    procedure NestedNoRows_HtmlStatement_RaisesResultEmpty()
     var
         Save: Codeunit "NBN Save";
     begin
@@ -460,5 +460,138 @@ codeunit 97360 "NBN TableWithRow_PdfBoolean_M"
         Row.Code := 'A';
         Row.Insert();
         Save.BooleanForm(Report::"NBN Empty Table", ReportFormat::Pdf, 'Yes / head %PDF');
+    end;
+}
+
+codeunit 97361 "NBN NestedNoRows_WordStatement"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure NestedNoRows_WordStatement_RaisesResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.Statement(Report::"NBN No Rows", ReportFormat::Word, Save.Raised());
+    end;
+}
+
+codeunit 97362 "NBN NestedNoRows_HtmlBoolean_F"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure NestedNoRows_HtmlBoolean_FalseWithResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN No Rows", ReportFormat::Html, Save.Empty());
+    end;
+}
+
+codeunit 97363 "NBN ThreeNoRows_WordBoolean_F"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ThreeNoRows_WordBoolean_FalseWithResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN Three No Rows", ReportFormat::Word, Save.Empty());
+    end;
+}
+
+codeunit 97364 "NBN ThreeNoRows_WordStatement"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ThreeNoRows_WordStatement_RaisesResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.Statement(Report::"NBN Three No Rows", ReportFormat::Word, Save.Raised());
+    end;
+}
+
+codeunit 97365 "NBN ThreeNoRows_HtmlBoolean_F"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ThreeNoRows_HtmlBoolean_FalseWithResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN Three No Rows", ReportFormat::Html, Save.Empty());
+    end;
+}
+
+codeunit 97366 "NBN ThreeNoRows_HtmlStatement"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ThreeNoRows_HtmlStatement_RaisesResultEmpty()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.Statement(Report::"NBN Three No Rows", ReportFormat::Html, Save.Raised());
+    end;
+}
+
+codeunit 97367 "NBN ViewEmpty_WordBoolean_Not"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ViewEmpty_WordBoolean_NotMeasured()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN View Empty", ReportFormat::Word, Save.Empty());
+    end;
+}
+
+codeunit 97368 "NBN TableEmpty_HtmlBoolean_No"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableEmpty_HtmlBoolean_NotMeasured()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN Empty Table", ReportFormat::Html, Save.Empty());
+    end;
+}
+
+codeunit 97369 "NBN ThreeNoRows_XmlBoolean_Ma"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ThreeNoRows_XmlBoolean_MainAnswer()
+    var
+        Save: Codeunit "NBN Save";
+        TempRow: Record "NBN Row" temporary;
+        OutS: OutStream;
+    begin
+        TempRow.Data.CreateOutStream(OutS);
+        Save.Check(Format(Report.SaveAs(Report::"NBN Three No Rows", '', ReportFormat::Xml, OutS)), 'Yes');
+    end;
+}
+
+codeunit 97370 "NBN RdlcNoRows_WordBoolean_Ma"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RdlcNoRows_WordBoolean_MainAnswer()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN Rdlc No Rows", ReportFormat::Word, Save.Empty());
     end;
 }
