@@ -14,7 +14,7 @@
 //   a local BC 29.1 OnPrem w1 container.
 // Not measured: a TableRelation on a later control over a table field without code (SecondSetValue.al:859) on the sorted page,
 //   a descending view, a view on two fields.
-// BC versions: 27, 28, 29
+// BC versions: 27, 28, 29 (CI measured 27.5, 28.5 and 29.0 with the same values as a local BC 29.1 OnPrem w1 container)
 table 84600 "LT NX6 Line"
 {
     DataClassification = CustomerContent;
