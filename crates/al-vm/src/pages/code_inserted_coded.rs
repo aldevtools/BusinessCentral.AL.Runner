@@ -1157,21 +1157,62 @@ impl Session {
         Self::measured_comparison(e) || Self::measured_value(e)
     }
 
-    /// Whether host action property Visible `value` of object `object` joins two comparisons of `measured_expression`'s form
-    /// with `and` or `or`, as ListNewLineExtraCodeCodedActionVisibleJoined.al does (corpus pull request 1720, open, al-runner
-    /// issues 9731 and 9732: an enum comparison and an Integer comparison with `and` :550, two enum comparisons with `or`
-    /// :561; no cell touches the action). Three comparisons keep main's way (the neighbor
-    /// NewLine_ActionVisibleJoinsThreeComparisons). A page with such an action runs under
-    /// `list-new-line-extra-code-coded-joined-visible` from its open on.
+    /// Whether host action property Visible `value` of object `object` is one of the two forms of
+    /// ListNewLineExtraCodeCodedActionVisibleJoined.al (corpus pull request 1720, open, al-runner issues 9731 and 9732; no cell
+    /// touches the action), over fields of Rec with any constants: `(Rec.<enum field> = <value>) and (Rec.<Integer field> <>
+    /// <number>)`, false on the new line :553 and true :581; `(Rec.<enum field> = <value>) or (Rec.<the same field> = <value>)`,
+    /// false :567 and true :595. Three comparisons, an `or` of an enum and an Integer comparison, an `and` of two enum
+    /// comparisons and a variable operand keep main's way (the neighbors, review of al-runner PR 9735, 2026-11-30 16:28Z). A page
+    /// with such an action runs under `list-new-line-extra-code-coded-joined-visible` from its open on.
     pub(super) fn joined_visible(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> bool {
         let ir::PropVal::Routine(r) = value else {
             return false;
         };
-        matches!(
-            Self::exit_expression(engine, object, *r),
-            Some(ir::Expr::Binary(ir::BinOp::And | ir::BinOp::Or, a, b))
-                if Self::measured_comparison(a) && Self::measured_comparison(b)
-        )
+        let Some(o) = engine.program.objects.get(object) else {
+            return false;
+        };
+        let Some(rec) = o.rec_slot else {
+            return false;
+        };
+        let table = match o.globals.get(rec).map(|g| &g.ty) {
+            Some(RtType::Record(t, _)) => engine.tables.get(*t as usize).and_then(Option::as_ref),
+            _ => None,
+        };
+        fn strip(e: &ir::Expr) -> &ir::Expr {
+            match e {
+                ir::Expr::Convert(_, x) => strip(x),
+                e => e,
+            }
+        }
+        // `Rec.<field> <op> <constant>`: the field's position and the constant.
+        let compare = |e: &ir::Expr, op: ir::BinOp| -> Option<(usize, ir::Const)> {
+            let ir::Expr::Binary(o, a, b) = e else {
+                return None;
+            };
+            let field = match strip(a) {
+                ir::Expr::Load(ir::Place::Field(base, f)) if **base == ir::Place::Global(rec) => *f,
+                ir::Expr::FieldOf(x, f) if **x == ir::Expr::Load(ir::Place::Global(rec)) => *f,
+                _ => return None,
+            };
+            match strip(b) {
+                ir::Expr::Const(c) if *o == op => Some((field, c.clone())),
+                _ => None,
+            }
+        };
+        let enum_eq = |e: &ir::Expr| compare(e, ir::BinOp::Eq).filter(|(_, c)| matches!(c, ir::Const::Enum(..)));
+        let integer_ne = |e: &ir::Expr| {
+            compare(e, ir::BinOp::Ne).filter(|(f, c)| {
+                matches!(c, ir::Const::Integer(_))
+                    && table.is_some_and(|t| matches!(t.fields.get(*f).map(|x| &x.ty), Some(RtType::Integer)))
+            })
+        };
+        match Self::exit_expression(engine, object, *r) {
+            Some(ir::Expr::Binary(ir::BinOp::And, a, b)) => enum_eq(a).is_some() && integer_ne(b).is_some(),
+            Some(ir::Expr::Binary(ir::BinOp::Or, a, b)) => {
+                matches!((enum_eq(a), enum_eq(b)), (Some((x, _)), Some((y, _))) if x == y)
+            }
+            _ => false,
+        }
     }
 
     /// The expression of routine `routine` of object `object` when its body is one `exit` of it.

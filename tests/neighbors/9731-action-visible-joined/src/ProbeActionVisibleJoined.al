@@ -3,16 +3,19 @@
 // local object: a List page with page code and three CardPart FactBoxes whose third enqueues a page background task, whose
 //   table field's OnValidate inserts the page's new line, and whose MarkLine action's Visible joins two comparisons with and or
 //   with or, are what is under test
-// Fixtures used: own tables 84031 to 84033, pages 84036 to 84038, 84040, 84042, codeunits 84034 and 84035, 84039, 84041, 84043,
-//   test codeunit 84044, enum 84030
+// Fixtures used: own tables 84031 to 84033, pages 84036 to 84038, 84040, 84042, 84045, 84047, codeunits 84034 and 84035,
+//   84039, 84041, 84043, 84046, 84048, test codeunit 84044, enum 84030
 // Probe (al-runner issues 9731 and 9732): the page of ListNewLineExtraCodeCodedRecModify.al's repro whose table has an enum
 //   field Source and an Integer field Source No., and whose MarkLine action carries Visible = (Rec.Source = Rec.Source::Manual)
 //   and (Rec."Source No." <> 0); a copy of the page carries Visible = (Rec.Source = Rec.Source::Manual) or (Rec.Source =
 //   Rec.Source::Copied) instead. Each page is opened with Page.RunModal on a record filtered to one empty group; no test
-//   touches the action, and on the new line both expressions are false. Readings: what the page and its parts show after each
-//   SetValue, the rows after OK, the detail and stamp tables. Measured on a local BC 29.1 OnPrem w1 container.
-// Not measured: an action invoked or read while its Visible expression is true or false, three or more comparisons, not, a
-//   nested join, a comparison other than = and <>, Enabled and Editable expressions joined the same way.
+//   touches the action, and on the new line both expressions are false. Two more copies carry the same forms true on the new
+//   line, where Source is None and Source No. is 0: (Rec.Source = Rec.Source::None) and (Rec."Source No." <> 1), and
+//   (Rec.Source = Rec.Source::None) or (Rec.Source = Rec.Source::Copied). Readings: what the page and its parts show after
+//   each SetValue, the rows after OK, the detail and stamp tables. Measured on a local BC 29.1 OnPrem w1 container.
+// Not measured: an action invoked or read, an expression that turns from false to true or back while the page is
+//   open, three or more comparisons, not, a nested join, a comparison other than = and <>, Enabled and Editable
+//   expressions joined the same way.
 // BC versions: 27, 28, 29
 enum 84030 "LT NX4 Source"
 {
@@ -573,6 +576,34 @@ codeunit 84044 "LT NX4 Tests"
         Check('stamps', 'Value V;', Stamps());
     end;
 
+    [Test]
+    [HandlerFunctions('AndTrueHandler')]
+    procedure NewLine_ActionVisibleAndTrueOnTheNewLine_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NX4 And True Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [Test]
+    [HandlerFunctions('OrTrueHandler')]
+    procedure NewLine_ActionVisibleOrTrueOnTheNewLine_ShowsAndSavesTheRow()
+    var
+        Opener: Codeunit "LT NX4 Or True Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
     [ModalPageHandler]
     procedure LinesHandler(var Lines: TestPage "LT NX4 Lines")
     begin
@@ -588,6 +619,32 @@ codeunit 84044 "LT NX4 Tests"
 
     [ModalPageHandler]
     procedure OrHandler(var Lines: TestPage "LT NX4 Or Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure AndTrueHandler(var Lines: TestPage "LT NX4 And True Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure OrTrueHandler(var Lines: TestPage "LT NX4 Or True Lines")
     begin
         Lines.New();
         Lines.Name.SetValue('A');
@@ -649,5 +706,289 @@ codeunit 84044 "LT NX4 Tests"
     begin
         if Expected <> Actual then
             Error('%1: expected <%2>, found <%3>.', What, Expected, Actual);
+    end;
+}
+
+// The probe's page whose MarkLine action's Visible joins the enum comparison and the Integer comparison with and, true on the new line (Source None, Source No. 0).
+page 84045 "LT NX4 And True Lines"
+{
+    PageType = List;
+    SourceTable = "LT NX4 Line";
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NX4 Stamper";
+                        Applier: Codeunit "LT NX4 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT NX4 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT NX4 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NX4 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+                Visible = (Rec.Source = Rec.Source::None) and (Rec."Source No." <> 1);
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NX4 Line")
+    var
+        Other: Record "LT NX4 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 84046 "LT NX4 And True Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NX4 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NX4 And True Lines", Line);
+    end;
+}
+
+// The probe's page whose MarkLine action's Visible joins two comparisons of the enum field with or, true on the new line (Source None).
+page 84047 "LT NX4 Or True Lines"
+{
+    PageType = List;
+    SourceTable = "LT NX4 Line";
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT NX4 Stamper";
+                        Applier: Codeunit "LT NX4 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT NX4 Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT NX4 Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT NX4 Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+                Visible = (Rec.Source = Rec.Source::None) or (Rec.Source = Rec.Source::Copied);
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT NX4 Line")
+    var
+        Other: Record "LT NX4 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 84048 "LT NX4 Or True Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT NX4 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT NX4 Or True Lines", Line);
     end;
 }
