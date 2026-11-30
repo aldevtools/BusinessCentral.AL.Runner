@@ -54,7 +54,7 @@ impl Session {
         let kept = same_filters(&mark.group2, &group(&r, 2)) && same_filters(&mark.group0.borrow(), &group(&r, 0));
         Some(PageRecFacts {
             open: mark.open,
-            page_rec: mark.origin.upgrade().is_some_and(|o| Rc::ptr_eq(&o, rec)),
+            page_rec: set_on(mark, rec),
             through_variant: r.page_view.1,
             document: self.page_view_document(mark.page as usize),
             kept,
@@ -280,7 +280,7 @@ pub(crate) fn page_view_ended(method: RecordOp, filter_group: i32) -> bool {
 /// measured that, so it keeps main's result.
 pub(crate) fn page_view_copied(from: &PageViewMark, target: &Rec, own: &PageViewMark) -> PageViewMark {
     match &from.0 {
-        Some(m) if std::ptr::eq(m.origin.as_ptr(), Rc::as_ptr(target)) => PageViewMark(own.0.clone(), own.1),
+        Some(m) if set_on(m, target) => PageViewMark(own.0.clone(), own.1),
         m => PageViewMark(m.clone(), from.1),
     }
 }
@@ -297,11 +297,7 @@ pub(crate) fn page_view_into_variant(from: &Rec, copy: &Value) {
         return;
     };
     let f = from.borrow();
-    let page_rec = f
-        .page_view
-        .0
-        .as_ref()
-        .is_some_and(|m| std::ptr::eq(m.origin.as_ptr(), Rc::as_ptr(from)));
+    let page_rec = f.page_view.0.as_ref().is_some_and(|m| set_on(m, from));
     c.borrow_mut().page_view = PageViewMark(f.page_view.0.clone(), page_rec || f.page_view.1);
 }
 
@@ -338,6 +334,11 @@ pub(crate) fn page_view_group0_follow(rec: &Rec, kept: bool, test_field: Option<
 }
 
 /// The record's filters in filter group `g`.
+/// The page view mark `m` was set on the page's Rec `rec` itself (`PageView::origin`).
+fn set_on(m: &PageView, rec: &Rec) -> bool {
+    std::ptr::eq(m.origin.as_ptr(), Rc::as_ptr(rec))
+}
+
 fn group(r: &RecordState, g: i32) -> Vec<FieldFilter> {
     r.filters.iter().filter(|f| f.group == g).cloned().collect()
 }

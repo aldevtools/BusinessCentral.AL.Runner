@@ -317,9 +317,10 @@ impl Session {
                 [M, A],
                 RunEnd::Failed("Dialog"),
             ) => {
-                // The subscriber's `D.Copy(RecVar)` of the Variant parameter's copy of the page's Rec: Page.Run under Trap, view member Order, Invoice,
-                // Credit Memo or Return Order (Doc_Order_Again :981 to Doc_ReturnOrder_AgainLifted :1086); OpenEdit and the
-                // TestPage filter No. = 1, member Invoice (Doc_InvoiceTpFilter_Again :1101, _AgainLifted :1116).
+                // The subscriber's `D.Copy(RecVar)` of the Variant parameter's copy of the page's Rec: Page.Run under Trap,
+                // view member Order, Invoice, Credit Memo or Return Order (Doc_Order_Again :981 to Doc_ReturnOrder_AgainLifted
+                // :1086); OpenEdit and the TestPage filter No. = 1, member Invoice (Doc_InvoiceTpFilter_Again :1101,
+                // _AgainLifted :1116).
                 let no_field = fields.enum_code_key().map(|(_, k2)| k2);
                 let (trapped, tp_filter) = match (ordinal, no_filter, no_field) {
                     (1 | 2 | 3 | 5, false, _) => (page_measured(PageViewOpen::RunTrapped, (false, true), &[]), false),
