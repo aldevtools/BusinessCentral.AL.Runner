@@ -7,3 +7,4 @@ FP CHF Tests::RowsOfAImportedFromTheResource	PINNED corpus:"LT P112 Xml Tests"/P
 FP CHF Tests::RowOfBFromResourceText	PINNED corpus:"Test NavApp GetResource"/NavApp_GetResourceAsText_ReturnsExactContent
 FP CHF Tests::RowOfCAfterMissingResourceJson	PINNED corpus:"Test Misc Complete"/NavApp_GetResourceAsJson_NonexistentResource_Throws
 FP CHF Tests::RowsOfDFromTheStaticImport	PINNED corpus:"LT XpT Import Options"/Import_Attributes (the static import of attributes; the Skip: corpus:"LT P112 Xml Tests"/P112_Import_Skip)
+<baseline>	ASSUMED list-resources-names-order (corpus PR 1757; FP CHF A install lists its resources without a filter)
