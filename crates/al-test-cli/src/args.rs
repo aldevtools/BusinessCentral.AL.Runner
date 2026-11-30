@@ -28,8 +28,9 @@ pub struct Args {
     /// at REV (the base branch) does not have.
     pub list_new_cases: Option<String>,
     /// `--list-changes REV`: print how the not-passing lists changed against REV, then stop (the CI job summary); a line
-    /// added to a strict list (`strict_not_run.rs`) exits 3; with `--pass-loss-before`, a line added for a true pass of
-    /// the old pin exits 5 (ADR-081 decision 1b).
+    /// added to a strict list (`strict_not_run.rs`) or an id to `metrics/awaiting-pending.txt` at the same pin exits 3;
+    /// with `--pass-loss-before`, a line added for a pass the pin does not show wrong exits 5; a line added for a case
+    /// REV's oracle had while the corpus pin moves exits 6 (ADR-081 decision 1b).
     pub list_changes: Option<String>,
     /// `--update-work`: rewrite `metrics/<major>/work.json` from this run's counts (the work ratchet, `work.rs`).
     pub update_work: bool,
@@ -147,6 +148,9 @@ pub struct Args {
     /// `--pass-loss-before FILE` (with `--baseline-diff`): the `--json` report of the old pin (`pass-rate.json` names
     /// `pass-rate-<major>.json`); each version prints its pass-loss table (ADR-081, `pass_loss.rs`).
     pub pass_loss_before: Option<PathBuf>,
+    /// `--pass-loss-awaiting FILE` (with `--pass-loss-before`): the output of the bump's `--awaiting-assumptions` run;
+    /// its BLOCK verdicts name the assumptions the new pin contradicts, whose lost flagged passes do not block.
+    pub pass_loss_awaiting: Option<PathBuf>,
     /// `--top-refusals-area AREA`: the ranking counts only that area (and selects it).
     pub top_refusals_area: Option<String>,
     /// `--baseline-diff`: by area, the regressions, the stale lines, what is still listed and the cases without an outcome.
@@ -344,6 +348,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             }
             "--baseline-diff" => a.baseline_diff = true,
             "--pass-loss-before" => a.pass_loss_before = Some(text()?.into()),
+            "--pass-loss-awaiting" => a.pass_loss_awaiting = Some(text()?.into()),
             "--timings" => a.timings = true,
             "--timings-table" => a.timings_tables.push(text()?.into()),
             "--permission-shadow" => a.permission_shadow = Some(text()?.into()),
@@ -496,7 +501,10 @@ DIAGNOSE
                               stale lines to delete, the cases still listed, cases without an outcome
   --pass-loss-before FILE     with --baseline-diff: the --json report of the old corpus pin
                               (pass-rate.json names pass-rate-<major>.json); print the passes each
-                              version lost, true and flagged apart, and exit 1 on a true loss (ADR-081)
+                              version lost, true and flagged apart, and exit 1 on a blocking loss (ADR-081)
+  --pass-loss-awaiting FILE   with --pass-loss-before: the output of the bump's --awaiting-assumptions run;
+                              a lost flagged pass does not block only when the pin contradicts (BLOCK) one
+                              of its assumptions there; without it every lost flagged pass blocks
   --timings                   print how long loading, compiling and running took, and the slowest
                               test codeunits (the --json and --markdown reports always carry the
                               times); for the time per AL routine set AL_PROFILE=FILE (see the
@@ -522,9 +530,11 @@ NOT-PASSING LISTS (ADR-065) AND REPORTS
   --list-changes REV          print, as Markdown, the lines each list gained and lost against REV, the
                               gained ones split into new cases and accepted regressions (cases REV's oracle
                               had), then stop; exit 1 when a regression was accepted, exit 3 when a line was
-                              added to a strict list (metrics/<major>/strict-order-not-run.txt, which only shrinks);
-                              with --pass-loss-before FILE, exit 5 when a line was added for a true pass of the
-                              old pin (ADR-081: a true pass never becomes failed or not run)
+                              added to a strict list (metrics/<major>/strict-order-not-run.txt, which only shrinks)
+                              or an id to metrics/awaiting-pending.txt at the same corpus pin; with
+                              --pass-loss-before FILE, exit 5 when a line was added for a pass the pin does not
+                              show wrong; exit 6 when a line was added for a case REV's oracle had while the
+                              corpus pin moves (ADR-081: a bump never takes a lost pass)
   --update-work               rewrite metrics/<major>/work.json, the expected work counts, from this run
                               (refused unless the run is the full corpus without the compile cache)
   --no-ratchet                report only; do not check the not-passing lists

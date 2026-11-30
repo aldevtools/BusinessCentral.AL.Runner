@@ -656,6 +656,8 @@ jobs:
       # ADR-065, owner decision 2: how this pull request changes the not-passing lists against the base branch. A line
       # for a case the base oracle already had is a regression the owner approves in review: listed in the job summary
       # with a warning, not a failure (the run above already fails while such a case is neither passing nor listed).
+      # ADR-081 decision 1b: when the pull request moves the corpus pin, such a line is an error (exit 6): a bump never
+      # takes a lost pass; a false pass is shut off in a pull request of its own.
       - name: Not-passing lists against the base branch
         if: always() && github.event_name == 'pull_request'
         run: |
@@ -666,8 +668,11 @@ jobs:
           cat list-changes.md
           if [ "$status" = 1 ]; then
             echo "::warning::this pull request adds a not-passing line for a case the base oracle had (a regression); it needs the owner's OK"
+          elif [ "$status" = 6 ]; then
+            echo "::error::this pull request moves the corpus pin and adds a not-passing line for a case the base oracle had: a bump never takes a lost pass; shut a false pass off in a pull request of its own (ADR-081 decision 1b)"
+            exit 1
           elif [ "$status" = 3 ]; then
-            echo "::error::this pull request adds a line to a strict-order-not-run list that may only shrink, or seeds one without a '# not run:' paragraph naming its issue (ADR-070 decision 5)"
+            echo "::error::this pull request adds a line to a strict-order-not-run list that may only shrink, seeds one without a '# not run:' paragraph naming its issue (ADR-070 decision 5), or adds an id to metrics/awaiting-pending.txt at the same corpus pin (ADR-081 decision 2)"
             exit 1
           elif [ "$status" = 4 ]; then
             echo "::error::the corpus rename map sends a case that passed on the base branch to a key no oracle has (ADR-065 amendment 1)"

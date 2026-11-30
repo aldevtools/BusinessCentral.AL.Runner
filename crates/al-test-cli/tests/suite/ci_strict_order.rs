@@ -35,3 +35,16 @@ fn a_line_added_to_a_strict_list_fails_the_pull_request() {
         .unwrap_or_else(|| panic!("exit 3 of --list-changes is not handled:\n{s}"));
     assert!(s[at..].lines().take(3).any(|l| l.trim() == "exit 1"), "{s}");
 }
+
+/// ADR-081 decision 1b: a pull request that moves the corpus pin and adds a line for a case the base oracle had (exit 6
+/// of `--list-changes`) fails; without a pin move the same line stays a warning (exit 1).
+#[test]
+fn a_lost_pass_line_in_a_pin_moving_pull_request_fails() {
+    let ci = workflow();
+    let s = step(&ci, "Not-passing lists against the base branch");
+    let at = s
+        .find(r#"[ "$status" = 6 ]"#)
+        .unwrap_or_else(|| panic!("exit 6 of --list-changes is not handled:\n{s}"));
+    let branch: Vec<&str> = s[at..].lines().skip(1).take(2).collect();
+    assert!(branch[0].contains("::error::") && branch[1].trim() == "exit 1", "{s}");
+}

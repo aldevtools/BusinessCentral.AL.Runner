@@ -549,22 +549,25 @@ fn the_bump_adds_lines_only_for_cases_the_base_oracle_lacks() {
     assert!(bot.contains("--list-changes HEAD"), "the bump bot's commit gate");
 }
 
-/// After the lists, the bump prints the assumptions whose awaited corpus pin is now in the corpus
-/// (`al-test-cli --awaiting-assumptions`), and a nonzero answer of that check does not stop the bump.
+/// ADR-081 decision 1: the bump runs the awaiting check (`al-test-cli --awaiting-assumptions`) before the list passes,
+/// so their pass-loss tables know the assumptions the new pin contradicts; with `CORPUS_BUMP_LISTS=0` it runs after
+/// the list step. A nonzero answer of that check does not stop the bump.
 #[test]
-fn the_bump_prints_the_assumptions_whose_pin_landed_after_the_lists() {
+fn the_bump_runs_the_awaiting_check_before_the_list_passes() {
     let script = std::fs::read_to_string(root().join("tools/corpus_bump.sh")).unwrap();
-    let baseline = script.find("--list-new-cases HEAD").expect("the list step");
-    let check = script
-        .find("./target/release/al-test-cli --root . --awaiting-assumptions")
-        .expect("the bump runs al-test-cli --awaiting-assumptions");
-    assert!(check > baseline, "the check runs after the list step");
+    let at = |needle: &str| script.find(needle).unwrap_or_else(|| panic!("missing: {needle}"));
+    let check = at("./target/release/al-test-cli --root . --awaiting-assumptions");
     let line = script[check..].lines().next().unwrap();
     assert!(line.contains("||"), "a landed pin must not stop the bump: {line}");
+    let defined = at("awaiting_check() {");
+    assert!(defined < check);
+    let lists = at("list_pass --list-new-cases HEAD --prune-not-passing");
+    assert!(defined < at("  awaiting_check\n") && at("  awaiting_check\n") < lists);
+    assert!(lists < at("[ \"${CORPUS_BUMP_LISTS:-1}\" != 0 ] || awaiting_check"));
 }
 
 /// ADR-081: the bump writes the old pin's pass-rate report before either mode moves the pin, gives it to every list
-/// pass for the pass-loss table (a true pass lost is a to-do), and rewrites `metrics/awaiting-pending.txt` with the
+/// pass for the pass-loss table (a blocking loss is a to-do), checks the list lines as the bot does, and rewrites `metrics/awaiting-pending.txt` with the
 /// awaiting check, whose per-area pending lines it prints and writes into the pull request body.
 #[test]
 fn the_bump_reports_the_old_pin_first_and_prints_the_pass_loss_and_pending_lists() {
@@ -574,9 +577,13 @@ fn the_bump_reports_the_old_pin_first_and_prints_the_pass_loss_and_pending_lists
     assert!(report < at("[ \"$dry\" = 1 ] || old_pin_report\n  python3 -I \"$here/corpus_bump_pr.py\""));
     assert!(at("old_pin_report\ngit -C \"$corpus\" checkout -q \"$sha\"") > report);
     assert!(
-        script.contains(r#"loss=(--pass-loss-before "$before")"#) && script.contains(r#"--baseline-diff "${loss[@]}""#)
+        script.contains(r#"loss=(--pass-loss-before "$before" --pass-loss-awaiting "$pending_file")"#)
+            && script.contains(r#"--baseline-diff "${loss[@]}""#)
     );
-    assert!(at("pass loss: a true pass became failed or not run") < at("TO DO before the pull request"));
+    assert!(at("pass loss: a pass the pin does not show wrong became failed") < at("TO DO before the pull request"));
+    // The same check of the hand-added list lines as the bot's commit gate (ADR-081 decision 1b).
+    let changes = at(r#"--list-changes HEAD "${loss[@]}""#);
+    assert!(at("list_pass --prune-not-passing\n") < changes && changes < at("TO DO before the pull request"));
     assert!(script.contains("--awaiting-assumptions --update-awaiting-pending"));
     assert!(script.contains(r#"grep -E "^pending-serve " "$pending_file""#));
     assert!(script.contains("## Serving pending, per area (ADR-081)") && script.contains("## Pass loss (ADR-081)"));

@@ -17,15 +17,16 @@
 #      new pin (al-test-cli --rewrite-citations OLD), then update the not-passing lists (ADR-065): lines for the new
 #      oracle cases that do not pass (--list-new-cases HEAD), stale lines deleted (--prune-not-passing); al-test-cli
 #      exits 1 on a regression and on a case the corpus rename map renamed that passed and does not pass now (ADR-065
-#      amendment 1); the last pass also prints the pass-loss table (ADR-081: the passes of the old pin each version
-#      lost, true and flagged apart, from the old pin's pass-rate report written before the pin moved; true passes
-#      lost must be 0); then the assumptions whose awaited corpus pin is now in the corpus
+#      amendment 1). Before the list passes: the assumptions whose awaited corpus pin is now in the corpus
 #      (al-test-cli --awaiting-assumptions --update-awaiting-pending --apply-removals: wrong values, entries removed by
 #      the tool or edits to apply by hand, and the awaited tests that do not run yet, per area, kept in
-#      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py);
+#      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py). The last list
+#      pass also prints the pass-loss table (ADR-081: the passes of the old pin each version lost, from the old pin's
+#      pass-rate report written before the pin moved; a lost pass blocks unless it is a flagged pass of an assumption
+#      the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
 #   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
 # It never edits a JUnit file, and edits docs/probes-needed.md only to regenerate its table after an automatic removal
-# of an awaited assumption (step 6b): it prints the corpus files added
+# of an awaited assumption (awaiting_check): it prints the corpus files added
 # since the old pin, and the number of table rows of probes-needed before and after, so the person
 # running it can strike the rows the new probes settle.
 #
@@ -142,13 +143,37 @@ todo=()
 # The pass-loss tables of the last list pass, and the per-area pending lines of the awaiting check (ADR-081).
 loss_file="$(mktemp)"
 pending_file="$(mktemp)"
+# 6b. The assumptions that waited for a corpus pin now in the corpus (Info::awaiting in
+# crates/al-builtins/src/assumptions.rs), ADR-081: a wrong value blocks (fix the code); when every awaited test passes
+# --apply-removals removes the entry by itself when its removal is automatic (awaiting_remove.rs: the entry sets
+# awaited_cover_gates and is named only by one-line marks and citation tokens); else it prints the edits and why, and
+# the check fails; awaited tests that do not run yet are serving pending: the entry stays,
+# metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens or
+# updates one runner issue per area from the "pending-serve <area>:" lines (the bot path, CORPUS_BUMP_LISTS=0, does
+# it in tools/corpus_bump_bot.sh). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the
+# assumptions the new pin contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step it runs after it.
+awaiting_check() {
+  echo "assumptions waiting for a corpus pin:"
+  local awaiting_rc=0
+  ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals >"$pending_file" 2>&1 || awaiting_rc=$?
+  grep -E "^(assumption |warning: assumption |awaiting assumptions: |  edit: |  cannot: |  applied: |  the bump tool |metrics/awaiting-pending.txt)" "$pending_file" | sed 's/^/  /' || true
+  if [ "$awaiting_rc" != 0 ]; then
+    todo+=("assumptions: fix the code of each wrong value, apply the printed edits of each assumption the bump tool cannot remove by itself (above)")
+  fi
+  if grep -q "^  applied: " "$pending_file"; then
+    # The removed entries leave the registry: rebuild, then regenerate the table of docs/probes-needed.md from it.
+    cargo build --release -q
+    ./target/release/al-test-cli --root . --assumptions-doc
+    echo "add to the bump commit: docs/probes-needed.md $(sed -n 's/^  applied: //p' "$pending_file" | tr '\n' ' ')"
+  fi
+}
 # One pass over the three BC versions. Arguments: extra al-test-cli flags. Prints the lines of the lists; when the
 # check exits 1 (a regression or a case without an outcome) it prints the whole output first, so the cases are named.
 # An exit above 1 is a setup error and stops the bump. Sets list_rc to 1 when a version still has a problem.
 list_pass() {
   local major out rc
   local loss=()
-  [ -z "$before" ] || loss=(--pass-loss-before "$before")
+  [ -z "$before" ] || loss=(--pass-loss-before "$before" --pass-loss-awaiting "$pending_file")
   list_rc=0
   : > "$loss_file"
   for major in 27 28 29; do
@@ -174,6 +199,7 @@ if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   ./target/release/al-test-cli --root . --all-versions --fetch-deps 2>&1 | tee "$fetch_log" \
     || { explain_setup_error "$(cat "$fetch_log")"; rm -f "$fetch_log"; die "./target/release/al-test-cli --root . --all-versions --fetch-deps failed (output above: the artifact feed, or the oracle and the pin disagree). Nothing was listed and no golden file was written. Run again when it passes"; }
   rm -f "$fetch_log"
+  awaiting_check
 
   # Lines for the new cases that do not pass, stale lines deleted. A pass that exits 1 is not final: the golden files
   # below change what the runtime compiles, so the lists are pruned again after them.
@@ -202,10 +228,21 @@ PY
   cargo build --release -q
   list_pass --prune-not-passing
   if [ -n "$before" ]; then
-    echo "pass-loss table (ADR-081; the true passes lost must be 0, a flagged pass only for an assumption the pin contradicts):"
+    echo "pass-loss table (ADR-081; the blocking losses must be 0: a flagged pass may go only for an assumption the awaiting check blocks):"
     sed 's/^/  /' "$loss_file"
-    if grep -Eq '^Pass loss, BC .*: [1-9][0-9]* true pass' "$loss_file"; then
-      todo+=("pass loss: a true pass became failed or not run (table above); a bump never takes one (ADR-081)")
+    if grep -Eq '^Pass loss, BC .*: [1-9][0-9]* blocking' "$loss_file"; then
+      todo+=("pass loss: a pass the pin does not show wrong became failed or not run (table above); a bump never takes one (ADR-081)")
+    fi
+  fi
+  # ADR-081 decision 1b: the bot's commit gate on the list lines, here for the lines a person adds by hand. The pin
+  # moves, so a line for a case the base oracle had exits 6 (5: it hides a pass the pin does not show wrong).
+  if [ -n "$before" ]; then
+    changes_rc=0
+    loss=(--pass-loss-before "$before" --pass-loss-awaiting "$pending_file")
+    changes_out="$(./target/release/al-test-cli --root . --list-changes HEAD "${loss[@]}" 2>&1)" || changes_rc=$?
+    if [ "$changes_rc" != 0 ]; then
+      printf '%s\n' "$changes_out" | sed 's/^/  /'
+      todo+=("the list lines (--list-changes HEAD exits $changes_rc, above): a bump adds lines only for new cases, never one that hides a lost pass (ADR-081 decision 1b)")
     fi
   fi
   if [ "$list_rc" = 1 ]; then
@@ -221,27 +258,7 @@ PY
   }
 fi
 
-# 6b. The assumptions that waited for a corpus pin now in the corpus (Info::awaiting in
-# crates/al-builtins/src/assumptions.rs), ADR-081: a wrong value blocks (fix the code); when every awaited test passes
-# --apply-removals removes the entry by itself when its removal is automatic (awaiting_remove.rs: the entry sets
-# awaited_cover_gates and is named only by one-line marks and citation tokens); else it prints the edits and why, and
-# the check fails; awaited tests that do not run yet are serving pending: the entry stays,
-# metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens or
-# updates one runner issue per area from the "pending-serve <area>:" lines (the bot path, CORPUS_BUMP_LISTS=0, does
-# it in tools/corpus_bump_bot.sh).
-echo "assumptions waiting for a corpus pin:"
-awaiting_rc=0
-./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals >"$pending_file" 2>&1 || awaiting_rc=$?
-grep -E "^(assumption |warning: assumption |awaiting assumptions: |  edit: |  cannot: |  applied: |  the bump tool |metrics/awaiting-pending.txt)" "$pending_file" | sed 's/^/  /' || true
-if [ "$awaiting_rc" != 0 ]; then
-  todo+=("assumptions: fix the code of each wrong value, apply the printed edits of each assumption the bump tool cannot remove by itself (above)")
-fi
-if grep -q "^  applied: " "$pending_file"; then
-  # The removed entries leave the registry: rebuild, then regenerate the table of docs/probes-needed.md from it.
-  cargo build --release -q
-  ./target/release/al-test-cli --root . --assumptions-doc
-  echo "add to the bump commit: docs/probes-needed.md $(sed -n 's/^  applied: //p' "$pending_file" | tr '\n' ' ')"
-fi
+[ "${CORPUS_BUMP_LISTS:-1}" != 0 ] || awaiting_check
 echo "serving pending, per area (one runner issue per area):"
 grep -E "^pending-serve " "$pending_file" | sed 's/^/  /' || echo "  none"
 if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then

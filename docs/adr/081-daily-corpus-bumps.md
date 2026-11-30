@@ -30,22 +30,32 @@ The owner decided on 2026-11-30 (`owner-review.md`, 09:10 entry):
 1. **What blocks a bump.** Only two things:
    - (a) a pinned test that ends with another value than real BC's (BLOCK, "the pin contradicts the assumption:
      fix the code"; a must-not-compile case with other codes is the same);
-   - (b) a case that was a true pass before the bump (a pass that ran through no assumption) and is failed or not
-     run after it. Results move only between failed and not run. Two checks enforce it: `--baseline-diff
-     --pass-loss-before` exits 1 when its table counts a true loss (also under `--no-ratchet`), and `--list-changes
-     REV --pass-loss-before` exits 5 when a pull request adds a not-passing line for a true pass of the old pin
-     (such a line hides the loss from the regressions). The bump bot runs both and commits nothing on either.
+   - (b) a case that passed before the bump and is failed or not run after it, unless it is a false pass (below).
+     Results move only between failed and not run. Three checks enforce it:
+     - `--baseline-diff --pass-loss-before FILE --pass-loss-awaiting AWAITING` exits 1 when its table counts a
+       blocking loss (also under `--no-ratchet`): a true pass (one that ran through no assumption), or a "pass the pin
+       does not show wrong" (a flagged pass none of whose assumptions has a BLOCK verdict in AWAITING, the output of
+       the bump's own `--awaiting-assumptions` run, made before the code fix that removes the verdict). Without
+       `--pass-loss-awaiting` every lost flagged pass blocks.
+     - `--list-changes REV --pass-loss-before FILE --pass-loss-awaiting AWAITING` exits 5 when a pull request adds a
+       not-passing line for such a pass (the line hides the loss from the regressions).
+     - PR CI: `--list-changes` exits 6 when the pull request moves the corpus pin (`corpus_commit` in
+       `oracle/oracle.toml` or the `corpus` gitlink) and adds a line for any case the base oracle had. The step fails.
+     The bump bot and `tools/corpus_bump.sh` run the first two (the script lists a nonzero exit as a to-do; the bot
+     commits nothing); PR CI is the merge gate.
 
    A false pass (a flagged pass that ran through an assumption the new pin shows is wrong, so the assumption has a
-   BLOCK verdict in the same bump) may be refused at once. Its not-passing line is then an accepted regression
-   (ADR-065: a warning in CI and the owner's OK in review), and the pass-loss table lists it with its assumptions.
+   BLOCK verdict in the same bump's awaiting run) may be refused. The pass-loss table lists it with its assumptions.
+   Its not-passing line never lands in the bump pull request (exit 6): it lands in a pull request of its own, which
+   does not move the pin, as an accepted regression (ADR-065: a warning in CI and the owner's OK in review).
 
 2. **Awaited tests that do not run yet (PENDING-SERVE).** They are new corpus cases: `--list-new-cases` puts them on
    the normal not-passing lists (allowed for cases the oracle did not have before, never for cases it had). The
    assumption stays, so its flagged passes stay passes. The check lists them per area (the corpus area folder of the
    test codeunit) for one runner issue per area. The ids of these "landed, serving pending" entries are kept in
    `metrics/awaiting-pending.txt`, whose first line names the corpus pin. The list is a ratchet: only
-   `--update-awaiting-pending` at a new pin adds an id (a bump); at the same pin it can only delete one. The area
+   `--update-awaiting-pending` at a new pin adds an id (a bump); at the same pin it can only delete one. PR CI keeps
+   that against the base branch: `--list-changes` exits 3 when the file gains an id at the pin of the base file. The area
    issue serves the pinned shapes and deletes the entry and its line. The bump tool opens or updates the area issues
    itself (`tools/corpus_bump_area_issues.py`, run by `tools/corpus_bump.sh` and the bump bot): one open issue per
    area, found by its stable title "Serve the awaited corpus tests of area <area> (ADR-081)"; its body is replaced by
@@ -96,5 +106,9 @@ The owner changes `CLAUDE.md` himself; the pull request that implements this ADR
 - `crates/al-test-cli/src/awaiting_pending.rs` unit tests: the ratchet over `metrics/awaiting-pending.txt`.
 - `crates/al-test-cli/src/awaiting_remove.rs` unit tests: the automatic plan and each reason it falls back to a person.
 - `crates/al-test-cli/tests/suite/corpus_bump_area_issues.rs`: the area issues, updated by title, opened, dry run.
-- `crates/al-test-cli/src/pass_loss.rs` unit tests: the table and the true passes among added lines.
+- `crates/al-test-cli/src/pass_loss.rs` unit tests: the table (true, not shown wrong, contradicted) and the blocking
+  passes among added lines; `awaiting.rs` `a_failing_awaited_test_says_fix_the_code`: the BLOCK ids read back.
+- `crates/al-test-cli/tests/corpus_harness.rs` `list_changes_refuses_a_lost_pass_line_when_the_pin_moves` (exit 6)
+  and `list_changes_refuses_a_pending_id_added_at_the_same_pin` (exit 3); `tests/suite/ci_strict_order.rs`
+  `a_lost_pass_line_in_a_pin_moving_pull_request_fails`: PR CI fails on exit 6.
 - `crates/al-test-cli/tests/suite/awaiting_assumptions.rs`: the check over the real registry and injected entries.

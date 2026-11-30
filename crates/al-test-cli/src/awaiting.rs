@@ -18,7 +18,8 @@
 //! selected versions covers (the entry stays). `--summary` prints one line for a
 //! status report, the oldest entry first. `tools/corpus_bump.sh` prints it after the baselines;
 //! `tests/awaiting_assumptions.rs` runs it in the normal suite (`AL_AWAITING_EXTRA` injects entries for its tests).
-//! Entry points: `with_extra`, `Pin`, `presence`, `keys`, `compiled`, `verdict`, `message`, `summary`.
+//! A BLOCK message ends with `contradicted-by-pin <id>`; `contradicted` reads those ids back for the pass-loss table.
+//! Entry points: `with_extra`, `Pin`, `presence`, `keys`, `compiled`, `verdict`, `message`, `contradicted`, `summary`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -498,6 +499,19 @@ fn issues(w: &Awaiting) -> String {
 
 /// The first word of each per-area line of a `Verdict::PendingServe` message (`tools/corpus_bump.sh` collects them).
 pub const PENDING_SERVE: &str = "pending-serve";
+/// The first word of the line a BLOCK message ends with, `contradicted-by-pin <id>`: the assumptions the pin shows
+/// wrong, read back by [`contradicted`].
+const CONTRADICTED: &str = "contradicted-by-pin";
+
+/// The ids of the BLOCK verdicts in `output`, the text of an `--awaiting-assumptions` run: the assumptions the new pin
+/// contradicts in this bump (`--pass-loss-awaiting`, `pass_loss::Before::contradicted_by_pin`, ADR-081 decision 1).
+pub fn contradicted(output: &str) -> BTreeSet<String> {
+    output
+        .lines()
+        .filter_map(|l| l.strip_prefix(CONTRADICTED)?.strip_prefix(' '))
+        .map(str::to_string)
+        .collect()
+}
 
 /// The message of a landed entry checked on BC `bc_versions` (joined): a failure, or the warning of
 /// `Verdict::NoOracleCase`.
@@ -514,8 +528,9 @@ pub fn message(e: &Entry, v: &Verdict, bc_versions: &str) -> String {
             "{head}: the pin landed: remove the assumption and cite the pin ({files}). {total} awaited test(s) pass as on real BC, {through} of them still run through the assumption."
         ),
         Verdict::Block { cases } => format!(
-            "{head}: the pin contradicts the assumption: fix the code. Awaited test(s) that end otherwise than on real BC: {}.",
-            cases.join(", ")
+            "{head}: the pin contradicts the assumption: fix the code. Awaited test(s) that end otherwise than on real BC: {}.\n{CONTRADICTED} {}",
+            cases.join(", "),
+            e.id
         ),
         Verdict::PendingServe { by_area } => {
             let n: usize = by_area.values().map(Vec::len).sum();
@@ -831,9 +846,11 @@ mod tests {
                 ]
             }
         );
-        assert!(
-            message(&entry("a", "2026-10-24"), &v, "29.1").contains("the pin contradicts the assumption: fix the code")
-        );
+        let m = message(&entry("a", "2026-10-24"), &v, "29.1");
+        assert!(m.contains("the pin contradicts the assumption: fix the code"), "{m}");
+        // The pass-loss table of the same bump reads the id back (`--pass-loss-awaiting`, ADR-081 decision 1).
+        let out = format!("other line\n{m}\nassumption `b`: the pin landed\n");
+        assert_eq!(contradicted(&out), BTreeSet::from(["a".to_string()]));
     }
 
     /// ADR-081: awaited tests the runtime does not run yet do not block; they are listed per area (the corpus area

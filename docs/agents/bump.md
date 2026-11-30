@@ -48,10 +48,12 @@ and does not merge. Its pull request body lists what is left for a person
 assumptions, guards without a gate, harness counts, stale golden files). Fix
 those on its branch; the bot never pushes to a branch that exists.
 
-ADR-081 (daily bumps): a bump blocks only on a wrong value and on a lost true pass. The bot and
-`tools/corpus_bump.sh` print the pass-loss table (`--pass-loss-before`, true and flagged passes apart);
-`--list-changes HEAD --pass-loss-before FILE` exits 5 when a line hides a true pass. After you add
-an accepted-regression line by hand, run that check again. An awaited assumption whose tests all pass is
+ADR-081 (daily bumps): a bump blocks only on a wrong value and on a lost pass the pin does not show wrong (a true
+pass, or a flagged pass whose assumptions the bump's awaiting check does not block). The bot and
+`tools/corpus_bump.sh` run the awaiting check first, then print the pass-loss table (`--pass-loss-before`,
+`--pass-loss-awaiting`), then check the list lines with `--list-changes HEAD`. A bump pull request never adds a
+not-passing line for a case the base oracle had: PR CI fails it (exit 6). Shut a false pass off in a pull request of
+its own, with the owner's OK. An awaited assumption whose tests all pass is
 removed by the tool when its removal is automatic (`awaited_cover_gates`, marks and tokens only); else the
 check prints the edits and why. Awaited tests that do not run yet get one runner issue per area
 (`tools/corpus_bump_area_issues.py`, `--dry-run` only prints).

@@ -10,9 +10,9 @@
 #       In the checkout this script belongs to: the corpus outcomes on the old pin, then tools/corpus_bump.sh RUN
 #       without the not-passing lists (pin, oracle, harness counts), then one run on the new pin that writes the two
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
-#       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081),
-#       the awaiting assumptions (rewriting metrics/awaiting-pending.txt, removing the entries whose removal is
-#       automatic, opening or updating one runner issue per area of tests not run yet), the
+#       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081;
+#       after the awaiting check, whose BLOCK verdicts the table reads), the awaiting assumptions (rewriting
+#       metrics/awaiting-pending.txt, removing the entries whose removal is automatic, opening or updating one runner issue per area of tests not run yet), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
 #       (tools/corpus_bump_report.py) and commits with `commit`. What needs judgment does not stop it: the
 #       body lists it. It exits nonzero only when the bump itself or the commit is refused.
@@ -161,10 +161,11 @@ commit_bump() { # repository, commit, run
   # amendment 1, item 2).
   local cli="${CORPUS_BUMP_BOT_CLI:-$r/target/release/al-test-cli}" changes
   local loss=()
-  [ -z "${out:-}" ] || [ ! -f "$out/before/pass-rate-27.json" ] || loss=(--pass-loss-before "$out/before/pass-rate.json")
+  [ -z "${out:-}" ] || [ ! -f "$out/before/pass-rate-27.json" ] \
+    || loss=(--pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt")
   changes="$("$cli" --root "$r" --list-changes HEAD "${loss[@]}" 2>&1)" || {
     printf '%s\n' "$changes" >&2
-    die "a not-passing list gained a line for a case the base oracle had (a regression; exit 5: a true pass, ADR-081), a strict-order list gained a line, or the rename map sends a passing case to no oracle; nothing committed"
+    die "a not-passing list gained a line for a case the base oracle had (a regression; exit 6 with the pin moved, 5: a pass the pin does not show wrong, ADR-081), a strict-order list gained a line, or the rename map sends a passing case to no oracle; nothing committed"
   }
   local now
   now="$(git -C "$r/corpus" rev-parse HEAD)"
@@ -221,20 +222,22 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
     "$sha" "$old" "$run" "$repo" "$out/meta.json"
   git -C corpus log --first-parent --format='%h %s' "$old..$sha" > "$out/corpus-log.txt" || true
   cargo build --release -q -p al-test-cli
-  # The outcomes on the new pin against the not-passing lists (ADR-065). The same run lists the new cases that do not
-  # pass and deletes the stale lines; a regression exits 1, stays out of the lists and is reported in the body.
-  keep diff ./target/release/al-test-cli --root . --all-versions --require-dotnet --baseline-diff \
-    --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml" \
-    --pass-loss-before "$out/before/pass-rate.json"
   # ADR-081: wrong values block, landed entries whose tests all pass are removed by the tool when that is automatic
   # (else their edits are printed), tests not run yet are serving pending (per area, kept in
   # metrics/awaiting-pending.txt, which this new pin may extend, with one runner issue per area).
+  # It runs before the diff: the pass-loss table reads its BLOCK verdicts, the assumptions the new pin contradicts
+  # (--pass-loss-awaiting, ADR-081 decision 1).
   keep awaiting ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals
   if grep -q "^  applied: " "$out/awaiting.txt"; then
     # The removed entries leave the registry: rebuild, then regenerate the table of docs/probes-needed.md.
     cargo build --release -q -p al-test-cli
     keep assumptions-doc ./target/release/al-test-cli --root . --assumptions-doc
   fi
+  # The outcomes on the new pin against the not-passing lists (ADR-065). The same run lists the new cases that do not
+  # pass and deletes the stale lines; a regression exits 1, stays out of the lists and is reported in the body.
+  keep diff ./target/release/al-test-cli --root . --all-versions --require-dotnet --baseline-diff \
+    --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml" \
+    --pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt"
   # One runner issue per area for the awaited tests that do not run yet (ADR-081 decision 2).
   keep area-issues python3 -I "$here/corpus_bump_area_issues.py" "$out/awaiting.txt"
   keep gates cargo test -q -p al-version --test gate_completeness

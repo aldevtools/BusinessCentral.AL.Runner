@@ -483,6 +483,21 @@ fn pending_ratchet(
     Ok(!problems.is_empty())
 }
 
+/// The pass-loss input of BC major `major` (ADR-081 decision 1): the old pin's report (`--pass-loss-before`) and the
+/// assumptions the new pin contradicts, the BLOCK verdicts of the bump's awaiting run (`--pass-loss-awaiting`; without
+/// it none, so every lost flagged pass blocks). `None` without `--pass-loss-before`.
+fn pass_loss_before(args: &Args, major: u16) -> Result<Option<pass_loss::Before>, String> {
+    let Some(file) = &args.pass_loss_before else {
+        return Ok(None);
+    };
+    let before = pass_loss::Before::parse(&read(&per_version(file, major, true))?)?;
+    let contradicted = match &args.pass_loss_awaiting {
+        Some(a) => al_test_cli::awaiting::contradicted(&read(a)?),
+        None => Default::default(),
+    };
+    Ok(Some(before.contradicted_by_pin(contradicted)))
+}
+
 /// The cases of an oracle file of `format`.
 fn parse_oracle(text: &str, format: config::OracleFormat) -> Result<Vec<oracle::OracleCase>, oracle::OracleError> {
     match format {
@@ -511,7 +526,10 @@ fn oracle_case_ids(oracle_path: &Path, versions: &[&config::VersionEntry]) -> Re
 /// `--list-changes REV`: how each not-passing list changed against REV, as Markdown (ADR-065, owner decision 2: a line
 /// added for a case REV's oracle had is a regression the owner approves in review). Exit 1 when there is one; exit 3 when
 /// a line was added to a strict list (`strict_not_run.rs`), which may only shrink; exit 4 when the corpus rename map sends
-/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2).
+/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2). ADR-081: exit 3 also when
+/// `metrics/awaiting-pending.txt` gained an id at the same pin; exit 5 when, with `--pass-loss-before`, a line was added
+/// for a pass the pin does not show wrong; exit 6 when a line was added for a case REV's oracle had while the corpus
+/// pin moves.
 fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String> {
     let oracle_path = args.oracle.clone().unwrap_or_else(|| root.join("oracle/oracle.toml"));
     let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
@@ -523,10 +541,7 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     // added for cases the base oracle had.
     let mut true_lost = Vec::new();
     for v in &cfg.versions {
-        let before = match &args.pass_loss_before {
-            Some(f) => Some(pass_loss::Before::parse(&read(&per_version(f, v.major, true))?)?),
-            None => None,
-        };
+        let before = pass_loss_before(args, v.major)?;
         // ADR-065 amendment 1: the base lists in head keys, through the corpus rename map and app moves.
         let carry = base.carry(root, &cfg, oracle_dir, v.major, None)?;
         let lists =
@@ -538,7 +553,7 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
             ids.extend(carried.known);
             let change = not_passing::list_change(rel, &now, &base.list(rel)?, &carried.listed, &ids);
             if let Some(b) = &before {
-                let lost = pass_loss::true_passes(suite, &change.accepted_regressions, b);
+                let lost = pass_loss::blocking(suite, &change.accepted_regressions, b);
                 true_lost.extend(lost.into_iter().map(|c| format!("{rel}: {} {}", c.codeunit, c.name)));
             }
             changes.push(change);
@@ -594,13 +609,42 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
             added.iter().for_each(|c| println!("- {} {}", c.codeunit, c.name));
         }
     }
+    // ADR-081 decision 2: metrics/awaiting-pending.txt gains an id only at a new pin (exit 3 as a strict list).
+    grown |= awaiting_pending_grown(root, &base)?;
     let accepted = changes.iter().any(|c| !c.accepted_regressions.is_empty());
+    // ADR-081 decision 1b: a pull request that moves the corpus pin adds lines only for cases new in the oracle. Exit 6.
+    let pin_moves = accepted && !base.keeps_corpus_pin(&cfg)?;
+    if pin_moves {
+        println!(
+            "\n### Lines added for cases the base oracle had while the corpus pin moves: a bump never takes a lost pass; \
+             a false pass is shut off in a pull request of its own with the owner's OK (ADR-081 decision 1b)"
+        );
+    }
     Ok(ExitCode::from(match (grown, lost.is_empty()) {
         _ if !true_lost.is_empty() => 5,
+        _ if pin_moves => 6,
         (true, _) => 3,
         (false, false) => 4,
         (false, true) => u8::from(accepted),
     }))
+}
+
+/// Whether `metrics/awaiting-pending.txt` gained an id against `base` while its pin stayed (`awaiting_pending::update`
+/// refuses that, ADR-081 decision 2); prints the ids. A base without the file adds nothing to check.
+fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) -> Result<bool, String> {
+    use awaiting_pending::{PATH, Pending};
+    let Some(was) = base.show(PATH)? else {
+        return Ok(false);
+    };
+    let was = Pending::parse(&was)?;
+    let now = Pending::parse(&read(&root.join(PATH))?)?;
+    match awaiting_pending::update(&was, &now.pin, &now.ids) {
+        Ok(_) => Ok(false),
+        Err(e) => {
+            println!("\n### {e}\n");
+            Ok(true)
+        }
+    }
 }
 
 /// The not-passing list at `path`, empty when the file does not exist.
@@ -2229,13 +2273,14 @@ fn check_lists(
                     .area_of(cu)
                     .map(str::to_string))
             );
-            if let Some(before) = &args.pass_loss_before {
-                // ADR-081: the old pin's flagged passes tell the true losses among the regressions.
-                let before = pass_loss::Before::parse(&read(&per_version(before, t.major, true))?)?;
+            if let Some(before) = pass_loss_before(args, t.major)? {
+                // ADR-081: the old pin's flagged passes and the assumptions the pin contradicts tell the blocking
+                // losses among the regressions.
                 let area_of = |cu| t.index.area_of(cu).map(str::to_string);
                 let (lost, table) = pass_loss::table(&t.label, t.suite.as_deref(), &c.regressions, &before, &area_of);
                 println!("{table}");
-                // ADR-081 decision 1b: a true pass never becomes failed or not run, also under --no-ratchet.
+                // ADR-081 decision 1b: a pass the pin does not show wrong never becomes failed or not run, also under
+                // --no-ratchet.
                 failed |= lost > 0;
             }
         }
