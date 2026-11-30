@@ -10,10 +10,11 @@
 //! - apps met: the objects whose code ran (the impact trace's `entered`, `impact.rs`) and `NavApp.GetModuleInfo`
 //!   (`ctx.rs` `module_by_id`); a read of an app table ([`APP_TABLES`]) meets every app;
 //! - touching everything, each reason with the call stack of its first site: a .NET member that is not kept
-//!   ([`dotnet_member_kept`], ADR-079 amendment 1, `dotnet/mod.rs`), a page, a report (`impact.rs`), every builtin
+//!   ([`dotnet_member_kept`], ADR-079 amendments 1 and 2, `dotnet/mod.rs`), a page, a report (`impact.rs`), every builtin
 //!   outside [`KEPT_RECEIVERS`] (HTTP, files, StartSession, TaskScheduler and so a Job Queue run, DataTransfer,
-//!   XMLports), a table served by a provider other than the app tables (the store), a whole-store read or a company
-//!   change (the store).
+//!   XMLports but the import methods `Import`, `SetSource` and `Skip`), a table served by a provider other than the app
+//!   tables (the store), a whole-store read or a company change (the store; the reason names its cause:
+//!   `company_changes`).
 //!
 //! - the row version read by the SystemRowVersion field: the routines the session ran (`install_footprint_row_version.rs`).
 //!
@@ -228,10 +229,10 @@ const APP_TABLES: &[al_builtins::platform::Virtual] = &[
 /// The builtin receivers whose calls touch no lasting resource, or one the recorder notes at its own site: values of the
 /// session (text, numbers, collections, JSON, XML, streams, errors), the store's readers and writers (recorded by the
 /// store), the isolated storage, number sequence and row version natives (noted in `sessionops.rs`), and code run
-/// (`Codeunit`: its objects are entered, so its apps are met). `System`, `Database`, `Blob`, `CompanyProperty` and
-/// `Query` are kept by method ([`KEPT_METHODS`]). Every other builtin counts as touching everything: HTTP, files,
-/// pages, reports, XMLports, request pages, TaskScheduler, DataTransfer, Media, the test page types and every receiver
-/// not named here (a new one included).
+/// (`Codeunit`: its objects are entered, so its apps are met). `System`, `Database`, `Blob`, `CompanyProperty`,
+/// `Query` and `Xmlport` are kept by method ([`KEPT_METHODS`]). Every other builtin counts as touching everything:
+/// HTTP, files, pages, reports, request pages, TaskScheduler, DataTransfer, Media, the test page types and every
+/// receiver not named here (a new one included).
 const KEPT_RECEIVERS: &[&str] = &[
     "BigInteger",
     "BigText",
@@ -434,6 +435,17 @@ const KEPT_METHODS: &[(&str, &[&str])] = &[
             "WorkDate",
         ],
     ),
+    // The import of an xmlport instance (al-runner issue 6924, the AI Test Toolkit's `ImportAITestSuite` in install
+    // code): `SetSource` keeps the InStream on the instance, `Skip` sets the instance's request, and `Import`, in both
+    // forms, reads that stream, runs the port's and the tables' triggers as code (entered, each builtin noted on its
+    // own) and reads and writes rows through the store, which records them (`xmlports/mod.rs`; the safety net of
+    // `footprint_check` catches any other change). A static import of a port of an app the caller does not depend on
+    // touches everything (`note_footprint_static_import`). What it does is main's behavior, pinned where it runs (instance import and Skip:
+    // corpus:"LT P112 Xml Tests"/P112_Import_Skip; static import: corpus:"LT XpT Import Options"/Import_Attributes);
+    // only the order proof reads this entry.
+    // `Export`, `SetDestination`, `Filename`, `ImportFile`, `Run`, `Break`, `BreakUnbound`, `Quit` and every other
+    // method keep touching everything.
+    ("Xmlport", &["Import", "SetSource", "Skip"]),
 ];
 
 /// Whether .NET member `member` of type `clr_type` (`None`: a constructor), called with `args` arguments, touches no
@@ -446,22 +458,67 @@ const KEPT_METHODS: &[(&str, &[&str])] = &[
 ///   only the call without arguments (the `MemoryStream` constructor of Cryptography Management Impl. `GenerateHash`,
 ///   al-runner issue 9046);
 /// - a server class member whose implementation here answers with a constant or the host identity and keeps nothing
-///   (`server_classes::keeps_nothing`); what it answers does not depend on what an install did.
+///   (`server_classes::keeps_nothing`); what it answers does not depend on what an install did;
+/// - a sidecar member of [`SIDECAR_ARGUMENT_ONLY`] (ADR-079 amendment 2).
 ///
 /// Every other member touches everything (ADR-079 decision 1), every other server class member included.
 pub(crate) fn dotnet_member_kept(clr_type: &str, member: Option<&str>, args: usize) -> bool {
+    dotnet_member_kept_at_stop(clr_type, member, args)
+        || (SIDECAR_ARGUMENT_ONLY.iter())
+            .any(|(t, m, n)| *t == clr_type && *n == args && m.eq_ignore_ascii_case(member.unwrap_or(".ctor")))
+}
+
+/// The members of [`dotnet_member_kept`] that the stop of install code does not count as a host call
+/// (`dotnet/mod.rs` `host_calls`, read by `DotNetState::stop_form`): the first two lists only (ADR-079 amendment 1).
+/// A call of [`SIDECAR_ARGUMENT_ONLY`] counts there as on main (ADR-079 amendment 2 is about the footprint only).
+pub(crate) fn dotnet_member_kept_at_stop(clr_type: &str, member: Option<&str>, args: usize) -> bool {
     al_host::inproc::lists(clr_type, member, args)
         || member.is_some_and(|m| crate::dotnet::server_classes::keeps_nothing(clr_type, m))
 }
 
+/// The sidecar members whose every answer a pinned corpus case measures as a function of the call's own arguments and
+/// receiver (ADR-079 amendment 2, al-runner issue 9806): the exact CLR type, the member (the constructor as `.ctor`, as
+/// `inproc.txt` names it; the member without regard to case, as the registry matches it) and the argument count, each
+/// as a measured cell has it.
+/// Such a call builds or reads a .NET object of the session only, like a member of `inproc.txt`. Any other member,
+/// overload or argument count of the type keeps touching everything.
+///
+/// `System.Net.Mail.MailAddress` (Email Account Impl. `ConvertEmailAddress`, reached from the Base app's install): corpus
+/// `tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al:21-25` and `:48-107` (the constructor with one
+/// argument, valid and invalid text, then `Address`, `DisplayName`, `User`, `Host` and `ToString()`), `:27-31` and
+/// `:109-128` (the constructor with two arguments, then the four properties).
+const SIDECAR_ARGUMENT_ONLY: &[(&str, &str, usize)] = &[
+    (MAIL_ADDRESS, ".ctor", 1),
+    (MAIL_ADDRESS, ".ctor", 2),
+    (MAIL_ADDRESS, "Address", 0),
+    (MAIL_ADDRESS, "DisplayName", 0),
+    (MAIL_ADDRESS, "User", 0),
+    (MAIL_ADDRESS, "Host", 0),
+    (MAIL_ADDRESS, "ToString", 0),
+];
+
+const MAIL_ADDRESS: &str = "System.Net.Mail.MailAddress";
+
 /// The `NavApp` methods kept: the module info reads. `GetCallerCallstackModuleInfos` lists the apps of the methods on
 /// the call stack (corpus `tests/al-language/session-system/TestNavAppCallerCallstackModuleInfos.al:5-7`): apps whose
 /// code ran in the session, which it already meets (al-runner issue 9260).
+///
+/// The resource reads are kept too (al-runner issue 6924): they read the files of the package of the app whose code
+/// runs (al-vm `resource_reads.rs` `resource_app`; the app BC names is that app,
+/// corpus:"W5 NavApp Resource Tests"/GetResourceAsText_NameMatching), in install code as well
+/// (corpus:"LT TW Install Tests"/Install_ResourceThumbnailInTryFunction_Kept). A package does not change with the
+/// install order, and that app's code ran, so the session already meets it. The BC 29 overloads that name another app
+/// by its id share these builtin ids; the natives refuse them (`moduleinfo.rs` `name_arg`, `list_resources`; test
+/// `the_resource_reads_of_another_app_refuse`), so they never answer in install code.
 const NAVAPP_KEPT_METHODS: &[&str] = &[
     "GetModuleInfo",
     "GetCurrentModuleInfo",
     "GetCallerModuleInfo",
     "GetCallerCallstackModuleInfos",
+    "GetResource",
+    "GetResourceAsJson",
+    "GetResourceAsText",
+    "ListResources",
 ];
 
 /// The `Session` methods that touch everything: they start, stop or look at another session.
@@ -561,9 +618,53 @@ impl crate::Session {
         if unnoted.next().is_some() {
             fp.touch_everything("a counter, sequence or storage key changed that no recorded write names");
         }
-        if self.company_unknown != b.company_unknown || self.full_copies != b.full_copies {
-            fp.touch_everything("the companies changed");
+        for why in self.company_changes(b) {
+            fp.touch_everything(why);
         }
+    }
+
+    /// Why the companies differ from `b`, one reason per cause (al-runner issue 9808; each one touches everything):
+    /// install code that did not run, or did not finish, in another company (ADR-046 decision 6; al-testrun
+    /// `install.rs` `refuse_in_other_company`) names the tables whose rows there are not known and its own text, which
+    /// names the routine and why; `Database.CopyCompany` names the company it made (a copy of the session company or of
+    /// such a copy, `companies.rs`); a delete of such a copy names the company.
+    fn company_changes(&self, b: &Before) -> Vec<String> {
+        let objects = &self.engine.program.objects;
+        let table = |t: u32| {
+            objects
+                .get(t as usize)
+                .map_or_else(|| t.to_string(), |o| o.name.clone())
+        };
+        let mut stops: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        let mut out = Vec::new();
+        for (key, why) in &self.company_unknown {
+            if b.company_unknown.get(key) != Some(why) {
+                stops.entry(why).or_default().push(format!("table {}", table(key.1)));
+            }
+        }
+        for key @ (company, t) in b.company_unknown.keys() {
+            if !self.company_unknown.contains_key(key) {
+                out.push(format!(
+                    "the rows of table {} in company {company} were marked not known and no longer are",
+                    table(*t)
+                ));
+            }
+        }
+        for (why, mut tables) in stops {
+            tables.sort();
+            out.push(format!(
+                "install code did not run, or did not finish, in another company, so its rows of {} there are not \
+                 known: {why}",
+                tables.join(", ")
+            ));
+        }
+        for made in self.full_copies.difference(&b.full_copies) {
+            out.push(format!("Database.CopyCompany made company {made}"));
+        }
+        for gone in b.full_copies.difference(&self.full_copies) {
+            out.push(format!("company {gone}, which Database.CopyCompany made, was deleted"));
+        }
+        out
     }
 }
 
@@ -668,6 +769,28 @@ impl crate::Session {
     pub(crate) fn note_footprint_dotnet(&self, clr_type: &str, member: Option<&str>, args: usize, shown: &str) {
         if self.coverage.footprint_on && !dotnet_member_kept(clr_type, member, args) {
             self.note_footprint_everything(|| format!("a .NET call ({shown})"));
+        }
+    }
+
+    /// A static `Xmlport.Import` of xmlport `port` (object index) while a footprint is recorded
+    /// (`xmlports/builtin_calls.rs`): `Import` keeps nothing ([`KEPT_METHODS`]) only for a port of an app the calling
+    /// code's app sees, its own or one it depends on. A port of another app is there only when that app installed first,
+    /// which the runner does not model (an app held back in a unit run keeps its objects), so that import touches
+    /// everything, as every import did before (review of al-runner PR 9816, issue 9818; test
+    /// `a_static_import_of_another_apps_port_touches_everything`). The instance form names its port's type, so its app is
+    /// always seen.
+    pub(crate) fn note_footprint_static_import(&self, port: usize) {
+        if !self.coverage.footprint_on {
+            return;
+        }
+        let objects = &self.engine.program.objects;
+        let caller = self.frames.last().map(|&o| objects[o].app);
+        let port_app = objects[port].app;
+        if !caller.is_some_and(|c| crate::platform::objects::app_sees(&self.engine, c, port_app)) {
+            self.note_footprint_object(
+                "static import of an xmlport of an app the calling app does not depend on",
+                port,
+            );
         }
     }
 

@@ -409,8 +409,16 @@ impl Session {
         if extra && cue_part {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedCueGroupPart);
         }
-        if extra && !self.landing_relation_controls(st).is_empty() {
+        let landing_related = if extra {
+            self.landing_relation_controls(st)
+        } else {
+            Vec::new()
+        };
+        if !landing_related.is_empty() {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingRelation);
+        }
+        if landing_related.iter().any(|&idx| self.landing_field_related(st, idx)) {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLandingFieldRelation);
         }
         // A page that has a control of `coded_later_related_with_code` is measured only as its cells open it.
         let later_related = extra
@@ -820,10 +828,28 @@ impl Session {
             .collect()
     }
 
+    /// Whether the table field behind control `idx` of host `st` declares a TableRelation of its own: for a control of
+    /// `landing_relation_controls`, the shape of `coded_landing_field_relation`.
+    fn landing_field_related(&self, st: &St, idx: usize) -> bool {
+        let Ok(table) = self.table(&self.page_rec(st)) else {
+            return false;
+        };
+        let engine = self.engine();
+        let Some(&ir::Binding::Field(f)) = page_of(&engine, st).controls.get(idx).map(|c| &c.binding) else {
+            return false;
+        };
+        engine.program.objects[table.object as usize]
+            .table
+            .as_ref()
+            .and_then(|t| t.fields.get(f))
+            .is_some_and(|d| d.relation)
+    }
+
     /// Whether a control with a TableRelation is the measured relation shape of the landing control
-    /// (ListNewLineExtraCodeCodedLandingRelation.al, corpus pull request 1680, open): a field control of Rec with an
-    /// OnValidate of its own and no extension trigger, over a Text field outside the primary key, without TableRelation
-    /// or extension trigger, whose OnValidate inserts the line (`routine_calls`); its TableRelation names a Text field
+    /// (ListNewLineExtraCodeCodedLandingRelation.al, corpus pull request 1680, merged, not pinned yet): a field control of Rec
+    /// with an OnValidate of its own and no extension trigger, over a Text field outside the primary key, without extension
+    /// trigger, without TableRelation or with the one of `coded_landing_field_relation`, whose OnValidate inserts the line
+    /// (`routine_calls`); its TableRelation names a Text field
     /// outside the primary key of one table, with no `where` part (:618) or one `const` condition (:559-603, :633). A
     /// `filter` condition, two conditions, another target and a related value are the neighbors; the value typed is
     /// never looked up (:574 no row, :588 the row filtered out, :603 the row in another case, :633 a row that starts
@@ -853,7 +879,7 @@ impl Session {
             && matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)))
             && d.ext_before_validate.is_empty()
             && d.ext_after_validate.is_empty()
-            && !d.relation
+            && (!d.relation || Self::coded_landing_field_relation(control, d))
             && inserts;
         let Some((related, target, conditions)) = super::relation_lookup::control_relation_target(engine, control)
         else {
@@ -866,6 +892,38 @@ impl Session {
         };
         let target_ok = matches!(related.fields[target].ty, RtType::Text(_)) && !related.keys[0].contains(&target);
         field_ok && conditions_ok && target_ok
+    }
+
+    /// Whether table field `d` behind the landing control `control` declares the TableRelation of its own that
+    /// ListNewLineExtraCodeCodedLandingFieldRelation.al measures (corpus pull request 1711, open, :419-492: BC shows and saves
+    /// what was typed, whatever the related table holds): the control's relation written again, with one `const` condition,
+    /// and `ValidateTableRelation = false`, no table extension adding one. A relation other than the control's, and
+    /// ValidateTableRelation left true (BC raises a validation error at the first SetValue), are the neighbors.
+    fn coded_landing_field_relation(control: &ir::Control, d: &ir::Field) -> bool {
+        use super::relation_lookup::relation_with_conditions;
+        let Some(ir::PropVal::Lit(control_text)) = control.prop("tablerelation") else {
+            return false;
+        };
+        let field_text = d
+            .properties
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
+            .map(|(_, v)| v.as_str());
+        let (Some(((table, Some(target)), conditions)), Some(((c_table, Some(c_target)), c_conditions))) = (
+            field_text.and_then(relation_with_conditions),
+            relation_with_conditions(control_text),
+        ) else {
+            return false;
+        };
+        let same_condition = |(f, k, v): &super::relation_lookup::RelationCondition,
+                              (cf, ck, cv): &super::relation_lookup::RelationCondition| {
+            f.eq_ignore_ascii_case(cf) && k == ck && v == cv
+        };
+        !ir::FieldFacts::of(d).validate_relation
+            && d.relation_texts.is_empty()
+            && table.eq_ignore_ascii_case(&c_table)
+            && target.eq_ignore_ascii_case(&c_target)
+            && matches!((conditions.as_slice(), c_conditions.as_slice()), ([one], [c_one]) if one.1 == "const" && same_condition(one, c_one))
     }
 
     /// Whether a control with a TableRelation is the measured relation shape of the later SetValue over a table field with an
