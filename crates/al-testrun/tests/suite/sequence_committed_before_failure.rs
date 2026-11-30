@@ -938,11 +938,12 @@ fn code_the_runner_runs_between_the_tests_keeps_mains_refusal() {
     }
 }
 
-// Codeunit 131006 of Microsoft's Permissions Mock app, which the runner runs around each test when it is there
-// (runner_reset.rs): the cells' app depends on Test Runner alone and their local BCs kept only it, so no cell ran 131006
-// between the tests. Its frames count, as the same codeunit in a dependency app of another id does.
+// Codeunit 131006 of Microsoft's Permissions Mock app, which the runner runs around each test when it is installed
+// (runner_reset.rs; TestRunnerMgt.Codeunit.al:104-105). The cells TA-TM, UA-UD, EA-EG and CA-CR read the same with
+// Permissions Mock installed on local BCs 27.5, 28.5 and 29.0 under runners 130450 and 61301 (corpus PR 1713, probe
+// re-run of 2026-11-30 at 73d16905c). Its frames do not count; the same codeunit in a dependency app of another id does.
 #[test]
-fn the_permissions_mock_app_between_the_tests_keeps_mains_refusal() {
+fn the_permissions_mock_app_between_the_tests_keeps_the_sequence_and_another_app_does_not() {
     let mock = |id: &str| {
         al_sema::workspace::AppSource {
         id: id.into(),
@@ -961,16 +962,16 @@ fn the_permissions_mock_app_between_the_tests_keeps_mains_refusal() {
             let deps = vec![(mock(id), al_sema::AppKind::Dependency)];
             results_with(&src, deps, TestIsolation::Codeunit, Some(&target))
         };
-        for id in [
-            al_builtins::moduleinfo::PERMISSIONS_MOCK_APP_ID,
-            "6d1f3c20-1a2b-4c3d-9e8f-947300000099",
-        ] {
-            let o = run(id);
-            let r = row(&o, "C_BTReads");
-            assert!(
-                not_run(&r.2, "number sequence") && !r.3.contains(&ID),
-                "BC {major} {id}: {r:?}\n{o:?}"
-            );
-        }
+        flagged(
+            &run(al_builtins::moduleinfo::PERMISSIONS_MOCK_APP_ID),
+            "C_BTReads",
+            "OBS cur=1 next=2",
+        );
+        let o = run("6d1f3c20-1a2b-4c3d-9e8f-947300000099");
+        let r = row(&o, "C_BTReads");
+        assert!(
+            not_run(&r.2, "number sequence") && !r.3.contains(&ID),
+            "BC {major}: {r:?}\n{o:?}"
+        );
     }
 }
