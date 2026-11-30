@@ -45,6 +45,7 @@ pub(crate) mod ext_trigger_xrec;
 mod nested_validate;
 mod running_call_xrec;
 mod validate_event_xrec;
+mod xrec_route_cells;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
@@ -2473,7 +2474,7 @@ impl Session {
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         if !self.validate_sites.is_empty() {
-            self.note_record_op_under_validate(method, rec);
+            self.note_record_op_under_validate(method, rec, args);
         }
         self.note_record_touch(Some(method), rec);
         self.probed_source_before(method, rec, args);

@@ -314,13 +314,13 @@ fn host_in_company_perturbed(clock: RunClock, company: Option<&str>, p: &crate::
 /// outside the directory the user opted into).
 pub struct DirFileSystem {
     root: PathBuf,
-    /// [`FileSystem::changed`].
-    changed: bool,
+    /// [`FileSystem::change_count`].
+    changes: u64,
 }
 
 impl DirFileSystem {
     pub fn new(root: PathBuf) -> DirFileSystem {
-        DirFileSystem { root, changed: false }
+        DirFileSystem { root, changes: 0 }
     }
 
     fn resolve(&self, path: &str) -> Option<PathBuf> {
@@ -344,7 +344,7 @@ impl FileSystem for DirFileSystem {
         std::fs::read(self.resolve(path)?).ok()
     }
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
-        self.changed = true;
+        self.changes += 1;
         let p = self
             .resolve(path)
             .ok_or_else(|| format!("`{path}` is outside the files directory"))?;
@@ -357,11 +357,14 @@ impl FileSystem for DirFileSystem {
         self.resolve(path).is_some_and(|p| p.is_file())
     }
     fn remove(&mut self, path: &str) -> bool {
-        self.changed = true;
+        self.changes += 1;
         self.resolve(path).is_some_and(|p| std::fs::remove_file(p).is_ok())
     }
     fn changed(&self) -> bool {
-        self.changed
+        self.changes > 0
+    }
+    fn change_count(&self) -> Option<u64> {
+        Some(self.changes)
     }
     /// A folder the user put into the files directory: File.Create and File.Open into a subfolder of TemporaryPath() that
     /// does not exist fail (al-builtins file.rs `missing_folder`).

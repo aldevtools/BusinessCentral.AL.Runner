@@ -13,10 +13,7 @@ use al_ir as ir;
 
 /// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back.
 type RemovedMedia = (al_builtins::media::Id, al_builtins::media::MediaObject);
-use std::cell::RefCell;
-use std::cmp::Ordering;
-use std::rc::Rc;
-use std::sync::Arc;
+use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
 
 mod autoinc;
 mod bg_readisolation_lock;
@@ -41,9 +38,12 @@ mod held_login;
 pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
 mod hub_sequences;
 mod sequence_start;
+pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
+pub use autoinc::AutoIncrementCounters;
 pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
 mod capture;
 mod ctx;
@@ -118,6 +118,7 @@ mod install_footprint_row_version;
 mod install_left;
 mod login_image;
 mod raise_watch;
+pub mod stop_left;
 pub use login_image::{
     BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase,
 };
@@ -157,6 +158,7 @@ mod recordref_load_fields;
 mod recordref_variant;
 mod records;
 mod refs;
+pub mod refusal;
 mod relations;
 mod rename;
 mod rename_blank_key;
@@ -168,6 +170,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 pub use report_render::WORD_HTML_NEEDS;
+pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
@@ -360,6 +363,9 @@ pub struct InstallFacts {
     /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
     /// table outside install code is a flagged pass, through each of them.
     pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
+    /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
+    /// al-testrun `install::refuse_company_open_elsewhere`.
+    pub company_open_elsewhere: std::collections::HashSet<usize>,
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -2690,6 +2696,7 @@ impl Session {
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, false);
         if self.capture.is_some() {
@@ -2900,6 +2907,9 @@ pub(crate) struct CallFrame {
     /// The instance the routine runs on, compared by address only (the frame keeps the instance alive while it runs);
     /// null for an event publisher's frame and a frame of an error's stack text.
     pub(crate) instance: *const RefCell<Instance>,
+    /// The call's serial (`Session::calls_made` when it began): tells two calls of one routine at one depth apart; 0 for a
+    /// frame of an error's stack text.
+    pub(crate) serial: u64,
 }
 
 /// A global passed by `var` to a running procedure call (`Session::var_alias_watch`).

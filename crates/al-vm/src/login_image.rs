@@ -28,7 +28,7 @@
 use crate::Session;
 
 mod arena;
-mod fields;
+pub(crate) mod fields;
 mod freeze;
 mod library;
 mod plain;

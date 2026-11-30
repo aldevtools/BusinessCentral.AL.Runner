@@ -541,9 +541,9 @@ impl Session {
     fn op_assert(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, from: u16) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_stmt_depth();
-        self.tx.assert_depth += 1;
+        self.tx.assert_frames.push(self.call_stack.len());
         let body = self.run_range::<true>(chunk, f, pc, stop);
-        self.tx.assert_depth -= 1;
+        self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
                 self.refuse_pending_at_assert_end()?;
