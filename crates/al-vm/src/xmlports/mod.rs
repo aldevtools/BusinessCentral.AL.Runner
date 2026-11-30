@@ -364,6 +364,11 @@ impl Session {
     }
 
     fn xp_run(&mut self, inst: &Inst, dir: Dir, ret_used: bool, static_form: bool) -> Result<Value, Signal> {
+        // An import, in both forms, meets the port's app also when the port has no trigger and so runs none of its code:
+        // the install order proof reads it (`install_footprint.rs` KEPT_METHODS, al-runner PR 9816 review).
+        if dir == Dir::Import {
+            self.note_entered(inst.borrow().object as usize);
+        }
         let saved = self.permission_run_object;
         if self.permission_checks() {
             self.permission_run_object = self.xp_schema(inst).ok().map(|s| s.object);

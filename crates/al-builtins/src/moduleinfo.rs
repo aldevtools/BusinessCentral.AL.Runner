@@ -533,7 +533,10 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     let bytes = resource(c, &name)?;
     let text = encoding_arg(a, 1, &name, &bytes)?.decode(&bytes);
     match crate::json::read_object(&text)? {
-        crate::json::ObjectRead::Object(v) => Ok(v),
+        crate::json::ObjectRead::Object(v) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::GetResourceAsJsonObjectValue);
+            Ok(v)
+        }
         // An ASCII text that is no JSON at all fails as ReadFrom does (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson
         // GetResourceAsJson_NotJson: `Hello from packaged resource`, code InvalidJsonData). Other bytes (a byte order
         // mark, a non-ASCII character) are not pinned.
@@ -549,6 +552,7 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
 
 /// `*` and `?` wildcards; the filter language is the documented one, the corpus only calls it
 /// (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds, corpus:"Test Misc Complete"/NavApp_ListResources_WithFilter_Succeeds).
+/// A call with a filter runs through assumption `list-resources-filter-names-order` (al-runner issue 9817).
 fn glob(pattern: &str, text: &str) -> bool {
     fn go(p: &[char], t: &[char]) -> bool {
         match p.split_first() {
@@ -572,6 +576,9 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
                 .ok_or_else(|| Signal::Unsupported("a resource filter that is not text".into()))?,
         ),
     };
+    if filter.is_some() {
+        crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesFilterNamesOrder);
+    }
     let items = resources
         .into_iter()
         .map(|(n, _)| n)

@@ -271,7 +271,11 @@ fn run_src(src: &str, routine: &str) -> InstallFootprint {
 
 /// A session over `src` compiled, with the object index of codeunit `Probe` and the index of its routine `routine`.
 fn probe_session(src: &str, routine: &str) -> (Session, usize, usize) {
-    let l = al_testkit::compile(src);
+    probe_session_of(al_testkit::compile(src), routine)
+}
+
+/// `probe_session` over the compiled apps `l`.
+fn probe_session_of(l: al_sema::lower::Lowered, routine: &str) -> (Session, usize, usize) {
     let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
     let probe = (engine.program.objects.iter())
         .position(|o| o.name == "Probe")
@@ -877,5 +881,110 @@ fn the_resource_reads_of_another_app_refuse() {
         let inst = s.codeunit_instance(probe);
         let r = s.call(probe, ri, inst, vec![]);
         assert!(matches!(r, Err(crate::Signal::Unsupported(_))), "{routine}: {r:?}");
+    }
+}
+
+/// App B: a table and an import xmlport with no trigger, so none of B's code runs when the port imports.
+const PORT_APP_SRC: &str = r#"
+table 50100 Row
+{
+    fields
+    {
+        field(1; Code; Code[20]) { }
+    }
+    keys { key(PK; Code) { } }
+}
+xmlport 50102 RowImport
+{
+    Direction = Import;
+    Format = Xml;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(RowEl; Row)
+            {
+                XmlName = 'Row';
+                fieldattribute(Code; RowEl.Code) { }
+            }
+        }
+    }
+}
+"#;
+
+/// App A: install code that imports through B's port by number (`Static`, no dependency needed), and with
+/// `INSTANCE_SRC` (A depends on B) through a variable (`Instance`).
+const PORT_CALLER_SRC: &str = r#"
+table 50110 Holder
+{
+    TableType = Temporary;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; Id) { } }
+}
+codeunit 50113 Probe
+{
+    procedure Static()
+    var
+        H: Record Holder;
+        Out: OutStream;
+        Source: InStream;
+    begin
+        H.Data.CreateOutStream(Out);
+        Out.WriteText('<Root><Row Code="A"/></Root>');
+        H.Data.CreateInStream(Source);
+        Xmlport.Import(50102, Source);
+    end;
+    // INSTANCE
+}
+"#;
+
+const INSTANCE_SRC: &str = r#"
+    procedure Instance()
+    var
+        H: Record Holder;
+        Out: OutStream;
+        Port: XmlPort RowImport;
+        Source: InStream;
+    begin
+        H.Data.CreateOutStream(Out);
+        Out.WriteText('<Root><Row Code="A"/></Root>');
+        H.Data.CreateInStream(Source);
+        Port.SetSource(Source);
+        Port.Import();
+    end;
+"#;
+
+/// An import meets the app of the xmlport it runs, also when the port has no trigger and so runs none of that app's code
+/// (review of al-runner PR 9816): on BC a static import of the port of an app with no dependency path to the caller finds
+/// the port only when that app is installed first, so the order proof must see the two apps meet.
+#[test]
+fn an_xmlport_import_meets_the_app_of_the_port() {
+    let port_app = |dependent: bool| {
+        let b = al_sema::workspace::AppSource {
+            id: "b".into(),
+            ..al_testkit::app_named("B", PORT_APP_SRC)
+        };
+        let mut a = al_testkit::app_named("A", PORT_CALLER_SRC);
+        if dependent {
+            a.dependencies = vec!["b".into()];
+            a.files[0].1 = PORT_CALLER_SRC.replace("    // INSTANCE\n", INSTANCE_SRC);
+        }
+        vec![b, a]
+    };
+    for (routine, dependent) in [("Static", false), ("Instance", true)] {
+        let (mut s, probe, ri) = probe_session_of(al_testkit::compile_apps(port_app(dependent)), routine);
+        let objects = &s.engine.program.objects;
+        let port = objects.iter().find(|o| o.name == "RowImport").expect("port").app;
+        assert_ne!(port, objects[probe].app, "two apps");
+        s.install_footprint_start();
+        let inst = s.codeunit_instance(probe);
+        s.call(probe, ri, inst, vec![])
+            .unwrap_or_else(|e| panic!("{routine}: {e:?}"));
+        let fp = s.install_footprint_take().expect("recorded");
+        assert!(fp.apps_met.contains(&port), "{routine}: {fp:?}");
     }
 }

@@ -12,8 +12,8 @@
 //! - touching everything, each reason with the call stack of its first site: a .NET member that is not kept
 //!   ([`dotnet_member_kept`], ADR-079 amendment 1, `dotnet/mod.rs`), a page, a report (`impact.rs`), every builtin
 //!   outside [`KEPT_RECEIVERS`] (HTTP, files, StartSession, TaskScheduler and so a Job Queue run, DataTransfer,
-//!   XMLports but their import), a table served by a provider other than the app tables (the store), a whole-store
-//!   read or a company change (the store).
+//!   XMLports but the import methods `Import`, `SetSource` and `Skip`), a table served by a provider other than the app
+//!   tables (the store), a whole-store read or a company change (the store).
 //!
 //! - the row version read by the SystemRowVersion field: the routines the session ran (`install_footprint_row_version.rs`).
 //!
@@ -436,10 +436,12 @@ const KEPT_METHODS: &[(&str, &[&str])] = &[
     ),
     // The import of an xmlport instance (al-runner issue 6924, the AI Test Toolkit's `ImportAITestSuite` in install
     // code): `SetSource` keeps the InStream on the instance, `Skip` sets the instance's request, and `Import`, in both
-    // forms, reads that stream, runs the port's and the tables' triggers as code (entered, each builtin noted on its own)
-    // and reads and writes rows through the store, which records them (`xmlports/mod.rs`; the safety net of
-    // `footprint_check` catches any other change). What it does is main's behavior, pinned where it runs
-    // (corpus:"LT Y60 CS Tests" and the other xmlport cases); only the order proof reads this entry.
+    // forms, meets the port's app (`xp_run` notes the port entered, also a port with no trigger), reads that stream,
+    // runs the port's and the tables' triggers as code (entered, each builtin noted on its own) and reads and writes
+    // rows through the store, which records them (`xmlports/mod.rs`; the safety net of `footprint_check` catches any
+    // other change). What it does is main's behavior, pinned where it runs (instance import and Skip:
+    // corpus:"LT P112 Xml Tests"/P112_Import_Skip; static import: corpus:"LT XpT Import Options"/Import_Attributes);
+    // only the order proof reads this entry.
     // `Export`, `SetDestination`, `Filename`, `ImportFile`, `Run`, `Break`, `BreakUnbound`, `Quit` and every other
     // method keep touching everything.
     ("Xmlport", &["Import", "SetSource", "Skip"]),

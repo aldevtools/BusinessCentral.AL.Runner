@@ -1221,6 +1221,37 @@ fn resources_are_listed_with_an_optional_wildcard_filter() {
     assert_eq!(r.unwrap(), "51data.json0");
 }
 
+/// A filtered `ListResources` and a `GetResourceAsJson` that answers an object run through their assumption entries
+/// (al-runner issue 9817); the list without a filter and the pinned errors do not.
+#[test]
+fn unmeasured_resource_reads_are_marked() {
+    use al_builtins::assumptions::{Assumption as A, clear_hits, take_hits};
+    let cases: [(&str, &[A]); 5] = [
+        ("names := NavApp.ListResources(); exit(Format(names.Count()));", &[]),
+        (
+            "names := NavApp.ListResources('*.json'); exit(Format(names.Count()));",
+            &[A::ListResourcesFilterNamesOrder],
+        ),
+        (
+            "o := NavApp.GetResourceAsJson('data.json'); exit('');",
+            &[A::GetResourceAsJsonObjectValue],
+        ),
+        (
+            "asserterror o := NavApp.GetResourceAsJson('greeting.txt'); exit('');",
+            &[],
+        ),
+        (
+            "asserterror o := NavApp.GetResourceAsJson('missing.json'); exit('');",
+            &[],
+        ),
+    ];
+    for (body, want) in cases {
+        clear_hits();
+        module_text(body).unwrap_or_else(|e| panic!("{body}: {e:?}"));
+        assert_eq!(take_hits(), want.to_vec(), "{body}");
+    }
+}
+
 // ---------------------------------------------------------------- Error(ErrorInfo), ExecutionContext
 
 #[test]

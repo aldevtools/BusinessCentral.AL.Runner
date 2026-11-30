@@ -1,0 +1,11 @@
+{
+  "id": "6c4f0a1e-6924-4c4f-8000-000000006304",
+  "name": "FP CHS D",
+  "publisher": "Footprint Probe Co",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [ { "from": 61940, "to": 61949 } ],
+  "dependencies": [],
+  "target": "OnPrem"
+}
