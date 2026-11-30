@@ -134,6 +134,7 @@ pub(crate) fn frame_head(program: &ir::Program, object: usize, routine: usize) -
             routine,
             pos,
             instance: std::ptr::null(),
+            serial: 0,
         },
     )?;
     line.find(" line ").map(|i| line[..i].to_string())
