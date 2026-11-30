@@ -1,9 +1,10 @@
 # key	entry
 # The cells of the probe, read on a local BC 27.5, 28.5 and 29.0: main refuses the pair; the head binds the first handler listed and fails the test with the "not executed" text.
-THK Cells::OneMessage_H1First	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:160)
-THK Cells::OneMessage_H2First	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:166)
-THK Cells::TwoMessages_H1First	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:172)
-THK Cells::TwoMessages_H2First	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:178)
-THK Cells::NeitherCalled	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:184)
-THK Cells::Confirm_YesFirst	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:190)
-THK Cells::Confirm_NoFirst	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:196)
+THK Cells::OneMessage_H1First	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:220)
+THK Cells::OneMessage_H2First	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:226)
+THK Cells::TwoMessages_H1First	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:232)
+THK Cells::TwoMessages_H2First	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:238)
+THK Cells::NeitherCalled	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:244)
+THK Cells::NeitherCalled_H2First	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:268)
+THK Cells::Confirm_YesFirst	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:250)
+THK Cells::Confirm_NoFirst	ASSUMED shadowed-ui-handler (corpus PR 1710, open: RpP9TwoHandlers.al:256)
