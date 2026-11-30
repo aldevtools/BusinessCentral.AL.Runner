@@ -5,14 +5,7 @@ FieldRefValueTemporalError => {
     probe: "Pin corpus PRs 1511 and 1522 with the next corpus bump. Not measured, so still refused: a global, a field, an array element, an argument, an exit value, a local of a trigger, any value outside the probe's lists, a BigInteger or Boolean into a Date or Time other than a BigInteger var parameter, any other digit string, and any other format region or language.",
     awaiting: Awaiting {
         issues: &[8662],
-        files: &[
-            "tests/al-language/recordref-fieldref/fieldref-value-convert/FvcIntegerField.al",
-            "tests/al-language/recordref-fieldref/fieldref-value-convert/FvcBigIntegerField.al",
-            "tests/al-language/recordref-fieldref/fieldref-value-convert/FvcOtherFields.al",
-            "tests/al-language/recordref-fieldref/fieldref-value-convert/FvcDateTimeShapes.al",
-            "tests/al-language/recordref-fieldref/fieldref-value-convert/FvcDateTimeShapesDateTime.al",
-            "tests/al-language/recordref-fieldref/fieldref-value-convert/FvcDateTimeDigits.al",
-        ],
+        cases: &[r#"corpus-pr1511:"FVC Integer Field""#, r#"corpus-pr1511:"FVC BigInteger Field""#, r#"corpus-pr1511:"FVC Other Fields""#, r#"corpus-pr1522:"FVC DateTime Shapes""#, r#"corpus-pr1522:"FVC DateTime Shapes DT""#, r#"corpus-pr1522:"FVC DateTime Digits""#],
         since: "2026-11-22",
     },
 }

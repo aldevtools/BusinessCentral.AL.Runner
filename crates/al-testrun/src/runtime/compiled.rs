@@ -178,6 +178,11 @@ pub struct RunOptions {
     /// (codeunit id, test name in lower case); the others are left out as BC's test tool leaves out the test methods
     /// that are not enabled. `None`: every test of the codeunit runs.
     pub run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// `al-runner test --parity` (issue 9744): Microsoft's list of disabled tests. A test it names does not run, in every
+    /// entry: BCApps' CI passes the list to BcContainerHelper (BCApps build/scripts/RunTestsInBcContainer.ps1:109), and
+    /// Microsoft's Test Runner then sets `Run = false` on the method line (page 130455 `FindAndDisableTestMethod`), which
+    /// codeunit "Test Runner - Mgt" skips (`if not TestMethodLineFunction.Run then exit(false)`). `None`: no list.
+    pub disabled_tests: Option<Arc<crate::disabled::DisabledTests>>,
     /// A dependency codeunit that builds the company's data in the install baseline, after Company-Initialize
     /// (`al-runner test --company-data demotool`, `company_data.rs`). The baseline then always runs, and a codeunit that
     /// does not run to its end leaves every test not run. `None`: the company is what the installs leave.
@@ -329,10 +334,36 @@ pub struct EntryRun {
     pub stop_group: Option<String>,
 }
 
+/// The test methods of a codeunit that run: those `only` names (`RunOptions::run_only`, `EntryRun::run_only`; `None`:
+/// every one) that `disabled` does not name (`RunOptions::disabled_tests`). The one reader of both ([`RunOnly::keeps`]).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RunOnly {
+    pub(crate) only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    pub(crate) disabled: Option<Arc<crate::disabled::DisabledTests>>,
+}
+
+impl RunOnly {
+    /// No test method runs (a codeunit that runs only its OnRun).
+    pub(crate) fn nothing() -> RunOnly {
+        RunOnly {
+            only: Some(Arc::new(std::collections::BTreeSet::new())),
+            disabled: None,
+        }
+    }
+
+    /// Whether test method `name` of codeunit `codeunit` runs.
+    pub(crate) fn keeps(&self, codeunit: u32, name: &str) -> bool {
+        self.only
+            .as_ref()
+            .is_none_or(|k| k.contains(&(codeunit, name.to_lowercase())))
+            && !self.disabled.as_ref().is_some_and(|d| d.is_disabled(codeunit, name))
+    }
+}
+
 /// One pass of `CorpusRuntime::run_compiled` (an entry, or the whole run), in program order.
 pub(crate) struct Pass {
     pub(crate) only: Option<Vec<(usize, u32)>>,
-    pub(crate) run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    pub(crate) run_only: RunOnly,
     pub(crate) hooks: crate::events::Hooks,
     pub(crate) resources: al_vm::ResourceOverrides,
     /// The time limit of the pass's tests (`RunOptions::test_time_limit`, or the entry's own).
@@ -359,7 +390,10 @@ impl Pass {
         if opts.entries.is_empty() {
             return vec![Pass {
                 only: only.clone(),
-                run_only: opts.run_only.clone(),
+                run_only: RunOnly {
+                    only: opts.run_only.clone(),
+                    disabled: opts.disabled_tests.clone(),
+                },
                 hooks: memory.hooks(&opts.hooks),
                 resources: Default::default(),
                 limit: opts.test_time_limit,
@@ -379,7 +413,10 @@ impl Pass {
             .iter()
             .map(|e| Pass {
                 only: e.only.as_deref().map(&in_program_order).or_else(|| only.clone()),
-                run_only: e.run_only.clone(),
+                run_only: RunOnly {
+                    only: e.run_only.clone(),
+                    disabled: opts.disabled_tests.clone(),
+                },
                 hooks: memory.hooks(&e.hooks),
                 resources: resources(e),
                 limit: e.test_time_limit.unwrap_or(opts.test_time_limit),

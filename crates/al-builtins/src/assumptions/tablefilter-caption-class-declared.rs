@@ -5,7 +5,7 @@ TablefilterCaptionClassDeclared => {
     probe: "format-evaluate/tablefilter-neutral/R7164CaptionClassStored.al: what Format gives back after Evaluate of a CaptionClass field by its name (resolved and unresolved, a numeric and a non-numeric area), whether its declared Caption is accepted as the field, and what the virtual Field table holds as its Field Caption.",
     awaiting: Awaiting {
         issues: &[7164],
-        files: &["tests/al-language/format-evaluate/tablefilter-neutral/R7164CaptionClassStored.al"],
+        cases: &["no-open-probe:R7164CaptionClassStored"],
         since: "2026-11-06",
     },
 }

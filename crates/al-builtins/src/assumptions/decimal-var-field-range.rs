@@ -5,7 +5,7 @@ DecimalVarFieldRange => {
     probe: "Pinned by the corpus bump that includes corpus pull request 1669. Still to measure (each keeps main's store until then): a write past the range after an earlier write to the parameter (cells `field_varset_in_then_past`, an earlier write in range, and `field_varset_same_then_past`, an earlier write of the field's value, asked); a temporary record in the other writes and values (`temp_varset_1e16` measures `X := V`, positive); a negative or 999,999,999,999,999.995 value of a write other than `X := V`; other right sides, compound operators and builtins; a TryFunction callee whose result is used; `L.Get` with an index other than 1; a direct `L.Get(1, Row.Amount)` without a callee; a caller or callee of another object kind, a trigger, or with other attributes; a by-value Record parameter; other events; a field with other properties.",
     awaiting: Awaiting {
         issues: &[9548],
-        files: &["tests/al-language/types/decimal-integer/DecimalOverflowMore.al"],
+        cases: &[r#"corpus-pr1669:"LT DOX Overflow Tests""#, r#"corpus-pr1669:"LT DOX Var Tests""#],
         since: "2026-11-28",
     },
 }

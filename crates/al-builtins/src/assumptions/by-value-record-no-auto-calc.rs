@@ -5,7 +5,7 @@ ByValueRecordNoAutoCalc => {
     probe: "record/filters/ByValueAutoCalcFields.al of corpus PR 1473 (merged) and PR 1485 (open), not yet pinned: each cell named in al-vm records/by_value_view.rs `measured_auto_calc`. Still to measure: SetAutoCalcFields of a Blob, of four or more fields, with a filter on a FlowFilter or a FlowField, in filter group -1 or 4, the caller standing in group 2, an ad hoc key, MarkedOnly on, SetLoadFields, ReadIsolation, a temporary record, a codeunit procedure called from table code (refused, or main's view with no filter and the plain view), Buffer.Proc(Entry) called from a third table's procedure or another of its triggers, and a callee the by-value view rules do not measure (page, report, interface, table extension, event subscriber).",
     awaiting: Awaiting {
         issues: &[8538],
-        files: &["tests/al-language/record/filters/ByValueAutoCalcFields.al"],
+        cases: &[r#"corpus-pr1473:"BVA By Value AutoCalc Tests""#],
         since: "2026-11-20",
     },
 }

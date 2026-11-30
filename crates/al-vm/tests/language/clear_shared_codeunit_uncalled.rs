@@ -318,6 +318,9 @@ fn a_never_called_register_in_a_measured_call_path_stays_shared_flagged() {
         "OwnerInALocal",
         "InternalProcedure",
         "Activity",
+        // Four local procedures: the review round of corpus PR 1650 (ClearSharedCodeunitNeverCalledShapes.al at its merge,
+        // Activity4_NeverCalled_OwnerWritesInOnRun :930) measures it.
+        "ActivityFourLocals",
     ] {
         assert_eq!(tree(cell), ("5".to_string(), true), "{cell}");
     }
@@ -336,7 +339,7 @@ fn a_never_called_register_with_two_other_holders_refuses() {
 }
 
 // Every other holder and call path: refused as main. Two facts of the probe without the others, the "Whse.-Activity-Post"
-// shape with another chain of local procedures (four is BC's own), a guarded Run or `Codeunit.Run(Codeunit::...)` of the
+// shape with another chain of local procedures (two), a guarded Run or `Codeunit.Run(Codeunit::...)` of the
 // holder, a holder run from a codeunit that is no test codeunit, the owner passed by var, and other ClearAll paths.
 #[test]
 fn a_never_called_register_in_an_unmeasured_holder_or_path_refuses() {
@@ -347,7 +350,6 @@ fn a_never_called_register_in_an_unmeasured_holder_or_path_refuses() {
         "HolderIsALocal",
         "HolderWithTableNoGuardedRun",
         "HolderWithTableNoInternal",
-        "ActivityFourLocals",
         "ActivityTwoLocals",
         "ActivityOwnerByVar",
         "ActivityGuarded",
