@@ -49,6 +49,10 @@ use crate::impact::Touches;
 use al_builtins::value::Value;
 use std::collections::BTreeSet;
 
+type Inst = std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>;
+/// A bound instance, by address (`Session::bound_now`).
+type InstPtr = *const std::cell::RefCell<al_builtins::value::Instance>;
+
 /// The trial state of one session (`EventState::trial`).
 #[derive(Debug, Default)]
 pub(crate) struct TrialState {
@@ -89,7 +93,7 @@ pub(crate) struct Watch {
     outer_trace: Option<Touches>,
     outer_on: bool,
     /// The bound instances when the trial started, oldest binding first.
-    bound: Vec<*const std::cell::RefCell<al_builtins::value::Instance>>,
+    bound: Vec<InstPtr>,
 }
 
 /// Whether `v` is a plain value whose equality before and after says whether S changed it.
@@ -117,7 +121,7 @@ fn plain(v: &Value) -> bool {
 }
 
 /// The state of each global of `inst` ([`state_key`]).
-fn globals_state(inst: &std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>) -> Vec<Option<Vec<u8>>> {
+fn globals_state(inst: &Inst) -> Vec<Option<Vec<u8>>> {
     let Ok(i) = inst.try_borrow() else {
         return Vec::new();
     };
@@ -184,7 +188,7 @@ impl Session {
     }
 
     /// The bound instances now, oldest binding first.
-    fn bound_now(&self) -> Vec<*const std::cell::RefCell<al_builtins::value::Instance>> {
+    fn bound_now(&self) -> Vec<InstPtr> {
         (self.events.bindings.iter())
             .filter_map(|b| b.instance.upgrade())
             .map(|i| std::rc::Rc::as_ptr(&i))
@@ -193,11 +197,7 @@ impl Session {
 
     /// A SingleInstance codeunit's instance was just made (`interp.rs` `shared_instance`): during a trial its globals as
     /// new are what `trial_end` compares them with.
-    pub(crate) fn trial_made(
-        &mut self,
-        object: usize,
-        inst: &std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
-    ) {
+    pub(crate) fn trial_made(&mut self, object: usize, inst: &Inst) {
         if self.events.trial.depth > 0 {
             let state = globals_state(inst);
             self.events.trial.singles.entry(object).or_insert(state);
@@ -210,7 +210,7 @@ impl Session {
         &self,
         object: usize,
         singles: &std::collections::HashMap<usize, Vec<Option<Vec<u8>>>>,
-        bound: &[*const std::cell::RefCell<al_builtins::value::Instance>],
+        bound: &[InstPtr],
     ) -> Option<String> {
         let obj = &self.engine.program.objects[object];
         let holds = format!("it enters {}, which holds state", obj.name);

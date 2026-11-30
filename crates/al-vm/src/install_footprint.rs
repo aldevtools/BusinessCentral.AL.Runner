@@ -652,9 +652,7 @@ impl crate::Session {
             return;
         }
         if let Some(rec) = self.coverage.install_footprint.borrow_mut().as_mut() {
-            if !rec.served_sites.contains_key(&table) {
-                rec.served_sites.insert(table, self.stack_now());
-            }
+            rec.served_sites.entry(table).or_insert_with(|| self.stack_now());
         }
     }
 
