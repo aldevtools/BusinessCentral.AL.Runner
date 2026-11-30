@@ -20,12 +20,32 @@ table 50180 "HV Row"
                 Helper();
             end;
         }
+        field(5; Code; Code[10])
+        {
+            trigger OnValidate()
+            begin
+                Check(Rec);
+            end;
+        }
+        field(6; Code2; Code[10])
+        {
+            trigger OnValidate()
+            begin
+                TestField(Code2);
+                Check(Rec);
+            end;
+        }
     }
     keys
     {
         key(PK; Id) { Clustered = true; }
         key(ByName; Name) { }
     }
+
+    trigger OnInsert()
+    begin
+        Check(Rec);
+    end;
 
     procedure CallOwn()
     begin
@@ -126,6 +146,69 @@ tableextension 50182 "HV Row Ext" extends "HV Row"
     end;
 }
 
+page 50185 "HV Rows"
+{
+    PageType = List;
+    SourceTable = "HV Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Id; Rec.Id) { }
+                field(Code; Rec.Code) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FilterGroup(2);
+        Rec.SetRange(Status, 0);
+        Rec.FilterGroup(0);
+    end;
+}
+
+codeunit 50186 "HV Publisher"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnRead(var R: Record "HV Row")
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure OnValidateCode(var R: Record "HV Row")
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure OnCallOwn(var R: Record "HV Row")
+    begin
+    end;
+}
+
+codeunit 50187 "HV Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"HV Publisher", 'OnRead', '', false, false)]
+    local procedure ReadIn(var R: Record "HV Row")
+    begin
+        R.FindFirst();
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"HV Publisher", 'OnValidateCode', '', false, false)]
+    local procedure ValidateIn(var R: Record "HV Row")
+    begin
+        R.Validate(Code, 'X');
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"HV Publisher", 'OnCallOwn', '', false, false)]
+    local procedure CallOwnIn(var R: Record "HV Row")
+    begin
+        R.CallOwn();
+    end;
+}
+
 codeunit 50183 "HV Log"
 {
     SingleInstance = true;
@@ -223,6 +306,33 @@ codeunit 50184 "HV Test"
         ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
+    // Group A, measured: the codeunit's record reads a row, then Validate (A_Validate_Proc_Group0FindFirst) or
+    // Insert(true) (A_Insert_Proc_Group0FindFirst) of AL code.
+    [Test]
+    procedure A_Validate_Group0FindFirst_Flagged()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Validate(Code, 'X');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    procedure A_Insert_Group0FindFirst_Flagged()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Id := 9;
+        R.Insert(true);
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
     [Test]
     procedure A_SecondaryKeyAscending_Refused()
     var
@@ -259,6 +369,120 @@ codeunit 50184 "HV Test"
         R.SetRange(Status, 0);
         R.FindFirst();
         R.Validate(Mode, 2);
+        ExpectLogged('');
+    end;
+
+    // Init after the read: no cell has one between the read and the hand-on (review of PR 9775, round 2).
+    [Test]
+    procedure A_InitAfterRead_Validate_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.Get(1);
+        R.Init();
+        R.Validate(Code, 'X');
+        ExpectLogged('');
+    end;
+
+    [Test]
+    procedure A_InitAfterRead_Insert_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Init();
+        R.Id := 9;
+        R.Insert(true);
+        ExpectLogged('');
+    end;
+
+    // An event subscriber reads the row, or runs the Validate or the procedure that hands Rec on: in every cell the test
+    // codeunit's own method does both.
+    [Test]
+    procedure A_ReadInSubscriber_Validate_Refused()
+    var
+        R: Record "HV Row";
+        Pub: Codeunit "HV Publisher";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        Pub.OnRead(R);
+        R.Validate(Code, 'X');
+        ExpectLogged('');
+    end;
+
+    [Test]
+    procedure A_ValidateInSubscriber_Refused()
+    var
+        R: Record "HV Row";
+        Pub: Codeunit "HV Publisher";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        Pub.OnValidateCode(R);
+        ExpectLogged('');
+    end;
+
+    [Test]
+    procedure A_CallOwnInSubscriber_Refused()
+    var
+        R: Record "HV Row";
+        Pub: Codeunit "HV Publisher";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        Pub.OnCallOwn(R);
+        ExpectLogged('');
+    end;
+
+    // TestField on Rec in the OnValidate before the hand-on (table 7501 Value, SCM 137413): no cell runs a record method there.
+    [Test]
+    procedure A_TestFieldInTrigger_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Validate(Code2, 'X');
+        ExpectLogged('');
+    end;
+
+    // A whole record written into the variable after its read: no cell has one.
+    [Test]
+    procedure A_AssignAfterRead_Validate_Refused()
+    var
+        R: Record "HV Row";
+        Other: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        Other.Get(2);
+        R := Other;
+        R.Validate(Code, 'X');
+        ExpectLogged('');
+    end;
+
+    // A page's Rec on a new line, validated from a TestPage field (SCM 137413 drilldown tests): no cell measures it.
+    [Test]
+    procedure A_PageNewLine_SetValue_Refused()
+    var
+        R: Record "HV Row";
+        Rows: TestPage "HV Rows";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        Rows.Trap();
+        Page.Run(Page::"HV Rows", R);
+        Rows.New();
+        Rows.Code.SetValue('X');
         ExpectLogged('');
     end;
 
@@ -370,6 +594,16 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_SecondaryKeyAscending_Refused", VIEW_REFUSED, false),
         ("A_PrimaryKeyDescending_Refused", VIEW_REFUSED, false),
         ("A_LocalHelperFromTrigger_Refused", VIEW_REFUSED, false),
+        ("A_Validate_Group0FindFirst_Flagged", PASS, true),
+        ("A_Insert_Group0FindFirst_Flagged", PASS, true),
+        ("A_InitAfterRead_Validate_Refused", VIEW_REFUSED, false),
+        ("A_InitAfterRead_Insert_Refused", VIEW_REFUSED, false),
+        ("A_PageNewLine_SetValue_Refused", VIEW_REFUSED, false),
+        ("A_ReadInSubscriber_Validate_Refused", VIEW_REFUSED, false),
+        ("A_ValidateInSubscriber_Refused", VIEW_REFUSED, false),
+        ("A_CallOwnInSubscriber_Refused", VIEW_REFUSED, false),
+        ("A_AssignAfterRead_Validate_Refused", VIEW_REFUSED, false),
+        ("A_TestFieldInTrigger_Refused", VIEW_REFUSED, false),
         ("A_MarkedOnly_Refused", VIEW_REFUSED, false),
         ("E_Table_Group0_Flagged", PASS, true),
         ("E_Table_SecondaryKeyDescending_Flagged", PASS, true),

@@ -224,6 +224,8 @@ impl Walker<'_> {
             rolled_read,
             auto_calc_dropped,
             methods,
+            // The image thaws it unset: the group A hand-on then keeps main's refusal.
+            codeunit_read: _,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -566,6 +568,7 @@ impl Maker<'_> {
             view_assumption: *view_assumption,
             run_page_link: None,
             page_view: Default::default(),
+            codeunit_read: Default::default(),
             rolled_read: Default::default(),
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,

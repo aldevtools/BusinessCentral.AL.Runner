@@ -832,30 +832,43 @@ impl Session {
         Some((o, &self.engine.program.objects[o].routines[f.routine], f.event))
     }
 
+    /// Whether the frame `back` frames below the running one runs code of a codeunit that is not an event subscriber, where
+    /// every group A cell reads and calls (the test codeunit's own methods, ByValueHandOnView.al:683): a codeunit's routine
+    /// in a frame that is no publisher's event frame and stands on none. A subscriber's frame stands on its publisher's
+    /// event frame (`dispatch.rs`, corpus session-system/TestSessionInformationCallstackContracts.al:187).
+    pub(crate) fn codeunit_code_at(&self, back: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        self.frame_back(back)
+            .is_some_and(|(o, _, event)| objects[o].kind == ObjKind::Codeunit && !event)
+            && self.frame_back(back + 1).is_none_or(|(_, _, event)| !event)
+    }
+
     /// Whether `source` is Rec of the caller, handed to a procedure of the caller's own table on the caller's own instance
     /// (`Proc(Rec)` or `Rec.Proc(Rec)`), from a routine group A of corpus PR 1604 (record/filters/ByValueHandOnView.al,
     /// open) and corpus PR 1729 (record/filters/ByValueTriggerOwnProcView.al, open) calls from, each by equality: a field's
-    /// OnValidate, the table's OnInsert or OnModify (`A_Validate_*`, `A_Insert_*`, `A_Modify_*`), or a global procedure of
-    /// the table called from a codeunit, not as an event subscriber (`CallOwn`, called as `Row.CallOwn()` by the test
-    /// codeunit in `A_OwnProcedure_*`). Assumption `by-value-hand-on-view`.
+    /// OnValidate started by a `Record.Validate` statement, the table's OnInsert or OnModify (`A_Validate_*`, `A_Insert_*`,
+    /// `A_Modify_*`), or a global procedure of the table (`CallOwn`, called as `Row.CallOwn()` in `A_OwnProcedure_*`); in
+    /// each, the code below the routine is a codeunit's, not an event subscriber's. Assumption `by-value-hand-on-view`.
     fn own_rec_hand_on(&self, call: &ByValueCall, source: &Rec) -> bool {
         let objects = &self.engine.program.objects;
         let callee = &objects[call.callee];
         let (Some(&o), Some(f)) = (self.frames.last(), self.call_stack.last()) else {
             return false;
         };
-        // The frame below the caller's: the code that called the caller's routine.
-        let from_codeunit = || {
-            self.frame_back(1)
-                .is_some_and(|(below, _, event)| objects[below].kind == ObjKind::Codeunit && !event)
-        };
+        // The frame below the caller's: the code that called the caller's routine, or ran the statement that started its
+        // trigger (every cell: the test codeunit).
+        let from_codeunit = self.codeunit_code_at(1);
         let r = &objects[o].routines[f.routine];
+        // An OnValidate a `Record.Validate` statement of AL code started (`ValidateRow1`, ByValueHandOnView.al:683), the
+        // trigger running in the caller's frame: a TestPage control's write is another site (review of PR 9775, round 2).
+        let al_validate = || self.sole_validate_from_al_at(Rc::as_ptr(source) as usize, self.call_stack.len() - 1);
         let measured_routine = match (r.is_trigger, r.field) {
-            (false, _) => !r.local && from_codeunit(),
-            (true, Some(_)) => r.name.eq_ignore_ascii_case("OnValidate"),
+            (false, _) => !r.local,
+            (true, Some(_)) => r.name.eq_ignore_ascii_case("OnValidate") && al_validate(),
             (true, None) => r.name.eq_ignore_ascii_case("OnInsert") || r.name.eq_ignore_ascii_case("OnModify"),
         };
         o == call.callee
+            && from_codeunit
             && !f.event
             && std::ptr::eq(f.instance, Rc::as_ptr(call.instance))
             && measured_routine
@@ -869,7 +882,8 @@ impl Session {
     /// ... key=Id asc=Yes`). Every fact by equality:
     /// - Group A ([`HandOn::OwnRec`]): filters on Normal fields in groups -1, 0, 2 and 4 (`A_Validate_Proc_Group0FindFirst`,
     ///   `_Group2Filter`, `_Group4Filter`, `_GroupMinus1Filter`), the caller in group 0 or 2 (`_CallerInGroup2`), no marks
-    ///   and MarkedOnly off; Rec holds a row it read (every group A cell reads with `Get` or `FindFirst` first).
+    ///   and MarkedOnly off; Rec holds the row a `Get` or `FindFirst` of the codeunit read, with no Init or other record method
+    ///   since (`RecordState::codeunit_read`, codeunit_read.rs).
     /// - Group E from a table ([`HandOn::OtherRec`] of [`ObjKind::Table`]): filters on Normal fields in groups 0 and 2, the
     ///   caller in group 0 (`E_OwnProcedure_Proc_Group0Init`, `_Group2Filter`, `_Group0FindFirst`, `_NoView`), no marks and
     ///   MarkedOnly off.
@@ -889,7 +903,7 @@ impl Session {
             HandOn::OwnRec => {
                 s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4))
                     && matches!(s.filter_group, 0 | 2)
-                    && s.position.is_some()
+                    && s.codeunit_read.0
             }
             HandOn::OtherRec(ObjKind::Table) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0
