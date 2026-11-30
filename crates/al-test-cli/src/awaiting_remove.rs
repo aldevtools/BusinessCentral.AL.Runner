@@ -147,24 +147,12 @@ pub fn plan(e: &Entry, variant: &str, texts: &[(PathBuf, String)]) -> Plan {
 
 /// `text` with every pending citation token of a pull request of `prs` written as pinned.
 fn pin_tokens(text: &str, prs: &[u32]) -> String {
-    let (mut out, mut last) = (String::with_capacity(text.len()), 0);
-    for f in citation::find(text) {
-        let Ok(c) = f.citation else { continue };
-        if !matches!(c.status, Status::Pending(n) if prs.contains(&n)) {
-            continue;
-        }
-        out.push_str(&text[last..f.at.start]);
-        out.push_str(
-            &Citation {
-                status: Status::Pinned,
-                ..c
-            }
-            .to_string(),
-        );
-        last = f.at.end;
-    }
-    out.push_str(&text[last..]);
-    out
+    citation::replace(text, |c| {
+        matches!(c.status, Status::Pending(n) if prs.contains(&n)).then(|| Citation {
+            status: Status::Pinned,
+            ..c.clone()
+        })
+    })
 }
 
 /// A one-line mark statement of `variant`: whether its call and its argument are bare names (they need an import).

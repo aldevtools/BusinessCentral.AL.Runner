@@ -417,23 +417,29 @@ fn lookup<'a>(c: &Citation, corpus: &'a Corpus) -> Result<(&'a Object, Vec<&'a o
 /// its kind and id. A citation that does not resolve at `old`, a split test and a removed one stay as they are and get
 /// a note (the check then names them).
 pub fn rewrite(text: &str, old: &Corpus, new: &Corpus, map: &RenameMap) -> (String, Vec<String>) {
-    let (mut out, mut notes, mut last) = (String::with_capacity(text.len()), Vec::new(), 0);
+    let mut notes = Vec::new();
+    let out = replace(text, |c| {
+        moved(c, old, new, map).unwrap_or_else(|e| {
+            notes.push(format!("{c}: {e}"));
+            None
+        })
+    });
+    (out, notes)
+}
+
+/// `text` with each well-formed citation token for which `to` gives a citation written as that one.
+pub fn replace(text: &str, mut to: impl FnMut(&Citation) -> Option<Citation>) -> String {
+    let (mut out, mut last) = (String::with_capacity(text.len()), 0);
     for f in find(text) {
-        let Ok(c) = &f.citation else { continue };
-        let to = match moved(c, old, new, map) {
-            Ok(Some(to)) => to,
-            Ok(None) => continue,
-            Err(e) => {
-                notes.push(format!("{c}: {e}"));
-                continue;
-            }
+        let Some(c) = f.citation.as_ref().ok().and_then(&mut to) else {
+            continue;
         };
         out.push_str(&text[last..f.at.start]);
-        out.push_str(&to.to_string());
+        out.push_str(&c.to_string());
         last = f.at.end;
     }
     out.push_str(&text[last..]);
-    (out, notes)
+    out
 }
 
 /// `c` at the new pin; `None` when it stays as it is (pending, a kind without an id, nothing moved).
