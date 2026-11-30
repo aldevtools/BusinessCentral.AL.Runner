@@ -18,8 +18,8 @@ holds `classname::name<TAB>entry[<TAB>version]` lines (tests/neighbors/README.md
 only when `--build B` (the run's BC build) is of that major or major.minor. An entry counts only when it states
 the head result and its evidence exists under `--root` (default: this repository), see `states_head`. Exit 1 while a difference has no such entry, while an entry
 has no difference (stale), when neither file has a test, when a side has a test stopped by a resource limit,
-when no test ran on either side, when nothing passed on either side and nothing differs, or when the entries file
-has a malformed row or a duplicate key. `--stale-note`: a stale entry is printed as a note and does not fail (a folder
+when neither side ran a test (a side that runs nothing while the other ran is a difference per test), when nothing passed on either side and nothing differs, or when the entries file
+has a malformed row or a duplicate key. An ASSUMED entry of a test counts the `<baseline>` ids of its side as ids of the test. `--stale-note`: a stale entry is printed as a note and does not fail (a folder
 the pull request does not change already has its change on main); a difference without an entry still fails. The suite-level `baseline_assumptions` is the pseudo test `<baseline>`.
 """
 import os
@@ -60,12 +60,14 @@ PINNED_TOKEN = re.compile(
 )
 
 
-def states_head(entry, head, root, main_ids=""):
+def states_head(entry, head, root, main_ids="", baseline_ids=""):
     """Whether `entry` states the head result `head` (status, message, ids) and cites evidence that exists.
 
     REFUSED text: the head does not run the test, with a message that starts with text.
     ASSUMED id[,id]: the head ran through exactly the ids the entry names or the main run already had, and each
-    named id is an assumption registry entry (al-builtins build.rs: the file name is the id).
+    named id is an assumption registry entry (al-builtins build.rs: the file name is the id). A test's run includes
+    the install baseline of its side: `baseline_ids` (head) count as ids of the head, and the caller passes main's
+    baseline ids in `main_ids`.
     PINNED token: the head passes or fails clean, and the entry is a pinned citation token (`PINNED_TOKEN`), then
     nothing or a note after white space; the al-test-cli citation check resolves it (citation_scan.rs reads every differences.tsv).
     PINNED file:line (the old form, while open pull requests still write it): the head passes or fails clean, and
@@ -77,7 +79,7 @@ def states_head(entry, head, root, main_ids=""):
         return status == "not run" and rest.strip() != "" and why.startswith(rest)
     if kind == "ASSUMED":
         named = rest.split(" ", 1)[0].split(",")
-        flags = [i.strip() for i in ids.split(",") if i.strip()]
+        flags = [i.strip() for i in f"{ids},{baseline_ids}".split(",") if i.strip()]
         old = [i.strip() for i in main_ids.split(",") if i.strip()]
         registry = os.path.join(root, "crates", "al-builtins", "src", "assumptions")
         return (
@@ -128,7 +130,8 @@ def not_comparable(main, head):
             n = len(hit)
             return f"{side}: {n} test{'s' if n > 1 else ''} not run for a resource limit, first {hit[0]}: {out[hit[0]][1]}"
     both = {k: v for k, v in {**main, **head}.items() if k != BASELINE}
-    if all(o[0] == "not run" for o in both.values()):
+    # Each side on its own: a side that runs nothing while the other ran is a difference per test, shown in the table.
+    if all(o[0] == "not run" for out in (main, head) for k, o in out.items() if k != BASELINE):
         first = sorted(both)[0]
         return f"no test ran on either side, first {first}: {both[first][1]}"
     passed = any(o[0] == "pass" for out in (main, head) for k, o in out.items() if k != BASELINE)
@@ -175,6 +178,7 @@ def entries_table(path, title, main, head, root, build, stale_note=False):
         return 1
     print("| test | main | head | entry |\n|---|---|---|---|")
     keys = sorted(set(main) | set(head))
+    under = {"main": main.get(BASELINE, MISSING)[2], "head": head.get(BASELINE, MISSING)[2]}
     differ = missing = 0
     used = set()
     for key in keys:
@@ -184,7 +188,9 @@ def entries_table(path, title, main, head, root, build, stale_note=False):
         differ += 1
         used.add(key)
         entry = entries.get(key, ("", ""))[1]
-        if not states_head(entry, h, root, m[2]):
+        own = key != BASELINE
+        old = f"{m[2]},{under['main']}" if own else m[2]
+        if not states_head(entry, h, root, old, under["head"] if own else ""):
             missing += 1
             entry = "MISSING"
         print(f"| {key} | {cell(m)} | {cell(h)} | {entry.replace('|', chr(92) + '|')} |")
