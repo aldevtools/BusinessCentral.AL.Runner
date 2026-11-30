@@ -1,0 +1,104 @@
+// One fact flipped per test from a cell of corpus PR 1742. A pair the probe did not measure keeps main's refusal; a
+// search through another reader of the list (Dictionary.Values) reaches the same comparison.
+codeunit 50483 "NLJ Neighbors"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    [Test]
+    procedure Object_DecimalValues_Unmeasured()
+    var
+        L: List of [JsonObject];
+        O: JsonObject;
+        O2: JsonObject;
+    begin
+        O.Add('a', 1.5);
+        L.Add(O);
+        O2.Add('a', 1.5);
+        Check(Format(L.IndexOf(O2)), '1');
+    end;
+
+    [Test]
+    procedure Object_BooleanValues_Unmeasured()
+    var
+        L: List of [JsonObject];
+        O: JsonObject;
+        O2: JsonObject;
+    begin
+        O.Add('a', true);
+        L.Add(O);
+        O2.Add('a', true);
+        Check(Format(L.Contains(O2)), 'Yes');
+    end;
+
+    [Test]
+    procedure Array_OtherLength_Unmeasured()
+    var
+        L: List of [JsonArray];
+        A: JsonArray;
+        A2: JsonArray;
+    begin
+        A.Add(1);
+        L.Add(A);
+        A2.Add(1);
+        A2.Add(2);
+        Check(Format(L.IndexOf(A2)), '0');
+    end;
+
+    [Test]
+    procedure Token_OfScalar_Unmeasured()
+    var
+        L: List of [JsonToken];
+        V: JsonValue;
+        V2: JsonValue;
+    begin
+        V.SetValue(1);
+        L.Add(V.AsToken());
+        V2.SetValue(1);
+        Check(Format(L.IndexOf(V2.AsToken())), '1');
+    end;
+
+    [Test]
+    procedure Value_TextStoredAgainstInteger_Unmeasured()
+    var
+        L: List of [JsonValue];
+        V: JsonValue;
+        V2: JsonValue;
+    begin
+        V.SetValue('1');
+        L.Add(V);
+        V2.SetValue(1);
+        Check(Format(L.IndexOf(V2)), '0');
+    end;
+
+    [Test]
+    procedure Object_TextValues_ThroughDictionaryValues()
+    var
+        D: Dictionary of [Integer, JsonObject];
+        O: JsonObject;
+        O2: JsonObject;
+    begin
+        O.Add('a', 'x');
+        D.Add(1, O);
+        O2.Add('a', 'x');
+        Check(Format(D.Values().Contains(O2)), 'Yes');
+    end;
+
+    [Test]
+    procedure DictionaryKey_JsonObject_StillRefused()
+    var
+        D: Dictionary of [JsonObject, Integer];
+        O: JsonObject;
+        O2: JsonObject;
+    begin
+        O.Add('a', 'x');
+        D.Add(O, 1);
+        O2.Add('a', 'x');
+        Check(Format(D.ContainsKey(O2)), 'Yes');
+    end;
+}
