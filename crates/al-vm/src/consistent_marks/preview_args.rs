@@ -350,7 +350,9 @@ impl Session {
         let posting_others = || match other_use {
             OtherUse::None => true,
             OtherUse::Measured | OtherUse::Unmeasured => {
-                let from_entry = arg.posting_entry().is_some_and(|entry| self.posting_entry(start) == Some(entry));
+                let from_entry = arg
+                    .posting_entry()
+                    .is_some_and(|entry| self.posting_entry(start) == Some(entry));
                 posting_used.set(from_entry);
                 from_entry
             }
@@ -450,9 +452,15 @@ mod tests {
     /// (ordinal 1) has no posting entry and keeps main's refusal.
     #[test]
     fn three_key_posting_entry_is_invt_put_away_only() {
-        assert_eq!(PreviewArg::ThreeKey { ordinal: 4 }.posting_entry(), Some(PostingEntry::WhseActivity));
+        assert_eq!(
+            PreviewArg::ThreeKey { ordinal: 4 }.posting_entry(),
+            Some(PostingEntry::WhseActivity)
+        );
         assert_eq!(PreviewArg::ThreeKey { ordinal: 1 }.posting_entry(), None);
-        assert_eq!(PreviewArg::CodeKeyFirst.posting_entry(), Some(PostingEntry::WhseShipment));
+        assert_eq!(
+            PreviewArg::CodeKeyFirst.posting_entry(),
+            Some(PostingEntry::WhseShipment)
+        );
         assert_eq!(PreviewArg::NoFilter.posting_entry(), Some(PostingEntry::Sales));
     }
 }
