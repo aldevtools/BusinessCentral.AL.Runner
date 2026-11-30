@@ -306,7 +306,12 @@ the type keeps touching everything.
   `tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al:21-31`, `:48-128`). Email Account Impl.
   `ConvertEmailAddress` calls the constructor and `Address` from the Base app's install; on main that tied every
   unordered install of an outside suite (al-runner issue 6924). `MailAddressCollection`, the constructor with three
-  arguments, `Equals`, `GetHashCode` and `GetType` are not listed.
+  arguments, `Equals`, `GetHashCode` and `GetType` are not listed. The list does not read whether a TryFunction traps
+  the error of an invalid text: that error's text depends only on the argument (`AfMailAddress.al:82`, `:93`, `:104`),
+  so the install order cannot change it.
+
+The list decides the install footprint only. The stop of install code (`stop_form`) still counts a call of the list as
+a host call, as on main: `install_footprint::dotnet_member_kept_at_stop` reads the two lists of amendment 1 only.
 
 Later corpus-measured sidecar members may join SIDECAR_ARGUMENT_ONLY with a corpus citation, without a new ADR.
 

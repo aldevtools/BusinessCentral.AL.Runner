@@ -590,6 +590,10 @@ fn the_pinned_mail_address_members_keep_nothing() {
         !kept("system.net.mail.mailaddress", None, 1),
         "the type matches exactly"
     );
+    assert!(
+        !super::dotnet_member_kept_at_stop(ma, None, 1),
+        "the stop still counts the call (amendment 2 is the footprint only)"
+    );
 }
 
 /// Every method kept by name is the method of a real builtin: an entry no builtin has keeps nothing, and the builtin

@@ -10,7 +10,7 @@
 //! - apps met: the objects whose code ran (the impact trace's `entered`, `impact.rs`) and `NavApp.GetModuleInfo`
 //!   (`ctx.rs` `module_by_id`); a read of an app table ([`APP_TABLES`]) meets every app;
 //! - touching everything, each reason with the call stack of its first site: a .NET member that is not kept
-//!   ([`dotnet_member_kept`], ADR-079 amendment 1, `dotnet/mod.rs`), a page, a report (`impact.rs`), every builtin
+//!   ([`dotnet_member_kept`], ADR-079 amendments 1 and 2, `dotnet/mod.rs`), a page, a report (`impact.rs`), every builtin
 //!   outside [`KEPT_RECEIVERS`] (HTTP, files, StartSession, TaskScheduler and so a Job Queue run, DataTransfer,
 //!   XMLports), a table served by a provider other than the app tables (the store), a whole-store read or a company
 //!   change (the store).
@@ -451,10 +451,17 @@ const KEPT_METHODS: &[(&str, &[&str])] = &[
 ///
 /// Every other member touches everything (ADR-079 decision 1), every other server class member included.
 pub(crate) fn dotnet_member_kept(clr_type: &str, member: Option<&str>, args: usize) -> bool {
-    al_host::inproc::lists(clr_type, member, args)
-        || member.is_some_and(|m| crate::dotnet::server_classes::keeps_nothing(clr_type, m))
+    dotnet_member_kept_at_stop(clr_type, member, args)
         || (SIDECAR_ARGUMENT_ONLY.iter())
             .any(|(t, m, n)| *t == clr_type && *n == args && m.eq_ignore_ascii_case(member.unwrap_or(".ctor")))
+}
+
+/// The members of [`dotnet_member_kept`] that the stop of install code does not count as a host call
+/// (`dotnet/mod.rs` `host_calls`, read by `DotNetState::stop_form`): the first two lists only (ADR-079 amendment 1).
+/// A call of [`SIDECAR_ARGUMENT_ONLY`] counts there as on main (ADR-079 amendment 2 is about the footprint only).
+pub(crate) fn dotnet_member_kept_at_stop(clr_type: &str, member: Option<&str>, args: usize) -> bool {
+    al_host::inproc::lists(clr_type, member, args)
+        || member.is_some_and(|m| crate::dotnet::server_classes::keeps_nothing(clr_type, m))
 }
 
 /// The sidecar members whose every answer a pinned corpus case measures as a function of the call's own arguments and
