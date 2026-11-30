@@ -1,7 +1,7 @@
 # key	entry
 NFD Probe Cells::Date_DayMonthYear4_Lengths	ASSUMED format-length-date-string-more (corpus PR 1741)
 NFD Probe Cells::Date_DayMonthYear4_ClosingAndBlank	ASSUMED format-length-date-string-more (corpus PR 1741)
-NFD Probe Cells::DateField_DayMonthYear4_Length8	ASSUMED format-length-date-string-more (corpus PR 1741)
+NFD Probe Cells::DateField_DayMonthYear4_Length8	ASSUMED format-length-date-string,format-length-date-string-more (corpus PR 1557 for the twin <Year4><Month,2><Day,2> cell, PR 1741)
 NFD Probe Cells::Date_Year2MonthDay_Lengths	ASSUMED format-length-date-string-more (corpus PR 1741)
 NFD Probe Cells::Date_DotsTrailingDot_Lengths	ASSUMED format-length-date-string-more (corpus PR 1741)
 NFD Probe Cells::Date_Slashes_Lengths	ASSUMED format-length-date-string-more (corpus PR 1741)
