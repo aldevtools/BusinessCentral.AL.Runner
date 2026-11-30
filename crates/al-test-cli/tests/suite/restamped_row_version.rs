@@ -18,7 +18,7 @@ table 69980 "RS Row"
 }
 table 69981 "RS Other"
 {
-    fields { field(1; Id; Integer) { } }
+    fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } }
     keys { key(PK; Id) { Clustered = true; } }
 }
 table 69982 "RS Inst A"
