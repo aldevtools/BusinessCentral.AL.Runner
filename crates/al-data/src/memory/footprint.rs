@@ -13,7 +13,7 @@ use super::{BeforeRows, Key, MemStore};
 use crate::{AccessContext, TableDef};
 use al_builtins::value::Value;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -154,6 +154,10 @@ pub struct StoreFootprint {
     pub writes: BTreeSet<Resource>,
     /// Tables served by a provider that were read or written (object ids): the caller classifies them.
     pub served: BTreeSet<u32>,
+    /// Per table served by a provider: `Some(apps)` while the provider noted, for every read of it, that the read observes
+    /// the presence of `apps` (indexes of the caller's apps) and nothing else lasting ([`MemStore::footprint_served_read`]);
+    /// `None` once a read was not noted so, or the table was written. A table missing here keeps the caller's default.
+    pub served_reads: BTreeMap<u32, Option<BTreeSet<u32>>>,
     /// Why the session counts as touching everything (a read of every table, a company copy, a whole-store export, a
     /// read of changes from before the recording): empty when it does not.
     pub everything: BTreeSet<&'static str>,
@@ -284,6 +288,9 @@ impl MemStore {
         let mut f = rec.data.borrow_mut();
         if self.virtual_of(t).is_some() {
             f.served.insert(t.object);
+            if matches!(touch, Touch::InsertOrDelete | Touch::Modify | Touch::DeleteAll) {
+                f.served_reads.insert(t.object, None);
+            }
             return guard;
         }
         let company = super::slot(cx, t).0;
@@ -339,6 +346,21 @@ impl MemStore {
             let mut f = r.data.borrow_mut();
             f.reads.insert(Resource::Table(object));
             f.writes.insert(Resource::Table(object));
+        }
+    }
+
+    /// A provider's note of one read of table `object` that it serves: `Some(apps)`, the read observes the presence of
+    /// those apps (indexes of the caller's apps) and nothing else lasting; `None`, what it observes is not known.
+    pub fn footprint_served_read(&self, object: u32, apps: Option<&BTreeSet<u32>>) {
+        let Some(r) = &self.footprint else {
+            return;
+        };
+        let mut f = r.data.borrow_mut();
+        let noted = f.served_reads.entry(object).or_insert_with(|| Some(BTreeSet::new()));
+        match (noted.as_mut(), apps) {
+            (Some(all), Some(apps)) => all.extend(apps),
+            (_, None) => *noted = None,
+            (None, Some(_)) => {}
         }
     }
 
