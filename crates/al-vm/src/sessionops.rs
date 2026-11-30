@@ -548,6 +548,11 @@ impl Session {
         !scope.contains(':')
     }
 
+    /// The slot scope of DataScope::Company of `company`, as [`Session::storage_scope`] writes it.
+    pub(crate) fn company_scope(scope: &str, company: &str) -> bool {
+        scope.split_once(':').map(|(_, rest)| rest) == Some(&format!("company:{company}"))
+    }
+
     fn storage_scope(&self, scope: Option<&Value>) -> Result<String, Signal> {
         let app = self.calling_app();
         match scope {

@@ -47,8 +47,7 @@ pub(crate) fn restored(f: &Facts, on_run: &Stretch, test: &Stretch) -> bool {
         && only.commits_before == 1
         && test.commits == 1;
     let module = Session::module_scope(&f.key.0);
-    // The slot scope of DataScope::Company is `app<id>:company:<company>` (`Session::storage_scope`).
-    let company = f.key.0.split_once(':').map(|(_, rest)| rest) == Some(&format!("company:{}", f.company));
+    let company = Session::company_scope(&f.key.0, f.company);
     // K4: SetEncrypted of a Text, Module. K5: Set of a Text, Company.
     shape && ((only.method == "SetEncrypted" && module) || (only.method == "Set" && company))
 }
@@ -72,10 +71,7 @@ impl Session {
         let served: Vec<Key> = super::unkept(&cp.isolated, &self.isolated_storage)
             .into_iter()
             .filter(|slot| {
-                let plain = cp
-                    .isolated
-                    .get(slot)
-                    .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false));
+                let plain = super::plain_at(&cp.isolated, slot);
                 let key = loose(&slot.0, &slot.1);
                 let facts = Facts {
                     key: &key,

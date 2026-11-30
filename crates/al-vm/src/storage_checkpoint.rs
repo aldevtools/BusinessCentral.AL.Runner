@@ -104,6 +104,13 @@ fn unkept<V: PartialEq>(then: &HashMap<Key, V>, now: &HashMap<Key, V>) -> Vec<Ke
     keys
 }
 
+/// The checkpoint holds `slot` with a value set with a plain Set (not SetEncrypted, not a SecretText).
+fn plain_at(checkpoint: &HashMap<Key, (String, bool, bool)>, slot: &Key) -> bool {
+    checkpoint
+        .get(slot)
+        .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false))
+}
+
 fn loose(scope: &str, name: &str) -> Key {
     (scope.to_string(), name.trim_end_matches(' ').to_lowercase())
 }
@@ -224,9 +231,7 @@ impl Session {
             answer == Left::Unmeasured
         });
         changes.isolated.retain(|slot| {
-            let plain = checkpoint
-                .get(slot)
-                .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false));
+            let plain = plain_at(checkpoint, slot);
             let answer = left(log, Kind::Storage, slot, Session::module_scope(&slot.0), plain);
             if answer == Left::Restored {
                 served_slots.push(slot.clone());
