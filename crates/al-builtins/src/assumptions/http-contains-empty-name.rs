@@ -5,11 +5,7 @@ HttpContainsEmptyName => {
     probe: "Corpus PR 1424, merged, not yet pinned: tests/al-language/http/HttpHeaders.al:531 HttpHeaders_ContainsEmpty_ReceiversError, :558 HttpHeaders_ContainsEmpty_SecretError, :579 HttpHeaders_ContainsEmpty_RequestAndResponseContentError. Still to measure (runner PR 7870 body): a collection after Add then Remove, client headers after Clear, content headers after the Content-Type is removed and added again, a standalone content after one WriteFrom(Text), a response content after a write, the content and headers of a response a test handler filled, a content after any ReadAs (all refused).",
     awaiting: Awaiting {
         issues: &[],
-        files: &[
-            "tests/al-language/http/HttpHeaders.al::HttpHeaders_ContainsEmpty_ReceiversError",
-            "tests/al-language/http/HttpHeaders.al::HttpHeaders_ContainsEmpty_SecretError",
-            "tests/al-language/http/HttpHeaders.al::HttpHeaders_ContainsEmpty_RequestAndResponseContentError",
-        ],
+        cases: &[r#"corpus-pr1424:"LT HtT Headers Errors"/HttpHeaders_ContainsEmpty_ReceiversError"#, r#"corpus-pr1424:"LT HtT Headers Errors"/HttpHeaders_ContainsEmpty_SecretError"#, r#"corpus-pr1424:"LT HtT Headers Errors"/HttpHeaders_ContainsEmpty_RequestAndResponseContentError"#],
         since: "2026-11-16",
     },
 }

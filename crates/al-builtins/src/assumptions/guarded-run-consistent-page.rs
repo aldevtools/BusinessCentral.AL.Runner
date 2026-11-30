@@ -5,7 +5,7 @@ GuardedRunConsistentPage => {
     probe: "Corpus PR 1600 (branch probe-consistent-guarded-run-page-filters-8970, merged as bdc10c9a, not yet in the pinned corpus), tests/al-language/errors/ConsistentGuardedRunRecPage.al lines 2591-2813: the RecZ_ and RecX_ cells PageMix_MarkedAgain, PageMixKey_MarkedAgain, Three_ReleasedThenHeld, Three_AgainThenHeld, Key_ReleasedThenHeld, Key_AgainThenHeld, and PageZ_/PageX_EnumViewDateFilter_MarkedAgain, green in the PR's CI on every BC major the corpus runs.",
     awaiting: Awaiting {
         issues: &[8970],
-        files: &["tests/al-language/errors/ConsistentGuardedRunRecPage.al"],
+        cases: &[r#"corpus-pr1600:"GRP Tests""#],
         since: "2026-11-26",
     },
 }

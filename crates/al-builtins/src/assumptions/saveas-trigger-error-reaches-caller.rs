@@ -5,9 +5,10 @@ SaveasTriggerErrorReachesCaller => {
     probe: "tests/al-language/reports/layouts-saveas/SaveAsTriggerErrors.al (corpus pull request 1579, merged, not in the pinned corpus yet): codeunit 77388 SaveAs_Word_* (Word layout), SaveAs_Rdlc_* (RDLC layout), the Xml calls of SaveAs_Excel_* (Excel layout) and of SaveAs_NoLayoutExtWord_* (no layout, an extension's Word layout), and codeunit 77395 SaveAs_RdlcExtColumn_*, SaveAs_WordExtColumn_* (a report extension that only adds a column), each site in six calls: Pdf, Word and Xml, as a statement inside Codeunit.Run and in the Boolean form, each followed by GetLastErrorCode and GetLastErrorText. Corpus pull request 1687 (open, at 5d0774d3): tests/al-language/reports/layouts-saveas/SaveAsTriggerRequestPage.al, codeunit 77423: SaveAsReqPage_OnPreReport_HandlerError, _OnPreReport_TriggerError, _OnPostReport_HandlerError and _OnPostReport_TriggerError (:321-367, the Boolean form as Pdf and Word); the _SixCallForms tests (:372-495) of the control, OnPreReport and OnPostReport with no error, the handler's error and the trigger's error, each as Pdf, Word and Xml in the statement form inside Codeunit.Run and in the Boolean form; SaveAsReqPage_OnPreReport_StaticHandlerError_SixCallForms (:497-513) and _StaticSetupPrintersError_SixCallForms (:515-531), the static Report.RunRequestPage from OnPreReport; and SaveAsReqPage_StaticTopLevel_SetupPrintersError (:533-556), the static call outside any report.",
     awaiting: Awaiting {
         issues: &[8486],
-        files: &[
-            "tests/al-language/reports/layouts-saveas/SaveAsTriggerErrors.al",
-            "tests/al-language/reports/layouts-saveas/SaveAsTriggerRequestPage.al",
+        cases: &[
+            r#"corpus-pr1579:"SAE SaveAs Trigger Error Tests""#,
+            r#"corpus-pr1579:"SAE Ext Column Tests""#,
+            r#"corpus-pr1687:"RPT SaveAsReqPage Tests""#,
         ],
         since: "2026-11-27",
     },

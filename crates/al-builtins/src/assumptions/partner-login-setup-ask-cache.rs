@@ -5,12 +5,7 @@ PartnerLoginSetupAskCache => {
     probe: r#"Open corpus PR 1662 (aldevtools/BusinessCentral.AL.Language.Tests, head e7dfe776, ready, CI run 46207724946 green on each of the three supported majors), corpus-pr1662:"LT LA Ask Cache Tests"/AskCaches_FirstTest (cells A1, D1-D3, E1-E4), corpus-pr1662:"LT LA Ask Cache Tests"/AskCaches_LaterTest (A2), corpus-pr1662:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit (A3), corpus-pr1662:"LT LA OP Ask Cache Tests"/AskCaches_InstallWrote_FirstTest and corpus-pr1662:"LT LA OP Ask Cache Tests 2"/AskCaches_InstallWrote_SecondCodeunit (B1-B2, an install codeunit writes row 7), corpus-pr1662:"LT LA TL Ask Cache Tests"/AskCaches_NoInstall_FirstTest (C1, no install codeunit): setup-ask caches of a partner dependency app (Code, Boolean, Integer, Dictionary, temporary and plain Record globals; one filled by a subscriber in another codeunit of the same app, one through GlobalTriggerManagement, one bumped by a later login subscriber, one by a login subscriber of the app under test, one in an ask nested in an insert raise) and of an app under test (Integer), read by the first and second test of a codeunit and by the next codeunit. Measured on a local BC of each of the three supported majors, the same values on all three."#,
     awaiting: Awaiting {
         issues: &[8945],
-        files: &[
-            "tests/al-language/events/platform-triggers/LmLoginAskCacheTests.al",
-            "tests/al-language-xapp-a/LmXaLoginAskCaches.al",
-            "tests/al-language-onprem/events/platform-triggers/LmLoginAskCacheInstallTests.al",
-            "tests/al-language-testlibraries/test-framework/login-caches/LmLoginAskCacheTlTests.al",
-        ],
+        cases: &[r#"corpus-pr1662:"LT LA Ask Cache Tests""#, r#"corpus-pr1662:"LT LA Ask Cache Tests 2""#, r#"corpus-pr1662:"LT LA OP Ask Cache Tests""#, r#"corpus-pr1662:"LT LA OP Ask Cache Tests 2""#, r#"corpus-pr1662:"LT LA TL Ask Cache Tests""#],
         since: "2026-11-28",
     },
 }

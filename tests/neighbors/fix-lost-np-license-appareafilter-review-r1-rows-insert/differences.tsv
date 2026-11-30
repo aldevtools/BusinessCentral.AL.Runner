@@ -1,0 +1,4 @@
+# key	entry
+# Main's refusal on both binaries: the insert subscriber reads the cache on the rows of unit 61531 (ReadsCache, ReadsNothing).
+# Main's pass, flagged: unit 61532, whose rows the subscriber does not read, still runs (al-testrun `al_runner.rs` `Steps::before`).
+NL Rows Tests B::ReadsNothingB	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
