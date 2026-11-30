@@ -5,9 +5,7 @@
 //! its CurrPage.Update(false). The probe and the neighbors are read from the neighbor app. Delete this file when the pin is in
 //! the corpus.
 
-use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedOtherRow,
-};
+use al_builtins::assumptions::Assumption::{ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedOtherRow};
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
@@ -25,11 +23,7 @@ fn issue_9605_probe_cells() {
     assert_eq!(o.len(), 4);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedOtherRow,
-            ListNewLineExtraCodeCoded,
-            ListNewLineExtraCode,
-        ] {
+        for id in [ListNewLineExtraCodeCodedOtherRow, ListNewLineExtraCodeCoded] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }

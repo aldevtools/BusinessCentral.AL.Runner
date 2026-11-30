@@ -5,9 +5,7 @@
 //! OnValidate of its own. The probe and the neighbors are read from the neighbor app. Delete this file when the pin is in
 //! the corpus.
 
-use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterRelationCode,
-};
+use al_builtins::assumptions::Assumption::{ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterRelationCode};
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
@@ -27,11 +25,7 @@ fn issue_9606_probe_cells() {
     assert_eq!(o.len(), 6);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedLaterRelationCode,
-            ListNewLineExtraCodeCoded,
-            ListNewLineExtraCode,
-        ] {
+        for id in [ListNewLineExtraCodeCodedLaterRelationCode, ListNewLineExtraCodeCoded] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }

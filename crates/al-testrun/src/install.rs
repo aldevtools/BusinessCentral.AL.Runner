@@ -1268,11 +1268,10 @@ fn cross_app_order(
     };
     let mut out = Vec::new();
     for event in COMPANY_OPEN_EVENTS {
-        let subs: Vec<(u32, Closure)> =
-            company_trigger_subscribers(lowered, events, event, &installed_in_session)
-                .into_iter()
-                .map(|(o, r)| (objs[o].app, closure(lowered, o, r)))
-                .collect();
+        let subs: Vec<(u32, Closure)> = company_trigger_subscribers(lowered, events, event, &installed_in_session)
+            .into_iter()
+            .map(|(o, r)| (objs[o].app, closure(lowered, o, r)))
+            .collect();
         let mut hit = vec![false; subs.len()];
         for i in 0..subs.len() {
             for j in i + 1..subs.len() {
