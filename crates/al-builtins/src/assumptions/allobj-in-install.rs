@@ -4,7 +4,7 @@ AllobjInInstall => {
     tests: "No Microsoft test. Corpus PR 1608 (merged as 047751c5 on corpus master, not in the pinned corpus; al-runner issues 9807 and 6924): green on the corpus CI legs 27.5, 28.5 and 29.0 (observe run 46119481570, the same on all three).",
     probe: "Corpus PR 1608, tests/al-language/install-upgrade/install-triggers/Y79InstallUnrelated.al (codeunit 94170 \"LT Y79 Install Unrelated\"), fixtures tests/al-language-xapp-a/AllObjInstallXa.al (hub 94693), xapp-b/AllObjInstallXb.al and xapp-d/AllObjInstallXd.al: AoCheck (:751-797) through AllObjInstall_A/B/D_db and _co (:826-859): Get by Table, TableData and Codeunit of the installing app, of an app installed before it and of one installed after it (B and D have no dependency path to each other), in both tables; FindSet filtered on Object Type and Object ID (AllObjInstallXa.al TryPackages); Count filtered on App Package ID against the test session (TryCounts); AllObjInstall_Order (:803) and AllObjInstall_TestSession (:864).",
     awaiting: Awaiting {
-        issues: &[9807],
+        issues: &[6924, 9807],
         cases: &[
             r#"corpus-pr1608:"LT Y79 Install Unrelated"/AllObjInstall_A_db"#,
             r#"corpus-pr1608:"LT Y79 Install Unrelated"/AllObjInstall_A_co"#,
