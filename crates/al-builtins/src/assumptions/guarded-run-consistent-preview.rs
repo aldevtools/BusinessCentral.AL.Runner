@@ -5,7 +5,7 @@ GuardedRunConsistentPreview => {
     probe: "Corpus PR 1709 (open; branch al-runtime-rs-staging-preview-args-9469; commit 9f6ebb6c3, corpus CI green; every cell passes on BC major 27 minor 5, major 28 minor 5 and major 29 minor 0 locally (verify 577 of 577)), tests/al-language/errors/ConsistentGuardedRunPreviewArgs.al: Doc_Order_Again :2191 to Doc_InvoiceTpFilter_AgainLifted :2326, A3_ThreeKey_ReleasedThenHeld :2341, A3_ThreeKeyInvt_ReleasedThenHeld :2356, S2_KeyFirst_AgainThenHeld :2371, S2_KeyFirst_StartAgainThenHeld :2386, D_NoFilter_CommitProhibited :2401, Post_InvoiceCard_CommitThenFieldError :2416, Post_InvoiceCard_TwoCommitsThenFieldError :2431, Post_InvoiceCard_CommitAfterLiftThenFieldError :2446, Doc_Order_AgainLiftedTwoVars :2461 to Doc_InvoiceTpFilter_AgainLiftedTwoHolders :2596, Doc_Invoice_AgainLiftedTwoHoldersInterleaved :2611, Doc_Invoice_AgainLiftedTwoVarsTwoRows :2626, Post_InvoiceCard_CommitThenFieldErrorOtherVariable :2641 to Post_InvoiceCard_CommitAfterLiftThenFieldErrorOtherHolder :2716; the 192 OV cells of codeunit 88480 GRV OV Steps :1350, OV_Preview_* :3082-:4601 and OV_Post_* :4618-:6138.",
     awaiting: Awaiting {
         issues: &[9469],
-        files: &["tests/al-language/errors/ConsistentGuardedRunPreviewArgs.al"],
+        cases: &[r#"corpus-pr1709:"GRV Tests""#],
         since: "2026-11-29",
     },
 }

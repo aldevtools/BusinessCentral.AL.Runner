@@ -5,7 +5,7 @@ GuardedRunConsistentPreviewPosting => {
     probe: "Corpus PR 1709 (open; branch al-runtime-rs-staging-preview-args-9469; commit 9f6ebb6c3, corpus CI green; every cell passes on BC major 27 minor 5, major 28 minor 5 and major 29 minor 0 locally (verify 577 of 577)), tests/al-language/errors/ConsistentGuardedRunPreviewArgs.al: the 331 OVP cells, OVP_A3Invt_* :6154-:7946 (shape 2 with Invt. Put-away), OVP_S2_* :7962-:9754 (shape 3) and OVP_NoFilter_* :9770-:11434 (shape 4), codeunit 88481 GRV GV Post :1633: the OV kinds on locals, on codeunit globals of an instance held in the run and on temporary records leave the end of the run as with no such use. Not measured: shape 2 with Put-away, other methods and argument counts, the run codeunit's own globals.",
     awaiting: Awaiting {
         issues: &[9469],
-        files: &["tests/al-language/errors/ConsistentGuardedRunPreviewArgs.al"],
+        cases: &[r#"corpus-pr1709:"GRV Tests""#],
         since: "2026-11-30",
     },
 }
