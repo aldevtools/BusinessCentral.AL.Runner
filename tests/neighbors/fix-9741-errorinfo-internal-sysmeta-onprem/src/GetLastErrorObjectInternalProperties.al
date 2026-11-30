@@ -7,7 +7,7 @@
 // produced.
 // Facts: GetLastErrorObject after an Internal ErrorInfo with a Message and one enum property set to a value other than a fresh
 // ErrorInfo's: every member of DataClassification other than CustomerContent and every member of Verbosity other than Error
-// (SystemMetadata and Verbose also by assignment and set after ErrorType); and with no property set: with a Message, without one,
+// (each set before ErrorType and each set after it; SystemMetadata and Verbose also by assignment); and with no property set: with a Message, without one,
 // and with a DetailedMessage. Ids are written as h, as in ErrorInfoInternalText.al.
 //   - After asserterror Error(EI), after a [TryFunction] that returns false, after Codeunit.Run of an instance that returns false,
 //     after a non-collectible one raised while the collecting scope holds a collected Client error, after the end of a collecting
@@ -101,8 +101,8 @@ codeunit 95312 "LT EIP Last Error Object"
 
     // A fresh ErrorInfo with a Message, the one enum property of Kind set to a value other than a fresh ErrorInfo's (every member
     // other than the fresh one), ErrorType Internal and the given Collectible, in the order the repro of al-runner issue
-    // 9741 sets them. The Kinds are those of ErrorInfoInternalTextProperties.al: 0 none, 1 to 12 the enum members, 13 and 14
-    // SystemMetadata and Verbose set after ErrorType, 115 no Message, 116 a DetailedMessage.
+    // 9741 sets them. The Kinds are those of ErrorInfoInternalTextProperties.al: 0 none, 1 to 12 the enum members, 13 to 22
+    // every member set after ErrorType, 115 no Message, 116 a DetailedMessage.
     local procedure Build(Kind: Integer; Collectible: Boolean): ErrorInfo
     var
         EI: ErrorInfo;
@@ -143,6 +143,22 @@ codeunit 95312 "LT EIP Last Error Object"
                 EI.DataClassification(DataClassification::SystemMetadata);
             14:
                 EI.Verbosity(Verbosity::Verbose);
+            15:
+                EI.DataClassification(DataClassification::ToBeClassified);
+            16:
+                EI.DataClassification(DataClassification::EndUserIdentifiableInformation);
+            17:
+                EI.DataClassification(DataClassification::AccountData);
+            18:
+                EI.DataClassification(DataClassification::EndUserPseudonymousIdentifiers);
+            19:
+                EI.DataClassification(DataClassification::OrganizationIdentifiableInformation);
+            20:
+                EI.Verbosity(Verbosity::Critical);
+            21:
+                EI.Verbosity(Verbosity::Warning);
+            22:
+                EI.Verbosity(Verbosity::Normal);
         end;
         EI.Collectible(Collectible);
         exit(EI);
@@ -1078,6 +1094,390 @@ codeunit 95312 "LT EIP Last Error Object"
         Observer: Codeunit "Probe Observer";
     begin
         ObservePaths(Observer, 116);
+        Observer.Expect('type', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException');
+        Observer.Expect('inner is null', 'Yes');
+        Observer.Expect('base', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException | Yes');
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raise ids', 'Yes | Yes');
+        Observer.Expect('raise tostring', 'Yes');
+        Observer.Expect('try result', 'No');
+        Observer.Expect('try', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('try ids', 'Yes | Yes');
+        Observer.Expect('try tostring', 'Yes');
+        Observer.Expect('run result', 'No');
+        Observer.Expect('run', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run ids', 'Yes | Yes');
+        Observer.Expect('run tostring', 'Yes');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held ids', 'Yes | Yes');
+        Observer.Expect('held tostring', 'Yes');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave ids', 'Yes | Yes');
+        Observer.Expect('leave tostring', 'Yes');
+        Observer.Expect('testfield returned', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield returned ids', 'Yes | Yes');
+        Observer.Expect('testfield returned tostring', 'Yes');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('collected again leave ids', 'Yes | Yes');
+        Observer.Expect('collected again leave tostring', 'Yes');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again ids', 'Yes | Yes');
+        Observer.Expect('raised again tostring', 'Yes');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield ids', 'Yes | Yes');
+        Observer.Expect('testfield tostring', 'Yes');
+        Observer.Expect('testfield value', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value ids', 'Yes | Yes');
+        Observer.Expect('testfield value tostring', 'Yes');
+        Observer.Expect('nested', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested ids', 'Yes | Yes');
+        Observer.Expect('nested tostring', 'Yes');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_ToBeClassifiedAfterErrorType_LastErrorObject()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 15);
+        Observer.Expect('type', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException');
+        Observer.Expect('inner is null', 'Yes');
+        Observer.Expect('base', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException | Yes');
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raise ids', 'Yes | Yes');
+        Observer.Expect('raise tostring', 'Yes');
+        Observer.Expect('try result', 'No');
+        Observer.Expect('try', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('try ids', 'Yes | Yes');
+        Observer.Expect('try tostring', 'Yes');
+        Observer.Expect('run result', 'No');
+        Observer.Expect('run', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run ids', 'Yes | Yes');
+        Observer.Expect('run tostring', 'Yes');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held ids', 'Yes | Yes');
+        Observer.Expect('held tostring', 'Yes');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave ids', 'Yes | Yes');
+        Observer.Expect('leave tostring', 'Yes');
+        Observer.Expect('testfield returned', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield returned ids', 'Yes | Yes');
+        Observer.Expect('testfield returned tostring', 'Yes');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('collected again leave ids', 'Yes | Yes');
+        Observer.Expect('collected again leave tostring', 'Yes');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again ids', 'Yes | Yes');
+        Observer.Expect('raised again tostring', 'Yes');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield ids', 'Yes | Yes');
+        Observer.Expect('testfield tostring', 'Yes');
+        Observer.Expect('testfield value', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value ids', 'Yes | Yes');
+        Observer.Expect('testfield value tostring', 'Yes');
+        Observer.Expect('nested', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested ids', 'Yes | Yes');
+        Observer.Expect('nested tostring', 'Yes');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_EndUserIdentifiableAfterErrorType_LastErrorObject()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 16);
+        Observer.Expect('type', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException');
+        Observer.Expect('inner is null', 'Yes');
+        Observer.Expect('base', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException | Yes');
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raise ids', 'Yes | Yes');
+        Observer.Expect('raise tostring', 'Yes');
+        Observer.Expect('try result', 'No');
+        Observer.Expect('try', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('try ids', 'Yes | Yes');
+        Observer.Expect('try tostring', 'Yes');
+        Observer.Expect('run result', 'No');
+        Observer.Expect('run', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run ids', 'Yes | Yes');
+        Observer.Expect('run tostring', 'Yes');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held ids', 'Yes | Yes');
+        Observer.Expect('held tostring', 'Yes');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave ids', 'Yes | Yes');
+        Observer.Expect('leave tostring', 'Yes');
+        Observer.Expect('testfield returned', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield returned ids', 'Yes | Yes');
+        Observer.Expect('testfield returned tostring', 'Yes');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('collected again leave ids', 'Yes | Yes');
+        Observer.Expect('collected again leave tostring', 'Yes');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again ids', 'Yes | Yes');
+        Observer.Expect('raised again tostring', 'Yes');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield ids', 'Yes | Yes');
+        Observer.Expect('testfield tostring', 'Yes');
+        Observer.Expect('testfield value', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value ids', 'Yes | Yes');
+        Observer.Expect('testfield value tostring', 'Yes');
+        Observer.Expect('nested', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested ids', 'Yes | Yes');
+        Observer.Expect('nested tostring', 'Yes');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_AccountDataAfterErrorType_LastErrorObject()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 17);
+        Observer.Expect('type', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException');
+        Observer.Expect('inner is null', 'Yes');
+        Observer.Expect('base', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException | Yes');
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raise ids', 'Yes | Yes');
+        Observer.Expect('raise tostring', 'Yes');
+        Observer.Expect('try result', 'No');
+        Observer.Expect('try', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('try ids', 'Yes | Yes');
+        Observer.Expect('try tostring', 'Yes');
+        Observer.Expect('run result', 'No');
+        Observer.Expect('run', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run ids', 'Yes | Yes');
+        Observer.Expect('run tostring', 'Yes');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held ids', 'Yes | Yes');
+        Observer.Expect('held tostring', 'Yes');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave ids', 'Yes | Yes');
+        Observer.Expect('leave tostring', 'Yes');
+        Observer.Expect('testfield returned', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield returned ids', 'Yes | Yes');
+        Observer.Expect('testfield returned tostring', 'Yes');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('collected again leave ids', 'Yes | Yes');
+        Observer.Expect('collected again leave tostring', 'Yes');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again ids', 'Yes | Yes');
+        Observer.Expect('raised again tostring', 'Yes');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield ids', 'Yes | Yes');
+        Observer.Expect('testfield tostring', 'Yes');
+        Observer.Expect('testfield value', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value ids', 'Yes | Yes');
+        Observer.Expect('testfield value tostring', 'Yes');
+        Observer.Expect('nested', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested ids', 'Yes | Yes');
+        Observer.Expect('nested tostring', 'Yes');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_EndUserPseudonymousAfterErrorType_LastErrorObject()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 18);
+        Observer.Expect('type', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException');
+        Observer.Expect('inner is null', 'Yes');
+        Observer.Expect('base', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException | Yes');
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raise ids', 'Yes | Yes');
+        Observer.Expect('raise tostring', 'Yes');
+        Observer.Expect('try result', 'No');
+        Observer.Expect('try', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('try ids', 'Yes | Yes');
+        Observer.Expect('try tostring', 'Yes');
+        Observer.Expect('run result', 'No');
+        Observer.Expect('run', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run ids', 'Yes | Yes');
+        Observer.Expect('run tostring', 'Yes');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held ids', 'Yes | Yes');
+        Observer.Expect('held tostring', 'Yes');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave ids', 'Yes | Yes');
+        Observer.Expect('leave tostring', 'Yes');
+        Observer.Expect('testfield returned', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield returned ids', 'Yes | Yes');
+        Observer.Expect('testfield returned tostring', 'Yes');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('collected again leave ids', 'Yes | Yes');
+        Observer.Expect('collected again leave tostring', 'Yes');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again ids', 'Yes | Yes');
+        Observer.Expect('raised again tostring', 'Yes');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield ids', 'Yes | Yes');
+        Observer.Expect('testfield tostring', 'Yes');
+        Observer.Expect('testfield value', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value ids', 'Yes | Yes');
+        Observer.Expect('testfield value tostring', 'Yes');
+        Observer.Expect('nested', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested ids', 'Yes | Yes');
+        Observer.Expect('nested tostring', 'Yes');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_OrganizationIdentifiableAfterErrorType_LastErrorObject()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 19);
+        Observer.Expect('type', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException');
+        Observer.Expect('inner is null', 'Yes');
+        Observer.Expect('base', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException | Yes');
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raise ids', 'Yes | Yes');
+        Observer.Expect('raise tostring', 'Yes');
+        Observer.Expect('try result', 'No');
+        Observer.Expect('try', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('try ids', 'Yes | Yes');
+        Observer.Expect('try tostring', 'Yes');
+        Observer.Expect('run result', 'No');
+        Observer.Expect('run', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run ids', 'Yes | Yes');
+        Observer.Expect('run tostring', 'Yes');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held ids', 'Yes | Yes');
+        Observer.Expect('held tostring', 'Yes');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave ids', 'Yes | Yes');
+        Observer.Expect('leave tostring', 'Yes');
+        Observer.Expect('testfield returned', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield returned ids', 'Yes | Yes');
+        Observer.Expect('testfield returned tostring', 'Yes');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('collected again leave ids', 'Yes | Yes');
+        Observer.Expect('collected again leave tostring', 'Yes');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again ids', 'Yes | Yes');
+        Observer.Expect('raised again tostring', 'Yes');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield ids', 'Yes | Yes');
+        Observer.Expect('testfield tostring', 'Yes');
+        Observer.Expect('testfield value', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value ids', 'Yes | Yes');
+        Observer.Expect('testfield value tostring', 'Yes');
+        Observer.Expect('nested', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested ids', 'Yes | Yes');
+        Observer.Expect('nested tostring', 'Yes');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Verbosity_CriticalAfterErrorType_LastErrorObject()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 20);
+        Observer.Expect('type', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException');
+        Observer.Expect('inner is null', 'Yes');
+        Observer.Expect('base', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException | Yes');
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raise ids', 'Yes | Yes');
+        Observer.Expect('raise tostring', 'Yes');
+        Observer.Expect('try result', 'No');
+        Observer.Expect('try', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('try ids', 'Yes | Yes');
+        Observer.Expect('try tostring', 'Yes');
+        Observer.Expect('run result', 'No');
+        Observer.Expect('run', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run ids', 'Yes | Yes');
+        Observer.Expect('run tostring', 'Yes');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held ids', 'Yes | Yes');
+        Observer.Expect('held tostring', 'Yes');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave ids', 'Yes | Yes');
+        Observer.Expect('leave tostring', 'Yes');
+        Observer.Expect('testfield returned', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield returned ids', 'Yes | Yes');
+        Observer.Expect('testfield returned tostring', 'Yes');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('collected again leave ids', 'Yes | Yes');
+        Observer.Expect('collected again leave tostring', 'Yes');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again ids', 'Yes | Yes');
+        Observer.Expect('raised again tostring', 'Yes');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield ids', 'Yes | Yes');
+        Observer.Expect('testfield tostring', 'Yes');
+        Observer.Expect('testfield value', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value ids', 'Yes | Yes');
+        Observer.Expect('testfield value tostring', 'Yes');
+        Observer.Expect('nested', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested ids', 'Yes | Yes');
+        Observer.Expect('nested tostring', 'Yes');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Verbosity_WarningAfterErrorType_LastErrorObject()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 21);
+        Observer.Expect('type', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException');
+        Observer.Expect('inner is null', 'Yes');
+        Observer.Expect('base', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException | Yes');
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raise ids', 'Yes | Yes');
+        Observer.Expect('raise tostring', 'Yes');
+        Observer.Expect('try result', 'No');
+        Observer.Expect('try', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('try ids', 'Yes | Yes');
+        Observer.Expect('try tostring', 'Yes');
+        Observer.Expect('run result', 'No');
+        Observer.Expect('run', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run ids', 'Yes | Yes');
+        Observer.Expect('run tostring', 'Yes');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held ids', 'Yes | Yes');
+        Observer.Expect('held tostring', 'Yes');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave ids', 'Yes | Yes');
+        Observer.Expect('leave tostring', 'Yes');
+        Observer.Expect('testfield returned', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield returned ids', 'Yes | Yes');
+        Observer.Expect('testfield returned tostring', 'Yes');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('collected again leave ids', 'Yes | Yes');
+        Observer.Expect('collected again leave tostring', 'Yes');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again ids', 'Yes | Yes');
+        Observer.Expect('raised again tostring', 'Yes');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield ids', 'Yes | Yes');
+        Observer.Expect('testfield tostring', 'Yes');
+        Observer.Expect('testfield value', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value ids', 'Yes | Yes');
+        Observer.Expect('testfield value tostring', 'Yes');
+        Observer.Expect('nested', 'An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested ids', 'Yes | Yes');
+        Observer.Expect('nested tostring', 'Yes');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Verbosity_NormalAfterErrorType_LastErrorObject()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 22);
         Observer.Expect('type', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException');
         Observer.Expect('inner is null', 'Yes');
         Observer.Expect('base', 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException | Yes');

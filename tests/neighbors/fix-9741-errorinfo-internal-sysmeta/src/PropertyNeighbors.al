@@ -76,6 +76,31 @@ codeunit 77485 "NB EIP Neighbors"
         Check(GetLastErrorText(), 'bare');
     end;
 
+    // An enum member other than SystemMetadata and Verbose set after ErrorType (corpus PR 1724 measures every member both ways).
+    [Test]
+    procedure AccountData_AfterErrorType_Bare()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('neighbor internal');
+        EI.ErrorType := ErrorType::Internal;
+        EI.DataClassification := DataClassification::AccountData;
+        asserterror Error(EI);
+        Check(GetLastErrorText(), 'bare');
+    end;
+
+    [Test]
+    procedure Critical_AfterErrorType_Bare()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('neighbor internal');
+        EI.ErrorType := ErrorType::Internal;
+        EI.Verbosity := Verbosity::Critical;
+        asserterror Error(EI);
+        Check(GetLastErrorText(), 'bare');
+    end;
+
     // Two enum properties set: measured on the raised text only, so every path keeps main's answer.
     [Test]
     procedure SystemMetadataAndVerbose_Raised_Braced()

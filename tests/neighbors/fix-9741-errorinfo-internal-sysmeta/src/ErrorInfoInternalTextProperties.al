@@ -8,8 +8,8 @@
 // without that property. Ids are written as h, as in ErrorInfoInternalText.al: 36 characters, lower case hex with dashes, NO braces.
 //   - The *_EveryPath tests: every member of DataClassification other than CustomerContent (ToBeClassified,
 //     EndUserIdentifiableInformation, AccountData, EndUserPseudonymousIdentifiers, OrganizationIdentifiableInformation,
-//     SystemMetadata) and every member of Verbosity other than Error (Critical, Warning, Normal, Verbose), set before ErrorType;
-//     SystemMetadata and Verbose also by assignment and set after ErrorType; and with no property set: with a Message, without one,
+//     SystemMetadata) and every member of Verbosity other than Error (Critical, Warning, Normal, Verbose), each set before ErrorType
+//     and each set after it (the *AfterErrorType_EveryPath tests); SystemMetadata and Verbose also by assignment; and with no property set: with a Message, without one,
 //     and with a DetailedMessage. On every path:
 //     - raised not collectible: after asserterror, a [TryFunction] that returns false, Codeunit.Run of an instance that returns
 //       false, and while the collecting scope holds a collected Client error: the generic text, a backslash, 'Correlation ID: '
@@ -30,6 +30,7 @@
 //     CustomDimensions (one entry, or only read), one AddAction, one AddNavigationAction, and SystemMetadata together with a
 //     DetailedMessage, without a Message or with Verbose: raised not collectible under asserterror, the same backslash text, code
 //     Dialog; GetLastErrorText(true) the personal data removed text. Only that path was measured for these.
+//   The order of the setters makes no difference: each member set after ErrorType gives what it gives set before it.
 //   Not measured here: two properties other than SystemMetadata and Verbose set together, other values of the open-valued
 //   properties, ErrorInfo.Create with a record, and the failure text read in a TestRunner's OnAfterTestRun (a test cannot run a
 //   TestRunner codeunit, see ErrorInfoInternalText.al).
@@ -106,7 +107,7 @@ codeunit 77480 "LT EIP Internal Props"
 
     // A fresh ErrorInfo with a Message, the one property of Kind set to a value other than a fresh ErrorInfo's, ErrorType Internal
     // and the given Collectible, set in the order the repro of al-runner issue 9741 sets them. Kind 0 sets none, kinds 1 to 12 are
-    // enum values (every member other than the fresh one), 13 and 14 SystemMetadata and Verbose set after ErrorType, 101 to 114
+    // enum values (every member other than the fresh one), 13 to 22 each member of kinds 1 to 12 set after ErrorType, 101 to 114
     // other properties and combinations, 115 no Message and 116 a DetailedMessage with no other property.
     local procedure Build(Kind: Integer; Collectible: Boolean): ErrorInfo
     var
@@ -185,12 +186,28 @@ codeunit 77480 "LT EIP Internal Props"
                 EI.DetailedMessage('detail of the internal error');
         end;
         EI.ErrorType(ErrorType::Internal);
-        // Kinds 13 and 14 set the property after ErrorType.
+        // Kinds 13 to 22 set the property after ErrorType.
         case Kind of
             13:
                 EI.DataClassification(DataClassification::SystemMetadata);
             14:
                 EI.Verbosity(Verbosity::Verbose);
+            15:
+                EI.DataClassification(DataClassification::ToBeClassified);
+            16:
+                EI.DataClassification(DataClassification::EndUserIdentifiableInformation);
+            17:
+                EI.DataClassification(DataClassification::AccountData);
+            18:
+                EI.DataClassification(DataClassification::EndUserPseudonymousIdentifiers);
+            19:
+                EI.DataClassification(DataClassification::OrganizationIdentifiableInformation);
+            20:
+                EI.Verbosity(Verbosity::Critical);
+            21:
+                EI.Verbosity(Verbosity::Warning);
+            22:
+                EI.Verbosity(Verbosity::Normal);
         end;
         EI.Collectible(Collectible);
         exit(EI);
@@ -1064,6 +1081,278 @@ codeunit 77480 "LT EIP Internal Props"
         Observer: Codeunit "Probe Observer";
     begin
         ObservePaths(Observer, 116);
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('raise true', '[no id] This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.');
+        Observer.Expect('try', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('collected', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('leave true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('second', '2 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested inner', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end id = inner id', 'Yes');
+        Observer.Expect('nested end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again', '1 | Yes');
+        Observer.Expect('testfield returned', '1 | Yes');
+        Observer.Expect('testfield returned end', 'Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('testfield value', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield value end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_ToBeClassifiedAfterErrorType_EveryPath()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 15);
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('raise true', '[no id] This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.');
+        Observer.Expect('try', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('collected', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('leave true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('second', '2 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested inner', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end id = inner id', 'Yes');
+        Observer.Expect('nested end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again', '1 | Yes');
+        Observer.Expect('testfield returned', '1 | Yes');
+        Observer.Expect('testfield returned end', 'Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('testfield value', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield value end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_EndUserIdentifiableAfterErrorType_EveryPath()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 16);
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('raise true', '[no id] This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.');
+        Observer.Expect('try', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('collected', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('leave true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('second', '2 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested inner', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end id = inner id', 'Yes');
+        Observer.Expect('nested end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again', '1 | Yes');
+        Observer.Expect('testfield returned', '1 | Yes');
+        Observer.Expect('testfield returned end', 'Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('testfield value', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield value end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_AccountDataAfterErrorType_EveryPath()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 17);
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('raise true', '[no id] This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.');
+        Observer.Expect('try', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('collected', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('leave true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('second', '2 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested inner', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end id = inner id', 'Yes');
+        Observer.Expect('nested end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again', '1 | Yes');
+        Observer.Expect('testfield returned', '1 | Yes');
+        Observer.Expect('testfield returned end', 'Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('testfield value', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield value end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_EndUserPseudonymousAfterErrorType_EveryPath()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 18);
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('raise true', '[no id] This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.');
+        Observer.Expect('try', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('collected', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('leave true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('second', '2 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested inner', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end id = inner id', 'Yes');
+        Observer.Expect('nested end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again', '1 | Yes');
+        Observer.Expect('testfield returned', '1 | Yes');
+        Observer.Expect('testfield returned end', 'Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('testfield value', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield value end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DataClassification_OrganizationIdentifiableAfterErrorType_EveryPath()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 19);
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('raise true', '[no id] This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.');
+        Observer.Expect('try', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('collected', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('leave true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('second', '2 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested inner', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end id = inner id', 'Yes');
+        Observer.Expect('nested end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again', '1 | Yes');
+        Observer.Expect('testfield returned', '1 | Yes');
+        Observer.Expect('testfield returned end', 'Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('testfield value', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield value end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Verbosity_CriticalAfterErrorType_EveryPath()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 20);
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('raise true', '[no id] This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.');
+        Observer.Expect('try', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('collected', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('leave true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('second', '2 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested inner', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end id = inner id', 'Yes');
+        Observer.Expect('nested end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again', '1 | Yes');
+        Observer.Expect('testfield returned', '1 | Yes');
+        Observer.Expect('testfield returned end', 'Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('testfield value', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield value end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Verbosity_WarningAfterErrorType_EveryPath()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 21);
+        Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('raise true', '[no id] This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.');
+        Observer.Expect('try', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('run', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('held', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('collected', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
+        Observer.Expect('leave true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('second', '2 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested inner', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('nested end id = inner id', 'Yes');
+        Observer.Expect('nested end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again', '1 | Yes');
+        Observer.Expect('testfield returned', '1 | Yes');
+        Observer.Expect('testfield returned end', 'Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('collected again leave', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes | [no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('raised again', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('raised again id = collected id', 'No');
+        Observer.Expect('testfield', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Expect('testfield value', '1 | An error has occurred. If the error persists, please contact your system administrator.\r\nCorrelation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
+        Observer.Expect('testfield value end', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Yes');
+        Observer.Expect('testfield value end true', '[no id] Message not shown because the NavBaseException constructor was used without privacy classification');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Verbosity_NormalAfterErrorType_EveryPath()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ObservePaths(Observer, 22);
         Observer.Expect('raise', 'An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh | Dialog');
         Observer.Expect('raise true', '[no id] This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId.');
         Observer.Expect('try', 'No | An error has occurred. If the error persists, please contact your system administrator.\Correlation ID=hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh');
