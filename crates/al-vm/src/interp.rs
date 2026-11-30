@@ -1743,6 +1743,11 @@ impl Session {
     ) -> Result<(), Signal> {
         let assign = how.assigns();
         self.connection_check(rc)?;
+        let write = match how {
+            Store::Assign => crate::consistent_marks::BufferWrite::FieldAssign,
+            _ => crate::consistent_marks::BufferWrite::Other,
+        };
+        self.note_write_after_consistent(rc, write);
         // The range check of the measured writers (`ops::field_write_range`); a `var` argument's write-back
         // (`Store::CallBack`; BC checks at the `:=` inside the callee, `FieldWrite::VarArgument` in
         // `var_decimal_field.rs`) and a builtin's keep main's store.
@@ -1940,6 +1945,7 @@ impl Session {
                             self.marked_wrote(&f.instance);
                             self.single_replaced(&f.instance, *i);
                         }
+                        self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::Other);
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
                         if let Some(why) = crate::records::copy_refused_mark(src) {
                             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
