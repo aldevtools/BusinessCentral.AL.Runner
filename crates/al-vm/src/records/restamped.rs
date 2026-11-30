@@ -95,10 +95,29 @@ impl Session {
         )
     }
 
+    /// Notes a read of table `t` through `rec` (in its company) for the row versions it sends (`note_read_for_row_versions`; `sends` when it is a
+    /// read that sends pending Inserts) and gives the row it sends the row version BC gives it (`renumber_sent_row`).
+    pub(crate) fn note_read_send(
+        &mut self,
+        cx: &AccessContext,
+        t: &TableDef,
+        rec: &Rc<RefCell<RecordState>>,
+        sends: bool,
+        method: RecordOp,
+        find_form: Option<&str>,
+    ) -> Result<(), Signal> {
+        let measured = self.measured_send_read(method, find_form, &rec.borrow());
+        let company = rec.borrow().company.clone();
+        match self.note_read_for_row_versions(t.object, &company, sends, measured) {
+            Some(renumber) => self.renumber_sent_row(cx, t, rec, renumber),
+            None => Ok(()),
+        }
+    }
+
     /// Gives the one row of table `t` whose SystemRowVersion is `old` the row version `new` a read send gave it
     /// (`renumbers_at_read_send`), in the store of the record `rec` that read, and notes it on the range of `restamped_rows`.
     /// The store change is no write of AL code: no trigger, event or write note.
-    pub(crate) fn renumber_sent_row(
+    fn renumber_sent_row(
         &mut self,
         cx: &AccessContext,
         t: &TableDef,
