@@ -2,11 +2,12 @@
 //! and the other one is reported as not executed when the test ends.
 //!
 //! Not in the pinned corpus. Assumption `shadowed-ui-handler` (al-runner issue 9712), from the probe of corpus PR 1710,
-//! tests/al-language-isolation-probe/src/RpP9TwoHandlers.al, measured on BC 29.0: `'MsgH1,MsgH2'` and `'MsgH2,MsgH1'` with one
-//! and with two Messages (:50-76), neither handler called (:78-83), `'CfmYes,CfmNo'` and `'CfmNo,CfmYes'` (:85-97). The Messages
-//! of the cells are raised by a local procedure of the test codeunit that the test method calls (:39-48), the Confirms by the
-//! test method itself (:89, :96). Which pair reaches here is decided before the test starts (al-testrun
-//! `runtime/handlers.rs` `shadowed_pair`). Entry points: `Session::check_shadowed_caller`, [`Unexecuted`].
+//! tests/al-language-isolation-probe/src/RpP9TwoHandlers.al, measured on BC 29.0 and, in the probe's review, on 27.5, 28.5
+//! and 29.0: `'MsgH1,MsgH2'` and `'MsgH2,MsgH1'` with one and with two Messages (:50-76), neither handler called (:78-83),
+//! `'CfmYes,CfmNo'` and `'CfmNo,CfmYes'` (:85-97). The Messages of the cells are raised by a local procedure of the test
+//! codeunit that the test method calls (:39-48), the Confirms by the test method itself (:89, :96). Which pair reaches here
+//! is decided before the test starts (al-testrun `runtime/handlers.rs` `shadowed_pair`). Entry points:
+//! `Session::check_shadowed_caller`, [`Unexecuted`].
 
 use crate::Session;
 use crate::ui::UiKind;

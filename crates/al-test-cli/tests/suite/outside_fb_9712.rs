@@ -1,8 +1,8 @@
 //! Two handlers of one kind bound to one test (al-runner issue 9712; corpus pull request 1710, open:
-//! tests/al-language-isolation-probe/src/RpP9TwoHandlers.al, measured on a local BC 29.0; only the Windows nightly runs that
-//! app). The first handler listed takes every call of its kind, and a test that ends without an error fails with
-//! "The following UI handlers were not executed: <names>" (assumption `shadowed-ui-handler`). The cells and the neighbors are
-//! read from the neighbor app. Delete this file when the pin is in the corpus.
+//! tests/al-language-isolation-probe/src/RpP9TwoHandlers.al, measured on a local BC 29.0, and on 27.5, 28.5 and 29.0 in its
+//! review; only the Windows nightly runs that app). The first handler listed takes every call of its kind, and a test that
+//! ends without an error fails with "The following UI handlers were not executed: <names>" (assumption
+//! `shadowed-ui-handler`). The cells and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{self, ShadowedUiHandler};
 use al_test_cli::report::Outcome;
@@ -61,7 +61,7 @@ fn of<'a>(o: &'a [(String, Outcome, Vec<Assumption>)], test: &str) -> &'a (Strin
         .unwrap_or_else(|| panic!("no outcome for {test}: {o:?}"))
 }
 
-/// Each cell ends as BC 29.0 read it: the first handler listed took the calls (else the test fails with its own error), and
+/// Each cell ends as BC read it: the first handler listed took the calls (else the test fails with its own error), and
 /// the test fails with the "not executed" text, the names in list order and joined by a comma alone, flagged.
 #[test]
 fn issue_9712_probe_cells() {
@@ -172,24 +172,23 @@ fn outcome_in<'a>(rt: &'a al_testrun::runtime::CorpusRuntime, test: &str) -> &'a
     &rt.results().iter().find(|t| t.test == test).expect("a result").outcome
 }
 
-/// The cells were read on BC 29 only: on 27 and 28 every cell keeps main's refusal; on 29 they are served.
+/// The cells were read on a local BC 27.5, 28.5 and 29.0 (corpus PR 1710 and its review): each major serves them alike.
 #[test]
-fn issue_9712_only_the_measured_major_is_served() {
-    for bc in ["27.5", "28.5"] {
+fn issue_9712_every_major_is_served() {
+    for bc in ["27.5", "28.5", "29.0"] {
         let rt = suite(Some(bc), false);
-        for test in ["OneMessage_H1First", "NeitherCalled", "Confirm_YesFirst"] {
-            match outcome_in(&rt, test) {
-                Outcome::NotRun(r) => assert!(r.contains("which one BC would bind is not pinned"), "{bc} {test}: {r}"),
-                other => panic!("{bc} {test}: {other:?}"),
-            }
-        }
+        assert_eq!(
+            *outcome_in(&rt, "NeitherCalled"),
+            Outcome::Fail(format!("{NOT_EXECUTED}MsgH1,MsgH2")),
+            "{bc}"
+        );
+        assert_eq!(
+            *outcome_in(&rt, "Confirm_YesFirst"),
+            Outcome::Fail(format!("{NOT_EXECUTED}CfmNo")),
+            "{bc}"
+        );
         assert_eq!(*outcome_in(&rt, "OneHandler_Control"), Outcome::Pass, "{bc}");
     }
-    let rt = suite(Some("29.0"), false);
-    assert_eq!(
-        *outcome_in(&rt, "NeitherCalled"),
-        Outcome::Fail(format!("{NOT_EXECUTED}MsgH1,MsgH2"))
-    );
 }
 
 /// In a session without a client (`--no-client`) the pair is not measured: refused before the test starts.
