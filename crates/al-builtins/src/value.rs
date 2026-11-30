@@ -933,7 +933,7 @@ pub struct HeldVersion {
 }
 
 /// One [`VersionEntry`]'s source: the version, how it reached the buffer, and the open transaction at that moment.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct VersionSource {
     /// The row version.
     pub version: i64,

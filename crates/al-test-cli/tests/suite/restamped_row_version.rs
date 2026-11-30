@@ -357,5 +357,8 @@ fn rows_sent_after_another_table_show_a_higher_row_version_and_kept_rows_keep_ma
 #[test]
 fn a_temporary_insert_between_unsent_rows_takes_mains_row_version() {
     let out = outcomes_in(SRC, "TT");
-    assert!(matches!(&out[..], [(t, Outcome::Pass)] if t == "TempBetweenUnsentRows"), "{out:?}");
+    assert!(
+        matches!(&out[..], [(t, Outcome::Pass)] if t == "TempBetweenUnsentRows"),
+        "{out:?}"
+    );
 }

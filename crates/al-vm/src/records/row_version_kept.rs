@@ -13,8 +13,7 @@ use crate::state::{PendingInsert, SentRow};
 use al_builtins::assumptions::{Assumption, assume};
 use al_data::AccessContext;
 
-/// The field id of SystemRowVersion.
-const ROW_VERSION: u32 = 2_000_000_005;
+use crate::hostvalues::SYSTEM_ROW_VERSION as ROW_VERSION;
 
 impl Session {
     /// The row version sent last: the last Commit's or the open transaction's.
@@ -38,7 +37,7 @@ impl Session {
 
     /// Whether field `pos` of table `t` holds the row version: SystemRowVersion, or an SQLTimestamp field, which takes the
     /// row version of every write (`sql_timestamp_after`).
-    fn shows_row_version(&self, t: &TableDef, pos: usize) -> bool {
+    pub(super) fn shows_row_version(&self, t: &TableDef, pos: usize) -> bool {
         t.fields.get(pos).is_some_and(|f| f.id == ROW_VERSION)
             || self.engine.table_facts[t.object as usize].sql_timestamp.contains(&pos)
     }

@@ -14,8 +14,7 @@ use crate::state::{PendingInsert, PendingRow, SentRow};
 use al_builtins::assumptions::{Assumption, assume};
 use al_data::AccessContext;
 
-/// The field id of SystemRowVersion.
-const ROW_VERSION: u32 = 2_000_000_005;
+use crate::hostvalues::SYSTEM_ROW_VERSION as ROW_VERSION;
 
 impl Session {
     /// An Insert of a row of `t` through `rec` in `cx`: a temporary record or a CRM table's row takes its row version now
@@ -33,9 +32,8 @@ impl Session {
             return self.bump_row_version(t, rec);
         }
         let i = t.fields.iter().position(|f| f.id == ROW_VERSION)?;
+        let v = self.main_row_version() + 1;
         let rv = &mut self.tx.open.row_versions;
-        let pending: i64 = rv.pending_inserts.iter().map(|p| p.rows.len() as i64).sum();
-        let v = self.next_row_version + pending + 1;
         rv.handed_out += 1;
         rv.provisional = Some((v, Rc::downgrade(rec), cx.clone()));
         let old = std::mem::replace(&mut rec.borrow_mut().fields[i], Value::BigInteger(v));
@@ -231,8 +229,7 @@ impl Session {
             return None;
         };
         let own = row.buffer.as_ptr() == Rc::as_ptr(rc);
-        let rows: usize = rv.pending_inserts.iter().map(|p| p.rows.len()).sum();
-        if (own, rows) == (true, 1) {
+        if (own, self.unsent_rows()) == (true, 1) {
             assume(Assumption::RestampedRowVersionInsertValue);
             self.send_pending(0);
             let (_, _, sent) = self.shown_row_version(&rc.borrow(), pos)?;
@@ -252,9 +249,7 @@ impl Session {
             return None;
         }
         let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref())?;
-        let shows = t.fields.get(pos).is_some_and(|f| f.id == ROW_VERSION)
-            || self.engine.table_facts[t.object as usize].sql_timestamp.contains(&pos);
-        match r.fields.get(pos).filter(|_| shows) {
+        match r.fields.get(pos).filter(|_| self.shows_row_version(t, pos)) {
             Some(&Value::BigInteger(v)) => Some((t.object, r.company.clone(), v)),
             _ => None,
         }
@@ -279,8 +274,8 @@ impl Session {
     /// The open transaction keeps main's numbering from here on (`read_provisional`): the pending rows keep their provisional
     /// values, the counter takes them, and the entries keep only their range.
     fn keep_main_numbering(&mut self) {
+        let rows = self.unsent_rows();
         let rv = &mut self.tx.open.row_versions;
-        let rows: i64 = rv.pending_inserts.iter().map(|p| p.rows.len() as i64).sum();
         for p in &mut rv.pending_inserts {
             p.rows.clear();
         }
@@ -293,15 +288,13 @@ impl Session {
     /// Every reader that asks whether code wrote, or that compares with a row version handed out, reads this one (write marks,
     /// `Database.LastUsedRowVersion`'s check of the open transaction, MinimumActiveRowVersion, install end).
     pub fn main_row_version(&self) -> i64 {
-        let rows: i64 = self
-            .tx
-            .open
-            .row_versions
-            .pending_inserts
-            .iter()
-            .map(|p| p.rows.len() as i64)
-            .sum();
-        self.next_row_version + rows
+        self.next_row_version + self.unsent_rows()
+    }
+
+    /// The inserted rows nothing sent yet, in every entry.
+    fn unsent_rows(&self) -> i64 {
+        let rv = &self.tx.open.row_versions;
+        rv.pending_inserts.iter().map(|p| p.rows.len() as i64).sum()
     }
 
     /// The open transaction ends with rows nothing sent (a rollback): the counter keeps their row versions, as main's did.
@@ -378,18 +371,9 @@ fn move_held_version(b: &mut RecordState, from: i64, to: i64) {
         o.version = to;
     }
     if let Some(e) = b.version_entry.0.as_mut().filter(|e| e.source.version == from) {
-        let s = &*e.source;
         e.source = Rc::new(al_builtins::value::VersionSource {
             version: to,
-            key: s.key.clone(),
-            how: s.how,
-            table_written: s.table_written,
-            company: s.company.clone(),
-            tests: s.tests,
-            commits: s.commits,
-            rollbacks: s.rollbacks,
-            writes: s.writes,
-            log: s.log,
+            ..(*e.source).clone()
         });
     }
     if let Some(r) = b.own_read.0.as_mut().filter(|r| r.version == Some(from)) {
