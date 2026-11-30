@@ -5,10 +5,7 @@ ClearAllWhseRegisterStore => {
     probe: "Corpus pull request 1619, tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseStore.al (test codeunit 86734: a TableNo register with a record filter, Labels and a codeunit that holds a SingleInstance codeunit holding a SingleInstance codeunit; a register with the scalar kinds and Labels beside a SingleInstance codeunit; a codeunit three levels below the register under a plain and under a SingleInstance branch; owner with a TableNo), green on every BC major the corpus runs. Merged, not yet pinned by a corpus bump.",
     awaiting: Awaiting {
         issues: &[9194, 9176, 9292],
-        files: &[
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseStore.al",
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitDeepFields.al",
-        ],
+        cases: &[r#"corpus-pr1619:"CSW Test""#, r#"corpus-pr1634:"CSF Test""#],
         since: "2026-11-27",
     },
 }

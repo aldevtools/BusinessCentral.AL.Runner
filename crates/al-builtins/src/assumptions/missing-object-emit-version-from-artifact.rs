@@ -5,7 +5,7 @@ MissingObjectEmitVersionFromArtifact => {
     probe: "Corpus PR 1716 (aldevtools/BusinessCentral.AL.Language.Tests, open), tests/al-language/errors/MissingObjectCaller.al: Nested_All and Direct_Query raise the missing xmlport and query texts on local Business Central of the majors 27, 28 and 29; the Probe Observer masks the number there. Still to measure: the number of the xmlport and query texts against the codeunit's (errors/last-error/EmitVersion.al:93-123 measures the four other kinds).",
     awaiting: Awaiting {
         issues: &[9715],
-        files: &["tests/al-language/errors/MissingObjectCaller.al::Nested_All"],
+        cases: &[r#"corpus-pr1716:"MOC Missing Caller Tests"/Nested_All"#],
         since: "2026-11-30",
     },
 }

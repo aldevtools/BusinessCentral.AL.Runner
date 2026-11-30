@@ -5,7 +5,7 @@ OptionFieldRefToTextField => {
     probe: "Pin the direct Text/Code field assignments in corpus PR 1464. Length errors are not measured and stay refused.",
     awaiting: Awaiting {
         issues: &[],
-        files: &["tests/al-language/types/variant/VariantEnumOptionToText.al::FieldRef_Value_OptionToTextAndCode_UsesCaption"],
+        cases: &[r#"corpus-pr1464:"LT VarNum Enum Option"/FieldRef_Value_OptionToTextAndCode_UsesCaption"#],
         since: "2026-11-19",
     },
 }

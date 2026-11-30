@@ -5,7 +5,7 @@ FieldRefValueExitParen => {
     probe: "Corpus PR 1727 (open), branch probe-fieldref-exit-paren. Refused, as not measured: a parenthesized exit into a Code or Text of any other field type, of an empty Code or Text and of a null Guid; into an Integer, a Boolean false, an empty Text, a Code of digits only and a null Guid; and all of these in another session language or on a major the corpus does not cover. Not touched: a parenthesized exit of any other field type into an Integer, and into any other number type, which convert as I := FR.Value() does (FvcTemporalIntoNumberPlaces.al:382; the probe's other Integer cells give that result).",
     awaiting: Awaiting {
         issues: &[9305],
-        files: &["tests/al-language/recordref-fieldref/fieldref-value-convert/FvcExitParen.al"],
+        cases: &[r#"corpus-pr1727:"LT FXP Paren Tests""#],
         since: "2026-11-30",
     },
 }

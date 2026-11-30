@@ -1443,7 +1443,7 @@ fn a_session_whose_login_is_not_raised_is_not_counted_as_no_key() {
 /// [`MAIN`] with the Company table, a table of the apps under test whose rows the database holds in company `Other`
 /// ([`OtherCompanyRows`]), a login subscriber that makes company `Other` and deletes it with its rows, and a test that
 /// makes the company again and reads its table there: a company deleted and made again starts empty
-/// (corpus:"Probe Chg Company Arm"/ChangeCompany_TriggerCompany_VariantAndInsertIntoEmptyTable_BQ; al-vm `store/companies.rs`
+/// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt; al-vm `store/companies.rs`
 /// `deleting_and_recreating_a_selected_backup_company_starts_empty`).
 const DELETES_A_COMPANY: &str = r#"
 table 2000000006 Company { DataPerCompany = false;

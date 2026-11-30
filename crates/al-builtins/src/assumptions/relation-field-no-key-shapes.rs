@@ -5,11 +5,11 @@ RelationFieldNoKeyShapes => {
     probe: "Open corpus PR 1688, tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al at a05f12d6, the five tests at the end of codeunit 75930 (:485-534; tables 75932-75934, :652-701), measured on a local Business Central and alike on every supported major in its CI. A NotBlank field in a pinned shape: no probe beyond corpus PR 1688's NotBlank cell.",
     awaiting: Awaiting {
         issues: &[8592],
-        files: &[
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_SourceFirstOfCodeIntegerKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_SourceFirstOfCodeIntegerKeyNotBlank",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_SourceSecondOfCodeIntegerKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_SourceIsWholeCodeKey",
+        cases: &[
+            r#"corpus-pr1688:"RFN Relation Field No Tests"/FieldTable_NoField_SourceFirstOfCodeIntegerKey"#,
+            r#"corpus-pr1688:"RFN Relation Field No Tests"/FieldTable_NoField_SourceFirstOfCodeIntegerKeyNotBlank"#,
+            r#"corpus-pr1688:"RFN Relation Field No Tests"/FieldTable_NoField_SourceSecondOfCodeIntegerKey"#,
+            r#"corpus-pr1688:"RFN Relation Field No Tests"/FieldTable_NoField_SourceIsWholeCodeKey"#,
         ],
         since: "2026-11-27",
     },

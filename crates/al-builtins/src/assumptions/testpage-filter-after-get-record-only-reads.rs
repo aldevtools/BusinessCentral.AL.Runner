@@ -5,7 +5,7 @@ TestpageFilterAfterGetRecordOnlyReads => {
     probe: "Probe queued (al-runner issue 8717): the cells of ListValidateFilterRefresh.al's page without OnAfterGetCurrRecord after Filter.SetFilter on one or no row left, then Last, First, Next or a read; OpenEdit and OpenView, a non-key field, more rows than the window, a Worksheet, and the twin page with OnAfterGetCurrRecord as the control; the log after each step and the row shown.",
     awaiting: Awaiting {
         issues: &[8717],
-        files: &["tests/al-language/pages/currpage/ListFilterAfterGetRecordReads.al"],
+        cases: &["no-open-probe:ListFilterAfterGetRecordReads"],
         since: "2026-11-29",
     },
 }

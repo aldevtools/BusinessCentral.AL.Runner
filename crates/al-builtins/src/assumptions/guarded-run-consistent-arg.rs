@@ -5,7 +5,7 @@ GuardedRunConsistentArg => {
     probe: "corpus PR 1658 (open, commit 41d343ec): tests/al-language/errors/ConsistentGuardedRunRecArg.al, codeunit 99574 \"GRA Tests\" (:814-:2126; green on a local BC of each supported major), the record argument kinds of errors/ConsistentGuardedRunRecFail.al for al-runner issues 9151, 9157, 9184, and the review shapes: a caller mark released before the run (:1616-:1706), a mark set by a temporary record (:1721-:1871), filter group 2 set in code (:1886-:1976), and the page's Rec, its copy, an assigned copy and a Worksheet page (:1991-:2126). Not in it yet (cells requested in its review): the lifted marks of clause (4); the outer run of a nested drop with a record argument of clause (5); a page's Rec with a mark set by a temporary record; a SetRange(Id) filter with a mark set by a temporary record; the page view filter set in code alone (filter group 2, one mark); the Worksheet page with one mark.",
     awaiting: Awaiting {
         issues: &[9151, 9157, 9184],
-        files: &["tests/al-language/errors/ConsistentGuardedRunRecArg.al"],
+        cases: &[r#"corpus-pr1658:"GRA Tests""#],
         since: "2026-11-28",
     },
 }

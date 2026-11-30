@@ -5,10 +5,7 @@ EnumPlainNameOutsideNamespace => {
     probe: "Corpus PR 1363 measures the cross-app forms (must-not-compile 3134: a Base Application enum; 3135: an enum of AL Language XApp A). The same-app form cannot be a must-not-compile case: a case is one file, and one file declares one namespace; it rests on the issue 7921 repro until the corpus can hold a case of two files of one app (al-runner issue 9675).",
     awaiting: Awaiting {
         issues: &[7921, 9675],
-        files: &[
-            "tests/must-not-compile/cases/3134-enum-plain-name-from-other-namespace-without-using.al",
-            "tests/must-not-compile/cases/3135-enum-plain-name-of-dependency-app-other-namespace.al",
-        ],
+        cases: &["must-not-compile:3134-enum-plain-name-from-other-namespace-without-using", "must-not-compile:3135-enum-plain-name-of-dependency-app-other-namespace"],
         since: "2026-11-12",
     },
 }

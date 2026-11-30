@@ -5,7 +5,7 @@ TransactionTypeCarriesToNextTest => {
     probe: "Probe queued (2026-11-29): a test method that sets Browse after a Commit and then fails, and the next test method reads the type at its start, saves it and sets it back after a Commit. The type after a test that ran to its end is pinned (corpus pull request 1488, TxTypeNextTestMethod.al TxN01 to TxN12).",
     awaiting: Awaiting {
         issues: &[8606],
-        files: &["tests/al-language/session-system/TxTypeNextTestMethod.al::TxN13_StartsWithTheTypeAFailedTestLeft"],
+        cases: &["no-open-probe:TxTypeNextTestAfterFailure"],
         since: "2026-11-29",
     },
 }

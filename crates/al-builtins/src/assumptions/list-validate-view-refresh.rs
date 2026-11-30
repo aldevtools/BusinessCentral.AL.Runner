@@ -5,10 +5,7 @@ ListValidateViewRefresh => {
     probe: "Corpus pull request 1518 (merged as 691b244d, not pinned yet), tests/al-language/pages/currpage/ListValidateFilterRefresh.al:815, :1444 and :1477 (page 97583, the reporter's steps at :1477), :832-:1088 and :1327-:1413 (page 97584). Measured on a local Business Central 29.1, 3 runs, and green in the corpus CI on every supported major. The read-only calls: corpus pull request 1529 (open), the same file :1795-:1890 (page 97583), :1909-:2118 (page 97584), two tests per point, on a local Business Central 29.1, 3 runs. Page 97498: corpus pull request 1535 (open), tests/al-language/pages/currpage/ListValidateViewReads.al:465 (the issue's cell), :496-:581 (AsInteger, AsDecimal, AsDate, AsTime, AsDateTime and AsBoolean on a control, OptionCount and GetOption on the Option control, and IsExpanded on the page, at the cell's three points), on a local Business Central 29.1, 3 runs; GetField by the Name control's id at :598-:632; the tree page 97499 (:650-:817) is measured but not run under this entry: CurrPage.Update in its control's OnValidate refuses (al-vm pages/validate_view_refresh.rs `tree_update_off_cells`). The cell :934 on page 97584 (the test's own filter, then Last) is not run under this entry either: its Last refuses (al-vm pages/filter.rs `refuse_last_after_filter_landing`). Not measured: other steps or calls, another number of rows, another key, sort, filter group or marks, other page or table code, a part, another open.",
     awaiting: Awaiting {
         issues: &[8698],
-        files: &[
-            "tests/al-language/pages/currpage/ListValidateFilterRefresh.al",
-            "tests/al-language/pages/currpage/ListValidateViewReads.al",
-        ],
+        cases: &[r#"corpus-pr1518:"LT RFU Tests""#, r#"corpus-pr1518:"LT RFU Edit Tests""#, r#"corpus-pr1535:"LT RVR Tests""#],
         since: "2026-11-22",
     },
 }

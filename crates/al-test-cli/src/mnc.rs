@@ -110,31 +110,40 @@ pub fn parse_case(name: &str, text: &str) -> Result<Case, String> {
 
 /// The cases of `dir` (the `cases` folder, or the folder that holds it), in file order.
 pub fn read_cases(dir: &Path) -> Result<Vec<Case>, String> {
-    let cases = if dir.join("cases").is_dir() {
-        dir.join("cases")
-    } else {
-        dir.to_path_buf()
-    };
+    let cases = cases_folder(dir);
     let mut files: Vec<PathBuf> = std::fs::read_dir(&cases)
         .map_err(|e| format!("{}: {e}", cases.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "al"))
         .collect();
     files.sort();
+    files.iter().map(|p| read_case_file(&cases, p)).collect()
+}
+
+/// The case `<stem>.al` of `dir` (the `cases` folder, or the folder that holds it).
+pub fn read_case(dir: &Path, stem: &str) -> Result<Case, String> {
+    let cases = cases_folder(dir);
+    read_case_file(&cases, &cases.join(format!("{stem}.al")))
+}
+
+fn cases_folder(dir: &Path) -> PathBuf {
+    if dir.join("cases").is_dir() {
+        dir.join("cases")
+    } else {
+        dir.to_path_buf()
+    }
+}
+
+/// The case in file `p` of the `cases` folder `cases`, with the corpus apps it depends on.
+fn read_case_file(cases: &Path, p: &Path) -> Result<Case, String> {
+    let name = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let mut case = parse_case(&name, &text)?;
     // The corpus apps sit next to the must-not-compile folder (`tests/al-language-xapp-a`, ...).
-    let tests = cases.parent().and_then(Path::parent);
-    files
-        .iter()
-        .map(|p| {
-            let name = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-            let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-            let mut case = parse_case(&name, &text)?;
-            if let Some(tests) = tests {
-                case.corpus_deps = crate::deps::corpus_apps_named(tests, &case.depends)?;
-            }
-            Ok(case)
-        })
-        .collect()
+    if let Some(tests) = cases.parent().and_then(Path::parent) {
+        case.corpus_deps = crate::deps::corpus_apps_named(tests, &case.depends)?;
+    }
+    Ok(case)
 }
 
 #[derive(Debug, Clone, PartialEq)]

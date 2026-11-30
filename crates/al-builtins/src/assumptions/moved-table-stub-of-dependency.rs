@@ -5,7 +5,7 @@ MovedTableStubOfDependency => {
     probe: "Still to write: the Moved stub of XApp B gets other field properties than XApp A's live table (the Base Application shape); a main app test inserts a row by name and reads it with Get and RecordRef.Open by id. The same-fields pair is pinned by corpus PR 1363 (MvMovedTableTests.al).",
     awaiting: Awaiting {
         issues: &[7914],
-        files: &["tests/al-language/table-objects/moved-tables/MvMovedTableTests.al::MovedStub_OtherFieldProperties"],
+        cases: &["no-open-probe:MvMovedStubOtherFieldProperties"],
         since: "2026-11-12",
     },
 }

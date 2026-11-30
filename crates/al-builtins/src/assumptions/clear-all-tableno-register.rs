@@ -5,9 +5,7 @@ ClearAllTableNoRegister => {
     probe: "Merged corpus pull request 1596 (merge commit d2552ce6), tests/al-language/codeunits/clear-instance/ClearSharedCodeunitTableNoRegister.al (test codeunit 86307: a TableNo register shared through a setter, written, only read, never called and run before the share, nested codeunits two to four levels deep, a cycle, owners with and without a TableNo), green on every BC version of its CI run. Not yet in the runner's corpus pin.",
     awaiting: Awaiting {
         issues: &[8964],
-        files: &[
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitTableNoRegister.al",
-        ],
+        cases: &[r#"corpus-pr1596:"CKT Register Test""#],
         since: "2026-11-26",
     },
 }

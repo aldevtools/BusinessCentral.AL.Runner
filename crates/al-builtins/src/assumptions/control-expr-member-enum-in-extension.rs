@@ -5,7 +5,7 @@ ControlExprMemberEnumInExtension => {
     probe: "testpage/CcVqMemberEnumProbe.al V9: a page extension that adds a field and an action with `ExtDir = ExtE.Mode::Beta` on Visible, Editable and Enabled, read after open, after GoToKey and after an action that sets ExtDir.",
     awaiting: Awaiting {
         issues: &[6924],
-        files: &["tests/al-language/testpage/CcVqMemberEnumProbe.al"],
+        cases: &["no-open-probe:CcVqMemberEnumProbe"],
         since: "2026-11-10",
     },
 }

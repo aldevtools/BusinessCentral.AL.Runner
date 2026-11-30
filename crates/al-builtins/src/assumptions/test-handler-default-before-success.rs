@@ -5,7 +5,7 @@ TestHandlerDefaultBeforeSuccess => {
     probe: "tests/al-language-xhandler-lib/XhLibHandler.al: a default handler in the XHandler Lib app logs Success in every callback of test codeunit 81599; BiTestHandlerSuccess.al BiTs_Z_Zz_DefaultHandlerSuccess reads that log.",
     awaiting: Awaiting {
         issues: &[7181],
-        files: &["tests/al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandlerSuccess.al::BiTs_Z_Zz_DefaultHandlerSuccess"],
+        cases: &[r#"corpus-pr1334:"LT BI HS Pass"/BiTs_Z_Zz_DefaultHandlerSuccess"#],
         since: "2026-11-12",
     },
 }

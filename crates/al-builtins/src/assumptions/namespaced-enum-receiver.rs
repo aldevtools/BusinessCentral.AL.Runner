@@ -5,7 +5,7 @@ NamespacedEnumReceiver => {
     probe: "Corpus PR 1363 is pinned (NqReceiverNoUsing.al, NqReceiverUsing.al). Wanted: a types test per shape the entry takes without a measurement (an unquoted enum name, quoted namespace parts, other letter case, a caller file without a namespace), tests/al-language/types/enum-option/NqReceiverShapes.al (al-runner issue 9673).",
     awaiting: Awaiting {
         issues: &[7920, 9673],
-        files: &["tests/al-language/types/enum-option/NqReceiverShapes.al"],
+        cases: &["no-open-probe:NqReceiverShapes"],
         since: "2026-11-12",
     },
 }

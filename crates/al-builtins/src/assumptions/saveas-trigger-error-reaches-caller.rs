@@ -5,9 +5,9 @@ SaveasTriggerErrorReachesCaller => {
     probe: "Pinned: tests/al-language/reports/layouts-saveas/SaveAsTriggerErrors.al (corpus pull request 1579): codeunit 77388 SaveAs_Word_* (Word layout), SaveAs_Rdlc_* (RDLC layout), the Xml calls of SaveAs_Excel_* (Excel layout) and of SaveAs_NoLayoutExtWord_* (no layout, an extension's Word layout), and codeunit 77395 SaveAs_RdlcExtColumn_*, SaveAs_WordExtColumn_* (a report extension that only adds a column), each site in six calls: Pdf, Word and Xml, as a statement inside Codeunit.Run and in the Boolean form, each followed by GetLastErrorCode and GetLastErrorText. Corpus pull request 1687 (open): tests/al-language/reports/layouts-saveas/SaveAsTriggerRequestPage.al, codeunit 77423 SaveAsReqPage_OnPreReport_HandlerError, SaveAsReqPage_OnPreReport_TriggerError, SaveAsReqPage_OnPostReport_HandlerError and SaveAsReqPage_OnPostReport_TriggerError: as Pdf and as Word in the Boolean form, false with the handler's or the trigger's error. Wanted: the same cells with the error raised in the trigger body itself, tests/al-language/reports/layouts-saveas/SaveAsTriggerBodyErrors.al (al-runner issue 9674).",
     awaiting: Awaiting {
         issues: &[8486, 9674],
-        files: &[
-            "tests/al-language/reports/layouts-saveas/SaveAsTriggerRequestPage.al",
-            "tests/al-language/reports/layouts-saveas/SaveAsTriggerBodyErrors.al",
+        cases: &[
+            r#"corpus-pr1687:"RPT SaveAsReqPage Tests""#,
+            "no-open-probe:SaveAsTriggerBodyErrors",
         ],
         since: "2026-11-27",
     },

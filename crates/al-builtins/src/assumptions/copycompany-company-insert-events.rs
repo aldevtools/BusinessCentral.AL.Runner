@@ -5,7 +5,7 @@ CopycompanyCompanyInsertEvents => {
     probe: "The corpus branch above on BC 27, 28 and 29 (the local verify of 27.5 and 28.5 had not finished). Not in the probe, still refused: a subscriber of OnBeforeInsertEvent that reads the destination company's rows or the Company table, writes a table or commits; a change of Name, Id, Business Profile Id or SystemId in OnBeforeInsertEvent; the global database triggers (OnDatabaseInsert) of the Company row during the copy (GetDatabaseTableTriggerSetup is cached per session, so the probe cannot measure it stably).",
     awaiting: Awaiting {
         issues: &[9370],
-        files: &["tests/al-language/session-system/company/CopyCompanyInsertEvents.al"],
+        cases: &["no-open-probe:CopyCompanyInsertEvents"],
         since: "2026-11-29",
     },
 }

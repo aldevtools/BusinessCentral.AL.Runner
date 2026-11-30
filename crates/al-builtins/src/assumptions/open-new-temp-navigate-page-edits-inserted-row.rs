@@ -5,7 +5,7 @@ OpenNewTempNavigatePageEditsInsertedRow => {
     probe: "OpenNewTempOnOpenPageRow.al's page 64863 with the page properties Caption, Permissions, `Extensible = false`, `Editable = true`, ApplicationArea and UsageCategory, and over a table with an OnValidate trigger on the field set and an OnDelete trigger: OpenNew, the value shown, SetValue, Close, the rows of the database table.",
     awaiting: Awaiting {
         issues: &[7811],
-        files: &["tests/al-language/pages/opennew-findrecord/OpenNewTempOnOpenPageRowProps.al"],
+        cases: &[r#"corpus-pr1696:"PGOP OpenNew Props Test""#],
         since: "2026-11-29",
     },
 }

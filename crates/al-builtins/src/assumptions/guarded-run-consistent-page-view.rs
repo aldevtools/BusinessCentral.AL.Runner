@@ -5,7 +5,7 @@ GuardedRunConsistentPageView => {
     probe: "Corpus PR 1622 (merged as ad2b36de, not yet in the pinned corpus), tests/al-language/errors/ConsistentGuardedRunPageConst.al (codeunit 99562): the Ends and PlainCommit cells :690-:1200, green in the PR's CI on every BC major the corpus runs.",
     awaiting: Awaiting {
         issues: &[9224],
-        files: &["tests/al-language/errors/ConsistentGuardedRunPageConst.al"],
+        cases: &[r#"corpus-pr1622:"GPC Tests""#],
         since: "2026-11-27",
     },
 }

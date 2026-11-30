@@ -5,7 +5,7 @@ PageHandlerCaughtErrorClose => {
     probe: "Probe queued (al-runner issue 8729): CemHandlerCaughtErrors.al's pages with OnOpenPage, OnAfterGetCurrRecord and a control's OnValidate that catch an error with asserterror before the handler raises or returns; the close's triggers, how the call ends and the rows, against the cells with nothing caught.",
     awaiting: Awaiting {
         issues: &[8729],
-        files: &["tests/al-language/pages/close-errors/CemTriggerCaughtTests.al"],
+        cases: &["no-open-probe:CemTriggerCaughtTests"],
         since: "2026-11-29",
     },
 }

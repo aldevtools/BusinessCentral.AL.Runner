@@ -5,7 +5,7 @@ ListNewLineWritesOtherTable => {
     probe: "Corpus pull request 1527 (merged), tests/al-language/pages/currpage/ListNewLineWritesOtherTable.al: the objects :19-315 and the cells :328-474, 11 tests (inserts of another table by the table field :328 and :342 and by the control :361 and :373, before Update(true) :386, modifies by the table field :398 and :411 and by the control :425, before the rewritten row :463; a write before the insert :438 and a delete :450, refused); and corpus pull request 1536 (open), the same file: the objects :747-909 and the cells :605-701 (Update(true) after the control's insert :605, after the table field's modify :617, after the control's modify :680 and after both inserting :693, both writing :642, a FlowField over the written table :666, the control's write next to the line's rewrite :630 and :654); 19 of 19 green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[8735],
-        files: &["tests/al-language/pages/currpage/ListNewLineWritesOtherTable.al"],
+        cases: &[r#"corpus-pr1527:"LT NW Tests""#],
         since: "2026-11-22",
     },
 }

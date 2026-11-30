@@ -5,7 +5,7 @@ BindingAfterFailedTest => {
     probe: "Corpus PR 1465 (merged 2026-11-19, in the pinned corpus), tests/al-language-isolation-probe/src/SqBindFailed.al cells P5a (a global binding survives the failed test; a second BindSubscription raises \"already been bound\"), P5b (a local binding ends with it) and P5c (UnbindSubscription in the next test), asserted by SqReader.al, measured on a local BC of each of the three supported majors, the same on each, under runners 61301 and 130450. The files are pinned, but the isolation oracle records none of their codeunits (al-runner issue 9676).",
     awaiting: Awaiting {
         issues: &[8337, 9676],
-        files: &["tests/al-language-isolation-probe/src/SqBindFailed.al", "tests/al-language-isolation-probe/src/SqReader.al"],
+        cases: &[r#"corpus-pr1465:"LT SQ P5 Global Binding""#, r#"corpus-pr1465:"LT SQ P5 Local Binding""#, r#"corpus-pr1465:"LT SQ P5 Unbind After Fail""#, r#"corpus-pr1465:"LT SQ Reader""#],
         since: "2026-11-19",
     },
 }
