@@ -300,7 +300,7 @@ impl Session {
     /// running.
     pub(crate) fn in_own_used_try(&self) -> bool {
         let top = (self.frames.last().copied()).zip(self.call_stack.last().map(|c| c.routine));
-        self.tx.assert_depth == 0
+        self.tx.assert_frames.is_empty()
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
     }
 
