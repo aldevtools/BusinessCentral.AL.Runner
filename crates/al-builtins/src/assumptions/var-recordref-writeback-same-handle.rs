@@ -5,7 +5,7 @@ VarRecordrefWritebackSameHandle => {
     probe: "Corpus pull request 1726 (open, branch probe-recref-var-8991), recordref-fieldref/recordref/RecordRefVarWriteBack.al, observed on local BC containers of all three supported majors, every cell the same: the caller of a `var` chain reads the row and filters a `var` event subscriber's GetTable gave (VarChainEventGetTableFilteredSeenByCaller, _UnfilteredSeenByCaller); an assigned alias reads the row a GetTable on the source gave, with and without a `var` chain (VarChainEventGetTableAssignedAliasOfCaller, SourceGetTableAssignedAliasNoVarControl); GetTable on an assigned alias in a `var` callee after an inner `var` call, a callee that assigns the `var` parameter, a `var` event subscriber's GetTable on an alias, GetTable on an alias after a `var` call handed the original back (AliasGetTableInVarCalleeAfterInnerVarCall, VarCalleeAssignsThenCallerGetTable, VarEventGetTableAssignedAlias, OriginalHandedBackThenAliasGetTable).",
     awaiting: Awaiting {
         issues: &[8991],
-        files: &["tests/al-language/recordref-fieldref/recordref/RecordRefVarWriteBack.al"],
+        cases: &[r#"corpus-pr1726:"REC RecRef VarWriteBack Tests""#],
         since: "2026-11-30",
     },
 }
