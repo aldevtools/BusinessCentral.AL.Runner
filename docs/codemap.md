@@ -432,7 +432,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (36 files): Record operations on the store for `Record.*`. Entry: `record_op_inner`. Files: `initial.rs`, `op_inner.rs`, `stale.rs`, `stale_rule.rs`, `restamped.rs`, `insert_buffer.rs`, `delete_all.rs`, `delete_all_order.rs`, `by_value_view.rs`, `nested_validate.rs`, `flowfield_key.rs`; filter errors in files named *filter*, xRec views in *xrec* files
+- `records/` (37 files): Record operations on the store for `Record.*`. Entry: `record_op_inner`. Files: `initial.rs`, `op_inner.rs`, `stale.rs`, `stale_rule.rs`, `temp_row_version.rs` (the SystemRowVersion AL code reads on a temporary row), `restamped.rs`, `insert_buffer.rs`, `delete_all.rs`, `delete_all_order.rs`, `by_value_view.rs`, `nested_validate.rs`, `flowfield_key.rs`; filter errors in files named *filter*, xRec views in *xrec* files
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.

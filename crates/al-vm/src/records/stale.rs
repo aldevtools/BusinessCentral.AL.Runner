@@ -541,7 +541,8 @@ impl Session {
     /// A temporary record of a table with an SQLTimestamp field never stamps: the field and SystemRowVersion keep what the buffer
     /// holds through Insert, Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned
     /// to the field), and Init keeps them (record/temporary/QrTempTimestamp.al:76-85, :111-115, :160-170, :221-226).
-    /// A temporary record of a table without one is not pinned and keeps its own row versions.
+    /// A temporary record of a table without one keeps its own row versions in the store; what AL code reads of them is owned by
+    /// `records/temp_row_version.rs`.
     pub(super) fn temp_never_stamps(&self, t: &TableDef, rec: &Rec) -> bool {
         rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
     }

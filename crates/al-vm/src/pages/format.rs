@@ -85,7 +85,7 @@ impl Session {
                 }
                 let rec = self.page_rec(st);
                 // SystemRowVersion of a temporary row (records/temp_row_version.rs).
-                let shown = self.shown_row_version(&rec.borrow(), pos);
+                let shown = self.shown_row_version_unpinned_reader(&rec.borrow(), pos);
                 let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
                 // A column the platform row leaves unknown is not shown.
                 if let Some(why) = v.unknown() {

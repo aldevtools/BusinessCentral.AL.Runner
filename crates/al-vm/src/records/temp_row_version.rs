@@ -15,8 +15,10 @@
 //! writes all come through `record_op_inner`. The reads:
 //! - the Record field read (`interp.rs`), `FieldRef.Value` (`refs.rs`) and a var or value parameter bound to the field (a
 //!   field read) ask [`Session::shown_row_version`];
-//! - TestField, FieldError, Format of a FieldRef (`recmeta.rs`) and a page control (`pages/format.rs`) read the field
-//!   through [`Session::with_shown_row_version`];
+//! - a page control (`pages/format.rs`) asks [`Session::shown_row_version_unpinned_reader`], and TestField, FieldError and
+//!   Format of a FieldRef (`recmeta.rs`) read the field through [`Session::with_shown_row_version`]; the TestField and
+//!   FieldError texts name the field `timestamp` ([`Session::shown_row_version_caption`]);
+//! - Init keeps the field ([`Session::init_keeps_row_version`]);
 //! - a find, Count, IsEmpty, DeleteAll or ModifyAll whose filters name the field, and whose key does not, runs on the
 //!   shown values ([`Session::show_held_versions`], `records.rs` `record_op`); CalcSums of the field raises
 //!   (`held_version_sum`).
@@ -29,8 +31,12 @@ use crate::records::RecordOp;
 use al_builtins::assumptions::{Assumption, assume};
 use al_data::{AccessContext, Store, memory::MemStore};
 
-/// The field id of SystemRowVersion.
-const ROW_VERSION: u32 = 2_000_000_005;
+use crate::refs::SYSTEM_ROW_VERSION_ID as ROW_VERSION;
+
+/// The position of SystemRowVersion in table `t`.
+fn row_version_pos(t: &TableDef) -> Option<usize> {
+    t.fields.iter().position(|f| f.id == ROW_VERSION)
+}
 
 /// What AL code reads for a row version a temporary write handed out.
 #[derive(Clone, Debug)]
@@ -51,8 +57,22 @@ impl Held {
 
 /// The row versions temporary writes handed out, as runs of consecutive versions with the same [`Held`], in ascending
 /// order: the session hands out row versions in ascending order, so a new one goes at the end.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct HeldVersions(Vec<(i64, i64, Held)>);
+
+/// The session's state lines (`login_image/fields.rs`) compare sessions by this form: the writer's address is left out, it
+/// differs from session to session and AL code never sees it.
+impl std::fmt::Debug for HeldVersions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list()
+            .entries(
+                self.0
+                    .iter()
+                    .map(|(start, end, h)| (start, end, h.shown, h.pinned, h.writer.1)),
+            )
+            .finish()
+    }
+}
 
 impl HeldVersions {
     fn note(&mut self, v: i64, h: Held) {
@@ -103,7 +123,13 @@ impl Session {
     /// (RecordPathsUnpinned.al:506 `TempRow.Insert();`, :509 `TempRow.Modify();`, FvcTimestampField.al:280
     /// `TempRef.Insert();`): no argument, the statement form, a buffer that held 0 (Insert) or the version its own pinned
     /// write handed out (Modify of a Record; ModifyAll writes each row as `Modify(RunTrigger)`).
-    pub(super) fn note_held_version(&mut self, rec: &Rec, write: StampWrite, args: &[Value], old: &Option<(usize, Value)>) {
+    pub(super) fn note_held_version(
+        &mut self,
+        rec: &Rec,
+        write: StampWrite,
+        args: &[Value],
+        old: &Option<(usize, Value)>,
+    ) {
         let Some((i, Value::BigInteger(before))) = old else {
             return;
         };
@@ -119,9 +145,7 @@ impl Session {
         let measured_before = match write {
             StampWrite::Insert => *before == 0,
             StampWrite::Modify => {
-                !self.through_recordref
-                    && !self.bulk_modify
-                    && held.is_some_and(|h| h.pinned && h.writer == writer)
+                !self.through_recordref && !self.bulk_modify && held.is_some_and(|h| h.pinned && h.writer == writer)
             }
             StampWrite::Rename => false,
         };
@@ -147,6 +171,8 @@ impl Session {
     /// version a temporary write handed out reads the held value. Clean for the pinned shape (the temporary buffer whose own
     /// pinned write handed it out: 0); every other buffer (a copy by `:=`, Copy, TransferFields, RecordRef.SetTable, another
     /// variable's Get, a database record) and write runs through `temp-row-version-held`.
+    /// The pinned readers are the Record field read (RecordPathsUnpinned.al:505-512) and `FieldRef.Value`
+    /// (FvcTimestampField.al:280-286).
     pub(crate) fn shown_row_version(&self, r: &RecordState, pos: usize) -> Option<Value> {
         let held = self.held_of(r, pos)?;
         let own = held.writer == writer_of(r);
@@ -154,6 +180,15 @@ impl Session {
             assume(Assumption::TempRowVersionHeld);
         }
         Some(Value::BigInteger(held.shown))
+    }
+
+    /// [`Self::shown_row_version`] for a reader no pin measures (a page control, TestField, FieldError, Format of a FieldRef):
+    /// always under `temp-row-version-held` (TempRowVersionCopies.al Page_Control, TestField_*, FieldError_Both,
+    /// FormatFieldRef).
+    pub(crate) fn shown_row_version_unpinned_reader(&self, r: &RecordState, pos: usize) -> Option<Value> {
+        let shown = self.shown_row_version(r, pos)?;
+        assume(Assumption::TempRowVersionHeld);
+        Some(shown)
     }
 
     /// Runs `f`, a reader that shows field `pos` of `rec` (TestField, FieldError, Format of a FieldRef), with the value
@@ -164,16 +199,54 @@ impl Session {
         pos: usize,
         f: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
-        let Some(shown) = self.shown_row_version(&rec.borrow(), pos) else {
+        let Some(shown) = self.shown_row_version_unpinned_reader(&rec.borrow(), pos) else {
             return f(self);
         };
         let own = std::mem::replace(&mut rec.borrow_mut().fields[pos], shown.clone());
+        let caption = std::mem::replace(&mut self.showing_row_version, rec.borrow().temporary.then_some(pos));
         let r = f(self);
+        self.showing_row_version = caption;
         let mut b = rec.borrow_mut();
         if Self::same_values(std::slice::from_ref(&b.fields[pos]), std::slice::from_ref(&shown)) {
             b.fields[pos] = own;
         }
         r
+    }
+
+    /// The name the TestField and FieldError texts give field `pos` (`recmeta.rs`, the two forms TempRowVersionCopies.al
+    /// measured): `timestamp` while [`Self::with_shown_row_version`] shows a temporary record's SystemRowVersion
+    /// (TestField_Fresh, FieldError_Both), else the field's caption.
+    pub(crate) fn shown_row_version_caption(&self, t: &TableDef, pos: usize) -> String {
+        match self.showing_row_version {
+            Some(p) if p == pos => "timestamp".into(),
+            _ => self.field_caption(t, pos),
+        }
+    }
+
+    /// Init of the temporary record `rec` of table `t` without an SQLTimestamp field keeps SystemRowVersion in `fresh`, the
+    /// fields Init gives (TempRowVersionCopies.al Init_AfterDbCopy: a database row's version stays, also through the Insert
+    /// and Get after it). A version no temporary write handed out (a copy of a database row) is read as it is, so the Init
+    /// that keeps one runs under `temp-row-version-held`; a noted one is flagged where it is read
+    /// ([`Self::shown_row_version`]). A table with an SQLTimestamp field: `stale.rs` `temp_never_stamps`.
+    pub(crate) fn init_keeps_row_version(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        fresh: &mut al_builtins::record_fields::Fields,
+    ) {
+        let r = rec.borrow();
+        let Some(pos) = row_version_pos(t) else {
+            return;
+        };
+        if !r.temporary {
+            return;
+        }
+        match r.fields[pos] {
+            Value::BigInteger(0) => {}
+            Value::BigInteger(v) if self.held_versions.get(v).is_some() => {}
+            _ => assume(Assumption::TempRowVersionHeld),
+        }
+        fresh[pos] = r.fields[pos].clone();
     }
 
     /// A find, Count, IsEmpty, DeleteAll or ModifyAll of the temporary record `rec` whose filters name SystemRowVersion and
@@ -183,15 +256,17 @@ impl Session {
     /// undoes it after the method.
     pub(crate) fn show_held_versions(&mut self, method: RecordOp, rec: &Rec) -> Result<Option<HeldView>, Signal> {
         use RecordOp::*;
-        if !matches!(method, Find | FindFirst | FindLast | FindSet | Next | Count | IsEmpty | DeleteAll | ModifyAll)
-            || !rec.borrow().temporary
+        if !matches!(
+            method,
+            Find | FindFirst | FindLast | FindSet | Next | Count | IsEmpty | DeleteAll | ModifyAll
+        ) || !rec.borrow().temporary
             || rec.borrow().filters.is_empty()
             || self.held_versions.0.is_empty()
         {
             return Ok(None);
         }
         let t = self.table(rec)?;
-        let Some(pos) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
+        let Some(pos) = row_version_pos(&t) else {
             return Ok(None);
         };
         let filtered = {
@@ -279,8 +354,14 @@ impl Session {
     /// CalcSums of SystemRowVersion (one of `sums`) of the temporary record `rec` of table `t`, read through `cx`, while a row
     /// of the table holds a noted version: BC raises the not-numeric error (TempRowVersionCopies.al CalcSums_RowVersion, all
     /// rows and a filter on one fresh row), under `temp-row-version-held`.
-    pub(crate) fn held_version_sum(&mut self, cx: &AccessContext, t: &TableDef, rec: &Rec, sums: &[usize]) -> Result<(), Signal> {
-        let Some(pos) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
+    pub(crate) fn held_version_sum(
+        &mut self,
+        cx: &AccessContext,
+        t: &TableDef,
+        rec: &Rec,
+        sums: &[usize],
+    ) -> Result<(), Signal> {
+        let Some(pos) = row_version_pos(t) else {
             return Ok(());
         };
         if !rec.borrow().temporary || !sums.contains(&pos) || self.held_versions.0.is_empty() {
@@ -296,7 +377,7 @@ impl Session {
             return Ok(());
         }
         assume(Assumption::TempRowVersionHeld);
-        Err(self.not_numeric_sum(t, pos))
+        Err(self.not_numeric_sum(t, "timestamp"))
     }
 }
 
@@ -317,21 +398,35 @@ fn store_gone() -> Signal {
 #[cfg(test)]
 mod tests {
     use super::{Held, HeldVersions};
-    
+
     #[test]
     fn noted_versions_keep_their_shown_value_and_are_forgotten_above_a_version() {
         let mut z = HeldVersions::default();
-        let held = |shown| Held { shown, pinned: false, writer: (0, None) };
+        let held = |shown| Held {
+            shown,
+            pinned: false,
+            writer: (0, None),
+        };
         for v in [3, 4, 5, 9, 12, 13] {
             z.note(v, held(0));
         }
         z.note(14, held(7));
-        assert_eq!(z.0.iter().map(|&(s, e, _)| (s, e)).collect::<Vec<_>>(), vec![(3, 5), (9, 9), (12, 13), (14, 14)]);
+        assert_eq!(
+            z.0.iter().map(|&(s, e, _)| (s, e)).collect::<Vec<_>>(),
+            vec![(3, 5), (9, 9), (12, 13), (14, 14)]
+        );
         assert!([3, 4, 5, 9, 12, 13].iter().all(|&v| z.shown(v) == 0));
         assert_eq!(z.shown(14), 7);
-        assert!([1, 2, 6, 8, 10, 11, 15].iter().all(|&v| z.get(v).is_none() && z.shown(v) == v));
+        assert!(
+            [1, 2, 6, 8, 10, 11, 15]
+                .iter()
+                .all(|&v| z.get(v).is_none() && z.shown(v) == v)
+        );
         z.forget_above(12);
-        assert_eq!(z.0.iter().map(|&(s, e, _)| (s, e)).collect::<Vec<_>>(), vec![(3, 5), (9, 9), (12, 12)]);
+        assert_eq!(
+            z.0.iter().map(|&(s, e, _)| (s, e)).collect::<Vec<_>>(),
+            vec![(3, 5), (9, 9), (12, 12)]
+        );
         z.forget_above(7);
         assert_eq!(z.0.len(), 1);
     }

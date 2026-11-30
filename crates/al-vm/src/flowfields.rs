@@ -1300,12 +1300,12 @@ impl Session {
         }
     }
 
-    /// The error of a sum of field `pos` of table `t`, a field whose values are not numbers (`FieldRef.CalcSum`, refs.rs).
-    pub(crate) fn not_numeric_sum(&self, t: &TableDef, pos: usize) -> Signal {
+    /// The error of a sum of the field named `field` (its caption; `timestamp` for SystemRowVersion of a temporary table, records/
+    /// temp_row_version.rs) of table `t`, a field whose values are not numbers (`FieldRef.CalcSum`, refs.rs).
+    pub(crate) fn not_numeric_sum(&self, t: &TableDef, field: &str) -> Signal {
         crate::transactions::al_error_code(
             &format!(
-                "Cannot calculate a sum of the values in the {} field in the {} table because one or more values are not normal numeric fields.",
-                self.field_caption(t, pos),
+                "Cannot calculate a sum of the values in the {field} field in the {} table because one or more values are not normal numeric fields.",
                 self.caption(t)
             ),
             "DB:Ok",

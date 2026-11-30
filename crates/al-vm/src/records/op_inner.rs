@@ -2187,6 +2187,8 @@ impl Session {
                     fresh[i] = r.fields[i].clone();
                 }
             }
+        } else {
+            self.init_keeps_row_version(t, rec, &mut fresh);
         }
         fresh
     }

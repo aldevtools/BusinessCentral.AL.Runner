@@ -1,17 +1,27 @@
 # key	entry
-PCA Timestamp Tests::Temp_Insert_Modify_ReadZero	PINNED corpus:"REC RPU Probe"/Temporary_SystemRowVersion
+PCA Timestamp Tests::TempPage_FilterOnRowVersion	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::TempPage_RowVersionControl	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
 PCA Timestamp Tests::TempRef_Field0_ReadsZero	PINNED corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary
-PCA Timestamp Tests::Temp_AssignedCopy_ReadsZero	PINNED corpus:"REC RPU Probe"/Temporary_SystemRowVersion (:= copies the temporary buffer, whose field reads 0 after Insert)
-PCA Timestamp Tests::Temp_TestField	REFUSED TestField or FieldError of SystemRowVersion of a temporary row
-PCA Timestamp Tests::Temp_FieldError	REFUSED TestField or FieldError of SystemRowVersion of a temporary row
-PCA Timestamp Tests::TempRef_FormatFieldRef	REFUSED Format of a FieldRef of SystemRowVersion of a temporary row
-PCA Timestamp Tests::TempPage_RowVersionControl	REFUSED A page control of SystemRowVersion of a temporary row
-PCA Timestamp Tests::Temp_CopyIntoDatabaseRecord	REFUSED SystemRowVersion of a database record that holds a copy of a temporary row
-PCA Timestamp Tests::Temp_FilterOnRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
-PCA Timestamp Tests::Temp_CalcSumsRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
-PCA Timestamp Tests::Temp_DeleteAllFilteredOnRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
-PCA Timestamp Tests::Temp_ModifyAllFilteredOnRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
-PCA Timestamp Tests::TempPage_FilterOnRowVersion	REFUSED a read that filters, sorts or sums on SystemRowVersion of a temporary table
+PCA Timestamp Tests::TempRef_FormatFieldRef	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::TempRef_Modify	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_AssignedCopy_ReadsZero	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_CalcSumsRowVersion	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_CopyIntoDatabaseRecord	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_CopyOfDatabaseRow_Insert	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_DeleteAllFilteredOnRowVersion	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_FieldError	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_FilterOnRowVersion	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_InsertBooleanForm	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_InsertFalseArgument	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_InsertTrue	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_Insert_Modify_ReadZero	PINNED corpus:"REC RPU Probe"/Temporary_SystemRowVersion
+PCA Timestamp Tests::Temp_ModifyAll	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_ModifyAllFilteredOnRowVersion	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_ModifyFalseArgument	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_ModifyTrue	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_Rename_AfterInsert	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_SecondInsertNewKey	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
+PCA Timestamp Tests::Temp_TestField	ASSUMED temp-row-version-held (corpus PR 1719; BC's values are in tests/neighbors/pin-bump-contradicts-a-review-r1)
 PCA Relation Tests::Relation_Unmatched	PINNED corpus:"RFR Relation Readers Tests"/Record_Relation_UnmatchedCondition_AssertError
 PCA Relation Tests::Relation_TempGet_Unmatched	PINNED corpus:"RFR Relation Readers Tests"/Record_Relation_Neighbors (temp Get B: one branch)
 PCA Relation Tests::Relation_NoRelation	PINNED corpus:"RFR Relation Readers Tests"/Record_Relation_Neighbors (init A: no relation)

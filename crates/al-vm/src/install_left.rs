@@ -185,6 +185,7 @@ impl Session {
             ret_used: _,
             exited_with_value: _,
             field_error_form: _,
+            showing_row_version: _,
             error_finals: _,
             var_alias_watch: _,
             tx_model: _,

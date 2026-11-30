@@ -1281,8 +1281,9 @@ impl Session {
                         ));
                     }
                     let key = self.key_text(t, &row)?;
-                    // The flag hides the key: P86LastError.al:233, :236, P70_02LastErrFlag.al:123, :141.
-                    return Err(empty_field_error(&caption, &table, &key));
+                    // The flag hides the key: P86LastError.al:233, :236, P70_02LastErrFlag.al:123, :141. A temporary
+                    // record's SystemRowVersion is named `timestamp` (records/temp_row_version.rs).
+                    return Err(empty_field_error(&self.shown_row_version_caption(t, pos), &table, &key));
                 }
             }
             Some(want) => {
@@ -2696,7 +2697,7 @@ impl Session {
             ),
             None => format!(
                 "{} must not be {} in {} {key}.",
-                self.field_caption(t, pos),
+                self.shown_row_version_caption(t, pos),
                 self.message_value(&row[pos])?,
                 self.caption(t)
             ),

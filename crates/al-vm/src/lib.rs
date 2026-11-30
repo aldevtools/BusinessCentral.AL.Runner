@@ -1251,6 +1251,9 @@ pub struct Session {
     pub(crate) restamped_rows: Vec<crate::state::RestampedRows>,
     /// The row versions temporary writes handed out, with the value AL code reads for each (`records/temp_row_version.rs`).
     pub(crate) held_versions: crate::records::temp_row_version::HeldVersions,
+    /// While a TestField, FieldError or Format of a FieldRef reads a temporary record's SystemRowVersion as shown: the field's
+    /// position (`Session::shown_row_version_caption`, `records/temp_row_version.rs`).
+    pub(crate) showing_row_version: Option<usize>,
     /// While `Database.CopyCompany` inserts the Company row and no subscriber of its insert events runs: the Company's
     /// insert events go to `Session::copy_company_insert_event` (`Session::table_event`).
     pub(crate) copy_company_insert: bool,
@@ -1382,16 +1385,10 @@ impl Session {
     }
 
     /// A session whose clock, identity and file system come from `host`.
-    pub fn with_host(engine: Arc<Engine>, host: al_host::Host) -> Session {
-        // The session of a run with test data works in the restored company.
-        let host = match &engine.test_data {
-            Some(td) => host.in_company(td.provider.company()),
-            None => host,
-        };
-        let (company, user) = (host.identity.company_name(), host.identity.user_id());
-        let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
-        let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
-        let mut ident = platform::Ident::of(&host);
+    /// The platform identity of the session of `host`: all companies, when the host declares them, are the restored test
+    /// data's.
+    fn host_ident(engine: &Engine, host: &al_host::Host) -> platform::Ident {
+        let mut ident = platform::Ident::of(host);
         let declared = host.identity.companies();
         let restored = match declared {
             al_host::Companies::All => engine
@@ -1401,6 +1398,19 @@ impl Session {
             _ => None,
         };
         ident.resolve_companies(declared, restored);
+        ident
+    }
+
+    pub fn with_host(engine: Arc<Engine>, host: al_host::Host) -> Session {
+        // The session of a run with test data works in the restored company.
+        let host = match &engine.test_data {
+            Some(td) => host.in_company(td.provider.company()),
+            None => host,
+        };
+        let (company, user) = (host.identity.company_name(), host.identity.user_id());
+        let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
+        let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
+        let ident = Self::host_ident(&engine, &host);
         let companies = ident.companies.clone();
         let backed_companies = engine
             .test_data
@@ -1448,6 +1458,7 @@ impl Session {
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
             held_versions: Default::default(),
+            showing_row_version: None,
             copy_company_insert: false,
             package_load: false,
             sleep_budget: None,

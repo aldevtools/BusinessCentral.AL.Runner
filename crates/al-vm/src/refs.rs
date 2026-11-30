@@ -1787,7 +1787,7 @@ impl Session {
                                 | RtType::DateTime
                         ))
                 {
-                    return Err(self.not_numeric_sum(&t, pos));
+                    return Err(self.not_numeric_sum(&t, &self.field_caption(&t, pos)));
                 }
                 if !stored
                     || !matches!(

@@ -328,6 +328,8 @@ macro_rules! session_fields {
                 iface_frames => |s: &Session| s.iface_frames.is_empty(),
                 run_callers => |s: &Session| s.run_callers.is_empty(),
                 field_error_form => |s: &Session| s.field_error_form.is_none(),
+                // Set around one TestField, FieldError or Format of a FieldRef (`records/temp_row_version.rs`).
+                showing_row_version => |s: &Session| s.showing_row_version.is_none(),
                 error_finals => |s: &Session| s.error_finals.is_none(),
                 var_alias_watch => |s: &Session| s.var_alias_watch.is_empty(),
                 permission_from_al => |s: &Session| !s.permission_from_al,
