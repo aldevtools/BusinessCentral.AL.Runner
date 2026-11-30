@@ -1,5 +1,5 @@
 # key	entry
 # Two apps with no dependency path; D1 reads Object Name of its own Codeunit row (not measured) by a field read of the buffer.
-# Session::held_back_field gives main's value and main's footprint, so the tie is proved as on main; the test passes on both.
+# No probe measured that column in a tie, so the read that keeps the Codeunit row gets main's answer and footprint; the test passes on both.
 # Main's install baseline carries no mark (missing); head's carries the served Get and the unmeasured column.
 <baseline>	ASSUMED allobj-in-install,provider-tables-in-install-unmeasured (corpus PR 1608; unmeasured columns: no probe yet)

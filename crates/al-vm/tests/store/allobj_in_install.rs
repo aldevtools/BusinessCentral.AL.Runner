@@ -405,8 +405,8 @@ fn an_allobj_column_of_a_table_row_is_served_and_of_a_codeunit_row_has_mains_val
 
 /// While the install order of app 3 is not known, the measured columns of a Table row (ModuleOwnsTable's Object Name and
 /// App Runtime Package ID) are served, also for app 3's own table, and the read meets only the apps of the rows it keeps.
-/// A Codeunit row's Object Name gets main's answer (`Session::held_back_field`): main's value, and the footprint touches
-/// everything, as on main.
+/// A read that keeps a Codeunit row (columns no probe measured in a tie) gets main's answer: main's value, and the
+/// footprint touches everything, as on main.
 #[test]
 fn in_a_tie_a_table_row_column_is_served_and_a_codeunit_name_gets_mains_answer() {
     let mut main = built();

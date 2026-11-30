@@ -1,8 +1,8 @@
 //! CodeUnit Metadata (2000000137) and Feature Key (2000000211) read in an app's install session (al-runner issue 6924;
 //! corpus PR 1730, CmFkInstallTests.al, assumptions `codeunit-metadata-in-install` and `feature-key-in-install`), against
 //! fixture tables with the platform's ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after
-//! it, 3 has no known order to it, 4 is the platform's System app. The shapes the probe does not measure keep main's answer
-//! (assumption `provider-tables-in-install-unmeasured`).
+//! it, 3 has no known order to it, 4 is the platform's System app. The columns PR 1730 does not read are served as corpus
+//! PR 1752 measures them; the other unmeasured shapes keep main's answer (assumption `provider-tables-in-install-unmeasured`).
 
 const SRC: &str = r#"
 table 2000000137 "CodeUnit Metadata"
@@ -107,6 +107,50 @@ codeunit 50100 C
         exit(Format(M.TestType));
     end;
 
+    procedure TestTypeTransferFields(Id: Integer): Text
+    var
+        M: Record "CodeUnit Metadata";
+        Copy: Record "CodeUnit Metadata";
+    begin
+        M.Get(Id);
+        Copy.TransferFields(M);
+        exit(Format(Copy.TestType));
+    end;
+
+    procedure TestTypeByValTemp(Id: Integer): Text
+    var
+        M: Record "CodeUnit Metadata";
+    begin
+        M.Get(Id);
+        exit(TestTypeOfTemp(M));
+    end;
+
+    local procedure TestTypeOfTemp(X: Record "CodeUnit Metadata" temporary): Text
+    begin
+        exit(Format(X.TestType));
+    end;
+
+    procedure QueryTestType(Id: Integer): Text
+    var
+        Q: Query "CM TestType";
+    begin
+        Q.SetRange(ID, Id);
+        Q.Open();
+        Q.Read();
+        exit(Format(Q.TestType));
+    end;
+
+    procedure LaterCounts(Id: Integer): Text
+    var
+        M: Record "CodeUnit Metadata";
+        S: Text;
+    begin
+        M.SetRange(ID, Id);
+        S := Format(M.Count());
+        M.SetRange(TestType, M.TestType::UnitTest);
+        exit(S + '/' + Format(M.Count()));
+    end;
+
     procedure ByTestType(): Integer
     var
         M: Record "CodeUnit Metadata";
@@ -173,6 +217,21 @@ codeunit 50105 BeforeTest
 codeunit 50106 PlatformCu
 {
 }
+codeunit 50107 AfterTest
+{
+    Subtype = Test;
+}
+query 50100 "CM TestType"
+{
+    elements
+    {
+        dataitem(M; "CodeUnit Metadata")
+        {
+            column(ID; ID) { }
+            column(TestType; TestType) { }
+        }
+    }
+}
 "#;
 
 const PLATFORM_APP: &str = "8874ed3a-0643-4247-9ced-7a7002f7135d";
@@ -204,7 +263,7 @@ fn built() -> al_testkit::Built {
         o.app = match o.name.as_str() {
             "CodeUnit Metadata" | "Feature Key" => 4,
             "Before" | "BeforeTest" => 1,
-            "After" => 2,
+            "After" | "AfterTest" => 2,
             "Unknown" => 3,
             "PlatformCu" => 4,
             _ => 0,
@@ -374,14 +433,27 @@ fn a_codeunit_metadata_read_that_keeps_a_platform_row_keeps_mains_answer() {
     assert_eq!(al_testkit::int(int_args(&mut b, "TestsInRange", &[50101, 50106])), 2);
 }
 
-/// CmFkInstallTests.al measures ID, Name, SubType, TableNo and App ID in an install session. A filter on another column
-/// keeps main's answer; a read of one from a served row has main's value and marks the unmeasured entry.
+/// Corpus PR 1752 (CmFkInstallUnmeasured.al, "Results"): in every install session the unmeasured columns hold the test
+/// session's values, and a filter on one keeps exactly the test session's rows of the apps that have rows. A read of one
+/// from a served row has the test session's value; a filter on one is served from the install listing (no row of the app
+/// installed later). Both mark the unmeasured entry and keep the served footprint.
 #[test]
-fn a_codeunit_metadata_column_the_probe_did_not_measure_keeps_mains_answer() {
-    keeps_mains_answer(
-        |b| al_testkit::int(b.run_in("C", "ByTestType")),
+fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_install_listing() {
+    let (want, got, marks, everything) = outside_and_in_install(|b| al_testkit::int(b.run_in("C", "ByTestType")));
+    assert_eq!((want, got), (1, 1));
+    for m in [
         Assumption::CodeunitMetadataInInstall,
+        Assumption::ProviderTablesInInstallUnmeasured,
+    ] {
+        assert!(marks.contains(&m), "{marks:?}");
+    }
+    assert!(
+        !everything,
+        "a filter on an unmeasured column meets only the apps of the rows it keeps"
     );
+    let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(int_args(b, "LaterCounts", &[50107])));
+    assert_eq!((want.as_str(), got.as_str()), ("1/1", "0/0"));
+    assert!(!everything);
     let (want, got, marks, _) = outside_and_in(installing_in_order, |b| {
         al_testkit::text(int_args(b, "TestTypeOf", &[50101]))
     });
@@ -392,51 +464,34 @@ fn a_codeunit_metadata_column_the_probe_did_not_measure_keeps_mains_answer() {
     );
 }
 
-/// While the install order of an app is not known (a tie), a read of a column the probe did not measure from a served row
-/// gets main's answer: main's value, the unmeasured mark, and main's footprint (touches everything), so the tie analysis
-/// decides as on main (owner 2026-11-30). A read of a measured column keeps the measured footprint.
+/// Corpus PR 1752: the unmeasured columns hold the test session's values in the install of each of two apps with no
+/// dependency path, in both install orders. So in a tie (the install order of an app is not known) every reader of such
+/// a column gets the test session's value, marks the unmeasured entry, and the read keeps the served footprint: a field
+/// read, a copy by `:=`, a read after the key changed, TransferFields, a temporary by-value parameter and a query column.
 #[test]
-fn an_unmeasured_column_read_in_a_tie_install_gets_mains_value_and_footprint() {
-    let (want, got, marks, everything) =
-        outside_and_in_install(|b| al_testkit::text(int_args(b, "TestTypeOf", &[50101])));
-    assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"));
-    assert!(
-        marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
-        "{marks:?}"
-    );
-    assert!(
-        everything,
-        "a tie install that reads an unmeasured column touches everything, as on main"
-    );
+fn an_unmeasured_column_read_in_a_tie_install_has_the_test_sessions_value_and_the_served_footprint() {
+    for (routine, args) in [
+        ("TestTypeOf", &[50101][..]),
+        ("TestTypeOfCopy", &[50101][..]),
+        ("TestTypeAfterKeyChange", &[50101, 50102][..]),
+        ("TestTypeTransferFields", &[50101][..]),
+        ("TestTypeByValTemp", &[50101][..]),
+        ("QueryTestType", &[50101][..]),
+    ] {
+        let (want, got, marks, everything) = outside_and_in_install(|b| al_testkit::text(int_args(b, routine, args)));
+        assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"), "{routine}");
+        assert!(
+            marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
+            "{routine}: {marks:?}"
+        );
+        assert!(!everything, "{routine}: the served footprint");
+    }
     let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(b.run_in("C", "KeyCanTry")));
     assert_eq!((want.as_str(), got.as_str()), ("No", "No"));
     assert!(
-        everything,
+        !everything,
         "a Feature Key column the probe did not measure, read in a tie install"
     );
-    let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(int_args(b, "GetName", &[50101])));
-    assert_eq!(want, got);
-    assert!(!everything, "a measured column keeps the measured footprint");
-}
-
-/// The residual refusals of a tie install: an unmeasured column read from a buffer that no longer holds the row it read
-/// (fields from another record through `:=`, which does not copy the position; a primary key changed after the read)
-/// refuses. Main answers both with the test session's value.
-#[test]
-fn an_unmeasured_column_read_in_a_tie_install_from_a_copy_or_a_changed_key_refuses() {
-    for (routine, args) in [
-        ("TestTypeOfCopy", &[50101][..]),
-        ("TestTypeAfterKeyChange", &[50101, 50102][..]),
-    ] {
-        let (want, got, _, _) = outside_and_in_install(|b| int_args(b, routine, args));
-        assert_eq!(al_testkit::text(want), "UnitTest", "{routine}");
-        match got {
-            Err(al_builtins::native::Signal::Unsupported(why)) => {
-                assert!(why.contains("TestType"), "{routine}: {why}")
-            }
-            other => panic!("{routine}: {other:?}"),
-        }
-    }
 }
 
 /// Only ID and Enabled of Feature Key are measured in an install session: a filter on another column keeps main's

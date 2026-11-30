@@ -22,43 +22,48 @@
 //!
 //! So a read of CodeUnit Metadata, AllObj or AllObjWithCaption observes the presence of exactly the apps whose rows pass
 //! its key or filters in the test session's listing, and a Feature Key read observes no app: each read notes that to the
-//! store's footprint (`MemStore::footprint_served_read`). The shapes the probes do not measure keep the answer and the
-//! footprint of a read outside an install session (owner 2026-11-30: no new refusal of a shape main runs; assumption
-//! `provider-tables-in-install-unmeasured`, except FK3): a filter on a column the probe did not read, a read whose key or
-//! filters could keep a row of no loaded app (the platform's objects), a row the probe did not measure in its app's state
-//! ([`Spec::states`]), and a Feature Key read after a Modify (FK3, which rests on `feature-key-enabled-modify`). A served
-//! row holds the test session's values in the columns the probe did not read, and marks the unmeasured assumption when a
-//! read keeps it (a later read of such a column cannot be told apart). While the install order of an app is not known
-//! (`InstallView::order_unknown`), those columns are unknown in the served rows, so every reader sees them: a field read,
-//! FieldRef.Value, TestField and FieldError get main's answer through `Session::held_back_field` (main's value, and the
-//! install's footprint touches everything, so the tie analysis decides as on main; owner 2026-11-30); any other reader
-//! refuses.
+//! store's footprint (`MemStore::footprint_served_read`).
+//!
+//! Corpus PR 1752 (open, assumption `provider-tables-in-install-unmeasured`), CmFkInstallUnmeasured.al, measures the
+//! CodeUnit Metadata and Feature Key columns PR 1730 did not read, in the installs of apps with no dependency path in both
+//! orders: they hold the test session's values, and a filter on one keeps exactly the test session's rows of the apps that
+//! have rows. So a served row holds the test session's values there (marked when a read keeps it: a later read of such a
+//! column cannot be told apart), every reader and copy of the row sees them, and a CodeUnit Metadata filter on one is
+//! served from the install listing ([`Spec::rest_in_both_orders`]); neither depends on the install order, so the
+//! footprint stays the served one.
+//!
+//! The shapes kept at the answer and the footprint of a read outside an install session (owner 2026-11-30: no new
+//! refusal of a shape main runs; assumption `provider-tables-in-install-unmeasured`, except FK3): an AllObj or
+//! AllObjWithCaption filter on a column the probes did not read, a read whose key or filters could keep a row of no loaded
+//! app (the platform's objects) or a row the probe did not measure in its app's state ([`Spec::states`]), an AllObj or
+//! AllObjWithCaption read that keeps a row with a column the probes did not read while the install order of an app is not
+//! known (no probe measured those columns in a tie), a Feature Key filter on an unmeasured column, and a Feature Key read
+//! after a Modify (FK3, which rests on `feature-key-enabled-modify`).
 //!
 //! Entry point: `Providers::install_listing`.
 
 use super::mat::{Entry, Mat};
-use super::{InstallView, Listed, Providers, Virtual, pos, unknown_unmeasured};
+use super::{InstallView, Listed, Providers, Virtual, pos};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
-use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
 use al_data::memory::MemStore;
 use al_data::{AccessContext, Row, StoreError, TableDef};
-use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
-
-type Rec = Rc<RefCell<al_builtins::value::RecordState>>;
 
 /// The Feature Key columns CmFkInstallTests.al reads in an install session: ID, Enabled.
 const FEATURE_KEY_MEASURED: &[u32] = &[1, 2];
 
 /// How the probe of one provider table measured its rows in an install session.
 struct Spec {
-    /// The columns the probe filtered on and read of every row: a filter on another column keeps main's answer, and a
-    /// served row's other columns rest on `provider-tables-in-install-unmeasured` (or are unknown while the install order
-    /// of an app is not known).
+    /// The columns the probe filtered on and read of every row; a served row's other columns rest on
+    /// `provider-tables-in-install-unmeasured`.
     measured: &'static [u32],
+    /// Whether a probe measured the other columns as the test session's in both install orders of apps with no dependency
+    /// path, read and as filters (corpus PR 1752). Then a filter on one is served, and so is a row that holds one while
+    /// the install order of an app is not known; else both keep main's answer and footprint.
+    rest_in_both_orders: bool,
     /// The object types (column 1) of the rows the probe read in every column, in each state of [`Spec::states`].
     whole_rows: &'static [i32],
     /// The column that names a row's app, and whether it holds the app's package id (`ids::package_id`) or its id.
@@ -75,6 +80,7 @@ struct Spec {
 /// :523). An app with no known install order to the installing one is not measured.
 const CODEUNIT_METADATA: Spec = Spec {
     measured: &[1, 2, 3, 5, 6],
+    rest_in_both_orders: true,
     whole_rows: &[],
     app_col: 6,
     by_package: false,
@@ -99,6 +105,7 @@ const CODEUNIT_METADATA: Spec = Spec {
 /// TableData row of an app installed later is not there.
 const ALL_OBJ: Spec = Spec {
     measured: &[1, 3, 60],
+    rest_in_both_orders: false,
     whole_rows: &[TABLE_DATA, TABLE],
     app_col: 60,
     by_package: true,
@@ -118,11 +125,6 @@ const TABLE: i32 = 1;
 const CODEUNIT: i32 = 5;
 
 impl Spec {
-    /// Whether the probe read column `col` of `row`, a row it measured.
-    fn reads(&self, t: &TableDef, row: &[Value], col: u32) -> bool {
-        self.measured.contains(&col) || self.whole_row(t, row)
-    }
-
     /// Whether the probe read every column of `row`, a row it measured.
     fn whole_row(&self, t: &TableDef, row: &[Value]) -> bool {
         matches!(&row[pos(t, 1)], Value::Option(n, _) if self.whole_rows.contains(n))
@@ -242,13 +244,6 @@ impl Providers {
         if spec.is_none() && kind != Virtual::FeatureKey {
             return Ok(None);
         }
-        if self.events.install_read_as_main.get() {
-            return Ok(mains_answer(
-                store,
-                t,
-                Some(Assumption::ProviderTablesInInstallUnmeasured),
-            ));
-        }
         let Some(spec) = spec else {
             return self.feature_key_install_listing(store, cx, t, &read);
         };
@@ -258,11 +253,17 @@ impl Providers {
             return Ok(None);
         }
         if filters_unmeasured(t, &read, spec.measured) {
-            return Ok(mains_answer(
-                store,
-                t,
-                Some(Assumption::ProviderTablesInInstallUnmeasured),
-            ));
+            if spec.rest_in_both_orders {
+                // Corpus PR 1752 (CmFkInstallUnmeasured.al, "Results"): a filter on an unmeasured column keeps exactly the
+                // test session's rows of the apps that have rows, so it is served from the install listing like a measured one.
+                assume(Assumption::ProviderTablesInInstallUnmeasured);
+            } else {
+                return Ok(mains_answer(
+                    store,
+                    t,
+                    Some(Assumption::ProviderTablesInInstallUnmeasured),
+                ));
+            }
         }
         let mut cache = self.install_listed.borrow_mut();
         let listing = match cache.entry(kind) {
@@ -281,11 +282,20 @@ impl Providers {
                 Some(Assumption::ProviderTablesInInstallUnmeasured),
             ));
         }
-        assume(spec.served);
-        // A kept row holds the test session's values in the columns the probe did not read (unknown in a tie instead).
-        if met.partial && view.order_unknown.is_empty() {
-            assume(Assumption::ProviderTablesInInstallUnmeasured);
+        // A kept row holds the test session's values in the columns the probe did not read. While the install order of
+        // an app is not known, only a probe that measured them in both orders serves them ([`Spec::rest_in_both_orders`]).
+        if met.partial {
+            if view.order_unknown.is_empty() || spec.rest_in_both_orders {
+                assume(Assumption::ProviderTablesInInstallUnmeasured);
+            } else {
+                return Ok(mains_answer(
+                    store,
+                    t,
+                    Some(Assumption::ProviderTablesInInstallUnmeasured),
+                ));
+            }
         }
+        assume(spec.served);
         store.footprint_served_read(t.object, Some(&met.apps));
         Ok(Some(met.own.clone().unwrap_or_else(|| listing.full.clone())))
     }
@@ -334,36 +344,23 @@ impl Providers {
         }
         assume(Assumption::FeatureKeyInInstall);
         store.footprint_served_read(t.object, Some(&BTreeSet::new()));
-        Ok(Some(self.feature_key_in_install(t, !view.order_unknown.is_empty())))
+        Ok(Some(self.feature_key_in_install(t)))
     }
 
     /// Feature Key in an install session with no stored row: the test session's rows, marked as resting on the unmeasured
-    /// assumption for the columns the probe did not read, or with those columns unknown when `tie` (the install order of
-    /// an app is not known).
-    fn feature_key_in_install(&self, t: &TableDef, tie: bool) -> Listed {
+    /// assumption for the columns the probe did not read.
+    fn feature_key_in_install(&self, t: &TableDef) -> Listed {
         if let Some(a) = super::host_tables::feature_key_assumption(&self.engine()) {
             assume(a);
         }
         let entries = self
             .list_rows(t, Virtual::FeatureKey)
             .into_iter()
-            .map(|mut e| {
-                if tie {
-                    unknown_unmeasured(t, &mut e.row, FEATURE_KEY_MEASURED, TIE);
-                    e
-                } else {
-                    e.assuming(Assumption::ProviderTablesInInstallUnmeasured)
-                }
-            })
+            .map(|e| e.assuming(Assumption::ProviderTablesInInstallUnmeasured))
             .collect();
         Listed::Own(Rc::new(Mat::new(t, entries)))
     }
 }
-
-/// Why a column the probe did not read is unknown while the install order of an app is not known (a tie): the footprint of
-/// the read counts only the apps whose rows it keeps, so a later read of such a column would let a tie install stand that
-/// main's footprint (everything) refuses.
-const TIE: &str = "a read while the install order of an app is not known";
 
 impl InstallListing {
     /// What `read` could keep of the test session's listing in `view`, and the listing that answers it. A read whose
@@ -413,10 +410,8 @@ impl InstallListing {
                 None => met.unmeasured = true,
             }
         }
-        // While the install order of an app is not known, the columns the probe did not read are unknown (`TIE`); the
-        // rows of an app not installed yet are left out. Only the kept rows are needed to answer the read.
-        let tie = !view.order_unknown.is_empty();
-        if !met.unmeasured && (left_out || (tie && met.partial)) {
+        // The rows of an app not installed yet are left out. Only the kept rows are needed to answer the read.
+        if !met.unmeasured && left_out {
             let entries = kept
                 .iter()
                 .flatten()
@@ -424,13 +419,7 @@ impl InstallListing {
                     self.row_app(t, spec, view, r)
                         .is_some_and(|(_, s)| s != AppState::After)
                 })
-                .map(|r| {
-                    let mut row = (*r).clone();
-                    if tie && !spec.whole_row(t, r) {
-                        unknown_unmeasured(t, &mut row, spec.measured, TIE);
-                    }
-                    Entry::ok(row)
-                })
+                .map(|r| Entry::ok((*r).clone()))
                 .collect();
             met.own = Some(Listed::Own(Rc::new(Mat::new(t, entries))));
         }
@@ -482,57 +471,4 @@ fn mains_answer(store: &MemStore, t: &TableDef, assumed: Option<Assumption>) -> 
     }
     store.footprint_served_read(t.object, None);
     None
-}
-
-impl crate::Session {
-    /// The value of field `pos` of `rec`, a field that holds an unknown value: in an install session whose install order
-    /// of an app is not known (a tie), a column the probe did not measure of a served CodeUnit Metadata, Feature Key, AllObj
-    /// or AllObjWithCaption row ([`Spec::reads`]) gets main's answer, the value and footprint of a read outside an install
-    /// session (`install_read_as_main`: the install's footprint touches everything, as on main, so the tie analysis decides
-    /// as on main; owner 2026-11-30, no new refusal of a shape main runs). Only when the buffer still holds the row it read (its primary key equals the row it
-    /// last read, and no other record's fields went into it). Every other unknown value is refused with its reason.
-    pub(crate) fn held_back_field(&mut self, rec: &Rec, pos: usize) -> Result<Value, Signal> {
-        let why = match &rec.borrow().fields[pos] {
-            Value::Unknown(why) => why.to_string(),
-            v => return Ok(v.clone()),
-        };
-        let t = self.table(rec)?;
-        let Some(kind) = self.engine.program.objects[t.object as usize]
-            .id
-            .and_then(al_builtins::platform::virtual_table)
-        else {
-            return unsupported(why);
-        };
-        let tie = {
-            let view = self.events.event_stats.install_view.borrow();
-            view.installing.is_some() && !view.order_unknown.is_empty()
-        };
-        let pk = {
-            let r = rec.borrow();
-            let pk = t.primary_key(&r.fields);
-            let same_row = r
-                .position
-                .as_deref()
-                .is_some_and(|at| crate::query_cache::same_rows(at, &pk));
-            let col = t.fields[pos].id;
-            let unmeasured = match spec_of(kind) {
-                Some(spec) => !spec.reads(&t, &r.fields, col),
-                None => kind == Virtual::FeatureKey && !FEATURE_KEY_MEASURED.contains(&col),
-            };
-            (tie && same_row && !r.temporary && !r.fields_from_other && unmeasured).then_some(pk)
-        };
-        let Some(pk) = pk else {
-            return unsupported(why);
-        };
-        let cx = self.cx_for(rec, &t)?;
-        let stats = self.events.event_stats.clone();
-        stats.install_read_as_main.set(true);
-        let row = al_data::Store::get(&self.store, &cx, &t, &pk);
-        stats.install_read_as_main.set(false);
-        match row?.map(|r| r[pos].clone()) {
-            Some(Value::Unknown(main_why)) => unsupported(main_why.to_string()),
-            Some(v) => Ok(v),
-            None => unsupported(why),
-        }
-    }
 }

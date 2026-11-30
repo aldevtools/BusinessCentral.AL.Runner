@@ -17,7 +17,7 @@ codeunit 69501 "CMFK R Install"
         Log: Record "CMFK R Log";
         M: Record "CodeUnit Metadata";
     begin
-        // TestType is not measured in an install session.
+        // TestType: not measured by corpus PR 1730; corpus PR 1752 measures it as the test session's value.
         M.Get(69500);
         Log."Code" := 'R';
         Log.Value := Format(M.TestType);

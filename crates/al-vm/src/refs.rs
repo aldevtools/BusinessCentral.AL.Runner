@@ -1581,9 +1581,11 @@ impl Session {
                 // An Option field reads with its OptionCaption, which Format shows (recordref-fieldref/recordref/RfTWrite.al:Init_ClearsFields
                 // `after_opt` = Erste, recordref/lt-refs/RfTValue*.al:Value_Get_Defaults).
                 None => {
-                    // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field,
-                    // unless main's answer holds it (`held_back_field`).
-                    let v = self.held_back_field(&rec, pos)?;
+                    let v = rec.borrow().fields[pos].clone();
+                    // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field.
+                    if let Value::Unknown(why) = &v {
+                        return unsupported(why.to_string());
+                    }
                     self.relation_field_no_fieldref_value(&rec, pos)?;
                     // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
                     if !rec.borrow().temporary && self.is_coverage_test_id(&t, field.id) {
