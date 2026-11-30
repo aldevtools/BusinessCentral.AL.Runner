@@ -392,6 +392,61 @@ fn an_error_out_of_an_unmeasured_expression_is_refused() {
     }
 }
 
+/// Corpus pull request 1706 measures the operators per property and place (al-vm `measured_ops`): any other operator in that
+/// place keeps main's way with no assumption, and an error out of it is refused. The review's example: a List repeater's
+/// `Editable = (Rec.Id * 2) > 0`.
+#[test]
+fn an_operator_no_cell_has_for_its_place_keeps_mains_way() {
+    take_hits();
+    let action = |op: &str| {
+        format!(
+            "actions {{ area(Processing) {{ action(Go) {{ ApplicationArea = All; Enabled = (Rec.Id {op} One) >= 0;
+            trigger OnAction() begin end; }} }} }}"
+        )
+    };
+    let unmeasured: [(&str, &str, &[&str]); 5] = [
+        ("Card", "Enabled", &["/", "mod", "-"]),
+        ("List", "Visible", &["/", "mod", "*", "-"]),
+        ("List", "Editable", &["/", "mod", "*", "+", "-"]),
+        ("List", "Enabled", &["div", "/", "mod", "*", "-"]),
+        ("Action", "Enabled", &["div", "/", "mod", "*", "-"]),
+    ];
+    for (place, prop, ops) in unmeasured {
+        for op in ops {
+            let page = |divisor: &str| match place {
+                "Action" => src("Card", true, "", &action(op).replace("One", divisor), SAVE),
+                _ => src(
+                    place,
+                    true,
+                    &format!("{prop} = (Rec.Id {op} {divisor}) >= 0;"),
+                    "",
+                    SAVE,
+                ),
+            };
+            assert_eq!(text(run(&page("One"))), "N2", "{place} {prop} {op}");
+            if ["/", "mod", "div"].contains(op) {
+                let control = if place == "Action" { "Go" } else { "D" };
+                let read = page("Zero").replace(
+                    SAVE,
+                    &format!(
+                        "P.OpenEdit(); P.GoToKey(1); exit(Format(P.{control}.Visible()) + Format(P.{control}.Enabled()) \
+                         + Format(P.D.Editable()));"
+                    ),
+                );
+                match run(&read) {
+                    Err(Signal::Unsupported(why)) => {
+                        assert!(why.into_reason().contains("an error out of the control expression"))
+                    }
+                    other => panic!("{place} {prop} {op}: expected a refusal, got {other:?}"),
+                }
+            }
+        }
+    }
+    assert!(!take_hits().contains(&Assumption::ControlExprArithmetic));
+    let example = src("List", false, "Editable = (Rec.Id * 2) > 0;", "", SAVE);
+    assert_eq!(text(run(&example)), "N2");
+}
+
 /// A page extension's control, and a page with an extension, keep main's way too; an error out of the expression is refused.
 #[test]
 fn a_page_extension_keeps_mains_way() {

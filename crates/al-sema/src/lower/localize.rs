@@ -249,11 +249,11 @@ pub(crate) struct PageMod {
     pub(crate) props: Vec<(String, ir::PropVal)>,
     pub(crate) triggers: Vec<(String, usize)>,
     /// `Control::client_arithmetic` of the properties of `props`.
-    pub(crate) client_arithmetic: Vec<(String, bool)>,
+    pub(crate) client_arithmetic: Vec<ir::ClientArithmetic>,
 }
 
 /// The properties of a control before any `modify` block applies, and its own `Control::client_arithmetic`.
-pub(crate) type BeforeMods = (Vec<(String, ir::PropVal)>, Vec<(String, bool)>);
+pub(crate) type BeforeMods = (Vec<(String, ir::PropVal)>, Vec<ir::ClientArithmetic>);
 
 /// The `modify` blocks of the page being lowered, and what the controls they change state before any applies.
 #[derive(Default)]

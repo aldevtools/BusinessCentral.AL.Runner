@@ -59,7 +59,8 @@ impl Session {
     /// Before OnInit of page `st`, opened in `mode` by the test itself (`test_open`) or by AL code: whether every control
     /// expression with arithmetic on it, the route and the major are what the probe measured (`PageState::
     /// client_arithmetic_measured`). Measured: Visible, Editable and Enabled of a field control bound to a field of the source
-    /// record (`arithmetic_place`) and Enabled of an action of a Card, on a page with no extension and no part, no control of
+    /// record (`arithmetic_place`) and Enabled of an action of a Card, each with the operators a cell has (`measured_ops`), on a
+    /// page with no extension and no part, no control of
     /// issue 8660's rule, and not both kinds at once. A Visible that reads (29) on a Card: OpenView, OpenEdit and OpenNew of a
     /// TestPage, a Trap of `Page.Run(Id, Rec)` and a ModalPageHandler of the statement `Page.RunModal(Id, Rec)`; in a List
     /// repeater: OpenView and OpenEdit. What fails the open (an Editable or Enabled; a Visible before 29, on a Card only):
@@ -88,15 +89,15 @@ impl Session {
         for &i in &with {
             let c = &page.controls[i];
             let field = c.kind == ir::ControlKind::Field && matches!(c.binding, ir::Binding::Field(_));
+            let action = c.kind == ir::ControlKind::Action;
             let place = self.arithmetic_place(st, i);
-            for (prop, plain) in &c.client_arithmetic {
-                let measured = *plain
-                    && match prop.as_str() {
-                        "visible" | "editable" => field && place.is_some(),
-                        "enabled" => (field || c.kind == ir::ControlKind::Action) && place.is_some(),
-                        _ => false,
-                    };
-                if !measured || c.owner.is_some() {
+            for entry in &c.client_arithmetic {
+                let prop = &entry.prop;
+                let cells = match place {
+                    Some(place) if field || action => measured_ops(prop, place, field),
+                    _ => &[],
+                };
+                if !entry.plain || c.owner.is_some() || !entry.ops.iter().all(|op| cells.contains(op)) {
                     return false;
                 }
                 // Before 29 a Visible fails the open as an Editable does (the `#else` of the `_From29` cells).
@@ -189,7 +190,7 @@ impl Session {
         let raises = page
             .controls
             .iter()
-            .any(|c| c.client_arithmetic.iter().any(|(p, _)| p != "visible"));
+            .any(|c| c.client_arithmetic.iter().any(|e| e.prop != "visible"));
         let card = engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
         let (on_row, empty_card_view) = {
             let s = st.borrow();
@@ -249,9 +250,31 @@ impl Session {
     }
 }
 
+/// The binary operators corpus pull request 1706 has a cell for, for property `prop` of a field (`field`) or an action at
+/// `place` (the "Not measured" line of its header); any other operator keeps main's way. A field on a Card: Visible and
+/// Editable with every operator (VisibleDivTrue_Card_OpenView_ReadsYesFrom29, VisibleSlashZero_, VisibleModFalse_,
+/// VisibleTimesFalse_, VisiblePlusFalse_, VisibleMinusFalse_Card_OpenView_ReadsYesFrom29; EditableDivZero_, EditableSlashZero_,
+/// EditableModTrue_, EditableTimesTrue_, EditablePlusTrue_, EditableMinusTrue_Card_OpenEdit_RaisesParseError), Enabled with
+/// div, * and + (EnabledDivZero_, EnabledTimesTrue_, EnabledPlusTrue_Card_OpenEdit_RaisesParseError). A field in a List
+/// repeater: Visible with div and + (VisibleDivTrue_, VisiblePlusTrue_ListRepeater_OpenView_ReadsNoFrom29), Editable with div
+/// (EditableDivTrue_ListRepeater_OpenEdit_RaisesParseError), Enabled with + (EnabledPlusTrue_ListRepeater_OpenEdit_
+/// RaisesParseError). An action of a Card: Enabled with + (EnabledActionPlus_Card_OpenEdit_RaisesParseError).
+fn measured_ops(prop: &str, place: Place, field: bool) -> &'static [ir::ArithOp] {
+    use ir::ArithOp::{Div, Minus, Mod, Plus, Slash, Times};
+    match (prop, place, field) {
+        ("visible" | "editable", Place::Card, true) => &[Div, Mod, Times, Slash, Plus, Minus],
+        ("enabled", Place::Card, true) => &[Div, Times, Plus],
+        ("enabled", Place::Card, false) => &[Plus],
+        ("visible", Place::ListRepeater, true) => &[Div, Plus],
+        ("editable", Place::ListRepeater, true) => &[Div],
+        ("enabled", Place::ListRepeater, true) => &[Plus],
+        _ => &[],
+    }
+}
+
 /// Whether property `prop` of control `c` is a control expression with a binary arithmetic operator.
 fn arithmetic_on(c: &ir::Control, prop: &str) -> bool {
-    c.client_arithmetic.iter().any(|(p, _)| p == prop)
+    c.client_arithmetic.iter().any(|e| e.prop == prop)
 }
 
 /// The error of an open the client compile fails: code Expression:Parse. BC's text quotes the expression as its client

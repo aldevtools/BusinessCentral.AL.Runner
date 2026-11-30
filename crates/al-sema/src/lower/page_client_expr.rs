@@ -12,8 +12,8 @@ use super::*;
 use al_builtins::assumptions::Assumption;
 use std::cell::RefCell;
 
-/// The controls with arithmetic, in the order noted: (control, (property, plain)) as in `ir::Control::client_arithmetic`.
-pub(super) type ArithmeticNotes = RefCell<Vec<(String, (String, bool))>>;
+/// The controls with arithmetic, in the order noted: (control, its `ir::Control::client_arithmetic` entry).
+pub(super) type ArithmeticNotes = RefCell<Vec<(String, ir::ClientArithmetic)>>;
 
 /// Where `client_expr_reasons` writes: refusals, BigInteger literals, and (assumptions, arithmetic).
 pub(super) type ClientExprNotes<'a> = (
@@ -24,7 +24,7 @@ pub(super) type ClientExprNotes<'a> = (
 
 impl Lowerer<'_> {
     /// The properties `client_expr_reasons` noted with arithmetic for control `control` (the page's own or an extension's).
-    pub(super) fn take_client_arithmetic(arithmetic: &ArithmeticNotes, control: &str) -> Vec<(String, bool)> {
+    pub(super) fn take_client_arithmetic(arithmetic: &ArithmeticNotes, control: &str) -> Vec<ir::ClientArithmetic> {
         let mut all = arithmetic.borrow_mut();
         let (mine, rest): (Vec<_>, Vec<_>) = all.drain(..).partition(|(c, _)| c == control);
         *all = rest;
@@ -33,7 +33,11 @@ impl Lowerer<'_> {
 
     /// The properties noted with arithmetic for control `control` from position `from` of the notes on, kept in the notes:
     /// what a `modify` block adds to it (`ControlMod::client_arithmetic`), or from 0 what the control itself states.
-    pub(super) fn arithmetic_since(arithmetic: &ArithmeticNotes, from: usize, control: &str) -> Vec<(String, bool)> {
+    pub(super) fn arithmetic_since(
+        arithmetic: &ArithmeticNotes,
+        from: usize,
+        control: &str,
+    ) -> Vec<ir::ClientArithmetic> {
         arithmetic.borrow()[from..]
             .iter()
             .filter(|(c, _)| c == control)
@@ -55,10 +59,14 @@ impl Lowerer<'_> {
         (unsupported, big_integer, (assumes, arithmetic)): ClientExprNotes<'_>,
     ) {
         let notes_arithmetic = |plain: bool| {
-            if crate::pages::binary_arithmetic(value) {
-                arithmetic
-                    .borrow_mut()
-                    .push((control.to_string(), (name.to_string(), plain)))
+            let ops = crate::pages::binary_arithmetic(value);
+            if !ops.is_empty() {
+                let entry = ir::ClientArithmetic {
+                    prop: name.to_string(),
+                    plain,
+                    ops,
+                };
+                arithmetic.borrow_mut().push((control.to_string(), entry))
             }
         };
         match crate::pages::client_expression_of(kind, name, value) {

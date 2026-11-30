@@ -3,6 +3,7 @@
 //! runtime cannot follow, [`binary_arithmetic`] whether the expression has an operator that grammar lacks; the lowering
 //! (`lower/page_client_expr.rs`) decides what each case does.
 //! Entry points: `client_expression`, `binary_arithmetic`.
+use al_ir::ArithOp;
 
 /// Why BC cannot run a Boolean control expression (`Visible`, `Editable`, `Enabled`, `HideValue`) the way the runtime
 /// would: BC compiles these on the client when the page opens ("dynamic control expression"), with a grammar of its own.
@@ -36,33 +37,38 @@ pub fn client_expression(value: &str) -> Option<ClientExpr> {
     scan(value).0
 }
 
-/// Whether Boolean control expression `value` has a binary arithmetic operator (`div`, `mod`, `*`, `/`, `+`, a binary `-`)
-/// and no form the client compile fails on: the client grammar has none (pages/controls/ControlExpressionArithmetic.al,
+/// The binary arithmetic operators (`div`, `mod`, `*`, `/`, `+`, a binary `-`) of Boolean control expression `value`, each
+/// once in the order met, or none when it has a form the client compile fails on: the client grammar has none (pages/controls/ControlExpressionArithmetic.al,
 /// open corpus PR 1706). A unary minus and a negative literal are no arithmetic there (VisibleNegateFalse,
 /// VisibleNegLiteralFalse). What BC does depends on the property and where the control sits (the VM's
 /// `pages/client_arithmetic.rs`).
-pub fn binary_arithmetic(value: &str) -> bool {
+pub fn binary_arithmetic(value: &str) -> Vec<ArithOp> {
     match scan(value) {
-        (Some(ClientExpr::Refused(_)), _) => false,
-        (_, arithmetic) => arithmetic,
+        (Some(ClientExpr::Refused(_)), _) => Vec::new(),
+        (_, ops) => ops,
     }
 }
 
-/// [`client_expression`] of `value`, and whether it has a binary arithmetic operator.
-fn scan(value: &str) -> (Option<ClientExpr>, bool) {
+/// [`client_expression`] of `value`, and its binary arithmetic operators.
+fn scan(value: &str) -> (Option<ClientExpr>, Vec<ArithOp>) {
     let b: Vec<char> = value.chars().collect();
     let mut i = 0;
     let mut prev_word: Option<String> = None;
     let mut big = None;
     let mut through_member = false;
-    // Whether the last token ended an operand, so a `+`, `-`, `div` or `mod` after it is binary; and whether one was.
-    let (mut operand, mut arithmetic) = (false, false);
+    // Whether the last token ended an operand, so a `+`, `-`, `div` or `mod` after it is binary; and the operators met.
+    let (mut operand, mut ops) = (false, Vec::new());
+    let mut met = |op: ArithOp| {
+        if !ops.contains(&op) {
+            ops.push(op)
+        }
+    };
     let refuse = |what: &str| {
         let why = format!(
             "{what} in the dynamic control expression `{}` (BC compiles it on the client when the page opens; not pinned)",
             value.trim()
         );
-        (Some(ClientExpr::Refused(why)), false)
+        (Some(ClientExpr::Refused(why)), Vec::new())
     };
     while i < b.len() {
         let c = b[i];
@@ -124,7 +130,11 @@ fn scan(value: &str) -> (Option<ClientExpr>, bool) {
         if let Some(w) = word {
             let lower = w.to_ascii_lowercase();
             let keyword = ["and", "or", "not", "xor", "div", "mod", "in"].contains(&lower.as_str());
-            arithmetic |= operand && (lower == "div" || lower == "mod");
+            match lower.as_str() {
+                "div" if operand => met(ArithOp::Div),
+                "mod" if operand => met(ArithOp::Mod),
+                _ => {}
+            }
             operand = !keyword;
             prev_word = Some(w);
             continue;
@@ -135,7 +145,13 @@ fn scan(value: &str) -> (Option<ClientExpr>, bool) {
         }
         // A unary minus (`-Rec.X > 0`, `X < -1`) is evaluated like any comparison (ControlExpressionArithmetic.al
         // VisibleNegateFalse, VisibleNegLiteralFalse, EditableNegateTrue, EditableNegLiteralTrue); a unary plus is as before.
-        arithmetic |= matches!(c, '*' | '/') || operand && matches!(c, '+' | '-');
+        match c {
+            '*' => met(ArithOp::Times),
+            '/' => met(ArithOp::Slash),
+            '+' if operand => met(ArithOp::Plus),
+            '-' if operand => met(ArithOp::Minus),
+            _ => {}
+        }
         operand = matches!(c, ')' | ']');
         match c {
             '(' => {
@@ -188,7 +204,7 @@ fn scan(value: &str) -> (Option<ClientExpr>, bool) {
         ))),
         (None, false) => None,
     };
-    (main, arithmetic)
+    (main, ops)
 }
 
 /// Whether `b[i..]` is one name (plain or quoted) and then `::`, spaces allowed around both: the `Mode::` of `E.Mode::Beta`.
@@ -282,22 +298,27 @@ mod tests {
     #[test]
     fn binary_arithmetic_is_named_and_a_unary_minus_is_not() {
         use super::{ClientExpr, binary_arithmetic, client_expression};
-        let arithmetic = |e: &str| binary_arithmetic(e) && client_expression(e).is_none();
-        for e in [
-            "(Rec.\"Entry No.\" div Zero) >= 0",
-            "(Rec.\"Entry No.\" / Zero) >= 0",
-            "(Rec.\"Entry No.\" + One) < 0",
-            "(Rec.\"Entry No.\" - One) > 100",
-            "(Rec.\"Entry No.\" * One) < 0",
-            "(Rec.\"Entry No.\" mod One) > 0",
-            "Rec.\"Entry No.\" + One < 0",
-            "(Rec.\"Entry No.\" + One) < (Rec.\"Entry No.\" - One)",
-            "(1 + 1) = 3",
-            "(Rec.Description + 'x') = ''",
-            "Rec.Status::Open-1 = 0",
-            "(A)-B > 0",
+        use al_ir::ArithOp::{Div, Minus, Mod, Plus, Slash, Times};
+        for (e, ops) in [
+            ("(Rec.\"Entry No.\" div Zero) >= 0", vec![Div]),
+            ("(Rec.\"Entry No.\" / Zero) >= 0", vec![Slash]),
+            ("(Rec.\"Entry No.\" + One) < 0", vec![Plus]),
+            ("(Rec.\"Entry No.\" - One) > 100", vec![Minus]),
+            ("(Rec.\"Entry No.\" * One) < 0", vec![Times]),
+            ("(Rec.\"Entry No.\" mod One) > 0", vec![Mod]),
+            ("Rec.\"Entry No.\" + One < 0", vec![Plus]),
+            (
+                "(Rec.\"Entry No.\" + One) < (Rec.\"Entry No.\" - One)",
+                vec![Plus, Minus],
+            ),
+            ("(1 + 1) = 3", vec![Plus]),
+            ("(Rec.Description + 'x') = ''", vec![Plus]),
+            ("Rec.Status::Open-1 = 0", vec![Minus]),
+            ("(A)-B > 0", vec![Minus]),
+            ("(A * 2 + B * 3 - -C) div D > 0", vec![Times, Plus, Minus, Div]),
         ] {
-            assert!(arithmetic(e), "{e}");
+            assert_eq!(binary_arithmetic(e), ops, "{e}");
+            assert_eq!(client_expression(e), None, "{e}");
         }
         for e in [
             "-Rec.\"Entry No.\" > 0",
@@ -307,21 +328,21 @@ mod tests {
             "Rec.Name = 'a-b+c*d/e div f'",
             "Rec.Amount > 1.5",
         ] {
-            assert!(!binary_arithmetic(e) && client_expression(e).is_none(), "{e}");
+            assert!(binary_arithmetic(e).is_empty() && client_expression(e).is_none(), "{e}");
         }
         // Mixed with a form the lowering checks: classified as without the arithmetic, which is still named.
-        assert!(binary_arithmetic("0L + Rec.Big > 0"));
+        assert_eq!(binary_arithmetic("0L + Rec.Big > 0"), vec![Plus]);
         assert!(matches!(
             client_expression("0L + Rec.Big > 0"),
             Some(ClientExpr::BigIntegerLiteral(_))
         ));
-        assert!(binary_arithmetic("Dir = E.Mode::Beta + 1"));
+        assert_eq!(binary_arithmetic("Dir = E.Mode::Beta + 1"), vec![Plus]);
         assert!(matches!(
             client_expression("Dir = E.Mode::Beta + 1"),
             Some(ClientExpr::QualifiedThroughMember(_))
         ));
         // A refused form still refuses with arithmetic next to it, and names none.
-        assert!(!binary_arithmetic("GetRow().Flag + 1 > 0"));
+        assert!(binary_arithmetic("GetRow().Flag + 1 > 0").is_empty());
         assert!(matches!(
             client_expression("GetRow().Flag + 1 > 0"),
             Some(ClientExpr::Refused(_))
