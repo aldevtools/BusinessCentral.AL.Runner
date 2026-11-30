@@ -59,6 +59,14 @@ const THREE_KEY_CELLS: [((i32, i32), Assumption); 6] = [
     ((37, 2), Assumption::GuardedRunConsistentPreviewInvtPick),
 ];
 
+/// The assumption that serves the ThreeKey cell of this pair (`THREE_KEY_CELLS`); `None` for a pair no cell measures.
+fn three_key_cell(source_type: i32, ordinal: i32) -> Option<Assumption> {
+    THREE_KEY_CELLS
+        .iter()
+        .find(|(pair, _)| *pair == (source_type, ordinal))
+        .map(|&(_, cell)| cell)
+}
+
 impl PreviewArg {
     /// The posting entry point from which this arm is served with uses of variables that never mark (`posting_entry.rs`):
     /// the shape the Microsoft tests of that entry reach; `None` for every other shape. ThreeKey: Source Type 39 with Invt.
@@ -373,7 +381,7 @@ impl Session {
         // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
         let posting_used = std::cell::Cell::new(false);
         // The assumption of the measured cell: the inventory pick shapes of corpus PR 1748 have their own (`THREE_KEY_CELLS`).
-        let served_by = std::cell::Cell::new(Assumption::GuardedRunConsistentPreview);
+        let mut served_by = Assumption::GuardedRunConsistentPreview;
         let posting_others = || match other_use {
             OtherUse::None => true,
             OtherUse::Measured | OtherUse::Unmeasured => {
@@ -421,10 +429,10 @@ impl Session {
                 preview && lifts && doc_view(date_end) && others_measured_on(order_path)
             }
             (PreviewArg::ThreeKey { source_type, ordinal }, [R, M], RunEnd::Failed("Dialog")) => {
-                let Some(&(_, cell)) = THREE_KEY_CELLS.iter().find(|(pair, _)| *pair == (source_type, ordinal)) else {
+                let Some(cell) = three_key_cell(source_type, ordinal) else {
                     return false;
                 };
-                served_by.set(cell);
+                served_by = cell;
                 preview && lifted == Lifted::None && posting_others()
             }
             (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog")) => {
@@ -466,9 +474,8 @@ impl Session {
         };
         if measured {
             // The pick entry covers its no-use cells and its 7323 entry with other uses (`OVP_A3InvtPick_*`).
-            let cell = served_by.get();
-            assume(cell);
-            if cell == Assumption::GuardedRunConsistentPreview && posting_used.get() {
+            assume(served_by);
+            if served_by == Assumption::GuardedRunConsistentPreview && posting_used.get() {
                 assume(Assumption::GuardedRunConsistentPreviewPosting);
             }
         }
@@ -478,7 +485,7 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::{Assumption, PostingEntry, PreviewArg, THREE_KEY_CELLS};
+    use super::{Assumption, PostingEntry, PreviewArg, three_key_cell};
 
     fn three_key(source_type: i32, ordinal: i32) -> PreviewArg {
         PreviewArg::ThreeKey { source_type, ordinal }
@@ -509,7 +516,7 @@ mod tests {
     /// corpus PR 1748 through `guarded-run-consistent-preview-invt-pick`; (37, 1), (39, 2) and Source Type 38 are no cell.
     #[test]
     fn three_key_cells_name_the_measured_pairs_and_their_assumption() {
-        let cell = |pair: (i32, i32)| THREE_KEY_CELLS.iter().find(|(p, _)| *p == pair).map(|(_, a)| *a);
+        let cell = |(source_type, ordinal): (i32, i32)| three_key_cell(source_type, ordinal);
         for pair in [(39, 1), (39, 4)] {
             assert_eq!(cell(pair), Some(Assumption::GuardedRunConsistentPreview), "{pair:?}");
         }
