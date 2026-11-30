@@ -423,9 +423,7 @@ fn rows_sent_after_another_table_show_a_higher_row_version_and_kept_rows_keep_ma
     ] {
         assert!(matches!(of(t), Outcome::Pass), "{t}: {:?}", of(t));
     }
-    for t in ["KeptReRead"] {
-        refused(t, "SystemRowVersion of a row of RS Row");
-    }
+    refused("KeptReRead", "SystemRowVersion of a row of RS Row");
     refused(
         "KeptFilterFind",
         "a find filtered or sorted on SystemRowVersion of a table (RS Row)",
