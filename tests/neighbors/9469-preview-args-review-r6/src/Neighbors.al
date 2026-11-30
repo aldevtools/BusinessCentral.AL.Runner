@@ -1001,4 +1001,55 @@ codeunit 50153 "SGV Tests"
         asserterror Card.Post.Invoke();
         AssertRunFalse();
     end;
+
+    // The CodeKeyFirst and NoFilter arms with a read on a variable that never marks, opened from the probe's own subscriber
+    // (not a posting entry point of the Microsoft tests, `posting_entry.rs`): refused.
+    [Test]
+    procedure S2_KeyFirst_StartAgainThenHeldReadOnOtherVariable()
+    var
+        S2: Record "GRV S2";
+        V: Record "GRV V";
+        U: Record "GRV U";
+        YesNo: Codeunit "GRV YesNo";
+    begin
+        Initialize('startx,txb,fxc,fya,o-read-u-b,err');
+        Mode.Set('startx,txb,fxc,fya,o-read-u-b,err', 's2');
+        V.DeleteAll();
+        U.DeleteAll();
+        S2.DeleteAll();
+        V.Id := 1;
+        V.Insert();
+        U.Id := 1;
+        U.Insert();
+        S2."No." := '1';
+        S2."Line No." := 10000;
+        S2.Insert();
+        Commit();
+        S2.SetRange("No.", '1');
+        S2.FindFirst();
+        asserterror YesNo.PreviewS2(S2);
+        AssertRunFalse();
+    end;
+
+    [Test]
+    procedure D_NoFilter_CommitProhibitedReadOnOtherVariable()
+    var
+        D: Record "GRV D";
+        V: Record "GRV V";
+        U: Record "GRV U";
+        YesNo: Codeunit "GRV YesNo";
+    begin
+        Initialize('startx,fya,o-read-u-b,commit');
+        Mode.Set('startx,fya,o-read-u-b,commit', 'd');
+        V.DeleteAll();
+        U.DeleteAll();
+        V.Id := 1;
+        V.Insert();
+        U.Id := 1;
+        U.Insert();
+        Commit();
+        D.Get(D."Doc Kind"::Invoice, '1');
+        asserterror YesNo.Preview(D);
+        AssertRunFalse();
+    end;
 }

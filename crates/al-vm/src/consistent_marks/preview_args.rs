@@ -8,6 +8,7 @@
 
 use super::page_args::ArgFields;
 use super::page_view::PageRecFacts;
+use super::posting_entry::PostingEntry;
 use super::set_site::Setters;
 use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, OtherUse, RunArg, RunEnd, RunStart};
 use crate::Session;
@@ -317,6 +318,17 @@ impl Session {
             OtherUse::Measured => path,
             OtherUse::Unmeasured => false,
         };
+        // The ThreeKey, CodeKeyFirst and NoFilter cells use no other variable; with such uses these arms are served only from
+        // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
+        let posting_used = std::cell::Cell::new(false);
+        let posting_others = |entry: PostingEntry| match start.other_use {
+            OtherUse::None => true,
+            OtherUse::Measured | OtherUse::Unmeasured => {
+                let from_entry = self.posting_entry(start) == Some(entry);
+                posting_used.set(from_entry);
+                from_entry
+            }
+        };
         let measured = match (arg, states.as_slice(), end) {
             (
                 PreviewArg::DocView {
@@ -353,10 +365,14 @@ impl Session {
                 let order_path = trapped && ordinal == 1;
                 preview && lifts && doc_view(date_end) && others_measured_on(order_path)
             }
-            (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog"))
-            | (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog"))
-            | (PreviewArg::NoFilter, [M, M], RunEnd::Failed("DB:Ok")) => {
-                preview && lifted == Lifted::None && others_measured_on(false)
+            (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog")) => {
+                preview && lifted == Lifted::None && posting_others(PostingEntry::WhseActivity)
+            }
+            (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog")) => {
+                preview && lifted == Lifted::None && posting_others(PostingEntry::WhseShipment)
+            }
+            (PreviewArg::NoFilter, [M, M], RunEnd::Failed("DB:Ok")) => {
+                preview && lifted == Lifted::None && posting_others(PostingEntry::Sales)
             }
             (
                 PreviewArg::DocView {
@@ -391,6 +407,9 @@ impl Session {
         };
         if measured {
             assume(Assumption::GuardedRunConsistentPreview);
+            if posting_used.get() {
+                assume(Assumption::GuardedRunConsistentPreviewPosting);
+            }
         }
         measured
     }

@@ -39,6 +39,7 @@ mod arg_facts;
 mod other_vars;
 mod page_args;
 mod page_view;
+mod posting_entry;
 mod preview_args;
 mod set_site;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
@@ -245,6 +246,8 @@ pub(crate) struct RunStart<'a> {
     pub(crate) lifted: &'a [ConsistentMark],
     /// The frames below the run: the caller of `Codeunit.Run` is at index `caller_frame - 1` of `Session::frames`.
     pub(crate) caller_frame: usize,
+    /// The object index of the codeunit the run runs.
+    pub(crate) run_object: usize,
 }
 
 /// How a guarded `Codeunit.Run` ended.

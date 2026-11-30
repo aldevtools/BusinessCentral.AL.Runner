@@ -800,6 +800,7 @@ impl Session {
                 other_use: body.as_ref().map_or_else(Default::default, |b| b.other_use),
                 lifted: body.as_ref().map_or(&[], |b| b.lifted.as_slice()),
                 caller_frame,
+                run_object: object,
             };
             if let Some(e) = self.guarded_run_end_marks(start, end)? {
                 return Err(e);
