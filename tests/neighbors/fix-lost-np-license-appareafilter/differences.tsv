@@ -1,0 +1,19 @@
+# key	entry
+# Served, flagged: the measured global sets read from test code and an OnInsert trigger.
+NL Cache Tests::UntouchedList	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::FilledList	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::ReadInOnInsert	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests B::UntouchedListSecondCodeunit	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+# Main's result (pass, or the same refusal), flagged: Microsoft's Test Runner wrote the unit's rows on the setup ask a cache
+# kept through the entry may answer (al-testrun `al_runner.rs` `Steps::before`, `partner_login::ROW_STEP_KEPT`).
+NL Cache Tests::ReadsNothing	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::AskFillThenSecond	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::ChangedInInsertRaise	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::CommentLabel	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::ExtendedEnumList	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::ForeignEnumList	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::IntegerNextToList	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::ReadInHandler	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::SixBooleans	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::ThreeLists	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
+NL Cache Tests::TwoSubscribers	ASSUMED partner-login-enum-list-cache (corpus PR 1721)
