@@ -5,7 +5,7 @@ ListNewLineSaveRecordRepro => {
     probe: "Corpus pull request 1481 (open), tests/al-language/pages/currpage/ListNewLineSaveRecordRepro.al: the repro's objects and its 3 tests.",
     awaiting: Awaiting {
         issues: &[8285],
-        files: &["tests/al-language/pages/currpage/ListNewLineSaveRecordRepro.al"],
+        cases: &[r#"corpus-pr1481:"LT SRR Tests""#],
         since: "2026-11-20",
     },
 }

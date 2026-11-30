@@ -5,12 +5,7 @@ ReadFromYamlProbedShapes => {
     probe: "tests/al-language/json/JsonYamlBlankLines.al, JsonYamlUtf8.al, JsonYamlPunctMatrix.al and JsonYamlRemaining.al of corpus PRs 1493, 1515, 1519 and 1530 (merged on corpus master 1a2c713e, not yet pinned).",
     awaiting: Awaiting {
         issues: &[8580],
-        files: &[
-            "tests/al-language/json/JsonYamlBlankLines.al",
-            "tests/al-language/json/JsonYamlUtf8.al",
-            "tests/al-language/json/JsonYamlPunctMatrix.al",
-            "tests/al-language/json/JsonYamlRemaining.al",
-        ],
+        cases: &[r#"corpus-pr1493:"YBL Json Yaml Blank Lines""#, r#"corpus-pr1515:"YU8 Json Yaml Utf8""#, r#"corpus-pr1519:"YPM Json Yaml Punct Matrix""#, r#"corpus-pr1530:"YRM Json Yaml Remaining""#],
         since: "2026-11-22",
     },
 }

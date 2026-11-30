@@ -5,7 +5,7 @@ XRecAfterExtBeforeTrigger => {
     probe: "Corpus PR 1611 (merged to corpus master 2026-11-26, not yet pinned in the runner), record/events/XebXRecAfterExtBeforeTrigger.al:292-874: 17 cells of Insert(true) and Delete(true) with the extension or a subscriber changing a field, a filter or the key.",
     awaiting: Awaiting {
         issues: &[8986, 9185],
-        files: &["tests/al-language/record/events/XebXRecAfterExtBeforeTrigger.al"],
+        cases: &[r#"corpus-pr1611:"XEB Tests""#],
         since: "2026-11-26",
     },
 }

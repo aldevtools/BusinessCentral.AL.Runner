@@ -5,7 +5,7 @@ TablefilterDecimalAtLeastKept => {
     probe: "format-evaluate/tablefilter-neutral/R7164CaptionClassStored.al: what Evaluate returns and Format gives back for Decimal filters `>=40`, `>=40.5`, `40..50`, `<>0` and `'40'` on a Decimal field.",
     awaiting: Awaiting {
         issues: &[7164],
-        files: &["tests/al-language/format-evaluate/tablefilter-neutral/R7164CaptionClassStored.al"],
+        cases: &["no-open-probe:R7164CaptionClassStored"],
         since: "2026-11-06",
     },
 }

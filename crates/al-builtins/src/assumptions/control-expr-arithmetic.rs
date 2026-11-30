@@ -5,7 +5,7 @@ ControlExprArithmetic => {
     probe: "tests/al-language/pages/controls/ControlExpressionArithmetic.al (corpus pull request 1706): Visible, Editable, Enabled and HideValue with each binary operator, a unary minus and a negative literal, on a Card (content area, a group, a group's and an action's Visible), in a List repeater and in a ListPart on a Card; the routes above; the triggers of an Editable and a Visible logged; an empty table; the older majors' open failure of a Visible as `#else` cells.",
     awaiting: Awaiting {
         issues: &[9694, 9695],
-        files: &["tests/al-language/pages/controls/ControlExpressionArithmetic.al"],
+        cases: &[r#"corpus-pr1706:"CEA Arithmetic Expr Tests""#],
         since: "2026-11-29",
     },
 }

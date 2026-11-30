@@ -5,11 +5,7 @@ PartnerLoginMicrosoftCache => {
     probe: "Corpus PR 1571 (aldevtools/BusinessCentral.AL.Language.Tests, merged 2026-11-24, not yet in the pinned corpus), tests/al-language/events/platform-triggers/LmLoginCacheTests.al (the plain job: 423 loads in the setup ask, LmLoginCacheTests.al:570-581) and tests/al-language-testlibraries/test-framework/login-caches/LmLoginCacheTlTests.al (the job with Microsoft's test libraries: 423 loads on the insert event) with the login subscribers of tests/al-language-xapp-a/LmXaLoginCaches.al: ChangeLog_AfterLogin (cell M3), ApiCache_CountingSubscriber and ApiCache_AnsweringSubscriber (M4), Profile_AfterLogin (M2), AppAreas_AfterLogin (M1), AllCaches_SecondCodeunit. Measured first on a local BC of the newest supported major; corpus CI at corpus commit 75a209af (workflow run 45829421054, the oracle of the next pin bump) passes every one of these cases on each of the three supported majors in both jobs. The next corpus pin bump pins them and deletes this entry. Not measured, refused: the change log active at the load.",
     awaiting: Awaiting {
         issues: &[8945],
-        files: &[
-            "tests/al-language/events/platform-triggers/LmLoginCacheTests.al",
-            "tests/al-language-testlibraries/test-framework/login-caches/LmLoginCacheTlTests.al",
-            "tests/al-language-xapp-a/LmXaLoginCaches.al",
-        ],
+        cases: &[r#"corpus-pr1571:"LT LM Login Cache Tests""#, r#"corpus-pr1571:"LT LM Login Cache Tests B""#, r#"corpus-pr1571:"LT LM Login Cache TL Tests""#, r#"corpus-pr1571:"LT LM Login Cache TL Tests B""#],
         since: "2026-11-24",
     },
 }

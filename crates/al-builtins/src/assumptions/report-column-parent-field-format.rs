@@ -5,7 +5,7 @@ ReportColumnParentFieldFormat => {
     probe: "Corpus pull request 1652 (merged, not yet pinned) at cf6884b9, tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al: parent fields :32 (Qty, DecimalPlaces 0:3) and :33 (Amt, AutoFormatType 1), child table :46-55 (Note, Text with a Caption, no. 3 at :54; Price, DecimalPlaces 0:4 with a Caption, no. 4 at :55), parent columns :112-113 (`DQty`, `DAmt`), its column :130 (`CPrice`), child item :122-124 (`DataItemLink = RowId = field(Id)`), columns :127-128 (`CParentQty`, `CParentAmt`), line :300; the same with dotted names at :86-92 and :250. Measured on BC on Linux, on every supported major (the latest minor of each in corpus CI).",
     awaiting: Awaiting {
         issues: &[9392],
-        files: &["tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al"],
+        cases: &[r#"corpus-pr1652:"LT DQ Dotted Qualifier Tests""#, r#"corpus-pr1652:"LT DQ Typed Qualifier Tests""#],
         since: "2026-11-28",
     },
 }
