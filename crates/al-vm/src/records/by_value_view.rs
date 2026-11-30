@@ -593,34 +593,39 @@ impl Session {
             )
     }
 
+    /// Whether field `field` of table `table` is of FieldClass Normal (a stored field).
+    fn normal_field(&self, table: u32, field: usize) -> bool {
+        self.engine.program.objects[table as usize]
+            .table
+            .as_ref()
+            .and_then(|t| t.fields.get(field))
+            .is_some_and(|f| f.stored)
+    }
+
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on [`Session::measured_callee`] names under
     /// `by-value-hand-on-view` (`own_rec`: group A, Rec to its own table; else group E, a local of another table). Every cell
     /// gives the copy a fresh view (ByValueHandOnView.al header: `gs={} grp=0 ... key=Id asc=Yes`). Measured in group A:
     /// filters on Normal fields in groups -1, 0, 2 and 4 (`A_Validate_Proc_Group0FindFirst`, `_Group2Filter`,
     /// `_Group4Filter`, `_GroupMinus1Filter`), the caller in group 2 (`_CallerInGroup2`), a declared key descending
-    /// (`_SecondaryKeyDescending`), marks with MarkedOnly (`_MarkedOnly`). In group E: filters in group 0 and 2 with the
+    /// (`_SecondaryKeyDescending`), marks with MarkedOnly (`_MarkedOnly`); every group A cell read a row first (`Get` or
+    /// `FindFirst`), so Rec holds a current row. In group E: filters in group 0 and 2 with the
     /// caller in group 0 (`E_OwnProcedure_Proc_Group0Init`, `_Group2Filter`, `_Group0FindFirst`), a declared key
     /// descending (`_SecondaryKeyDescending`), no view (`_NoView`). Both: no SetLoadFields, SetAutoCalcFields, ReadIsolation,
     /// ad hoc key or field sorted by SetAscending. [`measured_view`] checks the groups -1, 0, 2, 4 and the caller's group
     /// 0 or 2 as well.
     fn hand_on_view(&self, s: &RecordState, own_rec: bool) -> bool {
-        let fields = self.engine.program.objects[s.table as usize]
-            .table
-            .as_ref()
-            .map(|t| &t.fields);
-        let normal = |i: usize| fields.and_then(|f| f.get(i)).is_some_and(|f| f.stored);
         let groups = if own_rec {
             s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4))
                 && matches!(s.filter_group, 0 | 2)
-                && s.marks.is_empty() != s.marked_only
+                && matches!((s.marks.is_empty(), s.marked_only), (true, false) | (false, true))
+                && s.position.is_some()
         } else {
             s.filters.iter().all(|f| matches!(f.group, 0 | 2))
                 && s.filter_group == 0
-                && s.marks.is_empty()
-                && !s.marked_only
+                && (s.marks.is_empty(), s.marked_only) == (true, false)
         };
         groups
-            && s.filters.iter().all(|f| normal(f.field))
+            && s.filters.iter().all(|f| self.normal_field(s.table, f.field))
             && s.adhoc.is_none()
             && s.field_descending == 0
             && s.load.request.is_none()
@@ -827,14 +832,7 @@ impl Session {
     /// equality: a fresh record (it read no row, no field written, no Insert of its own, no ChangeCompany) with the view
     /// [`group0_view`] names and exactly one filter, `SetRange(Status, ..)` in group 0 on a field of FieldClass Normal (:969).
     fn cell_record(&self, s: &RecordState) -> bool {
-        let normal = |field: usize| {
-            self.engine.program.objects[s.table as usize]
-                .table
-                .as_ref()
-                .and_then(|t| t.fields.get(field))
-                .is_some_and(|f| f.stored)
-        };
-        matches!(s.filters.as_slice(), [f] if normal(f.field))
+        matches!(s.filters.as_slice(), [f] if self.normal_field(s.table, f.field))
             && group0_view(s)
             && s.position.is_none()
             && !s.touched
