@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedSortedView => {
     probe: "Corpus pull request 1679 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedView.al, the cells :976-1044, 5 tests: sorting on a field no key begins with :976 (the repro of 9603), the whole secondary key :1004, the primary key written out :1032; the same sorting descending :990 and the secondary key descending :1018 are measured too and keep the earlier behavior; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9603],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedView.al"],
+        cases: &[r#"corpus-pr1679:"LT NZ2 Tests""#],
         since: "2026-11-29",
     },
 }
