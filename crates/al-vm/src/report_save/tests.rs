@@ -466,6 +466,23 @@ fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured
     };
     let answer = |f: &Facts| lookup::after_run(&CELLS, f).map(|c| (c.answer, c.evidence.marks()));
     let marks = Some(Assumption::ReportSaveNestedItemsTopEmpty);
+    // The empty-parent value applies only to a run that wrote no dataset row: a run with rows keeps main's value, so the
+    // Html render of a nested tree keeps the rgba column of its row (al-runner PR 9737 review).
+    let tree = Some(DataItems::ParentAndChildTopEmpty);
+    let pre = Facts {
+        data_items: DataItems::ParentAndChild,
+        named: Some(false),
+        dataset_rgba: Some(false),
+        ..base()
+    };
+    let with_rows = pre.with_rows(Rows::Some, tree);
+    assert_eq!(with_rows.data_items, DataItems::ParentAndChild);
+    assert!(lookup::after_run(&CELLS, &with_rows).expect("a row").rgba);
+    assert_eq!(
+        pre.with_rows(Rows::Zero, tree).data_items,
+        DataItems::ParentAndChildTopEmpty
+    );
+    assert_eq!(pre.with_rows(Rows::Zero, None).data_items, DataItems::ParentAndChild);
     let two = after(DataItems::ParentAndChildTopEmpty, AnswerForm::Used);
     for items in [DataItems::ParentAndChildTopEmpty, DataItems::ThreeLevelsTopEmpty] {
         for form in [AnswerForm::Used, AnswerForm::Statement] {

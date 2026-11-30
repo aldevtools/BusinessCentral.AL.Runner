@@ -18,6 +18,10 @@ pub(crate) struct ReportFacts {
     pub own_layout: bool,
     pub sole_layout: bool,
     pub init_triggers: bool,
+    /// The data items of a run that writes no dataset row, when the tree is nested and its top-level item yields no row in a
+    /// way corpus pull request 1717 measures (`top_item_empty_at_once`); `None` otherwise. Applied after the run only
+    /// (`Facts::with_rows`): a run that wrote rows keeps `data_items`.
+    pub empty_tree: Option<DataItems>,
 }
 
 pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportFacts {
@@ -28,18 +32,21 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         "excel" => Kind::Excel,
         _ => Kind::Other,
     };
-    let empty = || top_item_empty_at_once(program, schema);
     let data_items = match report.items.as_slice() {
         [_] => DataItems::One,
-        [top, inner] if top.parent.is_none() && inner.parent == Some(0) && empty() => DataItems::ParentAndChildTopEmpty,
         [top, inner] if top.parent.is_none() && inner.parent == Some(0) => DataItems::ParentAndChild,
-        [top, c, g] if top.parent.is_none() && c.parent == Some(0) && g.parent == Some(1) && empty() => {
-            DataItems::ThreeLevelsTopEmpty
-        }
         [a, b] if a.parent.is_none() && b.parent.is_none() => DataItems::TwoTopLevel,
         [a, b, c] if a.parent.is_none() && b.parent.is_none() && c.parent.is_none() => DataItems::ThreeTopLevel,
         _ => DataItems::Other,
     };
+    let empty_tree = match report.items.as_slice() {
+        [top, inner] if top.parent.is_none() && inner.parent == Some(0) => Some(DataItems::ParentAndChildTopEmpty),
+        [top, c, g] if top.parent.is_none() && c.parent == Some(0) && g.parent == Some(1) => {
+            Some(DataItems::ThreeLevelsTopEmpty)
+        }
+        _ => None,
+    }
+    .filter(|_| top_item_empty_at_once(program, schema));
     // `ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout, no layout property and no layout section (al-sema
     // `reports::default_layout`), so a lone WordLayout property or a rendering section without DefaultRenderingLayout is a
     // layout of its own.
@@ -110,6 +117,7 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         own_layout,
         sole_layout,
         init_triggers,
+        empty_tree,
     }
 }
 

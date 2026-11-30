@@ -81,7 +81,7 @@ pub(crate) enum DataItems {
     /// A top-level item and one item inside it.
     ParentAndChild,
     /// A top-level item and one item inside it, where the top-level item yields no row in a way the probe measures and no
-    /// item runs AL code (`fact_report::top_item_empty_at_once`; corpus pull request 1717, reports/layouts-word-render/
+    /// item runs AL code; only after a run that wrote no dataset row (`Facts::with_rows`, `fact_report::top_item_empty_at_once`; corpus pull request 1717, reports/layouts-word-render/
     /// WrSaveAsNestedNoRows.al, reports 91741 :55-87, 91821 :353-380 and 91822 :382-408).
     ParentAndChildTopEmpty,
     /// A top-level item, one item inside it and one inside that, the top-level item empty as above (the same file, reports
@@ -360,6 +360,21 @@ impl<T: Describe> Describe for Option<T> {
 }
 
 impl Facts {
+    /// The facts with the run's `rows`. A run that wrote no dataset row of a report whose nested tree has an empty-parent
+    /// value (`empty_tree`, `fact_report::ReportFacts::empty_tree`) takes that value; a run that wrote rows keeps
+    /// `data_items` (main's value), so the rows read with it, such as the rgba column of the Html renders, keep their answer.
+    pub(crate) fn with_rows(self, rows: Rows, empty_tree: Option<DataItems>) -> Facts {
+        let data_items = match (rows, empty_tree) {
+            (Rows::Zero, Some(tree)) => tree,
+            _ => self.data_items,
+        };
+        Facts {
+            rows: Some(rows),
+            data_items,
+            ..self
+        }
+    }
+
     /// The value of `fact` as words.
     pub(crate) fn describe(&self, fact: Fact) -> &'static str {
         match fact {

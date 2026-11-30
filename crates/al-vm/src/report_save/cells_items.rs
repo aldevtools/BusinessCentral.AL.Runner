@@ -4,7 +4,7 @@
 //! 1717, open; assumption `report-save-nested-items-top-empty`). The probes' reports (reports/saveas-empty-items/SaeFixtures.al,
 //! reports/layouts-word-render/WrSaveAsNestedNoRows.al) declare their default layout with `DefaultRenderingLayout`, no report
 //! trigger and no report extension, and are saved by `Report.SaveAs(Id, '', Format, OutStream)` with no layout selection row.
-//! The top-level probes measured the same on BC 27.5, 28.5 and 29.0, the nested one on the newest and the oldest.
+//! Both measured the same on BC 27.5, 28.5 and 29.0 (the nested one in corpus pull request 1717's CI).
 //! The top-level probes' labels and request-page reports (SaeStatementTests.al:185-244, Pdf, two items) are not told apart.
 
 use super::Format;
