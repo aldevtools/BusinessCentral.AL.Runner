@@ -141,7 +141,7 @@ impl Session {
     /// row at or below the row version sent last, or a row that shows another value than it holds (`moved_rows`): refused,
     /// as `kept_find`.
     pub(crate) fn kept_query(&self, def: &al_ir::Query) -> Result<(), Signal> {
-        if !self.sent_rows.iter().any(|x| x.kept) && self.tx.open.row_versions.pending_inserts.is_empty() {
+        if self.sent_rows.is_empty() && self.tx.open.row_versions.pending_inserts.is_empty() {
             return Ok(());
         }
         let reads = |item: usize, pos: usize| {

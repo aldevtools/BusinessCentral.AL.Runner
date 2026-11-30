@@ -1,10 +1,10 @@
 //! Rows the open transaction inserted, sent after another table's rows (al-vm records/row_version_send.rs, assumption
 //! `restamped-row-version-at-send`, corpus PR 1740 open; corpus PR 1509, merged, not pinned: session-system/row-version-writes/
 //! RowVersionWrites.al:392 InsertTwoTables `row/other` greater): their row version is above the other table's, in a re-read,
-//! a RecordRef, the Insert buffer, a find on the field, a query and the rows install code left. Rows that keep main's row
-//! version after a row version sent ahead of them (records/row_version_kept.rs) keep main's refusals: a read of the Insert
-//! buffer of 2 unsent rows or of a copy after such a send (`kept_ahead`), and, after main's numbering started, a re-read, a
-//! find on the field and a query (`kept_read`, `kept_find`, `kept_query`). A Delete, Rename or ModifyAll of a committed row
+//! a RecordRef, the Insert buffer, a find on the field and the rows install code left; a query on the field is refused. Rows that keep main's row
+//! version after a row version sent ahead of them (records/row_version_kept.rs) keep main's refusals after main's numbering
+//! started: a re-read, a find on the field and a query (`kept_read`, `kept_find`, `kept_query`). A read of the Insert buffer of
+//! 2 unsent rows or of a copy gives main's values (`keep_main_numbering`). A Delete, Rename or ModifyAll of a committed row
 //! while the table holds an inserted row keeps the refusal of `last_used_row_version`.
 
 use al_testkit::outcomes_in;
@@ -190,6 +190,8 @@ codeunit 69986 T
         Other.Name := 'x'; Other.Modify();
         Row.Id := 2; Row.Insert();
         V := Row.SystemRowVersion;
+        // Main's numbering: Row 2 above the Modify of Other.
+        if V <= Other.SystemRowVersion then Error('not above other');
     end;
 
     [Test]
@@ -202,6 +204,10 @@ codeunit 69986 T
         Other.Name := 'x'; Other.Modify();
         Copy := Row;
         V := Copy.SystemRowVersion;
+        // Main's numbering: the copy holds the Insert's value, below the Modify of Other.
+        if V >= Other.SystemRowVersion then Error('not below other');
+        Other.Get(1);
+        if V >= Other.SystemRowVersion then Error('not below stored other');
     end;
 
     [Test]
@@ -326,15 +332,18 @@ fn rows_sent_after_another_table_show_a_higher_row_version_and_kept_rows_keep_ma
         "ReReadComparedWithZero",
         "FilterFind",
         "KeyFind",
-        "QueryColumn",
         "PlainRead",
         "InstallRowsRowVersion",
         "InstallRowsPlain",
         "KeptPlainRead",
+        // A read of a provisional value no probe measured gives the transaction main's numbering, Other's Modify included
+        // (`keep_main_numbering`): main's values.
+        "KeptAheadTwoRows",
+        "KeptAheadCopy",
     ] {
         assert!(matches!(of(t), Outcome::Pass), "{t}: {:?}", of(t));
     }
-    for t in ["KeptAheadTwoRows", "KeptAheadCopy", "KeptReRead"] {
+    for t in ["KeptReRead"] {
         refused(t, "SystemRowVersion of a row of RS Row");
     }
     refused(
@@ -342,6 +351,9 @@ fn rows_sent_after_another_table_show_a_higher_row_version_and_kept_rows_keep_ma
         "a find filtered or sorted on SystemRowVersion of a table (RS Row)",
     );
     refused("KeptQuery", "a query on SystemRowVersion of a table (RS Row)");
+    // A query reads the stored rows in main's numbering: a table with a row that shows another value is refused, as main
+    // refused the rows sent after a higher row version (`kept_query`).
+    refused("QueryColumn", "a query on SystemRowVersion of a table (RS Row)");
     // Writes of a committed row: main's refusal of `last_used_row_version`.
     for t in ["DeleteCommittedRow", "RenameCommittedRow", "ModifyAllWithCommittedRow"] {
         refused(t, "a Delete, Rename, DeleteAll, ModifyAll or Truncate after an Insert");
