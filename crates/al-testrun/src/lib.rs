@@ -45,6 +45,7 @@ mod login_ask_cache;
 mod login_memo;
 mod login_replay;
 mod login_start;
+mod login_wrapper_cache;
 pub mod observe;
 mod partner_login;
 pub mod profiling;
