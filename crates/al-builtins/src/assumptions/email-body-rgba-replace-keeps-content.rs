@@ -5,12 +5,7 @@ EmailBodyRgbaReplaceKeepsContent => {
     probe: "Corpus pull request 1371, reports/html-email-body/RxEmailBodyTests.al: WordDefault_OneRow_EmailBody :86, WordDefault_ThreeRows_EmailBody :110, WordAlpha_TransparentColors_EmailBody :158, WordDefault_Sanitized_EmailBody :182, the plain text forms of the pattern :227-:302, SetBody and AppendToBody :324; reports/html-email-body/RxTenantLayoutBodyTests.al: TenantGuid_WordAlpha_EmailBody :121, TenantGuid_WordRgba_EmailBody :154, TenantGuid_WordRgba_TextCounts :187, TenantPlainName_WordRgba_EmailBody :225, Default_WordRgba_EmailBody :258, LegacyDefaultLayoutWord_EmailBody :319, ParentChildDataItems_EmailBody :346, ReportExtensionColumn_EmailBody :373; the DotNet call itself in al-language-onprem-dotnet dotnet/html-email-body/RxRegexDnTests.al :62, :86, :102. Corpus pull request 1362 (commit 98d1a059, open), reports/layouts-html-text/HtRenderedTextTests.al:274-317 Html_Body_EmailMessageAndEmailItem: a body with a signature appended goes through Create a second time; reports/layouts-html-text/HtStaticTextTests.al:522 Static_C20: static rgba(1,2,3,1) of a layout is changed by Email Message.Create. Not measured, each needs a probe before it runs: two of the forms together (a user-defined layout of a DefaultLayout = Word report, of a report with two data items or with a report extension); more than two data items or sibling items; an extension with triggers, data items or labels; a body that joins two renders; the Html saved while a stored layout selection row names the report (also a row BC does not read: another company, an empty Company Name); a user-defined layout whose docx is not a copy of the report's own layout; a temporary selection with an app id.",
     awaiting: Awaiting {
         issues: &[6924],
-        files: &[
-            "tests/al-language/reports/html-email-body/RxEmailBodyTests.al",
-            "tests/al-language/reports/html-email-body/RxTenantLayoutBodyTests.al",
-            "tests/al-language/reports/layouts-html-text/HtRenderedTextTests.al",
-            "tests/al-language/reports/layouts-html-text/HtStaticTextTests.al",
-        ],
+        cases: &[r#"corpus-pr1371:"RX Email Body Tests""#, r#"corpus-pr1371:"RX Tenant Layout Body Tests""#, r#"corpus-pr1362:"HT Rendered Text Tests""#, r#"corpus-pr1362:"HT Static Text Tests""#],
         since: "2026-11-12",
     },
 }

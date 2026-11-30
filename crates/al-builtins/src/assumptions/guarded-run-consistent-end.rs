@@ -5,7 +5,7 @@ GuardedRunConsistentEnd => {
     probe: "Corpus PR 1568 (branch probe-guarded-run-consistent-8970, head 98c238ff), tests/al-language/errors/ConsistentGuardedRunEnd.al, codeunit 75788: the cells that pass in the PR's CI run 45363233732 on all three BC versions of that CI. The 2 cells of a caller that inserts and marks before the run (GuardedRunId_CallerStartsState_InnerFails, GuardedRunId_CallerStartsAndStopsState_InnerFails) gave the pending-write error in CI run 45353497570 and varied in run 45358869670 (at 98c238ff they accept either text): unexplained, refused. The 2 inner-Commit cells (GuardedRunId_InnerMarksThenCommits, GuardedRunId_InnerStartsStateThenCommits) are not used and refuse: the end of the run cannot yet tell an inner Commit's error from the same error a nested run raises.",
     awaiting: Awaiting {
         issues: &[8970],
-        files: &["tests/al-language/errors/ConsistentGuardedRunEnd.al"],
+        cases: &[r#"corpus-pr1568:"GRC Tests""#],
         since: "2026-11-24",
     },
 }

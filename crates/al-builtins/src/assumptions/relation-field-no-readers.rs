@@ -5,7 +5,7 @@ RelationFieldNoReaders => {
     probe: "Corpus PR 1477 (merged 2026-11-20, not yet pinned), tests/al-language/metadata/platform-tables/FieldRelationFieldNoReaders.al (codeunit 75953), measured on local BC and on every major of the corpus CI.",
     awaiting: Awaiting {
         issues: &[8249],
-        files: &["tests/al-language/metadata/platform-tables/FieldRelationFieldNoReaders.al"],
+        cases: &[r#"corpus-pr1477:"RFR Relation Readers Tests""#],
         since: "2026-11-20",
     },
 }

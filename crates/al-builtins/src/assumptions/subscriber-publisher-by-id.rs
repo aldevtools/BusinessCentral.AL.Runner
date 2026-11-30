@@ -5,7 +5,7 @@ SubscriberPublisherById => {
     probe: "Corpus PR 1466: tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al (own codeunit :23, :36, manual :47, business event and IncludeSender :65, table :78, page :109, report :133, Global Triggers :144, UI Helper Triggers :171, Caption Class :186, Auto Format :201, Reporting Triggers :231, Filter Helper Triggers :245, Company Triggers :265, Extension Triggers :276), must-not-compile 3216-3221. Wanted next: a dependency app's bare-id subscriber to the platform codeunits and to its own publishers, a Microsoft table by id (the corpus may not write Microsoft tables), a publisher in another app, query and xmlport publishers, events an extension declares, the other Global Triggers events.",
     awaiting: Awaiting {
         issues: &[8470],
-        files: &["tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al"],
+        cases: &[r#"corpus-pr1466:"LT SBI Subscriber By Id Tests""#],
         since: "2026-11-19",
     },
 }

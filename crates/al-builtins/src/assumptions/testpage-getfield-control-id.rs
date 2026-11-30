@@ -5,7 +5,7 @@ TestPageGetFieldControlId => {
     probe: "Corpus pull request 1538 (open), tests/al-language/testpage/GetFieldByControlId.al:449-:705, :742, :856, :923, :990, :1076, :1126 (Visible and Caption through GetField on the hidden ids) and :1168 (a Document page), 21 tests on pages 97680-97684, 97702-97705, 97708, 97709 and 97712 and page extensions 97706 and 97710; an id on no page on the other page kinds :1631-:1682 and :1729-:1797 (pages 97685-97690, 97695, 97696, 97699, 97700); the ids of the review of runner pull request 8902 :2559-:2702 (pages 97737 and 97739-97742, page extension 97738); the ids of page extension controls on a Worksheet, on the Card a CardPart's TestPart reads and on the CardPart a RoleCenter shows :3015, :3035, :3051 (page 97749, page extensions 97739, 97740 and 97748); a page extension's field with ApplicationArea = All and one without on a Card :2804 and :2822 (page 97746, page extension 97747), head d4684a46; on a local Business Central 29.1, 3 runs.",
     awaiting: Awaiting {
         issues: &[8832, 8887, 8944],
-        files: &["tests/al-language/testpage/GetFieldByControlId.al"],
+        cases: &[r#"corpus-pr1538:"LT GFI Tests""#, r#"corpus-pr1538:"LT GFI Missing Tests""#, r#"corpus-pr1538:"LT GFI Cue More Tests""#, r#"corpus-pr1538:"LT GFI Kinds Tests""#, r#"corpus-pr1538:"LT GFI Ext Area Tests""#, r#"corpus-pr1538:"LT GFI Owner Tests""#, r#"corpus-pr1538:"LT GFI Cue Review Tests""#],
         since: "2026-11-23",
     },
 }

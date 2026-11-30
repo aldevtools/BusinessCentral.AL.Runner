@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedPageProperties => {
     probe: "Corpus pull request 1682 (merged, not pinned yet), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedPageProperties.al, the cells :1304-1366, 5 tests: every kind at once :1304 (the repro of 9602), the page's own and the repeater's properties :1318, the field control properties :1332, the actions :1346, the FactBoxes area over the parts with their properties :1360; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9602],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedPageProperties.al"],
+        cases: &[r#"corpus-pr1682:"LT NZ5 Tests""#],
         since: "2026-11-29",
     },
 }

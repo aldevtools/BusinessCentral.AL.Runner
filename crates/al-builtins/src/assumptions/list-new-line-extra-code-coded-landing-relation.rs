@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedLandingRelation => {
     probe: "Corpus pull request 1680 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLandingRelation.al, the cells :559-644, 6 tests: a related row A not blocked :559 (the repro of 9604), no related row :574, only a blocked row :588, a related row a in lower case :603, a relation without a where part :618, a related row AB that only starts with the typed A :633; green on a local Business Central 29.1 container, 3 runs of 3, and in the corpus CI on each major it runs.",
     awaiting: Awaiting {
         issues: &[9604],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLandingRelation.al"],
+        cases: &[r#"corpus-pr1680:"LT NZ3 Tests""#],
         since: "2026-11-29",
     },
 }

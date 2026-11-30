@@ -5,7 +5,7 @@ KeyrefFieldcountUnused => {
     probe: "Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1689 (open): must-not-compile 3877-keyref-fieldcount-unused.al expects this AL0192; checked locally with the AL 18 compiler and the symbols of the newest supported major.",
     awaiting: Awaiting {
         issues: &[9585],
-        files: &["tests/must-not-compile/cases/3877-keyref-fieldcount-unused.al"],
+        cases: &["must-not-compile:3877-keyref-fieldcount-unused"],
         since: "2026-11-29",
     },
 }

@@ -5,7 +5,7 @@ TransactionTypeCarriesToNextTest => {
     probe: "session-system/TxTypeNextTestMethod.al of corpus pull request 1488, TxN01 to TxN12 (Browse, Snapshot, Report and Update left by a set after a Commit, Browse with a read after the set, Snapshot a Commit kept; the type at the next test's start, and an Update report there), green on a local Business Central container and in the corpus pull request's CI on every supported major. A test that did not run to its end here (refused before or while it ran, a failure not trusted, a step of the test runner around it) whose reach can set the type, or is not fully known, leaves a type that is not known: reading it is refused until a set that takes effect, but for a read that a local of the procedure saves and one set back after it uses, nothing else and no other read of the type in the procedure, each a statement of the procedure's own body (Microsoft's Library - Manufacturing.RefreshProdOrder): the read runs and is marked, and the set back, where a set takes effect (after a Commit, before any database call, with no rollback since the read; refused anywhere else), leaves the type not known again; and a write there runs at the type the runner holds and is marked (it rests on that test having left a type that writes; a later failure of the test is not trusted).",
     awaiting: Awaiting {
         issues: &[8606],
-        files: &["tests/al-language/session-system/TxTypeNextTestMethod.al"],
+        cases: &[r#"corpus-pr1488:"TxU Type Next Test""#],
         since: "2026-11-21",
     },
 }

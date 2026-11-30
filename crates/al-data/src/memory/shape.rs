@@ -17,7 +17,7 @@ pub struct CommittedMarks {
     /// (`MemStore::note_copy`).
     pub copies: Vec<(String, String)>,
     /// The companies deleted with their rows (`MemStore::drop_company`): a read in a company made again of the name
-    /// answers with no backing row (record/TestChangeCompanyFiltersCopyDeleteContracts.al:204-212).
+    /// answers with no backing row (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt).
     pub deleted: Vec<String>,
 }
 
@@ -61,6 +61,11 @@ impl MemStore {
     /// Whether an access watch is on (`MemStore::watch`, `MemStore::watch_window`).
     pub fn watching(&self) -> bool {
         self.watch.is_some()
+    }
+
+    /// Whether the access watch ([`MemStore::watch`]) watches table object `table`.
+    pub fn watches(&self, table: u32) -> bool {
+        self.watch.as_ref().is_some_and(|w| w.borrow().tables.contains(&table))
     }
 }
 

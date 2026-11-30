@@ -1,0 +1,11 @@
+# key	entry
+NMR Direct_Query::Direct_Query	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716 Direct_Query; main refused the query)
+NMR Helper_Query::Helper_Query	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716 Helper_All; main refused the query)
+NMR Nested_Query::Nested_Query	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716 Nested_All; main refused the query)
+NMR Subscriber_ProbeLayout::Subscriber_ProbeLayout	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716 Subscriber_Codeunit)
+NMR HelperLocal_ExportWithRec::HelperLocal_ExportWithRec	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names for this
+NMR Helper_PageWithRecord::Helper_PageWithRecord	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names for this
+NMR Nested_CodeunitWithRecord::Nested_CodeunitWithRecord	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names for this
+NMR Nested_PageWithRecord::Nested_PageWithRecord	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names for this
+NMR Nested_ReportWithRecord::Nested_ReportWithRecord	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names for this
+NMR Nested_XmlPortWithArgs::Nested_XmlPortWithArgs	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names for this
