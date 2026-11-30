@@ -341,3 +341,29 @@ codeunit 97351 "NBN NestedNoRows_Run_MainAnsw"
         Report.Run(Report::"NBN No Rows", false);
     end;
 }
+
+codeunit 97352 "NBN OtherTable_PdfBoolean_Not"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OtherTable_PdfBoolean_NotMeasured()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN Other Table", ReportFormat::Pdf, Save.Empty());
+    end;
+}
+
+codeunit 97353 "NBN OtherView_PdfBoolean_Not"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OtherView_PdfBoolean_NotMeasured()
+    var
+        Save: Codeunit "NBN Save";
+    begin
+        Save.BooleanForm(Report::"NBN Other View", ReportFormat::Pdf, Save.Empty());
+    end;
+}

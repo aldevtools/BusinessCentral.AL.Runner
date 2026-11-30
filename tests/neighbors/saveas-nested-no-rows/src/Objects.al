@@ -469,3 +469,71 @@ report 97312 "NBN Child Trigger"
     var
         Rows: Integer;
 }
+
+// The probe's "nested, no rows" with its items on another table.
+report 97313 "NBN Other Table"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(P; "NBN Row")
+        {
+            column(PCode; Code) { }
+            dataitem(C; "NBN Row")
+            {
+                column(CCode; Code) { }
+            }
+
+            trigger OnPreDataItem()
+            begin
+                CurrReport.Break();
+            end;
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = Word;
+            LayoutFile = './src/NbnOtherTable.docx';
+        }
+    }
+}
+
+// The probe's "nested, no rows" with another view of the parent.
+report 97314 "NBN Other View"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = const(2));
+            column(PNum; Number) { }
+            dataitem(C; Integer)
+            {
+                DataItemTableView = where(Number = const(1));
+                column(CNum; Number) { }
+            }
+
+            trigger OnPreDataItem()
+            begin
+                CurrReport.Break();
+            end;
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = Word;
+            LayoutFile = './src/NbnOtherView.docx';
+        }
+    }
+}

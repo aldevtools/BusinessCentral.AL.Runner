@@ -10,16 +10,19 @@ use al_builtins::value::Value;
 use al_testkit::Built;
 
 const OBJECTS: &str = r#"
+table 2000000026 Integer { fields { field(1; Number; Integer) { } } keys { key(PK; Number) { } } }
+
 report 51060 "SN No Rows"
 {
     UsageCategory = None;
     DefaultRenderingLayout = L;
     dataset
     {
-        dataitem(P; "RT Row")
+        dataitem(P; Integer)
         {
-            column(PId; Id) { }
-            dataitem(C; "RT Row") { column(CId; Id) { } }
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
             trigger OnPreDataItem() begin CurrReport.Break(); end;
         }
     }
@@ -32,13 +35,15 @@ report 51061 "SN Three No Rows"
     DefaultRenderingLayout = L;
     dataset
     {
-        dataitem(P; "RT Row")
+        dataitem(P; Integer)
         {
-            column(PId; Id) { }
-            dataitem(C; "RT Row")
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer)
             {
-                    column(CId; Id) { }
-                dataitem(G; "RT Row") { column(GId; Id) { } }
+                DataItemTableView = where(Number = const(1));
+                    column(CNum; Number) { }
+                dataitem(G; Integer) { DataItemTableView = where(Number = const(1)); column(GNum; Number) { } }
             }
             trigger OnPreDataItem() begin CurrReport.Break(); end;
         }
@@ -52,12 +57,14 @@ report 51062 "SN Child Empty"
     DefaultRenderingLayout = L;
     dataset
     {
-        dataitem(P; "RT Row")
+        dataitem(P; Integer)
         {
-            column(PId; Id) { }
-            dataitem(C; "RT Row")
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer)
             {
-                    column(CId; Id) { }
+                DataItemTableView = where(Number = const(1));
+                    column(CNum; Number) { }
                 trigger OnPreDataItem() begin CurrReport.Break(); end;
             }
         }
@@ -87,10 +94,11 @@ report 51064 "SN Conditional"
     DefaultRenderingLayout = L;
     dataset
     {
-        dataitem(P; "RT Row")
+        dataitem(P; Integer)
         {
-            column(PId; Id) { }
-            dataitem(C; "RT Row") { column(CId; Id) { } }
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
             trigger OnPreDataItem() begin if not Seen then CurrReport.Break(); end;
         }
     }
@@ -104,10 +112,11 @@ report 51065 "SN Break Post"
     DefaultRenderingLayout = L;
     dataset
     {
-        dataitem(P; "RT Row")
+        dataitem(P; Integer)
         {
-            column(PId; Id) { }
-            dataitem(C; "RT Row") { column(CId; Id) { } }
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
             trigger OnPreDataItem() begin CurrReport.Break(); end;
             trigger OnPostDataItem() begin Posts += 1; end;
         }
@@ -122,12 +131,14 @@ report 51066 "SN Child Trigger"
     DefaultRenderingLayout = L;
     dataset
     {
-        dataitem(P; "RT Row")
+        dataitem(P; Integer)
         {
-            column(PId; Id) { }
-            dataitem(C; "RT Row")
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer)
             {
-                    column(CId; Id) { }
+                DataItemTableView = where(Number = const(1));
+                    column(CNum; Number) { }
                 trigger OnAfterGetRecord() begin Rows += 1; end;
             }
             trigger OnPreDataItem() begin CurrReport.Break(); end;
@@ -135,6 +146,41 @@ report 51066 "SN Child Trigger"
     }
     rendering { layout(L) { Type = Word; LayoutFile = 'SnChildTrigger.docx'; } }
     var Rows: Integer;
+}
+
+// The two-level report of the probe with one fact changed: its items on another table.
+report 51068 "SN Other Table"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; "RT Row")
+        {
+            column(PId; Id) { }
+            dataitem(C; "RT Row") { column(CId; Id) { } }
+            trigger OnPreDataItem() begin CurrReport.Break(); end;
+        }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'SnOtherTable.docx'; } }
+}
+
+// The same with another view of the parent.
+report 51069 "SN Other View"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = const(2));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
+            trigger OnPreDataItem() begin CurrReport.Break(); end;
+        }
+    }
+    rendering { layout(L) { Type = Word; LayoutFile = 'SnOtherView.docx'; } }
 }
 
 codeunit 51067 "SN Tests"
@@ -168,7 +214,7 @@ codeunit 51067 "SN Tests"
         exit(Format(Done) + '|' + Format(Tmp.Data.HasValue()) + '|' + GetLastErrorCode() + '|' + GetLastErrorText());
     end;
 
-    // One row in the table, so every item has a row unless it breaks or its view filters the row out.
+    // One row in "RT Row", so an item on it has a row unless it breaks or its view filters the row out.
     local procedure OneRow()
     var R: Record "RT Row";
     begin
@@ -188,6 +234,8 @@ codeunit 51067 "SN Tests"
     procedure ConditionalPdf(): Text begin exit(Used(Report::"SN Conditional", ReportFormat::Pdf)); end;
     procedure BreakPostPdf(): Text begin exit(Used(Report::"SN Break Post", ReportFormat::Pdf)); end;
     procedure ChildTriggerPdf(): Text begin exit(Used(Report::"SN Child Trigger", ReportFormat::Pdf)); end;
+    procedure OtherTablePdf(): Text begin exit(Used(Report::"SN Other Table", ReportFormat::Pdf)); end;
+    procedure OtherViewPdf(): Text begin exit(Used(Report::"SN Other View", ReportFormat::Pdf)); end;
 }
 "#;
 
@@ -243,8 +291,9 @@ fn a_nested_word_report_whose_child_alone_breaks_keeps_main_s_pdf() {
     assert!(!assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopBreak));
 }
 
-/// One fact changed each: another format, a view that filters the row out instead of the Break, a Break under a condition, another trigger of
-/// the parent, a trigger of the child. Main refuses each; so does this runtime.
+/// One fact changed each: another format, a view that filters the row out instead of the Break, a Break under a condition,
+/// another trigger of the parent, a trigger of the child, the items on another table than Integer, another view of the parent.
+/// Main refuses each; so does this runtime.
 #[test]
 fn the_nested_shapes_the_probe_did_not_measure_keep_main_s_refusal() {
     for p in [
@@ -254,6 +303,8 @@ fn the_nested_shapes_the_probe_did_not_measure_keep_main_s_refusal() {
         "ConditionalPdf",
         "BreakPostPdf",
         "ChildTriggerPdf",
+        "OtherTablePdf",
+        "OtherViewPdf",
     ] {
         refused(p, "not measured on BC");
     }

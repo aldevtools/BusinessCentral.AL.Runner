@@ -116,8 +116,8 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
 }
 
 /// Whether the report's first data item (the top-level one) declares only OnPreDataItem, with no local variable and a body that
-/// is exactly `CurrReport.Break()`, no other item declares a trigger, and the report declares no Labels block and no column
-/// with IncludeCaption: as reports 91741 and 91743 of corpus pull request 1717 (reports/layouts-word-render/
+/// is exactly `CurrReport.Break()`, no other item declares a trigger, every item reads Integer through the probe's view, and
+/// the report declares no Labels block and no column with IncludeCaption: as reports 91741 and 91743 of corpus pull request 1717 (reports/layouts-word-render/
 /// WrSaveAsNestedNoRows.al:57-71, :125-144). The run then reads no row of any item and runs no AL code of an item after the
 /// Break.
 fn top_item_breaks_at_once(program: &al_ir::Program, schema: &Schema) -> bool {
@@ -142,11 +142,20 @@ fn top_item_breaks_at_once(program: &al_ir::Program, schema: &Schema) -> bool {
         && inner
             .iter()
             .all(|i| i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none())
+        && report.items.iter().all(|i| measured_item_source(program, i))
         && report.labels.is_empty()
         && report
             .items
             .iter()
             .all(|i| i.columns.iter().all(|c| !c.include_caption))
+}
+
+/// Whether the data item reads the Integer table through `DataItemTableView = where(Number = const(1))`, as every item of the
+/// probe's reports does (WrSaveAsNestedNoRows.al:59, :63, :127, :131, :135).
+fn measured_item_source(program: &al_ir::Program, item: &al_ir::ReportItem) -> bool {
+    const VIEW: &str = "where(Number = const(1))";
+    item.table.and_then(|t| program.objects[t].id) == Some(crate::reports::INTEGER_TABLE)
+        && item.view.as_deref() == Some(VIEW)
 }
 
 /// Whether the reportextension (object index) only adds columns to the report's data items.

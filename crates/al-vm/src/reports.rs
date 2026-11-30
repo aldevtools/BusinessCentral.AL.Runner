@@ -21,7 +21,7 @@ use quit_in_init::InitQuit;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 /// The `Integer` table's number.
-const INTEGER_TABLE: u32 = 2_000_000_026;
+pub(crate) const INTEGER_TABLE: u32 = 2_000_000_026;
 
 type Inst = Rc<RefCell<Instance>>;
 type Rec = Rc<RefCell<al_builtins::value::RecordState>>;
