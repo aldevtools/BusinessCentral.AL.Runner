@@ -58,6 +58,7 @@ pub(crate) struct RecordNode {
     unpinned_buffer: Option<&'static str>,
     view_assumption: Option<al_builtins::assumptions::Assumption>,
     auto_calc_dropped: bool,
+    methods: al_builtins::record_op::MethodTrail,
 }
 
 impl RecordNode {
@@ -222,6 +223,7 @@ impl Walker<'_> {
             page_view,
             rolled_read,
             auto_calc_dropped,
+            methods,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -325,6 +327,7 @@ impl Walker<'_> {
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,
             auto_calc_dropped: *auto_calc_dropped,
+            methods: *methods,
         })
     }
 
@@ -501,6 +504,7 @@ impl Maker<'_> {
             unpinned_buffer,
             view_assumption,
             auto_calc_dropped,
+            methods,
         } = n;
         let temp_id = temp.map(|t| self.temp_id(t));
         let rows = |v: &Option<Vec<Frozen>>| v.as_ref().map(|v| self.values(v));
@@ -564,6 +568,7 @@ impl Maker<'_> {
             page_view: Default::default(),
             rolled_read: Default::default(),
             auto_calc_dropped: *auto_calc_dropped,
+            methods: *methods,
             temp_id,
         }
     }
