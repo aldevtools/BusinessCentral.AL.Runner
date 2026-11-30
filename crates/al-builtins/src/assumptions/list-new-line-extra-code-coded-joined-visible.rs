@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedJoinedVisible => {
     probe: "Corpus pull request 1720 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedActionVisibleJoined.al, the cells :550-571, 2 tests: an enum comparison and an Integer comparison joined with and, the repro of 9732 :550, two enum comparisons joined with or, the repro of 9731 :561; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9731, 9732],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedActionVisibleJoined.al"],
+        cases: &[r#"corpus-pr1720:"LT NX4 Tests""#],
         since: "2026-11-30",
     },
 }
