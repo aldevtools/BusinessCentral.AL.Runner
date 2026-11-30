@@ -180,8 +180,17 @@ impl Session {
             let own = c.owner.is_none() && c.ext_triggers.is_empty() && c.run_object.is_none() && action_ref;
             // A TableRelation only on a control the later SetValue may write (ListNewLineExtraCodeCodedSecondSetValue.al:859,
             // the Rel page; review of al-runner PR 8847, 01:00Z): a control without code keeps main's way, and so does a table
-            // field with an OnValidate of its own (the #8847 final clause).
+            // field with an OnValidate of its own (the #8847 final clause). Under `PropertyKinds::Wide` only the relations
+            // ListNewLineExtraCodeCodedPagePropertiesRelation.al (corpus pull request 1737, open) measures, each with only the
+            // properties its cells set on it (`RELATED_WIDE`); the :859 shape there is its neighbor and keeps main's way
+            // (review of al-runner PR 9617, 2026-11-30 09:18Z).
             let related = c.prop("tablerelation").is_some();
+            let related_wide = |measured: &[&str]| {
+                !wide
+                    || c.props.iter().all(|(k, _)| {
+                        matches!(k.as_str(), "applicationarea" | "tablerelation") || measured.contains(&k.as_str())
+                    })
+            };
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
                 ir::ControlKind::Field => {
@@ -189,9 +198,10 @@ impl Session {
                         && props(&["applicationarea", "editable", "tablerelation"], Place::HostField)
                         && triggers("onvalidate")
                         && (!related
-                            || Self::coded_related_value_field(&engine, c, &table)
-                            || Self::coded_landing_related_field(&engine, c, &table)
-                            || Self::coded_later_related_with_code(&engine, c, &table))
+                            || (!wide && Self::coded_related_value_field(&engine, c, &table))
+                            || (Self::coded_landing_related_field(&engine, c, &table) && related_wide(RELATED_WIDE.0))
+                            || (Self::coded_later_related_with_code(&engine, c, &table)
+                                && related_wide(RELATED_WIDE.1)))
                 }
                 ir::ControlKind::Action => props(&["applicationarea"], Place::HostAction) && triggers("onaction"),
                 ir::ControlKind::ActionGroup => wide && props(&[], Place::HostActionGroup) && c.triggers.is_empty(),
@@ -1045,6 +1055,13 @@ pub(super) enum PropertyKinds {
     Plain,
     Wide,
 }
+
+/// The properties beyond ApplicationArea and TableRelation that a related control carries under `PropertyKinds::Wide` in the
+/// cells of ListNewLineExtraCodeCodedPagePropertiesRelation.al (corpus pull request 1737, open): StyleExpr and ToolTip on the
+/// landing control (`coded_landing_related_field`, :568-642), Editable, Lookup and ToolTip on the later control over a table
+/// field with code (`coded_later_related_with_code`, :1164-1241). A Caption there is the neighbor (RelationNeighbors.al), and
+/// an Editable expression false at the SetValue is refused there as on any control (`coded_expressions_true`).
+const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable", "lookup", "tooltip"]);
 
 /// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
 #[derive(Clone, Copy)]
