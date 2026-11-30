@@ -1,11 +1,6 @@
 # key	entry
-# The later SetValue on a field with an OnValidate of its own: the base refused it at the SetValue; the head runs it.
-LT NT6 Tests::NewLine_SecondSetValueOnAFieldWithItsOwnOnValidate_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1542, merged, not pinned yet: ListNewLineExtraCodeCodedFieldOnValidate.al)
-LT NT6 Tests::NewLine_LaterSetValueFieldOnValidateSetsAFieldOnly_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1542, merged, not pinned yet: ListNewLineExtraCodeCodedFieldOnValidate.al)
-# Rec and the row both changed after the later SetValue's save: the base refused it at the Update(false); the head shows the row
-# as stored.
-LT NY6 Tests::NewLine_SecondSetValueCodeunitModifiesRecAfterTheSave_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1542, merged, not pinned yet: ListNewLineExtraCodeCodedRecModify.al)
-LT NY6 Tests::NewLine_LaterSetValueModifiesRecAfterTheSave_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1542, merged, not pinned yet: ListNewLineExtraCodeCodedRecModify.al)
-LT NY6 Tests::NewLine_LaterSetValueReadsRecAgainAfterAnotherRecordsWrite_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1542, merged, not pinned yet: ListNewLineExtraCodeCodedRecModify.al)
-LT NY6 Tests::NewLine_LaterSetValueChangesRecAfterItsModify_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1542, merged, not pinned yet: ListNewLineExtraCodeCodedRecModify.al)
-LT NY6 Tests::NewLine_LaterSetValueModifiesRecThenAnotherRecordWrites_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1542, merged, not pinned yet: ListNewLineExtraCodeCodedRecModify.al)
+# The relation page of the review, a TableRelation without a where part on the field with code, now opens in the page-with-code
+# steps (ListNewLineExtraCodeCodedLaterRelationSixConditions.al measures that relation): its later SetValue runs and gives
+# BC's answer; the read of the page after the landing is refused at that call, as main refused the page.
+LT NT7 Rel Tests::NewLine_TableRelationOnValue_LaterSetValue_Refuses	ASSUMED list-new-line-extra-code-coded-later-relation-code,list-new-line-extra-code-coded-later-relation-conditions,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1722, open: ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523)
+LT NT7 Rel Tests::NewLine_TableRelationOnValue_OpenReadOk_KeepsMain	REFUSED a call on a List page with a CardPart FactBox, on the row its new line became
