@@ -355,10 +355,15 @@ impl Session {
             Some(Lifted::None | Lifted::OnceEndTable { .. } | Lifted::Interleaved { .. }) | None => Vec::new(),
         };
         let other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
+        // Whether the purchase entry served what the cells do not measure: the flag of its assumption.
+        let purchase_used = std::cell::Cell::new(start.marker_used || lifted.is_none());
         let others_measured_on = |path: bool| match other_use {
             OtherUse::None => true,
-            OtherUse::Measured => path || purchase,
-            OtherUse::Unmeasured => purchase,
+            OtherUse::Measured if path => true,
+            OtherUse::Measured | OtherUse::Unmeasured => {
+                purchase_used.set(purchase_used.get() || purchase);
+                purchase
+            }
         };
         // The ThreeKey, CodeKeyFirst and NoFilter cells use no other variable; with such uses these arms are served only from
         // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
@@ -460,7 +465,7 @@ impl Session {
             if posting_used.get() {
                 assume(Assumption::GuardedRunConsistentPreviewPosting);
             }
-            if purchase && (start.marker_used || lifted.is_none() || other_use != OtherUse::None) {
+            if purchase_used.get() {
                 assume(Assumption::GuardedRunConsistentPreviewPurchase);
             }
         }
