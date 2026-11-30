@@ -1,9 +1,9 @@
 //! Where a record variable stood when it called `Record.Consistent` on a mark (`ConsistentMark::site`, `lift_site`,
 //! `again_site`): its frame, the frame below, how the variable belongs to that frame and its row. `preview_args.rs` reads
 //! it to tell apart the variable relations the cells of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al at
-//! 6c97a626e) measure: one local variable of the step procedure `GRV Steps.DoSteps` (Doc_Order_AgainLifted :996), two
-//! of its locals (Doc_Order_AgainLiftedTwoVars :1251), and the globals of two `GRV W Holder` instances that are its
-//! locals (Doc_Order_AgainLiftedTwoHolders :1266).
+//! f3dc3ba29) measure: one local variable of the step procedure `GRV Steps.DoSteps` (Doc_Order_AgainLifted :1448), two
+//! of its locals (Doc_Order_AgainLiftedTwoVars :1703), and the globals of two `GRV W Holder` instances that are its
+//! locals (Doc_Order_AgainLiftedTwoHolders :1718).
 //!
 //! Entry points: `Session::set_site` (by `Session::set_consistent`); `Setters::of` (by `preview_args.rs`).
 
@@ -26,12 +26,12 @@ struct FrameKey {
 enum SiteVar {
     /// A declared local: a codeunit procedure that is not a trigger, of a codeunit without a `TableNo` Rec, declares a local
     /// Record of the table and no parameter of it, its codeunit no global of it, and no array of it is among them (`WA`,
-    /// `WB` of `GRV Steps.DoSteps`, :478-:540).
+    /// `WB` of `GRV Steps.DoSteps`, :560-:622).
     Local,
     /// The one global Record of the table of a codeunit instance whose procedure, not a trigger, declares no local or
     /// parameter of the table, of a codeunit without a `TableNo` Rec and no array of the table, the instance a declared
     /// local of the frame below: that routine declares a local of the codeunit and no parameter of it, its object no
-    /// global of it (`W` of `GRV W Holder`, :564-:578, the instances `HA`, `HB` of `DoSteps`).
+    /// global of it (`W` of `GRV W Holder`, :646-:660, the instances `HA`, `HB` of `DoSteps`).
     HolderGlobal,
     /// Any other variable.
     Other,
@@ -45,7 +45,7 @@ enum SiteRow {
     /// row read, inserted or modified, no other record's fields.
     Fresh,
     /// That view, and the variable did `Init`, field assignments and `Insert` and nothing to the buffer since (steps
-    /// `iwa1`, `iwb2`, `GRV Steps.InsertW` :541-:547): the row origin of its own Insert, the buffer as the Insert left it, no
+    /// `iwa1`, `iwb2`, `GRV Steps.InsertW` :623-:629): the row origin of its own Insert, the buffer as the Insert left it, no
     /// Modify, no read.
     Inserted,
     Other,
