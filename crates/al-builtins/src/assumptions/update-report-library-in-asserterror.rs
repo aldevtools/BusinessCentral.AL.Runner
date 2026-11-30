@@ -5,7 +5,10 @@ UpdateReportLibraryInAssertError => {
     probe: "record/TxTypeUpdateReportAssertError.al of corpus pull request 1725 (open, head 15bf86f3f), cells TxA01 at :226 (the report fails) and TxA03 at :268 (an error after the run) of the filter path, observed on local Business Central containers of major 27 minor 5, 28.5 and 29.0 (all 6 cells give the same result on each). TxA02 and TxA04 (the Get path) and TxA05 (Commit and set before the asserterror) measure the same result and stay refused here.",
     awaiting: Awaiting {
         issues: &[8976],
-        files: &["tests/al-language/record/TxTypeUpdateReportAssertError.al"],
+        cases: &[
+            r#"corpus-pr1725:"TxA Update Report AssertError"/TxA01_LibraryInAssertError_FilterPath_ReportFails"#,
+            r#"corpus-pr1725:"TxA Update Report AssertError"/TxA03_LibraryInAssertError_FilterPath_ErrorAfterRun"#,
+        ],
         since: "2026-11-30",
     },
 }

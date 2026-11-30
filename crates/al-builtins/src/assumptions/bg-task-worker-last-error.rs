@@ -5,11 +5,7 @@ BgTaskWorkerLastError => {
     probe: "Corpus PR 1516, tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al: the worker's GetLastErrorText (:266), GetLastErrorCode (:280), GetLastErrorCallStack (:292) and GetLastErrorText(true) (:426) while the test session holds a last error; a worker that catches its own error, the test session holding one (:303) or none (:320), and the test session's GetLastErrorCallStack after it (:437); the worker's ClearLastError (:333); a failing worker under an asserterror around a procedure of the test, for Error() (:347), a refused Modify (:551) and Insert (:563), a TableRelation check (:575), a Get without a row (:587), a TestField (:599) and an ErrorInfo (:611); under an asserterror around the call itself, with a last error of the test session (:640), with none (:660), for a refused Modify (:674); the completion trigger (:359) and the error trigger (:376); two tasks in a row (:394); a test session that collects errors: the worker's IsCollectingErrors (:409), HasCollectedErrors (:451), GetCollectedErrors (:472), ClearCollectedErrors (:481), and a collectible error the worker raises (:510); BgTaskWorkerSessionShapes.al: a collectible TestField the worker raises while the test session collects (:98); a PageHandler of Page.Run whose worker caught an error, then OK with no error (:191), a return with an OnQueryClosePage error (:198) and an error of the handler (:205); tests/al-language-onprem-dotnet/dotnet/dotnet-interop/BgTaskWorkerLastErrorObject.al: the worker's GetLastErrorObject before an error of its own while the test session holds one (:91) and none (:103), after its own (:114), and the test session's after the task (:126).",
     awaiting: Awaiting {
         issues: &[8697],
-        files: &[
-            "tests/al-language/pages/background-tasks/BgTaskWorkerLastError.al",
-            "tests/al-language/pages/background-tasks/BgTaskWorkerSessionShapes.al",
-            "tests/al-language-onprem-dotnet/dotnet/dotnet-interop/BgTaskWorkerLastErrorObject.al",
-        ],
+        cases: &[r#"corpus-pr1516:"LEW Tests""#, r#"corpus-pr1516:"LWS Tests""#, r#"corpus-pr1516:"LWS Handler Tests""#, r#"corpus-pr1516:"LWO Tests""#],
         since: "2026-11-22",
     },
 }

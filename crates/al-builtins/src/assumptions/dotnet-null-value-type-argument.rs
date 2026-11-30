@@ -5,7 +5,7 @@ DotnetNullValueTypeArgument => {
     probe: "tests/al-language-onprem-dotnet/dotnet/dotnet-null-valuetype/N8268DotNetNullValueType.al (corpus pull request 1623, codeunit 61421): constructors with a null TimeSpan, RegexOptions or Int32 raise DotNetCreate:NullReference; Convert.ToString, Convert.ToInt32, DateTime.Compare, DateTime.Add, TimeSpan.Add and StringBuilder.Remove read the null as the default value. Convert.ToString(null Byte, 2), DateTimeOffset and Regex with a null TimeSpan run directly in the test; the other cells pass the null through a by-value parameter of a [TryFunction].",
     awaiting: Awaiting {
         issues: &[8268],
-        files: &["tests/al-language-onprem-dotnet/dotnet/dotnet-null-valuetype/N8268DotNetNullValueType.al"],
+        cases: &[r#"corpus-pr1623:"LT N8268 Null Into ValueType""#],
         since: "2026-11-27",
     },
 }

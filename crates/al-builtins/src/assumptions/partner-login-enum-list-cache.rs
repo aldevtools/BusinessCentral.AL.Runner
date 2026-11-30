@@ -5,9 +5,11 @@ PartnerLoginEnumListCache => {
     probe: r#"Corpus branch probe-login-cache-unchanged-list-9699 (aldevtools/BusinessCentral.AL.Language.Tests), corpus PR 1721 at c539e5d8a: corpus-branch:"LT UL Login Unchanged A"/UlA_T1_FirstRead_ThenAdd (UlLoginUnchangedListTests.al:21, cells "LT UL XA Filter" 98921 of UlXaLoginUnchangedList.al:34 and "LT UL XA Filled" 98922 (:117)), corpus-branch:"LT UL Login Unchanged A"/UlA_T2_AfterAdd (:50), corpus-branch:"LT UL Login Unchanged B"/UlB_T1_SecondCodeunit (:83), corpus-branch:"LT UL Login Shapes C"/UlC_T1_FirstRead_ThenAdd (:249), corpus-branch:"LT UL Login Shapes C"/UlC_T2_AfterAdd (:270) and corpus-branch:"LT UL Login Shapes D"/UlD_T1_SecondCodeunit (:296): cells "LT UL XA One" 98925 (:217, NP Retail's global set, the login sets one Boolean and leaves the list empty) and "LT UL XA Three" 98926 (:259, the login fills the third list), read from test code, the OnInsert trigger of Insert(true) of table 74823 and the OnCompanyOpenCompleted subscriber 74824. Observed on a local Business Central of each of the three supported majors (minor 5 of 27 and 28, minor 0 of 29) with the same values on all three; the asserting form passes 6 of 6 on each."#,
     awaiting: Awaiting {
         issues: &[9699],
-        files: &[
-            "tests/al-language/events/platform-triggers/UlLoginUnchangedListTests.al",
-            "tests/al-language-xapp-a/UlXaLoginUnchangedList.al",
+        cases: &[
+            r#"corpus-pr1721:"LT UL Login Unchanged A""#,
+            r#"corpus-pr1721:"LT UL Login Unchanged B""#,
+            r#"corpus-pr1721:"LT UL Login Shapes C""#,
+            r#"corpus-pr1721:"LT UL Login Shapes D""#,
         ],
         since: "2026-11-29",
     },

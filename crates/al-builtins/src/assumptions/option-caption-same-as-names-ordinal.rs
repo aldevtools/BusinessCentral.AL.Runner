@@ -5,7 +5,7 @@ OptionCaptionSameAsNamesOrdinal => {
     probe: "Corpus PR 1577 (open), format-evaluate/EvalOptionBlankCaptions.al OBC_Option_PairOrdinals: numbers past the members of an Option field whose OptionCaption repeats its member names.",
     awaiting: Awaiting {
         issues: &[8355],
-        files: &["tests/al-language/format-evaluate/EvalOptionBlankCaptions.al"],
+        cases: &[r#"corpus-pr1577:"LT OBC Evaluate""#, r#"corpus-pr1577:"LT OBC Evaluate More""#],
         since: "2026-11-25",
     },
 }

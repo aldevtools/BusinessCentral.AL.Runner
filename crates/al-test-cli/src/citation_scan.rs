@@ -115,13 +115,21 @@ pub(crate) fn cat_files(repo: &Path, requests: &[String]) -> Result<Vec<String>,
     Ok(texts)
 }
 
-/// The corpus pull requests the assumption registry names: a pending citation must cite one of them.
+/// The corpus pull requests the assumption registry names, in its texts or as the pull request of an awaited case
+/// (`awaiting.rs`): a pending citation must cite one of them.
 pub fn registry_prs() -> BTreeSet<u32> {
     let mut prs = BTreeSet::new();
     for a in al_builtins::assumptions::Assumption::ALL {
         let i = a.info();
         for text in [i.assumed, i.tests, i.probe] {
             prs.extend(corpus_prs(text));
+        }
+        for case in i.awaiting.iter().flat_map(|w| w.cases) {
+            if let Ok(crate::awaiting::Awaited::Citation(c)) = crate::awaiting::parse(case)
+                && let citation::Status::Pending(n) = c.status
+            {
+                prs.insert(n);
+            }
         }
     }
     prs
