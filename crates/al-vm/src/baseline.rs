@@ -42,8 +42,8 @@ pub struct Baseline {
     pub company_unknown: Vec<(String, u32, String)>,
     /// The companies `Database.CopyCompany` made from the session company (`Session::full_copies`). Sorted.
     pub full_copies: Vec<String>,
-    /// The rows whose SystemRowVersion is the Insert's, not BC's (`Session::restamped_rows`).
-    restamped_rows: Vec<crate::state::RestampedRows>,
+    /// The rows a send gave their row version (`Session::sent_rows`).
+    sent_rows: Vec<crate::state::SentRow>,
     /// The logins whose writes the data holds ([`crate::HeldLogins`]: `Session::hold_login`, `Session::hold_runner_login`).
     /// Not part of the bytes; a frozen copy keeps them.
     pub held_logins: crate::HeldLogins,
@@ -87,8 +87,8 @@ fn new_origin() -> u64 {
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
 /// Layout 12: the tables marked as written (`MemStore::written_tables`) follow the deleted companies (al-runner issue 8981).
-/// Layout 13: each restamped range carries the row version a send renumbered its row to (`RestampedRows::renumbered`).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0d";
+/// Layout 14: the rows a send gave their row version (`SentRow`) replace the restamped ranges.
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0e";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -213,13 +213,12 @@ impl Baseline {
         for company in &self.full_copies {
             put_str(&mut out, company);
         }
-        put_u32(&mut out, self.restamped_rows.len() as u32);
-        for r in &self.restamped_rows {
+        put_u32(&mut out, self.sent_rows.len() as u32);
+        for r in &self.sent_rows {
             put_u32(&mut out, r.table);
-            put_i64(&mut out, r.from);
-            put_i64(&mut out, r.to);
-            out.push(u8::from(r.insert_value_read));
-            put_i64(&mut out, r.renumbered.unwrap_or(0));
+            put_i64(&mut out, r.provisional);
+            put_i64(&mut out, r.fin);
+            put_i64(&mut out, r.last);
         }
         Some(out)
     }
@@ -318,17 +317,16 @@ impl Baseline {
         for _ in 0..r.u32()? {
             full_copies.push(r.str()?);
         }
-        let mut restamped_rows = Vec::new();
+        let mut sent_rows = Vec::new();
         for _ in 0..r.u32()? {
             let table = r.u32()?;
-            let from = r.i64()?;
-            let to = r.i64()?;
-            restamped_rows.push(crate::state::RestampedRows {
+            let provisional = r.i64()?;
+            let fin = r.i64()?;
+            sent_rows.push(crate::state::SentRow {
                 table,
-                from,
-                to,
-                insert_value_read: r.u8()? == 1,
-                renumbered: Some(r.i64()?).filter(|&v| v != 0),
+                provisional,
+                fin,
+                last: r.i64()?,
             });
         }
         if !r.is_empty() {
@@ -350,7 +348,7 @@ impl Baseline {
             codeunit_left: false,
             company_unknown,
             full_copies,
-            restamped_rows,
+            sent_rows,
             install_rows: None,
             origin: new_origin(),
         })
@@ -444,7 +442,7 @@ impl Session {
                 v
             },
             full_copies: self.full_copies.iter().cloned().collect(),
-            restamped_rows: self.restamped_rows.clone(),
+            sent_rows: self.sent_rows.clone(),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
@@ -509,7 +507,7 @@ impl Session {
             && !start.company_built
             && unknown == start_unknown
             && self.full_copies.iter().eq(start.full_copies.iter())
-            && self.restamped_rows == start.restamped_rows
+            && self.sent_rows == start.sent_rows
     }
 
     /// Puts into `b` the numbers the session took since `b` from the sequences `b` holds. Under runner 130450 a test's
@@ -599,7 +597,7 @@ impl Session {
             .map(|(c, t, why)| ((c.clone(), *t), why.clone()))
             .collect();
         self.full_copies = b.full_copies.iter().cloned().collect();
-        self.restamped_rows = b.restamped_rows.clone();
+        self.sent_rows = b.sent_rows.clone();
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -677,12 +675,11 @@ mod tests {
             codeunit_left: false,
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
-            restamped_rows: vec![crate::state::RestampedRows {
+            sent_rows: vec![crate::state::SentRow {
                 table: 50000,
-                from: 1_000_000_002,
-                to: 1_000_000_004,
-                insert_value_read: true,
-                renumbered: Some(1_000_000_007),
+                provisional: 1_000_000_002,
+                fin: 1_000_000_004,
+                last: 1_000_000_007,
             }],
             install_rows: None,
             origin: new_origin(),
@@ -705,7 +702,7 @@ mod tests {
             b.workspace_installs,
             b.company_unknown,
             b.full_copies,
-            b.restamped_rows
+            b.sent_rows
         )
     }
 

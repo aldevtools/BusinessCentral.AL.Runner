@@ -25,7 +25,7 @@ pub struct SharedBaseline {
     codeunit_left: bool,
     company_unknown: Vec<(String, u32, String)>,
     full_copies: Vec<String>,
-    restamped_rows: Vec<crate::state::RestampedRows>,
+    sent_rows: Vec<crate::state::SentRow>,
     origin: u64,
     /// `Baseline::to_bytes` of the frozen baseline, to check at the end of a run that nothing wrote to it.
     bytes: Vec<u8>,
@@ -79,7 +79,7 @@ impl Baseline {
             codeunit_left: self.codeunit_left,
             company_unknown: copy.company_unknown,
             full_copies: copy.full_copies,
-            restamped_rows: copy.restamped_rows,
+            sent_rows: copy.sent_rows,
             origin: self.origin,
             bytes,
         })
@@ -107,7 +107,7 @@ impl SharedBaseline {
             install_rows: None,
             company_unknown: self.company_unknown.clone(),
             full_copies: self.full_copies.clone(),
-            restamped_rows: self.restamped_rows.clone(),
+            sent_rows: self.sent_rows.clone(),
             origin: self.origin,
         };
         match engine {

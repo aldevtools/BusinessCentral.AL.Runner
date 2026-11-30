@@ -249,72 +249,19 @@ pub(crate) struct BulkEnd {
 /// The Record buffer an Insert ran on (`RowVersionTx::insert_buffers`).
 pub(crate) type InsertBuffer = std::rc::Weak<std::cell::RefCell<al_builtins::value::RecordState>>;
 
-/// What raised `RowVersionTx::sent` in the open transaction. `Modify` and `Read` are the sends corpus PR 1613 measures
-/// (RowVersionReReadShapes.al `Run` and `Unbuffered`: one Modify of the row the other table's Insert wrote, which sends that row;
-/// `Unbuffered` send `get`: one Get of that row).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) enum SentBy {
-    /// Nothing raised it.
-    #[default]
-    Nothing,
-    /// That one Modify raised it, and no Insert followed it.
-    Modify(Raiser),
-    /// One Get through a Record variable, with no filter and no MarkedOnly on the primary key, raised it by sending the one
-    /// inserted row of its table, and no Insert followed it.
-    Read(Raiser),
-    /// Anything else raised it, or a second raise or an Insert followed that Modify or Get. Kept until the transaction ends.
-    Other,
-}
-
-/// The row whose send raised `RowVersionTx::sent` as `SentBy::Modify` or `SentBy::Read`: its table, company and the row version
-/// its Insert handed out.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Raiser {
-    pub(crate) table: u32,
-    pub(crate) company: Option<String>,
-    pub(crate) insert: i64,
-}
-
-impl SentBy {
-    /// A raise of `sent`; `measured_modify` the row of the Modify `SentBy::Modify` names. Only the first raise can be it.
-    pub(crate) fn raise(&mut self, measured_modify: Option<Raiser>) {
-        *self = match (&*self, measured_modify) {
-            (SentBy::Nothing, Some(r)) => SentBy::Modify(r),
-            _ => SentBy::Other,
-        };
-    }
-
-    /// A raise of `sent` by a read that sent inserted rows; `measured_get` the row of the Get `SentBy::Read` names.
-    pub(crate) fn raise_by_read(&mut self, measured_get: Option<Raiser>) {
-        *self = match (&*self, measured_get) {
-            (SentBy::Nothing, Some(r)) => SentBy::Read(r),
-            _ => SentBy::Other,
-        };
-    }
-
-    /// An Insert that hands out a row version: after the measured Modify or Get, the shape is no longer the measured one.
-    pub(crate) fn insert(&mut self) {
-        if matches!(*self, SentBy::Modify(_) | SentBy::Read(_)) {
-            *self = SentBy::Other;
-        }
-    }
-}
-
 /// The row versions of the open transaction as `Database.LastUsedRowVersion` sees them (`OpenTx::row_versions`).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RowVersionTx {
-    /// (table, company, first, last): the row versions the Inserts of rows of that table that nothing sent yet handed out.
-    pub(crate) pending_inserts: Vec<(u32, Option<String>, i64, i64)>,
+    /// The inserted rows nothing sent yet, one entry per table and company in the order of their first Insert
+    /// (`records/row_version_send.rs`).
+    pub(crate) pending_inserts: Vec<PendingInsert>,
     pub(crate) sent: i64,
-    /// What raised `sent` in the open transaction (`Session::note_row_versions`, `RestampedRows::insert_value_read`).
-    pub(crate) sent_by: SentBy,
-    /// (table, company, row version, buffer): the Record buffer whose Insert handed out the row version of an entry of
-    /// `pending_inserts` that holds one row (`Session::note_row_version_buffer`), until that entry is sent.
-    pub(crate) insert_buffers: Vec<(u32, Option<String>, i64, InsertBuffer)>,
-    /// (table, company, row version): SystemRowVersion read in the buffer of `insert_buffers` of a row of `pending_inserts`
-    /// while no row version sent before it was at or above it (`Session::note_insert_value_read`,
-    /// `RestampedRows::insert_value_read`).
-    pub(crate) insert_values_read: Vec<(u32, Option<String>, i64)>,
+    /// The provisional value, buffer and context of the Insert running now, until `note_row_versions` adds its row
+    /// (`Session::provisional_row_version`).
+    pub(crate) provisional: Option<(i64, InsertBuffer, al_data::AccessContext)>,
+    /// A read showed a provisional value in a shape no probe measured: the transaction keeps main's numbering
+    /// (`Session::read_provisional`).
+    pub(crate) main_numbered: bool,
     pub(crate) handed_out: u64,
     pub(crate) accounted: u64,
     pub(crate) last: i64,
@@ -327,22 +274,35 @@ pub(crate) struct RowVersionTx {
     pub(crate) assumed_write: bool,
 }
 
-/// The rows of `table` whose SystemRowVersion lies in (`from`, `to`], in any company: the open transaction inserted them, and a row
-/// version sent before them was at or above theirs (`Session::send_pending_insert`). BC gives them their row version when it
-/// sends them (RowVersionWrites.al:392 of corpus PR 1509, merged, not pinned: InsertTwoTables `row/other` greater); this
-/// runtime keeps the Insert's, so what shows it is refused (`records/restamped.rs`). Kept until the session's data is replaced.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RestampedRows {
+/// The inserted rows of one table and company nothing sent yet (`RowVersionTx::pending_inserts`): the provisional range
+/// `first..=last` (for an entry without rows, the row versions main handed out), the context of the first Insert and the rows.
+#[derive(Clone, Debug)]
+pub(crate) struct PendingInsert {
     pub(crate) table: u32,
-    pub(crate) from: i64,
-    pub(crate) to: i64,
-    /// The shape the assumption `restamped-row-version-insert-value` measures (corpus PR 1613): one row, whose Insert buffer's
-    /// SystemRowVersion was read before a Modify sent the higher row version, sent by a Commit or a measured read
-    /// (`Session::send_pending_insert`). A read of its SystemRowVersion gives the Insert's value.
-    pub(crate) insert_value_read: bool,
-    /// The row version the send gave the one row of the range in the store, as BC gives it (`Session::renumber_sent_row`,
-    /// assumption `restamped-row-version-at-send`). A buffer that still holds the Insert's value keeps the refusal of its read.
-    pub(crate) renumbered: Option<i64>,
+    pub(crate) company: Option<String>,
+    pub(crate) first: i64,
+    pub(crate) last: i64,
+    pub(crate) cx: al_data::AccessContext,
+    pub(crate) rows: Vec<PendingRow>,
+}
+
+/// A row of a [`PendingInsert`]: its key, provisional row version and Insert buffer.
+#[derive(Clone, Debug)]
+pub(crate) struct PendingRow {
+    pub(crate) pk: Vec<al_builtins::value::Value>,
+    pub(crate) provisional: i64,
+    pub(crate) buffer: InsertBuffer,
+}
+
+/// A row a send gave its row version (`Session::send_pending`): its provisional value, the value it got and its entry's last
+/// value, which its Insert buffer then holds. Read by the stale-buffer rules (`Session::seen_row_version`); kept until the
+/// session's data is replaced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SentRow {
+    pub(crate) table: u32,
+    pub(crate) provisional: i64,
+    pub(crate) fin: i64,
+    pub(crate) last: i64,
 }
 
 /// A value per table and company ([`TableWrites`], [`WriteCounts`]), found by a hash of the table and a scan of its
