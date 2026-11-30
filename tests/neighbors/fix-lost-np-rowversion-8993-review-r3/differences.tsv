@@ -1,0 +1,14 @@
+# key	entry
+TQuery::QueryColumnRowSentAfterOther	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::CopyAfterSend	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::CopyReadAfterShownOtherRow	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::FieldRefOfSentValue	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::FilterOnModifiedRow	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::FlowFieldMaxOfModifiedRow	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::FlowFieldMaxOfSentValue	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::FormatOfSentValue	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::QueryModifiedWhileUnsent	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::QueryOtherSentFirst	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::TransferFieldsSameTable	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::VariantOfSentValue	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+TRefuse::CopyReadAfterShownRestampedRow	REFUSED SystemRowVersion of a row of R3 Row that the open transaction inserted, read in a shape no probe measured after a read showed a row version a send gave

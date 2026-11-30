@@ -207,3 +207,72 @@ fn every_send_gives_the_row_a_row_version_above_the_rows_sent_before() {
     assert_eq!(out.len(), 17);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// A query whose rows a send moved: only a query that reads the row version (a column here) runs through the assumption; a
+/// query that never reads it gives what main gave (corpus queries/TestQueryOrderAfterWrite.al:138 Top2_ModifyInLoop, a clean
+/// pass on main).
+const QUERY_SRC: &str = r#"
+table 69960 "RQ First"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+table 69961 "RQ Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+query 69962 "RQ Ids"
+{
+    elements { dataitem(Row; "RQ Row") { column(Id; Id) { } } }
+}
+query 69963 "RQ Versions"
+{
+    elements { dataitem(Row; "RQ Row") { column(Id; Id) { } column(RowVersion; SystemRowVersion) { } } }
+}
+codeunit 69964 "RQ Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Moved()
+    var First: Record "RQ First"; Row: Record "RQ Row";
+    begin
+        First.DeleteAll(); Row.DeleteAll(); Commit();
+        First.Id := 1; First.Insert();
+        Row.Id := 1; Row.Insert();
+        Row.Get(1);
+    end;
+
+    [Test]
+    procedure QueryWithoutRowVersion()
+    var Q: Query "RQ Ids";
+    begin
+        Moved();
+        Q.Open();
+        if not Q.Read() then Error('no row');
+    end;
+
+    [Test]
+    procedure QueryReadsRowVersion()
+    var Q: Query "RQ Versions";
+    begin
+        Moved();
+        Q.Open();
+        if not Q.Read() then Error('no row');
+    end;
+}
+"#;
+
+#[test]
+fn a_query_runs_through_the_assumption_only_when_it_reads_the_row_version() {
+    use al_builtins::assumptions::Assumption::RestampedRowVersionAtSend as A;
+    let out = al_testkit::outcomes_and_marks_in(QUERY_SRC, "RQ Tests");
+    let marked = |name: &str| {
+        let (_, outcome, marks) = out.iter().find(|(n, _, _)| n == name).expect("the test ran");
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        marks.contains(&A)
+    };
+    assert!(!marked("QueryWithoutRowVersion"));
+    assert!(marked("QueryReadsRowVersion"));
+}

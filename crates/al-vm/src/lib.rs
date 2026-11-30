@@ -1344,34 +1344,6 @@ pub struct Session {
 /// (session-system/TestProbeSessionMiscContracts.al:CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
 
-/// The number sequences of the restored database, as a new session starts with them: the company's own under its
-/// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
-/// start) hands out the start first.
-fn restored_sequences(
-    engine: &Engine,
-    company: &str,
-) -> std::collections::HashMap<(String, String), sessionops::Sequence> {
-    let mut out = std::collections::HashMap::new();
-    if let Some(td) = &engine.test_data {
-        for s in td.provider.sequences() {
-            let scope = if s.company_specific {
-                company.to_string()
-            } else {
-                String::new()
-            };
-            out.insert(
-                (scope, s.name),
-                sessionops::Sequence {
-                    increment: s.increment,
-                    seed: s.start,
-                    last: (s.current != s.start).then_some(s.current),
-                },
-            );
-        }
-    }
-    out
-}
-
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1427,14 +1399,8 @@ impl Session {
         if let Some(td) = &engine.test_data {
             store = store.with_backing(Rc::new(testdata::TestBacking::new(&engine, td.clone())));
         }
-        let sequences = restored_sequences(&engine, &company);
-        // A restored database hands out row versions after its own: every row a session writes sorts after the restored
-        // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
-        let restored_row_version = engine
-            .test_data
-            .as_ref()
-            .and_then(|td| td.provider.last_row_version())
-            .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
+        let sequences = testdata::restored_sequences(&engine, &company);
+        let restored_row_version = testdata::restored_row_version(&engine);
         let language = host.identity.global_language();
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),

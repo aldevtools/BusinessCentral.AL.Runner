@@ -187,11 +187,7 @@ impl Session {
     /// ThreeRows :340-:345 `buffer1/third` same). Any other row version shows as it is stored. A value other than `v` runs
     /// through assumption `restamped-row-version-at-send` and marks the row read (`keep_main_numbering`).
     pub(crate) fn observed_row_version(&self, table: u32, v: i64, holder: Option<&Rc<RefCell<RecordState>>>) -> i64 {
-        let Some(x) = self
-            .sent_rows
-            .iter()
-            .find(|x| (x.table, x.provisional, x.kept) == (table, v, false))
-        else {
+        let Some(x) = self.noted_rows(table).find(|x| x.provisional == v) else {
             return v;
         };
         let insert_buffer = holder.is_some_and(|rc| {
@@ -223,12 +219,7 @@ impl Session {
     /// values that show another value (`observed_row_version`, no holder) are taken out of the filter and kept by an equality
     /// when their shown value passes it; every other stored value shows as it is, so the filter applies to it unchanged.
     pub(crate) fn observed_filters(&self, t: &TableDef, filters: &mut [FieldFilter]) -> Result<(), Signal> {
-        let moved: Vec<i64> = self
-            .sent_rows
-            .iter()
-            .filter(|x| (x.table, x.kept) == (t.object, false))
-            .map(|x| x.provisional)
-            .collect();
+        let moved: Vec<i64> = self.noted_rows(t.object).map(|x| x.provisional).collect();
         if moved.is_empty() {
             return Ok(());
         }
@@ -251,25 +242,63 @@ impl Session {
         Ok(())
     }
 
-    /// A stored row of `t` as a query reads it (`queries.rs` `expand_to`, `expand_unlinked`, which filter the table through
-    /// `observed_filters`): each field that shows a row version holds the value AL code sees (`observed_row_version`, no
-    /// holder), so the columns, the links, the filters on the joined rows and the order read it.
-    pub(crate) fn observed_query_row(&self, t: &TableDef, row: &mut [Value]) {
-        if !self.sent_rows.iter().any(|x| (x.table, x.kept) == (t.object, false)) {
+    /// The fields of the dataitems of `def` that show a row version and that the query reads, as (dataitem, field): a column (a
+    /// filter element and the OrderBy included), a DataItemTableFilter, and either side of a DataItemLink. A field no one of
+    /// them names never reaches AL code.
+    pub(crate) fn query_row_version_reads(&self, def: &al_ir::Query) -> std::collections::BTreeSet<(usize, usize)> {
+        let shows = |item: usize, pos: usize| {
+            self.engine
+                .tables
+                .get(def.items[item].table)
+                .and_then(|t| t.as_deref())
+                .is_some_and(|t| self.shows_row_version(t, pos))
+        };
+        let mut reads = std::collections::BTreeSet::new();
+        for c in &def.columns {
+            reads.extend(c.field.map(|p| (c.item, p)));
+        }
+        for (i, item) in def.items.iter().enumerate() {
+            reads.extend(item.table_filter.iter().map(|c| (i, c.field)));
+            for (k, &(own, linked)) in item.link.iter().enumerate() {
+                reads.insert((i, own));
+                if let Some(o) = item.link_items.get(k).copied().or(item.parent) {
+                    reads.insert((o, linked));
+                }
+            }
+        }
+        reads.retain(|&(i, p)| shows(i, p));
+        reads
+    }
+
+    /// The stored rows of dataitem `item` of `def` (table `t`) as a query reads them (`queries.rs` `expand_to`,
+    /// `expand_unlinked`, which filter the table through `observed_filters`): each field that shows a row version and that the
+    /// query reads (`query_row_version_reads`) holds the value AL code sees (`observed_row_version`, no holder), so the
+    /// columns, the links, the filters on the joined rows and the order read it. A field the query does not read keeps main's
+    /// value and runs through no assumption.
+    pub(crate) fn observed_query_rows(&self, def: &al_ir::Query, item: usize, t: &TableDef, rows: &mut [Vec<Value>]) {
+        if self.noted_rows(t.object).next().is_none() {
             return;
         }
-        for (pos, value) in row.iter_mut().enumerate() {
-            if let (true, &mut Value::BigInteger(v)) = (self.shows_row_version(t, pos), &mut *value) {
-                *value = Value::BigInteger(self.observed_row_version(t.object, v, None));
+        let reads = self.query_row_version_reads(def);
+        for pos in reads.into_iter().filter(|&(i, _)| i == item).map(|(_, p)| p) {
+            for row in rows.iter_mut() {
+                if let Some(Value::BigInteger(v)) = row.get_mut(pos) {
+                    *v = self.observed_row_version(t.object, *v, None);
+                }
             }
         }
     }
 
-    /// The rows of `table` a send gave a row version other than their provisional one.
-    pub(crate) fn moved_rows(&self, table: u32) -> impl Iterator<Item = &SentRow> {
+    /// The rows of `table` a send or a moved Modify noted (`SentRow`), the kept ones left out.
+    fn noted_rows(&self, table: u32) -> impl Iterator<Item = &SentRow> {
         self.sent_rows
             .iter()
-            .filter(move |x| (x.table, x.kept) == (table, false) && x.fin != x.provisional)
+            .filter(move |x| (x.table, x.kept) == (table, false))
+    }
+
+    /// The rows of `table` a send gave a row version other than their provisional one.
+    pub(crate) fn moved_rows(&self, table: u32) -> impl Iterator<Item = &SentRow> {
+        self.noted_rows(table).filter(|x| x.fin != x.provisional)
     }
 
     /// The open transaction keeps main's numbering from here on (`read_provisional`, a read of field `pos` of `r`): the pending

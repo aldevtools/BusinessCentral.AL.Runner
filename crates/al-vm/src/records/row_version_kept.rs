@@ -6,7 +6,10 @@
 //! `row_version_send.rs` sends get BC's value; these rows do not: an entry without rows (a CRM row, or a transaction that keeps
 //! main's numbering, `keep_main_numbering`).
 //! They are noted at their send (`note_kept`, a `SentRow` with `kept`), and a read of their field (`kept_read`), a find that
-//! filters or sorts on it (`kept_find`) and a query that reads it (`kept_query`) are refused, as main refused them.
+//! filters or sorts on it (`kept_find`) and a query that reads it (`kept_query`) are refused, as main refused them. Main also
+//! refused a query on a table with a row it noted as sent after a higher row version (`main_restamped`, derived from the order
+//! of `sent_rows`); `kept_query` keeps that refusal, and every other query reads the values AL code sees
+//! (`observed_query_rows`).
 
 use super::*;
 use crate::state::{PendingInsert, SentRow};
@@ -175,40 +178,14 @@ impl Session {
         if self.sent_rows.is_empty() && self.tx.open.row_versions.pending_inserts.is_empty() {
             return Ok(());
         }
-        let reads = |item: usize, pos: usize| {
-            self.engine
-                .tables
-                .get(def.items[item].table)
-                .and_then(|t| t.as_deref())
-                .is_some_and(|t| self.shows_row_version(t, pos))
-        };
-        let mut items = std::collections::BTreeSet::new();
-        for c in &def.columns {
-            if c.field.is_some_and(|p| reads(c.item, p)) {
-                items.insert(c.item);
-            }
-        }
-        for (i, item) in def.items.iter().enumerate() {
-            if item.table_filter.iter().any(|c| reads(i, c.field)) {
-                items.insert(i);
-            }
-            for (k, &(own, linked)) in item.link.iter().enumerate() {
-                if reads(i, own) {
-                    items.insert(i);
-                }
-                if let Some(o) = item.link_items.get(k).copied().or(item.parent)
-                    && reads(o, linked)
-                {
-                    items.insert(o);
-                }
-            }
-        }
+        let items: std::collections::BTreeSet<usize> =
+            self.query_row_version_reads(def).into_iter().map(|(i, _)| i).collect();
         for i in items {
             let Some(t) = self.engine.tables.get(def.items[i].table).and_then(|t| t.as_deref()) else {
                 continue;
             };
             // Main's refusal: a row noted as kept, or one main noted as sent after a higher row version (`main_restamped`).
-            // Every other query reads the values AL code sees (`observed_query_row`).
+            // Every other query reads the values AL code sees (`observed_query_rows`).
             if self.holds_kept(&self.cx, t, true)? {
                 return unsupported(format!(
                     "a query on SystemRowVersion of a table ({}) with rows the open transaction inserted before a row version sent ahead of them: BC gives them their row version when it sends them, this runtime the Insert's",

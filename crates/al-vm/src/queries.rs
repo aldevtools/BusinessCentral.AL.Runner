@@ -1413,9 +1413,7 @@ impl Session {
                 rows.push(row.to_vec());
                 Ok(())
             })?;
-            for row in &mut rows {
-                self.observed_query_row(&t, row);
-            }
+            self.observed_query_rows(def, level, &t, &mut rows);
         }
         if rows.is_empty() && item.left_outer && item.parent.is_some() {
             // Corpus queries/TestQueryJoin.al:117-145: the unmatched parent is kept, the child's
@@ -1463,9 +1461,7 @@ impl Session {
             children.push(row.to_vec());
             Ok(())
         })?;
-        for row in &mut children {
-            self.observed_query_row(&ct, row);
-        }
+        self.observed_query_rows(def, level, &ct, &mut children);
         for c in children {
             let mut linked = false;
             for p in &prefix {

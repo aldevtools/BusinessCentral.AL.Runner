@@ -1,7 +1,8 @@
 //! Rows the open transaction inserted, sent after another table's rows (al-vm records/row_version_send.rs, assumption
 //! `restamped-row-version-at-send`, corpus PR 1740 open; corpus PR 1509, merged, not pinned: session-system/row-version-writes/
 //! RowVersionWrites.al:392 InsertTwoTables `row/other` greater): their row version is above the other table's, in a re-read,
-//! a RecordRef, the Insert buffer, a find on the field and the rows install code left; a query on the field is refused. Rows that keep main's row
+//! a RecordRef, the Insert buffer, a find on the field and the rows install code left; a query on the field keeps main's
+//! refusal where main refused it and reads the shown values where main ran it (codeunit TQ). Rows that keep main's row
 //! version after a row version sent ahead of them (records/row_version_kept.rs) keep main's refusals after main's numbering
 //! started: a re-read, a find on the field and a query (`kept_read`, `kept_find`, `kept_query`). A read of the Insert buffer of
 //! 2 unsent rows or of a copy gives main's values (`keep_main_numbering`). A Delete, Rename or ModifyAll of a committed row
