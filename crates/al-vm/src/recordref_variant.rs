@@ -54,6 +54,13 @@ struct HandedBack {
     main_left: Vec<MainLeft>,
 }
 
+impl HandedBack {
+    /// Whether this is the entry of `handle`.
+    fn is(&self, handle: &Lib) -> bool {
+        self.handle.as_ptr() == Rc::as_ptr(handle)
+    }
+}
+
 /// A handle main's write-back copy of a `var` RecordRef parameter left behind: main gave the frame at call level `level` a
 /// copy, and the frames below it that shared the old handle kept it, on `buffer`. Head hands the one handle back instead
 /// (`hands_back_handle`), so it counts main's left handles only where it keeps main's answer (`VariantRefs::main_holders`).
@@ -228,11 +235,7 @@ impl VariantRefs {
     /// The publisher's frame at call level `level` takes RecordRef `handle` back from a `var` subscriber: main passed the
     /// subscriber's handle itself, no copy (`take_back`).
     pub(crate) fn note_passed_back(&mut self, handle: &Lib, level: usize) {
-        if let Some(e) = self
-            .handed_back
-            .iter_mut()
-            .find(|e| e.handle.as_ptr() == Rc::as_ptr(handle))
-        {
+        if let Some(e) = self.handed_back.iter_mut().find(|e| e.is(handle)) {
             take_back(&mut e.main_left, handle, level, false);
         }
     }
@@ -240,10 +243,7 @@ impl VariantRefs {
     /// Removes and returns the entry of `handle`, and the entries of handles that are gone.
     fn take_entry(&mut self, handle: &Lib) -> Option<HandedBack> {
         self.handed_back.retain(|e| e.handle.strong_count() > 0);
-        let i = self
-            .handed_back
-            .iter()
-            .position(|e| e.handle.as_ptr() == Rc::as_ptr(handle))?;
+        let i = self.handed_back.iter().position(|e| e.is(handle))?;
         Some(self.handed_back.swap_remove(i))
     }
 
@@ -264,9 +264,7 @@ impl VariantRefs {
     /// runs, and its outer frames hold the handle too. Handed back into any other place, the handle reads as main's
     /// write-back copy did.
     fn in_var_chain(&self, handle: &Lib) -> bool {
-        self.handed_back
-            .iter()
-            .any(|e| e.into_var_parameter && e.handle.as_ptr() == Rc::as_ptr(handle))
+        self.handed_back.iter().any(|e| e.into_var_parameter && e.is(handle))
     }
 
     /// The live handles the write-back of a `var` parameter handed back that hold buffer `current`, each with whether it went
