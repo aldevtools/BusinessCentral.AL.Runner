@@ -2063,7 +2063,8 @@ impl Session {
                     ) =>
             {
                 let into_var_parameter = self.array_of(p, f) == crate::var_option::ArrayOf::VarParameter;
-                self.variant_refs.note_handed_back(h, into_var_parameter);
+                self.variant_refs
+                    .note_handed_back(h, into_var_parameter, self.call_stack.len());
                 Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h.clone())
             }
             // A RecordRef assigned to a Variant or to another RecordRef: a RecordRef of its own on the same buffer

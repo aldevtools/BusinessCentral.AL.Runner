@@ -131,6 +131,46 @@ codeunit 50953 T
         Seen := Format(Ref.Field(2).Value);
     end;
 
+    [Test]
+    procedure VarHopThenReopenThenSubscriberGetTable()
+    var
+        Row: Record "Probe Ref Row";
+        Ref: RecordRef;
+        Handler: Codeunit T;
+    begin
+        Initialize();
+        Row.Id := 1;
+        Ref.GetTable(Row);
+        BindSubscription(Handler);
+        HopReopenRaise(Ref);
+        UnbindSubscription(Handler);
+        if Format(Ref.Field(2).Value) <> '7' then
+            Error('The caller read %1.', Ref.Field(2).Value);
+    end;
+
+    local procedure HopReopenRaise(var Ref: RecordRef)
+    begin
+        Touch(Ref);
+        Ref.Close();
+        Ref.Open(Database::"Probe Ref Row");
+        OnByValueDirect(Ref);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnByValueDirect(Ref: RecordRef)
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::T, 'OnByValueDirect', '', false, false)]
+    local procedure HandleByValueDirect(Ref: RecordRef)
+    var
+        Input: Record "Probe Ref Row";
+    begin
+        Input.Id := 1;
+        Input.Category := 7;
+        Ref.GetTable(Input);
+    end;
+
     local procedure OuterVar(var Ref: RecordRef)
     begin
         Touch(Ref);
