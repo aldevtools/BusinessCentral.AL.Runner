@@ -1175,8 +1175,8 @@ impl InstallView {
 /// builds its test containers the same way. The ids are the apps' manifests' (the same in the three supported majors).
 /// Owner decision 2026-10-30 (ADR-046 amendment 6): the application apps install before these.
 pub(crate) const TEST_TOOLKIT_APP_IDS: &[&str] = &[
-    "40860557-a18d-42ad-aecb-22b7dd80dc80", // Permissions Mock
-    "23de40a6-dfe8-4f80-80db-d70f83ce8caf", // Test Runner
+    al_builtins::moduleinfo::PERMISSIONS_MOCK_APP_ID,
+    al_builtins::moduleinfo::TEST_RUNNER_APP_ID,
     "e7320ebb-08b3-4406-b1ec-b4927d3e280b", // Any
     "dd0be2ea-f733-4d65-bb34-a28f4624fb14", // Library Assert
     "5095f467-0a01-4b99-99d1-9ff1237d286f", // Library Variable Storage

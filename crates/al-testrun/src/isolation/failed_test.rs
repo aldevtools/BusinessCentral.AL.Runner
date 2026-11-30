@@ -319,8 +319,10 @@ impl CodeunitSequences {
     /// code, between the Commit() and the failure (TA-TL) and between the insert and the Commit() (TM). Not measured: a
     /// Commit() in a procedure the body calls, a handler, an unguarded or guarded Codeunit.Run or an event subscriber; a
     /// builtin of another kind between the insert and the Commit(); another Page or TestPage call or page type; a trigger,
-    /// event subscriber, handler or page code between the insert and the rollback but EG's PageHandler that only closes
-    /// its page (al-vm `sequence_start/side_code.rs`); a failed test that writes no Record after the Commit().
+    /// event subscriber, handler or page code inside a test body between the insert and the rollback but EG's PageHandler
+    /// that only closes its page, and any frame entered between the test bodies then but one of Microsoft's Test Runner
+    /// and Permissions Mock apps (al-vm `sequence_start/side_code.rs`); a failed test that writes no Record after the
+    /// Commit().
     /// `None`: a shape they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {

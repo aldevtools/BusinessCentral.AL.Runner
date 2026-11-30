@@ -5,7 +5,7 @@
 //! 29.0 under runners 130450 and 61301. Until a corpus bump pins them, a test that reads such a sequence is a flagged
 //! pass; every other shape keeps main's answer.
 
-use super::runner_isolation::{not_run, results_on};
+use super::runner_isolation::{not_run, results_on, results_with};
 use al_testrun::Outcome;
 use al_testrun::isolation::TestIsolation;
 
@@ -607,4 +607,94 @@ fn code_beside_the_bodys_procedures_and_unmeasured_page_pairs_keep_mains_refusal
     })
     .collect::<Vec<_>>();
     assert!(served.is_empty(), "served: {served:?}\n{o:?}");
+}
+
+/// The cells' tests: an earlier test inserts, writes and commits, the next one writes and fails, the last one reads.
+const BETWEEN_TESTS_CELL: &str = r#"
+codeunit 50830 "P9 BT"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_InsertsCommits() begin NumberSequence.Insert('P9BT', 1, 1); NumberSequence.Next('P9BT'); F.Mixed('BT-B1'); Commit(); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('BT-C1'); Error('B deliberate'); end;
+    [Test] procedure C_BTReads() begin Error('OBS %1', F.State('P9BT')); end;
+}
+"#;
+
+// Review round 3 of al-runner PR 9722, H1: the runner runs codeunits 130301, 130302 and 132553 between the tests when they
+// exist (runner_reset.rs). No cell has code of them: the cells load the probe's objects and, under the corpus apps,
+// Permissions Mock. A stand-in that writes and commits (Y4), one that only reads (Y5) and one with an empty OnRun (Y6)
+// keep main's refusal. Written from the runner's behavior (runner_reset.rs), not from Microsoft's source.
+#[test]
+fn code_the_runner_runs_between_the_tests_keeps_mains_refusal() {
+    let stand_ins = [
+        (
+            "Y4",
+            r#"codeunit 130301 "Reset State Before Test Run" { trigger OnRun() var C: Record "Counter"; begin C.Note := 'Y4'; C.Insert(); Commit(); end; }"#,
+        ),
+        (
+            "Y5",
+            r#"codeunit 130302 "Set State Test Run" { trigger OnRun() var R: Record "Row"; begin if R.Get('Y5') then; end; }"#,
+        ),
+        (
+            "Y6",
+            r#"codeunit 132553 "Block Changes to System Tables" { trigger OnRun() begin end; }"#,
+        ),
+    ];
+    for major in [27, 28] {
+        let target = al_version::Target::for_bc(al_version::BcVersion::new(major, 5));
+        flagged(
+            &cells_on(BETWEEN_TESTS_CELL, Some(&target)),
+            "C_BTReads",
+            "OBS cur=1 next=2",
+        );
+    }
+    for (shape, stand_in) in stand_ins {
+        for major in [27, 28] {
+            let target = al_version::Target::for_bc(al_version::BcVersion::new(major, 5));
+            let o = cells_on(&format!("{BETWEEN_TESTS_CELL}\n{stand_in}"), Some(&target));
+            let r = row(&o, "C_BTReads");
+            assert!(
+                not_run(&r.2, "number sequence") && !r.3.contains(&ID),
+                "{shape} on BC {major}: {r:?}\n{o:?}"
+            );
+        }
+    }
+}
+
+// The code the cells run between the tests: codeunit 131006 of Microsoft's Permissions Mock app (a dependency of the corpus
+// apps, tests/al-language/app.json:59-60), which the runner runs around each test (runner_reset.rs). Its frames do not
+// count; the same codeunit in a dependency app of another id does.
+#[test]
+fn the_permissions_mock_app_between_the_tests_keeps_the_sequence_and_another_app_does_not() {
+    let mock = |id: &str| {
+        al_sema::workspace::AppSource {
+        id: id.into(),
+        name: "Permissions Mock".into(),
+        dependencies: vec![],
+        files: vec![(
+            "mock.al".into(),
+            r#"codeunit 131006 "Permissions Mock" { SingleInstance = true; trigger OnRun() var Started: Boolean; begin Started := not Started; end; }"#.into(),
+        )],
+    }
+    };
+    let src = format!("{FIXTURE}\n{BETWEEN_TESTS_CELL}");
+    for major in [27, 28] {
+        let target = al_version::Target::for_bc(al_version::BcVersion::new(major, 5));
+        let run = |id: &str| {
+            let deps = vec![(mock(id), al_sema::AppKind::Dependency)];
+            results_with(&src, deps, TestIsolation::Codeunit, Some(&target))
+        };
+        flagged(
+            &run(al_builtins::moduleinfo::PERMISSIONS_MOCK_APP_ID),
+            "C_BTReads",
+            "OBS cur=1 next=2",
+        );
+        let o = run("6d1f3c20-1a2b-4c3d-9e8f-947300000099");
+        let r = row(&o, "C_BTReads");
+        assert!(
+            not_run(&r.2, "number sequence") && !r.3.contains(&ID),
+            "BC {major}: {r:?}\n{o:?}"
+        );
+    }
 }

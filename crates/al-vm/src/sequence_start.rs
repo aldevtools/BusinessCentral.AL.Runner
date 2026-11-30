@@ -25,7 +25,7 @@ mod stretch_kinds;
 mod tx_changes;
 pub use interval::{Interval, Reached};
 pub(crate) use page_kinds::PageCallKind;
-pub(crate) use side_code::SideCode;
+pub(crate) use side_code::{SideCode, runner_app};
 pub(crate) use stretch_kinds::of_measured_kind;
 pub(crate) use tx_changes::{RollbackBy, SequenceStep};
 
@@ -123,6 +123,8 @@ pub(crate) struct Notes {
     body_base: (usize, usize),
     /// A test method body runs ([`Session::note_body`]).
     in_body: bool,
+    /// [`Session::note_tx_ends`] notes and no test method body runs: the runner's code between the tests (`side_code.rs`).
+    between_tests: bool,
     /// How many `[PageHandler]` frames are on the call stack (`side_code.rs`).
     page_handlers: u32,
     /// Where in `tx_log` an AL Commit() ran, and where it ran ([`Session::statement_commit_place`]).
@@ -538,6 +540,7 @@ impl Session {
     /// `failed_test_runner_measured` names.
     pub fn note_tx_ends(&mut self, measured: bool) {
         self.access_notes.tx_log = Some(Vec::new());
+        self.access_notes.between_tests = !self.access_notes.in_body;
         self.access_notes.measured = measured;
         self.access_notes.inserted_at.clear();
         self.access_notes.commit_places.clear();
@@ -546,6 +549,7 @@ impl Session {
     /// Ends [`Session::note_tx_ends`].
     pub fn stop_noting_tx_ends(&mut self) {
         self.access_notes.tx_log = None;
+        self.access_notes.between_tests = false;
         self.access_notes.measured = false;
         self.access_notes.deletes_undone.clear();
         self.access_notes.held_at_rollback = None;
@@ -574,6 +578,7 @@ impl Session {
     pub fn note_body(&mut self, start: bool) {
         self.end_body_refusals();
         self.access_notes.in_body = start;
+        self.access_notes.between_tests = !start && self.access_notes.tx_log.is_some();
         if start {
             self.access_notes.held_at_rollback = None;
             self.access_notes.body_base = (self.call_stack.len(), self.tx.guarded_runs.len());

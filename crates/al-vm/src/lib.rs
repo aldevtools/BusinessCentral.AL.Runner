@@ -406,12 +406,15 @@ pub(crate) struct RoutineFacts {
     pub var_decimals: bool,
     /// A trigger, event subscriber, handler or page routine (`sequence_start::SideCode`).
     pub side: sequence_start::SideCode,
+    /// A routine of an app whose code the runner runs between the tests in the cells (`sequence_start::runner_app`).
+    pub runner_app: bool,
 }
 
-fn routine_facts(r: &ir::Routine, kind: ir::ObjKind, publisher: bool) -> RoutineFacts {
+fn routine_facts(r: &ir::Routine, kind: ir::ObjKind, publisher: bool, runner_app: bool) -> RoutineFacts {
     let mut f = RoutineFacts {
         publisher,
         side: sequence_start::SideCode::of(r, kind),
+        runner_app,
         ..Default::default()
     };
     let mut commits = 0;
@@ -673,8 +676,16 @@ impl Engine {
     fn object_routine_facts(&self, object: usize) -> &[RoutineFacts] {
         self.facts[object].get_or_init(|| {
             let o = &self.program.objects[object];
+            let runner_app = (self.program.apps.get(o.app as usize)).is_some_and(sequence_start::runner_app);
             (o.routines.iter().enumerate())
-                .map(|(r, routine)| routine_facts(routine, o.kind, self.events.publishers.contains_key(&(object, r))))
+                .map(|(r, routine)| {
+                    routine_facts(
+                        routine,
+                        o.kind,
+                        self.events.publishers.contains_key(&(object, r)),
+                        runner_app,
+                    )
+                })
                 .collect()
         })
     }
@@ -2692,7 +2703,7 @@ impl Session {
             None
         };
         self.frames.push(object);
-        self.note_frame_entered(facts.side);
+        self.note_frame_entered(facts.side, facts.runner_app);
         self.call_stack.push(CallFrame {
             event: false,
             routine,

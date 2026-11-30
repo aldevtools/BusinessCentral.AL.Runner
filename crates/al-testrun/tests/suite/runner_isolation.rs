@@ -31,18 +31,31 @@ pub(super) fn results_on(
     isolation: TestIsolation,
     target: Option<&al_version::Target>,
 ) -> Vec<(u32, String, Outcome, Vec<&'static str>)> {
+    results_with(src, vec![], isolation, target)
+}
+
+/// [`results_on`], with the apps `others` (each with its kind) loaded before the app under test.
+pub(super) fn results_with(
+    src: &str,
+    others: Vec<(AppSource, al_sema::AppKind)>,
+    isolation: TestIsolation,
+    target: Option<&al_version::Target>,
+) -> Vec<(u32, String, Outcome, Vec<&'static str>)> {
     let opts = RunOptions {
         isolation: Some(isolation),
         ..Default::default()
     };
+    let (mut apps, mut kinds): (Vec<_>, Vec<_>) = others.into_iter().unzip();
+    apps.push(AppSource {
+        id: "a".into(),
+        name: "a".into(),
+        dependencies: vec![],
+        files: vec![("main.al".into(), format!("{ROWS}\n{src}"))],
+    });
+    kinds.push(al_sema::AppKind::Workspace);
     let rt = CorpusRuntime::run_suites_with(
-        vec![AppSource {
-            id: "a".into(),
-            name: "a".into(),
-            dependencies: vec![],
-            files: vec![("main.al".into(), format!("{ROWS}\n{src}"))],
-        }],
-        vec![al_sema::AppKind::Workspace],
+        apps,
+        kinds,
         &[],
         &Default::default(),
         target,

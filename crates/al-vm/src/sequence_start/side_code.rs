@@ -1,14 +1,23 @@
-//! Code a test body runs beside its own procedures, which no cell of the committed-before-failure assumption has
+//! Code that runs beside the cells' own procedures, which no cell of the committed-before-failure assumption has
 //! ([`DataAccess::side_code_effects`](super::DataAccess::side_code_effects), read by al-testrun
-//! `isolation/failed_test.rs` `committed_after_insert`). Entry points: `SideCode::of`, `Session::note_frame_entered`.
+//! `isolation/failed_test.rs` `committed_after_insert`). Entry points: `SideCode::of`, `runner_app`,
+//! `Session::note_frame_entered`.
 //!
-//! The cells call only procedures of codeunits from the test body: the pages and the table of corpus PR 1713
+//! Inside a test body the cells call only procedures of codeunits: the pages and the table of corpus PR 1713
 //! SqTestPageAfterCommit.al TA-TM (SqTestPageFixture.al page 79585, SqMixedAccessFixture.al page 79523, table 79520)
 //! have no triggers, and no cell has an event subscriber or a handler but the `[PageHandler]` of SqEarlierCommit.al EG
 //! (:536), which only closes its page. So every frame entered inside a test body whose routine is a trigger, an event
 //! subscriber, a handler or a routine of a page or page extension counts; a `[PageHandler]` does not, and instead every
 //! frame entered, Record write, AL Commit(), Page or TestPage call other than Close and error leaving a frame while it
 //! runs counts.
+//!
+//! Between the tests the cells run only code of Microsoft's Test Runner app (runner 130450, or the
+//! `Test Runner - Mgt` calls of the probe's runner 61301, IsolProbeRunnerCodeunit.Codeunit.al:25-37) and of its
+//! Permissions Mock app (codeunit 131006, which the runner runs around each test; a dependency of the corpus apps,
+//! tests/al-language/app.json:59-60). So every frame entered between the tests counts but one of those two apps
+//! compiled from their packages ([`runner_app`]): codeunits 130301, 130302 and 132553 (`runner_reset.rs`), a
+//! subscriber, an ITestHandler callback, and the triggers of a runner codeunit outside those apps, the probe's 61301
+//! too (its triggers are not compared with the probe's, so under it the assumption does not answer).
 
 use crate::Session;
 use crate::ui::UiKind;
@@ -50,18 +59,29 @@ impl SideCode {
     }
 }
 
+/// `app` is Microsoft's Test Runner or Permissions Mock app, compiled from its package: the code the cells run between
+/// the tests (the file header).
+pub(crate) fn runner_app(app: &ir::AppInfo) -> bool {
+    use al_builtins::moduleinfo::{PERMISSIONS_MOCK_APP_ID, TEST_RUNNER_APP_ID};
+    app.dependency
+        && (app.id.eq_ignore_ascii_case(TEST_RUNNER_APP_ID) || app.id.eq_ignore_ascii_case(PERMISSIONS_MOCK_APP_ID))
+}
+
 impl Session {
-    /// A frame of a routine of kind `side` is entered (`Session::call_inner`).
+    /// A frame of a routine of kind `side` is entered (`Session::call_inner`); `runner_app`: of an app [`runner_app`]
+    /// names.
     #[inline]
-    pub(crate) fn note_frame_entered(&mut self, side: SideCode) {
-        if side != SideCode::Plain || self.access_notes.page_handlers > 0 {
-            self.side_frame_entered(side);
+    pub(crate) fn note_frame_entered(&mut self, side: SideCode, runner_app: bool) {
+        if side != SideCode::Plain || self.access_notes.page_handlers > 0 || self.access_notes.between_tests {
+            self.side_frame_entered(side, runner_app);
         }
     }
 
     #[cold]
-    fn side_frame_entered(&mut self, side: SideCode) {
-        if side == SideCode::Counted {
+    fn side_frame_entered(&mut self, side: SideCode, runner_app: bool) {
+        if self.access_notes.between_tests {
+            self.note_side_effects(u64::from(!runner_app));
+        } else if side == SideCode::Counted {
             self.note_side_effects(1);
         } else {
             self.note_in_page_handler(1);
@@ -102,9 +122,9 @@ impl Session {
         }
     }
 
-    /// Inside a test method body while [`Session::note_tx_ends`] notes.
+    /// While [`Session::note_tx_ends`] notes: inside the test method bodies and between them.
     fn counting_side_code(&self) -> bool {
-        self.access_notes.in_body && self.access_notes.tx_log.is_some()
+        self.access_notes.tx_log.is_some()
     }
 }
 
@@ -142,5 +162,23 @@ mod tests {
         }
         assert_eq!(of(false, Some("PageHandler"), codeunit), SideCode::PageHandler);
         assert_eq!(of(false, Some("Test"), codeunit), SideCode::Plain);
+    }
+
+    #[test]
+    fn only_the_test_runner_and_permissions_mock_packages_are_runner_apps() {
+        let app = |id: &str, dependency: bool| ir::AppInfo {
+            id: id.into(),
+            dependency,
+            ..Default::default()
+        };
+        use al_builtins::moduleinfo::{APPLICATION_APP_ID, PERMISSIONS_MOCK_APP_ID, TEST_RUNNER_APP_ID};
+        assert!(runner_app(&app(TEST_RUNNER_APP_ID, true)));
+        assert!(runner_app(&app(&PERMISSIONS_MOCK_APP_ID.to_uppercase(), true)));
+        assert!(!runner_app(&app(PERMISSIONS_MOCK_APP_ID, false)));
+        assert!(!runner_app(&app(APPLICATION_APP_ID, true)));
+        assert!(
+            !runner_app(&app("5d86850b-0d76-4eca-bd7b-951ad998e997", true)),
+            "Tests-TestLibraries"
+        );
     }
 }

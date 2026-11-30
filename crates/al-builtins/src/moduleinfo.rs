@@ -21,6 +21,9 @@ pub const APPLICATION_APP_ID: &str = "c1335042-3002-4257-bf8a-75c898ccb1b8";
 /// The id of Microsoft's "Test Runner" app, whose codeunits call a test method on BC.
 pub const TEST_RUNNER_APP_ID: &str = "23de40a6-dfe8-4f80-80db-d70f83ce8caf";
 
+/// The id of Microsoft's "Permissions Mock" app, whose codeunit 131006 the test runner runs around each test method.
+pub const PERMISSIONS_MOCK_APP_ID: &str = "40860557-a18d-42ad-aecb-22b7dd80dc80";
+
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("NavApp.GetCurrentModuleInfo#1", get_current),
     ("NavApp.GetCallerModuleInfo#1", get_caller),
