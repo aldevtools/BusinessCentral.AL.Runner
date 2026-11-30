@@ -289,8 +289,10 @@ impl std::fmt::Display for RecordOp {
 /// `consistent_marks/set_site.rs`: the cells of corpus PR 1709 measure a variable that ran no method but `Consistent`, or
 /// `Init` and `Insert` before it, and a lift that is the variable's next method after its set.
 ///
-/// A clone of the record state keeps it; set_site never takes a clone (its `is_dirty_base` is unknown).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// A clone of the record state starts it again (a copy is not the variable that ran the methods, and the state
+/// comparisons that clone a record, al-vm `state_render.rs` and `state_stamp.rs`, do not see it); set_site never takes a
+/// clone either way (its `is_dirty_base` is unknown). The login image keeps it field by field.
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct MethodTrail {
     /// Every record method the variable ran, `Consistent` included.
     pub calls: u32,
@@ -300,7 +302,22 @@ pub struct MethodTrail {
     first: [Option<RecordOp>; 2],
 }
 
+impl Clone for MethodTrail {
+    fn clone(&self) -> Self {
+        MethodTrail::default()
+    }
+}
+
 impl MethodTrail {
+    /// The same trail, for a copy that is the same variable (the login image's thaw).
+    pub fn kept(&self) -> MethodTrail {
+        MethodTrail {
+            calls: self.calls,
+            others: self.others,
+            first: self.first,
+        }
+    }
+
     /// The variable ran `m`.
     pub fn note(&mut self, m: RecordOp) {
         self.calls = self.calls.saturating_add(1);
@@ -340,6 +357,8 @@ mod tests {
         u.note(RecordOp::Insert);
         u.note(RecordOp::Init);
         assert!(!u.others_are(&[RecordOp::Init, RecordOp::Insert]));
+        assert_eq!(u.clone(), MethodTrail::default());
+        assert_eq!(u.kept(), u);
     }
 
     #[test]
