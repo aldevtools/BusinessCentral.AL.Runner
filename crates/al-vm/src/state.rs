@@ -459,6 +459,12 @@ pub(crate) struct TxWrite {
     /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
     /// changed (`Session::modified_fields`). Empty for other writes.
     pub(crate) changed: Vec<u32>,
+    /// The record variable that wrote, while it lives (`Session::note_write`). `WriteBy::writer` is its address, which a later
+    /// variable may take once it is gone.
+    pub(crate) writer_ref: Option<InsertBuffer>,
+    /// A Modify of a row that an earlier entry wrote through the same record variable, still alive then
+    /// (`Session::note_write`; read by `extra_coded_other_row_modified`).
+    pub(crate) rewritten_by_writer: bool,
 }
 
 /// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).
