@@ -1,5 +1,6 @@
 // A RunRequestPage of another report's variable from the SaveAs report's OnPreReport (issue 8486; corpus pull request 1687
-// measures the cleared-then-used variable): the measured shape, and one test for each fact it changes, which is not measured.
+// measures the cleared-then-used variable): the measured shape, and one test for each fact it changes. The statement form
+// and Xml are measured too (the _SixCallForms cells); the others are not.
 table 97220 "NBQ Row"
 {
     DataClassification = SystemMetadata;
