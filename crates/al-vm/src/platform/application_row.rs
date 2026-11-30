@@ -71,11 +71,7 @@ pub(super) fn published_application_row(p: &Providers, t: &TableDef, id: [u8; 16
     }
     r[pos(t, 36)] = Value::Integer(7);
     r[pos(t, 37)] = Value::Boolean(false);
-    for (i, f) in t.fields.iter().enumerate() {
-        if f.stored && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE && !known.contains(&f.id) {
-            r[i] = super::unknown(t, f.id, "the Application app");
-        }
-    }
+    super::unknown_unmeasured(t, &mut r, &known, "the Application app");
     Entry::ok(r)
 }
 
