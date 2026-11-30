@@ -388,7 +388,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         failed_trigger: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
-        // Read only while `reports_started` holds the count the last SaveAs run expects and a report trigger runs.
+        // Set only while a SaveAs run is in progress, and cleared when it ends.
         save_run: _,
         // Weak references, read only by a RunRequestPage during a SaveAs run.
         report_methods_ran: _,
