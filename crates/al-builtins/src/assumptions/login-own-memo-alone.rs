@@ -5,10 +5,7 @@ LoginOwnMemoAlone => {
     probe: "Corpus PR 1490 (aldevtools/BusinessCentral.AL.Language.Tests, open), tests/al-language/events/platform-triggers/P2LoginMemoTests.al P2A_06 and P2A_11 with the XApp A subscriber of tests/al-language-xapp-a/P2XaLoginMemos.al, measured on a local BC of each of the three supported majors: the test reads from 3702 and 3703 the IsSaaS(), IsSandbox() and GetEnableMembershipEntitlement() values the login subscriber saw. The probe's subscriber is in XApp A, which the corpus run compiles as an app under test. Still to measure (they keep main's result): another procedure of the facades, a call from Microsoft's or a partner's code, a test that reads another memo global or a row of Microsoft's login code.",
     awaiting: Awaiting {
         issues: &[8239],
-        files: &[
-            "tests/al-language/events/platform-triggers/P2LoginMemoTests.al",
-            "tests/al-language-xapp-a/P2XaLoginMemos.al",
-        ],
+        cases: &[r#"corpus-pr1490:"LT P2 Login Memo A""#, r#"corpus-pr1490:"LT P2 Login Memo B""#, r#"corpus-pr1490:"LT P2 XA Bool Memo""#],
         since: "2026-11-21",
     },
 }

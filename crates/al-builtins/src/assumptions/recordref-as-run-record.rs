@@ -5,16 +5,7 @@ RecordrefAsRunRecord => {
     probe: "Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1645 (merged at 1ca4985e, not pinned yet): must-not-compile 3862-3868 and 3876.",
     awaiting: Awaiting {
         issues: &[9280],
-        files: &[
-            "tests/must-not-compile/cases/3862-page-run-recordref-parameter.al",
-            "tests/must-not-compile/cases/3863-page-run-recordref-var-parameter.al",
-            "tests/must-not-compile/cases/3864-page-run-recordref-global.al",
-            "tests/must-not-compile/cases/3865-page-run-recordref-field-number.al",
-            "tests/must-not-compile/cases/3866-report-runmodal-recordref.al",
-            "tests/must-not-compile/cases/3867-xmlport-run-recordref.al",
-            "tests/must-not-compile/cases/3868-codeunit-run-recordref.al",
-            "tests/must-not-compile/cases/3876-page-run-recordref-named-return.al",
-        ],
+        cases: &["must-not-compile:3862-page-run-recordref-parameter", "must-not-compile:3863-page-run-recordref-var-parameter", "must-not-compile:3864-page-run-recordref-global", "must-not-compile:3865-page-run-recordref-field-number", "must-not-compile:3866-report-runmodal-recordref", "must-not-compile:3867-xmlport-run-recordref", "must-not-compile:3868-codeunit-run-recordref", "must-not-compile:3876-page-run-recordref-named-return"],
         since: "2026-11-28",
     },
 }

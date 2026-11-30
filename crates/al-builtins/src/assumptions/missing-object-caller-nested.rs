@@ -5,14 +5,7 @@ MissingObjectCallerNested => {
     probe: "Corpus PR 1716 (aldevtools/BusinessCentral.AL.Language.Tests, open), tests/al-language/errors/MissingObjectCaller.al: Direct_Query (\"Test Runner - Mgt\"), Helper_All (test, MOC Inner: the test codeunit for a page and a query), Nested_All (test, MOC Outer, MOC Inner: \"MOC Outer\" for a codeunit, report, page, xmlport and query), Deep_All (test, MOC Top, MOC Outer, MOC Inner: \"MOC Outer\" for a codeunit and a report), HelperLocal_Codeunit (test, MOC Inner, a local procedure of MOC Inner: \"MOC Inner\"), Subscriber_Codeunit (test, MOC Publisher.Raise, its IntegrationEvent(false, false), the subscriber in MOC Subscriber: \"MOC Publisher\"); Codeunit.Run is a statement in Deep_All, HelperLocal_Codeunit and Subscriber_Codeunit. Measured on local Business Central of the majors 27, 28 and 29 (minors 5, 5 and 0) under runner 130450, the same names on all three; the nested cells also on the TestRunnerHub, with the same names.",
     awaiting: Awaiting {
         issues: &[9715],
-        files: &[
-            "tests/al-language/errors/MissingObjectCaller.al::Direct_Query",
-            "tests/al-language/errors/MissingObjectCaller.al::Helper_All",
-            "tests/al-language/errors/MissingObjectCaller.al::Nested_All",
-            "tests/al-language/errors/MissingObjectCaller.al::Deep_All",
-            "tests/al-language/errors/MissingObjectCaller.al::HelperLocal_Codeunit",
-            "tests/al-language/errors/MissingObjectCaller.al::Subscriber_Codeunit",
-        ],
+        cases: &[r#"corpus-pr1716:"MOC Missing Caller Tests"/Direct_Query"#, r#"corpus-pr1716:"MOC Missing Caller Tests"/Helper_All"#, r#"corpus-pr1716:"MOC Missing Caller Tests"/Nested_All"#, r#"corpus-pr1716:"MOC Missing Caller Tests"/Deep_All"#, r#"corpus-pr1716:"MOC Missing Caller Tests"/HelperLocal_Codeunit"#, r#"corpus-pr1716:"MOC Missing Caller Tests"/Subscriber_Codeunit"#],
         since: "2026-11-29",
     },
 }

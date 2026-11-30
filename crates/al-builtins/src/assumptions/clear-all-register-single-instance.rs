@@ -5,9 +5,7 @@ ClearAllRegisterSingleInstance => {
     probe: "Merged corpus pull request 1599 (merge commit dc8dad5b), tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al (test codeunit 86369: a SingleInstance codeunit one to three levels below a shared TableNo register, untouched, written and written through another variable; one with records, a temporary record, a nested codeunit and Labels; the Whse. Jnl.-Register Line chain; a nested codeunit that is not SingleInstance with a temporary record, a List, a Dictionary and Labels; owner with a TableNo), green on every BC major the corpus runs. Not yet in the runner's corpus pin.",
     awaiting: Awaiting {
         issues: &[8964],
-        files: &[
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitNestedSingleInstance.al",
-        ],
+        cases: &[r#"corpus-pr1599:"CKS Nested SI Test""#],
         since: "2026-11-26",
     },
 }

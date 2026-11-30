@@ -5,7 +5,7 @@ ReportExtIndependentAppOrder => {
     probe: "Queued as corpus PR 1338, reports/extensions/IndependentAppsOrderRule.al: one report of app A extended by apps B, D, E and F, whose app id, app name, publisher, publish order and SQL order of the app id each predict another order; the column order of the dataset tells the rule. A request page cell for the same four apps (OnOpenPage, OnClosePage, the parameters text) is written for that PR and not pushed yet.",
     awaiting: Awaiting {
         issues: &[7358],
-        files: &["tests/al-language/reports/extensions/IndependentAppsOrderRule.al"],
+        cases: &[r#"corpus-pr1338:"RPT Order Rule Tests""#],
         since: "2026-11-12",
     },
 }

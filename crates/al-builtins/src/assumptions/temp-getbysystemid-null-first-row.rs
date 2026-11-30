@@ -5,9 +5,9 @@ TempGetBySystemIdNullFirstRow => {
     probe: "Corpus PR 1670, merged at 06dc758f, not pinned yet: record/lt-blob-field-assign/BlobInsertUnloadedTemp.al T1_GetBySystemIdNull, T12_GetBySystemIdNull (two rows inserted with Insert(), Clear, the statement form reads T0) and TS_TempSystemIds (both SystemIds null). Corpus PR 1675, open: record/system-fields/TestRecordGetBySystemIdTempNull.al Statement_OneRow, Statement_ThreeRows, Statement_NoRow, Boolean_TwoRows, Boolean_ThreeRows, Boolean_NoRow, Filter_SetRangeT2, Filter_NoMatch, Sort_DescendingPrimaryKey, Sort_SecondaryKeyByName, Mixed_FirstKeyRowGivenId, Mixed_OthersGivenId, After_DeleteFirstKeyRow, After_ModifyFirstKeyRow, After_RenameToFirstKey, Positioned_OnT2_NoClear, Boolean_MissKeepsFields, TableTypeTemporary_ThreeRows, SourceTableTemporary_PageRec, FilterGroup2_WithFilter, MarkedOnly_NoMarks, MarkedOnly_T2Marked, AdHocKey_Amount, SetAscending_IdFalse, RecordRef_GetTableThenGetBySystemId. Still to measure: the Boolean form through a RecordRef.",
     awaiting: Awaiting {
         issues: &[9563],
-        files: &[
-            "tests/al-language/record/lt-blob-field-assign/BlobInsertUnloadedTemp.al",
-            "tests/al-language/record/system-fields/TestRecordGetBySystemIdTempNull.al",
+        cases: &[
+            r#"corpus-pr1670:"LT BIU Temp Read Tests""#,
+            r#"corpus-pr1675:"REC SystemId Temp Null Tests""#,
         ],
         since: "2026-11-28",
     },

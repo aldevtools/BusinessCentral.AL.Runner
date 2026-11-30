@@ -5,18 +5,7 @@ RelationFieldNoKeyShapes => {
     probe: "Corpus PR 1546 (merged 2026-11-25, not yet pinned), tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al:371-449 (codeunit 75930; tables :516-591), measured on a local Business Central and on every supported major by the corpus CI. Open corpus PR 1688, the same file at a05f12d6, the five tests at the end of codeunit 75930 (:485-534; tables 75932-75934, :652-701), measured on a local Business Central and alike on every supported major in its CI.",
     awaiting: Awaiting {
         issues: &[8592],
-        files: &[
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_SourceInsideOwnPrimaryKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_CodeToCodeTextKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_IntegerToIntegerCodeKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_CodeToIntegerCodeKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_CodeToCodeIntegerKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_IntegerToCodeIntegerKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_SourceFirstOfCodeIntegerKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_SourceFirstOfCodeIntegerKeyNotBlank",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_SourceSecondOfCodeIntegerKey",
-            "tests/al-language/metadata/platform-tables/FieldRelationFieldNo.al::FieldTable_NoField_SourceIsWholeCodeKey",
-        ],
+        cases: &[r#"corpus-pr1546:"RFN Relation Field No Tests"/FieldTable_NoField_SourceInsideOwnPrimaryKey"#, r#"corpus-pr1546:"RFN Relation Field No Tests"/FieldTable_NoField_CodeToCodeTextKey"#, r#"corpus-pr1546:"RFN Relation Field No Tests"/FieldTable_NoField_IntegerToIntegerCodeKey"#, r#"corpus-pr1546:"RFN Relation Field No Tests"/FieldTable_NoField_CodeToIntegerCodeKey"#, r#"corpus-pr1546:"RFN Relation Field No Tests"/FieldTable_NoField_CodeToCodeIntegerKey"#, r#"corpus-pr1546:"RFN Relation Field No Tests"/FieldTable_NoField_IntegerToCodeIntegerKey"#, r#"corpus-pr1688:"RFN Relation Field No Tests"/FieldTable_NoField_SourceFirstOfCodeIntegerKey"#, r#"corpus-pr1688:"RFN Relation Field No Tests"/FieldTable_NoField_SourceFirstOfCodeIntegerKeyNotBlank"#, r#"corpus-pr1688:"RFN Relation Field No Tests"/FieldTable_NoField_SourceSecondOfCodeIntegerKey"#, r#"corpus-pr1688:"RFN Relation Field No Tests"/FieldTable_NoField_SourceIsWholeCodeKey"#],
         since: "2026-11-27",
     },
 }
