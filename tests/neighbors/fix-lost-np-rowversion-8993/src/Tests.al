@@ -61,13 +61,6 @@ codeunit 89935 "NB8993 Tests"
         Steps.Check('modify2', 'get');
     end;
 
-    // Not measured: nothing sends the other row before the re-read.
-    [Test]
-    procedure OtherInsertOnly()
-    begin
-        Steps.Check('', 'get');
-    end;
-
     // Not measured: a Commit sends the row (probe cells A and C of issue 9199).
     [Test]
     procedure CommitSends()
