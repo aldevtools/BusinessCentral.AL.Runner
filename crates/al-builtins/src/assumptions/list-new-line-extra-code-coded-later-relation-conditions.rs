@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedLaterRelationConditions => {
     probe: "Corpus pull request 1722 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterRelationSixConditions.al, the cells :1428-1601, 11 tests (field/const conditions): 3/3 with no choice row, the repro of 9733 :1428, with the line's row :1443, that row in another slot :1459, that row blocked :1475; 3/1 :1491; 2/3 :1507; no where part :1523; 1/1 :1539; 2/0 :1555; 2/2 :1571; 4/3 :1587; each reads whether the choice row's line is the saved line; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9733],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterRelationSixConditions.al"],
+        cases: &[r#"corpus-pr1722:"LT NX5 Tests""#],
         since: "2026-11-30",
     },
 }
