@@ -126,6 +126,15 @@ impl Evidence {
     }
 }
 
+/// The hand-on inside one object that `by-value-hand-on-view` names ([`Session::hand_on_view`]).
+#[derive(Clone, Copy)]
+enum HandOn {
+    /// Group A: Rec to a procedure of its own table.
+    OwnRec,
+    /// Group E: a plain local of another table, handed within an object of this kind.
+    OtherRec(ObjKind),
+}
+
 /// How the procedure a record is handed to by value is reached.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Dispatch {
@@ -776,15 +785,17 @@ impl Session {
             }
             // Group A of corpus PRs 1604 and 1729: Rec handed to a procedure of its own table on the caller's instance.
             (Dispatch::Direct, ObjKind::Table)
-                if own_table && self.own_rec_hand_on(call, source) && self.hand_on_view(&source.borrow(), true) =>
+                if own_table
+                    && self.own_rec_hand_on(call, source)
+                    && self.hand_on_view(&source.borrow(), HandOn::OwnRec) =>
             {
                 Some(Evidence::Assumed(Assumption::ByValueHandOnView))
             }
             // Group E of corpus PRs 1604 and 1729: a plain local of another table handed within the same object.
-            (Dispatch::Direct, ObjKind::Table | ObjKind::TableExtension)
+            (Dispatch::Direct, kind @ (ObjKind::Table | ObjKind::TableExtension))
                 if !own_table
                     && call.origin(index) == ArgOrigin::OwnLocal
-                    && self.hand_on_view(&source.borrow(), false) =>
+                    && self.hand_on_view(&source.borrow(), HandOn::OtherRec(kind)) =>
             {
                 Some(Evidence::Assumed(Assumption::ByValueHandOnView))
             }
@@ -813,19 +824,34 @@ impl Session {
         }
     }
 
+    /// The object, routine and event flag of the frame `back` frames below the running one (0: the running routine, the
+    /// caller of a by-value call whose callee frame is not pushed yet).
+    fn frame_back(&self, back: usize) -> Option<(usize, &ir::Routine, bool)> {
+        let i = self.frames.len().checked_sub(back + 1)?;
+        let (o, f) = (self.frames[i], self.call_stack.get(i)?);
+        Some((o, &self.engine.program.objects[o].routines[f.routine], f.event))
+    }
+
     /// Whether `source` is Rec of the caller, handed to a procedure of the caller's own table on the caller's own instance
-    /// (`Proc(Rec)` or `Rec.Proc(Rec)`), from the routines group A of corpus PR 1604 (record/filters/ByValueHandOnView.al,
-    /// open) and corpus PR 1729 (record/filters/ByValueTriggerOwnProcView.al, open) call from: a field's OnValidate, the
-    /// table's OnInsert or OnModify, or a procedure (not a trigger) of the table. Assumption `by-value-hand-on-view`.
+    /// (`Proc(Rec)` or `Rec.Proc(Rec)`), from a routine group A of corpus PR 1604 (record/filters/ByValueHandOnView.al,
+    /// open) and corpus PR 1729 (record/filters/ByValueTriggerOwnProcView.al, open) calls from, each by equality: a field's
+    /// OnValidate, the table's OnInsert or OnModify (`A_Validate_*`, `A_Insert_*`, `A_Modify_*`), or a global procedure of
+    /// the table called from a codeunit, not as an event subscriber (`CallOwn`, called as `Row.CallOwn()` by the test
+    /// codeunit in `A_OwnProcedure_*`). Assumption `by-value-hand-on-view`.
     fn own_rec_hand_on(&self, call: &ByValueCall, source: &Rec) -> bool {
         let objects = &self.engine.program.objects;
         let callee = &objects[call.callee];
         let (Some(&o), Some(f)) = (self.frames.last(), self.call_stack.last()) else {
             return false;
         };
+        // The frame below the caller's: the code that called the caller's routine.
+        let from_codeunit = || {
+            self.frame_back(1)
+                .is_some_and(|(below, _, event)| objects[below].kind == ObjKind::Codeunit && !event)
+        };
         let r = &objects[o].routines[f.routine];
         let measured_routine = match (r.is_trigger, r.field) {
-            (false, _) => true,
+            (false, _) => !r.local && from_codeunit(),
             (true, Some(_)) => r.name.eq_ignore_ascii_case("OnValidate"),
             (true, None) => r.name.eq_ignore_ascii_case("OnInsert") || r.name.eq_ignore_ascii_case("OnModify"),
         };
@@ -838,30 +864,44 @@ impl Session {
             )
     }
 
-    /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on [`Session::measured_callee`] names under
-    /// `by-value-hand-on-view` (`own_rec`: group A, Rec to its own table; else group E, a local of another table). Every cell
-    /// gives the copy a fresh view (ByValueHandOnView.al header: `gs={} grp=0 ... key=Id asc=Yes`). Measured in group A:
-    /// filters on Normal fields in groups -1, 0, 2 and 4 (`A_Validate_Proc_Group0FindFirst`, `_Group2Filter`,
-    /// `_Group4Filter`, `_GroupMinus1Filter`), the caller in group 2 (`_CallerInGroup2`), a declared key descending
-    /// (`_SecondaryKeyDescending`), marks with MarkedOnly (`_MarkedOnly`); every group A cell read a row first (`Get` or
-    /// `FindFirst`), so Rec holds a current row. In group E: filters in group 0 and 2 with the
-    /// caller in group 0 (`E_OwnProcedure_Proc_Group0Init`, `_Group2Filter`, `_Group0FindFirst`), a declared key
-    /// descending (`_SecondaryKeyDescending`), no view (`_NoView`). Both: no SetLoadFields, SetAutoCalcFields, ReadIsolation,
-    /// ad hoc key or field sorted by SetAscending. [`measured_view`] checks the groups -1, 0, 2, 4 and the caller's group
-    /// 0 or 2 as well.
-    fn hand_on_view(&self, s: &RecordState, own_rec: bool) -> bool {
+    /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]
+    /// names under `by-value-hand-on-view`. Every cell gives the copy a fresh view (ByValueHandOnView.al header: `gs={} grp=0
+    /// ... key=Id asc=Yes`). Every fact by equality:
+    /// - Group A ([`HandOn::OwnRec`]): filters on Normal fields in groups -1, 0, 2 and 4 (`A_Validate_Proc_Group0FindFirst`,
+    ///   `_Group2Filter`, `_Group4Filter`, `_GroupMinus1Filter`), the caller in group 0 or 2 (`_CallerInGroup2`), no marks
+    ///   and MarkedOnly off; Rec holds a row it read (every group A cell reads with `Get` or `FindFirst` first).
+    /// - Group E from a table ([`HandOn::OtherRec`] of [`ObjKind::Table`]): filters on Normal fields in groups 0 and 2, the
+    ///   caller in group 0 (`E_OwnProcedure_Proc_Group0Init`, `_Group2Filter`, `_Group0FindFirst`, `_NoView`), no marks and
+    ///   MarkedOnly off.
+    /// - Group E from a table extension: the view of its one cell, `TableExtProc_TwoGroup0Filters_Init` (corpus PR 1729,
+    ///   ByValueOwnTableOtherRecView.al): filters on Normal fields in group 0, the caller in group 0, the primary key
+    ///   ascending, no row read, no marks and MarkedOnly off.
+    /// - Groups A and E: the primary key ascending, or a declared secondary key descending (`_SecondaryKeyDescending` of
+    ///   both groups); no SetLoadFields, SetAutoCalcFields, ReadIsolation, ad hoc key or field sorted by SetAscending.
+    fn hand_on_view(&self, s: &RecordState, shape: HandOn) -> bool {
         let table = self.engine.program.objects[s.table as usize].table.as_ref();
-        let groups = if own_rec {
-            s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4))
-                && matches!(s.filter_group, 0 | 2)
-                && matches!((s.marks.is_empty(), s.marked_only), (true, false) | (false, true))
-                && s.position.is_some()
-        } else {
-            s.filters.iter().all(|f| matches!(f.group, 0 | 2))
-                && s.filter_group == 0
-                && (s.marks.is_empty(), s.marked_only) == (true, false)
+        let unmarked = s.marks.is_empty() && !s.marked_only;
+        let key = match shape {
+            HandOn::OtherRec(ObjKind::TableExtension) => (s.key, s.ascending) == (0, true),
+            _ => matches!((s.key, s.ascending), (0, true) | (1.., false)),
+        };
+        let groups = match shape {
+            HandOn::OwnRec => {
+                s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4))
+                    && matches!(s.filter_group, 0 | 2)
+                    && s.position.is_some()
+            }
+            HandOn::OtherRec(ObjKind::Table) => {
+                s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0
+            }
+            HandOn::OtherRec(ObjKind::TableExtension) => {
+                s.filters.iter().all(|f| f.group == 0) && s.filter_group == 0 && s.position.is_none()
+            }
+            HandOn::OtherRec(_) => false,
         };
         groups
+            && key
+            && unmarked
             && s.filters.iter().all(|f| normal_field(table, f.field))
             && s.adhoc.is_none()
             && s.field_descending == 0
@@ -877,11 +917,7 @@ impl Session {
     fn page_cell(&self, s: &RecordState, call: &ByValueCall, cells: &[PageCell]) -> Option<usize> {
         let objects = &self.engine.program.objects;
         let table = objects[s.table as usize].table.as_ref();
-        let frame = |back: usize| {
-            let i = self.frames.len().checked_sub(back + 1)?;
-            let (o, f) = (self.frames[i], self.call_stack.get(i)?);
-            Some((o, &objects[o].routines[f.routine], f.event))
-        };
+        let frame = |back: usize| self.frame_back(back);
         let (page, r, _) = frame(0)?;
         let page_type = self.engine.object_facts[page].page_type_lower();
         let filter = match s.filters.as_slice() {
