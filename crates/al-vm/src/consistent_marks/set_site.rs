@@ -1,7 +1,7 @@
 //! Where a record variable stood when it called `Record.Consistent` on a mark (`ConsistentMark::site`, `lift_site`,
 //! `again_site`): its frame, the frame below, how the variable belongs to that frame and its row. `preview_args.rs` reads
 //! it to tell apart the variable relations the cells of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al at
-//! 6c97a626e) measure: one local variable of the step procedure `GRV Steps.DoSteps` (Doc_Order_AgainLifted :941), two
+//! 6c97a626e) measure: one local variable of the step procedure `GRV Steps.DoSteps` (Doc_Order_AgainLifted :996), two
 //! of its locals (Doc_Order_AgainLiftedTwoVars :1251), and the globals of two `GRV W Holder` instances that are its
 //! locals (Doc_Order_AgainLiftedTwoHolders :1266).
 //!
@@ -9,7 +9,7 @@
 
 use crate::Session;
 use crate::records::Rec;
-use al_builtins::value::{RecordState, RtType};
+use al_builtins::value::{DirtyBase, ReadBy, RecordState, RowOrigin, RtType};
 use std::cell::RefCell;
 use std::rc::Weak;
 
@@ -24,12 +24,14 @@ struct FrameKey {
 /// How the variable belongs to the frame that called `Consistent`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum SiteVar {
-    /// A declared local: the routine declares a local Record of the table and no parameter of it, its object no global
-    /// of it (`WA`, `WB` of `DoSteps`).
+    /// A declared local: a codeunit procedure that is not a trigger, of a codeunit without a `TableNo` Rec, declares a local
+    /// Record of the table and no parameter of it, its codeunit no global of it, and no array of it is among them (`WA`,
+    /// `WB` of `GRV Steps.DoSteps`, :478-:540).
     Local,
-    /// The one global Record of the table of a codeunit instance whose routine declares no local or parameter of the
-    /// table, the instance a declared local of the frame below: that routine declares a local of the codeunit and no
-    /// parameter of it, its object no global of it (`W` of `GRV W Holder`, the instances `HA`, `HB` of `DoSteps`).
+    /// The one global Record of the table of a codeunit instance whose procedure, not a trigger, declares no local or
+    /// parameter of the table, of a codeunit without a `TableNo` Rec and no array of the table, the instance a declared
+    /// local of the frame below: that routine declares a local of the codeunit and no parameter of it, its object no
+    /// global of it (`W` of `GRV W Holder`, :564-:578, the instances `HA`, `HB` of `DoSteps`).
     HolderGlobal,
     /// Any other variable.
     Other,
@@ -38,9 +40,13 @@ enum SiteVar {
 /// The variable's row as it called `Consistent`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum SiteRow {
-    /// Never written, read or inserted.
+    /// The state of a declared variable no method used (every cell's variable before it marks): the view a declared
+    /// variable has (`declared_view`), a database variable without a ChangeCompany call, no filter, no field written, no
+    /// row read, inserted or modified, no other record's fields.
     Fresh,
-    /// It inserted its row since the last `Init` (steps `iwa1`, `iwb2`).
+    /// That view, and the variable did `Init`, field assignments and `Insert` and nothing to the buffer since (steps
+    /// `iwa1`, `iwb2`, `GRV Steps.InsertW` :541-:547): the row origin of its own Insert, the buffer as the Insert left it, no
+    /// Modify, no read.
     Inserted,
     Other,
 }
@@ -107,12 +113,13 @@ impl Setters {
 
     /// Whether `lift`, where the variable that set the mark at `set` called `Consistent(true)`, is a lift the cells
     /// measure: a local lifts in the frame that set it (`twa`), a holder's global in another routine of the same
-    /// instance called by the same frame (`hta`).
+    /// instance called by the same frame (`hta`), each on the row it set the mark with (no step between the two touches
+    /// the variable).
     pub(super) fn lifted_there(self, set: &SetSite, lift: &SetSite) -> bool {
         let (Some(fs), Some(fl)) = (set.frame, lift.frame) else {
             return false;
         };
-        let around = lift.var == set.var && lift.depth == set.depth && lift.below == set.below;
+        let around = lift.var == set.var && lift.depth == set.depth && lift.below == set.below && lift.row == set.row;
         match self {
             Setters::One | Setters::TwoLocals | Setters::TwoLocalsTwoRows => around && fl == fs,
             Setters::TwoHolders => around && (fl.instance, fl.object) == (fs.instance, fs.object),
@@ -138,11 +145,7 @@ impl Session {
         let below = depth.checked_sub(2).filter(|_| aligned).and_then(key);
         let r = rec.borrow();
         let var = self.site_var(r.table, frame, below);
-        let row = match (r.inserted, r.touched, r.assigned, &r.position) {
-            (false, false, false, None) => SiteRow::Fresh,
-            (true, ..) => SiteRow::Inserted,
-            _ => SiteRow::Other,
-        };
+        let row = site_row(&r);
         SetSite {
             depth,
             frame,
@@ -162,12 +165,20 @@ impl Session {
         let object = &objects[f.object];
         let routine = &object.routines[f.routine];
         let is_table = |s: &al_ir::Slot| matches!(s.ty, RtType::Record(t, _) if t == table);
+        let is_array =
+            |s: &al_ir::Slot| matches!(&s.ty, RtType::Array(_, e) if matches!(**e, RtType::Record(t, _) if t == table));
         let count = |slots: &[al_ir::Slot], is: &dyn Fn(&al_ir::Slot) -> bool| slots.iter().filter(|s| is(s)).count();
         let (params, locals) = params_and_locals(routine);
         let globals = count(&object.globals, &is_table);
-        match (count(params, &is_table), count(locals, &is_table), globals, object.kind) {
-            (0, 1.., 0, _) => SiteVar::Local,
-            (0, 0, 1, al_ir::ObjKind::Codeunit) => {
+        let arrays = count(&routine.locals, &is_array) + count(&object.globals, &is_array);
+        // A codeunit procedure, of a codeunit without a TableNo Rec, as `GRV Steps.DoSteps` and `GRV W Holder.Mark`.
+        let procedure = object.kind == al_ir::ObjKind::Codeunit && !routine.is_trigger && object.rec_slot.is_none();
+        if !(procedure && arrays == 0) {
+            return SiteVar::Other;
+        }
+        match (count(params, &is_table), count(locals, &is_table), globals) {
+            (0, 1.., 0) => SiteVar::Local,
+            (0, 0, 1) => {
                 let Some(b) = below else {
                     return SiteVar::Other;
                 };
@@ -185,6 +196,37 @@ impl Session {
             }
             _ => SiteVar::Other,
         }
+    }
+}
+
+/// The row of the record `r` as it calls `Consistent` (`SiteRow`).
+fn site_row(r: &RecordState) -> SiteRow {
+    let unused_view = crate::records::declared_view(r)
+        && (
+            r.temporary,
+            r.change_company_called,
+            r.filters.is_empty(),
+            r.fields_from_other,
+        ) == (false, false, true, false)
+        && (r.position.is_none(), r.last_modify.is_none(), r.failed_insert.is_none()) == (true, true, true);
+    if !unused_view {
+        return SiteRow::Other;
+    }
+    // The origin of the variable's own Insert, with no Modify and no read since.
+    let own_insert = |o: &RowOrigin| {
+        (
+            o.own_write,
+            o.read_in_write_tx,
+            o.lock_only,
+            o.own_modified,
+            o.from_find,
+            o.read_by,
+        ) == (true, false, false, false, false, ReadBy::NoRead)
+    };
+    match (r.inserted, r.touched, r.assigned, &r.row_origin, &r.is_dirty_base) {
+        (false, false, false, None, DirtyBase::Fresh) => SiteRow::Fresh,
+        (true, true, true, Some(o), DirtyBase::Synced) if own_insert(o) => SiteRow::Inserted,
+        _ => SiteRow::Other,
     }
 }
 

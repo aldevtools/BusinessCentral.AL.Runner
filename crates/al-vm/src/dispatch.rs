@@ -112,7 +112,7 @@ impl Session {
                         r.locals.get(i).map(|l| &l.ty),
                         Some(al_builtins::value::RtType::Variant)
                     ) {
-                        crate::consistent_marks::page_view_into_variant(&rc.borrow(), &copy);
+                        crate::consistent_marks::page_view_into_variant(&rc, &copy);
                     }
                     copy
                 }

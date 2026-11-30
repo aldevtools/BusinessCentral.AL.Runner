@@ -41,7 +41,7 @@ impl Session {
         list_or_document && page.is_some_and(|p| p.extensions.is_empty())
     }
 
-    /// The page object is a Document page that no page extension extends (the pages of corpus PR 1709, :192-:403).
+    /// The page object is a Document page that no page extension extends (the pages of corpus PR 1709, :201-:412).
     fn page_view_document(&self, object: usize) -> bool {
         self.page_view_page(object) && self.engine.object_facts[object].page_type == Some(al_ir::PageType::Document)
     }
@@ -55,6 +55,7 @@ impl Session {
         Some(PageRecFacts {
             open: mark.open,
             page_rec: mark.origin.upgrade().is_some_and(|o| Rc::ptr_eq(&o, rec)),
+            through_variant: r.page_view.1,
             document: self.page_view_document(mark.page as usize),
             kept,
             test_filters: mark.test_filters.borrow().clone(),
@@ -107,15 +108,18 @@ impl Session {
         };
         let mut r = rec.borrow_mut();
         let (group0, group2) = (group(&r, 0), group(&r, 2));
-        r.page_view = PageViewMark(Some(Rc::new(PageView {
-            page: object as u32,
-            open_id,
-            group2,
-            open,
-            group0: RefCell::new(group0),
-            test_filters: RefCell::new(Vec::new()),
-            origin: Rc::downgrade(rec),
-        })));
+        r.page_view = PageViewMark(
+            Some(Rc::new(PageView {
+                page: object as u32,
+                open_id,
+                group2,
+                open,
+                group0: RefCell::new(group0),
+                test_filters: RefCell::new(Vec::new()),
+                origin: Rc::downgrade(rec),
+            })),
+            false,
+        );
     }
 
     /// The argument of the guarded run `start` (`facts` as it ends) in the cells' page view shape (Page_OrderDirect_Fails
@@ -246,6 +250,8 @@ pub(super) struct PageRecFacts {
     pub(super) open: PageViewOpen,
     /// The record is the page's Rec itself, not a `Record.Copy` of it.
     pub(super) page_rec: bool,
+    /// The record holds the mark through a Variant parameter's copy of the page's Rec (`PageViewMark`'s `bool`).
+    pub(super) through_variant: bool,
     /// The page is a Document page without a page extension (`page_view_document`).
     pub(super) document: bool,
     /// The record's group-2 filters are the page's view and its group-0 filters the ones the page's open and the TestPage
@@ -268,25 +274,35 @@ pub(crate) fn page_view_ended(method: RecordOp, filter_group: i32) -> bool {
 }
 
 /// The mark a `Record.Copy` from a record holding `from` leaves on `target`, which holds `own`: `from`'s mark comes over,
-/// except onto the page's Rec that mark was set on, which keeps its own. A copy made before a Reset, SetView, Clear or
+/// with whether `from` holds it through a Variant parameter's copy, except onto the page's Rec that mark was set on, which
+/// keeps its own. A copy made before a Reset, SetView, Clear or
 /// assignment ended the Rec's view does not put the view back (`Saved.Copy(Rec); Rec.Reset(); Rec.Copy(Saved)`): no probe
 /// measured that, so it keeps main's result.
 pub(crate) fn page_view_copied(from: &PageViewMark, target: &Rec, own: &PageViewMark) -> PageViewMark {
     match &from.0 {
-        Some(m) if std::ptr::eq(m.origin.as_ptr(), Rc::as_ptr(target)) => PageViewMark(own.0.clone()),
-        m => PageViewMark(m.clone()),
+        Some(m) if std::ptr::eq(m.origin.as_ptr(), Rc::as_ptr(target)) => PageViewMark(own.0.clone(), own.1),
+        m => PageViewMark(m.clone(), from.1),
     }
 }
 
 /// The by-value copy `copy` of the record `from` for a Variant parameter of a procedure or an event publisher keeps the page's
 /// view mark `from` holds: the posting preview hands the page's Rec on that way, through Variant parameters, to a subscriber
 /// that takes a `Record.Copy` of it (corpus PR 1709, ConsistentGuardedRunPreviewArgs.al `GRV YesNo.Preview` to
-/// `GRV YesNo.OnRunPreview`, the Doc cells :926-:1061). The copy is not the page's Rec, so the page view entry, which needs
-/// the Rec itself (`page_view_arg`), does not take it.
-pub(crate) fn page_view_into_variant(from: &RecordState, copy: &Value) {
-    if let Value::Record(c) = copy {
-        c.borrow_mut().page_view = PageViewMark(from.page_view.0.clone());
-    }
+/// `GRV YesNo.OnRunPreview`, the Doc cells :981-:1116). The copy holds it through a Variant parameter (`PageViewMark`'s
+/// `bool`) when `from` is the page's Rec itself or holds it that way: the cells hand the page's Rec by `var` to
+/// `GRV YesNo.Preview`, which passes it to the Variant parameter of `GRV Preview.Preview`. The copy is not the page's Rec,
+/// so the page view entry, which needs the Rec itself (`page_view_arg`), does not take it.
+pub(crate) fn page_view_into_variant(from: &Rec, copy: &Value) {
+    let Value::Record(c) = copy else {
+        return;
+    };
+    let f = from.borrow();
+    let page_rec = f
+        .page_view
+        .0
+        .as_ref()
+        .is_some_and(|m| std::ptr::eq(m.origin.as_ptr(), Rc::as_ptr(from)));
+    c.borrow_mut().page_view = PageViewMark(f.page_view.0.clone(), page_rec || f.page_view.1);
 }
 
 /// The page `st` ran its OnOpenPage: the group-0 filters of its Rec `rec` (`None`: a page without a source table), as

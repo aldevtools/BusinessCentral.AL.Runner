@@ -1,0 +1,5 @@
+# key	entry
+SGV Tests::Doc_Invoice_Interleaved	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
+SGV Tests::Doc_Invoice_TwoVarsTwoRows	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
+SGV Tests::Doc_Order_TwoVars	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
+SGV Tests::Post_InvoiceCard_OtherVariable	ASSUMED guarded-run-consistent-preview (corpus PR 1709)

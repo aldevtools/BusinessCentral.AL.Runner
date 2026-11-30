@@ -741,14 +741,18 @@ pub struct RecordState {
 /// only by al-vm `consistent_marks/page_view.rs`, set by the page open, kept by `Record.Copy` and ended by `Reset`,
 /// `SetView`, `Clear`, `CopyFilters` and a SetRange or SetFilter in filter group 2 (al-vm `page_view_op`).
 ///
+/// The `bool` is whether this record holds the mark as a by-value copy for a Variant parameter of the page's Rec, of another
+/// such copy, or a `Record.Copy` of one (al-vm `page_view_into_variant`, `page_view_copied`): the hand-on of the posting
+/// preview cells. It is the record's own, not the shared [`PageView`]'s.
+///
 /// `Clone` gives `None`: a copy of a record state (`:=`, a record passed by value, a Variant's or a RecordRef's record) is
 /// not the page's Rec, and no probe measured one.
 #[derive(Debug, Default)]
-pub struct PageViewMark(pub Option<Rc<PageView>>);
+pub struct PageViewMark(pub Option<Rc<PageView>>, pub bool);
 
 impl Clone for PageViewMark {
     fn clone(&self) -> Self {
-        PageViewMark(None)
+        PageViewMark(None, false)
     }
 }
 

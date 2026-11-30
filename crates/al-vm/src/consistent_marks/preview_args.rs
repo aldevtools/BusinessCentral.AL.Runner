@@ -21,7 +21,7 @@ use std::rc::Weak;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum PreviewArg {
     /// The filters of the Rec of a Document page on a table whose primary key is an Enum field then a Code field (`GRV D`,
-    /// :120-:154; the page itself `preview_run_end` reads from the page's view mark, `PageRecFacts`): in filter group 2 the
+    /// :129-:163; the page itself `preview_run_end` reads from the page's view mark, `PageRecFacts`): in filter group 2 the
     /// page's SourceTableView `where("Doc Kind" = filter(<member>))`, an equality on the Enum key field
     /// to the member with this ordinal; in filter group 0 the page's OnOpenPage `SetRange("Date Filter", 0D, WorkDate())`,
     /// on a field of FieldClass FlowFilter, then (`no_filter`) the TestPage filter `"No." = 1`, an equality on the Code key
@@ -223,22 +223,22 @@ impl Session {
     ///   the Rec of a Document page that AL code ran with a record and a Trap caught, or Invoice with the No. filter of one
     ///   TestPage filter on such a page the test opened with OpenEdit; M A; fails with code Dialog; no lift, or two lifts of
     ///   another table, each by the variable that set it: one local of the step procedure, two of its locals, or the
-    ///   globals of two holder instances that are its locals (Doc_Order_Again :926 to Doc_InvoiceTpFilter_AgainLifted
-    ///   :1061, Doc_Order_AgainLiftedTwoVars :1251 to Doc_InvoiceTpFilter_AgainLiftedTwoHolders :1386); on the Invoice
+    ///   globals of two holder instances that are its locals (Doc_Order_Again :981 to Doc_InvoiceTpFilter_AgainLifted
+    ///   :1116, Doc_Order_AgainLiftedTwoVars :1251 to Doc_InvoiceTpFilter_AgainLiftedTwoHolders :1386); on the Invoice
     ///   page under Trap also two locals each on the row it inserted (:1416) and two holders interleaved (:1401);
-    /// - ThreeKey with Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld :1076,
-    ///   A3_ThreeKeyInvt_ReleasedThenHeld :1091);
-    /// - CodeKeyFirst, A M, fails with code Dialog (S2_KeyFirst_AgainThenHeld :1106, _StartAgainThenHeld :1121);
+    /// - ThreeKey with Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld :1131,
+    ///   A3_ThreeKeyInvt_ReleasedThenHeld :1146);
+    /// - CodeKeyFirst, A M, fails with code Dialog (S2_KeyFirst_AgainThenHeld :1161, _StartAgainThenHeld :1176);
     /// - NoFilter, M M, fails with code DB:Ok, the error of a Commit under CommitBehavior Error
-    ///   (D_NoFilter_CommitProhibited :1136);
+    ///   (D_NoFilter_CommitProhibited :1191);
     ///
     /// each from an event subscriber under CommitBehavior Error, without a lift unless noted; and
     /// - DocView with Invoice and without the No. filter, on the Rec itself of a Document page the test opened with OpenEdit,
     ///   M, fails with code NCLCSRTS:TableErrorStr (a FieldError), one lift of the end mark's table by the variable that set
     ///   it, the end mark set by that variable, by another local of the step procedure or by another holder (:1431-:1506),
     ///   from a table procedure under CommitBehavior Allow, with one Commit since the start,
-    ///   before the lifted mark was set (Post_InvoiceCard_CommitThenFieldError :1151), or two, both before it
-    ///   (_TwoCommitsThenFieldError :1166) or one before and one after the lift (_CommitAfterLiftThenFieldError :1181).
+    ///   before the lifted mark was set (Post_InvoiceCard_CommitThenFieldError :1206), or two, both before it
+    ///   (_TwoCommitsThenFieldError :1221) or one before and one after the lift (_CommitAfterLiftThenFieldError :1236).
     pub(super) fn preview_run_end(
         &self,
         start: &RunStart,
@@ -279,14 +279,16 @@ impl Session {
             return false;
         };
         drop(r);
-        // The DocView argument is the Rec of a Document page, or a Record.Copy of it (`PageRecFacts`), with the view and the
-        // group-0 filters the page's open and the TestPage filter left, run while an action of that page runs.
+        // The DocView argument is the Rec of a Document page, or a Record.Copy of a Variant parameter's copy of it
+        // (`PageRecFacts`), with the view and the group-0 filters the page's open and the TestPage filter left, run while an
+        // action of that page runs.
         let page = self.page_rec_facts(&record.rec);
-        let page_measured = |open: PageViewOpen, page_rec: bool, test_filters: &[usize]| {
+        let page_measured = |open: PageViewOpen, (page_rec, through_variant): (bool, bool), test_filters: &[usize]| {
             page.as_ref()
                 == Some(&PageRecFacts {
                     open,
                     page_rec,
+                    through_variant,
                     document: true,
                     kept: true,
                     test_filters: test_filters.to_vec(),
@@ -315,17 +317,17 @@ impl Session {
                 [M, A],
                 RunEnd::Failed("Dialog"),
             ) => {
-                // The subscriber's `D.Copy(RecVar)` of the page's Rec: Page.Run under Trap, view member Order, Invoice,
-                // Credit Memo or Return Order (Doc_Order_Again :926 to Doc_ReturnOrder_AgainLifted :1031); OpenEdit and the
-                // TestPage filter No. = 1, member Invoice (Doc_InvoiceTpFilter_Again :1046, _AgainLifted :1061).
+                // The subscriber's `D.Copy(RecVar)` of the Variant parameter's copy of the page's Rec: Page.Run under Trap, view member Order, Invoice,
+                // Credit Memo or Return Order (Doc_Order_Again :981 to Doc_ReturnOrder_AgainLifted :1086); OpenEdit and the
+                // TestPage filter No. = 1, member Invoice (Doc_InvoiceTpFilter_Again :1101, _AgainLifted :1116).
                 let no_field = fields.enum_code_key().map(|(_, k2)| k2);
                 let (trapped, tp_filter) = match (ordinal, no_filter, no_field) {
-                    (1 | 2 | 3 | 5, false, _) => (page_measured(PageViewOpen::RunTrapped, false, &[]), false),
-                    (2, true, Some(k2)) => (false, page_measured(PageViewOpen::TestOpenEdit, false, &[k2])),
+                    (1 | 2 | 3 | 5, false, _) => (page_measured(PageViewOpen::RunTrapped, (false, true), &[]), false),
+                    (2, true, Some(k2)) => (false, page_measured(PageViewOpen::TestOpenEdit, (false, true), &[k2])),
                     _ => (false, false),
                 };
                 // Every such page: one variable, two locals or two holders, each lifting its own mark (Doc_*_AgainLifted
-                // :941-:1061, Doc_*_AgainLiftedTwoVars and _TwoHolders :1251-:1386); the Invoice page under Trap only: two
+                // :996-:1116, Doc_*_AgainLiftedTwoVars and _TwoHolders :1251-:1386); the Invoice page under Trap only: two
                 // locals on two rows (Doc_Invoice_AgainLiftedTwoVarsTwoRows :1416), two holders interleaved
                 // (Doc_Invoice_AgainLiftedTwoHoldersInterleaved :1401).
                 let invoice_trapped = trapped && ordinal == 2;
@@ -351,7 +353,7 @@ impl Session {
                 RunEnd::Failed("NCLCSRTS:TableErrorStr"),
             ) => {
                 // The end mark set by the variable that set the lifted one, by another local or by another holder
-                // (Post_InvoiceCard_* :1151-:1181, *OtherVariable and *OtherHolder :1431-:1506).
+                // (Post_InvoiceCard_* :1206-:1236, *OtherVariable and *OtherHolder :1431-:1506).
                 let Lifted::OnceEndTable {
                     commits_before,
                     setters: Setters::One | Setters::TwoLocals | Setters::TwoHolders,
@@ -362,9 +364,9 @@ impl Session {
                 // Commits since the start, and before the lifted mark was set: (1, 1) commit,fwa,twa,fwa; (2, 2)
                 // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa.
                 let commits_measured = matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1));
-                // The page's Rec itself, the page opened by OpenEdit and GoToRecord (Post_InvoiceCard_* :1151-:1181).
+                // The page's Rec itself, the page opened by OpenEdit and GoToRecord (Post_InvoiceCard_* :1206-:1236).
                 caller == RunCaller::TableProcedure
-                    && page_measured(PageViewOpen::TestOpenEdit, true, &[])
+                    && page_measured(PageViewOpen::TestOpenEdit, (true, false), &[])
                     && behavior == CommitBehavior::Allow
                     && commits_measured
                     && doc_view(date_end)
