@@ -734,6 +734,8 @@ pub struct RecordState {
     pub run_page_link: Option<Rc<Vec<crate::filter::FieldFilter>>>,
     /// The Rec of a List or Document page whose SourceTableView put its group-2 filters (al-vm `consistent_marks/page_view.rs`).
     pub page_view: PageViewMark,
+    /// The record methods the variable ran (see [`crate::record_op::MethodTrail`]).
+    pub methods: crate::record_op::MethodTrail,
 }
 
 /// The group-2 filters a List or Document page's SourceTableView put on its Rec, as the page applied them, with the page

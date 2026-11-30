@@ -284,9 +284,63 @@ impl std::fmt::Display for RecordOp {
     }
 }
 
+/// The record methods a record variable ran, noted by al-vm `record_op_gated` as each one returns (every record method AL
+/// code calls on the variable, and every one the platform calls on it, passes there). Read only by al-vm
+/// `consistent_marks/set_site.rs`: the cells of corpus PR 1709 measure a variable that ran no method but `Consistent`, or
+/// `Init` and `Insert` before it, and a lift that is the variable's next method after its set.
+///
+/// A clone of the record state keeps it; set_site never takes a clone (its `is_dirty_base` is unknown).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MethodTrail {
+    /// Every record method the variable ran, `Consistent` included.
+    pub calls: u32,
+    /// How many of them were not `Consistent`.
+    others: u32,
+    /// The first two of those, in order.
+    first: [Option<RecordOp>; 2],
+}
+
+impl MethodTrail {
+    /// The variable ran `m`.
+    pub fn note(&mut self, m: RecordOp) {
+        self.calls = self.calls.saturating_add(1);
+        if m == RecordOp::Consistent {
+            return;
+        }
+        if let Some(slot) = self.first.get_mut(self.others as usize) {
+            *slot = Some(m);
+        }
+        self.others = self.others.saturating_add(1);
+    }
+
+    /// Whether the methods other than `Consistent` the variable ran are exactly `ops`, in that order (at most two).
+    pub fn others_are(&self, ops: &[RecordOp]) -> bool {
+        ops.len() <= self.first.len()
+            && self.others as usize == ops.len()
+            && self.first.iter().zip(ops).all(|(f, o)| *f == Some(*o))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn method_trail_keeps_the_methods_other_than_consistent() {
+        let mut t = MethodTrail::default();
+        assert!(t.others_are(&[]));
+        t.note(RecordOp::Consistent);
+        assert!(t.others_are(&[]) && t.calls == 1);
+        t.note(RecordOp::Init);
+        t.note(RecordOp::Insert);
+        assert!(t.others_are(&[RecordOp::Init, RecordOp::Insert]) && !t.others_are(&[RecordOp::Init]));
+        t.note(RecordOp::Rename);
+        assert!(!t.others_are(&[RecordOp::Init, RecordOp::Insert]) && t.calls == 4);
+        let mut u = MethodTrail::default();
+        u.note(RecordOp::Insert);
+        u.note(RecordOp::Init);
+        assert!(!u.others_are(&[RecordOp::Init, RecordOp::Insert]));
+    }
 
     #[test]
     fn names_round_trip_and_are_unique() {

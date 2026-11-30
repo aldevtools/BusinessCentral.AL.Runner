@@ -9,6 +9,7 @@
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{DirtyBase, ReadBy, RecordState, RowOrigin, RtType};
 use std::cell::RefCell;
 use std::rc::Weak;
@@ -40,13 +41,13 @@ enum SiteVar {
 /// The variable's row as it called `Consistent`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum SiteRow {
-    /// The state of a declared variable no method used (every cell's variable before it marks): the view a declared
-    /// variable has (`declared_view`), a database variable without a ChangeCompany call, no filter, no field written, no
-    /// row read, inserted or modified, no other record's fields.
+    /// The state of a declared variable that ran no record method but `Consistent` (every cell's variable before it
+    /// marks): the view a declared variable has (`declared_view`), a database variable without a ChangeCompany call, no
+    /// filter, no field written, no row read or written (`no_row_io`), no other record's fields.
     Fresh,
-    /// That view, and the variable did `Init`, field assignments and `Insert` and nothing to the buffer since (steps
-    /// `iwa1`, `iwb2`, `GRV Steps.InsertW` :623-:629): the row origin of its own Insert, the buffer as the Insert left it, no
-    /// Modify, no read.
+    /// That view, and the variable ran `Init`, then `Insert`, and no record method since but `Consistent`, with field
+    /// assignments between them and none after (steps `iwa1`, `iwb2`, `GRV Steps.InsertW` :623-:629): the row origin of
+    /// its own Insert, the buffer as the Insert left it.
     Inserted,
     Other,
 }
@@ -60,6 +61,8 @@ pub(crate) struct SetSite {
     below: Option<FrameKey>,
     var: SiteVar,
     row: SiteRow,
+    /// The record methods the variable ran before this `Consistent` (`MethodTrail::calls`).
+    calls: u32,
     /// The peer variable `Session::set_consistent` named was alive: the setter of the last mark of the table a running
     /// guarded run saw lifted, or the setter of the mark this call marked again.
     peer_alive: bool,
@@ -87,14 +90,27 @@ impl Setters {
         let steps = caller_frame + 2;
         let one_frame = a.frame.is_some() && a.frame == b.frame && a.below == b.below && a.depth == b.depth;
         let local = |s: &SetSite| s.var == SiteVar::Local && s.depth == steps;
-        let fresh = a.row == SiteRow::Fresh && b.row == SiteRow::Fresh;
+        // A variable's first mark in the cells is its first `Consistent`: after no method (Fresh) or after Init and Insert.
+        let first = |s: &SetSite| match s.row {
+            SiteRow::Fresh => s.calls == 0,
+            SiteRow::Inserted => s.calls == 2,
+            SiteRow::Other => false,
+        };
+        let fresh = a.row == SiteRow::Fresh && b.row == SiteRow::Fresh && first(a);
+        // One variable marks again right after its lift (`fwa,twa,fwa`); two variables each mark first.
+        let second = |b: &SetSite| if same { b.calls == a.calls + 2 } else { first(b) };
+        if !second(b) {
+            return None;
+        }
         match (same, a.var) {
             (true, SiteVar::Local) => (one_frame && local(a) && fresh).then_some(Setters::One),
-            (false, SiteVar::Local) if one_frame && local(a) && local(b) && b.peer_alive => match (a.row, b.row) {
-                (SiteRow::Fresh, SiteRow::Fresh) => Some(Setters::TwoLocals),
-                (SiteRow::Inserted, SiteRow::Inserted) => Some(Setters::TwoLocalsTwoRows),
-                _ => None,
-            },
+            (false, SiteVar::Local) if one_frame && local(a) && local(b) && first(a) && b.peer_alive => {
+                match (a.row, b.row) {
+                    (SiteRow::Fresh, SiteRow::Fresh) => Some(Setters::TwoLocals),
+                    (SiteRow::Inserted, SiteRow::Inserted) => Some(Setters::TwoLocalsTwoRows),
+                    _ => None,
+                }
+            }
             (false, SiteVar::HolderGlobal) => {
                 let (fa, fb) = (a.frame?, b.frame?);
                 let holders = b.var == SiteVar::HolderGlobal
@@ -113,13 +129,17 @@ impl Setters {
 
     /// Whether `lift`, where the variable that set the mark at `set` called `Consistent(true)`, is a lift the cells
     /// measure: a local lifts in the frame that set it (`twa`), a holder's global in another routine of the same
-    /// instance called by the same frame (`hta`), each on the row it set the mark with (no step between the two touches
-    /// the variable).
+    /// instance called by the same frame (`hta`), each on the row it set the mark with and as the variable's next record
+    /// method after the set (no step between the two touches the variable).
     pub(super) fn lifted_there(self, set: &SetSite, lift: &SetSite) -> bool {
         let (Some(fs), Some(fl)) = (set.frame, lift.frame) else {
             return false;
         };
-        let around = lift.var == set.var && lift.depth == set.depth && lift.below == set.below && lift.row == set.row;
+        let around = lift.var == set.var
+            && lift.depth == set.depth
+            && lift.below == set.below
+            && lift.row == set.row
+            && lift.calls == set.calls + 1;
         match self {
             Setters::One | Setters::TwoLocals | Setters::TwoLocalsTwoRows => around && fl == fs,
             Setters::TwoHolders => around && (fl.instance, fl.object) == (fs.instance, fs.object),
@@ -152,6 +172,7 @@ impl Session {
             below,
             var,
             row,
+            calls: r.methods.calls,
             peer_alive: peer.is_some_and(|p| p.upgrade().is_some()),
         }
     }
@@ -207,10 +228,16 @@ fn site_row(r: &RecordState) -> SiteRow {
             r.change_company_called,
             r.filters.is_empty(),
             r.fields_from_other,
-        ) == (false, false, true, false)
-        && (r.position.is_none(), r.last_modify.is_none(), r.failed_insert.is_none()) == (true, true, true);
+        ) == (false, false, true, false);
     if !unused_view {
         return SiteRow::Other;
+    }
+    let fresh = r.methods.others_are(&[])
+        && (r.touched, r.assigned) == (false, false)
+        && matches!(r.is_dirty_base, DirtyBase::Fresh)
+        && crate::state_stamp::no_row_io(r);
+    if fresh {
+        return SiteRow::Fresh;
     }
     // The origin of the variable's own Insert, with no Modify and no read since.
     let own_insert = |o: &RowOrigin| {
@@ -223,11 +250,12 @@ fn site_row(r: &RecordState) -> SiteRow {
             o.read_by,
         ) == (true, false, false, false, false, ReadBy::NoRead)
     };
-    match (r.inserted, r.touched, r.assigned, &r.row_origin, &r.is_dirty_base) {
-        (false, false, false, None, DirtyBase::Fresh) => SiteRow::Fresh,
-        (true, true, true, Some(o), DirtyBase::Synced) if own_insert(o) => SiteRow::Inserted,
-        _ => SiteRow::Other,
-    }
+    let inserted = r.methods.others_are(&[RecordOp::Init, RecordOp::Insert])
+        && (r.inserted, r.touched, r.assigned) == (true, true, true)
+        && matches!(r.is_dirty_base, DirtyBase::Synced)
+        && (r.position.is_none(), r.last_modify.is_none(), r.failed_insert.is_none()) == (true, true, true)
+        && r.row_origin.as_ref().is_some_and(own_insert);
+    if inserted { SiteRow::Inserted } else { SiteRow::Other }
 }
 
 /// A routine's parameter slots and its declared locals (`Routine::locals` holds the parameters first).

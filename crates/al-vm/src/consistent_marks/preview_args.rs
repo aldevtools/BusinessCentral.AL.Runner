@@ -21,7 +21,7 @@ use std::rc::Weak;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum PreviewArg {
     /// The filters of the Rec of a Document page on a table whose primary key is an Enum field then a Code field (`GRV D`,
-    /// :148-:236; the page itself `preview_run_end` reads from the page's view mark, `PageRecFacts`): in filter group 2 the
+    /// :148-:205; the page itself `preview_run_end` reads from the page's view mark, `PageRecFacts`): in filter group 2 the
     /// page's SourceTableView `where("Doc Kind" = filter(<member>))`, an equality on the Enum key field
     /// to the member with this ordinal; in filter group 0 the page's OnOpenPage `SetRange("Date Filter", 0D, WorkDate())`,
     /// on a field of FieldClass FlowFilter, then (`no_filter`) the TestPage filter `"No." = 1`, an equality on the Code key
