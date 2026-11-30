@@ -1,5 +1,5 @@
 //! The corpus probe of the item of al-runner issue 9655 on a FactBox with a cuegroup (corpus pull request 1694, open:
-//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedCueGroupPart.al:992-1044, measured on BC 29.1, 4 of 4 green in 3
+//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedCueGroupPart.al:996-1062, measured on BC 29.1, 5 of 5 green in 3
 //! runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm` pages/code_inserted_coded.rs
 //! `coded_cue_group_part`), a cuegroup and fields with DrillDown = true and Style = Unfavorable in the third FactBox. The probe
 //! and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
@@ -18,12 +18,15 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-cue-group
 /// The neighbors the review of PR 9708 asks for, each with BC's answer (BC 29.1).
 const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/ReviewNeighbors.al");
 
-/// Every cell passes, flagged with the new entry: the repro, a plain cue field, the drill-down field outside a cuegroup, and a
-/// cuegroup with a Caption.
+/// The neighbors the second review of PR 9708 asks for, each with BC's answer (BC 29.1).
+const CUE: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/CueNeighbors.al");
+
+/// Every cell passes, flagged with the new entry: the repro, a plain cue field, the drill-down field outside a cuegroup, a
+/// cuegroup with a Caption, and the reporter's two captioned cuegroups over a temporary record.
 #[test]
 fn issue_9655_cue_group_cells() {
     let o = super::outside_fb_8712::outcomes(PROBE, "LT NZ8 Tests");
-    assert_eq!(o.len(), 4);
+    assert_eq!(o.len(), 5);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
         for id in [
@@ -60,6 +63,23 @@ fn issue_9655_cue_group_neighbors() {
 fn issue_9708_review_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ8 Review Nb Tests");
     assert_eq!(o.len(), 2);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        assert!(
+            why.starts_with("CurrPage.Update on a page that shows no row"),
+            "{name}: {why}"
+        );
+    }
+}
+
+/// Style or DrillDown alone, a field of Rec, two fields and an action in the cuegroup keep main's refusal at the landing's
+/// refresh (review of PR 9708, 2026-11-30 16:28Z).
+#[test]
+fn issue_9708_cue_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{CUE}"), "LT NZ8 Cue Nb Tests");
+    assert_eq!(o.len(), 5);
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");

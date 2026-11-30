@@ -311,7 +311,9 @@ impl Session {
             // (review of al-runner PR 9708, 2026-11-30 09:17Z; ReviewNeighbors.al).
             let third = want.len() == 2;
             let cue_ok = !Self::coded_cue_group_part(part_page)
-                || (third && !Self::binds_flow_field(&engine, part_object, part_page));
+                || (third
+                    && !Self::binds_flow_field(&engine, part_object, part_page)
+                    && Self::cue_marks_measured(&engine, part_object, part_page));
             if !(control_ok
                 && Self::is_card_part(&engine, part_object)
                 && properties
@@ -1110,9 +1112,9 @@ impl Session {
     }
 
     /// Whether a part page `page` has a cuegroup, or a field with DrillDown = true or Style = Unfavorable, as the third FactBox
-    /// of ListNewLineExtraCodeCodedCueGroupPart.al does (corpus pull request 1694, open, al-runner issue 9655: the repro :992,
-    /// a plain cue field :1006, the drill-down field outside a cuegroup :1020, a cuegroup with a Caption :1034; no cell drills
-    /// down). A host with such a part runs under `list-new-line-extra-code-coded-cue-group-part` from its open on.
+    /// of ListNewLineExtraCodeCodedCueGroupPart.al does (corpus pull request 1694, open, al-runner issue 9655: the repro :996,
+    /// a plain cue field :1010, the drill-down field outside a cuegroup :1024, a cuegroup with a Caption :1038, the reporter's
+    /// two cuegroups :1052; no cell drills down; the combinations taken are `cue_marks_measured`'s). A host with such a part runs under `list-new-line-extra-code-coded-cue-group-part` from its open on.
     pub(super) fn coded_cue_group_part(page: &ir::Page) -> bool {
         page.controls.iter().any(|c| {
             c.kind == ir::ControlKind::CueGroup
@@ -1125,8 +1127,112 @@ impl Session {
         })
     }
 
+    /// Whether the cue marks of part page `page` (object `object`) are a combination the cells of
+    /// ListNewLineExtraCodeCodedCueGroupPart.al measure, by equality (review of al-runner PR 9708, 2026-11-30 16:28Z): one
+    /// cuegroup, with no property or a Caption, holding one field bound to a page variable that has ApplicationArea only (:1010)
+    /// or ApplicationArea, DrillDown = true, Style = Unfavorable and an OnDrillDown trigger together (:996, :1038); or the
+    /// reporter's two captioned cuegroups of nine and two fields bound to Integer fields of a temporary record, each with a
+    /// Caption, DrillDown = true, Style = Unfavorable, a StyleExpr naming a variable and an OnDrillDown trigger (:1052). Outside a
+    /// cuegroup the three marks come only together, on a page variable (:1024). Style or DrillDown alone, a field of Rec, two
+    /// fields or an action in a cuegroup are the neighbors (CueNeighbors.al).
+    fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
+        let o = &engine.program.objects[object];
+        fn names(c: &ir::Control) -> Vec<&str> {
+            let mut n: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
+            n.sort_unstable();
+            n
+        }
+        let marks = |c: &ir::Control| {
+            c.props.iter().all(|(k, v)| match k.as_str() {
+                "drilldown" => lit(v, "true"),
+                "style" => lit(v, "unfavorable"),
+                "styleexpr" => matches!(v, ir::PropVal::Lit(t) if Self::style_name(engine, object, t)),
+                _ => matches!(v, ir::PropVal::Lit(_)),
+            })
+        };
+        let drills = |c: &ir::Control| {
+            c.triggers.iter().any(|(n, _)| n == "ondrilldown")
+                && c.triggers.iter().all(|(n, _)| n == "ondrilldown" || n == "__sourceset")
+        };
+        let var = |c: &ir::Control| matches!(c.binding, ir::Binding::Var(_));
+        let plain = |c: &ir::Control| var(c) && names(c) == ["applicationarea"] && c.triggers.is_empty();
+        let drill =
+            |c: &ir::Control| var(c) && names(c) == ["applicationarea", "drilldown", "style"] && marks(c) && drills(c);
+        let temp_integer = |c: &ir::Control| {
+            let ir::Binding::Expr(r) = c.binding else {
+                return false;
+            };
+            let Some(routine) = o.routines.get(r) else {
+                return false;
+            };
+            let stmts = routine.body.stmts();
+            let [ir::Stmt::Exit(Some(e))] = stmts.as_slice() else {
+                return false;
+            };
+            let field = match e {
+                ir::Expr::Load(ir::Place::Field(base, f)) => match **base {
+                    ir::Place::Global(g) => Some((g, *f)),
+                    _ => None,
+                },
+                ir::Expr::FieldOf(x, f) => match **x {
+                    ir::Expr::Load(ir::Place::Global(g)) => Some((g, *f)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            field.is_some_and(|(g, f)| match o.globals.get(g).map(|s| &s.ty) {
+                Some(RtType::Record(t, true)) => engine
+                    .tables
+                    .get(*t as usize)
+                    .and_then(Option::as_ref)
+                    .and_then(|t| t.fields.get(f))
+                    .is_some_and(|d| d.ty == RtType::Integer),
+                _ => false,
+            })
+        };
+        let counted = |c: &ir::Control| {
+            temp_integer(c) && names(c) == ["caption", "drilldown", "style", "styleexpr"] && marks(c) && drills(c)
+        };
+        let cues: Vec<usize> = (0..page.controls.len())
+            .filter(|&i| page.controls[i].kind == ir::ControlKind::CueGroup)
+            .collect();
+        let in_cue = |c: &ir::Control| c.parent.is_some_and(|p| cues.contains(&p));
+        let children = |i: usize| {
+            page.controls
+                .iter()
+                .filter(move |c| c.parent == Some(i))
+                .collect::<Vec<_>>()
+        };
+        let captioned = |i: usize| names(&page.controls[i]) == ["caption"];
+        let bare = page
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Field && !in_cue(c))
+            .all(|c| !c.props.iter().any(|(k, _)| k == "drilldown" || k == "style") || drill(c));
+        let grouped = match cues.as_slice() {
+            [] => true,
+            [i] => {
+                (names(&page.controls[*i]).is_empty() || captioned(*i))
+                    && matches!(children(*i).as_slice(), [c] if c.kind == ir::ControlKind::Field && (plain(c) || drill(c)))
+            }
+            [a, b] => {
+                let (ka, kb) = (children(*a), children(*b));
+                captioned(*a)
+                    && captioned(*b)
+                    && ka.len() == 9
+                    && kb.len() == 2
+                    && ka
+                        .iter()
+                        .chain(&kb)
+                        .all(|c| c.kind == ir::ControlKind::Field && counted(c))
+            }
+            _ => false,
+        };
+        bare && grouped
+    }
+
     /// Whether a field control of part page `page` (object `object`) shows a FlowField or FlowFilter: a field of Rec, or a field
-    /// of a record variable read through its binding, that is not stored. The cells' cue shows a page variable (:992); a cue
+    /// of a record variable read through its binding, that is not stored. The cells' cue shows a page variable (:996) or the field of a temporary record (:1052); a cue
     /// over a FlowField is a neighbor (ReviewNeighbors.al, NewLine_CueFieldBoundToAFlowField).
     fn binds_flow_field(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
         let o = &engine.program.objects[object];
