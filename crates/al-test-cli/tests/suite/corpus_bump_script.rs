@@ -563,6 +563,25 @@ fn the_bump_prints_the_assumptions_whose_pin_landed_after_the_lists() {
     assert!(line.contains("||"), "a landed pin must not stop the bump: {line}");
 }
 
+/// ADR-081: the bump writes the old pin's pass-rate report before either mode moves the pin, gives it to every list
+/// pass for the pass-loss table (a true pass lost is a to-do), and rewrites `metrics/awaiting-pending.txt` with the
+/// awaiting check, whose per-area pending lines it prints and writes into the pull request body.
+#[test]
+fn the_bump_reports_the_old_pin_first_and_prints_the_pass_loss_and_pending_lists() {
+    let script = std::fs::read_to_string(root().join("tools/corpus_bump.sh")).unwrap();
+    let at = |needle: &str| script.find(needle).unwrap_or_else(|| panic!("missing: {needle}"));
+    let report = at("--all-versions --no-ratchet --json \"$dir/pass-rate.json\"");
+    assert!(report < at("[ \"$dry\" = 1 ] || old_pin_report\n  python3 -I \"$here/corpus_bump_pr.py\""));
+    assert!(at("old_pin_report\ngit -C \"$corpus\" checkout -q \"$sha\"") > report);
+    assert!(
+        script.contains(r#"loss=(--pass-loss-before "$before")"#) && script.contains(r#"--baseline-diff "${loss[@]}""#)
+    );
+    assert!(at("pass loss: a true pass became failed or not run") < at("TO DO before the pull request"));
+    assert!(script.contains("--awaiting-assumptions --update-awaiting-pending"));
+    assert!(script.contains(r#"grep -E "^pending-serve " "$pending_file""#));
+    assert!(script.contains("## Serving pending, per area (ADR-081)") && script.contains("## Pass loss (ADR-081)"));
+}
+
 /// The bump finishes itself: golden files regenerated and named for the commit, the lists pruned again after them,
 /// the version gates checked (never edited), and what is left printed as a to-do list before the exit 1.
 #[test]

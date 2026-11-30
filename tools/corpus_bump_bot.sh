@@ -10,7 +10,8 @@
 #       In the checkout this script belongs to: the corpus outcomes on the old pin, then tools/corpus_bump.sh RUN
 #       without the not-passing lists (pin, oracle, harness counts), then one run on the new pin that writes the two
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
-#       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff, the awaiting assumptions, the
+#       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081),
+#       the awaiting assumptions (rewriting metrics/awaiting-pending.txt), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
 #       (tools/corpus_bump_report.py) and commits with `commit`. What needs judgment does not stop it: the
 #       body lists it. It exits nonzero only when the bump itself or the commit is refused.
@@ -101,7 +102,7 @@ print(sum(1 for _ in ET.parse(src).iter("testcase")))' "$1"
 # The paths a bump may change, and why any other is refused.
 allowed() {
   case "$1" in
-    corpus | oracle/* | "$harness" | metrics/*/not-passing*.txt) return 0 ;;
+    corpus | oracle/* | "$harness" | metrics/*/not-passing*.txt | metrics/awaiting-pending.txt) return 0 ;;
   esac
   return 1
 }
@@ -119,6 +120,8 @@ commit_bump() { # repository, commit, run
     [ -n "$path" ] || continue
     case "$path" in
       metrics/*/not-passing*.txt) ;;
+      # ADR-081: the serving-pending list; --update-awaiting-pending adds an id only at a new pin.
+      metrics/awaiting-pending.txt) ;;
       # A strict-list line of a case the corpus rename map renamed moves to the new key (ADR-065 amendment 1); a line
       # added to that list makes --list-changes below exit 3.
       metrics/*/strict-order-not-run.txt) ;;
@@ -158,6 +161,7 @@ commit_bump() { # repository, commit, run
   git -C "$r" add -- corpus oracle
   git -C "$r" add -A -- 'metrics/*/not-passing*.txt' 2>/dev/null || true
   git -C "$r" add -A -- 'metrics/*/strict-order-not-run.txt' 2>/dev/null || true
+  git -C "$r" add -- metrics/awaiting-pending.txt
   [ ! -e "$r/$harness" ] || git -C "$r" add -- "$harness"
   # The citations the bump rewrote (checked above: every changed line holds a token).
   [ "${#cited[@]}" = 0 ] || git -C "$r" add -- "${cited[@]}"
@@ -189,8 +193,10 @@ bump() { # run, out
   [ -z "$(git status --porcelain=v1 -uall --ignore-submodules=none)" ] || die "the checkout has changes"
   old="$(pin_of "$root")"
   cargo build --release -q -p al-test-cli
-  # The outcomes on the old pin, to tell new failures from old ones.
-  keep before ./target/release/al-test-cli --root . --all-versions --require-dotnet --no-ratchet --junit "$out/before/runtime-junit.xml"
+  # The outcomes on the old pin, to tell new failures from old ones, and its flagged passes for the pass-loss table
+  # (ADR-081).
+  keep before ./target/release/al-test-cli --root . --all-versions --require-dotnet --no-ratchet --junit "$out/before/runtime-junit.xml" \
+    --json "$out/before/pass-rate.json"
   CORPUS_BUMP_LISTS=0 bash "$here/corpus_bump.sh" "$run" 2>&1 | tee "$out/bump.log"
   sha="$(git -C corpus rev-parse HEAD)"
   python3 -c '
@@ -202,8 +208,11 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
   # The outcomes on the new pin against the not-passing lists (ADR-065). The same run lists the new cases that do not
   # pass and deletes the stale lines; a regression exits 1, stays out of the lists and is reported in the body.
   keep diff ./target/release/al-test-cli --root . --all-versions --require-dotnet --baseline-diff \
-    --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml"
-  keep awaiting ./target/release/al-test-cli --root . --awaiting-assumptions
+    --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml" \
+    --pass-loss-before "$out/before/pass-rate.json"
+  # ADR-081: wrong values block, landed entries whose tests all pass get their edits, tests not run yet are serving
+  # pending (per area, kept in metrics/awaiting-pending.txt, which this new pin may extend).
+  keep awaiting ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending
   keep gates cargo test -q -p al-version --test gate_completeness
   keep harness cargo test -q --release -p al-test-cli --test corpus_harness
   keep golden cargo test -q --release -p al-test-cli --test corpus_resolve_deps -- --ignored

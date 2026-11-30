@@ -137,6 +137,12 @@ pub struct Args {
     pub awaiting_assumptions: bool,
     /// `--summary` (with `--awaiting-assumptions`): one line, the oldest entry first.
     pub summary: bool,
+    /// `--update-awaiting-pending` (with `--awaiting-assumptions`): rewrite `metrics/awaiting-pending.txt`; it adds an
+    /// id only at a new corpus pin (ADR-081, `awaiting_pending.rs`).
+    pub update_awaiting_pending: bool,
+    /// `--pass-loss-before FILE` (with `--baseline-diff`): the `--json` report of the old pin (`pass-rate.json` names
+    /// `pass-rate-<major>.json`); each version prints its pass-loss table (ADR-081, `pass_loss.rs`).
+    pub pass_loss_before: Option<PathBuf>,
     /// `--top-refusals-area AREA`: the ranking counts only that area (and selects it).
     pub top_refusals_area: Option<String>,
     /// `--baseline-diff`: by area, the regressions, the stale lines, what is still listed and the cases without an outcome.
@@ -240,6 +246,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
         }
         if flag == "--summary" {
             a.summary = true;
+            continue;
+        }
+        if flag == "--update-awaiting-pending" {
+            a.update_awaiting_pending = true;
             continue;
         }
         if flag == "--top-assumptions" {
@@ -352,6 +362,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
                 a.top_refusals.get_or_insert(DEFAULT_TOP);
             }
             "--baseline-diff" => a.baseline_diff = true,
+            "--pass-loss-before" => a.pass_loss_before = Some(text()?.into()),
             "--timings" => a.timings = true,
             "--timings-table" => a.timings_tables.push(text()?.into()),
             "--permission-shadow" => a.permission_shadow = Some(text()?.into()),
@@ -491,12 +502,18 @@ DIAGNOSE
   --awaiting-assumptions      the assumptions that wait for a corpus pin (`awaiting` in the registry):
                               when every awaited file is in the pinned corpus, run those files and
                               fail with one line per assumption, `the pin landed: remove the
-                              assumption` or `the pin contradicts the assumption: fix the code`;
-                              some files present is a warning. Add --summary for one status line
-                              (count, oldest first) without a run
+                              assumption` (with the edits) or `the pin contradicts the assumption:
+                              fix the code`; tests not run yet are `serving pending`, listed per
+                              area, and kept in metrics/awaiting-pending.txt (ADR-081); some files
+                              present is a warning. Add --summary for one status line (count,
+                              oldest first) without a run, --update-awaiting-pending to rewrite
+                              the pending list (adds only at a new corpus pin)
   --top-refusals-area FOLDER  the same for one corpus folder; also selects that folder
   --baseline-diff             per version and test app, by area: regressions (not listed, not passing),
                               stale lines to delete, the cases still listed, cases without an outcome
+  --pass-loss-before FILE     with --baseline-diff: the --json report of the old corpus pin
+                              (pass-rate.json names pass-rate-<major>.json); print the passes each
+                              version lost, true and flagged apart (ADR-081; true losses must be 0)
   --timings                   print how long loading, compiling and running took, and the slowest
                               test codeunits (the --json and --markdown reports always carry the
                               times); for the time per AL routine set AL_PROFILE=FILE (see the

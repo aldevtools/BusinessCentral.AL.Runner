@@ -15,10 +15,11 @@ use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
 use al_test_cli::{
-    cell_report, config, corpus, deps, drift, explain, insight, not_passing, oracle, output, pin, report,
-    runner::Runner, runtime, select, target, work,
+    awaiting_pending, awaiting_remove, cell_report, config, corpus, deps, drift, explain, insight, not_passing, oracle,
+    output, pass_loss, pin, report, runner::Runner, runtime, select, target, work,
 };
 use al_testrun::report_render::RenderHost;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -310,6 +311,9 @@ fn awaiting_assumptions(
         let p = awaiting::presence(&pin, &e.awaiting).map_err(|r| format!("assumption `{}`: {r}", e.id))?;
         list.push((e, p));
     }
+    let pending_path =
+        std::env::var_os("AL_AWAITING_PENDING_FILE").map_or_else(|| root.join(awaiting_pending::PATH), PathBuf::from);
+    let pending_file = awaiting_pending::Pending::parse(&read(&pending_path)?)?;
     if args.summary {
         let oracle = oracle_case_ids(oracle_path, versions)?;
         let mut lacking = std::collections::BTreeMap::new();
@@ -322,7 +326,11 @@ fn awaiting_assumptions(
         }
         println!(
             "{}",
-            awaiting::summary(&list, |e| lacking.get(e.id).copied().unwrap_or(0))
+            awaiting::summary(
+                &list,
+                |e| lacking.get(e.id).copied().unwrap_or(0),
+                |e| pending_file.ids.contains(e.id)
+            )
         );
         return Ok(ExitCode::SUCCESS);
     }
@@ -348,7 +356,8 @@ fn awaiting_assumptions(
     }
     if landed.is_empty() {
         println!("awaiting assumptions: {}, none with its corpus pin landed", list.len());
-        return Ok(ExitCode::SUCCESS);
+        let failed = pending_ratchet(args, &pending_path, &pending_file, &cfg.corpus_commit, &BTreeSet::new())?;
+        return Ok(ExitCode::from(u8::from(failed)));
     }
     // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
     let mut codeunits: Vec<u32> = landed
@@ -376,17 +385,73 @@ fn awaiting_assumptions(
     println!();
     let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
+    let mut pending = BTreeSet::new();
+    let mut texts = None;
     for (e, keys, compiles) in &landed {
         let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &run.join(", "));
-        if matches!(v, awaiting::Verdict::NoOracleCase { .. }) {
-            eprintln!("{m}");
-        } else {
-            println!("{m}");
-            failed = true;
+        match &v {
+            awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
+            awaiting::Verdict::PendingServe { .. } => {
+                println!("{m}");
+                pending.insert(e.id.to_string());
+            }
+            awaiting::Verdict::Remove { .. } => {
+                println!("{m}");
+                let texts = match &mut texts {
+                    Some(t) => t,
+                    None => texts.insert(awaiting_remove::texts(root)?),
+                };
+                for edit in remove_edits(root, e, texts)? {
+                    println!("  edit: {edit}");
+                }
+            }
+            _ => println!("{m}"),
         }
+        failed |= v.blocks();
     }
+    failed |= pending_ratchet(args, &pending_path, &pending_file, &cfg.corpus_commit, &pending)?;
     Ok(ExitCode::from(u8::from(failed)))
+}
+
+/// The edits that remove landed entry `e` (`awaiting_remove.rs`), its registry variant read from its entry file.
+fn remove_edits(
+    root: &Path,
+    e: &al_test_cli::awaiting::Entry,
+    texts: &[(PathBuf, String)],
+) -> Result<Vec<String>, String> {
+    let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
+    let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
+    Ok(awaiting_remove::edits(e, variant, texts))
+}
+
+/// ADR-081: `metrics/awaiting-pending.txt` against the entries serving pending now (`pending`) at corpus pin `pin`.
+/// With `--update-awaiting-pending` it rewrites the file (an id is added only at a new pin); else it prints each
+/// problem. Whether the check fails.
+fn pending_ratchet(
+    args: &Args,
+    path: &Path,
+    file: &awaiting_pending::Pending,
+    pin: &str,
+    pending: &BTreeSet<String>,
+) -> Result<bool, String> {
+    if args.update_awaiting_pending {
+        let new = awaiting_pending::update(file, pin, pending)?;
+        std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!(
+            "{}: {} serving pending at corpus pin {pin}",
+            path.display(),
+            new.ids.len()
+        );
+        return Ok(false);
+    }
+    let problems = awaiting_pending::check(file, pin, pending);
+    for p in &problems {
+        println!("{p}");
+    }
+    Ok(!problems.is_empty())
 }
 
 /// The cases of an oracle file of `format`.
@@ -1791,6 +1856,7 @@ fn run_version_inner(
                     outcome: rt.outcome_in(suite, &c.id),
                     bc_failed: c.bc_failed,
                     marks: rt.assumptions_in(suite, &c.id).iter().map(|a| a.info().id).collect(),
+                    area: cu.area.clone(),
                 });
             }
         };
@@ -2120,6 +2186,15 @@ fn check_lists(
                     .area_of(cu)
                     .map(str::to_string))
             );
+            if let Some(before) = &args.pass_loss_before {
+                // ADR-081: the old pin's flagged passes tell the true losses among the regressions.
+                let before = pass_loss::Before::parse(&read(&per_version(before, t.major, true))?)?;
+                let area_of = |cu| t.index.area_of(cu).map(str::to_string);
+                println!(
+                    "{}",
+                    pass_loss::table(&t.label, t.suite.as_deref(), &c.regressions, &before, &area_of).1
+                );
+            }
         }
         if args.no_ratchet {
             continue;
