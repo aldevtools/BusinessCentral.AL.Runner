@@ -5,7 +5,7 @@ DecimalLiteralProductOverflow => {
     probe: "Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1689 (open): must-not-compile 3879-decimal-literal-product-overflows.al expects this AL0371; checked locally with the AL 18 compiler and the symbols of the newest supported major.",
     awaiting: Awaiting {
         issues: &[9520],
-        files: &["tests/must-not-compile/cases/3879-decimal-literal-product-overflows.al"],
+        cases: &["must-not-compile:3879-decimal-literal-product-overflows"],
         since: "2026-11-29",
     },
 }

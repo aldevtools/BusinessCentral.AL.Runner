@@ -5,7 +5,7 @@ FormatLengthDateString => {
     probe: "Corpus PR 1557 (open), format-evaluate/format-length/FormatLengthDateString.al, codeunit 75961: the strings above with lengths -30 to 30, measured on all three majors of the corpus CI matrix with identical results (run 45188273730).",
     awaiting: Awaiting {
         issues: &[8890],
-        files: &["tests/al-language/format-evaluate/format-length/FormatLengthDateString.al"],
+        cases: &[r#"corpus-pr1557:"FLN Date String Lengths""#],
         since: "2026-11-23",
     },
 }

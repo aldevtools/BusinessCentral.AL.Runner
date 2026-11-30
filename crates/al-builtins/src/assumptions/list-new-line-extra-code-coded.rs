@@ -6,15 +6,7 @@ ListNewLineExtraCodeCoded => {
 
     awaiting: Awaiting {
         issues: &[8826, 8835, 8836, 8842, 8843, 8848, 8849],
-        files: &[
-            "tests/al-language/pages/currpage/ListNewLineExtraCodeCodedPage.al",
-            "tests/al-language/pages/currpage/ListNewLineExtraCodeCodedTableTriggers.al",
-            "tests/al-language/pages/currpage/ListNewLineExtraCodeCodedTaskError.al",
-            "tests/al-language/pages/currpage/ListNewLineExtraCodeCodedPageSubscriber.al",
-            "tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSecondSetValue.al",
-            "tests/al-language/pages/currpage/ListNewLineExtraCodeCodedFieldOnValidate.al",
-            "tests/al-language/pages/currpage/ListNewLineExtraCodeCodedRecModify.al",
-        ],
+        cases: &[r#"corpus-pr1537:"LT NZ Tests""#, r#"corpus-pr1540:"LT NE2 Tests""#, r#"corpus-pr1540:"LT NE4 Tests""#, r#"corpus-pr1540:"LT NE5 Tests""#, r#"corpus-pr1540:"LT NE6 Tests""#, r#"corpus-pr1540:"LT NQ2 Tests""#, r#"corpus-pr1541:"LT NU4 Tests""#, r#"corpus-pr1541:"LT NV3 Tests""#, r#"corpus-pr1542:"LT NT6 Tests""#, r#"corpus-pr1542:"LT NY6 Tests""#],
         since: "2026-11-23",
     },
 }

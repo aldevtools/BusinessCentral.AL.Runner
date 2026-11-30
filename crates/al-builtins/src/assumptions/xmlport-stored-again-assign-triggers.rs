@@ -5,7 +5,7 @@ XmlportStoredAgainAssignTriggers => {
     probe: "Corpus PR 1550, tests/al-language/xmlports/shapes-properties/XpAutoUpdateAssign.al Suite_Fresh (attribute triggers, child and grandchild rows), Again_FieldElementTrigger (a field element trigger), Suite_SameAppSameHash_Skips (a skipped first save is not stored again), Stale_ChildTriggerSetsParentVariable and StaleDb_ChildOnInsertChangesStoredParent (the record and the stored row differ).",
     awaiting: Awaiting {
         issues: &[8877],
-        files: &["tests/al-language/xmlports/shapes-properties/XpAutoUpdateAssign.al"],
+        cases: &[r#"corpus-pr1550:"LT XmlPort AutoUpdate Assign""#],
         since: "2026-11-23",
     },
 }

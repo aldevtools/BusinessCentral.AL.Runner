@@ -38,8 +38,10 @@ mod held_login;
 pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
 mod hub_sequences;
 mod sequence_start;
+pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind};
+pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
@@ -168,6 +170,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 pub use report_render::WORD_HTML_NEEDS;
+pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
@@ -881,6 +884,8 @@ pub struct Session {
     /// The objects of the routines on the call stack, innermost last (builtins scoped to an app,
     /// `NavApp.GetCallerModuleInfo`).
     pub(crate) frames: Vec<usize>,
+    /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
+    pub(crate) runner_steps: u32,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: a plain local of a procedure of the callee's own
@@ -1525,6 +1530,7 @@ impl Session {
             error_finals: None,
             var_alias_watch: Vec::new(),
             frames: Vec::new(),
+            runner_steps: 0,
             next_interface_call: false,
             next_own_locals: Vec::new(),
             call_stack: Vec::new(),
@@ -2270,7 +2276,9 @@ impl Session {
     /// the corpus does not measure ([`Session::record_by_value_unmeasured`]).
     fn record_by_value_into(&mut self, rc: &Rc<RefCell<RecordState>>, param: &RtType) -> Value {
         if matches!(param, RtType::Variant) {
-            self.record_by_value_unmeasured(rc)
+            let copy = self.record_by_value_unmeasured(rc);
+            crate::consistent_marks::page_view_into_variant(rc, &copy);
+            copy
         } else {
             self.record_by_value(rc)
         }
@@ -2694,6 +2702,7 @@ impl Session {
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, false);
         if self.capture.is_some() {
@@ -2904,6 +2913,9 @@ pub(crate) struct CallFrame {
     /// The instance the routine runs on, compared by address only (the frame keeps the instance alive while it runs);
     /// null for an event publisher's frame and a frame of an error's stack text.
     pub(crate) instance: *const RefCell<Instance>,
+    /// The call's serial (`Session::calls_made` when it began): tells two calls of one routine at one depth apart; 0 for a
+    /// frame of an error's stack text.
+    pub(crate) serial: u64,
 }
 
 /// A global passed by `var` to a running procedure call (`Session::var_alias_watch`).

@@ -5,7 +5,7 @@ RenameShortRelatedField => {
     probe: "Corpus PR 1610 (merged as 6f1dbaf3, not yet in the pinned corpus), record/table-relation/RenameShortRelatedField.al:248-429: removed Text[4] and Integer, Pending and live Text[4] related fields, Record.Rename and RecordRef.Rename, child table empty or with one row, on the corpus BC majors.",
     awaiting: Awaiting {
         issues: &[8988, 9178],
-        files: &["tests/al-language/record/table-relation/RenameShortRelatedField.al"],
+        cases: &[r#"corpus-pr1610:"RSR Rename Short Related""#],
         since: "2026-11-26",
     },
 }

@@ -5,7 +5,7 @@ PageControlRecMethodSource => {
     probe: "Open corpus pull request 1525, tests/al-language/pages/controls/RecCountControl.al, green on all three pinned majors of a local Business Central with no version difference (corpus CI not run yet).",
     awaiting: Awaiting {
         issues: &[7875],
-        files: &["tests/al-language/pages/controls/RecCountControl.al"],
+        cases: &[r#"corpus-pr1525:"LT Rec Count Control""#],
         since: "2026-11-22",
     },
 }

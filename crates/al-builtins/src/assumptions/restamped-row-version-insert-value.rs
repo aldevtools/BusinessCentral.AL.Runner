@@ -5,7 +5,7 @@ RestampedRowVersionInsertValue => {
     probe: "session-system/row-version-writes/RowVersionReReadShapes.al of corpus PR 1613, not yet merged or pinned. Only relations are measured, never a number. Its second round (:889-:971) measures the shapes with no Insert buffer read (the issue 8993 shape, :889/:902/:915; an Other.Get send, :958/:971: the row's re-read is above the other table's row) and an Insert buffer read before an Other.Get send (:943, read = before); this entry serves none of them, they keep the refusal. Still to measure: a send by Delete, ModifyAll or Rename; two inserted rows in one table; a commit other than Commit().",
     awaiting: Awaiting {
         issues: &[8993],
-        files: &["tests/al-language/session-system/row-version-writes/RowVersionReReadShapes.al"],
+        cases: &[r#"corpus-pr1613:"RVR ReRead Shapes""#],
         since: "2026-11-26",
     },
 }

@@ -5,7 +5,7 @@ ExtensionEventSubscriberActive => {
     probe: "Not written yet: events/extension-events/ExtensionEventSubscriptionPageCells.al, next to ExtensionEventSubscriptionRows.al (which pins the ROW_CELLS cells): the whole row of a page extension's event on another app's ListPart page with both Skip flags true and on a List page of the subscriber's app with both flags false.",
     awaiting: Awaiting {
         issues: &[8060],
-        files: &["tests/al-language/events/extension-events/ExtensionEventSubscriptionPageCells.al"],
+        cases: &["no-open-probe:ExtensionEventSubscriptionPageCells"],
         since: "2026-11-15",
     },
 }

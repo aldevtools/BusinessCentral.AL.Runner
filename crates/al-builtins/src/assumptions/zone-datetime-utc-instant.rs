@@ -5,7 +5,7 @@ ZoneDatetimeUtcInstant => {
     probe: "tests/al-language-onprem-dotnet/dotnet/timezone-info/DotNetTimeZoneDst.al (corpus pull request 1582): an AL DateTime in a DotNet DateTime has kind Utc; GetUtcOffset and IsDaylightSavingTime of an AL DateTime switch at the UTC moment of each transition of W. Europe (2023 and the current year), AUS Eastern and Pacific Standard Time (2023), one second before and after included. The DateTime is a parameter in every cell.",
     awaiting: Awaiting {
         issues: &[8587],
-        files: &["tests/al-language-onprem-dotnet/dotnet/timezone-info/DotNetTimeZoneDst.al"],
+        cases: &[r#"corpus-pr1582:"LT DotNet TzDst""#],
         since: "2026-11-25",
     },
 }

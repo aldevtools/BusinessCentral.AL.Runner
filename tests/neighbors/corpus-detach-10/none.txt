@@ -1,0 +1,1 @@
+Harness and comment text only: the awaited-assumption check compiles landed must-not-compile cases for its verdict (al-test-cli awaiting.rs, mnc.rs), the neighbor gate reads a PINNED member as ASCII (compare_junit.py), and comment citations in al-builtins, al-testrun and al-data now name the tests that measure the claim; no runtime behavior changes.

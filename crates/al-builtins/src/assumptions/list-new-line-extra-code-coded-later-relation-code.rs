@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedLaterRelationCode => {
     probe: "Corpus pull request 1681 (merged, not pinned yet), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterRelationCode.al, the cells :430-519, 6 tests: no related row :430 (the repro of 9606), an active row of the line :444, an inactive row of the line :460, an active row of another line :475, the line's row in another case :491, the line's row that starts with the typed value :507; each reads the field only the table field's OnValidate writes, and whether the choice row's line is the saved line; green on a local Business Central 29.1 container, 3 runs of 3, and in the corpus CI on each major it runs.",
     awaiting: Awaiting {
         issues: &[9606],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterRelationCode.al"],
+        cases: &[r#"corpus-pr1681:"LT NZ4 Tests""#],
         since: "2026-11-29",
     },
 }

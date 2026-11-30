@@ -5,11 +5,7 @@ ReportSaveNoDatasetRow => {
     probe: "Corpus pull request 1371, reports/html-email-body/RxLayoutSelectionTests.al: NoRow_WordLayout_Pdf :852, NoRow_WordLayout_Word :873, NoRow_WordLayout_Html :915, NoRow_RdlcLayout_Pdf :937, NoRow_RdlcLayout_Word :958, NoRow_LegacyWordLayout_Html :979, NoRow_LegacyWordLayout_Pdf :1001 (each with the answer used and as a statement); reports/html-email-body/RxEmailBodyTests.al:134-143 WordDefault_NoRow_EmailBody. Corpus pull request 1362, reports/layouts-html-text/HtRenderedTextTests.al:320-335 Html_SaveAs_NoDatasetRow. Not measured, each needs a probe: a save to a file, two data items with a parent row and no child row, a report extension, report triggers of a DefaultLayout = Word report and of an RDLC report (the measured reports declare none), Word of a DefaultLayout = Word report, Excel and Html of an RDLC report, a layout selection (a temporary one, or a stored row of the report in either table, of any company).",
     awaiting: Awaiting {
         issues: &[6924],
-        files: &[
-            "tests/al-language/reports/html-email-body/RxLayoutSelectionTests.al",
-            "tests/al-language/reports/html-email-body/RxEmailBodyTests.al",
-            "tests/al-language/reports/layouts-html-text/HtRenderedTextTests.al",
-        ],
+        cases: &[r#"corpus-pr1371:"RX Layout Selection Tests""#, r#"corpus-pr1371:"RX Email Body Tests""#, r#"corpus-pr1362:"HT Rendered Text Tests""#],
         since: "2026-11-12",
     },
 }
