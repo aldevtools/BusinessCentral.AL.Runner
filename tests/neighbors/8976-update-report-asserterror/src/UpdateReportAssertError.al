@@ -1,5 +1,5 @@
-// Neighbors of the asserterror cells of an Update report run without its request page (al-runner issue 8976; local corpus
-// branch probe-8976-update-report-asserterror, record/TxTypeUpdateReportAssertError.al). Each test has its own codeunit, so a
+// Neighbors of the asserterror cells of an Update report run without its request page (al-runner issue 8976; corpus pull
+// request 1725, record/TxTypeUpdateReportAssertError.al). Each test has its own codeunit, so a
 // refused run leaves nothing to the next test. Each test ends with Commit() and CurrentTransactionType(UpdateNoLocks).
 table 50970 "NB TxA Row"
 {
@@ -121,6 +121,39 @@ codeunit 50973 "NB TxA Library"
     procedure TrapRefresh(var R: Record "NB TxA Row")
     begin
         asserterror Refresh(R, false, true, false);
+    end;
+
+    // The steps inside an asserterror block of the library procedure the test calls.
+    procedure TrapBlock(var R: Record "NB TxA Row")
+    var
+        Rep: Report "NB TxA Refresh";
+    begin
+        asserterror begin
+            Commit();
+            CurrentTransactionType(TransactionType::Update);
+            Rep.SetTableView(R);
+            Rep.UseRequestPage := false;
+            Rep.RunModal();
+            Error('nb error after the run');
+        end;
+    end;
+
+    // The Commit and the set, in one call.
+    procedure CommitAndSet()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    // The run and an error after it, in the next call.
+    procedure RunThenError(var R: Record "NB TxA Row")
+    var
+        Rep: Report "NB TxA Refresh";
+    begin
+        Rep.SetTableView(R);
+        Rep.UseRequestPage := false;
+        Rep.RunModal();
+        Error('nb error after the run');
     end;
 }
 
@@ -313,5 +346,80 @@ codeunit 50982 "NB TxA CommitSetBeforeA 8"
         R.SetRange("Entry No.", 50970008);
         asserterror RunThenError(R);
         Help.Check(50970008, 'nb error after the run');
+    end;
+}
+
+codeunit 50983 "NB TxA TrapBlockInLibra 9"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure TrapBlockInLibrary_ErrorAfterRun()
+    var
+        R: Record "NB TxA Row";
+        Lib: Codeunit "NB TxA Library";
+        Help: Codeunit "NB TxA Help";
+    begin
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        Help.InsertRow(50970009, false);
+        R.SetRange("Entry No.", 50970009);
+        Lib.TrapBlock(R);
+        Help.Check(50970009, 'nb error after the run');
+    end;
+}
+
+codeunit 50984 "NB TxA SplitCommitAndR 10"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SplitCommitAndRun_ErrorAfterRun()
+    var
+        R: Record "NB TxA Row";
+        Lib: Codeunit "NB TxA Library";
+        Help: Codeunit "NB TxA Help";
+    begin
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        Help.InsertRow(50970010, false);
+        R.SetRange("Entry No.", 50970010);
+        asserterror begin
+            Lib.CommitAndSet();
+            Lib.RunThenError(R);
+        end;
+        Help.Check(50970010, 'nb error after the run');
+    end;
+}
+
+codeunit 50985 "NB TxA LocalHelperSte 11"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // The library steps in a local procedure of the test codeunit.
+    local procedure Steps(var R: Record "NB TxA Row")
+    var
+        Rep: Report "NB TxA Refresh";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Rep.SetTableView(R);
+        Rep.UseRequestPage := false;
+        Rep.RunModal();
+        Error('nb error after the run');
+    end;
+
+    [Test]
+    procedure LocalHelperSteps_ErrorAfterRun()
+    var
+        R: Record "NB TxA Row";
+        Help: Codeunit "NB TxA Help";
+    begin
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        Help.InsertRow(50970011, false);
+        R.SetRange("Entry No.", 50970011);
+        asserterror Steps(R);
+        Help.Check(50970011, 'nb error after the run');
     end;
 }

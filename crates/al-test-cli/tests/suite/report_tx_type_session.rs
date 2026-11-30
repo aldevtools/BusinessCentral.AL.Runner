@@ -91,8 +91,8 @@ codeunit 50306 "Repro Subscriber"
     end;
 }
 
-// The steps of the asserterror cells of the local corpus branch probe-8976-update-report-asserterror
-// (record/TxTypeUpdateReportAssertError.al TxA03), in the procedure the test calls.
+// The steps of the asserterror cells of corpus pull request 1725 (record/TxTypeUpdateReportAssertError.al:268 TxA03), in the
+// procedure the test calls.
 codeunit 50307 "Repro Library"
 {
     procedure RefreshThenError(Modal: Boolean)
@@ -105,6 +105,33 @@ codeunit 50307 "Repro Library"
             ReproUpdateReport.RunModal()
         else
             ReproUpdateReport.Run();
+        Error('after the run');
+    end;
+
+    // The steps inside an asserterror block of the library itself (review of pull request 9742).
+    procedure TrapBlockThenError()
+    var
+        ReproUpdateReport: Report "Repro Update Report";
+    begin
+        asserterror begin
+            Commit();
+            CurrentTransactionType(TransactionType::Update);
+            ReproUpdateReport.RunModal();
+            Error('after the run');
+        end;
+    end;
+
+    procedure CommitAndSet()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    procedure RunThenError()
+    var
+        ReproUpdateReport: Report "Repro Update Report";
+    begin
+        ReproUpdateReport.RunModal();
         Error('after the run');
     end;
 }
@@ -441,6 +468,34 @@ codeunit 50302 "Repro Report Tx Tests"
         asserterror ReproLibrary.RefreshThenError(false);
     end;
 
+    // The library opens the asserterror: the cells open it in the test method.
+    [Test]
+    procedure LibraryTrapBlockInAssertError()
+    var
+        ReproLibrary: Codeunit "Repro Library";
+    begin
+        ReproLibrary.TrapBlockThenError();
+    end;
+
+    // The Commit and the set in one call, the run in the next: the cells run them in one call.
+    [Test]
+    procedure LibrarySplitStepsInAssertError()
+    var
+        ReproLibrary: Codeunit "Repro Library";
+    begin
+        asserterror begin
+            ReproLibrary.CommitAndSet();
+            ReproLibrary.RunThenError();
+        end;
+    end;
+
+    // The steps in a local procedure of the test codeunit: the cells run them in a procedure of a Normal codeunit.
+    [Test]
+    procedure LocalStepsInAssertError()
+    begin
+        asserterror LocalStepsThenError();
+    end;
+
     // The run inside an asserterror: the probe runs a report that enters no world only outside one.
     [Test]
     procedure CommitSetUpdateRunInAssertError()
@@ -550,6 +605,16 @@ codeunit 50302 "Repro Report Tx Tests"
         CurrentTransactionType(TransactionType::Update);
     end;
 
+    local procedure LocalStepsThenError()
+    var
+        ReproUpdateReport: Report "Repro Update Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        ReproUpdateReport.RunModal();
+        Error('after the run');
+    end;
+
     // An isolated storage write after the Commit: it starts the transaction outside the calls the probe makes.
     [Test]
     procedure CommitIsolatedStorageRun()
@@ -629,6 +694,7 @@ fn run_in_order(names: &[&str]) -> Outcome {
     let helpers: String = [
         "local procedure TryRun()",
         "local procedure CommitAndSetUpdate()",
+        "local procedure LocalStepsThenError()",
         "procedure RP(",
     ]
     .iter()
@@ -673,6 +739,9 @@ fn an_update_report_without_its_page_runs_at_the_measured_moments_and_is_refused
         "CommitSetUpdateRunInTry",
         "CommitSetUpdateRunInAssertError",
         "LibraryStepsRunInAssertError",
+        "LibraryTrapBlockInAssertError",
+        "LibrarySplitStepsInAssertError",
+        "LocalStepsInAssertError",
         "CommitSetUpdateThreeRuns",
         "CommitSetSnapshotThenRead",
         "SetUpdateAtStartDeleteAll",

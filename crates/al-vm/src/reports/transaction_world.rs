@@ -44,8 +44,8 @@ pub(crate) struct Moment {
     /// The phase the kept steps gave the transaction: a call that changed it otherwise (an isolated storage write, say) is a
     /// step no cell has.
     phase: TxPhase,
-    /// The asserterror depth of the Commit that began it (`TxState::assert_depth`); 0 at the test's start.
-    assert_depth: usize,
+    /// The call serial (`CallFrame::serial`) of the code whose Commit began it; 0 at the test's start.
+    serial: u64,
 }
 
 /// The call that runs a report, as the transaction-world decision reads it: the cells after a Commit or a set run a report
@@ -85,7 +85,7 @@ impl Moment {
             runs: 0,
             first_run_clean: false,
             phase: TxPhase::Fresh,
-            assert_depth: 0,
+            serial: 0,
         }
     }
 
@@ -125,7 +125,7 @@ impl Session {
             && self.in_test_code();
         self.tx.open.moment = plain.then(|| Moment {
             depth: Some(self.depth),
-            assert_depth: self.tx.assert_depth,
+            serial: self.call_stack.last().map_or(0, |c| c.serial),
             ..Moment::at(MomentStart::Commit)
         });
     }
@@ -339,9 +339,9 @@ impl Session {
             (Commit, Some(SNAPSHOT | REPORT | BROWSE), Fresh, false, 0) => Cell::World,
             _ => return None,
         };
-        // The cells of the probe run a report that enters no world outside an asserterror (its world cells refuse inside one
-        // too); inside one, only the steps of the library cells.
-        if cell == Cell::NoWorld && self.tx.assert_depth != 0 {
+        // The world cells run inside an asserterror too. Of the no-world cells, the probe runs them outside one; inside one only
+        // the steps of the library cells run.
+        if cell == Cell::NoWorld && !self.tx.assert_frames.is_empty() {
             if !self.library_steps_in_one_assert_error(&m, call) {
                 return None;
             }
@@ -351,20 +351,25 @@ impl Session {
         Some(cell)
     }
 
-    /// The library steps of the asserterror cells (record/TxTypeUpdateReportAssertError.al TxA01 and TxA03 of the local
-    /// corpus branch `probe-8976-update-report-asserterror`, `update-report-library-in-asserterror`): inside one asserterror
-    /// of the test method, a Commit, one CurrentTransactionType(Update) set, no database call, then a report variable's
-    /// RunModal, the first run since, in the code of the Commit (`moment_depth`), a codeunit procedure the test method called.
+    /// The library steps of the asserterror cells (record/TxTypeUpdateReportAssertError.al:226 TxA01 and :268 TxA03, corpus
+    /// pull request 1725 at 15bf86f3f, `update-report-library-in-asserterror`): the test method calls a procedure of a
+    /// codeunit that declares no Subtype inside the one asserterror it opens; in that one call a Commit, one
+    /// CurrentTransactionType(Update) set, no database call, then a report variable's RunModal, the first run since.
     fn library_steps_in_one_assert_error(&self, m: &Moment, call: ReportCall) -> bool {
         let n = self.frames.len();
-        let called_by_test = n >= 2
-            && n == self.call_stack.len()
-            && self.is_test_method(self.frames[n - 2], self.call_stack[n - 2].routine);
-        called_by_test
+        if n < 2 || n != self.call_stack.len() {
+            return false;
+        }
+        let (library, test) = (self.frames[n - 1], self.frames[n - 2]);
+        self.is_test_method(test, self.call_stack[n - 2].routine)
+            // The asserterror opened in the test method's frame, and it is the only one open.
+            && self.tx.assert_frames == [n - 1]
+            && self.engine.program.objects[library].kind == al_ir::ObjKind::Codeunit
+            && self.declared_subtype(library).is_none()
+            // The Commit ran in this call, not in another call at the same depth.
             && m.start == MomentStart::Commit
+            && m.serial == self.call_stack[n - 1].serial
             && m.set == Some(UPDATE)
-            && m.assert_depth == 1
-            && self.tx.assert_depth == 1
             && !m.read
             && m.runs == 0
             // `update_report_cell` has required the moment's phase before the first run.
