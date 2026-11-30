@@ -31,6 +31,13 @@ pub(crate) struct RunCaller {
     by_id: bool,
 }
 
+impl RunCaller {
+    /// Whether this Run runs instance `rc` (never for the form by id).
+    fn runs(&self, rc: &Rc<RefCell<Instance>>) -> bool {
+        self.run.upgrade().is_some_and(|x| Rc::ptr_eq(&x, rc))
+    }
+}
+
 /// The facts of the call path of a `ClearAll()` over a never-called register that corpus PR 1650 varies
 /// ([`Session::uncalled_tree_path`]): the holder's kind, how the holder is entered and runs the owner, which variable of the
 /// holder holds the owner, and the access of the owner's procedure between its OnRun and "ClearAllVariables".
@@ -253,22 +260,15 @@ impl Session {
         f: &Frame,
     ) -> Result<Value, Signal> {
         let held = self.held_by(f, &rc, receiver);
-        self.run_callers.push(RunCaller {
-            at: self.call_stack.len(),
-            caller: Rc::downgrade(&f.instance),
-            run: Rc::downgrade(&rc),
-            guarded,
-            held,
-            by_id: false,
-        });
-        let ran = self.codeunit_run(
-            al_builtins::builtin_id::ids::CODEUNIT_RUN_1,
-            Some(Value::Codeunit(rc)),
-            values,
-            guarded,
-        );
-        self.run_callers.pop();
-        ran
+        let run = Rc::downgrade(&rc);
+        self.noting_run(f, run, guarded, held, |s| {
+            s.codeunit_run(
+                al_builtins::builtin_id::ids::CODEUNIT_RUN_1,
+                Some(Value::Codeunit(rc)),
+                values,
+                guarded,
+            )
+        })
     }
 
     /// `Codeunit.Run(Id, ...)` (`Codeunit.Run#3`) from frame `f`, noted in `run_callers` while it runs.
@@ -278,15 +278,30 @@ impl Session {
         guarded: bool,
         f: &Frame,
     ) -> Result<Value, Signal> {
+        self.noting_run(f, Weak::new(), guarded, None, |s| {
+            s.codeunit_run(al_builtins::builtin_id::ids::CODEUNIT_RUN_3, None, values, guarded)
+        })
+    }
+
+    /// Runs `body` with the Run of `run` (empty: the form by id) from frame `f` noted in `run_callers`.
+    fn noting_run(
+        &mut self,
+        f: &Frame,
+        run: Weak<RefCell<Instance>>,
+        guarded: bool,
+        held: Option<Held>,
+        body: impl FnOnce(&mut Session) -> Result<Value, Signal>,
+    ) -> Result<Value, Signal> {
+        let by_id = run.strong_count() == 0;
         self.run_callers.push(RunCaller {
             at: self.call_stack.len(),
             caller: Rc::downgrade(&f.instance),
-            run: Weak::new(),
+            run,
             guarded,
-            held: None,
-            by_id: true,
+            held,
+            by_id,
         });
-        let ran = self.codeunit_run(al_builtins::builtin_id::ids::CODEUNIT_RUN_3, None, values, guarded);
+        let ran = body(self);
         self.run_callers.pop();
         ran
     }
@@ -423,8 +438,7 @@ impl Session {
     /// Who entered frame `i`, the OnRun of instance `holder`, by `Run` of a codeunit variable, the Run next below the
     /// current one ([`Runner`]).
     fn holder_runner(&self, i: usize, holder: &Rc<RefCell<Instance>>) -> Option<Runner> {
-        let run = (self.run_callers.iter().rev().nth(1))
-            .filter(|r| r.at == i && !r.by_id && r.run.upgrade().is_some_and(|x| Rc::ptr_eq(&x, holder)))?;
+        let run = (self.run_callers.iter().rev().nth(1)).filter(|r| r.at == i && r.runs(holder))?;
         let below = i.checked_sub(1)?;
         if !self.is_on_run(i, holder) {
             return None;
@@ -454,13 +468,12 @@ impl Session {
             && self.is_on_run(on_run, yes_no);
         let run = (self.run_callers.iter().rev().nth(2)).filter(|r| chain && r.at == on_run)?;
         let caller = on_run.checked_sub(1)?;
-        let runs_yes_no = || run.run.upgrade().is_some_and(|x| Rc::ptr_eq(&x, yes_no));
         match (run.by_id, run.guarded, run.held) {
             (true, guarded, None) if self.is_test_method_frame(caller) => Some(YesNoRun::TestById { guarded }),
-            (false, false, Some(Held::RunningLocal)) if runs_yes_no() && self.is_test_method_frame(caller) => {
+            (false, false, Some(Held::RunningLocal)) if run.runs(yes_no) && self.is_test_method_frame(caller) => {
                 Some(YesNoRun::TestVariable)
             }
-            (false, true, Some(Held::RunningLocal)) if runs_yes_no() && self.preview_subscriber(caller, yes_no) => {
+            (false, true, Some(Held::RunningLocal)) if run.runs(yes_no) && self.preview_subscriber(caller, yes_no) => {
                 Some(YesNoRun::PreviewSubscriber)
             }
             _ => None,
@@ -488,20 +501,16 @@ impl Session {
         let subscriber = other_yes_no(s, Access::Local)
             && at(s).is_some_and(|(_, _, r)| Session::has_attribute(r, "EventSubscriber"));
         let preview = at(s - 4).filter(|(o, _, _)| self.owner_kind(*o) == Some(Owner::Plain));
-        let chain = preview.is_some_and(|(o, inst, r)| {
-            let same = |i: usize, want: Access| {
-                at(i).is_some_and(|(o2, i2, r2)| o2 == o && i2 == inst && !r2.is_trigger && access(r2) == Some(want))
-            };
-            !r.is_trigger
-                && access(r) == Some(Access::Public)
-                && same(s - 2, Access::Local)
-                && same(s - 3, Access::Local)
-                && at(s - 3).is_some_and(|(_, _, r3)| {
-                    r3.attributes.iter().any(|a| {
-                        crate::transactions::CommitBehavior::from_attribute(&a.text)
-                            == Some(crate::transactions::CommitBehavior::Error)
-                    })
-                })
+        let chain = preview.is_some_and(|(o, inst, _)| {
+            let same = |i: usize| self.frame_access_on(i, o, inst, false);
+            same(s - 4) == Some(Access::Public)
+                && same(s - 2) == Some(Access::Local)
+                && same(s - 3) == Some(Access::Local)
+                && self
+                    .engine
+                    .routine_facts(o, self.call_stack[s - 3].routine)
+                    .commit_behavior
+                    == Some(crate::transactions::CommitBehavior::Error)
         });
         subscriber
             && self.call_stack.get(s - 1).is_some_and(|f| f.event)
@@ -523,10 +532,8 @@ impl Session {
         let (test_object, test_instance, _) = self.frame_routine(top)?;
         let mut method = top;
         while !self.is_test_method_frame(method) {
-            let (o, inst, r) = self.frame_routine(method)?;
-            let local_of_test =
-                o == test_object && inst == test_instance && !r.is_trigger && access(r) == Some(Access::Local);
-            if !local_of_test || self.owner_kind(o) != Some(Owner::Test) {
+            let local_of_test = self.frame_access_on(method, test_object, test_instance, false) == Some(Access::Local);
+            if !local_of_test || self.owner_kind(test_object) != Some(Owner::Test) {
                 return None;
             }
             method = method.checked_sub(1)?;
@@ -560,9 +567,19 @@ impl Session {
     /// The access of the routine of frame `i` when it runs on `instance` (a routine of its codeunit), a trigger exactly when
     /// `trigger`, not run as an event.
     fn frame_access(&self, i: usize, instance: &Rc<RefCell<Instance>>, trigger: bool) -> Option<Access> {
-        let object = instance.borrow().object as usize;
+        self.frame_access_on(i, instance.borrow().object as usize, Rc::as_ptr(instance), trigger)
+    }
+
+    /// [`Session::frame_access`] of a routine of codeunit `object` on the instance at address `instance`.
+    fn frame_access_on(
+        &self,
+        i: usize,
+        object: usize,
+        instance: *const RefCell<Instance>,
+        trigger: bool,
+    ) -> Option<Access> {
         let (o, at, r) = self.frame_routine(i)?;
-        (o == object && std::ptr::eq(at, Rc::as_ptr(instance)) && r.is_trigger == trigger).then(|| access(r))?
+        (o == object && std::ptr::eq(at, instance) && r.is_trigger == trigger).then(|| access(r))?
     }
 
     /// Whether frame `i` runs the OnRun trigger of its codeunit on `instance`, not as an event.
