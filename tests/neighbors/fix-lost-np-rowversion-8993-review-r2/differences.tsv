@@ -1,1 +1,4 @@
 # key	entry
+Tests::KeptAheadCopy	REFUSED SystemRowVersion of a row of R2 Row that the open transaction inserted before a row version sent ahead of it
+Tests::KeptAheadTwoRows	REFUSED SystemRowVersion of a row of R2 Row that the open transaction inserted before a row version sent ahead of it
+Tests::TempInsertBetween	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
