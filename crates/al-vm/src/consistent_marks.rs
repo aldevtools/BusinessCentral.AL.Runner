@@ -234,8 +234,9 @@ pub(crate) struct RunStart<'a> {
     pub(crate) marks_dropped_inside: bool,
     /// A guarded run started inside this one (`GuardedBody::runs_inside`).
     pub(crate) runs_inside: bool,
-    /// A variable that had called `Consistent` on a mark ran another record method after it (`GuardedBody::marker_ran_method`).
-    pub(crate) marker_ran_method: bool,
+    /// A variable that had called `Consistent` on a mark ran another record method or had its buffer written after it
+    /// (`GuardedBody::marker_used`).
+    pub(crate) marker_used: bool,
     /// The marks a `Consistent(true)` lifted while the run ran (`GuardedBody::lifted`).
     pub(crate) lifted: &'a [ConsistentMark],
     /// The frames below the run: the caller of `Codeunit.Run` is at index `caller_frame - 1` of `Session::frames`.

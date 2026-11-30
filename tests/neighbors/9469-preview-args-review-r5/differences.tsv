@@ -41,4 +41,3 @@ SGV Tests::Doc_Order_TwoVars	ASSUMED guarded-run-consistent-preview (corpus PR 1
 SGV Tests::Post_InvoiceCard_OtherVariable	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
 SGV Tests::Doc_Order_TwoVarsLockTableOnOtherVariable	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
 SGV Tests::Doc_Order_AgainLockTableOnOtherVariable	ASSUMED guarded-run-consistent-preview (corpus PR 1709)
-SGV Tests::Doc_Order_TwoVarsWriteAfterLift	ASSUMED guarded-run-consistent-preview (corpus PR 1709)

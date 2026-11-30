@@ -5,7 +5,8 @@
 //! of its locals (Doc_Order_AgainLiftedTwoVars :1703), and the globals of two `GRV W Holder` instances that are its
 //! locals (Doc_Order_AgainLiftedTwoHolders :1718).
 //!
-//! Entry points: `Session::set_site` (by `Session::set_consistent`); `Setters::of` (by `preview_args.rs`).
+//! Entry points: `Session::set_site` (by `Session::set_consistent`); `Setters::of` (by `preview_args.rs`);
+//! `Session::note_method_after_consistent` and `note_write_after_consistent` (a record method, a buffer write).
 
 use crate::Session;
 use crate::records::Rec;
@@ -148,13 +149,31 @@ impl Setters {
 impl Session {
     /// A record method `method` of `rec` ended inside a guarded run (`guarded_body_record_op`). When it is not `Consistent`
     /// and `rec` set, released or marked again a mark of the open transaction or one a running guarded run saw lifted,
-    /// every running guarded run notes it (`GuardedBody::marker_ran_method`): no cell runs a record method on such a
+    /// every running guarded run notes it (`GuardedBody::marker_used`): no cell runs a record method on such a
     /// variable after its `Consistent` (the steps that touch a marking variable after it marks are `Consistent` calls,
     /// `GRV Steps.DoSteps` :562-:620 and `GRV W Holder` :646-:660). Before its first mark the window checks above read it.
     pub(crate) fn note_method_after_consistent(&mut self, method: RecordOp, rec: &Rec) {
         if method == RecordOp::Consistent {
             return;
         }
+        self.note_marker_used(rec);
+    }
+
+    /// AL code writes a field of `rec`'s buffer or the buffer whole: `:=` into a field (also compound, a `var` argument's
+    /// write-back and `Evaluate`), `:=` of a record, and `RecordRef.SetTable` (where `FieldRef.Value` and `FieldRef.Validate`
+    /// reach the variable). On a variable that set, released or marked again a mark it is noted as a record method is
+    /// (`note_marker_used`): no cell writes such a variable after its `Consistent` (`GRV Steps.DoSteps` :562-:620,
+    /// `GRV W Holder` :646-:660).
+    #[inline]
+    pub(crate) fn note_write_after_consistent(&mut self, rec: &Rec) {
+        if !self.tx.guarded_bodies.is_empty() {
+            self.note_marker_used(rec);
+        }
+    }
+
+    /// When `rec` set, released or marked again a mark of the open transaction or one a running guarded run saw lifted,
+    /// every running guarded run notes it (`GuardedBody::marker_used`).
+    fn note_marker_used(&mut self, rec: &Rec) {
         let at = std::rc::Rc::as_ptr(rec);
         // A mark's `Weak` keeps the variable's allocation, so its address names no other variable.
         let marked_by =
@@ -163,7 +182,7 @@ impl Session {
             || self.tx.guarded_bodies.iter().any(|b| b.lifted.iter().any(marked_by));
         if marker {
             for body in &mut self.tx.guarded_bodies {
-                body.marker_ran_method = true;
+                body.marker_used = true;
             }
         }
     }

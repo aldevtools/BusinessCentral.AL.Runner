@@ -217,9 +217,9 @@ impl Session {
     /// assumption). Every cell is a run not nested in another guarded run (`top_level`), started with no mark, with no
     /// guarded run inside it, whose argument is a database record of a table no mark names that the run left as it was,
     /// and whose marks were each set, released and marked again only by database variables other than the argument, none of
-    /// which ran a record method other than `Consistent` after its first `Consistent` on a mark (`marker_ran_method`). The
-    /// cells (marks at the end in the order set: M held by the setter, R released by another variable, A marked again by
-    /// another), with no Commit since the start unless noted:
+    /// which ran a record method other than `Consistent` or had its buffer written after its first `Consistent` on a mark
+    /// (`marker_used`). The cells (marks at the end in the order set: M held by the setter, R released by another variable,
+    /// A marked again by another), with no Commit since the start unless noted:
     /// - DocView with the member Order, Invoice, Credit Memo or Return Order, and without the No. filter, on a Record.Copy of
     ///   the Rec of a Document page that AL code ran with a record and a Trap caught, or Invoice with the No. filter of one
     ///   TestPage filter on such a page the test opened with OpenEdit; M A; fails with code Dialog; no lift, or two lifts of
@@ -258,7 +258,7 @@ impl Session {
         let run_shape = top_level
             && start.marks.is_empty()
             && !start.runs_inside
-            && !start.marker_ran_method
+            && !start.marker_used
             && !start.marks_dropped_inside
             && facts.table == ArgTable::Unmarked
             && facts.kept_and_passive()

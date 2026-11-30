@@ -62,7 +62,9 @@ table 50141 "SGV W"
 }
 
 // The probe's steps plus: nwa = a field write on WA; cwb = WB.ChangeCompany to the own company; swa = WA.SetRange(Id, 1);
-// mwa = WA.Modify(); hna = a field write on HA's global W.
+// mwa = WA.Modify(); hna = a field write on HA's global W; gwa, vwa, kwa = a compound write, a var argument's write-back
+// and an Evaluate into WA.Name; awa = WA := WC; nya, nyc = a field write on YA, YC; qwa, qvwb = FieldRef.Value on WA and
+// FieldRef.Validate on WB through a RecordRef, written back with RecordRef.SetTable.
 codeunit 50142 "SGV Steps"
 {
     procedure DoSteps()
@@ -73,6 +75,9 @@ codeunit 50142 "SGV Steps"
         ZN: Record "GRV Y";
         WA: Record "GRV W";
         WB: Record "GRV W";
+        WC: Record "GRV W";
+        RR: RecordRef;
+        FR: FieldRef;
         HA: Codeunit "SGV Holder";
         HB: Codeunit "SGV Holder";
         Step: Text;
@@ -99,6 +104,31 @@ codeunit 50142 "SGV Steps"
                     InsertW(WB, 2);
                 'nwa':
                     WA.Name := 'x';
+                'gwa':
+                    WA.Name += 'y';
+                'awa':
+                    WA := WC;
+                'vwa':
+                    SetText(WA.Name);
+                'kwa':
+                    Evaluate(WA.Name, 'e');
+                'nya':
+                    YA.Name := 'x';
+                'nyc':
+                    YC.Name := 'x';
+                'qwa':
+                    begin
+                        RR.GetTable(WA);
+                        RR.Field(2).Value := 'r';
+                        RR.SetTable(WA);
+                    end;
+                'qvwb':
+                    begin
+                        RR.GetTable(WB);
+                        FR := RR.Field(2);
+                        FR.Validate('q');
+                        RR.SetTable(WB);
+                    end;
                 'cwb':
                     WB.ChangeCompany(CompanyName());
                 'swa':
@@ -141,6 +171,11 @@ codeunit 50142 "SGV Steps"
                         YA.FieldError(Name);
                     end;
             end;
+    end;
+
+    local procedure SetText(var T: Text[30])
+    begin
+        T := 'v';
     end;
 
     local procedure InsertW(var W: Record "GRV W"; Id: Integer)
@@ -661,6 +696,63 @@ codeunit 50153 "SGV Tests"
     procedure Doc_Order_TwoVarsWriteAfterLift()
     begin
         PreviewOrder('startx,fwa,twa,nwa,fwb,twb,fya,fyc,err');
+    end;
+
+    // A field write on a variable after its last Consistent call (round 6): the := path, a compound assignment, a var
+    // argument's write-back, Evaluate, a record assignment, and the FieldRef path (FieldRef.Value and FieldRef.Validate on
+    // a RecordRef copy, written back by RecordRef.SetTable). Refused on main (the run ends with marks) and refused here.
+    [Test]
+    procedure Doc_Order_TwoVarsCompoundWriteAfterLift()
+    begin
+        PreviewOrder('startx,fwa,twa,gwa,fwb,twb,fya,fyc,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_TwoVarsVarArgWriteAfterLift()
+    begin
+        PreviewOrder('startx,fwa,twa,vwa,fwb,twb,fya,fyc,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_TwoVarsEvaluateAfterLift()
+    begin
+        PreviewOrder('startx,fwa,twa,kwa,fwb,twb,fya,fyc,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_TwoVarsRecordAssignAfterLift()
+    begin
+        PreviewOrder('startx,fwa,twa,awa,fwb,twb,fya,fyc,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_TwoVarsFieldRefValueAfterLift()
+    begin
+        PreviewOrder('startx,fwa,twa,qwa,fwb,twb,fya,fyc,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_TwoVarsFieldRefValidateAfterLastLift()
+    begin
+        PreviewOrder('startx,fwa,twa,fwb,twb,qvwb,fya,fyc,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_TwoHoldersWriteAfterLift()
+    begin
+        PreviewOrder('startx,hfa,hta,hna,hfb,htb,fya,fyc,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainWriteOnSetter()
+    begin
+        PreviewOrder('startx,fya,fyc,nya,err');
+    end;
+
+    [Test]
+    procedure Doc_Order_AgainWriteOnAgainVariable()
+    begin
+        PreviewOrder('startx,fya,fyc,nyc,err');
     end;
 
     // Measured cells, unchanged: still pass flagged.
