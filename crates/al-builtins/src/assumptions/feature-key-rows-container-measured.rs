@@ -5,7 +5,7 @@ FeatureKeyRowsContainerMeasured => {
     probe: "Corpus PR 1484: record/FeatureKeyRowsReads291.al:45 Rows_ScanColumnsPerId (the row of NewNotificationBar :69), :81 Rows_DescriptionPerId (:102), :147 Rows_FindCountFirstLast (14 rows, the order :176), :248 Rows_NoRow_GetAndFind. The 29.1 file runs on no CI leg (no 29.1 leg). Still to measure (al-runner issue 8618): the first platform build that lists NewNotificationBar (between 29.0.55782 and 29.0.56480, the runner's own 29.0 build 29.0.54011.56262 is platform 29.0.56212), application 29.0 on platform 29.0.56480 (a Windows observation gave count 14 but compared only rows 1-5 of the per-ID scan) and later platform builds, 29.1 builds after 58379, countries other than W1 and DE.",
     awaiting: Awaiting {
         issues: &[8192, 8618],
-        files: &["tests/al-language/record/FeatureKeyRowsReads291.al"],
+        cases: &[r#"corpus-pr1484:"LT FK Rows Reads 29.1""#],
         since: "2026-11-19",
     },
 }

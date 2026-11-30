@@ -5,7 +5,7 @@ ModeActionsBoundToEarlierOpen => {
     probe: "Corpus PR 1467, tests/al-language/testpage/lifecycle/ReopenAfterListModeSwitch.al: ViewEdit_Close_OpenEdit_SwitchAgain, ReadViewEnabled_Close_OpenEdit_View, ViewEdit_Close_OpenView_WalkThenEdit (`Server page is not open. []`), the `reopened|editEnabled` and `reopened|viewEnabled` reads of every reopen cell, Close_Reopen_Modes_PerOpenMode, ViewEdit_Close_Clear_OpenEdit_SwitchAgain (Clear). Not measured: the error code, Visible, other pages, an earlier page closed in new mode or by another close, an earlier open in another test method (a global TestPage), a filter or sort, a FlowField on the table.",
     awaiting: Awaiting {
         issues: &[8501],
-        files: &["tests/al-language/testpage/lifecycle/ReopenAfterListModeSwitch.al"],
+        cases: &[r#"corpus-pr1467:"RLS Reopen After Switch""#],
         since: "2026-11-20",
     },
 }

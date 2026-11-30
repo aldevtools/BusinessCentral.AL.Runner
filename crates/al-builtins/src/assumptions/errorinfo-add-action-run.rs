@@ -5,7 +5,7 @@ ErrorInfoAddActionRun => {
     probe: "Corpus PR 1601, tests/al-language/errors/errorinfo/EnTErrorInfoRunAction.al: Run on a codeunit with neither OnRun nor TableNo and on one with both, through asserterror and Codeunit.Run, lower case, with a description, after a proper action, codeunit 0, a missing codeunit, empty message, Internal, collectible in and out of a collecting scope, OnRun, NoSuchMethod; the member names of RunCell_DotNetToString, RunCell_DotNetEquals, RunCell_DotNetGetHashCode, RunCell_DotNetGetType, RunCell_DotNetDispose, RunCell_TrailingSpace, RunCell_PlatformMemberNames_1 and RunCell_PlatformMemberNames_2 (merged on the corpus master as fbf82892, not yet in the pinned corpus).",
     awaiting: Awaiting {
         issues: &[8401, 9543],
-        files: &["tests/al-language/errors/errorinfo/EnTErrorInfoRunAction.al"],
+        cases: &[r#"corpus-pr1601:"LT EnT ErrorInfo Run Action""#],
         since: "2026-11-27",
     },
 }

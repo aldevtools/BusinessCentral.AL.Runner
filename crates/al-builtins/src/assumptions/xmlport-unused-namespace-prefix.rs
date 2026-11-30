@@ -5,7 +5,7 @@ XmlportUnusedNamespacePrefix => {
     probe: "Corpus PR 1663, tests/al-language/xmlports/shapes-properties/XpUnusedNsPrefix.al: ports at :28, :54, :134, :158, :184, :209, :266, :291, :317; tests XUP_OneUnused_Export :351, XUP_TwoUnused_Export :359, XUP_TwoUnused_ReadByLine :367, XUP_TwoUnused_InstanceExport :389, XUP_NoDefault_Export :428, XUP_DnNoUdn_Export :436, XUP_UdnNoDn_Export :444, XUP_TextAttr_Export :452, XUP_Table_Export :469, XUP_TwoUnusedUtf16_Export :478, XUP_Both_ExportImport :486; measured identical on the three supported majors.",
     awaiting: Awaiting {
         issues: &[9423],
-        files: &["tests/al-language/xmlports/shapes-properties/XpUnusedNsPrefix.al"],
+        cases: &[r#"corpus-pr1663:"LT XUP Tests""#],
         since: "2026-11-28",
     },
 }

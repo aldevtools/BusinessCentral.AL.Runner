@@ -5,7 +5,7 @@ FilterPlaceholderWildcardEdges => {
     probe: "Corpus PR 1503 (open), record/filters/PlaceholderWildcardSuffix.al: `<>%1` with `XYZ-*` and its neighbors on a Code[20] and a Text[30] field, Record and FieldRef, GetFilter and the rows kept, three local BC versions.",
     awaiting: Awaiting {
         issues: &[8642],
-        files: &["tests/al-language/record/filters/PlaceholderWildcardSuffix.al"],
+        cases: &[r#"corpus-pr1503:"REC PhWildSfx Tests""#],
         since: "2026-11-22",
     },
 }
