@@ -5,7 +5,7 @@ ListNewLineExtraCodeCodedOtherWrites => {
     probe: "Corpus pull request 1712 (open), tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLandingOtherWrites.al, the cells :1105-1179, 5 tests: two Modify calls of one row through two records, two ModifyAll calls of the page's table matching no row and a Modify of a row of a third table, then Rec read again, the repro of the item :1105; the two Modify calls alone :1120; the two ModifyAll calls alone :1135, and with RunTrigger true :1165 (no write: they take the path of no write); one Modify of each of two tables :1150; green on a local Business Central 29.1 container, 3 runs of 3.",
     awaiting: Awaiting {
         issues: &[9655],
-        files: &["tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLandingOtherWrites.al"],
+        cases: &[r#"corpus-pr1712:"LT NX2 Tests""#],
         since: "2026-11-29",
     },
 }
