@@ -472,6 +472,10 @@ pub(crate) enum FieldValueSite {
     Measured,
     /// `exit(FR.Value())` into a Text or Code return (`fieldref_value_text::fieldref_value_at_exit`).
     TextExit,
+    /// `exit((FR.Value()))`, parenthesized, into a Text or Code return (`ir::Expr::ParenExitValue`).
+    TextExitParen,
+    /// `exit((FR.Value()))`, parenthesized, into an Integer return (`fieldref_value_text::paren_exit_into_integer`).
+    IntegerExitParen,
 }
 
 pub(crate) struct CallSite {

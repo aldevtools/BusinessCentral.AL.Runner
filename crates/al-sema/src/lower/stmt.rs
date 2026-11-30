@@ -1298,12 +1298,19 @@ impl Lowerer<'_> {
                     // (al-vm `Op::ConvertFieldValue`; a Date, Time or DateTime value takes BC's error, issue 9265); the
                     // result then converts into the return type as every exit value does. Into a Text or Code the op
                     // takes the cells of `fieldref_value_text::fieldref_value_at_exit` (issue 9285). The lowered value
-                    // is checked, so a parenthesized `exit((FR.Value()))` takes this path too (issue 9305).
+                    // is checked, so a parenthesized `exit((FR.Value()))` takes this path too (issue 9305); into a Text,
+                    // Code or Integer it carries `ParenExitValue`, as its own cells measure that form (corpus PR 1727).
                     if let Some(rt) = self.ret_ty.clone()
                         && (al_builtins::fieldref_value_temporal::is_number_target(&rt)
                             || matches!(rt, RtType::Text(_) | RtType::Code(_)))
                         && super::convert::is_builtin(&v, "FieldRef.Value#1")
                     {
+                        let v = match rt {
+                            RtType::Text(_) | RtType::Code(_) | RtType::Integer if e.kind() == SyntaxKind::ParenExpr => {
+                                ir::Expr::ParenExitValue(Box::new(v))
+                            }
+                            _ => v,
+                        };
                         return Ok(ir::Stmt::Exit(Some(ir::Expr::Convert(rt, Box::new(v)))));
                     }
                     Ok(ir::Stmt::Exit(Some(match (self.ty_ref(e), &self.ret_ty) {

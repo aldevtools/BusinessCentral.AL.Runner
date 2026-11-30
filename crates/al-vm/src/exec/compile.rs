@@ -799,7 +799,9 @@ impl<'a> Compiler<'a> {
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
-            E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
+            E::VarSectionValue(inner) | E::CompoundFieldValue(inner) | E::ParenExitValue(inner) => {
+                self.expr_into(inner, d)?
+            }
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,
             E::TddStub { stub, args, ty } => {
                 // The arguments run left to right for what they do, as a call's would; the stub reads none of them.
@@ -1247,7 +1249,19 @@ impl<'a> Compiler<'a> {
             S::Exit(Some(ir::Expr::Convert(t @ (RtType::Text(_) | RtType::Code(_)), inner)))
                 if is_fieldref_value(inner) =>
             {
-                self.field_value_exit(t, inner)?;
+                self.field_value_exit(t, inner, FieldValueSite::TextExit)?;
+            }
+            S::Exit(Some(ir::Expr::Convert(t @ (RtType::Text(_) | RtType::Code(_)), paren)))
+                if let ir::Expr::ParenExitValue(inner) = &**paren
+                    && is_fieldref_value(inner) =>
+            {
+                self.field_value_exit(t, inner, FieldValueSite::TextExitParen)?;
+            }
+            S::Exit(Some(ir::Expr::Convert(t @ RtType::Integer, paren)))
+                if let ir::Expr::ParenExitValue(inner) = &**paren
+                    && is_fieldref_value(inner) =>
+            {
+                self.field_value_exit(t, inner, FieldValueSite::IntegerExitParen)?;
             }
             S::Exit(Some(e)) => {
                 self.mark_measured(e);
@@ -1714,14 +1728,15 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// `exit(FR.Value())` from a procedure that returns a Text or Code: `Op::ConvertFieldValue` marked as an exit
-    /// (al-builtins `fieldref_value_text::fieldref_value_at_exit`, issue 9285).
-    fn field_value_exit(&mut self, t: &RtType, inner: &'a ir::Expr) -> R<()> {
+    /// `exit(FR.Value())` from a procedure that returns a Text or Code: `Op::ConvertFieldValue` marked as an exit, `site`
+    /// `TextExit` or, parenthesized, `TextExitParen` (al-builtins `fieldref_value_text::fieldref_value_at_exit`, issues 9285
+    /// and 9305); `exit((FR.Value()))` into an Integer, `IntegerExitParen`.
+    fn field_value_exit(&mut self, t: &RtType, inner: &'a ir::Expr, site: FieldValueSite) -> R<()> {
         let a = self.expr_any(inner)?;
         self.chunk.types.push(t.clone());
         let t = (self.chunk.types.len() - 1) as u32;
         let d = self.alloc()?;
-        self.emit(Op::convert_field_value(d, a, t, FieldValueSite::TextExit));
+        self.emit(Op::convert_field_value(d, a, t, site));
         self.emit(Op::RetVal { a: d });
         Ok(())
     }

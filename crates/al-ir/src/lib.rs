@@ -2405,14 +2405,18 @@ pub enum Expr {
     /// range check differs (al-vm `Op::StorePlace` `own`, al-builtins `ops/decimal_overflow/field_range.rs`). Its value is
     /// `inner`'s.
     CompoundFieldValue(Box<Expr>),
+    /// The value of `inner`, a `FieldRef.Value()` that a parenthesized `exit((FR.Value()))` returns into a Text, Code or
+    /// Integer (al-sema lowers it inside the exit's `Convert`; al-vm `FieldValueSite::TextExitParen` and
+    /// `IntegerExitParen`). Its value is `inner`'s.
+    ParenExitValue(Box<Expr>),
 }
 
 impl Expr {
     /// The expression without the type conversions the lowering wraps around it (an assigned value, an argument).
     pub fn unconverted(&self) -> &Expr {
         let mut e = self;
-        // The compound marker is no conversion but holds the same value: a reader of the shape sees through it.
-        while let Expr::Convert(_, inner) | Expr::CompoundFieldValue(inner) = e {
+        // The compound and paren markers are no conversion but hold the same value: a reader of the shape sees through them.
+        while let Expr::Convert(_, inner) | Expr::CompoundFieldValue(inner) | Expr::ParenExitValue(inner) = e {
             e = inner;
         }
         e

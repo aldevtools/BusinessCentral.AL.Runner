@@ -1217,8 +1217,19 @@ impl Session {
         slot: Option<al_builtins::fieldref_value_temporal::TemporalSlot>,
         site: super::FieldValueSite,
     ) -> Result<Value, Signal> {
-        if site == super::FieldValueSite::TextExit {
-            return self.convert_field_value_at_exit(v, ty);
+        let mut site = site;
+        match site {
+            super::FieldValueSite::TextExit | super::FieldValueSite::TextExitParen => {
+                return self.convert_field_value_at_exit(v, ty, site == super::FieldValueSite::TextExitParen);
+            }
+            super::FieldValueSite::IntegerExitParen => {
+                if let Some(r) = al_builtins::fieldref_value_text::paren_exit_into_integer(&v, self.exit_unmeasured()) {
+                    return r;
+                }
+                // Any other kind converts as `exit(FR.Value())` into an Integer does.
+                site = super::FieldValueSite::Measured;
+            }
+            _ => {}
         }
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         if matches!(ty, RtType::Date | RtType::Time | RtType::DateTime) {
@@ -1242,19 +1253,24 @@ impl Session {
 
     /// The value of `exit(FR.Value())` into a Text or Code return: the cells the corpus measured, in an en-US session
     /// of a supported major (`fieldref_value_text::fieldref_value_at_exit`, which also refuses a number or an Enum
-    /// outside them); any other value converts as every exit value does.
+    /// outside them); any other value converts as every exit value does. `paren`: `exit((FR.Value()))`.
     #[cold]
     #[inline(never)]
-    fn convert_field_value_at_exit(&self, v: Value, ty: &RtType) -> Result<Value, Signal> {
-        let unmeasured = if !self.supported_major() {
+    fn convert_field_value_at_exit(&self, v: Value, ty: &RtType, paren: bool) -> Result<Value, Signal> {
+        al_builtins::fieldref_value_text::fieldref_value_at_exit(&v, ty, self, self.exit_unmeasured(), paren)
+            .unwrap_or_else(|| ops::convert_plain(v, ty))
+    }
+
+    /// The fact of the session the exit cells of a `FieldRef.Value()` do not cover (they ran in an en-US session of a
+    /// supported major), or `None`.
+    fn exit_unmeasured(&self) -> Option<&'static str> {
+        if !self.supported_major() {
             Some("on a major the corpus does not cover")
         } else if !al_builtins::format::en_us_session(self) {
             Some("outside an en-US session")
         } else {
             None
-        };
-        al_builtins::fieldref_value_text::fieldref_value_at_exit(&v, ty, self, unmeasured)
-            .unwrap_or_else(|| ops::convert_plain(v, ty))
+        }
     }
 
     /// A refusal about a text argument names the builtin that refused it.

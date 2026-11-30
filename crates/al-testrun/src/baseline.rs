@@ -791,7 +791,8 @@ impl WriteWalk<'_> {
             Expr::TddFit { inner, .. }
             | Expr::FitOrRefuse { inner, .. }
             | Expr::VarSectionValue(inner)
-            | Expr::CompoundFieldValue(inner) => self.expr(inner),
+            | Expr::CompoundFieldValue(inner)
+            | Expr::ParenExitValue(inner) => self.expr(inner),
             Expr::Load(p) => self.place(p),
             Expr::Unary(_, a) | Expr::Convert(_, a) | Expr::DotNetCoerce(_, a) | Expr::DotNetOperand(a, _) => {
                 self.expr(a)

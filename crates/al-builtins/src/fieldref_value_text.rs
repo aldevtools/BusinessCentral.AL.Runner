@@ -1,4 +1,5 @@
-//! A `FieldRef.Value()` converted into a Text or Code variable or by-value parameter (al-vm `Op::ConvertFieldValue`).
+//! A `FieldRef.Value()` converted into a Text or Code variable or by-value parameter (al-vm `Op::ConvertFieldValue`), and
+//! a parenthesized `exit((FR.Value()))` into a Text, Code or Integer return.
 
 use crate::native::Signal;
 use crate::value::{RtType, Value};
@@ -35,14 +36,20 @@ pub fn fieldref_value_into_text(
 /// more, an OptionCaption, an Enum member without a Caption, Text[3] and Text[30]). `unmeasured`: the fact of the session no cell covers (another language, a major the
 /// corpus does not cover); there a number or an Enum refuses, since BC gives a text where the Variant conversion
 /// raises. `None`: another value or target, which converts as every exit value does.
+///
+/// `paren`: a parenthesized `exit((FR.Value()))` (issue 9305), see [`paren_at_exit`].
 pub fn fieldref_value_at_exit(
     v: &Value,
     t: &RtType,
     ctx: &dyn crate::format::FormatCtx,
     unmeasured: Option<&str>,
+    paren: bool,
 ) -> Option<Result<Value, Signal>> {
     if !matches!(t, RtType::Text(_) | RtType::Code(_)) {
         return None;
+    }
+    if paren {
+        return Some(paren_at_exit(v, t, ctx, unmeasured));
     }
     if let Some(fact) = unmeasured {
         let number = matches!(
@@ -57,7 +64,15 @@ pub fn fieldref_value_at_exit(
             )))
         });
     }
-    let measured = matches!(
+    if !measured_at_exit(v) {
+        return None;
+    }
+    variant_into_text_field(v, t, ctx)
+}
+
+/// The kinds of value the exit cells measured (FvcTimestampField.al:443, :466, :485, :214).
+fn measured_at_exit(v: &Value) -> bool {
+    matches!(
         v,
         Value::Integer(_)
             | Value::BigInteger(_)
@@ -67,11 +82,77 @@ pub fn fieldref_value_at_exit(
             | Value::Boolean(_)
             | Value::Date(..)
             | Value::Duration(_)
-    );
-    if !measured {
-        return None;
+    )
+}
+
+/// `exit((FR.Value()))` into a Text or Code (see [`fieldref_value_at_exit`]), under the assumption fieldref-value-exit-paren
+/// (corpus PR 1727, FvcExitParen.al:221-541): a measured kind as the plain exit gives it; a Code or Text field its text,
+/// upper-cased into a Code (Paren_Code20 :455, Paren_Code10 :473, Paren_TextLetters :491, Paren_TextDigits :509); a Guid its
+/// 38-character text in braces (Paren_Guid :527); StringLengthExceeded past a Code or bounded Text. Every other kind, an
+/// empty Code or Text and a null Guid (no cell has one), and every kind where `unmeasured` (the cells ran in an en-US
+/// session), refuse.
+#[cold]
+fn paren_at_exit(
+    v: &Value,
+    t: &RtType,
+    ctx: &dyn crate::format::FormatCtx,
+    unmeasured: Option<&str>,
+) -> Result<Value, Signal> {
+    let served = match v {
+        _ if unmeasured.is_some() => None,
+        _ if measured_at_exit(v) => variant_into_text_field(v, t, ctx),
+        Value::Code(s) | Value::Text(s) if !s.as_str().is_empty() => Some(crate::ops::convert(v.clone(), t)),
+        Value::Guid(g) if g.iter().any(|b| *b != 0) => Some(crate::ops::convert(v.clone(), t)),
+        _ => None,
+    };
+    if let Some(r) = served {
+        crate::assumptions::assume(crate::assumptions::Assumption::FieldRefValueExitParen);
+        return r;
     }
-    variant_into_text_field(v, t, ctx)
+    Err(Signal::unsupported(format!(
+        "exit((FieldRef.Value())) of {} into a {}{} (not measured, issue 9305)",
+        crate::describe::Describe::describe(v),
+        crate::describe::Describe::describe(t),
+        unmeasured.map(|f| format!(" {f}")).unwrap_or_default()
+    )))
+}
+
+/// `exit((FR.Value()))` from a procedure that returns an Integer, under the assumption fieldref-value-exit-paren (corpus
+/// PR 1727, FvcExitParen.al): a Boolean true is 1 (Paren_BooleanTrue :413); a Code, a Text that is not empty and a Guid
+/// that is not null raise `Unable to convert from Microsoft.Dynamics.Nav.Runtime.Nav<Type> to System.Int32.` (Conversion;
+/// Paren_Code20 :467, Paren_Code10 :485, Paren_TextLetters :503, Paren_TextDigits :521, Paren_Guid :539). A Boolean false,
+/// an empty Text, a Code of digits only (Paren_TextDigits measures a Text) and a null Guid refuse, and so do all of them
+/// where `unmeasured`. `None`: another kind, which converts as `I := FR.Value()` does (main's path; the probe's other Integer
+/// cells, :233-:449 and :558, give what that path gives).
+pub fn paren_exit_into_integer(v: &Value, unmeasured: Option<&str>) -> Option<Result<Value, Signal>> {
+    let measured = match v {
+        Value::Boolean(b) => *b,
+        Value::Code(s) => !s.as_str().is_empty() && !s.as_str().bytes().all(|b| b.is_ascii_digit()),
+        Value::Text(s) => !s.as_str().is_empty(),
+        Value::Guid(g) => g.iter().any(|b| *b != 0),
+        _ => return None,
+    } && unmeasured.is_none();
+    if !measured {
+        return Some(Err(Signal::unsupported(format!(
+            "exit((FieldRef.Value())) of {} into an Integer{} (not measured, issue 9305)",
+            crate::describe::Describe::describe(v),
+            unmeasured.map(|f| format!(" {f}")).unwrap_or_default()
+        ))));
+    }
+    crate::assumptions::assume(crate::assumptions::Assumption::FieldRefValueExitParen);
+    let nav = match v {
+        Value::Code(_) => "NavCode",
+        Value::Text(_) => "NavText",
+        Value::Guid(_) => "NavGuid",
+        _ => return Some(Ok(Value::Integer(1))),
+    };
+    Some(crate::native::raise(
+        format!(
+            "Unable to convert from {}{nav} to System.Int32.",
+            crate::fieldref_variant_cells::NS
+        ),
+        "Conversion",
+    ))
 }
 
 /// A Variant given to `FieldRef.Validate` or `FieldRef.Value :=` of a Text or Code field: a number, an Enum, an Option, a Date

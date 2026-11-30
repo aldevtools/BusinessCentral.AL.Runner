@@ -607,7 +607,8 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
         Expr::TddFit { inner, .. }
         | Expr::FitOrRefuse { inner, .. }
         | Expr::VarSectionValue(inner)
-        | Expr::CompoundFieldValue(inner) => walk_expr(inner, v),
+        | Expr::CompoundFieldValue(inner)
+        | Expr::ParenExitValue(inner) => walk_expr(inner, v),
         Expr::TddStub { stub: _, args, ty } => {
             if let Some(t) = ty {
                 walk_rt(t, v);
