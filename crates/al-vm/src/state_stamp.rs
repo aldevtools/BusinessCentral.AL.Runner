@@ -490,6 +490,34 @@ impl Session {
 }
 
 impl Session {
+    /// What global `g` of the single instance of codeunit `o` holds, if the session has that instance.
+    pub fn single_global(&self, o: usize, g: usize) -> Option<Value> {
+        self.singletons.get(&o)?.borrow().globals.get(g).cloned()
+    }
+
+    /// The filters of global `g` of the single instance of codeunit `o` when it is a temporary record that holds what a fresh
+    /// variable holds but its filters: no row was ever written to its table and no other record holds it
+    /// ([`Session::untouched_temp`]), and every other part of its view and record state is a fresh one's
+    /// ([`same_view_but_filters`]). `None` otherwise (al-testrun `login_wrapper_cache.rs`).
+    pub fn single_temp_filters_only(&mut self, o: usize, g: usize) -> Option<Vec<al_builtins::filter::FieldFilter>> {
+        let v = self.single_global(o, g)?;
+        let Value::Record(rc) = &v else {
+            return None;
+        };
+        let engine = self.engine.clone();
+        let fresh = self.slot_default(engine.program.objects[o].globals.get(g)?);
+        let Value::Record(f) = &fresh else {
+            return None;
+        };
+        let (a, b) = (rc.try_borrow().ok()?, f.try_borrow().ok()?);
+        // The fresh state with the held filters: the comparison of the rest then reads every part but the filters.
+        let mut with_filters = b.clone();
+        with_filters.filters = a.filters.clone();
+        with_filters.decimal_cut_filters = a.decimal_cut_filters.clone();
+        let held = a.temporary && b.temporary && same_view_but_filters(&a, &b);
+        (held && self.untouched_temp(rc, &a, &with_filters, 1)).then(|| a.filters.clone())
+    }
+
     /// Whether `v`, an array of temporary records whose elements share one table, holds what `fresh` holds: no other variable
     /// holds the array, and each element holds what [`Session::untouched_temp`] reads as fresh, its table shared by the
     /// elements only.
@@ -524,11 +552,14 @@ impl Session {
 /// Whether record `a` has the view of record `b`, a fresh variable of the same table, and nothing was read into or written
 /// from it (no position, buffer, insert, modify or row origin).
 fn same_view(a: &RecordState, b: &RecordState) -> bool {
+    a.filters.is_empty() && b.filters.is_empty() && same_view_but_filters(a, b)
+}
+
+/// [`same_view`] without the filters: every other part of the view alike, nothing read into or written from `a`.
+fn same_view_but_filters(a: &RecordState, b: &RecordState) -> bool {
     a.table == b.table
         && a.temporary == b.temporary
         && a.company == b.company
-        && a.filters.is_empty()
-        && b.filters.is_empty()
         && a.filter_group == b.filter_group
         && a.marks.is_empty()
         && a.marked_only == b.marked_only
