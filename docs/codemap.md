@@ -369,7 +369,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `baseline/install_orders.rs`: What installing partner apps in several orders needs. Entry: `install_order_differences`.
 - `install_footprint.rs`: Footprint of a partner app's install session. Entry: `install_footprint_start`.
-- `stop_left.rs`: What stopped partner Company Triggers left. Entry: `before_stop`.
+- `stop_left.rs`: What a run of code left in the session (stopped partner Company Triggers, the runner's setup ask). Entry: `before_code`.
 - `order_trial.rs`: A subscriber whose install order is not known runs… Entry: `trial_start`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.

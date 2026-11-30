@@ -20,6 +20,9 @@ use std::rc::Rc;
 /// A test runner codeunit (object index) and the instance its OnRun runs on.
 pub(crate) type RunnerRef = (usize, Rc<RefCell<Instance>>);
 
+/// The assumption entries whose kept login cache answered a read the runner's row step served (`suite_rows::write`).
+pub(crate) type Served = [al_builtins::assumptions::Assumption];
+
 /// The outcome of each test of a codeunit, by name.
 pub(crate) type Outcomes = Vec<(String, Outcome)>;
 
@@ -39,20 +42,18 @@ pub(crate) enum Steps {
         rows: std::collections::BTreeSet<u32>,
         /// Whether the test codeunit's OnRun trigger raised an error (`Steps::after_on_run`).
         on_run_error: std::cell::Cell<bool>,
+        /// The entries whose kept cache answered a read the row step served ([`Served`]): each test runs on that answer,
+        /// also when a later write of the rows refused the cache.
+        served: Vec<al_builtins::assumptions::Assumption>,
     },
 }
 
 impl Steps {
     /// The steps of a unit: with `al` the runner whose OnRun runs the test codeunit; a scratch run (`execute`) has no
     /// runner.
-    pub(crate) fn new(
-        engine: &Engine,
-        execute: bool,
-        al: Option<(usize, Rc<RefCell<Instance>>)>,
-        session: &Session,
-    ) -> Steps {
+    pub(crate) fn new(engine: &Engine, execute: bool, al: Option<(RunnerRef, &Served)>, session: &Session) -> Steps {
         match al {
-            Some((runner, instance)) => Steps::Al {
+            Some(((runner, instance), served)) => Steps::Al {
                 runner,
                 instance,
                 rows_from: std::cell::Cell::new(session.row_versions_handed_out()),
@@ -61,6 +62,7 @@ impl Steps {
                     false => Default::default(),
                 },
                 on_run_error: Default::default(),
+                served: served.to_vec(),
             },
             None if execute => Steps::Builtin(RunnerReset::default()),
             None => Steps::Builtin(RunnerReset::of(engine)),
@@ -92,13 +94,18 @@ impl Steps {
         match self {
             Steps::Builtin(reset) => reset.before(session, obj, routine).map(|()| true),
             Steps::Al {
-                runner, instance, rows, ..
+                runner,
+                instance,
+                rows,
+                served,
+                ..
             } => {
                 // The unit's rows were written on the session's one setup ask of the Test Runner's tables, which a cache
                 // kept through one of these entries may have answered (`suite_rows::write`): the test runs on that answer.
                 if !rows.is_empty() {
                     crate::partner_login::row_step_held(session).for_each(al_builtins::assumptions::assume);
                 }
+                served.iter().copied().for_each(al_builtins::assumptions::assume);
                 let permissions = test_permissions(obj, routine);
                 before_test_run(session, *runner, instance, obj, &routine.name, &permissions)
             }
@@ -432,7 +439,9 @@ struct Host<'a, R> {
     /// The unit's test codeunit.
     object: usize,
     /// The test codeunit run of `run.rs`, with the runner and its instance.
-    body: &'a mut dyn FnMut(&mut Session, RunnerRef) -> R,
+    body: &'a mut dyn FnMut(&mut Session, RunnerRef, &Served) -> R,
+    /// The row step's served entries ([`Served`]), handed to `body`.
+    served: Vec<al_builtins::assumptions::Assumption>,
     /// What `Ok := Codeunit.Run(...)` returns for what `body` returned, or why that is not known.
     verdict: &'a dyn Fn(&R) -> Result<bool, String>,
     /// What `body` returned; `Some` once the runner ran the test codeunit.
@@ -455,7 +464,7 @@ impl<R> al_vm::TestCodeunitHost for Host<'_, R> {
             )));
         }
         session.in_test_codeunit = true;
-        let r = (self.body)(session, runner);
+        let r = (self.body)(session, runner, &self.served);
         session.in_test_codeunit = false;
         self.ran = Some(r);
         // The runner's Codeunit.Run raises nothing, whatever the tests did (corpus:"LT RP Runner Logic"/RunTestCodeunit P5b, read by
@@ -507,7 +516,7 @@ pub(crate) fn run_unit(
     inner: &mut dyn FnMut(&mut Session, &Steps) -> Result<Outcomes, Outcomes>,
 ) -> Result<Outcomes, Outcomes> {
     let obj = &engine.program.objects[object];
-    let mut body = |session: &mut Session, al: Option<RunnerRef>| {
+    let mut body = |session: &mut Session, al: Option<(RunnerRef, &Served)>| {
         let steps = Steps::new(engine, execute, al, session);
         steps.around_codeunit(session, obj, refuse, |s| inner(s, &steps))
     };
@@ -518,7 +527,7 @@ pub(crate) fn run_unit(
             runner,
             object,
             tests,
-            &mut |s, al| body(s, Some(al)),
+            &mut |s, al, served| body(s, Some((al, served))),
             &|(ran, on_run_error)| run_result(ran, *on_run_error),
         )
         .map_or_else(|why| Err(refuse(why)), |(ran, _)| ran),
@@ -534,22 +543,24 @@ pub(crate) fn drive<R>(
     runner: usize,
     object: usize,
     selected: &[usize],
-    body: &mut dyn FnMut(&mut Session, RunnerRef) -> R,
+    body: &mut dyn FnMut(&mut Session, RunnerRef, &Served) -> R,
     verdict: &dyn Fn(&R) -> Result<bool, String>,
 ) -> Result<R, String> {
     let name = runner_name(session, runner);
     let Some(id) = session.engine.program.objects[runner].id else {
         return Err(format!("the test runner codeunit {name} has no id"));
     };
-    let rows = if super::suite_rows::reads_rows(&session.engine.program, runner) {
-        Some(super::suite_rows::write(session, runner, object, selected)?)
+    let (rows, served) = if super::suite_rows::reads_rows(&session.engine.program, runner) {
+        let (rec, served) = super::suite_rows::write(session, runner, object, selected)?;
+        (Some(rec), served)
     } else {
-        None
+        (None, Vec::new())
     };
     let mut host = Host {
         object,
         body,
         verdict,
+        served,
         ran: None,
     };
     // The runner's own code runs outside the test codeunit (the nesting check of `Codeunit.Run` holds only inside it).

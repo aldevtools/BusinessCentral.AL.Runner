@@ -289,7 +289,9 @@ fn a_kept_wrapper_cache_session_whose_ask_turns_on_runner_table_events_refuses_t
     let mut plain = Session::new(engine.clone());
     assert!(super::suite_rows::write(&mut plain, runner, test, &[]).is_ok());
     let mut s = kept_session(&engine, &l, cache);
-    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    let why = super::suite_rows::write(&mut s, runner, test, &[])
+        .map(|_| ())
+        .expect_err("refused");
     assert!(
         why.starts_with("writing the test runner's rows was refused") && why.contains("\"Test Method Line\""),
         "{why}"
@@ -393,7 +395,9 @@ fn a_kept_cache_that_reads_no_state_for_the_runner_tables_keeps_the_rows_next_to
     assert_ne!(reads, src);
     let (engine, l) = compiled(&reads);
     let mut s = kept_session(&engine, &l, cache);
-    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    let why = super::suite_rows::write(&mut s, runner, test, &[])
+        .map(|_| ())
+        .expect_err("refused");
     assert!(why.contains("\"Test Method Line\""), "{why}");
 }
 
@@ -405,7 +409,9 @@ fn a_runner_table_answer_read_from_a_kept_cache_refuses_the_rows() {
     let (engine, l) = compiled(&src);
     let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60482));
     let mut s = kept_session(&engine, &l, cache);
-    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    let why = super::suite_rows::write(&mut s, runner, test, &[])
+        .map(|_| ())
+        .expect_err("refused");
     assert!(why.contains("\"Test Method Line\""), "{why}");
 }
 
@@ -442,7 +448,9 @@ fn runner_row_writes_that_read_a_kept_cache_refuse_the_rows() {
     let mut plain = Session::new(engine.clone());
     assert!(super::suite_rows::write(&mut plain, runner, test, &[]).is_ok());
     let mut s = kept_session(&engine, &l, cache);
-    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    let why = super::suite_rows::write(&mut s, runner, test, &[])
+        .map(|_| ())
+        .expect_err("refused");
     assert!(
         why.starts_with("writing the test runner's rows was refused") && why.contains("Insert Reader Cache"),
         "{why}"
@@ -505,7 +513,9 @@ fn a_runner_table_answer_from_a_kept_cache_through_another_codeunit_refuses_the_
     let (engine, l) = compiled(&src);
     let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60482));
     let mut s = kept_session(&engine, &l, cache);
-    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    let why = super::suite_rows::write(&mut s, runner, test, &[])
+        .map(|_| ())
+        .expect_err("refused");
     assert!(
         why.contains("\"Test Method Line\"") && why.contains("Quiet Cache"),
         "{why}"
@@ -524,7 +534,9 @@ fn a_runner_table_ask_that_stores_a_kept_read_elsewhere_and_turns_nothing_on_ref
     let (engine, l) = compiled(&src);
     let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60482));
     let mut s = kept_session(&engine, &l, cache);
-    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    let why = super::suite_rows::write(&mut s, runner, test, &[])
+        .map(|_| ())
+        .expect_err("refused");
     assert!(
         why.contains("\"Test Method Line\"") && why.contains("Quiet Cache"),
         "{why}"
@@ -557,12 +569,31 @@ codeunit 60488 "Flip Cache"
 "#;
 
 // A setup ask of the runner's tables that reads a kept cache's state, turns nothing on and leaves the session as it found
-// it (no global of any codeunit written, no row, no session state, no live manual binding) writes the rows: however often
-// the runner asks, nothing differs (review round 3 of PR 9703, HIGH 1; NP Retail's ask of 130450 has this shape, PR body).
-// Here `Checked` is false, so the ask reads it and flips nothing.
+// it (no global of any codeunit written, no row, no session state but the setup it caches for the asked table, no live
+// manual binding) writes the rows: however often the runner asks, nothing differs (review round 3 of PR 9703, HIGH 1; NP
+// Retail's ask of 130450 has this shape, PR body). Here `Checked` is false, so the ask reads it and flips nothing.
 #[test]
 fn a_runner_table_ask_that_only_reads_a_kept_global_writes_the_rows() {
     let src = format!("{FLIPPER}{}", test_codeunit(60480, ""));
+    let (engine, l) = compiled(&src);
+    let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60488));
+    let mut s = kept_session(&engine, &l, cache);
+    assert_eq!(super::suite_rows::write(&mut s, runner, test, &[]).err(), None);
+}
+
+// The ask's own effect (`suite_rows.rs` `BeforeAsk::own_effect`): the setup it caches for the asked table (above) and a
+// transaction that holds database reads and nothing else, which the step's own Commit closes. NP Retail's asks read
+// database rows (PR 9703 round 5).
+#[test]
+fn a_runner_table_ask_that_reads_a_kept_global_and_database_rows_writes_the_rows() {
+    let flipper = FLIPPER
+        .replace("Disabled := not Disabled;", "if Row.IsEmpty() then;")
+        .replace(
+            "    begin\n        if Checked then",
+            "    var\n        Row: Record \"Spec Row\";\n    begin\n        if not Checked then",
+        );
+    assert!(flipper.contains("Row.IsEmpty()") && flipper.contains("var\n        Row:"));
+    let src = format!("{flipper}{}", test_codeunit(60480, ""));
     let (engine, l) = compiled(&src);
     let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60488));
     let mut s = kept_session(&engine, &l, cache);
@@ -609,6 +640,28 @@ codeunit 60493 "Binder"
         BindSubscription(B);
     end;
 }
+codeunit 60494 "Try Loader"
+{
+    procedure Load()
+    begin
+        if not TryLoad() then;
+    end;
+
+    [TryFunction]
+    local procedure TryLoad()
+    begin
+        Error('Load failed');
+    end;
+}
+codeunit 60495 "Keeper"
+{
+    SingleInstance = true;
+    var Kept: Codeunit "Plain State";
+    procedure Keep(P: Codeunit "Plain State")
+    begin
+        Kept := P;
+    end;
+}
 "#;
 
 // The same ask that, besides the read, turns on an event or leaves anything behind refuses the rows: what it leaves
@@ -629,12 +682,31 @@ fn a_runner_table_ask_that_reads_a_kept_global_and_leaves_anything_refuses_the_r
             false,
         ),
         ("exit;", true),
+        // The session field table (al-vm `stop_left.rs` `BeforeCode`): a caught error leaves the last error, a sent
+        // notification the notifications sent (review round 4 of PR 9703, HIGH 1).
+        ("Loader.Load();", false),
+        ("Note.Message('x'); Note.Send();", false),
+        // The rest of the stamp: the session language, number sequences, isolated storage, a SingleInstance global that
+        // holds a codeunit instance a call made (assumption clear-shared-codeunit).
+        ("GlobalLanguage(1031);", false),
+        (
+            "if not NumberSequence.Exists('NSX') then NumberSequence.Insert('NSX');",
+            false,
+        ),
+        ("IsolatedStorage.Set('K', 'V');", false),
+        ("Keeper.Keep(Plain);", false),
+        // The ask's own effect is two rows and only these (`suite_rows.rs` `BeforeAsk::own_effect`): a transaction that
+        // holds a lock and no row write, and database reads beside another changed row of the table, refuse.
+        ("Row.LockTable();", false),
+        ("if Row.IsEmpty() then; Loader.Load();", false),
     ] {
+        // Only the runner's first table: the session's own asks before the step (`kept_session`) run none of it.
+        let only_runner = format!("if TableId = Database::\"Test Method Line\" then begin {body} end;");
         let flipper = FLIPPER
-            .replace("Disabled := not Disabled;", body)
+            .replace("Disabled := not Disabled;", &only_runner)
             .replace(
                 "    begin\n        if Checked then",
-                "    var\n        Plain: Codeunit \"Plain State\";\n        Holder: Codeunit \"Temp Holder\";\n        Row: Record \"Spec Row\";\n    begin\n        if not Checked then",
+                "    var\n        Plain: Codeunit \"Plain State\";\n        Holder: Codeunit \"Temp Holder\";\n        Row: Record \"Spec Row\";\n        Loader: Codeunit \"Try Loader\";\n        Keeper: Codeunit Keeper;\n        Note: Notification;\n    begin\n        if not Checked then",
             );
         assert!(flipper.contains("Plain State") && flipper.contains(body), "{body}");
         let src = format!("{flipper}{LEFT_BY_ASK}{}", test_codeunit(60480, ""));
@@ -644,7 +716,9 @@ fn a_runner_table_ask_that_reads_a_kept_global_and_leaves_anything_refuses_the_r
         if bind {
             assert!(s.run_codeunit_by_id(60493).is_ok());
         }
-        let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err(body);
+        let why = super::suite_rows::write(&mut s, runner, test, &[])
+            .map(|_| ())
+            .expect_err(body);
         assert!(
             why.contains("\"Test Method Line\"") && why.contains("read the state of Flip Cache"),
             "{body}: {why}"
@@ -681,6 +755,42 @@ codeunit 60489 "Write Cache"
     local procedure Inserted(RecRef: RecordRef)
     begin
         {insert}
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure OnSet(var D: Boolean)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure OnSetCalling(var D: Boolean)
+    begin
+    end;
+
+    [TryFunction]
+    local procedure TrySetCalling()
+    begin
+        OnSetCalling(Disabled);
+    end;
+}
+codeunit 60496 "Setter"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Write Cache", 'OnSet', '', false, false)]
+    local procedure Set(var D: Boolean)
+    begin
+        D := true;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Write Cache", 'OnSetCalling', '', false, false)]
+    local procedure SetCalling(var D: Boolean)
+    begin
+        D := true;
+        Touch();
+        Error('Set failed');
+    end;
+
+    local procedure Touch()
+    begin
     end;
 }
 "#;
@@ -727,6 +837,49 @@ fn a_kept_cache_written_by_the_runner_table_ask_or_rows_is_refused_from_then_on(
 #[test]
 fn a_record_method_on_a_kept_temporary_record_in_the_runner_rows_refuses_them() {
     let (mut s, runner, test) = writer_session("", "Temp.DeleteAll();");
-    let why = super::suite_rows::write(&mut s, runner, test, &[]).expect_err("refused");
+    let why = super::suite_rows::write(&mut s, runner, test, &[])
+        .map(|_| ())
+        .expect_err("refused");
     assert!(why.contains("Write Cache"), "{why}");
+}
+
+// A kept read served in the ask of 130450 flags the unit's tests even when a later write of the runner's rows refuses the
+// cache: `write` gives the entry whose read it served, and `Steps::before` assumes it next to the entries still held
+// (review round 4 of PR 9703, MED 1). The ask of 130451 reads nothing and turns on inserts; the insert subscriber writes
+// the cache with no read.
+#[test]
+fn a_served_kept_read_is_given_back_after_the_rows_refuse_the_cache() {
+    let setup = "if TableId = Database::\"Test Method Line\" then begin if Disabled then; end else if TableId = Database::\"AL Test Suite\" then OnDatabaseInsert := true;";
+    let cache = WRITER
+        .replace("{setup}", setup)
+        .replace("{insert}", "Disabled := true;");
+    let src = format!("{cache}{}", test_codeunit(60480, ""));
+    let (engine, l) = compiled(&src);
+    let (runner, test, cache) = (codeunit(&l, 130460), codeunit(&l, 60480), codeunit(&l, 60489));
+    let mut s = kept_session(&engine, &l, cache);
+    let (_, served) = super::suite_rows::write(&mut s, runner, test, &[]).expect("rows written");
+    let entry = al_builtins::assumptions::Assumption::PartnerLoginWrapperEmptyCache;
+    assert!(!s.holds_single_assumed(entry), "the insert write refused the cache");
+    assert_eq!(served, vec![entry]);
+}
+
+// A kept global handed as the `var` argument of its own event in the ask, which the subscriber writes, refuses the rows
+// (handing it on reads it) and the cache from then on: the write-back after the event (al-vm `dispatch.rs`), and, when
+// the subscriber calls a procedure and then fails, only the alias write-back before that call (al-vm `interp.rs`), each
+// note the write (review round 4 of PR 9703, LOW 3).
+#[test]
+fn a_kept_global_written_back_through_its_own_event_in_the_ask_is_refused_from_then_on() {
+    for setup in ["OnSet(Disabled);", "if not TrySetCalling() then;"] {
+        let (mut s, runner, test) = writer_session(setup, "");
+        let why = super::suite_rows::write(&mut s, runner, test, &[])
+            .map(|_| ())
+            .expect_err(setup);
+        assert!(why.contains("read the state of Write Cache"), "{setup}: {why}");
+        let why = s.run_codeunit_by_id(60489).expect_err("refused");
+        assert!(
+            why.describe().contains("wrote the state of Write Cache"),
+            "{setup}: {}",
+            why.describe()
+        );
+    }
 }

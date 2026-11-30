@@ -76,6 +76,8 @@ impl Session {
     /// A write of a global of `inst` that reads nothing of it (interp.rs `put_global`, a record assigned in place,
     /// `ClearAll`, the write-back of a `var` parameter that stands for the global), noted by the
     /// [`Session::marked_uses_in`] scope that runs: always as a global written, and by codeunit when `inst` carries a mark.
+    /// A builtin's write-back counts even when it hands back the value the global holds, which `put_global` does not note
+    /// as a SingleInstance write (`single_wrote_back`): stricter only, since such a scope then refuses or loses the mark.
     #[inline]
     pub(crate) fn marked_wrote(&mut self, inst: &Rc<RefCell<Instance>>) {
         let Some(u) = &mut self.events.marked_uses else {
