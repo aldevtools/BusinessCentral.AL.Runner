@@ -191,6 +191,7 @@ mod outside_fb_8835;
 mod outside_fb_8842;
 mod outside_fb_8843;
 mod outside_fb_8848;
+mod outside_fb_9602;
 mod outside_fb_9604;
 mod outside_fb_9605;
 mod outside_fb_9606;
