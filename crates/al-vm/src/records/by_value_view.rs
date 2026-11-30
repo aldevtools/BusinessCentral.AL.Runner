@@ -537,6 +537,18 @@ impl Session {
             {
                 Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy))
             }
+            // Group A of corpus PRs 1604 and 1729: Rec handed to a procedure of its own table on the caller's instance.
+            (Dispatch::Direct, ObjKind::Table)
+                if own_table && self.own_rec_hand_on(call, source) && self.hand_on_view(&source.borrow(), true) =>
+            {
+                Some(Evidence::Assumed(Assumption::ByValueHandOnView))
+            }
+            // Group E of corpus PRs 1604 and 1729: a plain local of another table handed within the same object.
+            (Dispatch::Direct, ObjKind::Table | ObjKind::TableExtension)
+                if !own_table && call.own_local(index) && self.hand_on_view(&source.borrow(), false) =>
+            {
+                Some(Evidence::Assumed(Assumption::ByValueHandOnView))
+            }
             (Dispatch::Direct, ObjKind::Codeunit) => Some(Evidence::Pinned),
             (Dispatch::Direct, ObjKind::Report) => matches!(caller, Some((o, kind))
                 if o == call.callee || matches!(kind, ObjKind::Codeunit | ObjKind::Page))
@@ -554,6 +566,65 @@ impl Session {
             .then_some(Evidence::Pinned),
             _ => None,
         }
+    }
+
+    /// Whether `source` is Rec of the caller, handed to a procedure of the caller's own table on the caller's own instance
+    /// (`Proc(Rec)` or `Rec.Proc(Rec)`), from the routines group A of corpus PR 1604 (record/filters/ByValueHandOnView.al,
+    /// open) and corpus PR 1729 (record/filters/ByValueTriggerOwnProcView.al, open) call from: a field's OnValidate, the
+    /// table's OnInsert or OnModify, or a procedure (not a trigger) of the table. Assumption `by-value-hand-on-view`.
+    fn own_rec_hand_on(&self, call: &ByValueCall, source: &Rec) -> bool {
+        let objects = &self.engine.program.objects;
+        let callee = &objects[call.callee];
+        let (Some(&o), Some(f)) = (self.frames.last(), self.call_stack.last()) else {
+            return false;
+        };
+        let r = &objects[o].routines[f.routine];
+        let measured_routine = match (r.is_trigger, r.field) {
+            (false, _) => true,
+            (true, Some(_)) => r.name.eq_ignore_ascii_case("OnValidate"),
+            (true, None) => r.name.eq_ignore_ascii_case("OnInsert") || r.name.eq_ignore_ascii_case("OnModify"),
+        };
+        o == call.callee
+            && !f.event
+            && std::ptr::eq(f.instance, Rc::as_ptr(call.instance))
+            && measured_routine
+            && callee.rec_slot.is_some_and(
+                |s| matches!(call.instance.borrow().globals.get(s), Some(Value::Record(r)) if Rc::ptr_eq(r, source)),
+            )
+    }
+
+    /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on [`Session::measured_callee`] names under
+    /// `by-value-hand-on-view` (`own_rec`: group A, Rec to its own table; else group E, a local of another table). Every cell
+    /// gives the copy a fresh view (ByValueHandOnView.al header: `gs={} grp=0 ... key=Id asc=Yes`). Measured in group A:
+    /// filters on Normal fields in groups -1, 0, 2 and 4 (`A_Validate_Proc_Group0FindFirst`, `_Group2Filter`,
+    /// `_Group4Filter`, `_GroupMinus1Filter`), the caller in group 2 (`_CallerInGroup2`), a declared key descending
+    /// (`_SecondaryKeyDescending`), marks with MarkedOnly (`_MarkedOnly`). In group E: filters in group 0 and 2 with the
+    /// caller in group 0 (`E_OwnProcedure_Proc_Group0Init`, `_Group2Filter`, `_Group0FindFirst`), a declared key
+    /// descending (`_SecondaryKeyDescending`), no view (`_NoView`). Both: no SetLoadFields, SetAutoCalcFields, ReadIsolation,
+    /// ad hoc key or field sorted by SetAscending. [`measured_view`] checks the groups -1, 0, 2, 4 and the caller's group
+    /// 0 or 2 as well.
+    fn hand_on_view(&self, s: &RecordState, own_rec: bool) -> bool {
+        let fields = self.engine.program.objects[s.table as usize]
+            .table
+            .as_ref()
+            .map(|t| &t.fields);
+        let normal = |i: usize| fields.and_then(|f| f.get(i)).is_some_and(|f| f.stored);
+        let groups = if own_rec {
+            s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4))
+                && matches!(s.filter_group, 0 | 2)
+                && s.marks.is_empty() != s.marked_only
+        } else {
+            s.filters.iter().all(|f| matches!(f.group, 0 | 2))
+                && s.filter_group == 0
+                && s.marks.is_empty()
+                && !s.marked_only
+        };
+        groups
+            && s.filters.iter().all(|f| normal(f.field))
+            && s.adhoc.is_none()
+            && s.field_descending == 0
+            && s.load.request.is_none()
+            && plain_state(s)
     }
 
     /// Whether corpus PR 1578 (record/filters/ByValueOwnTableLocalCopy.al:163-303) and corpus PR 1638
