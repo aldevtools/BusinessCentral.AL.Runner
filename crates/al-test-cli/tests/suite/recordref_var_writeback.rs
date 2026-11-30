@@ -1,9 +1,18 @@
 //! GetTable on a RecordRef handed on through `var` parameters (al-runner issue 8991): the write-back of a `var` RecordRef
 //! parameter hands the callee's RecordRef back as it is (al-vm `recordref_variant::hands_back_handle`), under the assumption
-//! var-recordref-writeback-same-handle (probe RecordRefVarWriteBack.al, observed on a local BC 29).
+//! var-recordref-writeback-same-handle (probe RecordRefVarWriteBack.al, observed on local BC 27.5, 28.5 and 29.0).
 
 use crate::user_reports::run_with_deps;
 use al_test_cli::report::Outcome;
+
+const FIXTURE: &str = include_str!("../fixtures/recordref-var-writeback.al");
+
+/// The outcome of test `name` of codeunit T in `fixture`, with every outcome for the failure message.
+fn outcome_of(fixture: &str, name: &str) -> (Option<Outcome>, Vec<(String, Outcome)>) {
+    let results = run_with_deps(&[], fixture);
+    let outcome = results.iter().find(|(n, _)| n == name).map(|(_, o)| o.clone());
+    (outcome, results)
+}
 
 /// The Microsoft shape of issue 8991 (Purchase Batch Post Mgt., job queue batch posting): a filtered RecordRef handed through
 /// nested `var` procedures to a `var` event subscriber that runs SetTable and GetTable with a filtered Record. The caller reads
@@ -11,11 +20,7 @@ use al_test_cli::report::Outcome;
 /// a RecordRef that shares its row with another handle, a copy of its own write-back.
 #[test]
 fn var_chain_event_get_table_is_read_by_the_caller() {
-    let results = run_with_deps(&[], include_str!("../fixtures/recordref-var-writeback.al"));
-    let outcome = results
-        .iter()
-        .find(|(n, _)| n == "VarChainEventGetTableFilteredSeenByCaller")
-        .map(|(_, o)| o.clone());
+    let (outcome, results) = outcome_of(FIXTURE, "VarChainEventGetTableFilteredSeenByCaller");
     assert_eq!(outcome, Some(Outcome::Pass), "{results:?}");
 }
 
@@ -24,13 +29,31 @@ fn var_chain_event_get_table_is_read_by_the_caller() {
 /// refuses, as main did.
 #[test]
 fn var_chain_event_get_table_with_an_alias_of_the_source_is_refused() {
-    let results = run_with_deps(&[], include_str!("../fixtures/recordref-var-writeback.al"));
-    let outcome = results
-        .iter()
-        .find(|(n, _)| n == "VarChainEventGetTableAssignedAliasOfCaller")
-        .map(|(_, o)| o.clone());
+    let (outcome, results) = outcome_of(FIXTURE, "VarChainEventGetTableAssignedAliasOfCaller");
     assert!(
         matches!(&outcome, Some(Outcome::NotRun(reason)) if reason.contains("GetTable on a RecordRef a var parameter handed back")),
+        "{results:?}"
+    );
+}
+
+/// A RecordRef passed to a `var Variant` parameter comes back as main's write-back copy, not as the Variant-held handle: an
+/// assigned alias then makes a typed pair and the pinned alias rule applies (TestRecordRefGetTableAlias.al:37-52).
+#[test]
+fn var_variant_write_back_keeps_the_pinned_alias_rule() {
+    let (outcome, results) = outcome_of(
+        include_str!("../fixtures/recordref-var-writeback-variant.al"),
+        "VarVariantThenAssignedAliasGetTable",
+    );
+    assert_eq!(outcome, Some(Outcome::Pass), "{results:?}");
+}
+
+/// A typed pair a by-value event argument made, handed on through a `var` procedure with an inner `var` call, then GetTable:
+/// no probe cell measures it, so it refuses (main refused it too).
+#[test]
+fn by_value_event_argument_pair_handed_back_is_refused() {
+    let (outcome, results) = outcome_of(FIXTURE, "ByValueEventArgumentVarHopGetTable");
+    assert!(
+        matches!(&outcome, Some(Outcome::NotRun(reason)) if reason.contains("by-value event argument's RecordRef")),
         "{results:?}"
     );
 }

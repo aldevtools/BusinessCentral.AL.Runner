@@ -1,4 +1,4 @@
-// One RecordRef handed back by a var call, then GetTable at the top level, no other holder: the receiver's own buffer, flagged.
+// One RecordRef handed back by a var call into a local, then GetTable at the top level, no other holder: main's path, not flagged.
 codeunit 50020 "NB VW SingleHandleTopLevel"
 {
     Subtype = Test;

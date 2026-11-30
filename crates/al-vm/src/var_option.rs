@@ -207,7 +207,8 @@ pub(crate) enum Store {
     /// (al-sema marks it: `ir::Expr::VarSectionValue`, `Session::store_var_section`).
     AssignVarSection,
     /// The value a procedure's or an event publisher's `var` parameter hands back to its argument (`Session::write_back`).
-    CallBack,
+    /// `var_recordref`: the callee declares that parameter `var RecordRef` (`recordref_variant::hands_back_handle`).
+    CallBack { var_recordref: bool },
     /// A builtin's write-back of its `var` argument.
     Builtin(BuiltinId),
 }

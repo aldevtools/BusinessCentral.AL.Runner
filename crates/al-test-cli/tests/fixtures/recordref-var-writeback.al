@@ -51,6 +51,44 @@ codeunit 50953 T
             Error('The alias read %1.', Alias.Field(2).Value);
     end;
 
+    [Test]
+    procedure ByValueEventArgumentVarHopGetTable()
+    var
+        Row: Record "Probe Ref Row";
+        Ref: RecordRef;
+        Handler: Codeunit T;
+    begin
+        Initialize();
+        Row.Id := 1;
+        Ref.GetTable(Row);
+        BindSubscription(Handler);
+        OnByValue(Ref);
+        UnbindSubscription(Handler);
+        if Format(Ref.Field(2).Value) <> '7' then
+            Error('The caller read %1.', Ref.Field(2).Value);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnByValue(Ref: RecordRef)
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::T, 'OnByValue', '', false, false)]
+    local procedure HandleByValue(Ref: RecordRef)
+    begin
+        GetTableAfterInner(Ref);
+    end;
+
+    local procedure GetTableAfterInner(var Ref: RecordRef)
+    var
+        Input: Record "Probe Ref Row";
+    begin
+        Touch(Ref);
+        Input.Id := 1;
+        Input.Category := 7;
+        Ref.GetTable(Input);
+    end;
+
     local procedure OuterVar(var Ref: RecordRef)
     begin
         Touch(Ref);
@@ -91,3 +129,4 @@ codeunit 50953 T
         Row.Insert();
     end;
 }
+
