@@ -25,13 +25,16 @@
 //!   equal values in primary key order ([`Session::show_held_versions`], `records.rs` `record_op`); CalcSums and
 //!   FieldRef.CalcSum of the field raise (`held_version_sum`).
 //!
-//! The noted versions are session state. Temporary rows that outlive them (a SingleInstance codeunit's table moved to the
-//! next test codeunit's session, a restore of the session's data that leaves temporary rows) hold versions no note
-//! explains, and a later write may hand out the same number again: every reader above refuses a written row version of such
-//! a table ([`HeldVersions::outlived`]). The next test of the same codeunit keeps the notes, under the assumption
-//! (TempRowVersionSingleInstance.al :106).
+//! The noted versions are session state. A row version that outlives them (in a SingleInstance codeunit's temporary table or
+//! global record moved to the next test codeunit's session, or left by a restore of the session's data) is one no note
+//! explains, and a later write may hand out the same number again. So each such value gets a new number of its own, outside
+//! the numbers the session hands out, noted as outlived ([`Session::outlive_versions_above`], [`HeldVersions::outlived`]):
+//! the mark travels with the value through every copy, and every reader above refuses a value that holds it or shows one
+//! that does. A database row copied in and a row written after the move run as measured. The next test of the same
+//! codeunit keeps the notes, under the assumption (TempRowVersionSingleInstance.al :106).
 //!
-//! Every other reader keeps main's value (the store's): an XMLport export and a DataCaptionFields caption.
+//! Every other reader reads the stored number, main's value: an XMLport export and a DataCaptionFields caption (for a value
+//! that outlived its notes, its new number in place of the earlier session's; neither is measured, runner issue 9749).
 
 use super::*;
 use crate::records::RecordOp;
@@ -71,9 +74,11 @@ impl Held {
 #[derive(Clone, Default)]
 pub(crate) struct HeldVersions {
     runs: Vec<(i64, i64, Held)>,
-    /// The temporary tables (`TempTableId::id`) whose rows outlived the notes of their versions: moved in from an earlier
-    /// session (`Session::adopt_single_instances`) or left by a restore of the session's data (`Session::restore_baseline`).
-    outlived: std::collections::BTreeSet<u64>,
+    /// The row versions that outlived their session's notes ([`Session::outlive_versions_above`]): numbers from
+    /// [`OUTLIVED_FROM`] up, which the session never hands out.
+    outlived: std::collections::BTreeSet<i64>,
+    /// The session's row versions start after this one: the engine's restored version, or the baseline's after a restore.
+    base: i64,
 }
 
 /// The session's state lines (`login_image/fields.rs`) compare sessions by this form: the writer's address is left out, it
@@ -122,6 +127,22 @@ impl HeldVersions {
         if let Some((_, end, _)) = self.runs.last_mut() {
             *end = (*end).min(v);
         }
+        self.base = v;
+    }
+
+    /// The notes of a session whose row versions start after `base` (`Session::new`).
+    pub(crate) fn starting_after(base: i64) -> HeldVersions {
+        HeldVersions {
+            base,
+            ..HeldVersions::default()
+        }
+    }
+
+    /// Whether AL code reading the row version `v` would read a value that outlived its notes: `v` is one, or its note
+    /// shows one (a write from a buffer that held one).
+    fn outlived(&self, v: i64) -> bool {
+        !self.outlived.is_empty()
+            && (self.outlived.contains(&v) || self.get(v).is_some_and(|h| self.outlived.contains(&h.shown)))
     }
 
     /// A test method starts (`Session::start_test_method`): the pin covers reads in the test whose write noted the version
@@ -204,41 +225,118 @@ impl Session {
             .is_some_and(|t| self.row_version_pos(t) == Some(pos))
     }
 
-    /// Whether the temporary table of the buffer `r` is one whose rows outlived their notes ([`HeldVersions::outlived`]).
-    fn outlived_table(&self, r: &RecordState) -> bool {
-        r.temporary
-            && r.temp_id
-                .as_ref()
-                .is_some_and(|id| self.held_versions.outlived.contains(&id.id()))
-    }
-
-    /// Refuses a read of field `pos` of the buffer `r` when it is SystemRowVersion holding a written row version of a table
-    /// whose rows outlived their notes ([`HeldVersions::outlived`]): no note says what AL code reads for it. 0 (a buffer no
-    /// write reached) reads as it is.
+    /// Refuses a read of field `pos` of the buffer `r` when it is SystemRowVersion holding a value that outlived its notes,
+    /// or a noted version that shows one ([`HeldVersions::outlived`]): no note says what AL code reads for it.
     fn refuse_outlived(&self, r: &RecordState, pos: usize) -> Result<(), Signal> {
-        let written = matches!(r.fields.get(pos), Some(Value::BigInteger(v)) if *v > 0);
-        match (written, self.is_row_version(r, pos), self.outlived_table(r)) {
-            (true, true, true) => unsupported(OUTLIVED),
+        if self.held_versions.outlived.is_empty() {
+            return Ok(());
+        }
+        let outlived = matches!(r.fields.get(pos), Some(Value::BigInteger(v)) if self.held_versions.outlived(*v));
+        match (outlived, self.is_row_version(r, pos)) {
+            (true, true) => unsupported(OUTLIVED),
             _ => Ok(()),
         }
     }
 
-    /// The temporary tables `ids` hold rows whose row versions no note of this session explains (see
-    /// [`HeldVersions::outlived`]).
-    pub(crate) fn temp_rows_outlive_notes(&mut self, ids: impl IntoIterator<Item = u64>) {
-        let temps = &self.temps;
-        let held = ids
-            .into_iter()
-            .filter(|id| temps.get(id).is_some_and(MemStore::holds_rows_unobserved));
-        self.held_versions.outlived.extend(held);
+    /// Gives every SystemRowVersion value that outlived this session's notes a number of its own from [`OUTLIVED_FROM`] up,
+    /// noted as outlived, in the rows of the temporary tables `temps` and in the record buffers the codeunit instances
+    /// `instances` hold (their globals, arrays, and the instances they hold). `outlives` says which values outlived: a
+    /// SingleInstance codeunit moved in from an earlier session (`Session::adopt_single_instances`), a restore of the
+    /// session's data (`Session::forget_held_versions_above`). One value gets one number, so a row and the buffer that
+    /// holds it keep the same value; the numbers are never handed out, so no later write's note can explain them.
+    pub(crate) fn outlive_versions_above(
+        &mut self,
+        temps: &[u64],
+        instances: &[Rc<RefCell<Instance>>],
+        outlives: impl Fn(i64) -> bool,
+    ) {
+        let outlives = |v: &Value| match v {
+            Value::BigInteger(v) => !self.held_versions.outlived.contains(v) && outlives(*v),
+            _ => false,
+        };
+        let mut rows = Vec::new();
+        for &id in temps {
+            let Some(store) = self.temps.get(&id) else {
+                continue;
+            };
+            for table in store.export_current() {
+                let Some(t) = self.engine.tables.get(table.object as usize).and_then(Clone::clone) else {
+                    continue;
+                };
+                let Some(pos) = self.row_version_pos(&t) else {
+                    continue;
+                };
+                let cx = AccessContext {
+                    company: table.company.as_str().into(),
+                    user: self.cx.user.clone(),
+                };
+                for (_, row) in table.rows.into_iter().filter(|(_, row)| outlives(&row[pos])) {
+                    rows.push((id, cx.clone(), t.clone(), pos, row));
+                }
+            }
+        }
+        let mut buffers = Vec::new();
+        let mut walk = Default::default();
+        for i in instances {
+            record_buffers(&Value::Codeunit(i.clone()), &mut walk, &mut buffers);
+        }
+        let buffers: Vec<(Rec, usize)> = (buffers.into_iter())
+            .filter_map(|rec| {
+                let r = rec.borrow();
+                let t = self.engine.tables.get(r.table as usize)?.as_deref()?;
+                let pos = self.row_version_pos(t)?;
+                let held = outlives(&r.fields[pos]);
+                drop(r);
+                held.then_some((rec, pos))
+            })
+            .collect();
+        let mut next = (self.held_versions.outlived.last()).map_or(OUTLIVED_FROM, |v| v + 1);
+        let mut given = std::collections::BTreeMap::new();
+        let mut renumber = |v: &mut Value| {
+            let Value::BigInteger(old) = *v else {
+                return;
+            };
+            let new = *given.entry(old).or_insert_with(|| {
+                next += 1;
+                next - 1
+            });
+            *v = Value::BigInteger(new);
+        };
+        for (id, cx, t, pos, mut row) in rows {
+            renumber(&mut row[pos]);
+            if let Some(store) = self.temps.get_mut(&id) {
+                let changed = Store::modify(store, &cx, &t, row);
+                debug_assert!(changed.is_ok(), "a temporary row renumbered");
+            }
+        }
+        for (rec, pos) in buffers {
+            renumber(&mut rec.borrow_mut().fields[pos]);
+        }
+        self.held_versions.outlived.extend(given.into_values());
     }
 
     /// The session's row versions start again after `v` (`Session::restore_baseline`): the notes above it are forgotten,
-    /// and the temporary tables that still hold rows outlive them.
+    /// and the values above it that the temporary tables and the SingleInstance codeunits' records still hold outlive them.
     pub(crate) fn forget_held_versions_above(&mut self, v: i64) {
         self.held_versions.forget_above(v);
-        let ids: Vec<u64> = self.temps.keys().copied().collect();
-        self.temp_rows_outlive_notes(ids);
+        let temps: Vec<u64> = self.temps.keys().copied().collect();
+        let instances: Vec<Rc<RefCell<Instance>>> = self.singletons.values().cloned().collect();
+        self.outlive_versions_above(&temps, &instances, |held| held > v);
+    }
+
+    /// Takes over the SingleInstance codeunits `instances` and the temporary tables `temps` of an earlier session whose notes
+    /// were `earlier` (`Session::adopt_single_instances`): a value that session's write handed out, or above the base of
+    /// either session, could be one this session hands out again, so it outlives its notes; a value already outlived stays
+    /// one.
+    pub(crate) fn held_versions_moved_in(
+        &mut self,
+        earlier: HeldVersions,
+        temps: &[u64],
+        instances: &[Rc<RefCell<Instance>>],
+    ) {
+        let base = earlier.base.min(self.held_versions.base);
+        self.held_versions.outlived.extend(earlier.outlived.iter().copied());
+        self.outlive_versions_above(temps, instances, |v| v > base || earlier.get(v).is_some());
     }
 
     /// The value AL code reads for field `pos` of the buffer `r`, when it is not the buffer's own: SystemRowVersion holding a
@@ -272,6 +370,12 @@ impl Session {
             assume(Assumption::TempRowVersionHeld);
         }
         Ok(shown)
+    }
+
+    /// Whether a temporary write noted a row version in this session (`interp.rs` `write_back` asks first, before it reads
+    /// the record of a field place).
+    pub(crate) fn holds_noted_row_versions(&self) -> bool {
+        !self.held_versions.runs.is_empty()
     }
 
     /// The final value `v` of a var parameter goes back into field `pos` of the buffer `r` (`interp.rs` `write_back`): when
@@ -323,8 +427,8 @@ impl Session {
     /// database row's version (a buffer filled by `:=`, TransferFields or SetTable from a database record) gets a row version
     /// of its own, noted with the database row's version as its shown value: a read of it is flagged where it happens
     /// ([`Self::shown_row_version`]), not at the Init (corpus SetTableTemporaryToPermanent.al
-    /// SetTable_PermanentIntoTemporary_State does SetTable, Init and Insert and never reads the field). A table whose rows
-    /// outlived their notes gives main's 0 (its reads refuse). A table with an SQLTimestamp field: `stale.rs`
+    /// SetTable_PermanentIntoTemporary_State does SetTable, Init and Insert and never reads the field). A value that outlived its
+    /// notes is kept as it is, so its reads refuse ([`HeldVersions::outlived`]). A table with an SQLTimestamp field: `stale.rs`
     /// `temp_never_stamps`.
     pub(crate) fn init_keeps_row_version(
         &mut self,
@@ -341,9 +445,12 @@ impl Session {
         let Value::BigInteger(v) = rec.borrow().fields[pos] else {
             return;
         };
-        let outlived = self.outlived_table(&rec.borrow());
-        match (self.held_versions.get(v).is_some(), v > 0, outlived) {
-            (true, _, false) => fresh[pos] = Value::BigInteger(v),
+        match (
+            self.held_versions.get(v).is_some(),
+            v > 0,
+            self.held_versions.outlived(v),
+        ) {
+            (_, _, true) | (true, _, false) => fresh[pos] = Value::BigInteger(v),
             (false, true, false) => {
                 let Some((_, Value::BigInteger(shown))) = self.bump_row_version(t, rec) else {
                     return;
@@ -373,8 +480,8 @@ impl Session {
     /// the shown values, and the buffer gets its shown value (Next starts from it), under `temp-row-version-held`
     /// (TempRowVersionCopies.al Filter_Find, Filter_FindSetNext :1656, Filter_FindLast :1708, DeleteAll_Filtered,
     /// DeleteAll_Filtered_RunTrigger :1739, ModifyAll_Filtered, ModifyAll_Filtered_RunTrigger :1782, Page_Filter; a key
-    /// on SystemRowVersion, equal values in primary key order: SetCurrentKey_Order, Key_RowVersion :2002). A table whose rows
-    /// outlived their notes refuses. [`Self::hide_held_versions`] undoes it after the method.
+    /// on SystemRowVersion, equal values in primary key order, reversed when descending: SetCurrentKey_Order, Key_RowVersion
+    /// :2002). A row or a buffer holding a value that outlived its notes refuses. [`Self::hide_held_versions`] undoes it after the method.
     pub(crate) fn show_held_versions(&mut self, method: RecordOp, rec: &Rec) -> Result<Option<HeldView>, Signal> {
         use RecordOp::*;
         let read = matches!(
@@ -395,10 +502,7 @@ impl Session {
         if !named {
             return Ok(None);
         }
-        if self.outlived_table(&rec.borrow()) {
-            return unsupported(OUTLIVED);
-        }
-        if self.held_versions.runs.is_empty() {
+        if self.held_versions.runs.is_empty() && self.held_versions.outlived.is_empty() {
             return Ok(None);
         }
         let cx = self.cx_for(rec, &t)?;
@@ -407,7 +511,19 @@ impl Session {
         };
         let mut view = store.clone();
         let mut shown_any = false;
-        for mut row in view.stored_rows(&cx, &t) {
+        let buffer = match rec.borrow().fields[pos] {
+            Value::BigInteger(v) => v,
+            _ => 0,
+        };
+        let rows = view.stored_rows(&cx, &t);
+        let value = |row: &Vec<Value>| match row.get(pos) {
+            Some(&Value::BigInteger(v)) => v,
+            _ => 0,
+        };
+        if self.held_versions.outlived(buffer) || rows.iter().any(|row| self.held_versions.outlived(value(row))) {
+            return unsupported(OUTLIVED);
+        }
+        for mut row in rows {
             let Some(&Value::BigInteger(v)) = row.get(pos) else {
                 continue;
             };
@@ -423,10 +539,6 @@ impl Session {
         }
         assume(Assumption::TempRowVersionHeld);
         let original = std::mem::replace(self.store_for(rec).map_err(|_| store_gone())?, view);
-        let buffer = match rec.borrow().fields[pos] {
-            Value::BigInteger(v) => v,
-            _ => 0,
-        };
         rec.borrow_mut().fields[pos] = Value::BigInteger(self.held_versions.shown(buffer));
         Ok(Some(HeldView { original, pos, buffer }))
     }
@@ -478,8 +590,8 @@ impl Session {
 
     /// CalcSums of SystemRowVersion (one of `sums`) of the temporary record `rec` of table `t`, read through `cx`, while a row
     /// of the table holds a noted version: BC raises the not-numeric error (TempRowVersionCopies.al CalcSums_RowVersion, all
-    /// rows and a filter on one fresh row; FieldRef.CalcSum, FieldRef_CalcSum :1826), under `temp-row-version-held`. A table
-    /// whose rows outlived their notes refuses.
+    /// rows and a filter on one fresh row; FieldRef.CalcSum, FieldRef_CalcSum :1826), under `temp-row-version-held`. A row
+    /// holding a value that outlived its notes refuses.
     pub(crate) fn held_version_sum(
         &mut self,
         cx: &AccessContext,
@@ -493,18 +605,21 @@ impl Session {
         if !rec.borrow().temporary || !sums.contains(&pos) {
             return Ok(());
         }
-        if self.outlived_table(&rec.borrow()) {
-            return unsupported(OUTLIVED);
-        }
-        if self.held_versions.runs.is_empty() {
+        if self.held_versions.runs.is_empty() && self.held_versions.outlived.is_empty() {
             return Ok(());
         }
-        let mut held = false;
+        let (mut held, mut outlived) = (false, false);
         let versions = self.held_versions.clone();
         self.each_row_of(Some(rec), cx, t, &[], |row| {
-            held |= matches!(row.get(pos), Some(Value::BigInteger(v)) if versions.get(*v).is_some());
+            if let Some(&Value::BigInteger(v)) = row.get(pos) {
+                held |= versions.get(v).is_some();
+                outlived |= versions.outlived(v);
+            }
             Ok(())
         })?;
+        if outlived {
+            return unsupported(OUTLIVED);
+        }
         if !held {
             return Ok(());
         }
@@ -520,6 +635,33 @@ const OUTLIVED: &str = "SystemRowVersion of a temporary row that outlived its se
 /// one is gone; with the table, such a buffer still reads the same held value, only unflagged.
 fn writer_of(r: &RecordState) -> (usize, Option<u64>) {
     (std::ptr::from_ref(r) as usize, r.temp_id.as_ref().map(|t| t.id()))
+}
+
+/// The first number [`Session::outlive_versions_above`] gives a value that outlived its notes: far above any row version a
+/// session hands out (`Session::next_row_version` counts up from the engine's restored version, one per write).
+const OUTLIVED_FROM: i64 = 1 << 62;
+
+/// Collects into `out` the record buffers value `v` holds: a Record, a RecordRef, the elements of an array and the globals of
+/// a codeunit instance, each instance and buffer once (`seen`: their addresses).
+fn record_buffers(v: &Value, seen: &mut std::collections::HashSet<usize>, out: &mut Vec<Rec>) {
+    let mut note = |r: &Rec| {
+        if seen.insert(Rc::as_ptr(r) as usize) {
+            out.push(r.clone());
+        }
+    };
+    match v {
+        Value::Record(r) => note(r),
+        Value::Library(k, l) if *k == al_builtins::library_kind::LibraryKind::RecordRef => {
+            if let Ok(al_builtins::value::LibraryValue::RecordRef(r)) = l.try_borrow().as_deref() {
+                note(r);
+            }
+        }
+        Value::Codeunit(rc) if seen.insert(Rc::as_ptr(rc) as usize) => {
+            rc.borrow().globals.iter().for_each(|g| record_buffers(g, seen, out));
+        }
+        Value::Array(items) => items.borrow().iter().for_each(|e| record_buffers(e, seen, out)),
+        _ => {}
+    }
 }
 
 fn store_refused(e: al_data::StoreError) -> Signal {
@@ -542,6 +684,7 @@ codeunit 50100 Keeper
     SingleInstance = true;
     var
         TempRow: Record Row temporary;
+        Db: Record Row;
     procedure Fill()
     begin
         TempRow.Init();
@@ -552,6 +695,57 @@ codeunit 50100 Keeper
     begin
         TempRow.Get('S');
         exit(TempRow.SystemRowVersion);
+    end;
+    procedure DbCopyIsDb(): Boolean
+    begin
+        Db.Init();
+        Db.Id := 'D1';
+        Db.Insert();
+        Db.Get('D1');
+        TempRow := Db;
+        exit((TempRow.SystemRowVersion = Db.SystemRowVersion) and (Db.SystemRowVersion > 0));
+    end;
+    procedure InitAfterDbCopyIsDb(): Boolean
+    begin
+        Db.Get('D1');
+        TempRow := Db;
+        TempRow.Init();
+        exit(TempRow.SystemRowVersion = Db.SystemRowVersion);
+    end;
+    procedure FreshWrite(): BigInteger
+    var
+        TempFresh: Record Row temporary;
+    begin
+        TempRow.DeleteAll();
+        TempRow := TempFresh;
+        TempRow.Init();
+        TempRow.Id := 'X';
+        TempRow.Insert();
+        exit(TempRow.SystemRowVersion);
+    end;
+    procedure CopyOut(): BigInteger
+    var
+        D2: Record Row;
+    begin
+        TempRow.Get('S');
+        D2 := TempRow;
+        exit(D2.SystemRowVersion);
+    end;
+    procedure InitOutlived(): BigInteger
+    begin
+        TempRow.Get('S');
+        TempRow.Init();
+        exit(TempRow.SystemRowVersion);
+    end;
+    procedure FilteredCount(): Integer
+    begin
+        TempRow.SetFilter(SystemRowVersion, '>0');
+        exit(TempRow.Count());
+    end;
+    procedure Sum(): Integer
+    begin
+        TempRow.CalcSums(SystemRowVersion);
+        exit(1);
     end;
 }
 "#;
@@ -577,10 +771,8 @@ codeunit 50100 Keeper
         matches!(r, Err(e) if format!("{e:?}").contains(OUTLIVED))
     }
 
-    /// The fresh row reads 0 in its own session; after the SingleInstance codeunit moved to the next session, its row
-    /// holds a row version no note of that session explains, and the read refuses.
-    #[test]
-    fn a_temporary_row_moved_to_the_next_session_refuses_its_row_version() {
+    /// Runs Fill in a first session and moves the SingleInstance codeunit to a second one.
+    fn moved() -> Session {
         let mut first = session();
         call(&mut first, "Fill").expect("Fill");
         assert!(matches!(
@@ -591,11 +783,42 @@ codeunit 50100 Keeper
         let mut second = Session::new(first.engine.clone());
         second.continue_temp_ids(&moved);
         second.adopt_single_instances(moved);
+        second
+    }
+
+    fn yes(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) -> bool {
+        matches!(r, Ok(al_builtins::value::Value::Boolean(true)))
+    }
+
+    /// The fresh row reads 0 in its own session; after the SingleInstance codeunit moved to the next session, its row
+    /// holds a row version no note of that session explains: the read refuses, so do a copy of it into a database record,
+    /// Init that keeps it, a filtered Count and CalcSums.
+    #[test]
+    fn a_temporary_row_moved_to_the_next_session_refuses_its_row_version() {
+        let mut second = moved();
         assert!(refused(call(&mut second, "Version")));
+        assert!(refused(call(&mut second, "CopyOut")));
+        assert!(refused(call(&mut second, "InitOutlived")));
+        assert!(refused(call(&mut second, "FilteredCount")));
+        assert!(refused(call(&mut second, "Sum")));
+    }
+
+    /// A database row copied into the moved table, also through Init, reads the database row's version
+    /// (TempRowVersionCopies.al Assign_DbToTemp :280, Init_AfterDbCopy); a fresh row the next session writes reads 0
+    /// (RecordPathsUnpinned.al:505-512).
+    #[test]
+    fn values_the_next_session_puts_into_the_moved_table_read_as_measured() {
+        let mut second = moved();
+        assert!(yes(call(&mut second, "DbCopyIsDb")));
+        assert!(yes(call(&mut second, "InitAfterDbCopyIsDb")));
+        assert!(matches!(
+            call(&mut second, "FreshWrite"),
+            Ok(al_builtins::value::Value::BigInteger(0))
+        ));
     }
 
     /// A restore of the session's data forgets the notes above the restored row version; the temporary row it leaves
-    /// refuses its row version.
+    /// refuses its row version, a copy of it into a database record, a filtered Count and CalcSums.
     #[test]
     fn a_temporary_row_a_restore_leaves_refuses_its_row_version() {
         let mut s = session();
@@ -603,6 +826,9 @@ codeunit 50100 Keeper
         call(&mut s, "Fill").expect("Fill");
         s.restore_baseline(&before);
         assert!(refused(call(&mut s, "Version")));
+        assert!(refused(call(&mut s, "CopyOut")));
+        assert!(refused(call(&mut s, "FilteredCount")));
+        assert!(refused(call(&mut s, "Sum")));
     }
 
     #[test]

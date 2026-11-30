@@ -1457,7 +1457,7 @@ impl Session {
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
-            held_versions: Default::default(),
+            held_versions: crate::records::temp_row_version::HeldVersions::starting_after(restored_row_version),
             showing_row_version: None,
             copy_company_insert: false,
             package_load: false,

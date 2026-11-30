@@ -540,6 +540,8 @@ pub struct MovedSingles {
     bindings: Vec<crate::dispatch::Binding>,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
+    /// The notes of the session's temporary row versions (records/temp_row_version.rs).
+    held: crate::records::temp_row_version::HeldVersions,
 }
 
 impl MovedSingles {
@@ -587,6 +589,7 @@ impl Session {
             next_temp: self.next_temp,
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
+            held: self.held_versions.clone(),
         }
     }
 
@@ -605,9 +608,10 @@ impl Session {
     pub fn adopt_single_instances(&mut self, moved: MovedSingles) {
         self.next_temp = self.next_temp.max(moved.next_temp);
         let moved_temps: Vec<u64> = moved.temps.keys().copied().collect();
+        let moved_singles: Vec<Rc<RefCell<Instance>>> = moved.singletons.values().cloned().collect();
         self.temps.extend(moved.temps);
-        // Their rows hold the earlier session's row versions (records/temp_row_version.rs).
-        self.temp_rows_outlive_notes(moved_temps);
+        // Their rows and records hold the earlier session's row versions (records/temp_row_version.rs).
+        self.held_versions_moved_in(moved.held, &moved_temps, &moved_singles);
         let _ = moved.unclaimed;
         // The globals of the single instances may hold records the earlier session marked as Blob sources.
         if !moved.singletons.is_empty() {

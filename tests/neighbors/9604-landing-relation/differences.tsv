@@ -11,5 +11,3 @@ LT NZ3 Tests::NewLine_LandingControlWithTableRelationRelatedRowStartsWithTyped_K
 # page-with-code steps and runs under their assumptions; both give Business Central's answer, measured on BC 29.1 (3 of 3).
 # The open is the cells' open (ListNewLineExtraCodeCodedPage.al:773 `OPEN;U.AGCR();`); a first SetValue on Value is no
 # landing write and ends the steps (`coded_line_before_set_value`).
-LT NZ3 Review Nb Tests::NewLine_LandingRelationOpenedFactBoxReadOKWithoutSetValue	ASSUMED list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded (the open of the page-with-code steps, corpus PR 1680, open: ListNewLineExtraCodeCodedLandingRelation.al:559; the result is BC's, ReviewNeighbors.al)
-LT NZ3 Review Nb Tests::NewLine_LandingRelationValueSetBeforeName	ASSUMED background-task-query-cache,list-new-line-extra-code-coded-landing-relation,list-new-line-extra-code-coded (the open of the page-with-code steps, corpus PR 1680, open: ListNewLineExtraCodeCodedLandingRelation.al:559; the first SetValue on Value ends them; the result is BC's, ReviewNeighbors.al)

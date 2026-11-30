@@ -1318,6 +1318,7 @@ impl Session {
         // A var parameter bound to a held SystemRowVersion that kept the value it read leaves the field
         // (records/temp_row_version.rs).
         if let ir::Place::Field(base, pos) = p
+            && self.holds_noted_row_versions()
             && let Ok(Value::Record(rc)) = self.read(base, f)
             && self.row_version_written_back(&rc.borrow(), *pos, &v)
         {

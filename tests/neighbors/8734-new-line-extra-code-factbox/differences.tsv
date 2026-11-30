@@ -19,21 +19,10 @@ LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordOnPageWithTriggersAndFactB
 LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:739
 LT NK More Tests::NewLine_AnotherTablesRowDeletedAfterSaveRecordOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:752
 # The save without an Update after it: main refused an earlier test of the codeunit while it ran; the step end takes it.
-LT NK More Tests::NewLine_SaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:701
-LT NK More Tests::NewLine_SaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:713
-LT NG Tests::NewLine_SaveRecordWithoutUpdate_RowBefore_ShowsAndSavesTheRow	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:713
 # The save, then a field of Rec set or a row of another table inserted or modified, with no Update: the same.
-LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:766
-LT NK More Tests::NewLine_FieldOfRecSetAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:778
-LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:791
-LT NK More Tests::NewLine_AnotherTableWrittenAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:803
-LT NK More Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:816
-LT NK More Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdateOnPageWithTriggersAndFactBox_RowBefore_LogsTheTriggers	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:829
 # After a save without Update, each in its own codeunit: Rec read again by its key (main answers it wrong) and a row of
 # another table modified run; a key field set, Rec moved to another row (main answers it wrong), and a key field set with a
 # write of another table are taken at the save, then refused at the validation end.
-LT NG Key Kept Tests::NewLine_RecFoundAgainAfterSaveRecordWithoutUpdate_KeepsTheRow	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:701
-LT NG Other Modified Tests::NewLine_AnotherTableModifiedAfterSaveRecordWithoutUpdate_ShowsAndSavesTheRow	PINNED tests/al-language/pages/currpage/ListNewLineExtraCodeFactbox.al:816
 LT NG Key Set Tests::NewLine_KeyFieldSetAfterSaveRecordWithoutUpdate_ChangesTheKey	REFUSED CurrPage.SaveRecord moved the page from its new line onto the row the table field inserted, and the validation ended without
 LT NG Key Moved Tests::NewLine_RecMovedAfterSaveRecordWithoutUpdate_RowBefore_ChangesTheRow	REFUSED CurrPage.SaveRecord moved the page from its new line onto the row the table field inserted, and the validation ended without
 LT NG Key Other Tests::NewLine_KeyFieldSetAndAnotherTableWrittenAfterSaveRecordWithoutUpdate_ChangesTheKey	REFUSED CurrPage.SaveRecord moved the page from its new line onto the row the table field inserted, and the validation ended without

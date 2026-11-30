@@ -485,7 +485,7 @@ impl Session {
         };
         match unchanged {
             Some(old) if !self.bulk_modify => {
-                if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
+                if let Some(i) = self.row_version_pos(t) {
                     rec.borrow_mut().fields[i] = old[i].clone();
                 }
                 None
@@ -520,7 +520,7 @@ impl Session {
         if fields.is_empty() {
             return Ok(());
         }
-        if t.fields.iter().all(|f| f.id != 2_000_000_005) {
+        if self.row_version_pos(t).is_none() {
             return unsupported(format!(
                 "an SQLTimestamp field of {}, a table without a row version",
                 t.name
@@ -553,7 +553,7 @@ impl Session {
         if fields.is_empty() || rec.borrow().temporary {
             return;
         }
-        if let Some(v) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
+        if let Some(v) = self.row_version_pos(t) {
             let mut r = rec.borrow_mut();
             let version = r.fields[v].clone();
             for &i in fields {
