@@ -19,22 +19,25 @@ pub(crate) struct RunCaller {
     at: usize,
     /// The instance of the routine that called `Run`.
     caller: Weak<RefCell<Instance>>,
-    /// The instance `Run` runs.
-    run: Weak<RefCell<Instance>>,
+    /// The instance `Run` runs; `None` for `Codeunit.Run(Id, ...)`, the form by id (`Codeunit.Run#3`): the frame at `at`
+    /// then runs the new instance.
+    run: Option<Weak<RefCell<Instance>>>,
     /// The Run's result is used (`if X.Run(...) then`).
     guarded: bool,
     /// The one variable of the calling routine that holds the instance run, declared as its codeunit ([`Held`]); `None`
     /// for the form by id.
     held: Option<Held>,
-    /// The Run is `Codeunit.Run(Id, ...)`, the form by id (`Codeunit.Run#3`); `run` is then empty: the frame at `at` runs
-    /// the new instance.
-    by_id: bool,
 }
 
 impl RunCaller {
     /// Whether this Run runs instance `rc` (never for the form by id).
     fn runs(&self, rc: &Rc<RefCell<Instance>>) -> bool {
-        self.run.upgrade().is_some_and(|x| Rc::ptr_eq(&x, rc))
+        self.ran().is_some_and(|x| Rc::ptr_eq(&x, rc))
+    }
+
+    /// The instance this Run runs, while it lives (never for the form by id).
+    fn ran(&self) -> Option<Rc<RefCell<Instance>>> {
+        self.run.as_ref().and_then(Weak::upgrade)
     }
 }
 
@@ -140,7 +143,8 @@ fn access(r: &al_ir::Routine) -> Option<Access> {
 /// "CNC Holder" (:349-419) holds the register (:352) and the owner (:353) in globals and runs the owner by
 /// `SalesPost.Run(TempHeader)` (:368) from its public `Post` (:360), called from the test codeunit; "CNC Owner"'s OnRun
 /// (:295-301) reaches its ClearAll through the local "RunWithCheck" (:303) and the local "ClearAllVariables" (:314-317).
-/// Each other row changes the facts of ClearSharedCodeunitNeverCalledShapes.al (at 03b9f669) its comment names.
+/// Each other row changes the facts its comment names: of ClearSharedCodeunitNeverCalledShapes.al (PR 1650: the first rows
+/// at 03b9f669, the rows of its review round at its merge) or of ClearSharedCodeunitCallPaths.al (PR 1723).
 const MEASURED: [Path; 18] = [
     // The base shape (NeverCalled_OwnerClearAll_EveryGlobal :470 to NeverCalled_OwnerRunsInOnRun_ThenHolderRuns :623).
     Path {
@@ -207,7 +211,8 @@ const MEASURED: [Path; 18] = [
     library(Held::RunningLocal, false, true, 2),
     // The test calls PostAndPrintInventoryActivity itself (Library_PostAndPrintDirect_OwnerWritesInOnRun :665).
     library(Held::RunningLocal, false, false, 0),
-    // A global of the library holds the holder (PostWithGlobalHolder :151, LibraryGlobalHolder_* :784 :804).
+    // A global of the library holds the holder (PostWithGlobalHolder :151, LibraryGlobalHolder_NeverCalled_OwnerWritesInOnRun
+    // :784; :804 is measured too, and refused: the register is called before the second ClearAll).
     library(Held::HolderGlobal, false, false, 0),
     // `if WhseActivityPost.Run(Row) then` (PostGuarded :167) after a Commit (LibraryGuarded_*_AfterCommit :1162 :1183).
     library(Held::RunningLocal, true, false, 0),
@@ -260,7 +265,7 @@ impl Session {
         f: &Frame,
     ) -> Result<Value, Signal> {
         let held = self.held_by(f, &rc, receiver);
-        let run = Rc::downgrade(&rc);
+        let run = Some(Rc::downgrade(&rc));
         self.noting_run(f, run, guarded, held, |s| {
             s.codeunit_run(
                 al_builtins::builtin_id::ids::CODEUNIT_RUN_1,
@@ -278,28 +283,26 @@ impl Session {
         guarded: bool,
         f: &Frame,
     ) -> Result<Value, Signal> {
-        self.noting_run(f, Weak::new(), guarded, None, |s| {
+        self.noting_run(f, None, guarded, None, |s| {
             s.codeunit_run(al_builtins::builtin_id::ids::CODEUNIT_RUN_3, None, values, guarded)
         })
     }
 
-    /// Runs `body` with the Run of `run` (empty: the form by id) from frame `f` noted in `run_callers`.
+    /// Runs `body` with the Run of `run` (`None`: the form by id) from frame `f` noted in `run_callers`.
     fn noting_run(
         &mut self,
         f: &Frame,
-        run: Weak<RefCell<Instance>>,
+        run: Option<Weak<RefCell<Instance>>>,
         guarded: bool,
         held: Option<Held>,
         body: impl FnOnce(&mut Session) -> Result<Value, Signal>,
     ) -> Result<Value, Signal> {
-        let by_id = run.strong_count() == 0;
         self.run_callers.push(RunCaller {
             at: self.call_stack.len(),
             caller: Rc::downgrade(&f.instance),
             run,
             guarded,
             held,
-            by_id,
         });
         let ran = body(self);
         self.run_callers.pop();
@@ -312,14 +315,8 @@ impl Session {
     /// result or another expression of the same instance.
     fn held_by(&self, f: &Frame, rc: &Rc<RefCell<Instance>>, receiver: Option<&al_ir::Arg>) -> Option<Held> {
         let globals = self.globals_holding(&f.instance, rc);
+        let locals = self.declared_locals_holding(f, rc);
         let r = &self.engine.program.objects[f.object].routines[f.routine];
-        let locals = f
-            .locals
-            .iter()
-            .zip(&r.locals)
-            .enumerate()
-            .filter(|&(i, (v, s))| i >= r.params && r.ret_local != Some(i) && holds(v, &s.ty, rc))
-            .count();
         let Some(al_ir::Arg::Ref(place)) = receiver else {
             return None;
         };
@@ -341,6 +338,14 @@ impl Session {
         }
     }
 
+    /// How many declared locals of frame `f` (not a parameter, not the return value) declared as `rc`'s codeunit hold `rc`.
+    pub(crate) fn declared_locals_holding(&self, f: &Frame, rc: &Rc<RefCell<Instance>>) -> usize {
+        let r = &self.engine.program.objects[f.object].routines[f.routine];
+        (f.locals.iter().zip(&r.locals).enumerate())
+            .filter(|&(i, (v, s))| i >= r.params && r.ret_local != Some(i) && holds(v, &s.ty, rc))
+            .count()
+    }
+
     /// Whether global `g` of `instance` is declared as `rc`'s codeunit and holds `rc`.
     fn global_holds(&self, instance: &Rc<RefCell<Instance>>, g: usize, rc: &Rc<RefCell<Instance>>) -> bool {
         let instance = instance.borrow();
@@ -352,16 +357,17 @@ impl Session {
             .is_some_and(|(v, d)| holds(v, &d.ty, rc))
     }
 
-    /// Whether the `ClearAll()` in `owner` that meets register instance `rc` runs in a call path corpus PR 1650 measures
-    /// ([`MEASURED`]): in the owner's OnRun trigger through a procedure ("RunWithCheck") and the local "ClearAllVariables",
-    /// with no event frame, each on the instance run; the OnRun entered by the statement form of `Run` of a codeunit
-    /// variable, its result not used, from a holder whose kind, entry and variable holding the owner are a measured row; and
+    /// Whether the `ClearAll()` in `owner` that meets register instance `rc` runs in a call path corpus PR 1650
+    /// (ClearSharedCodeunitNeverCalledShapes.al) or PR 1723 (ClearSharedCodeunitCallPaths.al) measures ([`MEASURED`]): in
+    /// the owner's OnRun trigger through a procedure ("RunWithCheck") and the local "ClearAllVariables", with no event frame,
+    /// each on the instance run; the OnRun entered by the statement form of `Run` of a codeunit variable, its result not
+    /// used, from a holder whose kind, entry and variable holding the owner are a measured row; and
     /// a global of that holder declared as the register's codeunit holds `rc`.
     pub(super) fn uncalled_tree_path(&self, owner: usize, rc: &Rc<RefCell<Instance>>) -> bool {
         let Some(run) = self.run_callers.last() else {
             return false;
         };
-        let (Some(holder), Some(ran), Some(held)) = (run.caller.upgrade(), run.run.upgrade(), run.held) else {
+        let (Some(holder), Some(ran), Some(held)) = (run.caller.upgrade(), run.ran(), run.held) else {
             return false;
         };
         let holder_object = holder.borrow().object as usize;
@@ -468,7 +474,7 @@ impl Session {
             && self.is_on_run(on_run, yes_no);
         let run = (self.run_callers.iter().rev().nth(2)).filter(|r| chain && r.at == on_run)?;
         let caller = on_run.checked_sub(1)?;
-        match (run.by_id, run.guarded, run.held) {
+        match (run.run.is_none(), run.guarded, run.held) {
             (true, guarded, None) if self.is_test_method_frame(caller) => Some(YesNoRun::TestById { guarded }),
             (false, false, Some(Held::RunningLocal)) if run.runs(yes_no) && self.is_test_method_frame(caller) => {
                 Some(YesNoRun::TestVariable)
@@ -481,12 +487,18 @@ impl Session {
     }
 
     /// Whether frame `s` is the posting preview's event subscriber that runs instance `yes_no`, as corpus PR 1723 has it
-    /// (ClearSharedCodeunitCallPaths.al): a local procedure with an EventSubscriber attribute of `yes_no`'s codeunit on
-    /// another instance ("CNP YesNo Prev".OnRunPreview :437-456), raised by an event (frame `s - 1`) from a local procedure
-    /// of a codeunit with no TableNo, no Subtype and not SingleInstance (RunPreview :482), called by a local procedure of it
-    /// with `[CommitBehavior(CommitBehavior::Error)]` (PreviewStart :469-480), called by a public procedure of it (Preview
-    /// :464), all three on one instance, called by a public procedure of `yes_no`'s codeunit on an instance other than
-    /// `yes_no` (Preview :398), called by the `[Test]` method.
+    /// (ClearSharedCodeunitCallPaths.al), every fact by equality:
+    /// - `s`: a local procedure with an EventSubscriber attribute of `yes_no`'s codeunit ("CNP YesNo Prev".OnRunPreview
+    ///   :437-456), a codeunit that states `EventSubscriberInstance = Manual` (:363),
+    ///   on an instance other than `yes_no` whose one binding `BindSubscription` of a declared local of frame `s - 5` made,
+    ///   `s - 5` running on another instance (Preview binds a new declared local, :398-405);
+    /// - `s - 1`: the event frame of a local procedure of the preview codeunit with exactly the attribute
+    ///   `[IntegrationEvent(false, false)]` (OnRunPreview :490-493);
+    /// - `s - 2`: a local procedure of a codeunit with no TableNo, no Subtype and not SingleInstance, with no CommitBehavior
+    ///   (RunPreview :482); `s - 3`: a local procedure of it with `[CommitBehavior(CommitBehavior::Error)]` (PreviewStart
+    ///   :469-480); `s - 4`: a public procedure of it with no CommitBehavior (Preview :464); all three on one instance;
+    /// - `s - 5`: a public procedure of `yes_no`'s codeunit on an instance other than `yes_no` (Preview :398);
+    /// - `s - 6`: the `[Test]` method.
     fn preview_subscriber(&self, s: usize, yes_no: &Rc<RefCell<Instance>>) -> bool {
         let Some(test) = s.checked_sub(6) else {
             return false;
@@ -499,24 +511,50 @@ impl Session {
             })
         };
         let subscriber = other_yes_no(s, Access::Local)
-            && at(s).is_some_and(|(_, _, r)| Session::has_attribute(r, "EventSubscriber"));
+            && self.engine.object_facts[object].manual_subscriber
+            && at(s)
+                .is_some_and(|(_, inst, r)| Session::has_attribute(r, "EventSubscriber") && self.bound_in(s - 5, inst));
         let preview = at(s - 4).filter(|(o, _, _)| self.owner_kind(*o) == Some(Owner::Plain));
         let chain = preview.is_some_and(|(o, inst, _)| {
             let same = |i: usize| self.frame_access_on(i, o, inst, false);
+            let commit = |i: usize| self.engine.routine_facts(o, self.call_stack[i].routine).commit_behavior;
             same(s - 4) == Some(Access::Public)
                 && same(s - 2) == Some(Access::Local)
                 && same(s - 3) == Some(Access::Local)
-                && self
-                    .engine
-                    .routine_facts(o, self.call_stack[s - 3].routine)
-                    .commit_behavior
-                    == Some(crate::transactions::CommitBehavior::Error)
+                && commit(s - 4).is_none()
+                && commit(s - 3) == Some(crate::transactions::CommitBehavior::Error)
+                && commit(s - 2).is_none()
+                && self.own_integration_event(s - 1, o)
         });
-        subscriber
-            && self.call_stack.get(s - 1).is_some_and(|f| f.event)
-            && chain
-            && other_yes_no(s - 5, Access::Public)
-            && self.is_test_method_frame(test)
+        subscriber && chain && other_yes_no(s - 5, Access::Public) && self.is_test_method_frame(test)
+    }
+
+    /// Whether the instance at address `inst` has one binding, made by `BindSubscription` of a declared local in frame `i`,
+    /// which runs on an instance other than `inst`.
+    fn bound_in(&self, i: usize, inst: *const RefCell<Instance>) -> bool {
+        let mut bindings = (self.events.bindings.iter())
+            .filter(|b| b.instance.upgrade().is_some_and(|x| std::ptr::eq(Rc::as_ptr(&x), inst)));
+        let frame = self.call_stack.get(i).map(|f| f.instance);
+        match (bindings.next(), bindings.next(), frame) {
+            (Some(b), None, Some(own)) => b.bound_in.is_some_and(|by| {
+                by.frame == i && std::ptr::eq(by.binder, own) && by.declared_local && !std::ptr::eq(own, inst)
+            }),
+            _ => false,
+        }
+    }
+
+    /// Whether frame `i` is the event frame of a local procedure of codeunit `o` whose one attribute is
+    /// `[IntegrationEvent(false, false)]`.
+    fn own_integration_event(&self, i: usize, o: usize) -> bool {
+        use al_ir::Const::Boolean;
+        let Some(frame) = self.call_stack.get(i).filter(|f| f.event && self.frames[i] == o) else {
+            return false;
+        };
+        let r = &self.engine.program.objects[o].routines[frame.routine];
+        access(r) == Some(Access::Local)
+            && !r.is_trigger
+            && matches!(&r.attributes[..], [a] if a.name.eq_ignore_ascii_case("IntegrationEvent")
+                && a.args == [Boolean(false), Boolean(false)])
     }
 
     /// The facts of the "Library - Warehouse" codeunit instance `library` that runs the holder from frame `below`

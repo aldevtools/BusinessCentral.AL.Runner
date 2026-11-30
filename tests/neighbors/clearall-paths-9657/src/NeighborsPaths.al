@@ -177,6 +177,246 @@ codeunit 88445 "CNN YesNo NoCB"
     end;
 }
 
+// Preview neighbors of path (18) (review round 1): the preview codeunit of corpus PR 1723 with one publisher per shape. Shape
+// 1 raises the local integration event a StaticAutomatic subscriber listens to; 2 the local integration event of the manual
+// subscriber bound on the caller's instance; 3 the public integration event of another codeunit; 4 a local business event.
+codeunit 88446 "CNN Preview Shapes"
+{
+    procedure Preview(Subscriber: Variant; RecVar: Variant; Shape: Integer)
+    begin
+        PreviewStart(Subscriber, RecVar, Shape);
+    end;
+
+    [CommitBehavior(CommitBehavior::Error)]
+    local procedure PreviewStart(Subscriber: Variant; RecVar: Variant; Shape: Integer)
+    begin
+        RunPreview(Subscriber, RecVar, Shape);
+        Error('');
+    end;
+
+    local procedure RunPreview(Subscriber: Variant; RecVar: Variant; Shape: Integer): Boolean
+    var
+        Other: Codeunit "CNN Other Publisher";
+        Result: Boolean;
+    begin
+        case Shape of
+            1:
+                OnRunPreviewStatic(Result, Subscriber, RecVar);
+            2:
+                OnRunPreviewCaller(Result, Subscriber, RecVar);
+            3:
+                Other.OnRunPreviewOther(Result, Subscriber, RecVar);
+            4:
+                OnRunPreviewBusiness(Result, Subscriber, RecVar);
+        end;
+        exit(Result);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRunPreviewStatic(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRunPreviewCaller(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    begin
+    end;
+
+    [BusinessEvent(false)]
+    local procedure OnRunPreviewBusiness(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    begin
+    end;
+}
+
+// The publisher of shape 3: a public integration event of a codeunit other than the preview codeunit, raised by RunPreview.
+codeunit 88447 "CNN Other Publisher"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnRunPreviewOther(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    begin
+    end;
+}
+
+// The preview codeunit of corpus PR 1723 with [CommitBehavior(CommitBehavior::Ignore)] on RunPreview, and a second public
+// entry PreviewIgnored with [CommitBehavior(CommitBehavior::Ignore)] itself.
+codeunit 88439 "CNN Preview Ignore"
+{
+    procedure Preview(Subscriber: Variant; RecVar: Variant)
+    begin
+        PreviewStart(Subscriber, RecVar);
+    end;
+
+    [CommitBehavior(CommitBehavior::Ignore)]
+    procedure PreviewIgnored(Subscriber: Variant; RecVar: Variant)
+    begin
+        PreviewStart(Subscriber, RecVar);
+    end;
+
+    [CommitBehavior(CommitBehavior::Error)]
+    local procedure PreviewStart(Subscriber: Variant; RecVar: Variant)
+    begin
+        RunPreview(Subscriber, RecVar);
+        Error('');
+    end;
+
+    [CommitBehavior(CommitBehavior::Ignore)]
+    local procedure RunPreview(Subscriber: Variant; RecVar: Variant): Boolean
+    var
+        Result: Boolean;
+    begin
+        OnRunPreview(Result, Subscriber, RecVar);
+        exit(Result);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRunPreview(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    begin
+    end;
+}
+
+// The manual yes/no preview shape subscribed to shapes 2 to 4 and to "CNN Preview Ignore". Preview binds a new declared local,
+// as in the corpus, except for shape 2, where the test bound the instance Preview runs on, and shape 6, where Preview binds a
+// global. Shape 5 calls "CNN Preview Ignore".Preview, shape 7 its PreviewIgnored.
+codeunit 88448 "CNN YesNo Shapes"
+{
+    TableNo = "CKK Row";
+    EventSubscriberInstance = Manual;
+
+    var
+        WhseActivityPost: Codeunit "CNC Holder Real";
+        BoundYesNo: Codeunit "CNN YesNo Shapes";
+
+    trigger OnRun()
+    begin
+        Code(Rec);
+    end;
+
+    local procedure Code(var Row: Record "CKK Row")
+    begin
+        SetParamsAndRunWhseActivityPost(Row);
+    end;
+
+    local procedure SetParamsAndRunWhseActivityPost(var Row: Record "CKK Row")
+    begin
+        WhseActivityPost.SetMode(1, false);
+        WhseActivityPost.Run(Row);
+    end;
+
+    procedure Preview(var Row: Record "CKK Row"; Shape: Integer)
+    var
+        WhseActPostYesNo: Codeunit "CNN YesNo Shapes";
+        GenJnlPostPreview: Codeunit "CNN Preview Shapes";
+        IgnorePreview: Codeunit "CNN Preview Ignore";
+    begin
+        case Shape of
+            2:
+                GenJnlPostPreview.Preview(WhseActPostYesNo, Row, 2);
+            5:
+                begin
+                    BindSubscription(WhseActPostYesNo);
+                    IgnorePreview.Preview(WhseActPostYesNo, Row);
+                end;
+            6:
+                begin
+                    BindSubscription(BoundYesNo);
+                    GenJnlPostPreview.Preview(BoundYesNo, Row, 2);
+                end;
+            7:
+                begin
+                    BindSubscription(WhseActPostYesNo);
+                    IgnorePreview.PreviewIgnored(WhseActPostYesNo, Row);
+                end;
+            else begin
+                BindSubscription(WhseActPostYesNo);
+                GenJnlPostPreview.Preview(WhseActPostYesNo, Row, Shape);
+            end;
+        end;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CNN Preview Shapes", 'OnRunPreviewCaller', '', false, false)]
+    local procedure OnRunPreviewCaller(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    var
+        Row: Record "CKK Row" temporary;
+        WhseActPostYesNo: Codeunit "CNN YesNo Shapes";
+    begin
+        Row.Copy(RecVar, true);
+        Result := WhseActPostYesNo.Run(Row);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CNN Other Publisher", 'OnRunPreviewOther', '', false, false)]
+    local procedure OnRunPreviewOther(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    var
+        Row: Record "CKK Row" temporary;
+        WhseActPostYesNo: Codeunit "CNN YesNo Shapes";
+    begin
+        Row.Copy(RecVar, true);
+        Result := WhseActPostYesNo.Run(Row);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CNN Preview Shapes", 'OnRunPreviewBusiness', '', false, false)]
+    local procedure OnRunPreviewBusiness(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    var
+        Row: Record "CKK Row" temporary;
+        WhseActPostYesNo: Codeunit "CNN YesNo Shapes";
+    begin
+        Row.Copy(RecVar, true);
+        Result := WhseActPostYesNo.Run(Row);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CNN Preview Ignore", 'OnRunPreview', '', false, false)]
+    local procedure OnRunPreviewIgnore(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    var
+        Row: Record "CKK Row" temporary;
+        WhseActPostYesNo: Codeunit "CNN YesNo Shapes";
+    begin
+        Row.Copy(RecVar, true);
+        Result := WhseActPostYesNo.Run(Row);
+    end;
+}
+
+// The yes/no preview shape with a StaticAutomatic subscriber (no EventSubscriberInstance), subscribed to shape 1.
+codeunit 88450 "CNN YesNo Static"
+{
+    TableNo = "CKK Row";
+
+    var
+        WhseActivityPost: Codeunit "CNC Holder Real";
+
+    trigger OnRun()
+    begin
+        Code(Rec);
+    end;
+
+    local procedure Code(var Row: Record "CKK Row")
+    begin
+        SetParamsAndRunWhseActivityPost(Row);
+    end;
+
+    local procedure SetParamsAndRunWhseActivityPost(var Row: Record "CKK Row")
+    begin
+        WhseActivityPost.SetMode(1, false);
+        WhseActivityPost.Run(Row);
+    end;
+
+    procedure Preview(var Row: Record "CKK Row")
+    var
+        WhseActPostYesNo: Codeunit "CNN YesNo Static";
+        GenJnlPostPreview: Codeunit "CNN Preview Shapes";
+    begin
+        GenJnlPostPreview.Preview(WhseActPostYesNo, Row, 1);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CNN Preview Shapes", 'OnRunPreviewStatic', '', false, false)]
+    local procedure OnRunPreviewStatic(var Result: Boolean; Subscriber: Variant; RecVar: Variant)
+    var
+        Row: Record "CKK Row" temporary;
+        WhseActPostYesNo: Codeunit "CNN YesNo Static";
+    begin
+        Row.Copy(RecVar, true);
+        Result := WhseActPostYesNo.Run(Row);
+    end;
+}
+
 codeunit 88449 "CNN Path Neighbors"
 {
     Subtype = Test;
@@ -314,5 +554,90 @@ codeunit 88449 "CNN Path Neighbors"
         Header(Row);
         Commit();
         asserterror YesNo.Preview(Row);
+    end;
+
+    // Path (18) with a StaticAutomatic subscriber: no BindSubscription, the subscriber runs on an instance of its own.
+    [Test]
+    procedure Preview_StaticSubscriber()
+    var
+        YesNo: Codeunit "CNN YesNo Static";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.Preview(Row);
+    end;
+
+    // Path (18) with the subscriber bound on the instance that calls the preview (the test binds it), not a new one.
+    [Test]
+    procedure Preview_SubscriberOnCallerInstance()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        BindSubscription(YesNo);
+        asserterror YesNo.Preview(Row, 2);
+    end;
+
+    // Path (18) with the event a public integration event of another codeunit, raised by RunPreview.
+    [Test]
+    procedure Preview_PublisherInOtherCodeunit()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.Preview(Row, 3);
+    end;
+
+    // Path (18) with the event a local business event of the preview codeunit.
+    [Test]
+    procedure Preview_BusinessEvent()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.Preview(Row, 4);
+    end;
+
+    // Path (18) with [CommitBehavior(CommitBehavior::Ignore)] on RunPreview.
+    [Test]
+    procedure Preview_RunPreviewCommitIgnore()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.Preview(Row, 5);
+    end;
+
+    // Path (18) with Preview binding a global of the yes/no codeunit, not a new declared local.
+    [Test]
+    procedure Preview_BindsGlobal()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.Preview(Row, 6);
+    end;
+
+    // Path (18) with [CommitBehavior(CommitBehavior::Ignore)] on the preview codeunit's public procedure.
+    [Test]
+    procedure Preview_PublicPreviewCommitIgnore()
+    var
+        YesNo: Codeunit "CNN YesNo Shapes";
+        Row: Record "CKK Row" temporary;
+    begin
+        Header(Row);
+        Commit();
+        asserterror YesNo.Preview(Row, 7);
     end;
 }
