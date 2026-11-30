@@ -822,6 +822,11 @@ impl Session {
         if op.is_filter_group() {
             return Ok(Group1Use::Own);
         }
+        // FieldNo reads metadata only: its answer is the same with any group 1 state (FieldNoGlobalFilter.al, corpus PR 1751).
+        if matches!(op, Group1Op::Record(RecordOp::FieldNo)) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldNoIgnoresGlobalFilterGroupOne);
+            return Ok(Group1Use::Own);
+        }
         let (temporary, own, group, view_measured) = {
             let r = rec.borrow();
             (
