@@ -886,8 +886,9 @@ fn own_session_open_code_after_the_login_that_reads_its_table_refuses_the_codeun
     );
 }
 
-/// The partner app with a table `Log Row` whose key is an AutoIncrement field; its subscriber adds a row of it and a row
-/// of `Other` (the shape of a change log a partner login turns on, al-runner issue 9699).
+/// The partner app with tables `Log Row` and `Unique Log` (a unique secondary key) whose keys are AutoIncrement fields;
+/// its subscriber adds a row to each and to `Other` (the shape of a change log a partner login turns on, al-runner issue
+/// 9699).
 fn run_appends(tests: &str) -> OutcomesAndHits {
     let login = "var L: Record \"Log Row\"; U: Record \"Unique Log\"; O: Record Other; begin L.Note := 'login'; L.Insert(); U.Note := 'login' + Format(U.Count()); if U.Insert() then; O.No := Format(O.Count()); if O.Insert() then; end;";
     let dep2 = format!(
@@ -923,8 +924,9 @@ const APPEND_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnI
         [Test] procedure KeyedInsert() var O: Record Other; begin O.No := 'Z'; O.Insert(); end; }";
 
 // An Insert whose key the AutoIncrement counter gave, into a table the partner login wrote, reads none of its rows
-// (`PartnerLogin::test_hit`): the test runs, clean, by Record (with and without its triggers) and by RecordRef. Every other access of that table, a unique
-// key's check, a key the test chose and a table without such a key keep main's refusal.
+// (`PartnerLogin::test_hit`): the test runs, clean, by Record (with and without its triggers) and by RecordRef. Every
+// other access of that table, a unique key's check, a key the test chose and a table without such a key keep main's
+// refusal.
 #[test]
 fn an_append_to_a_table_the_partner_login_wrote_runs_and_other_accesses_stay_refused() {
     let (o, hits) = run_appends(APPEND_TESTS);

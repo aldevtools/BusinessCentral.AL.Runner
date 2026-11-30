@@ -161,16 +161,14 @@ impl PartnerLogin {
         self.tables.iter().chain(&self.group1)
     }
 
-    /// After a test that began, of the tables it touched (`hits`), the first one they wrote and it touched other than by
-    /// an append (`read`, al-data `append_watch.rs`). An append is an Insert whose key the AutoIncrement counter gave
+    /// After a test that began, of the tables it touched other than by an append (`read`, al-data `append_watch.rs`), the
+    /// first one they wrote. An append is an Insert whose key the AutoIncrement counter gave
     /// (corpus record/TestAutoIncrementContracts.al:20-28) and that inserted its row: of their rows it learns only that
     /// none holds its key, which holds without them too, and the counter it took from is the same whether BC kept their
     /// rows or rolled them back (a rollback does not set it back, IsolProbeAfterRollback.Codeunit.al:82-92). What runs
     /// around the Insert (its triggers and events, a later read) touches the table through accesses of its own.
-    pub fn test_hit(&self, hits: &BTreeSet<u32>, read: &BTreeSet<u32>) -> Option<u32> {
-        hits.iter()
-            .find(|t| self.tables.contains(t) && read.contains(t))
-            .copied()
+    pub fn test_hit(&self, read: &BTreeSet<u32>) -> Option<u32> {
+        read.iter().find(|t| self.tables.contains(t)).copied()
     }
 
     /// After a step of theirs: the code that runs after it in the session open reads what they left. Opens the store's

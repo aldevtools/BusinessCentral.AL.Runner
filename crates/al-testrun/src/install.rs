@@ -1385,7 +1385,7 @@ impl CompanyOpenWrites {
         if !self.own_login.is_disjoint(hits) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoginOwnRegistrationReadsAlone);
         }
-        let partner = self.partner_login.test_hit(hits, read);
+        let partner = self.partner_login.test_hit(read);
         (hits.iter())
             .find(|t| {
                 self.tables.contains(t)
