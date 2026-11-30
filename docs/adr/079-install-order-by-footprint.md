@@ -307,9 +307,9 @@ rule. `CompanyProperty` joins `System`, `Database`, `Blob` and `Query` as a rece
   meets them. The app manifests it reads do not change with the install order. It joins the module info reads
   `GetModuleInfo`, `GetCurrentModuleInfo` and `GetCallerModuleInfo` (`NAVAPP_KEPT_METHODS`).
 
-### Clarification (Proposed, al-runner issue 6924): app resource reads and the xmlport import
+### Clarification (Accepted 2026-11-30, al-runner issue 6924): app resource reads and the xmlport import
 
-Status: Proposed; the maintainer accepts or rejects it on the pull request.
+Status: Accepted (owner, 2026-11-30).
 
 This adds seven methods to the kept builtins of the clarification "Decision 1, kept builtins" of 2026-11-23, each by
 decision 1's own rule. `Xmlport` joins the receivers kept by method. It changes no other rule.
