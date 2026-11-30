@@ -137,6 +137,24 @@ fn the_area_issues_follow_only_an_opened_bump_pull_request() {
     );
 }
 
+/// The close pass reads the registry of main: the binary built from the main checkout, before the bump runs (the
+/// bump edits the tree), and it is the only closer of area issues.
+#[test]
+fn the_area_issues_are_closed_only_by_the_registry_of_main() {
+    let w = code(&workflow());
+    let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
+    let close = at(r#"python3 -I tools/corpus_bump_area_issues.py --close-served "$RUNNER_TEMP/registry.txt""#);
+    assert!(
+        at("cargo build --release -p al-test-cli") < at("--list-assumptions > "),
+        "{w}"
+    );
+    assert!(
+        at("--list-assumptions > ") < close && close < at("tools/corpus_bump_bot.sh bump"),
+        "{w}"
+    );
+    assert_eq!(w.matches("--close-served").count(), 1, "{w}");
+}
+
 #[test]
 fn no_workflow_token_gets_contents_write() {
     let w = workflow();

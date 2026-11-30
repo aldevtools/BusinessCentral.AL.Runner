@@ -12,8 +12,8 @@
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
 #       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081;
 #       after the awaiting check, whose BLOCK verdicts the table reads), the awaiting assumptions (rewriting
-#       metrics/awaiting-pending.txt, removing the entries whose removal is automatic; the workflow opens, updates or
-#       closes one runner issue per area of tests not run yet once the pull request is open), the
+#       metrics/awaiting-pending.txt, removing the entries whose removal is automatic; the workflow opens and updates
+#       one runner issue per area of tests not run yet once the pull request is open), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
 #       (tools/corpus_bump_report.py) and commits with `commit`. What needs judgment does not stop it: the
 #       body lists it. It exits nonzero only when the bump itself or the commit is refused.

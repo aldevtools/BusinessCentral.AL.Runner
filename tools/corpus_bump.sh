@@ -148,8 +148,8 @@ pending_file="$(mktemp)"
 # --apply-removals removes the entry by itself when its removal is automatic (awaiting_remove.rs: the entry sets
 # awaited_cover_gates and is named only by one-line marks and citation tokens); else it prints the edits and why, and
 # the check fails; awaited tests that do not run yet are serving pending: the entry stays,
-# metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens,
-# updates or closes one runner issue per area from the "pending-serve <area>:" lines, after the bump commits (the
+# metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens
+# and updates one runner issue per area from the "pending-serve <area>:" lines, after the bump commits (the
 # script prints the command; the bot path, CORPUS_BUMP_LISTS=0, runs it in its workflow once the pull request is
 # open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the assumptions the new pin
 # contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step it runs after it.

@@ -1,6 +1,7 @@
 //! `tools/corpus_bump_area_issues.py` (ADR-081 decision 2): one runner issue per area for the awaited tests that do
-//! not run yet, found by its stable title and updated, or opened; the open issue of an area with nothing pending at the
-//! pin is closed; `--dry-run` only prints. A fake `gh` logs its calls.
+//! not run yet, found by its stable title and updated, or opened (the pull request step never closes); `--close-served`
+//! closes an open area issue only when every assumption id named in its body is gone from the registry of main;
+//! `--dry-run` only prints. A fake `gh` logs its calls.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,14 +17,14 @@ pending-serve records: \"REC Y\"/Two, \"REC Y\"/Three (assumption `b`)\n\
 pending-serve streams: \"STR Z\"/Four (assumption `c`)\n";
 
 /// A fake `gh` that logs each call and its stdin, and lists three open issues: the streams area, a title that only
-/// starts like one, and the pages area, which has nothing pending.
+/// starts like one, and the pages area. `issue view N` prints the file `view-N` of the directory.
 fn fake_gh(dir: &Path) -> PathBuf {
     let gh = dir.join("gh");
     let d = dir.display();
     std::fs::write(
         &gh,
         format!(
-            "#!/bin/sh\necho \"$*\" >> {d}/calls\ncase \"$*\" in\n  *\"issue list\"*) echo '[{{\"number\": 42, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081)\"}}, {{\"number\": 43, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081) old\"}}, {{\"number\": 44, \"title\": \"Serve the awaited corpus tests of area pages (ADR-081)\"}}]';;\n  *) cat >> {d}/bodies;;\nesac\n"
+            "#!/bin/sh\necho \"$*\" >> {d}/calls\ncase \"$*\" in\n  *\"issue list\"*) echo '[{{\"number\": 42, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081)\"}}, {{\"number\": 43, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081) old\"}}, {{\"number\": 44, \"title\": \"Serve the awaited corpus tests of area pages (ADR-081)\"}}]';;\n  *\"issue view\"*) cat {d}/view-$3;;\n  *) cat >> {d}/bodies;;\nesac\n"
         ),
     )
     .unwrap();
@@ -57,13 +58,13 @@ fn run_on(dir: &Path, args: &[&str], pending_text: &str) -> (i32, String) {
 }
 
 #[test]
-fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one() {
+fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one_and_none_is_closed() {
     let dir = tempfile::tempdir().unwrap();
     let (code, out) = run(dir.path(), &["--pin", PIN]);
     assert_eq!(code, 0, "{out}");
     let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
     let calls: Vec<&str> = calls.lines().collect();
-    assert_eq!(calls.len(), 4, "{calls:#?}");
+    assert_eq!(calls.len(), 3, "{calls:#?}");
     assert!(
         calls[0].starts_with("issue list --repo aldevtools/BusinessCentral.AL.Runner --state open"),
         "{calls:#?}"
@@ -77,11 +78,7 @@ fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one() {
         calls[2],
         "issue create --repo aldevtools/BusinessCentral.AL.Runner --title Serve the awaited corpus tests of area records (ADR-081) --body-file -"
     );
-    // The pages area has nothing pending at this pin: its issue is closed. Issue 43 is not an area title.
-    assert_eq!(
-        calls[3],
-        "issue close 44 --repo aldevtools/BusinessCentral.AL.Runner --comment None pending at corpus pin 0123456789ab: the bump served or removed every awaited test of area pages."
-    );
+    // An area with nothing pending at this pin keeps its issue: only the registry of main closes one.
     let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
     assert!(
         bodies.contains("- `\"REC Y\"/Two`, `\"REC Y\"/Three` (assumption `b`)"),
@@ -100,7 +97,7 @@ fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one() {
     );
     assert!(out.contains("opened: records"), "{out}");
     assert!(out.contains("updated: streams #42"), "{out}");
-    assert!(out.contains("closed: pages #44"), "{out}");
+    assert!(!out.contains("closed"), "{out}");
     assert!(bodies.contains("at corpus pin 0123456789ab"), "{bodies}");
 }
 
@@ -128,19 +125,86 @@ fn a_dry_run_only_prints() {
     );
 }
 
-/// Nothing pending at the pin: every open area issue is closed, none opened.
+/// A registry listing (`al-test-cli --list-assumptions`): an id line per entry, its text indented below.
+const REGISTRY: &str = "still-there  (not hit in the last run)\n    assumed: text\nother  (not hit in the last run)\n";
+
+/// Run `--close-served` with the issue bodies of streams (42) and pages (44).
+fn close(dir: &Path, registry: &str, streams: &str, pages: &str) -> (i32, String) {
+    std::fs::write(dir.join("view-42"), format!("{{\"body\": \"{streams}\"}}")).unwrap();
+    std::fs::write(dir.join("view-44"), format!("{{\"body\": \"{pages}\"}}")).unwrap();
+    let reg = dir.join("registry.txt");
+    std::fs::write(&reg, registry).unwrap();
+    let out = Command::new("python3")
+        .arg("-I")
+        .arg(script())
+        .arg("--close-served")
+        .arg(&reg)
+        .env("CORPUS_BUMP_GH", fake_gh(dir))
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (out.status.code().unwrap_or(-1), text)
+}
+
+fn calls(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+/// An aborted `--list-assumptions` (no id line) closes nothing and calls nothing: an empty registry is not "gone".
 #[test]
-fn no_pending_line_closes_every_open_area_issue() {
+fn an_empty_registry_closes_nothing_and_fails() {
     let dir = tempfile::tempdir().unwrap();
-    let (code, out) = run_on(
+    let (code, out) = close(
         dir.path(),
-        &["--pin", PIN],
-        "assumption `a`: the pin landed: remove the assumption\n",
+        "error: no cache\n",
+        "- x (assumption `gone`)",
+        "- y (assumption `gone`)",
+    );
+    assert_ne!(code, 0, "{out}");
+    assert!(calls(dir.path()).is_empty(), "{:#?}", calls(dir.path()));
+}
+
+/// Every id of the body must be gone: one id still in the registry (a BLOCK entry, an aborted bump, a bump pull
+/// request closed unmerged all leave it there) keeps the issue open, and so does a body that names no id.
+#[test]
+fn an_issue_closes_only_when_every_id_of_its_body_is_gone_from_the_registry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (code, out) = close(
+        dir.path(),
+        REGISTRY,
+        "- `a` (assumption `gone`)\\n- `b` (assumption `still-there`)",
+        "- `c` (assumption `gone`)\\n- `d` (assumption `gone-too`)",
     );
     assert_eq!(code, 0, "{out}");
-    let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
-    let calls: Vec<&str> = calls.lines().collect();
-    assert_eq!(calls.len(), 3, "{calls:#?}");
-    assert!(calls[1].starts_with("issue close 42 "), "{calls:#?}");
-    assert!(calls[2].starts_with("issue close 44 "), "{calls:#?}");
+    let c = calls(dir.path());
+    let closes: Vec<&String> = c.iter().filter(|l| l.starts_with("issue close")).collect();
+    assert_eq!(closes.len(), 1, "{c:#?}");
+    assert!(
+        closes[0].starts_with("issue close 44 --repo aldevtools/BusinessCentral.AL.Runner --comment "),
+        "{c:#?}"
+    );
+    assert!(
+        out.contains("closed: pages #44") && !out.contains("closed: streams"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_body_without_an_id_stays_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let (code, out) = close(dir.path(), REGISTRY, "no ids here", "none either");
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        !calls(dir.path()).iter().any(|l| l.starts_with("issue close")),
+        "{:#?}",
+        calls(dir.path())
+    );
 }

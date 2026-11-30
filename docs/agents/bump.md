@@ -56,9 +56,10 @@ not-passing line for a case the base oracle had: PR CI fails it (exit 6). Shut a
 its own, with the owner's OK. An awaited assumption whose tests all pass is
 removed by the tool when its removal is automatic (`awaited_cover_gates`, marks and tokens only); else the
 check prints the edits and why. Awaited tests that do not run yet get one runner issue per area
-(`tools/corpus_bump_area_issues.py --pin SHA FILE`, `--dry-run` only prints); the issue of an area with nothing
-pending is closed. The bot runs it once its pull request is open; the hand bump prints the command: run it after the
-commit.
+(`tools/corpus_bump_area_issues.py --pin SHA FILE`, `--dry-run` only prints). That step opens and updates; it never
+closes. An area issue is closed by `--close-served REGISTRY` (the bot workflow runs it before the bump) only when every
+assumption id of its body is gone from the assumption registry of main. The bot runs the open step once its pull
+request is open; the hand bump prints the command: run it after the commit.
 
 A bump from a corpus run also checks where each result came from (ADR-077,
 `tools/corpus_bump_provenance.py`, also in `--dry-run`). The run must be green

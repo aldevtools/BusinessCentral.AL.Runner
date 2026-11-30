@@ -43,7 +43,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-      # ADR-081 decision 2: tools/corpus_bump_area_issues.py opens, updates or closes one runner issue per area.
+      # ADR-081 decision 2: tools/corpus_bump_area_issues.py opens and updates one runner issue per area, and closes the issue whose assumptions are all gone from main.
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -99,6 +99,14 @@ jobs:
         if: steps.free.outputs.go == 'true'
         uses: ./.github/actions/bc-artifacts
 
+      # ADR-081 decision 2: an area issue is closed only when every assumption id of its body is gone from the registry
+      # of main. This binary is main's build (the checkout is main, the bump has not run).
+      - name: Close the area issues whose assumptions are gone from main
+        if: steps.free.outputs.go == 'true'
+        run: |
+          ./target/release/al-test-cli --root . --list-assumptions > "$RUNNER_TEMP/registry.txt"
+          python3 -I tools/corpus_bump_area_issues.py --close-served "$RUNNER_TEMP/registry.txt"
+
       - name: Bump
         id: bump
         if: steps.free.outputs.go == 'true'
@@ -129,5 +137,5 @@ jobs:
             echo "::error::$BRANCH is pushed, but the pull request could not be opened. The workflow token needs the repository setting 'Allow GitHub Actions to create and approve pull requests'."
             exit 1
           fi
-          # ADR-081 decision 2: the area issues follow only a bump that committed and opened its pull request.
+          # ADR-081 decision 2: the area issues are opened and updated only for a bump that committed and opened its pull request.
           python3 -I tools/corpus_bump_area_issues.py --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt"
