@@ -16,12 +16,15 @@ const PROBE: &str =
 /// The neighbor just past the cells, with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-array-element-control/src/Neighbors.al");
 
-/// Every cell passes, flagged with the new entry: the repro, the control without its CaptionClass, and the element set in
-/// OnAfterGetRecord, which the control shows.
+/// The neighbors the review of PR 9693 asks for, each with BC's answer (BC 29.1).
+const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-array-element-control/src/ReviewNeighbors.al");
+
+/// Every cell passes, flagged with the new entry: the repro, the control without its CaptionClass, the element set in
+/// OnAfterGetRecord, which the control shows, and (review of PR 9693) a ToolTip on the control, arrays of Text[30], and both.
 #[test]
 fn issue_9655_array_element_cells() {
     let o = super::outside_fb_8712::outcomes(PROBE, "LT NZ7 Tests");
-    assert_eq!(o.len(), 3);
+    assert_eq!(o.len(), 6);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
         for id in [
@@ -47,5 +50,22 @@ fn issue_9655_array_element_neighbors() {
             ),
             _ => panic!("{name}: {r:?}"),
         }
+    }
+}
+
+/// An array-element control without Editable = false or with a Caption, a binding that compares the element, and an array of
+/// Decimal keep main's refusal at the landing's refresh (review of PR 9693, 2026-11-30 09:17Z).
+#[test]
+fn issue_9693_review_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ7 Review Nb Tests");
+    assert_eq!(o.len(), 4);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        assert!(
+            why.starts_with("CurrPage.Update on a page that shows no row"),
+            "{name}: {why}"
+        );
     }
 }

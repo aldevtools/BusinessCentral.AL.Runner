@@ -193,11 +193,17 @@ impl Session {
             };
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
-                // A read-only control bound to an element of an array of the page has only its setter (issue 9655).
+                // A read-only control bound to an element of an array of the page has only its setter (issue 9655), and only the
+                // properties the cells give it: ApplicationArea, Editable = false, and a CaptionClass (:688) or a ToolTip (:772)
+                // (review of al-runner PR 9693, 2026-11-30 09:17Z).
                 ir::ControlKind::Field if wide && Self::coded_array_element_binding(&engine, object, c) => {
-                    props(&["applicationarea", "editable"], Place::HostField)
+                    c.props.iter().all(|(k, v)| match k.as_str() {
+                        "applicationarea" | "tooltip" => matches!(v, ir::PropVal::Lit(_)),
+                        "editable" => lit(v, "false"),
+                        "captionclass" => wide_prop(Place::HostField, k, v),
+                        _ => false,
+                    }) && c.prop("editable").is_some()
                         && triggers("__sourceset")
-                        && c.prop("tablerelation").is_none()
                 }
                 ir::ControlKind::Field => {
                     matches!(c.binding, ir::Binding::Field(_) | ir::Binding::Var(_))
@@ -1111,22 +1117,35 @@ impl Session {
     /// Whether field control `control` of page `object` is bound, read-only, to an element of an array variable of the page at a
     /// constant index, as the control of ListNewLineExtraCodeCodedArrayElementControl.al is (`Extra[1]`, corpus pull request
     /// 1693, open, al-runner issue 9655: the repro :688, without its CaptionClass :702, the element set in OnAfterGetRecord
-    /// :716): its binding loads `Global[<constant>]` in a measured form (`measured_expression`). A page with such a control runs under
+    /// :716, arrays of Text[30] :786): its binding is exactly that element of an array of Text. A comparison of the element and
+    /// an array of another type are the neighbors (ReviewNeighbors.al). A page with such a control runs under
     /// `list-new-line-extra-code-coded-array-element-control` from its open on.
     pub(super) fn coded_array_element_binding(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
         let ir::Binding::Expr(r) = control.binding else {
             return false;
         };
-        let Some(routine) = engine.program.objects.get(object).and_then(|o| o.routines.get(r)) else {
+        let Some(o) = engine.program.objects.get(object) else {
             return false;
         };
-        let mut element = false;
-        al_ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
-            if let ir::Expr::Load(ir::Place::Index(base, index)) = e {
-                element |= matches!(**base, ir::Place::Global(_)) && matches!(index.as_slice(), [ir::Expr::Const(_)]);
-            }
-        });
-        element && Self::measured_expression(engine, object, r)
+        let Some(routine) = o.routines.get(r) else {
+            return false;
+        };
+        let stmts = routine.body.stmts();
+        let [ir::Stmt::Exit(Some(e))] = stmts.as_slice() else {
+            return false;
+        };
+        let mut e = e;
+        while let ir::Expr::Convert(_, x) = e {
+            e = x;
+        }
+        let ir::Expr::Load(ir::Place::Index(base, index)) = e else {
+            return false;
+        };
+        let ir::Place::Global(g) = **base else {
+            return false;
+        };
+        matches!(index.as_slice(), [ir::Expr::Const(_)])
+            && matches!(o.globals.get(g).map(|s| &s.ty), Some(RtType::Array(_, el)) if matches!(**el, RtType::Text(_)))
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the

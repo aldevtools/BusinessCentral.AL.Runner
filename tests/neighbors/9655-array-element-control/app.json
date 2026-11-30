@@ -8,7 +8,9 @@
   "target": "OnPrem",
   "idRanges": [
     { "from": 83700, "to": 83719 },
-    { "from": 83810, "to": 83819 }
+    { "from": 83810, "to": 83819 },
+    { "from": 85080, "to": 85085 },
+    { "from": 85100, "to": 85108 }
   ],
   "dependencies": []
 }
