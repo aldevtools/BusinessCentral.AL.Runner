@@ -299,6 +299,14 @@ fn an_integer_stored_key_given_a_leading_zero_keeps_the_typed_text() {
 }
 
 #[test]
+fn an_integer_stored_key_given_digits_past_the_integer_range_keeps_the_typed_text() {
+    assert_eq!(
+        al_testkit::text(run(&numeric_src("NumCtl", "9999999999"))),
+        "9999999999"
+    );
+}
+
+#[test]
 fn a_text_variable_related_to_a_caption_ml_table_without_enu_is_refused() {
     refused(&numeric_src("MlCtl", "zzz"));
 }

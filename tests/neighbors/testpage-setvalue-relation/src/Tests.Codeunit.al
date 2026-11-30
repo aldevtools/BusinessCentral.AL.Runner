@@ -841,6 +841,19 @@ codeunit 70937 "NB TSV Tests"
     end;
 
     [Test]
+    procedure CodeVar_IntegerStorageOutOfRange()
+    var
+        TP: TestPage "NB TSV Code Var";
+    begin
+        Seed();
+        SeedSql();
+        TP.OpenEdit();
+        TP.SqlCtl.SetValue('9999999999');
+        Same(TP.SqlCtl.Value(), '9999999999');
+        TP.Close();
+    end;
+
+    [Test]
     [HandlerFunctions('RequestHandler')]
     procedure RequestCodeVar_IntegerStoragePrefix()
     begin

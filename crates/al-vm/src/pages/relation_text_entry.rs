@@ -23,9 +23,10 @@
 //!
 //! Outside these shapes a Text variable refuses (main refused it too, al-runner issue 8339), and a Code variable and a table
 //! field keep main's path: a Code variable with a where(), a lower-case exact key inside a filter, another key, filter,
-//! page or control kind, an Integer-stored key typed with other than digits or on a request page, a CaptionML without an
-//! ENU entry or on a request page, a non-English session, a padded text, and a key longer than the control. A relation, without a condition, to one table with `TableType = Temporary` keeps its path: such a table stores
-//! no row a value could be taken from.
+//! page or control kind, an Integer-stored key typed with other than digits, with a leading zero, with a number past the
+//! Integer range or on a request page, a CaptionML without an ENU entry or on a request page, a non-English session, a
+//! padded text, and a key longer than the control. A relation, without a condition, to one table with
+//! `TableType = Temporary` keeps its path: such a table stores no row a value could be taken from.
 //!
 //! Entry point: `relation_text_entry` (by `control_set_value`).
 
@@ -199,10 +200,11 @@ impl Session {
             return outside();
         };
         let upper = upper.to_string();
-        // An Integer-stored key is measured with digits and no leading zero, on a Card (Edges :439, :706); a CaptionML table
-        // on a Card, with an ENU caption on the table and the key field (Edges :417).
+        // An Integer-stored key is measured with digits, no leading zero and a number in the Integer range, on a Card (Edges
+        // :439, :706); a CaptionML table on a Card, with an ENU caption on the table and the key field (Edges :417).
         let card = !self.is_request_page(st);
-        let digits = !upper.is_empty() && upper.bytes().all(|b| b.is_ascii_digit()) && !upper.starts_with('0');
+        let digits =
+            upper.bytes().all(|b| b.is_ascii_digit()) && !upper.starts_with('0') && upper.parse::<i32>().is_ok();
         if (related.integer_key && !(card && digits)) || (related.caption_ml && !(card && related.enu)) {
             return outside();
         }
@@ -316,14 +318,9 @@ impl Session {
     fn related_caption(&self, related: &Related) -> String {
         let engine = self.engine();
         let props = &engine.program.objects[related.table.object as usize].properties;
-        let prop = |n: &str| {
-            props
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                .map(|(_, v)| v.as_str())
-        };
-        match (prop("Caption"), prop("CaptionML")) {
-            (None, Some(ml)) => crate::platform::objects::declared_caption(None, Some(ml), &related.table.name)
+        let caption = props.iter().any(|(k, _)| k.eq_ignore_ascii_case("Caption"));
+        match (caption, declared_caption_ml(props)) {
+            (false, Some(ml)) => crate::platform::objects::declared_caption(None, Some(ml), &related.table.name)
                 .unwrap_or_else(|_| al_builtins::native::UNPINNED_ERROR.to_string()),
             _ => self.caption(&related.table),
         }
@@ -333,7 +330,8 @@ impl Session {
     /// `Table.Field` of its key field; on a Text variable (`text_variable`) also `Table.Field` of a field in no key, its
     /// captions its names, and the bare table with one `where(Field = const(x))` on a stored Boolean or Text field outside
     /// the key, `x` a plain value. The table is one of the workspace whose primary key is one Code field stored as text, with
-    /// no CaptionML on the table or that field.
+    /// no CaptionML on the table or that field; for a Code variable the bare table may store that key as an Integer (Edges
+    /// :439), and for a Text variable the table or its key field may declare a CaptionML (Edges :417).
     fn measured_relation(&self, text: &str, text_variable: bool) -> Result<Option<Related>, Signal> {
         let head = before_where(text);
         let Some((table_name, field_name)) = simple_relation(head) else {
@@ -357,8 +355,9 @@ impl Session {
             CodeStorage::Integer => !text_variable,
             _ => false,
         };
-        let caption_ml = declares_caption_ml(&engine.program.objects[*object].properties)
-            || caption_ml_of_field(&engine, *object, key);
+        let table_ml = declared_caption_ml(&engine.program.objects[*object].properties);
+        let key_ml = field_caption_ml(&engine, *object, key);
+        let caption_ml = table_ml.is_some() || key_ml.is_some();
         if !storage || (caption_ml && !text_variable) {
             return Ok(None);
         }
@@ -374,7 +373,10 @@ impl Session {
             (Some(Some(p)), true) if p == key && !caption_ml => Shape::KeyField,
             (Some(Some(p)), true) if table.keys.iter().all(|k| !k.contains(&p)) => {
                 let table_named = self.caption(&table) == table.name;
-                if !(named(p) && named(key) && table_named) || caption_ml || caption_ml_of_field(&engine, *object, p) {
+                if !(named(p) && named(key) && table_named)
+                    || caption_ml
+                    || field_caption_ml(&engine, *object, p).is_some()
+                {
                     return Ok(None);
                 }
                 Shape::NonKey(p)
@@ -400,21 +402,10 @@ impl Session {
             }
             _ => return Ok(None),
         };
-        let ml_of = |props: &[(String, String)]| {
-            props
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("CaptionML"))
-                .map(|(_, v)| v.clone())
-        };
-        let schema = engine.program.objects[*object].table.as_ref();
-        let key_ml = schema
-            .and_then(|t| t.fields.get(key))
-            .and_then(|f| ml_of(&f.properties));
-        let enu = [ml_of(&engine.program.objects[*object].properties), key_ml]
+        let enu = [table_ml, key_ml]
             .into_iter()
             .flatten()
-            .all(|ml| crate::platform::objects::declared_caption(None, Some(&ml), "").is_ok());
-        let integer_key = table.fields[key].code_storage == CodeStorage::Integer;
+            .all(|ml| crate::platform::objects::declared_caption(None, Some(ml), "").is_ok());
         Ok(Some(Related {
             table,
             key,
@@ -499,8 +490,8 @@ impl Session {
         };
         let checked = engine.field_facts[table.object as usize][pos].validate_relation;
         let temporary = engine.object_facts[object].temporary();
-        let caption_ml = declares_caption_ml(&engine.program.objects[object].properties)
-            || caption_ml_of_field(&engine, object, key);
+        let caption_ml = declared_caption_ml(&engine.program.objects[object].properties).is_some()
+            || field_caption_ml(&engine, object, key).is_some();
         if !(fits_key && checked)
             || arm.field.is_some_and(|f| f != key)
             || temporary
@@ -556,18 +547,18 @@ fn too_long(value: &str, length: Option<u32>) -> String {
     )
 }
 
-/// Whether `properties` declare a `CaptionML`.
-fn declares_caption_ml(properties: &[(String, String)]) -> bool {
-    properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML"))
+/// The `CaptionML` that `properties` declare.
+fn declared_caption_ml(properties: &[(String, String)]) -> Option<&str> {
+    properties
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("CaptionML"))
+        .map(|(_, v)| v.as_str())
 }
 
-/// Whether field `pos` of table object `object` declares a `CaptionML`.
-fn caption_ml_of_field(engine: &Engine, object: usize, pos: usize) -> bool {
-    engine.program.objects[object]
-        .table
-        .as_ref()
-        .and_then(|t| t.fields.get(pos))
-        .is_some_and(|f| declares_caption_ml(&f.properties))
+/// The `CaptionML` that field `pos` of table object `object` declares.
+fn field_caption_ml(engine: &Engine, object: usize, pos: usize) -> Option<&str> {
+    let field = engine.program.objects[object].table.as_ref()?.fields.get(pos)?;
+    declared_caption_ml(&field.properties)
 }
 
 /// The text of a key value.
