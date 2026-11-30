@@ -1478,45 +1478,6 @@ impl Session {
         }
     }
 
-    /// `RunRequestPage`: the request page and nothing else. A cancelled page returns no parameters
-    /// (reports/TestReportRunRequestPage.al:TestReport_RunRequestPage_CancelledHandlerReturnsNoParameters);
-    /// confirming it is not a run, so a `SaveValues` page does not remember what was confirmed
-    /// (reports/TestReportRequestPageSaveValues.al:SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
-    fn report_request_only(&mut self, inst: &Inst, schema: &Schema, seed: Option<&str>) -> Result<String, Signal> {
-        // A [ReportHandler] answers RunRequestPage as well, and the parameters are empty
-        // (reports/reporthandler/AeReportHandler.al:146-158 RunRequestPage_WithReportHandler).
-        if self.request_page_only_starts(inst, schema, seed)? {
-            return Ok(String::new());
-        }
-        let run = self.report_prepare(inst, schema, false)?;
-        let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
-        let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
-        self.report
-            .report_preview_pinned
-            .push(crate::state::ReportStart::RequestOnly);
-        let closed = self.run_request_page(inst, schema.object, seed, ext, true);
-        self.report.report_preview_pinned.pop();
-        match before {
-            Some(v) => {
-                self.pages.saved_values.insert(schema.object as u32, v);
-            }
-            None => {
-                self.pages.saved_values.remove(&(schema.object as u32));
-            }
-        }
-        match self.request_page_closed(closed)? {
-            (RequestClosed::Cancel, _) => Ok(String::new()),
-            (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
-            (RequestClosed::SavedAsXml, _) => {
-                unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
-            }
-            // `request_preview_print_pinned` refuses both actions on this page before they close it.
-            (RequestClosed::Preview | RequestClosed::Print, _) => {
-                unsupported("Preview or Print in the request page of a RunRequestPage (not pinned)")
-            }
-        }
-    }
-
     /// The `Schema` of the report `inst` is an instance of.
     pub(crate) fn report_schema_of(&self, inst: &Inst) -> Result<Schema, Signal> {
         self.report_schema(inst)
@@ -2640,8 +2601,7 @@ impl Session {
         let outer_language = self.report.curr_report_language.take();
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
-        let changes = self.start_save_run(schema.object);
-        let ran = self.report_in_world(enters, |s| {
+        let (changes, ran) = self.save_run(schema.object, enters, |s| {
             s.report_body(&inst, &schema, false, Some(&parameters), deferred)
         });
         self.report.format_region = outer_region;

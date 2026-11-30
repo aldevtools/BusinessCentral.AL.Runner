@@ -1,0 +1,6 @@
+# key	entry
+# Round 7: D1 and D2 have no dependency path; D1's install reads an unmeasured CodeUnit Metadata column of its own row (TestType by a field
+# read; in -fieldref by TestField and FieldRef.Value). Red at 582deb2c7: main pass, head not run (the column was held back). Now the read gets
+# main's value and main's footprint (touches everything), the tie analysis proves both orders as on main, and the tests pass on both sides.
+# Only the install baseline differs: it is flagged by the served Get (corpus PR 1730) and the unmeasured column.
+<baseline>	ASSUMED codeunit-metadata-in-install,provider-tables-in-install-unmeasured (corpus PR 1730; unmeasured columns: no probe yet)

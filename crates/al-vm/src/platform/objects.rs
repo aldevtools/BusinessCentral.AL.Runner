@@ -574,10 +574,15 @@ fn is_platform<O: ObjectInfo + ?Sized>(o: &O) -> bool {
     o.id().is_some_and(|id| id >= 2_000_000_000)
 }
 
+/// The package id AllObj reports for a platform object (ids from 2000000000).
+pub(super) fn platform_package() -> [u8; 16] {
+    ids::package_id([0x70; 16])
+}
+
 /// The package id AllObj reports for `o`: the owning app's, or the platform's own for a platform object.
 fn package_of<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> [u8; 16] {
     if is_platform(o) {
-        ids::package_id([0x70; 16])
+        platform_package()
     } else {
         ids::package_id(c.owner(o))
     }

@@ -205,6 +205,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         active: _,
         language: _,
         install_view,
+        // Set only for the duration of one re-read by `Session::held_back_field`: false whenever install code ended.
+        install_read_as_main: _,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it
         // is what the run's session flags make it in a new session.
         no_client_test_session: _,
@@ -388,7 +390,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         failed_trigger: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
-        // Read only while `reports_started` holds the count the last SaveAs run expects and a report trigger runs.
+        // Set only while a SaveAs run is in progress, and cleared when it ends.
         save_run: _,
         // Weak references, read only by a RunRequestPage during a SaveAs run.
         report_methods_ran: _,

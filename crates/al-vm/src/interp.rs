@@ -1693,8 +1693,9 @@ impl Session {
                     }
                 }
                 let v = r.fields[*pos].clone();
-                if let Value::Unknown(why) = &v {
-                    return Err(Signal::unsupported(why.to_string()));
+                if let Value::Unknown(_) = &v {
+                    drop(r);
+                    return self.held_back_field(&rc, *pos);
                 }
                 if let Some(why) = self
                     .install_row_order(r.table, r.temporary, *pos, &r.fields)
@@ -1718,11 +1719,7 @@ impl Session {
                     if missing && !rc.borrow().temporary {
                         // A read of a field that is not loaded loads every missing field from the row (partial.rs).
                         self.load_missing_fields(&rc, Some(*pos))?;
-                        let v = rc.borrow().fields[*pos].clone();
-                        if let Value::Unknown(why) = &v {
-                            return Err(Signal::unsupported(why.to_string()));
-                        }
-                        return Ok(v);
+                        return self.held_back_field(&rc, *pos);
                     }
                     rc.borrow_mut().load.touch(*pos);
                 }
