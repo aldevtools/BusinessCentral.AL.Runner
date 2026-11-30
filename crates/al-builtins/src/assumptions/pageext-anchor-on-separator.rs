@@ -5,7 +5,7 @@ PageextAnchorOnSeparator => {
     probe: "Corpus probe PR pending (not yet opened), tests/al-language/pages/extensions/PageExtSeparatorAnchor.al: addafter and addbefore on a separator in an action group and in an area; Invoke of the added action; the order and type rows of the Page Action virtual table with the extension (record/TestPageActionVirtualTable.al:22 notes a separator action type).",
     awaiting: Awaiting {
         issues: &[8078],
-        files: &["tests/al-language/pages/extensions/PageExtSeparatorAnchor.al"],
+        cases: &["no-open-probe:PageExtSeparatorAnchor"],
         since: "2026-11-18",
     },
 }

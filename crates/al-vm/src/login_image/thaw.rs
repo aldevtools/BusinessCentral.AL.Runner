@@ -150,6 +150,7 @@ pub(crate) fn thaw(session: &mut Session, image: &super::LoginImage) {
             // The image does not carry whether the login bound it outside a subscriber; `false` keeps a carried
             // Option's origin away from its manual subscribers, so such a hand-on refuses instead of running.
             outside_subscriber: false,
+            bound_in: None,
         })
         .collect();
     let fields: Vec<_> = (image.temp_blob_fields.iter())

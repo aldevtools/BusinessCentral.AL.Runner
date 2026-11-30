@@ -455,15 +455,14 @@ impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
 /// The session before the install session of a partner dependency app raises the Company Triggers in a company: the
 /// committed rows with the isolated storage and the number sequences (`isolation::Checkpoint`), the AutoIncrement
 /// counters, the language and the WorkDate. A stop there sets the session back to it (`RootRun::open_stopped_in_partner_session`).
-/// `left` is the wider stamp (al-vm `LeftStamp`: also the manual bindings, the `Random` sequence and the group 1 filters)
-/// and `fields` the session fields (al-vm `stop_left.rs` `BeforeStop`): what tells what the set-back did not cover. It is
-/// taken after the app's install session began (`RootRun::run_app`).
+/// `left` is what tells what the set-back did not cover (al-vm `stop_left.rs` `BeforeCode`: the wider stamp, with the
+/// manual bindings, the `Random` sequence and the group 1 filters, and the session fields). It is taken after the app's
+/// install session began (`RootRun::run_app`).
 struct BeforeOpen {
     data: crate::isolation::Checkpoint,
     auto_increment: al_vm::AutoIncrementCounters,
     carried: al_vm::CarriedState,
-    left: al_vm::LeftStamp,
-    fields: al_vm::stop_left::BeforeStop,
+    left: al_vm::stop_left::BeforeCode,
 }
 
 impl BeforeOpen {
@@ -472,8 +471,7 @@ impl BeforeOpen {
             data: crate::isolation::Checkpoint::take(session),
             auto_increment: session.auto_increment_counters(),
             carried: session.carried_state(),
-            left: session.left_stamp(),
-            fields: session.before_stop(),
+            left: session.before_code(),
         }
     }
 
@@ -485,14 +483,12 @@ impl BeforeOpen {
         session.restore_auto_increment_counters(self.auto_increment);
         session.restore_carried(self.carried);
         session.reset_single_instances();
-        let fields = session.left_by_stop(self.fields);
-        let after = session.left_stamp();
-        let change = self.left.changed(&after);
+        let al_vm::stop_left::CodeLeft { change, group1, fields } = session.left_by_stopped_code(self.left);
         let other = change.number_sequences || change.isolated_storage || !change.singles.is_empty();
         let left = (change.session.map(str::to_string))
             .or_else(|| other.then(|| "session state".to_string()))
             .or(fields)
-            .or_else(|| (!self.left.group1_changed(&after).is_empty()).then(|| "group 1 filters".to_string()));
+            .or_else(|| (!group1.is_empty()).then(|| "group 1 filters".to_string()));
         (change.random, left)
     }
 }

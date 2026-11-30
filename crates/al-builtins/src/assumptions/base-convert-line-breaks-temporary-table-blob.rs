@@ -5,7 +5,7 @@ BaseConvertLineBreaksTemporaryTableBlob => {
     probe: "Still to write: tests/al-language/streams/Base64LineBreakHolders.al, the cells of al-runner issue 9322 on 27, 28 and 29: the repro's holder, a global Record, a field opened in another codeunit, a normal table declared temporary, a normal table never inserted and inserted, a Temp Blob filled by FromRecord, an inserted TableType = Temporary record; two WriteText calls, a UTF8 OutStream, Write, WriteText with a length, CopyStream, non-ASCII bytes, 57, 114 and 120 bytes, an empty WriteText, 100 ASCII bytes other than 'A' (digits, 'z', '?' from an unmappable character); the repro's record declared temporary; a Clear of the record or of the field, an Init or a record assignment between the CreateOutStream and a refill in another routine; the one WriteText in a routine the [Test] method hands the OutStream to (WriteTextInHelperThroughHandedStream); TextEncoding::MSDos given on the CreateOutStream, on the CreateInStream and on both; ReadText, Read and EOS before the call, a UTF8 InStream, a second InStream, an assigned stream; the OutStream form into a Temp Blob and into a second temporary table's Blob.",
     awaiting: Awaiting {
         issues: &[9322],
-        files: &["tests/al-language/streams/Base64LineBreakHolders.al"],
+        cases: &[r#"corpus-pr1643:"STR B64 Blob Holders""#, r#"corpus-pr1643:"STR B64 Blob Stream History""#],
         since: "2026-11-28",
     },
 }

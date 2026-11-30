@@ -5,7 +5,7 @@ DataCaptionKeptOpenWide => {
     probe: "Corpus PR 1708 (open, branch al-runtime-rs-staging-caption-kept-wide), tests/al-language/pages/properties/DataCaptionKeptOpenWide.al: Nav_Pure_Rows0 to Nav_Pure_Rows10 against Nav_Plain_Rows0 to 10, Prom_Pure_Modal against Prom_Plain_Modal, observed at corpus commit 39a2b2ad5 on local servers of majors 27, 28 and 29 (all 27 asserted tests pass): each Pure test reads what its Plain twin reads.",
     awaiting: Awaiting {
         issues: &[9508],
-        files: &["tests/al-language/pages/properties/DataCaptionKeptOpenWide.al"],
+        cases: &[r#"corpus-pr1708:"DKW Tests""#],
         since: "2026-11-29",
     },
 }

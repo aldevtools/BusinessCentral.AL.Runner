@@ -45,6 +45,7 @@ pub(crate) mod ext_trigger_xrec;
 mod nested_validate;
 mod running_call_xrec;
 mod validate_event_xrec;
+mod xrec_route_cells;
 pub(crate) use ext_trigger_xrec::XREC_OF_EXT_INSERT_DELETE_TRIGGER;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
@@ -65,7 +66,7 @@ pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
 mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
-pub(crate) use initial::{InitialFields, state_with_fields};
+pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
@@ -2473,7 +2474,7 @@ impl Session {
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         if !self.validate_sites.is_empty() {
-            self.note_record_op_under_validate(method, rec);
+            self.note_record_op_under_validate(method, rec, args);
         }
         self.note_record_touch(Some(method), rec);
         self.probed_source_before(method, rec, args);
@@ -2542,6 +2543,8 @@ impl Session {
         } else {
             self.record_op_tracked(method, rec, args)
         };
+        // After the method: a `Copy` or `Clear` that replaced the state still counts on the variable.
+        rec.borrow_mut().methods.note(method);
         self.tx.queue_pending = outer;
         self.note_locking_read(method, rec, args, &r);
         self.guarded_body_record_op(method, rec, args, &r);
