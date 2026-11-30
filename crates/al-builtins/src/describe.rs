@@ -330,6 +330,7 @@ pub(crate) mod tests {
             own_read: Default::default(),
             rolled_read: Default::default(),
             page_view: Default::default(),
+            methods: Default::default(),
             probed_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
