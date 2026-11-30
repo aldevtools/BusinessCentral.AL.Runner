@@ -40,6 +40,19 @@ impl Session {
             self.note_row_version_buffer(rec, t.object, &company);
         }
         self.push_write(t, company, kind, pk, before, (Default::default(), by, changed));
+        let rewritten = kind == crate::state::TxWriteKind::Modify
+            && self.tx.open.writes.iter().rev().skip(1).any(|w| {
+                w.table == t.object
+                    && super::stale_rule::same_key(&w.pk, pk)
+                    && w.writer_ref
+                        .as_ref()
+                        .and_then(std::rc::Weak::upgrade)
+                        .is_some_and(|r| Rc::ptr_eq(&r, rec))
+            });
+        if let Some(w) = self.tx.open.writes.last_mut() {
+            w.writer_ref = Some(Rc::downgrade(rec));
+            w.rewritten_by_writer = rewritten;
+        }
     }
 
     /// Notes a Record write for the row locks (`note_row_lock_write`) and appends it to `OpenTx::writes` (`note_write`).
@@ -69,6 +82,8 @@ impl Session {
             bulk_shape,
             by,
             changed,
+            writer_ref: None,
+            rewritten_by_writer: false,
         });
     }
 
@@ -339,6 +354,12 @@ impl Session {
     pub(crate) fn note_delete_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
         let by = crate::state::WriteBy::of(rec, run);
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::DeleteAll, &[]), false, Some(by))
+    }
+
+    /// `note_bulk_write` of a `ModifyAll(.., run)`, with its writer and RunTrigger argument (`TxWrite::by`).
+    pub(crate) fn note_modify_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
+        let by = crate::state::WriteBy::of(rec, run);
+        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::ModifyAll, &[]), false, Some(by))
     }
 
     /// `note_bulk_write` of a `Truncate(reset)`.

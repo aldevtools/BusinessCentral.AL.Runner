@@ -596,7 +596,8 @@ impl Session {
     /// Record variable with RunTrigger false, not through a RecordRef, in the current company, of a table other than the page's
     /// that no automatic or bound subscriber listens to, and of a row stored before the page opened (its SystemCreatedAt is not
     /// later than the last stamp at the open, `PageState::open_stamp`), or a `ModifyAll` of the page's table, not through a
-    /// RecordRef, in the current company, that matched no row (`landing_bulk_wrote_nothing`). ListNewLineExtraCodeCodedOtherRowModify.al
+    /// RecordRef, in the current company, that matched no row (`landing_bulk_wrote_nothing`), in one of the measured sequences
+    /// (`other_writes_measured`). ListNewLineExtraCodeCodedOtherRowModify.al
     /// (corpus pull request 1678, merged, not pinned yet) measures one Modify: of a row the test committed :602 (then Rec read
     /// again; the gate compares Rec's values only) and the page's own :617, a row the test inserted without a Commit :630, and a
     /// column of the page that reads the row after the update :652. ListNewLineExtraCodeCodedLandingOtherWrites.al (corpus pull
@@ -626,6 +627,9 @@ impl Session {
                 return Ok(false);
             }
         }
+        if !Self::other_writes_measured(&writes) {
+            return Ok(false);
+        }
         assume(Assumption::ListNewLineExtraCodeCodedOtherRow);
         if writes.len() > 1 {
             assume(Assumption::ListNewLineExtraCodeCodedOtherWrites);
@@ -633,13 +637,37 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether `write` is a `ModifyAll` of the page's table `page_table`, in the current company and not through a RecordRef,
-    /// that ended without writing a row (ListNewLineExtraCodeCodedLandingOtherWrites.al:1105, with RunTrigger false; :1165
-    /// with true).
+    /// Whether `writes`, each measured alone, are one of the sequences the cells make, by equality (review of al-runner PR 9721,
+    /// 2026-11-30 09:31Z): one Modify (ListNewLineExtraCodeCodedOtherRowModify.al); two Modify calls of one row through two
+    /// records (ListNewLineExtraCodeCodedLandingOtherWrites.al:1120); one Modify of each of two tables (:1150); those two Modify
+    /// calls, two ModifyAll calls of the page's table that match no row, and a Modify of a third table (:1105). Three tables,
+    /// a Modify next to a ModifyAll and one record that modifies twice are the neighbors (SequenceNeighbors.al).
+    fn other_writes_measured(writes: &[crate::state::TxWrite]) -> bool {
+        use crate::state::TxWriteKind::{Modify, ModifyAll};
+        let kinds: Vec<_> = writes.iter().map(|w| w.kind).collect();
+        let same_row =
+            |a: &crate::state::TxWrite, b: &crate::state::TxWrite| a.table == b.table && Self::same_key(&a.pk, &b.pk);
+        // Through two records: the second Modify's record is not the first one's, still alive (`TxWrite::rewritten_by_writer`).
+        let two_records =
+            |a: &crate::state::TxWrite, b: &crate::state::TxWrite| same_row(a, b) && !b.rewritten_by_writer;
+        match writes {
+            [_] => kinds == [Modify],
+            [a, b] if kinds == [Modify, Modify] => two_records(a, b) || a.table != b.table,
+            [a, b, _, _, e] if kinds == [Modify, Modify, ModifyAll, ModifyAll, Modify] => {
+                two_records(a, b) && e.table != a.table
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `write` is a `ModifyAll` of the page's table `page_table` with RunTrigger false, in the current company and not
+    /// through a RecordRef, that ended without writing a row (ListNewLineExtraCodeCodedLandingOtherWrites.al:1105; with true,
+    /// :1165 ran it only alone, which writes nothing and takes the path of no write).
     fn landing_bulk_wrote_nothing(write: &crate::state::TxWrite, page_table: u32) -> bool {
         write.table == page_table
             && write.company.is_none()
             && !write.through_recordref
+            && write.by.is_some_and(|by| !by.run_trigger)
             && write.bulk.is_some_and(|end| end.entries == 0)
     }
 
