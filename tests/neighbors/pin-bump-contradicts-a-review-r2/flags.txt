@@ -1,0 +1,2 @@
+# One BC session for the whole app: the SingleInstance rows live on into the next test and the next test codeunit.
+--strict-order

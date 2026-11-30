@@ -572,7 +572,7 @@ impl Session {
         self.store = b.store.clone().attached(provider).as_database();
         self.next_guid = b.next_guid;
         self.next_row_version = b.next_row_version;
-        self.held_versions.forget_above(b.next_row_version);
+        self.forget_held_versions_above(b.next_row_version);
         self.tx.committed_row_version = b.committed_row_version;
         self.autoinc = b.autoinc.clone();
         self.isolated_storage = b.isolated_storage.clone();

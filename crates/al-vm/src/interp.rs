@@ -1315,6 +1315,14 @@ impl Session {
             }
             _ => v,
         };
+        // A var parameter bound to a held SystemRowVersion that kept the value it read leaves the field
+        // (records/temp_row_version.rs).
+        if let ir::Place::Field(base, pos) = p
+            && let Ok(Value::Record(rc)) = self.read(base, f)
+            && self.row_version_written_back(&rc.borrow(), *pos, &v)
+        {
+            return Ok(());
+        }
         // A `var Text` parameter can stand for a variable of a declared length.
         let v = self.rendered_into_place(p, v, f)?;
         self.write_as(p, v, f, Store::CallBack)
@@ -1692,7 +1700,7 @@ impl Session {
                     return Err(Signal::unsupported(why));
                 }
                 // SystemRowVersion of a temporary row (records/temp_row_version.rs).
-                let v = self.shown_row_version(&r, *pos).unwrap_or(v);
+                let v = self.shown_row_version(&r, *pos)?.unwrap_or(v);
                 self.note_insert_value_read(&rc, &r, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their

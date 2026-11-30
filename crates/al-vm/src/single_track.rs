@@ -604,7 +604,10 @@ impl Session {
     /// of the same session made it. Assumed for the other shapes (docs/probes-needed.md).
     pub fn adopt_single_instances(&mut self, moved: MovedSingles) {
         self.next_temp = self.next_temp.max(moved.next_temp);
+        let moved_temps: Vec<u64> = moved.temps.keys().copied().collect();
         self.temps.extend(moved.temps);
+        // Their rows hold the earlier session's row versions (records/temp_row_version.rs).
+        self.temp_rows_outlive_notes(moved_temps);
         let _ = moved.unclaimed;
         // The globals of the single instances may hold records the earlier session marked as Blob sources.
         if !moved.singletons.is_empty() {

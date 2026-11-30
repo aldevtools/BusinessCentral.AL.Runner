@@ -495,7 +495,7 @@ impl Session {
     }
 
     pub(super) fn bump_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
-        let i = t.fields.iter().position(|f| f.id == 2_000_000_005)?;
+        let i = self.row_version_pos(t)?;
         if self.temp_never_stamps(t, rec) {
             return None;
         }

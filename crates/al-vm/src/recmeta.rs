@@ -1262,7 +1262,8 @@ impl Session {
             let r = rec.borrow();
             (r.fields[pos].clone(), r.fields.clone())
         };
-        let caption = self.field_caption(t, pos);
+        // A held SystemRowVersion is named `timestamp` (records/temp_row_version.rs).
+        let caption = self.shown_row_version_caption(t, pos);
         let table = self.caption(t);
         match args.get(1) {
             None => {
@@ -1281,9 +1282,8 @@ impl Session {
                         ));
                     }
                     let key = self.key_text(t, &row)?;
-                    // The flag hides the key: P86LastError.al:233, :236, P70_02LastErrFlag.al:123, :141. A temporary
-                    // record's SystemRowVersion is named `timestamp` (records/temp_row_version.rs).
-                    return Err(empty_field_error(&self.shown_row_version_caption(t, pos), &table, &key));
+                    // The flag hides the key: P86LastError.al:233, :236, P70_02LastErrFlag.al:123, :141.
+                    return Err(empty_field_error(&caption, &table, &key));
                 }
             }
             Some(want) => {
@@ -2688,16 +2688,17 @@ impl Session {
                 row[pos],
                 Value::Text(_) | Value::Code(_) | Value::Date(..) | Value::DateTime(_)
             );
+        // A held SystemRowVersion is named `timestamp` (records/temp_row_version.rs).
+        let caption = self.shown_row_version_caption(t, pos);
         let full = match what.take() {
-            Some(w) => format!("{} {w} in {} {key}.", self.field_caption(t, pos), self.caption(t)),
+            Some(w) => format!("{caption} {w} in {} {key}.", self.caption(t)),
             None if blank_value => format!(
                 "You must specify {} in {} {key}.",
                 self.field_caption(t, pos),
                 self.caption(t)
             ),
             None => format!(
-                "{} must not be {} in {} {key}.",
-                self.shown_row_version_caption(t, pos),
+                "{caption} must not be {} in {} {key}.",
                 self.message_value(&row[pos])?,
                 self.caption(t)
             ),

@@ -1597,7 +1597,7 @@ impl Session {
                         return unsupported(why);
                     }
                     // SystemRowVersion of a temporary row (records/temp_row_version.rs).
-                    let v = self.shown_row_version(&rec.borrow(), pos).unwrap_or(v);
+                    let v = self.shown_row_version(&rec.borrow(), pos)?.unwrap_or(v);
                     // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
                     // nothing (streams/TestInOutStream.al InOutStream_WriteText_BlobHasValue, streams/TestBlob.al
                     // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:

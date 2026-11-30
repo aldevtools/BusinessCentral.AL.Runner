@@ -16,6 +16,8 @@ pub(crate) struct TableFacts {
     pub(crate) unresolved_init: bool,
     /// The positions of the BigInteger fields with `SQLTimestamp = true`: they read the row version.
     pub(crate) sql_timestamp: Vec<usize>,
+    /// The position of SystemRowVersion (`records/temp_row_version.rs`).
+    pub(crate) row_version: Option<usize>,
     /// Some Code field declares an `SQLDataType` other than `Varchar`: a write checks its value.
     pub(crate) code_sql_type: bool,
     /// The table has a Blob field or an AutoIncrement field: its Inserts are not queued (`records/insert_buffer.rs`).
@@ -39,6 +41,10 @@ pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
                 .table
                 .as_ref()
                 .is_some_and(|t| t.fields.iter().any(|f| f.init_text.is_some() && f.init.is_none())),
+            row_version: o
+                .table
+                .as_ref()
+                .and_then(|t| t.fields.iter().position(|f| f.id == crate::refs::SYSTEM_ROW_VERSION_ID)),
             sql_timestamp: o.table.as_ref().map_or_else(Vec::new, |t| {
                 t.fields
                     .iter()

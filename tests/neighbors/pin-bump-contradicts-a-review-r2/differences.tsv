@@ -1,0 +1,4 @@
+# key	entry
+TRV SI Next Codeunit::SingleInstance_TempRow_NextCodeunit	REFUSED SystemRowVersion of a temporary row that outlived its session's notes
+TRV SI Tests::SingleInstance_1_Write	ASSUMED temp-row-version-held (corpus PR 1719)
+TRV SI Tests::SingleInstance_2_ReadInNextTest	ASSUMED temp-row-version-held (corpus PR 1719)

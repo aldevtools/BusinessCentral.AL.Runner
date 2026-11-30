@@ -2183,7 +2183,7 @@ impl Session {
             let r = rec.borrow();
             let facts = &self.engine.table_facts[t.object as usize].sql_timestamp;
             for (i, f) in t.fields.iter().enumerate() {
-                if f.id == 2_000_000_005 || facts.contains(&i) {
+                if f.id == crate::refs::SYSTEM_ROW_VERSION_ID || facts.contains(&i) {
                     fresh[i] = r.fields[i].clone();
                 }
             }

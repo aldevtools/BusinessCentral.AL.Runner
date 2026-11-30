@@ -1669,6 +1669,7 @@ impl Session {
         self.demo_written.clear();
         self.gl_setup_written = false;
         self.start_test_transaction();
+        self.held_versions.test_started();
         self.pages.test_methods_started += 1;
     }
 

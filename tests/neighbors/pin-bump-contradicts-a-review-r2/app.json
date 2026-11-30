@@ -1,0 +1,16 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-928500000982",
+  "name": "Neighbors pin-bump-contradicts-a-review-r2",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 51000,
+      "to": 51019
+    }
+  ],
+  "dependencies": []
+}

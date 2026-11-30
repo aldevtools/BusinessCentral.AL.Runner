@@ -1,4 +1,4 @@
-// The 33 tests of corpus PR 1719 (tests/al-language/record/temporary/TempRowVersionCopies.al, commit e0658c9ac), object ids
+// The 51 tests of corpus PR 1719 (tests/al-language/record/temporary/TempRowVersionCopies.al, commit 551800faa), object ids
 // moved to this app's range and the fixture Probe Observer replaced by a small local one. Every literal is BC's (27.5, 28.5, 29.0).
 
 table 50980 "TRV Row"
@@ -92,6 +92,73 @@ page 50983 "TRV Temp List"
             Rec.Insert();
         end;
     end;
+}
+
+table 50989 "TRV Trig Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Code[20]) { }
+        field(2; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    trigger OnModify()
+    var
+        Log: Record "TRV Trig Log";
+    begin
+        Log.Init();
+        Log.Line := 'M ' + Rec.Id + ' rec=' + Format(Rec.SystemRowVersion) + ' xrec=' + Format(xRec.SystemRowVersion) + ' temp=' + Format(Rec.IsTemporary());
+        Log.Insert();
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Record "TRV Trig Log";
+    begin
+        Log.Init();
+        Log.Line := 'D ' + Rec.Id + ' rec=' + Format(Rec.SystemRowVersion) + ' temp=' + Format(Rec.IsTemporary());
+        Log.Insert();
+    end;
+}
+
+table 50990 "TRV Trig Log"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Entry; Integer) { AutoIncrement = true; }
+        field(2; Line; Text[250]) { }
+    }
+
+    keys
+    {
+        key(PK; Entry) { Clustered = true; }
+    }
+}
+
+table 50991 "TRV Key Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Code[20]) { }
+        field(2; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+        key(RV; SystemRowVersion) { }
+    }
 }
 
 codeunit 50984 "TRV Copy Tests"
@@ -1228,6 +1295,732 @@ codeunit 50986 "TRV Reader Tests"
         Observer.Expect('filter >0 next', 'No');
         Observer.Expect('filter 0 first', 'A');
         Observer.Expect('filter 0 next', 'No');
+        Observer.Verify();
+    end;
+}
+
+codeunit 50988 "TRV Shown Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Fills T with a fresh row A and a copy of the database row D1; returns D1's SystemRowVersion.
+    local procedure Fill(var T: Record "TRV Row" temporary): BigInteger
+    var
+        Db: Record "TRV Row";
+    begin
+        Db.DeleteAll();
+        Db.Init();
+        Db.Id := 'D1';
+        Db.Note := 'db';
+        Db.Insert();
+        Db.Get('D1');
+        T.Init();
+        T.Id := 'A';
+        T.Insert();
+        T := Db;
+        T.Insert();
+        exit(Db.SystemRowVersion);
+    end;
+
+    // The last error with the database row's version written as <db>, then its code; 'no error' when Ok.
+    local procedure Outcome(Ok: Boolean; DbV: BigInteger): Text
+    var
+        Txt: Text;
+    begin
+        if Ok then
+            exit('no error');
+        Txt := GetLastErrorText();
+        Txt := Txt.Replace(Format(DbV), '<db>');
+        Txt := Txt.Replace(Format(DbV, 0, 9), '<db>');
+        Txt := Txt + ' | ' + GetLastErrorCode();
+        ClearLastError();
+        exit(Txt);
+    end;
+
+    [TryFunction]
+    local procedure TryTestField(var T: Record "TRV Row" temporary)
+    begin
+        T.TestField(SystemRowVersion);
+    end;
+
+    [TryFunction]
+    local procedure TryTestFieldValue(var T: Record "TRV Row" temporary; V: BigInteger)
+    begin
+        T.TestField(SystemRowVersion, V);
+    end;
+
+    [TryFunction]
+    local procedure TryTestFieldInfo(var T: Record "TRV Row" temporary; Msg: Text)
+    var
+        Info: ErrorInfo;
+    begin
+        Info := ErrorInfo.Create();
+        if Msg <> '' then
+            Info.Message := Msg;
+        T.TestField(SystemRowVersion, Info);
+    end;
+
+    [TryFunction]
+    local procedure TryTestFieldValueInfo(var T: Record "TRV Row" temporary; V: BigInteger; Msg: Text)
+    var
+        Info: ErrorInfo;
+    begin
+        Info := ErrorInfo.Create();
+        if Msg <> '' then
+            Info.Message := Msg;
+        T.TestField(SystemRowVersion, V, Info);
+    end;
+
+    [TryFunction]
+    local procedure TryFieldError(var T: Record "TRV Row" temporary)
+    begin
+        T.FieldError(SystemRowVersion);
+    end;
+
+    [TryFunction]
+    local procedure TryFieldErrorText(var T: Record "TRV Row" temporary; Msg: Text)
+    begin
+        T.FieldError(SystemRowVersion, Msg);
+    end;
+
+    [TryFunction]
+    local procedure TryFieldErrorInfo(var T: Record "TRV Row" temporary; Msg: Text)
+    var
+        Info: ErrorInfo;
+    begin
+        Info := ErrorInfo.Create();
+        if Msg <> '' then
+            Info.Message := Msg;
+        T.FieldError(SystemRowVersion, Info);
+    end;
+
+    [TryFunction]
+    local procedure TryRefTestField(FRef: FieldRef)
+    begin
+        FRef.TestField();
+    end;
+
+    [TryFunction]
+    local procedure TryRefTestFieldValue(FRef: FieldRef; V: BigInteger)
+    begin
+        FRef.TestField(V);
+    end;
+
+    [TryFunction]
+    local procedure TryRefFieldError(FRef: FieldRef)
+    begin
+        FRef.FieldError();
+    end;
+
+    [TryFunction]
+    local procedure TryRefFieldErrorText(FRef: FieldRef; Msg: Text)
+    begin
+        FRef.FieldError(Msg);
+    end;
+
+    [TryFunction]
+    local procedure TryRefCalcSum(FRef: FieldRef)
+    begin
+        FRef.CalcSum();
+    end;
+
+    [TryFunction]
+    local procedure TryDbTestField(var D: Record "TRV Row")
+    begin
+        D.TestField(SystemRowVersion);
+    end;
+
+    [TryFunction]
+    local procedure TryDbFieldError(var D: Record "TRV Row")
+    begin
+        D.FieldError(SystemRowVersion);
+    end;
+
+    [Test]
+    procedure TestField_WithValue()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+        DbV: BigInteger;
+    begin
+        DbV := Fill(T);
+        T.Get('A');
+        Observer.Observe('fresh value 0', Outcome(TryTestFieldValue(T, 0), DbV));
+        Observer.Observe('fresh value db', Outcome(TryTestFieldValue(T, DbV), DbV));
+        T.Get('D1');
+        Observer.Observe('db copy value 0', Outcome(TryTestFieldValue(T, 0), DbV));
+        Observer.Observe('db copy value db', Outcome(TryTestFieldValue(T, DbV), DbV));
+        Observer.Expect('fresh value 0', 'no error');
+        Observer.Expect('fresh value db', 'timestamp must be equal to ''<db>''  in TRV Row: Id=A. Current value is ''0''. | TestField');
+        Observer.Expect('db copy value 0', 'timestamp must be equal to ''0''  in TRV Row: Id=D1. Current value is ''<db>''. | TestField');
+        Observer.Expect('db copy value db', 'no error');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TestField_ErrorInfo()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+        DbV: BigInteger;
+    begin
+        DbV := Fill(T);
+        T.Get('A');
+        Observer.Observe('fresh info empty', Outcome(TryTestFieldInfo(T, ''), DbV));
+        Observer.Observe('fresh info message', Outcome(TryTestFieldInfo(T, 'own message'), DbV));
+        Observer.Observe('fresh value 0 info empty', Outcome(TryTestFieldValueInfo(T, 0, ''), DbV));
+        Observer.Observe('fresh value db info empty', Outcome(TryTestFieldValueInfo(T, DbV, ''), DbV));
+        Observer.Observe('fresh value db info message', Outcome(TryTestFieldValueInfo(T, DbV, 'own message'), DbV));
+        T.Get('D1');
+        Observer.Observe('db copy info empty', Outcome(TryTestFieldInfo(T, ''), DbV));
+        Observer.Observe('db copy value 0 info empty', Outcome(TryTestFieldValueInfo(T, 0, ''), DbV));
+        Observer.Observe('db copy value db info empty', Outcome(TryTestFieldValueInfo(T, DbV, ''), DbV));
+        Observer.Expect('fresh info empty', 'timestamp must have a value in TRV Row: Id=A. It cannot be zero or empty. | TestField');
+        Observer.Expect('fresh info message', 'timestamp must have a value in TRV Row: Id=A. It cannot be zero or empty. | TestField');
+        Observer.Expect('fresh value 0 info empty', 'no error');
+        Observer.Expect('fresh value db info empty', 'timestamp must be equal to ''<db>''  in TRV Row: Id=A. Current value is ''0''. | TestField');
+        Observer.Expect('fresh value db info message', 'timestamp must be equal to ''<db>''  in TRV Row: Id=A. Current value is ''0''. | TestField');
+        Observer.Expect('db copy info empty', 'no error');
+        Observer.Expect('db copy value 0 info empty', 'timestamp must be equal to ''0''  in TRV Row: Id=D1. Current value is ''<db>''. | TestField');
+        Observer.Expect('db copy value db info empty', 'no error');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FieldError_DbCopy()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+        DbV: BigInteger;
+    begin
+        DbV := Fill(T);
+        T.Get('D1');
+        Observer.Observe('db copy', Outcome(TryFieldError(T), DbV));
+        Observer.Observe('db copy text', Outcome(TryFieldErrorText(T, 'is wrong'), DbV));
+        Observer.Observe('db copy empty text', Outcome(TryFieldErrorText(T, ''), DbV));
+        T.Get('A');
+        Observer.Observe('fresh text', Outcome(TryFieldErrorText(T, 'is wrong'), DbV));
+        Observer.Observe('fresh empty text', Outcome(TryFieldErrorText(T, ''), DbV));
+        Observer.Expect('db copy', 'timestamp must not be <db> in TRV Row Id=''D1''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('db copy text', 'timestamp is wrong in TRV Row Id=''D1''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('db copy empty text', 'timestamp must not be <db> in TRV Row Id=''D1''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('fresh text', 'timestamp is wrong in TRV Row Id=''A''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('fresh empty text', 'timestamp must not be 0 in TRV Row Id=''A''. | NCLCSRTS:TableErrorStr');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FieldError_ErrorInfo()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+        DbV: BigInteger;
+    begin
+        DbV := Fill(T);
+        T.Get('A');
+        Observer.Observe('fresh info empty', Outcome(TryFieldErrorInfo(T, ''), DbV));
+        Observer.Observe('fresh info message', Outcome(TryFieldErrorInfo(T, 'own message'), DbV));
+        T.Get('D1');
+        Observer.Observe('db copy info empty', Outcome(TryFieldErrorInfo(T, ''), DbV));
+        Observer.Observe('db copy info message', Outcome(TryFieldErrorInfo(T, 'own message'), DbV));
+        Observer.Expect('fresh info empty', 'timestamp must not be 0 in TRV Row Id=''A''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('fresh info message', 'timestamp own message in TRV Row Id=''A''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('db copy info empty', 'timestamp must not be <db> in TRV Row Id=''D1''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('db copy info message', 'timestamp own message in TRV Row Id=''D1''. | NCLCSRTS:TableErrorStr');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FieldRef_TestField()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+        RecRef: RecordRef;
+        DbV: BigInteger;
+    begin
+        DbV := Fill(T);
+        T.Get('A');
+        RecRef.GetTable(T);
+        Observer.Observe('fresh', Outcome(TryRefTestField(RecRef.Field(T.FieldNo(SystemRowVersion))), DbV));
+        Observer.Observe('fresh value 0', Outcome(TryRefTestFieldValue(RecRef.Field(T.FieldNo(SystemRowVersion)), 0), DbV));
+        Observer.Observe('fresh value db', Outcome(TryRefTestFieldValue(RecRef.Field(T.FieldNo(SystemRowVersion)), DbV), DbV));
+        T.Get('D1');
+        RecRef.GetTable(T);
+        Observer.Observe('db copy', Outcome(TryRefTestField(RecRef.Field(T.FieldNo(SystemRowVersion))), DbV));
+        Observer.Observe('db copy value 0', Outcome(TryRefTestFieldValue(RecRef.Field(T.FieldNo(SystemRowVersion)), 0), DbV));
+        Observer.Observe('db copy value db', Outcome(TryRefTestFieldValue(RecRef.Field(T.FieldNo(SystemRowVersion)), DbV), DbV));
+        RecRef.Get(RecRef.RecordId);
+        Observer.Observe('db copy after recordref get', Outcome(TryRefTestField(RecRef.Field(T.FieldNo(SystemRowVersion))), DbV));
+        Observer.Expect('fresh', 'timestamp must have a value in TRV Row: Id=A. It cannot be zero or empty. | TestField');
+        Observer.Expect('fresh value 0', 'no error');
+        Observer.Expect('fresh value db', 'timestamp must be equal to ''<db>''  in TRV Row: Id=A. Current value is ''0''. | TestField');
+        Observer.Expect('db copy', 'no error');
+        Observer.Expect('db copy value 0', 'timestamp must be equal to ''0''  in TRV Row: Id=D1. Current value is ''<db>''. | TestField');
+        Observer.Expect('db copy value db', 'no error');
+        Observer.Expect('db copy after recordref get', 'no error');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FieldRef_FieldError()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+        RecRef: RecordRef;
+        DbV: BigInteger;
+    begin
+        DbV := Fill(T);
+        T.Get('A');
+        RecRef.GetTable(T);
+        Observer.Observe('fresh', Outcome(TryRefFieldError(RecRef.Field(T.FieldNo(SystemRowVersion))), DbV));
+        Observer.Observe('fresh text', Outcome(TryRefFieldErrorText(RecRef.Field(T.FieldNo(SystemRowVersion)), 'is wrong'), DbV));
+        T.Get('D1');
+        RecRef.GetTable(T);
+        Observer.Observe('db copy', Outcome(TryRefFieldError(RecRef.Field(T.FieldNo(SystemRowVersion))), DbV));
+        Observer.Observe('db copy text', Outcome(TryRefFieldErrorText(RecRef.Field(T.FieldNo(SystemRowVersion)), 'is wrong'), DbV));
+        Observer.Expect('fresh', 'timestamp must not be 0 in TRV Row Id=''A''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('fresh text', 'timestamp is wrong in TRV Row Id=''A''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('db copy', 'timestamp must not be <db> in TRV Row Id=''D1''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('db copy text', 'timestamp is wrong in TRV Row Id=''D1''. | NCLCSRTS:TableErrorStr');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DbRecord_TestField_FromTemp()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+        D2: Record "TRV Row";
+        DbV: BigInteger;
+    begin
+        DbV := Fill(T);
+        T.Get('A');
+        D2 := T;
+        Observer.Observe('from fresh testfield', Outcome(TryDbTestField(D2), DbV));
+        Observer.Observe('from fresh fielderror', Outcome(TryDbFieldError(D2), DbV));
+        T.Get('D1');
+        D2 := T;
+        Observer.Observe('from db copy testfield', Outcome(TryDbTestField(D2), DbV));
+        Observer.Observe('from db copy fielderror', Outcome(TryDbFieldError(D2), DbV));
+        Observer.Expect('from fresh testfield', 'timestamp must have a value in TRV Row: Id=A. It cannot be zero or empty. | TestField');
+        Observer.Expect('from fresh fielderror', 'timestamp must not be 0 in TRV Row Id=''A''. | NCLCSRTS:TableErrorStr');
+        Observer.Expect('from db copy testfield', 'no error');
+        Observer.Expect('from db copy fielderror', 'timestamp must not be <db> in TRV Row Id=''D1''. | NCLCSRTS:TableErrorStr');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Filter_FindSetNext()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+        Ids: Text;
+    begin
+        Fill(T);
+        T.Init();
+        T.Id := 'B';
+        T.Insert();
+        T.SetRange(SystemRowVersion, 0);
+        if T.FindSet() then
+            repeat
+                Ids += T.Id + ' ';
+            until T.Next() = 0;
+        Observer.Observe('=0 findset next', Ids);
+        Ids := '';
+        T.SetFilter(SystemRowVersion, '>%1', 0);
+        if T.FindSet() then
+            repeat
+                Ids += T.Id + ' ';
+            until T.Next() = 0;
+        Observer.Observe('>0 findset next', Ids);
+        Ids := '';
+        T.SetFilter(SystemRowVersion, '<>%1', 0);
+        if T.Find('-') then
+            repeat
+                Ids += T.Id + ' ';
+            until T.Next() = 0;
+        Observer.Observe('<>0 find- next', Ids);
+        Ids := '';
+        T.SetRange(SystemRowVersion, 0);
+        if T.Find('+') then
+            repeat
+                Ids += T.Id + ' ';
+            until T.Next(-1) = 0;
+        Observer.Observe('=0 find+ next(-1)', Ids);
+        T.SetRange(SystemRowVersion);
+        T.Get('A');
+        T.SetRange(SystemRowVersion, 0);
+        Observer.Observe('=0 next from A', Format(T.Next()));
+        Observer.Observe('=0 after next', T.Id);
+        Observer.Expect('=0 findset next', 'A ');
+        Observer.Expect('>0 findset next', 'B D1 ');
+        Observer.Expect('<>0 find- next', 'B D1 ');
+        Observer.Expect('=0 find+ next(-1)', 'A ');
+        Observer.Expect('=0 next from A', '0');
+        Observer.Expect('=0 after next', 'A');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Filter_FindLast()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+    begin
+        Fill(T);
+        T.Init();
+        T.Id := 'E';
+        T.Insert();
+        T.SetRange(SystemRowVersion, 0);
+        if T.FindLast() then
+            Observer.Observe('=0 findlast', T.Id)
+        else
+            Observer.Observe('=0 findlast', 'none');
+        T.SetFilter(SystemRowVersion, '>%1', 0);
+        if T.FindLast() then
+            Observer.Observe('>0 findlast', T.Id)
+        else
+            Observer.Observe('>0 findlast', 'none');
+        T.SetFilter(SystemRowVersion, '<%1', 0);
+        if T.FindLast() then
+            Observer.Observe('<0 findlast', T.Id)
+        else
+            Observer.Observe('<0 findlast', 'none');
+        Observer.Expect('=0 findlast', 'A');
+        Observer.Expect('>0 findlast', 'E');
+        Observer.Expect('<0 findlast', 'none');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure DeleteAll_Filtered_RunTrigger()
+    var
+        Observer: Codeunit "Probe Observer";
+        Db: Record "TRV Trig Row";
+        T: Record "TRV Trig Row" temporary;
+        Log: Record "TRV Trig Log";
+        Lines: Text;
+        DbV: BigInteger;
+    begin
+        Log.DeleteAll();
+        Db.DeleteAll();
+        Db.Init();
+        Db.Id := 'D1';
+        Db.Insert();
+        Db.Get('D1');
+        DbV := Db.SystemRowVersion;
+        T.Init();
+        T.Id := 'A';
+        T.Insert();
+        T := Db;
+        T.Insert();
+        T.SetFilter(SystemRowVersion, '>%1', 0);
+        T.DeleteAll(true);
+        T.Reset();
+        if T.FindSet() then
+            repeat
+                Lines += T.Id + ' ';
+            until T.Next() = 0;
+        Observer.Observe('left after deleteall(true) >0', Lines);
+        Lines := '';
+        if Log.FindSet() then
+            repeat
+                Lines += Log.Line.Replace(Format(DbV), '<db>') + '; ';
+            until Log.Next() = 0;
+        Observer.Observe('trigger log', Lines);
+        Observer.Observe('db row still there', Format(Db.Get('D1')));
+        Observer.Expect('left after deleteall(true) >0', 'A ');
+        Observer.Expect('trigger log', 'D D1 rec=<db> temp=Yes; ');
+        Observer.Expect('db row still there', 'Yes');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ModifyAll_Filtered_RunTrigger()
+    var
+        Observer: Codeunit "Probe Observer";
+        Db: Record "TRV Trig Row";
+        T: Record "TRV Trig Row" temporary;
+        Log: Record "TRV Trig Log";
+        Lines: Text;
+        DbV: BigInteger;
+    begin
+        Log.DeleteAll();
+        Db.DeleteAll();
+        Db.Init();
+        Db.Id := 'D1';
+        Db.Note := 'db';
+        Db.Insert();
+        Db.Get('D1');
+        DbV := Db.SystemRowVersion;
+        T.Init();
+        T.Id := 'A';
+        T.Insert();
+        T := Db;
+        T.Insert();
+        T.SetRange(SystemRowVersion, 0);
+        T.ModifyAll(Note, 'zero', true);
+        T.SetFilter(SystemRowVersion, '>%1', 0);
+        T.ModifyAll(Note, 'above', true);
+        T.Reset();
+        if T.FindSet() then
+            repeat
+                Lines += T.Id + '=' + T.Note + ' ';
+            until T.Next() = 0;
+        Observer.Observe('rows after', Lines);
+        Lines := '';
+        if Log.FindSet() then
+            repeat
+                Lines += Log.Line.Replace(Format(DbV), '<db>') + '; ';
+            until Log.Next() = 0;
+        Observer.Observe('trigger log', Lines);
+        Observer.Expect('rows after', 'A=zero D1=above ');
+        Observer.Expect('trigger log', 'M A rec=0 xrec=0 temp=Yes; M D1 rec=<db> xrec=<db> temp=Yes; ');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FieldRef_CalcSum()
+    var
+        Observer: Codeunit "Probe Observer";
+        T: Record "TRV Row" temporary;
+        RecRef: RecordRef;
+        DbV: BigInteger;
+    begin
+        DbV := Fill(T);
+        RecRef.GetTable(T);
+        Observer.Observe('both rows', Outcome(TryRefCalcSum(RecRef.Field(T.FieldNo(SystemRowVersion))), DbV));
+        RecRef.Field(T.FieldNo(Id)).SetRange('A');
+        Observer.Observe('fresh row', Outcome(TryRefCalcSum(RecRef.Field(T.FieldNo(SystemRowVersion))), DbV));
+        RecRef.Field(T.FieldNo(Id)).SetRange('D1');
+        Observer.Observe('db copy row', Outcome(TryRefCalcSum(RecRef.Field(T.FieldNo(SystemRowVersion))), DbV));
+        Observer.Observe('recordref temporary', Format(RecRef.IsTemporary()));
+        Observer.Expect('both rows', 'Cannot calculate a sum of the values in the timestamp field in the TRV Row table because one or more values are not normal numeric fields. | DB:Ok');
+        Observer.Expect('fresh row', 'Cannot calculate a sum of the values in the timestamp field in the TRV Row table because one or more values are not normal numeric fields. | DB:Ok');
+        Observer.Expect('db copy row', 'Cannot calculate a sum of the values in the timestamp field in the TRV Row table because one or more values are not normal numeric fields. | DB:Ok');
+        Observer.Expect('recordref temporary', 'Yes');
+        Observer.Verify();
+    end;
+}
+
+codeunit 50992 "TRV Held Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Rel(V: BigInteger; DbV: BigInteger): Text
+    begin
+        if V = 0 then
+            exit('zero');
+        if V = DbV then
+            exit('db');
+        if V > DbV then
+            exit('above db');
+        if V > 0 then
+            exit('positive below db');
+        exit('negative');
+    end;
+
+    local procedure MakeDb(): BigInteger
+    var
+        Db: Record "TRV Row";
+    begin
+        Db.DeleteAll();
+        Db.Init();
+        Db.Id := 'D1';
+        Db.Note := 'db';
+        Db.Insert();
+        Db.Get('D1');
+        exit(Db.SystemRowVersion);
+    end;
+
+    local procedure ReadVar(var V: BigInteger): BigInteger
+    begin
+        exit(V);
+    end;
+
+    local procedure WriteVar(var V: BigInteger; NewV: BigInteger)
+    begin
+        V := NewV;
+    end;
+
+    [Test]
+    procedure VarParameter_ThenRead()
+    var
+        Observer: Codeunit "Probe Observer";
+        Db: Record "TRV Row";
+        T: Record "TRV Row" temporary;
+        DbV: BigInteger;
+    begin
+        DbV := MakeDb();
+        Db.Get('D1');
+        T := Db;
+        T.Insert();
+        Observer.Observe('db copy var read', Rel(ReadVar(T.SystemRowVersion), DbV));
+        Observer.Observe('db copy after var read', Rel(T.SystemRowVersion, DbV));
+        T.Note := 'changed';
+        T.Modify();
+        Observer.Observe('db copy after modify', Rel(T.SystemRowVersion, DbV));
+        T.Get('D1');
+        Observer.Observe('db copy get', Rel(T.SystemRowVersion, DbV));
+        T.SetRange(SystemRowVersion, DbV);
+        Observer.Observe('db copy filter =db count', Format(T.Count()));
+        T.Reset();
+        T.Init();
+        T.Id := 'A';
+        Observer.Observe('init after db copy var read', Rel(ReadVar(T.SystemRowVersion), DbV));
+        Clear(T);
+        T.Id := 'A';
+        T.Insert();
+        Observer.Observe('fresh var read', Rel(ReadVar(T.SystemRowVersion), DbV));
+        Observer.Observe('fresh after var read', Rel(T.SystemRowVersion, DbV));
+        T.Modify();
+        T.Get('A');
+        Observer.Observe('fresh get', Rel(T.SystemRowVersion, DbV));
+        Observer.Expect('db copy var read', 'db');
+        Observer.Expect('db copy after var read', 'db');
+        Observer.Expect('db copy after modify', 'db');
+        Observer.Expect('db copy get', 'db');
+        Observer.Expect('db copy filter =db count', '1');
+        Observer.Expect('init after db copy var read', 'db');
+        Observer.Expect('fresh var read', 'zero');
+        Observer.Expect('fresh after var read', 'zero');
+        Observer.Expect('fresh get', 'zero');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure VarParameter_WriteBack()
+    var
+        Observer: Codeunit "Probe Observer";
+        Db: Record "TRV Row";
+        T: Record "TRV Row" temporary;
+        DbV: BigInteger;
+    begin
+        DbV := MakeDb();
+        Db.Get('D1');
+        T := Db;
+        T.Insert();
+        WriteVar(T.SystemRowVersion, 5);
+        Observer.Observe('db copy after write 5', Format(T.SystemRowVersion));
+        T.Modify();
+        T.Get('D1');
+        Observer.Observe('db copy get after modify', Rel(T.SystemRowVersion, DbV));
+        Clear(T);
+        T.Id := 'A';
+        T.Insert();
+        WriteVar(T.SystemRowVersion, 7);
+        Observer.Observe('fresh after write 7', Format(T.SystemRowVersion));
+        T.Get('A');
+        Observer.Observe('fresh get', Rel(T.SystemRowVersion, DbV));
+        Observer.Expect('db copy after write 5', '5');
+        Observer.Expect('db copy get after modify', 'positive below db');
+        Observer.Expect('fresh after write 7', '7');
+        Observer.Expect('fresh get', 'zero');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Init_AfterDbCopy_Readers()
+    var
+        Observer: Codeunit "Probe Observer";
+        Db: Record "TRV Row";
+        T: Record "TRV Row" temporary;
+        DbV: BigInteger;
+    begin
+        DbV := MakeDb();
+        Db.Get('D1');
+        T := Db;
+        T.Init();
+        T.Id := 'N';
+        T.Insert();
+        Observer.Observe('init insert', Rel(T.SystemRowVersion, DbV));
+        T.SetRange(SystemRowVersion, 0);
+        Observer.Observe('filter =0 count', Format(T.Count()));
+        T.SetRange(SystemRowVersion, DbV);
+        Observer.Observe('filter =db count', Format(T.Count()));
+        if T.FindFirst() then
+            Observer.Observe('filter =db first', T.Id)
+        else
+            Observer.Observe('filter =db first', 'none');
+        T.Reset();
+        T.Get('N');
+        T.TestField(SystemRowVersion);
+        Observer.Observe('testfield after init', 'no error');
+        Observer.Expect('init insert', 'db');
+        Observer.Expect('filter =0 count', '0');
+        Observer.Expect('filter =db count', '1');
+        Observer.Expect('filter =db first', 'N');
+        Observer.Expect('testfield after init', 'no error');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Key_RowVersion()
+    var
+        Observer: Codeunit "Probe Observer";
+        Db: Record "TRV Key Row";
+        T: Record "TRV Key Row" temporary;
+        Order: Text;
+    begin
+        Db.DeleteAll();
+        Db.Init();
+        Db.Id := 'D1';
+        Db.Insert();
+        Db.Get('D1');
+        T.Init();
+        T.Id := 'Z';
+        T.Insert();
+        T := Db;
+        T.Insert();
+        T.Init();
+        T.Id := 'B';
+        T.Insert();
+        T.SetCurrentKey(SystemRowVersion);
+        if T.FindSet() then
+            repeat
+                Order += T.Id + ' ';
+            until T.Next() = 0;
+        Observer.Observe('key ascending', Order);
+        T.Ascending(false);
+        Order := '';
+        if T.FindSet() then
+            repeat
+                Order += T.Id + ' ';
+            until T.Next() = 0;
+        Observer.Observe('key descending', Order);
+        T.Ascending(true);
+        T.SetRange(SystemRowVersion, 0);
+        if T.FindFirst() then
+            Observer.Observe('key =0 first', T.Id)
+        else
+            Observer.Observe('key =0 first', 'none');
+        if T.FindLast() then
+            Observer.Observe('key =0 last', T.Id)
+        else
+            Observer.Observe('key =0 last', 'none');
+        Observer.Observe('key =0 count', Format(T.Count()));
+        T.SetFilter(SystemRowVersion, '>%1', 0);
+        if T.FindFirst() then
+            Observer.Observe('key >0 first', T.Id)
+        else
+            Observer.Observe('key >0 first', 'none');
+        T.Reset();
+        T.SetCurrentKey(Id);
+        Order := '';
+        if T.FindSet() then
+            repeat
+                Order += T.Id + ' ';
+            until T.Next() = 0;
+        Observer.Observe('pk order', Order);
+        Observer.Expect('key ascending', 'Z B D1 ');
+        Observer.Expect('key descending', 'D1 B Z ');
+        Observer.Expect('key =0 first', 'Z');
+        Observer.Expect('key =0 last', 'Z');
+        Observer.Expect('key =0 count', '1');
+        Observer.Expect('key >0 first', 'B');
+        Observer.Expect('pk order', 'B D1 Z ');
         Observer.Verify();
     end;
 }
