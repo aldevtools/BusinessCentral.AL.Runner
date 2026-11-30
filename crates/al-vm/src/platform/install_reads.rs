@@ -56,8 +56,35 @@ pub(super) struct InstallListing {
     listed: Listed,
     /// Every row of the test session's listing with the index of its app (`None`: the platform's System app).
     all: Vec<(Option<u32>, Row)>,
-    /// The apps whose rows pass a set of filters (keyed by their debug text), worked out once per set.
-    met: RefCell<HashMap<String, Rc<BTreeSet<u32>>>>,
+    /// The last read and the apps it meets: the reads of one Find and its Next calls are worked out once.
+    met: RefCell<Option<(OwnedRead, Rc<BTreeSet<u32>>)>>,
+}
+
+/// A [`Read`] kept for the next one, compared by structural identity (`Value::identical`, `FieldFilter::identical`).
+enum OwnedRead {
+    Key(Vec<Value>),
+    Filtered(Vec<FieldFilter>),
+}
+
+impl OwnedRead {
+    fn of(read: &Read<'_>) -> Self {
+        match read {
+            Read::Key(pk) => OwnedRead::Key(pk.to_vec()),
+            Read::Filtered(filters) => OwnedRead::Filtered(filters.to_vec()),
+        }
+    }
+
+    fn is(&self, read: &Read<'_>) -> bool {
+        match (self, read) {
+            (OwnedRead::Key(a), Read::Key(b)) => {
+                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.identical(y))
+            }
+            (OwnedRead::Filtered(a), Read::Filtered(b)) => {
+                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.identical(y))
+            }
+            _ => false,
+        }
+    }
 }
 
 impl Providers {
@@ -179,11 +206,9 @@ impl InstallListing {
     /// return or count. A read whose filters do not decide a row (a filter whose match is not pinned) meets every app:
     /// the read itself refuses.
     fn apps_met(&self, t: &TableDef, read: &Read<'_>) -> Rc<BTreeSet<u32>> {
-        let key = match read {
-            Read::Key(pk) => format!("key {pk:?}"),
-            Read::Filtered(filters) => format!("{filters:?}"),
-        };
-        if let Some(m) = self.met.borrow().get(&key) {
+        if let Some((last, m)) = self.met.borrow().as_ref()
+            && last.is(read)
+        {
             return m.clone();
         }
         let decided = match read {
@@ -206,7 +231,7 @@ impl InstallListing {
                 .filter_map(|(a, _)| *a)
                 .collect(),
         );
-        self.met.borrow_mut().insert(key, met.clone());
+        *self.met.borrow_mut() = Some((OwnedRead::of(read), met.clone()));
         met
     }
 }
