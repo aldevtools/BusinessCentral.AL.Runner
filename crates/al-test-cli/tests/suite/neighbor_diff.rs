@@ -849,6 +849,23 @@ fn an_assumed_entry_of_a_test_counts_the_flagged_baseline_of_its_run() {
     assert!(out.contains("2 of 3 tests differ, 1 without an entry"), "{out}");
 }
 
+/// The flagged baseline of a run covers a test only when the head ran it (pass or fail): a test the head did not run
+/// is never covered by an ASSUMED entry, or a whole suite refused after a flagged read would pass the check.
+#[test]
+fn an_assumed_entry_does_not_cover_a_test_the_head_did_not_run() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", "")]);
+    let head = junit_baseline(d.path(), "h.xml", "left-view-filter", &[("A", REFUSED)]);
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &head,
+        "<baseline>\tASSUMED left-view-filter\nP::A\tASSUMED left-view-filter\n",
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("MISSING"), "{out}");
+}
+
 /// A head that runs no test while main ran them is a difference per test, not a run that cannot be compared.
 #[test]
 fn a_head_that_runs_nothing_where_main_ran_is_a_difference_per_test() {

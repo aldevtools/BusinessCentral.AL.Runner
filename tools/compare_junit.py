@@ -79,7 +79,9 @@ def states_head(entry, head, root, main_ids="", baseline_ids=""):
         return status == "not run" and rest.strip() != "" and why.startswith(rest)
     if kind == "ASSUMED":
         named = rest.split(" ", 1)[0].split(",")
-        flags = [i.strip() for i in f"{ids},{baseline_ids}".split(",") if i.strip()]
+        # The flagged baseline of a run covers a test only when the head ran it (pass or fail).
+        ran = f"{ids},{baseline_ids}" if status in ("pass", "fail") else ids
+        flags = [i.strip() for i in ran.split(",") if i.strip()]
         old = [i.strip() for i in main_ids.split(",") if i.strip()]
         registry = os.path.join(root, "crates", "al-builtins", "src", "assumptions")
         return (

@@ -3,7 +3,7 @@
 //! install code of one app, per company and per database, and every subscriber that runs there). The one owner of what
 //! these two tables show there and of what such a read counts for in the install footprint (`install_footprint.rs`).
 //!
-//! Measured by corpus PR 1730 (open, not pinned: assumptions `codeunit-metadata-in-install` and `feature-key-in-install`),
+//! Measured by corpus PR 1730 (merged 2026-11-30, 8fe5cc2a, not yet pinned: assumptions `codeunit-metadata-in-install` and `feature-key-in-install`),
 //! tests/al-language/install-upgrade/install-triggers/CmFkInstallTests.al, the same on BC 27.5, 28.5 and 29.0:
 //! - CodeUnit Metadata lists the rows of the installing app and of the apps installed before it, with or without a
 //!   dependency path, and none of an app installed later (CmFk_InstallA/B/D_PerCompany :425, :473, :523, _PerDatabase
@@ -21,12 +21,15 @@
 //! read that could keep a row of the platform's System app (App ID blank) or of an app whose install order is not known,
 //! and a Feature Key read after a Modify (FK3, which rests on `feature-key-enabled-modify`). A served row holds the test
 //! session's values in the columns the probe did not read, and marks the unmeasured assumption when a read returns or
-//! counts it (a later read of such a column cannot be told apart).
+//! counts it (a later read of such a column cannot be told apart). While the install order of an app is not known
+//! (`InstallView::order_unknown`), those columns are unknown instead: the footprint of the read counts only the apps whose
+//! rows it keeps, so a later read of one would let a tie install stand that main's footprint (everything) refuses; a read
+//! of such a column then refuses as main does not run what it cannot place (owner 2026-11-30).
 //!
 //! Entry point: `Providers::install_listing`.
 
 use super::mat::{Entry, Mat};
-use super::{InstallView, Listed, Providers, Virtual, pos};
+use super::{InstallView, Listed, Providers, Virtual, pos, unknown_unmeasured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::Value;
@@ -133,7 +136,7 @@ impl Providers {
             }
             assume(Assumption::FeatureKeyInInstall);
             store.footprint_served_read(t.object, Some(&BTreeSet::new()));
-            return Ok(Some(self.feature_key_in_install(t)));
+            return Ok(Some(self.feature_key_in_install(t, !view.order_unknown.is_empty())));
         }
         if filters_unmeasured(t, &read, CODEUNIT_METADATA_MEASURED) {
             return Ok(mains_answer(
@@ -173,6 +176,7 @@ impl Providers {
             .enumerate()
             .filter_map(|(i, a)| Some((al_builtins::ops::parse_guid(&a.id)?, i as u32)))
             .collect();
+        let tie = !view.order_unknown.is_empty();
         let full = self.list_rows(t, Virtual::CodeunitMetadata);
         let all: Vec<(Option<u32>, bool, Row)> = full
             .iter()
@@ -193,7 +197,7 @@ impl Providers {
             .into_iter()
             .zip(&all)
             .filter(|(_, (app, _, _))| app.is_none_or(|a| !view.not_installed.contains(&a)))
-            .map(|(e, _)| e.assuming(Assumption::ProviderTablesInInstallUnmeasured))
+            .map(|(e, _)| unmeasured_columns(t, e, CODEUNIT_METADATA_MEASURED, tie))
             .collect();
         InstallListing {
             view,
@@ -204,15 +208,16 @@ impl Providers {
     }
 
     /// Feature Key in an install session with no stored row: the test session's rows, marked as resting on the unmeasured
-    /// assumption for the columns the probe did not read.
-    fn feature_key_in_install(&self, t: &TableDef) -> Listed {
+    /// assumption for the columns the probe did not read, or with those columns unknown when `tie` (the install order of
+    /// an app is not known).
+    fn feature_key_in_install(&self, t: &TableDef, tie: bool) -> Listed {
         if let Some(a) = super::host_tables::feature_key_assumption(&self.engine()) {
             assume(a);
         }
         let entries = self
             .list_rows(t, Virtual::FeatureKey)
             .into_iter()
-            .map(|e| e.assuming(Assumption::ProviderTablesInInstallUnmeasured))
+            .map(|e| unmeasured_columns(t, e, FEATURE_KEY_MEASURED, tie))
             .collect();
         Listed::Own(Rc::new(Mat::new(t, entries)))
     }
@@ -241,13 +246,33 @@ impl InstallListing {
                 .all(|(a, b)| al_builtins::ops::compare(a, b).is_ok_and(|o| o == std::cmp::Ordering::Equal)),
             Read::Filtered(filters) => al_builtins::filter::row_passes_checked(r, filters),
         };
-        let kept = || self.all.iter().filter(|(_, _, r)| passes(r));
-        let met = Rc::new(Met {
-            apps: kept().filter_map(|(a, _, _)| *a).collect(),
-            unmeasured: kept().any(|(_, measured, _)| !measured),
-        });
+        let mut met = Met {
+            apps: BTreeSet::new(),
+            unmeasured: false,
+        };
+        for (app, measured, _) in self.all.iter().filter(|(_, _, r)| passes(r)) {
+            met.apps.extend(*app);
+            met.unmeasured |= !measured;
+        }
+        let met = Rc::new(met);
         *self.met.borrow_mut() = Some((OwnedRead::of(read), met.clone()));
         met
+    }
+}
+
+/// A served row whose columns outside `measured` rest on the unmeasured assumption, or, when `tie` (the install order of
+/// an app is not known), are unknown so that a read of one refuses.
+fn unmeasured_columns(t: &TableDef, mut e: Entry, measured: &[u32], tie: bool) -> Entry {
+    if tie {
+        unknown_unmeasured(
+            t,
+            &mut e.row,
+            measured,
+            "a read while the install order of an app is not known",
+        );
+        e
+    } else {
+        e.assuming(Assumption::ProviderTablesInInstallUnmeasured)
     }
 }
 

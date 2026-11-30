@@ -1,0 +1,7 @@
+# key	entry
+# Round 6: D1's install reads TestType (not measured) of its own row; D2-D4 have no dependency path to D1. Main refuses the tangle of
+# four apps (D1's read touches everything): no test runs. Head held the read to {D1} and passed the test that reads the log (red). Now
+# the column is unknown while the install order is not known, so D1's install stops: the test that reads D1 Log is not run, as on main.
+# Only the test that reads no log of D1 differs: it runs on head because only the tests that touch the stopped install are not run.
+<baseline>	ASSUMED codeunit-metadata-in-install (corpus PR 1730)
+CMFK TT Tests::ATestThatReadsNoLogRunsOnHead	ASSUMED codeunit-metadata-in-install (corpus PR 1730)

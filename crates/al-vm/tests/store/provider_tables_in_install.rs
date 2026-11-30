@@ -207,6 +207,12 @@ fn installing(b: &mut al_testkit::Built) {
     b.session.set_installing_app(Some(0));
 }
 
+/// While app 0 installs and the order of every other app is known: app 1 is installed, app 2 is not.
+fn installing_in_order(b: &mut al_testkit::Built) {
+    b.session.set_apps_not_installed(Some([2].into()));
+    b.session.set_installing_app(Some(0));
+}
+
 fn install_ends(b: &mut al_testkit::Built) {
     b.session.set_apps_install_order_unknown(None);
     b.session.set_apps_not_installed(None);
@@ -290,10 +296,18 @@ fn feature_key_in_an_install_has_the_test_sessions_rows() {
 /// What `f` answers outside an install session (main's answer there too), and in one: its answer, the assumptions it
 /// marks and whether its install footprint touches everything.
 fn outside_and_in_install<T>(f: impl Fn(&mut al_testkit::Built) -> T) -> (T, T, Vec<Assumption>, bool) {
+    outside_and_in(installing, f)
+}
+
+/// [`outside_and_in_install`] with the install view `install` sets.
+fn outside_and_in<T>(
+    install: fn(&mut al_testkit::Built),
+    f: impl Fn(&mut al_testkit::Built) -> T,
+) -> (T, T, Vec<Assumption>, bool) {
     let mut main = built();
     let want = f(&mut main);
     let mut b = built();
-    installing(&mut b);
+    install(&mut b);
     b.session.install_footprint_start();
     let mut got = None;
     let marks = hits(|| got = Some(f(&mut b)));
@@ -349,12 +363,32 @@ fn a_codeunit_metadata_column_the_probe_did_not_measure_keeps_mains_answer() {
         |b| al_testkit::int(b.run_in("C", "ByTestType")),
         Assumption::CodeunitMetadataInInstall,
     );
-    let (want, got, marks, _) = outside_and_in_install(|b| al_testkit::text(int_args(b, "TestTypeOf", &[50101])));
+    let (want, got, marks, _) = outside_and_in(installing_in_order, |b| {
+        al_testkit::text(int_args(b, "TestTypeOf", &[50101]))
+    });
     assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"));
     assert!(
         marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
         "{marks:?}"
     );
+}
+
+/// While the install order of an app is not known, a read of a column the probe did not measure from a served row is
+/// refused (the value is unknown): the footprint of the read counts only the apps whose rows it keeps, so main's value
+/// there would let a tie install stand that main refuses (owner 2026-11-30). The measured columns are served.
+#[test]
+fn an_unmeasured_column_of_a_served_row_is_held_back_while_the_install_order_is_not_known() {
+    let mut main = built();
+    let want = al_testkit::text(int_args(&mut main, "GetName", &[50101]));
+    let mut b = built();
+    installing(&mut b);
+    assert!(
+        int_args(&mut b, "TestTypeOf", &[50101]).is_err(),
+        "a column the probe did not measure must not be served in a tie install"
+    );
+    assert!(b.run_in("C", "KeyCanTry").is_err());
+    assert_eq!(al_testkit::text(int_args(&mut b, "GetName", &[50101])), want);
+    assert!(b.run_in("C", "Keys").is_ok());
 }
 
 /// Only ID and Enabled of Feature Key are measured in an install session: a filter on another column keeps main's
@@ -365,7 +399,7 @@ fn a_feature_key_column_the_probe_did_not_measure_keeps_mains_answer() {
         |b| al_testkit::int(b.run_in("C", "CanTryCount")),
         Assumption::FeatureKeyInInstall,
     );
-    let (want, got, marks, _) = outside_and_in_install(|b| al_testkit::text(b.run_in("C", "KeyCanTry")));
+    let (want, got, marks, _) = outside_and_in(installing_in_order, |b| al_testkit::text(b.run_in("C", "KeyCanTry")));
     assert_eq!((want.as_str(), got.as_str()), ("No", "No"));
     assert!(
         marks.contains(&Assumption::ProviderTablesInInstallUnmeasured),
