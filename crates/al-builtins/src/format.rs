@@ -369,8 +369,37 @@ fn unnamed_member_text(members: &[String], o: i32) -> String {
     crate::system_option_eval::hidden_name(members, o).map_or_else(|| o.to_string(), str::to_string)
 }
 
+/// The text of a value whose declared type is IsolationLevel (`sysenum::is_declared_isolation_level`) in standard format 2 or 9 (an
+/// arm of [`option_text`]): its member name. The sources: a literal, a variable, `Record.ReadIsolation` and `RecordRef.ReadIsolation`.
+/// - Format 2 with Length 0, every member: Default, UpdLock, ReadCommitted, RepeatableRead (corpus:"LT PnA PlatformOptions"/IsolationLevel_Members,
+///   format-evaluate/PnAPlatformOptions.al:81-88), ReadUncommitted (corpus:"LT AX Format Option"/IsolationLevel_Format,
+///   format-evaluate/AxFormatOption.al:221,226; corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:44).
+/// - Format 9 with Length 0: Default and ReadUncommitted (AxFormatOption.al:221-227); ReadCommitted, RepeatableRead and UpdLock through
+///   the assumption `isolation-level-format-xml-names` (al-runner issue 9685).
+/// - A Length other than 0: no cell measures it. ReadUncommitted refuses, as main did; the other members keep main's answer (the name, cut
+///   by [`format_value`]).
+/// - An ordinal no member has refuses.
+fn isolation_level_text(o: i32, members: &[String], standard: i32, length: i32) -> Result<String, FormatFail> {
+    let name = usize::try_from(o).ok().and_then(|i| members.get(i)).map(String::as_str);
+    match (standard, length, name) {
+        (2, 0, Some(m @ ("Default" | "ReadUncommitted" | "ReadCommitted" | "RepeatableRead" | "UpdLock")))
+        | (9, 0, Some(m @ ("Default" | "ReadUncommitted"))) => Ok(m.to_string()),
+        (9, 0, Some(m @ ("ReadCommitted" | "RepeatableRead" | "UpdLock"))) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::IsolationLevelFormatXmlNames);
+            Ok(m.to_string())
+        }
+        (2 | 9, _, Some(m @ ("Default" | "ReadCommitted" | "RepeatableRead" | "UpdLock"))) => Ok(m.to_string()),
+        (_, _, Some(m)) => Err(FormatFail::Unsupported(format!(
+            "Format of IsolationLevel::{m} with the length {length} and the standard format {standard} (not pinned)"
+        ))),
+        (_, _, None) => Err(FormatFail::Unsupported(format!(
+            "Format of the IsolationLevel ordinal {o}, which no member has (not pinned)"
+        ))),
+    }
+}
+
 /// The text of an Option value in a standard format (an arm of [`format_value`]).
-fn option_text(o: &i32, members: &Arc<[String]>, standard: i32) -> Result<String, FormatFail> {
+fn option_text(o: &i32, members: &Arc<[String]>, standard: i32, length: i32) -> Result<String, FormatFail> {
     Ok(match standard {
         2 | 9 if crate::sysenum::is_field_table_type(members) => FIELD_TABLE_TYPE_ORDINALS
             .get(*o as usize)
@@ -378,8 +407,11 @@ fn option_text(o: &i32, members: &Arc<[String]>, standard: i32) -> Result<String
         2 | 9 if crate::sysenum::platform_ordinal(members, *o).is_some() => {
             crate::sysenum::platform_ordinal(members, *o).unwrap_or(*o).to_string()
         }
-        // The IsolationLevel option shows member names for format 2 (corpus:"LT PnA PlatformOptions":
-        // IsolationLevel_Members: Default, UpdLock, ReadCommitted, RepeatableRead). ReadUncommitted is not pinned.
+        2 | 9 if crate::sysenum::is_declared_isolation_level(members) => {
+            isolation_level_text(*o, members, standard, length)?
+        }
+        // An option with the IsolationLevel members whose declared type is not known here (a user Option with these members, an
+        // IsolationLevel value read back from a Variant) keeps main's arm: the member name, and ReadUncommitted refuses.
         2 | 9 if crate::sysenum::is_isolation_level(members) => match members.get(*o as usize).map(String::as_str) {
             Some("ReadUncommitted") | None => {
                 return Err(FormatFail::Unsupported(
@@ -513,7 +545,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         // corpus PR 1256: `Format(V, 0, 9)` of a text holding NUL shows it). corpus:"LT P89 Stream Text" `nul_between` gets no NUL here:
         // `Wide[1] := 0` ends the text (interp `write_char`).
         Value::Text(t) | Value::TextConst(t, _) | Value::Code(t) => t.to_string(),
-        Value::Option(o, members) => option_text(o, members, standard)?,
+        Value::Option(o, members) => option_text(o, members, standard, length)?,
         // Nor for an enum, named 'Option' (the enum test Enum_FormatNumbers `blue3`).
         Value::Enum(..) if (3..=8).contains(&standard) => return Err(no_such_format(standard, "Option")),
         Value::Enum(id, o) => match standard {
@@ -1671,6 +1703,34 @@ mod tests {
         );
         assert_eq!(f(Value::Enum(7, 1)), "In Progress");
         assert_eq!(f2(Value::Enum(7, 1)), "1");
+    }
+
+    /// The refusals of `isolation_level_text`: ReadUncommitted with a Length under format 2 and 9, and an ordinal no member has.
+    /// A user Option with the same members is no IsolationLevel value: ReadUncommitted under 2 and 9 refuses, as on main.
+    #[test]
+    fn isolation_level_refuses_unmeasured_shapes() {
+        let members = crate::sysenum::isolation_level_members();
+        let refused = |v: Value, length: i32, standard: i32| {
+            let e = try_format(&v, length, standard, &Ctx).unwrap_err();
+            assert!(e.to_string().contains("(not pinned)"), "{v:?} {length} {standard}: {e}");
+        };
+        refused(Value::Option(1, members.clone()), 5, 9);
+        refused(Value::Option(1, members.clone()), -5, 2);
+        refused(Value::Option(7, members.clone()), 0, 2);
+        refused(Value::Option(7, members.clone()), 0, 9);
+        let same_members: Arc<[String]> = members.iter().cloned().collect();
+        refused(Value::Option(1, same_members.clone()), 0, 2);
+        refused(Value::Option(1, same_members.clone()), 0, 9);
+        assert_eq!(format(&Value::Option(2, same_members), 0, 9, &Ctx), "ReadCommitted");
+        assert_eq!(
+            format(&Value::Option(1, members.clone()), 0, 9, &Ctx),
+            "ReadUncommitted"
+        );
+        assert_eq!(
+            format(&Value::Option(1, members.clone()), 0, 2, &Ctx),
+            "ReadUncommitted"
+        );
+        assert_eq!(format(&Value::Option(4, members), 5, 9, &Ctx), "UpdLo");
     }
 
     #[test]
