@@ -88,6 +88,25 @@ codeunit 50100 C
         exit(Format(M.TestType));
     end;
 
+    procedure TestTypeOfCopy(Id: Integer): Text
+    var
+        M: Record "CodeUnit Metadata";
+        Copy: Record "CodeUnit Metadata";
+    begin
+        M.Get(Id);
+        Copy := M;
+        exit(Format(Copy.TestType));
+    end;
+
+    procedure TestTypeAfterKeyChange(Id: Integer; Other: Integer): Text
+    var
+        M: Record "CodeUnit Metadata";
+    begin
+        M.Get(Id);
+        M.ID := Other;
+        exit(Format(M.TestType));
+    end;
+
     procedure ByTestType(): Integer
     var
         M: Record "CodeUnit Metadata";
@@ -398,6 +417,26 @@ fn an_unmeasured_column_read_in_a_tie_install_gets_mains_value_and_footprint() {
     let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(int_args(b, "GetName", &[50101])));
     assert_eq!(want, got);
     assert!(!everything, "a measured column keeps the measured footprint");
+}
+
+/// The residual refusals of a tie install: an unmeasured column read from a buffer that no longer holds the row it read
+/// (fields from another record through `:=`, which does not copy the position; a primary key changed after the read)
+/// refuses. Main answers both with the test session's value.
+#[test]
+fn an_unmeasured_column_read_in_a_tie_install_from_a_copy_or_a_changed_key_refuses() {
+    for (routine, args) in [
+        ("TestTypeOfCopy", &[50101][..]),
+        ("TestTypeAfterKeyChange", &[50101, 50102][..]),
+    ] {
+        let (want, got, _, _) = outside_and_in_install(|b| int_args(b, routine, args));
+        assert_eq!(al_testkit::text(want), "UnitTest", "{routine}");
+        match got {
+            Err(al_builtins::native::Signal::Unsupported(why)) => {
+                assert!(why.contains("TestType"), "{routine}: {why}")
+            }
+            other => panic!("{routine}: {other:?}"),
+        }
+    }
 }
 
 /// Only ID and Enabled of Feature Key are measured in an install session: a filter on another column keeps main's
