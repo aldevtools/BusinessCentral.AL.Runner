@@ -8,6 +8,10 @@ N15 Next Test Writes::B_ReadsAndWrites	ASSUMED hub-function-storage (corpus PR 1
 # No read of the key in OnRun or in test a (the repro's Company key): the gate reads the writes and Commit() statements
 # only, as assumption runner-function-storage does; reads do not change the key.
 N15 No Reads::B_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
-# A third test: the cells read the key in the next test only.
-Hub Key Test::C_ReadsCompanyKey	REFUSED an earlier test of this codeunit, A_Changes, changed isolated storage key 'HUBKEY2'	29
-N15 Third Test Reads::C_Reads	REFUSED an earlier test of this codeunit, A_Changes, changed isolated storage key 'NB30'	29
+# A third test: the cells read the key in the next test only; the reporter of al-runner issue 9815 gives v0 as BC's result
+# for the repro's third test. Main ran it (Fail, got v1), so it reads the put-back key through the same assumption.
+Hub Key Test::C_ReadsCompanyKey	ASSUMED hub-function-storage (corpus PR 1749)	29
+N15 Third Test Reads::C_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
+# The next test writes the key again (not put back), a third test reads it: main's value, through the assumption's mark.
+N15 Next Writes Third Reads::B_Writes	ASSUMED hub-function-storage (corpus PR 1749)	29
+N15 Next Writes Third Reads::C_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29

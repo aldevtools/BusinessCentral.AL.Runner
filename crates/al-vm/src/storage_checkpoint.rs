@@ -8,8 +8,8 @@
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through assumption `runner-function-storage`; the rest is put back and refused (al-runner
 //! issue 8002). Under BC's TestRunnerHub with RequiredTestIsolation = Function the same log decides which keys the end
-//! of a test puts back (`hub_rollback.rs`, assumption `hub-function-storage`, al-runner issue 9815); every other key stays
-//! as the test left it. Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
+//! of a test puts back (`hub_rollback.rs`, assumption `hub-function-storage`, al-runner issue 9815), read by every later
+//! test of the codeunit through it; every other key stays as the test left it. Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
 //! `restore_hub_keys`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
 
@@ -64,7 +64,7 @@ pub(crate) struct Unmeasured {
     /// `hub_rollback.rs`).
     runner_log: Option<runner_rollback::Log>,
     /// Refusals that begin when the next test ends ([`Session::end_next_test_marks`]): of the slots and sequences served
-    /// by assumption `runner-function-storage` or `hub-function-storage`, whose cells read them in the next test only.
+    /// by assumption `runner-function-storage`, whose cells read them in the next test only.
     next_refusals: Vec<(runner_rollback::Kind, Key, String)>,
 }
 
@@ -269,8 +269,7 @@ impl Session {
 
     /// A test of the running codeunit ended: what the test before it served for the next test only
     /// ([`Session::refuse_key_after_next_test`]) loses its assumption and is refused from now on. Only al-runner's own
-    /// runner (al-testrun `isolation::runner_function_measured`) and the hub are served, and they skip no test, so each
-    /// test ends here or in [`Session::restore_hub_keys`].
+    /// runner is served (al-testrun `isolation::runner_function_measured`), and it skips no test, so each test ends here.
     fn end_next_test_marks(&mut self) {
         for (kind, key, reason) in std::mem::take(&mut self.unmeasured.next_refusals) {
             match kind {

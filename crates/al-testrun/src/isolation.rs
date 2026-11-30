@@ -144,10 +144,10 @@ impl Checkpoint {
 
     /// [`Checkpoint::restore`] as BC's TestRunnerHub with RequiredTestIsolation = Function does it: the isolated storage
     /// keys cells K4 and K5 of corpus PR 1749 measure go back too (al-vm `storage_checkpoint/hub_rollback.rs`); every
-    /// other key and the number sequences stay as the test left them (not measured there). Returns the keys put back.
-    pub fn restore_for_hub(&self, session: &mut Session, end: al_vm::TestEnd) -> Vec<(String, String)> {
+    /// other key and the number sequences stay as the test left them (not measured there).
+    pub fn restore_for_hub(&self, session: &mut Session, end: al_vm::TestEnd) {
         self.restore(session);
-        session.restore_hub_keys(&self.1, end)
+        session.restore_hub_keys(&self.1, end);
     }
 }
 
@@ -204,19 +204,9 @@ pub fn after_test(
             )
         };
         let Some(probe_ran) = runner_function else {
-            // BC's TestRunnerHub: the keys cells K4 and K5 of corpus PR 1749 measure are put back, and read in the next
-            // test only (assumption hub-function-storage); from the test after it on, refused.
-            for slot in cp.restore_for_hub(session, end) {
-                session.refuse_key_after_next_test(
-                    &slot,
-                    format!(
-                        "an earlier test of this codeunit, {routine}, changed isolated storage key '{}' that existed \
-                         before it: what BC's TestRunnerHub under RequiredTestIsolation = Function leaves of it is \
-                         measured for the next test only (assumption hub-function-storage)",
-                        slot.1
-                    ),
-                );
-            }
+            // BC's TestRunnerHub: the keys cells K4 and K5 of corpus PR 1749 measure are put back; every later test of
+            // the codeunit reads them through assumption hub-function-storage.
+            cp.restore_for_hub(session, end);
             // BC's TestRunnerHub: the number sequences the later tests may not use (al-vm `hub_sequences.rs`, issue 9250).
             session.refuse_hub_sequences(|key| {
                 format!(

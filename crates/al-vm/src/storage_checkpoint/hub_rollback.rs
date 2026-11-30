@@ -7,8 +7,9 @@
 //! SetEncrypted of a Text on a key with DataScope Module) and K5 (79388: a Set of a Text on a key with DataScope Company):
 //! install codeunit 79389 set the key to v0 with a plain Set; OnRun only read it and made no Commit(); test a, the
 //! codeunit's first test, ran Initialize's one Commit(), then its one write, and passed; test b, the next test, reads v0.
-//! Put back, for the next test only. Every other shape keeps main's result (the key as the test left it). Entry points:
-//! `Session::restore_hub_keys`, `restored`.
+//! Put back; every later test of the codeunit reads it through the assumption (the next test: K4 and K5; the tests
+//! after it: the reporter's expected result in al-runner issue 9815, no cell yet). Every other shape keeps main's
+//! result (the key as the test left it). Entry points: `Session::restore_hub_keys`, `restored`.
 
 use super::runner_rollback::{Kind, Stretch, TestEnd};
 use super::{Key, StorageCheckpoint, loose};
@@ -54,16 +55,14 @@ pub(crate) fn restored(f: &Facts, on_run: &Stretch, test: &Stretch) -> bool {
 
 impl Session {
     /// A test under the hub's Function isolation ended, after its database rollback: each isolated storage key `cp`
-    /// held that the test changed in a shape cells K4 and K5 measure goes back to `cp`, and its calls in the next test
-    /// pass through assumption `hub-function-storage`. Returns those keys (scope, key); every other key stays as the
-    /// test left it (main's result). First the marks the test before this one served end
-    /// ([`Session::end_next_test_marks`]). Nothing is logged without [`Session::begin_runner_log`].
-    pub fn restore_hub_keys(&mut self, cp: &StorageCheckpoint, end: TestEnd) -> Vec<Key> {
-        self.end_next_test_marks();
+    /// held that the test changed in a shape cells K4 and K5 measure goes back to `cp`, and its calls in every later
+    /// test of the codeunit pass through assumption `hub-function-storage` (until [`Session::clear_unmeasured`]); every
+    /// other key stays as the test left it (main's result). Nothing is logged without [`Session::begin_runner_log`].
+    pub fn restore_hub_keys(&mut self, cp: &StorageCheckpoint, end: TestEnd) {
         let major = self.engine.target.as_ref().map(|t| t.bc.major);
         let company = self.cx.company.to_string();
         let Some(log) = &mut self.unmeasured.runner_log else {
-            return Vec::new();
+            return;
         };
         let test = log.end_test();
         let first_test = log.first_test();
@@ -90,7 +89,6 @@ impl Session {
             self.isolated_committed.insert(slot.clone(), then);
             (self.unmeasured.assumed_keys).insert(loose(&slot.0, &slot.1), Assumption::HubFunctionStorage);
         }
-        served
     }
 }
 

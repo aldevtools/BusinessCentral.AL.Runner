@@ -105,19 +105,17 @@ fn of<'a>(o: &'a [(String, Outcome, Vec<&'static str>)], test: &str) -> (&'a Out
 }
 
 // K4 (Module, SetEncrypted) and K5 (Company, Set) of corpus PR 1749 on BC 29: the next test reads v0 through the
-// assumption. The repro's third test reads the Company key after the next test ended: no cell measures that, refused.
+// assumption. The repro's third test reads the Company key as the next test's rollback left it (v0, the reporter's
+// expected result in issue 9815), through the same assumption: main ran it (Fail, "got v1"), so it is not refused.
 #[test]
-fn issue_9815_the_next_test_reads_the_key_as_it_was_and_a_third_test_is_refused() {
+fn issue_9815_the_later_tests_read_the_key_as_it_was_through_the_assumption() {
     let o = run(REPRO, "29.0");
     assert_eq!(of(&o, "A_Changes").0, &Outcome::Pass, "{o:?}");
-    let (b, ids) = of(&o, "B_ReadsModuleKey");
-    assert_eq!(b, &Outcome::Pass, "{o:?}");
-    assert!(ids.contains(&"hub-function-storage"), "{o:?}");
-    assert!(
-        matches!(of(&o, "C_ReadsCompanyKey").0, Outcome::NotRun(m) if m.contains("isolated storage key 'HUBKEY2'")
-            && m.contains("next test only")),
-        "{o:?}"
-    );
+    for test in ["B_ReadsModuleKey", "C_ReadsCompanyKey"] {
+        let (r, ids) = of(&o, test);
+        assert_eq!(r, &Outcome::Pass, "{test}: {o:?}");
+        assert!(ids.contains(&"hub-function-storage"), "{test}: {o:?}");
+    }
 }
 
 // BC 28: not measured, main's result (the key as test a left it, no refusal).

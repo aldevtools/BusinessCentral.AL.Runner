@@ -1,6 +1,7 @@
 // More neighbors of cells K4 and K5 of corpus PR 1749: the test order, a new key, another isolation, a later codeunit.
 
-// K5's shape, then a third test reads the key: the cells read it in the next test only.
+// K5's shape, then a third test reads the key: the cells read it in the next test only; it reads the put-back key
+// through the assumption (the reporter's expected result in al-runner issue 9815).
 codeunit 98170 "N15 Third Test Reads"
 {
     Subtype = Test;
@@ -149,6 +150,38 @@ codeunit 98175 "N15 Later Codeunit Reads"
     begin
         IsolatedStorage.Get('NB34', DataScope::Company, V);
         if V <> 'v0' then
+            Error('got %1', V);
+    end;
+}
+
+// K5's shape, the next test writes the key (not put back: not the codeunit's first test), and a third test reads it:
+// main's value (the next test's write), read through the assumption's mark.
+codeunit 98176 "N15 Next Writes Third Reads"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Commit();
+        IsolatedStorage.Set('NB35', 'v1', DataScope::Company);
+    end;
+
+    [Test]
+    procedure B_Writes()
+    begin
+        IsolatedStorage.Set('NB35', 'v2', DataScope::Company);
+    end;
+
+    [Test]
+    procedure C_Reads()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('NB35', DataScope::Company, V);
+        if V <> 'v2' then
             Error('got %1', V);
     end;
 }
