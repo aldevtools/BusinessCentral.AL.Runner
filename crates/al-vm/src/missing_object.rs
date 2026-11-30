@@ -16,6 +16,10 @@ use crate::transactions::al_error_code;
 
 /// Microsoft's runner codeunit that calls a test method under runner 130450 (Test Runner app, `RunTests`).
 pub(crate) const TEST_RUNNER_MGT: &str = "Test Runner - Mgt";
+/// The id of [`TEST_RUNNER_MGT`] in Microsoft's Test Runner app.
+const TEST_RUNNER_MGT_ID: u32 = 130_454;
+/// Microsoft's runner codeunit 130450 "Test Runner - Isol. Codeunit", under which the direct cells are measured.
+const RUNNER_ISOL_CODEUNIT_ID: u32 = 130_450;
 
 /// The runs by object id whose caller is served per measured layout ([`Session::missing_object_of_run`]). Every other
 /// raise site keeps [`Session::missing_object`].
@@ -151,8 +155,8 @@ impl Session {
     /// other call. "Plain" frames are procedures of codeunits other than the test codeunit that a procedure called by
     /// name ([`Session::plain_codeunit_procedure`]). The layouts, by the frames above the test method:
     ///
-    /// - None (the test method runs it), with no test runner codeunit below the test method (ADR-066; the cells are
-    ///   measured under runner 130450, which al-runner replays): the runner, pinned for `Xmlport.Run`
+    /// - None (the test method runs it), under runner 130450 ([`Session::under_runner_130450`]): the runner, pinned for
+    ///   `Xmlport.Run`
     ///   (errors/error-texts/AzErrorTexts.al:574), assumed for `Query.SaveAsXml` (probe Direct_Query).
     /// - One plain frame: the test codeunit, assumed for `Page.Run` and `Query.SaveAsXml` (probe Helper_All).
     /// - Two plain frames of two codeunits: the first of them, pinned for `Codeunit.Run` (errors/error-texts/
@@ -193,8 +197,8 @@ impl Session {
             codeunits.sort_unstable();
             codeunits.dedup();
             match (calling - base, codeunits.len(), run) {
-                (0, 0, XmlportRun) if base == 0 => (Named::Runner, true),
-                (0, 0, QuerySaveAsXml) if base == 0 => (Named::Runner, false),
+                (0, 0, XmlportRun) if self.under_runner_130450(base) => (Named::Runner, true),
+                (0, 0, QuerySaveAsXml) if self.under_runner_130450(base) => (Named::Runner, false),
                 (1, 1, PageRun | QuerySaveAsXml) => (Named::Frame(base), false),
                 (2, 2, CodeunitRun { .. }) | (2, 1, XmlportExport) => (Named::Frame(calling - 1), true),
                 (2, 2, ReportRun | PageRun | XmlportRun | QuerySaveAsXml)
@@ -204,6 +208,23 @@ impl Session {
             }
         };
         Some((named, pinned))
+    }
+
+    /// Whether the test method at `base` runs as runner 130450 runs it, the runner the direct cells are measured under
+    /// (errors/error-texts/AzErrorTexts.al:574, corpus PR 1716): al-runner's own runner, which replays it (no frame below
+    /// the test codeunit), or Microsoft's codeunit 130450 itself (ADR-066), whose "Test Runner - Mgt" (codeunit 130454,
+    /// `RunTests`) runs the test codeunit. Every other test runner codeunit: `false`.
+    fn under_runner_130450(&self, base: usize) -> bool {
+        let Some(below) = base.checked_sub(1) else {
+            return true;
+        };
+        let objects = &self.engine.program.objects;
+        let codeunit = |o: usize, id: u32| objects[o].kind == ObjKind::Codeunit && objects[o].id == Some(id);
+        let mgt = self.frames[below];
+        self.running_test_runner()
+            .is_some_and(|r| codeunit(r, RUNNER_ISOL_CODEUNIT_ID))
+            && codeunit(mgt, TEST_RUNNER_MGT_ID)
+            && objects[mgt].name == TEST_RUNNER_MGT
     }
 
     /// The index of the publisher's event frame in the layout probe Subscriber_Codeunit measures: above the test method
