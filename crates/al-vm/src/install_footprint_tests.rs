@@ -260,6 +260,11 @@ codeunit 50100 Probe
 "#;
 
 fn run_src(src: &str, routine: &str) -> InstallFootprint {
+    run_src_ending(src, routine, false)
+}
+
+/// `run_src`, ended as an install session ends (`Session::install_footprint_commit`) when `commit`.
+fn run_src_ending(src: &str, routine: &str, commit: bool) -> InstallFootprint {
     let l = al_testkit::compile(src);
     let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
     let probe = (engine.program.objects.iter())
@@ -273,6 +278,9 @@ fn run_src(src: &str, routine: &str) -> InstallFootprint {
     let inst = s.codeunit_instance(probe);
     s.call(probe, ri, inst, vec![])
         .unwrap_or_else(|e| panic!("{routine}: {e:?}"));
+    if commit {
+        s.install_footprint_commit();
+    }
     s.install_footprint_take().expect("recorded")
 }
 
@@ -709,4 +717,173 @@ fn company_property_reads_read_the_company_row() {
         !fp.touches_everything() && fp.reads.is_empty() && fp.writes.is_empty(),
         "{fp:?}"
     );
+}
+
+/// Issue 6924 (the install of the CHF test app): `NavApp.GetResource`, `GetResourceAsText`, `GetResourceAsJson` and
+/// `ListResources` read the files of the running app's package, which no install changes; `Xmlport.SetSource`,
+/// `Import` and `Skip` set or run the xmlport instance of the session, whose reads and writes the store records. Every
+/// other `NavApp` and `Xmlport` method keeps touching everything.
+#[test]
+fn app_resources_and_the_xmlport_import_keep_nothing() {
+    let all = |name: &str| {
+        let (r, m) = name.split_once('.').unwrap_or((name, ""));
+        super::builtin_touches_everything(r, m)
+    };
+    for kept in [
+        "NavApp.GetResource",
+        "NavApp.GetResourceAsText",
+        "NavApp.GetResourceAsJson",
+        "NavApp.ListResources",
+        "Xmlport.SetSource",
+        "Xmlport.Import",
+        "Xmlport.Skip",
+    ] {
+        assert!(!all(kept), "{kept}");
+    }
+    for every in [
+        "NavApp.IsInstalling",
+        "NavApp.GetArchiveRecordRef",
+        "NavApp.LoadPackageData",
+        "Xmlport.Export",
+        "Xmlport.Run",
+        "Xmlport.ImportFile",
+        "Xmlport.Filename",
+        "Xmlport.SetDestination",
+        "Xmlport.Break",
+        "Xmlport.BreakUnbound",
+        "Xmlport.Quit",
+        "Xmlport.SomethingNew",
+    ] {
+        assert!(all(every), "{every}");
+    }
+}
+
+/// An xmlport import (instance `SetSource` and `Import`, and a `Skip` in `OnBeforeInsertRecord`) as install code runs
+/// it: the rows it writes are recorded writes, and it does not touch everything.
+const XMLPORT_SRC: &str = r#"
+table 50100 Row
+{
+    fields
+    {
+        field(1; Code; Code[20]) { }
+        field(2; Description; Text[50]) { }
+    }
+    keys { key(PK; Code) { } }
+}
+table 50101 Holder
+{
+    TableType = Temporary;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; Id) { } }
+}
+xmlport 50102 RowImport
+{
+    Direction = Import;
+    Format = Xml;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(RowEl; Row)
+            {
+                XmlName = 'Row';
+                fieldattribute(Code; RowEl.Code) { }
+                fieldattribute(Description; RowEl.Description) { }
+                trigger OnBeforeInsertRecord()
+                begin
+                    if RowEl.Code = 'SKIP' then
+                        currXMLport.Skip();
+                end;
+            }
+        }
+    }
+}
+codeunit 50103 Probe
+{
+    procedure Import()
+    var
+        H: Record Holder;
+        Port: XmlPort RowImport;
+        Out: OutStream;
+        Source: InStream;
+    begin
+        H.Data.CreateOutStream(Out);
+        Out.WriteText('<Root><Row Code="A" Description="one"/><Row Code="SKIP" Description="no"/></Root>');
+        H.Data.CreateInStream(Source);
+        Port.SetSource(Source);
+        Port.Import();
+    end;
+}
+"#;
+
+#[test]
+fn an_xmlport_import_records_its_rows_and_keeps_nothing_else() {
+    let fp = run_src_ending(XMLPORT_SRC, "Import", true);
+    assert!(!fp.touches_everything(), "{fp:?}");
+    let row_written = |r: &Lasting| matches!(r, Lasting::Store(Resource::Row(_, 0, _)));
+    assert!(fp.writes.iter().any(row_written), "{fp:?}");
+}
+
+/// The BC 29 overloads that name another app (`GetResource(AppId, ...)`, `ListResources(AppId, ...)`) share the builtin
+/// ids of the kept resource reads, but read a package that is there only when that app is installed. The natives refuse
+/// them (an app id is not a resource name), so no install that calls them is placed. Serving them must take them out of
+/// `NAVAPP_KEPT_METHODS`, or note the app they read.
+const RESOURCE_APP_ID_SRC: &str = r#"
+codeunit 50100 Probe
+{
+    procedure ListOther()
+    var
+        Names: List of [Text];
+        Other: Guid;
+    begin
+        Other := CreateGuid();
+        Names := NavApp.ListResources(Other, '*.txt');
+    end;
+    procedure TextOther()
+    var
+        T: Text;
+        Other: Guid;
+    begin
+        Other := CreateGuid();
+        T := NavApp.GetResourceAsText(Other, 'a.txt');
+    end;
+    procedure StreamOther()
+    var
+        S: InStream;
+        Other: Guid;
+    begin
+        Other := CreateGuid();
+        NavApp.GetResource(Other, 'a.txt', S);
+    end;
+    procedure JsonOther()
+    var
+        J: JsonObject;
+        Other: Guid;
+    begin
+        Other := CreateGuid();
+        J := NavApp.GetResourceAsJson(Other, 'a.json');
+    end;
+}
+"#;
+
+#[test]
+fn the_resource_reads_of_another_app_refuse() {
+    for routine in ["ListOther", "TextOther", "StreamOther", "JsonOther"] {
+        let l = al_testkit::compile(RESOURCE_APP_ID_SRC);
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let probe = (engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let mut s = Session::new(engine);
+        let ri = (s.engine.program.objects[probe].routines.iter())
+            .position(|r| r.name == routine)
+            .expect("routine");
+        let inst = s.codeunit_instance(probe);
+        let r = s.call(probe, ri, inst, vec![]);
+        assert!(matches!(r, Err(crate::Signal::Unsupported(_))), "{routine}: {r:?}");
+    }
 }

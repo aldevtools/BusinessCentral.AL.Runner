@@ -1,0 +1,9 @@
+# key	entry
+# Main: NavApp resource reads and the xmlport import touch everything, so the four installs tie (more than three:
+# refused). Head: they keep nothing (install_footprint.rs NAVAPP_KEPT_METHODS, KEPT_METHODS "Xmlport"), so the installs
+# do not tie. The order does not matter: each install session starts with fresh session state (ADR-079 fact 1,
+# corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder).
+FP CHF Tests::RowsOfAImportedFromTheResource	PINNED corpus:"LT P112 Xml Tests"/P112_Import_Skip (the import and the Skip in OnBeforeInsertRecord; the resource: corpus:"Test NavApp GetResource"/NavApp_GetResource_TopLevelFile_ReturnsExactContent)
+FP CHF Tests::RowOfBFromResourceText	PINNED corpus:"Test NavApp GetResource"/NavApp_GetResourceAsText_ReturnsExactContent
+FP CHF Tests::RowOfCAfterMissingResourceJson	PINNED corpus:"Test Misc Complete"/NavApp_GetResourceAsJson_NonexistentResource_Throws
+FP CHF Tests::RowsOfDFromTheStaticImport	PINNED corpus:"LT XpT Import Options"/Import_Attributes (the static import of attributes; the Skip: corpus:"LT P112 Xml Tests"/P112_Import_Skip)

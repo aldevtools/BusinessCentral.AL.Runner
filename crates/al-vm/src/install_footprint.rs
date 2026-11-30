@@ -12,8 +12,8 @@
 //! - touching everything, each reason with the call stack of its first site: a .NET member that is not kept
 //!   ([`dotnet_member_kept`], ADR-079 amendment 1, `dotnet/mod.rs`), a page, a report (`impact.rs`), every builtin
 //!   outside [`KEPT_RECEIVERS`] (HTTP, files, StartSession, TaskScheduler and so a Job Queue run, DataTransfer,
-//!   XMLports), a table served by a provider other than the app tables (the store), a whole-store read or a company
-//!   change (the store).
+//!   XMLports but their import), a table served by a provider other than the app tables (the store), a whole-store
+//!   read or a company change (the store).
 //!
 //! - the row version read by the SystemRowVersion field: the routines the session ran (`install_footprint_row_version.rs`).
 //!
@@ -228,10 +228,10 @@ const APP_TABLES: &[al_builtins::platform::Virtual] = &[
 /// The builtin receivers whose calls touch no lasting resource, or one the recorder notes at its own site: values of the
 /// session (text, numbers, collections, JSON, XML, streams, errors), the store's readers and writers (recorded by the
 /// store), the isolated storage, number sequence and row version natives (noted in `sessionops.rs`), and code run
-/// (`Codeunit`: its objects are entered, so its apps are met). `System`, `Database`, `Blob`, `CompanyProperty` and
-/// `Query` are kept by method ([`KEPT_METHODS`]). Every other builtin counts as touching everything: HTTP, files,
-/// pages, reports, XMLports, request pages, TaskScheduler, DataTransfer, Media, the test page types and every receiver
-/// not named here (a new one included).
+/// (`Codeunit`: its objects are entered, so its apps are met). `System`, `Database`, `Blob`, `CompanyProperty`,
+/// `Query` and `Xmlport` are kept by method ([`KEPT_METHODS`]). Every other builtin counts as touching everything:
+/// HTTP, files, pages, reports, request pages, TaskScheduler, DataTransfer, Media, the test page types and every
+/// receiver not named here (a new one included).
 const KEPT_RECEIVERS: &[&str] = &[
     "BigInteger",
     "BigText",
@@ -434,6 +434,15 @@ const KEPT_METHODS: &[(&str, &[&str])] = &[
             "WorkDate",
         ],
     ),
+    // The import of an xmlport instance (al-runner issue 6924, the AI Test Toolkit's `ImportAITestSuite` in install
+    // code): `SetSource` keeps the InStream on the instance, `Skip` sets the instance's request, and `Import`, in both
+    // forms, reads that stream, runs the port's and the tables' triggers as code (entered, each builtin noted on its own)
+    // and reads and writes rows through the store, which records them (`xmlports/mod.rs`; the safety net of
+    // `footprint_check` catches any other change). What it does is main's behavior, pinned where it runs
+    // (corpus:"LT Y60 CS Tests" and the other xmlport cases); only the order proof reads this entry.
+    // `Export`, `SetDestination`, `Filename`, `ImportFile`, `Run`, `Break`, `BreakUnbound`, `Quit` and every other
+    // method keep touching everything.
+    ("Xmlport", &["Import", "SetSource", "Skip"]),
 ];
 
 /// Whether .NET member `member` of type `clr_type` (`None`: a constructor), called with `args` arguments, touches no
@@ -457,11 +466,23 @@ pub(crate) fn dotnet_member_kept(clr_type: &str, member: Option<&str>, args: usi
 /// The `NavApp` methods kept: the module info reads. `GetCallerCallstackModuleInfos` lists the apps of the methods on
 /// the call stack (corpus `tests/al-language/session-system/TestNavAppCallerCallstackModuleInfos.al:5-7`): apps whose
 /// code ran in the session, which it already meets (al-runner issue 9260).
+///
+/// The resource reads are kept too (al-runner issue 6924): they read the files of the package of the app whose code
+/// runs (al-vm `resource_reads.rs` `resource_app`; the app BC names is that app,
+/// corpus:"W5 NavApp Resource Tests"/GetResourceAsText_NameMatching), in install code as well
+/// (corpus:"LT TW Install Tests"/Install_ResourceThumbnailInTryFunction_Kept). A package does not change with the
+/// install order, and that app's code ran, so the session already meets it. The BC 29 overloads that name another app
+/// by its id share these builtin ids; the natives refuse them (`moduleinfo.rs` `name_arg`, `list_resources`; test
+/// `the_resource_reads_of_another_app_refuse`), so they never answer in install code.
 const NAVAPP_KEPT_METHODS: &[&str] = &[
     "GetModuleInfo",
     "GetCurrentModuleInfo",
     "GetCallerModuleInfo",
     "GetCallerCallstackModuleInfos",
+    "GetResource",
+    "GetResourceAsJson",
+    "GetResourceAsText",
+    "ListResources",
 ];
 
 /// The `Session` methods that touch everything: they start, stop or look at another session.
