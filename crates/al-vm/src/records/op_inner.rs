@@ -84,6 +84,10 @@ impl Session {
         self.table_op_checks(&t, rec, method, args)?;
         // The impact trace, and a subscriber whose install order is not known run once under watch (order_trial.rs).
         self.note_table_op(t.object, method.writes(), rec.borrow().temporary)?;
+        if !rec.borrow().temporary {
+            self.note_footprint_table(t.object);
+            self.note_watch_site(t.object);
+        }
         self.note_row_code_record_op(method, rec);
         if matches!(
             method,

@@ -267,10 +267,13 @@ skipped.
 Citations for people (code comments, assumption entries, docs; step 2 of the plan) name a codeunit by its name and
 the test name (the token: amendment 2). The runner resolves the name to the id at a pin from the corpus sources
 (`citation::Corpus`). Machine files (oracle, not-passing lists, strict-order lists) stay keyed by id. A codeunit
-rename keeps the id; a renumber needs a map line, and `citation::rewrite` follows both forms (name to id at the old
-pin, the id through the map, the id to its name at the new pin). A Rust test reads a pinned corpus file by a token
-of an object the file holds (`citation::Corpus::file_of`), never by its path (a suite test fails on an
-`include_str!` of a corpus path).
+rename keeps the id; the corpus check asks for a `codeunit-name/<id>/<old name><TAB>codeunit-name/<id>/<new name>`
+map line (corpus PR 1728). A renumber needs a test-key line. `citation::rewrite` follows both forms: name to id at
+the old pin, the id through the map, the id to its name at the new pin. When codeunit-name lines start at the cited
+name, they must reach that name (runner issue 9763); when none does (a rename from before the corpus check), the
+rewrite goes by the id alone. A kept id must also be the kept codeunit: when the new pin gives the cited name to
+another id, the citation is left with a note. A Rust test reads a pinned corpus file by a token of an object the file
+holds (`citation::Corpus::file_of`), never by its path (a suite test fails on an `include_str!` of a corpus path).
 
 **Reading the map.** Each line by its first two tab-separated columns, as the corpus's own facts check reads it
 (`.github/scripts/facts.py`), and only for a base key that is gone. Two differences: facts.py follows no chains and
@@ -362,10 +365,11 @@ is not written as it prints. The old `File.al:line` form is not read in this ste
 check fail on every old form except the must-not-compile form above.
 
 **At a pin move.** `al-test-cli --root . --rewrite-citations <old corpus rev>` rewrites each pinned citation that
-resolves at the old pin: a test through the rename map (a codeunit rename keeps the id, so it needs no map line; a
-renumber or a test rename follows its line); a codeunit and its other members by its id, unless the map moves its
-tests to other codeunits and none stays (then to the one codeunit they all go to, else left with a note); any other
-object by its kind and id. A test the map splits or removes is listed and left; the check then fails until it is
-cited by hand. `tools/corpus_bump.sh` does not run the rewrite yet: step 3 adds it, with the bump bot committing the
-rewritten files.
+resolves at the old pin: a test through the rename map (a renumber or a test rename follows its line); a codeunit
+and its other members by its id, unless the map moves its tests to other codeunits and none stays (then to the one
+codeunit they all go to, else left with a note); any other object by its kind and id. For a test, a codeunit or its
+member whose codeunit keeps its id, the codeunit-name lines that start at the cited name must lead to the new pin's
+name, and the new pin must give the cited name to no other id; else the citation is left with a note. A test the map
+splits or removes is listed and left; the check then fails until it is cited by hand. `tools/corpus_bump.sh` does
+not run the rewrite yet: step 3 adds it, with the bump bot committing the rewritten files.
 

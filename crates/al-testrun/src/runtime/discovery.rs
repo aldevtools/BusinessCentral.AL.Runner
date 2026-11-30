@@ -549,7 +549,7 @@ pub(super) fn run_pass(
 /// rows: the run calls its OnRun and runs no method (the file header of corpus:"LT SW OnRun Writes").
 pub(super) fn skip_methods_if_raised(u: &mut Unit, raised: &[(usize, u32)]) {
     if raised.contains(&(u.si, u.id)) {
-        u.run_only = Some(Arc::new(BTreeSet::new()));
+        u.run_only = super::RunOnly::nothing();
     }
 }
 

@@ -41,6 +41,7 @@ mod sql_range;
 mod sql_range_code;
 pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
 use sql_range::InsertShape;
+pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
 mod nested_validate;
 mod running_call_xrec;
@@ -52,7 +53,7 @@ pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSit
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
-pub(crate) use by_value_view::{ByValueCall, EventArg, by_value_mark, primary_view};
+pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
 mod op_inner;
 mod own_rolled_back_modify;
 mod platform_rows;
@@ -66,7 +67,7 @@ pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
 mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
-pub(crate) use initial::{InitialFields, state_with_fields};
+pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
@@ -829,7 +830,9 @@ impl Session {
             );
             return unsupported(self.order_unknown_refusal(&what, objects[e].app, None));
         }
-        for (o, r) in self.ext_triggers(t, name) {
+        let triggers = self.ext_triggers(t, name);
+        self.note_same_app_ext_order(t, name, &triggers);
+        for (o, r) in triggers {
             self.run_trigger(o, r, rec, xrec)?;
         }
         Ok(())
@@ -2543,6 +2546,8 @@ impl Session {
         } else {
             self.record_op_tracked(method, rec, args)
         };
+        // After the method: a `Copy` or `Clear` that replaced the state still counts on the variable.
+        rec.borrow_mut().methods.note(method);
         self.tx.queue_pending = outer;
         self.note_locking_read(method, rec, args, &r);
         self.guarded_body_record_op(method, rec, args, &r);
