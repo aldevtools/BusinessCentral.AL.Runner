@@ -15,12 +15,12 @@ use al_builtins::value::{RecordState, Value};
 
 impl Session {
     /// AL code's record method `method` on `rec` returned `r`: a `Get` or `FindFirst` on a Record variable (not through a
-    /// RecordRef) that found its row, run by a codeunit routine that is not an event subscriber, marks `rec`. Each fact is
-    /// a cell's: `A_Validate_Proc_NoView` (ByValueHandOnView.al:876) reads with `Get`, `A_Validate_Proc_Group0FindFirst`
-    /// (:697) with `FindFirst`, both in the test codeunit's own method.
+    /// RecordRef) that found its row, run by the test codeunit's own procedures ([`Session::test_codeunit_code_at`]), marks
+    /// `rec`. Each fact is a cell's: `A_Validate_Proc_NoView` (ByValueHandOnView.al:876) reads with `Get`,
+    /// `A_Validate_Proc_Group0FindFirst` (:697) with `FindFirst`, both in the test codeunit's own method.
     pub(crate) fn note_codeunit_read(&self, method: RecordOp, rec: &Rec, r: &Result<Value, Signal>) {
         let read = matches!(method, RecordOp::Get | RecordOp::FindFirst) && matches!(r, Ok(Value::Boolean(true)));
-        if read && self.codeunit_code_at(0) && !self.through_recordref {
+        if read && self.test_codeunit_code_at(0) && !self.through_recordref {
             rec.borrow_mut().codeunit_read.0 = true;
         }
     }

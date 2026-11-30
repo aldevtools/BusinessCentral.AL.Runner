@@ -209,6 +209,62 @@ codeunit 50187 "HV Subscriber"
     end;
 }
 
+// Raises the platform's OnAfterInsertEvent and OnAfterValidateEvent: their subscribers stand on no event frame.
+table 50188 "HV Ev"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Note; Text[20]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+codeunit 50189 "HV Table Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"HV Ev", 'OnAfterInsertEvent', '', false, false)]
+    local procedure ValidateOnAfterInsert(var Rec: Record "HV Ev"; RunTrigger: Boolean)
+    begin
+        ReadAndValidate();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"HV Ev", 'OnAfterValidateEvent', 'Note', false, false)]
+    local procedure ValidateOnAfterValidateNote(var Rec: Record "HV Ev"; var xRec: Record "HV Ev"; CurrFieldNo: Integer)
+    var
+        Row: Record "HV Row";
+    begin
+        Row.SetRange(Status, 0);
+        Row.FindFirst();
+        Row.Validate(Code, 'X');
+    end;
+
+    // A helper of a subscriber: the subscriber's frame is one below.
+    local procedure ReadAndValidate()
+    var
+        Row: Record "HV Row";
+    begin
+        Row.SetRange(Status, 0);
+        Row.FindFirst();
+        Row.Validate(Code, 'X');
+    end;
+}
+
+// A codeunit other than the test codeunit, called from the test method.
+codeunit 50190 "HV Other"
+{
+    procedure ReadAndValidate()
+    var
+        Row: Record "HV Row";
+    begin
+        Row.SetRange(Status, 0);
+        Row.FindFirst();
+        Row.Validate(Code, 'X');
+    end;
+}
+
 codeunit 50183 "HV Log"
 {
     SingleInstance = true;
@@ -441,6 +497,60 @@ codeunit 50184 "HV Test"
         ExpectLogged('');
     end;
 
+    // Code that is not the test codeunit's own procedures (review of PR 9775, round 3): in every cell the test method, with
+    // the one attribute [Test], and its local procedures read and validate.
+    [Test]
+    procedure A_ValidateInTableEventSubscriber_Refused()
+    var
+        Ev: Record "HV Ev";
+    begin
+        Seed();
+        Ev.DeleteAll();
+        Ev.Id := 1;
+        Ev.Insert(true);
+        ExpectLogged('');
+    end;
+
+    [Test]
+    procedure A_ValidateInOnAfterValidateEventSubscriber_Refused()
+    var
+        Ev: Record "HV Ev";
+    begin
+        Seed();
+        Ev.Validate(Note, 'N');
+        ExpectLogged('');
+    end;
+
+    [Test]
+    procedure A_ValidateInOtherCodeunit_Refused()
+    var
+        Other: Codeunit "HV Other";
+    begin
+        Seed();
+        Other.ReadAndValidate();
+        ExpectLogged('');
+    end;
+
+    [Test]
+    [HandlerFunctions('ReadAndValidateHandler')]
+    procedure A_ValidateInModalPageHandler_Refused()
+    begin
+        Seed();
+        Page.RunModal(Page::"HV Rows");
+        ExpectLogged('');
+    end;
+
+    [ModalPageHandler]
+    procedure ReadAndValidateHandler(var P: TestPage "HV Rows")
+    var
+        R: Record "HV Row";
+    begin
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Validate(Code, 'X');
+        P.OK().Invoke();
+    end;
+
     // TestField on Rec in the OnValidate before the hand-on (table 7501 Value, SCM 137413): no cell runs a record method there.
     [Test]
     procedure A_TestFieldInTrigger_Refused()
@@ -602,6 +712,14 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_ReadInSubscriber_Validate_Refused", VIEW_REFUSED, false),
         ("A_ValidateInSubscriber_Refused", VIEW_REFUSED, false),
         ("A_CallOwnInSubscriber_Refused", VIEW_REFUSED, false),
+        ("A_ValidateInTableEventSubscriber_Refused", VIEW_REFUSED, false),
+        (
+            "A_ValidateInOnAfterValidateEventSubscriber_Refused",
+            VIEW_REFUSED,
+            false,
+        ),
+        ("A_ValidateInOtherCodeunit_Refused", VIEW_REFUSED, false),
+        ("A_ValidateInModalPageHandler_Refused", VIEW_REFUSED, false),
         ("A_AssignAfterRead_Validate_Refused", VIEW_REFUSED, false),
         ("A_TestFieldInTrigger_Refused", VIEW_REFUSED, false),
         ("A_MarkedOnly_Refused", VIEW_REFUSED, false),

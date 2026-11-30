@@ -832,15 +832,16 @@ impl Session {
         Some((o, &self.engine.program.objects[o].routines[f.routine], f.event))
     }
 
-    /// Whether the frame `back` frames below the running one runs code of a codeunit that is not an event subscriber, where
-    /// every group A cell reads and calls (the test codeunit's own methods, ByValueHandOnView.al:683): a codeunit's routine
-    /// in a frame that is no publisher's event frame and stands on none. A subscriber's frame stands on its publisher's
-    /// event frame (`dispatch.rs`, corpus session-system/TestSessionInformationCallstackContracts.al:187).
-    pub(crate) fn codeunit_code_at(&self, back: usize) -> bool {
-        let objects = &self.engine.program.objects;
-        self.frame_back(back)
-            .is_some_and(|(o, _, event)| objects[o].kind == ObjKind::Codeunit && !event)
-            && self.frame_back(back + 1).is_none_or(|(_, _, event)| !event)
+    /// Whether the frame `back` frames below the running one and every frame below it run the test codeunit's own code, the
+    /// stack of every group A cell (corpus PR 1604, open: the `[Test]` method `A_Validate_Proc_Group0FindFirst` and its local
+    /// `ValidateRow1`, ByValueHandOnView.al:681-697; corpus PR 1729, open: ByValueTriggerOwnProcView.al): the test method
+    /// with the one attribute `[Test]` at the bottom and procedures of the same codeunit without attributes above it, no
+    /// event frame ([`Session::only_test_codeunit_frames`]). A subscriber of a platform table or page event stands on no
+    /// event frame (`dispatch.rs`); its attribute, the frame of a subscriber below a helper, a handler's attribute and
+    /// another object's frame each keep main's answer (review of PR 9775, round 3).
+    pub(crate) fn test_codeunit_code_at(&self, back: usize) -> bool {
+        let i = self.frames.len().checked_sub(back + 1);
+        i.is_some_and(|i| self.only_test_codeunit_frames(self.frames[i], back))
     }
 
     /// Whether `source` is Rec of the caller, handed to a procedure of the caller's own table on the caller's own instance
@@ -848,16 +849,17 @@ impl Session {
     /// open) and corpus PR 1729 (record/filters/ByValueTriggerOwnProcView.al, open) calls from, each by equality: a field's
     /// OnValidate started by a `Record.Validate` statement, the table's OnInsert or OnModify (`A_Validate_*`, `A_Insert_*`,
     /// `A_Modify_*`), or a global procedure of the table (`CallOwn`, called as `Row.CallOwn()` in `A_OwnProcedure_*`); in
-    /// each, the code below the routine is a codeunit's, not an event subscriber's. Assumption `by-value-hand-on-view`.
+    /// each, the code below the routine is the test codeunit's own procedures ([`Session::test_codeunit_code_at`]).
+    /// Assumption `by-value-hand-on-view`.
     fn own_rec_hand_on(&self, call: &ByValueCall, source: &Rec) -> bool {
         let objects = &self.engine.program.objects;
         let callee = &objects[call.callee];
         let (Some(&o), Some(f)) = (self.frames.last(), self.call_stack.last()) else {
             return false;
         };
-        // The frame below the caller's: the code that called the caller's routine, or ran the statement that started its
-        // trigger (every cell: the test codeunit).
-        let from_codeunit = self.codeunit_code_at(1);
+        // The frame below the caller's and every frame below it: the code that called the caller's routine, or ran the
+        // statement that started its trigger (every cell: the test codeunit's own procedures).
+        let from_test_code = self.test_codeunit_code_at(1);
         let r = &objects[o].routines[f.routine];
         // An OnValidate a `Record.Validate` statement of AL code started (`ValidateRow1`, ByValueHandOnView.al:683), the
         // trigger running in the caller's frame: a TestPage control's write is another site (review of PR 9775, round 2).
@@ -868,7 +870,7 @@ impl Session {
             (true, None) => r.name.eq_ignore_ascii_case("OnInsert") || r.name.eq_ignore_ascii_case("OnModify"),
         };
         o == call.callee
-            && from_codeunit
+            && from_test_code
             && !f.event
             && std::ptr::eq(f.instance, Rc::as_ptr(call.instance))
             && measured_routine
