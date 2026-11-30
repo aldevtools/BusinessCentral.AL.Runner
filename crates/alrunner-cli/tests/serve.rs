@@ -980,6 +980,41 @@ fn a_selection_that_matches_no_test_answers_a_summary_with_exit_code_6() {
 
 /// Issue 8059: `excludeTestsExact` of a request and of an entry leaves out the test whose method name or qualified name
 /// is exactly the text, in any case; `excludeTests` with the same text matches by substring.
+/// Issue 9744 (review round 1): a server started with --parity leaves the disabled test out of an entry too: it does
+/// not run, so the global it sets does not reach the later test of the codeunit.
+#[test]
+fn parity_leaves_a_disabled_test_out_of_an_entry() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(
+        d.path(),
+        "paritystate",
+        "codeunit 50720 \"Parity Entry\"\n{\n    Subtype = Test;\n\n    var\n        Counter: Integer;\n\n    [Test]\n    procedure Disabled()\n    begin\n        Counter += 1;\n    end;\n\n    [Test]\n    procedure Reads()\n    begin\n        if Counter <> 0 then\n            Error('counter=%1', Counter);\n    end;\n}\n",
+    );
+    let list = d.path().join("DisabledTests");
+    write(
+        &list.join("ParityEntry"),
+        "a.json",
+        r#"[{"codeunitId":50720,"codeunitName":"Parity Entry","method":"Disabled"}]"#,
+    );
+    let l = list.to_str().unwrap();
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--disabled-tests", l, "--parity"]);
+    s.line();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "entries": [{"id": "e1"}]}));
+    let lines = s.until_summary();
+    let tests: Vec<(String, String)> = lines
+        .iter()
+        .filter(|l| l["type"] == "test" && l["entry"] == "e1")
+        .map(|l| (l["name"].as_str().unwrap().to_string(), l["status"].to_string()))
+        .collect();
+    assert_eq!(
+        tests,
+        [("Codeunit50720.Reads".to_string(), "\"pass\"".to_string())],
+        "{lines:?}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 #[test]
 fn exclude_tests_exact_leaves_out_only_the_test_named() {
     let d = tempfile::tempdir().unwrap();

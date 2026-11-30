@@ -309,7 +309,7 @@ impl ChainWalk<'_> {
     ) -> super::run::Carried {
         let mut u = self.units[p.unit].clone();
         u.discovery = Some(p.objects.clone());
-        u.run_only = Some(Arc::new(BTreeSet::new()));
+        u.run_only = super::RunOnly::nothing();
         u.leak = None;
         u.carry = None;
         let running = (!self.sequential).then(|| self.pool.enter());
