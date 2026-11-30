@@ -582,7 +582,7 @@ fn is_platform<O: ObjectInfo + ?Sized>(o: &O) -> bool {
 }
 
 /// The package id AllObj reports for a platform object (ids from 2000000000).
-pub(super) fn platform_package() -> [u8; 16] {
+fn platform_package() -> [u8; 16] {
     ids::package_id([0x70; 16])
 }
 

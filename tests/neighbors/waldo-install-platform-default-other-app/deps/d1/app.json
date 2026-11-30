@@ -1,0 +1,15 @@
+{
+  "id": "9aa26924-0000-4000-8000-000000000001",
+  "name": "IPO D1",
+  "publisher": "IPD Nb",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 71200,
+      "to": 71219
+    }
+  ],
+  "dependencies": []
+}

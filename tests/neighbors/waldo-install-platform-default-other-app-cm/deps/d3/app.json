@@ -1,0 +1,15 @@
+{
+  "id": "9aa36924-0000-4000-8000-000000000003",
+  "name": "IPC D3",
+  "publisher": "IPD Nb",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 71340,
+      "to": 71359
+    }
+  ],
+  "dependencies": []
+}

@@ -1,0 +1,40 @@
+{
+  "id": "9aa26924-0000-4000-8000-000000000000",
+  "name": "IPO T",
+  "publisher": "IPD Nb",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 71280,
+      "to": 71299
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "9aa26924-0000-4000-8000-000000000001",
+      "name": "IPO D1",
+      "publisher": "IPD Nb",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "9aa26924-0000-4000-8000-000000000002",
+      "name": "IPO D2",
+      "publisher": "IPD Nb",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "9aa26924-0000-4000-8000-000000000003",
+      "name": "IPO D3",
+      "publisher": "IPD Nb",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "9aa26924-0000-4000-8000-000000000004",
+      "name": "IPO D4",
+      "publisher": "IPD Nb",
+      "version": "1.0.0.0"
+    }
+  ]
+}

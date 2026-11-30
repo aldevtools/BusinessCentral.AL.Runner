@@ -353,6 +353,28 @@ decision 1's own rule. `Xmlport` joins the receivers kept by method. It changes 
   `Quit`, ...) keeps touching everything. The AI Test Toolkit's `ImportAITestSuite` runs these three in the install of
   a test app of an outside suite (issue 6924), which tied every unordered install of that suite.
 
+### Amendment 3 (Accepted 2026-11-30, al-runner issue 6924): platform tables in install code read as the test session
+
+Status: Accepted (owner, 2026-11-30).
+
+Install code that reads AllObj (2000000038), AllObjWithCaption (2000000058), CodeUnit Metadata (2000000137) or Feature
+Key (2000000211) sees the test session's rows with the test session's values, for every object type, row kind and
+column, by any read method and with filters on any column. The one exception is the rows of an app not installed yet:
+they are not there. An app with no dependency path to the installing app and no known install order counts as
+installed before it, and a read that keeps one of its rows meets that app, so the order proof of decision 3 also runs
+the other order and refuses when the orders leave different rows (BC shows such a row only when that app installed
+first: corpus PR 1608 AoCheck, Y79InstallUnrelated.al :751-797; corpus PR 1756). Every other read meets the apps of the
+rows it keeps; a Feature Key read meets none.
+
+This relaxes hard rule 3 ("an assumption covers only the shapes its evidence measures") for this one area, by the owner's
+decision. Corpus PRs 1608, 1730, 1752 and 1756 measure parts of it (none in the pinned corpus yet); the rest is the
+owner's default. Every test that runs through it is a flagged pass of one registry entry,
+`install-platform-tables-as-session` (al-vm `platform/install_reads.rs`, its one owner). The per-table and per-object-type
+lists that kept unmeasured shapes at main's answer are gone. A read whose rows are not known (a poisoned listing row) and
+a Feature Key read after a Modify of Enabled keep the answer and the footprint of a read outside an install session.
+
+When a corpus bump pins one of these probes, the entry stays for the shapes the pin does not measure.
+
 ## Options considered
 
 1. **Try every order for 4 to 5 apps.** 24 or 120 group installs, and still refuses at 23 apps. Rejected.
