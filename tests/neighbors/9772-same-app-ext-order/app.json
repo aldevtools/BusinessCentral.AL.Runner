@@ -1,0 +1,40 @@
+{
+  "id": "97720000-0000-4000-8000-000000009772",
+  "name": "Neighbor 9772",
+  "publisher": "Neighbor 9772",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [
+    {
+      "from": 50770,
+      "to": 50849
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "dd0be2ea-f733-4d65-bb34-a28f4624fb14",
+      "name": "Library Assert",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    },
+    {
+      "id": "97720000-0000-4000-8000-000000000001",
+      "name": "Repro 9772 App",
+      "publisher": "Neighbor 9772",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "97720000-0000-4000-8000-000000000002",
+      "name": "Neighbor 9772 Base",
+      "publisher": "Neighbor 9772",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "97720000-0000-4000-8000-000000000003",
+      "name": "Reason 9772 App",
+      "publisher": "Neighbor 9772",
+      "version": "1.0.0.0"
+    }
+  ]
+}
