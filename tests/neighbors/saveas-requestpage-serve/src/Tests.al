@@ -46,7 +46,7 @@ codeunit 97224 "NBQ Tests"
 
     [Test]
     [HandlerFunctions('OtherPage')]
-    procedure Word_RunRequestPage_HandlerError_PdfStatement_NotMeasured()
+    procedure Word_RunRequestPage_HandlerError_PdfStatement_Measured()
     var
         Holder: Codeunit "NBQ Holder";
         TempRow: Record "NBQ Row" temporary;
@@ -61,7 +61,7 @@ codeunit 97224 "NBQ Tests"
 
     [Test]
     [HandlerFunctions('OtherPage')]
-    procedure Word_RunRequestPage_HandlerError_XmlBoolean_NotMeasured()
+    procedure Word_RunRequestPage_HandlerError_XmlBoolean_Measured()
     begin
         Cell(1, 1, 1, 0, Report::"NBQ Word Rpt", ReportFormat::Xml, 'Dialog/Q1');
     end;

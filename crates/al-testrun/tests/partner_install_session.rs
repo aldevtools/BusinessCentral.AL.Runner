@@ -876,6 +876,24 @@ fn a_stop_that_made_a_host_dotnet_call_is_refused() {
     expect_refused_for(got, "dotnet");
 }
 
+// Review of PR 9812, round 1 (MED 1): the stopped subscriber made the `MailAddress` calls that ADR-079 amendment 2 lists
+// for the install footprint. Their stop stays main's: a host call the stop does not see into, refused (red: the install
+// code ran as on main).
+#[test]
+fn a_stop_after_the_mail_address_calls_of_the_footprint_list_is_refused() {
+    let decl = r#"dotnet { assembly("System") { type("System.Net.Mail.MailAddress"; "MailAddr") { } } }
+"#;
+    let dep = dependency_with_var(
+        "M: DotNet MailAddr; T: Text;",
+        "M := M.MailAddress('john.doe@example.com'); T := M.ToString(); GlobalLanguage(-5);",
+    );
+    let got = on_dotnet(&[
+        (MAIN_ID, &[DEP_ID], "Main Co", MAIN.into()),
+        (DEP_ID, &[], "Partner Co", format!("{decl}{dep}")),
+    ]);
+    expect_refused_for(got, "dotnet");
+}
+
 // Same audit item, the earlier-app shape: an earlier app's install code made a host call; the stopped subscriber made none,
 // so the host state is the one main has too (red: refused as "dotnet, which already held state before they ran").
 #[test]
