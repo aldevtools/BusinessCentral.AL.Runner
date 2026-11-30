@@ -5,10 +5,7 @@ XrecTableProcCallersSubscribers => {
     probe: "record/validate/XRecTableProcCallers.al (corpus PR 1482, merged at 5ad2970e on 2026-11-21, not pinned yet; 26 cells green on a local Business Central OnPrem w1 container): the sole subscriber with the Validate from a codeunit procedure, Codeunit.Run, a TryFunction (result used, and as a statement) and a report through Codeunit.Run, as a statement and guarded after a Commit; the nested Validate from a codeunit procedure, through Codeunit.Run and from a report, also on a line FindLast read and Init gave a new key with the one-argument Validate, as a statement and guarded; two subscribers, the first doing nothing, both reading, the first assigning xRec (the second reads the assignment: one xRec), nested through Codeunit.Run, and on the MaintainLine chain from a report, also from a test procedure that names a handler; a two-parameter event whose first subscriber declares only the record (Base Application's Asm. Requisition Line): from the test, nested, and on the MaintainLine chain from a report that runs the codeunit guarded, also with a handler; the codeunit chain from a codeunit procedure; an OnAfterValidateEvent subscriber's Rec.Proc() from a codeunit procedure, Codeunit.Run and a TryFunction.",
     awaiting: Awaiting {
         issues: &[8284, 8974],
-        files: &[
-            "tests/al-language/record/validate/XRecTableProcCallers.al",
-            "tests/al-language/record/validate/XRecTableProcRoutes.al",
-        ],
+        cases: &[r#"corpus-pr1482:"XRC Tests""#, r#"corpus-pr1583:"XRR Tests""#],
         since: "2026-11-20",
     },
 }

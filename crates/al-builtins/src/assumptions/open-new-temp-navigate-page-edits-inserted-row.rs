@@ -5,7 +5,7 @@ OpenNewTempNavigatePageEditsInsertedRow => {
     probe: "A NavigatePage, a Card and a List over a temporary source (and over a database table) whose OnOpenPage inserts a blank row, with and without OnNewRecord, OnAfterGetCurrRecord and OnInsertRecord logging: OpenNew, then the log, Editable(), a field's Value, SetValue on a non-key field, Close, and the rows of the temporary table seen from a page procedure; the same with OnOpenPage inserting two rows, and with Rec left on a filtered view.",
     awaiting: Awaiting {
         issues: &[7811],
-        files: &["tests/al-language/pages/opennew-findrecord/OpenNewTempOnOpenPageRow.al"],
+        cases: &[r#"corpus-pr1325:"PGON OpenNew Temp Test""#],
         since: "2026-11-12",
     },
 }

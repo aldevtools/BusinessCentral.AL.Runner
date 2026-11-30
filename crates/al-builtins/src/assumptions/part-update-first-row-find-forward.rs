@@ -5,10 +5,7 @@ PartUpdateFirstRowFindForward => {
     probe: "Corpus PR 1333 is merged at 5e90c6db4e47886493317422b3d39f279555a918 for tests/al-language/pages/parts/R7820PartUpdateFindForward.al. Corpus PR 1574 is merged at dabfe441b7d1b5c46ce071a2d68a18da01627e4e for the exact standalone shape at tests/al-language/pages/parts/TestPartUpdateFindRecord.al:143 and :154.",
     awaiting: Awaiting {
         issues: &[7820],
-        files: &[
-            "tests/al-language/pages/parts/R7820PartUpdateFindForward.al",
-            "tests/al-language/pages/parts/TestPartUpdateFindRecord.al",
-        ],
+        cases: &[r#"corpus-pr1333:"PG R7820 Tests""#, r#"corpus-pr1574:"PAG UpdFind Tests""#],
         since: "2026-11-12",
     },
 }

@@ -5,15 +5,7 @@ HttpStreamWriteKeepsRemovedContentType => {
     probe: "Corpus PR 1424, merged, not yet pinned: tests/al-language/http/content/HttpContent.al:717 HttpContent_WriteStream_FreshAndChangedTypesPreserved, :733 _ResetAndCopyPreserveType, :748 _CopiesPreserveIndependentTypes, :766 _ResponseContentPreservesType, :782 _RewriteAndClearLeavesTypeAbsent, :975 HttpContent_WriteStream_ChangedTypesAcrossStreamStates, :988 HttpResponseContent_WriteStream_ChangedTypesAcrossStreamStates (source state 0: an empty Temp Blob InStream at position 0). The partly read InStream (Remove, 3 characters read first) is measured by :975 and not yet admitted (refused). Still to measure (runner PR 7870 body): a ReadAs before the stream write, an InStream not on a Blob field, a second WriteFrom(InStream), a Content-Type of 'application/json; charset=utf-8', the content of a response a test handler filled.",
     awaiting: Awaiting {
         issues: &[],
-        files: &[
-            "tests/al-language/http/content/HttpContent.al::HttpContent_WriteStream_FreshAndChangedTypesPreserved",
-            "tests/al-language/http/content/HttpContent.al::HttpContent_WriteStream_ResetAndCopyPreserveType",
-            "tests/al-language/http/content/HttpContent.al::HttpContent_WriteStream_CopiesPreserveIndependentTypes",
-            "tests/al-language/http/content/HttpContent.al::HttpContent_WriteStream_ResponseContentPreservesType",
-            "tests/al-language/http/content/HttpContent.al::HttpContent_WriteStream_RewriteAndClearLeavesTypeAbsent",
-            "tests/al-language/http/content/HttpContent.al::HttpContent_WriteStream_ChangedTypesAcrossStreamStates",
-            "tests/al-language/http/content/HttpContent.al::HttpResponseContent_WriteStream_ChangedTypesAcrossStreamStates",
-        ],
+        cases: &[r#"corpus-pr1424:"LT HtT Content Stream"/HttpContent_WriteStream_FreshAndChangedTypesPreserved"#, r#"corpus-pr1424:"LT HtT Content Stream"/HttpContent_WriteStream_ResetAndCopyPreserveType"#, r#"corpus-pr1424:"LT HtT Content Stream"/HttpContent_WriteStream_CopiesPreserveIndependentTypes"#, r#"corpus-pr1424:"LT HtT Content Stream"/HttpContent_WriteStream_ResponseContentPreservesType"#, r#"corpus-pr1424:"LT HtT Content Stream"/HttpContent_WriteStream_RewriteAndClearLeavesTypeAbsent"#, r#"corpus-pr1424:"LT HtT Content Stream"/HttpContent_WriteStream_ChangedTypesAcrossStreamStates"#, r#"corpus-pr1424:"LT HtT Content Stream"/HttpResponseContent_WriteStream_ChangedTypesAcrossStreamStates"#],
         since: "2026-11-16",
     },
 }

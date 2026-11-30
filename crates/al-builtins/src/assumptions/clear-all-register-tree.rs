@@ -5,10 +5,7 @@ ClearAllRegisterTree => {
     probe: "Corpus pull request 1620, tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseTree.al (test codeunit 86751: owner ClearAll Tree_OwnerClearAll_After :1362, direct SingleInstance writes :1446 :1604 :1692, re-priming :1506 :1559, the register's own ClearAll :1780, ClearAll in a plain holder of a SingleInstance codeunit :1864), identical on a local BC of the oldest and the newest supported major. Merged, not yet pinned by a corpus bump.",
     awaiting: Awaiting {
         issues: &[9194, 9292],
-        files: &[
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitWhseTree.al",
-            "tests/al-language/codeunits/clear-instance/ClearSharedCodeunitRegisterRun.al",
-        ],
+        cases: &[r#"corpus-pr1620:"CWT Test""#, r#"corpus-pr1634:"CSR Test""#],
         since: "2026-11-27",
     },
 }

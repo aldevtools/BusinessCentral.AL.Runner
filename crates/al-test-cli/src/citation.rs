@@ -269,6 +269,25 @@ impl Corpus {
         Ok(c)
     }
 
+    /// How many objects of `kind` are named `name` (any case) at this pin.
+    pub fn named(&self, kind: &str, name: &str) -> usize {
+        self.held(kind, name).len()
+    }
+
+    /// The objects of `kind` named `name` (any case) at this pin, as indexes into `objects`.
+    fn held(&self, kind: &str, name: &str) -> &[usize] {
+        self.by_name
+            .get(&(kind.to_string(), name.to_lowercase()))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Codeunit `id` is a test codeunit (`Subtype = Test`) at this pin.
+    pub fn is_test_codeunit(&self, id: u32) -> bool {
+        self.by_id
+            .get(&("codeunit".to_string(), id))
+            .is_some_and(|&o| self.objects[o].decl.test_codeunit)
+    }
+
     /// The case `key` is a `[Test]` procedure of a test codeunit at this pin.
     pub fn has_case(&self, key: &CaseId) -> bool {
         self.by_id
@@ -361,11 +380,10 @@ pub fn canonical(c: &Citation, corpus: &Corpus, pending_prs: &BTreeSet<u32>) -> 
 /// citation), checked: a cell needs a member whose observations name it (`objects::cells`).
 fn lookup<'a>(c: &Citation, corpus: &'a Corpus) -> Result<(&'a Object, Vec<&'a objects::MemberDecl>), String> {
     let (kind, object) = (&c.kind, &c.object);
-    let held = corpus.by_name.get(&(kind.clone(), object.to_lowercase()));
-    let o = match held.map(Vec::as_slice) {
-        Some([o]) => &corpus.objects[*o],
-        Some(many) => return Err(format!("{} objects of kind {kind} are named \"{object}\"", many.len())),
-        None => return Err(format!("no {kind} is named \"{object}\" in the corpus")),
+    let o = match corpus.held(kind, object) {
+        [o] => &corpus.objects[*o],
+        [] => return Err(format!("no {kind} is named \"{object}\" in the corpus")),
+        many => return Err(format!("{} objects of kind {kind} are named \"{object}\"", many.len())),
     };
     let Some(m) = &c.member else {
         if c.cell.is_some() {

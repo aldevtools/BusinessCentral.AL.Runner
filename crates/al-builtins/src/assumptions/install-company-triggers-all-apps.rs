@@ -5,7 +5,7 @@ InstallCompanyTriggersAllApps => {
     probe: "Corpus PR 1589 (merged, not pinned), install-upgrade/IsInstallSessionTests.al: per company the main app's install session raises OnAfterInitialization, OnCompanyOpen, OnAfterLogin and OnCompanyOpenCompleted before its install code (:65; System Application's subscribers raise the two login events), and a Company Triggers subscriber of XApp A, installed earlier, runs there (:89). XApp A, the earlier app there, has install code of its own (tests/al-language-xapp-a/Y8XaInstallOrder.al:68). Corpus branch probe-install-session-events-9470 (PR not open yet; measured on a local server of the newest supported release only), install-upgrade/IeInstallSessionTests.al: a later app's install session runs the Company Triggers subscribers of every earlier app, with or without a dependency path (:142) and through a transitive one (:240), in each company before its per-company code. Still to measure: those cells on the two older supported releases, and Microsoft subscribers other than System Application's login chain.",
     awaiting: Awaiting {
         issues: &[9470],
-        files: &["tests/al-language/install-upgrade/IsInstallSessionTests.al"],
+        cases: &[r#"corpus-pr1589:"LT IS9 Install Session Tests""#],
         since: "2026-11-29",
     },
 }

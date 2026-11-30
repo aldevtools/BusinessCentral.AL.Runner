@@ -5,7 +5,7 @@ NewLineEmptyRefreshWithoutGetRecord => {
     probe: "Written and merged to corpus master, not yet in the runner's pin (al-runner issue 9121, corpus pull request 1593, codeunit 91328 in tests/al-language/pages/triggers/NewLineFilterRefreshWithoutGetRecord.al): a single-value filter set by a control's OnValidate (SaveRecord, SetRange, Update(false)) on a list's new-row line over an empty view, with and without OnAfterGetRecord, OnAfterGetCurrRecord and OnNewRecord, filter groups 0, 2 and 4, Option, Enum and Code key fields, a field outside the key, a range and a two-value filter as controls.",
     awaiting: Awaiting {
         issues: &[9121],
-        files: &["tests/al-language/pages/triggers/NewLineFilterRefreshWithoutGetRecord.al"],
+        cases: &[r#"corpus-pr1593:"NLF New Line Filter Refresh""#],
         since: "2026-11-26",
     },
 }
