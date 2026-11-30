@@ -306,16 +306,15 @@ impl Session {
             return false;
         }
         // `None`: lifts the purchase entries do not read.
-        let lifted = match Lifted::of(
+        let lifted = Lifted::of(
             start.lifted,
             &self.tx.open.inconsistent,
             start.commits,
             start.caller_frame,
-        ) {
-            Some(lifted) => Some(lifted),
-            None if purchase => None,
-            None => return false,
-        };
+        );
+        if lifted.is_none() && !purchase {
+            return false;
+        }
         // The DocView argument is the Rec of a Document page, or a Record.Copy of a Variant parameter's copy of it
         // (`PageRecFacts`), with the view and the group-0 filters the page's open and the TestPage filter left, run while an
         // action of that page runs.
