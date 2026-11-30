@@ -1,3 +1,0 @@
-# key	entry
-# Main and head: the installs are not placed (main: every xmlport import touches everything; head: a static import of
-# a port of an app the caller does not depend on touches everything, note_footprint_static_import). No test differs.

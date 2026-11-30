@@ -698,8 +698,9 @@ impl crate::Session {
     /// (`xmlports/builtin_calls.rs`): `Import` keeps nothing ([`KEPT_METHODS`]) only for a port of an app the calling
     /// code's app sees, its own or one it depends on. A port of another app is there only when that app installed first,
     /// which the runner does not model (an app held back in a unit run keeps its objects), so that import touches
-    /// everything, as every import did before (review of al-runner PR 9816; neighbor app
-    /// `waldo-chf-install-static-other-app`). The instance form names its port's type, so its app is always seen.
+    /// everything, as every import did before (review of al-runner PR 9816, issue 9818; test
+    /// `a_static_import_of_another_apps_port_touches_everything`). The instance form names its port's type, so its app is
+    /// always seen.
     pub(crate) fn note_footprint_static_import(&self, port: usize) {
         if !self.coverage.footprint_on {
             return;
