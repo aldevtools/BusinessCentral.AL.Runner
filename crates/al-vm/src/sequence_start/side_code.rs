@@ -61,8 +61,10 @@ impl Session {
 
     #[cold]
     fn side_frame_entered(&mut self, side: SideCode) {
-        if side == SideCode::Counted || self.access_notes.page_handlers > 0 {
-            self.note_side_effect();
+        if side == SideCode::Counted {
+            self.note_side_effects(1);
+        } else {
+            self.note_in_page_handler(1);
         }
         self.access_notes.page_handlers += u32::from(side == SideCode::PageHandler);
     }
@@ -77,28 +79,26 @@ impl Session {
 
     /// An error leaves a frame.
     pub(crate) fn note_error_leaving(&mut self) {
-        if self.access_notes.page_handlers > 0 {
-            self.note_side_effect();
-        }
-    }
-
-    /// `written` table writes by an outermost table call from AL code, or (`written` 1) an AL Commit().
-    pub(super) fn note_write_or_commit(&mut self, written: u64) {
-        if written > 0 && self.access_notes.page_handlers > 0 && self.counting_side_code() {
-            self.access_notes.access.side_code_effects += written;
-        }
+        self.note_in_page_handler(1);
     }
 
     /// A Page or TestPage call `method`: EG's handler calls only Close.
     pub(super) fn note_page_call_side(&mut self, method: PageOp) {
-        if method != PageOp::TestPageClose && self.access_notes.page_handlers > 0 {
-            self.note_side_effect();
+        if method != PageOp::TestPageClose {
+            self.note_in_page_handler(1);
         }
     }
 
-    fn note_side_effect(&mut self) {
+    /// `n` effects (table writes by an outermost table call from AL code, an AL Commit(), ...) while a `[PageHandler]` runs.
+    pub(super) fn note_in_page_handler(&mut self, n: u64) {
+        if self.access_notes.page_handlers > 0 {
+            self.note_side_effects(n);
+        }
+    }
+
+    fn note_side_effects(&mut self, n: u64) {
         if self.counting_side_code() {
-            self.access_notes.access.side_code_effects += 1;
+            self.access_notes.access.side_code_effects += n;
         }
     }
 

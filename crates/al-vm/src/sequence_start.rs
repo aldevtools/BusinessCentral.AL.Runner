@@ -386,7 +386,7 @@ impl Session {
             if matches!(kind, TableCall::Record { temporary: false, .. }) {
                 access.record_writes += written;
             }
-            self.note_write_or_commit(written);
+            self.note_in_page_handler(written);
         }
         out
     }
@@ -589,7 +589,7 @@ impl Session {
     pub(crate) fn commit_as(&mut self, by: CommitBy) {
         if by == CommitBy::Statement {
             self.runner_log_commit();
-            self.note_write_or_commit(1);
+            self.note_in_page_handler(1);
         }
         self.access_notes.commit_by = Some(by);
         self.commit_transaction();
