@@ -114,20 +114,28 @@ fn issue_9617_relation_cells() {
 }
 
 /// The properties with the later control's TableRelation over a table field without code, and a Caption on a related
-/// control, which no cell measures, keep main's refusal at the landing's refresh.
+/// control, which no cell measures, keep main's refusal at the landing's refresh. A false Editable expression on the related
+/// later control is refused at the SetValue into it (review of PR 9617, 11:21Z).
 #[test]
 fn issue_9617_relation_neighbors_keep_main() {
-    for codeunit in ["LT NW1 Nb Tests", "LT NW2 Nb Tests", "LT NW3 Nb Tests"] {
+    for codeunit in [
+        "LT NW1 Nb Tests",
+        "LT NW2 Nb Tests",
+        "LT NW3 Nb Tests",
+        "LT NW5 Nb Tests",
+    ] {
         let o = super::outside_fb_8712::outcomes(RELATION_NEIGHBORS, codeunit);
         assert_eq!(o.len(), 1, "{codeunit}");
         for (name, r, _) in &o {
             let Outcome::NotRun(why) = r else {
                 panic!("{codeunit} {name}: {r:?}");
             };
-            assert!(
-                why.starts_with("CurrPage.Update on a page that shows no row"),
-                "{name}: {why}"
-            );
+            let want = if codeunit == "LT NW5 Nb Tests" {
+                "a call on a control of a List page of the shape of the page with code whose Visible, Editable or Enabled"
+            } else {
+                "CurrPage.Update on a page that shows no row"
+            };
+            assert!(why.starts_with(want), "{name}: {why}");
         }
     }
 }

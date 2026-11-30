@@ -1047,7 +1047,8 @@ pub(super) enum PropertyKinds {
 /// The properties beyond ApplicationArea and TableRelation that a related control carries under `PropertyKinds::Wide` in the
 /// cells of ListNewLineExtraCodeCodedPagePropertiesRelation.al (corpus pull request 1737, open): StyleExpr and ToolTip on the
 /// landing control (`coded_landing_related_field`, :568-642), Editable, Lookup and ToolTip on the later control over a table
-/// field with code (`coded_later_related_with_code`, :1164-1241). A Caption there is the neighbor (RelationNeighbors.al).
+/// field with code (`coded_later_related_with_code`, :1164-1241). A Caption there is the neighbor (RelationNeighbors.al), and
+/// an Editable expression false at the SetValue is refused there as on any control (`coded_expressions_true`).
 const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable", "lookup", "tooltip"]);
 
 /// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
