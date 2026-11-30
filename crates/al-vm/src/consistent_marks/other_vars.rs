@@ -1,0 +1,239 @@
+//! What a guarded `Codeunit.Run` did with record variables that never set, released or marked again a mark, after a mark
+//! was set inside it: the record methods and field writes the cells of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al
+//! at 9f6ebb6c3, codeunit 88480 "GRV OV Steps" :1350, cells `OV_<Path>_<Category>_<Table>_<Arm>` :3082-:6138) run on such a
+//! variable between the marks and after the last `Consistent` (`GuardedBody::other_use`). `preview_args.rs` serves a run with
+//! such uses only on the two paths the cells measure, and only when every use is one they measure.
+//!
+//! Entry points: `Session::note_other_method`, `note_other_write` (by `set_site.rs`), `note_stream_write` (by the builtin
+//! prologue, `exec/run.rs`).
+
+use crate::Session;
+use crate::records::Rec;
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::{RecordState, RtType, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Weak;
+
+/// What the variables that never mark did after the run's first mark, in rising order: a later variant outranks an earlier one.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
+pub(crate) enum OtherUse {
+    /// Nothing.
+    #[default]
+    None,
+    /// Only uses the cells measure.
+    Measured,
+    /// A use no cell measures.
+    Unmeasured,
+}
+
+impl OtherUse {
+    fn and(self, next: OtherUse) -> OtherUse {
+        self.max(next)
+    }
+}
+
+/// The uses a guarded run noted, per variable: a variable that marks later in the run may have run record methods before its
+/// first mark, which `Setters::of` judges when the run's marks pass through it (`OtherUses::except`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct OtherUses {
+    /// Uses of no variable (a stream write).
+    unnamed: OtherUse,
+    /// By the address of the variable; the `Weak` keeps the allocation, so the address names no later variable.
+    named: HashMap<usize, (Weak<RefCell<RecordState>>, OtherUse)>,
+}
+
+impl OtherUses {
+    fn note(&mut self, rec: Option<&Rec>, use_: OtherUse) {
+        match rec {
+            None => self.unnamed = self.unnamed.and(use_),
+            Some(rec) => {
+                let entry = self
+                    .named
+                    .entry(std::rc::Rc::as_ptr(rec) as usize)
+                    .or_insert_with(|| (std::rc::Rc::downgrade(rec), OtherUse::None));
+                entry.1 = entry.1.and(use_);
+            }
+        }
+    }
+
+    /// Every use, but those of the variables at `judged` (`Weak::as_ptr` of a mark's setter).
+    pub(crate) fn except(&self, judged: &[*const RefCell<RecordState>]) -> OtherUse {
+        self.named
+            .values()
+            .filter(|(w, _)| !judged.contains(&w.as_ptr()))
+            .fold(self.unnamed, |u, (_, next)| u.and(*next))
+    }
+}
+
+/// How AL code wrote a field of a record buffer (`Session::note_write_after_consistent`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum BufferWrite {
+    /// `Rec.Field := value` (`Store::Assign`), as the write, bulk and OnValidate steps do (`OpV` :1414-:1440,
+    /// `GRV V` Name OnValidate `Upper := UpperCase(Name)` :328).
+    FieldAssign,
+    /// A compound assignment, a `var` argument's write-back, `Evaluate`, a record assignment or `RecordRef.SetTable`.
+    Other,
+}
+
+/// Whether the cells run `method` with these arguments on a variable that never marks (`OpV`, `OpU` :1379-:1910, `ofe-v`,
+/// `ofe-u` :1357-:1366): read `Get`, `FindFirst`, `FindLast`, `Find('-')`, `FindSet()`, `Next()`, `IsEmpty`, `Count`;
+/// filter `SetRange` with one or two values, `SetFilter`, `SetCurrentKey`, `FilterGroup(n)`, `Reset`; write `Init`,
+/// `Insert(RunTrigger)`, `Insert()`, `Modify(RunTrigger)`, `Delete(RunTrigger)`; bulk `ModifyAll(Field, Value, RunTrigger)`,
+/// `DeleteAll(RunTrigger)`; `Validate(Field, Value)`; `TestField(Field[, Value])`; `LockTable()`; `Copy(Rec)`,
+/// `TransferFields(Rec)`; the RecordRef's `Modify()`; `FieldError(Field)`.
+fn measured_method(method: RecordOp, args: &[Value]) -> bool {
+    use RecordOp as R;
+    let n = args.len();
+    match method {
+        R::Get => true,
+        R::FindFirst | R::FindLast | R::FindSet | R::Next | R::IsEmpty | R::Count | R::Reset | R::Init => n == 0,
+        R::LockTable => n == 0,
+        R::Find => matches!(args, [Value::Text(t)] if t.as_str() == "-"),
+        R::SetRange => n == 2 || n == 3,
+        R::SetFilter => n >= 2,
+        R::SetCurrentKey | R::FieldError | R::Copy | R::TransferFields | R::Delete | R::DeleteAll => n == 1,
+        R::FilterGroup => n == 1,
+        R::Insert | R::Modify => n <= 1,
+        R::ModifyAll => n == 3,
+        R::Validate => n == 2,
+        R::TestField => n == 1 || n == 2,
+        _ => false,
+    }
+}
+
+/// A routine's parameter slots and its declared locals (`Routine::locals` holds the parameters first).
+fn params_and_locals(routine: &al_ir::Routine) -> (&[al_ir::Slot], &[al_ir::Slot]) {
+    routine.locals.split_at(routine.params.min(routine.locals.len()))
+}
+
+impl Session {
+    /// The record method `method` of `rec`, a variable that set, released and marked again no mark, ended inside a guarded
+    /// run (`note_method_after_consistent`).
+    pub(super) fn note_other_method(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
+        let measured = measured_method(method, args);
+        self.note_other_use(rec, measured);
+    }
+
+    /// AL code wrote the buffer of `rec`, a variable that set, released and marked again no mark, inside a guarded run
+    /// (`note_write_after_consistent`).
+    pub(super) fn note_other_write(&mut self, rec: &Rec, write: BufferWrite) {
+        self.note_other_use(rec, write == BufferWrite::FieldAssign);
+    }
+
+    /// A builtin with an OutStream operand (`OutStream.Write`, `WriteText`, `CopyStream` and every other) runs inside a guarded
+    /// run: a stream write reaches a Blob buffer whose record no cell measures (a stream made on a Blob field before a mark
+    /// writes that field after it with no write site of the record), so after the run's first mark it is a use no cell
+    /// measures.
+    #[inline]
+    pub(crate) fn note_stream_write(&mut self, recv: Option<&Value>, values: &[Value]) {
+        if self.tx.guarded_bodies.is_empty() {
+            return;
+        }
+        let stream = |v: &Value| matches!(v, Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _));
+        if recv.is_some_and(stream) || values.iter().any(stream) {
+            self.note_use_in_window(None, OtherUse::Unmeasured);
+        }
+    }
+
+    /// One use of `rec`, measured by its kind (`kind_measured`) when the variable is a database record that is a local of
+    /// a codeunit procedure, handed on only through `var` parameters of codeunit procedures and the triggers of its table
+    /// (`local_variable`).
+    fn note_other_use(&mut self, rec: &Rec, kind_measured: bool) {
+        let use_ = {
+            let r = rec.borrow();
+            if kind_measured && !r.temporary && self.local_variable(r.table) {
+                OtherUse::Measured
+            } else {
+                OtherUse::Unmeasured
+            }
+        };
+        self.note_use_in_window(Some(rec), use_);
+    }
+
+    /// Every running guarded run in which a mark was set (a mark of the open transaction, or one it saw lifted) notes `use_`;
+    /// a use of the run's own record argument (`at`) is left to `arg_facts.rs`.
+    fn note_use_in_window(&mut self, rec: Option<&Rec>, use_: OtherUse) {
+        let marked = !self.tx.open.inconsistent.is_empty();
+        let at = rec.map(|r| std::rc::Rc::as_ptr(r) as usize);
+        for body in &mut self.tx.guarded_bodies {
+            if (marked || !body.lifted.is_empty()) && (at.is_none() || at != body.arg_address()) {
+                body.other_uses.note(rec, use_);
+            }
+        }
+    }
+
+    /// Whether the variable of the table with object index `table` that a record method or a write just reached is, as in
+    /// the cells, a declared local of a codeunit procedure (`GRV Steps.DoSteps` :704-:721, its `ferr` step :766-:770) or
+    /// such a local handed on by `var` parameters of codeunit procedures (`GRV OV Steps.DoStep` :1352 to `OpV` :1379), the
+    /// innermost frame possibly a trigger of that table on its own Rec (Name OnValidate, OnInsert, OnModify, OnDelete of
+    /// `GRV V` :324-:362): from the innermost frame down, a trigger of the table declaring no variable of it, then
+    /// codeunit procedures (not triggers, of codeunits without a TableNo Rec) declaring parameters of the table and no local
+    /// of it, then one declaring locals of it and no parameter of it; none of those objects declares a global or an array of
+    /// the table. A global of a codeunit (a posting codeunit's entry record, a holder's `W`) and every other path is not.
+    fn local_variable(&self, table: u32) -> bool {
+        if self.call_stack.len() != self.frames.len() {
+            return false;
+        }
+        let objects = &self.engine.program.objects;
+        let is_table = |s: &al_ir::Slot| matches!(s.ty, RtType::Record(t, _) if t == table);
+        let is_array =
+            |s: &al_ir::Slot| matches!(&s.ty, RtType::Array(_, e) if matches!(**e, RtType::Record(t, _) if t == table));
+        let count = |slots: &[al_ir::Slot], is: &dyn Fn(&al_ir::Slot) -> bool| slots.iter().filter(|s| is(s)).count();
+        for (depth, (&object_at, call)) in self.frames.iter().zip(&self.call_stack).enumerate().rev() {
+            let object = &objects[object_at];
+            let routine = &object.routines[call.routine];
+            let (params, locals) = params_and_locals(routine);
+            let own_rec = |i: usize| object.rec_slot == Some(i);
+            let globals = object
+                .globals
+                .iter()
+                .enumerate()
+                .filter(|(i, s)| !own_rec(*i) && is_table(s))
+                .count();
+            let arrays = count(&routine.locals, &is_array) + count(&object.globals, &is_array);
+            if call.event || globals + arrays > 0 {
+                return false;
+            }
+            let (p, l) = (count(params, &is_table), count(locals, &is_table));
+            let procedure = object.kind == al_ir::ObjKind::Codeunit && !routine.is_trigger && object.rec_slot.is_none();
+            let own_trigger = object.kind == al_ir::ObjKind::Table
+                && object_at == table as usize
+                && routine.is_trigger
+                && depth + 1 == self.frames.len();
+            match (procedure, own_trigger, p, l) {
+                (true, _, 0, 1..) => return true,
+                (true, _, 1.., 0) | (_, true, 0, 0) => continue,
+                _ => return false,
+            }
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_use_no_cell_measures_outranks_a_measured_one() {
+        let u = OtherUse::None.and(OtherUse::Measured);
+        assert_eq!(u, OtherUse::Measured);
+        assert_eq!(u.and(OtherUse::Unmeasured), OtherUse::Unmeasured);
+        assert_eq!(OtherUse::Unmeasured.and(OtherUse::Measured), OtherUse::Unmeasured);
+    }
+
+    #[test]
+    fn only_the_argument_shapes_of_the_cells_are_measured() {
+        let t = |s: &str| Value::Text(s.into());
+        assert!(measured_method(RecordOp::Find, &[t("-")]));
+        assert!(!measured_method(RecordOp::Find, &[t("=")]));
+        assert!(measured_method(RecordOp::FindSet, &[]));
+        assert!(!measured_method(RecordOp::FindSet, &[Value::Boolean(true)]));
+        assert!(!measured_method(RecordOp::SetRange, &[Value::Integer(1)]));
+        assert!(!measured_method(RecordOp::CalcFields, &[Value::Integer(1)]));
+        assert!(!measured_method(RecordOp::SetLoadFields, &[Value::Integer(1)]));
+        assert!(!measured_method(RecordOp::Rename, &[Value::Integer(1)]));
+        assert!(!measured_method(RecordOp::Delete, &[]));
+    }
+}

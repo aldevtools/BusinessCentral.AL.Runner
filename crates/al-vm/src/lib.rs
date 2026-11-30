@@ -2278,7 +2278,9 @@ impl Session {
     /// the corpus does not measure ([`Session::record_by_value_unmeasured`]).
     fn record_by_value_into(&mut self, rc: &Rc<RefCell<RecordState>>, param: &RtType) -> Value {
         if matches!(param, RtType::Variant) {
-            self.record_by_value_unmeasured(rc)
+            let copy = self.record_by_value_unmeasured(rc);
+            crate::consistent_marks::page_view_into_variant(rc, &copy);
+            copy
         } else {
             self.record_by_value(rc)
         }
