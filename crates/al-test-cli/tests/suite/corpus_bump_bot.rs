@@ -130,7 +130,12 @@ fn no_workflow_token_gets_contents_write() {
         .map(str::trim)
         .filter(|l| l.ends_with(": write") || l.ends_with(": read"))
         .collect();
-    assert_eq!(grants, ["contents: read", "pull-requests: write"], "{w}");
+    // `issues: write` only for the area issues of ADR-081 decision 2 (tools/corpus_bump_area_issues.py).
+    assert_eq!(
+        grants,
+        ["contents: read", "pull-requests: write", "issues: write"],
+        "{w}"
+    );
     assert!(
         w.contains("ssh-key: ${{ secrets.REGEN_BOT_DEPLOY_KEY }}"),
         "the push uses the deploy key:\n{w}"

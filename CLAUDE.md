@@ -67,9 +67,8 @@ question, choose the better long-term solution over the quicker one.
      real BC, or an outside reporter's own repro (cite it; the probe is still written). Partner test
      suites never count.
    - The assumption covers only the shapes its evidence measures. Every other shape refuses.
-   - When a corpus bump pins the probe: a wrong value blocks the bump (fix the code); tests that do not
-     run yet stay with the assumption until their area issue serves them; when all pass, apply the edits
-     the check prints. A true pass never becomes failed or not run. The probe always wins (ADR-081).
+   - When a corpus bump pins the probe, delete the assumption and cite the pin. If the probe
+     disagrees, fix the code. The probe always wins.
    - No probe written: refuse. Never run a behavior that has neither a pin nor an assumption id.
    - Error texts come only from the corpus. Never invent one.
 4. **Unsupported is refused explicitly, never run silently.** Refuse

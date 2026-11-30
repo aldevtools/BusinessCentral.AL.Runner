@@ -81,6 +81,8 @@ disagrees, fix the code. The probe always wins." The new text:
 > test passes, apply the edits the check prints (delete the assumption, cite the pin). A true pass never becomes
 > failed or not run. The probe always wins.
 
+The owner changes `CLAUDE.md` himself; the pull request that implements this ADR leaves it as it is.
+
 ## Consequences
 
 - Bumps can land daily. The serving work moves to area issues instead of blocking the pin.

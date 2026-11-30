@@ -224,42 +224,6 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             a.top_refusals = Some(n);
             continue;
         }
-        if flag == "--list-assumptions" {
-            a.list_assumptions = true;
-            continue;
-        }
-        if flag == "--assumptions-doc" {
-            a.assumptions_doc = true;
-            continue;
-        }
-        if flag == "--refusals-doc" {
-            a.refusals_doc = true;
-            continue;
-        }
-        if flag == "--check-citations" {
-            a.check_citations = true;
-            continue;
-        }
-        if flag == "--dry-run" {
-            a.dry_run = true;
-            continue;
-        }
-        if flag == "--awaiting-assumptions" {
-            a.awaiting_assumptions = true;
-            continue;
-        }
-        if flag == "--summary" {
-            a.summary = true;
-            continue;
-        }
-        if flag == "--update-awaiting-pending" {
-            a.update_awaiting_pending = true;
-            continue;
-        }
-        if flag == "--apply-removals" {
-            a.apply_removals = true;
-            continue;
-        }
         if flag == "--top-assumptions" {
             let n = match it.peek() {
                 Some(v) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
@@ -294,6 +258,15 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             "--markdown" => a.markdown = Some(text()?.into()),
             "--junit" => a.junit = Some(text()?.into()),
             "--cell-report" => a.cell_report = Some(text()?.into()),
+            "--list-assumptions" => a.list_assumptions = true,
+            "--assumptions-doc" => a.assumptions_doc = true,
+            "--refusals-doc" => a.refusals_doc = true,
+            "--check-citations" => a.check_citations = true,
+            "--dry-run" => a.dry_run = true,
+            "--awaiting-assumptions" => a.awaiting_assumptions = true,
+            "--summary" => a.summary = true,
+            "--update-awaiting-pending" => a.update_awaiting_pending = true,
+            "--apply-removals" => a.apply_removals = true,
             "--prune-not-passing" => a.prune_not_passing = true,
             "--list-new-cases" => a.list_new_cases = Some(text()?),
             "--list-changes" => a.list_changes = Some(text()?),
