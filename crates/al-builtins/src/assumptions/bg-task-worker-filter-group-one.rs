@@ -5,10 +5,7 @@ BgTaskWorkerFilterGroupOne => {
     probe: "Corpus PR 1507 (merged, not pinned yet), tests/al-language/pages/background-tasks/BgTaskWorkerFilterGroup1.al: the worker's Count and GetFilters in filter group 1 (:322), Count (:353), FindFirst (:366), FindLast (:379), IsEmpty (:392), a FindSet loop (:405), Get of a row the filter excludes (:418), GetFilters (:431) and GetFilter (:444) in filter group 1, a RecordRef (:457), an enqueued task (:471), the filter on another table (:336), the worker's own filter while the test session holds one (:489) and while it holds none (:506), the test session after a reading worker (:521), two tasks in a row (:539, :556). Corpus PR 1514, BgTaskWorkerFilterGroup1Shapes.al: the test session's filter set by an event subscriber (:319), on a temporary record (:337), through a RecordRef (:355), by a page's OnOpenPage on its Rec (:375); SetFilter(Tag, '7|8') (:399), SetRange on the primary key field (:415), filters on two fields (:436); the worker's record with a filter of its own (:456), Find('-') (:469), Find('>') (:482), FindFirst then Next (:495), CalcSums (:508), a temporary record it fills (:521), Reset, Clear and Init (:534), Insert (:547) and Modify (:559); the completion trigger, which reads the test session's filter (:573); a failing worker's filter, which ends with it (:595); a worker that takes back the test session's filter, which the test session keeps (:657), in the next test too (:683).",
     awaiting: Awaiting {
         issues: &[8670],
-        files: &[
-            "tests/al-language/pages/background-tasks/BgTaskWorkerFilterGroup1.al",
-            "tests/al-language/pages/background-tasks/BgTaskWorkerFilterGroup1Shapes.al",
-        ],
+        cases: &[r#"corpus-pr1507:"G1W Tests""#, r#"corpus-pr1514:"G1S Tests""#, r#"corpus-pr1514:"G1S Worker Clears Tests""#],
         since: "2026-11-22",
     },
 }

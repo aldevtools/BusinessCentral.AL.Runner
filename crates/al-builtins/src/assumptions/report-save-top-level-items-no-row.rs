@@ -5,13 +5,7 @@ ReportSaveTopLevelItemsNoRow => {
     probe: "Corpus pull request 1508 (merged, not yet pinned; branch probe-8668-saveas-empty-two-items, commit 7018f308), the answer used, measured the same on the three BC majors the corpus runs: reports/saveas-empty-items/SaeTwoItemsTests.al:18 Word_EE, SaeThreeItemsTests.al:18 Word_EEE, SaeBreakTests.al:18 Word_BreakBoth, SaeRdlcTwoTests.al:18 Rdlc_EE. Corpus pull request 1513 (open, branch probe-8668-saveas-statement, commit c8c4f5fe), the statement, measured the same on the three BC majors the corpus runs: reports/saveas-empty-items/SaeStatementTests.al:19 Word_EE_Statement, :49 Word_EEE_Statement, :109 Word_BreakBoth_Statement (Pdf, Word and Html raise ReportResultEmpty, stream empty; Xml completes), :185-244 the Labels and request-page variants as Pdf. Not measured, each needs a probe: the statement of an RDLC layout, Excel, a report trigger, a report extension, a layout selection, nested items, request parameters; the file forms on the oldest corpus major.",
     awaiting: Awaiting {
         issues: &[8668],
-        files: &[
-            "tests/al-language/reports/saveas-empty-items/SaeTwoItemsTests.al",
-            "tests/al-language/reports/saveas-empty-items/SaeThreeItemsTests.al",
-            "tests/al-language/reports/saveas-empty-items/SaeBreakTests.al",
-            "tests/al-language/reports/saveas-empty-items/SaeRdlcTwoTests.al",
-            "tests/al-language/reports/saveas-empty-items/SaeStatementTests.al",
-        ],
+        cases: &[r#"corpus-pr1508:"SAE Two Items Tests""#, r#"corpus-pr1508:"SAE Three Items Tests""#, r#"corpus-pr1508:"SAE Break Tests""#, r#"corpus-pr1508:"SAE Rdlc Two Tests""#, r#"corpus-pr1513:"SAE Statement Tests""#],
         since: "2026-11-22",
     },
 }

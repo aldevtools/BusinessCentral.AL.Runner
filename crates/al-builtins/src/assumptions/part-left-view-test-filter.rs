@@ -5,11 +5,7 @@ PartLeftViewTestFilter => {
     probe: "pages/parts/PartRefillTestFilter.al (corpus PR 1474, merged, not pinned yet; the two-field key cell PartRefill_TypedKeyTriggerPartActionThenFilterFirst_FindsRefilledRow in corpus PR 1475, merged; the styled part cell PartRefill_StyledPartActionThenFilterFirst_FindsRefilledRow in corpus PR 1534, open): a Worksheet host's action (:512, :537, :561, :590), a List host's action (:671), a host Next to another resource (:615) and a page background task (:696) refill the part, without a part trigger and with OnOpenPage and OnAfterGetRecord (:723), and that trigger part over a two-field key (Period Type, Period Start) filtered on Period Start (PR 1475), and the plain part with StyleExpr set in its OnAfterGetRecord (PR 1534); after the test's filter, First, Last, the field reads, and First, Next and Previous find the refilled row. Still to measure: Next or Previous right after the filter, Previous after First, Next after Last, Last, Next and Previous on the List host, the background task host, the trigger parts and the repro, a Value read on another cell, of another control or at another step, an AsDate or AsDecimal read of another control, or before any move on another cell, GoToKey, GoToRecord and the Find*Field methods, AssertEquals and the other field reads, SetValue and the part's actions after the filter; a test call on the host or another page between the filter and the part's calls; two or more rows left by the filter; another filter (a range, a second field, a part with a filter of its own), another key or order; any other host, part, table or code than the cells' (a part over a stored table, another part type, a part of a part, a Card, Document or ListPlus host, other page triggers, a page extension or a subscriber).",
     awaiting: Awaiting {
         issues: &[8537, 8704],
-        files: &[
-            "tests/al-language/pages/parts/PartRefillTestFilter.al",
-            "tests/al-language/pages/parts/PartRefillTestFilter.al::PartRefill_TypedKeyTriggerPartActionThenFilterFirst_FindsRefilledRow",
-            "tests/al-language/pages/parts/PartRefillTestFilter.al::PartRefill_StyledPartActionThenFilterFirst_FindsRefilledRow",
-        ],
+        cases: &[r#"corpus-pr1474:"LT PR Tests""#, r#"corpus-pr1474:"LT PR Tests"/PartRefill_TypedKeyTriggerPartActionThenFilterFirst_FindsRefilledRow"#, r#"corpus-pr1474:"LT PR Tests"/PartRefill_StyledPartActionThenFilterFirst_FindsRefilledRow"#],
         since: "2026-11-20",
     },
 }

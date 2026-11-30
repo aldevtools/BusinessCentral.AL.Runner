@@ -5,7 +5,7 @@ ReportColumnQualifiedOptionCaption => {
     probe: "Corpus pull request 1652 (merged, not yet pinned) at cf6884b9, tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al: field :356 (`Kind`, OptionMembers \" \",Open,Closed, OptionCaption ' ,DQ Open cap,DQ Closed cap', Caption), undotted column :428 (`DqLine.Kind`, IncludeCaption = true), line :678 (`DQ Open cap` for Open, ' ' for the blank member); the same with a dotted item name at :391 and :616. Measured on BC on Linux, on every supported major (the latest minor of each in corpus CI).",
     awaiting: Awaiting {
         issues: &[9411],
-        files: &["tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al"],
+        cases: &[r#"corpus-pr1652:"LT DQ Dotted Qualifier Tests""#, r#"corpus-pr1652:"LT DQ Typed Qualifier Tests""#],
         since: "2026-11-28",
     },
 }

@@ -5,7 +5,7 @@ DataCaptionKeptOpenTriggers => {
     probe: "Corpus PR 1471 (merged on corpus master, not yet in the pin), tests/al-language/pages/properties/DataCaptionKeptOpenTriggers.al: NInit, NClose, NBoth, NNoOpen (Trap) and LInit, LClose, LBoth, LNoOpen (modal) Pure and Plain tests, empty and one row.",
     awaiting: Awaiting {
         issues: &[9508],
-        files: &["tests/al-language/pages/properties/DataCaptionKeptOpenTriggers.al"],
+        cases: &[r#"corpus-pr1471:"DKT Tests""#],
         since: "2026-11-29",
     },
 }

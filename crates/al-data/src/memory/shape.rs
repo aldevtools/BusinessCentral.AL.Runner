@@ -17,7 +17,7 @@ pub struct CommittedMarks {
     /// (`MemStore::note_copy`).
     pub copies: Vec<(String, String)>,
     /// The companies deleted with their rows (`MemStore::drop_company`): a read in a company made again of the name
-    /// answers with no backing row (record/TestChangeCompanyFiltersCopyDeleteContracts.al:204-212).
+    /// answers with no backing row (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt).
     pub deleted: Vec<String>,
 }
 
