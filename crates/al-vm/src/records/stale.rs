@@ -231,7 +231,7 @@ impl Session {
             return Err("test data whose last row version is not known");
         }
         // No row version handed out since the transaction began: the committed value, whatever else was written.
-        if self.next_row_version == self.tx.committed_row_version {
+        if self.main_row_version() == self.tx.committed_row_version {
             return Ok(self.tx.committed_row_version.max(1));
         }
         if let Some(why) = rv.unpinned {

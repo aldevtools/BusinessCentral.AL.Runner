@@ -1667,7 +1667,9 @@ impl Session {
                 // The buffer of a table element record after an export under SourceTableView is the last row the export read
                 // (QrXpContainerOccurs.al TS_Again_SameData on branch al-runtime-rs-staging-pub-ts).
                 // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
-                self.read_provisional(&rc, *pos);
+                if let Some(why) = self.read_provisional(&rc, *pos) {
+                    return Err(Signal::unsupported(why));
+                }
                 let r = rc.borrow();
                 if !self.engine.unevaluable_init.is_empty() && !r.touched {
                     // The buffer of a record nothing has written is built by this read, which

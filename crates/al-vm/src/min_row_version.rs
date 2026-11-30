@@ -45,8 +45,8 @@ impl Session {
         ((self.engine.test_data.is_none() || self.restored_row_version > 0)
             && self.tx.committed_row_version > 0
             && self.tx.phase != crate::transactions::TxPhase::Write
-            && self.tx.committed_row_version == self.next_row_version)
-            .then(|| self.tx.committed_row_version.max(1) + 1)
+            && self.tx.committed_row_version == self.main_row_version())
+        .then(|| self.tx.committed_row_version.max(1) + 1)
     }
 
     /// The test runner starts the tests of a test codeunit (TestIsolation = Codeunit, or RequiredTestIsolation = Function on
@@ -56,7 +56,7 @@ impl Session {
     pub fn freeze_min_active_row_version(&mut self) {
         self.iso_min = IsoMin {
             value: self.min_row_version_now(),
-            mark: self.next_row_version,
+            mark: self.main_row_version(),
             ..IsoMin::default()
         };
     }
@@ -69,6 +69,7 @@ impl Session {
     /// ADR-066 P4). Once a test read the value or wrote a row, the value stays: the next test of the codeunit reads the
     /// same value (the probe in the head of this module, lines 105-111).
     pub fn runner_trigger_ran(&mut self, before: i64) {
+        let now = self.main_row_version();
         let m = &mut self.iso_min;
         if m.value.is_none() || m.held {
             return;
@@ -77,7 +78,7 @@ impl Session {
             m.held = true;
             return;
         }
-        m.mark = self.next_row_version;
+        m.mark = now;
         if let Some(v) = self.min_row_version_now() {
             self.iso_min.value = Some(v);
         }

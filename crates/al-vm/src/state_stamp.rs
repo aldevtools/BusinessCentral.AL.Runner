@@ -708,7 +708,7 @@ impl Session {
             self.last_stamp,
             self.guid_key,
             self.next_guid,
-            self.next_row_version,
+            self.main_row_version(),
             self.tx.committed_row_version
         ));
         let autoinc: BTreeMap<&(String, u32), &i64> = self.autoinc.iter().collect();

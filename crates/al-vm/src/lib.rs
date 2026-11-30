@@ -1687,6 +1687,7 @@ impl Session {
     /// WriteTransaction_State starts it with a write that changes nothing; codeunits/TestWriteTxTestBoundary.al:Test10 to
     /// Test13d end it with the run or the page operation, and a rollback ends it too).
     fn end_open_transaction(&mut self) {
+        self.drop_unsent_rows();
         self.tx.open = Default::default();
         self.tx.ended += 1;
         self.tx.commit_counter = self.store.change_counter();
@@ -2025,11 +2026,11 @@ impl Session {
     /// before it (ADR-046 amendment 1, A2 item d).
     /// How many row versions the session has handed out so far.
     pub fn row_versions_handed_out(&self) -> i64 {
-        self.next_row_version
+        self.main_row_version()
     }
 
     pub fn mark_install_end(&mut self) {
-        self.install_row_version = self.next_row_version;
+        self.install_row_version = self.main_row_version();
         self.reset_query_cache();
     }
 

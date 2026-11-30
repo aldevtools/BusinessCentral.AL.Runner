@@ -76,10 +76,12 @@ impl Session {
     /// row (when it is still there) and its SQLTimestamp fields take it; each live Insert buffer that still holds the row's
     /// provisional value takes the entry's last value (RowVersionCommitSend.al ThreeRows :340-:345). A row deleted or renamed
     /// since still uses its row version. An entry without rows (a CRM row, a `main_numbered` transaction) gives `last`, as
-    /// main did. Returns the last row version of the entry; `sent` grows to it.
+    /// main did, and its rows at or below a row version sent before them are noted as main noted them (`note_kept`). Returns the last
+    /// row version of the entry; `sent` grows to it.
     fn send_pending(&mut self, at: usize) -> i64 {
         let entry = self.tx.open.row_versions.pending_inserts.remove(at);
         if entry.rows.is_empty() {
+            self.note_kept(&entry);
             let rv = &mut self.tx.open.row_versions;
             rv.sent = rv.sent.max(entry.last);
             return entry.last;
@@ -88,23 +90,22 @@ impl Session {
         let last = first + entry.rows.len() as i64 - 1;
         self.next_row_version = last;
         let t = self.engine.tables.get(entry.table as usize).cloned().flatten();
-        let mut moved = false;
         for (n, row) in entry.rows.iter().enumerate() {
             let fin = first + n as i64;
-            moved |= fin != row.provisional;
             if let Some(t) = t.as_deref() {
                 self.restamp_stored(&entry, t, row, fin);
                 self.restamp_buffer(t, row, last);
             }
-            self.sent_rows.push(SentRow {
-                table: entry.table,
-                provisional: row.provisional,
-                last,
-                fin,
-            });
-        }
-        if moved {
-            assume(Assumption::RestampedRowVersionAtSend);
+            // A row whose value and buffer value stay its provisional one needs no note (`seen_row_version`, `note_sent_read`).
+            if (fin, last) != (row.provisional, row.provisional) {
+                self.sent_rows.push(SentRow {
+                    table: entry.table,
+                    provisional: row.provisional,
+                    last,
+                    fin,
+                    kept: false,
+                });
+            }
         }
         let rv = &mut self.tx.open.row_versions;
         rv.sent = rv.sent.max(last);
@@ -162,26 +163,14 @@ impl Session {
     /// (corpus PR 1613, RowVersionReReadShapes.al `Run`: `Before := Row.SystemRowVersion` right after `Row.Insert`, then
     /// `read/before` same; assumption `restamped-row-version-insert-value`). Any other such read is not measured: the
     /// transaction keeps main's numbering (`main_numbered`): the pending rows keep their provisional values, the counter takes
-    /// them, and later Inserts take their row version at once.
-    pub(crate) fn read_provisional(&mut self, rc: &Rc<RefCell<RecordState>>, pos: usize) {
-        if self.tx.open.row_versions.pending_inserts.is_empty() {
-            return;
+    /// them, and later Inserts take their row version at once. Main's numbering is not main's values when a pending row is at
+    /// or below a row version sent before it (`kept_ahead`): that read is refused with main's reason. Returns why a read of
+    /// field `pos` is refused (`kept_read` too).
+    pub(crate) fn read_provisional(&mut self, rc: &Rc<RefCell<RecordState>>, pos: usize) -> Option<String> {
+        if let Some(why) = self.kept_read(&rc.borrow(), pos) {
+            return Some(why);
         }
-        let (table, company, v) = {
-            let r = rc.borrow();
-            if r.temporary {
-                return;
-            }
-            let Some(t) = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) else {
-                return;
-            };
-            let shows = t.fields.get(pos).is_some_and(|f| f.id == ROW_VERSION)
-                || self.engine.table_facts[t.object as usize].sql_timestamp.contains(&pos);
-            let Some(&Value::BigInteger(v)) = r.fields.get(pos).filter(|_| shows) else {
-                return;
-            };
-            (t.object, r.company.clone(), v)
-        };
+        let (table, company, v) = self.shown_row_version(&rc.borrow(), pos)?;
         let rv = &self.tx.open.row_versions;
         let holder = rv
             .pending_inserts
@@ -190,16 +179,53 @@ impl Session {
             .flat_map(|p| &p.rows)
             .find(|row| row.provisional == v);
         let Some(row) = holder else {
-            return;
+            self.note_sent_read(table, v);
+            return None;
         };
         let own = row.buffer.as_ptr() == Rc::as_ptr(rc);
         let rows: usize = rv.pending_inserts.iter().map(|p| p.rows.len()).sum();
         if (own, rows) == (true, 1) {
             assume(Assumption::RestampedRowVersionInsertValue);
             self.send_pending(0);
+            let (_, _, sent) = self.shown_row_version(&rc.borrow(), pos)?;
+            self.note_sent_read(table, sent);
+        } else if let Some(why) = self.kept_ahead(&rc.borrow(), pos) {
+            return Some(why);
         } else {
             self.keep_main_numbering();
         }
+        None
+    }
+
+    /// The table, company and value of field `pos` of the buffer `r` when it shows a row version (SystemRowVersion or an
+    /// SQLTimestamp field) of a row that is not temporary.
+    fn shown_row_version(&self, r: &RecordState, pos: usize) -> Option<(u32, Option<String>, i64)> {
+        if r.temporary {
+            return None;
+        }
+        let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref())?;
+        let shows = t.fields.get(pos).is_some_and(|f| f.id == ROW_VERSION)
+            || self.engine.table_facts[t.object as usize].sql_timestamp.contains(&pos);
+        match r.fields.get(pos).filter(|_| shows) {
+            Some(&Value::BigInteger(v)) => Some((t.object, r.company.clone(), v)),
+            _ => None,
+        }
+    }
+
+    /// A read of row version `v` of a row of `table`: when a send gave it (or its Insert buffer) a value other than its
+    /// provisional one, the read shows the send's numbering (assumption `restamped-row-version-at-send`). A send nothing reads
+    /// is not observable and flags nothing.
+    pub(crate) fn note_sent_read(&self, table: u32, v: i64) {
+        if self.moved_rows(table).any(|x| v == x.fin || v == x.last) {
+            assume(Assumption::RestampedRowVersionAtSend);
+        }
+    }
+
+    /// The rows of `table` a send gave a row version other than their provisional one.
+    pub(crate) fn moved_rows(&self, table: u32) -> impl Iterator<Item = &SentRow> {
+        self.sent_rows
+            .iter()
+            .filter(move |x| (x.table, x.kept) == (table, false) && x.fin != x.provisional)
     }
 
     /// The open transaction keeps main's numbering from here on (`read_provisional`): the pending rows keep their provisional
@@ -215,6 +241,27 @@ impl Session {
         rv.last = rv.last.max(self.next_row_version);
     }
 
+    /// The row versions handed out so far, the provisional ones of the rows nothing sent yet included: the counter main kept.
+    /// Every reader that asks whether code wrote, or that compares with a row version handed out, reads this one (write marks,
+    /// `Database.LastUsedRowVersion`'s check of the open transaction, MinimumActiveRowVersion, install end).
+    pub fn main_row_version(&self) -> i64 {
+        let rows: i64 = self
+            .tx
+            .open
+            .row_versions
+            .pending_inserts
+            .iter()
+            .map(|p| p.rows.len() as i64)
+            .sum();
+        self.next_row_version + rows
+    }
+
+    /// The open transaction ends with rows nothing sent (a rollback): the counter keeps their row versions, as main's did.
+    /// What BC's counter does with them is not measured (`docs/probes-needed.md`, probe queue of issue 8993).
+    pub(crate) fn drop_unsent_rows(&mut self) {
+        self.next_row_version = self.main_row_version();
+    }
+
     /// The stored row version `theirs` of a row of `table` as a buffer holding `mine` sees it: `theirs` when `mine` is the
     /// provisional value or the entry's last value of the row a send gave `theirs` (`send_pending`): then `mine`, so the
     /// stale-buffer rules (`stale_verdict`, `refuse_stale_rename`) judge the Insert buffer fresh (RowVersionCommitSend.al:1458: a Modify through
@@ -223,8 +270,12 @@ impl Session {
         let sent = self
             .sent_rows
             .iter()
-            .any(|x| (x.table, x.fin) == (table, theirs) && (mine == x.provisional || mine == x.last));
-        if sent { mine } else { theirs }
+            .any(|x| (x.table, x.fin, x.kept) == (table, theirs, false) && (mine == x.provisional || mine == x.last));
+        if sent && mine != theirs {
+            assume(Assumption::RestampedRowVersionAtSend);
+            return mine;
+        }
+        theirs
     }
 
     /// Adds the row with key `pk` that the Insert of `provisional_row_version` wrote to the pending entry of `table` in

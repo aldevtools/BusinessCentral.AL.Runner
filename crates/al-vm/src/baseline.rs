@@ -219,6 +219,7 @@ impl Baseline {
             put_i64(&mut out, r.provisional);
             put_i64(&mut out, r.fin);
             put_i64(&mut out, r.last);
+            put_u8(&mut out, r.kept as u8);
         }
         Some(out)
     }
@@ -322,11 +323,13 @@ impl Baseline {
             let table = r.u32()?;
             let provisional = r.i64()?;
             let fin = r.i64()?;
+            let last = r.i64()?;
             sent_rows.push(crate::state::SentRow {
                 table,
                 provisional,
                 fin,
-                last: r.i64()?,
+                last,
+                kept: r.u8()? == 1,
             });
         }
         if !r.is_empty() {
@@ -680,6 +683,7 @@ mod tests {
                 provisional: 1_000_000_002,
                 fin: 1_000_000_004,
                 last: 1_000_000_007,
+                kept: true,
             }],
             install_rows: None,
             origin: new_origin(),

@@ -1,8 +1,8 @@
-//! The read send that gives an inserted row BC's row version (al-vm records/restamped.rs `renumbers_at_read_send`, assumption
-//! `restamped-row-version-at-send`): only the pairs corpus PR 1613 measures (RowVersionReReadShapes.al `Unbuffered`, NoBuffer
-//! cells :889, :902, :915, :958, :971), with the row inserted directly before the other table's row and both tables holding
-//! no other row. Every shape next to them keeps main's refusal of the read. A buffer that still holds the Insert's value
-//! writes as it did on main, also after another buffer modified the renumbered row (`Session::seen_row_version`).
+//! A read or a Modify of another table sends that table's inserted rows first; the row inserted before them is sent later and
+//! gets a row version above theirs (al-vm records/row_version_send.rs, assumption `restamped-row-version-at-send`, corpus PR
+//! 1740 open; corpus PR 1613 RowVersionReReadShapes.al `Unbuffered` cells :902, :915, :958). Every re-read and every send next
+//! to those cells gives the same order. A buffer that holds the Insert's value writes as it did on main, also after another
+//! buffer modified the sent row (`Session::seen_row_version`).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -201,41 +201,9 @@ codeunit 69994 T
 "#;
 
 #[test]
-fn only_the_measured_read_sends_renumber_the_row() {
+fn every_send_gives_the_row_a_row_version_above_the_rows_sent_before() {
     let out = outcomes_in(SRC, "T");
-    let of = |n: &str| out.iter().find(|(t, _)| t == n).map(|(_, o)| o.clone()).unwrap();
-    let mut wrong = Vec::new();
-    // The measured cells (RowVersionReReadShapes.al:902, :915, :958), and the Insert buffer's writes after another buffer
-    // modified the renumbered row (main's pass).
-    for t in [
-        "Cell902",
-        "Cell915",
-        "Cell958",
-        "TrigDeleteAfterOtherModify",
-        "InsertBufferModifyAfterOtherModify",
-        "InsertBufferDeleteAfterOtherModify",
-    ] {
-        if !matches!(of(t), Outcome::Pass) {
-            wrong.push(format!("{t}: {:?}", of(t)));
-        }
-    }
-    // Shapes no cell measures: main's refusal of the read.
-    for t in [
-        "ModifyRaise_FindSet",
-        "ModifyRaise_FindMinus",
-        "FindFirstRaise_Get",
-        "FindSetRaise_Get",
-        "RecRefRaise_Get",
-        "GetRaise_FindFirst",
-        "RowInsertedAfterOther",
-        "ThirdInsertBetween",
-        "RowTableHoldsCommittedRow",
-        "RowTableRowDeletedBefore",
-        "OtherTableHoldsCommittedRow",
-    ] {
-        if !matches!(of(t), Outcome::NotRun(r) if r.contains("SystemRowVersion of a row of RN Row")) {
-            wrong.push(format!("{t}: {:?}", of(t)));
-        }
-    }
+    let wrong: Vec<_> = out.iter().filter(|(_, o)| !matches!(o, Outcome::Pass)).collect();
+    assert_eq!(out.len(), 17);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

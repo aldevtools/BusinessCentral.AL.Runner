@@ -1,11 +1,11 @@
-//! Rows whose Insert row version is below one an earlier send of another table handed out (al-vm records/stale.rs
-//! `note_read_for_row_versions`): BC gives them their row version when it sends them (corpus PR 1509, merged, not pinned:
-//! session-system/row-version-writes/RowVersionWrites.al:392 InsertTwoTables `row/other` greater), this runtime keeps the
-//! Insert's. A read of their SystemRowVersion is refused (outside the shapes of assumptions `restamped-row-version-insert-value`
-//! and `restamped-row-version-at-send`; `TwoTables` sends the row by a FindLast, which neither serves), and
-//! a find or query that filters or sorts on it is refused; other reads run,
-//! in install code too, and the rows install code left that way are refused to a test. A Delete, Rename or ModifyAll of a
-//! committed row while the table holds an inserted row keeps the refusal of `last_used_row_version`.
+//! Rows the open transaction inserted, sent after another table's rows (al-vm records/row_version_send.rs, assumption
+//! `restamped-row-version-at-send`, corpus PR 1740 open; corpus PR 1509, merged, not pinned: session-system/row-version-writes/
+//! RowVersionWrites.al:392 InsertTwoTables `row/other` greater): their row version is above the other table's, in a re-read,
+//! a RecordRef, the Insert buffer, a find on the field, a query and the rows install code left. Rows that keep main's row
+//! version after a row version sent ahead of them (records/row_version_kept.rs) keep main's refusals: a read of the Insert
+//! buffer of 2 unsent rows or of a copy after such a send (`kept_ahead`), and, after main's numbering started, a re-read, a
+//! find on the field and a query (`kept_read`, `kept_find`, `kept_query`). A Delete, Rename or ModifyAll of a committed row
+//! while the table holds an inserted row keeps the refusal of `last_used_row_version`.
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -66,9 +66,27 @@ codeunit 69986 T
         Row.Id := 1; Row.Name := 'r'; Row.Insert();
         Other.Id := 1; Other.Insert();
         Other.Get(1);
-        // A FindLast sends the row: not a measured send, so the row keeps the refusal (the Get of corpus PR 1613
-        // RowVersionReReadShapes.al:958 is served by assumption restamped-row-version-at-send).
         Row.FindLast();
+    end;
+
+    local procedure AboveOther(V: BigInteger)
+    var Other: Record "RS Other";
+    begin
+        Other.Get(1);
+        if V <= Other.SystemRowVersion then Error('not above other');
+    end;
+
+    // Main's numbering starts at the read of the Insert buffer of 2 unsent rows; then a Modify of another table takes a
+    // row version above the rows.
+    local procedure KeptRows()
+    var Row: Record "RS Row"; Other: Record "RS Other"; V: BigInteger;
+    begin
+        Row.DeleteAll(); Other.DeleteAll();
+        Other.Id := 1; Other.Insert(); Commit();
+        Row.Id := 1; Row.Insert();
+        Row.Id := 2; Row.Insert();
+        V := Row.SystemRowVersion;
+        Other.Name := 'x'; Other.Modify();
     end;
 
     [Test]
@@ -78,7 +96,7 @@ codeunit 69986 T
         TwoTables();
         Row.Get(1);
         V := Row.SystemRowVersion;
-        Error(Format(V));
+        AboveOther(V);
     end;
 
     [Test]
@@ -89,7 +107,7 @@ codeunit 69986 T
         RecRef.Open(Database::"RS Row");
         RecRef.FindFirst();
         V := RecRef.Field(Row.FieldNo(SystemRowVersion)).Value;
-        Error(Format(V));
+        AboveOther(V);
     end;
 
     [Test]
@@ -100,7 +118,7 @@ codeunit 69986 T
         Row.Id := 1; Row.Insert();
         Other.Id := 1; Other.Insert(); Other.Get(1);
         Row2.FindFirst();
-        if Row.SystemRowVersion > 0 then Error('positive');
+        AboveOther(Row.SystemRowVersion);
     end;
 
     [Test]
@@ -119,6 +137,7 @@ codeunit 69986 T
         TwoTables();
         Row.SetFilter(SystemRowVersion, '>%1', 0);
         Row.FindFirst();
+        AboveOther(Row.SystemRowVersion);
     end;
 
     [Test]
@@ -128,6 +147,7 @@ codeunit 69986 T
         TwoTables();
         Row.SetCurrentKey(SystemRowVersion);
         Row.FindLast();
+        AboveOther(Row.SystemRowVersion);
     end;
 
     [Test]
@@ -137,6 +157,7 @@ codeunit 69986 T
         TwoTables();
         Q.Open();
         Q.Read();
+        AboveOther(Q.RowVersion);
     end;
 
     [Test]
@@ -152,11 +173,72 @@ codeunit 69986 T
 
     [Test]
     procedure InstallRowsRowVersion()
-    var A: Record "RS Inst A"; V: BigInteger;
+    var A: Record "RS Inst A"; B: Record "RS Inst B";
     begin
         A.Get(1);
-        V := A.SystemRowVersion;
-        Error(Format(V));
+        B.Get(1);
+        if A.SystemRowVersion <= B.SystemRowVersion then Error('not above other');
+    end;
+
+    [Test]
+    procedure KeptAheadTwoRows()
+    var Row: Record "RS Row"; Other: Record "RS Other"; V: BigInteger;
+    begin
+        Row.DeleteAll(); Other.DeleteAll();
+        Other.Id := 1; Other.Insert(); Commit();
+        Row.Id := 1; Row.Insert();
+        Other.Name := 'x'; Other.Modify();
+        Row.Id := 2; Row.Insert();
+        V := Row.SystemRowVersion;
+    end;
+
+    [Test]
+    procedure KeptAheadCopy()
+    var Row: Record "RS Row"; Copy: Record "RS Row"; Other: Record "RS Other"; V: BigInteger;
+    begin
+        Row.DeleteAll(); Other.DeleteAll();
+        Other.Id := 1; Other.Insert(); Commit();
+        Row.Id := 1; Row.Insert();
+        Other.Name := 'x'; Other.Modify();
+        Copy := Row;
+        V := Copy.SystemRowVersion;
+    end;
+
+    [Test]
+    procedure KeptReRead()
+    var Row: Record "RS Row"; V: BigInteger;
+    begin
+        KeptRows();
+        Row.Get(1);
+        V := Row.SystemRowVersion;
+    end;
+
+    [Test]
+    procedure KeptFilterFind()
+    var Row: Record "RS Row";
+    begin
+        KeptRows();
+        Row.FindFirst();
+        Row.SetFilter(SystemRowVersion, '>%1', 0);
+        Row.FindFirst();
+    end;
+
+    [Test]
+    procedure KeptQuery()
+    var Q: Query "RS Versions";
+    begin
+        KeptRows();
+        Q.Open();
+        Q.Read();
+    end;
+
+    [Test]
+    procedure KeptPlainRead()
+    var Row: Record "RS Row";
+    begin
+        KeptRows();
+        Row.Get(2);
+        if Row.Id <> 2 then Error('wrong row');
     end;
 
     [Test]
@@ -211,27 +293,36 @@ codeunit 69986 T
 "#;
 
 #[test]
-fn row_versions_of_rows_sent_after_another_table_are_refused_where_they_show() {
+fn rows_sent_after_another_table_show_a_higher_row_version_and_kept_rows_keep_mains_refusals() {
     let out = outcomes_in(SRC, "T");
     let of = |n: &str| out.iter().find(|(t, _)| t == n).map(|(_, o)| o.clone()).unwrap();
     let refused = |t: &str, why: &str| match of(t) {
         Outcome::NotRun(r) => assert!(r.contains(why), "{t}: {r}"),
         other => panic!("{t}: {other:?}"),
     };
-    for t in ["FieldRead", "FieldRefRead", "InstallRowsRowVersion"] {
-        refused(t, "SystemRowVersion of a row");
-    }
-    // The variable's own Insert buffer, read only after the send: main's refusal.
-    refused("InsertBufferAfterSend", "SystemRowVersion of a row");
-    // A re-read row whose Insert buffer was never read, compared with 0: refused, because a FindLast sent the row (assumption
-    // restamped-row-version-at-send serves only the sends of RowVersionReReadShapes.al `Unbuffered`).
-    refused("ReReadComparedWithZero", "SystemRowVersion of a row");
-    for t in ["FilterFind", "KeyFind", "QueryColumn"] {
-        refused(t, "on SystemRowVersion of a table");
-    }
-    for t in ["PlainRead", "InstallRowsPlain"] {
+    for t in [
+        "FieldRead",
+        "FieldRefRead",
+        "InsertBufferAfterSend",
+        "ReReadComparedWithZero",
+        "FilterFind",
+        "KeyFind",
+        "QueryColumn",
+        "PlainRead",
+        "InstallRowsRowVersion",
+        "InstallRowsPlain",
+        "KeptPlainRead",
+    ] {
         assert!(matches!(of(t), Outcome::Pass), "{t}: {:?}", of(t));
     }
+    for t in ["KeptAheadTwoRows", "KeptAheadCopy", "KeptReRead"] {
+        refused(t, "SystemRowVersion of a row of RS Row");
+    }
+    refused(
+        "KeptFilterFind",
+        "a find filtered or sorted on SystemRowVersion of a table (RS Row)",
+    );
+    refused("KeptQuery", "a query on SystemRowVersion of a table (RS Row)");
     // Writes of a committed row: main's refusal of `last_used_row_version`.
     for t in ["DeleteCommittedRow", "RenameCommittedRow", "ModifyAllWithCommittedRow"] {
         refused(t, "a Delete, Rename, DeleteAll, ModifyAll or Truncate after an Insert");
