@@ -1,5 +1,5 @@
 //! The posting entry points from which Microsoft's posting preview tests open a guarded `Codeunit.Run` on the ThreeKey,
-//! CodeKeyFirst and NoFilter arms of `preview_args.rs`. The OVP cells of corpus PR 1709 (at 9f6ebb6c3, pending on the PR
+//! CodeKeyFirst and NoFilter arms of `preview_args.rs`. The OVP cells of corpus PR 1709 (at 9f6ebb6c3, the head of its
 //! branch; `OVP_A3Invt_*` :6154-:7946, `OVP_S2_*` :7962-:9754, `OVP_NoFilter_*` :9770-:11434) measure those arms with the
 //! OV kinds on locals, held codeunit globals and temporary records (`other_vars.rs`), but posting code also runs uses no
 //! cell measures (other methods and argument counts, other writes, the run codeunit's own globals) after its first mark. On these arms, a run with such uses is served only when it is opened
