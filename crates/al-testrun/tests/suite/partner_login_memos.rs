@@ -8,7 +8,8 @@ use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
 
 /// The stand-in "Microsoft" app: the login publisher, GlobalTriggerManagement passing the Global Triggers events on, a setup subscriber that turns on every database event (as Microsoft's
 /// Backup Management of the test libraries does), and memos with the globals of 423 (loaded in the setup ask of table 60805
-/// and on every insert event), 3702, 6153 (asked on the insert event of table 60800) and 9177.
+/// and on every insert event), 3702, 6153 (asked on the insert event of table 60800), 9177 and 9034 (filled on the insert event
+/// of table 60805).
 const MS: &str = r#"
 codeunit 150 "System Initialization" { procedure Raise() begin OnAfterLogin(); end;
     [IntegrationEvent(false, false, false)] procedure OnAfterLogin() begin end; }
@@ -56,6 +57,13 @@ codeunit 9177 "Application Area Cache" { SingleInstance = true;
     var ApplicationAreaCache: Dictionary of [Text, Text];
     procedure Fill() begin if not ApplicationAreaCache.ContainsKey('User:') then ApplicationAreaCache.Add('User:', '#Basic'); end;
     procedure Areas(): Text var T: Text; begin if ApplicationAreaCache.Get('User:', T) then; exit(T); end; }
+codeunit 9034 "Azure AD User Subscribers" { SingleInstance = true;
+    var Initialized: Boolean; IsAzure: Boolean; IsAdmin: Boolean; CountryCode: Text;
+    procedure Fill() begin if Initialized then exit; Initialized := true; end;
+    procedure SetAzure() begin IsAzure := true; end;
+    procedure Seen(): Boolean begin exit(Initialized); end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure DI(RecRef: RecordRef) begin if RecRef.Number = 60805 then Fill(); end; }
 "#;
 
 /// The partner app: two login subscribers with bodies `first` and `second` (empty: none) and the tables they may write:
@@ -70,7 +78,7 @@ fn partner(first: &str, second: &str) -> String {
                 [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
                 local procedure L() var E: Codeunit \"Environment Information Impl.\"; C: Codeunit \"Change Log Management\";
                     A: Codeunit \"Application Area Cache\"; W: Codeunit \"API Webhook Notification Mgt.\"; P: Record PTab;
-                    Q: Record PAsk; S: Record \"Change Log Setup\"; begin {body} end; }}"
+                    Q: Record PAsk; S: Record \"Change Log Setup\"; Z: Codeunit \"Azure AD User Subscribers\"; begin {body} end; }}"
         )
     };
     format!(
@@ -90,7 +98,8 @@ fn tests(body: &str) -> String {
         "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
         codeunit 60951 A {{ Subtype = Test;
             [Test] procedure Read() var E: Codeunit \"Environment Information Impl.\"; C: Codeunit \"Change Log Management\";
-                A: Codeunit \"Application Area Cache\"; W: Codeunit \"API Webhook Notification Mgt.\"; begin {body} end; }}"
+                A: Codeunit \"Application Area Cache\"; W: Codeunit \"API Webhook Notification Mgt.\";
+                Z: Codeunit \"Azure AD User Subscribers\"; begin {body} end; }}"
     )
 }
 
@@ -417,4 +426,34 @@ fn ask_cache_changed_by_another_apps_setup_subscriber_refuses() {
         var P: Codeunit PCache; begin if TableId = 60805 then P.Bump(); end; }";
     let got = run_main(&src, &ask_tests(READ_CACHE, foreign));
     assert_refused(got, "of a type other than");
+}
+
+const READ_9034: &str = "if not Z.Seen() then Error('not initialized');";
+
+// Open corpus PR PROBEPR (al-runner issue 9699): 9034 filled by a direct call, its Initialized only; the test reads it.
+#[test]
+fn azure_ad_subscribers_initialized_directly_is_kept() {
+    let got = run(&partner("Z.Fill();", ""), READ_9034);
+    assert_flagged(got, "partner-login-azure-ad-subscribers");
+}
+
+// Not measured: IsAzure changed as well.
+#[test]
+fn azure_ad_subscribers_with_is_azure_changed_refuses() {
+    let got = run(&partner("Z.Fill(); Z.SetAzure();", ""), READ_9034);
+    assert_refused(got, "not one of the caches");
+}
+
+// Not measured: Initialized changed inside a Global Triggers raise (the insert event of the subscriber's write of PAsk).
+#[test]
+fn azure_ad_subscribers_initialized_in_a_raise_refuses() {
+    let got = run(&partner("Q.K := 1; Q.Insert();", ""), READ_9034);
+    assert_refused(got, "not one of the caches");
+}
+
+// Not measured: a second login subscriber of the same app changes it too.
+#[test]
+fn azure_ad_subscribers_changed_by_two_subscribers_refuses() {
+    let got = run(&partner("Z.Fill();", "Z.SetAzure();"), READ_9034);
+    assert_refused(got, "two subscribers of the same app changed it");
 }
