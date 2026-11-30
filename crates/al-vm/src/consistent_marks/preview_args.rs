@@ -45,6 +45,19 @@ enum PreviewArg {
 }
 
 impl PreviewArg {
+    /// The posting entry point from which this arm is served with uses of variables that never mark (`posting_entry.rs`):
+    /// the shape the Microsoft tests of that entry reach; `None` for every other shape. ThreeKey: Invt. Put-away only
+    /// (ordinal 4; the put-away previews of codeunit 134779 and `OVP_A3Invt_*` :6154-:7946); Put-away (ordinal 1) keeps
+    /// only its no-use cell (A3_ThreeKey_ReleasedThenHeld :2341).
+    fn posting_entry(self) -> Option<PostingEntry> {
+        match self {
+            PreviewArg::ThreeKey { ordinal: 4 } => Some(PostingEntry::WhseActivity),
+            PreviewArg::CodeKeyFirst => Some(PostingEntry::WhseShipment),
+            PreviewArg::NoFilter => Some(PostingEntry::Sales),
+            PreviewArg::ThreeKey { .. } | PreviewArg::DocView { .. } => None,
+        }
+    }
+
     /// The shape of `r`, whose table has the field facts `fields`; `None` for any other record.
     fn of(r: &RecordState, fields: &ArgFields) -> Option<PreviewArg> {
         let plain = !r.temporary && r.filter_group == 0 && !r.marked_only && r.marks.is_empty();
@@ -334,10 +347,10 @@ impl Session {
         // The ThreeKey, CodeKeyFirst and NoFilter cells use no other variable; with such uses these arms are served only from
         // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
         let posting_used = std::cell::Cell::new(false);
-        let posting_others = |entry: PostingEntry| match other_use {
+        let posting_others = || match other_use {
             OtherUse::None => true,
             OtherUse::Measured | OtherUse::Unmeasured => {
-                let from_entry = self.posting_entry(start) == Some(entry);
+                let from_entry = arg.posting_entry().is_some_and(|entry| self.posting_entry(start) == Some(entry));
                 posting_used.set(from_entry);
                 from_entry
             }
@@ -379,13 +392,13 @@ impl Session {
                 preview && lifts && doc_view(date_end) && others_measured_on(order_path)
             }
             (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog")) => {
-                preview && lifted == Lifted::None && posting_others(PostingEntry::WhseActivity)
+                preview && lifted == Lifted::None && posting_others()
             }
             (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog")) => {
-                preview && lifted == Lifted::None && posting_others(PostingEntry::WhseShipment)
+                preview && lifted == Lifted::None && posting_others()
             }
             (PreviewArg::NoFilter, [M, M], RunEnd::Failed("DB:Ok")) => {
-                preview && lifted == Lifted::None && posting_others(PostingEntry::Sales)
+                preview && lifted == Lifted::None && posting_others()
             }
             (
                 PreviewArg::DocView {
@@ -425,5 +438,21 @@ impl Session {
             }
         }
         measured
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PostingEntry, PreviewArg};
+
+    /// With uses of variables that never mark, the ThreeKey arm is served from the 7323 entry only for Invt. Put-away
+    /// (ordinal 4), the member of the Microsoft tests of codeunit 134779 and of the `OVP_A3Invt_*` cells; Put-away
+    /// (ordinal 1) has no posting entry and keeps main's refusal.
+    #[test]
+    fn three_key_posting_entry_is_invt_put_away_only() {
+        assert_eq!(PreviewArg::ThreeKey { ordinal: 4 }.posting_entry(), Some(PostingEntry::WhseActivity));
+        assert_eq!(PreviewArg::ThreeKey { ordinal: 1 }.posting_entry(), None);
+        assert_eq!(PreviewArg::CodeKeyFirst.posting_entry(), Some(PostingEntry::WhseShipment));
+        assert_eq!(PreviewArg::NoFilter.posting_entry(), Some(PostingEntry::Sales));
     }
 }
