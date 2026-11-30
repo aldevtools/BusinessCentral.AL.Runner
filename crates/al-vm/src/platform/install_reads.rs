@@ -337,7 +337,7 @@ impl crate::Session {
             let same_row = r
                 .position
                 .as_deref()
-                .is_some_and(|at| at.len() == pk.len() && at.iter().zip(&pk).all(|(a, b)| a.identical(b)));
+                .is_some_and(|at| crate::query_cache::same_rows(at, &pk));
             (tie && same_row && !r.temporary && !r.fields_from_other && !measured.contains(&t.fields[pos].id))
                 .then_some(pk)
         };
