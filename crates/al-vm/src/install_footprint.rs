@@ -192,8 +192,9 @@ impl InstallFootprint {
     }
 
     /// Adds what the store recorded. A table served by a provider (`served`, object indexes of `engine`) is a read of the
-    /// presence of every app when it lists the apps ([`APP_TABLES`]), else it touches everything.
-    fn add_store(&mut self, s: StoreFootprint, engine: &crate::Engine) {
+    /// presence of every app when it lists the apps ([`APP_TABLES`]), else it touches everything, noted with the call
+    /// stack of the first record operation on it (`sites`, [`Session::note_footprint_table`]; empty when none was noted).
+    fn add_store(&mut self, s: StoreFootprint, engine: &crate::Engine, sites: &BTreeMap<u32, Vec<FaultFrame>>) {
         self.reads.extend(s.reads.into_iter().map(Lasting::Store));
         self.writes.extend(s.writes.into_iter().map(Lasting::Store));
         for o in s.served {
@@ -205,7 +206,7 @@ impl InstallFootprint {
                         Some(n) => format!("a table served by a provider (table {n})"),
                         None => "a table served by a provider".to_string(),
                     };
-                    self.touch_everything(what);
+                    self.touch_everything_at(what, sites.get(&o).cloned().unwrap_or_default());
                 }
             }
         }
@@ -487,6 +488,9 @@ pub(crate) struct Recording {
     /// The impact trace that was on when the recording started (the baseline of an impact index build): it goes on
     /// with what the session noted added when the recording stops.
     outer: Option<crate::impact::Touches>,
+    /// Per table served by a provider (object index), the call stack of the first record operation on it: the site the
+    /// reason of [`InstallFootprint::add_store`] names (al-runner issue 9114).
+    served_sites: BTreeMap<u32, Vec<FaultFrame>>,
 }
 
 /// What the lasting stores held when the recording started, for the safety net of [`Session::install_footprint_take`]:
@@ -572,7 +576,12 @@ impl crate::Session {
         self.enable_impact_trace();
         let before = self.footprint_before();
         self.store.footprint_start();
-        *self.coverage.install_footprint.borrow_mut() = Some(Box::new(Recording { fp, before, outer }));
+        *self.coverage.install_footprint.borrow_mut() = Some(Box::new(Recording {
+            fp,
+            before,
+            outer,
+            served_sites: BTreeMap::new(),
+        }));
         self.coverage.footprint_on = true;
     }
 
@@ -582,7 +591,7 @@ impl crate::Session {
         let rec = self.coverage.install_footprint.borrow_mut().take()?;
         let mut fp = rec.fp;
         match self.store.footprint_take() {
-            Some(s) => fp.add_store(s, &self.engine),
+            Some(s) => fp.add_store(s, &self.engine, &rec.served_sites),
             None => {
                 fp.touch_everything("the store's record of the install session was lost");
             }
@@ -629,6 +638,22 @@ impl crate::Session {
         }
         let site = self.stack_now();
         self.note_footprint(|fp| fp.touch_everything_at(why(), site));
+    }
+
+    /// A record operation on table `table` (object index) while a footprint is recorded (`records/op_inner.rs`): for a
+    /// table served by a provider, the first one's call stack is kept for the reason the store's record gives it
+    /// ([`InstallFootprint::add_store`]). Report text only: which tables touch everything stays the store's record.
+    pub(crate) fn note_footprint_table(&self, table: u32) {
+        if !self.coverage.footprint_on {
+            return;
+        }
+        let id = self.engine.program.objects.get(table as usize).and_then(|o| o.id);
+        if id.and_then(al_builtins::platform::virtual_table).is_none() {
+            return;
+        }
+        if let Some(rec) = self.coverage.install_footprint.borrow_mut().as_mut() {
+            rec.served_sites.entry(table).or_insert_with(|| self.stack_now());
+        }
     }
 
     /// A page or a report (`kind`, object index `object`) opens or runs while a footprint is recorded: it touches

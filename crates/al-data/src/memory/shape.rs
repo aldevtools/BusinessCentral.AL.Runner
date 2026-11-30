@@ -62,6 +62,11 @@ impl MemStore {
     pub fn watching(&self) -> bool {
         self.watch.is_some()
     }
+
+    /// Whether the access watch ([`MemStore::watch`]) watches table object `table`.
+    pub fn watches(&self, table: u32) -> bool {
+        self.watch.as_ref().is_some_and(|w| w.borrow().tables.contains(&table))
+    }
 }
 
 /// One committed table entry of a store ([`MemStore::committed_rows`]).
