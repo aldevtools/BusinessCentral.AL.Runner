@@ -745,17 +745,36 @@ fn run_only_picks(
     selection: &Selection,
     found: &[Found],
 ) -> Option<Arc<std::collections::BTreeSet<(u32, String)>>> {
-    (selection.active() && !a.execute)
-        .then(|| {
-            let picked: std::collections::BTreeSet<(u32, String)> = found
-                .iter()
-                .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-                .filter(|(id, t)| selection.picks(*id, t))
-                .map(|(id, t)| (id, t.to_lowercase()))
-                .collect();
-            (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
-        })
-        .flatten()
+    if !selection.active() || a.execute {
+        return None;
+    }
+    let picked = picked_tests(selection, found);
+    (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
+}
+
+/// The tests of `found` that `selection` picks, as (codeunit id, test name in lower case).
+fn picked_tests(selection: &Selection, found: &[Found]) -> std::collections::BTreeSet<(u32, String)> {
+    found
+        .iter()
+        .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
+        .filter(|(id, t)| selection.picks(*id, t))
+        .map(|(id, t)| (id, t.to_lowercase()))
+        .collect()
+}
+
+/// Each resource file an entry replaces (issue 5635) is one an app under test has: an entry adds none.
+fn check_entry_resources(entries: &[Entry], inputs: &[AppInput]) -> Result<(), String> {
+    for name in entries.iter().flat_map(|e| e.resources.keys()) {
+        if !inputs
+            .iter()
+            .any(|i| i.manifest.resources.iter().any(|(n, _)| n == name))
+        {
+            return Err(format!(
+                "`entries`: no app under test has a resource file `{name}` (an entry replaces the text of one; it adds none)"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// ADR-046 decision 2: a companies list names the session company `session` first. The message names the serve field when the
@@ -884,12 +903,7 @@ fn entry_runs(
             // runner call per method does in BC (issue 7207; BC 28.4 measured by the reporter): the siblings that
             // would run first do not leave their WorkDate or other state behind. Entries are not in v2, so the
             // "selection runs whole codeunits" rule of the plain `test` field stays as it is.
-            let picked: std::collections::BTreeSet<(u32, String)> = found
-                .iter()
-                .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-                .filter(|(id, t)| sel.picks(*id, t))
-                .map(|(id, t)| (id, t.to_lowercase()))
-                .collect();
+            let picked = picked_tests(sel, found);
             let single_method = picked.len() == 1 && sel.active() && !a.execute;
             let run_only = ((selected_only(a) && sel.active()) || single_method).then(|| Arc::new(picked));
             let resources = e.resources_in(
@@ -1107,16 +1121,7 @@ fn test_inner(
     };
     // A request with entries (issue 5635): each entry selects its own tests; the run compiles for all of them.
     let entries: Vec<Entry> = warm.as_deref().map(|w| w.entries.clone()).unwrap_or_default();
-    for name in entries.iter().flat_map(|e| e.resources.keys()) {
-        if !inputs
-            .iter()
-            .any(|i| i.manifest.resources.iter().any(|(n, _)| n == name))
-        {
-            return Err(format!(
-                "`entries`: no app under test has a resource file `{name}` (an entry replaces the text of one; it adds none)"
-            ));
-        }
-    }
+    check_entry_resources(&entries, &inputs)?;
     let entry_selections: Vec<Selection> = entries
         .iter()
         .map(|e| Selection {
@@ -1695,6 +1700,8 @@ fn test_inner(
         test_driver: driver,
         // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
         run_only: run_only_picks(a, &selection, &found),
+        // `--parity` (issue 9744): the tests on Microsoft's list do not run, in every entry.
+        disabled_tests: selection.parity.clone(),
         test_data: test_data.as_ref().map(|(d, _)| d.clone()),
         company_data: company_data.clone(),
         workspace_cache: crate::workspace_layer::options(a, &inputs),
