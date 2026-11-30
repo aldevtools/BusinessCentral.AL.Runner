@@ -359,6 +359,48 @@ fn a_change_the_recorder_did_not_note_touches_everything() {
     assert!(!fp.touches_everything(), "{fp:?}");
 }
 
+/// The reason of a company change names its cause (al-runner issue 9808): install code that stopped in another company
+/// names the tables it left not known there and the stop (its routine and site), `Database.CopyCompany` names the
+/// company it made, a delete of such a copy names the company. Report text only: each still touches everything.
+#[test]
+fn a_company_change_names_its_cause() {
+    let l = al_testkit::compile(SRC);
+    let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    let table = (engine.program.objects.iter())
+        .position(|o| o.name == "Auto Row")
+        .expect("Auto Row") as u32;
+    let mut s = Session::new(engine);
+    let why = "install routine Installer.OnInstallAppPerCompany could not run: X at Installer.Run line 3 (in company CHF, \
+               ADR-046 decision 6)";
+    s.install_footprint_start();
+    s.mark_company_unknown("CHF", table, why.to_string());
+    let fp = s.install_footprint_take().unwrap();
+    let reasons: Vec<&String> = fp.everything.keys().collect();
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(reasons[0].contains("Auto Row"), "{reasons:?}");
+    assert!(reasons[0].contains(why), "{reasons:?}");
+
+    s.install_footprint_start();
+    s.full_copies.insert("Copy".into());
+    let fp = s.install_footprint_take().unwrap();
+    let reasons: Vec<&String> = fp.everything.keys().collect();
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(
+        reasons[0].contains("Database.CopyCompany") && reasons[0].contains("Copy"),
+        "{reasons:?}"
+    );
+
+    s.install_footprint_start();
+    s.full_copies.remove("Copy");
+    let fp = s.install_footprint_take().unwrap();
+    let reasons: Vec<&String> = fp.everything.keys().collect();
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(
+        reasons[0].contains("Copy") && reasons[0].contains("deleted"),
+        "{reasons:?}"
+    );
+}
+
 #[test]
 fn an_impact_trace_that_was_on_keeps_running_and_the_session_is_recorded_all_the_same() {
     // The baseline of `al-runner impact-index build` runs the install code with the impact trace on (al-testrun
