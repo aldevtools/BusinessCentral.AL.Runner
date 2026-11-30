@@ -381,7 +381,7 @@ fn before_test_run(
     // reached from this trigger through OnBeforeTestMethodRun) are the runner's, as in `runner_reset.rs`.
     session.runner_permission_step = true;
     let before = session.row_versions_handed_out();
-    let ran = session.call(runner, r, instance.clone(), trigger_args(obj, function, permissions));
+    let ran = session.in_runner_step(|s| s.call(runner, r, instance.clone(), trigger_args(obj, function, permissions)));
     session.runner_permission_step = false;
     let answer = match ran {
         Ok((Value::Boolean(b), _)) => b,
@@ -411,7 +411,7 @@ fn after_test_run(
     let mut args = trigger_args(obj, function, permissions);
     args.push(Value::Boolean(success));
     let before = session.row_versions_handed_out();
-    match session.call(runner, r, instance.clone(), args) {
+    match session.in_runner_step(|s| s.call(runner, r, instance.clone(), args)) {
         Ok(_) => {
             session.runner_trigger_ran(before);
             Ok(())
@@ -465,7 +465,7 @@ impl<R> al_vm::TestCodeunitHost for Host<'_, R> {
             )));
         }
         session.in_test_codeunit = true;
-        let r = (self.body)(session, runner, &self.served);
+        let r = session.outside_runner_step(|session| (self.body)(session, runner, &self.served));
         session.in_test_codeunit = false;
         self.ran = Some(r);
         // The runner's Codeunit.Run raises nothing, whatever the tests did (corpus:"LT RP Runner Logic"/RunTestCodeunit P5b, read by
@@ -566,9 +566,12 @@ pub(crate) fn drive<R>(
     };
     // The runner's own code runs outside the test codeunit (the nesting check of `Codeunit.Run` holds only inside it).
     let in_test = std::mem::replace(&mut session.in_test_codeunit, false);
-    let result = session.with_test_codeunit_host(&mut host, |s| match rows {
-        Some(rec) => super::suite_rows::run_next_test(s, rec),
-        None => s.run_codeunit_by_id(id),
+    // The runner's own code is one of its steps (`Session::in_runner_step`); the test codeunit it runs is not.
+    let result = session.in_runner_step(|session| {
+        session.with_test_codeunit_host(&mut host, |s| match rows {
+            Some(rec) => super::suite_rows::run_next_test(s, rec),
+            None => s.run_codeunit_by_id(id),
+        })
     });
     session.in_test_codeunit = in_test;
     match (result, host.ran) {

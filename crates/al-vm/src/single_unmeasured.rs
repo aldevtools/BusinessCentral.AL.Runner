@@ -3,6 +3,9 @@
 //! BC's value, then every read of one of its globals by name is refused, from any code (a test, session-open code, the
 //! runner's steps around a test, a handler, a subscriber a RecordRef write reaches), and a write reads nothing and runs;
 //! [`Session::mark_single_assumed`] when an assumption entry gives BC's value, then every such read marks the entry;
+//! [`Session::mark_single_assumed_in_test`] when the entry's probe measured reads from test code and session-open code
+//! only, then a read in a handler function or in one of the runner's steps around a test ([`Session::in_runner_step`])
+//! is refused;
 //! `replace_single_assumed` swaps one entry for another and `refuse_single_assumed` one entry for the refusal. The read
 //! checks it ([`read`], from `Session::global_value`, interp.rs). [`Session::marked_uses_in`] notes, while code runs,
 //! which marked instances had a global read or written (`marked_read`, `marked_wrote`), and whether any codeunit's global
@@ -38,11 +41,72 @@ impl Session {
     /// Marks the single instance of codeunit `object`, if the session has one and it carries no mark yet: what it holds is
     /// BC's value by assumption entry `a`.
     pub fn mark_single_assumed(&mut self, object: usize, a: Assumption) {
+        self.mark_single(object, SingleMark::Assumed(a));
+    }
+
+    /// Like [`Session::mark_single_assumed`], for an entry whose probe measured reads from test methods, the code they reach
+    /// and session-open code only: a read in a handler function or one of the runner's steps is refused
+    /// ([`Session::single_marked_read`]).
+    pub fn mark_single_assumed_in_test(&mut self, object: usize, a: Assumption) {
+        self.mark_single(object, SingleMark::AssumedInTest(a));
+    }
+
+    /// Gives the live instance of `object` the mark `mark` unless it holds one already.
+    fn mark_single(&mut self, object: usize, mark: SingleMark) {
         if let Some(inst) = self.singletons.get(&object) {
             let mut inst = inst.borrow_mut();
             if inst.unmeasured.is_none() {
-                inst.unmeasured = Some(SingleMark::Assumed(a));
+                inst.unmeasured = Some(mark);
             }
+        }
+    }
+
+    /// Runs `f`, one of the test runner's steps around a test: its own code and triggers, the reset steps and the test
+    /// codeunit's OnRun (al-testrun `al_runner.rs`, `runner_reset.rs`, `run.rs`).
+    pub fn in_runner_step<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.runner_steps += 1;
+        let r = f(self);
+        self.runner_steps -= 1;
+        r
+    }
+
+    /// Runs `f`, the test codeunit the runner's own code runs (al-testrun `al_runner.rs` `Host`), outside the runner's step.
+    pub fn outside_runner_step<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let steps = std::mem::take(&mut self.runner_steps);
+        let r = f(self);
+        self.runner_steps = steps;
+        r
+    }
+
+    /// Whether a handler function (a routine with a handler attribute) is on the call stack.
+    fn in_handler(&self) -> bool {
+        let objects = &self.engine.program.objects;
+        let handler = |o: usize, r: usize| {
+            (objects.get(o).and_then(|o| o.routines.get(r))).is_some_and(|r| {
+                r.attributes
+                    .iter()
+                    .any(|a| crate::ui::UiKind::from_attribute(&a.name).is_some())
+            })
+        };
+        (self.call_stack.iter().zip(&self.frames)).any(|(c, &o)| !c.event && handler(o, c.routine))
+    }
+
+    /// A read of a global of a single instance with `mark` (`Session::global_value`): refused, or the entry marked.
+    pub(crate) fn single_marked_read(&self, mark: &SingleMark) -> Result<(), Signal> {
+        match mark {
+            SingleMark::AssumedInTest(a) if self.runner_steps > 0 || self.in_handler() => {
+                Err(Signal::unsupported(format!(
+                    "a read in {} of a SingleInstance codeunit's global kept through assumption {}, whose probe \
+                     measured reads from test code and session-open code only",
+                    if self.runner_steps > 0 {
+                        "a step of the test runner"
+                    } else {
+                        "a handler function"
+                    },
+                    a.info().id
+                )))
+            }
+            _ => read(mark),
         }
     }
 
@@ -98,8 +162,9 @@ impl Session {
 
     /// Whether the single instance of codeunit `object`, if the session has one, carries the mark of assumption entry `a`.
     pub fn single_holds_assumed(&self, object: usize, a: Assumption) -> bool {
-        (self.singletons.get(&object))
-            .is_some_and(|i| matches!(i.borrow().unmeasured, Some(SingleMark::Assumed(x)) if x == a))
+        (self.singletons.get(&object)).is_some_and(
+            |i| matches!(i.borrow().unmeasured, Some(SingleMark::Assumed(x) | SingleMark::AssumedInTest(x)) if x == a),
+        )
     }
 
     /// Marks the single instance of codeunit `object` with assumption entry `to`, if the session has one and its mark is
@@ -118,7 +183,7 @@ impl Session {
     fn swap_single_assumed(&mut self, object: usize, from: Assumption, to: SingleMark) {
         if let Some(inst) = self.singletons.get(&object) {
             let mut inst = inst.borrow_mut();
-            if matches!(inst.unmeasured, Some(SingleMark::Assumed(a)) if a == from) {
+            if matches!(inst.unmeasured, Some(SingleMark::Assumed(a) | SingleMark::AssumedInTest(a)) if a == from) {
                 inst.unmeasured = Some(to);
             }
         }
@@ -129,7 +194,7 @@ impl Session {
 pub(crate) fn read(mark: &SingleMark) -> Result<(), Signal> {
     match mark {
         SingleMark::Refused(why) => Err(Signal::unsupported(why.to_string())),
-        SingleMark::Assumed(a) => {
+        SingleMark::Assumed(a) | SingleMark::AssumedInTest(a) => {
             al_builtins::assumptions::assume(*a);
             Ok(())
         }
