@@ -116,6 +116,114 @@ codeunit 61821 "NC Tests"
     end;
 
     [Test]
+    procedure AppendsThenReadsTheKey()
+    var
+        L: Record "NC Log";
+    begin
+        L.Insert();
+        if L."Entry No." = 0 then
+            Error('no key');
+    end;
+
+    [Test]
+    procedure AppendsThenErrorsWithTheKey()
+    var
+        L: Record "NC Log";
+    begin
+        L.Insert();
+        Error('key=%1', L."Entry No.");
+    end;
+
+    [Test]
+    procedure AppendsThenFormatsTheRecord()
+    var
+        L: Record "NC Log";
+        T: Text;
+    begin
+        L.Insert();
+        T := Format(L);
+    end;
+
+    [Test]
+    procedure AppendsThenReadsTheKeyByFieldRef()
+    var
+        L: Record "NC Log";
+        R: RecordRef;
+        V: Variant;
+    begin
+        L.Insert();
+        R.GetTable(L);
+        V := R.Field(1).Value;
+    end;
+
+    [Test]
+    procedure AppendsThenReadsTheKeyByRecordRef()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        R.Open(Database::"NC Log");
+        R.Insert();
+        V := R.Field(1).Value;
+    end;
+
+    [Test]
+    procedure AppendsThenFindsTheLast()
+    var
+        L: Record "NC Log";
+    begin
+        L.Insert();
+        L.FindLast();
+    end;
+
+    [Test]
+    procedure AppendsThenPassesTheRecordOn()
+    var
+        L: Record "NC Log";
+    begin
+        L.Insert();
+        Read(L);
+    end;
+
+    [Test]
+    procedure AppendsThenCopiesTheRecord()
+    var
+        L: Record "NC Log";
+        C: Record "NC Log";
+    begin
+        L.Insert();
+        C := L;
+        if C."Entry No." = 0 then
+            Error('no key');
+    end;
+
+    [Test]
+    procedure AppendsThenAssignsTheKeyField()
+    var
+        L: Record "NC Log";
+        N: Integer;
+    begin
+        L.Insert();
+        L.Note := 'x';
+        N := L."Entry No." + 1;
+    end;
+
+    [Test]
+    procedure AppendsFromAnInsertEventThenReadsTheLogKey()
+    var
+        W: Record "NC Watched Key";
+    begin
+        W.K := 'W';
+        W.Insert();
+    end;
+
+    local procedure Read(L: Record "NC Log")
+    begin
+        if L."Entry No." = 0 then
+            Error('no key');
+    end;
+
+    [Test]
     procedure TouchesNoLoginTable()
     begin
     end;

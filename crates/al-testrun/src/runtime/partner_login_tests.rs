@@ -921,21 +921,41 @@ const APPEND_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnI
         [Test] procedure AppendThenModify() var L: Record \"Log Row\"; begin L.Insert(); L.Note := 'm'; L.Modify(); end;
         [Test] procedure ExplicitKey() var L: Record \"Log Row\"; begin L.\"Entry No.\" := 100; L.Insert(); end;
         [Test] procedure UniqueKeyAppend() var U: Record \"Unique Log\"; begin U.Note := 'u'; U.Insert(); end;
-        [Test] procedure KeyedInsert() var O: Record Other; begin O.No := 'Z'; O.Insert(); end; }";
+        [Test] procedure KeyedInsert() var O: Record Other; begin O.No := 'Z'; O.Insert(); end;
+        [Test] procedure AppendThenReadsTheKey() var L: Record \"Log Row\"; begin L.Insert(); if L.\"Entry No.\" = 0 then Error('none'); end;
+        [Test] procedure AppendThenErrorsWithTheKey() var L: Record \"Log Row\"; begin L.Insert(); Error('key=%1', L.\"Entry No.\"); end;
+        [Test] procedure AppendThenFormats() var L: Record \"Log Row\"; T: Text; begin L.Insert(); T := Format(L); end;
+        [Test] procedure AppendThenFieldRefReads() var R: RecordRef; V: Variant; begin R.Open(Database::\"Log Row\"); R.Insert(); V := R.Field(1).Value; end; }";
 
 // An Insert whose key the AutoIncrement counter gave, into a table the partner login wrote, reads none of its rows
 // (`PartnerLogin::test_hit`): the test runs, clean, by Record (with and without its triggers) and by RecordRef. Every
 // other access of that table, a unique key's check, a key the test chose and a table without such a key keep main's
-// refusal.
+// refusal, and so does every read of the key the append took: its value counts the login's inserts, which no pin measures.
 #[test]
 fn an_append_to_a_table_the_partner_login_wrote_runs_and_other_accesses_stay_refused() {
     let (o, hits) = run_appends(APPEND_TESTS);
-    assert_eq!(o.len(), 9, "{o:?}");
+    assert_eq!(o.len(), 13, "{o:?}");
     for (name, outcome) in &o[..3] {
         assert_eq!(*outcome, Outcome::Pass, "{name}: {o:?}");
     }
+    // A Get and a Modify of the appended row read its key, which refuses first.
     for (name, outcome) in &o[3..] {
-        assert!(not_run_for(outcome, "partner dependency apps"), "{name}: {o:?}");
+        let key = not_run_for(outcome, "AutoIncrement key of a row appended");
+        let table = not_run_for(outcome, "partner dependency apps");
+        assert!(key || table, "{name}: {o:?}");
+        assert_eq!(
+            key,
+            matches!(
+                name.as_str(),
+                "AppendThenGet"
+                    | "AppendThenModify"
+                    | "AppendThenReadsTheKey"
+                    | "AppendThenErrorsWithTheKey"
+                    | "AppendThenFormats"
+                    | "AppendThenFieldRefReads"
+            ),
+            "{name}: {o:?}"
+        );
     }
     assert!(clean(&hits), "{hits:?}");
 }

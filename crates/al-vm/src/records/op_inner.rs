@@ -6,7 +6,20 @@
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
+/// The reason a read of the AutoIncrement key of a row appended to a table the partner login wrote refuses: the value counts
+/// the login's inserts, and no pin measures that count (corpus record/TestAutoIncrementContracts.al:20-28 pins only
+/// `Entry No. > 0`; IsolProbeAfterRollback.Codeunit.al:82-92 only that a rollback does not reset the counter).
+const APPENDED_KEY: &str = "the AutoIncrement key of a row appended to a table the partner login wrote: its value counts the login's inserts, which no pin measures";
+
 impl Session {
+    /// After an append the store counted ([`al_data::memory::MemStore::insert_appending`]): the key the counter gave counts
+    /// the partner login's inserts, which no pin measures, so every read of it refuses.
+    fn mark_appended_key(rec: &Rec, auto: Option<usize>, appended: bool) {
+        if let (Some(a), true) = (auto, appended) {
+            rec.borrow_mut().fields[a] = Value::Unknown(APPENDED_KEY.into());
+        }
+    }
+
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
     pub(super) fn is_read_call(method: RecordOp) -> bool {
@@ -635,7 +648,7 @@ impl Session {
                     .insert_appending(&cx, &t, stored, taken)
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
-                    InsertOutcome::Inserted => {
+                    (InsertOutcome::Inserted, appended) => {
                         if let Some(ops) = pre_ops {
                             let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                             self.sql.pre_insert(t.object, plain, ops);
@@ -649,6 +662,7 @@ impl Session {
                         if let (Some(a), false) = (auto, taken) {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }
+                        Self::mark_appended_key(rec, auto, appended);
                         if user_row {
                             self.user_after_insert(&t, rec)?;
                         }
@@ -658,7 +672,7 @@ impl Session {
                         self.table_event(&t, "onafterinsertevent", rec, None, run, None)?;
                         Ok(Value::Boolean(true))
                     }
-                    InsertOutcome::AlreadyExists => {
+                    (InsertOutcome::AlreadyExists, _) => {
                         // A duplicate key in Active Session: Insert with a return value answers false and leaves an error whose
                         // text is not pinned (metadata/platform-tables/RvActiveSessionWrites.al:136-171, "Error code:
                         // 85132273" on Linux, a suspect). Its statement form is not pinned.

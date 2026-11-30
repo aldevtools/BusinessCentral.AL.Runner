@@ -66,3 +66,24 @@ codeunit 61805 "NC Logger"
         L.Insert(true);
     end;
 }
+
+table 61806 "NC Watched Key"
+{
+    fields { field(1; K; Code[20]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+// Reads the key of the log row it appended, as a change log that links its entries does.
+codeunit 61807 "NC Key Logger"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NC Watched Key", 'OnAfterInsertEvent', '', false, false)]
+    local procedure Logged(var Rec: Record "NC Watched Key"; RunTrigger: Boolean)
+    var
+        L: Record "NC Log";
+    begin
+        L.Note := Rec.K;
+        L.Insert(true);
+        if L."Entry No." = 0 then
+            Error('no key');
+    end;
+}
