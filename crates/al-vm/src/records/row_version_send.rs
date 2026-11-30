@@ -117,26 +117,33 @@ impl Session {
     /// the provisional value. No write of AL code: no trigger, event or write note, and the store's change counter stays
     /// (`MemStore::restamp`).
     fn restamp_stored(&mut self, entry: &PendingInsert, t: &TableDef, row: &PendingRow, fin: i64) {
-        let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
+        let Some(cols) = self.row_version_cols(t) else {
             return;
         };
         let Ok(Some(stored)) = self.store.get(&entry.cx, t, &row.pk) else {
             return;
         };
-        if !matches!(stored.get(version), Some(Value::BigInteger(v)) if *v == row.provisional) {
+        if !matches!(stored.get(cols[0]), Some(Value::BigInteger(v)) if *v == row.provisional) {
             return;
         }
-        let cols: Vec<usize> = std::iter::once(version)
-            .chain(self.engine.table_facts[t.object as usize].sql_timestamp.iter().copied())
-            .collect();
         self.store
             .restamp(&entry.cx, t, &row.pk, &cols, &Value::BigInteger(fin));
     }
 
+    /// The positions of `t`'s fields that show its row version: SystemRowVersion first, then the SQLTimestamp fields. `None`
+    /// when `t` has no SystemRowVersion.
+    fn row_version_cols(&self, t: &TableDef) -> Option<Vec<usize>> {
+        let version = t.fields.iter().position(|f| f.id == ROW_VERSION)?;
+        Some(
+            std::iter::once(version)
+                .chain(self.engine.table_facts[t.object as usize].sql_timestamp.iter().copied())
+                .collect(),
+        )
+    }
+
     /// Gives the live Insert buffer of `row`, while it still holds the row's key and provisional value, the value `last`.
     fn restamp_buffer(&self, t: &TableDef, row: &PendingRow, last: i64) {
-        let (Some(buffer), Some(version)) = (row.buffer.upgrade(), t.fields.iter().position(|f| f.id == ROW_VERSION))
-        else {
+        let (Some(buffer), Some(cols)) = (row.buffer.upgrade(), self.row_version_cols(t)) else {
             return;
         };
         let mut b = buffer.borrow_mut();
@@ -145,10 +152,9 @@ impl Session {
             .iter()
             .zip(&row.pk)
             .all(|(a, k)| crate::ops::compare(a, k).ok() == Some(std::cmp::Ordering::Equal));
-        let holds = matches!(b.fields.get(version), Some(Value::BigInteger(v)) if *v == row.provisional) && same_key;
+        let holds = matches!(b.fields.get(cols[0]), Some(Value::BigInteger(v)) if *v == row.provisional) && same_key;
         if holds {
-            b.fields[version] = Value::BigInteger(last);
-            for &i in &self.engine.table_facts[t.object as usize].sql_timestamp {
+            for &i in &cols {
                 b.fields[i] = Value::BigInteger(last);
             }
             move_held_version(&mut b, row.provisional, last);
