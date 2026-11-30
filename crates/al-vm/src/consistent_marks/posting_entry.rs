@@ -62,15 +62,13 @@ impl Session {
         };
         let (caller, publisher, raiser) = (frame(1)?, frame(2)?, frame(3)?);
         let run = &objects[start.run_object];
-        let publisher_is = publisher == (PUBLISHER.0, PUBLISHER.1, PUBLISHER.2, true)
+        let chain_is = publisher == (PUBLISHER.0, PUBLISHER.1, PUBLISHER.2, true)
             && raiser == (PUBLISHER.0, PUBLISHER.1, PUBLISHER_CALLER, false);
-        if !publisher_is || caller.2 != SUBSCRIBER || caller.3 {
-            return None;
-        }
         ENTRIES
             .iter()
             .find_map(|&(entry, (sub_id, sub_name), (run_id, run_name))| {
-                let measured = (caller.0, caller.1) == (sub_id, sub_name)
+                let measured = chain_is
+                    && caller == (sub_id, sub_name, SUBSCRIBER, false)
                     && (run.id, run.name.as_str()) == (Some(run_id), run_name);
                 measured.then_some(entry)
             })
