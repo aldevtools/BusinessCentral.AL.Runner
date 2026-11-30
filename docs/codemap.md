@@ -412,10 +412,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ctx.rs`: `Session` as the context natives call back into.
 - `single_track.rs`: Notes of a session that watches SingleInstance…
 - `single_unmeasured.rs`: SingleInstance codeunits whose state the run found…
-- `routine_facts.rs`: Facts.
-- `var_decimal_field.rs`: A Decimal field as a `var` argument. Entry: `var_decimal_store`.
+- `routine_facts.rs`: Facts a routine call needs. Entry: `routine_facts`.
+- `var_decimal_field.rs`: Decimal field as `var`. Entry: `var_decimal_store`.
 - `var_option.rs`: An Option handed to a `var` parameter whose… Entry: `var_binding`.
-- `var_option/carried.rs`: A `var` Option parameter handed on between parameters. Entry: `carried_args`, `hand_on_args`.
+- `var_option/carried.rs`: A `var` Option handed on. Entry: `carried_args`, `hand_on_args`.
 - `session_language.rs`: Session language and its one writer…
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
 - `pages.rs`: Page test client: shared helpers.
