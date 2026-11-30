@@ -1265,8 +1265,10 @@ impl Session {
             return unsupported("TestField with an ErrorInfo");
         }
         let pos = arg_pos(args, 0)?;
-        let current = self.held_back_field(rec, pos)?;
-        let row = rec.borrow().fields.clone();
+        let (current, row) = {
+            let r = rec.borrow();
+            (r.fields[pos].clone(), r.fields.clone())
+        };
         let caption = self.field_caption(t, pos);
         let table = self.caption(t);
         match args.get(1) {
@@ -2657,8 +2659,7 @@ impl Session {
             .take()
             .unwrap_or(al_builtins::native::ErrorTextForm::Other);
         let pos = arg_pos(args, 0)?;
-        let mut row = rec.borrow().fields.clone();
-        row[pos] = self.held_back_field(rec, pos)?;
+        let row = rec.borrow().fields.clone();
         let mut parts = Vec::new();
         for &i in &t.keys[0] {
             parts.push(format!(

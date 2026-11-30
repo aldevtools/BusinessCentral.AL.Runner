@@ -1,0 +1,6 @@
+# key	entry
+# Review of round 7, HIGH 1: four apps with no dependency path; D1's install reads TestType of its own test codeunit only through a
+# query column. Main cannot prove the order of the tie (touches everything). Corpus PR 1752 measures TestType as the test session's in
+# every install session, so the query read keeps the served footprint and the test runs.
+<baseline>	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)
+CMFK Tests::InstallQueryColumnTestTypeIsTheTestSessions	ASSUMED codeunit-metadata-in-install,feature-key-in-install,provider-tables-in-install-unmeasured (corpus PR 1730, corpus PR 1752)
