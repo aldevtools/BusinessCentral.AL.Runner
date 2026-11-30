@@ -884,6 +884,8 @@ pub struct Session {
     /// The objects of the routines on the call stack, innermost last (builtins scoped to an app,
     /// `NavApp.GetCallerModuleInfo`).
     pub(crate) frames: Vec<usize>,
+    /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
+    pub(crate) runner_steps: u32,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
     /// Per argument of the next call, set by `exec/run.rs` `run_call`: a plain local of a procedure of the callee's own
@@ -1528,6 +1530,7 @@ impl Session {
             error_finals: None,
             var_alias_watch: Vec::new(),
             frames: Vec::new(),
+            runner_steps: 0,
             next_interface_call: false,
             next_own_locals: Vec::new(),
             call_stack: Vec::new(),
@@ -2697,6 +2700,7 @@ impl Session {
             routine,
             pos: ir::NO_POS,
             instance: Rc::as_ptr(&frame.instance),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, false);
         if self.capture.is_some() {
@@ -2907,6 +2911,9 @@ pub(crate) struct CallFrame {
     /// The instance the routine runs on, compared by address only (the frame keeps the instance alive while it runs);
     /// null for an event publisher's frame and a frame of an error's stack text.
     pub(crate) instance: *const RefCell<Instance>,
+    /// The call's serial (`Session::calls_made` when it began): tells two calls of one routine at one depth apart; 0 for a
+    /// frame of an error's stack text.
+    pub(crate) serial: u64,
 }
 
 /// A global passed by `var` to a running procedure call (`Session::var_alias_watch`).
