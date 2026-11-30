@@ -554,12 +554,18 @@ impl CorpusRuntime {
         // with the compile cache keeps a baseline.
         let uncovered = use_cache.then(|| super::baseline_key::uncovered_apps(manifests, &identities, n_cached));
         let any_lazy = lazy.iter().any(Option::is_some);
-        let company_install_events = opts.test_data.is_some()
+        // The dependency apps' Company Triggers subscribers run in dependency installs: in selected backup companies
+        // (ADR-046 amendment 9), and in a partner dependency app's install session (`baseline_roots::RootRun::run_app`).
+        let backup_companies = opts.test_data.is_some()
             && match crate::host::companies() {
                 al_host::Companies::One => false,
                 al_host::Companies::List(companies) => companies.len() > 1,
                 al_host::Companies::All => true,
             };
+        let partner_dependency = kinds.iter().zip(manifests).any(|(k, m)| {
+            *k == al_sema::AppKind::Dependency && !crate::install_orders::is_microsoft_publisher(&m.publisher)
+        });
+        let company_install_events = backup_companies || (baseline_wanted && partner_dependency);
         let fill_all = |apps: &mut Vec<al_sema::workspace::AppSource>| {
             for (a, l) in apps.iter_mut().zip(&lazy) {
                 if let Some(l) = l {

@@ -180,7 +180,7 @@ impl Session {
             Ok(runs) => runs,
             Err(_) if self.data_caption_read_pinned(st, bind) => return Ok(()),
             Err(_) if self.data_caption_get_open(st, bind, handed.as_ref().ok())? => return Ok(()),
-            Err(_) if self.data_caption_open_kept(st, bind) => return Ok(()),
+            Err(_) if self.data_caption_open_kept(st, bind)? => return Ok(()),
             Err(miss) if self.data_caption_open_neighbor(st, bind) => {
                 let does = self.data_caption_expression_risk(st).map_or_else(String::new, |risk| {
                     format!("; the expression can raise an error or leave something behind ({risk})")
