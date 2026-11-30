@@ -5,10 +5,7 @@ NoClientSession => {
     probe: "Written: corpus PR 1420 (open), tests/al-language-webservice-probe/src/WsSessionDialogs.al and WsSessionNeighbors.al, an observe-only app of its own with one test per cell above plus the cells still refused (Confirm, StrMenu and Notification.Send without a handler, Page.Run and Page.RunModal of a page id, Dialog.Open, the Active Session read, CurrentClientType and DefaultClientType in an OnCompanyOpenCompleted subscriber and in the test codeunit's OnRun, which login events are raised, the dialogs inside Codeunit.Run, a TryFunction and a subscriber, Report.RunModal with a RequestPageHandler or a ReportHandler, Report.Run and RunModal after an Insert, and the report neighbors with one more property, data item, column, variable, request page property or area). Corpus CI cannot run it: ci.yml and the Windows nightly run tests in a session with a client, and a test cannot start a web-service session. It needs a run of codeunit 130454 over OData on each of the three majors.",
     awaiting: Awaiting {
         issues: &[8154, 8158, 8028],
-        files: &[
-            "tests/al-language-webservice-probe/src/WsSessionDialogs.al",
-            "tests/al-language-webservice-probe/src/WsSessionNeighbors.al",
-        ],
+        cases: &[r#"corpus-pr1420:"LT WS Session Dialogs""#, r#"corpus-pr1420:"LT WS Session Neighbors""#],
         since: "2026-11-15",
     },
 }

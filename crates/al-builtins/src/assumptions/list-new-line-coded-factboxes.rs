@@ -5,7 +5,7 @@ ListNewLineCodedFactboxes => {
     probe: "Corpus pull request 1454 (merged, not pinned yet), tests/al-language/pages/currpage/ListNewLineFactboxesCode.al: the objects :36-308 (tables 97480-97484, codeunits 97485, 97487, 97488) and :310-1136 (pages 97489-97493); the cells :1401-1476 (both keys, with and without part reads), :1516-1591 (a blocked kind, the value already there, a second Value), and the refused neighbors :1477-1515, :1553-1569, :1592-1611, 11 tests, green on a local Business Central 29.1 container and in its CI on every supported major. The background task's read: corpus pull request 1457 (merged, not pinned yet), tests/al-language/pages/background-tasks/BgTaskQueryCache.al:367, :411, :430, :500, :641, :658, :675, :823, :845.",
     awaiting: Awaiting {
         issues: &[8434],
-        files: &["tests/al-language/pages/currpage/ListNewLineFactboxesCode.al"],
+        cases: &[r#"corpus-pr1454:"LT NF Tests""#],
         since: "2026-11-19",
     },
 }

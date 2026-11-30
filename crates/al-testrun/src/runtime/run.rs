@@ -546,12 +546,7 @@ fn run_codeunit_checked(
                         .iter()
                         .any(|a| a.name.eq_ignore_ascii_case("Test") || a.name.eq_ignore_ascii_case("TestDataSource"))
                 })
-                .filter(|r| {
-                    scratch
-                        .run_only
-                        .as_ref()
-                        .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), r.name.to_lowercase())))
-                })
+                .filter(|r| scratch.run_only.keeps(obj.id.unwrap_or(0), &r.name))
                 .map(|r| (r.name.clone(), Outcome::NotRun(why.clone())))
                 .collect()
         }
@@ -602,12 +597,7 @@ fn run_codeunit_inner(
     } else {
         data_driven_tests(lowered, object)
             .into_iter()
-            .filter(|&r| {
-                scratch
-                    .run_only
-                    .as_ref()
-                    .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), obj.routines[r].name.to_lowercase())))
-            })
+            .filter(|&r| scratch.run_only.keeps(obj.id.unwrap_or(0), &obj.routines[r].name))
             .collect()
     };
     let all = |o: Outcome| {
@@ -759,7 +749,8 @@ fn run_codeunit_inner(
             if let Err(why) = runner.before_on_run(session, obj) {
                 return Err(on_run_refused(why));
             }
-            let ran = session.call(object, on_run, instance.clone(), Vec::new());
+            // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps (`Session::in_runner_step`).
+            let ran = session.in_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
             if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                 return Err(on_run_refused(why));
             }
@@ -1707,7 +1698,7 @@ fn ends_of(unfinished: &[Unfinished], test_panicked: bool) -> super::Ends {
 }
 
 /// The routines of `obj` a run calls: its OnRun trigger for a scratch run (`execute`), else its test methods, those
-/// `--run-selected-only` keeps (issue 5611).
+/// `--run-selected-only` (issue 5611) and `--parity` (issue 9744) keep (`RunOnly::keeps`).
 fn test_routines(obj: &al_ir::Object, scratch: &Scratch, execute: bool) -> Vec<usize> {
     let is_on_run = |r: usize| obj.routines[r].is_trigger && obj.routines[r].name.eq_ignore_ascii_case("OnRun");
     (0..obj.routines.len())
@@ -1715,11 +1706,7 @@ fn test_routines(obj: &al_ir::Object, scratch: &Scratch, execute: bool) -> Vec<u
             if execute {
                 return is_on_run(r);
             }
-            is_test(&obj.routines[r])
-                && scratch
-                    .run_only
-                    .as_ref()
-                    .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), obj.routines[r].name.to_lowercase())))
+            is_test(&obj.routines[r]) && scratch.run_only.keeps(obj.id.unwrap_or(0), &obj.routines[r].name)
         })
         .collect()
 }

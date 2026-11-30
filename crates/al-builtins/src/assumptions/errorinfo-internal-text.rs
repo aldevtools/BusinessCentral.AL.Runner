@@ -5,11 +5,7 @@ ErrorInfoInternalText => {
     probe: "Corpus PR 1666, ErrorInfoInternalText.al: Message by method, by Create, none, with a DetailedMessage; GetLastErrorText(true), (false) and (); TryFunction; Codeunit.Run; collected Message in one collecting scope that never held an error; end of that collecting procedure; two raises. Corpus PR 1674, ErrorInfoInternalTextScopes.al: nested collecting scopes (collected Message and end text), a second collected error after a Client one, a collected ErrorInfo raised again not collectible (new id) and collected again (same Message), a non-collectible raise while the scope holds a Client error, each default-valued property and all of them, a scope emptied by ClearCollectedErrors or GetCollectedErrors(true), TestField with a fresh Message and with an ErrorInfo GetCollectedErrors returned; GetLastErrorObjectInternal.al: GetLastErrorObject (class, Message, InnerException, GetBaseException) after asserterror, Codeunit.Run, a collecting procedure end, and TestField with a fresh Message, a returned ErrorInfo and a Message the test wrote in the collected form. Not measured, kept on main's answer: the failure text read in a TestRunner's OnAfterTestRun, a collectible one raised outside a collecting scope, a non-collectible one raised in a scope that holds no error, in nested scopes or while a scope holds two or more errors or an Internal one, a collection in three or more nested scopes, in nested scopes that hold an error, while the scope holds two or more errors or an Internal one, an ErrorInfo collected before whose Message the test changed, Title, actions, CustomDimensions and the other properties set to another value, TestField with an Internal ErrorInfo without a Message, in nested scopes or while the scope holds an error, FieldError with an ErrorInfo.",
     awaiting: Awaiting {
         issues: &[9409],
-        files: &[
-            "tests/al-language/errors/errorinfo/ErrorInfoInternalText.al",
-            "tests/al-language/errors/errorinfo/ErrorInfoInternalTextScopes.al",
-            "tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObjectInternal.al",
-        ],
+        cases: &[r#"corpus-pr1666:"LT EIT Internal Text""#, r#"corpus-pr1674:"LT EIS Internal Scopes""#, r#"corpus-pr1674:"LT EIO Last Error Object""#],
         since: "2026-11-28",
     },
 }

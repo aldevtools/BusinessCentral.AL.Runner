@@ -366,3 +366,58 @@ fn an_app_folder_may_be_given_as_a_dependency_and_a_build_fills_microsoft_variab
     assert_eq!(code(&o), 0, "{}", text(&o));
     assert!(text(&o).contains("Tests: 1 total, 1 passed"), "{}", text(&o));
 }
+
+#[test]
+fn the_emit_version_is_read_from_the_bc_version_build_when_every_dependency_is_on_disk() {
+    // al-runner issue 9714: with every dependency from --package-cache no artifact is used, yet the missing-object
+    // error's emit version is the server build's, and --bc-version names it. The stand-in service tier holds no real
+    // assembly, so the read fails and the refusal names the folder it read: the folder of the named build.
+    let d = tempfile::tempdir().unwrap();
+    let build = "28.5.54151.58194";
+    let svc = d.path().join(format!(
+        "home/.bcartifacts.cache/sandbox/{build}/platform/ServiceTier/PFiles64/Microsoft Dynamics NAV/280/Service"
+    ));
+    std::fs::create_dir_all(&svc).unwrap();
+    std::fs::write(svc.join("Microsoft.Dynamics.Nav.CodeAnalysis.dll"), b"not an assembly").unwrap();
+    let pkgs = d.path().join("pkgs");
+    std::fs::create_dir_all(&pkgs).unwrap();
+    let lib_id = "22222222-0000-0000-0000-000000000021";
+    std::fs::write(
+        pkgs.join("Lib.Source.zip"),
+        zip(&[
+            ("app.json", &app_json(lib_id, "Lib", &[])),
+            ("src/L.Codeunit.al", "codeunit 50320 \"Lib L\" { }"),
+        ]),
+    )
+    .unwrap();
+    let app = d.path().join("app");
+    write(
+        &app,
+        "app.json",
+        &app_json("22222222-0000-0000-0000-000000000022", "Emit", &[(lib_id, "Lib")]),
+    );
+    write(
+        &app,
+        "T.Codeunit.al",
+        "codeunit 50321 \"Emit Tests\" { Subtype = Test; [Test] procedure RunMissing() begin asserterror Codeunit.Run(91771); if GetLastErrorText() = '' then Error('no text'); end; }",
+    );
+    let home = d.path().join("home");
+    let o = alrunner_with(
+        &[
+            "test",
+            app.to_str().unwrap(),
+            "--package-cache",
+            pkgs.to_str().unwrap(),
+            "--bc-version",
+            build,
+            "--no-download",
+        ],
+        &[
+            ("HOME", home.to_str().unwrap()),
+            ("USERPROFILE", home.to_str().unwrap()),
+        ],
+    );
+    let t = text(&o);
+    assert!(!t.contains("the run has no BC build to read it from"), "{t}");
+    assert!(t.contains(&format!("{build}/platform/ServiceTier")), "{t}");
+}

@@ -5,10 +5,7 @@ FieldRefValueExitIntoText => {
     probe: "Pin corpus PRs 1629 and 1641 with the next corpus bumps. Not measured: another field type (converts as before), and another session language or format region, or a major the corpus does not cover, where a number or an Enum refuses. A value in a Variant variable keeps its TypeConversion error, as FvcTimestampField.al variant_to_code measures.",
     awaiting: Awaiting {
         issues: &[9285, 9305],
-        files: &[
-            "tests/al-language/recordref-fieldref/fieldref-value-convert/FvcTimestampField.al",
-            "tests/al-language/recordref-fieldref/fieldref-value-convert/FvcExitValueMore.al",
-        ],
+        cases: &[r#"corpus-pr1629:"LT FTS Timestamp Tests""#, r#"corpus-pr1629:"LT FTX Exit Tests""#, r#"corpus-pr1641:"LT FXM Exit Tests""#],
         since: "2026-11-27",
     },
 }

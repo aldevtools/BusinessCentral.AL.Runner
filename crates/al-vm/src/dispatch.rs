@@ -55,6 +55,21 @@ pub(crate) struct Binding {
     /// Bound by `BindSubscription` with no subscriber running: the only bindings whose manual subscribers take a carried
     /// Option's origin (`var_option::carried::manual_takes_carried`).
     pub outside_subscriber: bool,
+    /// Where `BindSubscription` made it ([`BoundIn`]); `None` for a binding copied into another session.
+    pub bound_in: Option<BoundIn>,
+}
+
+/// The call whose `BindSubscription` made a [`Binding`] (read by the posting preview's call path,
+/// `Session::preview_subscriber`).
+#[derive(Clone, Copy)]
+pub(crate) struct BoundIn {
+    /// Its index in `Session::call_stack`.
+    pub frame: usize,
+    /// Its serial (`CallFrame::serial`): a later call at the same index has another one.
+    pub serial: u64,
+    /// The statement was the first of the routine and bound a new declared local
+    /// (`Session::binds_new_declared_local`).
+    pub new_declared_local: bool,
 }
 
 /// The error of a failed `BindSubscription` statement, code `EventBinding`.
@@ -203,6 +218,7 @@ impl Session {
             routine,
             pos: al_ir::NO_POS,
             instance: std::ptr::null(),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
@@ -425,7 +441,7 @@ impl Session {
             self.events.subscriber_stack.push(recursion_text);
             let trial = trials.contains(&(s.object, s.routine));
             let snapshot: Vec<Value> = if trial { call_args.clone() } else { Vec::new() };
-            let watch = trial.then(|| self.trial_start());
+            let watch = trial.then(|| self.trial_start(s.object));
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             let called = self.call(s.object, s.routine, inst, call_args);
             self.raise_watch_subscriber(None);
@@ -485,6 +501,7 @@ impl Session {
                     args[*j] = finals[i].clone();
                     if let Some(Some((inst, g))) = origins.get(*j) {
                         // A write of the publisher's global through a subscriber's `var` parameter (ADR-066 amendment 3, R1).
+                        self.marked_wrote(inst);
                         self.single_wrote(inst, *g);
                         inst.borrow_mut().globals[*g] = finals[i].clone();
                         self.single_written(inst, *g);
@@ -860,8 +877,15 @@ impl Session {
             .collect()
     }
 
-    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`.
-    pub(crate) fn subscription(&mut self, bind: bool, cu: Value, ret_used: bool) -> Result<Value, Signal> {
+    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`; `new_declared_local`: see
+    /// [`BoundIn::new_declared_local`].
+    pub(crate) fn subscription(
+        &mut self,
+        bind: bool,
+        cu: Value,
+        ret_used: bool,
+        new_declared_local: bool,
+    ) -> Result<Value, Signal> {
         let Value::Codeunit(rc) = cu else {
             return unsupported(format!("BindSubscription of {}", cu.describe()));
         };
@@ -905,6 +929,11 @@ impl Session {
             self.events.bindings.push(Binding {
                 instance: Rc::downgrade(&inst),
                 outside_subscriber: self.events.subscriber_stack.is_empty(),
+                bound_in: (self.call_stack.len().checked_sub(1)).map(|frame| BoundIn {
+                    frame,
+                    serial: self.call_stack[frame].serial,
+                    new_declared_local,
+                }),
             });
             self.note_page_binding(&inst);
             self.sync_active_instances();

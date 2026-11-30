@@ -5,10 +5,7 @@ DecimalOverflowPastLimit => {
     probe: "Pinned by the corpus bumps that include corpus pull requests 1630 and 1669. Still to measure: a negative divisor of an Integer, a BigInteger or a Duration; a BigInteger minus a Decimal; a negative BigInteger plus a negative Decimal past the limit; the results between the .NET maximum and each unbracketed bound.",
     awaiting: Awaiting {
         issues: &[9267],
-        files: &[
-            "tests/al-language/types/decimal-integer/DecimalOverflowCells.al",
-            "tests/al-language/types/decimal-integer/DecimalOverflowMore.al",
-        ],
+        cases: &[r#"corpus-pr1630:"LT DOV Overflow Tests""#, r#"corpus-pr1630:"LT DOV Boundary Tests""#, r#"corpus-pr1669:"LT DOX Overflow Tests""#, r#"corpus-pr1669:"LT DOX Var Tests""#],
         since: "2026-11-28",
     },
 }
