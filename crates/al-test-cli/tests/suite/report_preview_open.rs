@@ -9,28 +9,8 @@ const SRC: &str = include_str!("../../../../tests/neighbors/fix-pin-contradictio
 
 /// The tests of the neighbor codeunit, run as Business Central `bc`.
 fn outcomes_on(bc: &str) -> Vec<(String, Outcome)> {
-    let l = al_testkit::compile_apps(vec![al_testkit::app(SRC)]);
-    let target = Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap()));
-    let engine = al_vm::Engine::with_config(l.program.clone(), al_testkit::blocked(&l), target, Default::default());
-    let oi = l
-        .program
-        .objects
-        .iter()
-        .position(|o| o.name == "NB RP Tests")
-        .expect("the codeunit");
-    al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        al_testrun::isolation::TestIsolation::Codeunit,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut Vec::new(),
-        None,
-        al_testrun::host::RunClock::begin(),
-    )
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap());
+    al_testkit::outcomes_in_with(SRC, "NB RP Tests", |e| e.target = Some(target))
 }
 
 fn outcome<'a>(o: &'a [(String, Outcome)], name: &str) -> &'a Outcome {
