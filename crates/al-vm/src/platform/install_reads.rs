@@ -23,7 +23,7 @@
 //! Entry point: `Providers::install_listing`.
 
 use super::mat::{Entry, Mat};
-use super::{InstallView, Listed, Providers, Virtual, pos, refused, unknown};
+use super::{InstallView, Listed, Providers, Virtual, pos, refused, unknown_unmeasured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::Value;
@@ -119,17 +119,12 @@ impl Providers {
         let known: Vec<usize> = CODEUNIT_METADATA_MEASURED[1..].iter().map(|&c| pos(t, c)).collect();
         let entries: Vec<Entry> = full
             .into_iter()
-            .filter(|e| app_of(&e.row).is_none_or(|a| !view.not_installed.contains(&a)))
-            .map(|mut e| {
+            .filter_map(|mut e| {
                 let app = app_of(&e.row);
-                for f in &t.fields {
-                    if f.stored
-                        && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE
-                        && !CODEUNIT_METADATA_MEASURED.contains(&f.id)
-                    {
-                        e.row[pos(t, f.id)] = unknown(t, f.id, "a codeunit read in an install session");
-                    }
+                if app.is_some_and(|a| view.not_installed.contains(&a)) {
+                    return None;
                 }
+                unknown_unmeasured(t, &mut e.row, CODEUNIT_METADATA_MEASURED, "a codeunit read in an install session");
                 if let Some(a) = app.filter(|a| view.order_unknown.contains(a)) {
                     let name = &engine.program.apps[a as usize].name;
                     e.poison.get_or_insert_with(|| {
@@ -144,7 +139,7 @@ impl Providers {
                     e.poison.get_or_insert_with(|| PLATFORM_ROWS.to_string());
                     e.known_cols = known.clone();
                 }
-                e
+                Some(e)
             })
             .collect();
         InstallListing {
@@ -168,12 +163,12 @@ impl Providers {
         }
         let mut entries = self.list_rows(t, Virtual::FeatureKey);
         for e in &mut entries {
-            for f in &t.fields {
-                if f.stored && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE && !FEATURE_KEY_MEASURED.contains(&f.id)
-                {
-                    e.row[pos(t, f.id)] = unknown(t, f.id, "a feature key read in an install session");
-                }
-            }
+            unknown_unmeasured(
+                t,
+                &mut e.row,
+                FEATURE_KEY_MEASURED,
+                "a feature key read in an install session",
+            );
         }
         Ok(Listed::Own(Rc::new(Mat::new(t, entries))))
     }

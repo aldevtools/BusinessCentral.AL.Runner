@@ -892,6 +892,15 @@ pub(crate) fn unknown(t: &TableDef, id: u32, whose: &str) -> Value {
     Value::Unknown(unknown_why(t, id, whose))
 }
 
+/// Sets every stored column of `row` that is no system field and not in `pinned` to [`unknown`] for `whose`.
+pub(crate) fn unknown_unmeasured(t: &TableDef, row: &mut [Value], pinned: &[u32], whose: &str) {
+    for f in &t.fields {
+        if f.stored && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE && !pinned.contains(&f.id) {
+            row[pos(t, f.id)] = unknown(t, f.id, whose);
+        }
+    }
+}
+
 /// The reason [`unknown`] holds, for a provider that shares one among many rows.
 pub(crate) fn unknown_why(t: &TableDef, id: u32, whose: &str) -> Arc<str> {
     format!(
