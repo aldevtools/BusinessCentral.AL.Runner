@@ -1,1 +1,4 @@
 # key	entry
+R1 Tests::InsertBufferDeleteAfterOtherModify	ASSUMED restamped-row-version-at-send (corpus PR 1613, merged, not pinned)
+R1 Tests::InsertBufferDeleteWithTriggerAfterOtherModify	ASSUMED restamped-row-version-at-send (corpus PR 1613, merged, not pinned)
+R1 Tests::InsertBufferModifyAfterOtherModify	ASSUMED restamped-row-version-at-send (corpus PR 1613, merged, not pinned)
