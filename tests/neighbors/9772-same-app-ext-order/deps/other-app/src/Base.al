@@ -23,3 +23,16 @@ tableextension 50851 "NB X Base Ext" extends "NB X"
     }
     trigger OnInsert() begin Rec.Log += 'base-insert;'; end;
 }
+
+// A table of this app with no extension here: the neighbor app's extensions NB FB Z, A and M extend it from another app.
+table 50852 "NB Foreign"
+{
+    fields
+    {
+        field(1; K; Code[10]) { }
+        field(2; F; Text[250]) { trigger OnValidate() begin Log += 'own;'; end; }
+        field(3; F2; Text[250]) { }
+        field(4; Log; Text[250]) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}

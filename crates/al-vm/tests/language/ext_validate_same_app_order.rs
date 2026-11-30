@@ -1,7 +1,8 @@
 //! OnBeforeValidate and OnAfterValidate of several table extensions of one app for one field (al-runner issue 9772):
 //! ascending object id whatever the names, through assumption `same-app-table-ext-order-by-id` (corpus PR 1739,
 //! table-objects/extensions/same-app-order/SaoOrderTests.al). The shapes the probe does not measure refuse: four
-//! extensions of one app, an assumed pair beside an extension of another app, and a field a table extension declares.
+//! extensions of one app, an assumed pair beside an extension of another app, a field a table extension declares, and a
+//! table of another app. Table-level triggers of two or three extensions of one app note the assumption in every name order.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
@@ -110,4 +111,44 @@ fn an_assumed_pair_beside_an_extension_of_another_app_refuses() {
 fn an_assumed_pair_on_a_field_a_table_extension_declares_refuses() {
     let (got, _) = one_app(&[(50553, "A"), (50552, "Z")], "G");
     assert!(got.starts_with("refused: Validate of SAR T.G"), "{got}");
+}
+
+/// The extensions `exts` and the caller in app `b`, on the table of app `a`.
+fn foreign_table(exts: &[(u32, &str)], field: &str) -> (String, bool) {
+    let src: String = exts.iter().map(|&(id, n)| ext(id, n, field)).collect();
+    run(vec![
+        app("a", &[], TABLE.into()),
+        app("b", &["a"], format!("{src}{}", caller(field))),
+    ])
+}
+
+#[test]
+fn three_extensions_on_a_table_of_another_app_refuse() {
+    // Corpus PR 1739 measures tables of the extensions' own app only.
+    let (got, _) = foreign_table(&[(50554, "B"), (50552, "C"), (50553, "A")], "F");
+    assert!(got.starts_with("refused: Validate of SAR T.F"), "{got}");
+}
+
+#[test]
+fn a_swapped_pair_on_a_table_of_another_app_refuses() {
+    let (got, _) = foreign_table(&[(50553, "A"), (50552, "Z")], "F");
+    assert!(got.starts_with("refused: Validate of SAR T.F"), "{got}");
+}
+
+#[test]
+fn a_table_level_pair_whose_names_agree_with_their_ids_is_assumed() {
+    // Only probe T2 of corpus PR 1739 measures the id order of table-level triggers; the pins cover the Validate triggers.
+    let ins = |id: u32, n: &str| {
+        format!(
+            "tableextension {id} \"SAR {n}\" extends \"SAR T\" {{ trigger OnInsert() begin Log += '{id};'; end; }}\n"
+        )
+    };
+    let call = "codeunit 50559 T { procedure Run(): Text var R: Record \"SAR T\"; begin R.K := 'A'; R.Insert(true); exit(R.Log); end; }\n";
+    let (got, assumed) = run(vec![app(
+        "a",
+        &[],
+        format!("{TABLE}{}{}{call}", ins(50552, "A"), ins(50553, "B")),
+    )]);
+    assert_eq!(got, "50552;50553;");
+    assert!(assumed);
 }

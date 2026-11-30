@@ -20,7 +20,7 @@ codeunit 50771 "NB Order Tests"
     end;
 
     [Test]
-    procedure PairAgree_Insert_Pinned()
+    procedure PairAgree_Insert()
     var
         R: Record "NB Pair Agree";
     begin

@@ -6,9 +6,10 @@
 //!   (record/crud/ModifyFieldTwoExtensions.al:148-169, P163_Validate_TwoExtensionsOnOneField_Order: 73328 "Ext A"
 //!   then 73329 "Ext B"; events/W4ValidateOrderAndCurrFieldNo.al:331 `ext1.before;ext2.before;base.onvalidate;ext1.after;ext2.after;`,
 //!   68065 "Ext One" then 68066 "Ext Two"). In both pins the id order is also the order of the names.
-//! - When the name order differs from the id order, or with three extensions in one app, the id order is assumed
-//!   (`same-app-table-ext-order-by-id`: corpus PR 1739 and al-runner issue 9772); `same_app_order` is the one predicate.
-//!   Four or more extensions in one app refuse.
+//! - When the name order differs from the id order, or with three extensions in one app, on a table of that same app, the
+//!   id order is assumed (`same-app-table-ext-order-by-id`: corpus PR 1739); `same_app_order` is the one predicate. On a
+//!   table of another app these shapes refuse, as four or more extensions in one app do. Table-level triggers of two or
+//!   three extensions of one app keep the id order and note the assumption in every name order.
 //! - Extensions of different apps run app by app (al-runner issue 6486), in the order BC visits the apps: an app before the
 //!   apps that depend on it, and two apps that do not depend on each other in ascending app id
 //!   (table-objects/extensions/Y20CrossAppValidateOrder.al:44-45, `xa;xb;xd;xc;main`: B and D depend on A only, C on A, B
@@ -28,14 +29,14 @@ type Triggers = Vec<(usize, usize)>;
 /// What is known of the id order of the table extensions of one app that declare one trigger.
 #[derive(Debug, PartialEq, Eq)]
 enum SameAppOrder {
-    /// One extension, or two whose name order is their id order (the pins of the module header).
+    /// One extension, or two whose name order is their id order (the pins of the module header, OnBeforeValidate and
+    /// OnAfterValidate only).
     Pinned,
     /// Two whose name order differs from their id order, or three: corpus PR 1739
     /// (table-objects/extensions/same-app-order/SaoOrderTests.al), whose tables T1 and T3 have two extensions whose name
     /// order differs from the id order, and T4 three extensions whose id, name and file orders all differ, each on fields
     /// declared by the table with and without an OnValidate, through Record.Validate, FieldRef.Validate and
-    /// TestPage SetValue, and through the twelve table-level triggers; al-runner issue 9772 (two extensions of one app
-    /// extending a table of another app, OnAfterValidate in ascending object id).
+    /// TestPage SetValue, and through the twelve table-level triggers. Each table is in the app of its extensions.
     Assumed,
     /// Four or more, or two with one object id.
     Unknown,
@@ -90,8 +91,9 @@ impl Session {
         apps.sort_unstable();
         apps.dedup();
         // Within one app: the pinned pair; the assumed shapes only for a field the table declares, with every extension in
-        // that one app (the probe's and the report's shape).
-        let assumed_shape = apps.len() == 1 && field.declared_in == Some(t.object);
+        // the table's own app (the probe's shape: corpus PR 1739 tables 63001-63004 and their extensions are of one app).
+        let table_app = objects[t.object as usize].app as usize;
+        let assumed_shape = apps == [table_app] && field.declared_in == Some(t.object);
         let mut assumed = false;
         for &app in &apps {
             let of_app: Vec<usize> = involved
@@ -126,8 +128,9 @@ impl Session {
     }
 
     /// Notes the assumption when `triggers` (one table-level trigger of the table extensions of a table, in id order:
-    /// `ext_triggers`) run the triggers of extensions of one app in the order the assumption covers. Main's id order
-    /// stays for every other shape.
+    /// `ext_triggers`) run the triggers of two or three extensions of one app, in any name order: the pins of the module
+    /// header measure the Validate triggers only, so no table-level order is pinned. Main's id order stays for every
+    /// other shape, unflagged.
     pub(crate) fn note_same_app_ext_order(&self, triggers: &[(usize, usize)]) {
         if triggers.len() < 2 {
             return;
@@ -138,7 +141,8 @@ impl Session {
         let mut distinct = exts.clone();
         distinct.sort_unstable();
         distinct.dedup();
-        if one_app && distinct.len() == exts.len() && same_app_order(objects, &exts) == SameAppOrder::Assumed {
+        let order = same_app_order(objects, &exts);
+        if one_app && distinct.len() == exts.len() && matches!(order, SameAppOrder::Pinned | SameAppOrder::Assumed) {
             assume(Assumption::SameAppTableExtOrderById);
         }
     }
