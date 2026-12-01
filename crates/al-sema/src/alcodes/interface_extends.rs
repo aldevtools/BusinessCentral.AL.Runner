@@ -265,7 +265,10 @@ fn implementations(ws: &Workspace, oi: usize, out: &mut Vec<Diagnostic>) {
                     continue;
                 }
                 // Cases 1384, 1752, 3920: a try function for a member that returns Boolean is AL0831 (and not AL0582).
-                if let Some(r) = named.iter().find(|r| try_function(r) && type_key(member.return_type()) == "boolean") {
+                if let Some(r) = named
+                    .iter()
+                    .find(|r| r.is_try_function() && type_key(member.return_type()) == "boolean")
+                {
                     push(
                         out,
                         ws,
@@ -302,11 +305,7 @@ fn implementations(ws: &Workspace, oi: usize, out: &mut Vec<Diagnostic>) {
 fn counts_as(r: &ast::Routine, member: &ast::Routine, lengths: bool) -> bool {
     // `Scope('Cloud')` implements (IxMultiExtendsShapes.al, pull request 1786); `Scope('OnPrem')` is AL0922 (cases 1377,
     // 3921), which is not reported here.
-    !r.is_local() && !try_function(r) && !differs_for_certain(r, member, lengths)
-}
-
-fn try_function(r: &ast::Routine) -> bool {
-    r.attributes().any(|a| a.name().eq_ignore_ascii_case("TryFunction"))
+    !r.is_local() && !r.is_try_function() && !differs_for_certain(r, member, lengths)
 }
 
 fn differs_for_certain(r: &ast::Routine, member: &ast::Routine, lengths: bool) -> bool {

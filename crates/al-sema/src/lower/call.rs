@@ -679,9 +679,7 @@ impl Lowerer<'_> {
             }
             Some(Res::Builtin(id)) if id == "System.GetDotNetType#1" => self.get_dotnet_type_call(args),
             Some(Res::Builtin(id)) => {
-                if al_builtins::native::lookup(&id).is_none() {
-                    return Err(format!("builtin {id} is not implemented"));
-                }
+                al_builtins::native::lookup(&id).ok_or_else(|| format!("builtin {id} is not implemented"))?;
                 self.multi_extends_builtin(&id, receiver_node.as_ref(), args)?;
                 let sig = self
                     .catalog

@@ -93,14 +93,18 @@ fn lower_one(src: &str) -> Lowered {
 /// refuses when it runs; the call is not refused as a whole.
 #[test]
 fn an_omitted_default_member_called_through_the_derived_interface_leaves_the_codeunit_off() {
-    let l = lower_one(&format!("{DEFAULTS} codeunit 50001 U {{ procedure Run() var D: Interface PDBoth; begin D.Opt(); end; }}"));
+    let l = lower_one(&format!(
+        "{DEFAULTS} codeunit 50001 U {{ procedure Run() var D: Interface PDBoth; begin D.Opt(); end; }}"
+    ));
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
     assert!(!serves_a_default(&l));
 }
 
 #[test]
 fn an_omitted_default_member_called_through_the_base_interface_is_served() {
-    let l = lower_one(&format!("{DEFAULTS} codeunit 50001 U {{ procedure Run() var D: Interface PDA; begin D.Opt(); end; }}"));
+    let l = lower_one(&format!(
+        "{DEFAULTS} codeunit 50001 U {{ procedure Run() var D: Interface PDA; begin D.Opt(); end; }}"
+    ));
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
     assert!(serves_a_default(&l));
 }
@@ -109,8 +113,13 @@ fn an_omitted_default_member_called_through_the_base_interface_is_served() {
 /// interface that extends the derived one, whenever a base has a default member.
 #[test]
 fn an_omitted_own_or_chain_default_member_is_left_off_when_a_base_has_a_default_member() {
-    let own = DEFAULTS.replace("interface PDBoth extends PDA, PDB { }", "interface PDBoth extends PDA, PDB { procedure Own(): Integer begin exit(7); end; }");
-    let l = lower_one(&format!("{own} codeunit 50001 U {{ procedure Run() var D: Interface PDBoth; begin D.Own(); end; }}"));
+    let own = DEFAULTS.replace(
+        "interface PDBoth extends PDA, PDB { }",
+        "interface PDBoth extends PDA, PDB { procedure Own(): Integer begin exit(7); end; }",
+    );
+    let l = lower_one(&format!(
+        "{own} codeunit 50001 U {{ procedure Run() var D: Interface PDBoth; begin D.Own(); end; }}"
+    ));
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
     assert!(!serves_a_default(&l), "own default through the derived interface");
     let chain = format!(
@@ -131,7 +140,9 @@ const OWN: &str = "interface RA { procedure ReqA(): Integer; } interface RB { pr
 /// interface the omitted default works, and its body calls the members of the bases through `this` (`OwnCall`).
 #[test]
 fn an_own_default_whose_bases_have_only_required_members_is_served_and_calls_the_bases_through_this() {
-    let l = lower_one(&format!("{OWN} codeunit 50001 U {{ procedure Run() var D: Interface ROwn; begin D.Own(); end; }}"));
+    let l = lower_one(&format!(
+        "{OWN} codeunit 50001 U {{ procedure Run() var D: Interface ROwn; begin D.Own(); end; }}"
+    ));
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
     assert!(serves_a_default(&l));
 }
@@ -144,7 +155,11 @@ fn a_this_call_of_a_base_member_with_one_base_keeps_mains_refusal() {
         codeunit 50000 Omits implements SOwn { procedure ReqA(): Integer begin exit(1); end; } \
         codeunit 50001 U { procedure Run() var D: Interface SOwn; begin D.Own(); end; }";
     let l = lower_one(src);
-    assert!(reasons(&l).iter().any(|r| r.contains("without a receiver")), "{:?}", reasons(&l));
+    assert!(
+        reasons(&l).iter().any(|r| r.contains("without a receiver")),
+        "{:?}",
+        reasons(&l)
+    );
 }
 
 /// Review round 2, HIGH 3: the shapes the header of IxMultiExtends.al lists as "not measured, so a runner must refuse".
@@ -222,7 +237,11 @@ fn a_base_from_another_app_is_served_without_default_members_and_refused_with_th
     let l = dep_apps(dep, &main(""));
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
     let l = dep_apps(dep, &main("procedure Own(): Integer begin exit(3); end;"));
-    assert!(reasons(&l).iter().any(|r| r.contains("another app")), "{:?}", reasons(&l));
+    assert!(
+        reasons(&l).iter().any(|r| r.contains("another app")),
+        "{:?}",
+        reasons(&l)
+    );
 }
 
 #[test]

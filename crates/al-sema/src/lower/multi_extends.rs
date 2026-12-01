@@ -19,7 +19,9 @@ impl<'a> Lowerer<'a> {
             return Ok(());
         }
         let reach = self.multi_family(iface);
-        if reach.iter().any(|&k| self.ws.is_dependency(k)) && reach.iter().any(|&k| self.ws.interface_has_default_member(k)) {
+        if reach.iter().any(|&k| self.ws.is_dependency(k))
+            && reach.iter().any(|&k| self.ws.interface_has_default_member(k))
+        {
             return Err(format!(
                 "interface \"{}\" is in a family with a list of bases, an interface of another app and a default member: not measured (assumption interface-multi-extends)",
                 self.ws.objects[iface].name
@@ -31,7 +33,7 @@ impl<'a> Lowerer<'a> {
 
     /// Marks it for the interface the expression `node` is typed as, when it is an interface variable.
     pub(crate) fn mark_multi_extends_of(&self, node: &SyntaxNode) -> L<()> {
-        match self.list_family_interface(&self.ty_ref(node)) {
+        match self.list_family_interface(self.ty_ref(node)) {
             Some(i) => self.mark_multi_extends(i),
             None => Ok(()),
         }
@@ -89,7 +91,7 @@ impl<'a> Lowerer<'a> {
         let recv = receiver.map(|r| self.ty_of(r));
         let mut reached: Vec<usize> = args
             .iter()
-            .filter_map(|a| self.list_family_interface(&self.ty_ref(a)))
+            .filter_map(|a| self.list_family_interface(self.ty_ref(a)))
             .collect();
         let element = match &recv {
             Some(Ty::List(e)) => self.list_family_interface(e),
@@ -97,16 +99,22 @@ impl<'a> Lowerer<'a> {
         };
         reached.extend(element);
         if let Some(Ty::Dictionary(k, v)) = &recv {
-            reached.extend(self.list_family_interface(k).into_iter().chain(self.list_family_interface(v)));
+            reached.extend(
+                self.list_family_interface(k)
+                    .into_iter()
+                    .chain(self.list_family_interface(v)),
+            );
         }
         if reached.is_empty() {
             return Ok(());
         }
         let measured = element.is_some()
             && matches!(id, "List.Add#1" | "List.Get#2" | "List.Count#1")
-            && reached
-                .iter()
-                .all(|&i| self.multi_family(i).iter().all(|&k| !self.ws.interface_has_default_member(k)));
+            && reached.iter().all(|&i| {
+                self.multi_family(i)
+                    .iter()
+                    .all(|&k| !self.ws.interface_has_default_member(k))
+            });
         if measured {
             return Ok(());
         }
@@ -130,7 +138,7 @@ impl<'a> Lowerer<'a> {
     /// IxMultiExtends.al lists a Variant that holds a derived interface as not measured. Refused for an interface of a family
     /// with a list of bases.
     pub(crate) fn multi_extends_into_variant(&self, target: &Ty, node: &SyntaxNode) -> L<()> {
-        if matches!(target, Ty::Variant) && self.list_family_interface(&self.ty_ref(node)).is_some() {
+        if matches!(target, Ty::Variant) && self.list_family_interface(self.ty_ref(node)).is_some() {
             return Err(
                 "an interface of a family with a list of bases into a Variant: not measured (assumption interface-multi-extends)"
                     .into(),

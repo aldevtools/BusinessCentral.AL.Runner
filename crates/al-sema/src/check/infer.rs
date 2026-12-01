@@ -509,7 +509,7 @@ impl<'a> Checker<'a> {
             .ws
             .object_ast(sc.self_obj)
             .routines()
-            .any(|r| r.name().eq_ignore_ascii_case(&name) && is_try_function(&r));
+            .any(|r| r.name().eq_ignore_ascii_case(&name) && r.is_try_function());
         if try_function || own.is_empty() || own.iter().any(|p| p.ret.is_some()) || sc_has_var(sc, &name.to_lowercase())
         {
             return;
@@ -553,7 +553,7 @@ impl<'a> Checker<'a> {
         let measured = public
             && self.ws.objects[object].kind == ObjKind::Page
             && (proc.name.eq_ignore_ascii_case("Caption") || self.only_own_can_bind(&proc.name));
-        if measured && proc.ret.is_none() && !is_try_function(&routine) {
+        if measured && proc.ret.is_none() && !routine.is_try_function() {
             self.diag(
                 sc,
                 rhs,
@@ -2374,11 +2374,6 @@ fn alc_param_type(t: &Ty) -> Option<String> {
         Ty::Array(d, e) if d.len() == 1 => format!("array[{}] of {}", d[0], alc_param_type(e)?),
         _ => return None,
     })
-}
-
-/// Whether the routine carries the `[TryFunction]` attribute.
-fn is_try_function(r: &ast::Routine) -> bool {
-    r.attributes().any(|a| a.name().eq_ignore_ascii_case("TryFunction"))
 }
 
 /// Whether `recv` is the bare name `CurrPage` and no variable of that name hides it.

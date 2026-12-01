@@ -1083,6 +1083,10 @@ impl Routine {
     pub fn is_protected(&self) -> bool {
         self.has_modifier("protected")
     }
+    /// Whether the routine carries the `[TryFunction]` attribute.
+    pub fn is_try_function(&self) -> bool {
+        self.attributes().any(|a| a.name().eq_ignore_ascii_case("TryFunction"))
+    }
     pub fn attributes(&self) -> impl Iterator<Item = Attribute> {
         children(&self.0, Attribute::cast)
     }
