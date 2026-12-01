@@ -740,23 +740,6 @@ pub(crate) struct EventState {
     pub(crate) skip_dependency_subscribers: bool,
     /// Apps whose subscribers do not run, because they are not installed yet (`Session::set_apps_not_installed`).
     pub(crate) not_installed_apps: Option<std::collections::BTreeSet<u32>>,
-    /// Apps with no dependency path to the app whose install code runs (`Session::set_apps_install_order_unknown`): BC's
-    /// order between them is not known, so a subscriber of one of them that the install code reaches is refused.
-    pub(crate) order_unknown_apps: Option<std::collections::BTreeSet<u32>>,
-    /// The pairs (installing app, app of `order_unknown_apps`) whose refusal the install code met
-    /// (`Session::take_order_unknown_hits`, ADR-046 amendment 7).
-    pub(crate) order_unknown_hits: std::cell::RefCell<std::collections::BTreeSet<(u32, u32)>>,
-    /// The tables the install code of the apps under test may write (`Session::set_install_written_tables`); `None` or an
-    /// `Err` (the routine that makes them unknown): not known, so no table counts as empty in either install order
-    /// (empty_reads.rs).
-    pub(crate) install_written: Option<crate::order_trial::InstallWritten>,
-    /// Tables of `install_written` that only their own app's install code writes, with the rows it may insert
-    /// (`Session::set_install_rows`, empty_reads.rs).
-    pub(crate) install_rows: Option<std::sync::Arc<crate::empty_reads::InstallRows>>,
-    /// While the database trigger setup of one table is asked, or a database trigger event of one table is raised: the
-    /// subscribers of `order_unknown_apps` that leave every flag unchanged for it (setup_no_op.rs), or do nothing for it
-    /// (db_event_no_op.rs), which the raise leaves out instead of refusing.
-    pub(crate) setup_no_ops: std::collections::BTreeSet<(usize, usize)>,
     /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
     /// they make under a restricted set (permission_trigger_setup.rs).
     pub(crate) db_setup_table: Option<usize>,
@@ -765,8 +748,6 @@ pub(crate) struct EventState {
     pub(crate) marked_uses: Option<crate::MarkedUses>,
     /// The watch of the `Global Triggers` raises, while one runs (raise_watch.rs). `None`: none runs.
     pub(crate) raise_watch: Option<Box<crate::raise_watch::RaiseWatch>>,
-    /// The trial runs of subscribers whose install order is not known (order_trial.rs).
-    pub(crate) trial: crate::order_trial::TrialState,
     /// What the subscribers of `Global Triggers` answered, per table object (globaltriggers.rs).
     pub(crate) global_setups: std::collections::HashMap<usize, globaltriggers::GlobalSetup>,
 }
@@ -794,10 +775,6 @@ pub(crate) struct CoverageState {
     /// `al-runner test --profile`: the session's call tree (`profile.rs`). `None` when off: one branch per statement,
     /// call, builtin return and record method.
     pub(crate) profiler: Option<Box<crate::profile::Profiler>>,
-    /// The footprint of a partner app's install session while one is recorded (`install_footprint.rs`). `None` when off.
-    pub(crate) install_footprint: std::cell::RefCell<Option<Box<crate::install_footprint::Recording>>>,
-    /// `install_footprint` is `Some`: the one branch a builtin call costs when no footprint is recorded.
-    pub(crate) footprint_on: bool,
     /// What stopped Company Triggers of a partner app's install session left, and the watch for it (`stop_left.rs`).
     pub(crate) stop_left: crate::stop_left::StopLeft,
     /// Per table the store's access watch watches (object index), the call stack of the first record operation on it, from

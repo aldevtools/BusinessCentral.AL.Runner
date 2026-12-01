@@ -164,11 +164,9 @@ impl Session {
                 names: &n,
                 sender: None,
             };
-            self.events.setup_no_ops = self.setup_subscribers_changing_nothing(id);
             let outer = self.events.db_setup_table.replace(table);
             let raised = self.raise_global(&call, &mut args);
             self.events.db_setup_table = outer;
-            self.events.setup_no_ops.clear();
             raised?;
             let on = |v: &Value| matches!(v, Value::Boolean(true));
             setup.insert = on(&args[1]);
@@ -290,11 +288,9 @@ impl Session {
                 names: &n,
                 sender: None,
             };
-            let table_id = crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)? as i32;
-            self.events.setup_no_ops = self.db_event_subscribers_changing_nothing(event, table_id);
-            let raised = self.raise_global(&call, &mut args);
-            self.events.setup_no_ops.clear();
-            raised?;
+            // A table without a declared id is refused before its events are raised (`object_ids::declared_id`).
+            crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)?;
+            self.raise_global(&call, &mut args)?;
         }
         Ok(())
     }
