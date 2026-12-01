@@ -47,6 +47,7 @@ pub(crate) use page_view::{
     page_view_copied, page_view_ended, page_view_group0_follow, page_view_group0_kept, page_view_into_variant,
     page_view_opened,
 };
+pub(crate) use set_site::MarkerUses;
 use set_site::SetSite;
 
 /// How the variables of a table have called `Consistent` on its mark.
@@ -89,6 +90,28 @@ pub(crate) struct ConsistentMark {
     /// so (`true`: by the setter, `false`: by that variable) and where (read only by `preview_args.rs`).
     again_site: Option<SetSite>,
     after_again: Vec<(bool, SetSite)>,
+}
+
+impl ConsistentMark {
+    /// The addresses (`Weak::as_ptr`) of the variables that called `Consistent(false)` on this mark: the setter, and the
+    /// variable that marked it again when one did.
+    pub(crate) fn markers(&self) -> impl Iterator<Item = *const RefCell<RecordState>> + '_ {
+        let again = (self.state == MarkState::MarkedAgainByAnother).then_some(self.again_by.as_ptr());
+        std::iter::once(self.by.as_ptr()).chain(again)
+    }
+
+    /// No variable but the setter called `Consistent(true)` on this mark: `released_by` names no variable, and the mark is
+    /// the setter's as set (`Marked`) or marked again by another variable and since then lifted only by the setter
+    /// (`MarkedAgainByAnother`, every `after_again` entry the setter's). A `Consistent(true)` by the variable that marked it
+    /// again, or by a third one, is a release by a variable that did not set it.
+    pub(crate) fn kept_unreleased(&self) -> bool {
+        let by_setter_only = match self.state {
+            MarkState::Marked => true,
+            MarkState::MarkedAgainByAnother => self.after_again.iter().all(|&(by_setter, _)| by_setter),
+            MarkState::ReleasedByAnother | MarkState::Unmeasured => false,
+        };
+        by_setter_only && self.released_by.ptr_eq(&Weak::new())
+    }
 }
 
 /// The record a guarded `Codeunit.Run` hands to OnRun, as the end-of-run check reads it.
@@ -237,9 +260,10 @@ pub(crate) struct RunStart<'a> {
     pub(crate) marks_dropped_inside: bool,
     /// A guarded run started inside this one (`GuardedBody::runs_inside`).
     pub(crate) runs_inside: bool,
-    /// A variable that had called `Consistent` on a mark ran another record method or had its buffer written after it
-    /// (`GuardedBody::marker_used`).
-    pub(crate) marker_used: bool,
+    /// What variables that had called `Consistent` on a mark did after it (`GuardedBody::marker_uses`).
+    pub(crate) marker_uses: MarkerUses,
+    /// Only Microsoft's code made the run's `Consistent` calls and noted uses (`GuardedBody::microsoft_code_only`).
+    pub(crate) microsoft_code_only: bool,
     /// What variables that never marked did after a mark was set in the run (`GuardedBody::other_uses`).
     pub(crate) other_uses: Option<&'a OtherUses>,
     /// The marks a `Consistent(true)` lifted while the run ran (`GuardedBody::lifted`).
@@ -391,6 +415,7 @@ impl Session {
             let r = rec.borrow();
             (r.table, r.temporary)
         };
+        self.note_use_frames();
         if temporary {
             assume(Assumption::GuardedRunConsistentEnd);
         }
