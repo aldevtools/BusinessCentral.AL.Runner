@@ -703,7 +703,7 @@ impl crate::Session {
             "listplus" if trigger(running, "OnOpenPage") => Some(HeardPlace::ListPlusOpen),
             _ => None,
         }?;
-        // OnAfterGetRecord: the cells read rows by the open and TestPage.Next (OVHP:1128), not by another row move
+        // OnAfterGetRecord: the cells read rows by the open and TestPage.Next (OVHP:1320), not by another row move
         // or by `CurrPage.Update` from the page's own code (the frame below the trigger is not this page's).
         let get_record = trigger(running, "OnAfterGetRecord");
         let read_by_test = !get_record || (rows_by_open_or_next && below(1).is_none_or(|(o, _)| o != object));
