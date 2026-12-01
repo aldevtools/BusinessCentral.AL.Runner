@@ -131,6 +131,73 @@ codeunit 88026 "CTR TableNo Only Owner"
     end;
 }
 
+// A bound store with a temporary buffer and a Text held by an Interface global of a TableNo owner: corpus PR 1800
+// measures a Codeunit global only.
+interface "CTR ILog"
+{
+    procedure State(): Text;
+}
+
+codeunit 88027 "CTR Log Iface" implements "CTR ILog"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        TempEntry: Record "CTR Entry" temporary;
+        Tag: Text;
+
+    procedure Fill()
+    begin
+        TempEntry.Init();
+        TempEntry."Entry No." := 1;
+        TempEntry.Insert();
+        Tag := 'P';
+    end;
+
+    procedure State(): Text
+    begin
+        exit('rows=' + Format(TempEntry.Count()) + ' tag=' + Tag);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"CTR Pub", 'OnPing', '', false, false)]
+    local procedure OnPing()
+    begin
+    end;
+}
+
+codeunit 88028 "CTR TableNo Iface Owner"
+{
+    TableNo = "CTR Entry";
+
+    var
+        LogI: Interface "CTR ILog";
+        Cnt: Integer;
+
+    trigger OnRun()
+    begin
+    end;
+
+    procedure Prepare()
+    var
+        L: Codeunit "CTR Log Iface";
+    begin
+        L.Fill();
+        BindSubscription(L);
+        LogI := L;
+        Cnt := 7;
+    end;
+
+    procedure ResetState()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(LogI.State() + ' cnt=' + Format(Cnt));
+    end;
+}
+
 // The TableNo owner of the neighbors: the store of corpus PR 1800 and the store with an Integer.
 codeunit 88019 "CTR TableNo Owner"
 {
@@ -454,6 +521,25 @@ codeunit 88024 "CTR Self Reset Neighbor"
         Codeunit.Run(Codeunit::"CTR Self Reset Store");
         Observer.Observe('run', Book.Take());
         Observer.Expect('run', 'rows=0 tag=');
+        Observer.Verify();
+    end;
+}
+
+// Its own test codeunit: an earlier refused test of a codeunit stops the later ones.
+codeunit 88029 "CTR Iface Neighbor Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableNoOwner_BoundStoreInInterface()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR TableNo Iface Owner";
+    begin
+        Owner.Prepare();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=1 tag= cnt=0');
         Observer.Verify();
     end;
 }

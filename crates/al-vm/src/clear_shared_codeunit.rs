@@ -881,9 +881,11 @@ impl Session {
             && (s != Store::PriceList || hold != TempHold::SharedTable || self.temp_rows_now(v))
             // The owner with a TableNo over a store nothing else holds: measured for the store of ClearAllTempRowsRun.al
             // only, bound or not (`temp_rows.rs`).
-            && ((o, s, holding) != (Owner::TableNo, Store::Kinds, Holding::Written)
-                || self.temp_text_store(rc.borrow().object as usize))
-            && (!self.holds_bound_codeunit(v) || (o, s, holding) == (Owner::TableNo, Store::Kinds, Holding::Written))
+            && if (o, s, holding) == (Owner::TableNo, Store::Kinds, Holding::Written) {
+                self.temp_text_store(rc.borrow().object as usize)
+            } else {
+                !self.holds_bound_codeunit(v)
+            }
             && !self.store_runs(v)
     }
 

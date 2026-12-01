@@ -30,8 +30,13 @@ impl Session {
     pub(crate) fn bound_temp_stores(&self, owner: usize, site: &ClearAllSite<'_>, keep: &[usize]) -> Vec<usize> {
         (site.globals.iter().enumerate())
             .filter(|(i, v)| {
-                // `ClearAll` takes a copy of the globals: an instance nothing else holds has two holders.
+                // `ClearAll` takes a copy of the globals: an instance nothing else holds has two holders. The probe measures
+                // a Codeunit global; an Interface global keeps main's answer (neighbor TableNoOwner_BoundStoreInInterface).
                 !keep.contains(i)
+                    && matches!(
+                        self.engine.program.objects[owner].globals.get(*i).map(|g| &g.ty),
+                        Some(RtType::Codeunit(_))
+                    )
                     && matches!(v, Value::Codeunit(rc) if self.plain_codeunit(rc.borrow().object as usize)
                         && Rc::strong_count(rc) == 2)
                     && self.holds_bound_codeunit(v)
