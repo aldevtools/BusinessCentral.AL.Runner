@@ -1247,9 +1247,8 @@ fn run_codeunit_inner(
             if skipped {
                 session.store_mut().watch(Default::default());
                 keep_skip_marks(hits, &routine.name);
-                // What the skip decision entered (its OnBeforeTestRun and what that called) is the skipped method's trace.
+                // What the skip decision entered and reached (trace, stubs, UI answers) belongs to the Skipped row.
                 record_trace(session, lowered, scratch, &routine.name);
-                // The stubs and UI answers the skip decision reached belong to the Skipped row too.
                 scratch.take_marks(&routine.name, session);
                 continue;
             }
