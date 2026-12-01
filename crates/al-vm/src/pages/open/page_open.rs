@@ -285,7 +285,7 @@ impl Session {
     }
 
     /// The object index of the source table of the page `st` runs; `None` for a page without one.
-    fn page_source_table(&self, st: &St) -> Option<usize> {
+    pub(in crate::pages) fn page_source_table(&self, st: &St) -> Option<usize> {
         let engine = self.engine();
         let o = &engine.program.objects[st.borrow().object as usize];
         o.rec_slot.and_then(|s| match o.globals.get(s).map(|g| &g.ty) {

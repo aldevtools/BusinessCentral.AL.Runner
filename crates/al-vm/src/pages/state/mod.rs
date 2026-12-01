@@ -401,6 +401,8 @@ pub struct PageState {
     /// On such a page, each Visible frozen at the open with its measured answer, with what main froze there: its value, or
     /// the refusal of an error out of it (`client_arithmetic_visible`). Empty when no answer was given.
     pub client_arithmetic_main_visible: Vec<(usize, Result<bool, al_builtins::native::Signal>)>,
+    /// On such a page, the client compile failed the open (`parse_error`), so that error is no earlier one.
+    pub client_arithmetic_parse_failed: bool,
     /// The session language when the page opened: OptionCaptionML shows the captions of that language, whatever
     /// `GlobalLanguage` says later (pages/controls/AaFieldProps.al:179-219, pages/extensions/
     /// ZModifyControls.al:322-360). `None` before the first open.

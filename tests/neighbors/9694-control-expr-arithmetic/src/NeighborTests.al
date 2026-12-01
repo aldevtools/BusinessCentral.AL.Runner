@@ -98,6 +98,38 @@ codeunit 50140 "Repro Arith Neighbors"
         Check('error', 'Row trigger failed.', GetLastErrorText());
     end;
 
+    [Test]
+    procedure EditableDivOne_CardSourceTableView_OpenEditRaisesParseError()
+    var
+        Card: TestPage "Repro View Editable Div";
+    begin
+        Setup();
+        asserterror Card.OpenEdit();
+        Check('error code', 'Expression:Parse', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure VisibleDivZero_CardSourceTableView_ReadsYes()
+    var
+        Card: TestPage "Repro View Visible Div";
+    begin
+        Setup();
+        Card.OpenView();
+        Check('description', 'D1', Card.Description.Value());
+        CheckBool('visible', true, Card.Description.Visible());
+        Card.Close();
+    end;
+
+    [Test]
+    procedure EditableDivOne_CardTriggerError_OpenEditRaisesTheTriggerError()
+    var
+        Card: TestPage "Repro Editable Div Trig Err";
+    begin
+        Setup();
+        asserterror Card.OpenEdit();
+        Check('error', 'Row trigger failed.', GetLastErrorText());
+    end;
+
     local procedure Setup()
     var
         Entry: Record "Repro Entry";

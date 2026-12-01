@@ -733,3 +733,121 @@ page 50172 "Repro Visible Div Trig Err"
     var
         Zero: Integer;
 }
+
+// Review round 5 of PR 9710: an Editable with arithmetic on the logged Card shape, OnAfterGetRecord raising.
+
+page 50173 "Repro Editable Div Trig Err"
+{
+    PageType = Card;
+    SourceTable = "Repro Entry";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                    Editable = (Rec."Entry No." div One) >= 0;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        One := 1;
+    end;
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Error('Row trigger failed.');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        One: Integer;
+}
+
+// Review round 5 of PR 9710: a SourceTableView, which the cells' pages do not state; the runner keeps main's way.
+
+page 50174 "Repro View Visible Div"
+{
+    PageType = Card;
+    SourceTable = "Repro Entry";
+    SourceTableView = where("Entry No." = const(1));
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                    Visible = (Rec."Entry No." div Zero) >= 0;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Zero: Integer;
+        One: Integer;
+}
+
+page 50175 "Repro View Editable Div"
+{
+    PageType = Card;
+    SourceTable = "Repro Entry";
+    SourceTableView = where("Entry No." = const(1));
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                    Editable = (Rec."Entry No." div One) >= 0;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        One := 1;
+    end;
+
+    var
+        One: Integer;
+}

@@ -519,28 +519,114 @@ fn a_subscriber_or_a_call_keeps_mains_way() {
     assert!(!take_hits().contains(&Assumption::ControlExprArithmetic));
 }
 
-/// A measured Card that opens where no cell stood goes back to main's way with the Visible main froze, before the row read
-/// changes Rec: OpenEdit on an empty table under `SourceTableView = where(Id = const(7))` lands on a new line the view stamps,
-/// and main froze the Visible on the blank Rec; also a Trap of `Page.Run(Id, Rec)` on an empty table. Each gives what the same
-/// page made unmeasured by a subscriber gives. Review of merge train 9850.
+/// A measured Card that opens where no cell stood (a Trap of `Page.Run(Id, Rec)` on an empty table filtered to Id 7, whose new
+/// line takes Id 7 after the freeze) goes back to main's way with the Visible main froze: the same as the page made unmeasured
+/// by a subscriber. Review of merge train 9850.
 #[test]
 fn a_page_that_opens_where_no_cell_stood_takes_what_main_froze() {
     let subscriber = "\ncodeunit 69955 \"CA Sub\" { [EventSubscriber(ObjectType::Page, Page::\"CA Page\", 'OnOpenPageEvent', '', false, false)]
         local procedure OnOpen(var Rec: Record \"CA Row\") begin end; }";
-    let viewed = "R.Delete(); P.OpenEdit(); exit(Format(P.D.Visible()));";
     let trapped =
         "R.Delete(); R.SetRange(Id, 7); P.Trap(); Page.Run(Page::\"CA Page\", R); exit(Format(P.D.Visible()));";
     for prop in ["Visible = (Rec.Id div One) < 5;", "Visible = (100 div Rec.Id) >= 0;"] {
-        let view = src("Card", true, prop, "", viewed).replace(
-            "SourceTable = \"CA Row\";",
-            "SourceTable = \"CA Row\"; SourceTableView = where(Id = const(7));",
-        );
-        assert!(view.contains("SourceTableView"), "the view is in the page");
-        for measured in [view, src("Card", true, prop, "", trapped)] {
-            let main = format!("{measured}{subscriber}");
-            assert_eq!(format!("{:?}", run(&measured)), format!("{:?}", run(&main)), "{prop}");
-        }
+        let measured = src("Card", true, prop, "", trapped);
+        let main = format!("{measured}{subscriber}");
+        assert_eq!(format!("{:?}", run(&measured)), format!("{:?}", run(&main)), "{prop}");
     }
+}
+
+/// An Editable with arithmetic fails the open only after the first row's triggers (EditableDivTrue_CardLogged_OpenEdit_
+/// RaisesAfterFirstRowTriggers). When one of them raises first, BC 29.1 raises its own error at OpenEdit where main closes the
+/// page (neighbor page 50173), and no cell has it: refused (review of PR 9710, round 5).
+#[test]
+fn a_trigger_error_before_the_editables_failure_is_refused() {
+    let logged = "trigger OnOpenPage() begin end;
+        trigger OnAfterGetRecord() begin Error('boom'); end;
+        trigger OnAfterGetCurrRecord() begin end;
+        trigger OnClosePage() begin end;";
+    let s = src(
+        "Card",
+        true,
+        "Editable = (Rec.Id div One) >= 0;",
+        logged,
+        "asserterror P.OpenEdit(); exit(GetLastErrorText());",
+    );
+    match run(&s) {
+        Err(Signal::Unsupported(why)) => assert!(
+            why.into_reason()
+                .contains("an error of the open before the client compile")
+        ),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    // The client compile's own failure still stands.
+    let parse = s.replace("Error('boom');", "");
+    assert_eq!(
+        text(run(&parse.replace("GetLastErrorText()", "GetLastErrorCode()"))),
+        "Expression:Parse"
+    );
+}
+
+/// What the cells' pages and table do not state keeps main's way, with no assumption: a page's Editable, ModifyAllowed,
+/// SourceTableTemporary or SourceTableView, a table's TableType, a control bound to a FlowField, a field with InitValue
+/// (review of PR 9710, round 5).
+#[test]
+fn page_properties_and_a_flowfield_keep_mains_way() {
+    take_hits();
+    for extra in [
+        "Editable = false;",
+        "ModifyAllowed = false;",
+        "SourceTableTemporary = true;",
+        "SourceTableView = where(Id = const(1));",
+    ] {
+        let s = src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE)
+            .replace("PageType = Card;", &format!("PageType = Card; {extra}"));
+        assert!(s.contains(extra));
+        let read = if extra.starts_with("SourceTableView") {
+            "P.OpenView(); exit(P.D.Value() + '/' + Format(P.D.Visible()));".to_string()
+        } else if extra.starts_with("SourceTableTemporary") {
+            READ_VISIBLE.replace(
+                "P.OpenView();",
+                "P.OpenView(); P.New(); P.Id.SetValue(1); P.D.SetValue('D1');",
+            )
+        } else {
+            READ_VISIBLE.to_string()
+        };
+        assert_eq!(text(run(&s.replace(READ_VISIBLE, &read))), "D1/No", "{extra}");
+    }
+    let flow = src(
+        "Card",
+        true,
+        "",
+        "",
+        "P.OpenView(); P.GoToKey(1); exit(Format(P.C.Visible()));",
+    )
+    .replace(
+        "field(3; N; Text[30]) { }",
+        "field(3; N; Text[30]) { } field(4; Cnt; Integer) { FieldClass = FlowField; CalcFormula = count(\"CA Row\"); }",
+    )
+    .replace(
+        "field(N; Rec.N)",
+        "field(C; Rec.Cnt) { Visible = (Rec.Id div One) < 0; } field(N; Rec.N)",
+    );
+    assert!(flow.contains("FlowField") && flow.contains("field(C; Rec.Cnt)"));
+    assert_eq!(text(run(&flow)), "No");
+    let temporary = src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE).replace(
+        "table 69950 \"CA Row\" {",
+        "table 69950 \"CA Row\" { TableType = Temporary;",
+    );
+    assert!(temporary.contains("TableType"));
+    let new_row = READ_VISIBLE.replace(
+        "P.OpenView();",
+        "P.OpenView(); P.New(); P.Id.SetValue(1); P.D.SetValue('D1');",
+    );
+    assert_eq!(text(run(&temporary.replace(READ_VISIBLE, &new_row))), "D1/No");
+    let init = src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE).replace(
+        "field(2; D; Text[30]) { }",
+        "field(2; D; Text[30]) { InitValue = 'x'; }",
+    );
+    assert!(init.contains("InitValue"));
+    assert_eq!(text(run(&init)), "D1/No");
+    assert!(!take_hits().contains(&Assumption::ControlExprArithmetic));
 }
 
 /// A page extension's control, and a page with an extension, keep main's way too; an error out of the expression is refused.

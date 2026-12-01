@@ -1,12 +1,13 @@
-//! A Boolean control expression with a binary arithmetic operator (`al_ir::Control::client_arithmetic`), which the AL compiler
-//! accepts and BC compiles on the client when the page opens, with a grammar that has none (al-runner issue 9698; open corpus pull request
-//! 1706, tests/al-language/pages/controls/ControlExpressionArithmetic.al; assumption `control-expr-arithmetic`). On BC 29 a field
-//! control's Visible is not evaluated and reads Yes on a Card and No in a List repeater (`client_arithmetic_visible`); an
-//! Editable or Enabled, and before 29 a Visible too, fails the open with code Expression:Parse after the first row
-//! (`client_arithmetic_open_error`); an open that fails between the two marks the assumption where the answer is measured
-//! (`client_arithmetic_failed_open`). Every other shape, route and major keeps main's way: the page opens and the
-//! expression runs as AL code; only an error out of that evaluation, where main failed, is refused
-//! (`refuse_raised_arithmetic`).
+//! A Boolean control expression with a binary arithmetic operator (`al_ir::Control::client_arithmetic`), which the AL
+//! compiler accepts and BC compiles on the client when the page opens, with a grammar that has none (al-runner issue
+//! 9698; open corpus pull request 1706, tests/al-language/pages/controls/ControlExpressionArithmetic.al; assumption
+//! `control-expr-arithmetic`). On BC 29 a field control's Visible is not evaluated and reads Yes on a Card and No in a
+//! List repeater (`client_arithmetic_visible`); an Editable or Enabled, and before 29 a Visible too, fails the open
+//! with code Expression:Parse after the first row (`client_arithmetic_open_error`). An open that fails between the two
+//! marks the assumption where the measured Visible answer stands, and on a page whose expressions fail the open an
+//! earlier error is refused (`client_arithmetic_failed_open`). Every other shape, route, major, page, table and field
+//! keeps main's way: the page opens and the expression runs as AL code; only an error out of that evaluation, where
+//! main failed, is refused (`refuse_raised_arithmetic`).
 //! Entry points: `client_arithmetic_gate`, `client_arithmetic_visible`, `client_arithmetic_open_error`,
 //! `client_arithmetic_failed_open`, `refuse_raised_arithmetic`.
 use super::*;
@@ -62,20 +63,24 @@ impl Session {
     /// control expression with arithmetic on it, the route and the major are what the probe measured (`PageState::
     /// client_arithmetic_measured`). Measured: Visible, Editable and Enabled of a field control bound to a field of the
     /// source record (`arithmetic_place`) and Enabled of an action of a Card, each with the operators a cell has
-    /// (`measured_ops`) and only the forms the cells' expressions have (`reads_only`), on a page with no subscriber to
-    /// its events, no extension and no part, no control of issue 8660's rule, and not both kinds at once. A Visible
-    /// that reads (29) on a Card: OpenView, OpenEdit and OpenNew of a TestPage, a Trap of `Page.Run(Id, Rec)` and a
-    /// ModalPageHandler of the statement `Page.RunModal(Id, Rec)`; in a List repeater: OpenView and OpenEdit. What
-    /// fails the open (an Editable or Enabled; a Visible before 29, on a Card only): OpenEdit; on a Card an Editable or
-    /// Visible of a field also OpenView, OpenNew and a Trap of `Page.Run(Id, Rec)`. The page triggers are OnInit only,
-    /// or for a Card logged as page 82052 (an Editable, OpenEdit) or 82053 (a Visible, OpenView) also OnOpenPage,
-    /// OnAfterGetRecord, OnAfterGetCurrRecord and OnClosePage. Any other page keeps main's way: it opens and its
-    /// expressions run as AL code (`refuse_raised_arithmetic` refuses where that raises, where main fails).
+    /// (`measured_ops`) and only the forms the cells' expressions have (`reads_only`), on a page that states only the
+    /// cells' page properties (`CELL_PAGE_PROPERTIES`) over a table that states only theirs (`CELL_TABLE_PROPERTIES`),
+    /// bound to and reading only fields of their kind (`is_cell_field`), with no subscriber to its events, no extension
+    /// and no part, no control of issue 8660's rule, and not both kinds at once. A Visible that reads (29) on a Card:
+    /// OpenView, OpenEdit and OpenNew of a TestPage, a Trap of `Page.Run(Id, Rec)` and a ModalPageHandler of the
+    /// statement `Page.RunModal(Id, Rec)`; in a List repeater: OpenView and OpenEdit. What fails the open (an Editable
+    /// or Enabled; a Visible before 29, on a Card only): OpenEdit; on a Card an Editable or Visible of a field also
+    /// OpenView, OpenNew and a Trap of `Page.Run(Id, Rec)`. The page triggers are OnInit only, or for a Card logged as
+    /// page 82052 (an Editable, OpenEdit) or 82053 (a Visible, OpenView) also OnOpenPage, OnAfterGetRecord,
+    /// OnAfterGetCurrRecord and OnClosePage. Any other page keeps main's way: it opens and its expressions run as AL
+    /// code (`refuse_raised_arithmetic` refuses where that raises, where main fails). On a measured page an open that
+    /// fails is handled by `client_arithmetic_failed_open`.
     pub(super) fn client_arithmetic_gate(&self, st: &St, mode: PageMode, test_open: bool) {
         let measured = self.client_arithmetic_measured(st, mode, test_open);
         let mut s = st.borrow_mut();
         s.client_arithmetic_measured = measured;
         s.client_arithmetic_main_visible.clear();
+        s.client_arithmetic_parse_failed = false;
     }
 
     fn client_arithmetic_measured(&self, st: &St, mode: PageMode, test_open: bool) -> bool {
@@ -84,18 +89,36 @@ impl Session {
         let with: Vec<usize> = (0..page.controls.len())
             .filter(|&i| !page.controls[i].client_arithmetic.is_empty())
             .collect();
-        let Some(visible_reads) = al_version::control_expr_arithmetic_visible_reads(self.engine.target.as_ref()) else {
+        let Some(visible_reads) = self.visible_reads() else {
             return false;
         };
         let object = st.borrow().object as usize;
-        // The cells' pages have no extension and no subscriber to their events.
-        if with.is_empty() || !page.extensions.is_empty() || engine.events.any_subscriber_of(object) {
+        let table = self.page_source_table(st);
+        // The cells' pages and table state what CELL_PAGE_PROPERTIES and CELL_TABLE_PROPERTIES list, nothing else (no
+        // Editable, ModifyAllowed, SourceTableTemporary, SourceTableView, TableType...); the page has no extension and
+        // no subscriber to its events.
+        let only = |o: usize, allowed: &[&str]| {
+            engine.program.objects[o]
+                .properties
+                .iter()
+                .all(|(k, _)| allowed.contains(&k.to_ascii_lowercase().as_str()))
+        };
+        if with.is_empty()
+            || !page.extensions.is_empty()
+            || engine.events.any_subscriber_of(object)
+            || !only(object, CELL_PAGE_PROPERTIES)
+            || !table.is_some_and(|t| only(t, CELL_TABLE_PROPERTIES))
+        {
             return false;
         }
+        let fields = table
+            .and_then(|t| engine.program.objects[t].table.as_ref())
+            .map(|t| &t.fields);
+        let cell_field = |f: usize| fields.and_then(|all| all.get(f)).is_some_and(is_cell_field);
         let (mut raises, mut editable_fields_only, mut visible_only) = (false, true, true);
         for &i in &with {
             let c = &page.controls[i];
-            let field = c.kind == ir::ControlKind::Field && matches!(c.binding, ir::Binding::Field(_));
+            let field = c.kind == ir::ControlKind::Field && matches!(c.binding, ir::Binding::Field(f) if cell_field(f));
             let action = c.kind == ir::ControlKind::Action;
             let place = self.arithmetic_place(st, i);
             for entry in &c.client_arithmetic {
@@ -104,8 +127,10 @@ impl Session {
                     Some(place) if field || action => measured_ops(prop, place, field),
                     _ => &[],
                 };
-                let reads_only =
-                    matches!(c.prop(prop), Some(ir::PropVal::Routine(r)) if reads_only(&engine, object, *r));
+                let reads_only = match c.prop(prop) {
+                    Some(ir::PropVal::Routine(r)) => reads_only(&engine, object, *r, &cell_field),
+                    _ => false,
+                };
                 if !entry.plain || !reads_only || c.owner.is_some() || !entry.ops.iter().all(|op| cells.contains(op)) {
                     return false;
                 }
@@ -130,11 +155,12 @@ impl Session {
             (true, true) => test_open && mode == PageMode::Edit || editable_fields_only && (test_open || trapped),
             (false, true) => test_open && (mode == PageMode::Edit || visible_only && mode == PageMode::View),
         };
-        // Which page triggers run is measured with a Card's own triggers logged: an Editable that fails OpenEdit (page 82052,
-        // OnInit to OnAfterGetCurrRecord), a Visible after OpenView (page 82053: on 29 every trigger as usual, before 29 the
-        // open fails after OnOpenPage). Every other cell's page has OnInit only, no part, and no control of al-runner issue
-        // 8660's rule (`visible_row_field`), whose error would compete before 29. Both kinds on one page are not measured, nor
-        // a List before 29 (its cells stood on a row; the open fails before any row is read).
+        // Which page triggers run is measured with a Card's own triggers logged: an Editable that fails OpenEdit (page
+        // 82052, OnInit to OnAfterGetCurrRecord), a Visible after OpenView (page 82053: on 29 every trigger as usual,
+        // before 29 the open fails after OnOpenPage). Every other cell's page has OnInit only, no part, and no control
+        // of al-runner issue 8660's rule (`visible_row_field`), whose error would compete before 29. Both kinds on one
+        // page are not measured, nor a List before 29 (its cells stood on a row; the open fails before any row is
+        // read).
         let any_visible = with.iter().any(|&i| arithmetic_on(&page.controls[i], "visible"));
         let logged = card
             && test_open
@@ -165,36 +191,36 @@ impl Session {
                 .any(|c| c.kind == ir::ControlKind::Part || c.visible_row_field.is_some())
     }
 
-    /// The Visible a TestPage reads for control `idx` when its own Visible has arithmetic on a measured page: on 29 Yes on a
-    /// Card whatever the expression's value (ControlExpressionArithmetic.al VisibleDivZero_CardGroup_OpenView_ReadsYesFrom29,
-    /// VisibleDivFalse_Card_OpenView_ReadsYesFrom29 and the other `_Card_` cells), No in a List repeater
-    /// (VisibleDivTrue_ListRepeater_OpenView_ReadsNoFrom29). What main freezes there (the value, or the refusal of an error out
-    /// of it) is kept for an open that turns out to stand where no cell did (`arithmetic_back_to_main`): the expression has
-    /// only literals, page variables, fields of Rec, arithmetic and comparisons (`reads_only`), so evaluating it does nothing
-    /// else. Before 29 the open fails here, after OnOpenPage and before the first row (their `#else`,
-    /// VisibleDivZero_CardLogged_OpenView, also on an empty table, VisibleDivZero_CardGroupNoRow_OpenView), with the error of
-    /// `parse_error`. `None` without arithmetic, or on a page that keeps main's way.
+    /// The Visible a TestPage reads for control `idx` when its own Visible has arithmetic on a measured page: on 29 Yes
+    /// on a Card whatever the expression's value (ControlExpressionArithmetic.al
+    /// VisibleDivZero_CardGroup_OpenView_ReadsYesFrom29, VisibleDivFalse_Card_OpenView_ReadsYesFrom29 and the other
+    /// `_Card_` cells), No in a List repeater (VisibleDivTrue_ListRepeater_OpenView_ReadsNoFrom29). What main freezes
+    /// there (the value, or the refusal of an error out of it) is kept for an open that turns out to stand where no
+    /// cell did (`arithmetic_back_to_main`); the expression has only the cells' forms (`reads_only`), so evaluating it
+    /// does nothing else. Before 29 the open fails here, after OnOpenPage and before the first row (their `#else`,
+    /// VisibleDivZero_CardLogged_OpenView, also on an empty table, VisibleDivZero_CardGroupNoRow_OpenView), with the
+    /// error of `parse_error`. `None` without arithmetic, or on a page that keeps main's way.
     pub(super) fn client_arithmetic_visible(&mut self, st: &St, idx: usize) -> Result<Option<bool>, Signal> {
         let engine = self.engine();
         if !arithmetic_on(&page_of(&engine, st).controls[idx], "visible") || !st.borrow().client_arithmetic_measured {
             return Ok(None);
         }
-        if al_version::control_expr_arithmetic_visible_reads(self.engine.target.as_ref()) != Some(true) {
+        if self.visible_reads() != Some(true) {
             assume(Assumption::ControlExprArithmetic);
-            return Err(parse_error());
+            return Err(parse_error(st));
         }
         let main = self.prop_bool_now(st, idx, "visible", true);
         st.borrow_mut().client_arithmetic_main_visible.push((idx, main));
         Ok(Some(self.arithmetic_place(st, idx) == Some(Place::Card)))
     }
 
-    /// After the first row's OnAfterGetCurrRecord, on a measured page: an Editable or Enabled with arithmetic fails the open
-    /// with code Expression:Parse, before OnClosePage would run (ControlExpressionArithmetic.al
-    /// EditableDivTrue_CardLogged_OpenEdit_RaisesAfterFirstRowTriggers; EditableDivZero_Card_OpenEdit_RaisesParseError and the
-    /// other `_RaisesParseError` cells), and the assumption marks the measured answers. Every cell stood on its one row, a new
-    /// one for OpenNew; only a Card's Visible was also opened by OpenView on an empty table
-    /// (VisibleDivZero_CardGroupNoRow_OpenView_ReadsYesFrom29). A page that opens on no row otherwise goes back to main's way
-    /// (`arithmetic_back_to_main`).
+    /// After the first row's OnAfterGetCurrRecord, on a measured page: an Editable or Enabled with arithmetic fails the
+    /// open with code Expression:Parse, before OnClosePage would run (ControlExpressionArithmetic.al
+    /// EditableDivTrue_CardLogged_OpenEdit_RaisesAfterFirstRowTriggers; EditableDivZero_Card_OpenEdit_RaisesParseError
+    /// and the other `_RaisesParseError` cells), and the assumption marks the measured answers. Every cell stood on its
+    /// one row, a new one for OpenNew; only a Card's Visible was also opened by OpenView on an empty table
+    /// (VisibleDivZero_CardGroupNoRow_OpenView_ReadsYesFrom29). A page that opens on no row otherwise goes back to
+    /// main's way (`arithmetic_back_to_main`).
     pub(super) fn client_arithmetic_open_error(&mut self, st: &St) -> Result<(), Signal> {
         if !st.borrow().client_arithmetic_measured {
             return Ok(());
@@ -205,25 +231,43 @@ impl Session {
         }
         assume(Assumption::ControlExprArithmetic);
         if self.arithmetic_raises(st) {
-            return Err(parse_error());
+            return Err(parse_error(st));
         }
         Ok(())
     }
 
-    /// The error `e` of an open of a measured page that failed after a Visible was frozen with its measured answer, before
-    /// `client_arithmetic_open_error` (a trigger of the first row raised, or the row read failed): main's result differs where
-    /// that Visible raises, so the result rests on the assumption. Where the answer is measured, the assumption is marked and `e`
-    /// stands: on a row, and a Card's Visible by OpenView on a row or on none, the only measured shape whose page triggers
-    /// run after the freeze (page 82053, VisibleDivZero_CardLogged_OpenView_ReadsYesTriggersAsUsualFrom29); OpenView raises a
-    /// trigger's error itself (testpage/lifecycle/TestPageTeardown.al:1130-1156). Elsewhere (a row read that failed, say) the
-    /// page goes back to main's way with what main froze (`arithmetic_back_to_main`): a refusal where main's Visible raised,
-    /// and otherwise `e`.
+    /// The error `e` of an open of a measured page that failed after a Visible was frozen with its measured answer,
+    /// before `client_arithmetic_open_error` (a trigger of the first row raised, or the row read failed): main's result
+    /// differs where that Visible raises, so the result rests on the assumption. Where the answer is measured, the
+    /// assumption is marked and `e` stands: on a row, and a Card's Visible by OpenView on a row or on none, the only
+    /// measured shape whose page triggers run after the freeze (page 82053,
+    /// VisibleDivZero_CardLogged_OpenView_ReadsYesTriggersAsUsualFrom29); OpenView raises a trigger's error itself
+    /// (testpage/lifecycle/TestPageTeardown.al:1130-1156). Elsewhere (a row read that failed, say) the page goes back
+    /// to main's way (`arithmetic_back_to_main`): a refusal where main's Visible raises, and otherwise `e`. On a
+    /// measured page whose expressions fail the open (an Editable or Enabled; a Visible before 29), every error of the
+    /// open before the client compile's own failure (a page trigger, the row read, anything else) is refused on
+    /// purpose: no cell has one, and the one shape run on BC 29.1 does not give main's answer (OpenEdit of such a Card
+    /// whose OnAfterGetRecord raises gives that trigger's own error, main closes the page;
+    /// tests/neighbors/9694-control-expr- arithmetic page 50173).
     pub(super) fn client_arithmetic_failed_open(&mut self, st: &St, e: Signal) -> Signal {
-        let answered = {
+        let (measured, answered, parse_failed) = {
             let s = st.borrow();
-            s.client_arithmetic_measured && !s.client_arithmetic_main_visible.is_empty()
+            (
+                s.client_arithmetic_measured,
+                !s.client_arithmetic_main_visible.is_empty(),
+                s.client_arithmetic_parse_failed,
+            )
         };
-        if !answered || matches!(e, Signal::Unsupported(_)) {
+        if !measured || parse_failed || matches!(e, Signal::Unsupported(_)) {
+            return e;
+        }
+        if self.arithmetic_fails_open(st) {
+            return Signal::unsupported(format!(
+                "an error of the open before the client compile of its control expression with a binary \
+                 arithmetic operator fails it ({PROBE})"
+            ));
+        }
+        if !answered {
             return e;
         }
         if self.arithmetic_on_row(st) || self.arithmetic_card_view(st) {
@@ -246,12 +290,29 @@ impl Session {
         }
     }
 
-    /// Whether measured page `st` is a Card with only Visibles of this kind opened by OpenView, which the cells also opened on
-    /// an empty table (VisibleDivZero_CardGroupNoRow_OpenView_ReadsYesFrom29).
+    /// Whether measured page `st` is a Card with only Visibles of this kind opened by OpenView, which the cells also
+    /// opened on an empty table (VisibleDivZero_CardGroupNoRow_OpenView_ReadsYesFrom29).
     fn arithmetic_card_view(&self, st: &St) -> bool {
         let engine = self.engine();
         let card = engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
         card && st.borrow().mode == PageMode::View && !self.arithmetic_raises(st)
+    }
+
+    /// Whether an expression of this kind on page `st` fails the open on this major: an Editable or Enabled, or before
+    /// 29 a Visible too (the `#else` of the `_From29` cells).
+    fn arithmetic_fails_open(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let visible = page_of(&engine, st)
+            .controls
+            .iter()
+            .any(|c| arithmetic_on(c, "visible"));
+        self.arithmetic_raises(st) || visible && self.visible_reads() != Some(true)
+    }
+
+    /// Whether a field control's Visible with arithmetic reads on this major (`Some(true)`, 29), fails the open
+    /// (`Some(false)`) or was not measured (`None`).
+    fn visible_reads(&self) -> Option<bool> {
+        al_version::control_expr_arithmetic_visible_reads(self.engine.target.as_ref())
     }
 
     /// Whether an expression of this kind on page `st` fails the open: an Editable or Enabled.
@@ -263,9 +324,11 @@ impl Session {
             .any(|c| c.client_arithmetic.iter().any(|e| e.prop != "visible"))
     }
 
-    /// A measured page that opened where no cell stood goes back to main's way: each Visible frozen with the measured answer
-    /// takes what main froze at that moment, before the row read could change Rec (`PageState::client_arithmetic_main_visible`),
-    /// and the refusal of an error out of it is raised (main failed there; `refuse_raised_arithmetic`).
+    /// A measured page that opened where no cell stood goes back to main's way: each Visible frozen with the measured
+    /// answer takes what main froze at that moment, before the row read changes Rec
+    /// (`PageState::client_arithmetic_main_visible`; a Trap of `Page.Run(Id, Rec)` on an empty table filtered to a key
+    /// stamps it on the new line), and the refusal of an error out of it is raised (main failed there;
+    /// `refuse_raised_arithmetic`).
     fn arithmetic_back_to_main(&mut self, st: &St) -> Result<(), Signal> {
         let main = {
             let mut s = st.borrow_mut();
@@ -281,9 +344,9 @@ impl Session {
         Ok(())
     }
 
-    /// `r`, the value of property value `v` of control `idx`: an error out of a control expression with arithmetic that runs
-    /// as AL code (a page `client_arithmetic_gate` did not measure) is refused, since BC does not evaluate the expression
-    /// that way; main failed there. Any other result is `r`.
+    /// `r`, the value of property value `v` of control `idx`: an error out of a control expression with arithmetic that
+    /// runs as AL code (a page `client_arithmetic_gate` did not measure) is refused, since BC does not evaluate the
+    /// expression that way; main failed there. Any other result is `r`.
     pub(super) fn refuse_raised_arithmetic(
         &self,
         st: &St,
@@ -308,13 +371,14 @@ impl Session {
     }
 }
 
-/// The binary operators corpus pull request 1706 has a cell for, for property `prop` of a field (`field`) or an action at
-/// `place` (the "Not measured" line of its header); any other operator keeps main's way. A field on a Card: Visible and
-/// Editable with every operator (VisibleDivTrue_Card_OpenView_ReadsYesFrom29, VisibleSlashZero_, VisibleModFalse_,
-/// VisibleTimesFalse_, VisiblePlusFalse_, VisibleMinusFalse_Card_OpenView_ReadsYesFrom29; EditableDivZero_, EditableSlashZero_,
-/// EditableModTrue_, EditableTimesTrue_, EditablePlusTrue_, EditableMinusTrue_Card_OpenEdit_RaisesParseError), Enabled with
-/// div, * and + (EnabledDivZero_, EnabledTimesTrue_, EnabledPlusTrue_Card_OpenEdit_RaisesParseError). A field in a List
-/// repeater: Visible with div and + (VisibleDivTrue_, VisiblePlusTrue_ListRepeater_OpenView_ReadsNoFrom29), Editable with div
+/// The binary operators corpus pull request 1706 has a cell for, for property `prop` of a field (`field`) or an action
+/// at `place` (the "Not measured" line of its header); any other operator keeps main's way. A field on a Card: Visible
+/// and Editable with every operator (VisibleDivTrue_Card_OpenView_ReadsYesFrom29, VisibleSlashZero_, VisibleModFalse_,
+/// VisibleTimesFalse_, VisiblePlusFalse_, VisibleMinusFalse_Card_OpenView_ReadsYesFrom29; EditableDivZero_,
+/// EditableSlashZero_, EditableModTrue_, EditableTimesTrue_, EditablePlusTrue_,
+/// EditableMinusTrue_Card_OpenEdit_RaisesParseError), Enabled with div, * and + (EnabledDivZero_, EnabledTimesTrue_,
+/// EnabledPlusTrue_Card_OpenEdit_RaisesParseError). A field in a List repeater: Visible with div and +
+/// (VisibleDivTrue_, VisiblePlusTrue_ListRepeater_OpenView_ReadsNoFrom29), Editable with div
 /// (EditableDivTrue_ListRepeater_OpenEdit_RaisesParseError), Enabled with + (EnabledPlusTrue_ListRepeater_OpenEdit_
 /// RaisesParseError). An action of a Card: Enabled with + (EnabledActionPlus_Card_OpenEdit_RaisesParseError).
 fn measured_ops(prop: &str, place: Place, field: bool) -> &'static [ir::ArithOp] {
@@ -331,10 +395,10 @@ fn measured_ops(prop: &str, place: Place, field: bool) -> &'static [ir::ArithOp]
 }
 
 /// Whether routine `routine` of `object`, a control expression, has only the forms every cell's has: literals, page
-/// variables and fields of Rec, a unary minus, arithmetic and comparisons. A call (also one without parentheses, which the
-/// client scan cannot see), a builtin, `in`, `not`, `and`, `or`, `xor`, a field of another record or anything else is not
-/// measured.
-fn reads_only(engine: &crate::Engine, object: usize, routine: usize) -> bool {
+/// variables and fields of Rec of the cells' kind (`is_cell_field`), a unary minus, arithmetic and comparisons. A call
+/// (also one without parentheses, which the client scan cannot see), a builtin, `in`, `not`, `and`, `or`, `xor`, a
+/// field of another record or anything else is not measured.
+fn reads_only(engine: &crate::Engine, object: usize, routine: usize, cell_field: &dyn Fn(usize) -> bool) -> bool {
     use ir::BinOp::*;
     let o = &engine.program.objects[object];
     let mut plain = true;
@@ -342,7 +406,9 @@ fn reads_only(engine: &crate::Engine, object: usize, routine: usize) -> bool {
         plain &= match e {
             ir::Expr::Const(_) | ir::Expr::Convert(..) | ir::Expr::Unary(ir::UnOp::Neg, _) => true,
             ir::Expr::Load(ir::Place::Global(_)) => true,
-            ir::Expr::Load(ir::Place::Field(rec, _)) => matches!(**rec, ir::Place::Global(g) if Some(g) == o.rec_slot),
+            ir::Expr::Load(ir::Place::Field(rec, f)) => {
+                matches!(**rec, ir::Place::Global(g) if Some(g) == o.rec_slot) && cell_field(*f)
+            }
             ir::Expr::Binary(op, ..) => {
                 matches!(op, Add | Sub | Mul | Div | IntDiv | Mod | Eq | Ne | Lt | Le | Gt | Ge)
             }
@@ -357,9 +423,25 @@ fn arithmetic_on(c: &ir::Control, prop: &str) -> bool {
     c.client_arithmetic.iter().any(|e| e.prop == prop)
 }
 
+/// The page properties the cells' pages state (pages 82001-82053 of ControlExpressionArithmetic.al).
+const CELL_PAGE_PROPERTIES: &[&str] = &["pagetype", "sourcetable", "applicationarea", "usagecategory"];
+
+/// The table properties the cells' table states (table 82000).
+const CELL_TABLE_PROPERTIES: &[&str] = &["dataclassification"];
+
+/// Whether field `f` is of the kind the cells' controls are bound to and read: an Integer or a Text[30], with no
+/// property (no FlowField, FlowFilter, InitValue...).
+fn is_cell_field(f: &ir::Field) -> bool {
+    matches!(
+        f.ty,
+        al_builtins::value::RtType::Integer | al_builtins::value::RtType::Text(Some(30))
+    ) && f.properties.is_empty()
+}
+
 /// The error of an open the client compile fails: code Expression:Parse. BC's text quotes the expression as its client
-/// rewrites it, by a rule no cell pins, so `GetLastErrorText` refuses.
-fn parse_error() -> Signal {
+/// rewrites it, by a rule no cell pins, so `GetLastErrorText` refuses. Page `st` notes that its open failed this way.
+fn parse_error(st: &St) -> Signal {
+    st.borrow_mut().client_arithmetic_parse_failed = true;
     Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
         "Expression:Parse",
         "control-expr-arithmetic",

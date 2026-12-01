@@ -50,3 +50,10 @@ Repro Entry Tests::ListVisibleDividesByZero_OpensAndControlIsHidden	REFUSED an e
 Repro Entry Tests::ListVisibleDividesByZero_OpensAndControlIsHidden	REFUSED an error out of the control expression with a binary arithmetic operator	28
 Repro Entry Tests::RunModal_VisibleDividesByZero_ShowsAndSavesTheRow	REFUSED an error out of the control expression with a binary arithmetic operator	27
 Repro Entry Tests::RunModal_VisibleDividesByZero_ShowsAndSavesTheRow	REFUSED an error out of the control expression with a binary arithmetic operator	28
+# Review round 5 of PR 9710. A SourceTableView is no fact of the cells: main's way (on BC 29.1 the Visible reads Yes, the Editable fails OpenEdit with Expression:Parse).
+Repro Arith Neighbors::VisibleDivZero_CardSourceTableView_ReadsYes	REFUSED an error out of the control expression with a binary arithmetic operator
+# Before 29 the test before it is refused mid-run, so its failure is not trusted.
+Repro Arith Neighbors::EditableDivOne_CardSourceTableView_OpenEditRaisesParseError	REFUSED an earlier test of this codeunit was refused while it ran	27
+Repro Arith Neighbors::EditableDivOne_CardSourceTableView_OpenEditRaisesParseError	REFUSED an earlier test of this codeunit was refused while it ran	28
+# An error of the open before the client compile fails it: BC 29.1 raises the row trigger's own error at OpenEdit, main closes the page; no cell has it, refused.
+Repro Arith Neighbors::EditableDivOne_CardTriggerError_OpenEditRaisesTheTriggerError	REFUSED an error of the open before the client compile
