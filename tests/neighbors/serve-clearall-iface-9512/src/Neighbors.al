@@ -559,6 +559,7 @@ codeunit 91110 "NI T 91110"
         S.Dirty();
         TU := Free;
         TU.SetN(9);
+        Clear(Free); // TU is then the only holder of the instance
         ClearAll();
         Observer.Observe('store', S.State());
         Observer.Expect('store', 'Store[0|myself 0|iv 0]');
