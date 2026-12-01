@@ -46,7 +46,9 @@ pub struct JsonCell {
     /// A value whose content is not pinned: any use of it is refused with this text.
     pub unpinned: Option<&'static str>,
     /// The null `handle_of` wrote into a never-assigned JsonToken on first use. It is not an assignment: a search
-    /// (`search_eq`) refuses it. Every assignment (`ReadFrom`, `Get`, a copy) replaces the cell and so clears it.
+    /// (`search_eq`) refuses it, also as a child. A copy keeps it (`deep_clone`: `Clone`, `Add`, `Insert`, `Set`, `Replace`);
+    /// a shared handle (`T2 := T`, `AsValue`) shares it. Only an assignment that builds a new cell (`ReadFrom`, `SetValue`
+    /// on an attached value) or a node read from text has no mark. `search_eq` is its only reader.
     pub lazy_token_null: bool,
 }
 
@@ -179,6 +181,10 @@ fn deep_clone(h: &Handle) -> Handle {
         JsonNode::Array(kids) => JsonNode::Array(kids.iter().map(deep_clone).collect()),
     });
     let out = new_handle(node);
+    // A copy (`Clone`, the copy `attachable` makes) of the null `handle_of` wrote keeps the mark: it is not an assignment.
+    if let (LibraryValue::Json(from), LibraryValue::Json(to)) = (&*h.borrow(), &mut *out.borrow_mut()) {
+        to.lazy_token_null = from.lazy_token_null;
+    }
     adopt_children(&out);
     out
 }

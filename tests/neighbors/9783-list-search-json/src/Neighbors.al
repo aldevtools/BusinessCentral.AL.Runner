@@ -229,6 +229,69 @@ codeunit 50483 "NLJ Neighbors"
         Check(Format(L.Contains(T.AsValue())), 'Yes');
     end;
 
+    // Review of PR 9804 round 4: a copy (Clone, Add into an object or array) of a never-assigned token keeps its mark.
+    [Test]
+    procedure Token_CloneOfUnassignedToken_TwoClones_StillRefused()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+    begin
+        L.Add(T.Clone());
+        Check(Format(L.Contains(T.Clone())), 'Yes');
+    end;
+
+    [Test]
+    procedure Token_CloneOfUnassignedToken_AgainstReadNull_StillRefused()
+    var
+        L: List of [JsonToken];
+        N: JsonToken;
+        T: JsonToken;
+    begin
+        N.ReadFrom('null');
+        L.Add(N);
+        Check(Format(L.IndexOf(T.Clone())), '1');
+    end;
+
+    [Test]
+    procedure Value_AsValueOfCloneOfUnassignedToken_StillRefused()
+    var
+        L: List of [JsonValue];
+        N: JsonValue;
+        T: JsonToken;
+    begin
+        N.ReadFrom('null');
+        L.Add(N);
+        Check(Format(L.IndexOf(T.Clone().AsValue())), '1');
+    end;
+
+    [Test]
+    procedure Object_HoldsUnassignedToken_AgainstReadNull_StillRefused()
+    var
+        L: List of [JsonObject];
+        O1: JsonObject;
+        O2: JsonObject;
+        T: JsonToken;
+    begin
+        O1.Add('k', T);
+        O2.ReadFrom('{"k":null}');
+        L.Add(O2);
+        Check(Format(L.Contains(O1)), 'Yes');
+    end;
+
+    [Test]
+    procedure Array_HoldsUnassignedToken_AgainstReadNull_StillRefused()
+    var
+        L: List of [JsonArray];
+        A1: JsonArray;
+        A2: JsonArray;
+        T: JsonToken;
+    begin
+        A1.Add(T);
+        A2.ReadFrom('[null]');
+        L.Add(A2);
+        Check(Format(L.Contains(A1)), 'Yes');
+    end;
+
     [Test]
     procedure Value_UndefinedSameHandle_StillRefused()
     var

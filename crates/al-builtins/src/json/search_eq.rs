@@ -4,7 +4,7 @@
 //! cells below cite its lines. Every pair no cell measures answers `None`, and the search refuses as main did.
 //! Entry: `list_search_equal`.
 
-use super::{Handle, JsonNode, Scalar, handle_of};
+use super::{Handle, JsonCell, JsonNode, Scalar, handle_of};
 use crate::library_kind::LibraryKind as K;
 use crate::native::Signal;
 use crate::value::{LibraryValue, Value};
@@ -52,6 +52,19 @@ fn assigned(v: &Value) -> bool {
     }
 }
 
+/// A cell whose content the cells measure: pinned, and not the null `handle_of` wrote into a never-assigned JsonToken or a
+/// copy of it (`JsonCell::lazy_token_null`; a child of an object or array too, no cell holds one).
+fn measured_cell(c: &JsonCell) -> bool {
+    matches!(
+        c,
+        JsonCell {
+            unpinned: None,
+            lazy_token_null: false,
+            ..
+        }
+    )
+}
+
 /// The states the cells measure: an object, an array, null or a typed value. An undefined value, a raw number and an
 /// infinite value are refused ("an undefined or infinite value" in the text), also against themselves.
 fn served_state(h: &Handle) -> bool {
@@ -75,7 +88,7 @@ fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
     let (LibraryValue::Json(x), LibraryValue::Json(y)) = (&*x, &*y) else {
         return None;
     };
-    if x.unpinned.is_some() || y.unpinned.is_some() {
+    if !(measured_cell(x) && measured_cell(y)) {
         return None;
     }
     use JsonNode::{Array, Object, Scalar as S};
@@ -110,7 +123,7 @@ fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
 /// a Decimal, a Boolean or a nested array in either has no cell: the pair answers `None`.
 fn measured_lengths(shorter: &[Handle], longer: &[Handle]) -> bool {
     let element = |h: &Handle| match &*h.borrow() {
-        LibraryValue::Json(c) if c.unpinned.is_none() => match &c.node {
+        LibraryValue::Json(c) if measured_cell(c) => match &c.node {
             JsonNode::Scalar(Scalar::Val(Value::Integer(_) | Value::BigInteger(_))) => Some(false),
             JsonNode::Scalar(Scalar::Null) => Some(true),
             _ => None,
@@ -132,7 +145,7 @@ fn node_eq(a: &Handle, b: &Handle) -> Option<bool> {
     let (LibraryValue::Json(x), LibraryValue::Json(y)) = (&*x, &*y) else {
         return None;
     };
-    if x.unpinned.is_some() || y.unpinned.is_some() {
+    if !(measured_cell(x) && measured_cell(y)) {
         return None;
     }
     match (&x.node, &y.node) {
@@ -292,6 +305,35 @@ mod tests {
         assert_eq!(list_search_equal(&as_value, &as_value.clone()).unwrap(), None);
         assert_eq!(
             list_search_equal(&child("null", K::JsonValue), &as_value).unwrap(),
+            None
+        );
+        // A copy keeps the mark: a clone (`Clone`, and the copy `Add` makes of a value) against a read null, and an object
+        // or array that holds the copy against one read with a null in its place.
+        let cloned = Value::Library(K::JsonToken, super::super::deep_clone(h));
+        assert_eq!(list_search_equal(&null_token, &cloned).unwrap(), None);
+        assert_eq!(list_search_equal(&cloned, &cloned.clone()).unwrap(), None);
+        let held = |container: Value| {
+            let Value::Library(_, ch) = &container else {
+                unreachable!()
+            };
+            let kid = super::super::attach(ch, h.clone());
+            super::super::with_node(ch, |n| match n {
+                JsonNode::Object(fields) => fields.push(("k".into(), kid)),
+                JsonNode::Array(items) => items.push(kid),
+                JsonNode::Scalar(_) => unreachable!(),
+            });
+            container
+        };
+        let held_by_object = held(obj("{}"));
+        assert_eq!(list_search_equal(&obj(r#"{"k":null}"#), &held_by_object).unwrap(), None);
+        let held_by_array = held(child("[]", K::JsonArray));
+        assert_eq!(
+            list_search_equal(&child("[null]", K::JsonArray), &held_by_array).unwrap(),
+            None
+        );
+        // The shorter-array cell ([] against [null]) is not served either when the null is the copy.
+        assert_eq!(
+            list_search_equal(&child("[]", K::JsonArray), &held_by_array).unwrap(),
             None
         );
         // Two read null tokens stay served (the cell is an assignment, not a touch).
