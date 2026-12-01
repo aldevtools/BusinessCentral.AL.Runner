@@ -147,7 +147,7 @@ impl RootRun<'_> {
         session.set_company(company_name);
         // The root ran AL code: its commit sends first and is refused where a send is not measured, so the root stopped.
         let why = why.or_else(|| {
-            let reason = crate::install::commit_after_install_code(session).err()?;
+            let reason = crate::install::commit_after_ran_code(session).err()?;
             Some((reason.clone(), reason))
         });
         match why {

@@ -618,9 +618,10 @@ pub(crate) fn run_apps_under_test(
     // The test session does not see the SingleInstance state of the install run (corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted, fact 6).
     session.reset_single_instances();
     session.end_install_session_setups();
-    // Install code ran: the commit sends first. Refused, it leaves the rows it would send unknown (not committed, so rolled back).
-    let pending = session.pending_insert_tables();
-    if let Err(why) = commit_after_install_code(session) {
+    // Install code ran: the commit sends first. Refused, the rollback takes back every write since the last commit, of any table
+    // (`tables_rolled_back_since(0)`), so the rows it would send and the other writes are unknown.
+    if let Err(why) = commit_after_ran_code(session) {
+        let pending = session.store_mut().tables_rolled_back_since(0);
         session.rollback_transaction();
         skipped.push(al_vm::SkippedInstall::new(
             pending,
@@ -2124,8 +2125,8 @@ fn run_and_commit_routine(
     }
 }
 
-/// The commit after install code ran (`commit_world`): why it is refused, when it is.
-pub(crate) fn commit_after_install_code(session: &mut Session) -> Result<(), String> {
+/// The commit after AL code ran (`commit_world`), install code or any other step of the runner: why it is refused, when it is, whatever the signal.
+pub(crate) fn commit_after_ran_code(session: &mut Session) -> Result<(), String> {
     session.commit_world().map_err(|signal| match signal {
         Signal::Unsupported(r) => r.into_reason(),
         other => other.describe(),
@@ -2140,7 +2141,7 @@ pub(crate) fn commit_refused_as_stopped(
     root: (usize, usize),
     (before, mark): (al_vm::CarriedState, u64),
 ) -> Result<(), Stopped> {
-    commit_after_install_code(session).map_err(|why| Stopped {
+    commit_after_ran_code(session).map_err(|why| Stopped {
         why,
         root,
         before,

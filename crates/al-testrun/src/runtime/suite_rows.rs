@@ -162,7 +162,10 @@ fn write_rows(session: &mut Session, runner: usize, object: usize, selected: &[u
     // The page's record: blank but for the suite (`CommandLineTestTool.Page.al:353-375`).
     let rec = session.record_with(lines, &[(1, text(SUITE))]).map_err(refused)?;
     // The rows are there before the run starts, as BcContainerHelper's are.
-    session.commit_transaction();
+    // The setup subscribers and the events of the inserts ran AL code: the commit sends first (`commit_world`) and is refused where
+    // a send is not measured.
+    crate::install::commit_after_ran_code(session)
+        .map_err(|why| format!("writing the test runner's rows was refused: {why}"))?;
     Ok(rec)
 }
 

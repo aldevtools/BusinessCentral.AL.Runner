@@ -1,0 +1,2 @@
+# key	entry
+R9 Tests::A_First	REFUSED the test runner codeunit 89966 "R9 Runner"'s OnBeforeTestRun trigger was refused: a send of rows of R9 Flow that a FlowField or CalcSums aggregates the row version of

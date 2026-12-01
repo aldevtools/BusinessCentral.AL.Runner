@@ -84,13 +84,6 @@ impl Session {
         entry.map(|at| self.send_pending(at, false)).transpose()
     }
 
-    /// The tables of the entries nothing sent yet: what a commit that is refused (`commit_world`) leaves unknown.
-    pub fn pending_insert_tables(&self) -> std::collections::BTreeSet<u32> {
-        (self.tx.open.row_versions.pending_inserts.iter())
-            .map(|p| p.table)
-            .collect()
-    }
-
     /// A Commit sends every pending entry, in the order of their first Insert (RowVersionCommitSend.al:762, :912, :1316-:1382).
     pub(crate) fn send_pending_inserts(&mut self) -> Result<(), Signal> {
         if self.keep_aggregated_main_numbered(None) {

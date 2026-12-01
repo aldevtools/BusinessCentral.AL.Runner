@@ -774,8 +774,8 @@ fn run_codeunit_inner(
                 }
                 Ok(_) => {
                     // OnRun ran AL code: the commit sends first and is refused where a send is not measured, as an OnRun that is refused.
-                    if let Err(Signal::Unsupported(r)) = session.commit_world() {
-                        return Err(on_run_refused(format!("OnRun: {r}")));
+                    if let Err(why) = crate::install::commit_after_ran_code(session) {
+                        return Err(on_run_refused(format!("OnRun: {why}")));
                     }
                     // OnRun ran outside the codeunit isolation of runner 130450: the later codeunits start from what it left,
                     // committed and open, whatever the tests do (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else).
@@ -1006,10 +1006,15 @@ fn run_codeunit_inner(
                         let model = models.get(&r).copied().unwrap_or_default();
                         // TransactionModel::None is handled before the method body: every active
                         // transaction is ended on the way in (codeunits/TestWriteTxTestBoundary.al:
-                        // Test08). Nothing is pending here, because every earlier test ended its
-                        // transaction at its own boundary, so which way it ends is not observable.
+                        // Test08). The runner's steps before the method ran AL code: the commit sends first and is refused where a
+                        // send is not measured, as a refused step (the method does not run).
                         if model == al_vm::TxModel::None {
-                            session.commit_transaction();
+                            if let Err(why) = crate::install::commit_after_ran_code(session) {
+                                runner_refused.get_or_insert_with(|| why.clone());
+                                if reset.is_ok() {
+                                    reset = Err(why);
+                                }
+                            }
                         }
                         session.tx_model = model;
                         session.clear_stop();
