@@ -2,6 +2,9 @@ codeunit 97272 "NBX Tests"
 {
     Subtype = Test;
 
+    var
+        GlobalRep: Report "NBX Word Rpt";
+
     local procedure Check(Got: Text; Expected: Text)
     var
         Mode: Codeunit "NBX Mode";
@@ -109,6 +112,55 @@ codeunit 97272 "NBX Tests"
         ClearLastError();
         TempRow.Data.CreateOutStream(OutS);
         Check(Answer(Rep.SaveAs('', ReportFormat::Pdf, OutS)), 'ok=No, last=Dialog/X5');
+    end;
+
+    // The report variable was used, then cleared before the save: Clear gives it a new instance, which no cell saves through.
+    [Test]
+    procedure Word_ExtOnPreReport_ClearedVariableBoolean_Pdf_NotMeasured()
+    var
+        Mode: Codeunit "NBX Mode";
+        Rep: Report "NBX Word Rpt";
+        TempRow: Record "NBX Row" temporary;
+        OutS: OutStream;
+    begin
+        Rep.Mark();
+        Clear(Rep);
+        Mode.Set(5);
+        ClearLastError();
+        TempRow.Data.CreateOutStream(OutS);
+        Check(Answer(Rep.SaveAs('', ReportFormat::Pdf, OutS)), 'ok=No, last=Dialog/X5');
+    end;
+
+    // The report variable was cleared before any use: no cell clears the variable before the save.
+    [Test]
+    procedure Word_ExtOnPreReport_ClearedUnusedVariableBoolean_Pdf_NotMeasured()
+    var
+        Mode: Codeunit "NBX Mode";
+        Rep: Report "NBX Word Rpt";
+        TempRow: Record "NBX Row" temporary;
+        OutS: OutStream;
+    begin
+        Clear(Rep);
+        Mode.Set(5);
+        ClearLastError();
+        TempRow.Data.CreateOutStream(OutS);
+        Check(Answer(Rep.SaveAs('', ReportFormat::Pdf, OutS)), 'ok=No, last=Dialog/X5');
+    end;
+
+    // A global report variable, used, then reset by ClearAll before the save.
+    [Test]
+    procedure Word_ExtOnPreReport_ClearAllGlobalVariableBoolean_Pdf_NotMeasured()
+    var
+        Mode: Codeunit "NBX Mode";
+        TempRow: Record "NBX Row" temporary;
+        OutS: OutStream;
+    begin
+        GlobalRep.Mark();
+        ClearAll();
+        Mode.Set(5);
+        ClearLastError();
+        TempRow.Data.CreateOutStream(OutS);
+        Check(Answer(GlobalRep.SaveAs('', ReportFormat::Pdf, OutS)), 'ok=No, last=Dialog/X5');
     end;
 
     // An extension that adds a data item as well.
