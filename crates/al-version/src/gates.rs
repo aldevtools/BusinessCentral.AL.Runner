@@ -1797,21 +1797,21 @@ mod tests {
             assert_eq!((at(m).value, at(m).source), (v, Source::Measured), "{m}");
         }
         // An unmeasured major inherits the nearest one at or below it; older than all, the oldest.
-        assert_eq!(at(30).value, true);
+        assert!(at(30).value);
         assert_eq!(
             at(30).source,
             Source::Inherited {
                 from: Key::new(29, u16::MAX, u32::MAX)
             }
         );
-        assert_eq!(at(26).value, false);
+        assert!(!at(26).value);
         assert!(at(26).source.is_inherited());
     }
 
     #[test]
     fn the_getfield_and_other_record_tables_inherit_too() {
-        assert_eq!(getfield_finds_extension_fields(27).value, true);
-        assert_eq!(getfield_finds_extension_fields(28).value, false);
+        assert!(getfield_finds_extension_fields(27).value);
+        assert!(!getfield_finds_extension_fields(28).value);
         let r = getfield_finds_extension_fields(30);
         assert_eq!((r.value, r.source.is_inherited()), (false, true));
         assert_eq!(other_record_option_member_names_confirmed(28).source, Source::Measured);

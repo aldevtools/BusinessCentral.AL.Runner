@@ -108,7 +108,7 @@ mod tests {
     fn the_journal_temp_part_read_follows_the_measured_majors() {
         let at = |v: &str| journal_temp_part_reads_after_refresh(Some(&target(v)));
         assert_eq!((at("27.5").value, at("27.5").source), (false, Source::Measured));
-        assert_eq!(at("28.5").value, false);
+        assert!(!at("28.5").value);
         assert_eq!((at("29.0").value, at("29.0").source), (true, Source::Measured));
         let none = journal_temp_part_reads_after_refresh(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
@@ -120,7 +120,7 @@ mod tests {
     fn the_visible_row_field_read_inherits_the_nearest_major() {
         let r = visible_names_row_field_reads_yes(Some(&target("30.0")));
         assert_eq!((r.value, r.source.is_inherited()), (true, true));
-        assert_eq!(visible_names_row_field_reads_yes(Some(&target("28.5"))).value, false);
+        assert!(!visible_names_row_field_reads_yes(Some(&target("28.5"))).value);
     }
 
     #[test]
