@@ -273,8 +273,6 @@ impl Session {
         closed
     }
 
-    /// Notes that a report method ran on the instance it was called on, or for a `CurrReport` call on the running one
-    /// (`reports/excel_sheets.rs` `report_call`): that instance no longer had only procedure calls since it was made.
     /// Whether a report method ran on `inst` since it was made (`report_methods_ran`).
     pub(crate) fn report_method_ran_on(&self, inst: &Inst) -> bool {
         self.report
@@ -283,6 +281,35 @@ impl Session {
             .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
     }
 
+    /// Whether `inst`, the instance a report variable holds, is the fresh variable the SaveAs cells save through: a local
+    /// declared in the routine whose first use is the SaveAs (corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at
+    /// f19b3ef7: `SRX Mode` Save and SaveStatement :85-122, the `_VariableAssigned_Pdf` tests :569-608). Nothing used it (not
+    /// initialized, no report method ran on it), and no `Clear` or `ClearAll` made it (`report_cleared`): no cell clears the
+    /// variable before the save.
+    pub(crate) fn report_variable_fresh(&self, inst: &Inst) -> bool {
+        !inst.borrow().initialized
+            && !self.report_method_ran_on(inst)
+            && !(self.report.report_cleared.iter()).any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+    }
+
+    /// Notes the report instances `v` holds, the value a `Clear` (`interp.rs` `builtin_write_back`) or a `ClearAll`
+    /// (`slot_default.rs` `cleared_slot_defaults`) left in a variable or an array of them (`report_cleared`).
+    pub(crate) fn note_cleared_reports(&mut self, v: &Value) {
+        match v {
+            Value::Array(a) => a.borrow().iter().for_each(|e| self.note_cleared_reports(e)),
+            Value::Codeunit(rc)
+                if self.engine.program.objects[rc.borrow().object as usize].is_kind(al_ir::ObjKind::Report) =>
+            {
+                let list = &mut self.report.report_cleared;
+                list.retain(|w| w.strong_count() > 0);
+                list.push(Rc::downgrade(rc));
+            }
+            _ => {}
+        }
+    }
+
+    /// Notes that a report method ran on the instance it was called on, or for a `CurrReport` call on the running one
+    /// (`reports/excel_sheets.rs` `report_call`): that instance no longer had only procedure calls since it was made.
     pub(crate) fn note_report_method(&mut self, receiver: Option<Value>, running: &Inst) {
         let inst = match receiver {
             Some(Value::Codeunit(rc)) => rc,
@@ -411,12 +438,7 @@ impl Session {
     /// instance is initialized and no report method ran on it since it was made (`note_report_method`), and the report and
     /// its page are the cells' (`report_page_facts`).
     fn request_page_facts(&self, inst: &Inst, schema: &Schema) -> bool {
-        let methods_ran = self
-            .report
-            .report_methods_ran
-            .iter()
-            .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)));
-        inst.borrow().initialized && !methods_ran && self.report_page_facts(schema)
+        inst.borrow().initialized && !self.report_method_ran_on(inst) && self.report_page_facts(schema)
     }
 
     /// The other report as the cells have it: processing-only, with no SaveValues, no RequestFilterFields and no extension;

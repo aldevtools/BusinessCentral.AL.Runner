@@ -159,6 +159,12 @@ impl Session {
             if let ir::Arg::Ref(p) = a {
                 self.note_by_ref_write(p, f)?;
                 let v = std::mem::replace(slot, Value::Null);
+                if matches!(
+                    id,
+                    al_builtins::builtin_id::ids::SYSTEM_CLEAR_1 | al_builtins::builtin_id::ids::SYSTEM_CLEAR_3
+                ) {
+                    self.note_cleared_reports(&v);
+                }
                 self.native_arg_back(p, v, id, class, f)?;
             }
         }
