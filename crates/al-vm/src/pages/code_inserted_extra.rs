@@ -354,9 +354,10 @@ impl Session {
         let Some((counter, stamp)) = st.borrow().coded_typed_save_at else {
             return Ok(false);
         };
-        let Some(modified) = self.typed_other_rows_modified(st, view)? else {
-            return Ok(false);
-        };
+        // A sequence no cell measures, and a log that ended since the save (a Commit or a rollback), fall back to main's
+        // check, with no modified row (review of al-runner PR 9724, 2026-12-01 04:45Z): a Modify in another company runs as
+        // before (the neighbor NewLine_LaterSetValueModifiesATallyRowOfAnotherCompanyBetweenSaveAndUpdate).
+        let modified = self.typed_other_rows_modified(st, view)?.unwrap_or_default();
         if !self.typed_other_writes_inserted_since(st, counter, view.writes, stamp, &modified)? {
             return Ok(false);
         }
@@ -366,11 +367,12 @@ impl Session {
         Ok(true)
     }
 
-    /// The rows of tables other than the page's that the Modify calls in the write log since the later SetValue's save at
-    /// `view` wrote, each a Modify `other_row_modify_measured` takes, at most three (ListNewLineExtraCodeCodedLaterOtherWrites.al,
-    /// corpus pull request 1714, merged at 21f6bd6f, not pinned yet: two Modify calls of one row through two records and one of a third table :1267, the
-    /// two alone :1282, one of each of two tables :1312, one alone :1342). `None` when the log ended since the save (a Commit or a rollback),
-    /// or a Modify of another table is not one it takes (with RunTrigger true, the neighbor).
+    /// The rows of tables other than the page's that the writes in the write log since the later SetValue's save at `view`
+    /// modified, when those writes, all but inserts, are one of the sequences ListNewLineExtraCodeCodedLaterOtherWrites.al
+    /// (corpus pull request 1714, merged at 21f6bd6f, not pinned yet) makes, by equality (`later_writes_measured`), each a
+    /// Modify `other_row_modify_measured` takes. `None` when the log ended since the save (a Commit or a rollback), or the writes
+    /// are any other sequence (three tables, one record that modifies twice, two rows of one table, another order, a
+    /// ModifyAll after a Modify of that row: SequenceNeighbors.al) or another Modify (with RunTrigger true, Neighbors.al).
     fn typed_other_rows_modified(&mut self, st: &St, view: &SavedView) -> Result<Option<Vec<RowOf>>, Signal> {
         let page_table = self.page_rec(st).borrow().table;
         let Some(writes) = self.tx.writes_since(view.noted_log).map(<[_]>::to_vec) else {
@@ -379,12 +381,16 @@ impl Session {
         let Value::DateTime(opened) = crate::hostvalues::datetime_of_unix_millis(st.borrow().open_stamp) else {
             return Ok(None);
         };
+        let others: Vec<_> = writes
+            .into_iter()
+            .filter(|w| w.kind != crate::state::TxWriteKind::Insert && w.table != page_table)
+            .collect();
+        if !others.is_empty() && !Self::later_writes_measured(&others) {
+            return Ok(None);
+        }
         let mut modified = Vec::new();
-        for write in writes
-            .iter()
-            .filter(|w| w.kind == crate::state::TxWriteKind::Modify && w.table != page_table)
-        {
-            if modified.len() == 3 || !self.other_row_modify_measured(write, page_table, opened)? {
+        for write in &others {
+            if !self.other_row_modify_measured(write, page_table, opened)? {
                 return Ok(None);
             }
             modified.push((write.table, write.pk.clone()));
@@ -645,22 +651,41 @@ impl Session {
     fn other_writes_measured(writes: &[crate::state::TxWrite]) -> bool {
         use crate::state::TxWriteKind::{Modify, ModifyAll};
         let kinds: Vec<_> = writes.iter().map(|w| w.kind).collect();
-        let same_row =
-            |a: &crate::state::TxWrite, b: &crate::state::TxWrite| a.table == b.table && Self::same_key(&a.pk, &b.pk);
-        // Through two records: the two Modify entries keep different record variables (`TxWrite::writer_ref`).
-        let two_records = |a: &crate::state::TxWrite, b: &crate::state::TxWrite| {
-            same_row(a, b)
-                && match (&a.writer_ref, &b.writer_ref) {
-                    (Some(x), Some(y)) => !std::rc::Weak::ptr_eq(x, y),
-                    _ => false,
-                }
-        };
+        let two_records = Self::two_records;
         match writes {
             [_] => kinds == [Modify],
             [a, b] if kinds == [Modify, Modify] => two_records(a, b) || a.table != b.table,
             [a, b, _, _, e] if kinds == [Modify, Modify, ModifyAll, ModifyAll, Modify] => {
                 two_records(a, b) && e.table != a.table
             }
+            _ => false,
+        }
+    }
+
+    /// Whether `a` and `b` modify one row through two records: the two entries keep different record variables
+    /// (`TxWrite::writer_ref`).
+    fn two_records(a: &crate::state::TxWrite, b: &crate::state::TxWrite) -> bool {
+        a.table == b.table
+            && Self::same_key(&a.pk, &b.pk)
+            && match (&a.writer_ref, &b.writer_ref) {
+                (Some(x), Some(y)) => !std::rc::Weak::ptr_eq(x, y),
+                _ => false,
+            }
+    }
+
+    /// Whether `writes` of tables other than the page's after the later SetValue's save are one of the sequences
+    /// ListNewLineExtraCodeCodedLaterOtherWrites.al makes, by equality (review of al-runner PR 9724, 2026-12-01
+    /// 04:45Z), all Modify calls: the Tally row through two records and then a Ledger row :1267, the Tally pair alone
+    /// :1282, one Tally and one Ledger row :1312, one Tally row :1342. The page table's writes take their own check
+    /// (:1297, :1327).
+    fn later_writes_measured(writes: &[crate::state::TxWrite]) -> bool {
+        if writes.iter().any(|w| w.kind != crate::state::TxWriteKind::Modify) {
+            return false;
+        }
+        match writes {
+            [_] => true,
+            [a, b] => Self::two_records(a, b) || a.table != b.table,
+            [a, b, c] => Self::two_records(a, b) && c.table != a.table,
             _ => false,
         }
     }

@@ -16,6 +16,10 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/9655-later-other-w
 /// The neighbor just past the cells, with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-later-other-writes/src/Neighbors.al");
 
+/// The neighbors the review of PR 9724 asks for, each with BC's answer (BC 29.1). The Modify in another company needs a
+/// second company (`flags.txt`), so the neighbor check runs it and this file does not.
+const SEQUENCES: &str = include_str!("../../../../tests/neighbors/9655-later-other-writes/src/SequenceNeighbors.al");
+
 /// Every cell passes: the five writes (the repro), the two Modify calls of one row, one Modify of each of two tables and one
 /// Modify alone
 /// flagged with the new entry; the ModifyAll calls alone modify no other table and take the earlier path.
@@ -40,6 +44,23 @@ fn issue_9655_later_other_writes_cells() {
 fn issue_9655_later_other_writes_neighbors() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NX3 Nb Tests");
     assert_eq!(o.len(), 1);
+    for (name, r, _) in &o {
+        match r {
+            Outcome::NotRun(why) => assert!(
+                why.starts_with("a field of Rec set, a row of another table"),
+                "{name}: {why}"
+            ),
+            _ => panic!("{name}: {r:?}"),
+        }
+    }
+}
+
+/// Three tables, one record that modifies twice, two rows of one table, another order and a ModifyAll after a Modify of
+/// the row keep main's refusal at the Update (review of PR 9724, 2026-12-01 04:45Z).
+#[test]
+fn issue_9724_sequence_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{SEQUENCES}"), "LT NX3 Sequence Nb Tests");
+    assert_eq!(o.len(), 5);
     for (name, r, _) in &o {
         match r {
             Outcome::NotRun(why) => assert!(
