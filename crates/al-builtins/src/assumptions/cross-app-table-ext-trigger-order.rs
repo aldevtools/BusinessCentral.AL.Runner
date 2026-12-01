@@ -4,7 +4,7 @@ CrossAppTableExtTriggerOrder => {
     tests: "No Microsoft test. Outside report: al-runner issue 6924 (a partner suite whose tables have extensions in several apps).",
     probe: "Corpus PR 1812 (open), table-objects/extensions/xrec-insert-delete/XRecPartialDepTests.al (header \"Extensions of different apps run in the order XApp B, D, C\", cells DepSame3_*), and its base corpus PR 1802 (open), XRecMsMultiAppsTests.al (Multi3_* and Multi4_*: XApp B, D, C, then the test app, whose extension ids are lower than XApp B's; Standard Text, Warehouse Class and Special Equipment), identical on 27.5, 28.5 and 29.0 on a local BC.",
     awaiting: Awaiting {
-        issues: &[6924],
+        issues: &[6924, 9785],
         cases: &[r#"corpus-pr1812:"LT XRW Dep Tests""#, r#"corpus-pr1802:"LT XRM Apps Tests""#],
         since: "2026-12-01",
     },
