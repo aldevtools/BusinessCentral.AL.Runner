@@ -1,0 +1,11 @@
+# key	entry
+# A dependency chain (Base <- C1 <- C2) and five partner apps with no dependency path between them, all subscribed to one
+# event that every install raises. Main: the order proof stops at three interacting apps, no test runs. Head (ADR-082):
+# dependency order, independent apps in one fixed list order, each install once; clean passes.
+WIO Tests::ChainInstallsInDependencyOrder	PINNED corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps
+WIO Tests::ChainSubscriberOfAnEarlierAppRunsInALaterInstall	PINNED corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers
+WIO Tests::EveryAppInstalledBeforeTheFirstTest	PINNED corpus:"LT Install Order Subscribers"/TestTime_Subscribers
+WIO Tests::IndependentAppsInstallInTheListOrder	PINNED corpus:"LT Y79 Install Unrelated"/Y79_PerCompany_TriggerSubscribersOfInstalledApps the order of two independent apps is the runner's fixed list order (ADR-082 decision 2, owner 2026-12-01)
+WIO Tests::IndependentAppsInstallOnceEach	PINNED corpus:"LT Y79 Install Unrelated"/Y79_Install_AllInstallCodeRan
+WIO Tests::IndependentSubscriberRunsExactlyWhenItsAppInstalledFirst	PINNED corpus:"LT Y79 Install Unrelated"/Y79_PerCompany_TriggerSubscribersOfInstalledApps
+WIO Tests::SevenSubscribersRunOnTheOneEventInTheTestSession	PINNED corpus:"LT Install Order Subscribers"/TestTime_Subscribers
