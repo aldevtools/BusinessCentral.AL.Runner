@@ -109,6 +109,12 @@ fn after_group1_refusal(o: &Outcome) -> bool {
     matches!(o, Outcome::Fail(r) if r.contains("\nran after refused install code (") && r.contains("with a filter"))
 }
 
+/// Main's refusal stays where the test session's company open runs the subscriber that sets the filter: a refusal there is
+/// no refused step of ADR-083 (it has no roll back), so every test of the codeunit is not run.
+fn refused_at_test_session_open(o: &Outcome) -> bool {
+    matches!(o, Outcome::NotRun(r) if r.contains("before the first test: ") && r.contains("filter group 1"))
+}
+
 // Out of the measured shape, main's refusal stays: a group 1 filter a Company Triggers subscriber set (not an
 // OnAfterLogin subscriber).
 #[test]
@@ -117,7 +123,8 @@ fn a_filter_of_a_company_triggers_subscriber_keeps_mains_refusal() {
         "Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted'",
         SET_BY_RECORD,
     );
-    assert!(after_group1_refusal(&outcome(&a, APP_B)));
+    let o = outcome(&a, APP_B);
+    assert!(refused_at_test_session_open(&o), "{o:?}");
 }
 
 // Out of the measured shape, main's refusal stays: a group 1 filter an "Extension Triggers" install subscriber set (not
@@ -148,7 +155,8 @@ fn a_filter_set_through_a_fieldref_keeps_mains_refusal() {
         LOGIN,
         "var R: RecordRef; F: FieldRef; begin R.Open(60950); R.FilterGroup(1); F := R.Field(2); F.SetRange(false); end;",
     );
-    assert!(after_group1_refusal(&outcome(&a, APP_B)));
+    let o = outcome(&a, APP_B);
+    assert!(refused_at_test_session_open(&o), "{o:?}");
 }
 
 /// App B, whose install code stores the count of A's table `Other`, and a test that expects `n`.
@@ -244,7 +252,7 @@ fn a_filter_of_a_procedure_the_login_subscriber_calls_keeps_mains_refusal() {
     let a = app_a(LOGIN, "var H: Codeunit Helper; begin H.SetIt(); end;")
         + "codeunit 60953 Helper { procedure SetIt() var I: Record Item; begin I.FilterGroup(1); I.SetRange(Blocked, false); I.FilterGroup(0); end; }";
     let o = outcome(&a, APP_B);
-    assert!(after_group1_refusal(&o), "{o:?}");
+    assert!(refused_at_test_session_open(&o), "{o:?}");
 }
 
 /// The tests of `main` (codeunit `T`) on the install baseline of dependency app `dep`, as the baseline cache keeps it:
