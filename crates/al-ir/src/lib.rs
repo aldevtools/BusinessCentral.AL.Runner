@@ -140,16 +140,30 @@ pub const LOGIN_EVENTS: &[(u32, &str, &str)] = &[
     (150, "System Initialization", "onafterlogin"),
 ];
 
-/// Whether `EventSubscriber` attribute text `text` names one of the [`LOGIN_EVENTS`]: its codeunit as `Codeunit::"Name"` or as
-/// the bare id (`Codeunit::<id>` does not compile, corpus PR 1466 must-not-compile 3216), and its event.
+/// "System Initialization".`OnAfterInitialization`, which System Application's "System Initialization Impl." raises from
+/// its Company Triggers `OnCompanyOpen` subscriber, in the install session (corpus PR 1589,
+/// install-upgrade/IsInstallSessionTests.al:65) and in the test session (corpus master IsInstallSessionTests.al:164; corpus
+/// PR 1803, al-testrun `login_init.rs`).
+pub const AFTER_INITIALIZATION: (u32, &str, &str) = (150, "System Initialization", "onafterinitialization");
+
+/// System Application's "System Initialization Impl.", whose Company Triggers `OnCompanyOpen` subscriber raises
+/// [`AFTER_INITIALIZATION`] and whose `OnCompanyOpenCompleted` subscriber raises the login.
+pub const SYSTEM_INITIALIZATION_IMPL: u32 = 151;
+
+/// Whether `EventSubscriber` attribute text `text` names one of the [`LOGIN_EVENTS`] or [`AFTER_INITIALIZATION`]: its
+/// codeunit as `Codeunit::"Name"` or as the bare id (`Codeunit::<id>` does not compile, corpus PR 1466 must-not-compile
+/// 3216), and its event.
 pub fn names_login_event(text: &str) -> bool {
     let t = text.to_lowercase();
     let args: Vec<&str> = t.split(',').map(str::trim).collect();
-    LOGIN_EVENTS.iter().any(|&(id, name, event)| {
-        let publisher = args.get(1).copied().unwrap_or("");
-        (publisher.ends_with(&format!("\"{}\"", name.to_lowercase())) || publisher == id.to_string())
-            && t.contains(event)
-    })
+    LOGIN_EVENTS
+        .iter()
+        .chain([&AFTER_INITIALIZATION])
+        .any(|&(id, name, event)| {
+            let publisher = args.get(1).copied().unwrap_or("");
+            (publisher.ends_with(&format!("\"{}\"", name.to_lowercase())) || publisher == id.to_string())
+                && t.contains(event)
+        })
 }
 
 /// Base Application's app id.

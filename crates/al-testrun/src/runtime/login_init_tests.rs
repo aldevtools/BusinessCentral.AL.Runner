@@ -1,0 +1,242 @@
+// The scans of production code stop at the first `#[cfg(test)]` of a file; a test module in a file of its own starts with one.
+#![cfg(test)]
+//! "System Initialization".`OnAfterInitialization` in the test session (`login_init.rs`, al-runner issue 9910). The
+//! dependency app stands in for System Application's "System Initialization" (150) and "System Initialization Impl."
+//! (151) in the shape of their code: 151's Company Triggers OnCompanyOpen subscriber raises OnAfterInitialization while
+//! it holds IsInProgress() true, after it filled a table (System Application's SetSignupContext fills "Signup Context
+//! Values" there).
+
+use super::*;
+
+const DEP: &str = r#"
+codeunit 150 "System Initialization"
+{
+    procedure IsInProgress(): Boolean var Impl: Codeunit "System Initialization Impl."; begin exit(Impl.IsInProgress()); end;
+    [IntegrationEvent(false, false)] internal procedure OnAfterInitialization() begin end;
+}
+codeunit 151 "System Initialization Impl."
+{
+    SingleInstance = true;
+    var InitializationInProgress: Boolean;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure Init()
+    var SystemInitialization: Codeunit "System Initialization"; SignupContextValues: Record "IE Signup Context Values";
+    begin
+        if SignupContextValues.IsEmpty() then begin
+            SignupContextValues.Init();
+            SignupContextValues.Insert();
+        end;
+        InitializationInProgress := true;
+        SystemInitialization.OnAfterInitialization();
+        InitializationInProgress := false;
+    end;
+    procedure IsInProgress(): Boolean begin exit(InitializationInProgress); end;
+}
+table 1799 "IE Signup Context Values"
+{
+    fields { field(1; "Primary Key"; Code[10]) { } field(2; "Signup Context"; Text[30]) { } }
+}
+"#;
+
+/// The app under test: a SingleInstance counter subscriber (the issue's shape), the subscriber body `body` of a second
+/// one, a manual subscriber codeunit, and two tests: one reads the counter, one reads nothing the raise leaves.
+fn main(body: &str) -> String {
+    format!(
+        r#"
+codeunit 51100 "IE Counter"
+{{
+    SingleInstance = true;
+    var Raised: Integer; Seen: Text;
+    procedure Count(): Integer begin exit(Raised); end;
+    procedure Saw(B: Boolean) begin Seen := Format(B); end;
+    procedure SeenText(): Text begin exit(Seen); end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterInitialization', '', false, false)]
+    local procedure OnAfterInitialization() begin Raised += 1; end;
+}}
+codeunit 51101 "IE Other"
+{{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterInitialization', '', false, false)]
+    local procedure OnAfterInitialization() {body}
+}}
+codeunit 51102 "IE Manual"
+{{
+    EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterInitialization', '', false, false)]
+    local procedure OnAfterInitialization() begin end;
+}}
+codeunit 51110 "IE Tests"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    [Test]
+    procedure CounterReadsOne()
+    var C: Codeunit "IE Counter";
+    begin
+        if C.Count() <> 1 then Error('count %1', C.Count());
+    end;
+    [Test]
+    procedure ReadsNothing()
+    begin
+    end;
+}}
+"#
+    )
+}
+
+const ENTRY: &str = "test-session-after-initialization";
+
+fn run_over(dep: &str, main: &str) -> super::tests::OutcomesAndHits {
+    super::tests::outcomes_and_hits_of_apps(&[("dep", &[], dep), ("main", &["dep"], main)], "IE Tests")
+}
+
+fn run(body: &str) -> super::tests::OutcomesAndHits {
+    run_over(DEP, &main(body))
+}
+
+/// The hits of test `name`.
+fn hits_of(hits: &[(String, Vec<&'static str>)], name: &str) -> Vec<&'static str> {
+    hits.iter()
+        .find(|(t, _)| t == name)
+        .map(|(_, h)| h.clone())
+        .unwrap_or_default()
+}
+
+/// Main's result (the event is not raised): the counter reads 0, and the test that reads nothing is a clean pass.
+fn assert_not_raised((o, hits): super::tests::OutcomesAndHits) {
+    assert_eq!(
+        o,
+        vec![
+            ("CounterReadsOne".to_string(), Outcome::Fail("count 0".to_string())),
+            ("ReadsNothing".to_string(), Outcome::Pass)
+        ],
+        "{hits:?}"
+    );
+    assert!(hits.is_empty(), "{hits:?}");
+}
+
+// The issue's shape (corpus PR 1803, LT IE9 Tests A, the single instance counter).
+#[test]
+fn the_test_session_raises_on_after_initialization_once_before_the_first_test() {
+    let (o, hits) = run("begin end;");
+    assert_eq!(
+        o,
+        vec![
+            ("CounterReadsOne".to_string(), Outcome::Pass),
+            ("ReadsNothing".to_string(), Outcome::Pass)
+        ]
+    );
+    assert_eq!(hits_of(&hits, "CounterReadsOne"), vec![ENTRY], "{hits:?}");
+    assert_eq!(hits_of(&hits, "ReadsNothing"), Vec::<&str>::new(), "{hits:?}");
+}
+
+// Inside the raise "System Initialization".IsInProgress() reads true, in the test false (corpus PR 1803,
+// SiInitEventTests.al, LT IE9 Tests A). The read of the served global flags only the tests that read what the raise
+// left (review of PR 9925, H2): a test that reads nothing of it stays a clean pass.
+#[test]
+fn a_subscriber_that_asks_is_in_progress_reads_true_and_the_test_false() {
+    let src = main(
+        "var S: Codeunit \"System Initialization\"; C: Codeunit \"IE Counter\"; begin C.Saw(S.IsInProgress()); end;",
+    )
+    .replace(
+        "if C.Count() <> 1 then Error('count %1', C.Count());",
+        "if C.SeenText() <> 'Yes' then Error('seen %1', C.SeenText()); if S.IsInProgress() then Error('in progress in the test');",
+    )
+    .replace(
+        "var C: Codeunit \"IE Counter\";\n    begin\n        if C.SeenText",
+        "var C: Codeunit \"IE Counter\"; S: Codeunit \"System Initialization\";\n    begin\n        if C.SeenText",
+    );
+    let (o, hits) = run_over(DEP, &src);
+    assert_eq!(
+        o,
+        vec![
+            ("CounterReadsOne".to_string(), Outcome::Pass),
+            ("ReadsNothing".to_string(), Outcome::Pass)
+        ]
+    );
+    assert_eq!(hits_of(&hits, "CounterReadsOne"), vec![ENTRY], "{hits:?}");
+    assert_eq!(hits_of(&hits, "ReadsNothing"), Vec::<&str>::new(), "{hits:?}");
+}
+
+// Review of PR 9925, H1: a subscriber whose static reach changes session state (here WorkDate) keeps main's result.
+#[test]
+fn a_subscriber_that_sets_work_date_keeps_mains_result() {
+    assert_not_raised(run("begin WorkDate(20300101D); end;"));
+}
+
+// Review of PR 9925, H1: a subscriber that binds a manual subscriber keeps main's result.
+#[test]
+fn a_subscriber_that_binds_a_subscription_keeps_mains_result() {
+    assert_not_raised(run("var M: Codeunit \"IE Manual\"; begin BindSubscription(M); end;"));
+}
+
+// Review of PR 9925, H1: a subscriber refused at lowering keeps main's result.
+#[test]
+fn a_subscriber_refused_at_lowering_keeps_mains_result() {
+    assert_not_raised(run("var v: Text; begin v := Debugger.GetLastErrorText(); end;"));
+}
+
+// Review of PR 9925, H3: a subscriber that reads a table codeunit 151 writes before the raise keeps main's result.
+#[test]
+fn a_subscriber_that_reads_what_151_wrote_before_the_raise_keeps_mains_result() {
+    assert_not_raised(run(
+        "var S: Record \"IE Signup Context Values\"; C: Codeunit \"IE Counter\"; begin if S.Get() then C.Saw(true); end;",
+    ));
+}
+
+// Review of PR 9925, L3: an app under test with a Company Triggers OnCompanyOpen subscriber below codeunit 151 keeps
+// main's result (the order there is not measured).
+#[test]
+fn an_own_company_open_subscriber_below_151_keeps_mains_result() {
+    let src = main("begin end;")
+        + "codeunit 140 \"IE Low Open\" {
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+    local procedure O() begin end; }";
+    assert_not_raised(run_over(DEP, &src));
+}
+
+// Codeunit 151 without its Boolean InitializationInProgress (another shape of System Application) keeps main's result.
+#[test]
+fn codeunit_151_without_its_in_progress_global_keeps_mains_result() {
+    assert_not_raised(run_over(
+        &DEP.replace("InitializationInProgress", "Busy"),
+        &main("begin end;"),
+    ));
+}
+
+// Review of PR 9925, round 4: a subscriber that fails while it runs keeps main's result too (the codeunit opens again
+// on a new session that does not raise the event), so no reader of what the counter left is refused.
+#[test]
+fn a_subscriber_that_fails_keeps_mains_result() {
+    assert_not_raised(run("begin Error('boom'); end;"));
+}
+
+// The static reach does not follow the apps under test's subscribers of a dependency app's event: a session state change
+// made there shows only in the run. The codeunit opens again on a new session without the raise: main's result
+// (login_init.rs `raise`, `install::NotOpened::retry_without_init`).
+fn dependency_event_subscriber_does(body: &str) -> super::tests::OutcomesAndHits {
+    let dep = format!(
+        "{DEP}
+codeunit 152 \"IE Dep Publisher\"
+{{
+    procedure Fire() begin OnFired(); end;
+    [IntegrationEvent(false, false)] procedure OnFired() begin end;
+}}"
+    );
+    let src = main("var P: Codeunit \"IE Dep Publisher\"; begin P.Fire(); end;")
+        + &format!(
+            "codeunit 51103 \"IE Dep Event Subs\" {{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::\"IE Dep Publisher\", 'OnFired', '', false, false)]
+    local procedure OnFired() begin {body} end; }}"
+        );
+    run_over(&dep, &src)
+}
+
+#[test]
+fn a_session_state_change_the_static_reach_does_not_show_keeps_mains_result() {
+    assert_not_raised(dependency_event_subscriber_does("WorkDate(20300101D);"));
+}
+
+#[test]
+fn a_random_reseed_the_static_reach_does_not_show_keeps_mains_result() {
+    assert_not_raised(dependency_event_subscriber_does("Randomize(7);"));
+}

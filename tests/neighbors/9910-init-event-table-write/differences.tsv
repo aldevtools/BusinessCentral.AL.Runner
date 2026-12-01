@@ -1,0 +1,2 @@
+# key	entry
+IE Row Tests::TestReadsTheInitRow	REFUSED Company Triggers OnCompanyOpen(Completed) subscriber codeunit "IE Row Subs".OnAfterInitialization (OnAfterInitialization) writes the database

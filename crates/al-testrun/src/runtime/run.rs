@@ -215,7 +215,7 @@ fn open_company(
     skipped_installs: &[al_vm::SkippedInstall],
     perturb: &crate::stability::Perturb,
     scratch: &Scratch,
-    after_refusal: bool,
+    reopen: crate::install::Reopen,
 ) -> Result<(crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits), crate::install::NotOpened> {
     let (steps, isolation) = (&start.steps, start.steps.isolation);
     if steps.execute {
@@ -224,7 +224,7 @@ fn open_company(
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
-    let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
+    let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, reopen);
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
         LoginPlan::Shared { held: shared, runner } => {
             let thawed = thaw_held(session, &shared);
@@ -283,7 +283,7 @@ fn run_login(
     skipped_installs: &[al_vm::SkippedInstall],
     perturb: &crate::stability::Perturb,
     scratch: &Scratch,
-    after_refusal: bool,
+    reopen: crate::install::Reopen,
 ) -> Result<(crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits), crate::install::NotOpened> {
     let steps = &start.steps;
     let (lowered, isolation, observed, moved) = (steps.lowered, steps.isolation, steps.observed, steps.moved_in);
@@ -293,8 +293,9 @@ fn run_login(
     let (flags, check) = (scratch.flags, scratch.flags.login_replay_check());
     // Al-runner issue 8211: what the login can read, before it runs (the key of a login start, or of the check). Only a
     // raised login can be replayed: a session whose login is not raised takes no key. A retry on a new session
-    // (`Start::again`, `after_refusal`) takes its own key; the call that refused ends at `?` below unnoted, so only the
-    // session that opens the company is checked or recorded.
+    // (`Start::again`, `reopen`) takes its own key; the call that refused ends at `?` below unnoted, so only the
+    // session that opens the company is checked or recorded. An open without OnAfterInitialization (`Reopen::without_init`)
+    // takes no key: its login inputs are those of an open that raises it.
     let raises = || {
         (session.test_object).is_some_and(|t| {
             crate::login::raises(
@@ -302,13 +303,13 @@ fn run_login(
                 lowered,
                 t,
                 crate::login::watched(session, disabled),
-                after_refusal,
+                reopen.own_login,
             )
         })
     };
     // No key (a value with no comparable form, a row with no byte form): the session runs its login, counted below
     // when the login is raised.
-    let (key, no_key) = match (check || (flags.login_replay() && raises()))
+    let (key, no_key) = match (!reopen.without_init && (check || (flags.login_replay() && raises())))
         .then(|| crate::login_replay::Key::of(session, (isolation, scratch.hub), flags, skipped_installs))
     {
         Some(Ok(key)) => (Some(key), None),
@@ -340,7 +341,7 @@ fn run_login(
             // (docs/probes-needed.md, WorkDate row).
             crate::install::login_work_date(&engine, lowered, session)?;
             let wrote =
-                crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, after_refusal)?;
+                crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, reopen)?;
             session.commit_transaction();
             let hits = al_builtins::assumptions::take_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {
@@ -637,12 +638,15 @@ fn run_codeunit_inner(
         },
         baseline,
     };
-    let mut opened = start.open(&mut session, scratch, &perturb, false);
-    // Microsoft's login code refused where only System Application's login memos made it decide (`login::decide`): the
-    // codeunit starts again from a new session, with the apps under test's own login.
-    if opened.as_ref().is_err_and(|not| not.retry_own_login) {
+    let mut reopen = crate::install::Reopen::default();
+    let mut opened = start.open(&mut session, scratch, &perturb, reopen);
+    // An open that ended with a retry (`install::Reopen::after`: Microsoft's login code refused where only System
+    // Application's login memos made it decide, or OnAfterInitialization changed state its static reach did not show): the
+    // codeunit starts again from a new session, opened the other way. Each retry sets one more flag, so this ends.
+    while let Some(next) = opened.as_ref().err().and_then(|not| reopen.after(not)) {
+        reopen = next;
         session = start.again(scratch, moved.as_ref());
-        opened = start.open(&mut session, scratch, &perturb, true);
+        opened = start.open(&mut session, scratch, &perturb, reopen);
     }
     let (skipped_installs, (company_open, company_open_marks)) = match opened {
         Ok(opened) => opened,
@@ -1826,13 +1830,13 @@ impl Start<'_> {
         session: &mut Session,
         scratch: &Scratch,
         perturb: &crate::stability::Perturb,
-        after_refusal: bool,
+        reopen: crate::install::Reopen,
     ) -> Result<Opened, crate::install::NotOpened> {
         let skipped = self.steps.before_login(session, scratch);
         // Company Triggers when the test session opens the company, before the codeunit's OnRun and first test (ADR-046
         // amendment 1, A4 item 10). What the step relied on counts for every test of the session
         // (`mark_test_start_assumptions`).
-        let opened = open_company(self, session, &skipped, perturb, scratch, after_refusal)?;
+        let opened = open_company(self, session, &skipped, perturb, scratch, reopen)?;
         Ok((skipped, opened))
     }
 
