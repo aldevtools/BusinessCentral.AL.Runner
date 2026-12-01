@@ -360,19 +360,18 @@ Status: Accepted (owner, 2026-11-30).
 Install code that reads AllObj (2000000038), AllObjWithCaption (2000000058), CodeUnit Metadata (2000000137) or Feature
 Key (2000000211) sees the test session's rows with the test session's values, for every object type, row kind and
 column, by any read method and with filters on any column. The one exception is the rows of an app not installed yet:
-they are not there. An app with no dependency path to the installing app and no known install order counts as
-installed before it, and a read that keeps one of its rows meets that app, so the order proof of decision 3 also runs
-the other order and refuses when the orders leave different rows (BC shows such a row only when that app installed
-first: corpus PR 1608 AoCheck, Y79InstallUnrelated.al :751-797; corpus PR 1756). Every other read meets the apps of the
-rows it keeps; a Feature Key read meets none.
+they are not there (corpus PR 1608 AoCheck, Y79InstallUnrelated.al :751-797; corpus PR 1756). So one listing serves
+both sessions: the test session's, without the rows of the apps the session has not installed (owner, 2026-12-01: no
+install-only path; with ADR-082 each app installs once in a fixed order, so these reads note nothing to an order proof).
 
 This relaxes hard rule 3 ("an assumption covers only the shapes its evidence measures") for this one area, by the owner's
 decision. Corpus PRs 1608, 1730, 1752, 1756 and 1760 measure parts of it (none in the pinned corpus yet; corpus PR 1760,
 AllObjInstallColumns.al :485-576, measures the Codeunit rows of AllObjWithCaption read by CalcFields in install code);
 the rest is the owner's default. Every test that runs through it is a flagged pass of one registry entry,
-`install-platform-tables-as-session` (al-vm `platform/install_reads.rs`, its one owner). The per-table and per-object-type
-lists that kept unmeasured shapes at main's answer are gone. A read whose rows are not known (a poisoned listing row) and
-a Feature Key read after a Modify of Enabled keep the answer and the footprint of a read outside an install session.
+`install-platform-tables-as-session` (al-vm `platform/installed_rows.rs`, its one owner). The per-table and per-object-type
+lists that kept unmeasured shapes at main's answer are gone. A row whose values are not known (a poisoned listing row)
+refuses a read that touches it, as in the test session; a Feature Key read after a Modify of Enabled keeps the answer of
+a read outside an install session.
 
 When a corpus bump pins one of these probes, the entry stays for the shapes the pin does not measure.
 
