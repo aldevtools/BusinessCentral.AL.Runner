@@ -245,7 +245,7 @@ impl Session {
     }
 
     /// The `Random` state AL code can see: `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence
-    /// itself (`rng`). Read by [`LeftStamp`] and by the install-order trial (`order_trial.rs`).
+    /// itself (`rng`). Read by [`LeftStamp`].
     pub(crate) fn random_state(&self) -> RandomState {
         (
             self.randomized_with_seed,

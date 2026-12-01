@@ -1,0 +1,3 @@
+# key	entry
+# Control: the test method reads and validates itself, the stack of every group A cell (main refuses the copy view read).
+NB HV3 A_ControlInTestMethod_F::A_ControlInTestMethod_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_Validate_Proc_Group0FindFirst, read and Validate in the test method)
