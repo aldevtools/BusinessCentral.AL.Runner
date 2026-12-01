@@ -10,7 +10,6 @@
 
 use crate::Session;
 
-mod install_orders;
 mod shared;
 pub use shared::{NotShared, SharedBaseline};
 
@@ -619,9 +618,6 @@ impl Session {
 
 #[cfg(test)]
 mod blob_tests;
-
-#[cfg(test)]
-mod install_order_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1,6 +1,7 @@
 //! The tests of one area in one binary (ADR-037 item 5): fewer binaries to link. Each module is a file of store/.
 
 mod adhoc_keys_shared_slot;
+mod allobj_in_install;
 mod assigned_audit_fields;
 mod autoinc_non_key;
 mod blob_assign_in_memory_calcfields;
@@ -184,6 +185,7 @@ mod transferfields_cross_app;
 mod transferfields_field_apps;
 mod transferfields_removed_field;
 mod transferfields_removed_field_neighbors;
+mod transferfields_removed_source;
 mod transferfields_size;
 mod truncate_database_delete;
 mod unpinned_record_paths;

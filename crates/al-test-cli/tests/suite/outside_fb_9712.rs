@@ -72,6 +72,7 @@ fn issue_9712_probe_cells() {
         ("TwoMessages_H1First", "MsgH2"),
         ("TwoMessages_H2First", "MsgH1"),
         ("NeitherCalled", "MsgH1,MsgH2"),
+        ("NeitherCalled_H2First", "MsgH2,MsgH1"),
         ("Confirm_YesFirst", "CfmNo"),
         ("Confirm_NoFirst", "CfmYes"),
     ] {
