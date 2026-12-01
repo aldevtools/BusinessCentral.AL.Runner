@@ -92,6 +92,20 @@ pub(crate) struct ConsistentMark {
     after_again: Vec<(bool, SetSite)>,
 }
 
+impl ConsistentMark {
+    /// The addresses (`Weak::as_ptr`) of the variables that called `Consistent(false)` on this mark: the setter, and the
+    /// variable that marked it again when one did.
+    pub(crate) fn markers(&self) -> impl Iterator<Item = *const RefCell<RecordState>> + '_ {
+        let again = (self.state == MarkState::MarkedAgainByAnother).then(|| self.again_by.as_ptr());
+        std::iter::once(self.by.as_ptr()).chain(again)
+    }
+
+    /// No variable but the setter called `Consistent(true)` on this mark: `released_by` names no variable.
+    pub(crate) fn kept_unreleased(&self) -> bool {
+        self.released_by.ptr_eq(&Weak::new())
+    }
+}
+
 /// The record a guarded `Codeunit.Run` hands to OnRun, as the end-of-run check reads it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RunArg {

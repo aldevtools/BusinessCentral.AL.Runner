@@ -103,7 +103,8 @@ fn unmeasured(table: &str) -> String {
 /// method inside the run does not change that, and nor do the two exact sets of uses of the marking variable that the
 /// Microsoft tests measure, and a partner subscriber that only reads a field of the run's record and takes a RecordRef of it.
 /// A partner subscriber that runs a record method (also on the run's own argument) while a mark is held, Modify, Insert or
-/// Get of the variable that marks another table before its own mark,
+/// Get of the variable that marks another table or marks it again before its own mark, a release of GRV Y's mark by a third
+/// variable,
 /// `Modify` on the marking global after its `Consistent`, a lift by another variable, the Post shape with one or three
 /// Commits or with a holder's marks before a Commit, a stream write while a mark is held and every set of uses of the
 /// marking variable but the two exact ones are refused, as on main, each with the refusal of its own table (the Document
@@ -123,7 +124,7 @@ fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
         "Standin_Post_PartnerSubscriberReadsFields",
     ];
     let results = run_all("Microsoft");
-    assert_eq!(results.len(), 46, "{results:?}");
+    assert_eq!(results.len(), 50, "{results:?}");
     let mut wrong = Vec::new();
     for (name, outcome, marks) in &results {
         if served.contains(&name.as_str()) {
@@ -148,7 +149,7 @@ fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
 #[test]
 fn purchase_entries_refuse_the_deep_cells_of_another_publisher() {
     let results = run_all("YN Neighbors");
-    assert_eq!(results.len(), 46, "{results:?}");
+    assert_eq!(results.len(), 50, "{results:?}");
     for (name, outcome, _) in &results {
         assert!(
             matches!(outcome, Outcome::NotRun(why) if why.contains("Consistent(false)")),

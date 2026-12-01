@@ -170,6 +170,46 @@ codeunit 88491 "Partner Purchase Tests"
         ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
     end;
 
+    // Only the second PreventCommit instance's local, which marks GRV Y again, runs Modify before its own mark: refused.
+    [Test]
+    procedure Standin_Doc_Invoice_AgainSetterModifyBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,y2mod,pcloc,item,deferred,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    // Only the second PreventCommit instance's local, which marks GRV Y again, runs Insert before its own mark: refused.
+    [Test]
+    procedure Standin_Doc_Invoice_AgainSetterInsertBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,y2ins,pcloc,item,deferred,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    // Only the second PreventCommit instance's local, which marks GRV Y again, runs Get before its own mark: refused.
+    [Test]
+    procedure Standin_Doc_Invoice_AgainSetterGetBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,y2get,pcloc,item,deferred,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    // A third local releases GRV Y's mark before the second instance's local marks it again: refused.
+    [Test]
+    procedure Standin_Doc_Invoice_YReleasedByAnother()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,y2rel,pcloc,item,deferred,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
     // A partner subscriber reads a field of the run's own record and takes a RecordRef of it while a mark is held: a read is no
     // use, so the run is served, flagged.
     [Test]

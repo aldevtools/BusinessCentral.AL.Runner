@@ -445,29 +445,30 @@ impl Session {
         // Record methods and field writes on variables that never mark, after the run's first mark (`other_vars.rs`): the
         // OV cells measure them on the Order card's Preview path and the Invoice card's Post path only
         // (OV_Preview_* :3082-:4601, OV_Post_* :4618-:6138).
+        // The marks this run ends with: the lifted ones and the open ones, all set inside the run (`start.marks` is empty).
+        let run_marks = || start.lifted.iter().chain(self.tx.open.inconsistent.iter());
         // The two locals of `_AgainLiftedTwoVarsTwoRows` (:2626) each insert their row before they mark (steps `iwa1,iwb2`);
         // `Setters::of` judged what the setters of the lifted marks did before their first mark, so those uses are not
         // uses of other variables.
         let judged: Vec<_> = match lifted {
             Lifted::TwiceOtherTable(_) => start.lifted.iter().map(|m| m.by.as_ptr()).collect(),
-            Lifted::None | Lifted::OnceEndTable { .. } | Lifted::Interleaved { .. } | Lifted::EachBySetter { .. } => {
-                Vec::new()
-            }
+            Lifted::EachBySetter { .. } => run_marks().flat_map(ConsistentMark::markers).collect(),
+            Lifted::None | Lifted::OnceEndTable { .. } | Lifted::Interleaved { .. } => Vec::new(),
         };
         let mut other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
-        // The variables that set the marks this run ends with (the lifted marks and the open ones; all set inside the run,
-        // `start.marks` is empty) ran no use of their own before their first mark in the evidence, but `Init()` of those of a
-        // table other than the lifted one (GRV Y of the deep cells, `Y.Init()` while X's mark is held; the Microsoft tests'
-        // G/L Entry global runs its uses after its mark, `PURCHASE_MARKER_USES`): `other_uses` holds what such a variable ran
-        // before its mark, which the text does not name beyond that `Init()`.
+        // Each variable that set or marked again a mark this run ends with ran no use of its own before its own
+        // `Consistent(false)` in the evidence, but `Init()` of those of a table other than the lifted one (GRV Y of the
+        // deep cells: the local of each of the two `PreventCommit` instances, the first sets Y's mark and the second marks
+        // it again, each after `Y.Init()` while X's mark is held, codeunit 88469 :1045; the Microsoft tests' G/L Entry
+        // global runs its uses after its mark, `PURCHASE_MARKER_USES`): `other_uses` holds what such a variable ran
+        // before its mark. No cell releases a mark the run ends with by another variable.
         if let (Lifted::EachBySetter { .. }, Some(first)) = (lifted, start.lifted.first()) {
-            let marks = start.lifted.iter().chain(self.tx.open.inconsistent.iter());
-            let (lifted_table, other_tables): (Vec<_>, Vec<_>) = marks.partition(|m| m.table == first.table);
-            let vars = |ms: Vec<&ConsistentMark>| ms.iter().map(|m| m.by.as_ptr()).collect::<Vec<_>>();
-            if start
+            let (lifted_table, other_tables): (Vec<_>, Vec<_>) = run_marks().partition(|m| m.table == first.table);
+            let vars = |ms: Vec<&ConsistentMark>| ms.into_iter().flat_map(ConsistentMark::markers).collect::<Vec<_>>();
+            let uses_measured = start
                 .other_uses
-                .is_some_and(|u| u.of(&vars(lifted_table)) != OtherUse::None || u.beyond_init(&vars(other_tables)))
-            {
+                .is_none_or(|u| u.of(&vars(lifted_table)) == OtherUse::None && u.only_init(&vars(other_tables)));
+            if !(uses_measured && run_marks().all(ConsistentMark::kept_unreleased)) {
                 other_use = other_use.max(OtherUse::Unnamed);
             }
         }

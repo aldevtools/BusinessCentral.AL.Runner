@@ -27,9 +27,10 @@ pub(crate) enum OtherUse {
     Unmeasured,
     /// A use of a kind the text of `guarded-run-consistent-preview-purchase` does not name, because it is not a record method
     /// or a field assignment: a write to an OutStream (it reaches a Blob buffer no cell measures), a record assignment,
-    /// `RecordRef.SetTable`, `Evaluate` and a `var` argument's write-back (`BufferWrite`), and a use a variable made before
-    /// its own first mark of a run that lifts by setter: any use, or any but `Init()` for a mark of a table other than the
-    /// lifted one (`OtherUses::of`, `OtherUses::beyond_init`). The purchase entries refuse
+    /// `RecordRef.SetTable`, `Evaluate` and a `var` argument's write-back (`BufferWrite`), a use a variable that sets or
+    /// marks again a mark of a run that lifts by setter made before its own `Consistent(false)`: any use, or any but `Init()`
+    /// for a mark of a table other than the lifted one (`OtherUses::of`, `OtherUses::only_init`), and a release of such a
+    /// run's mark by another variable (`ConsistentMark::kept_unreleased`). The purchase entries refuse
     /// it on every path (`preview_args.rs`, `other_uses_served`); elsewhere it counts as `Unmeasured`.
     Unnamed,
 }
@@ -50,7 +51,7 @@ pub(crate) struct OtherUses {
     named: HashMap<usize, NamedUse>,
 }
 
-/// What one variable did: the highest kind, and whether every use was `Init()` (`OtherUses::beyond_init`).
+/// What one variable did: the highest kind, and whether every use was `Init()` (`OtherUses::only_init`).
 #[derive(Clone, Debug)]
 struct NamedUse {
     var: Weak<RefCell<RecordState>>,
@@ -85,14 +86,15 @@ impl OtherUses {
             .fold(OtherUse::None, |u, n| u.and(n.use_))
     }
 
-    /// Whether a variable at `vars` did any use but `Init()` before its own mark.
-    pub(crate) fn beyond_init(&self, vars: &[*const RefCell<RecordState>]) -> bool {
+    /// Whether every use of the variables at `vars` before their own marks was `Init()` without an argument.
+    pub(crate) fn only_init(&self, vars: &[*const RefCell<RecordState>]) -> bool {
         self.named
             .values()
-            .any(|n| vars.contains(&n.var.as_ptr()) && !n.only_init)
+            .filter(|n| vars.contains(&n.var.as_ptr()))
+            .all(|n| n.only_init)
     }
 
-    /// Every use, but those of the variables at `judged` (`Weak::as_ptr` of a mark's setter).
+    /// Every use, but those of the variables at `judged` (`Weak::as_ptr` of a mark's setter, or of its marker again).
     pub(crate) fn except(&self, judged: &[*const RefCell<RecordState>]) -> OtherUse {
         self.named
             .values()

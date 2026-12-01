@@ -626,12 +626,22 @@ codeunit 88459 "GRV Mode"
         Steps: Text;
         Kind: Text;
         LogText: Text;
+        PreventCalls: Integer;
 
     procedure Set(NewSteps: Text; NewKind: Text)
     begin
         Steps := NewSteps;
         Kind := NewKind;
         LogText := '';
+        PreventCalls := 0;
+    end;
+
+    // Counts the PreventCommit calls that mark GRV Y (one per instance): the steps 'y2mod', 'y2ins', 'y2get' and 'y2rel' act on
+    // the second only.
+    procedure NextPreventCall(): Integer
+    begin
+        PreventCalls += 1;
+        exit(PreventCalls);
     end;
 
     procedure GetSteps(): Text
@@ -1069,8 +1079,34 @@ codeunit 88469 "GRV Preview Handler"
         end;
         if Mode.GetSteps().Contains('yget') then
             Y.Get(1);
+        if Mode.NextPreventCall() = 2 then
+            SecondInstanceSteps(Y);
         Y.Consistent(false);
         CommitPrevented := true;
+    end;
+
+    // The steps 'y2mod', 'y2ins' and 'y2get' (not in the corpus cells): only the second instance's local runs Modify, Insert or
+    // Get after its Init, before it marks GRV Y again. The step 'y2rel': a third local releases GRV Y's mark before the second
+    // instance's local marks it again.
+    local procedure SecondInstanceSteps(var Y: Record "GRV Y")
+    var
+        Y3: Record "GRV Y";
+        Mode: Codeunit "GRV Mode";
+    begin
+        if Mode.GetSteps().Contains('y2mod') then begin
+            Y.Id := 1;
+            Y.Name := 'y1';
+            Y.Modify();
+        end;
+        if Mode.GetSteps().Contains('y2ins') then begin
+            Y.Id := 78;
+            Y.Name := 'y78';
+            Y.Insert();
+        end;
+        if Mode.GetSteps().Contains('y2get') then
+            Y.Get(1);
+        if Mode.GetSteps().Contains('y2rel') then
+            Y3.Consistent(true);
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"GRV E", OnAfterInsertEvent, '', false, false)]
@@ -2139,6 +2175,70 @@ codeunit 88466 "GRV Tests"
         Observer: Codeunit "Probe Observer";
     begin
         LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,yget,pcloc,item,deferred,blf,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_AgainSetterModifyBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,y2mod,pcloc,item,deferred,blf,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_AgainSetterInsertBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,y2ins,pcloc,item,deferred,blf,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_AgainSetterGetBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,y2get,pcloc,item,deferred,blf,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_YReleasedByAnother()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,y2rel,pcloc,item,deferred,blf,bl,err');
         Observer.Expect('run end|text', 'END');
         Observer.Expect('run end|code', 'TestWrapped:Dialog');
         Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
