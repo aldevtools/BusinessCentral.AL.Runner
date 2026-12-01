@@ -242,7 +242,9 @@ mod tests {
         let all = suites.iter().flat_map(|s| &s.cases);
         let total = all.clone().count();
         let failures = all.clone().filter(|c| matches!(c.outcome, Outcome::Fail(_))).count();
-        let skipped = all.filter(|c| matches!(c.outcome, Outcome::NotRun(_) | Outcome::Skipped(_))).count();
+        let skipped = all
+            .filter(|c| matches!(c.outcome, Outcome::NotRun(_) | Outcome::Skipped(_)))
+            .count();
         let mut s = format!(
             "<?xml version='1.0' encoding='utf-8'?>\n<testsuites tests=\"{total}\" failures=\"{failures}\" skipped=\"{skipped}\">\n"
         );
@@ -345,7 +347,9 @@ mod tests {
         let (total, fail, not_run) = (
             all().count(),
             all().filter(|c| matches!(c.outcome, Outcome::Fail(_))).count(),
-            all().filter(|c| matches!(c.outcome, Outcome::NotRun(_) | Outcome::Skipped(_))).count(),
+            all()
+                .filter(|c| matches!(c.outcome, Outcome::NotRun(_) | Outcome::Skipped(_)))
+                .count(),
         );
         let mut s = format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<testsuites tests=\"{total}\" failures=\"{fail}\" errors=\"0\" skipped=\"{not_run}\" time=\"{wall_s:.3}\">\n"

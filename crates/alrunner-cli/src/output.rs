@@ -1089,14 +1089,23 @@ pub(crate) mod tests {
         let refs: Vec<&TestResult> = rs.iter().collect();
         let c = Counts::of(rs.iter());
         assert_eq!((c.total, c.pass, c.fail, c.not_run, c.skipped), (2, 1, 0, 0, 1));
-        assert_eq!(summary_line(&c, false), "Tests: 2 total, 1 passed, 0 failed, 0 not run, 1 skipped");
+        assert_eq!(
+            summary_line(&c, false),
+            "Tests: 2 total, 1 passed, 0 failed, 0 not run, 1 skipped"
+        );
         assert_eq!(exit_code(&c, false), 0);
         let v: serde_json::Value = serde_json::from_str(&json(&refs, 0, 0.0)).unwrap();
-        assert_eq!((v["skipped"].as_u64(), v["notRun"].as_u64(), v["errors"].as_u64()), (Some(1), Some(0), Some(0)));
+        assert_eq!(
+            (v["skipped"].as_u64(), v["notRun"].as_u64(), v["errors"].as_u64()),
+            (Some(1), Some(0), Some(0))
+        );
         assert_eq!(v["tests"][1]["status"], "skipped");
         assert_eq!(v["tests"][1]["message"], "by the runner");
         let x = junit(&refs, None, 0.0, &|_, _| false, &[]);
-        assert!(x.contains("<skipped message=\"by the runner\" />") && x.contains("skipped=\"1\""), "{x}");
+        assert!(
+            x.contains("<skipped message=\"by the runner\" />") && x.contains("skipped=\"1\""),
+            "{x}"
+        );
     }
 
     #[test]

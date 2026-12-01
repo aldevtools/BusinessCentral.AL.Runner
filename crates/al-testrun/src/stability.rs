@@ -1349,7 +1349,9 @@ impl Change {
     /// A pass that became a failure or a failure that became a pass: a finding. A change to or from "not run" is
     /// listed apart (ADR-058 section 6).
     pub fn is_flip(&self) -> bool {
-        ![self.base, self.outcome].iter().any(|k| matches!(k, Kind::NotRun | Kind::Skipped))
+        ![self.base, self.outcome]
+            .iter()
+            .any(|k| matches!(k, Kind::NotRun | Kind::Skipped))
     }
 }
 
