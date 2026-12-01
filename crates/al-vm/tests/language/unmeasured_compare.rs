@@ -36,22 +36,6 @@ codeunit 50334 T
         exit(Format(D.Count()) + '|' + Format(D.Keys().Count()) + '|' + Format(D.Values().Get(1)));
     end;
 
-    procedure TokenList(Member: Integer): Text
-    var
-        L: List of [JsonToken];
-        O: JsonObject;
-        T: JsonToken;
-    begin
-        T := O.AsToken();
-        L.Add(T);
-        case Member of
-            1: exit(Format(L.Contains(T)));
-            2: exit(Format(L.IndexOf(T)));
-            3: exit(Format(L.LastIndexOf(T)));
-            4: exit(Format(L.Remove(T)));
-        end;
-    end;
-
     procedure TextKeys(): Text
     var
         D: Dictionary of [Text, Integer];
@@ -96,17 +80,6 @@ fn a_dictionary_of_xml_keys_that_compares_nothing_keeps_its_answer() {
 }
 
 #[test]
-fn a_search_of_a_list_of_json_tokens_refuses() {
-    for (member, name) in [(1, "Contains"), (2, "IndexOf"), (3, "LastIndexOf"), (4, "Remove")] {
-        let why = refused("TokenList", member);
-        assert!(
-            why.contains(&format!("List.{name}")) && why.contains("JsonToken"),
-            "{member}: {why}"
-        );
-    }
-}
-
-#[test]
 fn a_dictionary_of_text_keys_keeps_its_answers() {
     assert_eq!(text(run_in(SRC, "T", "TextKeys")), "No|Yes|3|No|Yes|1");
 }
@@ -127,16 +100,13 @@ const JSON_KINDS: [(&str, &str); 4] = [
     ("JsonToken", "X := O.AsToken();"),
 ];
 
-// al-runner issue 8173: how BC compares two JSON values is not measured (corpus probe P2): a key compare and a list search
-// refuse for every JSON type.
+// al-runner issue 8173: how BC compares two JSON values as a Dictionary key is not measured: a key compare refuses for every
+// JSON type. A List search is served by corpus PR 1742 (collections/ListSearchJson.al; the corpus cases "List Json Search"
+// are its tests), so it is not here.
 #[test]
-fn a_json_dictionary_key_or_list_search_refuses_when_it_compares() {
+fn a_json_dictionary_key_refuses_when_it_compares() {
     for (ty, make) in JSON_KINDS {
-        for body in [
-            "D.Add(X, 1); exit(Format(D.ContainsKey(X)));",
-            "L.Add(X); exit(Format(L.Contains(X)));",
-            "L.Add(X); exit(Format(L.IndexOf(X)));",
-        ] {
+        for body in ["D.Add(X, 1); exit(Format(D.ContainsKey(X)));"] {
             match json(ty, make, body) {
                 Err(Signal::Unsupported(why)) => assert!(why.contains("not measured"), "{ty} {body}: {why}"),
                 other => panic!("{ty} {body}: {other:?}"),
