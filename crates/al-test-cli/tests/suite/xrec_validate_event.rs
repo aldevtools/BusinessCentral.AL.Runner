@@ -7,7 +7,7 @@ use al_testrun::isolation::TestIsolation;
 
 /// Each test of codeunit `codeunit` in `src`, each run alone (`run_codeunit_each_test_alone`): its outcome (debug form) and the assumptions it ran
 /// through.
-fn run(src: &str, codeunit: &str) -> Vec<(String, String, Vec<Assumption>)> {
+pub(crate) fn run(src: &str, codeunit: &str) -> Vec<(String, String, Vec<Assumption>)> {
     let l = compile(src);
     let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
     let oi = l

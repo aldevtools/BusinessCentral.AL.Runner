@@ -899,4 +899,3 @@ fn issue_8285_factbox_host_trigger_that_changes_rec_is_refused() {
         .expect("the test");
     assert!(matches!(r, Outcome::NotRun(w) if w.contains(UNMEASURED_CODE)), "{r:?}");
 }
-

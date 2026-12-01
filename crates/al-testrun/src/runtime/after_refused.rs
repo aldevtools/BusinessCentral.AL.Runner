@@ -31,21 +31,19 @@ pub(crate) fn line(steps: &[Step]) -> String {
 /// gets the line as its last line; both note their steps in `ran` (their reporter line, `TestResult::ran_after_refused`).
 /// A test that was not run keeps its outcome. Call it while the test's assumption hits are still open (before `take_hits`).
 pub(crate) fn mark(name: &str, outcome: Outcome, steps: &[Step], ran: &mut Vec<(String, Vec<Step>)>) -> Outcome {
-    if steps.is_empty() {
+    if steps.is_empty() || matches!(outcome, Outcome::NotRun(_)) {
         return outcome;
     }
+    assume(Assumption::RanAfterRefusedStep);
+    note(ran, name, steps);
+    with_line(outcome, steps)
+}
+
+/// `outcome` with the reporter line of `steps` as the last line of a failure; a pass or a test not run as it is.
+pub(crate) fn with_line(outcome: Outcome, steps: &[Step]) -> Outcome {
     match outcome {
-        Outcome::Pass => {
-            assume(Assumption::RanAfterRefusedStep);
-            note(ran, name, steps);
-            Outcome::Pass
-        }
-        Outcome::Fail(m) => {
-            assume(Assumption::RanAfterRefusedStep);
-            note(ran, name, steps);
-            Outcome::Fail(format!("{m}\n{}", line(steps)))
-        }
-        not_run => not_run,
+        Outcome::Fail(m) => Outcome::Fail(format!("{m}\n{}", line(steps))),
+        other => other,
     }
 }
 
