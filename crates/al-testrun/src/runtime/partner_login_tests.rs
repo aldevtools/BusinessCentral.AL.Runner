@@ -1019,3 +1019,32 @@ fn a_host_that_takes_the_appended_buffer_refuses() {
         );
     }
 }
+
+// The same buffer as a RecordRef, FieldRef, a Variant holding one, an array element or a procedure's parameter: each shape in
+// a codeunit of its own (a refusal while a test runs marks the later tests of its codeunit), each refused by
+// `holds_marked_buffer`.
+#[test]
+fn a_host_that_takes_a_ref_to_the_appended_buffer_refuses() {
+    let shapes = [
+        "R.GetTable(L); V := R; Page.Run(Page::\"Log Card\", V);",
+        "R.GetTable(L); V := R; Page.RunModal(Page::\"Log Card\", V);",
+        "R.GetTable(L); TakeRef(R);",
+        "R.GetTable(L); F := R.Field(1); V := F; Page.Run(Page::\"Log Card\", V);",
+        "A[1].Insert(); Page.Run(Page::\"Log Card\", A[1]);",
+    ];
+    for shape in shapes {
+        let tests = format!(
+            "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
+            page 60913 \"Log Card\" {{ PageType = Card; SourceTable = \"Log Row\"; layout {{ area(Content) {{ field(Note; Rec.Note) {{ }} }} }} }}
+            codeunit 60912 T {{ Subtype = Test;
+                procedure TakeRef(R: RecordRef) var V: Variant; begin V := R; Page.Run(Page::\"Log Card\", V); end;
+                [Test] procedure Shape() var L: Record \"Log Row\"; A: array[2] of Record \"Log Row\"; R: RecordRef; F: FieldRef; V: Variant; begin L.Insert(); {shape} end; }}"
+        );
+        let (o, _) = run_appends(&tests);
+        assert_eq!(o.len(), 1, "{shape}: {o:?}");
+        assert!(
+            not_run_for(&o[0].1, "AutoIncrement key of a row appended"),
+            "{shape}: {o:?}"
+        );
+    }
+}

@@ -9,6 +9,7 @@
 
 use super::*;
 use al_builtins::builtin_id::BuiltinId;
+use al_builtins::value::LibraryValue;
 
 /// Why the key refuses: the value counts the login's inserts. BC raises the login once in the session
 /// (corpus PR 1758, AutoIncrementAfterLogin.al, `login calls in the session` = 1, not merged); the runner raises it for each
@@ -23,6 +24,25 @@ fn is_appended_key(v: &Value) -> bool {
 /// Whether a field of `rec` holds the mark.
 fn holds_appended_key(rec: &Rec) -> bool {
     rec.borrow().fields.iter().any(is_appended_key)
+}
+
+/// Whether `v` is, or holds, a record buffer with the mark: the one resolver from a value to its buffer. A Record, a RecordRef,
+/// FieldRef, KeyRef, KeyFieldRef or user-name FieldRef share the `Rc` buffer (a Variant holds the same values), and an array
+/// holds any of them in its elements. A new `LibraryValue` that owns a buffer needs an arm here.
+fn holds_marked_buffer(v: &Value) -> bool {
+    match v {
+        Value::Record(r) => holds_appended_key(r),
+        Value::Library(_, h) => match &*h.borrow() {
+            LibraryValue::RecordRef(r)
+            | LibraryValue::FieldRef(r, _)
+            | LibraryValue::KeyFieldRef(r, _)
+            | LibraryValue::KeyRef(r, _)
+            | LibraryValue::UserNameFieldRef { rec: r, .. } => holds_appended_key(r),
+            _ => false,
+        },
+        Value::Array(a) => a.borrow().iter().any(holds_marked_buffer),
+        _ => false,
+    }
 }
 
 impl Session {
@@ -93,9 +113,10 @@ impl Session {
     }
 
     /// Before builtin `id` runs on `args` (`exec/run.rs` `builtin_guards`, the one place the operands of every builtin
-    /// call are bound): a Record that holds the mark, as an argument or a Variant's content, refuses unless `id` only
+    /// call are bound): a value that holds the mark (`holds_marked_buffer`: a Record, RecordRef, FieldRef, KeyRef or an array of them, also as a
+    /// Variant's content) refuses unless `id` only
     /// copies the buffer (the copy keeps the mark): `Record.Copy`, `TransferFields`, `RecordRef.GetTable`, `Clear`. A
-    /// host that takes the record (`Page.Run`, `RunModal`, `SetRecord`, `TestPage.GoToRecord`, `Report`, `XmlPort` and
+    /// host that takes the record or a ref to it (`Page.Run`, `RunModal`, `SetRecord`, `TestPage.GoToRecord`, `Report`, `XmlPort` and
     /// `Query` `SetTableView`, a Codeunit's `Run`) reads its key to open the row. The receiver is gated by the two
     /// functions above.
     pub(crate) fn appended_key_args(&self, id: BuiltinId, args: &[Value]) -> Result<(), Signal> {
@@ -112,10 +133,7 @@ impl Session {
         {
             return Ok(());
         }
-        if args
-            .iter()
-            .any(|v| matches!(v, Value::Record(r) if holds_appended_key(r)))
-        {
+        if args.iter().any(holds_marked_buffer) {
             return unsupported(format!("{}: {APPENDED_KEY}", id.name()));
         }
         Ok(())
