@@ -1,2 +1,3 @@
 # key	entry
 FNN Tests::FieldNo_FreshVariable_OtherHoldsGroup1	ASSUMED fieldno-ignores-global-filter-group-one (corpus PR 1751: FieldNoGlobalFilter.al)
+FNN Tests::FieldNo_FreshVariable_SetRangeAndKeyFilterInGroup1	ASSUMED fieldno-ignores-global-filter-group-one (corpus: FieldNoGlobalFilterForms.al)
