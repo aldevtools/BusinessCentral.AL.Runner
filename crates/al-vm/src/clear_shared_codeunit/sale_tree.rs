@@ -202,7 +202,7 @@ impl Session {
         }];
         let mut singles = Vec::new();
         let mut ref_unmeasured = false;
-        let iface = self.iface_tree(root).then(|| self.tree_levels(root));
+        let iface = self.iface_tree(root);
         let walk = Walk {
             root,
             iface: iface.as_ref(),

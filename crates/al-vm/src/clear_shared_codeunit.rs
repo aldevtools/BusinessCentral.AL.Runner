@@ -876,9 +876,15 @@ impl Session {
             .filter(|s| self.store_cell(o, *s, owner, v, holding, hold, site));
         main.or_else(|| {
             let root = self.sale_tree(owner, store)?;
-            let s = if self.iface_tree(root) { Store::IfaceTree } else { Store::SaleTree };
-            (measured(o, s, holding, hold) && self.sale_tree_as_measured(root, rc, site) && !self.holds_bound_codeunit(v))
-                .then_some(s)
+            let s = if self.iface_tree(root).is_some() {
+                Store::IfaceTree
+            } else {
+                Store::SaleTree
+            };
+            (measured(o, s, holding, hold)
+                && self.sale_tree_as_measured(root, rc, site)
+                && !self.holds_bound_codeunit(v))
+            .then_some(s)
         })
     }
 

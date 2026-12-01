@@ -16,10 +16,12 @@ use super::*;
 
 impl Session {
     /// Whether the tree of root codeunit `root` ([`Session::sale_tree`]) is one of corpus PR 1805: a node fails the node
-    /// rule of PR 1789 ([`Session::sale_node`]) and every node passes [`Session::iface_tree_node`].
-    pub(super) fn iface_tree(&self, root: usize) -> bool {
+    /// rule of PR 1789 ([`Session::sale_node`]) and every node passes [`Session::iface_tree_node`]. Then the level of each
+    /// codeunit of the tree ([`Session::tree_levels`]), else `None`.
+    pub(super) fn iface_tree(&self, root: usize) -> Option<std::collections::BTreeMap<usize, usize>> {
         let levels = self.tree_levels(root);
-        !levels.keys().all(|o| self.sale_node(*o)) && levels.keys().all(|o| self.iface_tree_node(*o, root))
+        (!levels.keys().all(|o| self.sale_node(*o)) && levels.keys().all(|o| self.iface_tree_node(*o, root)))
+            .then_some(levels)
     }
 
     /// Whether codeunit `object` may be a node of a tree of corpus PR 1805: no TableNo and no Label, and, when it implements
@@ -88,8 +90,7 @@ impl Session {
         let slots = &engine.program.objects[owner].globals;
         if tree
             && (globals.iter().zip(slots)).any(|(v, s)| match &s.ty {
-                RtType::List(e) => holds_iface(e),
-                RtType::Dictionary(k, e) => holds_iface(k) || holds_iface(e),
+                RtType::List(_) | RtType::Dictionary(..) => holds_iface(&s.ty),
                 RtType::Variant => matches!(v, Value::Codeunit(_)),
                 _ => false,
             })
@@ -105,18 +106,20 @@ impl Session {
             let object = rc.borrow().object as usize;
             // A leaf has no codeunit global, so the root that `iface_node` reads does not matter for it.
             let leaf = (engine.program.objects[object].globals.iter()).all(|g| matches!(g.ty, RtType::Integer));
+            // `ClearAll` takes a copy of the globals: an instance nothing else holds has two holders.
+            let shared = Rc::strong_count(rc) > 2;
             if reset.contains(&Rc::as_ptr(rc)) {
                 kept.push(i);
-            } else if tree && Rc::strong_count(rc) == 2 && leaf && self.iface_node(object, object) {
+            } else if tree && !shared && leaf && self.iface_node(object, object) {
                 assume(Assumption::ClearAllInterfaceTree);
                 self.reset_once(rc, reset);
                 kept.push(i);
-            } else if tree && Rc::strong_count(rc) == 2 {
+            } else if tree && !shared {
                 return Err(Signal::unsupported(
                     "ClearAll over a codeunit tree that uses interfaces, of a global interface variable that holds a \
                      codeunit with globals other than Integers, in a shape the corpus does not pin",
                 ));
-            } else if tree || Rc::strong_count(rc) > 2 {
+            } else if tree || shared {
                 return Err(Signal::unsupported(
                     "ClearAll of a global interface variable whose codeunit instance another variable shares, in a shape \
                      the corpus does not pin",
