@@ -924,6 +924,7 @@ fn run_codeunit_inner(
             let test_no = test_begins(scratch, session);
             let test_started = std::time::Instant::now();
             let draws_before = session.inherited_random_draws();
+            let carried_before = session.carried_random_draws();
             let bound_before = session.bound_subscriptions();
             let routine = &obj.routines[r];
             let handlers = resolve_handlers(lowered, object, r);
@@ -1221,6 +1222,9 @@ fn run_codeunit_inner(
             // The numbers this test drew from a sequence it did not seed itself: they depend on what earlier tests drew
             // (Tests-SCM-Planning CalcPlanReqWkshForTransferLFLItem: a random end date before a random receipt date).
             let drew = session.inherited_random_draws() > draws_before;
+            // Of those, the numbers the run seed did not restart either (ADR-061): only they depend on an earlier test that
+            // cannot seed the sequence with `Randomize(n)`.
+            let drew_carried = session.carried_random_draws() > carried_before;
             // A test that read or wrote, while it ran, a table a Company Triggers subscriber wrote before the first test
             // (al-runner issue 5641), or one a watched login wrote (`login.rs`): what it found there is not pinned.
             // A read or write of any table an earlier Disabled codeunit left rows in is noted in `leak_hits`, whatever watched
@@ -1256,10 +1260,19 @@ fn run_codeunit_inner(
                     .map(|u| u.step.clone()),
             );
             if matches!(outcome, Outcome::Fail(_)) {
+                let engine = session.engine.clone();
+                let mut index = || {
+                    reach_index
+                        .get_or_insert_with(|| engine.derived(|| ReachIndex::new(&engine.events, lowered)))
+                        .clone()
+                };
                 let failed = unfinished.iter().filter(|u| u.ended == Ended::Failed);
                 steps.extend(
                     failed
-                        .filter(|u| drew || u.bindings.untrusted.iter().any(|b| bound_before.contains(b)))
+                        .filter(|u| {
+                            u.bindings.untrusted.iter().any(|b| bound_before.contains(b))
+                                || (drew && u.drew_for(&engine.events, lowered, &index(), object, drew_carried))
+                        })
                         .map(|u| u.step.clone()),
                 );
             }
@@ -1276,6 +1289,7 @@ fn run_codeunit_inner(
             if let (Some(ended), Outcome::NotRun(why) | Outcome::Fail(why)) = (ended, &outcome) {
                 unfinished.push(Unfinished {
                     step: step_of(&routine.name, ended, why),
+                    routine: r,
                     bindings: left_bindings(session, &bound_before, ended, measured_bindings, sequences.as_ref()),
                     ended,
                 });
@@ -2086,6 +2100,9 @@ struct Unfinished {
     /// The step a later test names in its reporter line.
     step: after_refused::Step,
     ended: Ended,
+    /// The test method (an index into the codeunit's routines); `usize::MAX` for OnRun and a runner step, which never
+    /// end as `Ended::Failed`.
+    routine: usize,
     /// For a failed test: the manual bindings (`BindSubscription`) it made and left alive, for example on a global of the
     /// test codeunit, because it failed before its `UnbindSubscription` (al-runner issue 6924).
     bindings: LeftBindings,
@@ -2106,8 +2123,25 @@ impl Unfinished {
         Unfinished {
             step: after_refused::Step::new("refused OnRun", why),
             ended: Ended::RefusedMidRun,
+            routine: usize::MAX,
             bindings: LeftBindings::default(),
         }
+    }
+
+    /// Whether this failed test can have changed the `Random` numbers a later test drew (main's check, kept by ADR-083
+    /// decision 1 as a flagged failure): its reach draws from or reseeds the sequence, and the later test drew numbers the
+    /// run seed did not restart (`drew_carried`, ADR-061), or any inherited numbers when this test's reach can call
+    /// `Randomize(n)`. The walk of its reach (about 150 ms with Microsoft's apps) runs only for a later failure that drew.
+    fn drew_for(
+        &self,
+        events: &al_vm::events::Registry,
+        lowered: &Lowered,
+        index: &ReachIndex,
+        object: usize,
+        drew_carried: bool,
+    ) -> bool {
+        let facts = test_reach_facts(events, lowered, index, object, self.routine);
+        facts.random() && (drew_carried || facts.seeds_random())
     }
 
     /// A runner step around test `name` that did not run to its end: a refused step for every later test.
@@ -2115,6 +2149,7 @@ impl Unfinished {
         Unfinished {
             step: after_refused::Step::new(&format!("refused runner step around test {name}"), why),
             ended: Ended::RefusedMidRun,
+            routine: usize::MAX,
             bindings: LeftBindings::default(),
         }
     }

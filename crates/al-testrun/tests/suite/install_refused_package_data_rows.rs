@@ -1,7 +1,8 @@
 //! Al-runner issue 7359: an app's install routine calls `NavApp.LoadPackageData` and the load is refused (a data file the
 //! runtime does not read). A test that reads the table through a library codeunit finds no row and raises its own error.
-//! On BC the load runs and the rows exist, so "no row" is not BC's answer: the test is not run, as for the tables a stopped
-//! install writes with a record (al-runner issue 6973, `install_stopped_rows.rs`).
+//! On BC the load runs and the rows exist, so "no row" is not BC's answer: the test runs after the refused install code and
+//! names it (ADR-083 decision 2), as for the tables a stopped install writes with a record (al-runner issue 6973,
+//! `install_stopped_rows.rs`). A dependency app's load stays main's: its table is unseeded and the read is refused.
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::CorpusRuntime;
@@ -102,13 +103,13 @@ fn outcome(app_kind: al_sema::AppKind) -> Outcome {
 
 /// The app is under test: its install runs after the baseline, and the load of its data file is refused.
 #[test]
-fn a_test_that_reads_rows_a_refused_load_package_data_would_have_loaded_is_not_run() {
+fn a_test_that_reads_rows_a_refused_load_package_data_would_have_loaded_names_it() {
     match outcome(al_sema::AppKind::Workspace) {
-        Outcome::NotRun(why) => assert!(
-            why.contains("My Upload Demo File") && why.contains("LoadPackageData of table 50100"),
+        Outcome::Fail(why) => assert!(
+            why.contains("\nran after refused install code (") && why.contains("My Upload Demo File") && why.contains("LoadPackageData of table 50"),
             "{why}"
         ),
-        other => panic!("expected not run, got {other:?}"),
+        other => panic!("expected a failure after the refused install code, got {other:?}"),
     }
 }
 

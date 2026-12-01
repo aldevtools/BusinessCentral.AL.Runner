@@ -185,7 +185,8 @@ fn load_package_data_inserts_the_rows_of_the_data_file_without_the_table_trigger
 fn a_data_file_that_is_not_pinned_is_refused() {
     // A Date before 1753-01-01: the platform raises an install error whose text is not pinned.
     let out = run_with_data(data_file(&[("A1", "alpha", 5, 1_000 * 864_000_000_000, 1)]));
-    assert!(matches!(out, Outcome::NotRun(_)), "{out:?}");
+    // ADR-083 decision 2: the test that reads the table runs after the refused install code and names it.
+    assert!(matches!(&out, Outcome::Fail(m) if m.contains("\nran after refused install code (") && m.contains("LoadPackageData")), "{out:?}");
 }
 
 /// A subscriber to the table's insert events that writes a log row.
@@ -395,7 +396,9 @@ fn a_shared_table_loads_from_the_per_company_part() {
 fn a_per_company_table_from_the_per_database_part_is_refused() {
     let out = run_parts(unguarded(parts_src(false, "OnInstallAppPerDatabase")), "6654");
     match out {
-        Outcome::NotRun(why) => assert!(why.contains("fails the publish"), "{why}"),
+        // ADR-083 decision 2: the reader runs after the refused install code, named in its last line (cut at 120
+        // characters, so the publish error of the reason is not in it).
+        Outcome::Fail(why) => assert!(why.contains("\nran after refused install code (") && why.contains("LoadPackageData of table 50200"), "{why}"),
         other => panic!("{other:?}"),
     }
 }

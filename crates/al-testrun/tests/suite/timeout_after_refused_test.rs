@@ -1,6 +1,5 @@
-//! Al-runner issue 5776: a timeout after a test that did not run to its end is judged as a failure in the same place
-//! is. The time limit stops a test that started from the state the earlier test left, so when that test could have
-//! changed what the stopped test reads, the timeout is not trusted either; otherwise it stays a plain timeout.
+//! Al-runner issue 5776, ADR-083 decision 1: a timeout after a test that did not run to its end keeps its own reason, a
+//! plain timeout; a failure after it stays a failure whose last line names the refused test.
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
@@ -80,14 +79,14 @@ fn a_timeout_reading_what_the_refused_test_can_write_is_not_trusted_like_a_failu
     let rt = run();
     let c = outcome(&rt, "C_ReadsWrittenTimesOut");
     assert!(
-        matches!(&c, Outcome::NotRun(m) if m.contains("refused while it ran")
-            && m.contains(&format!("this timeout is not trusted: {LIMIT}"))),
+        matches!(&c, Outcome::NotRun(m) if m.starts_with(LIMIT)),
         "{c:?}"
     );
     // The failure in the same place, for comparison.
     let d = outcome(&rt, "D_ReadsWrittenFails");
     assert!(
-        matches!(&d, Outcome::NotRun(m) if m.contains("this failure is not trusted")),
+        matches!(&d, Outcome::Fail(m) if m.contains("
+ran after ")),
         "{d:?}"
     );
 }

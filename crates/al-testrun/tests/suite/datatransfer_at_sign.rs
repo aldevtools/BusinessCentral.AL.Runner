@@ -36,6 +36,7 @@ codeunit 50599 "DTA Test"
 "#;
 
 #[test]
+// ADR-083 decision 2: the install code is refused; the test that reads its table runs after it and names it.
 fn datatransfer_at_sign_alone_code_filter_refused() {
     for (filter, named) in [("@", "`@` alone"), ("<>@", "`<>@` alone")] {
         let rt = CorpusRuntime::run_suites_with(
@@ -58,7 +59,7 @@ fn datatransfer_at_sign_alone_code_filter_refused() {
             name: "TheCopyRan".into(),
         });
         assert!(
-            matches!(&o, Outcome::NotRun(w) if w.contains(&format!("DataTransfer with {named} on a Code field as a filter"))),
+            matches!(&o, Outcome::Fail(w) if w.contains("\nran after refused install code (") && w.contains(&format!("DataTransfer with {named} on a Code field"))),
             "{filter}: {o:?}"
         );
     }

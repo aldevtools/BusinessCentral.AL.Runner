@@ -88,6 +88,12 @@ pub(super) fn not_run(o: &Outcome, part: &str) -> bool {
     matches!(o, Outcome::NotRun(m) if m.contains(part))
 }
 
+/// ADR-083 decision 1: a failure after failed test `failed` that left a manual binding this test started with (main's
+/// "left a manual event subscription bound"): it stays a failure and its last line names that failed test.
+pub(super) fn after_failed(o: &Outcome, failed: &str) -> bool {
+    matches!(o, Outcome::Fail(m) if m.contains(&format!("\nran after failed test {failed} (")))
+}
+
 // IsolProbeCommit.Codeunit.al:145-166 (C1-C3) and corpus:"LT SD Isol Commit Error" (E2-E5), runner 61300: under
 // TestIsolation = Function every test is rolled back, the part before its Commit() too, whether it passes or fails.
 const COMMITS: &str = r#"

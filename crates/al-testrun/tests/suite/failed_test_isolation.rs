@@ -4,7 +4,7 @@
 //! SqBindFailed.al, measured on BC 27.5, 28.5 and 29.0 under runners 61301 and 130450 (assertions in SqReader.al). Until a
 //! corpus bump pins them, a test that reads what such a failure left is a flagged pass.
 
-use super::runner_isolation::{not_run, results_on};
+use super::runner_isolation::{after_failed, not_run, results_on};
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
 use al_testrun::isolation::TestIsolation;
@@ -348,11 +348,8 @@ codeunit 50772 "P5 AutoRollback Bind"
 fn a_failure_not_raised_by_the_body_of_an_autocommit_test_keeps_mains_result() {
     let o = cells(NOT_RAISED, TestIsolation::Codeunit);
     clean(&o, "B_UnusedHandlerReads", "OBS missing");
-    for test in ["B_HandlerBindReads", "B_AutoRollbackBindReads"] {
-        assert!(
-            not_run(&row(&o, test).2, "left a manual event subscription bound"),
-            "{test}: {o:?}"
-        );
+    for (test, failed) in [("B_HandlerBindReads", "A_BindsHandlerUnused"), ("B_AutoRollbackBindReads", "A_BindsFails")] {
+        assert!(after_failed(&row(&o, test).2, failed), "{test}: {o:?}");
     }
 }
 
@@ -1100,12 +1097,13 @@ fn a_local_binding_ends_with_its_failed_test_and_the_next_test_can_unbind_a_glob
     flagged(&o, "B_Unbinds", "B unbind=Yes hits=0", BIND);
 }
 
-// Under TestIsolation = Function the binding PR 1465 observed is not asserted: a later failure stays not trusted.
+// Under TestIsolation = Function the binding PR 1465 observed is not asserted: a later failure names the failed test
+// that left it (ADR-083 decision 1).
 #[test]
-fn under_a_function_runner_a_failure_after_a_left_binding_is_still_not_trusted() {
+fn under_a_function_runner_a_failure_after_a_left_binding_names_the_failed_test() {
     let o = repro_8337(TestIsolation::Function);
     let r = row(&o, "StillBoundInSecond");
-    assert!(not_run(&r.2, "left a manual event subscription bound"), "{o:?}");
+    assert!(after_failed(&r.2, "BindInFirst"), "{o:?}");
 }
 
 // Shapes beside the cells of corpus PR 1572 that it does not measure, each answered by main's refusal: the helper's

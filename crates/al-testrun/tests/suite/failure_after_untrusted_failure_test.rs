@@ -1,7 +1,8 @@
-//! A failure judged not trusted is not BC's answer: on BC that test may have passed and left its rows and globals. So a
-//! later failure of the codeunit is not trusted when that test could have changed what the later test reads, as after a
-//! test refused while it ran (its whole static reach counts). A later failure that reads nothing it can change stays a
-//! failure, and a failure after a trusted failure keeps main's result.
+//! ADR-083 decision 1 (it replaces ADR-064's "not trusted" failure): after a test refused before it started, every later
+//! failure of the codeunit is a failure whose last line names that refused test, whatever it reads, also under Function
+//! isolation (decision 3). A failed test is no refused step: a later failure names it only through a manual binding it
+//! left or the `Random` numbers the later test drew. A failure after a plain failure keeps main's result; a later timeout
+//! keeps its own reason.
 
 use al_sema::workspace::AppSource;
 use al_testrun::isolation::TestIsolation;
@@ -295,43 +296,34 @@ fn outcome(rt: &CorpusRuntime, codeunit: u32, name: &str) -> Outcome {
     })
 }
 
-fn not_trusted(o: &Outcome) -> bool {
-    matches!(o, Outcome::NotRun(m) if m.contains("this failure is not trusted"))
+/// The last line names refused test A; `failed` lists the failed tests the line must name as well.
+fn names(o: &Outcome, failed: &[&str]) -> bool {
+    let Outcome::Fail(m) = o else {
+        return false;
+    };
+    m.contains("\nran after refused test A_RefusedBeforeItSetsReady (")
+        && failed.iter().all(|f| m.contains(&format!("failed test {f} (")))
+        && failed.is_empty() != m.contains("failed test ")
 }
 
 #[test]
-fn a_failure_reading_a_row_an_untrusted_failure_would_have_inserted_is_not_trusted() {
+fn every_later_failure_names_the_refused_test_whatever_it_reads() {
     let rt = run();
     let a = outcome(&rt, 50430, "A_RefusedBeforeItSetsReady");
     assert!(matches!(&a, Outcome::NotRun(m) if m.contains("Sleep")), "{a:?}");
-    let b = outcome(&rt, 50430, "B_ChecksReadyThenInserts");
-    assert!(not_trusted(&b), "{b:?}");
-    let c = outcome(&rt, 50430, "C_ReadsTheRow");
-    assert!(
-        not_trusted(&c)
-            && matches!(&c, Outcome::NotRun(m) if m.contains("B_ChecksReadyThenInserts") && m.contains("Untrusted Row")),
-        "{c:?}"
-    );
-}
-
-#[test]
-fn a_failure_reading_a_global_an_untrusted_failure_would_have_set_is_not_trusted() {
-    let rt = run();
-    let b = outcome(&rt, 50431, "B_ChecksReadyThenSetsDone");
-    assert!(not_trusted(&b), "{b:?}");
-    let c = outcome(&rt, 50431, "C_ReadsDone");
-    assert!(
-        not_trusted(&c)
-            && matches!(&c, Outcome::NotRun(m) if m.contains("B_ChecksReadyThenSetsDone") && m.contains("Done")),
-        "{c:?}"
-    );
-}
-
-#[test]
-fn a_failure_that_reads_nothing_the_untrusted_failure_can_change_stays_a_failure() {
-    let rt = run();
-    let d = outcome(&rt, 50430, "D_ReadsAnotherTableFails");
-    assert_eq!(d, Outcome::Fail("real failure".into()));
+    for (cu, test) in [
+        (50430, "B_ChecksReadyThenInserts"),
+        (50430, "C_ReadsTheRow"),
+        (50430, "D_ReadsAnotherTableFails"),
+        (50431, "B_ChecksReadyThenSetsDone"),
+        (50431, "C_ReadsDone"),
+        (50433, "C_ReadsDoneThenSetsThird"),
+        (50433, "D_ReadsThird"),
+        (50436, "C_Fails"),
+    ] {
+        let o = outcome(&rt, cu, test);
+        assert!(names(&o, &[]), "{cu} {test}: {o:?}");
+    }
 }
 
 #[test]
@@ -340,104 +332,49 @@ fn a_failure_after_a_trusted_failure_keeps_its_result() {
     let a = outcome(&rt, 50432, "A_FailsBeforeItInserts");
     assert_eq!(a, Outcome::Fail("real failure".into()));
     let b = outcome(&rt, 50432, "B_ReadsTheRow");
-    assert!(matches!(&b, Outcome::Fail(m) if m.contains("does not exist")), "{b:?}");
+    assert!(matches!(&b, Outcome::Fail(m) if m.contains("does not exist") && !m.contains("\nran after ")), "{b:?}");
 }
 
-/// Under Function isolation each test's rows are rolled back when it ends, also on BC, so a row the untrusted failure would
-/// have inserted is not read by a later test: that later failure keeps main's result (the table part of the reach check
-/// takes the isolation, as for a test refused while it ran).
+/// Decision 3 (owner answer 3): under Function isolation the later failure names the refused test too.
 #[test]
-fn under_function_isolation_a_row_the_untrusted_failure_would_have_inserted_does_not_count() {
+fn under_function_isolation_a_later_failure_names_the_refused_test_too() {
     let rt = run_under(RunOptions {
         isolation: Some(TestIsolation::Function),
         ..RunOptions::default()
     });
-    let b = outcome(&rt, 50430, "B_ChecksReadyThenInserts");
-    assert!(not_trusted(&b), "{b:?}");
     let c = outcome(&rt, 50430, "C_ReadsTheRow");
-    assert!(matches!(&c, Outcome::Fail(m) if m.contains("does not exist")), "{c:?}");
+    assert!(names(&c, &[]), "{c:?}");
 }
 
-/// A chain of two failures judged not trusted: each reason names the test before it once, with that test's own error, and
-/// does not repeat that test's reason.
+/// A later test that draws from the `Random` sequence after a failed test that could draw: its failure also names that
+/// failed test (main's draw check, kept as a mark).
 #[test]
-fn a_chain_of_untrusted_failures_names_each_earlier_failure_once_with_its_own_error() {
+fn a_draw_after_a_failure_that_draws_names_the_failed_test() {
     let rt = run();
-    let c = outcome(&rt, 50433, "C_ReadsDoneThenSetsThird");
-    assert!(
-        matches!(&c, Outcome::NotRun(m) if m.starts_with(
-            "an earlier test of this codeunit failed and its failure is not trusted (B_ChecksReadyThenSetsDone: failed, not trusted (not ready)): "
-        ) && m.ends_with("; this failure is not trusted: done lost")),
-        "{c:?}"
-    );
-    let d = outcome(&rt, 50433, "D_ReadsThird");
-    assert!(
-        matches!(&d, Outcome::NotRun(m) if m.starts_with(
-            "an earlier test of this codeunit failed and its failure is not trusted (C_ReadsDoneThenSetsThird: failed, not trusted (done lost)): "
-        ) && m.contains("Third") && !m.contains("B_ChecksReadyThenSetsDone")),
-        "{d:?}"
-    );
-}
-
-/// A later test that draws from the `Random` sequence after an untrusted failure that could draw: its failure is not
-/// trusted (the untrusted test counts with its whole reach, which includes the draws).
-#[test]
-fn a_draw_after_an_untrusted_failure_that_draws_is_not_trusted() {
-    let rt = run();
-    let b = outcome(&rt, 50434, "B_DrawsThenChecksReady");
-    assert!(not_trusted(&b), "{b:?}");
     let c = outcome(&rt, 50434, "C_DrawsAndFails");
-    assert!(
-        not_trusted(&c)
-            && matches!(&c, Outcome::NotRun(m) if m.contains("B_DrawsThenChecksReady") && m.contains("Random")),
-        "{c:?}"
-    );
+    assert!(names(&c, &["B_DrawsThenChecksReady"]), "{c:?}");
 }
 
-/// An untrusted failure that left a manual binding the later test starts with: the later failure is not trusted, by the
-/// binding reason.
+/// A failed test whose manual binding sits in a global of the test codeunit: the later test starts with it as on BC
+/// (`binding-after-failed-test`, corpus PR 1465), so the later failure names only the refused test.
 #[test]
-fn a_binding_left_by_an_untrusted_failure_makes_a_later_failure_not_trusted() {
+fn a_binding_a_failure_left_in_a_global_names_only_the_refused_test() {
     let rt = run();
-    let b = outcome(&rt, 50435, "B_BindsThenChecksReady");
-    assert!(not_trusted(&b), "{b:?}");
     let c = outcome(&rt, 50435, "C_Fails");
-    assert!(
-        not_trusted(&c)
-            && matches!(&c, Outcome::NotRun(m) if m.contains("B_BindsThenChecksReady") && m.contains("manual event subscription")),
-        "{c:?}"
-    );
-}
-
-/// An untrusted failure whose reach is not fully known: every later failure of the codeunit is not trusted.
-#[test]
-fn an_untrusted_failure_with_an_unknown_reach_makes_every_later_failure_not_trusted() {
-    let rt = run();
-    let b = outcome(&rt, 50436, "B_ChecksReadyThenRunsById");
-    assert!(not_trusted(&b), "{b:?}");
-    let c = outcome(&rt, 50436, "C_Fails");
-    assert!(
-        not_trusted(&c) && matches!(&c, Outcome::NotRun(m) if m.contains("part of its reach is not known")),
-        "{c:?}"
-    );
+    assert!(names(&c, &[]), "{c:?}");
 }
 
 const LIMIT: &str = "the test used more than the time limit of 1 s";
 
-/// A later timeout that reads what the untrusted failure would have set is not trusted; one that reads nothing it can
-/// change stays a plain timeout.
+/// A later timeout keeps its own reason (decision 1: a test refused itself is not run with its own reason).
 #[test]
-fn a_timeout_reading_what_an_untrusted_failure_would_have_set_is_not_trusted() {
+fn a_later_timeout_keeps_its_own_reason() {
     let rt = run_under(RunOptions {
         test_time_limit: Some(std::time::Duration::from_secs(1)),
         ..RunOptions::default()
     });
-    let c = outcome(&rt, 50437, "C_WaitsForDone");
-    assert!(
-        matches!(&c, Outcome::NotRun(m) if m.contains("B_ChecksReadyThenSetsDone")
-            && m.contains(&format!("this timeout is not trusted: {LIMIT}"))),
-        "{c:?}"
-    );
-    let d = outcome(&rt, 50437, "D_WaitsForNothing");
-    assert!(matches!(&d, Outcome::NotRun(m) if m.starts_with(LIMIT)), "{d:?}");
+    for test in ["C_WaitsForDone", "D_WaitsForNothing"] {
+        let o = outcome(&rt, 50437, test);
+        assert!(matches!(&o, Outcome::NotRun(m) if m.starts_with(LIMIT)), "{test}: {o:?}");
+    }
 }

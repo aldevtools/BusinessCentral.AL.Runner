@@ -179,6 +179,11 @@ impl ReachFacts {
     pub fn random(&self) -> bool {
         self.state_writes & state::RANDOM != 0 || self.unknown.is_some()
     }
+
+    /// Whether the reach can reseed the session's `Random` sequence with `Randomize(n)`.
+    pub fn seeds_random(&self) -> bool {
+        self.state_writes & state::RANDOM_SEED != 0 || self.unknown.is_some()
+    }
 }
 
 /// What the reach walk looks up by object: the extensions of a table, page or report, objects by kind and id, the
