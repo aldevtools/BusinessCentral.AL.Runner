@@ -1753,9 +1753,13 @@ impl Session {
     /// al-runner issues 9731 and 9732; no cell touches the action), over fields of Rec with any constants:
     /// `(Rec.<enum field> = <value>) and (Rec.<Integer field> <> <number>)`, false on the new line :553 and true :581;
     /// `(Rec.<enum field> = <value>) or (Rec.<the same field> = <value>)`,
-    /// false :567 and true :595. Three comparisons, an `or` of an enum and an Integer comparison, an `and` of two enum
-    /// comparisons and a variable operand keep main's way (the neighbors, review of al-runner PR 9735, 2026-11-30 16:28Z). A page
-    /// with such an action runs under `list-new-line-extra-code-coded-joined-visible` from its open on.
+    /// false :567 and true :595. The expression may change while the page is open, through Rec or through another record, at
+    /// the landing or at the later SetValue (ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al, corpus pull request 1809,
+    /// open, the cells :564-800, both forms both ways at each of the four; reviews of al-runner PR 9735, 2026-12-01 16:28Z,
+    /// and of corpus pull request 1809, 2026-12-02 00:37Z). Three comparisons, an `or` of an enum and an Integer comparison,
+    /// an `and` of two enum comparisons, an Integer field compared with an enum value and a variable operand keep main's way
+    /// (the neighbors, reviews of al-runner PR 9735, 2026-11-30 and 2026-12-01 16:28Z). A page with such an action runs under
+    /// `list-new-line-extra-code-coded-joined-visible` from its open on.
     pub(super) fn joined_visible(engine: &crate::Engine, object: usize, value: &ir::PropVal) -> bool {
         let ir::PropVal::Routine(r) = value else {
             return false;
@@ -1791,12 +1795,19 @@ impl Session {
                 _ => None,
             }
         };
-        let enum_eq = |e: &ir::Expr| compare(e, ir::BinOp::Eq).filter(|(_, c)| matches!(c, ir::Const::Enum(..)));
-        let integer_ne = |e: &ir::Expr| {
-            compare(e, ir::BinOp::Ne).filter(|(f, c)| {
-                matches!(c, ir::Const::Integer(_))
-                    && table.is_some_and(|t| matches!(t.fields.get(*f).map(|x| &x.ty), Some(RtType::Integer)))
+        // The declared type of field `f` of Rec.
+        let field_ty = |f: usize| table.and_then(|t| t.fields.get(f)).map(|x| &x.ty);
+        // The field is of the constant's enum, as `integer_ne` checks the Integer side (review of al-runner PR 9735, 2026-12-01
+        // 16:28Z): an Integer field compared with an enum value, which BC compiles with warning AL0603, is the neighbor
+        // NewLine_ActionVisibleOrOfAnIntegerFieldComparedWithEnumValues.
+        let enum_eq = |e: &ir::Expr| {
+            compare(e, ir::BinOp::Eq).filter(|(f, c)| {
+                matches!((c, field_ty(*f)), (ir::Const::Enum(value_enum, _), Some(RtType::Enum(field_enum))) if field_enum == value_enum)
             })
+        };
+        let integer_ne = |e: &ir::Expr| {
+            compare(e, ir::BinOp::Ne)
+                .filter(|(f, c)| matches!((c, field_ty(*f)), (ir::Const::Integer(_), Some(RtType::Integer))))
         };
         match Self::exit_expression(engine, object, *r) {
             Some(ir::Expr::Binary(ir::BinOp::And, a, b)) => enum_eq(a).is_some() && integer_ne(b).is_some(),
