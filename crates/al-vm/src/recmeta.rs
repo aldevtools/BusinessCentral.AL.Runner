@@ -7,7 +7,8 @@
 //! runs of `pages/caption_runs.rs`) and refuses a read of the field's caption while its own
 //! expression is on the call stack (al-runner issue 8329). TransferFields: `transfer_fields` walks
 //! the target's fields; `transfer_field` decides a field declared ObsoleteState = Removed on either
-//! side (`removed_pair_measured`, assumption `transferfields-removed-field`, corpus PR 1486) and
+//! side (`removed_pair_measured`, assumptions `transferfields-removed-field`, corpus PR 1486, and
+//! `transferfields-removed-source`, corpus PR 1743) and
 //! `move_field` moves a live field.
 
 use crate::Session;
@@ -1235,16 +1236,16 @@ impl Session {
                             t.fields[pos].id as i32,
                         );
                         // No Message on the ErrorInfo: the collected one says what the uncollected call raises. The
-                        // given Message is pinned (types/PUTestFieldErrorInfo.al:143-166), the empty one is not.
+                        // given Message is pinned (types/PUTestFieldErrorInfo.al:143-166), the empty one is not. An Internal one
+                        // of a measured shape gets the generic text with a correlation id instead (al-builtins errorinfo).
                         if collectible && self.collect_error_if_collecting() {
-                            if al_builtins::errorinfo::message_of(&copy).is_some_and(|m| m.is_empty()) {
+                            let internal = al_builtins::errorinfo::is_internal(info)
+                                && al_builtins::errorinfo::testfield_collect_internal(self, info, &copy, &e.message);
+                            if !internal && al_builtins::errorinfo::message_of(&copy).is_some_and(|m| m.is_empty()) {
                                 al_builtins::assumptions::assume(
                                     al_builtins::assumptions::Assumption::TestfieldErrorinfoEmptyMessageCollected,
                                 );
                                 al_builtins::errorinfo::set_message_of(&copy, &e.message);
-                            } else if al_builtins::errorinfo::is_internal(info) {
-                                // An Internal one may get the generic text with a correlation id (al-builtins errorinfo).
-                                al_builtins::errorinfo::testfield_collect_internal(self, info, &copy);
                             }
                             // The collected error names the record it was raised on: Gen. Jnl.-Check Line's callers match it
                             // with the line (ErrInfo.RecordId in Error Message Management.CollectErrors).
@@ -1722,7 +1723,7 @@ impl Session {
     /// RecordRef: recordref-fieldref/PnD12_RemovedFieldRecordRef.al:80-99,
     /// Counts_AndExistence). For the cells `removed_pair_measured` names,
     /// source and target fields of one app, the field keeps its value on the assumption
-    /// transferfields-removed-field (corpus PR 1486). Any other shape with a removed field keeps main's answer where that
+    /// transferfields-removed-field (corpus PR 1486) or transferfields-removed-source (corpus PR 1743). Any other shape with a removed field keeps main's answer where that
     /// answer cannot depend on the removed field (a skip, or a copy into a removed target field, which no reader sees) and
     /// is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
@@ -1739,15 +1740,14 @@ impl Session {
         let objects = &self.engine.program.objects;
         let same_app = objects[t.object as usize].app == objects[from.object as usize].app
             && self.field_app(t, dp) == self.field_app(from, sp);
-        if same_app
-            && removed_pair_measured(
-                removed,
-                &from.fields[sp].ty,
-                &t.fields[dp].ty,
-                (cx.skip_mismatch, cx.init_pk),
-            )
+        let args = (cx.skip_mismatch, cx.init_pk);
+        let types = (&from.fields[sp].ty, &t.fields[dp].ty);
+        let app = objects[t.object as usize].app;
+        if let Some(entry) = same_app
+            .then(|| removed_pair_measured(removed, types, args, |e| closed_own_enum(objects, e, app)))
+            .flatten()
         {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransferFieldsRemovedField);
+            assume(entry);
             return Ok(None);
         }
         let (_, target_removed) = removed;
@@ -2846,11 +2846,27 @@ struct TransferCall<'a> {
     cross_app: bool,
 }
 
-/// The cells corpus PR 1486 measured with a field declared ObsoleteState = Removed (`(source removed, target removed)`),
-/// source and target fields of one app, identical on BC 27.5, 28.5 and 29.0 (record/TransferFieldsRemovedField.al on corpus
-/// master d66ff75b): nothing raises and the field keeps its value. A cell is the type pair with its Code lengths,
-/// SkipFieldsNotMatchingType and InitPrimaryKeyFields, each as measured; any other cell is not answered here.
+/// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
+/// Removed (`(source removed, target removed)`), source and target fields of one app, or `None` for a cell no probe
+/// measured. Each cell is the type pair (with its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType
+/// and InitPrimaryKeyFields, as measured, identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
 fn removed_pair_measured(
+    removed: (bool, bool),
+    (from, to): (&RtType, &RtType),
+    args: (bool, bool),
+    measured_enum: impl Fn(u32) -> bool,
+) -> Option<Assumption> {
+    if removed_pair_pr1486(removed, from, to, args) {
+        Some(Assumption::TransferFieldsRemovedField)
+    } else if removed == (true, false) && removed_source_pr1743(from, to, args, measured_enum) {
+        Some(Assumption::TransferFieldsRemovedSource)
+    } else {
+        None
+    }
+}
+
+/// The cells corpus PR 1486 measured (record/TransferFieldsRemovedField.al on corpus master d66ff75b).
+fn removed_pair_pr1486(
     (source_removed, target_removed): (bool, bool),
     from: &RtType,
     to: &RtType,
@@ -2881,4 +2897,58 @@ fn removed_pair_measured(
         ),
         (false, false) => false,
     }
+}
+
+/// The cells corpus PR 1743 measured with a removed source field and a live target field
+/// (record/TransferFieldsRemovedOption.al, assumption transferfields-removed-source). `(Skip, InitPk)` as measured:
+/// default (false, true), InitPk false (false, false), Skip (true, true), both (true, false).
+fn removed_source_pr1743(
+    from: &RtType,
+    to: &RtType,
+    (skip, init_pk): (bool, bool),
+    measured_enum: impl Fn(u32) -> bool,
+) -> bool {
+    use RtType as T;
+    let args = (skip, init_pk);
+    match (from, to) {
+        // The same members: every form (:347, :374, :401, :428, :455, :482).
+        (T::Option(a), T::Option(b)) if a[..] == b[..] => true,
+        // The source's members and one more: default, InitPk false, both (:509, :533, :557).
+        (T::Option(a), T::Option(b)) if b.len() == a.len() + 1 && b[..a.len()] == a[..] => {
+            matches!(args, (false, true) | (false, false) | (true, false))
+        }
+        // As many members, the first the same and every other of a name the source lacks (`None,Alpha,Beta` into
+        // `None,Red,Blue`): default, InitPk false (:820, :844).
+        (T::Option(a), T::Option(b)) if b.len() == a.len() && a.first() == b.first() && new_names(a, &b[1..]) => {
+            matches!(args, (false, true) | (false, false))
+        }
+        // Into a Code[10]: default, InitPk false, both (:868, :892, :916).
+        (T::Option(_), T::Code(Some(10))) => matches!(args, (false, true) | (false, false) | (true, false)),
+        // The same Enum, as the probe's (`closed_own_enum`): every form (next to the Option, :347, :374, :401, :428;
+        // alone, :766, :793).
+        (T::Enum(a), T::Enum(b)) => a == b && measured_enum(*a),
+        // Integer into Integer (:581) and Boolean into Integer (:605), InitPk false.
+        (T::Integer | T::Boolean, T::Integer) => args == (false, false),
+        _ => false,
+    }
+}
+
+/// Whether each of `names` matches no member of `members` (names compare without case).
+fn new_names(members: &[String], names: &[String]) -> bool {
+    names
+        .iter()
+        .all(|n| members.iter().filter(|m| m.eq_ignore_ascii_case(n)).count() == 0)
+}
+
+/// The enum facts of PR 1743's "TFO Kind" (TransferFieldsRemovedOption.al:16-18): declared `Extensible = false`, of the
+/// tables' app `app`, and no enumextension of the run extends it.
+fn closed_own_enum(objects: &al_ir::Objects, e: u32, app: u32) -> bool {
+    let head = &objects.heads()[e as usize];
+    let extensible = head
+        .properties
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case("Extensible"));
+    extensible.map(|(_, v)| v.trim().to_ascii_lowercase()) == Some("false".into())
+        && head.app == app
+        && !objects.enum_extended(e as usize)
 }
