@@ -100,13 +100,14 @@ replay: [Stability mode](stability.md).
 | `--stability-print-preset microsoft\|all` | Print a preset as JSON, as a starting point for a config file. |
 | `--stability-replay ID\|VALUES` | Run one variant as a normal run. ID is a variant id from the report (`29.0-w1/3@4271833`) and needs `--stability`. VALUES is a printed list (`"order.methods=reverse workDate.offset=+1Y"`) and needs no config. See [Repeat one variant](stability.md#repeat-one-variant). |
 | `--stability-max N` | The most variants the `matrix` strategy forms. Default 1000. |
-| `--stability-allow-flips` | Exit 0 although a test changed outcome, for report-only runs. |
+| `--stability-allow-flips` | Do not exit 1 because a test changed outcome, for report-only runs. The exit code is then the base variant's, so a test that fails in the base variant still gives exit 1. |
 
-The config's `matrix` axes (`bcVersion`, `country`, `companies`, `environment`)
-cannot be combined with `--bc-version`, `--matrix`, `--country`, `--companies` or
-`--environment`. A config that names a dimension Business Central defines, or one
+A config `matrix` axis cannot be combined with the flag for the same thing: `bcVersion`
+with `--bc-version` or `--matrix`, `country` with `--country` or `--matrix`, `companies`
+with `--companies`, and `environment` with `--environment`. A config that names a dimension Business Central defines, or one
 this build has not built, is refused with exit 2. `--stability` is refused with
-`--affected`, `--recipe`, `--explain`, `serve` and `ALRUNNER_REAL_CLOCK=1`. The
+`--impact-of`, `--affected-from`, `--affected`, `--recipe`, `--explain`, a scratch run (`--execute`), `serve`
+and `ALRUNNER_REAL_CLOCK=1`. The
 dimensions, including `order.installs` (the install order of partner apps that do
 not depend on each other, ADR-082), are listed under
 [Dimensions](stability.md#dimensions).
