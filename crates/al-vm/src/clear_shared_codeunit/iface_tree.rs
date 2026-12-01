@@ -62,7 +62,7 @@ impl Session {
         let (Some(levels), Ok(m)) = (walk.iface, m.try_borrow()) else {
             return false;
         };
-        levels.get(&holder).is_some_and(|l| l + 1 <= MAX_DEPTH) && self.iface_node(m.object as usize, walk.root)
+        levels.get(&holder).is_some_and(|l| *l < MAX_DEPTH) && self.iface_node(m.object as usize, walk.root)
     }
 
     /// `ClearAll()` in `owner` of its Interface globals `ifaces` (slots of `globals` that hold an instance of a codeunit that
