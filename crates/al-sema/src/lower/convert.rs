@@ -255,6 +255,15 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// Marks it for the interface the expression `node` is typed as, when it is an interface variable.
+    fn mark_multi_extends_of(&self, node: &SyntaxNode) -> Result<(), String> {
+        if let Ty::Object(ObjKind::Interface, n) = self.ty_ref(node) {
+            let from = self.resolve_obj(ObjKind::Interface, &n.clone())?;
+            self.mark_multi_extends(from);
+        }
+        Ok(())
+    }
+
     /// Whether codeunit `cu` implements interface `iface`: it lists `iface`, or an interface that
     /// extends it, after `implements` (codeunits/TestInterfaceRuntimeContracts.al:
     /// Interface_ExtendedInterface_IsAndAs: a codeunit that implements `Probe IBar` answers a call
@@ -787,11 +796,7 @@ impl<'a> Lowerer<'a> {
         let name = crate::check::type_name_text(&kids[1]);
         let iface = self.resolve_obj(ObjKind::Interface, &name)?;
         self.mark_multi_extends(iface);
-        if let Ty::Object(ObjKind::Interface, from) = self.ty_ref(&kids[0]) {
-            let from = from.clone();
-            let from = self.resolve_obj(ObjKind::Interface, &from)?;
-            self.mark_multi_extends(from);
-        }
+        self.mark_multi_extends_of(&kids[0])?;
         let objects: Vec<u32> = self.implementers(iface).iter().map(|&cu| cu as u32).collect();
         let value = Box::new(self.expr(&kids[0])?);
         let at = self.expansion(super::localize::Expanded::InterfaceTest {
@@ -846,11 +851,7 @@ impl<'a> Lowerer<'a> {
             if !matches!(self.ty_ref(receiver), Ty::Object(ObjKind::Interface, _)) {
                 return Err("an interface procedure called on something that is not an interface variable".into());
             }
-            if let Ty::Object(ObjKind::Interface, n) = self.ty_ref(receiver) {
-                let n = n.clone();
-                let from = self.resolve_obj(ObjKind::Interface, &n)?;
-                self.mark_multi_extends(from);
-            }
+            self.mark_multi_extends_of(receiver)?;
         } else if !in_default_body {
             return Err("an interface procedure called without a receiver is not lowered yet".into());
         }
