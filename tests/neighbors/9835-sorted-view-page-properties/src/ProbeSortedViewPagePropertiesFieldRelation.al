@@ -20,7 +20,7 @@
 //   relation other than the control's; a relation without a where part or with another condition on the table field; a Code
 //   field; a view on two fields or descending; the other properties of ListNewLineExtraCodeCodedPageProperties.al on the
 //   related control.
-// BC versions: 27, 28, 29
+// BC versions: 27, 28, 29 (CI measured 27.5, 28.5 and 29.0 with the same values as a local BC 29.1 OnPrem w1 container)
 table 85800 "LT NY8 Line"
 {
     DataClassification = CustomerContent;

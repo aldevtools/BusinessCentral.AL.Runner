@@ -84,18 +84,28 @@ fn issue_9835_relation_cells() {
     }
 }
 
-/// A view on two fields with the page properties keeps main's refusal at the landing's refresh.
+/// Each neighbor keeps main's refusal at the landing's refresh: a view on two fields with the page properties, and the
+/// sorted view with a subset of the properties the cells set together (review of al-runner PR 9836, 2026-12-01 09:42Z): the
+/// related landing control with only a ToolTip, the page with only a Caption, the related later control with only an
+/// Editable expression.
 #[test]
 fn issue_9835_neighbors_keep_main() {
-    let o = super::outside_fb_8712::outcomes(NEIGHBORS, "LT NY4 Nb Tests");
-    assert_eq!(o.len(), 1);
-    for (name, r, _) in &o {
-        match r {
-            Outcome::NotRun(why) => assert!(
-                why.starts_with("CurrPage.Update on a page that shows no row"),
-                "{name}: {why}"
-            ),
-            _ => panic!("{name}: {r:?}"),
+    for codeunit in [
+        "LT NY4 Nb Tests",
+        "LT NY9 Nb Tests",
+        "LT NT1 Nb Tests",
+        "LT NT2 Nb Tests",
+    ] {
+        let o = super::outside_fb_8712::outcomes(NEIGHBORS, codeunit);
+        assert_eq!(o.len(), 1, "{codeunit}");
+        for (name, r, _) in &o {
+            match r {
+                Outcome::NotRun(why) => assert!(
+                    why.starts_with("CurrPage.Update on a page that shows no row"),
+                    "{name}: {why}"
+                ),
+                _ => panic!("{name}: {r:?}"),
+            }
         }
     }
 }

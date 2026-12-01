@@ -166,6 +166,27 @@ impl Session {
         triggers.sort_unstable();
         let host_triggers = triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"];
         let table = self.table(&self.page_rec(st))?;
+        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+        let base = engine
+            .tables
+            .get(table.object as usize)
+            .and_then(Option::as_ref)
+            .unwrap_or(&table);
+        // Under `PropertyKinds::Wide` the sorted view only as ListNewLineExtraCodeCodedSortedViewPageProperties.al (corpus pull
+        // request 1761, merged at 7242f67a, not pinned yet, issue 9835) measures it: on one field (the shape of SortedView.al
+        // :976; :1318-:1374 there), also with a related landing or later control in the shapes the related arms below take
+        // (SortedViewPagePropertiesRelation.al :587-:661, :1197-:1274), the landing control's table field with its own
+        // relation included (SortedViewPagePropertiesFieldRelation.al :444-:503, corpus pull request 1782, open). Each host
+        // page there carries Caption, Editable = true and Extensible = false all together or none of them, and each related
+        // control carries all the properties of its `RELATED_WIDE` set on a page with all three (`sorted_wide_sets`); a subset
+        // keeps main's way (SortedWideNeighbors.al, review of al-runner PR 9836, 2026-12-01 09:42Z). A view on two fields
+        // keeps main's way too; before #9835 the sorted view stayed on the plain arm (review of al-runner PR 9610,
+        // 2026-11-29 16:28Z).
+        let wide_sorting = |p: &(String, String)| {
+            Self::coded_sorting_view(p, base)
+                && crate::views::sorting_only(base, &p.1).is_some_and(|(fields, _)| fields.len() == 1)
+        };
+        let sorted_wide = wide && properties.iter().any(&wide_sorting);
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -189,9 +210,9 @@ impl Session {
             let related = c.prop("tablerelation").is_some();
             let related_wide = |measured: &[&str]| {
                 !wide
-                    || c.props.iter().all(|(k, _)| {
+                    || (c.props.iter().all(|(k, _)| {
                         matches!(k.as_str(), "applicationarea" | "tablerelation") || measured.contains(&k.as_str())
-                    })
+                    }) && (!sorted_wide || measured.iter().all(|m| c.prop(m).is_some())))
             };
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
@@ -211,30 +232,18 @@ impl Session {
                 _ => false,
             }
         });
-        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
-        let base = engine
-            .tables
-            .get(table.object as usize)
-            .and_then(Option::as_ref)
-            .unwrap_or(&table);
-        // Under `PropertyKinds::Wide` the sorted view only as ListNewLineExtraCodeCodedSortedViewPageProperties.al (corpus pull
-        // request 1761, merged at 7242f67a, not pinned yet, issue 9835) measures it: on one field (the shape of SortedView.al
-        // :976; :1318-:1374 there), also with a related landing or later control in the shapes the related arms above take
-        // (SortedViewPagePropertiesRelation.al :587-:661, :1197-:1274), the landing control's table field with its own
-        // relation included (SortedViewPagePropertiesFieldRelation.al :444-:503, corpus pull request 1782, open). A view on
-        // two fields keeps main's way (SortedWideNeighbors.al); before #9835 the sorted view stayed on the plain arm (review
-        // of al-runner PR 9610, 2026-11-29 16:28Z).
-        let wide_sorting = |p: &(String, String)| {
-            Self::coded_sorting_view(p, base)
-                && crate::views::sorting_only(base, &p.1).is_some_and(|(fields, _)| fields.len() == 1)
-        };
         let pinned = properties.iter().all(|p| {
             super::code_inserted_new_line::pinned_property(p)
                 || (!wide && Self::coded_sorting_view(p, base))
                 || (wide && (Self::coded_wide_page_property(p) || wide_sorting(p)))
         });
+        let sorted_wide_sets = !sorted_wide || {
+            let page_set = properties.iter().filter(|p| Self::coded_wide_page_property(p)).count();
+            let related = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
+            page_set == 3 || (page_set == 0 && !related)
+        };
         drop(engine);
-        Ok(split && pinned && host_triggers && controls && self.coded_extra_parts(st, kinds)?)
+        Ok(split && pinned && sorted_wide_sets && host_triggers && controls && self.coded_extra_parts(st, kinds)?)
     }
 
     /// Whether page property `(name, value)` of a host of the page-with-code shape is a SourceTableView that only sorts, as
