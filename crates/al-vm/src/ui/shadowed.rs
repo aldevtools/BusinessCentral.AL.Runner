@@ -3,9 +3,10 @@
 //!
 //! Not in the pinned corpus. Assumption `shadowed-ui-handler` (al-runner issue 9712), from the probe of corpus PR 1710,
 //! tests/al-language-isolation-probe/src/RpP9TwoHandlers.al, measured on BC 29.0 and, in the probe's review, on 27.5, 28.5
-//! and 29.0: `'MsgH1,MsgH2'` and `'MsgH2,MsgH1'` with one and with two Messages (:50-76), neither handler called (:78-83),
-//! `'CfmYes,CfmNo'` and `'CfmNo,CfmYes'` (:85-97). The Messages of the cells are raised by a local procedure of the test
-//! codeunit that the test method calls (:39-48), the Confirms by the test method itself (:89, :96). Which pair reaches here
+//! and 29.0: `'MsgH1,MsgH2'` and `'MsgH2,MsgH1'` with one and with two Messages (:57-83), neither handler called, in both
+//! orders (:85-90, :113-118), `'CfmYes,CfmNo'` and `'CfmNo,CfmYes'` (:92-104). The Messages of the cells are raised by a
+//! local procedure of the test codeunit that the test method calls (:46-55), the Confirms by the test method itself (:96,
+//! :103). Which pair reaches here
 //! is decided before the test starts (al-testrun `runtime/handlers.rs` `shadowed_pair`). Entry points:
 //! `Session::check_shadowed_caller`, [`Unexecuted`].
 
@@ -40,8 +41,9 @@ impl Unexecuted {
 
     /// The failure of a test that ended without an error while a bound handler never ran. The prefix is pinned
     /// (ui-handlers/TestPageQueryCloseMessageHandler_Tests.al:51); for a shadowed pair the whole text is the probe's reading,
-    /// the names in list order and joined by a comma alone (RpP9TwoHandlers.al:184, `MsgH1,MsgH2`). What follows the prefix
-    /// for any other test is not pinned (docs/probes-needed.md, "Handlers"): main's `: ` and the names joined by `, `.
+    /// the names in list order and joined by a comma alone (RpP9TwoHandlers.al:244 `MsgH1,MsgH2`, :268 `MsgH2,MsgH1`).
+    /// What follows the prefix for any other test is not pinned (docs/probes-needed.md, "Handlers"): main's `: ` and the
+    /// names joined by `, `.
     pub fn failure_text(&self) -> String {
         let separator = if self.shadowed { "," } else { ", " };
         format!(
@@ -53,8 +55,8 @@ impl Unexecuted {
 
 impl Session {
     /// Whether a dialog of `kind` may go to the first handler of the test's shadowed pair: the measured caller of each kind
-    /// only. A Confirm from the test method itself (RpP9TwoHandlers.al:89, :96); a Message from a local procedure without
-    /// attributes of the test codeunit that the test method calls on its own instance (:39-48, :54). A dialog of any other
+    /// only. A Confirm from the test method itself (RpP9TwoHandlers.al:96, :103); a Message from a local procedure without
+    /// attributes of the test codeunit that the test method calls on its own instance (:46-55, :61). A dialog of any other
     /// kind keeps main's way. Any other caller, the crossed ones included, is refused, as main refuses the whole test. A test served this way ends through al-testrun
     /// `refuse_unmeasured_shadowed_end`, which marks the assumption.
     pub(crate) fn check_shadowed_caller(&self, kind: UiKind) -> Result<(), Signal> {

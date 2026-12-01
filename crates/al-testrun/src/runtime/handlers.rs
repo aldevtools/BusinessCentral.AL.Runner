@@ -85,10 +85,10 @@ pub(crate) struct Resolved {
 
 /// Whether `first` and `second`, both handlers of `kind` of `obj`, are the pair the probe of al-runner issue 9712 measures,
 /// so that the first takes every call and the second is reported as not executed (al-vm `ui/shadowed.rs`; assumption
-/// `shadowed-ui-handler`, corpus PR 1710, tests/al-language-isolation-probe/src/RpP9TwoHandlers.al:50-97): a Message or a
+/// `shadowed-ui-handler`, corpus PR 1710, tests/al-language-isolation-probe/src/RpP9TwoHandlers.al:57-104, :113-118): a Message or a
 /// Confirm pair, listed as `'A,B'` (no space, the names as the procedures are declared) in the test's only
 /// `[HandlerFunctions]` attribute, which lists nothing else, each handler's first parameter a Text[1024] as in the cells
-/// (:107, :114, :121, :127). Neither name is part of the other: with such names BC does not
+/// (:160, :167, :181, :187). Neither name is part of the other: with such names BC does not
 /// report the handler it did not run (pages/background-tasks/BjNoClientRecords.al:14). Anything else keeps main's refusal.
 fn shadowed_pair(test: &al_ir::Routine, obj: &al_ir::Object, kind: UiKind, first: usize, second: usize) -> bool {
     let (a, b) = (&obj.routines[first].name, &obj.routines[second].name);
@@ -224,7 +224,7 @@ pub(crate) fn bind_handlers(
 }
 
 /// The end of a test that bound a shadowed pair ([`shadowed_pair`]): measured only for a test that ends without an error, under
-/// TestIsolation = Codeunit and the default TransactionModel (RpP9TwoHandlers.al:50-97, run under Microsoft's runner). Any
+/// TestIsolation = Codeunit and the default TransactionModel (RpP9TwoHandlers.al:57-104, :113-118, run under Microsoft's runner). Any
 /// other end is refused, as main refuses the whole test.
 pub(crate) fn refuse_unmeasured_shadowed_end<T>(
     result: Result<T, Signal>,
