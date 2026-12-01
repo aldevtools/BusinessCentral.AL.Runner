@@ -374,7 +374,9 @@ impl Session {
             return self.xp_import_root_holding_table(inst, schema, top, &root);
         }
         if table_root {
-            return self.xp_import_record(inst, schema, top, &root, true, false);
+            return self
+                .xp_import_record(inst, schema, top, &root, RowAt::new(true))
+                .map(|_| ());
         }
         let root_triggers = Self::xp_root_triggers_pinned(schema, top)?;
         let walked = self.xp_import_container(inst, schema, top, &root);
@@ -641,6 +643,23 @@ impl Session {
         }
     }
 
+    /// Sets what a trigger asked for (read back by `xp_flow`).
+    pub(super) fn xp_set_flow(inst: &Inst, flow: Flow) {
+        let kind = match flow {
+            Flow::Break => "1",
+            Flow::Unbound => "2",
+            Flow::Quit => "3",
+            Flow::Skip => "4",
+        };
+        Self::xp_drop_flow(inst);
+        inst.borrow_mut().xp_text.push((8, kind.to_string()));
+    }
+
+    /// Drops what a trigger asked for (`xp_flow`), keeping a stop of the import.
+    pub(super) fn xp_drop_flow(inst: &Inst) {
+        inst.borrow_mut().xp_text.retain(|(k, _)| *k != 8);
+    }
+
     pub(super) fn xp_clear_flow(inst: &Inst) {
         inst.borrow_mut().xp_text.retain(|(k, _)| *k != 8 && *k != 10);
     }
@@ -659,7 +678,7 @@ impl Session {
         match Self::xp_flow(inst) {
             Some(Flow::Quit) => Err(Signal::Exit(None)),
             Some(other) => {
-                inst.borrow_mut().xp_text.retain(|(k, _)| *k != 8);
+                Self::xp_drop_flow(inst);
                 Ok(Some(other))
             }
             None => Ok(None),
@@ -731,7 +750,7 @@ impl Session {
                 ir::XmlNodeKind::Table => {
                     let first = !linked.contains(&child);
                     linked.push(child);
-                    self.xp_import_record(inst, schema, child, ce, first, false)?;
+                    self.xp_import_record(inst, schema, child, ce, RowAt::new(first))?;
                     if Self::xp_import_stopped(inst) {
                         return Ok(());
                     }
@@ -764,7 +783,8 @@ impl Session {
     }
 
     /// Reads the attributes of `elem` into the schema's attribute nodes under `node`.
-    /// `assigned` collects the table fields they set. Returns whether a field attribute's trigger asked for Skip, Break or BreakUnbound.
+    /// `assigned` collects the table fields they set. Returns what the field attributes' triggers asked for with Skip, Break or
+    /// BreakUnbound (`FieldFlow`).
     pub(super) fn xp_import_attrs(
         &mut self,
         inst: &Inst,
@@ -772,7 +792,7 @@ impl Session {
         node: usize,
         elem: &Elem,
         mut assigned: Option<&mut Vec<usize>>,
-    ) -> Result<bool, Signal> {
+    ) -> Result<FieldFlow, Signal> {
         // A field attribute of the schema has to be there (xmlports/import/XpTImportOptions.al:
         // Import_AttributesMissing, Import_AttributesAsElements); the first one the element lacks is named. So has a text
         // attribute declared `Occurrence = Required`, also when its value is empty (xmlports/shapes-properties/
@@ -869,7 +889,7 @@ impl Session {
                 schema.node(a).xml_name
             )));
         }
-        let mut field_flow = false;
+        let mut field_flow = FieldFlow::None;
         for (name, value) in &elem.attrs {
             if declares_ns(name, value) {
                 continue;
@@ -888,7 +908,7 @@ impl Session {
                 ir::XmlNodeKind::TextAttr => self.xp_assign_variable(inst, schema, a, value.clone())?,
                 _ => {
                     let (pos, flow) = self.xp_assign_field(inst, schema, a, value)?;
-                    field_flow |= flow.is_some();
+                    field_flow = field_flow.then(self.xp_attr_flow(inst, schema, node, a, pos, flow)?);
                     if let Some(list) = assigned.as_deref_mut() {
                         list.push(pos);
                     }
