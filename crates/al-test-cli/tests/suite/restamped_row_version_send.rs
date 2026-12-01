@@ -492,3 +492,163 @@ fn a_table_a_flowfield_aggregates_keeps_mains_numbering() {
         of("CalcFieldsFirstThenGet")
     );
 }
+
+/// A `FieldRef.CalcSum` anywhere in the program (NP Retail's RPDataJoinBufferMgt.Codeunit.al:179) does not give every table
+/// main's numbering: the call is checked when it runs (`Session::calc_sums_reads_moved`). A send of a table no FlowField or
+/// decided CalcSums aggregates gives its measured values (RowVersionWrites.al:392 InsertTwoTables `row/other` greater). A
+/// CalcSum or CalcSums that sums or filters the row version of a table with an unsent or moved row of the open transaction
+/// takes main's numbering first, so it shows main's stored value, and a later read of a row main refused to show (sent after
+/// a higher row version) keeps main's refusal, as after any other switch to main's numbering; one over a row an earlier
+/// transaction's send moved is refused (issue 9859); a filter on it compares the shown values, as a find's does; one over
+/// another field sums as before.
+const UNDECIDED_SRC: &str = r#"
+table 69945 "RD Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Amount; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+table 69946 "RD Other"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 69947 "RD Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Clean()
+    var Row: Record "RD Row"; Other: Record "RD Other";
+    begin
+        Row.DeleteAll(); Other.DeleteAll(); Commit();
+    end;
+
+    local procedure SumOf(FieldNo: Integer; FilterVersion: Boolean): BigInteger
+    var Row: Record "RD Row"; RecRef: RecordRef; FldRef: FieldRef;
+    begin
+        if FilterVersion then Row.SetFilter(SystemRowVersion, '>0');
+        RecRef.GetTable(Row);
+        FldRef := RecRef.Field(FieldNo);
+        FldRef.CalcSum();
+        exit(FldRef.Value);
+    end;
+
+    local procedure RowSentAfterOther(var Row: Record "RD Row"; var Other: Record "RD Other")
+    begin
+        Clean();
+        Row.Id := 1; Row.Amount := 5; Row.Insert();
+        Other.Id := 1; Other.Insert();
+        Other.Get(1);
+        Row.Get(1);
+    end;
+
+    [Test]
+    procedure RowSentLaterIsHigher()
+    var Row: Record "RD Row"; Other: Record "RD Other";
+    begin
+        RowSentAfterOther(Row, Other);
+        if Row.SystemRowVersion <= Other.SystemRowVersion then Error('row not above other');
+    end;
+
+    [Test]
+    procedure CalcSumOfAmount()
+    var Row: Record "RD Row"; Other: Record "RD Other";
+    begin
+        RowSentAfterOther(Row, Other);
+        if SumOf(2, false) <> 5 then Error('sum');
+    end;
+
+    [Test]
+    procedure CalcSumOfMovedRowVersion()
+    var Row: Record "RD Row"; Other: Record "RD Other"; Sum: BigInteger;
+    begin
+        RowSentAfterOther(Row, Other);
+        Sum := SumOf(Row.FieldNo(SystemRowVersion), false);
+        Row.Get(1);
+        if Sum <> Row.SystemRowVersion then Error('sum differs from the read');
+        if Row.SystemRowVersion >= Other.SystemRowVersion then Error('not main''s numbering');
+    end;
+
+    [Test]
+    procedure CalcSumFilteredOnMovedRowVersion()
+    var Row: Record "RD Row"; Other: Record "RD Other";
+    begin
+        RowSentAfterOther(Row, Other);
+        if SumOf(2, true) <> 5 then Error('sum');
+    end;
+
+    [Test]
+    procedure CalcSumOfUnsentRowVersion()
+    var Row: Record "RD Row"; Sum: BigInteger;
+    begin
+        Clean();
+        Row.Id := 1; Row.Insert();
+        Sum := SumOf(Row.FieldNo(SystemRowVersion), false);
+        Row.Get(1);
+        if Sum <> Row.SystemRowVersion then Error('sum differs from the read');
+    end;
+
+    [Test]
+    procedure FindLastAfterMovedRowThenRead()
+    var Row: Record "RD Row"; Other: Record "RD Other"; Rd: Record "RD Row";
+    begin
+        RowSentAfterOther(Row, Other);
+        Rd.Id := 2; Rd.Insert();
+        Rd.FindLast();
+        Row.Get(1);
+        if Row.SystemRowVersion < Other.SystemRowVersion then Error('main''s value shown');
+    end;
+
+    [Test]
+    procedure CalcSumOfRowMovedInAnEarlierTransaction()
+    var Row: Record "RD Row"; Other: Record "RD Other";
+    begin
+        RowSentAfterOther(Row, Other);
+        Commit();
+        if SumOf(2, true) <> 5 then Error('sum');
+    end;
+
+    [Test]
+    procedure CalcSumOfRowVersionMovedInAnEarlierTransaction()
+    var Row: Record "RD Row"; Other: Record "RD Other";
+    begin
+        RowSentAfterOther(Row, Other);
+        Commit();
+        Other.Get(1);
+        if SumOf(Row.FieldNo(SystemRowVersion), false) >= Other.SystemRowVersion then Error('main''s numbering');
+    end;
+}
+"#;
+
+#[test]
+fn an_undecided_calc_sum_takes_mains_numbering_or_refuses_at_its_call() {
+    let out = outcomes_in(UNDECIDED_SRC, "RD Tests");
+    let of = |name: &str| {
+        out.iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, o)| o.clone())
+            .expect("the test ran")
+    };
+    for name in [
+        "RowSentLaterIsHigher",
+        "CalcSumOfAmount",
+        "CalcSumFilteredOnMovedRowVersion",
+        "CalcSumOfUnsentRowVersion",
+        "CalcSumOfRowMovedInAnEarlierTransaction",
+    ] {
+        assert!(matches!(of(name), Outcome::Pass), "{name}: {:?}", of(name));
+    }
+    // A read after main's numbering of a row main refused to show (sent after a higher row version) keeps main's refusal.
+    for name in ["CalcSumOfMovedRowVersion", "FindLastAfterMovedRowThenRead"] {
+        match of(name) {
+            Outcome::NotRun(r) => assert!(r.contains("before a row version sent ahead of it"), "{name}: {r}"),
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+    // Summing the row version of a row an earlier transaction's send moved: main sums its stored value, the value main refuses
+    // to show of that row (`kept_read`); refused.
+    match of("CalcSumOfRowVersionMovedInAnEarlierTransaction") {
+        Outcome::NotRun(r) => assert!(r.contains("an earlier transaction's send"), "{r}"),
+        other => panic!("{other:?}"),
+    }
+}

@@ -445,7 +445,7 @@ impl Session {
     /// saw the noted value of a row main refused to show (`main_restamped`), main's numbering would show that row a second
     /// value: returns false and changes nothing, so the caller refuses, as main refused the first read. After any other shown
     /// value the transaction takes main's numbering, as main gave it.
-    fn take_main_numbering(&mut self) -> bool {
+    pub(super) fn take_main_numbering(&mut self) -> bool {
         let commits = self.commits;
         if self.main_numbering_refused() {
             return false;
@@ -458,7 +458,25 @@ impl Session {
             .filter(|x| (x.commits, x.kept) == (commits, false))
             .map(|x| x.provisional)
             .max();
+        // A dropped row main noted as sent after a higher row version (`main_restamped`) keeps main's refusal: it is noted as
+        // kept at its stored value (`kept_read`, `kept_find`, `kept_query`).
+        let restamped: Vec<SentRow> = (0..self.sent_rows.len())
+            .filter(|&i| (self.sent_rows[i].commits, self.sent_rows[i].kept) == (commits, false))
+            .filter(|&i| self.sent_ahead(self.sent_rows[i].provisional, i))
+            .map(|i| {
+                let x = &self.sent_rows[i];
+                SentRow {
+                    table: x.table,
+                    provisional: x.provisional,
+                    fin: x.provisional,
+                    last: x.provisional,
+                    kept: true,
+                    commits,
+                }
+            })
+            .collect();
         self.sent_rows.retain(|x| (x.commits, x.kept) != (commits, false));
+        self.sent_rows.extend(restamped);
         let rows = self.unsent_rows();
         let rv = &mut self.tx.open.row_versions;
         rv.sent = rv.sent.max(sent.unwrap_or(0));
