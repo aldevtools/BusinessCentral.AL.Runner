@@ -938,7 +938,7 @@ fn an_append_to_a_table_the_partner_login_wrote_runs_and_other_accesses_stay_ref
     for (name, outcome) in &o[..3] {
         assert_eq!(*outcome, Outcome::Pass, "{name}: {o:?}");
     }
-    // A Get and a Modify of the appended row read its key, which refuses first.
+    // A Count, a Get and a Modify on the buffer of the appended row read its key, which refuses first.
     for (name, outcome) in &o[3..] {
         let key = not_run_for(outcome, "AutoIncrement key of a row appended");
         let table = not_run_for(outcome, "partner dependency apps");
@@ -947,7 +947,8 @@ fn an_append_to_a_table_the_partner_login_wrote_runs_and_other_accesses_stay_ref
             key,
             matches!(
                 name.as_str(),
-                "AppendThenGet"
+                "AppendThenCount"
+                    | "AppendThenGet"
                     | "AppendThenModify"
                     | "AppendThenReadsTheKey"
                     | "AppendThenErrorsWithTheKey"
