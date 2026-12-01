@@ -12,9 +12,13 @@ fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_meas
     let o = run(SRC, "BVPP N Probe Cells");
     let want = [
         // No filter: nothing to drop, main's answer, not flagged.
-        ("ByValue_HostRecToPartProc_FromOnAfterGetRecord", PASS, false),
         (
-            "ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithNoFilter",
+            "ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithoutFilter",
+            PASS,
+            false,
+        ),
+        (
+            "ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithRangeOnNo",
             PASS,
             true,
         ),

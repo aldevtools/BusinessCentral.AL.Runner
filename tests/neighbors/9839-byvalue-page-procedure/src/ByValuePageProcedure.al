@@ -476,7 +476,7 @@ codeunit 79057 "BVPP N Probe Cells"
     end;
 
     [Test]
-    procedure ByValue_HostRecToPartProc_FromOnAfterGetRecord()
+    procedure ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithoutFilter()
     var
         Got: Dictionary of [Text, Text];
         Card: TestPage "REC BVPP Item Card";
@@ -492,7 +492,7 @@ codeunit 79057 "BVPP N Probe Cells"
     end;
 
     [Test]
-    procedure ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithNoFilter()
+    procedure ByValue_HostRecToPartProc_FromOnAfterGetRecord_HostOpenedWithRangeOnNo()
     var
         Got: Dictionary of [Text, Text];
         Card: TestPage "REC BVPP Item Card";
