@@ -43,12 +43,9 @@ impl Session {
         r: &RecordState,
         positions: &[usize],
     ) -> Result<(), Signal> {
-        let reads = positions
-            .iter()
-            .copied()
-            .chain(r.filters.iter().map(|f| f.field))
-            .any(|p| self.shows_row_version(t, p));
-        if r.temporary || !reads || self.row_version_aggregated(t.object) {
+        let sums = positions.iter().any(|&p| self.shows_row_version(t, p));
+        let filters = r.filters.iter().any(|f| self.shows_row_version(t, f.field));
+        if r.temporary || !(sums || filters) || self.row_version_aggregated(t.object) {
             return Ok(());
         }
         let commits = self.commits;
@@ -68,7 +65,7 @@ impl Session {
         }
         // A filter on the row version compares the shown values (`observed_filters`, through `split_filters`), as a find's does;
         // only a sum of the row version itself reads the stored value main refuses to show of a moved row (`kept_read`).
-        if !positions.iter().any(|&p| self.shows_row_version(t, p)) {
+        if !sums {
             return Ok(());
         }
         let Some(version) = crate::hostvalues::position_of(t, crate::hostvalues::SYSTEM_ROW_VERSION) else {
