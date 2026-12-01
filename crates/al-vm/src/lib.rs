@@ -1260,7 +1260,7 @@ pub struct Session {
     pub(crate) sent_buffers: Vec<(u32, i64, crate::state::InsertBuffer)>,
     /// The commit count of the transaction in which AL code saw a value of `sent_rows` other than the stored one, and whether
     /// main refused such a read (`Session::observed_row_version`; read by `Session::keep_main_numbering` and
-    /// `Session::unmeasured_read_send`).
+    /// `Session::read_send`).
     pub(crate) shown_sent: std::cell::Cell<Option<(u64, bool)>>,
     /// While `Database.CopyCompany` inserts the Company row: why the `RunTrigger` of the Company's insert events is not
     /// known. The subscribers get it as an unknown value (`Session::table_event`).

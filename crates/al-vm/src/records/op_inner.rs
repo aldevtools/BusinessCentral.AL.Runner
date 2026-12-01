@@ -372,12 +372,7 @@ impl Session {
                     RecordOp::CalcFields => own_pending,
                     _ => false,
                 };
-            let sends = more || super::stale::is_row_version_send_read(method);
-            if sends {
-                self.unmeasured_read_send(&t, &company, method)
-                    .map_err(Signal::unsupported)?;
-            }
-            self.note_read_for_row_versions(t.object, &company, sends);
+            self.read_send(&t, &company, method, more)?;
             self.kept_find(&cx, &t, &rec.borrow(), method)?;
             use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
             // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does

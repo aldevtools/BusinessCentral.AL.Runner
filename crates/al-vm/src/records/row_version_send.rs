@@ -9,7 +9,7 @@
 //! Insert buffer shows the entry's last value (`SentRow`); it writes nothing. AL code sees those values only where it reads a
 //! row version: a field read (`observed_field`) and a filter on it (`observed_filters`). Every internal reader (stale-buffer
 //! rules, page refresh, write marks) compares main's values. The sends: a Commit (all), the first read of the table (its
-//! entry; a read whose send no cell measures first gives the transaction main's numbering, `unmeasured_read_send`), a Modify
+//! entry; a read whose send no cell measures first gives the transaction main's numbering, `read_send`), a Modify
 //! or Rename of the table before it takes its own row version (`take_row_version`), and a read of an Insert buffer's
 //! provisional value (`read_provisional`).
 
@@ -207,7 +207,7 @@ impl Session {
             assume(Assumption::RestampedRowVersionAtSend);
             // AL code saw a value main did not show: main's numbering after it would show the row another value. Whether main
             // refused this read (`main_restamped`; its Insert buffer's read ran, RowVersionReReadShapes.al `Run`) decides
-            // between a refusal and the measured send (`keep_main_numbering`, `unmeasured_read_send`).
+            // between a refusal and the measured send (`keep_main_numbering`, `read_send`).
             let refused = (x.commits, insert_buffer, self.main_restamped(table, v)) == (self.commits, false, true);
             let before = self.shown_sent.get() == Some((self.commits, true));
             self.shown_sent.set(Some((self.commits, refused || before)));
@@ -316,21 +316,24 @@ impl Session {
         ))
     }
 
-    /// A read of `t` in `company` that sends its pending entry (`note_read_for_row_versions`; `record_op_inner`). The values
-    /// a read send gives are measured for a Get, FindFirst, FindSet, IsEmpty and Count (corpus PR 1740 RowVersionCommitSend.al
-    /// :840 GetSend_ThreeRows_InOrder, :1550 CountFirst, :1581 IsEmptyFirst, :1612 FindSetFirst, :1643
+    /// A read `method` of `t` in `company` (`record_op_inner`); it sends the pending entry of `t` when it is a read send
+    /// (`stale::is_row_version_send_read`) or `more` (the Find forms, Next, GetBySystemId and CalcFields `record_op_inner`
+    /// names; `note_read_for_row_versions`, called here). The values a read send gives are measured for a Get, FindFirst,
+    /// FindSet, IsEmpty and Count (corpus PR 1740 RowVersionCommitSend.al :840 GetSend_ThreeRows_InOrder, :1550 CountFirst, :1581 IsEmptyFirst, :1612 FindSetFirst, :1643
     /// FindSetRowVersionFirst, :1074 and :1095 the filtered IsEmpty of a Record and a RecordRef; corpus PR 1613
     /// RowVersionReReadShapes.al Get, FindFirst and RecordRef FindFirst after another table's Insert and Modify). Before any
     /// other read sends rows of `t`, the open transaction takes main's numbering (`take_main_numbering`), so the values are
     /// main's. When AL code already saw a value a send gave in the open transaction (`shown_sent`) that main showed otherwise,
     /// main's numbering would show that row a second value: the read sends as the measured reads do. Returns why the read is
     /// refused.
-    pub(crate) fn unmeasured_read_send(
+    pub(crate) fn read_send(
         &mut self,
         t: &TableDef,
         company: &Option<String>,
         method: RecordOp,
-    ) -> Result<(), String> {
+        more: bool,
+    ) -> Result<(), Signal> {
+        let sends = more || super::stale::is_row_version_send_read(method);
         let measured = matches!(
             method,
             RecordOp::Get | RecordOp::FindFirst | RecordOp::FindSet | RecordOp::IsEmpty | RecordOp::Count
@@ -343,12 +346,13 @@ impl Session {
             .iter()
             .any(|p| (p.table, &p.company, p.rows.is_empty()) == (t.object, company, false));
         let shown = self.shown_sent.get() == Some((self.commits, false));
-        if (measured, unsent, shown) == (false, true, false) && !self.take_main_numbering() {
-            return Err(format!(
+        if (sends, measured, unsent, shown) == (true, false, true, false) && !self.take_main_numbering() {
+            return Err(Signal::unsupported(format!(
                 "a {method:?} of {} that sends rows the open transaction inserted, in a shape no probe measured, after a read showed a row version a send gave: main's numbering would show that row another value",
                 t.name
-            ));
+            )));
         }
+        self.note_read_for_row_versions(t.object, company, sends);
         Ok(())
     }
 

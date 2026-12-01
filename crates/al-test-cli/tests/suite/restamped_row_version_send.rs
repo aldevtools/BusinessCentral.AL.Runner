@@ -206,7 +206,7 @@ fn every_send_gives_the_row_a_row_version_above_the_rows_sent_before() {
     let out = outcomes_in(SRC, "T");
     let wrong: Vec<_> = out.iter().filter(|(_, o)| !matches!(o, Outcome::Pass)).collect();
     assert_eq!(out.len(), 17);
-    // A Find('-') send no cell measures: main's numbering, main's refusal (`Session::unmeasured_read_send`).
+    // A Find('-') send no cell measures: main's numbering, main's refusal (`Session::read_send`).
     assert!(
         matches!(&wrong[..], [(t, Outcome::NotRun(r))] if t == "ModifyRaise_FindMinus" && r.contains("before a row version sent ahead of it")),
         "{wrong:#?}"
@@ -283,7 +283,7 @@ fn a_query_runs_through_the_assumption_only_when_it_reads_the_row_version() {
 }
 
 /// A read whose send no cell measures (a FindLast here; corpus PR 1740 measures Get, FindSet, IsEmpty and Count sends, corpus PR
-/// 1613 FindFirst) gives the open transaction main's numbering (`Session::unmeasured_read_send`): the read of the moved row
+/// 1613 FindFirst) gives the open transaction main's numbering (`Session::read_send`): the read of the moved row
 /// keeps main's refusal. After a read showed a sent value main showed otherwise, the read sends as the measured reads do, so
 /// the value AL code saw stays; after a read main refused, the read is refused.
 const UNMEASURED_SRC: &str = r#"
