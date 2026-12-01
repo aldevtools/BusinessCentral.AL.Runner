@@ -648,6 +648,7 @@ impl Session {
             self.refresh_parts_then_fn_tail(st, &waiting)
         })();
         if let Err(e) = result {
+            let e = self.client_arithmetic_failed_open(st, e);
             // The open raises the error itself and leaves the variable closed
             // (corpus testpage/lifecycle/TestPageTeardown.al:3-24).
             self.mark_closed(st);

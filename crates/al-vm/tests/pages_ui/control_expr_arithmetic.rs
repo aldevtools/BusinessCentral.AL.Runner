@@ -447,6 +447,48 @@ fn an_operator_no_cell_has_for_its_place_keeps_mains_way() {
     assert_eq!(text(run(&example)), "N2");
 }
 
+/// A `modify` that replaces an arithmetic Visible with a plain value takes its arithmetic note away: an error out of the new
+/// value (an array index out of bounds) is main's catchable error, not refused (review of merge train 9850).
+#[test]
+fn a_modify_with_a_plain_value_drops_the_arithmetic_note() {
+    let base = src(
+        "Card",
+        true,
+        "Visible = (Rec.Id div One) < 0;",
+        "",
+        "asserterror P.OpenEdit(); exit('caught');",
+    );
+    let ext = format!(
+        "{base}\npageextension 69954 \"CA Ext\" extends \"CA Page\" {{ layout {{ modify(D) {{ Visible = Flags[Index]; }} }}
+        var Flags: array[2] of Boolean; Index: Integer; }}"
+    );
+    assert_eq!(text(run(&ext)), "caught");
+    // The page's own control moved into a group the extension adds: the page is not split, and the lowering applies the
+    // `modify` itself.
+    let moved = format!(
+        "{base}\npageextension 69954 \"CA Ext\" extends \"CA Page\" {{ layout {{ addlast(Content) {{ group(ExtG) {{ }} }}
+        movelast(ExtG; D) modify(D) {{ Visible = Flags[Index]; }} }}
+        var Flags: array[2] of Boolean; Index: Integer; }}"
+    );
+    assert_eq!(text(run(&moved)), "caught");
+}
+
+/// On 29 a Card's Visible by OpenView is frozen with its measured answer; when OnAfterGetRecord then fails the open, the
+/// caught error rests on the assumption, which is marked (review of merge train 9850).
+#[test]
+fn a_trigger_error_after_the_measured_visible_marks_the_assumption() {
+    take_hits();
+    let s = src(
+        "Card",
+        true,
+        "Visible = (Rec.Id div Zero) >= 0;",
+        "trigger OnAfterGetRecord() begin Error('boom'); end;",
+        "asserterror P.OpenView(); exit(GetLastErrorText());",
+    );
+    assert_eq!(text(run(&s)), "boom");
+    assert!(take_hits().contains(&Assumption::ControlExprArithmetic));
+}
+
 /// A page extension's control, and a page with an extension, keep main's way too; an error out of the expression is refused.
 #[test]
 fn a_page_extension_keeps_mains_way() {

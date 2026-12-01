@@ -70,7 +70,9 @@ impl Session {
     /// expressions run as AL code (`refuse_raised_arithmetic` refuses where that raises, where main fails).
     pub(super) fn client_arithmetic_gate(&self, st: &St, mode: PageMode, test_open: bool) {
         let measured = self.client_arithmetic_measured(st, mode, test_open);
-        st.borrow_mut().client_arithmetic_measured = measured;
+        let mut s = st.borrow_mut();
+        s.client_arithmetic_measured = measured;
+        s.client_arithmetic_answered = false;
     }
 
     fn client_arithmetic_measured(&self, st: &St, mode: PageMode, test_open: bool) -> bool {
@@ -171,6 +173,7 @@ impl Session {
             assume(Assumption::ControlExprArithmetic);
             return Err(parse_error());
         }
+        st.borrow_mut().client_arithmetic_answered = true;
         Ok(Some(self.arithmetic_place(st, idx) == Some(Place::Card)))
     }
 
@@ -185,6 +188,46 @@ impl Session {
         if !st.borrow().client_arithmetic_measured {
             return Ok(());
         }
+        let (settled, raises) = self.arithmetic_open_settled(st, false);
+        if !settled {
+            return self.arithmetic_back_to_main(st);
+        }
+        assume(Assumption::ControlExprArithmetic);
+        if raises {
+            return Err(parse_error());
+        }
+        Ok(())
+    }
+
+    /// The error of an open of a measured page that failed after its Visible was frozen with the measured answer, before
+    /// `client_arithmetic_open_error` (a trigger of the first row raised, or the row read failed): main evaluated that Visible
+    /// at the freeze, so the result rests on the assumption. Where the answer is measured (on a row; a Card's Visible by
+    /// OpenView, on a row or on none, the only measured shape whose page triggers run after the freeze) the assumption is
+    /// marked and `e` stands. Elsewhere the page goes back to main's way: the Visible is evaluated as main does, an error out
+    /// of it is refused (main failed there first), and otherwise `e` stands.
+    pub(super) fn client_arithmetic_failed_open(&mut self, st: &St, e: Signal) -> Signal {
+        let answered = {
+            let s = st.borrow();
+            s.client_arithmetic_measured && s.client_arithmetic_answered
+        };
+        if !answered || matches!(e, Signal::Unsupported(_)) {
+            return e;
+        }
+        if self.arithmetic_open_settled(st, true).0 {
+            assume(Assumption::ControlExprArithmetic);
+            return e;
+        }
+        match self.arithmetic_back_to_main(st) {
+            Err(refused @ Signal::Unsupported(_)) => refused,
+            _ => e,
+        }
+    }
+
+    /// Whether the open of measured page `st` stands where the cells did, and whether its expressions fail the open (an
+    /// Editable or Enabled). Every cell stood on its one row, a new one for OpenNew; only a Card's Visible was also opened by
+    /// OpenView on an empty table (VisibleDivZero_CardGroupNoRow_OpenView_ReadsYesFrom29). `failed`: the open failed before
+    /// it settled, so a Card's Visible by OpenView counts whatever the cursor.
+    fn arithmetic_open_settled(&self, st: &St, failed: bool) -> (bool, bool) {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let raises = page
@@ -192,33 +235,29 @@ impl Session {
             .iter()
             .any(|c| c.client_arithmetic.iter().any(|e| e.prop != "visible"));
         let card = engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
-        let (on_row, empty_card_view) = {
-            let s = st.borrow();
-            let on_row = if s.mode == PageMode::New {
-                s.draft
-            } else {
-                s.cursor == Cursor::Row && !s.draft
-            };
-            (
-                on_row,
-                !raises && card && s.mode == PageMode::View && s.cursor == Cursor::None,
-            )
+        let s = st.borrow();
+        let on_row = if s.mode == PageMode::New {
+            s.draft
+        } else {
+            s.cursor == Cursor::Row && !s.draft
         };
-        if !on_row && !empty_card_view {
-            st.borrow_mut().client_arithmetic_measured = false;
-            for i in 0..page.controls.len() {
-                if arithmetic_on(&page.controls[i], "visible") {
-                    let v = self.prop_bool_now(st, i, "visible", true)?;
-                    if let Some(f) = st.borrow_mut().frozen_visible.get_mut(i) {
-                        *f = v;
-                    }
+        let card_view = !raises && card && s.mode == PageMode::View && (failed || s.cursor == Cursor::None);
+        (on_row || card_view, raises)
+    }
+
+    /// A measured page that opened where no cell stood goes back to main's way: the Visible frozen at the open with the
+    /// measured answer is evaluated as main does (an error out of it is refused, `refuse_raised_arithmetic`).
+    fn arithmetic_back_to_main(&mut self, st: &St) -> Result<(), Signal> {
+        st.borrow_mut().client_arithmetic_measured = false;
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        for i in 0..page.controls.len() {
+            if arithmetic_on(&page.controls[i], "visible") {
+                let v = self.prop_bool_now(st, i, "visible", true)?;
+                if let Some(f) = st.borrow_mut().frozen_visible.get_mut(i) {
+                    *f = v;
                 }
             }
-            return Ok(());
-        }
-        assume(Assumption::ControlExprArithmetic);
-        if raises {
-            return Err(parse_error());
         }
         Ok(())
     }
