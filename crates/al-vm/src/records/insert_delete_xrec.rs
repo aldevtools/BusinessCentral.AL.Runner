@@ -77,6 +77,17 @@ pub(crate) struct LiveCall {
     touched: Rc<Cell<bool>>,
     /// A trigger changed the xRec it got (fields or view): which xRec a later trigger sees is not measured.
     changed: Cell<bool>,
+    /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
+    xrec_named: bool,
+}
+
+impl LiveCall {
+    /// Records that the call serves an xRec: a test that can read it passes flagged (`xrec-insert-delete-call`).
+    fn serve(&self) {
+        if self.xrec_named {
+            assume(Assumption::XRecInsertDeleteCall);
+        }
+    }
 }
 
 /// A measured call while it runs; its [`LiveCall`] leaves the session's lists when this is dropped.
@@ -125,14 +136,13 @@ impl Session {
     /// (main's xRec everywhere). `Insert(true)` and `Delete(true)` (:69, :513) as `Insert(false)` and `Delete(false)`, which run
     /// no trigger but the events, where a subscriber's `Rec.ReadXRec()` reads Rec at the call too (XRecInsDelTwoTests.al:179,
     /// :482). `of_al`: the statement of AL code on a Record variable (not RecordRef, a page, a report or an
-    /// XmlPort). `fields`: Rec's fields as xRec gets them.
+    /// XmlPort). xRec gets Rec's fields as they are now (for an insert, before `assign_system_id`).
     pub(crate) fn insert_delete_call(
         &mut self,
         t: &TableDef,
         kind: CallKind,
         of_al: bool,
         rec: &Rec,
-        fields: Vec<Value>,
     ) -> Option<CallXRec> {
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
@@ -150,9 +160,7 @@ impl Session {
         if !measured {
             return None;
         }
-        if self.table_code_names_xrec(table) {
-            assume(Assumption::XRecInsertDeleteCall);
-        }
+        let xrec_named = self.table_code_names_xrec(table);
         let touched = Rc::new(Cell::new(false));
         let handle = Rc::as_ptr(rec) as usize;
         self.ext_before_watch.borrow_mut().push((handle, touched.clone()));
@@ -160,11 +168,12 @@ impl Session {
             kind,
             handle,
             table,
-            fields,
+            fields: rec.borrow().fields.to_vec(),
             view: XrecView::of(&rec.borrow()),
             depth: self.call_stack.len(),
             touched,
             changed: Cell::new(false),
+            xrec_named,
         });
         self.insert_delete_calls.borrow_mut().push(live.clone());
         Some(CallXRec {
@@ -204,7 +213,10 @@ impl Session {
     /// (XRecInsDelTests.al:69 `T.OnInsert`, :694, :1217, :573). `None`: main's xRec.
     pub(crate) fn insert_delete_table_xrec(call: Option<&CallXRec>, rec: &Rec) -> Option<Rec> {
         let live = &call?.live;
-        Self::call_measured_now(live, rec).then(|| Self::xrec_handle(rec, live.fields.clone()))
+        Self::call_measured_now(live, rec).then(|| {
+            live.serve();
+            Self::xrec_handle(rec, live.fields.clone())
+        })
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call
@@ -226,6 +238,7 @@ impl Session {
         for (o, r) in triggers {
             let measured = Self::call_measured_now(live, rec);
             let x = if measured {
+                live.serve();
                 Self::xrec_handle(rec, live.fields.clone())
             } else {
                 Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec())
@@ -318,7 +331,11 @@ impl Session {
         if ext_of_table && objects[below_o].routines[below.routine].is_trigger {
             let (_, r, x) = self.instance_rec_xrec(f)?;
             let served = x.borrow().unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL);
-            return (Rc::ptr_eq(&r, rc) && served && Self::xrec_as_given(&live, &x)).then_some(ProcXrec::Shared(x));
+            let shared = Rc::ptr_eq(&r, rc) && served && Self::xrec_as_given(&live, &x);
+            return shared.then(|| {
+                live.serve();
+                ProcXrec::Shared(x)
+            });
         }
         let events = live.kind.events();
         let subscribed = self.engine.events.subscriptions_of(below_o, below.routine);
@@ -329,6 +346,9 @@ impl Session {
                 && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
         });
         let plain = subscriber && rec_by_var && self.engine.events.subscriptions_of(here_o, here.routine).is_empty();
-        plain.then(|| ProcXrec::PlainWith(live.fields.clone().into()))
+        plain.then(|| {
+            live.serve();
+            ProcXrec::PlainWith(live.fields.clone().into())
+        })
     }
 }

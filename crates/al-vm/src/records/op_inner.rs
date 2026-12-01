@@ -476,8 +476,7 @@ impl Session {
                     .position(|f| f.id == 2_000_000_000)
                     .map(|i| rec.borrow().fields[i].clone());
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
-                let fields = rec.borrow().fields.to_vec();
-                let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, fields);
+                let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
@@ -494,10 +493,8 @@ impl Session {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
                     self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
-                    let insert_xrec = match Self::insert_delete_table_xrec(call.as_ref(), rec) {
-                        Some(x) => Some(x),
-                        None => at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(insert_xrec),
-                    };
+                    let insert_xrec = Self::insert_delete_table_xrec(call.as_ref(), rec)
+                        .or_else(|| at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(insert_xrec));
                     if let Some(tr) = self.table_trigger(&t, "OnInsert") {
                         self.run_trigger(t.object as usize, tr, rec, insert_xrec.as_ref())?;
                     }

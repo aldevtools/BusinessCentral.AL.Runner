@@ -1147,17 +1147,14 @@ impl Session {
             }
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
-        let fields = rec.borrow().fields.to_vec();
-        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, fields);
+        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec);
         self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            let x = match Self::insert_delete_table_xrec(call.as_ref(), rec) {
-                Some(served) => served,
-                None => at_call.map_or(x, |at| Self::xrec_after_ext_before(at, rec)),
-            };
+            let x = Self::insert_delete_table_xrec(call.as_ref(), rec)
+                .unwrap_or_else(|| at_call.map_or(x, |at| Self::xrec_after_ext_before(at, rec)));
             if let Some(tr) = self.table_trigger(t, "OnDelete") {
                 self.run_trigger(t.object as usize, tr, rec, Some(&x))?;
             }
