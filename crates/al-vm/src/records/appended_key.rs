@@ -6,17 +6,11 @@
 //! drops it. Entry points: [`Session::mark_appended_key`], the two gates.
 
 use super::*;
-use std::cell::Cell;
 
 /// Why the key refuses: the value counts the login's inserts. BC raises the login once in the session
 /// (corpus PR 1758, AutoIncrementAfterLogin.al, `login calls in the session` = 1, not merged); the runner raises it for each
 /// test codeunit (`al-testrun` `partner_login.rs`), so the counter it gives is not BC's.
 pub(crate) const APPENDED_KEY: &str = "the AutoIncrement key of a row appended to a table the partner login wrote: its value counts the login's inserts, which no pin measures";
-
-thread_local! {
-    /// Whether this thread marked a key: until then no buffer can hold the mark, and the gates check nothing.
-    static MARKED: Cell<bool> = const { Cell::new(false) };
-}
 
 /// Whether `v` is the mark of [`Session::mark_appended_key`].
 fn is_appended_key(v: &Value) -> bool {
@@ -25,7 +19,7 @@ fn is_appended_key(v: &Value) -> bool {
 
 /// Whether a field of `rec` holds the mark.
 fn holds_appended_key(rec: &Rec) -> bool {
-    MARKED.get() && rec.borrow().fields.iter().any(is_appended_key)
+    rec.borrow().fields.iter().any(is_appended_key)
 }
 
 impl Session {
@@ -33,7 +27,6 @@ impl Session {
     /// takes the mark.
     pub(super) fn mark_appended_key(rec: &Rec, auto: Option<usize>, appended: bool) {
         if let (Some(a), true) = (auto, appended) {
-            MARKED.set(true);
             rec.borrow_mut().fields[a] = Value::Unknown(APPENDED_KEY.into());
         }
     }
