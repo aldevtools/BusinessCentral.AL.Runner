@@ -1,6 +1,10 @@
 # key	entry	version
+# B1 and D1 only from BC 28: BC 27 has no TestRunnerHub (al-version Gate::TestRunnerHubRequiredIsolationFrom28), every codeunit runs under
+# runner 130450 (Codeunit isolation), so what A and C wrote is undone and nothing carries; both fail "count 0" on main and head alike.
 # Same on both: ARC F Reads Refused Out::F1_ReadsRefusedOut (after a refused test, main's path) and ARC G Reads Nothing::G1_ReadsNothing (reads nothing the earlier codeunits wrote).
 ARC A OnRun Disabled::A1_WritesOther	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
-ARC B Reads Other::B1_ReadsOther	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARC B Reads Other::B1_ReadsOther	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)	28
+ARC B Reads Other::B1_ReadsOther	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)	29
 ARC C Install Disabled::C1_CopiesInstallRows	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
-ARC D Reads Copies::D1_ReadsCopies	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARC D Reads Copies::D1_ReadsCopies	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)	28
+ARC D Reads Copies::D1_ReadsCopies	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)	29
