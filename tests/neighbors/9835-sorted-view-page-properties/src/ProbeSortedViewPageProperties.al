@@ -11,10 +11,12 @@
 //   a key on Group Code and Sort No., and each host page sorts by SourceTableView = sorting("Sort No.") order(ascending), as
 //   the page of ListNewLineExtraCodeCodedSortedView.al :976 (pull request 1679) does. The readings and the expected values are
 //   those of ListNewLineExtraCodeCodedPageProperties.al. Measured on a local BC 29.1 OnPrem w1 container.
-// Not measured: a descending view, a view on two fields, a view on the primary key or a secondary key written out, and a view
-//   with filters. A TableRelation on the landing or the later control of such a page is measured in
-//   ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al.
-// BC versions: 27, 28, 29
+// Not measured: a group with existing lines, where the sort order differs from the primary-key order; a descending view, a view
+//   on two fields, a view on the primary key or a secondary key written out, and a view with filters. A TableRelation on the
+//   landing or the later control of such a page is measured in ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al,
+//   and one on the landing control's table field in ListNewLineExtraCodeCodedSortedViewPagePropertiesFieldRelation.al.
+// BC versions: 27, 28, 29 (CI measured 27.5, 28.5 and 29.0 with the same values as a local BC 29.1 OnPrem w1
+//   container)
 table 85500 "LT NY3 Line"
 {
     DataClassification = CustomerContent;

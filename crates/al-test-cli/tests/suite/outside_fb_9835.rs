@@ -1,14 +1,16 @@
 //! The corpus probe of al-runner issue 9835 (corpus pull request 1761, open:
-//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPageProperties.al:1318-1374 and
-//! ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al:587-1274, measured on BC 29.1, 17 of 17
+//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPageProperties.al:1320-1376,
+//! ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al:588-1275 and
+//! ListNewLineExtraCodeCodedSortedViewPagePropertiesFieldRelation.al:440-499, measured on BC 29.1, 22 of 22
 //! green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
 //! pages/code_inserted_coded.rs `coded_extra_shape_as`), a sorted SourceTableView together with the page properties of 9602. The
 //! probe and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingRelation,
-    ListNewLineExtraCodeCodedLaterRelationCode, ListNewLineExtraCodeCodedPageProperties,
-    ListNewLineExtraCodeCodedSortedView, ListNewLineExtraCodeCodedSortedViewPageProperties,
+    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingFieldRelation,
+    ListNewLineExtraCodeCodedLandingRelation, ListNewLineExtraCodeCodedLaterRelationCode,
+    ListNewLineExtraCodeCodedPageProperties, ListNewLineExtraCodeCodedSortedView,
+    ListNewLineExtraCodeCodedSortedViewPageProperties,
 };
 use al_test_cli::report::Outcome;
 
@@ -20,6 +22,12 @@ const PROBE: &str =
 /// app holds it.
 const RELATION: &str = include_str!(
     "../../../../tests/neighbors/9835-sorted-view-page-properties/src/ProbeSortedViewPagePropertiesRelation.al"
+);
+
+/// The probe of the sorted view with the page properties on the page of ListNewLineExtraCodeCodedLandingFieldRelation.al,
+/// whose landing table field declares the control's TableRelation, whole, as the neighbor app holds it (review of PR 9836).
+const FIELD_RELATION: &str = include_str!(
+    "../../../../tests/neighbors/9835-sorted-view-page-properties/src/ProbeSortedViewPagePropertiesFieldRelation.al"
 );
 
 /// The neighbors, each with BC's answer (3 runs of 3 on BC 29.1).
@@ -65,6 +73,23 @@ fn issue_9835_relation_cells() {
             ] {
                 assert!(marks.contains(&id), "{name}: {marks:?}");
             }
+        }
+    }
+}
+
+/// Every cell of the field-relation probe passes with both facts, flagged with the new entry and the field-relation entry.
+#[test]
+fn issue_9835_field_relation_cells() {
+    let o = super::outside_fb_8712::outcomes(FIELD_RELATION, "LT NY8 Tests");
+    assert_eq!(o.len(), 5);
+    for (name, r, marks) in &o {
+        assert_eq!(*r, Outcome::Pass, "{name}");
+        for id in [
+            ListNewLineExtraCodeCodedSortedViewPageProperties,
+            ListNewLineExtraCodeCodedSortedView,
+            ListNewLineExtraCodeCodedLandingFieldRelation,
+        ] {
+            assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }
 }

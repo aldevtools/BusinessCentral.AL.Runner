@@ -15,10 +15,11 @@
 //   has a Sort No. field numbered by OnInsert and a key on Group Code and Sort No., and each host page sorts by SourceTableView
 //   = sorting("Sort No.") order(ascending). The readings and the expected values are those of the two probes. Measured on a
 //   local BC 29.1 OnPrem w1 container.
-// Not measured: a TableRelation on a later control over a table field without code (SecondSetValue.al:859) on such a page, a
-//   view on two fields or descending, and the other properties of ListNewLineExtraCodeCodedPageProperties.al on the related
-//   controls.
-// BC versions: 27, 28, 29
+// Not measured: a group with existing lines, where the sort order differs from the primary-key order; a TableRelation on a
+//   later control over a table field without code (SecondSetValue.al:859) on such a page, a view on two fields or descending,
+//   and the other properties of ListNewLineExtraCodeCodedPageProperties.al on the related controls.
+// BC versions: 27, 28, 29 (CI measured 27.5, 28.5 and 29.0 with the same values as a local BC 29.1 OnPrem w1
+//   container)
 table 85680 "LT NY5 Line"
 {
     DataClassification = CustomerContent;
