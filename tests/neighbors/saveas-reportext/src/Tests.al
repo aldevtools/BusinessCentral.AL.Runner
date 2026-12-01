@@ -182,6 +182,26 @@ codeunit 97272 "NBX Tests"
         Check(Answer(Rep.SaveAs('', ReportFormat::Pdf, OutS)), 'ok=No, last=Dialog/X5');
     end;
 
+    local procedure PassOn(var PassedRep: Report "NBX Word Rpt")
+    begin
+    end;
+
+    // The report variable was handed to a procedure as a var argument before the save: no cell passes the variable on.
+    [Test]
+    procedure Word_ExtOnPreReport_VarPassedVariableBoolean_Pdf_NotMeasured()
+    var
+        Mode: Codeunit "NBX Mode";
+        Rep: Report "NBX Word Rpt";
+        TempRow: Record "NBX Row" temporary;
+        OutS: OutStream;
+    begin
+        PassOn(Rep);
+        Mode.Set(5);
+        ClearLastError();
+        TempRow.Data.CreateOutStream(OutS);
+        Check(Answer(Rep.SaveAs('', ReportFormat::Pdf, OutS)), 'ok=No, last=Dialog/X5');
+    end;
+
     // A global report variable that nothing used: the cells save through a local the routine declares.
     [Test]
     procedure Word_ExtOnPreReport_UnusedGlobalVariableBoolean_Pdf_NotMeasured()
