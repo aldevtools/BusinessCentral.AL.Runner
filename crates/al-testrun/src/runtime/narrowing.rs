@@ -63,7 +63,7 @@ impl Met {
             .iter()
             .filter_map(|r| match &r.outcome {
                 Outcome::NotRun(why) | Outcome::Fail(why) => Some(Met::of_reason(why)),
-                Outcome::Pass => None,
+                Outcome::Pass | Outcome::Skipped(_) => None,
             })
             .fold(rt.met, Met::or)
     }
