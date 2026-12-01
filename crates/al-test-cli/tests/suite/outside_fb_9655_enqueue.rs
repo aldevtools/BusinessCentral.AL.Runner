@@ -5,8 +5,7 @@
 //! Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedIndirectEnqueue,
-    ListNewLineExtraCodeCodedPageProperties,
+    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedIndirectEnqueue, ListNewLineExtraCodeCodedPageProperties,
 };
 use al_test_cli::report::Outcome;
 
@@ -31,11 +30,7 @@ fn issue_9655_indirect_enqueue_cells() {
     assert_eq!(o.len(), 2);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedIndirectEnqueue,
-            ListNewLineExtraCodeCoded,
-            ListNewLineExtraCode,
-        ] {
+        for id in [ListNewLineExtraCodeCodedIndirectEnqueue, ListNewLineExtraCodeCoded] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }

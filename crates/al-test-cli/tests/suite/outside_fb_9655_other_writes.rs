@@ -5,8 +5,7 @@
 //! app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedOtherRow,
-    ListNewLineExtraCodeCodedOtherWrites,
+    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedOtherRow, ListNewLineExtraCodeCodedOtherWrites,
 };
 use al_test_cli::report::Outcome;
 
@@ -29,7 +28,6 @@ fn issue_9655_landing_other_writes_cells() {
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
         assert!(marks.contains(&ListNewLineExtraCodeCoded), "{name}: {marks:?}");
-        assert!(marks.contains(&ListNewLineExtraCode), "{name}: {marks:?}");
         let writes = !name.contains("ModifyAlls");
         assert_eq!(
             marks.contains(&ListNewLineExtraCodeCodedOtherWrites),

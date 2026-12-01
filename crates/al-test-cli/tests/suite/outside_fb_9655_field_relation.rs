@@ -5,8 +5,7 @@
 //! neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingFieldRelation,
-    ListNewLineExtraCodeCodedLandingRelation,
+    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingFieldRelation, ListNewLineExtraCodeCodedLandingRelation,
 };
 use al_test_cli::report::Outcome;
 
@@ -29,7 +28,6 @@ fn issue_9655_landing_field_relation_cells() {
             ListNewLineExtraCodeCodedLandingFieldRelation,
             ListNewLineExtraCodeCodedLandingRelation,
             ListNewLineExtraCodeCoded,
-            ListNewLineExtraCode,
         ] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }

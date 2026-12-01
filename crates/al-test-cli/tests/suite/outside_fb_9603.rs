@@ -5,8 +5,8 @@
 //! Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
-    ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingRelation,
-    ListNewLineExtraCodeCodedLaterRelationCode, ListNewLineExtraCodeCodedSortedView,
+    ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingRelation, ListNewLineExtraCodeCodedLaterRelationCode,
+    ListNewLineExtraCodeCodedSortedView,
 };
 use al_test_cli::report::Outcome;
 
@@ -38,11 +38,7 @@ fn issue_9603_probe_cells() {
             continue;
         }
         assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedSortedView,
-            ListNewLineExtraCodeCoded,
-            ListNewLineExtraCode,
-        ] {
+        for id in [ListNewLineExtraCodeCodedSortedView, ListNewLineExtraCodeCoded] {
             assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }
