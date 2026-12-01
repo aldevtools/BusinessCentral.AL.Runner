@@ -162,7 +162,7 @@ pub(crate) struct OwnEvent {
     pub subscribers: Vec<(usize, usize)>,
 }
 
-use al_ir::LOGIN_EVENTS;
+use al_ir::{AFTER_INITIALIZATION, LOGIN_EVENTS};
 
 /// The login events whose raise at login no corpus test pins (review of al-runner issue 7717, round four, probes p12,
 /// p12b): a subscriber of an app under test to one of them gets the login raised through Microsoft's code, which
@@ -216,40 +216,44 @@ struct LoginLeaves {
 /// The login events an app under test subscribes to automatically, in the order the login raises them, each with its
 /// publisher routine and its subscribers in apps under test in the order the session runs them.
 fn own_events(lowered: &Lowered, events: &Registry) -> Vec<OwnEvent> {
+    LOGIN_EVENTS.iter().flat_map(|&event| own_event(lowered, events, event)).collect()
+}
+
+/// Event `(id, name, event)` of a dependency app's codeunit, with its publisher routine, when an app under test
+/// subscribes to it automatically: its subscribers in apps under test, in the order the session runs them.
+pub(crate) fn own_event(lowered: &Lowered, events: &Registry, (id, name, event): (u32, &str, &'static str)) -> Vec<OwnEvent> {
     let objects = &lowered.program.objects;
     let mut out = Vec::new();
-    for &(id, name, event) in LOGIN_EVENTS {
-        for (i, o) in objects.heads().iter().enumerate() {
-            if !(o.is_kind(al_ir::ObjKind::Codeunit)
-                && lowered.dependency.get(i).copied().unwrap_or(false)
-                && o.id == Some(id)
-                && o.name.eq_ignore_ascii_case(name))
-            {
-                continue;
-            }
-            let Some(&(_, r)) = events
-                .publishers
-                .iter()
-                .find(|((po, _), p)| *po == i && p.event == event)
-                .map(|(k, _)| k)
-            else {
-                continue;
-            };
-            let subs: Vec<(usize, usize)> = events
-                .subscribers
-                .get(&(i, event.to_string()))
-                .into_iter()
-                .flatten()
-                .filter(|s| !s.manual && !lowered.dependency[s.object])
-                .map(|s| (s.object, s.routine))
-                .collect();
-            if !subs.is_empty() {
-                out.push(OwnEvent {
-                    publisher: (i, r),
-                    event,
-                    subscribers: subs,
-                });
-            }
+    for (i, o) in objects.heads().iter().enumerate() {
+        if !(o.is_kind(al_ir::ObjKind::Codeunit)
+            && lowered.dependency.get(i).copied().unwrap_or(false)
+            && o.id == Some(id)
+            && o.name.eq_ignore_ascii_case(name))
+        {
+            continue;
+        }
+        let Some(&(_, r)) = events
+            .publishers
+            .iter()
+            .find(|((po, _), p)| *po == i && p.event == event)
+            .map(|(k, _)| k)
+        else {
+            continue;
+        };
+        let subs: Vec<(usize, usize)> = events
+            .subscribers
+            .get(&(i, event.to_string()))
+            .into_iter()
+            .flatten()
+            .filter(|s| !s.manual && !lowered.dependency[s.object])
+            .map(|s| (s.object, s.routine))
+            .collect();
+        if !subs.is_empty() {
+            out.push(OwnEvent {
+                publisher: (i, r),
+                event,
+                subscribers: subs,
+            });
         }
     }
     out
@@ -264,10 +268,6 @@ pub(crate) fn after_login_subscribers(lowered: &Lowered, events: &Registry) -> s
     automatic_subscribers(lowered, events, event).collect()
 }
 
-/// "System Initialization".`OnAfterInitialization`, which System Application's Company Triggers subscriber raises in an
-/// install session before OnCompanyOpen (corpus PR 1589, install-upgrade/IsInstallSessionTests.al:65, subscriber at
-/// IsInstallSession.al:95).
-const AFTER_INITIALIZATION: (u32, &str, &str) = (150, "System Initialization", "onafterinitialization");
 
 /// The automatic subscribers, of any app, to the events System Application's Company Triggers subscribers raise in an
 /// install session (corpus PR 1589, IsInstallSessionTests.al:65): `OnAfterInitialization` and the [`LOGIN_EVENTS`].

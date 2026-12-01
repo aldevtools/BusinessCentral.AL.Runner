@@ -1,0 +1,2 @@
+# key	entry
+IE Progress Tests::InitSubscriber_ReadsInProgress	REFUSED OnAfterInitialization raised to the subscribers of the apps under test ran "System Initialization Impl."

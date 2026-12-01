@@ -1,0 +1,10 @@
+# key	entry
+IE Tests A::IssueShape_CounterReadsOne	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al)
+IE Tests A::ManualSubscriber_BoundLater_NotCalled	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al)
+IE Tests A::Order_InitCompanyOpenLoginCompleted	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al)
+IE Tests A::SkipFlagsSubscriber_RunsOnce	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al)
+IE Tests B::SecondCodeunit_CountOne	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al)
+IE Tests Req Codeunit::RequiredCodeunit_CountOne	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al)
+IE Tests Req Disabled::RequiredDisabled_CountOne	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al)
+IE Tests Req Function::RequiredFunction_First	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al)
+IE Tests Req Function::RequiredFunction_Second	ASSUMED test-session-after-initialization (corpus PR 1803, SiInitEventTests.al)

@@ -1365,6 +1365,7 @@ mod login_replay_tests;
 #[cfg(test)]
 mod login_start_tests;
 #[cfg(test)]
+mod login_init_tests;
 mod login_tests;
 #[cfg(test)]
 mod login_wrapper_cache_tests;

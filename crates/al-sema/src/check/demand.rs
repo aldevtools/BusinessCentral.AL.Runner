@@ -588,6 +588,16 @@ impl Checker<'_> {
                 }
             }
         }
+        // The test session raises OnAfterInitialization to the apps under test's own subscribers (al-testrun
+        // `login_init.rs`): they are roots, as nothing else reaches the publisher there.
+        if login {
+            for (o, k) in self.ws.system_initialization_subscribers() {
+                let event = &self.ws.objects[o].subscribers[k].event;
+                if !self.ws.is_dependency(o) && event.eq_ignore_ascii_case(al_ir::AFTER_INITIALIZATION.2) {
+                    self.reach_subscriber(o, k);
+                }
+            }
+        }
     }
 
     /// The codeunits the test runner runs around every test method ([`TEST_RUNNER_CODEUNITS`]): their OnRun is a root

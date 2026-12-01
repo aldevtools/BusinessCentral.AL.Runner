@@ -1419,20 +1419,26 @@ fn open_test_session_company(
         _ => (&[], None, false),
     };
     let steps = crate::partner_login::steps(lowered, &engine.events, own, &partner);
-    // The subscribers to run, (object, routine); `None` for the login raised to the apps' own subscribers.
-    let mut subs: Vec<Option<(usize, usize)>> = Vec::new();
+    // The test session's OnAfterInitialization, raised where codeunit 151's OnCompanyOpen subscriber runs (`login_init.rs`).
+    let init = crate::login_init::step(lowered, session);
+    // The subscribers to run, (object, routine); `Login` for the login raised to the apps' own subscribers, `Init` for
+    // OnAfterInitialization.
+    let mut subs: Vec<OpenStep> = Vec::new();
     for event in ["oncompanyopen", "oncompanyopencompleted"] {
-        let mut of_event: Vec<(u32, Option<(usize, usize)>)> = engine
+        let mut of_event: Vec<(u32, OpenStep)> = engine
             .events
             .subscribers
             .get(&(al_vm::events::COMPANY_TRIGGERS, event.to_string()))
             .into_iter()
             .flatten()
             .filter(|s| !s.manual && (!lowered.dependency[s.object] || (raise && event == "oncompanyopencompleted")))
-            .map(|s| (objs[s.object].id.unwrap_or(0), Some((s.object, s.routine))))
+            .map(|s| (objs[s.object].id.unwrap_or(0), OpenStep::Sub(s.object, s.routine)))
             .collect();
         if event == "oncompanyopencompleted" && !steps.is_empty() {
-            of_event.push((crate::login::LOGIN_RAISER, None));
+            of_event.push((crate::login::LOGIN_RAISER, OpenStep::Login));
+        }
+        if event == "oncompanyopen" && init.is_some() {
+            of_event.push((crate::login::LOGIN_RAISER, OpenStep::Init));
         }
         of_event.sort_by_key(|&(id, _)| id);
         subs.extend(of_event.into_iter().map(|(_, s)| s));
@@ -1440,9 +1446,22 @@ fn open_test_session_company(
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
     for step in subs {
-        let Some((o, r)) = step else {
-            (own_wrote, wrote.partner_login) = own_login(lowered, session, &steps, watched, memo_alone)?;
-            continue;
+        let (o, r) = match step {
+            OpenStep::Sub(o, r) => (o, r),
+            OpenStep::Login => {
+                (own_wrote, wrote.partner_login) = own_login(lowered, session, &steps, watched, memo_alone)?;
+                continue;
+            }
+            OpenStep::Init => {
+                let Some(event) = &init else { continue };
+                let changed = crate::login_init::raise(lowered, session, event)?;
+                if !changed.is_empty() {
+                    wrote.tables.extend(changed);
+                    let (o, r) = event.subscribers[0];
+                    wrote.who.get_or_insert_with(|| format!("{} (OnAfterInitialization)", label(lowered, o, r)));
+                }
+                continue;
+            }
         };
         let name = label(lowered, o, r);
         let who = format!("Company Triggers OnCompanyOpen(Completed) subscriber {name}");
@@ -1483,6 +1502,17 @@ fn open_test_session_company(
         None => wrote.own_login = own_wrote,
     }
     Ok(wrote)
+}
+
+/// One step of the test session's company open ([`open_test_session_company`]).
+#[derive(Clone, Copy)]
+enum OpenStep {
+    /// A Company Triggers subscriber (object, routine).
+    Sub(usize, usize),
+    /// The login raised to the apps under test's own subscribers (`own_login`).
+    Login,
+    /// "System Initialization".`OnAfterInitialization` raised to them (`login_init.rs`).
+    Init,
 }
 
 /// Why the codeunit is not run when the test session opens the company, with what `--explain` shows for each of its tests
