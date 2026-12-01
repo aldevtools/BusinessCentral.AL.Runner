@@ -83,8 +83,9 @@ codeunit 72090 "WIO Tests"
                     Error('subscriber of %1 in the install of %2: %3', P, Q, SubRan(P, Q));
     end;
 
-    // The partner apps install in the run's list order (the dependency apps in the order the runner found them: P1 to P5),
-    // not in this app's dependency order (ADR-082 decisions 1 and 2). The stability variant order.installs=reverse flips it.
+    // The partner apps install in the run's list order: dependency apps by app name (compile_cache.rs dependency_order:
+    // P1 to P5), not in this app's app.json order, which lists P5 first (ADR-082 decisions 1 and 2). The stability variant
+    // order.installs=reverse flips it.
     [Test]
     procedure IndependentAppsInstallInTheListOrder()
     begin

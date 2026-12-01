@@ -296,6 +296,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
 - `install.rs`: Each app's install code. Entry: `plan`.
 - `install_orders.rs`: Install groups (Microsoft, partner) in the sorted order (ADR-082). Entry: `split_microsoft`, `install_partner_apps`.
+- `install_ranks.rs`: Each app's place in the install order: the declared sort and the `order.installs` order (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.

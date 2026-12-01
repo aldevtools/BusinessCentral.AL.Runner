@@ -258,6 +258,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
 }
 
 /// Every corpus test's outcome on this runtime, keyed by (codeunit id, procedure).
+#[derive(Clone)]
 pub struct CorpusRuntime {
     /// Keyed by (suite, test codeunit id, lower-cased procedure). A suite is one test runner run
     /// over some of the apps; the same codeunit can be in two (the isolation probe).

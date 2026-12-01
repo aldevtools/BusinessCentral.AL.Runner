@@ -71,18 +71,31 @@ tableextension 63100 ProbeExt extends Probe
     );
 }
 
-/// The stability variant `order.installs=reverse` (ADR-082 decision 3) installs every independent pair the other way: C,
-/// listed before B, installs after it there, so the test that needs C installed during B's install passes in the base
-/// variant and fails in the reversed one. Dependency order stays (A first, main last).
-#[test]
-fn the_reversed_install_order_variant_flips_a_test_that_needs_the_listed_order() {
-    use al_testrun::stability::{MethodOrder, Perturb};
-    let apps = vec![
+/// The apps of the reverse-variant tests: C and B do not depend on each other, C is listed before B.
+fn c_before_b() -> Vec<al_sema::workspace::AppSource> {
+    vec![
         app(A_ID, &[], A),
         app(C_ID, &[A_ID], C),
         app(B_ID, &[A_ID], B),
         app(MAIN_ID, &[A_ID, B_ID, C_ID], MAIN),
-    ];
+    ]
+}
+
+/// Runs the apps of [`c_before_b`] (publisher `publisher`, `None`: no manifest, so Microsoft's) in the base variant and
+/// in `order.installs=reverse`.
+fn base_and_reverse(publisher: Option<&str>) -> Vec<CorpusRuntime> {
+    use al_testrun::stability::{MethodOrder, Perturb};
+    let manifests: Vec<al_testrun::runtime::Manifest> = publisher
+        .map(|p| {
+            vec![
+                al_testrun::runtime::Manifest {
+                    publisher: p.into(),
+                    ..Default::default()
+                };
+                4
+            ]
+        })
+        .unwrap_or_default();
     let perturbs = [
         Perturb::default(),
         Perturb {
@@ -90,10 +103,10 @@ fn the_reversed_install_order_variant_flips_a_test_that_needs_the_listed_order()
             ..Default::default()
         },
     ];
-    let runs = CorpusRuntime::try_run_variants(
-        apps,
+    CorpusRuntime::try_run_variants(
+        c_before_b(),
         vec![al_sema::AppKind::Workspace; 4],
-        &[],
+        &manifests,
         &Default::default(),
         None,
         Default::default(),
@@ -102,13 +115,22 @@ fn the_reversed_install_order_variant_flips_a_test_that_needs_the_listed_order()
         &perturbs,
         |_| {},
     )
-    .expect("the run starts");
-    let of = |rt: &CorpusRuntime, test: &str| {
-        rt.first_outcome(&CaseId {
-            codeunit: 64001,
-            name: test.into(),
-        })
-    };
+    .expect("the run starts")
+}
+
+fn of(rt: &CorpusRuntime, test: &str) -> Outcome {
+    rt.first_outcome(&CaseId {
+        codeunit: 64001,
+        name: test.into(),
+    })
+}
+
+/// The stability variant `order.installs=reverse` (ADR-082 decision 3) installs the partner apps C and B the other way:
+/// C, listed before B, installs after it there, so the test that needs C installed during B's install passes in the base
+/// variant and fails in the reversed one. Dependency order stays (A first, main last).
+#[test]
+fn the_reversed_install_order_variant_flips_a_test_that_needs_the_listed_order() {
+    let runs = base_and_reverse(Some("Partner"));
     assert_eq!(of(&runs[0], "UnrelatedAppListedEarlierIsInstalled"), Outcome::Pass);
     assert!(
         matches!(of(&runs[1], "UnrelatedAppListedEarlierIsInstalled"), Outcome::Fail(_)),
@@ -116,6 +138,18 @@ fn the_reversed_install_order_variant_flips_a_test_that_needs_the_listed_order()
         of(&runs[1], "UnrelatedAppListedEarlierIsInstalled")
     );
     assert_eq!(of(&runs[1], "AtTestTimeAllSubscribersRun"), Outcome::Pass);
+}
+
+/// Microsoft's apps keep the declared order in `order.installs=reverse` (ADR-082 decision 3): a partner pipeline does not
+/// order them. The variant cannot change anything here, so it is not run again: it reuses the base variant's results and
+/// spends no time.
+#[test]
+fn the_reversed_install_order_variant_keeps_microsofts_apps_and_is_not_run_again() {
+    let runs = base_and_reverse(None);
+    assert_eq!(of(&runs[0], "UnrelatedAppListedEarlierIsInstalled"), Outcome::Pass);
+    assert_eq!(of(&runs[1], "UnrelatedAppListedEarlierIsInstalled"), Outcome::Pass);
+    assert_eq!(runs[1].phases.tests, std::time::Duration::ZERO);
+    assert_eq!(runs[1].phases.baseline, std::time::Duration::ZERO);
 }
 
 /// The dependency apps install one at a time too: during A's install B's subscribers do not run, during B's they do.

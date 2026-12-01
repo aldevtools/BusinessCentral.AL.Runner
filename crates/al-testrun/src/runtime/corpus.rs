@@ -350,8 +350,32 @@ impl CorpusRuntime {
         // The variants are passes of one run: they read its one clock, as a variant's moved clock does (ADR-058).
         let opts = &*opts.with_run_clock();
         let mut out: Vec<CorpusRuntime> = Vec::with_capacity(perturbs.len());
+        // A variant whose install order is the declared one in this program (`order.installs`, ADR-082 decision 3: no two
+        // partner apps change places) gives the results of the variant that keeps the declared order: it is not run again.
+        let same_installs = |p: &crate::stability::Perturb| {
+            let mut p = p.clone();
+            if !crate::install::InstallView::changes(&compiled.lowered, p.install_order) {
+                p.install_order = crate::stability::MethodOrder::Declared;
+            }
+            p
+        };
+        let ran: Vec<crate::stability::Perturb> = perturbs.iter().map(same_installs).collect();
         for (i, p) in perturbs.iter().enumerate() {
             each(i);
+            if let Some(j) = (0..i).find(|&j| ran[j] == ran[i] && perturbs[j] != perturbs[i]) {
+                eprintln!(
+                    "stability: order.installs={:?} cannot change an outcome in this run: no two partner apps without a \
+                     dependency path change places; the results of variant {} are reused",
+                    p.install_order,
+                    j + 1
+                );
+                let mut rt = out[j].clone();
+                // Nothing ran: no time spent.
+                let zero = std::time::Duration::ZERO;
+                (rt.phases.compile, rt.phases.baseline, rt.phases.tests) = (zero, zero, zero);
+                out.push(rt);
+                continue;
+            }
             let o = RunOptions {
                 perturb: p.clone(),
                 // ADR-070 decision 7: two plain runs.

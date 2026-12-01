@@ -32,6 +32,7 @@ pub mod impact_static;
 pub mod impact_trace;
 pub mod install;
 pub mod install_orders;
+mod install_ranks;
 mod install_reach;
 mod install_reliance;
 pub mod isolation;

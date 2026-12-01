@@ -393,8 +393,9 @@ pub struct Perturb {
     pub clock_date: Option<DateShift>,
     /// `order.codeunits`: the order test codeunits run in when they share the database (`--isolation disabled`).
     pub codeunit_order: MethodOrder,
-    /// `order.installs` (ADR-082 decision 3): the list order the install order sorts (`install::InstallView`), so apps
-    /// with no dependency path between them install in another order. Dependency order is kept.
+    /// `order.installs` (ADR-082 decision 3): the order the partner apps with no dependency path between them install in
+    /// (`install_ranks::arranged_ranks`, read by `install::InstallView`). Dependency order is kept; Microsoft's apps and
+    /// the test-toolkit apps keep their place.
     pub install_order: MethodOrder,
     /// `random.hostSeed`: the seed of the session's `Random` before AL calls `Randomize`.
     pub host_seed: Option<i32>,

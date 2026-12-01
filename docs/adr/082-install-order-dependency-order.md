@@ -61,8 +61,11 @@ sorted order.
 
 Each app installs after the apps it depends on. The runner sorts the apps of a run as `Sort-AppFilesByDependencies`
 does (steps 2 and 3 above): the apps in list order, each app's dependencies first, in app.json order, depth-first, an
-app already added skipped. The list is `Program::apps` in its order: the apps given on the command line in the order
-given, then the dependency apps in the order the resolver found them. The group order of ADR-046 amendments 6 and 7
+app already added skipped. The list is `Program::apps` in its order, which is the runner's own, not a pipeline's: the
+dependency apps in their compile order (`al-testrun/src/compile_cache.rs`, `dependency_order`: every app after the
+apps it depends on; Microsoft's base apps first, then Microsoft's other apps, then the rest, each group by app name and
+then app id), then the apps given on the command line in the order given. So two independent dependency apps install
+in app-name order; their folder, package file name and app id do not change it. The group order of ADR-046 amendments 6 and 7
 stays (application apps, test-toolkit apps, partner apps, apps under test); within a group, the sort decides.
 
 Owner: `al-testrun/src/install.rs`, `InstallView` (the sort and what each install sees) and `plan` (the routines in
@@ -85,11 +88,19 @@ apps would turn into a failure is what decision 3 finds.
 ### 3. Stability mode: `order.installs`
 
 ADR-058 gets the dimension `order.installs` with the values `declared` (a normal run) and `reverse`, and `shuffle` /
-`shuffle:SEED` as `order.methods` has them. `reverse` sorts the list reversed: dependency order is kept, and every pair
-of independent apps installs in the other order. `shuffle` sorts the list in a seeded random order (other orders for
-more than two independent apps); dependency order is kept as well. The
-variant keys its own install baseline (`Perturb::host_key`) and reports the tests whose result changes, as the other
-variants do. This is how a developer finds such a bug in the apps and fixes it. Its class is safe: BC can install independent apps in either order. It is part of the preset `all`, not
+`shuffle:SEED` as `order.methods` has them. Both reorder only the partner's apps. Microsoft's apps, the apps they
+depend on and the test-toolkit apps keep their place in the declared order, also against the partner apps: a partner
+pipeline never installs them (they come installed in the artifact database), so a result that changes when two of them
+change places would not be a bug in the partner's apps. The order is built with Kahn's algorithm over the declared
+order (`al-testrun/src/install_ranks.rs`, `arranged_ranks`): of the partner apps whose dependencies are placed, it
+always takes next the one with the highest declared rank (`reverse`) or a seeded draw (`shuffle`). `reverse` flips each
+pair of independent partner apps that dependency order allows; it cannot flip every pair. Example: B depends on A, C
+depends on neither, declared A, C, B. Reverse gives C, A, B: the pair A/C flips, the pair C/B keeps its order, because
+flipping both would need B before A. When the order of a variant is the declared order (no two independent partner
+apps), the variant is not run again: it reuses the results of the variant with the declared order, and the run says so
+on stderr (`order.installs=reverse cannot change an outcome in this run`). The variant keys its own install baseline (`Perturb::host_key`) and reports the tests whose result changes, as the other
+variants do. This is how a developer finds many such bugs in the apps and fixes them; a pair that keeps its order in `reverse` can
+still hide one (`shuffle` with several seeds tries other orders). Its class is safe: BC can install independent apps in either order. It is part of the preset `all`, not
 of `microsoft`.
 
 ### 4. Deleted
@@ -98,12 +109,19 @@ The order-proof code that decisions 1 and 2 make dead: `install_proof.rs`, `inst
 proof parts of `install_orders.rs`, and the "order not known" view of `InstallView`. Draft PR 9832 (a higher
 `MAX_INPUTS`) is closed once this lands.
 
+## Open questions
+
+- A dependency cycle among the apps given on the command line (A depends on B, B on A) is not refused. The resolver
+  refuses cycles among dependency packages only; the declared sort breaks a cycle at the app it meets again, and runs
+  (main ran it too, in another order). BC's publish most likely refuses such a pair; no probe measures it yet. No
+  refusal is added for a shape main runs (owner rule, 2026-11-30). Follow-up: al-runner issue 9862.
+
 ## Consequences
 
 - Issue 6924's suite installs each app once and runs its tests. Tests that depend on the order of two independent
   apps' installs pass or fail as they do in that one order; `--stability` with `order.installs` names them.
-- A run's result can depend on the order of the APPs on the command line, where two of them are independent. That
-  order is the user's, and the same command line gives the same result.
+- A run's result can depend on the order of the APPs on the command line, where two of them are independent, and on
+  the names of two independent dependency apps (decision 1). The same command line and apps give the same result.
 - Install runs get cheaper: no captures, rewinds or repeated installs.
 
 ## Conformance

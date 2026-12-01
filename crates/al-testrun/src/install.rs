@@ -28,6 +28,7 @@
 //! stack under `--explain` (tests: `runtime/login_explain_tests.rs`). Entry points: `plan`, `facts`,
 //! `ensure_facts`, `run_apps_under_test`, `not_ended_before_first_test`.
 
+use crate::install_ranks::{arranged_ranks, install_ranks};
 use crate::stability::MethodOrder;
 use al_builtins::describe::Describe;
 use al_builtins::native::Signal;
@@ -992,15 +993,35 @@ pub(crate) struct InstallView {
 }
 
 impl InstallView {
-    /// The view of the run's apps installed in the order of the sort of `Program::apps`, its list arranged by `order`
-    /// (the stability dimension `order.installs`; `Declared` in a normal run).
+    /// The view of the run's apps installed in the order of the sort of `Program::apps` ([`install_ranks`]), arranged by
+    /// `order` (the stability dimension `order.installs`, [`arranged_ranks`]; `Declared` in a normal run).
     pub(crate) fn new(lowered: &Lowered, order: MethodOrder) -> Self {
         let direct = direct_dependencies(lowered);
         let names: Vec<&str> = lowered.program.apps.iter().map(|a| a.name.as_str()).collect();
-        InstallView {
+        let listed: Vec<usize> = (0..names.len()).collect();
+        let mut view = InstallView {
             deps: depends_on(&direct),
-            rank: install_ranks(&direct, &names, &order.arrange(names.len())),
+            rank: install_ranks(&direct, &names, &listed),
+        };
+        if order != MethodOrder::Declared {
+            // Only the partner apps change places (ADR-082 decision 3): Microsoft's apps, the apps they depend on and the
+            // test-toolkit apps keep the declared order.
+            let all: BTreeSet<u32> = (0..names.len() as u32).collect();
+            let (microsoft, _) = crate::install_orders::split_microsoft(lowered, &view, &all);
+            let toolkit = test_toolkit_apps(lowered);
+            let fixed: Vec<bool> = (0..names.len() as u32)
+                .map(|a| microsoft.contains(&a) || toolkit.contains(&a))
+                .collect();
+            view.rank = arranged_ranks(&direct, &view.rank, &fixed, order);
         }
+        view
+    }
+
+    /// Whether the install order `order` differs from the declared one in this program: some two partner apps change
+    /// places (ADR-082 decision 3). A stability variant whose order does not reuses the results of the one that keeps it.
+    pub(crate) fn changes(lowered: &Lowered, order: MethodOrder) -> bool {
+        order != MethodOrder::Declared
+            && InstallView::new(lowered, order).rank != InstallView::new(lowered, MethodOrder::Declared).rank
     }
 
     /// The apps not installed while `installing` installs: the apps of `held`, and the apps of `group` after it in the
@@ -1042,32 +1063,6 @@ impl InstallView {
         session.set_apps_not_installed(Some(self.not_installed(installing, group, held)));
         session.set_installing_app(Some(installing));
     }
-}
-
-/// Each app's place in the install order (ADR-082 decision 1), as BcContainerHelper's `Sort-AppFilesByDependencies`
-/// sorts a publish list (6.1.20, `Sort-AppFilesByDependencies.ps1`): the apps named `Application` first (`:156`), then
-/// the apps of `list` (indexes into `direct`) in list order (`:157`); an app already added is skipped (`:85`), else its
-/// dependencies are added first, in app.json order, depth-first (`:87`, `:113-118`), then the app (`:88`).
-fn install_ranks(direct: &[Vec<u32>], names: &[&str], list: &[usize]) -> Vec<usize> {
-    fn add(a: usize, direct: &[Vec<u32>], rank: &mut [usize], visiting: &mut [bool], next: &mut usize) {
-        if rank[a] != usize::MAX || visiting[a] {
-            return;
-        }
-        visiting[a] = true;
-        for &d in &direct[a] {
-            add(d as usize, direct, rank, visiting, next);
-        }
-        rank[a] = *next;
-        *next += 1;
-    }
-    let mut rank = vec![usize::MAX; direct.len()];
-    let mut visiting = vec![false; direct.len()];
-    let mut next = 0;
-    let application = list.iter().filter(|&&a| names[a].eq_ignore_ascii_case("Application"));
-    for &a in application.chain(list) {
-        add(a, direct, &mut rank, &mut visiting, &mut next);
-    }
-    rank
 }
 
 /// The app ids of Microsoft's test-toolkit apps: what BcContainerHelper's `Import-TestToolkitToBcContainer` publishes and
@@ -2177,7 +2172,3 @@ fn touched_through(
     t.retain(|&x| !crate::runtime::listed_from_objects(lowered, x));
     t
 }
-
-#[cfg(test)]
-#[path = "install_ranks_tests.rs"]
-mod install_ranks_tests;
