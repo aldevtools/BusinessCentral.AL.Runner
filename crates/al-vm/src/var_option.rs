@@ -623,7 +623,7 @@ impl crate::Session {
             .then_some(place)
     }
 
-    /// The place, of those corpus PR 1779 measures, from which page `object` raises its own event
+    /// The place, of those corpus PR 1779 (merged) and its follow-up PR 1798 (open, whose lines these are) measure, from which page `object` raises its own event
     /// (tests/al-language/types/enum-option/OptionVarMemberlessHeardPage.al, OVHP; al-runner issue 9838; Base Application's
     /// page 99000887 "Work Center Load", a ListPlus page, OnOpenPage hands its memberless PeriodTypeInt to
     /// OnBeforeOpenPage), every fact by equality with a cell; `None` for any other place. The page is opened on a route a
