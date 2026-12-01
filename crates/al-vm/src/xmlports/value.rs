@@ -374,15 +374,9 @@ impl Session {
         ty: &RtType,
     ) -> Option<Value> {
         if let RtType::Enum(id) = ty {
-            let base = self.engine.program.objects.get(*id as usize)?.id;
-            let extended = self
-                .engine
-                .program
-                .objects
-                .heads()
-                .iter()
-                .any(|o| o.kind == ir::ObjKind::EnumExtension && o.extends_id == base);
-            if extended {
+            let objects = &self.engine.program.objects;
+            objects.get(*id as usize)?;
+            if objects.enum_extended(*id as usize) {
                 return None;
             }
         }

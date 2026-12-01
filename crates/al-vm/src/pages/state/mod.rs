@@ -1092,6 +1092,8 @@ pub struct PageState {
     /// The last SystemModifiedAt stamp when the page began to open: a row whose SystemCreatedAt is not later was stored before
     /// it (`extra_coded_other_row_modified`).
     pub open_stamp: i64,
+    /// A record was handed to the page at its open, in the primary key with no ad hoc sort order (`coded_view_sorted`).
+    pub open_handed_primary: bool,
     /// Rec as the later SetValue of a page of the page-with-code shape with other code found it (`coded_typed_begins`): its
     /// save must find Rec's view so (`extra_code_typed_save`).
     pub coded_typed_view: Option<Box<RecordState>>,
