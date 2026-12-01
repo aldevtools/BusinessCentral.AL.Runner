@@ -1224,7 +1224,7 @@ fn read_text_into(
                 unreachable!()
             };
             let fresh = new_handle(JsonNode::Scalar(Scalar::Null));
-            unassigned_null::moved_before_read(&h, &fresh);
+            unassigned_null::copied(&h, &fresh);
             *slot = Value::Library(name.clone(), fresh.clone());
             h = fresh;
         }

@@ -3,10 +3,10 @@
 //! depth (corpus PR 1742 has no cell with one; the unassigned token itself is pinned only for IsNull, AsValue and the
 //! conversions, corpus:"Probe JsonToken Unassigned"/UnassignedJsonToken_ActsAsANull).
 //!
-//! - **Set**: `handle_of` on the first use of a never-assigned JsonToken (`on_first_use`); and the null a `ReadFrom` that
-//!   fails leaves in a variable it moved off its container (`moved_before_read`).
+//! - **Set**: `handle_of` on the first use of a never-assigned JsonToken (`on_first_use`).
 //! - **Kept**: a shared handle (`T2 := T`, `AsValue`, `Get`) shares the cell and so the mark; a copy (`deep_clone`: `Clone`,
-//!   `Add`, `Insert`, `Set`, `Replace`) copies it (`copied`); a read does not change it. `WriteTo` writes `null`, and a
+//!   `Add`, `Insert`, `Set`, `Replace`) copies it (`copied`); so does the null a `ReadFrom` that fails leaves in a variable it moved off its container
+//!   before the read (`read_text_into`); a read does not change it. `WriteTo` writes `null`, and a
 //!   read of that text is an assignment.
 //! - **Cleared**: by every AL assignment to the cell: a `ReadFrom` that reads, `SetValue`, `SetValueToNull` and
 //!   `SetValueToUndefined` on a value outside a container (`assigned_in_place`). A variable that shares the cell
@@ -35,15 +35,10 @@ fn set_mark(h: &Handle, on: bool) {
     }
 }
 
-/// `to`, a copy of `from`, takes its mark.
+/// `to`, a copy of `from`, takes its mark; so does the null a `ReadFrom` gives a variable it moves off `from`'s container
+/// before the read, until the read succeeds (a failed read leaves that null, which is no assignment).
 pub(super) fn copied(from: &Handle, to: &Handle) {
     set_mark(to, mark(from));
-}
-
-/// `fresh`, the null a `ReadFrom` gives a variable it moves off `old`'s container before the read, keeps `old`'s mark
-/// until the read succeeds: a failed read leaves the null, which is no assignment.
-pub(super) fn moved_before_read(old: &Handle, fresh: &Handle) {
-    copied(old, fresh);
 }
 
 /// After an AL assignment wrote the cell of `h` in place: the cell now holds an assigned value.
