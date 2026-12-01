@@ -1,0 +1,3 @@
+# key	entry
+# No difference expected: the subscriber reads session state the probe did not measure inside the raise, so the reach is
+# outside the allow-list of the raise (login_init.rs only_measured_kinds): main's result (not raised) on BC 27, 28 and 29.

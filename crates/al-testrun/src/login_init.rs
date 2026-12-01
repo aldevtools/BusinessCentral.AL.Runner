@@ -15,7 +15,8 @@
 //! nothing by itself ([`raise`]).
 //!
 //! The raise is an allow-list, checked twice: before it, the subscribers' full static reach (a dependency app's events
-//! and their subscribers included) holds only SingleInstance globals and rows of known tables ([`only_measured_kinds`]);
+//! and their subscribers included) holds only SingleInstance globals and rows of known tables, and calls only pure
+//! builtins and the ones the probe calls inside the raise ([`only_measured_kinds`]);
 //! after it, the session holds no change other than those ([`left_other_than_singles`]: a filter in filter group 1 is not
 //! a fact of the static reach). A subscriber that fails, or a raise that left anything else, opens the codeunit again on
 //! a new session that does not raise the event; every shape outside the allow-list keeps main's result (not raised).
@@ -37,6 +38,13 @@ const IN_PROGRESS: &str = "InitializationInProgress";
 
 /// The Company Triggers event whose subscriber in codeunit 151 raises `OnAfterInitialization`.
 const COMPANY_OPEN: &str = "oncompanyopen";
+
+/// The builtins outside the pure ones (`ReachFacts::impure_builtins`) that the probe calls inside the raise: `Format` of
+/// a value, with or without a length and a format number (corpus PR 1803, SiInitEventObjects.al, "LT IE9 Static Subs"
+/// `Facts`: `Format(SysInit.IsInProgress())` reads `Yes` inside OnAfterInitialization, SiInitEventTests.al:51). The
+/// probe's other reads there (the execution context, the company name) are not in it: the review of PR 9925 asks for
+/// main's result for them.
+const MEASURED_IN_RAISE: &[al_ir::BuiltinId] = &[al_builtins::builtin_id::ids::SYSTEM_FORMAT_1];
 
 /// The test session's `OnAfterInitialization` raise ([`step`]): the apps under test's subscribers, and the global of
 /// codeunit 151 that `IsInProgress()` returns (object, global).
@@ -120,6 +128,8 @@ fn is_system_application(lowered: &Lowered, o: usize) -> bool {
 /// - it changes no session state and reads none (language, WorkDate, bindings, number sequences, isolated storage,
 ///   Random, files, HTTP, code the analysis does not follow), but the transaction type, which every row write reads
 ///   (a write the transaction type does not allow fails, and a failing subscriber keeps main's result, [`raise`]);
+/// - every builtin it calls is pure (`ReachFacts::impure_builtins` is empty) or one of [`MEASURED_IN_RAISE`]: a read of
+///   WorkDate, the language, the clock, the user, the client or the execution context is not measured inside the raise;
 /// - it opens no `RecordRef`, `FieldRef` or `KeyRef` (it may read or write any table) and writes no table that is known
 ///   only at run time;
 /// - the tables it reads or writes are known, and 151's subscriber writes none of them before the raise (System
@@ -143,9 +153,11 @@ fn only_measured_kinds(left: &ReachFacts, before: &ReachFacts) -> bool {
         state_writes,
         unknown,
         report_cannot_run,
+        impure_builtins,
     } = left;
     unknown.is_none()
         && report_cannot_run.is_none()
+        && impure_builtins.iter().all(|id| MEASURED_IN_RAISE.contains(id))
         && (*state_reads == 0 || *state_reads == state::TRANSACTION_TYPE)
         && *state_writes == 0
         && !reads_any

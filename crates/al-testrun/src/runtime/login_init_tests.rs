@@ -317,3 +317,46 @@ fn the_refusal_of_a_row_reader_names_every_subscriber() {
         "{why}"
     );
 }
+
+// Review of PR 9925, round 5: a subscriber that reads session, clock, user or client state keeps main's result. The
+// reach passes only when every builtin it calls is pure (`builtin_class::pure`) or one the probe measured inside the
+// raise (`login_init::MEASURED_IN_RAISE`); each body below calls one other builtin.
+#[test]
+fn a_subscriber_that_reads_session_state_keeps_mains_result() {
+    for read in [
+        "WorkDate()",
+        "Format(GlobalLanguage())",
+        "Format(GuiAllowed())",
+        "Format(CurrentClientType())",
+        "Format(Session.GetExecutionContext())",
+        "UserId()",
+        "CompanyName()",
+        "Format(Today())",
+    ] {
+        let body = format!("var C: Codeunit \"IE Counter\"; begin C.Saw(Format({read}) <> ''); end;");
+        let (o, hits) = run(&body);
+        assert_eq!(
+            o,
+            vec![
+                ("CounterReadsOne".to_string(), Outcome::Fail("count 0".to_string())),
+                ("ReadsNothing".to_string(), Outcome::Pass)
+            ],
+            "{read}: {hits:?}"
+        );
+    }
+}
+
+// The pure builtins (text, list and record operations on a known table the entry names) keep the raise.
+#[test]
+fn a_subscriber_that_calls_pure_builtins_keeps_the_raise() {
+    let (o, _) = run(
+        "var L: List of [Text]; T: Text; C: Codeunit \"IE Counter\"; begin T := CopyStr('abc', 1, 2); L.Add(T); C.Saw(L.Count() = StrLen(T) - 1); end;",
+    );
+    assert_eq!(
+        o,
+        vec![
+            ("CounterReadsOne".to_string(), Outcome::Pass),
+            ("ReadsNothing".to_string(), Outcome::Pass)
+        ]
+    );
+}
