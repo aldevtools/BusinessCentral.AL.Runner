@@ -14,13 +14,6 @@ use al_sema::lower::Lowered;
 use al_vm::Session;
 use std::collections::BTreeSet;
 
-/// The start of the baseline note that said which partner apps were installed in several orders (ADR-079, superseded:
-/// no run writes it since ADR-082; its readers go in the follow-up).
-pub const INSTALL_ORDERS_NOTE: &str = "install order: ";
-
-/// The start of a baseline note that named one difference between two install orders (ADR-079, superseded as above).
-pub const INSTALL_ORDER_DIFFERENCE_NOTE: &str = "install order difference: ";
-
 /// Whether app `app` (index in `Program::apps`) counts as Microsoft's: its manifest's publisher is `Microsoft`, or no
 /// manifest gave a publisher (then the app keeps the rules of amendment 6: no partner rule without the fact).
 fn is_microsoft(lowered: &Lowered, app: u32) -> bool {
