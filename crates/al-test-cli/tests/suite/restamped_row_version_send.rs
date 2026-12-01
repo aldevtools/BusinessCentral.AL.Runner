@@ -375,10 +375,11 @@ fn a_read_whose_send_no_cell_measures_gives_mains_numbering() {
     }
 }
 
-/// A FlowField min, max or lookup and a CalcSums over SystemRowVersion read the value AL code sees
-/// (`Session::observed_source_row`), as a Record field does: before BC 29 main calculated it from the same numbering its reads showed (neighbor app
-/// fix-lost-np-rowversion-8993-review-r3 `FlowFieldMaxOfSentValue`, `FlowFieldMaxOfModifiedRow`: main passes on BC 27 and 28).
-/// From BC 29 a min or max over the row version is refused by BC (gate `FlowFieldMinMaxOverRowVersionRefused`).
+/// A FlowField min, max or lookup and a CalcSums over SystemRowVersion keep main's stored value: no corpus cell measures what
+/// BC's SQL aggregate returns after a send (review of PR 9787 round 2). Before BC 29 they differ from a Record field read of a
+/// sent row (main's numbering against the sent value), as the neighbor app fix-lost-np-rowversion-8993-review-r3 shows. When
+/// CalcFields is the first read of the table it takes main's numbering (`Session::read_send`), head and main give one result
+/// (neighbor app r3 `CalcFieldsFirstThenGet`).
 const FLOWFIELD_SRC: &str = r#"
 table 69940 "RF Row"
 {
@@ -440,6 +441,18 @@ codeunit 69942 "RF Tests"
     end;
 
     [Test]
+    procedure CalcFieldsFirstThenGet()
+    var Row: Record "RF Row"; Other: Record "RF Other";
+    begin
+        Clean();
+        Row.Id := 1; Row.Insert();
+        Other.Id := 1; Other.Insert();
+        Other.CalcFields(MaxVersion);
+        Other.Get(1);
+        if Other.MaxVersion <> Other.SystemRowVersion then Error('max differs from the read');
+    end;
+
+    [Test]
     procedure CalcSumsOfSentValue()
     var Row: Record "RF Row"; Other: Record "RF Other"; V: BigInteger;
     begin
@@ -458,11 +471,17 @@ codeunit 69942 "RF Tests"
 "#;
 
 #[test]
-fn a_flowfield_over_the_row_version_reads_the_shown_value() {
+fn a_flowfield_over_the_row_version_keeps_mains_stored_value() {
     let target = al_version::Target::for_bc(al_version::BcVersion::parse("28.5").unwrap());
     let out = al_testkit::outcomes_in_with(FLOWFIELD_SRC, "RF Tests", |e| e.target = Some(target));
-    for name in ["OtherSentFirst", "ModifiedWhileUnsent", "CalcSumsOfSentValue"] {
-        let (_, o) = out.iter().find(|(n, _)| n == name).expect("the test ran");
-        assert!(matches!(o, Outcome::Pass), "{name}: {o:?}");
+    let of = |name: &str| out.iter().find(|(n, _)| n == name).map(|(_, o)| o.clone()).expect("the test ran");
+    for (name, text) in [
+        ("OtherSentFirst", "max differs from the read"),
+        ("ModifiedWhileUnsent", "max differs from the read"),
+        ("CalcSumsOfSentValue", "sum differs from the read"),
+        // CalcFields before any Get: main's FlowField reads 0 here and the Get shows the stored value; head gives main's result.
+        ("CalcFieldsFirstThenGet", "max differs from the read"),
+    ] {
+        assert!(matches!(of(name), Outcome::Fail(ref r) if r.contains(text)), "{name}: {:?}", of(name));
     }
 }

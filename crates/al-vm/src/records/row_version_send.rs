@@ -6,13 +6,12 @@
 //! Stored rows and every buffer keep main's numbering: an Insert takes the value main handed out (`provisional_row_version`),
 //! a Modify or Rename main's value too (`bump_row_version`). A send (`send_pending`) notes the value each row of its entries
 //! gets (the next row versions, entry by entry, table first inserted first, insert order inside an entry) and that its live
-//! Insert buffer shows the entry's last value (`SentRow`); it writes nothing. AL code sees those values only where it
-//! reads a row version: a field read (`observed_field`), a filter on it (`observed_filters`), a query row
-//! (`observed_query_rows`) and a FlowField or CalcSums over it (`observed_source_row`). Every internal reader
-//! (stale-buffer rules, page refresh, write marks) compares main's values. The sends: a Commit (all), the first read of
-//! the table (its entry; a read whose send no cell measures first gives the transaction main's numbering, `read_send`),
-//! a Modify or Rename of the table before it takes its own row version (`take_row_version`), and a read of an Insert
-//! buffer's provisional value (`read_provisional`).
+//! Insert buffer shows the entry's last value (`SentRow`); it writes nothing. AL code sees those values only where it reads a
+//! row version: a field read (`observed_field`) and a filter on it (`observed_filters`). Every internal reader (stale-buffer
+//! rules, page refresh, write marks) compares main's values. The sends: a Commit (all), the first read of the table (its
+//! entry; a read whose send no cell measures first gives the transaction main's numbering, `read_send`), a Modify
+//! or Rename of the table before it takes its own row version (`take_row_version`), and a read of an Insert buffer's
+//! provisional value (`read_provisional`).
 
 use super::*;
 use crate::state::{PendingInsert, PendingRow, SentRow};
@@ -290,37 +289,6 @@ impl Session {
                 }
             }
         }
-    }
-
-    /// Whether one of the fields `at` of table `t` reads a value other than the stored one in a FlowField min, max, lookup, sum
-    /// or average or a CalcSums over it: it shows the row version and the table has rows a send or a moved Modify noted
-    /// (`observed_source_row`).
-    pub(crate) fn observed_source_fields(&self, t: &TableDef, at: &[usize]) -> bool {
-        self.noted_rows(t.object).next().is_some() && at.iter().any(|&p| self.shows_row_version(t, p))
-    }
-
-    /// Row `row` of `t` as a FlowField or a CalcSums over its fields `at` reads it (`flowfields.rs`): each field that shows the
-    /// row version holds the value AL code sees (`observed_row_version`), as a Record field read of that row shows it, so the
-    /// min, max, lookup or sum agrees with those reads (before BC 29, where BC calculates a min or max; neighbor app
-    /// fix-lost-np-rowversion-8993-review-r3 `FlowFieldMaxOfSentValue`, `FlowFieldMaxOfModifiedRow`: main's values passed
-    /// there). Inside one table the shown order is the stored order, so a min or max read from the first or last row by key
-    /// stays the row it chose.
-    pub(crate) fn observed_source_row<'a>(
-        &self,
-        t: &TableDef,
-        at: &[usize],
-        row: &'a [Value],
-    ) -> std::borrow::Cow<'a, [Value]> {
-        if !self.observed_source_fields(t, at) {
-            return std::borrow::Cow::Borrowed(row);
-        }
-        let mut row = row.to_vec();
-        for &p in at.iter().filter(|&&p| self.shows_row_version(t, p)) {
-            if let Some(Value::BigInteger(v)) = row.get_mut(p) {
-                *v = self.observed_row_version(t.object, *v, None);
-            }
-        }
-        std::borrow::Cow::Owned(row)
     }
 
     /// The rows of `table` a send or a moved Modify noted (`SentRow`), the kept ones left out.

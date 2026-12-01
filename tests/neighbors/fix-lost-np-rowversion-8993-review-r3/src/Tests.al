@@ -436,6 +436,42 @@ codeunit 89997 Tests
         if Other.SystemRowVersion <> V then
             Error('sum differs from the read');
     end;
+    // CalcFields is the first read of R3 Other after the Inserts: it takes main's numbering, so the Get after it agrees.
+    [Test]
+    procedure CalcFieldsFirstThenGet()
+    var
+        Row: Record "R3 Row";
+        Other: Record "R3 Other";
+    begin
+        Clean();
+        Row.Id := 1;
+        Row.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.CalcFields(MaxVersion);
+        Other.Get(1);
+        if Other.MaxVersion <> Other.SystemRowVersion then
+            Error('max differs from the read');
+    end;
+
+    [Test]
+    procedure CalcSumsFirstThenGet()
+    var
+        Row: Record "R3 Row";
+        Other: Record "R3 Other";
+        V: BigInteger;
+    begin
+        Clean();
+        Row.Id := 1;
+        Row.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.CalcSums(SystemRowVersion);
+        V := Other.SystemRowVersion;
+        Other.Get(1);
+        if Other.SystemRowVersion <> V then
+            Error('sum differs from the read');
+    end;
 }
 
 // Own codeunit: main and head refuse this query, and a refusal skips the later tests of its codeunit.
