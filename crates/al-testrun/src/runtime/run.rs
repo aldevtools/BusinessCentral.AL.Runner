@@ -1386,6 +1386,7 @@ fn run_codeunit_inner(
                     ui_answered,
                     entry: None,
                     assumptions: marks,
+                    ran_after_refused: after_refused::line_of(&scratch.after_refused, &name),
                 });
             }
             if covering {
@@ -1523,6 +1524,7 @@ fn not_run_after_panic(
                 ui_answered: Vec::new(),
                 entry: None,
                 assumptions: Vec::new(),
+                ran_after_refused: None,
             });
         }
         out.push((name, outcome));

@@ -105,11 +105,8 @@ pub(super) fn flag_after_refused(r: &mut UnitResult, step: &super::after_refused
             }
             if let Outcome::Fail(m) = outcome {
                 *m = format!("{m}\n{}", super::after_refused::line(steps));
-            } else {
-                done.5
-                    .after_refused
-                    .push((test.clone(), super::after_refused::line(steps)));
             }
+            super::after_refused::note(&mut done.5.after_refused, test, steps);
             match done.3.iter_mut().find(|(t, _)| t == test) {
                 Some((_, hits)) => {
                     if !hits.contains(&Assumption::RanAfterRefusedStep) {

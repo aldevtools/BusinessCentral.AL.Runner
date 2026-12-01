@@ -350,7 +350,7 @@ fn a_codeunit_of_a_contoso_lane_is_not_verified_by_default_because_company_build
 }
 
 #[test]
-fn a_codeunit_of_a_contoso_lane_whose_company_is_not_built_is_not_verified_with_the_reason() {
+fn a_codeunit_of_a_contoso_lane_whose_company_is_not_built_runs_flagged_with_the_reason() {
     let dir = tempfile::tempdir().unwrap();
     let (ext, lib) = uncategorized_fixture(dir.path());
     let o = run(
@@ -368,7 +368,8 @@ fn a_codeunit_of_a_contoso_lane_whose_company_is_not_built_is_not_verified_with_
     );
     let out = text(&o);
     // With --experimental-company-builds the lane runs with the Contoso company (`--company-data contoso-all`); the fake artifact has no Contoso app, so the
-    // company is not built and every test is not verified, with the reason.
+    // company is not built. ADR-083 owner answer 4: the tests still run, each flagged with the refused company data as the
+    // step it ran after, and the reason is printed.
     assert!(
         out.contains("-- Tests-Imp-Uncategorized lane Uncategorized: 2 codeunits --"),
         "{out}"
@@ -377,9 +378,9 @@ fn a_codeunit_of_a_contoso_lane_whose_company_is_not_built_is_not_verified_with_
         out.contains("the company data was not built: no dependency app has codeunit 5193 \"Contoso Demo Tool\""),
         "{out}"
     );
-    // Nothing ran, nothing reached the extension's code.
-    assert_eq!(source_row(&out, "microsoft"), "4 0 0 0 0 4 0", "{out}");
-    assert_eq!(o.status.code(), Some(0), "{out}");
+    // Every test ran: 2 reach the extension's code, and the one whose large amount the extension doubles now fails.
+    assert_eq!(source_row(&out, "microsoft"), "4 2 1 0 0 0 1", "{out}");
+    assert_eq!(o.status.code(), Some(1), "{out}");
 }
 
 #[test]

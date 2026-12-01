@@ -27,23 +27,46 @@ pub(crate) fn line(steps: &[Step]) -> String {
     format!("ran after {}; the missing state may cause this", named.join(", "))
 }
 
-/// The outcome of test `name` that ran after `steps`: a pass is marked `ran-after-refused-step` and its line goes to
-/// `lines`; a failure is marked and gets the line as its last line; a test that was not run keeps its outcome. Call it
-/// while the test's assumption hits are still open (before `take_hits`).
-pub(crate) fn mark(name: &str, outcome: Outcome, steps: &[Step], lines: &mut Vec<(String, String)>) -> Outcome {
+/// The outcome of test `name` that ran after `steps`: a pass is marked `ran-after-refused-step`; a failure is marked and
+/// gets the line as its last line; both note their steps in `ran` (their reporter line, `TestResult::ran_after_refused`).
+/// A test that was not run keeps its outcome. Call it while the test's assumption hits are still open (before `take_hits`).
+pub(crate) fn mark(name: &str, outcome: Outcome, steps: &[Step], ran: &mut Vec<(String, Vec<Step>)>) -> Outcome {
     if steps.is_empty() {
         return outcome;
     }
     match outcome {
         Outcome::Pass => {
             assume(Assumption::RanAfterRefusedStep);
-            lines.push((name.to_string(), line(steps)));
+            note(ran, name, steps);
             Outcome::Pass
         }
         Outcome::Fail(m) => {
             assume(Assumption::RanAfterRefusedStep);
+            note(ran, name, steps);
             Outcome::Fail(format!("{m}\n{}", line(steps)))
         }
         not_run => not_run,
     }
+}
+
+/// Notes that test `name` ran after `steps` too: one entry per test, each step once, in the order they were found.
+pub(crate) fn note(ran: &mut Vec<(String, Vec<Step>)>, name: &str, steps: &[Step]) {
+    match ran.iter_mut().find(|(n, _)| n == name) {
+        Some((_, have)) => {
+            let new: Vec<Step> = steps.iter().filter(|s| !have.contains(s)).cloned().collect();
+            have.extend(new);
+        }
+        None => ran.push((name.to_string(), steps.to_vec())),
+    }
+}
+
+/// The reporter line of test `name`, taken out of `ran` (`None`: it ran after no refused step).
+pub(crate) fn take_line(ran: &mut Vec<(String, Vec<Step>)>, name: &str) -> Option<String> {
+    let i = ran.iter().position(|(n, _)| n == name)?;
+    Some(line(&ran.swap_remove(i).1))
+}
+
+/// The reporter line of test `name`, left in `ran` (for the event reported when the test ends).
+pub(crate) fn line_of(ran: &[(String, Vec<Step>)], name: &str) -> Option<String> {
+    ran.iter().find(|(n, _)| n == name).map(|(_, s)| line(s))
 }

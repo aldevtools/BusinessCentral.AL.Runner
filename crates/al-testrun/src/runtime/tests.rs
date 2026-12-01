@@ -149,11 +149,7 @@ pub(super) fn after_refused_of(src: &str, codeunit: &str) -> Vec<(String, Outcom
                 .find(|(t, _)| *t == n)
                 .map(|(_, h)| h.clone())
                 .unwrap_or_default();
-            let line = scratch
-                .after_refused
-                .iter()
-                .find(|(t, _)| *t == n)
-                .map(|(_, l)| l.clone());
+            let line = super::after_refused::line_of(&scratch.after_refused, &n);
             (n, o, ids, line)
         })
         .collect()
