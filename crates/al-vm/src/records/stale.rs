@@ -40,6 +40,15 @@ impl Session {
             self.note_row_version_buffer(rec, t.object, &company);
         }
         self.push_write(t, company, kind, pk, before, (Default::default(), by, changed));
+        // After a page-with-code save only (`OpenTx::writers_kept`), a Modify keeps its record, for
+        // `extra_coded_other_row_modified` to tell two records from one (review of al-runner PR 9721, 2026-11-30 16:19Z): no walk of
+        // the write log, so every write costs what it does on main.
+        if kind == crate::state::TxWriteKind::Modify
+            && self.tx.open.writers_kept
+            && let Some(w) = self.tx.open.writes.last_mut()
+        {
+            w.writer_ref = Some(Rc::downgrade(rec));
+        }
     }
 
     /// Notes a Record write for the row locks (`note_row_lock_write`) and appends it to `OpenTx::writes` (`note_write`).
@@ -69,6 +78,7 @@ impl Session {
             bulk_shape,
             by,
             changed,
+            writer_ref: None,
         });
     }
 
@@ -339,6 +349,12 @@ impl Session {
     pub(crate) fn note_delete_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
         let by = crate::state::WriteBy::of(rec, run);
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::DeleteAll, &[]), false, Some(by))
+    }
+
+    /// `note_bulk_write` of a `ModifyAll(.., run)`, with its writer and RunTrigger argument (`TxWrite::by`).
+    pub(crate) fn note_modify_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
+        let by = crate::state::WriteBy::of(rec, run);
+        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::ModifyAll, &[]), false, Some(by))
     }
 
     /// `note_bulk_write` of a `Truncate(reset)`.

@@ -1,7 +1,4 @@
 # key	entry
-# One Modify of a row of another table between the landing control's save and its update: the base refused it at the
-# Update(false); the head runs it.
-LT NZ1 Tests::NewLine_LandingModifiesAnotherTableRowAndReadsRecAgain_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-other-row,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1678, open: ListNewLineExtraCodeCodedOtherRowModify.al:602)
-LT NZ1 Tests::NewLine_LandingModifiesAnotherTableRowOnly_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-other-row,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1678, open: ListNewLineExtraCodeCodedOtherRowModify.al:617)
-LT NZ1 Tests::NewLine_LandingModifiesAnotherTableRowInsertedWithoutCommit_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-other-row,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1678, open: ListNewLineExtraCodeCodedOtherRowModify.al:630)
-LT NZ1 Tests::NewLine_LandingModifiesAnotherTableRowThePageShows_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-other-row,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1678, open: ListNewLineExtraCodeCodedOtherRowModify.al:652)
+# Two modifies of a row of another table through two records between the landing control's save and its update: the base
+# refused them at the Update(false); the head runs them.
+LT NZ1 Nb Tests::NewLine_LandingModifiesAnotherTableRowTwice	ASSUMED list-new-line-extra-code-coded-other-row,list-new-line-extra-code-coded-other-writes,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1712, open: ListNewLineExtraCodeCodedLandingOtherWrites.al:1120)
