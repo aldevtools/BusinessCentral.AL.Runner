@@ -107,7 +107,7 @@ impl Session {
                     .iter()
                     .any(|p| p.table == t.object && (p.first <= current || !p.rows.is_empty()))
             || unsent && self.sent_rows.iter().any(|x| x.table == t.object);
-        let Some(version) = t.fields.iter().position(|f| f.id == ROW_VERSION) else {
+        let Some(version) = crate::hostvalues::position_of(t, ROW_VERSION) else {
             return Ok(false);
         };
         if !noted {
@@ -134,7 +134,7 @@ impl Session {
             return None;
         }
         let t = self.engine.tables.get(r.table as usize)?.as_deref()?;
-        let version = t.fields.iter().position(|f| f.id == ROW_VERSION)?;
+        let version = crate::hostvalues::position_of(t, ROW_VERSION)?;
         let Some(&Value::BigInteger(v)) = r.fields.get(version) else {
             return None;
         };

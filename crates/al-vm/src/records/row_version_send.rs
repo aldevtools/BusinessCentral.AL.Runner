@@ -30,7 +30,7 @@ impl Session {
         if (rec.borrow().temporary, crm, self.tx.open.row_versions.main_numbered) != (false, false, false) {
             return self.bump_row_version(t, rec);
         }
-        let i = t.fields.iter().position(|f| f.id == ROW_VERSION)?;
+        let i = crate::hostvalues::position_of(t, ROW_VERSION)?;
         let v = self.main_row_version() + 1;
         let rv = &mut self.tx.open.row_versions;
         rv.handed_out += 1;
