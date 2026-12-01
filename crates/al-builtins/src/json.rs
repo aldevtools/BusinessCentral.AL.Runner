@@ -1216,6 +1216,7 @@ fn read_text_into(
 ) -> Result<Value, Signal> {
     let mut r = r;
     let mut h = recv(r.as_deref_mut())?;
+    let mut moved = false;
     // A variable whose node sits inside a container (it was added) reads into a new node of its own: the container keeps what it
     // holds (corpus:"LT P101 Array Add"/P101_Add_JsonToken, `Tk.ReadFrom(..)` after `A.Add(Tk)` leaves `A` as it was).
     if parent_link(&h).and_then(|w| w.upgrade()).is_some() {
@@ -1227,6 +1228,7 @@ fn read_text_into(
             unassigned_null::copied(&h, &fresh);
             *slot = Value::Library(name.clone(), fresh.clone());
             h = fresh;
+            moved = true;
         }
     }
     let syntax = parse_by(text, reader, Some(ReadInto::of(want)))?;
@@ -1275,14 +1277,14 @@ fn read_text_into(
     let LibraryValue::Json(JsonCell { node, .. }) = std::mem::take(&mut *parsed.borrow_mut()) else {
         unreachable!("parse builds JSON nodes")
     };
-    let parent = parent_link(&h);
-    *h.borrow_mut() = LibraryValue::Json(JsonCell {
-        node,
-        parent,
-        unpinned: None,
-        // An assignment (`unassigned_null`, "Cleared").
-        unassigned_null: false,
-    });
+    if let LibraryValue::Json(cell) = &mut *h.borrow_mut() {
+        // The mark stays as it is: `unassigned_null` decides (`read_into_own_cell`).
+        cell.node = node;
+        cell.unpinned = None;
+    }
+    if moved {
+        unassigned_null::read_into_own_cell(&h);
+    }
     // The children were adopted by the temporary root; re-point them at the receiver.
     adopt_children(&h);
     Ok(Value::Boolean(true))
@@ -1417,36 +1419,41 @@ fn set_scalar(h: &Handle, s: Scalar) -> Result<Value, Signal> {
 }
 
 /// `SetValue` on a value that sits in an object or array leaves that tree as it is: the variable takes a value of its own
-/// (corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`).
-fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Value, Signal> {
+/// (corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`). Answers the handle written.
+fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Handle, Signal> {
     let Some(v) = r else {
         return unsupported("JSON method without a receiver");
     };
     let h = handle_of(v)?;
     let attached = matches!(&*h.borrow(), LibraryValue::Json(c) if c.parent.is_some());
     if attached {
-        if let Value::Library(name, slot) = v {
+        if let Value::Library(name, _) = v {
             let fresh = new_handle(JsonNode::Scalar(s));
-            let _ = slot;
-            *v = Value::Library(name.clone(), fresh);
-            return Ok(Value::Null);
+            *v = Value::Library(name.clone(), fresh.clone());
+            return Ok(fresh);
         }
     }
     set_scalar(&h, s)?;
-    unassigned_null::assigned_in_place(&h);
-    Ok(Value::Null)
+    Ok(h)
 }
 
 fn value_set(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let src = node_for(&a[0])?;
+    set_value_from(r, &a[0])
+}
+
+/// `SetValue(JsonValue)`: the receiver takes the source's scalar.
+fn set_value_from(r: Option<&mut Value>, src: &Value) -> Result<Value, Signal> {
+    let src = node_for(src)?;
     let s = scalar_of(&src)?;
-    set_own_scalar(r, s)
+    let dst = set_own_scalar(r, s)?;
+    unassigned_null::assigned_from(&src, &dst);
+    Ok(Value::Null)
 }
 fn value_set_null(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    set_own_scalar(r, Scalar::Null)
+    set_own_scalar(r, Scalar::Null).map(|_| Value::Null)
 }
 fn value_set_undefined(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    set_own_scalar(r, Scalar::Undefined)
+    set_own_scalar(r, Scalar::Undefined).map(|_| Value::Null)
 }
 
 // ------------------------------------------------------------ SelectToken

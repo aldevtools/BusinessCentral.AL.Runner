@@ -4,17 +4,20 @@
 //! conversions, corpus:"Probe JsonToken Unassigned"/UnassignedJsonToken_ActsAsANull).
 //!
 //! - **Set**: `handle_of` on the first use of a never-assigned JsonToken (`on_first_use`).
-//! - **Kept**: a shared handle (`T2 := T`, `AsValue`, `Get`) shares the cell and so the mark; a copy (`deep_clone`: `Clone`,
-//!   `Add`, `Insert`, `Set`, `Replace`) copies it (`copied`); so does the null a `ReadFrom` that fails leaves in a variable it moved off its container
-//!   before the read (`read_text_into`); a read does not change it. `WriteTo` writes `null`, and a
-//!   read of that text is an assignment.
-//! - **Cleared**: by every AL assignment to the cell: a `ReadFrom` that reads, `SetValue`, `SetValueToNull` and
-//!   `SetValueToUndefined` on a value outside a container (`assigned_in_place`). A variable that shares the cell
-//!   (`T2 := T`, `V := T.AsValue()`) then holds the assigned value, as it does for every other read of a shared handle
-//!   (`T.WriteTo`, `T.AsValue().AsInteger()`). An assignment that builds a new cell for the receiver (a read or
-//!   `SetValue` into a value inside a container) has no mark.
+//! - **Kept**: a shared handle (`T2 := T`, `AsValue`, `Get`) shares the cell and so the mark; a copy (`deep_clone`:
+//!   `Clone`, `Add`, `Insert`, `Set`, `Replace`) copies it (`copied`); so does the null a `ReadFrom` that fails leaves in
+//!   a variable it moved off its container before the read (`read_text_into`); a read does not change it.
+//! - **Kept by an in-place write**: `SetValue`, `SetValueToNull`, `SetValueToUndefined` and a `ReadFrom` that reads
+//!   (also into a JsonToken whose first use is that read), on a cell outside a container, change the cell in place. A
+//!   variable that shares it (`T2 := T`, `V := T.AsValue()`) sees the write in this runtime; no cell measures whether it
+//!   does in BC (the pinned container cases give the writer a node of its own: corpus:"LT JsT WriteTo
+//!   Streams"/ModifyNestedThroughToken). So the mark stays and a search on the cell stays refused, as on main.
+//! - **Copied by `SetValue(JsonValue)`**: the receiver takes the source's mark (`assigned_from`).
+//! - **Cleared**: only where the writer gets a cell of its own that no other variable holds: a `ReadFrom` that reads into
+//!   a variable it moved off a container (`read_into_own_cell`; corpus:"LT P101 Array Add"/P101_Add_JsonToken), and
+//!   `SetValue` into a value inside a container, which builds a new cell without a mark.
 //!
-//! Entry: `assigned_in_place`.
+//! Entry: `on_first_use`.
 
 use super::Handle;
 use crate::value::LibraryValue;
@@ -41,7 +44,15 @@ pub(super) fn copied(from: &Handle, to: &Handle) {
     set_mark(to, mark(from));
 }
 
-/// After an AL assignment wrote the cell of `h` in place: the cell now holds an assigned value.
-pub(super) fn assigned_in_place(h: &Handle) {
+/// `dst`, which a `SetValue` filled with the scalar of `src`, takes the mark of `src`; it keeps its own otherwise (an
+/// in-place write keeps the mark).
+pub(super) fn assigned_from(src: &Handle, dst: &Handle) {
+    if mark(src) {
+        set_mark(dst, true);
+    }
+}
+
+/// After a `ReadFrom` read into `h`, a cell of its own the read moved the variable to: it now holds an assigned value.
+pub(super) fn read_into_own_cell(h: &Handle) {
     set_mark(h, false);
 }

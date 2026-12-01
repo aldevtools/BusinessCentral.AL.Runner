@@ -201,7 +201,7 @@ codeunit 50500 "NLJ Review Neighbors"
     end;
 
     [Test]
-    procedure Value_AsValueOfUnassignedToken_SetValue_Runs()
+    procedure Value_AsValueOfUnassignedToken_SetValue_StillRefused()
     var
         L: List of [JsonValue];
         T: JsonToken;
@@ -214,7 +214,7 @@ codeunit 50500 "NLJ Review Neighbors"
     end;
 
     [Test]
-    procedure Value_AsValueOfUnassignedToken_SetValueToNull_Runs()
+    procedure Value_AsValueOfUnassignedToken_SetValueToNull_StillRefused()
     var
         L: List of [JsonValue];
         T: JsonToken;
@@ -227,7 +227,7 @@ codeunit 50500 "NLJ Review Neighbors"
     end;
 
     [Test]
-    procedure Token_UnassignedSharedThenRead_Runs()
+    procedure Token_UnassignedSharedThenRead_StillRefused()
     var
         L: List of [JsonToken];
         T: JsonToken;
@@ -240,7 +240,7 @@ codeunit 50500 "NLJ Review Neighbors"
     end;
 
     [Test]
-    procedure Value_CloneOfUnassignedToken_SetValue_Runs()
+    procedure Value_CloneOfUnassignedToken_SetValue_StillRefused()
     var
         L: List of [JsonValue];
         T: JsonToken;
@@ -253,7 +253,7 @@ codeunit 50500 "NLJ Review Neighbors"
     end;
 
     [Test]
-    procedure Value_CloneOfUnassignedToken_SetValueToNull_Runs()
+    procedure Value_CloneOfUnassignedToken_SetValueToNull_StillRefused()
     var
         L: List of [JsonValue];
         T: JsonToken;
@@ -266,7 +266,7 @@ codeunit 50500 "NLJ Review Neighbors"
     end;
 
     [Test]
-    procedure Token_UnassignedThenRead_Runs()
+    procedure Token_UnassignedThenRead_StillRefused()
     var
         L: List of [JsonToken];
         T: JsonToken;
@@ -277,7 +277,7 @@ codeunit 50500 "NLJ Review Neighbors"
     end;
 
     [Test]
-    procedure Token_UnassignedWrittenAndReadBack_Runs()
+    procedure Token_UnassignedWrittenAndReadBack_StillRefused()
     var
         L: List of [JsonToken];
         T: JsonToken;
@@ -288,5 +288,95 @@ codeunit 50500 "NLJ Review Neighbors"
         U.ReadFrom(Txt);
         L.Add(U);
         Check(Format(L.Contains(U)), 'Yes');
+    end;
+
+    // Round 5: a write that changes the cell of a never-assigned token in place keeps the refusal, for the writer and
+    // for every variable that shares the cell, searched against another element.
+    [Test]
+    procedure Token_AsValueSetValue_SearchToken_StillRefused()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+        One: JsonToken;
+        V: JsonValue;
+    begin
+        V := T.AsValue();
+        V.SetValue(1);
+        One.ReadFrom('1');
+        L.Add(One);
+        Check(Format(L.Contains(T)), 'No');
+    end;
+
+    [Test]
+    procedure Token_InlineAsValueSetValue_SearchToken_StillRefused()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+        One: JsonToken;
+    begin
+        T.AsValue().SetValue(1);
+        One.ReadFrom('1');
+        L.Add(One);
+        Check(Format(L.Contains(T)), 'No');
+    end;
+
+    [Test]
+    procedure Token_AsValueSetValueToNull_SearchToken_StillRefused()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+        N: JsonToken;
+        V: JsonValue;
+    begin
+        V := T.AsValue();
+        V.SetValueToNull();
+        N.ReadFrom('null');
+        L.Add(N);
+        Check(Format(L.Contains(T)), 'Yes');
+    end;
+
+    [Test]
+    procedure Token_AsValueReadFrom_SearchToken_StillRefused()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+        One: JsonToken;
+        V: JsonValue;
+    begin
+        V := T.AsValue();
+        V.ReadFrom('1');
+        One.ReadFrom('1');
+        L.Add(One);
+        Check(Format(L.Contains(T)), 'No');
+    end;
+
+    [Test]
+    procedure Token_AliasThenRead_SearchAlias_StillRefused()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+        T2: JsonToken;
+        One: JsonToken;
+    begin
+        T2 := T;
+        T.ReadFrom('1');
+        One.ReadFrom('1');
+        L.Add(One);
+        Check(Format(L.Contains(T2)), 'No');
+    end;
+
+    [Test]
+    procedure Value_SetValueFromAsValueOfUnassignedToken_StillRefused()
+    var
+        L: List of [JsonValue];
+        T: JsonToken;
+        V: JsonValue;
+        N: JsonValue;
+    begin
+        V.SetValue(5);
+        V.SetValue(T.AsValue());
+        N.SetValueToNull();
+        L.Add(N);
+        Check(Format(L.Contains(V)), 'Yes');
     end;
 }

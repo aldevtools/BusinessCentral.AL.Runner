@@ -1,4 +1,7 @@
 # key	entry
+# A JsonToken whose first use is ReadFrom (the cells' Tok helper) keeps the never-assigned mark: the read writes its cell in
+# place, and no cell measures whether a variable that shares the cell sees that (json/unassigned_null.rs). Searches of
+# such tokens stay refused, as on main (the Tok cells refuse on both, or refuse at their first Tok search).
 NLJ Probe Cells::JsonObject_SameHandle_Found	ASSUMED list-search-json (corpus PR 1742)
 NLJ Probe Cells::JsonObject_AddIfMissingLoop_Count	ASSUMED list-search-json (corpus PR 1742)
 NLJ Probe Cells::JsonObject_EqualContentOtherObject_Search	ASSUMED list-search-json (corpus PR 1742)
@@ -21,11 +24,7 @@ NLJ Probe Type Cells::JsonArrayValue_ContentDiffers_IndexOf	ASSUMED list-search-
 NLJ Neighbors::Object_TextValues_ThroughDictionaryValues	ASSUMED list-search-json (corpus PR 1742, a measured Text pair searched in the List that Dictionary.Values returns)
 NLJ Probe Type Cells::JsonArray_MoreContent_IndexOf	ASSUMED list-search-json (corpus PR 1742)
 NLJ Probe Type Cells::JsonArray_MoreContent_Search	ASSUMED list-search-json (corpus PR 1742)
-NLJ Probe Type Cells::JsonObject_ContentDiffers_Search	ASSUMED list-search-json (corpus PR 1742)
 NLJ Probe Type Cells::JsonToken_ArrayToken_IndexOf	ASSUMED list-search-json (corpus PR 1742)
-NLJ Probe Type Cells::JsonToken_ArrayToken_Search	ASSUMED list-search-json (corpus PR 1742)
-NLJ Probe Type Cells::JsonToken_KindsAndObject_IndexOf	ASSUMED list-search-json (corpus PR 1742)
 NLJ Probe Type Cells::JsonToken_ValueToken_IndexOf	ASSUMED list-search-json (corpus PR 1742)
-NLJ Probe Type Cells::JsonToken_ValueToken_Search	ASSUMED list-search-json (corpus PR 1742)
 NLJ Probe Type Cells::JsonValue_MoreContent_IndexOf	ASSUMED list-search-json (corpus PR 1742)
 NLJ Probe Type Cells::JsonValue_MoreContent_Search	ASSUMED list-search-json (corpus PR 1742)

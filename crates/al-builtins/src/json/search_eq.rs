@@ -432,30 +432,57 @@ mod tests {
         }
     }
 
-    /// An AL assignment to the cell (`ReadFrom` that reads, `SetValue`, `SetValueToNull`, `SetValueToUndefined`) clears the
-    /// mark, also for a variable that shares the cell (`V := T.AsValue(); V.SetValue(1)`, `T2 := T; T.ReadFrom('1')`).
+    /// A write that changes the cell in place (`SetValue`, `SetValueToNull`, `SetValueToUndefined`, a `ReadFrom` that
+    /// reads) keeps the mark: no cell measures whether a variable that shares the cell (`V := T.AsValue()`, `T2 := T`)
+    /// sees it in BC, so neither the writer nor the sharer is served, against itself or against a read element.
     #[test]
-    fn an_assignment_clears_the_mark() {
+    fn an_in_place_write_keeps_the_mark() {
         use super::super::{Reader, read_text_into, set_own_scalar};
         let one = || Scalar::Val(Value::BigInteger(1));
-        for s in [one(), Scalar::Null] {
+        for (s, read) in [(one(), "1"), (Scalar::Null, "null"), (Scalar::Undefined, "null")] {
             let t = Value::Library(K::JsonToken, touched_token());
             let mut v = as_kind(&t, K::JsonValue);
             set_own_scalar(Some(&mut v), s.clone()).unwrap();
-            assert_eq!(self_eq(&v), Some(true), "{s:?}");
-            assert_eq!(self_eq(&t), Some(true), "{s:?}");
+            assert_eq!(self_eq(&v), None, "{s:?}");
+            assert_eq!(self_eq(&t), None, "{s:?}");
+            assert_eq!(
+                list_search_equal(&child(read, K::JsonToken), &t).unwrap(),
+                None,
+                "{s:?}"
+            );
         }
+        // `V := T.AsValue(); V.ReadFrom('1')`, then a search of `T`.
+        let t = Value::Library(K::JsonToken, touched_token());
+        let mut v = as_kind(&t, K::JsonValue);
+        read_text_into(true, Some(&mut v), "1", Some("value"), Reader::ReadFromText).unwrap();
+        assert_eq!(list_search_equal(&child("1", K::JsonToken), &t).unwrap(), None);
+        // `T2 := T; T.ReadFrom('1')`, then a search of `T2` and of `T`.
         let mut t = Value::Library(K::JsonToken, touched_token());
         let t2 = t.clone();
         read_text_into(true, Some(&mut t), "1", None, Reader::ReadFromText).unwrap();
-        assert_eq!(self_eq(&t), Some(true));
-        assert_eq!(self_eq(&t2), Some(true));
-        // SetValueToUndefined clears the mark too; an undefined value is in no cell.
-        let mut v = as_kind(&Value::Library(K::JsonToken, touched_token()), K::JsonValue);
-        set_own_scalar(Some(&mut v), Scalar::Undefined).unwrap();
-        assert!(
-            matches!(&v, Value::Library(_, h) if matches!(&*h.borrow(), LibraryValue::Json(c) if !c.unassigned_null))
-        );
+        assert_eq!(list_search_equal(&child("1", K::JsonToken), &t2).unwrap(), None);
+        assert_eq!(self_eq(&t2), None);
+        assert_eq!(self_eq(&t), None);
+    }
+
+    /// `V.SetValue(T.AsValue())` copies the null of a never-assigned token: `V` takes its mark, as every other copy does,
+    /// also when `V` held an assigned value before or sits in a container.
+    #[test]
+    fn set_value_from_a_marked_value_copies_the_mark() {
+        use super::super::{set_own_scalar, set_value_from};
+        let t = Value::Library(K::JsonToken, touched_token());
+        let mut v = Value::Library(K::JsonValue, Rc::new(std::cell::RefCell::new(LibraryValue::Empty)));
+        set_own_scalar(Some(&mut v), Scalar::Val(Value::BigInteger(5))).unwrap();
+        assert_eq!(self_eq(&v), Some(true));
+        set_value_from(Some(&mut v), &as_kind(&t, K::JsonValue)).unwrap();
         assert_eq!(self_eq(&v), None);
+        assert_eq!(list_search_equal(&child("null", K::JsonValue), &v).unwrap(), None);
+        let mut attached = child("1", K::JsonValue);
+        set_value_from(Some(&mut attached), &as_kind(&t, K::JsonValue)).unwrap();
+        assert_eq!(self_eq(&attached), None);
+        // An unmarked source leaves an unmarked receiver served.
+        let mut w = Value::Library(K::JsonValue, Rc::new(std::cell::RefCell::new(LibraryValue::Empty)));
+        set_value_from(Some(&mut w), &child("2", K::JsonValue)).unwrap();
+        assert_eq!(self_eq(&w), Some(true));
     }
 }
