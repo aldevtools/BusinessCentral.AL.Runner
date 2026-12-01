@@ -1098,14 +1098,19 @@ fn a_commit_deeper_than_the_cells_measure_keeps_mains_refusal_on_every_major() {
         .map(|(id, cell, call)| chain_cell(*id, cell, call))
         .collect::<String>();
     for target in majors() {
-        let o = cells_on(&format!("{CHAINS}\n{SIDE_FRAMES}\n{PAGE_FRAME}\n{src}"), target.as_ref());
+        let o = cells_on(
+            &format!("{CHAINS}\n{SIDE_FRAMES}\n{PAGE_FRAME}\n{src}"),
+            target.as_ref(),
+        );
         kept(&o, "C_D3Reads", "OBS cur=1 next=2", target.as_ref());
         let newest = target.as_ref().is_some_and(|t| t.bc.major == 29);
-        let served: Vec<&Row> = ["D4", "D5", "R4", "R5", "D6", "U1", "R2", "R3", "R7", "TG1", "HG1", "PG1"]
-            .iter()
-            .map(|cell| row(&o, &format!("C_{cell}Reads")))
-            .filter(|r| r.3.contains(&ID) || !(newest || not_run(&r.2, "number sequence")))
-            .collect();
+        let served: Vec<&Row> = [
+            "D4", "D5", "R4", "R5", "D6", "U1", "R2", "R3", "R7", "TG1", "HG1", "PG1",
+        ]
+        .iter()
+        .map(|cell| row(&o, &format!("C_{cell}Reads")))
+        .filter(|r| r.3.contains(&ID) || !(newest || not_run(&r.2, "number sequence")))
+        .collect();
         assert!(served.is_empty(), "{target:?}: {served:?}");
     }
 }
