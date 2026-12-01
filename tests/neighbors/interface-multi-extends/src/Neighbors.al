@@ -31,6 +31,16 @@ codeunit 50000 "IME Impl" implements "IME Top"
     end;
 }
 
+enum 50010 "IME Kind" implements "IME Mid"
+{
+    Extensible = true;
+
+    value(0; Plain)
+    {
+        Implementation = "IME Mid" = "IME Impl";
+    }
+}
+
 codeunit 50001 "IME Neighbor Tests"
 {
     Subtype = Test;
@@ -87,5 +97,16 @@ codeunit 50001 "IME Neighbor Tests"
         Top := Base as "IME Top";
         if Top.Second() <> 'second' then
             Error('as');
+    end;
+
+    [Test]
+    procedure EnumOfDerivedInterface_AssignedToItsBase()
+    var
+        Kind: Enum "IME Kind";
+        Base: Interface "IME Base";
+    begin
+        Base := Kind;
+        if Base.First() <> 'first' then
+            Error('enum');
     end;
 }

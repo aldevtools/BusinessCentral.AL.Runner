@@ -744,6 +744,27 @@ impl<'a> Lowerer<'a> {
         self.embeds.borrow_mut().insert(e);
         self.embeds.borrow_mut().insert(iface);
         let iname = &self.ws.objects[iface].name;
+        // An enum that implements a derived interface (and not `iface` itself), assigned to a base interface: the app
+        // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
+        // location is thought to be unreachable" on every major; header of corpus pull request 1786, `LT IX Multi Extends`).
+        let implements = |target: usize| {
+            self.members[e].enum_impls.iter().any(|im| {
+                let file = self.ws.objects[im.declared_in].file;
+                matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == target)
+            })
+        };
+        if !implements(iface)
+            && self
+                .ws
+                .interface_family(iface)
+                .into_iter()
+                .filter(|&d| d != iface)
+                .any(implements)
+        {
+            return Err(format!(
+                "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", corpus pull request 1786)"
+            ));
+        }
         let find = |slot: &ImplSlot| -> L<Option<usize>> {
             for im in self.members[e].enum_impls.iter().filter(|i| i.slot == *slot) {
                 let file = self.ws.objects[im.declared_in].file;
