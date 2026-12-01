@@ -1920,8 +1920,9 @@ fn split_pages(staged: &mut StagedList, provided: &(dyn Fn(usize) -> bool + Sync
             continue;
         }
         // The properties of the controls the `modify` blocks change, before any applies.
-        for (ci, before) in mods.before {
-            page.controls[ci].props = before;
+        for (ci, (props, arithmetic)) in mods.before {
+            page.controls[ci].props = props;
+            page.controls[ci].client_arithmetic = arithmetic;
         }
         for c in &mut page.controls {
             c.ext_triggers.clear();
@@ -2000,6 +2001,7 @@ fn split_pages(staged: &mut StagedList, provided: &(dyn Fn(usize) -> bool + Sync
                     name: m.name,
                     props: m.props,
                     triggers: m.triggers,
+                    client_arithmetic: m.client_arithmetic,
                 });
         }
         for (name, e, r) in std::mem::take(&mut page.ext_triggers) {
