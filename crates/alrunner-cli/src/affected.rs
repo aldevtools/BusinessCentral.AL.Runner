@@ -300,9 +300,9 @@ impl Affected {
 }
 
 impl Report {
-    /// The skipped tests whose stored outcome is not a pass.
+    /// The skipped tests whose stored outcome is a failure or a refusal (`Outcome::is_failing`).
     pub fn still_failing(&self) -> Vec<&Skipped> {
-        self.skipped.iter().filter(|s| s.outcome != Outcome::Pass).collect()
+        self.skipped.iter().filter(|s| s.outcome.is_failing()).collect()
     }
 
     /// The exit code of the run: a skipped test that failed last time keeps it at 1, and a run that skipped every
@@ -374,6 +374,7 @@ impl Report {
                     Outcome::Pass => "pass",
                     Outcome::Fail(_) => "fail",
                     Outcome::NotRun(_) => "not run",
+                    Outcome::Skipped(_) => "skipped",
                 };
                 TestResult {
                     suite: 0,
@@ -443,6 +444,16 @@ mod tests {
         assert_eq!(r.exit_code(6), 1);
         assert_eq!(r.exit_code(7), 1);
         assert_eq!(r.exit_code(3), 3);
+    }
+
+    /// A test whose stored outcome is a skip by the test runner is no failure: it keeps the exit code (review of PR 9936).
+    #[test]
+    fn a_stored_skip_does_not_make_the_exit_code_one() {
+        let r = report(&[Outcome::Pass, Outcome::Skipped("OnBeforeTestRun".into())]);
+        assert!(r.still_failing().is_empty());
+        assert_eq!(r.exit_code(0), 0);
+        assert_eq!(r.exit_code(6), 0);
+        assert_eq!(r.exit_code(7), 7);
     }
 
     #[test]

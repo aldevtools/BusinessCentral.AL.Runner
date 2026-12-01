@@ -318,6 +318,48 @@ fn dependency_install_code_runs_per_selected_company_and_company_initialize_stay
     all_pass(&o);
 }
 
+/// Al-runner issue 6924: the log line "N of M install roots ran to their end" counted runs, and a root of an install session
+/// runs once per selected company, so N passed M ("130 of 73"). It counts roots.
+#[test]
+fn the_install_roots_that_ran_to_their_end_never_outnumber_the_roots() {
+    let dep = "codeunit 60905 Installer { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }";
+    let main = format!("{COMPANY_TABLE} codeunit 60102 T {{ Subtype = Test; [Test] procedure P() begin end; }}");
+    let (_, _, run, _) = compiled(
+        &[(BASE_APP, &[], dep), ("main", &[BASE_APP], &main)],
+        Some(Arc::new(SelectedBackup)),
+        true,
+    );
+    let run = run.expect("the dependency baseline ran");
+    assert!(run.total > 0, "no roots");
+    assert!(
+        run.ran <= run.total,
+        "{} of {} roots ran to their end",
+        run.ran,
+        run.total
+    );
+}
+
+/// Review of PR 9933 (al-runner issue 6924): a root that ran in the session company but whose company in another company was
+/// stopped by a Company Triggers subscriber that raised an error did not run to its end there: it is not counted as complete.
+#[test]
+fn an_install_root_stopped_by_company_triggers_in_one_company_is_not_counted_as_complete() {
+    let dep = r#"
+        codeunit 60905 Installer { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60906 OpenSubscriber {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+            local procedure OpenCompany() begin
+                if CompanyName() = 'My Company' then Error('refused in the other company');
+            end; }"#;
+    let main = format!("{COMPANY_TABLE} codeunit 60102 T {{ Subtype = Test; [Test] procedure P() begin end; }}");
+    let (_, _, run, _) = compiled(
+        &[(BASE_APP, &[], dep), ("main", &[BASE_APP], &main)],
+        Some(Arc::new(SelectedBackup)),
+        true,
+    );
+    let run = run.expect("the dependency baseline ran");
+    assert_eq!(run.ran, 0, "of {} roots, ran to their end: {:?}", run.total, run.notes);
+}
+
 #[test]
 fn a_selected_backup_company_does_not_bypass_the_unseeded_refusal() {
     let dep = r#"

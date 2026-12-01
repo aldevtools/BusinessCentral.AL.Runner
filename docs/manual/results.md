@@ -43,6 +43,7 @@ because of it.
 | not run | AL Runner refused the test and gives the reason. | 7 (8 when the .NET helper could not be used) |
 | not trusted | A failure that an earlier refused test could explain. It is reported as not run. | 7 |
 | timeout | The time limit stopped the test. It is reported as not run, with `Test exceeded <N>s timeout.` | 7 |
+| skipped by the test runner | The test runner codeunit's `OnBeforeTestRun` answered false for the test, so neither the test nor `OnAfterTestRun` ran. AL Runner lists it so no test vanishes. Reason: `skipped by the test runner: its OnBeforeTestRun answered false`. In `--output-json` it has `status: "skipped"` and `skipped: true` and counts in `skipped`; in JUnit it is `<skipped message="..."/>`. | nothing |
 | skipped | With `--affected`: the change cannot affect the test, so it did not run and keeps its stored outcome. | 1 when it failed last time, else nothing |
 | not selected | With `test-microsoft`: the test does not reach your extension, so it did not run. | nothing |
 | `disabled_by_microsoft` | A mark, not an outcome: Microsoft's list of disabled tests names the test. It still runs. `--parity` skips it. | its own outcome |

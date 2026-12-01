@@ -210,6 +210,102 @@ fn a_refused_entry_needs_a_head_refusal_that_starts_with_its_text() {
     assert!(out.contains("3 of 3 tests differ, 2 without an entry"), "{out}");
 }
 
+/// The `--output-json` document of a side, from `(method, status)` rows of codeunit `P`.
+fn json_doc(dir: &Path, file: &str, rows: &[(&str, &str)]) -> PathBuf {
+    let tests: Vec<String> = rows
+        .iter()
+        .map(|(m, s)| format!("{{\"codeunitName\": \"P\", \"method\": \"{m}\", \"status\": \"{s}\"}}"))
+        .collect();
+    let p = dir.join(file);
+    std::fs::write(&p, format!("{{\"tests\": [{}]}}", tests.join(", "))).unwrap();
+    p
+}
+
+/// A test the test runner skipped (`status: skipped` in `--output-json`; JUnit has `<skipped>` for it and for a refusal)
+/// is `skipped`: only a SKIPPED entry states it, and a SKIPPED entry does not state a refusal with the same text, so a
+/// skip that turns into a refusal fails the check (review of PR 9898, MED-2). A flagged skip needs
+/// `SKIPPED ASSUMED id[,id] text`, with the ids as an ASSUMED entry names them.
+#[test]
+fn a_skipped_entry_needs_a_head_the_test_runner_skipped() {
+    let d = tempfile::tempdir().unwrap();
+    const SKIP: &str = "<skipped message=\"skipped by the test runner: its OnBeforeTestRun answered false\" />";
+    let flagged_skip = format!("{FLAGGED}{SKIP}");
+    let main = junit(
+        d.path(),
+        "m.xml",
+        &[
+            ("A", ""),
+            ("B", ""),
+            ("C", ""),
+            ("D", ""),
+            ("E", ""),
+            ("F", ""),
+            ("G", ""),
+        ],
+    );
+    let head = junit(
+        d.path(),
+        "h.xml",
+        &[
+            ("A", SKIP),
+            ("B", SKIP),
+            ("C", SKIP),
+            ("D", SKIP),
+            ("E", &flagged_skip),
+            ("F", &flagged_skip),
+            ("G", &flagged_skip),
+        ],
+    );
+    let mj = json_doc(
+        d.path(),
+        "m.json",
+        &[("A", "passed"), ("B", "passed"), ("C", "passed"), ("D", "passed")],
+    );
+    let hj = json_doc(
+        d.path(),
+        "h.json",
+        &[
+            ("A", "skipped"),
+            ("B", "notRun"),
+            ("C", "skipped"),
+            ("D", "skipped"),
+            ("E", "skipped"),
+            ("F", "skipped"),
+            ("G", "notRun"),
+        ],
+    );
+    let entries = "P::A\tSKIPPED skipped by the test runner\n\
+        P::B\tSKIPPED skipped by the test runner\n\
+        P::C\tREFUSED skipped by the test runner\n\
+        P::D\tSKIPPED another text\n\
+        P::E\tSKIPPED ASSUMED left-view-filter skipped by the test runner\n\
+        P::F\tSKIPPED skipped by the test runner\n\
+        P::G\tSKIPPED ASSUMED left-view-filter skipped by the test runner\n";
+    let json = ["--json", mj.to_str().unwrap(), hj.to_str().unwrap()];
+    let (code, out) = compare_on(d.path(), &main, &head, entries, &json);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("| P::A | pass | skipped: skipped by the test runner: its OnBeforeTestRun answered false | SKIPPED skipped by the test runner |"),
+        "{out}"
+    );
+    assert!(
+        out.contains(
+            "| P::B | pass | not run: skipped by the test runner: its OnBeforeTestRun answered false | MISSING |"
+        ),
+        "{out}"
+    );
+    assert!(
+        out.contains("| P::E | pass | skipped, flagged (left-view-filter)"),
+        "{out}"
+    );
+    assert!(
+        out.contains("SKIPPED ASSUMED left-view-filter skipped by the test runner |"),
+        "{out}"
+    );
+    // F: a flagged skip with a clean SKIPPED entry; G: a flagged refusal with a SKIPPED ASSUMED entry.
+    assert!(out.contains("7 of 7 tests differ, 5 without an entry"), "{out}");
+}
+
 #[test]
 fn an_assumed_entry_needs_its_id_in_the_head_flags_and_in_the_registry() {
     let d = tempfile::tempdir().unwrap();

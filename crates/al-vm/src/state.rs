@@ -833,6 +833,9 @@ pub(crate) struct ReportState {
     /// Report instances a report method ran on (`reports/excel_sheets.rs` `report_call`, after the call): an instance that is
     /// not listed had only procedure calls since it was made, the one instance fact of the measured RunRequestPage.
     pub(crate) report_methods_ran: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The report method running now (`reports/excel_sheets.rs` `report_call`) was called on a report variable that is
+    /// fresh (`report_variable_fresh`). Read by the SaveAs gate at the start of its run.
+    pub(crate) fresh_receiver: bool,
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
     /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction
@@ -966,6 +969,8 @@ pub(crate) struct SaveRun {
     pub(crate) report: usize,
     /// The count of reports started that the run expects: its own report body, and no other.
     pub(crate) expected: u64,
+    /// The SaveAs was called on a fresh report variable (`ReportState::fresh_receiver`), or by number.
+    pub(crate) fresh: bool,
     /// The report trigger of the SaveAs report that runs a RunRequestPage of a measured shape, until its page closes.
     pub(crate) pending: Option<crate::reports::TrigKind>,
     /// The one measured RunRequestPage the run made (`request_page_closed`).

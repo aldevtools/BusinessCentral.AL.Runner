@@ -18,13 +18,15 @@ pub struct Counts {
     pub flagged: usize,
     pub fail: usize,
     pub not_run: usize,
+    /// Tests the test runner skipped as BC does (`Outcome::Skipped`): in `total`, neither passed, failed nor not run.
+    pub skipped: usize,
     /// Of the not run: the tests a missing or unusable .NET helper stopped (the reason starts with `dotnet-unavailable`).
     pub dotnet_unavailable: usize,
     /// `--tdd` (ADR-051): of the passes, failures and tests not run, those that ran a stub.
     pub stubbed_pass: usize,
     pub stubbed_fail: usize,
     pub stubbed_not_run: usize,
-    /// `--affected` (ADR-050 decision 11): the skipped tests whose stored outcome is not a pass. They are not counted
+    /// `--affected` (ADR-050 decision 11): the skipped tests whose stored outcome is a failure or a refusal (`Outcome::is_failing`). They are not counted
     /// in `fail`; the failed count says them apart.
     pub still_failing: usize,
     /// The time the tests that ended not run took (al-runner issue 7517): a test the time limit stopped counts its full
@@ -48,6 +50,7 @@ impl Counts {
                     c.fail += 1;
                     c.stubbed_fail += stubbed;
                 }
+                Outcome::Skipped(_) => c.skipped += 1,
                 Outcome::NotRun(ref why) => {
                     c.not_run += 1;
                     c.not_run_time += r.time;
@@ -59,6 +62,16 @@ impl Counts {
             }
         }
         c
+    }
+}
+
+/// The label of a test that did not pass or fail in the `--verbose` lines: a refusal is `NOT RUN`, a method the test runner
+/// skipped is `SKIPPED`.
+pub fn not_run_label(o: &Outcome) -> &'static str {
+    if matches!(o, Outcome::Skipped(_)) {
+        "SKIPPED"
+    } else {
+        "NOT RUN"
     }
 }
 
@@ -193,13 +206,18 @@ pub fn summary_line(c: &Counts, no_data_note: bool) -> String {
         String::new()
     };
     format!(
-        "Tests: {} total, {} passed{flagged}, {} failed{}{still}, {} not run{}{}",
+        "Tests: {} total, {} passed{flagged}, {} failed{}{still}, {} not run{}{}{}",
         c.total,
         c.pass,
         c.fail,
         stubbed(c.stubbed_fail),
         c.not_run,
         stubbed(c.stubbed_not_run),
+        if c.skipped > 0 {
+            format!(", {} skipped", c.skipped)
+        } else {
+            String::new()
+        },
         if no_data_note {
             " (no test data: failures are mostly missing setup data and are not trusted; the not-run counts and reasons are)"
         } else {
@@ -254,6 +272,9 @@ pub fn summary_table(c: &Counts) -> Vec<String> {
         row("failed", c.fail, String::new()),
         row("not run", c.not_run, String::new()),
     ];
+    if c.skipped > 0 {
+        rows.push(row("skipped", c.skipped, String::new()));
+    }
     // Time that went to tests which ended not run (a test the time limit stopped): shown from one second on, so that a
     // run can see what `--skip-after-timeout` would save.
     if c.not_run_time >= std::time::Duration::from_secs(1) {
@@ -297,7 +318,9 @@ pub fn stack_lines(stack: &str) -> Vec<String> {
 ///   draw: every failing test is `fail`.
 /// - A test that did not run is `error` with the message `NotRun: out-of-scope: <reason>`, and `notRun: true`; one that
 ///   the time limit stopped is `error` with `Test exceeded <N>s timeout.` (the sentence v2 used). So `errors` counts the
-///   tests not run, and `skipped` is 0.
+///   tests not run.
+/// - A test the test runner skipped (its OnBeforeTestRun answered false, `Outcome::Skipped`) has `status` `skipped`, `skipped: true` and
+///   the reason as `message`; the document's `skipped` counts them. They are not in `errors` or `notRun`.
 /// - `codeunit`, `codeunitName` and `method` are v3's additions, and so is `clock` on the row of a test the time limit
 ///   stopped: `virtual` when its `Sleep` time stopped it, `cpu` when its CPU time did (issue 5793).
 pub fn json(results: &[&TestResult], exit_code: u8, wall_s: f64) -> String {
@@ -306,7 +329,7 @@ pub fn json(results: &[&TestResult], exit_code: u8, wall_s: f64) -> String {
 
 /// The counts of a part of a run (an entry of a `serve` request), named as in the summary.
 pub fn json_counts(c: &Counts) -> serde_json::Value {
-    serde_json::json!({"passed": c.pass, "flagged": c.flagged, "failed": c.fail, "errors": c.not_run, "notRun": c.not_run, "total": c.total, "notRunSeconds": not_run_seconds(c)})
+    serde_json::json!({"passed": c.pass, "flagged": c.flagged, "failed": c.fail, "errors": c.not_run, "skipped": c.skipped, "notRun": c.not_run, "total": c.total, "notRunSeconds": not_run_seconds(c)})
 }
 
 /// [`json`] of a run with `--tdd` (ADR-051 decision 8) when `tdd_stubs` (every stub of the program) is given: the
@@ -332,7 +355,7 @@ pub fn json_tdd(results: &[&TestResult], exit_code: u8, wall_s: f64, tdd_stubs: 
         "flagged": c.flagged,
         "failed": c.fail,
         "errors": c.not_run,
-        "skipped": 0,
+        "skipped": c.skipped,
         "notRun": c.not_run,
         "total": c.total,
         "exitCode": exit_code,
@@ -452,6 +475,7 @@ pub fn tdd_block(results: &[&TestResult], all: &[String]) -> Vec<String> {
             Outcome::Pass => "pass",
             Outcome::Fail(_) => "fail",
             Outcome::NotRun(_) => "not run",
+            Outcome::Skipped(_) => "skipped",
         };
         out.push(format!(
             "  {}.{} ({outcome}): {}",
@@ -481,6 +505,10 @@ pub fn json_row(
     let (status, message) = match outcome {
         Outcome::Pass => ("pass", None),
         Outcome::Fail(m) => ("fail", Some(m.clone())),
+        Outcome::Skipped(why) => {
+            t.insert("skipped".into(), json!(true));
+            ("skipped", Some(why.lines().next().unwrap_or("").to_string()))
+        }
         Outcome::NotRun(why) => {
             t.insert("notRun".into(), json!(true));
             if let Some(clock) = stopped_by_clock(why) {
@@ -1105,6 +1133,36 @@ pub(crate) mod tests {
         assert!(x.contains("failures=\"1\""), "{x}");
         assert!(
             !x.contains("name=\"T1\"><skipped") && !x.contains("name=\"T1\"><failure"),
+            "{x}"
+        );
+    }
+
+    /// A test the test runner skipped (`Outcome::Skipped`, al-runner issue 6924) is in the total and its own count, in the
+    /// JSON as `status: skipped`, in JUnit as `<skipped>`; it is no pass, failure or refusal and does not change the exit code.
+    #[test]
+    fn a_test_the_runner_skipped_is_counted_apart_and_does_not_fail_the_run() {
+        let rs = [
+            r(1, "A", "T1", Outcome::Pass),
+            r(1, "A", "T2", Outcome::Skipped("by the runner".into())),
+        ];
+        let refs: Vec<&TestResult> = rs.iter().collect();
+        let c = Counts::of(rs.iter());
+        assert_eq!((c.total, c.pass, c.fail, c.not_run, c.skipped), (2, 1, 0, 0, 1));
+        assert_eq!(
+            summary_line(&c, false),
+            "Tests: 2 total, 1 passed, 0 failed, 0 not run, 1 skipped"
+        );
+        assert_eq!(exit_code(&c, false), 0);
+        let v: serde_json::Value = serde_json::from_str(&json(&refs, 0, 0.0)).unwrap();
+        assert_eq!(
+            (v["skipped"].as_u64(), v["notRun"].as_u64(), v["errors"].as_u64()),
+            (Some(1), Some(0), Some(0))
+        );
+        assert_eq!(v["tests"][1]["status"], "skipped");
+        assert_eq!(v["tests"][1]["message"], "by the runner");
+        let x = junit(&refs, None, 0.0, &|_, _| false, &[]);
+        assert!(
+            x.contains("<skipped message=\"by the runner\" />") && x.contains("skipped=\"1\""),
             "{x}"
         );
     }

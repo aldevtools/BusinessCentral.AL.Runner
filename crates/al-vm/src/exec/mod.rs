@@ -684,6 +684,9 @@ pub(crate) struct Chunk {
     pub nlocals: u16,
     /// Temporaries after the locals.
     pub temps: u16,
+    /// The slots of the report variables the routine declares (not its parameters), for `Frame::declared_reports`. Empty
+    /// for almost every routine.
+    pub report_locals: Vec<usize>,
 }
 
 /// One lazily built chunk per routine, per object. The table is sized from the object heads, so building it makes no

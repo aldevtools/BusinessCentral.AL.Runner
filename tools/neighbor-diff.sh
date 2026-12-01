@@ -246,17 +246,21 @@ for app in "${apps[@]}"; do
     for side in main head; do
       bin="$main_bin" side_env=("${main_env[@]}")
       [ $side = head ] && bin="$head_bin" side_env=()
-      rm -f "$out/$name-$v.$side.xml"
+      rm -f "$out/$name-$v.$side.xml" "$out/$name-$v.$side.json"
       # Each run starts in a fresh copy of the app folder: a relative path in flags.txt (such as --files-dir) resolves
       # against the app, wherever the script runs from, and files a run writes there touch neither the repo nor the other run.
       cwd="$out/$name-$v.$side.cwd"
       rm -rf "$cwd" && cp -r "$app" "$cwd" || exit 2
       (cd "$cwd" && cap 3G env "${side_env[@]}" timeout 900 "$bin" test "$run_app" "${dep_args[@]}" "${flag_args[@]}" --bc-version "${build:-$v}" \
-        --seed 1 --junit "$out/$name-$v.$side.xml") > "$out/$name-$v.$side.log" 2>&1
+        --seed 1 --junit "$out/$name-$v.$side.xml" --output-json="$out/$name-$v.$side.json") > "$out/$name-$v.$side.log" 2>&1
       [ -s "$out/$name-$v.$side.xml" ] || { echo "neighbor-diff: no JUnit file, see $out/$name-$v.$side.log" >&2; exit 2; }
     done
     note=()
     [ "$(stale_mode "$app")" = note ] && note=(--stale-note)
+    # The --output-json documents tell a test the test runner skipped (`status: skipped`, a SKIPPED entry) from a
+    # refusal; JUnit writes `<skipped>` for both.
+    [ -s "$out/$name-$v.main.json" ] && [ -s "$out/$name-$v.head.json" ] &&
+      note+=(--json "$out/$name-$v.main.json" "$out/$name-$v.head.json")
     python3 "$here/compare_junit.py" "${note[@]}" --entries "$entries" --build "${build:-$v}" --title "$name, BC ${build:-$v}" \
       "$out/$name-$v.main.xml" "$out/$name-$v.head.xml" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
     [ "${PIPESTATUS[0]}" -eq 0 ] || status=1

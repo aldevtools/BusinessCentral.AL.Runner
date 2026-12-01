@@ -2420,7 +2420,7 @@ fn raised(outcome: &Outcome, want: &str) -> bool {
     match outcome {
         Outcome::Fail(m) => m == want,
         Outcome::NotRun(m) => m.ends_with(&format!("this failure is not trusted: {want}")),
-        Outcome::Pass => false,
+        Outcome::Pass | Outcome::Skipped(_) => false,
     }
 }
 

@@ -1679,7 +1679,7 @@ impl CorpusRuntime {
                 .run(&mut slots, &mut chain_report.single_lane);
             }
             super::discovery::refuse_after_pass(&mut slots, &chain_report, &engine, lowered, opts.strict_order);
-            let results: Vec<UnitResult> = slots.into_iter().flatten().collect();
+            let results: Vec<UnitResult> = super::accounted::filled(slots, &units, lowered);
             for r in results {
                 suite_work.push((r.si, r.took));
                 codeunit_times.push(CodeunitTime {

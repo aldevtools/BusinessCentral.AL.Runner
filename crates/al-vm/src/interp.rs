@@ -66,7 +66,8 @@ impl Session {
         }
         if class == Class::Report {
             self.ret_used = ret_used;
-            return self.report_call(id, recv, &values, f.instance.clone());
+            let fresh = matches!(&recv, Some(Value::Codeunit(rc)) if self.report_variable_fresh(rc, receiver, f));
+            return self.report_call(id, recv, &values, f.instance.clone(), fresh);
         }
         if class == Class::FilterPageBuilder {
             return self.filter_page_builder_op(id, recv, &values, ret_used);
@@ -154,6 +155,9 @@ impl Session {
         }
         if let Some((p, v)) = recv {
             self.write_native_back(p, v, f, id)?;
+        }
+        if !f.declared_reports.is_empty() {
+            Self::forget_declared_reports(args, f);
         }
         for (a, slot) in args.iter().zip(values.iter_mut()) {
             if let ir::Arg::Ref(p) = a {
@@ -938,6 +942,9 @@ impl Session {
         try_call: bool,
         f: &mut Frame,
     ) -> Result<Value, Signal> {
+        if !f.declared_reports.is_empty() {
+            Self::forget_declared_reports(args, f);
+        }
         // A publisher's `var` argument that is a global of the caller's instance is that variable itself for its subscribers
         // (events/binding-senders/EventVarThroughSender.al): they alias it, see `Frame::aliases`.
         let facts = self.engine.routine_facts(object, routine);
@@ -1952,7 +1959,7 @@ impl Session {
                             self.marked_wrote(&f.instance);
                             self.single_replaced(&f.instance, *i);
                         }
-                        self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::Other);
+                        self.note_write_after_consistent(&dst, crate::consistent_marks::BufferWrite::RecordAssign);
                         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
                         if let Some(why) = crate::records::copy_refused_mark(src) {
                             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
@@ -2699,5 +2706,30 @@ pub(crate) fn keep_temp_table(old: &Value, new: &Value) {
             }
         }
         _ => {}
+    }
+}
+
+/// Hashes a node address: a multiply, where the default hasher reads eight bytes through SipHash.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct PtrHash(u64);
+
+impl std::hash::BuildHasher for PtrHash {
+    type Hasher = PtrHash;
+    fn build_hasher(&self) -> PtrHash {
+        PtrHash(0)
+    }
+}
+
+impl std::hash::Hasher for PtrHash {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0.rotate_left(8) ^ u64::from(*b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.0 = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     }
 }
