@@ -1,0 +1,4 @@
+# key	entry
+# No test differs from main: the head refuses an omitted default member through the derived interface only for
+# a family with a list of bases (corpus pull request 1786, IxMultiExtendsDefaults.al header). The refused shape cannot
+# sit here: main fails the parse of a list. It is a Rust test in crates/al-sema/src/lower/tests/interface_multi_extends.rs.

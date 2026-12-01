@@ -18,11 +18,11 @@
 //! And for a codeunit that `implements` an interface:
 //! - AL0582 `'C' does not implement the interface member 'I.M'.`: a procedure of the interface or of one it extends, without
 //!   a body, that the codeunit does not declare as a plain procedure of the same shape. The member is named with the
-//!   interface the codeunit lists. A procedure that is `local`, has a `Scope` attribute or is a `TryFunction` does not
-//!   count (must-not-compile 0050, 1377, 1384, 0322, 0323, 1768 of the corpus; the multi-base cases are in the corpus pull
-//!   request of the assumption). Two shapes differ for certain: another parameter count, `var` or `temporary`, and another
-//!   plain scalar type (`Integer`, `Text`, ...) of a parameter or of the return value. Any other difference of
-//!   spelling is no difference (not measured: it keeps compiling).
+//!   interface the codeunit lists. A procedure that is `local` or a `TryFunction` does not count (`Scope('Cloud')` does;
+//!   `Scope('OnPrem')` is AL0922, case 1377; must-not-compile 0050, 0322, 0323, 1768, 3919 of the corpus; the multi-base cases are in the corpus pull
+//!   request of the assumption). Two shapes differ for certain: another parameter count, `var` or `temporary`, and one of
+//!   the six measured scalar pairs of a parameter or of the return value. Any other difference is no difference (not
+//!   measured: it keeps compiling).
 //!
 //! Only interfaces and codeunits of the workspace apps are judged; an interface of a dependency has no source here.
 
@@ -40,8 +40,8 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     }
 }
 
-/// A procedure as the interface rules compare it: its lower-case name, the parameter types as text without blanks, in
-/// lower case, and whether it has a body.
+/// A procedure as the interface rules compare it: its lower-case name and its parameters, each the type as text without
+/// blanks, in lower case, with a `var:` prefix for a `var` parameter (case 3902: `var` and non-`var` are two signatures).
 #[derive(Clone, PartialEq)]
 struct Sig {
     name: String,
@@ -68,7 +68,10 @@ fn signatures(ws: &Workspace, i: usize) -> Vec<Sig> {
         .map(|r| Sig {
             name: r.name().to_lowercase(),
             declared_as: r.name(),
-            params: r.params().map(|p| type_key(p.type_ref())).collect(),
+            params: r
+                .params()
+                .map(|p| format!("{}{}", if p.is_var() { "var:" } else { "" }, type_key(p.type_ref())))
+                .collect(),
         })
         .collect()
 }
@@ -283,9 +286,9 @@ fn implementations(ws: &Workspace, oi: usize, out: &mut Vec<Diagnostic>) {
 /// Whether procedure `r` of a codeunit implements interface procedure `member` of its name: a plain procedure without a
 /// shape that differs for certain (see the module).
 fn counts_as(r: &ast::Routine, member: &ast::Routine) -> bool {
-    let plain = !r.is_local()
-        && r.attributes()
-            .all(|a| !a.name().eq_ignore_ascii_case("Scope") && !a.name().eq_ignore_ascii_case("TryFunction"));
+    // `Scope('Cloud')` implements (IxMultiExtendsShapes.al, pull request 1786); `Scope('OnPrem')` is AL0922 (cases 1377,
+    // 3921), which is not reported here.
+    let plain = !r.is_local() && r.attributes().all(|a| !a.name().eq_ignore_ascii_case("TryFunction"));
     plain && !differs_for_certain(r, member)
 }
 
@@ -301,30 +304,20 @@ fn differs_for_certain(r: &ast::Routine, member: &ast::Routine) -> bool {
     {
         return true;
     }
-    let scalar = |t: Option<ast::TypeRef>| {
-        let k = type_key(t);
-        let base = k.split('[').next().unwrap_or("").to_string();
-        const SCALARS: [&str; 14] = [
-            "integer",
-            "text",
-            "code",
-            "boolean",
-            "decimal",
-            "date",
-            "time",
-            "datetime",
-            "biginteger",
-            "guid",
-            "char",
-            "byte",
-            "duration",
-            "option",
-        ];
-        SCALARS.contains(&base.as_str()).then_some(base)
-    };
-    let known_other = |x: Option<ast::TypeRef>, y: Option<ast::TypeRef>| match (scalar(x), scalar(y)) {
-        (Some(p), Some(q)) => p != q,
-        _ => false,
+    // The pairs of plain types the cases measure as different, either way round (3917, 3918): Decimal/Integer, Code/Text,
+    // Date/DateTime, Boolean/Integer, Integer/Text, Integer/BigInteger. Any other pair is not judged.
+    const MEASURED: [(&str, &str); 6] = [
+        ("decimal", "integer"),
+        ("code", "text"),
+        ("date", "datetime"),
+        ("boolean", "integer"),
+        ("integer", "text"),
+        ("integer", "biginteger"),
+    ];
+    let base = |t: Option<ast::TypeRef>| type_key(t).split('[').next().unwrap_or("").to_string();
+    let known_other = |x: Option<ast::TypeRef>, y: Option<ast::TypeRef>| {
+        let (p, q) = (base(x), base(y));
+        MEASURED.iter().any(|&(m, n)| (p == m && q == n) || (p == n && q == m))
     };
     a.iter().zip(&b).any(|(x, y)| known_other(x.type_ref(), y.type_ref()))
         || match (r.return_type(), member.return_type()) {

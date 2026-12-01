@@ -58,3 +58,100 @@ fn a_codeunit_with_the_member_of_a_base_of_its_interface_compiles() {
     let src = "interface IB { procedure Do(); } interface ID extends IB { } codeunit 50000 Impl implements ID { procedure Do(); begin end; }";
     assert!(codes(&[src]).is_empty());
 }
+
+// Review round 1 (al-runner PR 9874). Cases 3896-3921 and the run-time files IxMultiExtendsShapes.al, IxMultiExtendsOverloads.al.
+
+#[test]
+fn a_member_implemented_with_scope_cloud_internal_other_names_or_a_named_return_compiles() {
+    // IxMultiExtendsShapes.al "LT IX Impl Sig": all four implement (BC 27, 28, 29).
+    let src = "interface IA { procedure Cloud(): Text; procedure Named(A: Integer): Text; procedure Ret(): Text; procedure Intern(): Text; } \
+        codeunit 50000 Impl implements IA { [Scope('Cloud')] procedure Cloud(): Text begin end; procedure Named(B: Integer): Text begin end; \
+        procedure Ret() R: Text begin end; internal procedure Intern(): Text begin end; }";
+    assert!(codes(&[src]).is_empty(), "{:?}", codes(&[src]));
+}
+
+#[test]
+fn a_member_implemented_with_scope_onprem_is_not_al0582() {
+    // Case 3921 and 1377: AL0922, which this runner does not report; AL0582 would be a wrong code.
+    let src = "interface IA { procedure First(): Text; } codeunit 50000 Impl implements IA { [Scope('OnPrem')] procedure First(): Text begin end; }";
+    assert!(!codes(&[src]).contains(&"AL0582".to_string()));
+}
+
+#[test]
+fn a_local_or_try_function_member_is_still_al0582() {
+    // Cases 3919 (local, TryFunction without a return value in the interface).
+    let local =
+        "interface IA { procedure First(); } codeunit 50000 Impl implements IA { local procedure First() begin end; }";
+    let tf = "interface IA { procedure First(); } codeunit 50000 Impl implements IA { [TryFunction] procedure First() begin end; }";
+    assert_eq!(codes(&[local]), vec!["AL0582".to_string()]);
+    assert_eq!(codes(&[tf]), vec!["AL0582".to_string()]);
+}
+
+#[test]
+fn bases_that_differ_by_var_compile_and_one_base_with_a_var_difference_is_no_al0867() {
+    // Case 3902: `First(var A: Integer)` and `First(A: Integer)` in two bases compile (AL0868 does not fire).
+    let two = "interface IA { procedure First(var A: Integer): Text; } interface IB { procedure First(A: Integer): Text; } \
+        interface ID extends IA, IB { }";
+    assert!(codes(&[two]).is_empty(), "{:?}", codes(&[two]));
+    // No case measures a redeclaration with another `var`: not reported (main runs it).
+    let one =
+        "interface IB { procedure First(var A: Integer); } interface ID extends IB { procedure First(A: Integer); }";
+    assert!(codes(&[one]).is_empty(), "{:?}", codes(&[one]));
+}
+
+#[test]
+fn the_same_var_signature_is_still_al0867_and_al0868() {
+    let one = "interface IB { procedure First(var A: Integer); } interface ID extends IB { procedure First(var A: Integer); }";
+    assert_eq!(codes(&[one]), vec!["AL0867".to_string()]);
+    let two = "interface IA { procedure First(var A: Integer); } interface IB { procedure First(var A: Integer); } interface ID extends IA, IB { }";
+    assert_eq!(codes(&[two]), vec!["AL0868".to_string(), "AL0868".to_string()]);
+}
+
+#[test]
+fn only_the_measured_scalar_pairs_are_al0582() {
+    // Cases 3917, 3918: Decimal/Integer, Code/Text, Date/DateTime, Boolean/Integer, Integer/Text, Integer/BigInteger.
+    for (want, have) in [
+        ("Decimal", "Integer"),
+        ("Integer", "Decimal"),
+        ("Code[20]", "Text"),
+        ("Text", "Code[20]"),
+        ("Date", "DateTime"),
+        ("Boolean", "Integer"),
+        ("Integer", "Text"),
+        ("Integer", "BigInteger"),
+    ] {
+        for return_value in [true, false] {
+            let (decl, imp) = if return_value {
+                (
+                    format!("procedure First(): {want};"),
+                    format!("procedure First(): {have} begin end;"),
+                )
+            } else {
+                (
+                    format!("procedure First(A: {want});"),
+                    format!("procedure First(A: {have}) begin end;"),
+                )
+            };
+            let src = format!("interface IA {{ {decl} }} codeunit 50000 Impl implements IA {{ {imp} }}");
+            assert_eq!(
+                codes(&[&src]),
+                vec!["AL0582".to_string()],
+                "{want}/{have} return={return_value}"
+            );
+        }
+    }
+    // Pairs no case measures are not judged.
+    for (want, have) in [
+        ("Option", "Integer"),
+        ("Guid", "Text"),
+        ("Byte", "Integer"),
+        ("Char", "Integer"),
+        ("Time", "DateTime"),
+        ("Duration", "BigInteger"),
+    ] {
+        let src = format!(
+            "interface IA {{ procedure First(): {want}; }} codeunit 50000 Impl implements IA {{ procedure First(): {have} begin end; }}"
+        );
+        assert!(codes(&[&src]).is_empty(), "{want}/{have}: {:?}", codes(&[&src]));
+    }
+}

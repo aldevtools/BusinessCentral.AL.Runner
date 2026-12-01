@@ -883,6 +883,11 @@ impl<'a> Lowerer<'a> {
             .ok_or("interface procedure signature")?
             .clone();
         let default_body = self.interface_default_body(iface, offset);
+        // The interface the receiver variable is typed as.
+        let through = match receiver.map(|r| self.ty_ref(r)) {
+            Some(Ty::Object(ObjKind::Interface, n)) => Some(self.resolve_obj(ObjKind::Interface, &n.clone())?),
+            _ => None,
+        };
         let mut targets = Vec::new();
         for &cu in self.implementers(iface).iter() {
             let same_shape: Vec<_> = self.members[cu]
@@ -900,6 +905,18 @@ impl<'a> Lowerer<'a> {
                 .find(|p| p.params.iter().zip(&sig.params).all(|(a, b)| a.ty == b.ty));
             let Some(imp) = exact.or(same_shape.first()) else {
                 if let Some(routine) = default_body {
+                    // A default member the codeunit omits, called through a variable of an interface that extends the one
+                    // declaring it, in a family with a list of bases: BC 29 raises an uncatchable CLR exception ("C#
+                    // compilation has failed ... CS0103"; header of IxMultiExtendsDefaults.al, corpus pull request 1786).
+                    // Through the declaring interface's own variable it works (measured).
+                    if let Some(from) = through.filter(|&f| {
+                        f != iface && self.ws.interface_multi_extends(f) && self.implementers(f).contains(&cu)
+                    }) {
+                        return Err(format!(
+                            "default member `{}` of \"{}\" called through the derived interface \"{}\", with codeunit \"{}\" omitting it: BC 29 raises an uncatchable error (corpus pull request 1786)",
+                            sig.name, self.ws.objects[iface].name, self.ws.objects[from].name, self.ws.objects[cu].name
+                        ));
+                    }
                     if self.local_beside_default(cu, &sig.name) {
                         continue;
                     }

@@ -41,6 +41,61 @@ enum 50010 "IME Kind" implements "IME Mid"
     }
 }
 
+interface "IME Sig"
+{
+    procedure Cloud(): Text;
+    procedure Named(A: Integer): Text;
+    procedure Ret(): Text;
+    procedure Intern(): Text;
+}
+
+codeunit 50002 "IME Impl Sig" implements "IME Sig"
+{
+    [Scope('Cloud')]
+    procedure Cloud(): Text
+    begin
+        exit('cloud');
+    end;
+
+    procedure Named(B: Integer): Text
+    begin
+        exit('named ' + Format(B));
+    end;
+
+    procedure Ret() R: Text
+    begin
+        R := 'ret';
+    end;
+
+    internal procedure Intern(): Text
+    begin
+        exit('intern');
+    end;
+}
+
+interface "IME Var Base"
+{
+    procedure Put(var A: Integer): Text;
+}
+
+interface "IME Var Derived" extends "IME Var Base"
+{
+    procedure Put(A: Integer): Text;
+}
+
+codeunit 50003 "IME Impl Var" implements "IME Var Derived"
+{
+    procedure Put(var A: Integer): Text
+    begin
+        exit('var');
+    end;
+
+    procedure Put(A: Integer): Text
+    begin
+        exit('value');
+    end;
+}
+
 codeunit 50001 "IME Neighbor Tests"
 {
     Subtype = Test;
@@ -108,5 +163,37 @@ codeunit 50001 "IME Neighbor Tests"
         Base := Kind;
         if Base.First() <> 'first' then
             Error('enum');
+    end;
+
+    [Test]
+    procedure ImplementationShapes_ScopeCloudInternalOtherNameNamedReturn()
+    var
+        Impl: Codeunit "IME Impl Sig";
+        Sig: Interface "IME Sig";
+    begin
+        // IxMultiExtendsShapes.al of corpus pull request 1786 lists these as implementing; main runs them too.
+        Sig := Impl;
+        if Sig.Cloud() <> 'cloud' then
+            Error('scope cloud');
+        if Sig.Named(3) <> 'named 3' then
+            Error('other parameter name');
+        if Sig.Ret() <> 'ret' then
+            Error('named return');
+        if Sig.Intern() <> 'intern' then
+            Error('internal');
+    end;
+
+    [Test]
+    procedure SingleExtends_RedeclaresBaseMemberWithOtherVar()
+    var
+        Impl: Codeunit "IME Impl Var";
+        Der: Interface "IME Var Derived";
+        N: Integer;
+    begin
+        // No case measures a redeclaration with another `var`; main runs it, so the head does not refuse it.
+        Der := Impl;
+        N := 1;
+        if Der.Put(N) <> 'value' then
+            Error('value');
     end;
 }
