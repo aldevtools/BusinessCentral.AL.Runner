@@ -492,6 +492,17 @@ impl Session {
         Ok(rec)
     }
 
+    /// The appended-key gate (`records/appended_key.rs`) for the buffer a RecordRef or a user-name FieldRef holds. It is the
+    /// first line of `recordref_op` and `fieldref_op`, before any early arm returns: a gate after an early return never sees
+    /// that arm's method (recurring-findings item 43). The other refs reach it where their buffer is bound (`fieldref_op`).
+    fn appended_key_ref_gate(&self, kind: &str, method: &str, lib: &Lib) -> Result<(), Signal> {
+        let rec = match &*lib.borrow() {
+            LibraryValue::RecordRef(r) | LibraryValue::UserNameFieldRef { rec: r, .. } => r.clone(),
+            _ => return Ok(()),
+        };
+        self.appended_key_ref_op(kind, method, &rec)
+    }
+
     fn open_ref(lib: &Lib, what: &str) -> Result<Rec, Signal> {
         match &*lib.borrow() {
             LibraryValue::RecordRef(r)
@@ -950,6 +961,7 @@ impl Session {
     }
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        self.appended_key_ref_gate("RecordRef", method, lib)?;
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
         if self.global_group1.has_tables()
@@ -993,14 +1005,6 @@ impl Session {
     }
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
-        // The appended-key gate first, before any early arm below returns (a gate after an early return never sees its method).
-        let buffer = match &*lib.borrow() {
-            LibraryValue::RecordRef(r) => Some(r.clone()),
-            _ => None,
-        };
-        if let Some(rec) = buffer {
-            self.appended_key_ref_op("RecordRef", method, &rec)?;
-        }
         match method {
             "Open" => return self.rr_open(lib, args),
             "Get" if matches!(args.first(), Some(Value::Library(n, _)) if n.eq_ignore_ascii_case("RecordId")) => {
@@ -1560,13 +1564,8 @@ impl Session {
     }
 
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
-        // The appended-key gate before the user-name arm returns: that FieldRef shares the buffer of its record.
-        let user_name = match &*lib.borrow() {
-            LibraryValue::UserNameFieldRef { rec, .. } => Some(rec.clone()),
-            _ => None,
-        };
-        if let Some(rec) = user_name {
-            self.appended_key_ref_op("FieldRef", method, &rec)?;
+        self.appended_key_ref_gate("FieldRef", method, lib)?;
+        if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
         }
         let (rec, pos) = match &*lib.borrow() {
