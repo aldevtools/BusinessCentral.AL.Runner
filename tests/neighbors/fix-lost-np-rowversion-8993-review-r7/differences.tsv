@@ -1,5 +1,5 @@
 # key	entry
-R7 Refused Then Flow Send::RefusedReadThenFlowSend	REFUSED a Get of R7 Flow that sends rows of a table a FlowField or CalcSums aggregates the row version of
-R7 Commit Then Flow Get::CommitThenFlowGet	REFUSED a Commit that sends rows of a table a FlowField or CalcSums aggregates the row version of
-R7 Modify Then Flow Get::ModifyCommittedRowThenFlowGet	REFUSED a Modify that sends rows of a table a FlowField or CalcSums aggregates the row version of
-R7 Rename Then Flow Get::RenameThenFlowGet	REFUSED a Rename that sends rows of a table a FlowField or CalcSums aggregates the row version of
+R7 Refused Then Flow Send::RefusedReadThenFlowSend	REFUSED a send of rows of R7 Flow that a FlowField or CalcSums aggregates the row version of
+R7 Commit Then Flow Get::CommitThenFlowGet	REFUSED a send of rows of R7 Flow that a FlowField or CalcSums aggregates the row version of
+R7 Modify Then Flow Get::ModifyCommittedRowThenFlowGet	REFUSED a send of rows of R7 Flow that a FlowField or CalcSums aggregates the row version of
+R7 Rename Then Flow Get::RenameThenFlowGet	REFUSED a send of rows of R7 Flow that a FlowField or CalcSums aggregates the row version of
