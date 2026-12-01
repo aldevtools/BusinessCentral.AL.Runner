@@ -99,6 +99,12 @@ impl Session {
     /// Returns true when `take_main_numbering` refused (AL code saw a value main refused to show): the send then notes no value
     /// for the aggregated table, as `note_moved_bump` does, so the field read, the FlowField and the CalcSums show main's.
     fn keep_aggregated_main_numbered(&mut self, at: Option<usize>) -> bool {
+        self.aggregated_moved(at) && !self.take_main_numbering()
+    }
+
+    /// Whether a send of entry `at`, or of every entry (none), gives a row of a table a FlowField or a CalcSums can aggregate
+    /// (`row_version_aggregated`) a row version other than its provisional one.
+    fn aggregated_moved(&self, at: Option<usize>) -> bool {
         let entries = &self.tx.open.row_versions.pending_inserts;
         let mut next = self.next_row_version;
         let mut moved = false;
@@ -113,7 +119,7 @@ impl Session {
             moved |= p.rows.iter().zip(first + 1..).any(|(row, v)| row.provisional != v)
                 && self.row_version_aggregated(p.table);
         }
-        moved && !self.take_main_numbering()
+        moved
     }
 
     /// Takes entry `at` out of `pending_inserts` and sends it: each row gets the next row version, in insert order, and its
@@ -124,9 +130,10 @@ impl Session {
     /// refused notes no value (`refused`). Returns the last row version of the entry;
     /// `sent` grows to it (`commit`: not for an entry without rows).
     fn send_pending(&mut self, at: usize, commit: bool) -> i64 {
-        // The row version sent before this send: a read send of an entry without rows raises it as main's did.
-        let current = self.current_sent();
         let refused = self.keep_aggregated_main_numbered(Some(at));
+        // The row version sent before this send, after the numbering it may have taken (`take_main_numbering` raises `sent`): a
+        // read send of an entry without rows raises it as main's did.
+        let current = self.current_sent();
         let entry = self.tx.open.row_versions.pending_inserts.remove(at);
         if entry.rows.is_empty() {
             self.note_kept(&entry);
@@ -140,7 +147,10 @@ impl Session {
                     self.next_row_version += 1;
                     self.tx.open.row_versions.sent = self.next_row_version;
                 }
-                (false, false) => self.tx.open.row_versions.sent = entry.last,
+                (false, false) => {
+                    let rv = &mut self.tx.open.row_versions;
+                    rv.sent = rv.sent.max(entry.last);
+                }
             }
             return entry.last;
         }
@@ -387,6 +397,23 @@ impl Session {
             .iter()
             .any(|p| (p.table, &p.company, p.rows.is_empty()) == (t.object, company, false));
         let shown = self.shown_sent.get() == Some((self.commits, false));
+        // A send that would give an aggregated table's row another value takes main's numbering first; after a read showed the
+        // noted value of a row main refused to show that is refused, and the send is not served unnoted (the FlowField and the
+        // CalcSums would show the row below the value shown): the read gets main's refusal.
+        let entry = self
+            .tx
+            .open
+            .row_versions
+            .pending_inserts
+            .iter()
+            .position(|p| (p.table, &p.company, p.rows.is_empty()) == (t.object, company, false));
+        if sends && entry.is_some_and(|at| self.aggregated_moved(Some(at))) && self.main_numbering_refused() {
+            return Err(Signal::unsupported(format!(
+                "a {} of {} that sends rows of a table a FlowField or CalcSums aggregates the row version of, after a read showed a row version a send gave that main refused to show: main's numbering would show that row another value",
+                method.name(),
+                t.name
+            )));
+        }
         if (sends, measured, unsent, shown) == (true, false, true, false) && !self.take_main_numbering() {
             return Err(Signal::unsupported(format!(
                 "a {} of {} that sends rows the open transaction inserted, in a shape no probe measured, after a read showed a row version a send gave: main's numbering would show that row another value",
@@ -406,7 +433,7 @@ impl Session {
     /// value the transaction takes main's numbering, as main gave it.
     fn take_main_numbering(&mut self) -> bool {
         let commits = self.commits;
-        if self.shown_sent.get() == Some((commits, true)) {
+        if self.main_numbering_refused() {
             return false;
         }
         // The row version sent last, in main's numbering: the highest main value of the rows dropped here (`note_kept` notes the
@@ -428,6 +455,12 @@ impl Session {
         self.next_row_version += rows;
         rv.last = rv.last.max(self.next_row_version);
         true
+    }
+
+    /// AL code already saw the noted value of a row main refused to show (`main_restamped`) in the open transaction: main's
+    /// numbering would show that row a second value, `take_main_numbering` refuses.
+    fn main_numbering_refused(&self) -> bool {
+        self.shown_sent.get() == Some((self.commits, true))
     }
 
     /// The row versions handed out so far, the provisional ones of the rows nothing sent yet included: the counter main kept.

@@ -1,8 +1,8 @@
 // Review round 6 of al-runner PR 9787 (issue 8993). A read send of an entry without rows (a transaction that already has main's
 // numbering, an earlier FindLast) follows main's rule whatever the numbering did before: the row version sent so far is raised
 // to the entry's last value when it is above it, else a new counter value is taken
-// (PlTRowVersionValue.al UK_InsertThenModifyOtherTable `findfirst` greater). A send that takes main's numbering is refused
-// after AL code saw a value main refused to show: it notes no value for a table a FlowField aggregates.
+// (PlTRowVersionValue.al UK_InsertThenModifyOtherTable `findfirst` greater). A read send that takes main's numbering is refused
+// after AL code saw a value main refused to show, for a table a FlowField aggregates: the read is refused (review r7).
 table 89980 "R6 X"
 {
     DataClassification = SystemMetadata;
