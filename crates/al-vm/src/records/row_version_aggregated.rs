@@ -4,8 +4,8 @@
 //! or CalcSums over the row version reads the stored value (no cell measures what they show after a send, issue 9859; the
 //! sum, max and lookup of the two reads would differ). Main answered both with the stored value, so a table with such a reader
 //! keeps main's numbering: a send that would note a value of it gives the open transaction main's numbering first
-//! (`take_main_numbering`, through `unmeasured_read_numbering`: after AL code saw another noted value the numbering stays and
-//! those readers show the stored value), and a moved Modify of it notes no value (`note_moved_bump`). Found once per engine,
+//! (`take_main_numbering`, through `unmeasured_read_numbering`: after AL code saw another noted value the numbering stays, a
+//! FlowField shows the stored value and a CalcSums the sum of the shown values, `calc_sums`), and a moved Modify of it notes no value (`note_moved_bump`). Found once per engine,
 //! from the first send that notes a value, from the lowered program:
 //! the FlowFields of the heads whose source field or condition is a row version, and the `Record.CalcSums` calls of every
 //! routine whose table the scan decides (a field list that is not a field of the call counts for that table).
@@ -37,7 +37,7 @@ impl Session {
     /// open transaction holds an unsent row of `t` or noted a value of one of its rows, it takes main's numbering first, as
     /// a CalcSums that is the first send does (`read_send`), and is refused when that numbering is refused. After AL code saw
     /// another noted value the numbering stays (`unmeasured_read_numbering`): the call sends the unsent rows of `t` as the
-    /// measured reads do, and a sum of the row version sums the stored values, main's. A filter on the row version compares
+    /// measured reads do, and a sum of the row version adds the values the rows show (`calc_sums`). A filter on the row version compares
     /// the shown values (`observed_filters`, through `split_filters`), as a find's does. Returns the check of a sum of the
     /// row version over the rows of `t` an earlier transaction's send moved (`MovedSum`), for the rows the call sums.
     pub(crate) fn calc_sums_reads_moved(

@@ -41,7 +41,7 @@ impl Session {
 
     /// Whether field `pos` of table `t` holds the row version: SystemRowVersion, or an SQLTimestamp field, which takes the
     /// row version of every write (`sql_timestamp_after`).
-    pub(super) fn shows_row_version(&self, t: &TableDef, pos: usize) -> bool {
+    pub(crate) fn shows_row_version(&self, t: &TableDef, pos: usize) -> bool {
         t.fields.get(pos).is_some_and(|f| f.id == ROW_VERSION)
             || self.engine.table_facts[t.object as usize].sql_timestamp.contains(&pos)
     }

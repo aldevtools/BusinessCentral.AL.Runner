@@ -1,4 +1,4 @@
-// The cells of corpus PR 1740 (open, branch probe-rowversion-restamp-9199, head b8a5efa01), copied as they are: the red tests
+// The cells of corpus PR 1740 (merged, not pinned; branch probe-rowversion-restamp-9199, head b8a5efa01), copied as they are: the red tests
 // of the widening of assumption restamped-row-version-at-send. The fixture "Probe Observer" is replaced by src/Observer.al.
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/devenv-table-system-fields
 // Scope: in-scope

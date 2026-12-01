@@ -2,8 +2,8 @@
 //! sees (`observed_row_version`).
 //!
 //! BC keeps the rows an Insert wrote in a buffer per table and gives them their row versions when it sends them, after every
-//! row version handed out before; assumption `restamped-row-version-at-send` (corpus PR 1740, RowVersionCommitSend.al, open).
-//! Stored rows and every buffer keep main's numbering: an Insert takes the value main handed out (`provisional_row_version`),
+//! row version handed out before; assumption `restamped-row-version-at-send` (corpus PR 1740, RowVersionCommitSend.al,
+//! merged, not pinned). Stored rows and every buffer keep main's numbering: an Insert takes the value main handed out (`provisional_row_version`),
 //! a Modify or Rename main's value too (`bump_row_version`). A send (`send_pending`) notes the value each row of its entries
 //! gets (the next row versions, entry by entry, table first inserted first, insert order inside an entry) and that its live
 //! Insert buffer shows the entry's last value (`SentRow`); it writes nothing. AL code sees those values only where it reads a
@@ -258,6 +258,14 @@ impl Session {
     /// `FieldRef.Value`). A field that shows a row version first runs `read_provisional`; then it shows
     /// `observed_row_version`. Returns why the read is refused.
     pub(crate) fn observed_field(&mut self, rc: &Rc<RefCell<RecordState>>, pos: usize) -> Result<Option<i64>, Signal> {
+        // A sum a CalcSums wrote holds the values AL code sees already (`calc_sums`); it is no row's row version.
+        let summed = {
+            let r = rc.borrow();
+            matches!(r.fields.get(pos), Some(&Value::BigInteger(v)) if r.summed_row_versions.contains(&(pos, v)))
+        };
+        if summed {
+            return Ok(None);
+        }
         self.read_provisional(rc, pos)?;
         let Some((table, _, v)) = self.shown_row_version(&rc.borrow(), pos) else {
             return Ok(None);

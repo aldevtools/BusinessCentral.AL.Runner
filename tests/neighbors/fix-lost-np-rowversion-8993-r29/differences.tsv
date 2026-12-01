@@ -1,0 +1,6 @@
+# key	entry
+R29 Aggregated Tests::ShownThenAggregatedTwoRowsSumEqualsReads	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R29 One Row Tests::ShownThenOneRowSumEqualsOtherRowsStored	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R29 One Row Tests::ShownThenRowSumEqualsShown	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R29 Two Other Tests::ShownThenTwoOtherSumEqualsReads	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R29 Two Rows Tests::ShownTwoRowsThenRowSumEqualsReads	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)

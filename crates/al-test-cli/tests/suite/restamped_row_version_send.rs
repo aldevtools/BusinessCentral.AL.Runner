@@ -1,6 +1,6 @@
 //! A read or a Modify of another table sends that table's inserted rows first; the row inserted before them is sent later and
 //! gets a row version above theirs (al-vm records/row_version_send.rs, assumption `restamped-row-version-at-send`, corpus PR
-//! 1740 open; corpus PR 1613 RowVersionReReadShapes.al `Unbuffered` cells :902, :915, :958). Every re-read and every send next
+//! 1740, merged, not pinned; corpus PR 1613 RowVersionReReadShapes.al `Unbuffered` cells :902, :915, :958). Every re-read and every send next
 //! to those cells gives the same order, but a Find('-') send, which no cell measures, keeps main's refusal. A buffer that
 //! holds the Insert's value writes as it did on main, also after another buffer modified the sent row: rows and buffers keep
 //! main's numbering (`Session::observed_row_version`).

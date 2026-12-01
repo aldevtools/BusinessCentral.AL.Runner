@@ -1,5 +1,5 @@
 //! Rows the open transaction inserted, sent after another table's rows (al-vm records/row_version_send.rs, assumption
-//! `restamped-row-version-at-send`, corpus PR 1740 open; corpus PR 1509, merged, not pinned: session-system/row-version-writes/
+//! `restamped-row-version-at-send`, corpus PR 1740, merged, not pinned; corpus PR 1509, merged, not pinned: session-system/row-version-writes/
 //! RowVersionWrites.al:392 InsertTwoTables `row/other` greater): their row version is above the other table's, in a re-read,
 //! a RecordRef, the Insert buffer, a find on the field and the rows install code left; a query on the field keeps main's
 //! refusal where main refused it and reads the shown values where main ran it (codeunit TQ). Rows that keep main's row

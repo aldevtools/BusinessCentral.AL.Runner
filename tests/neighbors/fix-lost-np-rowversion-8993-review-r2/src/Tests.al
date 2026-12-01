@@ -1,5 +1,5 @@
 // Review round 2 of al-runner PR 9787 (issue 8993). Inserted rows get their row version when BC sends them (assumption
-// restamped-row-version-at-send, corpus PR 1740 open). Each test is a shape next to the measured cells: a read that keeps
+// restamped-row-version-at-send, corpus PR 1740, merged, not pinned). Each test is a shape next to the measured cells: a read that keeps
 // main's numbering, the refusals main had for rows that keep main's row version, the counter at a rollback, a temporary
 // Insert, a plain Codeunit.Run, a Delete of an unsent row, a Rename that modifies a related row, and a send nothing reads.
 

@@ -331,6 +331,7 @@ pub(crate) mod tests {
             rolled_read: Default::default(),
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            summed_row_versions: Vec::new(),
             methods: Default::default(),
             probed_source: Default::default(),
             globals: Default::default(),

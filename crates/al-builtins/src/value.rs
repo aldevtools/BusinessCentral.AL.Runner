@@ -738,6 +738,11 @@ pub struct RecordState {
     pub methods: crate::record_op::MethodTrail,
     /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
     pub codeunit_read: CodeunitRead,
+    /// The row version fields a CalcSums or FieldRef.CalcSum wrote a sum into (al-vm `calc_sums`), each with that sum, the
+    /// sum of the values AL code sees. A read of such a field shows it as it is while the field holds the sum (al-vm
+    /// `observed_field`): a sum is no row's row version. Clones keep it; the next CalcSums of the record replaces it and a
+    /// row read into the buffer (al-vm `Session::load`) clears it.
+    pub summed_row_versions: Vec<(usize, i64)>,
 }
 
 /// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,

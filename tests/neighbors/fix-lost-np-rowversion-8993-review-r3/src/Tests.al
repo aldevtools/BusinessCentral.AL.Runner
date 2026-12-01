@@ -1,5 +1,5 @@
 // Review round 3 of al-runner PR 9787 (issue 8993). Stored rows and buffers keep main's numbering; the value a send gives a
-// row (assumption restamped-row-version-at-send, corpus PR 1740 open) shows only where AL code reads a row version. Each
+// row (assumption restamped-row-version-at-send, corpus PR 1740, merged, not pinned) shows only where AL code reads a row version. Each
 // test is one reader or one shape next to the measured cells: queries on a table whose row a send moved, the refusal after
 // a shown value main refused, a page that rereads its row after a Get, a copy after the send, a filter on a row a Modify
 // moved, Format, FieldRef, TransferFields and a FlowField over SystemRowVersion.

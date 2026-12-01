@@ -1,6 +1,6 @@
 // Review round 5 of al-runner PR 9787 (issue 8993). A FlowField or CalcSums over SystemRowVersion reads the stored value, so
 // a table one of them can read keeps main's numbering (al-vm records/row_version_aggregated.rs); a table none can read
-// gets the value a send gives (assumption restamped-row-version-at-send, corpus PR 1740 open). R5 Plain is read by no
+// gets the value a send gives (assumption restamped-row-version-at-send, corpus PR 1740, merged, not pinned). R5 Plain is read by no
 // FlowField and no CalcSums: its value after a send is the served one. R5 Flow has a min FlowField over its row version, R5 Summed is summed by a CalcSums of the program.
 table 89970 "R5 Row"
 {

@@ -1904,6 +1904,7 @@ impl Session {
             r.rolled_read = rolled_read;
             r.position = passes.then_some(pk);
             r.fields = row.into();
+            r.summed_row_versions.clear();
             r.row_origin = origin;
             r.version_entry = entry;
             r.own_read = own_read;

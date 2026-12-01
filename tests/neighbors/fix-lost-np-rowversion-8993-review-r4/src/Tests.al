@@ -1,5 +1,5 @@
 // Review round 4 of al-runner PR 9787 (issue 8993). The shapes the review of head 9c2e79ec1 probed, next to the cells that
-// measure the value a send gives an inserted row (assumption restamped-row-version-at-send, corpus PR 1740 open; corpus PR 1613
+// measure the value a send gives an inserted row (assumption restamped-row-version-at-send, corpus PR 1740, merged, not pinned; corpus PR 1613
 // RowVersionReReadShapes.al): the read that sends the row (FindSet, Find('-'), FindLast, a RecordRef FindSet), the read of the
 // other table that sends it first (FindFirst, FindSet, Get), the row inserted after the other table's row, a table that holds a
 // committed row, and a Delete with an OnDelete trigger through the Insert buffer after the row was sent and modified.
