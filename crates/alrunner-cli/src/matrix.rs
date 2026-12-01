@@ -404,7 +404,7 @@ struct CellRun {
     documents: Vec<(String, serde_json::Value)>,
 }
 
-/// One test's outcome in one cell: `pass`, `fail` or `notRun` for a test of the own run, the change class for a test
+/// One test's outcome in one cell: `pass`, `fail`, `skipped` (the test runner skipped it) or `notRun` for a test of the own run, the change class for a test
 /// of a source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seen {
@@ -428,6 +428,7 @@ pub fn tests_of(documents: &[(String, serde_json::Value)]) -> BTreeMap<Key, Seen
             let word = match t["status"].as_str() {
                 Some("pass") => "pass",
                 Some("fail") => "fail",
+                Some("skipped") => "skipped",
                 _ => "notRun",
             };
             out.insert(
@@ -464,8 +465,8 @@ pub fn tests_of(documents: &[(String, serde_json::Value)]) -> BTreeMap<Key, Seen
 }
 
 /// The tests whose outcome differs between cells (3.6), and the tests that ran in some cells and were not run in
-/// others. A test of the run's own: pass and fail (a flagged pass is a pass) and `absent` differ, not run is left
-/// out of the comparison; failing everywhere with different texts differs too. A test of a source: its change class
+/// others. A test of the run's own: pass, fail (a flagged pass is a pass), skipped (a deliberate skip of the test runner,
+/// not a refusal) and `absent` differ, not run is left out of the comparison; failing everywhere with different texts differs too. A test of a source: its change class
 /// differs, or it is absent from a cell.
 pub fn differs(cells: &[BTreeMap<Key, Seen>]) -> (Vec<Key>, Vec<Key>) {
     let keys: BTreeSet<&Key> = cells.iter().flat_map(|c| c.keys()).collect();
@@ -504,7 +505,7 @@ fn shown(s: Option<&Seen>) -> String {
     match s {
         None => "absent".into(),
         Some(s) if s.word == "pass" && s.flagged => "PASS*".into(),
-        Some(s) if matches!(s.word.as_str(), "pass" | "fail") => s.word.to_ascii_uppercase(),
+        Some(s) if matches!(s.word.as_str(), "pass" | "fail" | "skipped") => s.word.to_ascii_uppercase(),
         Some(s) if s.word == "notRun" => "not run".into(),
         Some(s) => s.word.clone(),
     }
@@ -527,13 +528,14 @@ pub(crate) fn table(rows: &[Vec<String>]) -> Vec<String> {
         .collect()
 }
 
-/// Counts of a cell's own tests: (pass, flagged, fail, not run).
-fn counts(tests: &BTreeMap<Key, Seen>) -> (usize, usize, usize, usize) {
+/// Counts of a cell's own tests: (pass, flagged, fail, skipped, not run).
+fn counts(tests: &BTreeMap<Key, Seen>) -> (usize, usize, usize, usize, usize) {
     let own = || tests.iter().filter(|(k, _)| k.0.is_empty()).map(|(_, s)| s);
     (
         own().filter(|s| s.word == "pass").count(),
         own().filter(|s| s.word == "pass" && s.flagged).count(),
         own().filter(|s| s.word == "fail").count(),
+        own().filter(|s| s.word == "skipped").count(),
         own().filter(|s| s.word == "notRun").count(),
     )
 }
@@ -910,17 +912,19 @@ fn report(a: &TestArgs, runs: &[CellRun], symbols: &[String]) -> Result<u8, Stri
         "pass".into(),
         "flagged".into(),
         "fail".into(),
+        "skipped".into(),
         "not run".into(),
         "exit".into(),
     ]];
     for (r, t) in runs.iter().zip(&tests) {
-        let (pass, flagged, fail, not_run) = counts(t);
+        let (pass, flagged, fail, skipped, not_run) = counts(t);
         rows.push(vec![
             r.resolved.label(),
             r.resolved.build.clone(),
             pass.to_string(),
             flagged.to_string(),
             fail.to_string(),
+            skipped.to_string(),
             not_run.to_string(),
             r.code.to_string(),
         ]);
@@ -1195,5 +1199,28 @@ mod tests {
             "PASS*"
         );
         assert_eq!(shown(None), "absent");
+    }
+
+    /// Review of PR 9933: a test the test runner skipped (`status: skipped`) stays `skipped`, apart from a refusal: it is
+    /// counted in its own column, a pass in one cell against a skip in another differs, and a skip is no gap.
+    #[test]
+    fn a_runner_skipped_test_is_read_as_skipped_and_differs_from_a_pass() {
+        let doc = |status: &str| {
+            (
+                "r.json".to_string(),
+                serde_json::json!({"tests": [
+                    {"codeunit": 1, "method": "T", "status": status},
+                    {"codeunit": 1, "method": "U", "status": "notRun"},
+                ]}),
+            )
+        };
+        let a = tests_of(&[doc("pass")]);
+        let b = tests_of(&[doc("skipped")]);
+        let k = (String::new(), 1u32, "T".to_string());
+        assert_eq!(b[&k].word, "skipped");
+        assert_eq!(counts(&b), (0, 0, 0, 1, 1));
+        let (d, gaps) = differs(&[a, b]);
+        assert_eq!(d, vec![k]);
+        assert!(gaps.is_empty(), "{gaps:?}");
     }
 }
