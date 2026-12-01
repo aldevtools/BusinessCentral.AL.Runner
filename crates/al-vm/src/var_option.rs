@@ -572,6 +572,8 @@ impl crate::Session {
         let options = (0..r.params)
             .filter(|&j| r.by_var.get(j) == Some(&true) && option_members(&r.locals[j].ty).is_some())
             .count();
+        // OVHP:402: a page publisher's subscriber may be a manual one bound by BindSubscription.
+        let page_place = self.heard_page_place(object, f);
         let subscribers_measured = events
             .subscribers
             .get(&(publisher.object, publisher.event.clone()))
@@ -579,7 +581,7 @@ impl crate::Session {
                 !subs.is_empty()
                     && subs.iter().all(|s| {
                         let sr = &program.objects[s.object].routines[s.routine];
-                        !s.manual
+                        (!s.manual || page_place)
                             && s.element.is_empty()
                             && codeunit(s.object)
                             && sr.locals[..sr.params.min(sr.locals.len())]
@@ -595,7 +597,6 @@ impl crate::Session {
             && codeunit(f.object)
             && !running.is_trigger
             && running.attributes.iter().all(|a| a.name.eq_ignore_ascii_case("Test"));
-        let page_place = self.heard_page_place(object, f);
         (codeunit_place || page_place)
             && publisher.kind == crate::events::EventKind::Integration
             && !publisher.include_sender
@@ -608,8 +609,9 @@ impl crate::Session {
     /// Whether publisher `object` is a page that raises its own event from a place corpus PR 1779 measures
     /// (tests/al-language/types/enum-option/OptionVarMemberlessHeardPage.al, OVHP; al-runner issue 9838; Base Application's
     /// page 99000887 "Work Center Load" OnOpenPage hands its memberless PeriodTypeInt to OnBeforeOpenPage): the page's
-    /// OnOpenPage (OVHP:281) or OnAfterGetRecord trigger (:297), an action's OnAction trigger (:311), or a procedure of the
-    /// page without attributes, local (:326) or global and called on a page variable (:340). The caller in every cell is a
+    /// OnOpenPage (OVHP:331) or OnAfterGetRecord trigger (:347), an action's OnAction trigger (:361), or a procedure of the
+    /// page without attributes, local (:376) or global and called on a page variable (:390); its subscribers static ones or
+    /// manual ones bound by BindSubscription (:402; not bound, :419, nothing runs). The caller in every cell is a
     /// variable of the raising routine's `var` section (`heard_publisher_caller`). Such a call runs under
     /// `var-option-heard-page-publisher` (`heard_publisher_caller`).
     fn heard_page_place(&self, object: usize, f: &crate::Frame) -> bool {

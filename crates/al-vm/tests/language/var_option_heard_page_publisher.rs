@@ -43,6 +43,7 @@ page 69891 "OVHP Card"
             field(ActionLog; ActionLog) { ApplicationArea = All; Editable = false; }
             field(LocalProcLog; LocalProcLog) { ApplicationArea = All; Editable = false; }
             field(GlobalsLog; GlobalsLog) { ApplicationArea = All; Editable = false; }
+            field(ManualLog; ManualLog) { ApplicationArea = All; Editable = false; }
         }
     }
 
@@ -125,6 +126,19 @@ page 69891 "OVHP Card"
 
 
         RaiseFromLocalProcedure();
+
+        Ran := false;
+        M1 := 1;
+        OnManualIgnored(M1, Ran);
+        ManualLog := 'M ignored ' + Format(Ran) + ':' + Format(M1) + '|' + Format(M1, 0, 2) + ';';
+        Seen := '';
+        M3 := 1;
+        OnManualWritten(M3, Seen);
+        ManualLog += 'M written:' + Seen + '>' + Format(M3) + '|' + Format(M3, 0, 2) + ';';
+        Seen := '';
+        W3 := W3::Second;
+        OnManualWritten(W3, Seen);
+        ManualLog += 'W written:' + Seen + '>' + Format(W3) + '|' + Format(W3, 0, 2);
     end;
 
     trigger OnAfterGetRecord()
@@ -164,6 +178,7 @@ page 69891 "OVHP Card"
         ActionLog: Text;
         LocalProcLog: Text;
         GlobalsLog: Text;
+        ManualLog: Text;
         GlobalM: Option;
         GlobalW: Option First,Second,Third;
 
@@ -202,6 +217,16 @@ page 69891 "OVHP Card"
         W3 := W3::Second;
         OnHeardWritten(W3, Seen);
         Log += 'W written:' + Seen + '>' + Format(W3) + '|' + Format(W3, 0, 2);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnManualIgnored(var Value: Option P,Q,R; var Ran: Boolean)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnManualWritten(var Value: Option P,Q,R; var Seen: Text)
+    begin
     end;
 
     [IntegrationEvent(false, false)]
@@ -247,6 +272,25 @@ codeunit 69892 "OVHP Subscribers"
 
 // Kept refused: a page publisher raised from an event subscriber of the page and a subscriber that takes the Option with
 // another member list (no cell measures either on a page).
+codeunit 69896 "OVHP Manual Subscribers"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Page, Page::"OVHP Card", 'OnManualIgnored', '', false, false)]
+    local procedure HandleIgnored(var Ran: Boolean)
+    begin
+        Ran := true;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"OVHP Card", 'OnManualWritten', '', false, false)]
+    local procedure HandleWritten(var Value: Option P,Q,R; var Seen: Text)
+    begin
+        Seen := Format(Value) + '|' + Format(Value, 0, 2);
+        Value := Value::R;
+        Seen += '~' + Format(Value) + '|' + Format(Value, 0, 2);
+    end;
+}
+
 page 69893 "OVHP Other Card"
 {
     PageType = Card;
@@ -352,6 +396,31 @@ codeunit 69895 C
         exit(Result);
     end;
 
+    procedure Manual(Bound: Boolean): Text
+    var
+        Subscribers: Codeunit "OVHP Manual Subscribers";
+        Card: TestPage "OVHP Card";
+        Result: Text;
+    begin
+        Initialize();
+        if Bound then
+            BindSubscription(Subscribers);
+        Card.OpenView();
+        Result := Card.ManualLog.Value();
+        Card.Close();
+        exit(Result);
+    end;
+
+    procedure ManualBound(): Text
+    begin
+        exit(Manual(true));
+    end;
+
+    procedure ManualNotBound(): Text
+    begin
+        exit(Manual(false));
+    end;
+
     procedure Action(): Text
     var
         Card: TestPage "OVHP Card";
@@ -441,17 +510,38 @@ fn a_page_s_triggers_and_local_procedure_take_the_subscriber_s_ordinal() {
     );
 }
 
+// OVHP PagePublisher_FromOnOpenPage_HeardByBoundManualSubscriber (:402) and _ManualSubscriberNotBound (:419): a bound
+// manual subscriber answers as a static one, and while it is not bound nothing runs. The shape of a partner app whose
+// manual subscriber of Work Center Load's OnBeforeOpenPage takes only AmountType.
+#[test]
+fn a_manual_subscriber_bound_or_not_takes_bc_s_values() {
+    assert_eq!(
+        assumed("ManualBound"),
+        "M ignored Yes:1|1;M written:Q|1~R|2>2|2;W written:Q|1~R|2>Third|2"
+    );
+    assert_eq!(
+        assumed("ManualNotBound"),
+        "M ignored No:1|1;M written:>1|1;W written:>Second|1"
+    );
+}
+
 // OVHP PagePublisher_FromOnAction_Heard.
 #[test]
 fn an_action_of_the_page_takes_the_subscriber_s_ordinal() {
-    assert_eq!(assumed("Action"), "M ignored Yes:1|1;M read:Q|1>1|1;M written:Q|1~R|2>2|2;W ignored:Second|1;W read:Q|1>Second|1;W written:Q|1~R|2>Third|2");
+    assert_eq!(
+        assumed("Action"),
+        "M ignored Yes:1|1;M read:Q|1>1|1;M written:Q|1~R|2>2|2;W ignored:Second|1;W read:Q|1>Second|1;W written:Q|1~R|2>Third|2"
+    );
 }
 
 // OVHP PagePublisher_FromGlobalProcedureOnPageVariable_Heard: a global procedure of the page called on a page variable that
 // is not open.
 #[test]
 fn a_global_procedure_of_the_page_takes_the_subscriber_s_ordinal() {
-    assert_eq!(assumed("GlobalProcedure"), "M ignored Yes:1|1;M read:Q|1>1|1;M written:Q|1~R|2>2|2;W ignored:Second|1;W read:Q|1>Second|1;W written:Q|1~R|2>Third|2");
+    assert_eq!(
+        assumed("GlobalProcedure"),
+        "M ignored Yes:1|1;M read:Q|1>1|1;M written:Q|1~R|2>2|2;W ignored:Second|1;W read:Q|1>Second|1;W written:Q|1~R|2>Third|2"
+    );
 }
 
 // Kept refused: a parameter passed by value of the page's procedure (measured for a codeunit only), and, as for a codeunit

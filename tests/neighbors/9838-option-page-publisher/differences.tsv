@@ -1,6 +1,8 @@
 # key	entry
-OVHP N Probe Cells::PagePublisher_FromOnOpenPage_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:281)
-OVHP N Probe Cells::PagePublisher_FromOnAfterGetRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:297)
-OVHP N Probe Cells::PagePublisher_FromOnAction_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:311)
-OVHP N Probe Cells::PagePublisher_FromLocalProcedureOfOnOpenPage_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:326)
-OVHP N Probe Cells::PagePublisher_FromGlobalProcedureOnPageVariable_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:340)
+OVHP N Probe Cells::PagePublisher_FromOnOpenPage_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:331)
+OVHP N Probe Cells::PagePublisher_FromOnAfterGetRecord_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:347)
+OVHP N Probe Cells::PagePublisher_FromOnAction_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:361)
+OVHP N Probe Cells::PagePublisher_FromLocalProcedureOfOnOpenPage_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:376)
+OVHP N Probe Cells::PagePublisher_FromGlobalProcedureOnPageVariable_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:390)
+OVHP N Probe Cells::PagePublisher_FromOnOpenPage_HeardByBoundManualSubscriber	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:402)
+OVHP N Probe Cells::PagePublisher_FromOnOpenPage_ManualSubscriberNotBound	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1779, open: OptionVarMemberlessHeardPage.al:419)
