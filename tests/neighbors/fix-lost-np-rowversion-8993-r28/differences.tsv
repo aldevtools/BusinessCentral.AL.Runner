@@ -1,0 +1,11 @@
+# key	entry
+R28 Record Earlier Tests::EarlierMovedFilteredAboveOtherRecordCalcSums	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R28 Record Shown Tests::ShownThenRecordCalcSumsFilteredOfUnsentOther	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R28 Tests::EarlierMovedFilteredAboveOther	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R28 Tests::ShownThenAmountCalcSumOfUnsentOther	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R28 Tests::ShownThenFilteredCalcSumOfUnsentOther	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R28 Tests::ShownThenFindLastOfUnsentOther	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R28 Tests::ShownThenProvisionalReadOfUnsentOther	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R28 Tests::ShownThenReread	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R28 Tests::ShownThenSendOfAggregatedTable	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R28 Tests::ShownThenSummedCalcSumOfUnsentOther	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)

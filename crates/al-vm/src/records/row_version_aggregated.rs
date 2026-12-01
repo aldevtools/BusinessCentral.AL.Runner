@@ -4,18 +4,20 @@
 //! or CalcSums over the row version reads the stored value (no cell measures what they show after a send, issue 9859; the
 //! sum, max and lookup of the two reads would differ). Main answered both with the stored value, so a table with such a reader
 //! keeps main's numbering: a send that would note a value of it gives the open transaction main's numbering first
-//! (`take_main_numbering`), and a moved Modify of it notes no value (`note_moved_bump`). Found once per engine, from the first send that notes a value, from the lowered program:
+//! (`take_main_numbering`, through `unmeasured_read_numbering`: after AL code saw another noted value the numbering stays and
+//! those readers show the stored value), and a moved Modify of it notes no value (`note_moved_bump`). Found once per engine,
+//! from the first send that notes a value, from the lowered program:
 //! the FlowFields of the heads whose source field or condition is a row version, and the `Record.CalcSums` calls of every
 //! routine whose table the scan decides (a field list that is not a field of the call counts for that table).
 //! A call whose table the scan cannot decide (a `FieldRef.CalcSum`, a CalcSums of a record whose declared type does not say
 //! its table) is checked when it runs (`calc_sums_reads_moved`): on a table that keeps no main's numbering, when it sums or
 //! filters the row version while the table holds an unsent row or a row the open transaction moved, it takes main's numbering
-//! first; a sum of the row version over a row an earlier transaction moved is refused. So one such call in the program (NP
+//! first, by the same rule; a sum of the row version over a row an earlier transaction moved is refused, checked on the rows
+//! the call sums (`MovedSum`). So one such call in the program (NP
 //! Retail's RPDataJoinBufferMgt.Codeunit.al:179) does not take every table's sends.
 
 use super::*;
 use al_builtins::value::RtType;
-use al_data::AccessContext;
 use al_ir::{Arg, Const, Expr, Place, Routine};
 use std::collections::BTreeSet;
 
@@ -29,61 +31,55 @@ impl Session {
         found.contains(&(table as usize))
     }
 
-    /// A CalcSums or `FieldRef.CalcSum` of fields `positions` of the record `r` of table `t`, read through `cx` (`calc_sums`, the
-    /// one owner both reach), on a table that keeps no main's numbering (`row_version_aggregated`), that sums or filters its row
-    /// version. What BC's SQL aggregate shows after a send is not measured (issue 9859), so the call sees main's stored values:
-    /// when the open transaction holds an unsent row of `t` or noted a value of one of its rows, it takes main's numbering
-    /// first, as a CalcSums that is the first send does (`read_send`), and is refused when that numbering is refused. A sum of
-    /// the row version over a row of `t` that an earlier transaction's send gave another value than its stored one cannot go
-    /// back: refused (main sums the stored value it refuses to show, `kept_read`). A filter alone compares the shown values.
+    /// A CalcSums or `FieldRef.CalcSum` of fields `positions` of the record `r` of table `t` (`calc_sums`, the one owner both
+    /// reach), on a table that keeps no main's numbering (`row_version_aggregated`), that sums or filters its row version.
+    /// What BC's SQL aggregate shows after a send is not measured (issue 9859), so the call sees main's stored values: when the
+    /// open transaction holds an unsent row of `t` or noted a value of one of its rows, it takes main's numbering first, as
+    /// a CalcSums that is the first send does (`read_send`), and is refused when that numbering is refused. After AL code saw
+    /// another noted value the numbering stays (`unmeasured_read_numbering`): the call sends the unsent rows of `t` as the
+    /// measured reads do, and a sum of the row version sums the stored values, main's. A filter on the row version compares
+    /// the shown values (`observed_filters`, through `split_filters`), as a find's does. Returns the check of a sum of the
+    /// row version over the rows of `t` an earlier transaction's send moved (`MovedSum`), for the rows the call sums.
     pub(crate) fn calc_sums_reads_moved(
         &mut self,
-        cx: &AccessContext,
         t: &TableDef,
         r: &RecordState,
         positions: &[usize],
-    ) -> Result<(), Signal> {
+    ) -> Result<Option<MovedSum>, Signal> {
         let sums = positions.iter().any(|&p| self.shows_row_version(t, p));
         let filters = r.filters.iter().any(|f| self.shows_row_version(t, f.field));
         if r.temporary || !(sums || filters) || self.row_version_aggregated(t.object) {
-            return Ok(());
+            return Ok(None);
         }
         let commits = self.commits;
-        let unsent = self
-            .tx
-            .open
-            .row_versions
-            .pending_inserts
-            .iter()
-            .any(|p| p.table == t.object && !p.rows.is_empty());
+        let unsent = |s: &Self| {
+            s.tx.open.row_versions.pending_inserts.iter().any(|p| (p.table, &p.company, p.rows.is_empty()) == (t.object, &r.company, false))
+        };
         let open_moved = self.moved_rows(t.object).any(|x| x.commits == commits);
-        if (unsent || open_moved) && !self.take_main_numbering() {
-            return unsupported(format!(
-                "a CalcSums or FieldRef.CalcSum that sums or filters SystemRowVersion of {}, after a read showed a row version a send gave that main refused to show: main's numbering would show that row another value",
-                t.name
-            ));
+        if unsent(self) || open_moved {
+            if !self.unmeasured_read_numbering() {
+                return unsupported(format!(
+                    "a CalcSums or FieldRef.CalcSum that sums or filters SystemRowVersion of {}, after a read showed a row version a send gave that main refused to show: main's numbering would show that row another value",
+                    t.name
+                ));
+            }
+            // Main's numbering sent nothing; after a shown value the rows still unsent are sent as a measured read sends them.
+            if unsent(self) {
+                self.note_read_for_row_versions(t.object, &r.company, true)?;
+            }
         }
-        // A filter on the row version compares the shown values (`observed_filters`, through `split_filters`), as a find's does;
-        // only a sum of the row version itself reads the stored value main refuses to show of a moved row (`kept_read`).
         if !sums {
-            return Ok(());
+            return Ok(None);
         }
         let Some(version) = crate::hostvalues::position_of(t, crate::hostvalues::SYSTEM_ROW_VERSION) else {
-            return Ok(());
+            return Ok(None);
         };
-        let moved: BTreeSet<i64> = self.moved_rows(t.object).map(|x| x.provisional).collect();
-        if !moved.is_empty()
-            && self
-                .all_rows(cx, t)?
-                .iter()
-                .any(|row| matches!(row.get(version), Some(Value::BigInteger(v)) if moved.contains(v)))
-        {
-            return unsupported(format!(
-                "a CalcSums or FieldRef.CalcSum that sums SystemRowVersion of {} while it holds a row an earlier transaction's send gave another row version than the stored one: what BC's sum shows then is not measured (issue 9859)",
-                t.name
-            ));
-        }
-        Ok(())
+        let moved: BTreeSet<i64> = self
+            .moved_rows(t.object)
+            .filter(|x| x.commits < commits)
+            .map(|x| x.provisional)
+            .collect();
+        Ok((!moved.is_empty()).then(|| MovedSum { table: t.name.clone(), version, moved }))
     }
 
     fn scan_aggregated(&self) -> Aggregated {
@@ -132,6 +128,28 @@ impl Session {
 }
 
 /// The table (object index) of the record `p` of routine `r` of object `o` holds, when its declared type says it.
+/// A sum of the row version of a table over its rows that an earlier transaction's send gave another value than their
+/// stored one (`calc_sums_reads_moved`): such a row cannot go back to main's numbering, and main sums the stored value it
+/// refuses to show (`kept_read`). Checked on each row the call sums, after its filters.
+pub(crate) struct MovedSum {
+    table: String,
+    version: usize,
+    moved: BTreeSet<i64>,
+}
+
+impl MovedSum {
+    /// Refuses when `row`, a row the call sums, is one of the moved rows.
+    pub(crate) fn check(&self, row: &[Value]) -> Result<(), Signal> {
+        match row.get(self.version) {
+            Some(Value::BigInteger(v)) if self.moved.contains(v) => unsupported(format!(
+                "a CalcSums or FieldRef.CalcSum that sums SystemRowVersion of {} over a row an earlier transaction's send gave another row version than the stored one: what BC's sum shows then is not measured (issue 9859)",
+                self.table
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
 fn record_table(engine: &crate::Engine, o: usize, r: &Routine, p: &Place) -> Option<usize> {
     match place_type(engine, o, r, p)? {
         RtType::Record(t, _) => Some(t as usize),

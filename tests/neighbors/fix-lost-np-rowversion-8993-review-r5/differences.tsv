@@ -1,3 +1,3 @@
 # key	entry
-R5 Plain Tests::PlainSentBelowFirstInserted	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
-R5 Plain Tests::RowCalcSumsOfIdKeepsServed	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R5 Plain Tests::PlainSentBelowFirstInserted	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R5 Plain Tests::RowCalcSumsOfIdKeepsServed	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)

@@ -1323,10 +1323,13 @@ impl Session {
             }
         }
         let cx = self.cx_for(rec, &t)?;
-        self.calc_sums_reads_moved(&cx, &t, &rec.borrow(), positions)?;
+        let moved = self.calc_sums_reads_moved(&t, &rec.borrow(), positions)?;
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         let mut sums = vec![Decimal::ZERO; positions.len()];
         let mut add = |row: &[Value]| -> Result<(), Signal> {
+            if let Some(m) = &moved {
+                m.check(row)?;
+            }
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
                 *s += number(&row[p]).ok_or_else(|| non_number(&row[p]))?;
