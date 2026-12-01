@@ -1101,7 +1101,7 @@ fn run_codeunit_inner(
                                 .and_then(|f| written::statement_at(lowered, object, r, f.pos))
                                 .map(|from| Rest {
                                     from,
-                                    handlers: bound.iter().map(|&(_, h)| h).collect(),
+                                    handlers: bound.handlers.iter().map(|&(_, h)| h).collect(),
                                     written: session.store_mut().tables_changed_since(changes_from),
                                 });
                         }
@@ -1130,6 +1130,7 @@ fn run_codeunit_inner(
                         };
                         session.tx_model = al_vm::TxModel::AutoCommit;
                         let unexecuted = session.end_ui_scope();
+                        let result = refuse_unmeasured_shadowed_end(result, &unexecuted, isolation, model);
                         let result = refuse_inconsistent_end(session, result, model, unexecuted.is_empty());
                         // A duplicate-key Insert whose error is still deferred when the test ends: the next access to the
                         // table or a Commit raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). At the end of the
@@ -1166,14 +1167,10 @@ fn run_codeunit_inner(
                                 Outcome::Pass
                             }
                             // corpus ui-handlers/TestPageQueryCloseMessageHandler_Tests.al:51: a declared
-                            // handler that never fires is a test failure. The text after the prefix
-                            // is not pinned (docs/probes-needed.md).
+                            // handler that never fires is a test failure (al-vm `Unexecuted::failure_text`).
                             Ok(_) => {
                                 session.rollback_transaction();
-                                Outcome::Fail(format!(
-                                    "The following UI handlers were not executed: {}",
-                                    unexecuted.join(", ")
-                                ))
+                                Outcome::Fail(unexecuted.failure_text())
                             }
                             // An uncaught error whose text is not pinned would put a made-up text in the result: the test is not run.
                             // Opt-in (`RunOptions::report_unpinned_errors`, al-runner issue 6487): it fails, its message marked.
