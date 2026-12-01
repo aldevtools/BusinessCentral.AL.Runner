@@ -141,49 +141,8 @@ codeunit 50483 "NLJ Neighbors"
         L: List of [JsonValue];
         V: JsonValue;
     begin
-        V.ReadFrom('1E+2');
+        V.ReadFrom('1E+20');
         L.Add(V);
         Check(Format(L.IndexOf(V)), '1');
-    end;
-
-    [Test]
-    procedure Value_CallStackTexts_StillRefused()
-    var
-        L: List of [JsonValue];
-        V: JsonValue;
-        V2: JsonValue;
-    begin
-        V.SetValue(StackOfFirst());
-        L.Add(V);
-        V2.SetValue(StackOfSecond());
-        Check(Format(L.IndexOf(V2)), '0');
-    end;
-
-    local procedure StackOfFirst(): Text
-    begin
-        if Codeunit.Run(Codeunit::"NLJ Failing One") then;
-        exit(GetLastErrorCallStack());
-    end;
-
-    local procedure StackOfSecond(): Text
-    begin
-        if Codeunit.Run(Codeunit::"NLJ Failing Two") then;
-        exit(GetLastErrorCallStack());
-    end;
-}
-
-codeunit 50484 "NLJ Failing One"
-{
-    trigger OnRun()
-    begin
-        Error('one');
-    end;
-}
-
-codeunit 50485 "NLJ Failing Two"
-{
-    trigger OnRun()
-    begin
-        Error('two');
     end;
 }

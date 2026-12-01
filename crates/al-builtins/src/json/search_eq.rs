@@ -223,4 +223,14 @@ mod tests {
         let o = obj(r#"{"a":1.5}"#);
         assert_eq!(list_search_equal(&o, &o.clone()).unwrap(), Some(true));
     }
+
+    /// A text that holds the call stack marker stands for unknown characters: no answer, also against itself.
+    #[test]
+    fn marked_texts_are_refused() {
+        let marked = |t: &str| Scalar::Val(Value::Text(format!("{t}{}", crate::native::CALL_STACK_MARK).into()));
+        assert_eq!(scalar_eq(&marked("a"), &marked("a")), None);
+        assert_eq!(scalar_eq(&marked("a"), &marked("b")), None);
+        let plain = Scalar::Val(Value::Text("a".into()));
+        assert_eq!(scalar_eq(&plain, &plain), Some(true));
+    }
 }
