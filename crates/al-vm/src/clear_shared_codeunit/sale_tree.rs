@@ -8,6 +8,7 @@
 //! identity of every instance (`Session::reset_once` does this); a SingleInstance node keeps its state and so do the nodes
 //! only it holds. The owner is a Test codeunit whose `[Test]` method runs the `ClearAll`, or the SingleInstance session
 //! itself (its own globals and the nodes only it holds are reset the way main does it).
+//! A tree with an open RecordRef refuses ([`holds_open_record_ref`]): the probe's cell cannot tell open from closed.
 //! Which codeunits form the tree is [`Session::sale_tree`]'s, which holders the cells measure
 //! [`Session::sale_tree_as_measured`]'s; the (owner, holding) cell is [`super::measured`]'s.
 //! Entry points: `Session::sale_tree` (from `Session::store_kind_in`) and `Session::sale_tree_as_measured` (from
@@ -90,7 +91,9 @@ impl Session {
     /// Whether the tree of `root` holds its one SingleInstance codeunit ([`Session::sale_tree`]): then no other store shape
     /// is read first.
     pub(super) fn tree_has_single(&self, root: usize) -> bool {
-        self.tree_levels(root).keys().any(|o| self.engine.object_facts[*o].single_instance)
+        self.tree_levels(root)
+            .keys()
+            .any(|o| self.engine.object_facts[*o].single_instance)
     }
 
     /// Whether `object` is a SingleInstance codeunit with no TableNo and no interface whose globals are Integers and one
@@ -102,8 +105,15 @@ impl Session {
             && o.kind == al_ir::ObjKind::Codeunit
             && o.rec_slot.is_none()
             && self.implements_no_interface(object)
-            && (o.globals.iter().filter(|g| matches!(g.ty, RtType::Codeunit(c) if c as usize == root)).count() == 1)
-            && o.globals.iter().all(|g| !g.label && matches!(g.ty, RtType::Integer | RtType::Codeunit(_)))
+            && (o
+                .globals
+                .iter()
+                .filter(|g| matches!(g.ty, RtType::Codeunit(c) if c as usize == root))
+                .count()
+                == 1)
+            && o.globals
+                .iter()
+                .all(|g| !g.label && matches!(g.ty, RtType::Integer | RtType::Codeunit(_)))
             && o.globals.iter().filter(|g| matches!(g.ty, RtType::Codeunit(_))).count() == 1
     }
 
@@ -171,7 +181,12 @@ impl Session {
     /// `GetContext`). A reference found anywhere else (a Variant, a List, an array element, another codeunit's global, a
     /// local of another routine, a parameter) is one no cell measures. No routine of the tree runs, except the one that runs
     /// the `ClearAll` on the session.
-    pub(super) fn sale_tree_as_measured(&self, root: usize, store: &Rc<RefCell<Instance>>, site: &ClearAllSite<'_>) -> bool {
+    pub(super) fn sale_tree_as_measured(
+        &self,
+        root: usize,
+        store: &Rc<RefCell<Instance>>,
+        site: &ClearAllSite<'_>,
+    ) -> bool {
         let root_rc = if store.borrow().object as usize == root {
             store.clone()
         } else {
@@ -190,7 +205,8 @@ impl Session {
             links: 0,
         }];
         let mut singles = Vec::new();
-        if !self.sale_tree_walk(&root_rc, &mut reached, &mut singles) {
+        let mut open_ref = false;
+        if !self.sale_tree_walk(&root_rc, &mut reached, &mut singles, &mut open_ref) || open_ref {
             return false;
         }
         let Some(outside) = self.sale_tree_outside(&reached, &singles, site.instance) else {
@@ -198,15 +214,25 @@ impl Session {
         };
         let objects = &self.engine.program.objects;
         let test = self.is_test_method(site.object, site.routine);
+        // A test owner runs the `ClearAll` in the `[Test]` method itself in every cell (a helper routine of the test codeunit
+        // is one no cell measures); the session runs it in its own routine.
+        if !test && !self.engine.object_facts[site.object].single_instance {
+            return false;
+        }
         let slots = &objects[site.object].routines[site.routine].locals;
         for (r, [ext, test_global, session, stale]) in reached.iter().zip(&outside) {
             let held_by = |g: &Value| matches!(g, Value::Codeunit(m) if Rc::as_ptr(m) == r.at);
             let copy = site.globals.iter().filter(|g| held_by(g)).count();
             let locals = (site.locals.iter().zip(slots))
-                .filter(|(v, slot)| test && matches!(slot.ty, RtType::Codeunit(c) if c as usize == r.object) && held_by(v))
+                .filter(|(v, slot)| {
+                    test && matches!(slot.ty, RtType::Codeunit(c) if c as usize == r.object) && held_by(v)
+                })
                 .count();
             let running = usize::from(r.at == Rc::as_ptr(site.instance));
-            if *ext > 1 || *test_global > 1 || *session > 1 || locals > 1
+            if *ext > 1
+                || *test_global > 1
+                || *session > 1
+                || locals > 1
                 || r.holders != r.links + ext + test_global + session + stale + copy + locals + running
             {
                 return false;
@@ -215,7 +241,9 @@ impl Session {
         // The routines on the stack: only the top one, the one that runs the `ClearAll` on the session, belongs to the tree.
         let below = self.frames.len().saturating_sub(1);
         self.running_test().is_some()
-            && !self.frames[..below].iter().any(|o| reached.iter().any(|r| r.object == *o))
+            && !self.frames[..below]
+                .iter()
+                .any(|o| reached.iter().any(|r| r.object == *o))
     }
 
     /// Notes in `reached` each instance a codeunit global of instance `rc` holds, with one more link, and walks each
@@ -225,18 +253,22 @@ impl Session {
         rc: &Rc<RefCell<Instance>>,
         reached: &mut Vec<Reached>,
         singles: &mut Vec<*const RefCell<Instance>>,
+        open_ref: &mut bool,
     ) -> bool {
         let Ok(inst) = rc.try_borrow() else { return false };
         for g in &inst.globals {
+            *open_ref |= holds_open_record_ref(g);
             let Value::Codeunit(m) = g else { continue };
             // A SingleInstance codeunit variable stands for the session's one instance, whose globals are walked too; no
             // reference to it is counted.
             let object = m.borrow().object as usize;
             if self.engine.object_facts[object].single_instance {
-                let Some(single) = self.singletons.get(&object) else { continue };
+                let Some(single) = self.singletons.get(&object) else {
+                    continue;
+                };
                 if !singles.contains(&Rc::as_ptr(single)) {
                     singles.push(Rc::as_ptr(single));
-                    if !self.sale_tree_walk(single, reached, singles) {
+                    if !self.sale_tree_walk(single, reached, singles, open_ref) {
                         return false;
                     }
                 }
@@ -255,7 +287,7 @@ impl Session {
             });
             let called = held.initialized;
             drop(held);
-            if called && !self.sale_tree_walk(m, reached, singles) {
+            if called && !self.sale_tree_walk(m, reached, singles, open_ref) {
                 return false;
             }
         }
@@ -318,20 +350,38 @@ impl Session {
     }
 }
 
+/// Whether global `g` is an open RecordRef or an array holding one. No cell measures what `ClearAll()` does to it: the
+/// RecordRef cell of corpus PR 1789 (a TryFunction around `Number()`) reads the same on an open and a closed RecordRef, which
+/// `Number()` answers with 0 without an error (ClearSharedCodeunitSelfTreeKinds.al). Such a tree refuses as on main.
+fn holds_open_record_ref(g: &Value) -> bool {
+    match g {
+        Value::Library(k, l) if *k == K::RecordRef => l
+            .try_borrow()
+            .map_or(true, |l| matches!(&*l, al_builtins::value::LibraryValue::RecordRef(_))),
+        Value::Array(items) => items.borrow().iter().any(holds_open_record_ref),
+        _ => false,
+    }
+}
+
 /// Whether global `g` of a node of a [`Session::sale_tree`] is of a kind the cells of corpus PR 1789 declare: an Integer,
 /// Boolean, Decimal, Text, Code, Guid, Enum or Variant, a record (temporary or not), a Label (plain, Locked), a codeunit, a
 /// List of Integer or of Text, a Dictionary of [Text, Text], [Text, Boolean], [Text, Integer], [Text, Decimal], [Text, Guid],
 /// [Integer, Integer] or [Integer, Dictionary of [Text, Text]], a JsonObject, a JsonArray, or an array of one dimension of
-/// RecordRef ("CSB Sess" :237-262, "CSB Front" :40-52, "CSB TaskMgr" :135-141, "CSB Store" :95-99, "CSB View" :112-119,
+/// RecordRef, none open ("CSB Sess" :237-262, "CSB Front" :40-52, "CSB TaskMgr" :135-141, "CSB Store" :95-99, "CSB View" :112-119,
 /// ClearSharedCodeunitTreeKinds.al "CSB K Store").
 fn sale_kind(g: &al_ir::Slot) -> bool {
     g.label
         || match &g.ty {
             RtType::List(e) => matches!(**e, RtType::Integer | RtType::Text(_)),
             RtType::Dictionary(k, v) => match (&**k, &**v) {
-                (RtType::Text(_), RtType::Text(_) | RtType::Boolean | RtType::Integer | RtType::Decimal | RtType::Guid) => true,
+                (
+                    RtType::Text(_),
+                    RtType::Text(_) | RtType::Boolean | RtType::Integer | RtType::Decimal | RtType::Guid,
+                ) => true,
                 (RtType::Integer, RtType::Integer) => true,
-                (RtType::Integer, RtType::Dictionary(k, v)) => matches!((&**k, &**v), (RtType::Text(_), RtType::Text(_))),
+                (RtType::Integer, RtType::Dictionary(k, v)) => {
+                    matches!((&**k, &**v), (RtType::Text(_), RtType::Text(_)))
+                }
                 _ => false,
             },
             RtType::Library(k) => matches!(k, K::JsonObject | K::JsonArray),

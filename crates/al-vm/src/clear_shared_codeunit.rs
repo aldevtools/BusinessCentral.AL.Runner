@@ -846,7 +846,9 @@ impl Session {
             return false;
         };
         if s == Store::SaleTree {
-            let Some(root) = self.sale_tree(owner, store) else { return false };
+            let Some(root) = self.sale_tree(owner, store) else {
+                return false;
+            };
             return measured(o, s, holding, hold)
                 && self.sale_tree_as_measured(root, rc, site)
                 && !self.holds_bound_codeunit(v);

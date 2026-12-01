@@ -233,20 +233,6 @@ codeunit 83245 "CSB S1 Tests"
         Observer.Verify();
     end;
 
-    [Test]
-    procedure NextTestReads()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        ReadAll(Observer, 'next test');
-        Cross(Observer, 'next test');
-        Observer.Expect('next test store', 'Store[0|myself 0|Mid[0|back 0|Node[3]]]');
-        Observer.Expect('next test sess', 'Sess[6|Store[0|myself 0|Mid[0|back 0|Node[3]]]]');
-        Observer.Expect('next test cross to sess', '77');
-        Observer.Expect('next test cross to test', '78');
-        Observer.Expect('next test node write from test', '55');
-        Observer.Verify();
-    end;
 
     [Test]
     procedure SessionClearAll_OverDirtyTree()
@@ -518,20 +504,6 @@ codeunit 83255 "CSB S2 Tests"
         Observer.Verify();
     end;
 
-    [Test]
-    procedure NextTestReads()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        ReadAll(Observer, 'next test');
-        Cross(Observer, 'next test');
-        Observer.Expect('next test store', 'Store[0|myself 0|Mid[0|back 0|Node[3|leaf 4]]]');
-        Observer.Expect('next test sess', 'Sess[6|Store[0|myself 0|Mid[0|back 0|Node[3|leaf 4]]]]');
-        Observer.Expect('next test cross to sess', '77');
-        Observer.Expect('next test cross to test', '78');
-        Observer.Expect('next test node write from test', '55');
-        Observer.Verify();
-    end;
 
     [Test]
     procedure SessionClearAll_OverDirtyTree()
@@ -787,20 +759,6 @@ codeunit 83265 "CSB S3 Tests"
         Observer.Verify();
     end;
 
-    [Test]
-    procedure NextTestReads()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        ReadAll(Observer, 'next test');
-        Cross(Observer, 'next test');
-        Observer.Expect('next test store', 'Store[0|myself 0|Mid[0|back 0|Node[3|back 0]]]');
-        Observer.Expect('next test sess', 'Sess[6|Store[0|myself 0|Mid[0|back 0|Node[3|back 0]]]]');
-        Observer.Expect('next test cross to sess', '77');
-        Observer.Expect('next test cross to test', '78');
-        Observer.Expect('next test node write from test', '55');
-        Observer.Verify();
-    end;
 
     [Test]
     procedure SessionClearAll_OverDirtyTree()

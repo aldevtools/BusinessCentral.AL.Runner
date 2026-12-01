@@ -129,7 +129,10 @@ fn set_prune_at(entries: usize) {
 pub fn garbage_now() -> std::collections::HashSet<*const RefCell<Instance>> {
     let alive: Vec<Shared> = MADE.with(|m| m.borrow().iter().filter_map(Weak::upgrade).collect());
     let live = reachable(&alive);
-    (alive.iter().zip(live)).filter(|(_, l)| !l).map(|(r, _)| Rc::as_ptr(r)).collect()
+    (alive.iter().zip(live))
+        .filter(|(_, l)| !l)
+        .map(|(r, _)| Rc::as_ptr(r))
+        .collect()
 }
 
 /// Which of `alive` (each held once by the caller) something outside the noted instances reaches ([`collect`]'s rule).

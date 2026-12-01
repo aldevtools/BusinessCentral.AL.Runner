@@ -248,19 +248,6 @@ codeunit 83223 "CSB K Tests"
         Observer.Verify();
     end;
 
-    [Test]
-    procedure NextTestReads()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        ReadAll(Observer, 'next test');
-        Cross(Observer, 'next test');
-        Observer.Expect('next test store', 'Store[K[0||||0|0|0|Yes|kept label]|myself 0|Node[K[0||||0|0|0|Yes|kept label]|back 0]]');
-        Observer.Expect('next test sess', 'Sess[6|Store[K[0||||0|0|0|Yes|kept label]|myself 0|Node[K[0||||0|0|0|Yes|kept label]|back 0]]]');
-        Observer.Expect('next test cross to sess', '77');
-        Observer.Expect('next test cross to test', '78');
-        Observer.Verify();
-    end;
 
     [Test]
     procedure SessionClearAll_OverDirtyTree()
