@@ -180,6 +180,7 @@ impl Session {
         };
         let al_read = self.mark_al_record_read(method, false);
         let r = self.record_op(method, rec, args);
+        self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);
         self.tx.write_of_al = None;
         self.tx.get_from_al = false;

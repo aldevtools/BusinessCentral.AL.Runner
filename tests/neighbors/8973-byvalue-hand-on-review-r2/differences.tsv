@@ -1,0 +1,7 @@
+# key	entry
+# Served by by-value-hand-on-view: the codeunit's own record after its Get or FindFirst (main refuses the copy's first view read).
+NB HV2 A_Validate_Group0FindFi::A_Validate_Group0FindFirst_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_Validate_Proc_Group0FindFirst)
+NB HV2 A_Validate_Get_Flagged::A_Validate_Get_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_Validate_Proc_NoView, read by Get)
+NB HV2 A_Insert_Group0FindFirs::A_Insert_Group0FindFirst_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_Insert_*)
+NB HV2 A_Modify_Group0FindFirs::A_Modify_Group0FindFirst_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_Modify_*)
+NB HV2 A_CallOwn_Group0FindFir::A_CallOwn_Group0FindFirst_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_OwnProcedure_Proc_Group0FindFirst)

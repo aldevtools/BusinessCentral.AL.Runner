@@ -1,0 +1,6 @@
+# key	entry
+# Two apps with no dependency path. D1 reads D2's codeunit in CodeUnit Metadata. BC lists it only when D2 installed first
+# (corpus PR 1730: no row of an app installed later). Main refuses the log reader (order not known). Head (ADR-082) installs
+# D1 before D2 in the fixed list order, so D1's install sees no D2 row and the test, which asserts the other order, fails.
+<baseline>	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3)
+IPC Tests::TiedInstallReadsTheOtherAppsCodeunitMetadata	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3; ADR-082 order: D1 installs before D2)
