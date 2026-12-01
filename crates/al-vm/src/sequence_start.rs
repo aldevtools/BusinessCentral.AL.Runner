@@ -135,7 +135,7 @@ pub(crate) struct Notes {
     page_handlers: u32,
     /// Where in `tx_log` an AL Commit() or a guarded run committed, where it ran and on which frames
     /// ([`Session::commit_place_at`]).
-    commit_places: HashMap<usize, (CommitPlace, CommitFrames)>,
+    commit_places: HashMap<usize, (CommitPlace, String)>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
     tx_log: Option<Vec<TxPoint>>,
     /// The runner is one al-testrun `failed_test_runner_measured` names ([`Session::note_tx_ends`]).
@@ -216,17 +216,6 @@ pub enum CommitPlace {
     OneGuardedRun,
     /// Inside two or more guarded runs begun since the body began, or below a frame of an event subscriber.
     Other,
-}
-
-/// The frames on the call stack above the runner's when a commit ran ([`Session::commit_place_at`]): the count of them,
-/// and how many of them are the `OnRun` of a `Codeunit.Run` (the cells reach a depth with one such composition only).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CommitFrames {
-    /// The test method's own frame counted: 1 in its body.
-    pub depth: usize,
-    /// The frames among them that are a codeunit's `OnRun` trigger, entered by `Codeunit.Run` (guarded or not; the frame
-    /// of a guarded run's own commit is popped by then).
-    pub runs: usize,
 }
 
 /// The number sequences when a test codeunit's tests begin (after its OnRun), and which of them the session had
@@ -590,9 +579,15 @@ impl Session {
     }
 
     /// Where the commit at `at` in [`Session::tx_log`] by an AL Commit() or a guarded run ran, and the frames on the call
-    /// stack above the runner's then; `None` when no such commit is there.
-    pub fn commit_place_at(&self, at: usize) -> Option<(CommitPlace, CommitFrames)> {
-        self.access_notes.commit_places.get(&at).copied()
+    /// stack above the runner's then, as one letter per frame from the test method's body down: `P` for a procedure (the
+    /// body and a trigger other than a codeunit's OnRun too), `R` for the OnRun trigger of a codeunit, entered by
+    /// `Codeunit.Run` (guarded or not; the frame of a guarded run's own commit is popped by then). `PPRP` is the body, a
+    /// procedure, an OnRun and a procedure. `None` when no such commit is there.
+    pub fn commit_place_at(&self, at: usize) -> Option<(CommitPlace, &str)> {
+        self.access_notes
+            .commit_places
+            .get(&at)
+            .map(|(place, frames)| (*place, frames.as_str()))
     }
 
     /// The target is BC 29: corpus PRs 1572 and 1573 measured their cells on BC 29.0 alone (the `probe` texts of the
@@ -649,18 +644,22 @@ impl Session {
         });
     }
 
-    /// The frames above the runner's now: how many, and how many of them are a codeunit's `OnRun`.
-    fn commit_frames(&self) -> CommitFrames {
-        let base = self.access_notes.body_base.0;
+    /// The frames above the runner's now, in order ([`Session::commit_place_at`]).
+    fn commit_frames(&self) -> String {
         let program = &self.engine.program;
-        let runs = (self.frames.iter().zip(&self.call_stack).skip(base)).filter(|&(&object, frame)| {
+        (self
+            .frames
+            .iter()
+            .zip(&self.call_stack)
+            .skip(self.access_notes.body_base.0))
+        .map(|(&object, frame)| {
             let routine = &program.objects[object].routines[frame.routine];
-            routine.is_trigger && routine.name.eq_ignore_ascii_case("OnRun")
-        });
-        CommitFrames {
-            depth: self.call_stack.len().saturating_sub(base),
-            runs: runs.count(),
-        }
+            match routine.is_trigger && routine.name.eq_ignore_ascii_case("OnRun") {
+                true => 'R',
+                false => 'P',
+            }
+        })
+        .collect()
     }
 
     /// Where the running commit by `by` (an AL Commit() or the end of a guarded run, popped from the guarded runs by then)

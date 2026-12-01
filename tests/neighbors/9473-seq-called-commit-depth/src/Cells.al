@@ -1,7 +1,7 @@
-// Neighbors of fix rounds 6 and 7 of assumption sequence-committed-before-failure (al-testrun isolation/failed_test.rs
-// measured_commit): the frame depth and the run frames of the Commit() that ends the insert's transaction. The cells of corpus PR 1713,
-// commit 73d16905c, SqCalledCommit.al measure the depths 1, 2, 3, 4 and 7 outside a guarded run (the test method's own
-// frame counted), 7 and 9 inside one guarded run. In each codeunit an earlier test makes the sequence and commits through
+// Neighbors of fix rounds 6 to 8 of assumption sequence-committed-before-failure (al-testrun isolation/failed_test.rs
+// measured_commit): the frame sequence (procedure P or Codeunit.Run's OnRun R, from the body down) of the Commit() that ends
+// the insert's transaction. The cells of corpus PR 1713, commit 73d16905c, SqCalledCommit.al measure P, PP, PPP, PPPP, PPRP,
+// PPPR and PPPRPPP outside a guarded run, PPPRPPP and PPPRPRPPP inside one guarded run. In each codeunit an earlier test makes the sequence and commits through
 // a chain, a test writes a row and fails, and the last test reads the sequence (its error text is the reading). Written
 // for this app, no code copied from the corpus or from Microsoft.
 table 53200 "Z Row"
@@ -93,6 +93,16 @@ codeunit 53204 "Z Run Down 3"
         C: Codeunit "Z Chain";
     begin
         C.Down(3);
+    end;
+}
+
+codeunit 53208 "Z Run Down 4"
+{
+    trigger OnRun()
+    var
+        C: Codeunit "Z Chain";
+    begin
+        C.Down(4);
     end;
 }
 
@@ -231,7 +241,7 @@ codeunit 53213 "D6 Depth"
     end;
 }
 
-// R3: Codeunit.Run into a chain of two: depth 4 (as CL, CR).
+// R3: Codeunit.Run from the body into a chain of two: depth 4 with the Run first (PRPP; CL is PPRP, CR is PPPR): main's answer.
 codeunit 53214 "R3 Depth"
 {
     Subtype = Test;
@@ -262,6 +272,7 @@ codeunit 53214 "R3 Depth"
     end;
 }
 
+// R7: Codeunit.Run from the body into a chain of five: depth 7 with the Run first (PRPPPPP; CD-CK are PPPRPPP): main's answer.
 // R4: Codeunit.Run into a chain of three: depth 5, no cell.
 codeunit 53215 "R4 Depth"
 {

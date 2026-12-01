@@ -435,3 +435,14 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
 - Round 3 H1: the callee gate accepted any `[TryFunction]` callee. The one cell (`field_trycallee_1e16`) calls it as a
   statement; the entry said so, the gate did not read it. `if TrySetTo(Row.Amount, 1e16) then` was served with no cell.
   Fix: `decimal_fields_of` requires `try_call` false for a TryFunction callee.
+
+## 41. A count stands for one composition: read the order too (al-runner PR 9722 rounds 6 to 8)
+
+- Round 6: the gate read the frame depth alone. A chain of six procedure calls (D6, depth 7, the depth of the poster
+  cells CD-CK that have a Codeunit.Run in the chain) was served with no cell.
+- Round 7: the gate read the pair (depth, run frames). A Codeunit.Run whose OnRun commits (U1, depth 2 with one run
+  frame) was served, though only a depth-2 commit with no run frame has a cell (CA).
+- Round 8: the pair read no order. A Codeunit.Run straight from the body into a chain of two (R3, a Run first, depth 4
+  with one run frame) was served with (4, 1), though CL has a procedure above its Run and CR has the Run last. Fix: the
+  gate compares the whole frame sequence by equality with the cells' own (`PPRP` for CL, `PPPR` for CR, `PPPRPPP` for
+  CD-CK); R3 and R7 (a Run first, then a chain to depth 7) keep main's answer.
