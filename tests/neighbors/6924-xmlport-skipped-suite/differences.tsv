@@ -1,0 +1,4 @@
+# key	entry
+NB SKS Tests::Skips_SameAppSameHash	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550, Suite_SameAppSameHash_Skips)
+NB SKS Tests::Skips_OneLine	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550)
+NB SKS Tests::Skips_TenLinesSameCu	ASSUMED xmlport-stored-again-assign-triggers (corpus PR 1550)

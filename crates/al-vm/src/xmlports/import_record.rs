@@ -4,19 +4,20 @@ use super::*;
 
 impl Session {
     /// One element of a table element: a fresh record, its link fields, `OnAfterInitRecord`,
-    /// the attributes and children, and the save. `first_of_node` is false for the second and
-    /// later elements of a table element under the same parent: only the first gets the link
-    /// (xmlports/TestXmlPortTriggersReplaceViewContracts.al:Nested_Export_GroupsTheChildrenUnderTheirParent_ImportLinksOnlyTheFirstChild,
-    /// corpus: .
+    /// the attributes and children, and the save. `at`: where the element stands (`RowAt`).
     pub(super) fn xp_import_record(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         node: usize,
         elem: &Elem,
-        first_of_node: bool,
-        keep_key: bool,
-    ) -> Result<(), Signal> {
+        at: RowAt,
+    ) -> Result<Row, Signal> {
+        let RowAt {
+            first_of_node,
+            keep_key,
+            under_skipped,
+        } = at;
         let n = schema.node(node);
         if n.max_unbounded == Some(false) && unlinked_below_table(schema, node) {
             return unsupported(
@@ -102,18 +103,26 @@ impl Session {
             }
             Self::xp_clear_flow(inst);
             Self::xp_stop_import(inst);
-            return Ok(());
+            return Ok(Row::Other);
+        }
+        // A Skip of OnAfterInitRecord stands until the save's OnBeforeInsertRecord site answers it (`Saved::InsertSkipped`).
+        let init_skip = Self::xp_flow(inst) == Some(Flow::Skip);
+        let held = init_skip && under_skipped;
+        if held {
+            skipped_again::hold_init_skip(inst);
         }
         Self::xp_linked_view_after_init(inst, &view_const)?;
         // Whether a trigger of a field attribute or field element asked for Skip, Break or BreakUnbound, which the import does
         // not act on there: read by the second save of a row stored before its linked child rows (`Save::Again`).
         let mut field_flow = self.xp_import_attrs(inst, schema, node, elem, Some(&mut assigned))?;
+        // Whether every linked row below this one was skipped by its OnAfterInitRecord (`Row::InitSkipped`).
+        let mut below_skipped = true;
         if sibling {
             self.xp_sibling_link_conflict(schema, node, &rec, &links)?;
         }
         let mut saved = false;
         let mut saved_before_tables = false;
-        let mut first_stored = false;
+        let mut first_saved = Saved::NotStored;
         let table_children: Vec<usize> = schema
             .children(node)
             .into_iter()
@@ -150,7 +159,7 @@ impl Session {
             match schema.node(child).kind {
                 ir::XmlNodeKind::Field => {
                     let (pos, flow) = self.xp_assign_field_elem(inst, schema, child, ce)?;
-                    field_flow |= flow.is_some();
+                    field_flow = field_flow.then(FieldFlow::of_element(flow));
                     // A field element of a table element further up assigns that record, not this one (Y60XpTextInTable.al
                     // TextWrap_TempTable_Inner_Import `Outer.Name` inside `Inner`: `outer ins H1 name=n2`).
                     if schema.node(child).table_node != Some(node) {
@@ -207,15 +216,33 @@ impl Session {
                         );
                     }
                     if save_first && !saved {
-                        first_stored = self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
+                        if held {
+                            skipped_again::release_init_skip(inst);
+                        }
+                        first_saved = self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
                         saved = true;
                         saved_before_tables = true;
                     }
                     let first = !linked.contains(&child);
                     linked.push(child);
-                    self.xp_import_record(inst, schema, child, ce, first, false)?;
+                    // The child rows of a row skipped in a measured shape hold their OnAfterInitRecord Skip (`hold_init_skip`).
+                    let skipped = match skipped_again::skipped_by(first_saved, field_flow, init_skip, under_skipped) {
+                        Some(by) => self.xp_skip_measured(inst, schema, node, by)?,
+                        None => false,
+                    };
+                    let row = self.xp_import_record(
+                        inst,
+                        schema,
+                        child,
+                        ce,
+                        RowAt {
+                            under_skipped: skipped,
+                            ..RowAt::new(first)
+                        },
+                    )?;
+                    below_skipped &= row == Row::InitSkipped;
                     if Self::xp_import_stopped(inst) {
-                        return Ok(());
+                        return Ok(Row::Other);
                     }
                 }
                 ir::XmlNodeKind::Text if text_in_table(schema, child).is_some() => {
@@ -249,10 +276,11 @@ impl Session {
                         let Some(inner) = seq.accept(schema, ie)? else {
                             continue;
                         };
-                        self.xp_import_record(inst, schema, inner, ie, !seen, false)?;
+                        self.xp_import_record(inst, schema, inner, ie, RowAt::new(!seen))?;
                         seen = true;
+                        below_skipped = false;
                         if Self::xp_import_stopped(inst) {
-                            return Ok(());
+                            return Ok(Row::Other);
                         }
                     }
                     seq.finish(schema)?;
@@ -264,8 +292,9 @@ impl Session {
                         saved = true;
                     }
                     self.xp_import_linked_container(inst, schema, child, ce)?;
+                    below_skipped = false;
                     if Self::xp_import_stopped(inst) {
-                        return Ok(());
+                        return Ok(Row::Other);
                     }
                 }
                 ir::XmlNodeKind::Text if attributed_leaves(schema, child) => {
@@ -281,10 +310,18 @@ impl Session {
             }
         }
         seq.finish(schema)?;
+        // The row is `Row::InitSkipped` when its only save was skipped that way, or its second save was the measured one that
+        // stores nothing again (`Saved::SkippedAgain`).
+        let mut skipped = false;
         if let Some(c) = &view_const {
             self.xp_save_view_const(inst, schema, node, c, &assigned)?;
         } else if !saved {
-            self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
+            if held {
+                skipped_again::release_init_skip(inst);
+            }
+            let only = self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
+            skipped = FirstSave::of(only, field_flow, init_skip, under_skipped, below_skipped)
+                == FirstSave::Skipped(SkippedBy::InitRecord);
         } else if saved_before_tables {
             // A parent stored before its linked child rows is modified again after them, with its OnBefore/OnAfterModifyRecord and
             // the table's OnModify: with AutoReplace (XmlPortTriggerFlow.al:374 Import_TriggerOrder_NewRows `Par.BeforeModifyRecord=1/one`
@@ -296,10 +333,12 @@ impl Session {
                     "XmlPort import of a table element with AutoUpdate or AutoSave = false after its linked child rows (whether it is stored again is not pinned)",
                 );
             }
-            let first_stored = first_stored && !field_flow;
-            self.xp_save_record(inst, schema, node, &assigned, Save::Again { first_stored })?;
+            let first = FirstSave::of(first_saved, field_flow, init_skip, under_skipped, below_skipped);
+            let again = self.xp_save_record(inst, schema, node, &assigned, Save::Again { first })?;
+            skipped = first == FirstSave::Skipped(SkippedBy::InitRecord) && again == Saved::SkippedAgain;
         }
-        self.xp_import_view_after_row(inst, schema, node)
+        self.xp_import_view_after_row(inst, schema, node)?;
+        Ok(if skipped { Row::InitSkipped } else { Row::Other })
     }
 
     /// A text element right below a table element in a pinned shape (`text_in_table`): its attributes, then the elements below
@@ -451,7 +490,16 @@ impl Session {
             };
             let first = !linked.contains(&child);
             linked.push(child);
-            self.xp_import_record(inst, schema, child, ce, first, !first)?;
+            self.xp_import_record(
+                inst,
+                schema,
+                child,
+                ce,
+                RowAt {
+                    keep_key: !first,
+                    ..RowAt::new(first)
+                },
+            )?;
             if Self::xp_import_stopped(inst) {
                 return Ok(());
             }
@@ -519,7 +567,7 @@ impl Session {
     /// The `OnBefore...Record` and `OnAfter...Record` triggers bracket it, and `AutoSave = false`
     /// leaves the storing to them (xmlports/TestXmlPortAdvanced.al:XmlPort_AutoSaveFalse_...).
     /// `save`: the only save, or the second save of a row stored before its linked child rows, a Modify (see
-    /// `xp_import_record`). Returns whether the row was stored (inserted or modified).
+    /// `xp_import_record`). Returns what the save did (`Saved`).
     pub(super) fn xp_save_record(
         &mut self,
         inst: &Inst,
@@ -527,7 +575,7 @@ impl Session {
         node: usize,
         assigned: &[usize],
         save: Save,
-    ) -> Result<bool, Signal> {
+    ) -> Result<Saved, Signal> {
         let n = schema.node(node);
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
@@ -535,11 +583,19 @@ impl Session {
         let again = matches!(save, Save::Again { .. });
         let has_assign_trigger = schema.children(node).iter().any(|&c| assign_trigger(schema.node(c)));
         let stored_again = stored_again_assigned(schema, node, again, temporary);
-        // A row whose first save stored nothing (Skip, Break or BreakUnbound) is not stored again: corpus PR 1550,
-        // XpAutoUpdateAssign.al:1062-1076 Suite_SameAppSameHash_Skips, trace `bi:A/db///Yes/0` without `bm:A`, row `SA/da/...`.
-        // Measured with a Skip in OnBeforeInsertRecord after one in the key attribute's trigger, the child rows skipped by
-        // theirs; what follows otherwise, and after a request of a field trigger the import does not act on, is not pinned.
-        if let Save::Again { first_stored: false } = save
+        // A row whose first save a trigger skipped is not stored again in the measured shapes (`skipped_again`).
+        if let Save::Again {
+            first: FirstSave::Skipped(by),
+        } = save
+            && self.xp_skipped_not_stored_again(inst, schema, node, by)?
+        {
+            return Ok(Saved::SkippedAgain);
+        }
+        // What follows a first save that stored nothing otherwise, or a request of a field trigger the import does not act
+        // on, is not pinned where triggers assign fields.
+        if let Save::Again {
+            first: FirstSave::Skipped(_) | FirstSave::Other,
+        } = save
             && has_assign_trigger
             && stored_again
         {
@@ -563,13 +619,9 @@ impl Session {
             self.tx.deferred_raised += 1;
             return Err(Signal::Error(Box::new(e)));
         }
-        let cx = self.cx.clone();
         let pk = t.primary_key(&rec.borrow().fields);
         self.note_row_code_read();
-        let stored = self
-            .store_for(&rec)?
-            .get(&cx, &t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let stored = self.xp_stored_row(&rec)?;
         if again && stored.is_none() {
             return unsupported(format!(
                 "XmlPort import: the row of table element {} stored before its child rows is gone after them (not pinned)",
@@ -630,11 +682,13 @@ impl Session {
         };
         // Skip and BreakUnbound leave this record out (no insert, no after trigger), Break leaves it out and ends the import
         // (P112_Import_Skip, _Break, _BreakUnbound at beforeIns2).
+        let pending = Self::xp_flow(inst);
         match self.xp_site(inst, schema, node, before)? {
-            Some(Flow::Skip | Flow::Unbound) => return Ok(false),
+            Some(Flow::Skip) if before == "onbeforeinsertrecord" => return Ok(Saved::InsertSkipped { pending }),
+            Some(Flow::Skip | Flow::Unbound) => return Ok(Saved::NotStored),
             Some(Flow::Break) => {
                 Self::xp_stop_import(inst);
-                return Ok(false);
+                return Ok(Saved::NotStored);
             }
             _ => {}
         }
@@ -693,7 +747,7 @@ impl Session {
         if self.xp_site(inst, schema, node, after)? == Some(Flow::Break) {
             Self::xp_stop_import(inst);
         }
-        Ok(n.auto_save)
+        Ok(if n.auto_save { Saved::Stored } else { Saved::NotStored })
     }
 
     /// Reads the stored row of `rec`'s key into `rec` and puts back the fields the document carried (`assigned`) as `rec`
@@ -722,9 +776,30 @@ impl Session {
 pub(super) enum Save {
     /// The only save, or the first of a row stored before its linked child rows.
     Once,
-    /// The second save of a row stored before its linked child rows. `first_stored`: the first save stored the row, and no
-    /// trigger of a field attribute or field element of the row asked for Skip, Break or BreakUnbound.
-    Again { first_stored: bool },
+    /// The second save of a row stored before its linked child rows, and how its first save ended.
+    Again { first: FirstSave },
+}
+
+/// Where an element of a table element stands, read by `xp_import_record`.
+#[derive(Clone, Copy)]
+pub(super) struct RowAt {
+    /// False for the second and later elements of a table element under the same parent: only the first gets the link
+    /// (xmlports/TestXmlPortTriggersReplaceViewContracts.al:Nested_Export_GroupsTheChildrenUnderTheirParent_ImportLinksOnlyTheFirstChild).
+    pub(super) first_of_node: bool,
+    /// As Init: the primary key of the row before stays (`xp_import_linked_container`).
+    pub(super) keep_key: bool,
+    /// The row above it was skipped in a measured shape: its OnAfterInitRecord Skip is held (`skipped_again`).
+    pub(super) under_skipped: bool,
+}
+
+impl RowAt {
+    pub(super) fn new(first_of_node: bool) -> RowAt {
+        RowAt {
+            first_of_node,
+            keep_key: false,
+            under_skipped: false,
+        }
+    }
 }
 
 /// The save of `xp_save_record` in which triggers that assign fields of the row may run: a table element right below the
@@ -734,9 +809,9 @@ pub(super) enum Save {
 /// OnAfterAssignVariable of a text attribute, child and grandchild rows (corpus PR 1550, XpAutoUpdateAssign.al Suite_Fresh),
 /// and with an OnAfterAssignField of the key field element (same file, Again_FieldElementTrigger); assumption
 /// `xmlport-stored-again-assign-triggers` until the probe is pinned.
-fn stored_again_assigned(schema: &Schema, node: usize, again: bool, temporary: bool) -> bool {
+pub(super) fn stored_again_assigned(schema: &Schema, node: usize, again: bool, temporary: bool) -> bool {
     let n = schema.node(node);
-    // The children the import reads a field trigger's Skip, Break or BreakUnbound from (`first_stored`), and table elements.
+    // The children the import reads a field trigger's Skip, Break or BreakUnbound from (`FieldFlow`), and table elements.
     let measured_children = schema.children(node).iter().all(|&c| {
         let cn = schema.node(c);
         matches!(
