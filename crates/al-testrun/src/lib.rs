@@ -82,6 +82,14 @@ pub enum Outcome {
     Skipped(String),
 }
 
+impl Outcome {
+    /// Whether a stored result of this kind is a failure the next `--affected` run reports again: a failure or a refusal.
+    /// A pass is not, and neither is a skip by the test runner (not a failure, `Outcome::Skipped`).
+    pub fn is_failing(&self) -> bool {
+        matches!(self, Outcome::Fail(_) | Outcome::NotRun(_))
+    }
+}
+
 /// A test: its codeunit id and procedure name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CaseId {

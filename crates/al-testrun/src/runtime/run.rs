@@ -1249,6 +1249,8 @@ fn run_codeunit_inner(
                 keep_skip_marks(hits, &routine.name);
                 // What the skip decision entered (its OnBeforeTestRun and what that called) is the skipped method's trace.
                 record_trace(session, lowered, scratch, &routine.name);
+                // The stubs and UI answers the skip decision reached belong to the Skipped row too.
+                scratch.take_marks(&routine.name, session);
                 continue;
             }
             session.test_method_ended();

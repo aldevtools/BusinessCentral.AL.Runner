@@ -129,9 +129,9 @@ impl StoredCodeunit {
         (self.app.clone(), self.id)
     }
 
-    /// Whether a test of it did not pass.
+    /// Whether a test of it failed or was refused (`Outcome::is_failing`).
     pub fn failing(&self) -> bool {
-        self.tests.iter().any(|(_, o)| *o != Outcome::Pass)
+        self.tests.iter().any(|(_, o)| o.is_failing())
     }
 }
 

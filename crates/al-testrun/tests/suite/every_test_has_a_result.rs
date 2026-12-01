@@ -215,3 +215,53 @@ codeunit 50822 "All Skipped" { Subtype = Test; [Test] procedure A() begin end; [
         );
     }
 }
+
+/// A skip decided after a `--tdd` stub was reached keeps the stub on the Skipped row, as a test's row would: the
+/// marks of the skip path are taken like those of a test (review of PR 9936).
+#[test]
+fn a_skip_decided_after_a_stub_was_reached_keeps_the_stub() {
+    const EXTRA: &str = r#"
+codeunit 50830 "Stub Policy" { procedure Allowed(): Boolean begin exit(false); end; }
+codeunit 50831 "Stub Runner"
+{
+    Subtype = TestRunner;
+    TableNo = "Test Method Line";
+    trigger OnRun() begin Codeunit.Run(Rec."Test Codeunit"); end;
+    trigger OnBeforeTestRun(CodeunitId: Integer; CodeunitName: Text; FunctionName: Text; FunctionTestPermissions: TestPermissions): Boolean
+    var P: Codeunit "Stub Policy";
+    begin
+        if FunctionName = '' then
+            exit(true);
+        P.NotDeclared();
+        exit(P.Allowed());
+    end;
+}
+codeunit 50832 "Stub Skipped" { Subtype = Test; [Test] procedure A() begin end; }
+"#;
+    let rt = CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "main".into(),
+            name: "main".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), format!("{SRC}\n{EXTRA}"))],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions {
+            test_runner: TestRunner::Codeunit(50831),
+            tdd: true,
+            ..RunOptions::default()
+        },
+    );
+    let t = rt
+        .results()
+        .iter()
+        .find(|t| t.codeunit == 50832 && t.test == "A")
+        .expect("a row");
+    assert!(matches!(t.outcome, Outcome::Skipped(_)), "{:?}", t.outcome);
+    assert!(!t.stubs.is_empty(), "{:?}", t.stubs);
+}

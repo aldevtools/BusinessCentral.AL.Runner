@@ -26,7 +26,7 @@ pub struct Counts {
     pub stubbed_pass: usize,
     pub stubbed_fail: usize,
     pub stubbed_not_run: usize,
-    /// `--affected` (ADR-050 decision 11): the skipped tests whose stored outcome is not a pass. They are not counted
+    /// `--affected` (ADR-050 decision 11): the skipped tests whose stored outcome is a failure or a refusal (`Outcome::is_failing`). They are not counted
     /// in `fail`; the failed count says them apart.
     pub still_failing: usize,
     /// The time the tests that ended not run took (al-runner issue 7517): a test the time limit stopped counts its full
