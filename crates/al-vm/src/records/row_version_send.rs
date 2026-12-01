@@ -104,7 +104,13 @@ impl Session {
             .iter()
             .enumerate()
             .filter(|&(i, p)| at.is_none_or(|a| a == i) && self.row_version_aggregated(p.table))
-            .filter_map(|(_, p)| self.engine.tables.get(p.table as usize)?.as_deref().map(|t| t.name.as_str()))
+            .filter_map(|(_, p)| {
+                self.engine
+                    .tables
+                    .get(p.table as usize)?
+                    .as_deref()
+                    .map(|t| t.name.as_str())
+            })
             .collect();
         Signal::unsupported(format!(
             "a send of rows of {} that a FlowField or CalcSums aggregates the row version of, after a read showed a row version a send gave that main refused to show: main's numbering would show that row another value",

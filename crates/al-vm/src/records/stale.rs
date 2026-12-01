@@ -221,7 +221,12 @@ impl Session {
     /// _ReadOtherThenSame, UK_InsertTwoTablesThenGetOne, UK_InsertReadInsertRead, UK_InsertThenModifyOtherTable). The send
     /// gives the rows row versions above every one handed out before (`send_own`; UK_InsertThenModifyOtherTable `findfirst`
     /// greater). Other reads are not pinned.
-    pub(crate) fn note_read_for_row_versions(&mut self, table: u32, company: &Option<String>, sends: bool) -> Result<(), Signal> {
+    pub(crate) fn note_read_for_row_versions(
+        &mut self,
+        table: u32,
+        company: &Option<String>,
+        sends: bool,
+    ) -> Result<(), Signal> {
         let rv = &mut self.tx.open.row_versions;
         if rv.pending_inserts.is_empty() {
             return Ok(());
@@ -278,13 +283,23 @@ impl Session {
     }
 
     /// `note_bulk_write` of a `DeleteAll(run)`, with its writer and RunTrigger argument (`TxWrite::by`).
-    pub(crate) fn note_delete_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Result<Option<BulkMark>, Signal> {
+    pub(crate) fn note_delete_all_write(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        run: bool,
+    ) -> Result<Option<BulkMark>, Signal> {
         let by = crate::state::WriteBy::of(rec, run);
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::DeleteAll, &[]), false, Some(by))
     }
 
     /// `note_bulk_write` of a `ModifyAll(.., run)`, with its writer and RunTrigger argument (`TxWrite::by`).
-    pub(crate) fn note_modify_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Result<Option<BulkMark>, Signal> {
+    pub(crate) fn note_modify_all_write(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        run: bool,
+    ) -> Result<Option<BulkMark>, Signal> {
         let by = crate::state::WriteBy::of(rec, run);
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::ModifyAll, &[]), false, Some(by))
     }
