@@ -283,10 +283,10 @@ codeunit 97248 "NBW Top Tests"
         Check(Got, 'raised Dialog/W3, handler calls 0');
     end;
 
-    // A [ReportHandler] bound for the other report: the error is not held, so it comes out at once, before the page opens, as on
-    // main (the handler is called only by the quiet call after).
+    // The measured cell's binding plus a [ReportHandler] for the other report, the only fact that differs. A [ReportHandler] and
+    // a [RequestPageHandler] for one report in one test are refused (which one answers is not pinned), on main as on head.
     [Test]
-    [HandlerFunctions('QuietReport')]
+    [HandlerFunctions('OtherPage,QuietReport')]
     procedure TopLevel_StaticRunRequestPage_SetupPrintersError_ReportHandler_NotMeasured()
     var
         Mode: Codeunit "NBW Mode";
