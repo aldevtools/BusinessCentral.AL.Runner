@@ -73,6 +73,8 @@
 //!   `static STREAMS_KEPT`: run (process flags that switch a guard on, never off).
 //! - `crates/al-builtins/src/permission_shadow.rs` `static ENABLED`, `static ALL`, `static LINES`: run (the shadow
 //!   permission log, diagnostics).
+//! - `crates/al-builtins/src/inherited.rs` `static INHERITED`: run (the pairs of BC version and measured version for
+//!   the summary line, diagnostics; the flagged mark itself is `assume`, kept in `HITS`).
 //! - `crates/al-data/src/memory.rs` `static STAMPS`, `static NO_COMPANY`, `static ORDER_BUILDS`,
 //!   `crates/al-builtins/src/text.rs` `static MARKER_SCANS`, `crates/al-vm/src/exec/mod.rs` `static ON`, `static STATS`:
 //!   run (stamps and diagnostic counters).
