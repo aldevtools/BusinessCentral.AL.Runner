@@ -1213,6 +1213,9 @@ pub struct Session {
     /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
     /// does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: bool,
+    /// An Insert marked the key of a buffer ([`Session::mark_appended_key`], records/appended_key.rs): the gates scan a buffer
+    /// only after that. Never cleared in the session.
+    pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
     pub(crate) variant_refs: recordref_variant::VariantRefs,
@@ -1611,6 +1614,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: false,
+            appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
             host_new_running: None,

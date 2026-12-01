@@ -989,3 +989,33 @@ fn a_method_that_reads_the_appended_key_refuses() {
         );
     }
 }
+
+const HOST_ARGUMENT_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+    page 60913 \"Log Card\" { PageType = Card; SourceTable = \"Log Row\"; layout { area(Content) { field(Note; Rec.Note) { } } } }
+    codeunit 60912 T { Subtype = Test;
+        procedure Take(L: Record \"Log Row\") begin Page.Run(Page::\"Log Card\", L); end;
+        [Test] procedure CopiesTheBuffer() var L: Record \"Log Row\"; C: Record \"Log Row\"; begin L.Insert(); C.Copy(L); end;
+        [Test] procedure ClearsTheBuffer() var L: Record \"Log Row\"; begin L.Insert(); Clear(L); end;
+        [Test] procedure RunsAPage() var L: Record \"Log Row\"; begin L.Insert(); Page.Run(Page::\"Log Card\", L); end;
+        [Test] procedure RunsAPageModal() var L: Record \"Log Row\"; begin L.Insert(); Page.RunModal(Page::\"Log Card\", L); end;
+        [Test] procedure SetsThePageRecord() var L: Record \"Log Row\"; P: Page \"Log Card\"; begin L.Insert(); P.SetRecord(L); end;
+        [Test] procedure PassesItToAProcedure() var L: Record \"Log Row\"; begin L.Insert(); Take(L); end;
+        [Test] procedure RunsAPageOnAVariant() var L: Record \"Log Row\"; V: Variant; begin L.Insert(); V := L; Page.Run(Page::\"Log Card\", V); end; }";
+
+// A buffer that holds the appended key, as an argument of a builtin that takes the record (a page's Run, RunModal,
+// SetRecord, by value through a procedure or as a Variant), refuses (`Session::appended_key_args`); Copy and Clear only
+// move the buffer and run.
+#[test]
+fn a_host_that_takes_the_appended_buffer_refuses() {
+    let (o, _) = run_appends(HOST_ARGUMENT_TESTS);
+    assert_eq!(o.len(), 7, "{o:?}");
+    for (name, outcome) in &o[..2] {
+        assert_eq!(*outcome, Outcome::Pass, "{name}: {o:?}");
+    }
+    for (name, outcome) in &o[2..] {
+        assert!(
+            not_run_for(outcome, "AutoIncrement key of a row appended"),
+            "{name}: {o:?}"
+        );
+    }
+}

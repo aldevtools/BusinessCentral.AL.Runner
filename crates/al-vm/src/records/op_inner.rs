@@ -649,7 +649,7 @@ impl Session {
                         if let (Some(a), false) = (auto, taken) {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }
-                        Self::mark_appended_key(rec, auto, appended);
+                        self.mark_appended_key(rec, auto, appended);
                         if user_row {
                             self.user_after_insert(&t, rec)?;
                         }

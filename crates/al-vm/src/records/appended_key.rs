@@ -2,10 +2,13 @@
 //! key field [`APPENDED_KEY`], a `Value::Unknown` that travels with every copy of the field (an assignment, a by-value
 //! argument, Copy, TransferFields, `RecordRef.GetTable`). A field read and a write into a variable refuse it as every unknown
 //! value (`interp.rs`); a method of a Record, RecordRef or FieldRef whose buffer holds it refuses, unless it reads neither
-//! the key nor the buffer ([`Session::appended_key_record_op`], [`Session::appended_key_ref_op`]). A write of the field
-//! drops it. Entry points: [`Session::mark_appended_key`], the two gates.
+//! the key nor the buffer ([`Session::appended_key_record_op`], [`Session::appended_key_ref_op`]), and a builtin that takes
+//! such a buffer as an argument (a Page, Report, XmlPort, Codeunit or native that reads the key itself) refuses
+//! ([`Session::appended_key_args`]). A write of the field drops it. The gates scan a buffer only once an Insert marked one
+//! (`Session::appended_key_marked`). Entry points: [`Session::mark_appended_key`], the three gates.
 
 use super::*;
+use al_builtins::builtin_id::BuiltinId;
 
 /// Why the key refuses: the value counts the login's inserts. BC raises the login once in the session
 /// (corpus PR 1758, AutoIncrementAfterLogin.al, `login calls in the session` = 1, not merged); the runner raises it for each
@@ -25,15 +28,19 @@ fn holds_appended_key(rec: &Rec) -> bool {
 impl Session {
     /// After an append the store counted ([`al_data::memory::MemStore::insert_appending`]): the key field `auto` of `rec`
     /// takes the mark.
-    pub(super) fn mark_appended_key(rec: &Rec, auto: Option<usize>, appended: bool) {
+    pub(super) fn mark_appended_key(&mut self, rec: &Rec, auto: Option<usize>, appended: bool) {
         if let (Some(a), true) = (auto, appended) {
+            self.appended_key_marked = true;
             rec.borrow_mut().fields[a] = Value::Unknown(APPENDED_KEY.into());
         }
     }
 
     /// Before Record `method` on `rec` (`Session::record_op`; a RecordRef's Insert, Modify, Init and the like go through it
     /// too): a buffer that holds the mark runs only the methods that read neither the key nor another field of the buffer.
-    pub(crate) fn appended_key_record_op(method: RecordOp, rec: &Rec) -> Result<(), Signal> {
+    pub(crate) fn appended_key_record_op(&self, method: RecordOp, rec: &Rec) -> Result<(), Signal> {
+        if !self.appended_key_marked {
+            return Ok(());
+        }
         let runs = reads_table_metadata(method)
             || matches!(
                 method,
@@ -54,7 +61,10 @@ impl Session {
     /// Before `kind` (`RecordRef` or `FieldRef`) `method` on the buffer `rec` (`refs.rs` `open_ref_by_value`,
     /// `fieldref_op`): as [`Session::appended_key_record_op`]. A FieldRef's `Value` runs: a read of the marked field refuses
     /// the unknown value, a read of another field is that field's, a write of the marked field drops the mark.
-    pub(crate) fn appended_key_ref_op(kind: &str, method: &str, rec: &Rec) -> Result<(), Signal> {
+    pub(crate) fn appended_key_ref_op(&self, kind: &str, method: &str, rec: &Rec) -> Result<(), Signal> {
+        if !self.appended_key_marked {
+            return Ok(());
+        }
         let runs = match kind {
             "RecordRef" => matches!(
                 method,
@@ -80,5 +90,34 @@ impl Session {
             return Ok(());
         }
         unsupported(format!("{kind}.{method}(): {APPENDED_KEY}"))
+    }
+
+    /// Before builtin `id` runs on `args` (`exec/run.rs` `builtin_guards`, the one place the operands of every builtin
+    /// call are bound): a Record that holds the mark, as an argument or a Variant's content, refuses unless `id` only
+    /// copies the buffer (the copy keeps the mark): `Record.Copy`, `TransferFields`, `RecordRef.GetTable`, `Clear`. A
+    /// host that takes the record (`Page.Run`, `RunModal`, `SetRecord`, `TestPage.GoToRecord`, `Report`, `XmlPort` and
+    /// `Query` `SetTableView`, a Codeunit's `Run`) reads its key to open the row. The receiver is gated by the two
+    /// functions above.
+    pub(crate) fn appended_key_args(&self, id: BuiltinId, args: &[Value]) -> Result<(), Signal> {
+        use al_builtins::builtin_id::ids;
+        if !self.appended_key_marked
+            || matches!(
+                id,
+                ids::RECORD_COPY_1
+                    | ids::RECORD_TRANSFERFIELDS_1
+                    | ids::RECORD_TRANSFERFIELDS_2
+                    | ids::RECORDREF_GETTABLE_1
+                    | ids::SYSTEM_CLEAR_1
+            )
+        {
+            return Ok(());
+        }
+        if args
+            .iter()
+            .any(|v| matches!(v, Value::Record(r) if holds_appended_key(r)))
+        {
+            return unsupported(format!("{}: {APPENDED_KEY}", id.name()));
+        }
+        Ok(())
     }
 }
