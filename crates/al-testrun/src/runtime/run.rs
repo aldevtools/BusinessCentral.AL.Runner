@@ -409,6 +409,15 @@ fn observed_not_run(
     refused
 }
 
+/// The skip rests on what the runner's step ran through (its trigger, the Test Method Line rows a kept login cache
+/// served): the Skipped row `accounted.rs` adds keeps those marks, noted under the method's name.
+fn keep_skip_marks(hits: &mut Vec<(String, Vec<Assumption>)>, method: &str) {
+    let marks = al_builtins::assumptions::take_hits();
+    if !marks.is_empty() {
+        hits.push((method.to_string(), marks));
+    }
+}
+
 /// The tables `watched` and those of `skipped_installs` (`skipped_install_tables`), for the store's watch.
 fn with_skipped<'a>(
     watched: impl Iterator<Item = &'a u32>,
@@ -816,6 +825,7 @@ fn run_codeunit_inner(
                         ))));
                     }
                     // No row carries the assumption here: the skipped codeunit has none (`test-codeunit-onrun-rows`).
+                    scratch.no_rows = true;
                     return Err(Vec::new());
                 }
                 Err(_) => {}
@@ -981,10 +991,9 @@ fn run_codeunit_inner(
                         let changes_from = session.store_mut().change_counter();
                         // The session language and WorkDate a refusal while the test runs puts back.
                         let carried = session.carried_state();
-                        // A runner codeunit's OnBeforeTestRun that answers false skips the method: no body, no row
-                        // (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1; ADR-059's Skipped
-                        // outcome is not built yet).
-                        let mut reset = runner.before_or_skip(session, obj, routine, &mut skipped);
+                        // A runner codeunit's OnBeforeTestRun that answers false skips the method: no body, no
+                        // OnAfterTestRun (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1); `accounted.rs` lists it as skipped.
+                        let mut reset = runner.before_or_skip(session, obj, routine, (&mut skipped, scratch));
                         // `random.librarySeed` of a stability run (ADR-058, owner decision 2) or `--seed-library`
                         // (ADR-061): after codeunit 130301, the runner calls Microsoft's own `LibraryRandom.SetSeed(n)` with
                         // the variant's seed, else the one derived from the run seed.
@@ -1222,7 +1231,7 @@ fn run_codeunit_inner(
             };
             if skipped {
                 session.store_mut().watch(Default::default());
-                al_builtins::assumptions::take_hits();
+                keep_skip_marks(hits, &routine.name);
                 continue;
             }
             session.test_method_ended();

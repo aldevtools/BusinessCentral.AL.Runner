@@ -122,6 +122,7 @@ impl Index {
                     Outcome::Pass => ("pass", ""),
                     Outcome::Fail(m) => ("fail", m.as_str()),
                     Outcome::NotRun(m) => ("notrun", m.as_str()),
+                    Outcome::Skipped(m) => ("skipped", m.as_str()),
                 };
                 json!({
                     "app": t.app,
@@ -171,6 +172,7 @@ impl Index {
                 Some("pass") => Outcome::Pass,
                 Some("fail") => Outcome::Fail(message),
                 Some("notrun") => Outcome::NotRun(message),
+                Some("skipped") => Outcome::Skipped(message),
                 other => {
                     return Err(format!(
                         "the index has a test with outcome `{}`",

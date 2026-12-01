@@ -301,7 +301,9 @@ pub fn seen(results: &[&TestResult]) -> Vec<Seen> {
             kind: Kind::of(&r.outcome),
             message: match &r.outcome {
                 al_testrun::Outcome::Pass => String::new(),
-                al_testrun::Outcome::Fail(m) | al_testrun::Outcome::NotRun(m) => m.clone(),
+                al_testrun::Outcome::Fail(m) | al_testrun::Outcome::NotRun(m) | al_testrun::Outcome::Skipped(m) => {
+                    m.clone()
+                }
             },
             assumption: !r.assumptions.is_empty(),
         })
@@ -713,7 +715,7 @@ pub fn junit(plan: &Plan, results: &[Vec<&TestResult>], out: &Outcome) -> String
                         xml(m)
                     ));
                 }
-                (al_testrun::Outcome::NotRun(m), None) => {
+                (al_testrun::Outcome::NotRun(m) | al_testrun::Outcome::Skipped(m), None) => {
                     x.push_str(&format!(
                         "{props}>\n      <skipped message=\"{}\"/>\n    </testcase>\n",
                         xml(m)
