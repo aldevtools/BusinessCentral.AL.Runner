@@ -60,6 +60,7 @@ fn outcome_word(o: &Outcome) -> &'static str {
         Outcome::Pass => "pass",
         Outcome::Fail(_) => "fail",
         Outcome::NotRun(_) => "not-run",
+        Outcome::Skipped(_) => "skipped",
     }
 }
 

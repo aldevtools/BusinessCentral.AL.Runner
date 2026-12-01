@@ -485,11 +485,22 @@ impl Session {
     }
 
     /// The open record of a RecordRef method that is no early arm of `recordref_op_inner`, past the by-value view gate
-    /// (`records/by_value_view.rs` `by_value_ref_runs`).
-    fn open_ref_by_value(lib: &Lib, method: &str) -> Result<Rec, Signal> {
+    /// (`records/by_value_view.rs` `by_value_ref_runs`). The appended-key gate ran before, at the top of `recordref_op_inner`.
+    fn open_ref_by_value(&self, lib: &Lib, method: &str) -> Result<Rec, Signal> {
         let rec = Self::open_ref(lib, &format!("RecordRef.{method}"))?;
         Self::by_value_ref_runs("RecordRef", method, &rec)?;
         Ok(rec)
+    }
+
+    /// The appended-key gate (`records/appended_key.rs`) for the buffer a RecordRef or a user-name FieldRef holds. It is the
+    /// first line of `recordref_op` and of `user_name_fieldref_op` (`fieldref_op` returns into it first), before any early arm returns: a gate after an early return never sees
+    /// that arm's method (recurring-findings item 43). The other refs reach it where their buffer is bound (`fieldref_op`).
+    fn appended_key_ref_gate(&self, kind: &str, method: &str, lib: &Lib) -> Result<(), Signal> {
+        let rec = match &*lib.borrow() {
+            LibraryValue::RecordRef(r) | LibraryValue::UserNameFieldRef { rec: r, .. } => r.clone(),
+            _ => return Ok(()),
+        };
+        self.appended_key_ref_op(kind, method, &rec)
     }
 
     fn open_ref(lib: &Lib, what: &str) -> Result<Rec, Signal> {
@@ -950,6 +961,7 @@ impl Session {
     }
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        self.appended_key_ref_gate("RecordRef", method, lib)?;
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
         if self.global_group1.has_tables()
@@ -1122,7 +1134,7 @@ impl Session {
                 "RecordRef.{method} by this overload on a RecordRef that is not open (not pinned)"
             ));
         }
-        let rec = Self::open_ref_by_value(lib, method)?;
+        let rec = self.open_ref_by_value(lib, method)?;
         let t = self.table(&rec)?;
         match method {
             "Number" => Ok(Value::Integer(crate::object_ids::declared_id(
@@ -1573,7 +1585,7 @@ impl Session {
                 ));
             }
         };
-        Self::by_value_ref_runs("FieldRef", method, &rec)?;
+        Self::by_value_ref_runs("FieldRef", method, &rec).and(self.appended_key_ref_op("FieldRef", method, &rec))?;
         let t = self.table(&rec)?;
         let field = &t.fields[pos];
         match method {
@@ -1880,6 +1892,7 @@ impl Session {
     /// not the user name); on a temporary record all four are blank. Everything else is refused: the value before
     /// `CalcField`, a normal record stamped by another user or by no one, and the other FieldRef methods.
     fn user_name_fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        self.appended_key_ref_gate("FieldRef", method, lib)?;
         let (rec, no, value) = match &*lib.borrow() {
             LibraryValue::UserNameFieldRef { rec, no, value } => (rec.clone(), *no, value.clone()),
             _ => unreachable!("checked by fieldref_op"),

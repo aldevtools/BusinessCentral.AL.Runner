@@ -13,9 +13,9 @@ mod gates;
 mod inherit;
 mod symbols;
 pub use awaited::{
-    BulkWrite, app_logo_jpeg_sizes_measured, bulk_commit_ends_cached_row, http_probe_1424_measured,
-    journal_temp_part_reads_after_refresh, temporary_table_blob_line_breaks_measured,
-    visible_names_row_field_reads_yes, web_service_session_measured,
+    BulkWrite, app_logo_jpeg_sizes_measured, bulk_commit_ends_cached_row, control_expr_arithmetic_visible_reads,
+    http_probe_1424_measured, journal_temp_part_reads_after_refresh, runner_function_no_commit_measured,
+    temporary_table_blob_line_breaks_measured, visible_names_row_field_reads_yes, web_service_session_measured,
 };
 pub use choose::{AppVersions, Chosen, TargetError, choose_target};
 pub use gates::{

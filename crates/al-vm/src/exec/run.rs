@@ -1180,6 +1180,7 @@ impl Session {
         recv: Option<&Value>,
         values: &[Value],
     ) -> Result<Option<Value>, Signal> {
+        self.appended_key_args(site.id, values)?;
         if self.sql.active {
             crate::sqlcount::guard(site.id, recv, values)?;
         }
