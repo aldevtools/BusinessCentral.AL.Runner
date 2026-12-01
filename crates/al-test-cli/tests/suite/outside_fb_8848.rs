@@ -73,9 +73,10 @@ fn issue_8848_8849_neighbors_are_refused() {
     assert!(ran.is_empty(), "{ran:#?}");
 }
 
-/// A later SetValue on a control with its own OnValidate and a TableRelation without a where part to a Text key runs, flagged,
-/// as ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523 (corpus pull request 1722, open) measures that shape, and
-/// gives BC's answer; the same page opened, read and closed with OK keeps main's outcome.
+/// A later SetValue on a control with its own OnValidate and a TableRelation without a where part to a Text key runs,
+/// flagged, as ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523 (corpus pull request 1722, merged at
+/// 18d3c489, not pinned yet) measures that shape, and gives BC's answer; the same page opened, read and closed with OK
+/// keeps main's outcome.
 #[test]
 fn issue_8848_table_relation_neighbors_keep_main_or_refuse() {
     let o = super::outside_fb_8712::outcomes(&format!("{FIELD_PROBE}\n{REC_PROBE}\n{NEIGHBORS}"), "LT NT7 Rel Tests");

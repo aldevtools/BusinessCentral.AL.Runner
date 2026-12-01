@@ -1,9 +1,9 @@
-//! The corpus probe of al-runner issue 9733 (corpus pull request 1722, open:
-//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1428-1601, measured on BC 29.1, 11 of
-//! 11 green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
-//! pages/code_inserted_coded.rs `later_relation_exact`), a later SetValue into a control whose relation has another count of
-//! conditions than the cells of corpus pull request 1681. The probe and the neighbors are read from the neighbor app. Delete this file
-//! when the pin is in the corpus.
+//! The corpus probe of al-runner issue 9733 (corpus pull request 1722, merged at 18d3c489, not pinned yet:
+//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1428-1601, measured on BC
+//! 29.1, 11 of 11 green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
+//! pages/code_inserted_coded.rs `later_relation_exact`), a later SetValue into a control whose relation has another
+//! count of conditions than the cells of corpus pull request 1681. The probe and the neighbors are read from the
+//! neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
     ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLaterRelationCode,

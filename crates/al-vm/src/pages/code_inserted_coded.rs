@@ -1032,15 +1032,16 @@ impl Session {
         Self::later_relation_exact(engine, control, table).is_some()
     }
 
-    /// For a control of `coded_later_related_with_code`, whether its relation is exactly the one of the cells of corpus pull
-    /// request 1681 (`Some(true)`: two `field` conditions from the related table's primary key to the page table's primary key,
-    /// and one `const`) or another count of conditions (`Some(false)`). ListNewLineExtraCodeCodedLaterRelationSixConditions.al
-    /// (corpus pull request 1722, open, al-runner issue 9733; the maintainer asked there for any number of `field` and `const`
-    /// conditions) measures the counts 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571
-    /// and 4/3 :1587, each `field` condition between fields of the same type and inside or outside the keys; the value typed
-    /// is never looked up (:1459 a row an extra `field` condition filters out, :1475 one an extra `const` condition filters
-    /// out). A `filter` condition is the neighbor, and a `field` condition between fields of different types is no cell's.
-    /// `None` for another shape.
+    /// For a control of `coded_later_related_with_code`, whether its relation is exactly the one of the cells of corpus
+    /// pull request 1681 (`Some(true)`: two `field` conditions from the related table's primary key to the page table's
+    /// primary key, and one `const`) or another count of conditions (`Some(false)`).
+    /// ListNewLineExtraCodeCodedLaterRelationSixConditions.al (corpus pull request 1722, merged at 18d3c489, not pinned
+    /// yet, al-runner issue 9733; the maintainer asked there for any number of `field` and `const` conditions) measures
+    /// the counts 3/3 :1428-:1475, 3/1 :1491, 2/3 :1507, none :1523, 1/1 :1539, 2/0 :1555, 2/2 :1571 and 4/3 :1587,
+    /// each `field` condition between fields of the same type and inside or outside the keys; the value typed is never
+    /// looked up (:1459 a row an extra `field` condition filters out, :1475 one an extra `const` condition filters
+    /// out). A `filter` condition is the neighbor, and a `field` condition between fields of different types is no
+    /// cell's. `None` for another shape.
     fn later_relation_exact(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> Option<bool> {
         let ir::Binding::Field(f) = control.binding else {
             return None;
