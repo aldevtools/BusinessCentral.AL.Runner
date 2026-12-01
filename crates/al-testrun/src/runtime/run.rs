@@ -419,6 +419,14 @@ fn keep_skip_marks(hits: &mut Vec<(String, Vec<Assumption>)>, method: &str) {
 }
 
 /// The impact trace of the method `name` (`--affected`, ADR-050): the workspace objects it entered and the keys it touched.
+/// The end of a skipped method: what its skip decision entered and reached (trace, stubs, UI answers) belongs to the
+/// Skipped row, as a test's own does.
+fn skip_ended(session: &mut Session, lowered: &Lowered, scratch: &mut Scratch, name: &str) {
+    session.store_mut().watch(Default::default());
+    record_trace(session, lowered, scratch, name);
+    scratch.take_marks(name, session);
+}
+
 fn record_trace(session: &mut Session, lowered: &Lowered, scratch: &mut Scratch, name: &str) {
     if scratch.trace {
         let touched = scratch.note_reads(session.take_impact_trace());
@@ -1245,11 +1253,8 @@ fn run_codeunit_inner(
                 }
             };
             if skipped {
-                session.store_mut().watch(Default::default());
                 keep_skip_marks(hits, &routine.name);
-                // What the skip decision entered and reached (trace, stubs, UI answers) belongs to the Skipped row.
-                record_trace(session, lowered, scratch, &routine.name);
-                scratch.take_marks(&routine.name, session);
+                skip_ended(session, lowered, scratch, &routine.name);
                 continue;
             }
             session.test_method_ended();
