@@ -493,7 +493,7 @@ impl Session {
     }
 
     /// The appended-key gate (`records/appended_key.rs`) for the buffer a RecordRef or a user-name FieldRef holds. It is the
-    /// first line of `recordref_op` and `fieldref_op`, before any early arm returns: a gate after an early return never sees
+    /// first line of `recordref_op` and of `user_name_fieldref_op` (`fieldref_op` returns into it first), before any early arm returns: a gate after an early return never sees
     /// that arm's method (recurring-findings item 43). The other refs reach it where their buffer is bound (`fieldref_op`).
     fn appended_key_ref_gate(&self, kind: &str, method: &str, lib: &Lib) -> Result<(), Signal> {
         let rec = match &*lib.borrow() {
@@ -1564,7 +1564,6 @@ impl Session {
     }
 
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
-        self.appended_key_ref_gate("FieldRef", method, lib)?;
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
         }
@@ -1893,6 +1892,7 @@ impl Session {
     /// not the user name); on a temporary record all four are blank. Everything else is refused: the value before
     /// `CalcField`, a normal record stamped by another user or by no one, and the other FieldRef methods.
     fn user_name_fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
+        self.appended_key_ref_gate("FieldRef", method, lib)?;
         let (rec, no, value) = match &*lib.borrow() {
             LibraryValue::UserNameFieldRef { rec, no, value } => (rec.clone(), *no, value.clone()),
             _ => unreachable!("checked by fieldref_op"),
