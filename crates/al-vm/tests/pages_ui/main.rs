@@ -27,6 +27,7 @@ mod close_action_navigate_parts;
 mod code_close_veto_asked_again;
 mod collapsed_tree_page_code;
 mod control_entry;
+mod control_expr_arithmetic;
 mod control_properties;
 mod control_text;
 mod control_values;
