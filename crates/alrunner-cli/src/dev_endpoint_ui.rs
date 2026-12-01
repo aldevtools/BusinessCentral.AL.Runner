@@ -104,12 +104,12 @@ mod tests {
 
     #[test]
     fn the_flag_answers_only_on_the_measured_major_that_answers() {
-        assert_eq!(for_major(false, 29), false);
-        assert_eq!(for_major(true, 27), false);
-        assert_eq!(for_major(true, 28), true);
-        assert_eq!(for_major(true, 29), true);
-        assert_eq!(for_major(true, 30), true);
-        assert_eq!(for_major(true, 26), false);
+        assert!(!for_major(false, 29));
+        assert!(!for_major(true, 27));
+        assert!(for_major(true, 28));
+        assert!(for_major(true, 29));
+        assert!(for_major(true, 30));
+        assert!(!for_major(true, 26));
     }
 
     #[test]
