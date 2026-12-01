@@ -24,8 +24,9 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option
         return Ok(None);
     }
     let (a, b) = (handle_of(stored)?, handle_of(needle)?);
-    // Every shortcut below follows the state check: an undefined, raw-number or infinite scalar has no cell.
-    if !served_state(&a) || !served_state(&b) {
+    // Both whole trees before any shortcut: the same handle, another key set, another kind or length answer without a
+    // look at a child, and a child in no cell must refuse there too.
+    if !measured_tree(&a) || !measured_tree(&b) {
         return Ok(None);
     }
     // The same handle: :103-:120 (JsonObject), :510-:543 (JsonArray), :545-:578 (JsonValue), :580-:619 (JsonToken); an object
@@ -52,29 +53,26 @@ fn assigned(v: &Value) -> bool {
     }
 }
 
-/// A cell whose content the cells measure: pinned, and not the null `handle_of` wrote into a never-assigned JsonToken or a
-/// copy of it (`JsonCell::lazy_token_null`; a child of an object or array too, no cell holds one).
-fn measured_cell(c: &JsonCell) -> bool {
-    matches!(
-        c,
-        JsonCell {
+/// Every node of the tree under `h` is in a state the cells measure: pinned, not the null `handle_of` wrote into a
+/// never-assigned JsonToken or a copy of it (`JsonCell::lazy_token_null`; no cell holds one, at any depth), and an object,
+/// an array, null or a typed value. An undefined value, a raw number and an infinite value are refused ("an undefined or
+/// infinite value" in the text), also against themselves and inside the same container. Which typed pairs are measured
+/// is `scalar_eq`'s question; a Text with unknown characters is a known state whose characters only a comparison reads.
+fn measured_tree(h: &Handle) -> bool {
+    match &*h.borrow() {
+        LibraryValue::Json(JsonCell {
+            node,
             unpinned: None,
             lazy_token_null: false,
             ..
-        }
-    )
-}
-
-/// The states the cells measure: an object, an array, null or a typed value. An undefined value, a raw number and an
-/// infinite value are refused ("an undefined or infinite value" in the text), also against themselves.
-fn served_state(h: &Handle) -> bool {
-    matches!(
-        &*h.borrow(),
-        LibraryValue::Json(c) if matches!(
-            c.node,
-            JsonNode::Object(_) | JsonNode::Array(_) | JsonNode::Scalar(Scalar::Null | Scalar::Val(_))
-        )
-    )
+        }) => match node {
+            JsonNode::Object(fields) => fields.iter().all(|(_, kid)| measured_tree(kid)),
+            JsonNode::Array(items) => items.iter().all(measured_tree),
+            JsonNode::Scalar(Scalar::Null | Scalar::Val(_)) => true,
+            JsonNode::Scalar(Scalar::Undefined | Scalar::Raw(_) | Scalar::Infinite { .. }) => false,
+        },
+        _ => false,
+    }
 }
 
 /// The pairs only a search of the element type itself measures, for the whole element and not for a part of an object or
@@ -88,9 +86,6 @@ fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
     let (LibraryValue::Json(x), LibraryValue::Json(y)) = (&*x, &*y) else {
         return None;
     };
-    if !(measured_cell(x) && measured_cell(y)) {
-        return None;
-    }
     use JsonNode::{Array, Object, Scalar as S};
     let token = *kind == K::JsonToken;
     match (&x.node, &y.node) {
@@ -123,7 +118,7 @@ fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
 /// a Decimal, a Boolean or a nested array in either has no cell: the pair answers `None`.
 fn measured_lengths(shorter: &[Handle], longer: &[Handle]) -> bool {
     let element = |h: &Handle| match &*h.borrow() {
-        LibraryValue::Json(c) if measured_cell(c) => match &c.node {
+        LibraryValue::Json(c) => match &c.node {
             JsonNode::Scalar(Scalar::Val(Value::Integer(_) | Value::BigInteger(_))) => Some(false),
             JsonNode::Scalar(Scalar::Null) => Some(true),
             _ => None,
@@ -133,21 +128,12 @@ fn measured_lengths(shorter: &[Handle], longer: &[Handle]) -> bool {
     shorter.iter().all(|h| element(h) == Some(false)) && longer.iter().all(|h| element(h).is_some())
 }
 
-/// Two nodes by content; `None` when a part of them is in no cell.
+/// Two nodes of trees `measured_tree` passed, by content; `None` when a pair of their parts is in no cell.
 fn node_eq(a: &Handle, b: &Handle) -> Option<bool> {
-    if !served_state(a) || !served_state(b) {
-        return None;
-    }
-    if Rc::ptr_eq(a, b) {
-        return Some(true);
-    }
     let (x, y) = (a.borrow(), b.borrow());
     let (LibraryValue::Json(x), LibraryValue::Json(y)) = (&*x, &*y) else {
         return None;
     };
-    if !(measured_cell(x) && measured_cell(y)) {
-        return None;
-    }
     match (&x.node, &y.node) {
         (JsonNode::Object(p), JsonNode::Object(q)) => object_eq(p, q),
         // Element by element, in order: `[1]` equals `[1]` (:510-:543), `[1,2]` does not equal `[2,1]` (:488, :649).
@@ -312,18 +298,7 @@ mod tests {
         let cloned = Value::Library(K::JsonToken, super::super::deep_clone(h));
         assert_eq!(list_search_equal(&null_token, &cloned).unwrap(), None);
         assert_eq!(list_search_equal(&cloned, &cloned.clone()).unwrap(), None);
-        let held = |container: Value| {
-            let Value::Library(_, ch) = &container else {
-                unreachable!()
-            };
-            let kid = super::super::attach(ch, h.clone());
-            super::super::with_node(ch, |n| match n {
-                JsonNode::Object(fields) => fields.push(("k".into(), kid)),
-                JsonNode::Array(items) => items.push(kid),
-                JsonNode::Scalar(_) => unreachable!(),
-            });
-            container
-        };
+        let held = |container: Value| holding(container, h);
         let held_by_object = held(obj("{}"));
         assert_eq!(list_search_equal(&obj(r#"{"k":null}"#), &held_by_object).unwrap(), None);
         let held_by_array = held(child("[]", K::JsonArray));
@@ -341,6 +316,72 @@ mod tests {
             list_search_equal(&null_token, &child("null", K::JsonToken)).unwrap(),
             Some(true)
         );
+    }
+
+    /// `container` with `kid` attached (a copy, as `Add` makes it) under the key `k`, or as its last element.
+    fn holding(container: Value, kid: &Handle) -> Value {
+        let Value::Library(_, ch) = &container else {
+            unreachable!()
+        };
+        let kid = super::super::attach(ch, kid.clone());
+        super::super::with_node(ch, |n| match n {
+            JsonNode::Object(fields) => fields.push(("k".into(), kid)),
+            JsonNode::Array(items) => items.push(kid),
+            JsonNode::Scalar(_) => unreachable!(),
+        });
+        container
+    }
+
+    /// The handle of a never-assigned JsonToken after a method touched it: the null `handle_of` wrote, with its mark.
+    fn touched_token() -> Handle {
+        let t = Value::Library(K::JsonToken, Rc::new(std::cell::RefCell::new(LibraryValue::Empty)));
+        handle_of(&t).unwrap()
+    }
+
+    fn as_kind(v: &Value, kind: K) -> Value {
+        let Value::Library(_, h) = v else { unreachable!() };
+        Value::Library(kind, h.clone())
+    }
+
+    /// A child in no cell (the copy of a touched never-assigned token, a raw number) makes the whole tree unmeasured: the
+    /// same container, another key set, a token of another kind and an array of another length refuse, though none of
+    /// them would look at the child.
+    #[test]
+    fn a_child_in_no_cell_refuses_before_every_shortcut() {
+        let mut got = Vec::new();
+        let marked = touched_token();
+        let o = holding(obj("{}"), &marked);
+        // The same container searched by its own handle (`O.Add('k', T); L.Add(O); L.Contains(O)`).
+        got.push((line!(), list_search_equal(&o, &o.clone()).unwrap()));
+        let nested = holding(obj("{}"), &handle_of(&o).unwrap());
+        got.push((line!(), list_search_equal(&nested, &nested.clone()).unwrap()));
+        // Other key sets: more keys, another key, no key, either side.
+        for other in [r#"{"a":1,"b":2}"#, r#"{"a":1}"#, "{}"] {
+            got.push((line!(), list_search_equal(&o, &obj(other)).unwrap()));
+            got.push((line!(), list_search_equal(&obj(other), &o).unwrap()));
+        }
+        // Tokens of another kind: an object against an array or null, an array against null or a number, a number
+        // against an array.
+        let arr = holding(child("[]", K::JsonArray), &marked);
+        let (o_tok, arr_tok) = (as_kind(&o, K::JsonToken), as_kind(&arr, K::JsonToken));
+        for (a, b) in [
+            (&o_tok, child("[1]", K::JsonToken)),
+            (&o_tok, child("null", K::JsonToken)),
+            (&arr_tok, child("null", K::JsonToken)),
+            (&arr_tok, child("1", K::JsonToken)),
+        ] {
+            got.push((line!(), list_search_equal(a, &b).unwrap()));
+        }
+        got.push((line!(), list_search_equal(&child("1", K::JsonToken), &arr_tok).unwrap()));
+        // Arrays: the same handle, and another length.
+        got.push((line!(), list_search_equal(&arr, &arr.clone()).unwrap()));
+        got.push((line!(), list_search_equal(&arr, &child("[1,2]", K::JsonArray)).unwrap()));
+        // A raw number (an exponent form) as the child: the same container and another key set.
+        let raw = obj(r#"{"a":-0.0}"#);
+        got.push((line!(), list_search_equal(&raw, &raw.clone()).unwrap()));
+        got.push((line!(), list_search_equal(&raw, &obj(r#"{"b":1}"#)).unwrap()));
+        let answered: Vec<_> = got.into_iter().filter(|(_, r)| r.is_some()).collect();
+        assert!(answered.is_empty(), "answered without the child: {answered:?}");
     }
 
     /// The same handle is equal without a look at its content.
