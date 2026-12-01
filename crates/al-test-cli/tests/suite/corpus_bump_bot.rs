@@ -121,6 +121,40 @@ fn the_workflow_never_merges_and_never_force_pushes() {
 
 /// Least privilege: nothing is granted at the top, the job reads contents and writes only pull requests, and the
 /// branch is pushed over SSH with a deploy key (still named after the retired regen bot). No other secret is used.
+/// ADR-081 decision 2: the area issues move only for a bump that committed and opened its pull request, after
+/// `gh pr create`, with the new pin; the bump itself (tools/corpus_bump_bot.sh) writes no issue.
+#[test]
+fn the_area_issues_follow_only_an_opened_bump_pull_request() {
+    let w = code(&workflow());
+    let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
+    let issues = at(r#"python3 -I tools/corpus_bump_area_issues.py --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#);
+    assert!(at("gh pr create") < issues, "{w}");
+    assert!(at("the bump made no commit; nothing pushed") < issues, "{w}");
+    let bot = read("tools/corpus_bump_bot.sh");
+    assert!(
+        !bot.contains("corpus_bump_area_issues.py"),
+        "the bump writes no issue before it commits"
+    );
+}
+
+/// The close pass reads the registry of main: the binary built from the main checkout, before the bump runs (the
+/// bump edits the tree), and it is the only closer of area issues.
+#[test]
+fn the_area_issues_are_closed_only_by_the_registry_of_main() {
+    let w = code(&workflow());
+    let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
+    let close = at(r#"python3 -I tools/corpus_bump_area_issues.py --close-served "$RUNNER_TEMP/registry.txt""#);
+    assert!(
+        at("cargo build --release -p al-test-cli") < at("--list-assumptions > "),
+        "{w}"
+    );
+    assert!(
+        at("--list-assumptions > ") < close && close < at("tools/corpus_bump_bot.sh bump"),
+        "{w}"
+    );
+    assert_eq!(w.matches("--close-served").count(), 1, "{w}");
+}
+
 #[test]
 fn no_workflow_token_gets_contents_write() {
     let w = workflow();
@@ -130,7 +164,12 @@ fn no_workflow_token_gets_contents_write() {
         .map(str::trim)
         .filter(|l| l.ends_with(": write") || l.ends_with(": read"))
         .collect();
-    assert_eq!(grants, ["contents: read", "pull-requests: write"], "{w}");
+    // `issues: write` only for the area issues of ADR-081 decision 2 (tools/corpus_bump_area_issues.py).
+    assert_eq!(
+        grants,
+        ["contents: read", "pull-requests: write", "issues: write"],
+        "{w}"
+    );
     assert!(
         w.contains("ssh-key: ${{ secrets.REGEN_BOT_DEPLOY_KEY }}"),
         "the push uses the deploy key:\n{w}"
@@ -466,6 +505,11 @@ fn commit(r: &Runner, sha: &str) -> Output {
 /// `commit`, with a stand-in for `al-test-cli --list-changes HEAD` that exits with `cli_code` (1: a list gained a
 /// line for a case the base oracle had).
 fn commit_with(r: &Runner, sha: &str, cli_code: i32) -> Output {
+    commit_in(r, sha, cli_code, None)
+}
+
+/// `commit_with`, run as the end of `bump` runs it: `out` is the bump's output folder (the script reads `$out`).
+fn commit_in(r: &Runner, sha: &str, cli_code: i32, out: Option<&Path>) -> Output {
     // Inside .git, so the status of the repository does not see it.
     let cli = r.dir.path().join(".git/fake-cli.sh");
     std::fs::write(&cli, format!("#!/bin/sh\necho \"list changes $*\"\nexit {cli_code}\n")).unwrap();
@@ -477,6 +521,7 @@ fn commit_with(r: &Runner, sha: &str, cli_code: i32) -> Output {
             .arg(r.dir.path())
             .args([sha, "77"])
             .env("CORPUS_BUMP_BOT_CLI", &cli)
+            .envs(out.map(|o| ("out", o)))
             .env("CORPUS_BUMP_BOT_NAME", "t")
             .env("CORPUS_BUMP_BOT_EMAIL", "t@t")
             .env("GIT_CONFIG_COUNT", "1")
@@ -1024,4 +1069,121 @@ fn report_stays_under_the_pull_request_body_limit() {
         "says how many there are: {}",
         &body[..2000.min(body.len())]
     );
+}
+
+/// The bump's output folder: the old pin's report of BC 27 (`--all-versions` names it pass-rate-<major>.json) and the
+/// diff run's text and exit code, which `keep` stores whatever it was.
+fn bump_out(table: &str, diff_code: i32, before: bool) -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("before")).unwrap();
+    if before {
+        std::fs::write(d.path().join("before/pass-rate-27.json"), "{}").unwrap();
+    }
+    std::fs::write(d.path().join("diff.txt"), table).unwrap();
+    std::fs::write(d.path().join("diff.code"), format!("{diff_code}\n")).unwrap();
+    d
+}
+
+/// The table line of version `v` as `pass_loss::table` prints it, with `n` blocking losses.
+fn loss_table(v: &str, n: u32) -> String {
+    let rows = if n > 0 {
+        "| case | area | before | after |\n| --- | --- | --- | --- |\n| 100 A | x | true pass | not run: r |\n"
+    } else {
+        ""
+    };
+    format!(
+        "BC {v}: 1 regression\nPass loss, BC {v}: {n} blocking ({n} true pass(es), 0 pass(es) the pin does not show wrong; must be 0), 0 flagged pass(es) of an assumption the pin contradicts\n{rows}\n"
+    )
+}
+
+/// The diff run's output of a bump of BC 27, 28 and 29, `n29` blocking losses in the 29 table.
+fn loss_text(n29: u32) -> String {
+    [loss_table("27.5", 0), loss_table("28.3", 0), loss_table("29.1", n29)].concat()
+}
+
+/// Owner rule: a true pass never becomes not run in a bump. A blocking loss changes no list line, so `--list-changes`
+/// cannot see it; the diff run's table (exit 1, which `keep` swallows) stops the commit.
+#[test]
+fn commit_refuses_a_blocking_pass_loss_of_the_diff_run_with_no_list_change() {
+    let r = runner();
+    bump_files(&r);
+    let out = bump_out(&loss_text(1), 1, true);
+    let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("Pass loss, BC 29.1: 1 blocking"), "{}", text(&o));
+    assert_eq!(commits(&r), 1, "nothing committed");
+}
+
+/// A suite's table is headed `Pass loss, BC <version> <suite>: ...` (the target label is the version and the suite
+/// name): its blocking loss stops the commit like the main app's.
+#[test]
+fn commit_refuses_a_blocking_pass_loss_of_a_suite_table() {
+    let r = runner();
+    bump_files(&r);
+    let text_in = [loss_text(0), loss_table("29.1 onprem", 1)].concat();
+    let out = bump_out(&text_in, 1, true);
+    let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains("Pass loss, BC 29.1 onprem: 1 blocking"),
+        "{}",
+        text(&o)
+    );
+    assert_eq!(commits(&r), 1, "nothing committed");
+}
+
+#[test]
+fn commit_takes_a_bump_whose_diff_run_has_no_blocking_loss() {
+    let r = runner();
+    bump_files(&r);
+    let out = bump_out(&loss_text(0), 1, true);
+    let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(commits(&r), 2);
+}
+
+/// Without the old pin's report the pass-loss check would silently not run: the commit stops.
+#[test]
+fn commit_refuses_a_bump_without_the_old_pin_report_or_with_a_setup_error_diff() {
+    for (code, before) in [(1, false), (2, true)] {
+        let r = runner();
+        bump_files(&r);
+        let out = bump_out(&loss_text(0), code, before);
+        let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+        assert!(!o.status.success(), "{}", text(&o));
+        assert_eq!(commits(&r), 1, "nothing committed");
+    }
+}
+
+/// The check needs a table line for each of BC 27, 28 and 29 (the pattern is tools/pass-loss-line.ere): a diff output
+/// with one version missing, or none (the table's wording changed), cannot show that nothing is lost.
+#[test]
+fn commit_refuses_a_diff_run_without_a_pass_loss_line_for_each_version() {
+    for text_in in [
+        loss_table("29.1", 0),
+        [loss_table("27.5", 0), loss_table("29.1", 0)].concat(),
+        "BC 29.1: 1 regression\n".to_string(),
+    ] {
+        let r = runner();
+        bump_files(&r);
+        let out = bump_out(&text_in, 1, true);
+        let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+        assert!(!o.status.success(), "{}", text(&o));
+        assert!(text(&o).contains("Pass loss"), "{}", text(&o));
+        assert_eq!(commits(&r), 1, "nothing committed");
+    }
+}
+
+/// `keep` always writes diff.txt and diff.code: one missing is a broken run, not a clean one.
+#[test]
+fn commit_refuses_a_bump_with_a_missing_diff_code_or_diff_text() {
+    for gone in ["diff.code", "diff.txt"] {
+        let r = runner();
+        bump_files(&r);
+        let out = bump_out(&loss_text(0), 1, true);
+        std::fs::remove_file(out.path().join(gone)).unwrap();
+        let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+        assert!(!o.status.success(), "{gone}: {}", text(&o));
+        assert_eq!(commits(&r), 1, "{gone}: nothing committed");
+    }
 }
