@@ -72,6 +72,19 @@ table 50120 "NBK IntPK KeyFive"
     keys { key(PK; KeyField) { Clustered = true; } }
 }
 
+// A target keyed by one Integer field that is its field 1, not field 5 as in the measured control.
+table 50105 "NBK Key One"
+{
+    fields { field(1; No; Integer) { } field(5; Desc; Text[30]) { } }
+    keys { key(PK; No) { Clustered = true; } }
+}
+
+table 50118 "NBK IntPK KeyOne"
+{
+    fields { field(1; KeyField; Integer) { TableRelation = "NBK Key One"; } field(2; Info; Text[30]) { } }
+    keys { key(PK; KeyField) { Clustered = true; } }
+}
+
 table 50119 "NBK IntPK KeyFive NB"
 {
     fields { field(1; KeyField; Integer) { NotBlank = true; TableRelation = "NBK Key Five"; } field(2; Info; Text[30]) { } }

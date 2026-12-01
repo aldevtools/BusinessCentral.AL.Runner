@@ -56,6 +56,12 @@ codeunit 50150 "NBK RFN Tests"
     end;
 
     [Test]
+    procedure Neighbor_IntKeyToKeyOne()
+    begin
+        Check(Database::"NBK IntPK KeyOne", Database::"NBK Key One");
+    end;
+
+    [Test]
     procedure Neighbor_IntKeyNotBlankToKeyFive()
     begin
         Check(Database::"NBK IntPK KeyFive NB", Database::"NBK Key Five");
