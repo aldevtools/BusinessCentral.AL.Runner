@@ -140,7 +140,7 @@ impl Layers {
 /// builtins catalog. It cannot miss a crate, which a hash of source files can.
 pub fn runtime_build() -> [u8; 32] {
     static HASH: OnceLock<[u8; 32]> = OnceLock::new();
-    *HASH.get_or_init(|| build_identity(read_pinned(pin_running_executable()), process_nonce()))
+    *HASH.get_or_init(|| build_identity(hash_pinned(pin_running_executable()), process_nonce()))
 }
 
 /// The open file of the executable this process started from, kept from [`pin_running_executable`]. The hash of
@@ -219,9 +219,12 @@ impl FileStamp {
     }
 }
 
-/// All bytes of the pinned file, read from the handle (the file at its old path is not looked at). An error when the
-/// file changed in place since the pin, before or while it was read.
-fn read_pinned(pinned: &std::io::Result<PinnedFile>) -> std::io::Result<Vec<u8>> {
+/// The build hash of the pinned file ([`hash_build_bytes`] of its bytes), read from the handle (the file at its old
+/// path is not looked at). An error when the file changed in place since the pin, before or while it was read. The
+/// chunks are read and hashed one at a time per thread: the executable is never held in memory as a whole (al-runner
+/// issue 9761: a debug build of 200 MB read into one `Vec` left that much freed memory resident after the compile, and
+/// the memory check counted it).
+fn hash_pinned(pinned: &std::io::Result<PinnedFile>) -> std::io::Result<[u8; 32]> {
     let p = match pinned {
         Ok(p) => p,
         Err(e) => return Err(std::io::Error::new(e.kind(), e.to_string())),
@@ -233,28 +236,36 @@ fn read_pinned(pinned: &std::io::Result<PinnedFile>) -> std::io::Result<Vec<u8>>
         false => Ok(()),
     };
     unchanged()?;
-    let bytes = read_all_at(&p.file)?;
+    let len = p.stamp.len;
+    let per_chunk = (0..len.div_ceil(BUILD_HASH_CHUNK as u64))
+        .into_par_iter()
+        .map_init(Vec::new, |buf, i| {
+            let start = i * BUILD_HASH_CHUNK as u64;
+            buf.resize((len - start).min(BUILD_HASH_CHUNK as u64) as usize, 0);
+            read_exact_at(&p.file, buf, start)?;
+            Ok(Sha256::digest(&buf[..]).into())
+        })
+        .collect::<std::io::Result<Vec<[u8; 32]>>>()?;
     unchanged()?;
-    Ok(bytes)
+    Ok(combine_chunk_hashes(len, &per_chunk))
 }
 
-/// All bytes of `file`, each read at an explicit offset. The handle of [`PINNED_EXECUTABLE`] is shared by every thread,
-/// and a seek followed by a read through its one cursor lets another thread's read move the cursor in between: the
-/// first read then got no bytes (issue 9575).
-fn read_all_at(file: &std::fs::File) -> std::io::Result<Vec<u8>> {
+/// Fills `buf` from `file` at `offset`, an explicit offset per read. The handle of [`PINNED_EXECUTABLE`] is shared by
+/// every thread, and a seek followed by a read through its one cursor lets another thread's read move the cursor in
+/// between: the first read then got no bytes (issue 9575).
+fn read_exact_at(file: &std::fs::File, buf: &mut [u8], offset: u64) -> std::io::Result<()> {
     #[cfg(unix)]
-    use std::os::unix::fs::FileExt;
-    let mut bytes = Vec::new();
-    let mut chunk = vec![0u8; 1 << 16];
-    loop {
-        #[cfg(unix)]
-        let n = file.read_at(&mut chunk, bytes.len() as u64)?;
-        #[cfg(windows)]
-        let n = std::os::windows::fs::FileExt::seek_read(file, &mut chunk, bytes.len() as u64)?;
-        if n == 0 {
-            return Ok(bytes);
+    return std::os::unix::fs::FileExt::read_exact_at(file, buf, offset);
+    #[cfg(windows)]
+    {
+        let mut done = 0;
+        while done < buf.len() {
+            match std::os::windows::fs::FileExt::seek_read(file, &mut buf[done..], offset + done as u64)? {
+                0 => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+                n => done += n,
+            }
         }
-        bytes.extend_from_slice(&chunk[..n]);
+        Ok(())
     }
 }
 
@@ -266,13 +277,13 @@ fn process_nonce() -> u128 {
     now ^ (u128::from(std::process::id()) << 96)
 }
 
-/// The build hash of `bytes`, the running executable. Without it the key cannot say which build made an entry, and one
-/// value for every such build would let two builds read each other's entries (a program another build lowered): the
-/// value is then this process's own (`nonce`), so its entries are never read by another process. A miss, never a wrong
-/// program.
-fn build_identity(bytes: std::io::Result<Vec<u8>>, nonce: u128) -> [u8; 32] {
-    match bytes {
-        Ok(b) => hash_build_bytes(&b),
+/// The build hash: `hash`, the hash of the running executable ([`hash_pinned`]). Without it the key cannot say which
+/// build made an entry, and one value for every such build would let two builds read each other's entries (a program
+/// another build lowered): the value is then this process's own (`nonce`), so its entries are never read by another
+/// process. A miss, never a wrong program.
+fn build_identity(hash: std::io::Result<[u8; 32]>, nonce: u128) -> [u8; 32] {
+    match hash {
+        Ok(h) => h,
         Err(e) => Sha256::digest(format!("no executable ({e}), process {nonce:032x}").as_bytes()).into(),
     }
 }
@@ -289,9 +300,14 @@ pub fn hash_build_bytes(bytes: &[u8]) -> [u8; 32] {
         .par_chunks(BUILD_HASH_CHUNK)
         .map(|c| Sha256::digest(c).into())
         .collect();
+    combine_chunk_hashes(bytes.len() as u64, &per_chunk)
+}
+
+/// The SHA-256 over the length and the chunk hashes, in order: the last step of [`hash_build_bytes`].
+fn combine_chunk_hashes(len: u64, per_chunk: &[[u8; 32]]) -> [u8; 32] {
     let mut h = Sha256::new();
-    h.update((bytes.len() as u64).to_le_bytes());
-    for c in &per_chunk {
+    h.update(len.to_le_bytes());
+    for c in per_chunk {
         h.update(c);
     }
     h.finalize().into()
@@ -1021,7 +1037,7 @@ pub fn list_workspace(dir: &Path) -> Vec<(PathBuf, u64)> {
 mod build_identity_tests {
     use super::*;
 
-    fn unreadable() -> std::io::Result<Vec<u8>> {
+    fn unreadable() -> std::io::Result<[u8; 32]> {
         Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "No such file or directory",
@@ -1038,8 +1054,14 @@ mod build_identity_tests {
     #[test]
     fn with_the_executable_the_build_hash_is_the_hash_of_its_bytes() {
         let bytes = b"an executable".to_vec();
-        assert_eq!(build_identity(Ok(bytes.clone()), 1), hash_build_bytes(&bytes));
-        assert_eq!(build_identity(Ok(bytes.clone()), 2), hash_build_bytes(&bytes));
+        assert_eq!(
+            build_identity(Ok(hash_build_bytes(&bytes)), 1),
+            hash_build_bytes(&bytes)
+        );
+        assert_eq!(
+            build_identity(Ok(hash_build_bytes(&bytes)), 2),
+            hash_build_bytes(&bytes)
+        );
     }
 
     // Issue 8691: the file at the path is replaced after the process started (an upgrade); the identity stays the
@@ -1053,8 +1075,7 @@ mod build_identity_tests {
         let new = dir.path().join("alrunner.new");
         std::fs::write(&new, b"new build, longer").unwrap();
         std::fs::rename(&new, &path).unwrap();
-        let bytes = read_pinned(&pinned).unwrap();
-        assert_eq!(build_identity(Ok(bytes), 1), hash_build_bytes(b"old build"));
+        assert_eq!(build_identity(hash_pinned(&pinned), 1), hash_build_bytes(b"old build"));
     }
 
     // An overwrite in place (cp onto the file) changes the file the handle holds: no hash of the new bytes.
@@ -1065,11 +1086,11 @@ mod build_identity_tests {
         std::fs::write(&path, b"old build").unwrap();
         let pinned = std::fs::File::open(&path).and_then(PinnedFile::new);
         std::fs::write(&path, b"new build, longer").unwrap();
-        let bytes = read_pinned(&pinned);
-        assert!(bytes.is_err());
-        let a = build_identity(bytes, 1);
+        let hash = hash_pinned(&pinned);
+        assert!(hash.is_err());
+        let a = build_identity(hash, 1);
         assert_ne!(a, hash_build_bytes(b"new build, longer"));
-        assert_ne!(a, build_identity(read_pinned(&pinned), 2));
+        assert_ne!(a, build_identity(hash_pinned(&pinned), 2));
     }
 
     // Issue 8811: an overwrite in place with the same size that keeps the modification time (`cp -p` of a build of the
@@ -1092,7 +1113,7 @@ mod build_identity_tests {
             .set_modified(before)
             .unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), before);
-        assert!(read_pinned(&pinned).is_err());
+        assert!(hash_pinned(&pinned).is_err());
     }
 
     // The same size and a new modification time: no hash of the new bytes.
@@ -1104,32 +1125,47 @@ mod build_identity_tests {
         let pinned = std::fs::File::open(&path).and_then(PinnedFile::new);
         std::thread::sleep(Duration::from_millis(20));
         std::fs::write(&path, b"new build").unwrap();
-        assert!(read_pinned(&pinned).is_err());
+        assert!(hash_pinned(&pinned).is_err());
     }
 
     // Issue 9575: the pinned handle is one `File` that every caller shares, and the test threads read it at the same
-    // time (`runtime_build` in other tests). Each read gets all bytes, whatever the other threads do meanwhile.
+    // time (`runtime_build` in other tests). Each hash reads all bytes, whatever the other threads do meanwhile.
     #[test]
     fn concurrent_reads_of_one_pinned_file_each_get_all_bytes() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("alrunner");
-        let build: Vec<u8> = (0..1_000_000u32).map(|i| i as u8).collect();
+        // Three chunks, the last one short.
+        let build: Vec<u8> = (0..(2 * BUILD_HASH_CHUNK + 1000) as u32).map(|i| i as u8).collect();
         std::fs::write(&path, &build).unwrap();
+        let want = hash_build_bytes(&build);
         let pinned = std::fs::File::open(&path).and_then(PinnedFile::new);
         std::thread::scope(|s| {
             for _ in 0..8 {
                 s.spawn(|| {
                     for _ in 0..50 {
-                        assert!(read_pinned(&pinned).unwrap() == build, "a read lost bytes");
+                        assert_eq!(hash_pinned(&pinned).unwrap(), want, "a read lost bytes");
                     }
                 });
             }
         });
     }
 
+    // A file of no bytes has no chunks: the hash of the length alone, as for the bytes in memory.
+    #[test]
+    fn an_empty_pinned_file_hashes_like_no_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("alrunner");
+        std::fs::write(&path, b"").unwrap();
+        let pinned = std::fs::File::open(&path).and_then(PinnedFile::new);
+        assert_eq!(hash_pinned(&pinned).unwrap(), hash_build_bytes(&[]));
+    }
+
     #[test]
     fn the_pinned_running_executable_reads_the_test_binary() {
-        let bytes = read_pinned(pin_running_executable()).expect("the test binary reads itself");
-        assert_eq!(bytes, std::fs::read(std::env::current_exe().unwrap()).unwrap());
+        let hash = hash_pinned(pin_running_executable()).expect("the test binary reads itself");
+        assert_eq!(
+            hash,
+            hash_build_bytes(&std::fs::read(std::env::current_exe().unwrap()).unwrap())
+        );
     }
 }

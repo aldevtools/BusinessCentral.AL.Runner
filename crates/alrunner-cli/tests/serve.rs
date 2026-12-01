@@ -536,45 +536,90 @@ fn a_panic_in_a_test_is_reported_as_an_error_and_the_server_goes_on() {
     assert_eq!(s.until_summary().last().unwrap()["passed"], 1);
 }
 
-// Linux only: reads /proc, for the memory test below.
+// Linux only: reads /proc, for the memory test below. The value of `key` (`Threads:`, `RssAnon:` in kB) of the process.
 #[cfg(target_os = "linux")]
-fn rss_mb(pid: u32) -> u64 {
+fn proc_status(pid: u32, key: &str) -> u64 {
     let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
-    let kb: u64 = status
-        .lines()
-        .find_map(|l| l.strip_prefix("VmRSS:"))
-        .unwrap()
-        .split_whitespace()
-        .next()
-        .unwrap()
-        .parse()
-        .unwrap();
-    kb / 1024
+    let value = status.lines().find_map(|l| l.strip_prefix(key)).unwrap();
+    value.split_whitespace().next().unwrap().parse().unwrap()
 }
 
+/// The anonymous resident memory (MB) and the thread count of an idle server, once the compiles it dropped are freed.
+/// A dropped compile is freed on a thread of its own (`runtime::retire`), and on a loaded machine those threads run
+/// late: measured under load 40-120 on 32 cores, up to 33 of them waited at once and the resident memory rose with
+/// them, from 10 to 185 MB, then fell back to 54 MB once they ran (issue 9761). A sample taken then counted memory the
+/// server had already let go. The server is idle when its thread count stayed the same for one second and is at most
+/// `threads` (the count of an earlier idle point): no dropped compile waits that did not wait then.
+#[cfg(target_os = "linux")]
+fn idle_memory(pid: u32, threads: u64) -> (u64, u64) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    let (mut last, mut same) = (0, 0);
+    loop {
+        let now = proc_status(pid, "Threads:");
+        same = if now == last { same + 1 } else { 0 };
+        last = now;
+        if same >= 20 && now <= threads {
+            return (proc_status(pid, "RssAnon:") / 1024, now);
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the server has {now} threads after 120 s, idle it had {threads}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// A codeunit of `n` procedures: a compile that holds enough memory for the test below to see one kept per request.
+#[cfg(target_os = "linux")]
+fn bulk_codeunit(n: usize) -> String {
+    let mut s = String::from("codeunit 50101 \"Bulk\"\n{\n");
+    for p in 0..n {
+        s.push_str(&format!(
+            "    procedure P{p}(A: Integer; B: Text): Text\n    var\n        I: Integer;\n        T: Text;\n    begin\n        \
+             for I := 1 to A do\n            T += Format(I) + B;\n        if StrLen(T) > {p} then\n            \
+             exit(CopyStr(T, 1, {p}));\n        exit(T + 'p{p}');\n    end;\n\n"
+        ));
+    }
+    s.push_str("}\n");
+    s
+}
+
+// The bound, measured on a debug build under load 45-125 on 32 cores (issue 9761):
+// - six runs of this test binary: the idle memory after 50 requests was 9 MB below to 10 MB above the one after 10;
+// - with every dropped value kept instead (`runtime::retire` as `mem::forget`): 99 MB after 10 requests, 280 MB after
+//   50, about 4.5 MB per kept compile of these 800 procedures. Without the bulk codeunit a kept compile was too small
+//   to see (11 MB over 40 requests, as much as without the leak).
+// The run sets ALRUNNER_NO_INCREMENTAL=1, so the default incremental update path has no memory bound here.
+// 60 MB is six times the largest measured change and a third of what keeping each compile adds.
 #[test]
 #[cfg(target_os = "linux")]
 fn memory_stays_bounded_over_fifty_requests_that_change_the_source_every_time() {
     let d = tempfile::tempdir().unwrap();
     let a = app(d.path(), "many", MIXED);
-    let mut s = Server::start(&["--no-download", "--no-test-data"]);
+    let bulk = bulk_codeunit(800);
+    // mimalloc keeps freed pages resident until its purge delay runs out: purged at once, the resident memory is what
+    // the server holds. Without the incremental update, every changed file drops the compile and makes a new one.
+    let env = [("MIMALLOC_PURGE_DELAY", "0"), ("ALRUNNER_NO_INCREMENTAL", "1")];
+    let mut s = Server::start_with(&["--no-download", "--no-test-data"], &env);
     s.line();
     let pid = s.child.id();
-    let mut at_10 = 0;
+    let mut early = (0, u64::MAX);
     for i in 0..50 {
-        // A changed file every time: the compile is dropped and made again 50 times.
-        write(&a, "src/T.al", &format!("{MIXED}\n// request {i}\n"));
+        write(&a, "src/T.al", &format!("{MIXED}\n{bulk}\n// request {i}\n"));
         s.send(json!({"command": "runTests", "sourcePaths": [a]}));
         let lines = s.until_summary();
         assert_eq!(lines.last().unwrap()["total"], 2, "{lines:?}");
         if i == 9 {
-            at_10 = rss_mb(pid);
+            early = idle_memory(pid, u64::MAX);
         }
     }
-    let at_50 = rss_mb(pid);
+    // Two threads of slack: a pool that grows by one thread between the two windows is not a memory leak.
+    let late = idle_memory(pid, early.1 + 2);
     assert!(
-        at_50 < at_10 + 60,
-        "resident memory grew from {at_10} MB after 10 requests to {at_50} MB after 50"
+        late.0 < early.0 + 60,
+        "resident memory of the idle server grew from {} MB after 10 requests to {} MB after 50",
+        early.0,
+        late.0
     );
     s.send(json!({"command": "shutdown"}));
     s.line();
