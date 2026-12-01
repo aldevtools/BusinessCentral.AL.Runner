@@ -75,7 +75,7 @@ pub fn write_with_baseline(
     let count = |f: &dyn Fn(&Outcome) -> bool| suites.iter().flat_map(|s| &s.cases).filter(|c| f(c.outcome)).count();
     let total: usize = suites.iter().map(|s| s.cases.len()).sum();
     let failures = count(&|o| matches!(o, Outcome::Fail(_)));
-    let skipped = count(&|o| matches!(o, Outcome::NotRun(_)));
+    let skipped = count(&|o| matches!(o, Outcome::NotRun(_) | Outcome::Skipped(_)));
     let mut s = match dialect {
         Dialect::Oracle => format!(
             "<?xml version='1.0' encoding='utf-8'?>\n<testsuites tests=\"{total}\" failures=\"{failures}\" skipped=\"{skipped}\">\n"
@@ -114,7 +114,7 @@ pub fn write_with_baseline(
                 let not_run = suite
                     .cases
                     .iter()
-                    .filter(|c| matches!(c.outcome, Outcome::NotRun(_)))
+                    .filter(|c| matches!(c.outcome, Outcome::NotRun(_) | Outcome::Skipped(_)))
                     .count();
                 let more: String = suite
                     .properties
@@ -180,7 +180,7 @@ pub fn write_with_baseline(
                     esc(m),
                     esc(&c.stack)
                 )),
-                (_, Outcome::NotRun(m)) => s.push_str(&format!(
+                (_, Outcome::NotRun(m) | Outcome::Skipped(m)) => s.push_str(&format!(
                     "{head}>{props}<skipped message=\"{}\" /></testcase>\n",
                     esc(m)
                 )),
@@ -242,7 +242,7 @@ mod tests {
         let all = suites.iter().flat_map(|s| &s.cases);
         let total = all.clone().count();
         let failures = all.clone().filter(|c| matches!(c.outcome, Outcome::Fail(_))).count();
-        let skipped = all.filter(|c| matches!(c.outcome, Outcome::NotRun(_))).count();
+        let skipped = all.filter(|c| matches!(c.outcome, Outcome::NotRun(_) | Outcome::Skipped(_))).count();
         let mut s = format!(
             "<?xml version='1.0' encoding='utf-8'?>\n<testsuites tests=\"{total}\" failures=\"{failures}\" skipped=\"{skipped}\">\n"
         );
@@ -283,7 +283,7 @@ mod tests {
                         legacy_marks(c, legacy_esc_oracle),
                         legacy_esc_oracle(m)
                     )),
-                    Outcome::NotRun(m) => s.push_str(&format!(
+                    Outcome::NotRun(m) | Outcome::Skipped(m) => s.push_str(&format!(
                         "{head}>{}<skipped message=\"{}\" /></testcase>\n",
                         legacy_marks(c, legacy_esc_oracle),
                         legacy_esc_oracle(m)
@@ -345,7 +345,7 @@ mod tests {
         let (total, fail, not_run) = (
             all().count(),
             all().filter(|c| matches!(c.outcome, Outcome::Fail(_))).count(),
-            all().filter(|c| matches!(c.outcome, Outcome::NotRun(_))).count(),
+            all().filter(|c| matches!(c.outcome, Outcome::NotRun(_) | Outcome::Skipped(_))).count(),
         );
         let mut s = format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<testsuites tests=\"{total}\" failures=\"{fail}\" errors=\"0\" skipped=\"{not_run}\" time=\"{wall_s:.3}\">\n"
@@ -365,7 +365,7 @@ mod tests {
             let gn = suite
                 .cases
                 .iter()
-                .filter(|c| matches!(c.outcome, Outcome::NotRun(_)))
+                .filter(|c| matches!(c.outcome, Outcome::NotRun(_) | Outcome::Skipped(_)))
                 .count();
             s.push_str(&format!(
                 "  <testsuite name=\"{}\" tests=\"{}\" failures=\"{}\" errors=\"0\" skipped=\"{}\" time=\"{:.3}\">\n    <properties><property name=\"codeunit\" value=\"{}\" /></properties>\n",
@@ -404,7 +404,7 @@ mod tests {
                         legacy_esc_runner(&c.stack)
                     )),
                     // Issue 7625: a not-run test keeps its assumptions too (the replaced writer dropped them).
-                    Outcome::NotRun(m) => s.push_str(&format!(
+                    Outcome::NotRun(m) | Outcome::Skipped(m) => s.push_str(&format!(
                         "{head}>{props}<skipped message=\"{}\" /></testcase>\n",
                         legacy_esc_runner(m)
                     )),

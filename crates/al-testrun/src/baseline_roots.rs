@@ -37,7 +37,10 @@ pub(crate) struct RootRun<'a> {
     pub notes: &'a mut Vec<String>,
     /// The roots that stopped or were not run.
     pub stopped: &'a mut Vec<StoppedRoot>,
-    pub ran: usize,
+    /// The roots that ran to their end, and those that stopped, in any company (a root of an app's install session runs
+    /// once per company, so these are positions in `roots`, not runs: a count of runs passed the count of roots).
+    pub ran: BTreeSet<usize>,
+    pub stopped_roots: BTreeSet<usize>,
     pub steps_built: usize,
     pub step_failed: bool,
     /// The app whose install session holds a language or WorkDate the runner does not know, and why
@@ -49,6 +52,11 @@ pub(crate) struct RootRun<'a> {
 }
 
 impl RootRun<'_> {
+    /// How many roots ran to their end in every company they ran in (never more than there are roots).
+    pub(crate) fn roots_ran(&self) -> usize {
+        self.ran.difference(&self.stopped_roots).count()
+    }
+
     /// Runs root `k`.
     pub(crate) fn run_root(&mut self, session: &mut Session, k: usize) {
         let company_name = self.company_name.clone();
@@ -147,7 +155,7 @@ impl RootRun<'_> {
         session.set_company(company_name);
         match why {
             None => {
-                self.ran += 1;
+                self.ran.insert(k);
                 self.steps_built += usize::from(is_step);
                 session.commit_transaction();
             }
@@ -183,6 +191,7 @@ impl RootRun<'_> {
                         }
                     ));
                 }
+                self.stopped_roots.insert(k);
                 self.stopped.push(StoppedRoot {
                     tables,
                     kept: keep_prefix,

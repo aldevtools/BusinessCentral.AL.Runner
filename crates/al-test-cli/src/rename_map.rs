@@ -519,7 +519,7 @@ pub fn bump_lines(
                 match recorded(&r.new) {
                     Some(Outcome::Pass) => return None,
                     Some(Outcome::Fail(why)) => crate::not_passing::fail_reason(&why),
-                    Some(Outcome::NotRun(why)) => format!("not run: {}", al_testrun::refusals::clip(&why, 120)),
+                    Some(Outcome::NotRun(why) | Outcome::Skipped(why)) => format!("not run: {}", al_testrun::refusals::clip(&why, 120)),
                     None => "no outcome".to_string(),
                 }
             };

@@ -144,9 +144,9 @@ pub fn classify(without: Option<&Outcome>, with: Option<&Outcome>, reached: bool
             }
         }
         (Some(Fail(_)), Some(Pass)) => Class::NewlyPassing,
-        (Some(Pass | Fail(_)), Some(NotRun(_)) | None) => Class::NewlyRefused,
-        (Some(NotRun(_)) | None, Some(Pass | Fail(_))) => Class::NewlyRuns,
-        (Some(NotRun(_)) | None, Some(NotRun(_)) | None) => Class::NotVerified,
+        (Some(Pass | Fail(_)), Some(NotRun(_) | Skipped(_)) | None) => Class::NewlyRefused,
+        (Some(NotRun(_) | Skipped(_)) | None, Some(Pass | Fail(_))) => Class::NewlyRuns,
+        (Some(NotRun(_) | Skipped(_)) | None, Some(NotRun(_) | Skipped(_)) | None) => Class::NotVerified,
     }
 }
 
@@ -321,7 +321,7 @@ fn side_of(r: Option<&TestResult>) -> Side {
     let (outcome, message) = match &r.outcome {
         Outcome::Pass => ("pass", None),
         Outcome::Fail(m) => ("fail", Some(m.clone())),
-        Outcome::NotRun(m) => ("not run", Some(m.clone())),
+        Outcome::NotRun(m) | Outcome::Skipped(m) => ("not run", Some(m.clone())),
     };
     Side {
         outcome,
@@ -570,13 +570,13 @@ fn outcome_word(r: Option<&TestResult>) -> String {
     match r.outcome {
         Outcome::Pass => format!("pass{flag}"),
         Outcome::Fail(_) => "fail".into(),
-        Outcome::NotRun(_) => "not run".into(),
+        Outcome::NotRun(_) | Outcome::Skipped(_) => "not run".into(),
     }
 }
 
 fn message(r: Option<&TestResult>) -> Option<&str> {
     match r.map(|r| &r.outcome) {
-        Some(Outcome::Fail(m) | Outcome::NotRun(m)) => Some(m),
+        Some(Outcome::Fail(m) | Outcome::NotRun(m) | Outcome::Skipped(m)) => Some(m),
         _ => None,
     }
 }

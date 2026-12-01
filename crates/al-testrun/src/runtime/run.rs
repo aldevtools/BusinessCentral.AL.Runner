@@ -815,6 +815,7 @@ fn run_codeunit_inner(
                         ))));
                     }
                     // No row carries the assumption here: the skipped codeunit has none (`test-codeunit-onrun-rows`).
+                    scratch.no_rows = true;
                     return Err(Vec::new());
                 }
                 Err(_) => {}
@@ -977,10 +978,9 @@ fn run_codeunit_inner(
                         let changes_from = session.store_mut().change_counter();
                         // The session language and WorkDate a refusal while the test runs puts back.
                         let carried = session.carried_state();
-                        // A runner codeunit's OnBeforeTestRun that answers false skips the method: no body, no row
-                        // (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1; ADR-059's Skipped
-                        // outcome is not built yet).
-                        let mut reset = runner.before_or_skip(session, obj, routine, &mut skipped);
+                        // A runner codeunit's OnBeforeTestRun that answers false skips the method: no body, no row on BC
+                        // (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1); `accounted.rs` lists it as not run.
+                        let mut reset = runner.before_or_skip(session, obj, routine, (&mut skipped, scratch));
                         // `random.librarySeed` of a stability run (ADR-058, owner decision 2) or `--seed-library`
                         // (ADR-061): after codeunit 130301, the runner calls Microsoft's own `LibraryRandom.SetSeed(n)` with
                         // the variant's seed, else the one derived from the run seed.

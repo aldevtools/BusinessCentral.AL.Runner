@@ -76,6 +76,9 @@ pub enum Outcome {
     Fail(String),
     /// The runtime could not run the case: compile-time unsupported, or no runtime yet.
     NotRun(String),
+    /// The test was skipped as BC skips it, and BC writes no result row for it (the test runner's OnBeforeTestRun answered
+    /// false, corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun; ADR-058 decision 1). Not a pass, a failure or a refusal.
+    Skipped(String),
 }
 
 /// A test: its codeunit id and procedure name.
