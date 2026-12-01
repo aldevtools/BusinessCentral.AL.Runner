@@ -335,6 +335,7 @@ codeunit 61879 "NC R3 RecRef Copy"
     begin
         R.Open(Database::"NC Log");
         R.Insert();
+        R2.Open(Database::"NC Log");
         R2.Copy(R);
         V := R2.Field(1).Value();
         if Format(V) = '0' then
