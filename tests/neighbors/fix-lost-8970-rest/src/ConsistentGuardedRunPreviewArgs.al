@@ -1047,13 +1047,28 @@ codeunit 88469 "GRV Preview Handler"
     var
         CommitPrevented: Boolean;
 
+    // The steps 'ymod', 'yins' and 'yget' (not in the corpus cells): the local runs Modify, Insert or Get after its Init, before its
+    // own mark, while GRV X's mark is held.
     procedure PreventCommit()
     var
         Y: Record "GRV Y";
+        Mode: Codeunit "GRV Mode";
     begin
         if CommitPrevented then
             exit;
         Y.Init();
+        if Mode.GetSteps().Contains('ymod') then begin
+            Y.Id := 1;
+            Y.Name := 'y1';
+            Y.Modify();
+        end;
+        if Mode.GetSteps().Contains('yins') then begin
+            Y.Id := 77;
+            Y.Name := 'y77';
+            Y.Insert();
+        end;
+        if Mode.GetSteps().Contains('yget') then
+            Y.Get(1);
         Y.Consistent(false);
         CommitPrevented := true;
     end;
@@ -2076,6 +2091,54 @@ codeunit 88466 "GRV Tests"
         Observer: Codeunit "Probe Observer";
     begin
         LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,wpre,blf,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_OtherSetterModifyBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,ymod,pcloc,item,deferred,blf,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_OtherSetterInsertBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,yins,pcloc,item,deferred,blf,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_OtherSetterGetBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,yget,pcloc,item,deferred,blf,bl,err');
         Observer.Expect('run end|text', 'END');
         Observer.Expect('run end|code', 'TestWrapped:Dialog');
         Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');

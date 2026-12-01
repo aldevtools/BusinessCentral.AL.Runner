@@ -44,6 +44,7 @@ codeunit 88490 "Partner Post Subscriber"
     var
         ReadRecord: Boolean;
         ReadHeader: Boolean;
+        ReadFields: Boolean;
         Calls: Integer;
 
     procedure SetReadRecord(NewReadRecord: Boolean)
@@ -55,6 +56,12 @@ codeunit 88490 "Partner Post Subscriber"
     procedure SetReadHeader(NewReadHeader: Boolean)
     begin
         ReadHeader := NewReadHeader;
+    end;
+
+    // With ReadFields it reads a field of the run's own record and takes a RecordRef of it: reads, no use.
+    procedure SetReadFields(NewReadFields: Boolean)
+    begin
+        ReadFields := NewReadFields;
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Purch.-Post", 'OnAfterPostInvoiceLines', '', false, false)]
@@ -69,8 +76,17 @@ codeunit 88490 "Partner Post Subscriber"
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Purch.-Post", 'OnAfterPostInvoiceLinesHeader', '', false, false)]
     local procedure OnAfterPostInvoiceLinesHeader(var PurchHeader: Record "Purchase Header")
+    var
+        RecRef: RecordRef;
+        ReadName: Text;
     begin
         Calls += 1;
+        if ReadFields then begin
+            ReadName := PurchHeader.Name;
+            RecRef.GetTable(PurchHeader);
+            if RecRef.IsTemporary() or (ReadName = 'no header') then
+                Error('no header');
+        end;
         if ReadHeader then
             if PurchHeader.Count() = 0 then
                 Error('no header');
@@ -123,6 +139,63 @@ codeunit 88491 "Partner Purchase Tests"
         DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,evt,bl,err');
         UnbindSubscription(Subscriber);
         ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    // The variable that sets a mark of another table than the lifted one (GRV Y, marked while GRV X's mark is held) runs
+    // Modify, Insert or Get before its own mark: refused, as on main; its Init() alone is the deep cell above.
+    [Test]
+    procedure Standin_Doc_Invoice_OtherSetterModifyBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,ymod,pcloc,item,deferred,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_OtherSetterInsertBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,yins,pcloc,item,deferred,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_OtherSetterGetBeforeMark()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,yget,pcloc,item,deferred,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    // A partner subscriber reads a field of the run's own record and takes a RecordRef of it while a mark is held: a read is no
+    // use, so the run is served, flagged.
+    [Test]
+    procedure Standin_Doc_Invoice_PartnerSubscriberReadsFields()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Subscriber.SetReadFields(true);
+        BindSubscription(Subscriber);
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,evh,bl,err');
+        UnbindSubscription(Subscriber);
+        Subscriber.SetReadFields(false);
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Post_PartnerSubscriberReadsFields()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Subscriber.SetReadFields(true);
+        BindSubscription(Subscriber);
+        DeepCell(Observer, 'PostDeepInvoice', 'direct,seqstop,commit,commit,deferred,blf,evh,ferr');
+        UnbindSubscription(Subscriber);
+        Subscriber.SetReadFields(false);
+        ExpectDeepPost(Observer);
     end;
 
     // The two exact sets of record methods and buffer writes of the marking variable that the Microsoft tests measure (the preview

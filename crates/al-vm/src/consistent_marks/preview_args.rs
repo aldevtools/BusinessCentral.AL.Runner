@@ -455,19 +455,19 @@ impl Session {
             }
         };
         let mut other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
-        // The variables that set the marks of this lift shape inside the run (the lifted marks and the end mark of their
-        // table) ran no use of their own before their first mark in the evidence (the deep cells' holders mark first; the
-        // Microsoft tests' G/L Entry global runs its uses after its mark, `PURCHASE_MARKER_USES`): `other_uses` holds what
-        // such a variable ran before its mark, which no cell measures and the text does not name. The marks held before the
-        // run started (other tables) are not set inside it.
+        // The variables that set the marks this run ends with (the lifted marks and the open ones; all set inside the run,
+        // `start.marks` is empty) ran no use of their own before their first mark in the evidence, but `Init()` of those of a
+        // table other than the lifted one (GRV Y of the deep cells, `Y.Init()` while X's mark is held; the Microsoft tests'
+        // G/L Entry global runs its uses after its mark, `PURCHASE_MARKER_USES`): `other_uses` holds what such a variable ran
+        // before its mark, which the text does not name beyond that `Init()`.
         if let (Lifted::EachBySetter { .. }, Some(first)) = (lifted, start.lifted.first()) {
-            let setters: Vec<_> = start
-                .lifted
-                .iter()
-                .chain(self.tx.open.inconsistent.iter().filter(|m| m.table == first.table))
-                .map(|m| m.by.as_ptr())
-                .collect();
-            if start.other_uses.is_some_and(|u| u.of(&setters) != OtherUse::None) {
+            let marks = start.lifted.iter().chain(self.tx.open.inconsistent.iter());
+            let (lifted_table, other_tables): (Vec<_>, Vec<_>) = marks.partition(|m| m.table == first.table);
+            let vars = |ms: Vec<&ConsistentMark>| ms.iter().map(|m| m.by.as_ptr()).collect::<Vec<_>>();
+            if start
+                .other_uses
+                .is_some_and(|u| u.of(&vars(lifted_table)) != OtherUse::None || u.beyond_init(&vars(other_tables)))
+            {
                 other_use = other_use.max(OtherUse::Unnamed);
             }
         }

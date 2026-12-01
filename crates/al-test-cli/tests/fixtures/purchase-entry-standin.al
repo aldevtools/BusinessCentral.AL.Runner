@@ -1051,13 +1051,28 @@ codeunit 88469 "GRV Preview Handler"
     var
         CommitPrevented: Boolean;
 
+    // The steps 'ymod', 'yins' and 'yget' (not in the corpus cells): the local runs Modify, Insert or Get after its Init, before its
+    // own mark, while GRV X's mark is held.
     procedure PreventCommit()
     var
         Y: Record "GRV Y";
+        Mode: Codeunit "GRV Mode";
     begin
         if CommitPrevented then
             exit;
         Y.Init();
+        if Mode.GetSteps().Contains('ymod') then begin
+            Y.Id := 1;
+            Y.Name := 'y1';
+            Y.Modify();
+        end;
+        if Mode.GetSteps().Contains('yins') then begin
+            Y.Id := 77;
+            Y.Name := 'y77';
+            Y.Insert();
+        end;
+        if Mode.GetSteps().Contains('yget') then
+            Y.Get(1);
         Y.Consistent(false);
         CommitPrevented := true;
     end;
