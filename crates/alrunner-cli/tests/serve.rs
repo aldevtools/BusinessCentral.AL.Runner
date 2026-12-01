@@ -589,6 +589,7 @@ fn bulk_codeunit(n: usize) -> String {
 // - with every dropped value kept instead (`runtime::retire` as `mem::forget`): 99 MB after 10 requests, 280 MB after
 //   50, about 4.5 MB per kept compile of these 800 procedures. Without the bulk codeunit a kept compile was too small
 //   to see (11 MB over 40 requests, as much as without the leak).
+// The run sets ALRUNNER_NO_INCREMENTAL=1, so the default incremental update path has no memory bound here.
 // 60 MB is six times the largest measured change and a third of what keeping each compile adds.
 #[test]
 #[cfg(target_os = "linux")]
@@ -612,7 +613,8 @@ fn memory_stays_bounded_over_fifty_requests_that_change_the_source_every_time() 
             early = idle_memory(pid, u64::MAX);
         }
     }
-    let late = idle_memory(pid, early.1);
+    // Two threads of slack: a pool that grows by one thread between the two windows is not a memory leak.
+    let late = idle_memory(pid, early.1 + 2);
     assert!(
         late.0 < early.0 + 60,
         "resident memory of the idle server grew from {} MB after 10 requests to {} MB after 50",
