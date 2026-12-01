@@ -1574,8 +1574,7 @@ impl Session {
                 ));
             }
         };
-        Self::by_value_ref_runs("FieldRef", method, &rec)?;
-        Self::appended_key_ref_op("FieldRef", method, &rec)?;
+        Self::by_value_ref_runs("FieldRef", method, &rec).and(Self::appended_key_ref_op("FieldRef", method, &rec))?;
         let t = self.table(&rec)?;
         let field = &t.fields[pos];
         match method {
