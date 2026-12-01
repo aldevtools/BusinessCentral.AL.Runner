@@ -1,10 +1,11 @@
-// One test per neighbor of the xRec gate of corpus PR 1812 (`insert_delete_xrec.rs` `Session::placement_measured`), of the
-// cross-app trigger order (`ext_validate_order.rs` `Session::ext_triggers_in_order`) and of a subscriber's own call of a table
-// procedure (`Session::insert_delete_proc_xrec`): measured shapes (extensions in a dependency app with one or two triggers, a
-// mixed pair across apps, DeleteAll(true) with SetFilter, Insert and Delete across apps, the subscriber's read before a write)
-// and the shapes that keep main's answer (another filter form, five extensions, a table trigger that writes xRec, Modify across
-// apps, two extensions of one app next to another app's, the subscriber's read after a write). The Microsoft tables (Customer,
-// Reason Code) are left to the corpus cells: Base Application does not compile under the neighbor check's memory cap.
+// One test per neighbor of the xRec gate (`insert_delete_xrec.rs` `Session::placement_measured`), of the cross-app trigger
+// order (`ext_validate_order.rs` `Session::ext_triggers_in_order`) and of a subscriber's own call of a table procedure
+// (`Session::insert_delete_proc_xrec`). Every table of the dependency app here has an extension in that same app: no cell of
+// corpus PRs 1794, 1802 or 1812 has a table and its extension in one dependency app (corpus PR 1812 adds that cell), so every
+// test keeps main's answer: xRec, the trigger order (main's id order) and the subscriber's procedure call. The measured
+// placements are in the neighbor apps xrec-insert-delete, xrec-insert-delete-review-r2 and xrec-insert-delete-review-r5. The
+// Microsoft tables (Customer, Reason Code) are left to the corpus cells: Base Application does not compile under the neighbor
+// check's memory cap.
 
 codeunit 51010 "NXP Tests"
 {
@@ -188,9 +189,10 @@ codeunit 51015 "NXP Order Tests"
 {
     Subtype = Test;
 
-    // Cross-app order: the dependency's extension runs before the neighbor app's (lower id) on Insert and Delete.
+    // The table and one extension in the dependency app, the other extension in the app under test with a lower id: no order
+    // cell has an extension in the table's own app, so main's id order runs, unflagged (review round 5, H2).
     [Test]
-    procedure Order_Insert_DepBeforeMain()
+    procedure Order_Insert_ExtInTableApp()
     var
         Lib: Codeunit "NXP Test Lib";
         Row: Record "NXP Order";
@@ -200,11 +202,11 @@ codeunit 51015 "NXP Order Tests"
         Row."Entry No." := 1;
         Log.Start();
         Row.Insert(true);
-        Lib.Check('D.I;M.I;');
+        Lib.Check('M.I;D.I;');
     end;
 
     [Test]
-    procedure Order_Delete_DepBeforeMain()
+    procedure Order_Delete_ExtInTableApp()
     var
         Lib: Codeunit "NXP Test Lib";
         Row: Record "NXP Order";
@@ -215,7 +217,7 @@ codeunit 51015 "NXP Order Tests"
         Row.Insert(false);
         Log.Start();
         Row.Delete(true);
-        Lib.Check('D.D;M.D;');
+        Lib.Check('M.D;D.D;');
     end;
 
     // Modify is not measured: main's id order.
@@ -255,7 +257,7 @@ codeunit 51016 "NXP SubRead Tests"
 {
     Subtype = Test;
 
-    // A subscriber calls a table procedure on its Rec: the fields at the call.
+    // A subscriber calls a table procedure on its Rec: main's xRec (the table and its extension in one dependency app).
     [Test]
     procedure SubRead_Insert_Direct()
     var

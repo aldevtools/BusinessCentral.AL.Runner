@@ -1,5 +1,6 @@
 // A dependency app of the neighbor app (not Microsoft's, given to the runner as a package): tables with table extensions
-// that declare only some insert and delete triggers, as in corpus PR 1812 (XApp A and B), and the log they write to.
+// in this same app that declare only some insert and delete triggers (corpus PR 1812 has the tables in XApp A and the
+// extensions in XApp B: the same app is not measured, so main's answer runs), and the log they write to.
 
 codeunit 51030 "NXP Log"
 {

@@ -139,7 +139,7 @@ impl Session {
     pub(crate) fn ext_triggers_in_order(&self, t: &TableDef, name: &str) -> Triggers {
         let mut triggers = self.ext_triggers(t, name);
         self.note_same_app_ext_order(t, name, &triggers);
-        if let Some(order) = self.cross_app_order(name, &triggers)
+        if let Some(order) = self.cross_app_order(t, name, &triggers)
             && order != triggers
         {
             assume(Assumption::CrossAppTableExtTriggerOrder);
@@ -148,16 +148,22 @@ impl Session {
         triggers
     }
 
-    /// `triggers` in the measured cross-app order of [`Self::ext_triggers_in_order`], or `None` (main's id order).
-    fn cross_app_order(&self, name: &str, triggers: &[(usize, usize)]) -> Option<Triggers> {
+    /// `triggers` in the measured cross-app order of [`Self::ext_triggers_in_order`], or `None` (main's id order). Every app
+    /// of an order cell is known, outside Microsoft's apps and not the table's app (XApp B, C, D and the test app; XApp A,
+    /// which holds the tables, declares no extension).
+    fn cross_app_order(&self, t: &TableDef, name: &str, triggers: &[(usize, usize)]) -> Option<Triggers> {
         let program = &self.engine.program;
         let app = |&(o, _): &(usize, usize)| program.objects[o].app as usize;
+        let table_app = program.objects[t.object as usize].app as usize;
         let mut apps: Vec<usize> = triggers.iter().map(app).collect();
         apps.sort_unstable();
         apps.dedup();
+        let app_as_measured =
+            |&a: &usize| program.apps.get(a).is_some() && !self.of_microsoft_app(a as u32) && a != table_app;
         let measured = MEASURED_CROSS_APP_TRIGGERS.contains(&name)
             && (2..=MOST_CROSS_APPS).contains(&apps.len())
-            && apps.len() == triggers.len();
+            && apps.len() == triggers.len()
+            && apps.iter().all(app_as_measured);
         if !measured {
             return None;
         }

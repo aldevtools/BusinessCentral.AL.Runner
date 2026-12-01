@@ -1,9 +1,1 @@
 # key	entry
-NXP Order Tests::Order_Delete_DepBeforeMain	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1812 DepSame3_*, PR 1802 Multi3_*/Multi4_*)
-NXP Order Tests::Order_Insert_DepBeforeMain	ASSUMED cross-app-table-ext-trigger-order (corpus PR 1812 DepSame3_*, PR 1802 Multi3_*/Multi4_*)
-NXP SubRead Tests::SubRead_Delete_AfterEventDirect	ASSUMED xrec-insert-delete-call (corpus PR 1802 Multi4_*_Subscribers)
-NXP SubRead Tests::SubRead_Insert_Direct	ASSUMED xrec-insert-delete-call (corpus PR 1802 Multi4_*_Subscribers)
-NXP Tests::Own_DeleteAll_SetFilterRange	ASSUMED xrec-insert-delete-call (corpus PR 1812 DepBI_DeleteAll_True)
-NXP Tests::Own_Delete_OneTrigger	ASSUMED xrec-insert-delete-call (corpus PR 1812 XRecPartialDepTests.al)
-NXP Tests::Own_Insert_MixedPair	ASSUMED xrec-insert-delete-call (corpus PR 1812 XRecPartialDepTests.al)
-NXP Tests::Own_Insert_SubscriberWrites	ASSUMED xrec-insert-delete-call (corpus PR 1812 *_SubscriberWrites)
