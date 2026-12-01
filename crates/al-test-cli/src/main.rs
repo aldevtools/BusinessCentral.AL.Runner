@@ -1565,8 +1565,7 @@ fn run_version_inner(
     // fixture D, which the main app does not depend on), in CI's order, then the main app (corpus
     // `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`).
     let corpus_deps = publish_dirs(root, cfg, &version.suites)?;
-    // So the apps under test install in that order, also two that do not depend on each other (`install::InstallView`).
-    al_test_cli::host::set_publish_order_known(true);
+    // The apps install in that order where they do not depend on each other (`install::InstallView`, ADR-082 decision 2).
     let main_app = corpus_deps.len();
     let mut app_dirs = corpus_deps.clone();
     app_dirs.push(root.join(&cfg.corpus_app));
