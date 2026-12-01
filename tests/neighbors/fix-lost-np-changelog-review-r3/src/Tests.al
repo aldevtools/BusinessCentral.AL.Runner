@@ -342,3 +342,51 @@ codeunit 61879 "NC R3 RecRef Copy"
             Error('no key');
     end;
 }
+
+codeunit 61880 "NC R3 Metadata"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure AppendsThenReadsTheTableName()
+    var
+        L: Record "NC Log";
+    begin
+        L.Insert();
+        if L.IsTemporary() or (L.TableName() = '') then
+            Error('metadata');
+    end;
+}
+
+codeunit 61881 "NC R3 Copy Buffer"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure AppendsThenCopiesTheBuffer()
+    var
+        L: Record "NC Log";
+        C: Record "NC Log";
+    begin
+        L.Insert();
+        C.Copy(L);
+        if C.TableName() = '' then
+            Error('metadata');
+    end;
+}
+
+codeunit 61882 "NC R3 Clear Buffer"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure AppendsThenClearsTheBuffer()
+    var
+        L: Record "NC Log";
+    begin
+        L.Insert();
+        Clear(L);
+        if L.TableName() = '' then
+            Error('metadata');
+    end;
+}
