@@ -675,8 +675,7 @@ fn run_codeunit_inner(
     // An open that ended with a retry (`install::Reopen::after`, which names the cases) starts the codeunit again from a
     // new session, opened the other way. Each retry sets one more flag, so this ends.
     while let Some(next) = opened.as_ref().err().and_then(|not| reopen.after(not)) {
-        reopen = next;
-        session = start.again(scratch, moved.as_ref());
+        (reopen, session) = (next, start.again(scratch, moved.as_ref()));
         opened = start.open(&mut session, scratch, &perturb, reopen);
     }
     let (skipped_installs, (company_open, company_open_marks)) = match opened {
