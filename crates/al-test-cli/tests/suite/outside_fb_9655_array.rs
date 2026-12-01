@@ -1,8 +1,9 @@
-//! The corpus probe of the item of al-runner issue 9655 on a field control bound to an array element (corpus pull request 1693,
-//! open: tests/al-language/pages/currpage/ListNewLineExtraCodeCodedArrayElementControl.al:691-871, measured on BC 29.1, 7 of 7
-//! green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
-//! pages/code_inserted_coded.rs `coded_array_element_binding`), a read-only field control bound to `Extra[1]`. The probe and
-//! the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
+//! The corpus probe of the item of al-runner issue 9655 on a field control bound to an array element (corpus pull
+//! request 1693, merged at 787bf7de, not pinned yet:
+//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedArrayElementControl.al:691-871, measured on BC 29.1, 7 of
+//! 7 green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
+//! pages/code_inserted_coded.rs `coded_array_element_binding`), a read-only field control bound to `Extra[1]`. The
+//! probe and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{
     ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedArrayElementControl,

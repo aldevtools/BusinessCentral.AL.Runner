@@ -1278,14 +1278,15 @@ impl Session {
         }
     }
 
-    /// Whether field control `control` of page `object` is bound, read-only, to an element of an array variable of the page at a
-    /// constant index, as the controls of ListNewLineExtraCodeCodedArrayElementControl.al are (corpus pull request 1693, open,
-    /// al-runner issue 9655), in a shape the cells measure, by equality (review of al-runner PR 9693, 2026-11-30 16:19Z):
-    /// `Extra[1]` of an `array[2] of Text`, with CaptionClass `ExtraCaption[1]` :691 or without :705, the element set in
-    /// OnAfterGetRecord :719, with a ToolTip :775; `Extra[1]` of an `array[2] of Text[30]` with that CaptionClass :789, :803; and
-    /// `Extra[1]` to `Extra[19]` of an `array[30] of Text[30]`, each with CaptionClass `ExtraCaption[n]` :859. The CaptionClass is
-    /// the element at the same index of an array of the same type. A comparison of the element, an array of Decimal, `Extra[2]`
-    /// of two elements, an index outside the array, three elements, Text[250] and `Extra[20]` of thirty are the neighbors
+    /// Whether field control `control` of page `object` is bound, read-only, to an element of an array variable of the
+    /// page at a constant index, as the controls of ListNewLineExtraCodeCodedArrayElementControl.al are (corpus pull
+    /// request 1693, merged at 787bf7de, not pinned yet, al-runner issue 9655), in a shape the cells measure, by
+    /// equality (review of al-runner PR 9693, 2026-11-30 16:19Z): `Extra[1]` of an `array[2] of Text`, with
+    /// CaptionClass `ExtraCaption[1]` :691 or without :705, the element set in OnAfterGetRecord :719, with a ToolTip
+    /// :775; `Extra[1]` of an `array[2] of Text[30]` with that CaptionClass :789, :803; and `Extra[1]` to `Extra[19]`
+    /// of an `array[30] of Text[30]`, each with CaptionClass `ExtraCaption[n]` :859. The CaptionClass is the element at
+    /// the same index of an array of the same type. A comparison of the element, an array of Decimal, `Extra[2]` of two
+    /// elements, an index outside the array, three elements, Text[250] and `Extra[20]` of thirty are the neighbors
     /// (ReviewNeighbors.al, IndexNeighbors.al). A page with such a control runs under
     /// `list-new-line-extra-code-coded-array-element-control` from its open on.
     pub(super) fn coded_array_element_binding(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
