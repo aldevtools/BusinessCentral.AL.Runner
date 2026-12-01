@@ -348,7 +348,8 @@ impl Session {
         let shown = self.shown_sent.get() == Some((self.commits, false));
         if (sends, measured, unsent, shown) == (true, false, true, false) && !self.take_main_numbering() {
             return Err(Signal::unsupported(format!(
-                "a {method:?} of {} that sends rows the open transaction inserted, in a shape no probe measured, after a read showed a row version a send gave: main's numbering would show that row another value",
+                "a {} of {} that sends rows the open transaction inserted, in a shape no probe measured, after a read showed a row version a send gave: main's numbering would show that row another value",
+                method.name(),
                 t.name
             )));
         }
