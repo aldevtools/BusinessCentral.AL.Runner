@@ -109,6 +109,22 @@ fn the_pin_is_required() {
     assert!(!dir.path().join("calls").exists(), "ran without a pin");
 }
 
+/// The pull request step never closes: an aborted awaiting run (an error and no `pending-serve` line) and a BLOCK
+/// verdict for the id of an open area issue (review round 2, scenarios A and B) leave every issue open.
+#[test]
+fn an_aborted_run_or_a_block_verdict_closes_no_issue() {
+    let block = "assumption `p` (al-runner #1, waiting since 2026-11-01): the pin contradicts the assumption: fix the \
+code. Awaited test(s) that end otherwise than on real BC: \"PAGE X\"/One.\ncontradicted-by-pin p\n";
+    for output in ["error: could not compile the awaited tests\n", block] {
+        let dir = tempfile::tempdir().unwrap();
+        let (code, out) = run_on(dir.path(), &["--pin", PIN], output);
+        assert_eq!(code, 0, "{out}");
+        let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap_or_default();
+        assert!(!calls.contains("issue close"), "{calls}");
+        assert!(!out.contains("closed"), "{out}");
+    }
+}
+
 #[test]
 fn a_dry_run_only_prints() {
     let dir = tempfile::tempdir().unwrap();
