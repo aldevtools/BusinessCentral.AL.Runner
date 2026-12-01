@@ -96,7 +96,7 @@ impl ConsistentMark {
     /// The addresses (`Weak::as_ptr`) of the variables that called `Consistent(false)` on this mark: the setter, and the
     /// variable that marked it again when one did.
     pub(crate) fn markers(&self) -> impl Iterator<Item = *const RefCell<RecordState>> + '_ {
-        let again = (self.state == MarkState::MarkedAgainByAnother).then(|| self.again_by.as_ptr());
+        let again = (self.state == MarkState::MarkedAgainByAnother).then_some(self.again_by.as_ptr());
         std::iter::once(self.by.as_ptr()).chain(again)
     }
 
