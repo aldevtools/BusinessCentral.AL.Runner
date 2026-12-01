@@ -42,8 +42,12 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option
 /// also once a method touched it (`handle_of` then wrote a null, `JsonCell::lazy_token_null`).
 fn assigned(v: &Value) -> bool {
     match v {
-        Value::Library(K::JsonObject | K::JsonArray | K::JsonValue, _) => true,
-        Value::Library(_, h) => matches!(&*h.borrow(), LibraryValue::Json(c) if !c.lazy_token_null),
+        Value::Library(kind, h) => match &*h.borrow() {
+            // Every kind: a JsonValue that `AsValue` took from an untouched or touched token shares its handle and mark.
+            LibraryValue::Json(c) => !c.lazy_token_null,
+            LibraryValue::Empty => matches!(kind, K::JsonObject | K::JsonArray | K::JsonValue),
+            _ => false,
+        },
         _ => false,
     }
 }
@@ -282,6 +286,14 @@ mod tests {
         assert_eq!(list_search_equal(&t, &t.clone()).unwrap(), None);
         assert_eq!(list_search_equal(&null_token, &t).unwrap(), None);
         assert_eq!(list_search_equal(&t, &null_token).unwrap(), None);
+        // The JsonValue `AsValue` hands out shares the token's handle and its mark.
+        let Value::Library(_, h) = &t else { unreachable!() };
+        let as_value = Value::Library(K::JsonValue, h.clone());
+        assert_eq!(list_search_equal(&as_value, &as_value.clone()).unwrap(), None);
+        assert_eq!(
+            list_search_equal(&child("null", K::JsonValue), &as_value).unwrap(),
+            None
+        );
         // Two read null tokens stay served (the cell is an assignment, not a touch).
         assert_eq!(
             list_search_equal(&null_token, &child("null", K::JsonToken)).unwrap(),

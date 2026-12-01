@@ -194,6 +194,41 @@ codeunit 50483 "NLJ Neighbors"
         Check(Format(L.IndexOf(T)), '1');
     end;
 
+    // Review of PR 9804 round 3: AsValue of a never-assigned token hands out the token's handle, null and mark included.
+    [Test]
+    procedure Value_AsValueOfUnassignedToken_SameHandle_StillRefused()
+    var
+        L: List of [JsonValue];
+        T: JsonToken;
+        V: JsonValue;
+    begin
+        V := T.AsValue();
+        L.Add(V);
+        Check(Format(L.Contains(V)), 'Yes');
+    end;
+
+    [Test]
+    procedure Value_AsValueOfUnassignedToken_AgainstReadNull_StillRefused()
+    var
+        L: List of [JsonValue];
+        N: JsonValue;
+        T: JsonToken;
+    begin
+        N.ReadFrom('null');
+        L.Add(N);
+        Check(Format(L.IndexOf(T.AsValue())), '1');
+    end;
+
+    [Test]
+    procedure Value_AsValueOfUnassignedToken_TwoCalls_StillRefused()
+    var
+        L: List of [JsonValue];
+        T: JsonToken;
+    begin
+        L.Add(T.AsValue());
+        Check(Format(L.Contains(T.AsValue())), 'Yes');
+    end;
+
     [Test]
     procedure Value_UndefinedSameHandle_StillRefused()
     var
