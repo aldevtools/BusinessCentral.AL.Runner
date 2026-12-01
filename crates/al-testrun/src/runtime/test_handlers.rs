@@ -223,7 +223,7 @@ impl Handlers {
                         case: case.to_string(),
                         // corpus:"LT BI HS Pass"/BiTs_Z_Rows: Success() is false in every Before callback.
                         success: success.unwrap_or(false),
-                        success_assumed: success.is_none() && h.default,
+                        success_unmeasured: cb == Callback::BeforeCase && h.default,
                         skip: None,
                     }));
                     Value::Library(kind, cell)

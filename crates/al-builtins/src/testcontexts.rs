@@ -77,10 +77,13 @@ fn th_empty_text_of(r: Option<&mut Value>) -> Out {
 // ACContexts.al:131 (codeunit 77546): `Format(Ctx.Success())` of a fresh variable is 'No'.
 fn th_success(_: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> Out {
     // corpus:"LT BI HS Pass"/BiTs_Z_Rows (codeunit 81599): No in every Before callback, Yes in the After callbacks of a passing
-    // procedure or case (also corpus:"LT BI TF Tests"/BiTf_D_Observe, corpus:"LT BI DD Only"/Rows2).
-    if let Some((b, assumed)) = handed(&mut r, |c| (c.success, c.success_assumed)) {
-        if assumed {
-            crate::assumptions::assume(crate::assumptions::Assumption::TestHandlerDefaultBeforeSuccess);
+    // procedure or case (also corpus:"LT BI TF Tests"/BiTf_D_Observe, corpus:"LT BI DD Only"/Rows2); of a default handler, No
+    // in OnBeforeTestCodeunitRun and OnBeforeTestProcedureRun (corpus:"LT BI HS Pass"/BiTs_Z_Zz_DefaultHandlerSuccess).
+    if let Some((b, unmeasured)) = handed(&mut r, |c| (c.success, c.success_unmeasured)) {
+        if unmeasured {
+            return crate::native::unsupported(
+                "TestHandlerContext.Success() in OnBeforeTestCaseRun of a default handler (not pinned, al-runner issue 7181)",
+            );
         }
         return Ok(Value::Boolean(b));
     }

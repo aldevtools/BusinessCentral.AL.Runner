@@ -1978,9 +1978,9 @@ pub struct HandlerContext {
     /// Whether the test passed, in the After callbacks; false in every Before callback
     /// (corpus:"LT BI HS Pass"/BiTs_Z_Rows, al-runner issue 7181).
     pub success: bool,
-    /// A Before callback of a default handler: its `success` (false) rests on assumption
-    /// `test-handler-default-before-success` (the corpus pins it for a `TestHandlers` handler only).
-    pub success_assumed: bool,
+    /// OnBeforeTestCaseRun of a default handler: no corpus test reads Success there (corpus:"LT BI HS Pass"/
+    /// BiTs_Z_Zz_DefaultHandlerSuccess pins the Before codeunit and Before procedure callbacks of a default handler only).
+    pub success_unmeasured: bool,
     /// The reason of a `Skip` call in this callback.
     pub skip: Option<String>,
 }

@@ -507,9 +507,9 @@ impl<'a> Checker<'a> {
     }
 
     /// AL0133 for a local codeunit variable that implements the interface, passed as the one argument of a bare call of
-    /// `object`'s procedure to its `var` parameter of that interface type `param` (the assumption
-    /// `codeunit-to-var-interface`: must-not-compile 3833-codeunit-to-var-interface-parameter.al:1, 16, 18, 22, 24, 26 on corpus
-    /// pull request 1564: from a procedure of codeunit D3833, no `with` around, a bare call of D3833's own `Take`).
+    /// `object`'s procedure to its `var` parameter of that interface type `param` (must-not-compile
+    /// 3833-codeunit-to-var-interface-parameter.al:1, 16, 18, 22, 24, 26: from a procedure of codeunit D3833, no `with`
+    /// around, a bare call of D3833's own `Take`). Every other shape is not judged and compiles as before.
     /// True when it reported.
     pub(crate) fn al_codeunit_to_var_interface(
         &mut self,
@@ -551,7 +551,6 @@ impl<'a> Checker<'a> {
         if !implements {
             return false;
         }
-        let _rests_on = al_builtins::assumptions::Assumption::CodeunitToVarInterface;
         let (c, n) = (&self.ws.objects[obj].name, &self.ws.objects[iface].name);
         let message = format!("Argument 1: cannot convert from 'Codeunit \"{c}\"' to 'var Interface \"{n}\"'");
         self.diag(sc, arg, "AL0133", message);

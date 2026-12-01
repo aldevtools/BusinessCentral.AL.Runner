@@ -643,18 +643,13 @@ codeunit 50151 T
     )
 }
 
-// Review of PR 7840, MED 3: the read of Success in a Before callback of a default handler rests on assumption
-// test-handler-default-before-success. The handler instance lives for the whole codeunit, so the value can reach every later
-// test: every test from the read on is flagged, a read in OnBeforeTestCodeunitRun flags them all.
+// A default handler reading Success in OnBeforeTestCodeunitRun or OnBeforeTestProcedureRun is pinned
+// (corpus:"LT BI HS Pass"/BiTs_Z_Zz_DefaultHandlerSuccess): the read flags no test.
 #[test]
-fn a_default_handler_reading_success_in_a_before_callback_flags_every_test_it_can_reach() {
-    use al_testrun::assumptions::Assumption::TestHandlerDefaultBeforeSuccess as A;
-    let flagged = |hits: &[(String, Vec<al_testrun::assumptions::Assumption>)]| -> Vec<String> {
-        hits.iter()
-            .filter(|(_, h)| h.contains(&A))
-            .map(|(n, _)| n.clone())
-            .collect()
-    };
-    assert_eq!(flagged(&hits_of(&success_reader(true), "T")), ["T1", "T2", "T3"]);
-    assert_eq!(flagged(&hits_of(&success_reader(false), "T")), ["T2", "T3"]);
+fn a_default_handler_reading_success_in_a_before_callback_flags_no_test() {
+    for in_codeunit_callback in [true, false] {
+        let hits = hits_of(&success_reader(in_codeunit_callback), "T");
+        assert_eq!(hits.len(), 3, "{hits:?}");
+        assert!(hits.iter().all(|(_, h)| h.is_empty()), "{hits:?}");
+    }
 }
