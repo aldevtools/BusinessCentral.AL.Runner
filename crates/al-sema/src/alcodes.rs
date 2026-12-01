@@ -34,7 +34,11 @@ use al_syntax::{SyntaxKind, SyntaxNode, ast};
 pub const IMPLEMENTED: &[(&str, &str)] = &[
     (
         "AL0582",
-        "a codeunit that `implements` an interface and declares no plain procedure of a body-less member's name and shape: the member of the interface or of an interface it extends; `local` and `TryFunction` procedures do not count (`Scope('Cloud')` does); another parameter count, `var`, `temporary` or one of six measured scalar pairs differs for certain (alcodes/interface_extends.rs; cases 0050, 0322, 0323, 1768, 3896-3921; assumption `interface-multi-extends` for the lists)",
+        "a codeunit that `implements` an interface and declares no plain procedure of a body-less member's name and shape: the member of the interface or of an interface it extends; `local` and `TryFunction` procedures do not count (`Scope('Cloud')` does); another parameter count, `var`, `temporary` or one of six measured scalar pairs differs for certain, and for a family with a list of bases another Text or Code length (alcodes/interface_extends.rs; cases 0050, 0322, 0323, 1768, 3896-3921; assumption `interface-multi-extends` for the lists)",
+    ),
+    (
+        "AL0831",
+        "a `TryFunction` procedure for an interface member that returns Boolean (alcodes/interface_extends.rs; cases 1384, 1752, 3920)",
     ),
     (
         "AL0587",

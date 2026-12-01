@@ -76,24 +76,153 @@ const DEFAULTS: &str = "interface PDA { procedure Req(): Integer; procedure Opt(
     interface PDB { procedure Other(): Integer; } interface PDBoth extends PDA, PDB { } \
     codeunit 50000 Omits implements PDBoth { procedure Req(): Integer begin exit(1); end; procedure Other(): Integer begin exit(2); end; } ";
 
-/// Probe header of corpus pull request 1786 (IxMultiExtendsDefaults.al): a default member the codeunit omits, called through
-/// a variable of the DERIVED interface, raises an uncatchable CLR exception on BC 29; through a base variable it works.
+/// Whether a call in the program runs a default body for a codeunit that omits the member (a `DEFAULT_BODY` target).
+fn serves_a_default(l: &Lowered) -> bool {
+    format!("{:?}", l.program.objects).contains(&format!(", {})", al_ir::walk::DEFAULT_BODY))
+}
+
+fn lower_one(src: &str) -> Lowered {
+    let (_, l) = lower_files(&[("i.al", src)], false);
+    assert!(l.al_diagnostics.is_empty(), "{:?}", l.al_diagnostics);
+    l
+}
+
+/// Probe header of IxMultiExtendsDefaults.al (assumption `interface-multi-extends`): a default member the codeunit omits,
+/// called through a variable of the DERIVED interface, raises an uncatchable CLR exception on BC 29 when a base has a default
+/// member; through a base variable it works. The omitting codeunit is left off the targets, so only a call on its instance
+/// refuses when it runs; the call is not refused as a whole.
 #[test]
-fn an_omitted_default_member_called_through_the_derived_interface_is_refused() {
-    let src = format!("{DEFAULTS} codeunit 50001 U {{ procedure Run() var D: Interface PDBoth; begin D.Opt(); end; }}");
-    let (_, l) = lower_files(&[("i.al", &src)], false);
-    assert!(
-        reasons(&l).iter().any(|r| r.contains("derived interface")),
-        "{:?}",
-        reasons(&l)
-    );
+fn an_omitted_default_member_called_through_the_derived_interface_leaves_the_codeunit_off() {
+    let l = lower_one(&format!("{DEFAULTS} codeunit 50001 U {{ procedure Run() var D: Interface PDBoth; begin D.Opt(); end; }}"));
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert!(!serves_a_default(&l));
 }
 
 #[test]
 fn an_omitted_default_member_called_through_the_base_interface_is_served() {
-    let src = format!("{DEFAULTS} codeunit 50001 U {{ procedure Run() var D: Interface PDA; begin D.Opt(); end; }}");
-    let (_, l) = lower_files(&[("i.al", &src)], false);
+    let l = lower_one(&format!("{DEFAULTS} codeunit 50001 U {{ procedure Run() var D: Interface PDA; begin D.Opt(); end; }}"));
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert!(serves_a_default(&l));
+}
+
+/// Review round 2, HIGH 1: the header says the crash holds for a default member of the derived interface itself and of an
+/// interface that extends the derived one, whenever a base has a default member.
+#[test]
+fn an_omitted_own_or_chain_default_member_is_left_off_when_a_base_has_a_default_member() {
+    let own = DEFAULTS.replace("interface PDBoth extends PDA, PDB { }", "interface PDBoth extends PDA, PDB { procedure Own(): Integer begin exit(7); end; }");
+    let l = lower_one(&format!("{own} codeunit 50001 U {{ procedure Run() var D: Interface PDBoth; begin D.Own(); end; }}"));
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert!(!serves_a_default(&l), "own default through the derived interface");
+    let chain = format!(
+        "{DEFAULTS} interface PDChain extends PDBoth {{ procedure ChainDef(): Integer begin exit(8); end; }} \
+         codeunit 50002 ChainOmits implements PDChain {{ procedure Req(): Integer begin exit(1); end; procedure Other(): Integer begin exit(2); end; }} \
+         codeunit 50001 U {{ procedure Run() var C: Interface PDChain; begin C.ChainDef(); end; }}"
+    );
+    let l = lower_one(&chain);
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert!(!serves_a_default(&l), "chain default through the chain interface");
+}
+
+const OWN: &str = "interface RA { procedure ReqA(): Integer; } interface RB { procedure ReqB(): Integer; } \
+    interface ROwn extends RA, RB { procedure Own(): Integer begin exit(this.ReqA() + this.ReqB()); end; } \
+    codeunit 50000 OwnOmits implements ROwn { procedure ReqA(): Integer begin exit(1); end; procedure ReqB(): Integer begin exit(2); end; } ";
+
+/// IxMultiExtendsDefaults.al cells `OwnDefault_BasesHaveOnlyRequiredMembers_*`: with default members only in the derived
+/// interface the omitted default works, and its body calls the members of the bases through `this` (`OwnCall`).
+#[test]
+fn an_own_default_whose_bases_have_only_required_members_is_served_and_calls_the_bases_through_this() {
+    let l = lower_one(&format!("{OWN} codeunit 50001 U {{ procedure Run() var D: Interface ROwn; begin D.Own(); end; }}"));
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert!(serves_a_default(&l));
+}
+
+/// A `this` call of a member of a base in a default body of an interface that extends ONE base is not measured: it keeps
+/// main's refusal.
+#[test]
+fn a_this_call_of_a_base_member_with_one_base_keeps_mains_refusal() {
+    let src = "interface SA { procedure ReqA(): Integer; } interface SOwn extends SA { procedure Own(): Integer begin exit(this.ReqA()); end; } \
+        codeunit 50000 Omits implements SOwn { procedure ReqA(): Integer begin exit(1); end; } \
+        codeunit 50001 U { procedure Run() var D: Interface SOwn; begin D.Own(); end; }";
+    let l = lower_one(src);
+    assert!(reasons(&l).iter().any(|r| r.contains("without a receiver")), "{:?}", reasons(&l));
+}
+
+/// Review round 2, HIGH 3: the shapes the header of IxMultiExtends.al lists as "not measured, so a runner must refuse".
+#[test]
+fn the_unmeasured_collection_and_variant_shapes_of_a_list_family_are_refused() {
+    for body in [
+        "L.Add(B); L.Get(1).First();",
+        "M.Add(1, B); M.Get(1).Second();",
+        "V := B;",
+        "LB.Add(B); foreach B in LB do B.First();",
+        "LB.Add(B); LB.Set(1, B);",
+        "LV.Add(B);",
+    ] {
+        let l = lower_one(&format!(
+            "{IFACES} codeunit 50101 Impl implements IBoth {{ procedure First() begin end; procedure Second() begin end; }} \
+             codeunit 50102 User {{ procedure Run() var B: Interface IBoth; L: List of [Interface IFirst]; LB: List of [Interface IBoth]; \
+             M: Dictionary of [Integer, Interface IBoth]; V: Variant; LV: List of [Variant]; begin {body} end; }}"
+        ));
+        assert!(!reasons(&l).is_empty(), "{body}: served");
+    }
+}
+
+/// IxMultiExtends.al `Derived_AsParameterReturnValueAndListItem` and IxMultiExtendsShapes.al of the same name: `Add`,
+/// `Get(Index, var Item)` and `Count` of a List of the derived interface or of a base, filled from the derived interface.
+#[test]
+fn the_measured_list_methods_of_a_list_family_are_served() {
+    let l = lower_one(&format!(
+        "{IFACES} codeunit 50101 Impl implements IBoth {{ procedure First() begin end; procedure Second() begin end; }} \
+         codeunit 50102 User {{ procedure Run() var B: Interface IBoth; I: Interface IFirst; L: List of [Interface IFirst]; LB: List of [Interface IBoth]; \
+         begin L.Add(B); L.Get(1, I); I.First(); LB.Add(B); LB.Get(1, B); B.Second(); if LB.Count() = 1 then; end; }}"
+    ));
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    assert!(assumes(&l));
+}
+
+/// IxMultiExtendsDefaults.al header: a List holding the derived interface of a family with default members is not measured.
+#[test]
+fn a_list_of_a_family_with_default_members_is_refused() {
+    let l = lower_one(&format!(
+        "{DEFAULTS} codeunit 50001 U {{ procedure Run() var D: Interface PDBoth; L: List of [Interface PDBoth]; Om: Codeunit Omits; begin D := Om; L.Add(D); end; }}"
+    ));
+    assert!(!reasons(&l).is_empty());
+}
+
+fn dep_apps(dep: &str, main: &str) -> Lowered {
+    use crate::workspace::{AppKind, AppSource};
+    let app = |id: &str, deps: &[&str], src: &str| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps.iter().map(|d| d.to_string()).collect(),
+        files: vec![(format!("{id}.al"), src.to_string())],
+    };
+    let ws = Workspace::load_apps(
+        vec![app("main", &["dep"], main), app("dep", &[], dep)],
+        vec![AppKind::Workspace, AppKind::Dependency],
+        &Default::default(),
+    );
+    let members = crate::members::build(&ws);
+    let checked = crate::check::check(&ws, &members, &al_builtins::catalog::Catalog::load());
+    lower_with_positions(&ws, &members, &checked, false)
+}
+
+/// IxMultiExtends.al header: an interface that extends an interface of another app is measured only without default members
+/// (cell `BaseFromAnotherApp`); with a default member in the family it is refused.
+#[test]
+fn a_base_from_another_app_is_served_without_default_members_and_refused_with_them() {
+    let dep = "interface XFirst { procedure First(): Integer; }";
+    let main = |own: &str| {
+        format!(
+            "interface XSecond {{ procedure Second(): Integer; }} interface XBoth extends XFirst, XSecond {{ {own} }} \
+             codeunit 50000 XImpl implements XBoth {{ procedure First(): Integer begin exit(1); end; procedure Second(): Integer begin exit(2); end; }} \
+             codeunit 50001 U {{ procedure Run() var X: Interface XBoth; I: Codeunit XImpl; begin X := I; X.First(); end; }}"
+        )
+    };
+    let l = dep_apps(dep, &main(""));
+    assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
+    let l = dep_apps(dep, &main("procedure Own(): Integer begin exit(3); end;"));
+    assert!(reasons(&l).iter().any(|r| r.contains("another app")), "{:?}", reasons(&l));
 }
 
 #[test]

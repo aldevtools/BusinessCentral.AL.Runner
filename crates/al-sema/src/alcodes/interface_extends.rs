@@ -20,15 +20,18 @@
 //!   a body, that the codeunit does not declare as a plain procedure of the same shape. The member is named with the
 //!   interface the codeunit lists. A procedure that is `local` or a `TryFunction` does not count (`Scope('Cloud')` does;
 //!   `Scope('OnPrem')` is AL0922, case 1377; must-not-compile 0050, 0322, 0323, 1768, 3919 of the corpus; the multi-base cases are in the corpus pull
-//!   request of the assumption). Two shapes differ for certain: another parameter count, `var` or `temporary`, and one of
-//!   the six measured scalar pairs of a parameter or of the return value. Any other difference is no difference (not
-//!   measured: it keeps compiling).
+//!   request of the assumption). Two shapes differ for certain: another parameter count, `var` or `temporary`, one of
+//!   the six measured scalar pairs of a parameter or of the return value, and, for an interface of a family with a list
+//!   of bases, Text or Code of another length (case 3918; a missing length is a value of its own). Any other difference
+//!   is no difference (not measured: it keeps compiling);
+//! - AL0831 `The method 'M' is not supported as the implementation for the interface method because it is a try
+//!   function.`: a try function for a member that returns Boolean (cases 1384, 1752, 3920); without a return value it is
+//!   AL0582 (3919).
 //!
 //! Only interfaces and codeunits of the workspace apps are judged; an interface of a dependency has no source here.
 
 use super::{offset_of, push};
 use crate::workspace::{Diagnostic, ObjKind, Resolution, Workspace};
-use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, ast};
 
 /// The diagnostics of interface or codeunit `oi` (see the module).
@@ -76,12 +79,7 @@ fn signatures(ws: &Workspace, i: usize) -> Vec<Sig> {
         .collect()
 }
 
-/// The assumption the interface rules rest on (every shape measured is a multi-base one or the single-base redeclaration
-/// of the same corpus pull request).
-const RESTS_ON: Assumption = Assumption::InterfaceMultiExtends;
-
 fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
-    let _ = RESTS_ON;
     let file = ws.objects[oi].file;
     let at = offset_of(obj.syntax());
     let own = ws.objects[oi].name.clone();
@@ -256,13 +254,29 @@ fn implementations(ws: &Workspace, oi: usize, out: &mut Vec<Diagnostic>) {
         if family.iter().any(|&j| ws.is_dependency(j)) {
             continue;
         }
+        let lengths = ws.interface_multi_extends(i);
         for &j in &family {
             for member in ast::routines_in(ws.object_ast(j).syntax()) {
-                if member.body().is_some()
-                    || routines
-                        .iter()
-                        .any(|r| r.name().eq_ignore_ascii_case(&member.name()) && counts_as(r, &member))
-                {
+                let named: Vec<&ast::Routine> = routines
+                    .iter()
+                    .filter(|r| r.name().eq_ignore_ascii_case(&member.name()))
+                    .collect();
+                if member.body().is_some() || named.iter().any(|r| counts_as(r, &member, lengths)) {
+                    continue;
+                }
+                // Cases 1384, 1752, 3920: a try function for a member that returns Boolean is AL0831 (and not AL0582).
+                if let Some(r) = named.iter().find(|r| try_function(r) && type_key(member.return_type()) == "boolean") {
+                    push(
+                        out,
+                        ws,
+                        file,
+                        offset_of(r.syntax()),
+                        "AL0831",
+                        format!(
+                            "The method '{}' is not supported as the implementation for the interface method because it is a try function.",
+                            r.name()
+                        ),
+                    );
                     continue;
                 }
                 push(
@@ -284,15 +298,18 @@ fn implementations(ws: &Workspace, oi: usize, out: &mut Vec<Diagnostic>) {
 }
 
 /// Whether procedure `r` of a codeunit implements interface procedure `member` of its name: a plain procedure without a
-/// shape that differs for certain (see the module).
-fn counts_as(r: &ast::Routine, member: &ast::Routine) -> bool {
+/// shape that differs for certain (see the module). `lengths`: the interface is of a family with a list of bases.
+fn counts_as(r: &ast::Routine, member: &ast::Routine, lengths: bool) -> bool {
     // `Scope('Cloud')` implements (IxMultiExtendsShapes.al, pull request 1786); `Scope('OnPrem')` is AL0922 (cases 1377,
     // 3921), which is not reported here.
-    let plain = !r.is_local() && r.attributes().all(|a| !a.name().eq_ignore_ascii_case("TryFunction"));
-    plain && !differs_for_certain(r, member)
+    !r.is_local() && !try_function(r) && !differs_for_certain(r, member, lengths)
 }
 
-fn differs_for_certain(r: &ast::Routine, member: &ast::Routine) -> bool {
+fn try_function(r: &ast::Routine) -> bool {
+    r.attributes().any(|a| a.name().eq_ignore_ascii_case("TryFunction"))
+}
+
+fn differs_for_certain(r: &ast::Routine, member: &ast::Routine, lengths: bool) -> bool {
     let (a, b): (Vec<_>, Vec<_>) = (r.params().collect(), member.params().collect());
     if a.len() != b.len() {
         return true;
@@ -315,9 +332,12 @@ fn differs_for_certain(r: &ast::Routine, member: &ast::Routine) -> bool {
         ("integer", "biginteger"),
     ];
     let base = |t: Option<ast::TypeRef>| type_key(t).split('[').next().unwrap_or("").to_string();
+    // Case 3918, for a family with a list of bases: Text or Code of another length on each side (a missing length is a
+    // value of its own) differs. No case measures it for an interface without a list in its family.
     let known_other = |x: Option<ast::TypeRef>, y: Option<ast::TypeRef>| {
-        let (p, q) = (base(x), base(y));
+        let (p, q) = (base(x.clone()), base(y.clone()));
         MEASURED.iter().any(|&(m, n)| (p == m && q == n) || (p == n && q == m))
+            || (lengths && p == q && (p == "text" || p == "code") && type_key(x) != type_key(y))
     };
     a.iter().zip(&b).any(|(x, y)| known_other(x.type_ref(), y.type_ref()))
         || match (r.return_type(), member.return_type()) {

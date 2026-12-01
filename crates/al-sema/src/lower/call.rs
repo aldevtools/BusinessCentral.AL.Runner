@@ -682,6 +682,7 @@ impl Lowerer<'_> {
                 if al_builtins::native::lookup(&id).is_none() {
                     return Err(format!("builtin {id} is not implemented"));
                 }
+                self.multi_extends_builtin(&id, receiver_node.as_ref(), args)?;
                 let sig = self
                     .catalog
                     .by_id(&id)

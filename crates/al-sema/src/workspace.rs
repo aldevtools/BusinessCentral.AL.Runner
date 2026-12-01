@@ -878,6 +878,13 @@ impl Workspace {
             .any(|k| self.iface_base.get(&k).is_some_and(|b| b.len() >= 2))
     }
 
+    /// Whether interface `i` declares a member with a body (a default member, runtime 18).
+    pub fn interface_has_default_member(&self, i: usize) -> bool {
+        ast::routines_in(self.object_ast(i).syntax())
+            .iter()
+            .any(|r| r.body().is_some())
+    }
+
     /// Interface `i` and every interface that extends it, directly or through others.
     pub fn interface_family(&self, i: usize) -> Vec<usize> {
         let mut out = vec![i];

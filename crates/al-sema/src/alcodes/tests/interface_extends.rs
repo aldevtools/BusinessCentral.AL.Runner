@@ -87,6 +87,49 @@ fn a_local_or_try_function_member_is_still_al0582() {
     assert_eq!(codes(&[tf]), vec!["AL0582".to_string()]);
 }
 
+/// Cases 1384, 1752 and 3920: a try function for a member that returns Boolean is AL0831, not AL0582; the text is the
+/// cases' text.
+#[test]
+fn a_try_function_for_a_member_that_returns_boolean_is_al0831() {
+    let one = "interface IA { procedure First(): Boolean; } codeunit 50000 Impl implements IA { [TryFunction] procedure First() begin end; }";
+    let list = "interface IA { procedure First(): Boolean; } interface IB { procedure Second(): Text; } interface ID extends IA, IB { } \
+        codeunit 50000 Impl implements ID { [TryFunction] procedure First() begin end; procedure Second(): Text begin end; }";
+    for src in [one, list] {
+        assert_eq!(codes(&[src]), vec!["AL0831".to_string()], "{src}");
+        let m = messages(src);
+        assert!(
+            m.iter().any(|t| t == "AL0831 The method 'First' is not supported as the implementation for the interface method because it is a try function."),
+            "{m:?}"
+        );
+    }
+}
+
+/// Case 3918: for an interface of a family with a list of bases, another Text or Code length of a parameter or of the
+/// return value is AL0582 ("the length counts"), a missing length being its own value.
+#[test]
+fn another_text_or_code_length_in_a_list_family_is_al0582() {
+    for (member, imp) in [
+        ("First(): Code[20]", "First(): Code[10]"),
+        ("First(): Text[10]", "First(): Text[20]"),
+        ("First(): Text", "First(): Text[30]"),
+        ("First(): Text[30]", "First(): Text"),
+        ("First(A: Text[10]): Text", "First(A: Text): Text"),
+    ] {
+        let src = format!(
+            "interface IA {{ procedure {member}; }} interface IB {{ procedure Second(): Text; }} interface ID extends IA, IB {{ }} \
+             codeunit 50000 Impl implements ID {{ procedure {imp} begin end; procedure Second(): Text begin end; }}"
+        );
+        assert_eq!(codes(&[&src]), vec!["AL0582".to_string()], "{member} / {imp}");
+    }
+}
+
+/// No case measures a length difference for an interface without a list in its family: it keeps compiling (main).
+#[test]
+fn another_text_length_without_a_list_family_keeps_compiling() {
+    let src = "interface IA { procedure First(A: Text[10]): Text; } codeunit 50000 Impl implements IA { procedure First(A: Text): Text begin end; }";
+    assert!(codes(&[src]).is_empty(), "{:?}", codes(&[src]));
+}
+
 #[test]
 fn bases_that_differ_by_var_compile_and_one_base_with_a_var_difference_is_no_al0867() {
     // Case 3902: `First(var A: Integer)` and `First(A: Integer)` in two bases compile (AL0868 does not fire).
