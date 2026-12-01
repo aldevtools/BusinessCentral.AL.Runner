@@ -409,6 +409,15 @@ fn observed_not_run(
     refused
 }
 
+/// The skip rests on what the runner's step ran through (its trigger, the Test Method Line rows a kept login cache
+/// served): the Skipped row `accounted.rs` adds keeps those marks, noted under the method's name.
+fn keep_skip_marks(hits: &mut Vec<(String, Vec<Assumption>)>, method: &str) {
+    let marks = al_builtins::assumptions::take_hits();
+    if !marks.is_empty() {
+        hits.push((method.to_string(), marks));
+    }
+}
+
 /// The tables `watched` and those of `skipped_installs` (`skipped_install_tables`), for the store's watch.
 fn with_skipped<'a>(
     watched: impl Iterator<Item = &'a u32>,
@@ -1218,12 +1227,7 @@ fn run_codeunit_inner(
             };
             if skipped {
                 session.store_mut().watch(Default::default());
-                // The skip rests on what the runner's step ran through (its trigger, the Test Method Line rows a kept
-                // login cache served): the Skipped row `accounted.rs` adds keeps those marks.
-                let marks = al_builtins::assumptions::take_hits();
-                if !marks.is_empty() {
-                    hits.push((routine.name.clone(), marks));
-                }
+                keep_skip_marks(hits, &routine.name);
                 continue;
             }
             session.test_method_ended();
