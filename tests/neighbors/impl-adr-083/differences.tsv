@@ -1,0 +1,7 @@
+# key	entry	version
+# Same on both: A_Refused and D_RefusedAfterRefusedTest keep their own refusal; ARS After Failed Test::B (after a failed, not refused, test) and ARS After Refused Install::TouchesAnotherTable (no install table) stay clean passes.
+ARS After Refused Function::B_PassAfterRefusedTest	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARS After Refused Install::ReadsTheInstallTable	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARS After Refused OnRun::PassAfterRefusedOnRun	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARS After Refused Test::B_PassAfterRefusedTest	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARS After Refused Test::C_FailAfterRefusedTest	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
