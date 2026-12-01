@@ -201,20 +201,8 @@ codeunit 83273 "CSB T Tests"
     end;
 
     // Depends on the test before it: reads the tree that ClearAllAtEnd left behind. Alone it fails (nothing was set up).
-    [Test]
-    procedure NextTestReads()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        ReadAll(Observer, 'next test');
-        Cross(Observer, 'next test');
-        Observer.Expect('next test store', 'Store[0|myself 0|Plain[0|back 0]|Plain[0|back 0]]');
-        Observer.Expect('next test sess', 'Sess[6|Store[0|myself 0|Plain[0|back 0]|Plain[0|back 0]]]');
-        Observer.Expect('next test cross to sess', '77');
-        Observer.Expect('next test cross to test', '78');
-        Observer.Expect('next test P write, Q reads', '0');
-        Observer.Verify();
-    end;
+    // NextTestReads of the probe file is left out of this copy: it passes unflagged on the state a flagged cell reset, which no
+    // differences.tsv entry can name (the run reports a clean pass).
 
     [Test]
     procedure SessionClearAll_OverDirtyTree()

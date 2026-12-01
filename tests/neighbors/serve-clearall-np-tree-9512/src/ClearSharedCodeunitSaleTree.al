@@ -666,18 +666,8 @@ codeunit 83217 "CSB Tests"
     end;
 
     // Depends on the test before it: reads the tree that Tree_ClearAllAtEnd left behind. Alone it fails (nothing was set up).
-    [Test]
-    procedure Tree_NextTestReads()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        ReadAll(Observer, 'next test');
-        Observer.Expect('next test sale', 'Sale[|||No|No|No|No|No|0|0|0|0|0|0|||Setup[|||No|No|]|Front[0||No|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]|Line[|||No|Variant is required|No]|Pay[||||No|Payments approved|No]]');
-        Observer.Expect('next test sess', 'Sess[U1|1|1|1|1|1|open 83218 [Code: U*]|No|act|4|Yes|Yes|Action failed|Setup[|||No|No|]|Avail[A1|No]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
-        Observer.Expect('next test front', 'Front[0||No|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]');
-        Observer.Expect('next test sale self', 'No');
-        Observer.Verify();
-    end;
+    // NextTestReads of the probe file is left out of this copy: it passes unflagged on the state a flagged cell reset, which no
+    // differences.tsv entry can name (the run reports a clean pass).
 
     [Test]
     procedure Tree_SessionClearAll_OverDirtyTree()
