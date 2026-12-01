@@ -2644,5 +2644,6 @@ mod namespaced_receiver;
 mod own_caption;
 mod report_column_source;
 mod report_parent_field;
+mod return_type_namespace;
 mod type_before_rec_field;
 mod unknown_object_literal;
