@@ -59,3 +59,34 @@ fn a_push_to_main_uploads_the_main_binary_the_neighbor_job_fetches() {
     assert!(upload.contains("path: target/release/al-runner"));
     assert!(read("tools/neighbor-diff.sh").contains("artifacts?name=al-runner-main-$1"));
 }
+
+/// The head binary the job builds for the neighbor apps is uploaded as `al-runner-<commit>`, the commit being the merge
+/// commit the pull request run checks out (`github.sha`), with a file naming that commit, its tree and its parents (main
+/// first, the pull request head second). The local edge gate downloads it instead of building the same tree again
+/// (owner decision 2026-12-01). The build is its own step before the neighbor runs, so the artifact exists while they run.
+#[test]
+fn the_neighbor_job_uploads_the_head_binary_it_builds() {
+    let neighbors = job(&read(".github/workflows/ci.yml"), "neighbors");
+    let build = "run: cargo build --release -p alrunner-cli";
+    let upload = "name: al-runner-${{ github.sha }}";
+    before(&neighbors, "uses: ./.github/actions/setup", build);
+    before(&neighbors, build, "git log -1 --format='%H %T %P'");
+    before(&neighbors, "git log -1 --format='%H %T %P'", upload);
+    before(
+        &neighbors,
+        upload,
+        "run: tools/neighbor-diff.sh --base HEAD^1 --changed",
+    );
+    for step in [build, upload] {
+        let head = &neighbors[..neighbors.find(step).unwrap()];
+        let condition = head.lines().rev().find(|l| l.trim_start().starts_with("if:")).unwrap();
+        assert!(
+            condition.contains("steps.plan.outputs.apps == 'true'"),
+            "{step}: {condition}"
+        );
+    }
+    let rest = &neighbors[neighbors.find(upload).unwrap()..];
+    let step = &rest[..rest.find("\n      - ").unwrap_or(rest.len())];
+    assert!(step.contains("retention-days: 3"), "{step}");
+    assert!(step.contains("compression-level: 6"), "{step}");
+}

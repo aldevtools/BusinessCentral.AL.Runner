@@ -60,7 +60,8 @@ name: CI
 # a binary input (tools/binary-inputs.txt) adds a neighbor app (or a none.txt with the reason), and every test of it whose outcome differs between
 # the main binary and the head binary has an entry. The rule is checked first, in seconds; only a pull request that
 # adds an app builds. The main binary is the artifact `al-runner-main-<commit>` that the `corpus` job uploads on a push
-# to main; the job builds main only when no main commit with the same binary inputs has one.
+# to main; the job builds main only when no main commit with the same binary inputs has one. The head binary it builds
+# is uploaded as `al-runner-<merge commit>` (3 days) for the local edge gate (owner decision 2026-12-01).
 #
 # Nothing is dropped by the split. The two test files that run the `al-test-cli` binary over the
 # whole pinned corpus (`corpus_harness`, `dev_tooling`) are gated behind the `cli-e2e` feature of
@@ -324,6 +325,27 @@ jobs:
         run: git submodule update --init --depth 1 corpus
       - uses: ./.github/actions/setup
         if: steps.plan.outputs.apps == 'true'
+      # The head binary, built here so it can be uploaded before the neighbor apps run; the build of neighbor-diff.sh
+      # below then finds it up to date. The artifact is the release al-runner of the merge commit this run checks out
+      # (github.sha, not the pull request head), with commit.txt: that commit, its tree and its parents (main first, the
+      # pull request head second). The local edge gate downloads it instead of building the same tree (owner decision
+      # 2026-12-01). No apps, no build and no artifact.
+      - name: Build the head binary
+        if: steps.plan.outputs.apps == 'true'
+        run: cargo build --release -p alrunner-cli
+      - name: Stage the head binary
+        if: steps.plan.outputs.apps == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/al-runner-bin"
+          cp target/release/al-runner "$RUNNER_TEMP/al-runner-bin/"
+          git log -1 --format='%H %T %P' > "$RUNNER_TEMP/al-runner-bin/commit.txt"
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.apps == 'true'
+        with:
+          name: al-runner-${{ github.sha }}
+          path: ${{ runner.temp }}/al-runner-bin/
+          retention-days: 3
+          compression-level: 6
       - name: Neighbor apps on the main binary and the head binary
         if: steps.plan.outputs.apps == 'true'
         env:
