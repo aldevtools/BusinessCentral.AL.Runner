@@ -193,3 +193,27 @@ codeunit 77999 "R29 One Row Tests"
         L.Check(L.RowSum('2'), V2);
     end;
 }
+
+codeunit 77989 "R29 Load After Sum Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A row read into the buffer that holds the sum clears the mark: Row 1's stored value equals the sum of Row 2, and the
+    // read of Row 1 after it shows Row 1's noted value.
+    [Test]
+    procedure SumThenLoadRowWhoseStoredEqualsSum()
+    var L: Codeunit "R29 Lib"; Rd: Record "R29 Row"; RecRef: RecordRef; V1: BigInteger; V2: BigInteger;
+    begin
+        L.TwoRowsAheadOfUnsentOther();
+        Rd.Get(1); V1 := Rd.SystemRowVersion;
+        Rd.Get(2); V2 := Rd.SystemRowVersion;
+        Rd.Reset();
+        Rd.SetRange(Id, 2);
+        RecRef.GetTable(Rd);
+        L.Check(L.FieldSum(RecRef, Rd.FieldNo(SystemRowVersion)), V2);
+        RecRef.Field(Rd.FieldNo(Id)).SetRange(1);
+        RecRef.FindFirst();
+        L.Check(RecRef.Field(Rd.FieldNo(SystemRowVersion)).Value, V1);
+    end;
+}
