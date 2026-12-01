@@ -565,6 +565,18 @@ pub(crate) enum AuxSite {
         max: u32,
         why: String,
     },
+    /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
+    /// whose field `*_pos` is read or, without a position, the value (`Session::held_back_compare`).
+    HeldBackCompare {
+        op: ir::BinOp,
+        left_pos: Option<usize>,
+        right: u16,
+        right_pos: Option<usize>,
+    },
+    /// `or` of the comparison of a `HeldBackCompare` in `a` and the operand in `other` (`records::discarded_xrec_read::joined`).
+    HeldBackOr {
+        other: u16,
+    },
 }
 
 /// What a `Fault` raises.
