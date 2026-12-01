@@ -201,10 +201,10 @@ impl Session {
     /// cell measures it, and main's answer, the error before the page opened, can no longer be given.
     ///
     /// In a measured shape of a SaveAs run, the call is the RunRequestPage the cells measure: the page closed with OK or
-    /// with an error (its handler's, as the page runs no trigger of its own; or the held SetupPrinters error), and for the
-    /// static form only with an error (an error of the trigger after it returned is not measured), and no other report
-    /// started meanwhile. Its count is taken back, and the trigger that ran it is the one the error may leave
-    /// (`trigger_error_cover`). A Cancel is not measured.
+    /// with an error (its handler's, as the page runs no trigger of its own; or the held SetupPrinters error, which a
+    /// Cancel also gives), and for the static form only with an error (an error of the trigger after it returned is not
+    /// measured), and no other report started meanwhile. Its count is taken back, and the trigger that ran it is the one
+    /// the error may leave (`trigger_error_cover`). A Cancel is not measured, except with a held SetupPrinters error.
     pub(crate) fn request_page_closed(
         &mut self,
         inst: &Inst,

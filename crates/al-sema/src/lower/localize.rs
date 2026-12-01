@@ -248,13 +248,18 @@ pub(crate) struct PageMod {
     pub(crate) name: String,
     pub(crate) props: Vec<(String, ir::PropVal)>,
     pub(crate) triggers: Vec<(String, usize)>,
+    /// `Control::client_arithmetic` of the properties of `props`.
+    pub(crate) client_arithmetic: Vec<ir::ClientArithmetic>,
 }
 
-/// The `modify` blocks of the page being lowered, and the properties of the controls they change before any applies.
+/// The properties of a control before any `modify` block applies, and its own `Control::client_arithmetic`.
+pub(crate) type BeforeMods = (Vec<(String, ir::PropVal)>, Vec<ir::ClientArithmetic>);
+
+/// The `modify` blocks of the page being lowered, and what the controls they change state before any applies.
 #[derive(Default)]
 pub(crate) struct PageMods {
     pub(crate) mods: Vec<PageMod>,
-    pub(crate) before: Vec<(usize, Vec<(String, ir::PropVal)>)>,
+    pub(crate) before: Vec<(usize, BeforeMods)>,
 }
 
 /// The sites that stand for sets: lowering writes a marker and the index of the entry.
