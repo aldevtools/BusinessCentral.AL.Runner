@@ -68,7 +68,9 @@ pub use profile::{
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
+mod assigned_audit;
 mod auto_format_writer;
+mod caller_writes;
 mod callstack;
 mod caught_errors;
 mod clear_all_page_ext;
@@ -81,20 +83,12 @@ mod crm;
 mod data_file_types;
 mod dataset;
 mod datatransfer;
-mod db_event_no_op;
 mod dev_endpoint_ui;
 mod dispatch;
 pub mod dotnet;
 mod effects;
 pub mod emit_version;
-mod empty_reads;
 mod enum_caption_ml;
-mod order_trial;
-pub use order_trial::{InstallWritten, routine_label};
-mod page_held_bindings;
-pub use empty_reads::{InstallRows, KnownValue};
-mod assigned_audit;
-mod caller_writes;
 mod errorcollect;
 pub mod events;
 mod ext_validate_order;
@@ -113,10 +107,9 @@ pub mod group1_sessions;
 mod hostvalues;
 mod http;
 pub mod impact;
-pub mod install_footprint;
-mod install_footprint_row_version;
 mod install_left;
 mod login_image;
+mod page_held_bindings;
 mod raise_watch;
 pub mod stop_left;
 pub use login_image::{
@@ -178,7 +171,6 @@ mod run_page_link_open;
 mod session_fields;
 mod sessionops;
 mod setrange_convert;
-mod setup_no_op;
 mod slot_default;
 mod sqlcount;
 mod sqltime;
@@ -1213,6 +1205,7 @@ pub struct Session {
     /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
     /// does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: bool,
+    pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
     pub(crate) variant_refs: recordref_variant::VariantRefs,
@@ -1429,7 +1422,6 @@ impl Session {
             .as_ref()
             .and_then(|td| td.provider.last_row_version())
             .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
-        let language = host.identity.global_language();
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
             caption_translations: Vec::new(),
@@ -1611,6 +1603,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: false,
+            appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
             host_new_running: None,
@@ -1633,7 +1626,7 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
-        session.set_language(language);
+        session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
         session
     }
@@ -1898,26 +1891,14 @@ impl Session {
         self.events.not_installed_apps = apps;
     }
 
-    /// The app (index in `Program::apps`) whose install code runs: its own row of "NAV App Installed App" does not exist yet.
-    /// `set_apps_install_order_unknown(None)`, which ends an install, clears it.
-    pub fn set_installing_app(&mut self, app: Option<u32>) {
-        self.events.event_stats.install_view.borrow_mut().installing = app;
+    /// The apps not installed yet ([`Session::set_apps_not_installed`]).
+    pub fn apps_not_installed(&self) -> Option<&std::collections::BTreeSet<u32>> {
+        self.events.not_installed_apps.as_ref()
     }
 
-    /// The apps (indexes in `Program::apps`) with no dependency path to the app whose install code runs: whether BC installs
-    /// them before or after it is not known, so an event the install code raises that one of their subscribers would
-    /// receive, and `NavApp.GetModuleInfo` of one of them, are refused. `None`: no install runs.
-    pub fn set_apps_install_order_unknown(&mut self, apps: Option<std::collections::BTreeSet<u32>>) {
-        {
-            let mut view = self.events.event_stats.install_view.borrow_mut();
-            view.order_unknown = apps.clone().unwrap_or_default();
-            if apps.is_none() {
-                view.installing = None;
-            }
-        }
-        self.events.order_unknown_apps = apps;
-        // What a subscriber handed to its publisher lives in the install session of the app that installed (order_trial.rs).
-        self.events.trial.guarded.clear();
+    /// The app (index in `Program::apps`) whose install code runs: its own row of "NAV App Installed App" does not exist yet.
+    pub fn set_installing_app(&mut self, app: Option<u32>) {
+        self.events.event_stats.install_view.borrow_mut().installing = app;
     }
 
     /// The company data codeunit runs (al-testrun baseline.rs): the rules that hold only while the company is built apply

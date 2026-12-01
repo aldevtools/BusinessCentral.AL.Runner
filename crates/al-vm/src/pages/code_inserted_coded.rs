@@ -43,7 +43,8 @@
 //! A page of their shape with other code (`coded_extra_shape`, `CodedObjects::Extra`; al-runner issue 8826) takes the same
 //! steps under the assumption `list-new-line-extra-code-coded` (ListNewLineExtraCodeCodedPage.al, corpus pull request 1537,
 //! open, 7 of 7 green on BC 29.1 in 3 runs). Its page, controls, actions and three parts equal the cells' in every fact but
-//! their code (`coded_extra_shape`, `coded_extra_parts`); an OnOpenPage that wrote, or a record handed to the open in a
+//! their code (`coded_extra_shape`, `coded_extra_parts`), or with a SourceTableView that only sorts (issue 9603, corpus pull
+//! request 1679, `coded_view_sorted`); an OnOpenPage that wrote, or a record handed to the open in a
 //! secondary key or an ad hoc sort order, keeps main's way, a part that writes at the open is refused
 //! (`coded_open_on_empty_view`); only a first SetValue whose control saves and whose table field inserts
 //! takes the steps (`coded_write_may_land`). Then its SaveRecord under the effect gate (`extra_code_coded_cell`), nothing
@@ -118,7 +119,8 @@ impl Session {
     ///   modify of the page and keep main's way; one bound later refuses only the measured steps it would continue:
     ///   `coded_line_before_set_value` and this predicate at SaveRecord and Update), that declares only PageType,
     ///   SourceTable, AutoSplitKey (as true), ApplicationArea and UsageCategory (`pinned_property`: no SourceTableView,
-    ///   so the view is in the primary key), and exactly the triggers OnOpenPage, OnAfterGetRecord and OnDeleteRecord; a
+    ///   so the view is in the primary key), or also a SourceTableView that only sorts, ascending (`coded_sorting_view`,
+    ///   issue 9603), and exactly the triggers OnOpenPage, OnAfterGetRecord and OnDeleteRecord; a
     ///   table without OnModify and OnRename (`no_save_trigger`; OnInsert and OnDelete measured by
     ///   ListNewLineExtraCodeCodedTableTriggers.al);
     /// - its controls: a repeater without a property; fields of Rec or of a variable with no property but ApplicationArea,
@@ -164,6 +166,33 @@ impl Session {
         triggers.sort_unstable();
         let host_triggers = triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"];
         let table = self.table(&self.page_rec(st))?;
+        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+        let base = engine
+            .tables
+            .get(table.object as usize)
+            .and_then(Option::as_ref)
+            .unwrap_or(&table);
+        // Under `PropertyKinds::Wide` the sorted view only as the cells of corpus pull request 1761 (merged at 7242f67a, not
+        // pinned yet, issue 9835) and 1782 (merged at 1d66db52, not pinned yet) measure it, on one field (the shape of
+        // ListNewLineExtraCodeCodedSortedView.al :976):
+        // - ListNewLineExtraCodeCodedSortedViewPageProperties.al :1318-:1374, the host pages of
+        //   ListNewLineExtraCodeCodedPageProperties.al with the view added;
+        // - ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al :587-:661 and :1197-:1274, a related landing or later
+        //   control in the shapes the related arms below take;
+        // - ListNewLineExtraCodeCodedSortedViewPagePropertiesFieldRelation.al :444-:503, the landing control's table field with
+        //   its own relation.
+        // A host page there carries `SORTED_WIDE_PAGE` whole (:1318, :1332 and every relation page) or none of it (:1346,
+        // :1360, :1374), and each related control carries its whole `RELATED_WIDE` set on a page with the whole
+        // `SORTED_WIDE_PAGE`; a subset keeps main's way (the neighbors
+        // NewLine_SortedViewPagePropertiesLandingRelationWithOnlyAToolTip,
+        // NewLine_SortedViewLandingRelationPageWithOnlyACaption
+        // and NewLine_SortedViewPagePropertiesLaterRelationWithOnlyAnEditableExpression). The control, action and part
+        // properties of a control without a TableRelation are taken one by one under the view as `coded_wide_control_prop`
+        // takes them without it (review of al-runner PR 9617), each in the value form the cells give it; the neighbor
+        // NewLine_SortedViewControlPropertiesLandingWithOnlyAToolTip (BC 29.1, 3 runs of 3) runs so. A view on two fields
+        // keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
+        let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
+        let sorted_wide = wide && properties.iter().any(&wide_sorting);
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
                 wide && Self::coded_wide_control_prop(&engine, object, place, k, v)
@@ -187,9 +216,9 @@ impl Session {
             let related = c.prop("tablerelation").is_some();
             let related_wide = |measured: &[&str]| {
                 !wide
-                    || c.props.iter().all(|(k, _)| {
+                    || (c.props.iter().all(|(k, _)| {
                         matches!(k.as_str(), "applicationarea" | "tablerelation") || measured.contains(&k.as_str())
-                    })
+                    }) && (!sorted_wide || measured.iter().all(|m| c.prop(m).is_some())))
             };
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
@@ -209,11 +238,82 @@ impl Session {
                 _ => false,
             }
         });
-        let pinned = properties
-            .iter()
-            .all(|p| super::code_inserted_new_line::pinned_property(p) || (wide && Self::coded_wide_page_property(p)));
+        let pinned = properties.iter().all(|p| {
+            super::code_inserted_new_line::pinned_property(p)
+                || (!wide && Self::coded_sorting_view(p, base))
+                || (wide && (Self::coded_wide_page_property(p) || wide_sorting(p)))
+        });
+        let sorted_wide_sets = !sorted_wide || {
+            let mut page_set: Vec<String> = properties
+                .iter()
+                .filter(|p| Self::coded_wide_page_property(p))
+                .map(|(n, _)| n.to_ascii_lowercase())
+                .collect();
+            page_set.sort_unstable();
+            let any_related = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
+            page_set == SORTED_WIDE_PAGE || (page_set.is_empty() && !any_related)
+        };
         drop(engine);
-        Ok(split && pinned && host_triggers && controls && self.coded_extra_parts(st, kinds)?)
+        Ok(split && pinned && sorted_wide_sets && host_triggers && controls && self.coded_extra_parts(st, kinds)?)
+    }
+
+    /// Whether page property `(name, value)` of a host of the page-with-code shape is a SourceTableView that only sorts, as
+    /// the cells of ListNewLineExtraCodeCodedSortedView.al (corpus pull request 1679, open) sort: ascending, on the second
+    /// field of a two-field key, which no key begins with (:976), or on the two fields of a key, a secondary key (:1004) or
+    /// the primary key written out (:1032). Descending views (:990, :1018) are measured, but `code_inserted_open` takes
+    /// ascending views only. A field in no key keeps main's way (review of al-runner PR 9610, 11:38Z; the neighbor
+    /// NewLine_ViewSortedOnAFieldInNoKey).
+    fn coded_sorting_view(p: &(String, String), table: &al_data::TableDef) -> bool {
+        Self::coded_sorting_view_fields(p, table).is_some()
+    }
+
+    /// The number of fields `coded_sorting_view` sorts on, when it takes `(name, value)`.
+    fn coded_sorting_view_fields((name, value): &(String, String), table: &al_data::TableDef) -> Option<usize> {
+        if !name.eq_ignore_ascii_case("SourceTableView") {
+            return None;
+        }
+        let (fields, true) = crate::views::sorting_only(table, value)? else {
+            return None;
+        };
+        let taken = match fields.as_slice() {
+            [f] => {
+                !table.keys.iter().any(|k| k.first() == Some(f))
+                    && table.keys.iter().any(|k| k.len() == 2 && k[1] == *f)
+            }
+            [_, _] => table.keys.iter().any(|k| k.as_slice() == fields.as_slice()),
+            _ => false,
+        };
+        taken.then_some(fields.len())
+    }
+
+    /// Whether host `st`, of the page-with-code shape with other code, was opened as the cells of
+    /// ListNewLineExtraCodeCodedSortedView.al open theirs: a record in the primary key handed to the page
+    /// (`PageState::open_handed_primary`), and Rec sorted as the page's SourceTableView (`coded_sorting_view`) sorts it, in
+    /// the key it names or in the ad hoc order of its one field, ascending.
+    fn coded_view_sorted(&self, st: &St) -> Result<bool, Signal> {
+        if !st.borrow().open_handed_primary {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let engine = self.engine();
+        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+        let Some(table) = engine.tables.get(rec.borrow().table as usize).and_then(Option::as_ref) else {
+            return Ok(false);
+        };
+        let Some(view) = engine.program.objects[st.borrow().object as usize]
+            .properties
+            .iter()
+            .find(|p| Self::coded_sorting_view(p, table))
+        else {
+            return Ok(false);
+        };
+        let Some((fields, true)) = crate::views::sorting_only(table, &view.1) else {
+            return Ok(false);
+        };
+        let r = rec.borrow();
+        let in_key = r.adhoc.is_none() && table.keys.get(r.key).is_some_and(|k| *k == fields);
+        let in_adhoc = r.adhoc.as_ref().is_some_and(|(i, f)| *i == r.key && *f == fields);
+        Ok(r.ascending && r.field_descending == 0 && (in_key || in_adhoc))
     }
 
     /// Whether `value` of property `name` of a control is as the cells write it: ApplicationArea and a SubPageLink as written,
@@ -260,7 +360,7 @@ impl Session {
             names.sort_unstable();
             let part_controls = part_page.controls.iter().all(|c| {
                 let place = match c.kind {
-                    ir::ControlKind::Group => Place::PartGroup,
+                    ir::ControlKind::Group | ir::ControlKind::CueGroup => Place::PartGroup,
                     ir::ControlKind::Action => Place::PartAction,
                     _ => Place::PartField,
                 };
@@ -290,6 +390,8 @@ impl Session {
                         }
                         ir::ControlKind::Action => c.triggers.iter().all(|(n, _)| n == "onaction"),
                         ir::ControlKind::Group => wide && c.triggers.is_empty(),
+                        // A cuegroup in the part (issue 9655, `coded_cue_group_part`).
+                        ir::ControlKind::CueGroup => wide && c.triggers.is_empty(),
                         _ => false,
                     }
             });
@@ -304,11 +406,20 @@ impl Session {
                     .find(|(n, _)| n == "onaftergetcurrrecord")
                     .is_some_and(|&(_, r)| {
                         Self::routine_calls(&engine, part_object, r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                            || Self::coded_enqueue_through_procedure(&engine, part_object, r)
                     });
+            // The cue marks of `coded_cue_group_part` only in the third part, the one the cells change, over no FlowField
+            // (review of al-runner PR 9708, 2026-11-30 09:17Z; ReviewNeighbors.al).
+            let third = want.len() == 2;
+            let cue_ok = !Self::coded_cue_group_part(part_page)
+                || (third
+                    && !Self::binds_flow_field(&engine, part_object, part_page)
+                    && Self::cue_marks_measured(&engine, part_object, part_page));
             if !(control_ok
                 && Self::is_card_part(&engine, part_object)
                 && properties
                 && part_controls
+                && cue_ok
                 && (names == want || (want.len() == 2 && names == [want[0], want[1], "onpagebackgroundtaskerror"]))
                 && enqueues)
             {
@@ -379,8 +490,23 @@ impl Session {
             let r = rec.borrow();
             r.key == 0 && r.adhoc.is_none()
         };
-        if extra && (self.store.change_counter() != st.borrow().open_changes || !primary_key) {
+        // The cells of ListNewLineExtraCodeCodedSortedView.al open the page on a record in the primary key, and the page's
+        // SourceTableView sorts the view (`coded_view_sorted`). With a related control the sorted view is measured on the
+        // landing control and on the later control over a table field with code (ListNewLineExtraCodeCodedSortedViewRelation.al,
+        // corpus pull request 1679, :573-647, :1175-1252); the later control over a table field without code
+        // (SecondSetValue.al:859) on a sorted page is its neighbor and keeps main's way (review of al-runner PR 9610,
+        // 2026-11-30 11:21Z; RelationNeighbors.al).
+        let has_view = self.engine().object_facts[st.borrow().object as usize].has_source_table_view;
+        let sorted_view = extra && has_view && !self.related_value_control(st) && self.coded_view_sorted(st)?;
+        let measured_sort = match has_view {
+            true => sorted_view,
+            false => primary_key,
+        };
+        if extra && (self.store.change_counter() != st.borrow().open_changes || !measured_sort) {
             return Ok(false);
+        }
+        if sorted_view {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedSortedView);
         }
         st.borrow_mut().coded_objects = objects;
         coded_assume(st);
@@ -388,6 +514,33 @@ impl Session {
         // their assumption from its open on.
         if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
+            if sorted_view {
+                assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedSortedViewPageProperties);
+            }
+        }
+        let cue_part = {
+            let engine = self.engine();
+            st.borrow()
+                .parts
+                .last()
+                .is_some_and(|(_, part)| Self::coded_cue_group_part(page_of(&engine, part)))
+        };
+        if extra && cue_part {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedCueGroupPart);
+        }
+        let indirect_enqueue = {
+            let engine = self.engine();
+            st.borrow().parts.iter().any(|(_, part)| {
+                let object = part.borrow().object as usize;
+                page_of(&engine, part).triggers.iter().any(|(n, r)| {
+                    n == "onaftergetcurrrecord"
+                        && !Self::routine_calls(&engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                        && Self::coded_enqueue_through_procedure(&engine, object, *r)
+                })
+            })
+        };
+        if extra && indirect_enqueue {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedIndirectEnqueue);
         }
         let landing_related = if extra {
             self.landing_relation_controls(st)
@@ -787,6 +940,17 @@ impl Session {
                 })
     }
 
+    /// Whether host `st` has a control with a TableRelation in the shape of `coded_related_value_field` (SecondSetValue.al:859).
+    fn related_value_control(&self, st: &St) -> bool {
+        self.table(&self.page_rec(st)).is_ok_and(|table| {
+            let engine = self.engine();
+            page_of(&engine, st)
+                .controls
+                .iter()
+                .any(|c| c.prop("tablerelation").is_some() && Self::coded_related_value_field(&engine, c, &table))
+        })
+    }
+
     /// The controls of host `st` whose TableRelation `coded_extra_shape` takes only as the landing control's
     /// (`coded_landing_related_field`): the cells land through that control, so its page is flagged from the open on
     /// (`coded_open_on_empty_view`), and a landing through another control keeps main's way (`coded_write_may_land`).
@@ -1109,6 +1273,10 @@ pub(super) enum PropertyKinds {
 /// an Editable expression false at the SetValue is refused there as on any control (`coded_expressions_true`).
 const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable", "lookup", "tooltip"]);
 
+/// The page properties of `coded_wide_page_property`, by name in sort order: under the sorted view a host carries them all or
+/// none (`coded_extra_shape_as`).
+const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
+
 /// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
 #[derive(Clone, Copy)]
 pub(super) enum Place {
@@ -1120,6 +1288,15 @@ pub(super) enum Place {
     PartGroup,
     PartField,
     PartAction,
+}
+
+/// The type of the global variable named `name` among `globals`, in any case.
+fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
+    let name = name.trim();
+    globals
+        .iter()
+        .find(|g| g.name.eq_ignore_ascii_case(name))
+        .map(|g| &g.ty)
 }
 
 /// Whether `value` is the literal `want`, in any case.
@@ -1147,6 +1324,216 @@ impl Session {
             "editable" | "extensible" => value.trim().eq_ignore_ascii_case("false"),
             _ => false,
         }
+    }
+
+    /// Whether a part page `page` has a cuegroup, or a field with DrillDown = true or Style = Unfavorable, as the third FactBox
+    /// of ListNewLineExtraCodeCodedCueGroupPart.al does (corpus pull request 1694, merged at 64124a5b, not pinned yet,
+    /// al-runner issue 9655: the repro :996, a plain cue field :1010, the drill-down field outside a cuegroup :1024, a cuegroup
+    /// with a Caption :1038, the reporter's two cuegroups :1052; no cell drills down; the combinations taken are
+    /// `cue_marks_measured`'s). A host with such a part runs under `list-new-line-extra-code-coded-cue-group-part` from its open
+    /// on.
+    pub(super) fn coded_cue_group_part(page: &ir::Page) -> bool {
+        page.controls.iter().any(|c| {
+            c.kind == ir::ControlKind::CueGroup
+                || (c.kind == ir::ControlKind::Field
+                    && c.props.iter().any(|(k, v)| match k.as_str() {
+                        "drilldown" => lit(v, "true"),
+                        "style" => lit(v, "unfavorable"),
+                        _ => false,
+                    }))
+        })
+    }
+
+    /// Whether the cue marks of part page `page` (object `object`) are a combination the cells of
+    /// ListNewLineExtraCodeCodedCueGroupPart.al measure, by equality (review of al-runner PR 9708, 2026-11-30 16:28Z): one
+    /// cuegroup, with no property or a Caption, holding one field bound to an Integer variable of the page that has
+    /// ApplicationArea only (:1010) or ApplicationArea, DrillDown = true, Style = Unfavorable and an OnDrillDown trigger
+    /// together (:996, :1038); or the reporter's two captioned cuegroups of nine and two fields bound to Integer fields of a
+    /// temporary record, each with a Caption, DrillDown = true, Style = Unfavorable, a StyleExpr naming a Boolean variable of
+    /// the page and an OnDrillDown trigger (:1052); or, with no cuegroup, one field outside it bound to an Integer variable of
+    /// the page with the three marks together (:1024). No other field of the part carries a StyleExpr. Style or DrillDown
+    /// alone, a field of Rec, two fields or an action in a cuegroup are the neighbors (CueNeighbors.al); a StyleExpr on a
+    /// field of Rec or a Text variable, a Decimal cue, two marked fields outside a cuegroup, one next to either cuegroup
+    /// layout, and a StyleExpr on the part's other field keep main's way (CueReviewNeighbors.al; review of al-runner PR 9708
+    /// in merge train 9851, 2026-12-01 06:21Z).
+    fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
+        let o = &engine.program.objects[object];
+        fn names(c: &ir::Control) -> Vec<&str> {
+            let mut n: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
+            n.sort_unstable();
+            n
+        }
+        let marks = |c: &ir::Control| {
+            c.props.iter().all(|(k, v)| match k.as_str() {
+                "drilldown" => lit(v, "true"),
+                "style" => lit(v, "unfavorable"),
+                "styleexpr" => matches!(v, ir::PropVal::Lit(t) if global_type(&o.globals, t) == Some(&RtType::Boolean)),
+                _ => matches!(v, ir::PropVal::Lit(_)),
+            })
+        };
+        let drills = |c: &ir::Control| {
+            c.triggers.iter().any(|(n, _)| n == "ondrilldown")
+                && c.triggers.iter().all(|(n, _)| n == "ondrilldown" || n == "__sourceset")
+        };
+        let var = |c: &ir::Control| matches!(c.binding, ir::Binding::Var(g) if o.globals.get(g).is_some_and(|s| s.ty == RtType::Integer));
+        let plain = |c: &ir::Control| var(c) && names(c) == ["applicationarea"] && c.triggers.is_empty();
+        let drill =
+            |c: &ir::Control| var(c) && names(c) == ["applicationarea", "drilldown", "style"] && marks(c) && drills(c);
+        let temp_integer = |c: &ir::Control| {
+            let ir::Binding::Expr(r) = c.binding else {
+                return false;
+            };
+            let Some(routine) = o.routines.get(r) else {
+                return false;
+            };
+            let stmts = routine.body.stmts();
+            let [ir::Stmt::Exit(Some(e))] = stmts.as_slice() else {
+                return false;
+            };
+            let field = match e {
+                ir::Expr::Load(ir::Place::Field(base, f)) => match **base {
+                    ir::Place::Global(g) => Some((g, *f)),
+                    _ => None,
+                },
+                ir::Expr::FieldOf(x, f) => match **x {
+                    ir::Expr::Load(ir::Place::Global(g)) => Some((g, *f)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            field.is_some_and(|(g, f)| match o.globals.get(g).map(|s| &s.ty) {
+                Some(RtType::Record(t, true)) => engine
+                    .tables
+                    .get(*t as usize)
+                    .and_then(Option::as_ref)
+                    .and_then(|t| t.fields.get(f))
+                    .is_some_and(|d| d.ty == RtType::Integer),
+                _ => false,
+            })
+        };
+        let counted = |c: &ir::Control| {
+            temp_integer(c) && names(c) == ["caption", "drilldown", "style", "styleexpr"] && marks(c) && drills(c)
+        };
+        let cues: Vec<usize> = (0..page.controls.len())
+            .filter(|&i| page.controls[i].kind == ir::ControlKind::CueGroup)
+            .collect();
+        let in_cue = |c: &ir::Control| c.parent.is_some_and(|p| cues.contains(&p));
+        let children = |i: usize| {
+            page.controls
+                .iter()
+                .filter(move |c| c.parent == Some(i))
+                .collect::<Vec<_>>()
+        };
+        let captioned = |i: usize| names(&page.controls[i]) == ["caption"];
+        let outside: Vec<&ir::Control> = page
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Field && !in_cue(c))
+            .filter(|c| c.props.iter().any(|(k, _)| k == "drilldown" || k == "style"))
+            .collect();
+        let styled_in_cue = page
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Field && c.prop("styleexpr").is_some())
+            .all(in_cue);
+        let bare = match outside.as_slice() {
+            [] => !cues.is_empty(),
+            [c] => cues.is_empty() && drill(c),
+            _ => false,
+        };
+        let grouped = match cues.as_slice() {
+            [] => true,
+            [i] => {
+                (names(&page.controls[*i]).is_empty() || captioned(*i))
+                    && matches!(children(*i).as_slice(), [c] if c.kind == ir::ControlKind::Field && (plain(c) || drill(c)))
+            }
+            [a, b] => {
+                let (ka, kb) = (children(*a), children(*b));
+                captioned(*a)
+                    && captioned(*b)
+                    && ka.len() == 9
+                    && kb.len() == 2
+                    && ka
+                        .iter()
+                        .chain(&kb)
+                        .all(|c| c.kind == ir::ControlKind::Field && counted(c))
+            }
+            _ => false,
+        };
+        styled_in_cue && bare && grouped
+    }
+
+    /// Whether a field control of part page `page` (object `object`) shows a FlowField or FlowFilter: a field of Rec, or a field
+    /// of a record variable read through its binding, that is not stored. The cells' cue shows a page variable (:996) or the field of a temporary record (:1052); a cue
+    /// over a FlowField is a neighbor (ReviewNeighbors.al, NewLine_CueFieldBoundToAFlowField).
+    fn binds_flow_field(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
+        let o = &engine.program.objects[object];
+        let table_of = |slot: usize| match o.globals.get(slot).map(|g| &g.ty) {
+            Some(RtType::Record(t, _)) => engine.tables.get(*t as usize).and_then(Option::as_ref),
+            _ => None,
+        };
+        let unstored = |slot: Option<usize>, f: usize| {
+            slot.and_then(table_of)
+                .and_then(|t| t.fields.get(f))
+                .is_some_and(|d| !d.stored)
+        };
+        page.controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Field)
+            .any(|c| match c.binding {
+                ir::Binding::Field(f) => unstored(o.rec_slot, f),
+                ir::Binding::Expr(r) => o.routines.get(r).is_some_and(|routine| {
+                    let mut flow = false;
+                    al_ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
+                        if let ir::Expr::Load(ir::Place::Field(base, f)) = e
+                            && let ir::Place::Global(g) = **base
+                        {
+                            flow |= unstored(Some(g), *f);
+                        }
+                    });
+                    flow
+                }),
+                _ => false,
+            })
+    }
+
+    /// Whether routine `routine` of part `object` (its OnAfterGetCurrRecord) enqueues the page background task through a
+    /// procedure of the part it calls without arguments, which calls `CurrPage.EnqueueBackgroundTask` itself, as the third
+    /// FactBox of ListNewLineExtraCodeCodedIndirectEnqueue.al does (corpus pull request 1695, al-runner issue 9655: a local
+    /// procedure :588, one that is not local :602), in the cells' shape (review of al-runner PR 9713, 2026-11-30 09:31Z): the
+    /// trigger makes exactly one call to such a procedure, as a statement of its own body, and the procedure has no attribute and
+    /// no return value. A procedure that enqueues through another call, one called twice and a TryFunction keep main's way (the
+    /// neighbors NewLine_FactBoxEnqueuesItsTaskTwoProcedureCallsDeep, ReviewNeighbors.al). A host with such a part runs under
+    /// `list-new-line-extra-code-coded-indirect-enqueue` from its open on.
+    pub(super) fn coded_enqueue_through_procedure(engine: &crate::Engine, object: usize, routine: usize) -> bool {
+        let Some(o) = engine.program.objects.get(object) else {
+            return false;
+        };
+        let Some(r) = o.routines.get(routine) else {
+            return false;
+        };
+        let enqueuer = |e: &ir::Expr| match e {
+            ir::Expr::Call {
+                object: c,
+                routine: p,
+                instance: None,
+                args,
+                ..
+            } if *c == object && args.is_empty() => {
+                Self::routine_calls(engine, object, *p, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1]).then_some(*p)
+            }
+            _ => None,
+        };
+        let mut calls = 0;
+        al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| calls += usize::from(enqueuer(e).is_some()));
+        let statement = r.body.stmts().iter().find_map(|s| match s {
+            ir::Stmt::Expr(e) => enqueuer(e),
+            _ => None,
+        });
+        calls == 1
+            && statement
+                .and_then(|p| o.routines.get(p))
+                .is_some_and(|callee| callee.attributes.is_empty() && callee.ret.is_none())
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
@@ -1184,6 +1571,10 @@ impl Session {
             (Place::PartField, "applicationarea" | "caption" | "tooltip") => text(),
             (Place::PartField, "multiline") => lit(value, "true"),
             (Place::PartField, "showcaption") => lit(value, "false"),
+            // DrillDown = true and Style = Unfavorable on a part's field: ListNewLineExtraCodeCodedCueGroupPart.al (issue 9655,
+            // `coded_cue_group_part`).
+            (Place::PartField, "drilldown") => lit(value, "true"),
+            (Place::PartField, "style") => lit(value, "unfavorable"),
             (Place::PartField, "styleexpr") => named(),
             (Place::PartAction, "applicationarea" | "caption" | "image" | "tooltip") => text(),
             _ => false,
@@ -1240,7 +1631,7 @@ impl Session {
         };
         let text = text.trim();
         let Some(field) = text.strip_prefix("Rec.") else {
-            return o.globals.iter().any(|g| g.name.eq_ignore_ascii_case(text));
+            return global_type(&o.globals, text).is_some();
         };
         let field = field.trim().trim_matches('"');
         let Some((_, source)) = o.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case("SourceTable")) else {

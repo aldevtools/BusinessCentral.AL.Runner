@@ -161,9 +161,17 @@ impl PartnerLogin {
         self.tables.iter().chain(&self.group1)
     }
 
-    /// After a test that began, of the tables it touched (`hits`), the first one they wrote.
-    pub fn test_hit(&self, hits: &BTreeSet<u32>) -> Option<u32> {
-        hits.iter().find(|t| self.tables.contains(t)).copied()
+    /// After a test that began, of the tables it touched other than by an append (`read`, al-data `append_watch.rs`), the
+    /// first one they wrote. An append is an Insert whose key the AutoIncrement counter gave
+    /// (corpus record/TestAutoIncrementContracts.al:20-28) and that inserted its row: it reads none of their rows, since the
+    /// counter is the same whether BC kept their rows or rolled them back (a rollback does not set it back,
+    /// IsolProbeAfterRollback.Codeunit.al:82-92). The key value it took counts the login's inserts, which no pin measures:
+    /// the Insert leaves that key unmeasured on the record (al-vm `records/appended_key.rs`): a read of the field and every
+    /// method of a Record, RecordRef or FieldRef whose buffer holds it refuses, unless the method reads neither the key nor
+    /// the buffer. What runs around the Insert (its triggers and events, a later read of the table) touches the table through
+    /// accesses of its own.
+    pub fn test_hit(&self, read: &BTreeSet<u32>) -> Option<u32> {
+        read.iter().find(|t| self.tables.contains(t)).copied()
     }
 
     /// After a step of theirs: the code that runs after it in the session open reads what they left. Opens the store's
@@ -476,6 +484,9 @@ enum Kept {
 ///   both outside any `Global Triggers` raise (`login_memo::env_info_pair`, cell E1); `partner-login-microsoft-cache`, a
 ///   Microsoft cache codeunit other than 3702 and 3703 that no subscriber changed before, by id, exactly the changed globals
 ///   and the raise each changed in (`login_memo::microsoft_cache_measured`, cells M1 to M4).
+/// - Assumed (`partner-login-azure-ad-subscribers`, open corpus PR 1738; al-runner issue 9699): Azure AD User
+///   Subscribers 9034 that no subscriber changed before, its `Initialized` only, outside any raise (the same row table,
+///   `login_memo::microsoft_cache_measured`).
 /// - Assumed (`partner-login-setup-ask-cache`, open corpus PR 1662; al-runner issue 8945): a codeunit of a partner app,
 ///   dependency or under test, whose every changed global changed only in the outermost setup ask of the subscriber's write
 ///   or in the ask nested in its insert raise that an insert subscriber of the codeunit's app made (cell E4), by a setup-ask
@@ -572,8 +583,10 @@ fn kept(
     if microsoft {
         return if crate::login_memo::microsoft_login_memo(lowered, memo) {
             Kept::Assumed(Assumption::PartnerLoginMemoKept)
-        } else if earlier.is_empty() && crate::login_memo::microsoft_cache_measured(lowered, memo, by) {
-            Kept::Assumed(Assumption::PartnerLoginMicrosoftCache)
+        } else if earlier.is_empty()
+            && let Some(entry) = crate::login_memo::microsoft_cache_measured(lowered, memo, by)
+        {
+            Kept::Assumed(entry)
         } else {
             Kept::Refused(
                 "it is a codeunit of an app published by Microsoft other than 3702 and 3703 and not one of the caches \

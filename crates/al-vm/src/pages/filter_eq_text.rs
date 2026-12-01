@@ -379,12 +379,7 @@ impl Session {
             RtType::Enum(id) => {
                 let object = &self.engine.program.objects[*id as usize];
                 let names_shown = object.enum_captions.is_empty() && object.enum_captions_ml.is_empty();
-                let extended = self
-                    .engine
-                    .program
-                    .objects
-                    .iter()
-                    .any(|o| o.kind == al_ir::ObjKind::EnumExtension && o.extends_id == object.id);
+                let extended = self.engine.program.objects.enum_extended(*id as usize);
                 let positional = !extended
                     && object.enum_values.len() == PROBE_MEMBER_COUNT
                     && object

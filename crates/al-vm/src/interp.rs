@@ -349,8 +349,6 @@ impl Session {
         let page_ext = o.kind == al_ir::ObjKind::PageExtension;
         self.alias_any(f)?;
         let globals = f.instance.borrow().globals.clone();
-        let bound = self.clear_all_bound_globals(&globals, &keep, true)?;
-        let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
         let site = crate::clear_shared_codeunit::ClearAllSite {
             instance: &f.instance,
             object: f.object,
@@ -358,6 +356,14 @@ impl Session {
             locals: &f.locals,
             globals: &globals,
         };
+        // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
+        let in_place: Vec<usize> = keep
+            .iter()
+            .copied()
+            .chain(self.bound_temp_stores(object, &site, &keep))
+            .collect();
+        let bound = self.clear_all_bound_globals(&globals, &in_place, Some(object))?;
+        let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
         keep.extend(self.clear_all_in_place(object, &site, &keep)?);
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
         let fresh = self.cleared_slot_defaults(&o.globals);
@@ -403,7 +409,7 @@ impl Session {
                         .chain(eo.globals.iter().position(|g| g.name == "CurrPage"))
                         .collect();
                     let ext_globals = ext.borrow().globals.clone();
-                    self.clear_all_bound_globals(&ext_globals, &keep, false)?;
+                    self.clear_all_bound_globals(&ext_globals, &keep, None)?;
                     let fresh = self.cleared_slot_defaults(&eo.globals);
                     let mut ei = ext.borrow_mut();
                     for (i, v) in fresh.into_iter().enumerate() {
@@ -428,15 +434,16 @@ impl Session {
     /// `BindSubscription`. Real BC keeps the bound instance in the variable and its binding, and resets the instance's own
     /// globals (events/binding-senders/BindSubscriptionClearAll.al:7-10, ClearAll_HolderWithBoundGlobal_Binding :76-107 and
     /// ClearAll_TestCodeunitWithBoundGlobal_Binding :148-171; al-runner issue 6974).
-    /// Pinned only for a codeunit's global (`in_place`) whose bound instance has no TableNo record and only Text globals
+    /// Pinned only for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
     /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, BindSubscriptionKinds.Objects.al:44-49).
-    /// Everything else is refused: an array of codeunits, a page extension's global, a bound instance with a TableNo
-    /// record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...).
+    /// Everything else is refused: an array of codeunits, a page extension's global (`owner` None), a bound instance with
+    /// a TableNo record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...);
+    /// one whose temporary table holds rows names its shape (`Session::bound_temp_rows_refusal`).
     fn clear_all_bound_globals(
         &mut self,
         globals: &[Value],
         keep: &[usize],
-        in_place: bool,
+        owner: Option<usize>,
     ) -> Result<Vec<usize>, Signal> {
         let refuse = || {
             Err(Signal::Unsupported(
@@ -450,8 +457,9 @@ impl Session {
                 continue;
             }
             let Value::Codeunit(rc) = v else { return refuse() };
-            if !in_place {
-                return refuse();
+            let Some(owner) = owner else { return refuse() };
+            if let Some(refusal) = self.bound_temp_rows_refusal(owner, i, v) {
+                return Err(refusal);
             }
             let object = rc.borrow().object as usize;
             let engine = self.engine.clone();
@@ -1347,7 +1355,6 @@ impl Session {
         if !self.singletons.contains_key(&object) {
             let inst = self.instance(object);
             self.single_made(object, &inst);
-            self.trial_made(object, &inst);
             self.singletons.insert(object, inst);
         } else if !self.singles_unclaimed.is_empty() {
             self.claim_carried_single(object);

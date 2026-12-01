@@ -53,7 +53,9 @@ pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSit
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
+mod codeunit_read;
 pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
+mod appended_key;
 mod op_inner;
 mod own_rolled_back_modify;
 mod platform_rows;
@@ -105,6 +107,14 @@ pub(crate) const HELD_PART_XREC: &str = "xRec of a part of a page the test clien
 /// neither, in [`Session::unpinned_buffer_op`]).
 fn every_method_refuses(why: &str) -> bool {
     why == HELD_PART_XREC || unmeasured_trigger_xrec(why)
+}
+
+/// Whether `method` reads only the table's metadata: neither the buffer nor the view of the record.
+fn reads_table_metadata(method: RecordOp) -> bool {
+    matches!(
+        method,
+        RecordOp::TableName | RecordOp::TableCaption | RecordOp::FieldNo | RecordOp::FieldCaption
+    )
 }
 
 /// Whether `why` marks an xRec that stands for an xRec the corpus does not measure: the blank xRec of a table procedure called
@@ -417,16 +427,6 @@ impl Session {
         let app = self.engine.program.objects[o].app;
         self.events
             .not_installed_apps
-            .as_ref()
-            .is_some_and(|a| a.contains(&app))
-    }
-
-    /// Whether object `o` belongs to an app with no known install order to the app that installs
-    /// (`Session::set_apps_install_order_unknown`).
-    pub(crate) fn object_app_order_unknown(&self, o: usize) -> bool {
-        let app = self.engine.program.objects[o].app;
-        self.events
-            .order_unknown_apps
             .as_ref()
             .is_some_and(|a| a.contains(&app))
     }
@@ -796,40 +796,8 @@ impl Session {
         found
     }
 
-    /// Whether table extension `e`, whose install order is not known, can change what trigger `name` does (`run_ext_trigger`).
-    fn ext_trigger_matters(&self, e: usize, name: &str) -> bool {
-        name.to_ascii_lowercase().contains("insert")
-            || self.engine.program.objects[e]
-                .routines
-                .iter()
-                .enumerate()
-                .any(|(ri, r)| {
-                    r.is_trigger
-                        && r.field.is_none()
-                        && r.name.eq_ignore_ascii_case(name)
-                        && !self.inert_in_either_order(e, ri)
-                })
-    }
-
     /// Runs the extension trigger `name`, if any, with the record and `xrec`.
     fn run_ext_trigger(&mut self, t: &TableDef, name: &str, rec: &Rec, xrec: Option<&Rec>) -> Result<(), Signal> {
-        // While an app installs, a table extension of an app with no dependency path to it may or may not be installed yet:
-        // whether its triggers and InitValues apply is not known. Its InitValues matter to an insert only; another trigger
-        // matters only when the extension declares it and it has an effect in either order (db_event_no_op.rs, empty_reads.rs;
-        // corpus install-upgrade/install-triggers/Y79InstallUnrelated.al:6-12, al-runner issue 6924).
-        if let Some(schema) = &self.engine.program.objects[t.object as usize].table
-            && let Some(&e) = schema
-                .extensions
-                .iter()
-                .find(|&&e| self.object_app_order_unknown(e) && self.ext_trigger_matters(e, name))
-        {
-            let objects = &self.engine.program.objects;
-            let what = format!(
-                "{name} of table {}: {} \"{}\" in app",
-                objects[t.object as usize].name, objects[e].kind, objects[e].name
-            );
-            return unsupported(self.order_unknown_refusal(&what, objects[e].app, None));
-        }
         let triggers = self.ext_triggers(t, name);
         self.note_same_app_ext_order(t, name, &triggers);
         for (o, r) in triggers {
@@ -2287,11 +2255,7 @@ impl Session {
             return unsupported(format!("Record.{}(): {RUN_PAGE_LINK_VARIANT}", method.name()));
         }
         // The table's metadata: these read neither the buffer nor the view of the xRec of `ext_trigger_xrec.rs`.
-        let metadata = matches!(
-            method,
-            RecordOp::TableName | RecordOp::TableCaption | RecordOp::FieldNo | RecordOp::FieldCaption
-        );
-        if unmeasured_trigger_xrec(why) && metadata {
+        if unmeasured_trigger_xrec(why) && reads_table_metadata(method) {
             return self.record_op_unflagged(method, rec, args);
         }
         if every_method_refuses(why) {
@@ -2476,6 +2440,7 @@ impl Session {
     /// A record method: [`Session::record_op_inner`], with what it does to the snapshot `Record.IsDirty` compares with
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+        self.appended_key_record_op(method, rec)?;
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);
         }
