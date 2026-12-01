@@ -225,3 +225,18 @@ codeunit 61911 "NC R4 FieldRef Variant"
         T := Format(V);
     end;
 }
+
+codeunit 61912 "NC R4 Control"
+{
+    Subtype = Test;
+
+    // Touches no table the login wrote: passes on main and head, so the run compares.
+    [Test]
+    procedure TouchesNoLoginTable()
+    var
+        K: Record "NC Keyed";
+    begin
+        K.K := 'a';
+        K.Insert();
+    end;
+}
