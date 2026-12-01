@@ -1245,18 +1245,19 @@ impl CompanyOpenWrites {
         out
     }
 
-    /// After a test that `began`, of the watched tables it touched (`hits`): the one that decides its outcome
-    /// ([`CompanyOpenWrites::touched`]), if any. A test that touched a table of `own_login` marks
-    /// `login-own-registration-reads-alone`. The other watched tables (an earlier Disabled codeunit's, `run.rs`) are the
-    /// caller's to judge on the whole of `hits`: the first table touched can be one of `own_login`.
-    pub fn watch_hit(&self, hits: &BTreeSet<u32>, began: bool) -> Option<u32> {
+    /// After a test that `began`, of the watched tables it touched (`hits`; `read`: those of them it touched other than by
+    /// an append, al-data `append_watch.rs`): the one that decides its outcome ([`CompanyOpenWrites::touched`]), if any. A
+    /// test that touched a table of `own_login` marks `login-own-registration-reads-alone`. The other watched tables (an
+    /// earlier Disabled codeunit's, `run.rs`) are the caller's to judge on the whole of `hits`: the first table touched can
+    /// be one of `own_login`.
+    pub fn watch_hit(&self, hits: &BTreeSet<u32>, read: &BTreeSet<u32>, began: bool) -> Option<u32> {
         if !began {
             return None;
         }
         if !self.own_login.is_disjoint(hits) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoginOwnRegistrationReadsAlone);
         }
-        let partner = self.partner_login.test_hit(hits);
+        let partner = self.partner_login.test_hit(read);
         (hits.iter())
             .find(|t| {
                 self.tables.contains(t)
