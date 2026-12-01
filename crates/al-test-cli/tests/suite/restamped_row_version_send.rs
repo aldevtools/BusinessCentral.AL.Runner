@@ -471,7 +471,7 @@ codeunit 69942 "RF Tests"
 "#;
 
 #[test]
-fn a_flowfield_over_the_row_version_keeps_mains_stored_value() {
+fn a_table_a_flowfield_aggregates_keeps_mains_numbering() {
     let target = al_version::Target::for_bc(al_version::BcVersion::parse("28.5").unwrap());
     let out = al_testkit::outcomes_in_with(FLOWFIELD_SRC, "RF Tests", |e| e.target = Some(target));
     let of = |name: &str| {
@@ -480,17 +480,15 @@ fn a_flowfield_over_the_row_version_keeps_mains_stored_value() {
             .map(|(_, o)| o.clone())
             .expect("the test ran")
     };
-    for (name, text) in [
-        ("OtherSentFirst", "max differs from the read"),
-        ("ModifiedWhileUnsent", "max differs from the read"),
-        ("CalcSumsOfSentValue", "sum differs from the read"),
-        // CalcFields before any Get: main's FlowField reads 0 here and the Get shows the stored value; head gives main's result.
-        ("CalcFieldsFirstThenGet", "max differs from the read"),
-    ] {
-        assert!(
-            matches!(of(name), Outcome::Fail(ref r) if r.contains(text)),
-            "{name}: {:?}",
-            of(name)
-        );
+    // RF Other has a FlowField and a CalcSums over its row version, so its rows keep main's numbering: the field read, the
+    // FlowField and the CalcSums show the same stored value, as on main (review r3 of PR 9787, BC 27 and 28 passed on main).
+    for name in ["OtherSentFirst", "ModifiedWhileUnsent", "CalcSumsOfSentValue"] {
+        assert!(matches!(of(name), Outcome::Pass), "{name}: {:?}", of(name));
     }
+    // CalcFields before any Get: main's FlowField reads 0 here and the Get shows the stored value; head gives main's result.
+    assert!(
+        matches!(of("CalcFieldsFirstThenGet"), Outcome::Fail(ref r) if r.contains("max differs from the read")),
+        "{:?}",
+        of("CalcFieldsFirstThenGet")
+    );
 }

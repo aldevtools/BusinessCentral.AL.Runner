@@ -34,7 +34,7 @@ pub(crate) fn routines_read(engine: &crate::Engine, routines: impl IntoIterator<
     })
 }
 
-struct Scan<'a> {
+pub(crate) struct Scan<'a> {
     engine: &'a crate::Engine,
     /// The positions SystemRowVersion holds in some table: a field at one of them on a record of a table the scan cannot
     /// resolve counts as a read.
@@ -44,7 +44,7 @@ struct Scan<'a> {
 }
 
 impl<'a> Scan<'a> {
-    fn new(engine: &'a crate::Engine) -> Self {
+    pub(crate) fn new(engine: &'a crate::Engine) -> Self {
         let mut any_position = std::collections::BTreeSet::new();
         for t in engine.tables.iter().flatten() {
             if let Some(p) = t.fields.iter().position(|f| f.id == SYSTEM_ROW_VERSION) {
@@ -128,7 +128,7 @@ impl<'a> Scan<'a> {
     }
 
     /// The table (object index) of the record `p` holds, when its declared type says it.
-    fn record_table(&self, o: usize, r: &Routine, p: &Place) -> Option<usize> {
+    pub(crate) fn record_table(&self, o: usize, r: &Routine, p: &Place) -> Option<usize> {
         match self.place_type(o, r, p)? {
             RtType::Record(t, _) => Some(t as usize),
             _ => None,

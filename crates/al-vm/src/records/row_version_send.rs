@@ -56,7 +56,10 @@ impl Session {
     /// after the send; ThreeRows `first/counter` greater: the counter Modify before the send is below the rows). When the two
     /// differ the pair is noted, so a read shows the counter (`observed_row_version`). Returns main's value.
     pub(crate) fn note_moved_bump(&mut self, table: u32) -> i64 {
-        let (fin, main) = (self.next_row_version, self.main_row_version());
+        let (mut fin, mut main) = (self.next_row_version, self.main_row_version());
+        if fin != main && self.row_version_aggregated(table) && self.take_main_numbering() {
+            (fin, main) = (self.next_row_version, self.main_row_version());
+        }
         if fin != main {
             self.sent_rows.push(SentRow {
                 table,
@@ -79,13 +82,38 @@ impl Session {
             .pending_inserts
             .iter()
             .position(|p| (p.table, &p.company) == (table, company))?;
-        Some(self.send_pending(at))
+        Some(self.send_pending(at, false))
     }
 
     /// A Commit sends every pending entry, in the order of their first Insert (RowVersionCommitSend.al:762, :912, :1316-:1382).
     pub(crate) fn send_pending_inserts(&mut self) {
+        self.keep_aggregated_main_numbered(None);
         while !self.tx.open.row_versions.pending_inserts.is_empty() {
-            self.send_pending(0);
+            self.send_pending(0, true);
+        }
+    }
+
+    /// A send of entry `at`, or of every entry (none), that gives a row of a table a FlowField or a CalcSums can aggregate
+    /// (`row_version_aggregated`) a row version other than its provisional one gives the open transaction main's numbering
+    /// first (`take_main_numbering`): those readers show the stored value, so AL code must see it too. Taken before the first
+    /// send, so no entry is sent ahead of the others (main's Commit raised no row version sent between its entries).
+    fn keep_aggregated_main_numbered(&mut self, at: Option<usize>) {
+        let entries = &self.tx.open.row_versions.pending_inserts;
+        let mut next = self.next_row_version;
+        let mut moved = false;
+        for p in entries
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| at.is_none_or(|a| a == *i))
+            .map(|(_, p)| p)
+        {
+            moved |= p.rows.iter().any(|row| {
+                next += 1;
+                row.provisional != next
+            }) && self.row_version_aggregated(p.table);
+        }
+        if moved {
+            self.take_main_numbering();
         }
     }
 
@@ -94,13 +122,17 @@ impl Session {
     /// (`SentRow`), the stored row and the buffer keep main's value. A row deleted or renamed since still uses its row version.
     /// An entry without rows (a CRM row, a `main_numbered` transaction) gives `last`, as main did, and its rows at or below a
     /// row version sent before them are noted as main noted them (`note_kept`). Returns the last row version of the entry;
-    /// `sent` grows to it.
-    fn send_pending(&mut self, at: usize) -> i64 {
+    /// `sent` grows to it (`commit`: not for an entry without rows).
+    fn send_pending(&mut self, at: usize, commit: bool) -> i64 {
+        self.keep_aggregated_main_numbered(Some(at));
         let entry = self.tx.open.row_versions.pending_inserts.remove(at);
         if entry.rows.is_empty() {
             self.note_kept(&entry);
-            let rv = &mut self.tx.open.row_versions;
-            rv.sent = rv.sent.max(entry.last);
+            // A Commit raised no row version sent between its entries, a read did (main's `send_pending_insert`).
+            if !commit {
+                let rv = &mut self.tx.open.row_versions;
+                rv.sent = rv.sent.max(entry.last);
+            }
             return entry.last;
         }
         let first = self.next_row_version + 1;
@@ -149,7 +181,7 @@ impl Session {
         let own = holder.buffer.as_ptr() == Rc::as_ptr(rc);
         if (own, self.unsent_rows()) == (true, 1) {
             assume(Assumption::RestampedRowVersionInsertValue);
-            self.send_pending(0);
+            self.send_pending(0, false);
             return None;
         }
         self.keep_main_numbering(&rc.borrow(), pos)

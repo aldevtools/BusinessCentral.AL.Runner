@@ -57,6 +57,7 @@ pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, 
 mod op_inner;
 mod own_rolled_back_modify;
 mod platform_rows;
+mod row_version_aggregated;
 mod row_version_kept;
 mod row_version_send;
 mod stale;
