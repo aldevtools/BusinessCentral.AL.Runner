@@ -106,11 +106,10 @@ const JSON_KINDS: [(&str, &str); 4] = [
 #[test]
 fn a_json_dictionary_key_refuses_when_it_compares() {
     for (ty, make) in JSON_KINDS {
-        for body in ["D.Add(X, 1); exit(Format(D.ContainsKey(X)));"] {
-            match json(ty, make, body) {
-                Err(Signal::Unsupported(why)) => assert!(why.contains("not measured"), "{ty} {body}: {why}"),
-                other => panic!("{ty} {body}: {other:?}"),
-            }
+        let body = "D.Add(X, 1); exit(Format(D.ContainsKey(X)));";
+        match json(ty, make, body) {
+            Err(Signal::Unsupported(why)) => assert!(why.contains("not measured"), "{ty}: {why}"),
+            other => panic!("{ty}: {other:?}"),
         }
     }
 }

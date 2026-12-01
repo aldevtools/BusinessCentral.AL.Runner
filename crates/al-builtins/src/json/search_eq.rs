@@ -20,20 +20,51 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option
         return Ok(None);
     }
     let (a, b) = (handle_of(stored)?, handle_of(needle)?);
-    // The same handle: :97-:110 (JsonObject), :504-:526 (JsonArray), :539-:561 (JsonValue), :574-:601 (JsonToken); an object
-    // read back through a JsonArray, a JsonToken or the list (:372-:416).
+    // The same handle: :103-:120 (JsonObject), :510-:543 (JsonArray), :545-:578 (JsonValue), :580-:619 (JsonToken); an object
+    // read back through a JsonArray, a JsonToken or the list (:379-:426).
     if Rc::ptr_eq(&a, &b) {
         return Ok(Some(true));
     }
-    // A List of JsonToken is measured only on tokens of objects (:574-:610).
-    if *kind == K::JsonToken && !(is_object(&a) && is_object(&b)) {
-        return Ok(None);
-    }
-    Ok(node_eq(&a, &b))
+    Ok(top_level_eq(kind, &a, &b).or_else(|| node_eq(&a, &b)))
 }
 
-fn is_object(h: &Handle) -> bool {
-    matches!(&*h.borrow(), LibraryValue::Json(c) if matches!(c.node, JsonNode::Object(_)))
+/// The pairs only a search of the element type itself measures, for the whole element and not for a part of an object or
+/// array: a Boolean true against true (:792 JsonToken, :1014 JsonValue), a Boolean false against the number 0 (:1015), the
+/// empty Text against null (:795, :1013), an array shorter than the one searched ([1] against [1,1] :862 in a List of
+/// JsonToken; [] against [null] :951 in a List of JsonArray), and, in a List of JsonToken, tokens of different kinds: an
+/// object against an array (:913, :918) or against null (:915), an array against null (:914) or against a number
+/// (:917), a number against an array (:916). Everything else: `None`.
+fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
+    let (x, y) = (a.borrow(), b.borrow());
+    let (LibraryValue::Json(x), LibraryValue::Json(y)) = (&*x, &*y) else {
+        return None;
+    };
+    if x.unpinned.is_some() || y.unpinned.is_some() {
+        return None;
+    }
+    use JsonNode::{Array, Object, Scalar as S};
+    let token = *kind == K::JsonToken;
+    match (&x.node, &y.node) {
+        (S(Scalar::Val(Value::Boolean(true))), S(Scalar::Val(Value::Boolean(true))))
+            if token || *kind == K::JsonValue =>
+        {
+            Some(true)
+        }
+        (S(Scalar::Val(Value::Boolean(false))), S(Scalar::Val(Value::BigInteger(0)))) if *kind == K::JsonValue => {
+            Some(false)
+        }
+        (S(Scalar::Val(Value::Text(t))), S(Scalar::Null)) if t.is_empty() && (token || *kind == K::JsonValue) => {
+            Some(false)
+        }
+        (Array(p), Array(q)) if p.len() < q.len() && (token || *kind == K::JsonArray) => Some(false),
+        (Object(_), Array(_) | S(Scalar::Null)) | (Array(_), S(Scalar::Null | Scalar::Val(Value::BigInteger(_))))
+            if token =>
+        {
+            Some(false)
+        }
+        (S(Scalar::Val(Value::BigInteger(_))), Array(_)) if token => Some(false),
+        _ => None,
+    }
 }
 
 /// Two nodes by content; `None` when a part of them is in no cell.
@@ -50,16 +81,16 @@ fn node_eq(a: &Handle, b: &Handle) -> Option<bool> {
     }
     match (&x.node, &y.node) {
         (JsonNode::Object(p), JsonNode::Object(q)) => object_eq(p, q),
-        // Element by element, in order: `[1]` equals `[1]` (:504-:531), `[1,2]` does not equal `[2,1]` (:480, :640).
+        // Element by element, in order: `[1]` equals `[1]` (:510-:543), `[1,2]` does not equal `[2,1]` (:488, :649).
         (JsonNode::Array(p), JsonNode::Array(q)) if p.len() == q.len() => all_eq(p.iter().zip(q)),
         (JsonNode::Scalar(s), JsonNode::Scalar(t)) => scalar_eq(s, t),
         _ => None,
     }
 }
 
-/// Two objects: the same keys, compared case by case, in any order (:302-:342), each with an equal value. Another key set
-/// is not equal: a key `a` against `A`, a subset, a superset, a null key against no key (:474-:478); two empty objects are
-/// equal (:265-:278).
+/// Two objects: the same keys, compared case by case, in any order (:309-:352), each with an equal value. Another key set
+/// is not equal: a key `a` against `A`, a subset, a superset, a null key against no key (:482-:486); two empty objects are
+/// equal (:272-:288).
 fn object_eq(p: &[(String, Handle)], q: &[(String, Handle)]) -> Option<bool> {
     if p.len() != q.len() {
         return Some(false);
@@ -88,16 +119,16 @@ fn all_eq<'a>(pairs: impl Iterator<Item = (&'a Handle, &'a Handle)>) -> Option<b
 fn scalar_eq(s: &Scalar, t: &Scalar) -> Option<bool> {
     use Value::{BigInteger, Boolean, Decimal, Integer, Text};
     Some(match (s, t) {
-        // :469 (1 against 2, read), :479 (nested, read), :481 (read 1 against an added 1), :152-:167, :559-:566 and :643 (added).
+        // :477 (1 against 2, read), :487 (nested, read), :489 (read 1 against an added 1), :147-:154, :567-:576 and :651 (added).
         (Scalar::Val(BigInteger(m)), Scalar::Val(BigInteger(n))) => m == n,
         (Scalar::Val(BigInteger(m)), Scalar::Val(Integer(n))) => *m == i64::from(*n),
         (Scalar::Val(Integer(m)), Scalar::Val(Integer(n))) => m == n,
-        // Case and a trailing blank count (:473, :483); the reported loop (:116-:146).
+        // Case and a trailing blank count (:481, :491); the reported loop (:123-:156).
         (Scalar::Val(Text(m)), Scalar::Val(Text(n))) => m == n,
-        // A number never equals a text or a number with a fraction, nor true the text "true" (:470-:472, :482, :641-:642).
+        // A number never equals a text or a number with a fraction, nor true the text "true" (:478-:480, :490, :650-:651).
         (Scalar::Val(BigInteger(_) | Integer(_)), Scalar::Val(Text(_) | Decimal(_))) => false,
         (Scalar::Val(Boolean(_)), Scalar::Val(Text(_))) => false,
-        // null equals null (:477); a number is not null (:644).
+        // null equals null (:485); a number is not null (:653).
         (Scalar::Null, Scalar::Null) => true,
         (Scalar::Val(Integer(_)), Scalar::Null) => false,
         _ => return None,
@@ -116,7 +147,7 @@ mod tests {
         list_search_equal(&obj(a), &obj(b)).unwrap()
     }
 
-    /// The measured objects of corpus PR 1742 (ListSearchJson.al:469-:483) by content, and pairs no cell measures as `None`.
+    /// The measured objects of corpus PR 1742 (ListSearchJson.al:477-:491) by content, and pairs no cell measures as `None`.
     #[test]
     fn objects_compare_by_content_in_the_measured_pairs_only() {
         assert_eq!(eq(r#"{"a":1,"b":2}"#, r#"{"b":2,"a":1}"#), Some(true));

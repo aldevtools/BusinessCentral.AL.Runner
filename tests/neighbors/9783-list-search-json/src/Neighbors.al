@@ -37,29 +37,29 @@ codeunit 50483 "NLJ Neighbors"
     end;
 
     [Test]
-    procedure Array_OtherLength_Unmeasured()
+    procedure Array_StoredLongerThanSearched_Unmeasured()
     var
         L: List of [JsonArray];
         A: JsonArray;
         A2: JsonArray;
     begin
         A.Add(1);
+        A.Add(2);
         L.Add(A);
         A2.Add(1);
-        A2.Add(2);
         Check(Format(L.IndexOf(A2)), '0');
     end;
 
     [Test]
-    procedure Token_OfScalar_Unmeasured()
+    procedure Token_OfDecimal_Unmeasured()
     var
         L: List of [JsonToken];
         V: JsonValue;
         V2: JsonValue;
     begin
-        V.SetValue(1);
+        V.SetValue(1.5);
         L.Add(V.AsToken());
-        V2.SetValue(1);
+        V2.SetValue(1.5);
         Check(Format(L.IndexOf(V2.AsToken())), '1');
     end;
 

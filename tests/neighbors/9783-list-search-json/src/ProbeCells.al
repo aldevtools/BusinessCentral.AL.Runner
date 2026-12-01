@@ -1,5 +1,6 @@
-// The cells of corpus PR 1742 (collections/ListSearchJson.al), one test per probe test, with the values BC gave. Head
-// serves them through the assumption entry list-search-json; main refused every JSON list search with an element.
+// The cells of corpus PR 1742 (collections/ListSearchJson.al, merged on corpus master, not in the pinned corpus yet), one test per
+// probe test, with the values BC gave. Head serves them through the assumption entry list-search-json; main refused every JSON
+// list search with an element.
 
 codeunit 50480 "NLJ Probe Cells"
 {
@@ -599,6 +600,7 @@ codeunit 50481 "NLJ Probe Type Cells"
         Observer.Expect('Count after same Remove', '0');
         Observer.Verify();
     end;
+
     // content close to, but not equal to, the item: JsonArray element order, JsonValue type and number form.
     [Test]
     procedure JsonArrayValue_ContentDiffers_IndexOf()
@@ -632,6 +634,420 @@ codeunit 50481 "NLJ Probe Type Cells"
         Observer.Expect('value 1 vs 1.0', '0');
         Observer.Expect('value 1 vs 2', '0');
         Observer.Expect('value 1 vs null', '0');
+        Observer.Verify();
+    end;
+
+    local procedure Tok(Json: Text): JsonToken
+    var
+        T: JsonToken;
+    begin
+        T.ReadFrom(Json);
+        exit(T);
+    end;
+
+    local procedure Arr(Json: Text): JsonArray
+    var
+        A: JsonArray;
+    begin
+        A.ReadFrom(Json);
+        exit(A);
+    end;
+
+    local procedure TokPair(A: JsonToken; B: JsonToken): Text
+    var
+        L: List of [JsonToken];
+    begin
+        L.Add(A);
+        exit(Format(L.IndexOf(B)));
+    end;
+
+    local procedure ArrPair(A: JsonArray; B: JsonArray): Text
+    var
+        L: List of [JsonArray];
+    begin
+        L.Add(A);
+        exit(Format(L.IndexOf(B)));
+    end;
+
+    local procedure ValPair(A: JsonValue; B: JsonValue): Text
+    var
+        L: List of [JsonValue];
+    begin
+        L.Add(A);
+        exit(Format(L.IndexOf(B)));
+    end;
+
+    local procedure TokSearch(var Observer: Codeunit "NLJ Observer"; Name: Text; A: JsonToken; B: JsonToken)
+    var
+        L: List of [JsonToken];
+    begin
+        L.Add(A);
+        Observer.Observe(Name + ' IndexOf', Format(L.IndexOf(B)));
+        Observer.Observe(Name + ' Contains', Format(L.Contains(B)));
+        Observer.Observe(Name + ' LastIndexOf', Format(L.LastIndexOf(B)));
+        Observer.Observe(Name + ' Remove', Format(L.Remove(B)));
+        Observer.Observe(Name + ' Count after Remove', Format(L.Count()));
+    end;
+
+    local procedure ArrSearch(var Observer: Codeunit "NLJ Observer"; Name: Text; A: JsonArray; B: JsonArray)
+    var
+        L: List of [JsonArray];
+    begin
+        L.Add(A);
+        Observer.Observe(Name + ' IndexOf', Format(L.IndexOf(B)));
+        Observer.Observe(Name + ' Contains', Format(L.Contains(B)));
+        Observer.Observe(Name + ' LastIndexOf', Format(L.LastIndexOf(B)));
+        Observer.Observe(Name + ' Remove', Format(L.Remove(B)));
+        Observer.Observe(Name + ' Count after Remove', Format(L.Count()));
+    end;
+
+    local procedure ValSearch(var Observer: Codeunit "NLJ Observer"; Name: Text; A: JsonValue; B: JsonValue)
+    var
+        L: List of [JsonValue];
+    begin
+        L.Add(A);
+        Observer.Observe(Name + ' IndexOf', Format(L.IndexOf(B)));
+        Observer.Observe(Name + ' Contains', Format(L.Contains(B)));
+        Observer.Observe(Name + ' LastIndexOf', Format(L.LastIndexOf(B)));
+        Observer.Observe(Name + ' Remove', Format(L.Remove(B)));
+        Observer.Observe(Name + ' Count after Remove', Format(L.Count()));
+    end;
+
+    local procedure Val(Json: Text): JsonValue
+    begin
+        exit(Tok(Json).AsValue());
+    end;
+
+    local procedure ObjSearch(var Observer: Codeunit "NLJ Observer"; Name: Text; A: JsonObject; B: JsonObject)
+    var
+        L: List of [JsonObject];
+    begin
+        L.Add(A);
+        Observer.Observe(Name + ' IndexOf', Format(L.IndexOf(B)));
+        Observer.Observe(Name + ' Contains', Format(L.Contains(B)));
+        Observer.Observe(Name + ' LastIndexOf', Format(L.LastIndexOf(B)));
+        Observer.Observe(Name + ' Remove', Format(L.Remove(B)));
+        Observer.Observe(Name + ' Count after Remove', Format(L.Count()));
+    end;
+
+    // value tokens: built with JsonValue.AsToken and read with JsonToken.ReadFrom.
+    [Test]
+    procedure JsonToken_ValueToken_IndexOf()
+    var
+        Observer: Codeunit "NLJ Observer";
+        V: JsonValue;
+        V2: JsonValue;
+    begin
+        V.SetValue(1);
+        V2.SetValue(1);
+        Observer.Observe('built 1 vs 1', TokPair(V.AsToken(), V2.AsToken()));
+        Observer.Observe('same value token', TokPair(V.AsToken(), V.AsToken()));
+        V2.SetValue('1');
+        Observer.Observe('built 1 vs "1"', TokPair(V.AsToken(), V2.AsToken()));
+        V2.SetValue(1.0);
+        Observer.Observe('built 1 vs 1.0', TokPair(V.AsToken(), V2.AsToken()));
+        V.SetValueToNull();
+        V2.SetValueToNull();
+        Observer.Observe('built null vs null', TokPair(V.AsToken(), V2.AsToken()));
+        Observer.Observe('read 1 vs 1', TokPair(Tok('1'), Tok('1')));
+        Observer.Observe('read 1 vs "1"', TokPair(Tok('1'), Tok('"1"')));
+        Observer.Observe('read 1 vs 1.0', TokPair(Tok('1'), Tok('1.0')));
+        Observer.Observe('read 1 vs 2', TokPair(Tok('1'), Tok('2')));
+        Observer.Observe('read "x" vs "x"', TokPair(Tok('"x"'), Tok('"x"')));
+        Observer.Observe('read "x" vs "X"', TokPair(Tok('"x"'), Tok('"X"')));
+        Observer.Observe('read true vs true', TokPair(Tok('true'), Tok('true')));
+        Observer.Observe('read true vs "true"', TokPair(Tok('true'), Tok('"true"')));
+        Observer.Observe('read null vs null', TokPair(Tok('null'), Tok('null')));
+        Observer.Observe('read "" vs null', TokPair(Tok('""'), Tok('null')));
+        V.SetValue(1);
+        Observer.Observe('read 1 vs built 1', TokPair(Tok('1'), V.AsToken()));
+        Observer.Expect('built 1 vs 1', '1');
+        Observer.Expect('same value token', '1');
+        Observer.Expect('built 1 vs "1"', '0');
+        Observer.Expect('built 1 vs 1.0', '0');
+        Observer.Expect('built null vs null', '1');
+        Observer.Expect('read 1 vs 1', '1');
+        Observer.Expect('read 1 vs "1"', '0');
+        Observer.Expect('read 1 vs 1.0', '0');
+        Observer.Expect('read 1 vs 2', '0');
+        Observer.Expect('read "x" vs "x"', '1');
+        Observer.Expect('read "x" vs "X"', '0');
+        Observer.Expect('read true vs true', '1');
+        Observer.Expect('read true vs "true"', '0');
+        Observer.Expect('read null vs null', '1');
+        Observer.Expect('read "" vs null', '0');
+        Observer.Expect('read 1 vs built 1', '1');
+        Observer.Verify();
+    end;
+
+    // value tokens: all four searches and Remove for an equal pair, a null pair and a differing pair.
+    [Test]
+    procedure JsonToken_ValueToken_Search()
+    var
+        Observer: Codeunit "NLJ Observer";
+    begin
+        TokSearch(Observer, '1 vs 1', Tok('1'), Tok('1'));
+        TokSearch(Observer, 'null vs null', Tok('null'), Tok('null'));
+        TokSearch(Observer, '1 vs "1"', Tok('1'), Tok('"1"'));
+        Observer.Expect('1 vs 1 IndexOf', '1');
+        Observer.Expect('1 vs 1 Contains', 'Yes');
+        Observer.Expect('1 vs 1 LastIndexOf', '1');
+        Observer.Expect('1 vs 1 Remove', 'Yes');
+        Observer.Expect('1 vs 1 Count after Remove', '0');
+        Observer.Expect('null vs null IndexOf', '1');
+        Observer.Expect('null vs null Contains', 'Yes');
+        Observer.Expect('null vs null LastIndexOf', '1');
+        Observer.Expect('null vs null Remove', 'Yes');
+        Observer.Expect('null vs null Count after Remove', '0');
+        Observer.Expect('1 vs "1" IndexOf', '0');
+        Observer.Expect('1 vs "1" Contains', 'No');
+        Observer.Expect('1 vs "1" LastIndexOf', '0');
+        Observer.Expect('1 vs "1" Remove', 'No');
+        Observer.Expect('1 vs "1" Count after Remove', '1');
+        Observer.Verify();
+    end;
+
+    // array tokens: equal content, element order, empty arrays, arrays of objects, null elements and nested arrays.
+    [Test]
+    procedure JsonToken_ArrayToken_IndexOf()
+    var
+        Observer: Codeunit "NLJ Observer";
+        A: JsonArray;
+        A2: JsonArray;
+    begin
+        A.Add(1);
+        A.Add(2);
+        A2.Add(1);
+        A2.Add(2);
+        Observer.Observe('built [1,2] vs [1,2]', TokPair(A.AsToken(), A2.AsToken()));
+        Observer.Observe('same array token', TokPair(A.AsToken(), A.AsToken()));
+        Observer.Observe('read [1,2] vs [1,2]', TokPair(Tok('[1,2]'), Tok('[1,2]')));
+        Observer.Observe('read [1,2] vs [2,1]', TokPair(Tok('[1,2]'), Tok('[2,1]')));
+        Observer.Observe('read [1,2] vs built [1,2]', TokPair(Tok('[1,2]'), A2.AsToken()));
+        Observer.Observe('[] vs []', TokPair(Tok('[]'), Tok('[]')));
+        Observer.Observe('[{"a":1}] vs [{"a":1}]', TokPair(Tok('[{"a":1}]'), Tok('[{"a":1}]')));
+        Observer.Observe('[{"a":1}] vs [{"a":2}]', TokPair(Tok('[{"a":1}]'), Tok('[{"a":2}]')));
+        Observer.Observe('[{"a":1,"b":2}] vs [{"b":2,"a":1}]', TokPair(Tok('[{"a":1,"b":2}]'), Tok('[{"b":2,"a":1}]')));
+        Observer.Observe('[null] vs [null]', TokPair(Tok('[null]'), Tok('[null]')));
+        Observer.Observe('[[1]] vs [[1]]', TokPair(Tok('[[1]]'), Tok('[[1]]')));
+        Observer.Observe('[1] vs [1,1]', TokPair(Tok('[1]'), Tok('[1,1]')));
+        Observer.Expect('built [1,2] vs [1,2]', '1');
+        Observer.Expect('same array token', '1');
+        Observer.Expect('read [1,2] vs [1,2]', '1');
+        Observer.Expect('read [1,2] vs [2,1]', '0');
+        Observer.Expect('read [1,2] vs built [1,2]', '1');
+        Observer.Expect('[] vs []', '1');
+        Observer.Expect('[{"a":1}] vs [{"a":1}]', '1');
+        Observer.Expect('[{"a":1}] vs [{"a":2}]', '0');
+        Observer.Expect('[{"a":1,"b":2}] vs [{"b":2,"a":1}]', '1');
+        Observer.Expect('[null] vs [null]', '1');
+        Observer.Expect('[[1]] vs [[1]]', '1');
+        Observer.Expect('[1] vs [1,1]', '0');
+        Observer.Verify();
+    end;
+
+    // array tokens: all four searches and Remove for an equal pair, two empty arrays and another element order.
+    [Test]
+    procedure JsonToken_ArrayToken_Search()
+    var
+        Observer: Codeunit "NLJ Observer";
+    begin
+        TokSearch(Observer, '[1,2] vs [1,2]', Tok('[1,2]'), Tok('[1,2]'));
+        TokSearch(Observer, '[] vs []', Tok('[]'), Tok('[]'));
+        TokSearch(Observer, '[1,2] vs [2,1]', Tok('[1,2]'), Tok('[2,1]'));
+        Observer.Expect('[1,2] vs [1,2] IndexOf', '1');
+        Observer.Expect('[1,2] vs [1,2] Contains', 'Yes');
+        Observer.Expect('[1,2] vs [1,2] LastIndexOf', '1');
+        Observer.Expect('[1,2] vs [1,2] Remove', 'Yes');
+        Observer.Expect('[1,2] vs [1,2] Count after Remove', '0');
+        Observer.Expect('[] vs [] IndexOf', '1');
+        Observer.Expect('[] vs [] Contains', 'Yes');
+        Observer.Expect('[] vs [] LastIndexOf', '1');
+        Observer.Expect('[] vs [] Remove', 'Yes');
+        Observer.Expect('[] vs [] Count after Remove', '0');
+        Observer.Expect('[1,2] vs [2,1] IndexOf', '0');
+        Observer.Expect('[1,2] vs [2,1] Contains', 'No');
+        Observer.Expect('[1,2] vs [2,1] LastIndexOf', '0');
+        Observer.Expect('[1,2] vs [2,1] Remove', 'No');
+        Observer.Expect('[1,2] vs [2,1] Count after Remove', '1');
+        Observer.Verify();
+    end;
+
+    // tokens of different kinds, and an object token read from text against one built with Add.
+    [Test]
+    procedure JsonToken_KindsAndObject_IndexOf()
+    var
+        Observer: Codeunit "NLJ Observer";
+        O: JsonObject;
+    begin
+        O.Add('a', 1);
+        Observer.Observe('read {"a":1} vs built {"a":1}', TokPair(Tok('{"a":1}'), O.AsToken()));
+        Observer.Observe('read {"a":1} vs read {"a":1}', TokPair(Tok('{"a":1}'), Tok('{"a":1}')));
+        Observer.Observe('{} vs {}', TokPair(Tok('{}'), Tok('{}')));
+        Observer.Observe('{} vs []', TokPair(Tok('{}'), Tok('[]')));
+        Observer.Observe('[] vs null', TokPair(Tok('[]'), Tok('null')));
+        Observer.Observe('{} vs null', TokPair(Tok('{}'), Tok('null')));
+        Observer.Observe('1 vs [1]', TokPair(Tok('1'), Tok('[1]')));
+        Observer.Observe('[1] vs 1', TokPair(Tok('[1]'), Tok('1')));
+        Observer.Observe('{"a":1} vs [{"a":1}]', TokPair(Tok('{"a":1}'), Tok('[{"a":1}]')));
+        Observer.Expect('read {"a":1} vs built {"a":1}', '1');
+        Observer.Expect('read {"a":1} vs read {"a":1}', '1');
+        Observer.Expect('{} vs {}', '1');
+        Observer.Expect('{} vs []', '0');
+        Observer.Expect('[] vs null', '0');
+        Observer.Expect('{} vs null', '0');
+        Observer.Expect('1 vs [1]', '0');
+        Observer.Expect('[1] vs 1', '0');
+        Observer.Expect('{"a":1} vs [{"a":1}]', '0');
+        Observer.Verify();
+    end;
+
+    // List of [JsonArray]: empty arrays, arrays of objects, null elements, nested arrays and number form.
+    [Test]
+    procedure JsonArray_MoreContent_IndexOf()
+    var
+        Observer: Codeunit "NLJ Observer";
+        A: JsonArray;
+        A2: JsonArray;
+    begin
+        Observer.Observe('read [] vs []', ArrPair(Arr('[]'), Arr('[]')));
+        Observer.Observe('never filled vs never filled', ArrPair(A, A2));
+        Observer.Observe('never filled vs read []', ArrPair(A, Arr('[]')));
+        Observer.Observe('[{"a":1}] vs [{"a":1}]', ArrPair(Arr('[{"a":1}]'), Arr('[{"a":1}]')));
+        Observer.Observe('[{"a":1}] vs [{"a":2}]', ArrPair(Arr('[{"a":1}]'), Arr('[{"a":2}]')));
+        Observer.Observe('[{"a":1,"b":2}] vs [{"b":2,"a":1}]', ArrPair(Arr('[{"a":1,"b":2}]'), Arr('[{"b":2,"a":1}]')));
+        Observer.Observe('[null] vs [null]', ArrPair(Arr('[null]'), Arr('[null]')));
+        Observer.Observe('[[1]] vs [[1]]', ArrPair(Arr('[[1]]'), Arr('[[1]]')));
+        Observer.Observe('[1] vs [1.0]', ArrPair(Arr('[1]'), Arr('[1.0]')));
+        Observer.Observe('[1] vs ["1"]', ArrPair(Arr('[1]'), Arr('["1"]')));
+        Observer.Observe('[] vs [null]', ArrPair(Arr('[]'), Arr('[null]')));
+        Observer.Expect('read [] vs []', '1');
+        Observer.Expect('never filled vs never filled', '1');
+        Observer.Expect('never filled vs read []', '1');
+        Observer.Expect('[{"a":1}] vs [{"a":1}]', '1');
+        Observer.Expect('[{"a":1}] vs [{"a":2}]', '0');
+        Observer.Expect('[{"a":1,"b":2}] vs [{"b":2,"a":1}]', '1');
+        Observer.Expect('[null] vs [null]', '1');
+        Observer.Expect('[[1]] vs [[1]]', '1');
+        Observer.Expect('[1] vs [1.0]', '0');
+        Observer.Expect('[1] vs ["1"]', '0');
+        Observer.Expect('[] vs [null]', '0');
+        Observer.Verify();
+    end;
+
+    // List of [JsonArray]: all four searches and Remove for two empty arrays and a differing pair.
+    [Test]
+    procedure JsonArray_MoreContent_Search()
+    var
+        Observer: Codeunit "NLJ Observer";
+    begin
+        ArrSearch(Observer, '[] vs []', Arr('[]'), Arr('[]'));
+        ArrSearch(Observer, '[{"a":1}] vs [{"a":1}]', Arr('[{"a":1}]'), Arr('[{"a":1}]'));
+        ArrSearch(Observer, '[1,2] vs [2,1]', Arr('[1,2]'), Arr('[2,1]'));
+        Observer.Expect('[] vs [] IndexOf', '1');
+        Observer.Expect('[] vs [] Contains', 'Yes');
+        Observer.Expect('[] vs [] LastIndexOf', '1');
+        Observer.Expect('[] vs [] Remove', 'Yes');
+        Observer.Expect('[] vs [] Count after Remove', '0');
+        Observer.Expect('[{"a":1}] vs [{"a":1}] IndexOf', '1');
+        Observer.Expect('[{"a":1}] vs [{"a":1}] Contains', 'Yes');
+        Observer.Expect('[{"a":1}] vs [{"a":1}] LastIndexOf', '1');
+        Observer.Expect('[{"a":1}] vs [{"a":1}] Remove', 'Yes');
+        Observer.Expect('[{"a":1}] vs [{"a":1}] Count after Remove', '0');
+        Observer.Expect('[1,2] vs [2,1] IndexOf', '0');
+        Observer.Expect('[1,2] vs [2,1] Contains', 'No');
+        Observer.Expect('[1,2] vs [2,1] LastIndexOf', '0');
+        Observer.Expect('[1,2] vs [2,1] Remove', 'No');
+        Observer.Expect('[1,2] vs [2,1] Count after Remove', '1');
+        Observer.Verify();
+    end;
+
+    // List of [JsonValue]: null, a value never set, text, booleans and empty text.
+    [Test]
+    procedure JsonValue_MoreContent_IndexOf()
+    var
+        Observer: Codeunit "NLJ Observer";
+        V: JsonValue;
+        V2: JsonValue;
+        N: JsonValue;
+        N2: JsonValue;
+    begin
+        Observer.Observe('never set vs never set', ValPair(V, V2));
+        Observer.Observe('never set IsNull', Format(V.IsNull()));
+        N.SetValueToNull();
+        N2.SetValueToNull();
+        Observer.Observe('null vs null', ValPair(N, N2));
+        Observer.Observe('same null', ValPair(N, N));
+        Observer.Observe('never set vs null', ValPair(V, N));
+        Observer.Observe('read null vs SetValueToNull', ValPair(Val('null'), N));
+        Observer.Observe('"x" vs "x"', ValPair(Val('"x"'), Val('"x"')));
+        Observer.Observe('"" vs ""', ValPair(Val('""'), Val('""')));
+        Observer.Observe('"" vs null', ValPair(Val('""'), N));
+        Observer.Observe('true vs true', ValPair(Val('true'), Val('true')));
+        Observer.Observe('false vs 0', ValPair(Val('false'), Val('0')));
+        Observer.Expect('never set vs never set', '1');
+        Observer.Expect('never set IsNull', 'Yes');
+        Observer.Expect('null vs null', '1');
+        Observer.Expect('same null', '1');
+        Observer.Expect('never set vs null', '1');
+        Observer.Expect('read null vs SetValueToNull', '1');
+        Observer.Expect('"x" vs "x"', '1');
+        Observer.Expect('"" vs ""', '1');
+        Observer.Expect('"" vs null', '0');
+        Observer.Expect('true vs true', '1');
+        Observer.Expect('false vs 0', '0');
+        Observer.Verify();
+    end;
+
+    // List of [JsonValue]: all four searches and Remove for two null values and a differing pair.
+    [Test]
+    procedure JsonValue_MoreContent_Search()
+    var
+        Observer: Codeunit "NLJ Observer";
+        N: JsonValue;
+        N2: JsonValue;
+    begin
+        N.SetValueToNull();
+        N2.SetValueToNull();
+        ValSearch(Observer, 'null vs null', N, N2);
+        ValSearch(Observer, '"x" vs "x"', Val('"x"'), Val('"x"'));
+        ValSearch(Observer, '1 vs 1.0', Val('1'), Val('1.0'));
+        Observer.Expect('null vs null IndexOf', '1');
+        Observer.Expect('null vs null Contains', 'Yes');
+        Observer.Expect('null vs null LastIndexOf', '1');
+        Observer.Expect('null vs null Remove', 'Yes');
+        Observer.Expect('null vs null Count after Remove', '0');
+        Observer.Expect('"x" vs "x" IndexOf', '1');
+        Observer.Expect('"x" vs "x" Contains', 'Yes');
+        Observer.Expect('"x" vs "x" LastIndexOf', '1');
+        Observer.Expect('"x" vs "x" Remove', 'Yes');
+        Observer.Expect('"x" vs "x" Count after Remove', '0');
+        Observer.Expect('1 vs 1.0 IndexOf', '0');
+        Observer.Expect('1 vs 1.0 Contains', 'No');
+        Observer.Expect('1 vs 1.0 LastIndexOf', '0');
+        Observer.Expect('1 vs 1.0 Remove', 'No');
+        Observer.Expect('1 vs 1.0 Count after Remove', '1');
+        Observer.Verify();
+    end;
+
+    // List of [JsonObject]: all four searches and Remove for pairs whose content differs.
+    [Test]
+    procedure JsonObject_ContentDiffers_Search()
+    var
+        Observer: Codeunit "NLJ Observer";
+    begin
+        ObjSearch(Observer, '1 vs 1.0', Tok('{"a":1}').AsObject(), Tok('{"a":1.0}').AsObject());
+        ObjSearch(Observer, 'null vs missing', Tok('{"a":null}').AsObject(), Tok('{}').AsObject());
+        Observer.Expect('1 vs 1.0 IndexOf', '0');
+        Observer.Expect('1 vs 1.0 Contains', 'No');
+        Observer.Expect('1 vs 1.0 LastIndexOf', '0');
+        Observer.Expect('1 vs 1.0 Remove', 'No');
+        Observer.Expect('1 vs 1.0 Count after Remove', '1');
+        Observer.Expect('null vs missing IndexOf', '0');
+        Observer.Expect('null vs missing Contains', 'No');
+        Observer.Expect('null vs missing LastIndexOf', '0');
+        Observer.Expect('null vs missing Remove', 'No');
+        Observer.Expect('null vs missing Count after Remove', '1');
         Observer.Verify();
     end;
 }

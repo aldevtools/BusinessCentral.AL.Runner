@@ -3,7 +3,7 @@
 //! existing key raise Unsupported.
 //!
 //! A search (`Contains`, `IndexOf`, `Remove`, a Dictionary key) refuses when `ops::compare` refuses
-//! (`eq`). A List of a JSON type compares by content where corpus PR 1742 measures it (`search_eq`).
+//! (`eq`). A List of a JSON type compares by content where corpus PR 1742 (merged, not yet pinned) measures it (`search_eq`).
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
