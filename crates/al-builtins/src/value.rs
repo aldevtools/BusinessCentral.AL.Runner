@@ -736,6 +736,24 @@ pub struct RecordState {
     pub page_view: PageViewMark,
     /// The record methods the variable ran (see [`crate::record_op::MethodTrail`]).
     pub methods: crate::record_op::MethodTrail,
+    /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
+    pub codeunit_read: CodeunitRead,
+}
+
+/// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,
+/// and since then no record method ran on it but Validate and the Insert and Modify of AL code, and no whole record was
+/// written into it: the record of the group A cells of assumption `by-value-hand-on-view` (al-vm
+/// `records/codeunit_read.rs`, which sets and ends it).
+///
+/// `Clone` gives `false`: a copy of a record state (`:=`, Record.Copy, a record passed by value, xRec, a RecordRef's
+/// record) is not the variable that read the row, and no cell measures one.
+#[derive(Debug, Default)]
+pub struct CodeunitRead(pub bool);
+
+impl Clone for CodeunitRead {
+    fn clone(&self) -> Self {
+        CodeunitRead(false)
+    }
 }
 
 /// The group-2 filters a List or Document page's SourceTableView put on its Rec, as the page applied them, with the page

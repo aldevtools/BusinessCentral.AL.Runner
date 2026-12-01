@@ -1,6 +1,6 @@
 # ADR-079: Install order of partner apps proven by footprints, not by trying every order
 
-- Status: Accepted (owner, 2026-11-23)
+- Status: Superseded by ADR-082 (owner, 2026-12-01)
 - Date: 2026-11-23
 - Amends: ADR-046 amendment 7, decision 3 (at most three interacting partner apps, all their orders tried; more refuses).
   Decisions 1, 2 and 4 of amendment 7 and the comparison of amendment 8 item 2 stay. Amendment 8 item 1 (the watched
@@ -352,6 +352,28 @@ decision 1's own rule. `Xmlport` joins the receivers kept by method. It changes 
   Every other `Xmlport` method (`Export`, `SetDestination`, `Filename`, `ImportFile`, `Run`, `Break`, `BreakUnbound`,
   `Quit`, ...) keeps touching everything. The AI Test Toolkit's `ImportAITestSuite` runs these three in the install of
   a test app of an outside suite (issue 6924), which tied every unordered install of that suite.
+
+### Amendment 3 (Accepted 2026-11-30, al-runner issue 6924): platform tables in install code read as the test session
+
+Status: Accepted (owner, 2026-11-30).
+
+Install code that reads AllObj (2000000038), AllObjWithCaption (2000000058), CodeUnit Metadata (2000000137) or Feature
+Key (2000000211) sees the test session's rows with the test session's values, for every object type, row kind and
+column, by any read method and with filters on any column. The one exception is the rows of an app not installed yet:
+they are not there (corpus PR 1608 AoCheck, Y79InstallUnrelated.al :751-797; corpus PR 1756). So one listing serves
+both sessions: the test session's, without the rows of the apps the session has not installed (owner, 2026-12-01: no
+install-only path; with ADR-082 each app installs once in a fixed order, so these reads note nothing to an order proof).
+
+This relaxes hard rule 3 ("an assumption covers only the shapes its evidence measures") for this one area, by the owner's
+decision. Corpus PRs 1608, 1730, 1752, 1756 and 1760 measure parts of it (none in the pinned corpus yet; corpus PR 1760,
+AllObjInstallColumns.al :485-576, measures the Codeunit rows of AllObjWithCaption read by CalcFields in install code);
+the rest is the owner's default. Every test that runs through it is a flagged pass of one registry entry,
+`install-platform-tables-as-session` (al-vm `platform/installed_rows.rs`, its one owner). The per-table and per-object-type
+lists that kept unmeasured shapes at main's answer are gone. A row whose values are not known (a poisoned listing row)
+refuses a read that touches it, as in the test session; a Feature Key read after a Modify of Enabled keeps the answer of
+a read outside an install session.
+
+When a corpus bump pins one of these probes, the entry stays for the shapes the pin does not measure.
 
 ## Options considered
 

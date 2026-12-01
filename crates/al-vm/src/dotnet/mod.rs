@@ -202,7 +202,7 @@ pub struct DotNetState {
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
     pub(crate) password_rng: Option<(u64, al_host::random::NetRandom)>,
     /// The calls of AL code that reached the host, other than the members that touch no lasting resource
-    /// (`install_footprint::dotnet_member_kept_at_stop`, ADR-079 amendment 1): what such a call did to the host's own
+    /// ([`member_kept_at_stop`], ADR-079 amendment 1): what such a call did to the host's own
     /// state, its statics included, is not seen. Counted at the one member path (`dotnet_apply`). The other host paths
     /// are not counted, each because it acts on an instance that dies with the code that made it, or only reads: the
     /// runner's own fixed-member calls (GetType, Convert, MemoryStream, `Regex.Split`, formatting), `foreach`
@@ -566,17 +566,13 @@ impl Session {
             ir::DotNetOp::Get(n) => (MemberKind::Get, n.clone()),
             ir::DotNetOp::Set(n) => (MemberKind::Set, n.clone()),
         };
-        // The answers before the target is known touch everything, as every .NET call did before al-runner issue 8954.
-        let early = |s: &Session| s.note_footprint_everything(|| format!("a .NET call ({member})"));
         if is_run_on_client_null(&recv) {
-            early(self);
             return run_on_client_call(kind, &member, decl.as_ref().map(|d| d.name.as_str()), &values);
         }
         if let Value::DotNet(o) = &recv
             && let DotNetKind::Host { handle, .. } = &o.kind
             && self.dotnet.cleared.contains(handle)
         {
-            early(self);
             return unsupported(format!(
                 "DotNet {member}: the object was cleared through another variable; whether that Clear disposed it is not pinned"
             ));
@@ -584,12 +580,9 @@ impl Session {
         if let (Value::Null, Some(d)) = (&recv, &decl)
             && let Some(r) = self.not_created(kind, &member, values.is_empty(), &d.name, f)
         {
-            early(self);
             return r;
         }
-        let target = self
-            .dotnet_target(kind, &recv, decl.as_ref(), &member)
-            .inspect_err(|_| early(self))?;
+        let target = self.dotnet_target(kind, &recv, decl.as_ref(), &member)?;
         let clr_type = match &target {
             Target::Static(d) => d.name.clone(),
             Target::Host(_, t) | Target::Internal(_, t) | Target::Boxed(_, t) => t.clone(),
@@ -599,8 +592,7 @@ impl Session {
         } else {
             format!("{clr_type}.{member}")
         };
-        let footprint_member = (kind != MemberKind::Construct).then_some(member.as_str());
-        self.note_footprint_dotnet(&clr_type, footprint_member, values.len(), &shown);
+        let stop_member = (kind != MemberKind::Construct).then_some(member.as_str());
         self.null_value_type_args(kind, &clr_type, &member, &mut values, &places, f)?;
 
         // 1. The registry: a registered type is served here for all its members.
@@ -749,7 +741,7 @@ impl Session {
                 &member
             },
         )?;
-        if !crate::install_footprint::dotnet_member_kept_at_stop(&clr_type, footprint_member, values.len()) {
+        if !member_kept_at_stop(&clr_type, stop_member, values.len()) {
             self.dotnet.host_calls += 1;
         }
         let dn = &mut self.dotnet;
@@ -2185,4 +2177,12 @@ fn opens_file_by_path(clr_type: &str, member: &str, kind: MemberKind) -> bool {
         ),
         _ => false,
     }
+}
+
+/// Whether .NET member `member` of type `clr_type` (`None`: a constructor), called with `args` arguments, is a call the
+/// stop of install code does not count as a host call (`DotNetState::host_calls`, ADR-079 amendment 1): a pure framework
+/// member listed in al-host `inproc.txt` (ADR-038 section 1), which reads and writes only .NET objects of the session, or
+/// a server class member whose implementation here keeps nothing (`server_classes::keeps_nothing`).
+fn member_kept_at_stop(clr_type: &str, member: Option<&str>, args: usize) -> bool {
+    al_host::inproc::lists(clr_type, member, args) || member.is_some_and(|m| server_classes::keeps_nothing(clr_type, m))
 }

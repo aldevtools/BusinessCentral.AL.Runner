@@ -58,8 +58,8 @@ pub const ANSWERS_ONLY: &[(&str, &str)] = &[
 /// nothing, besides [`ANSWERS_ONLY`]: the getters of the environment, the server settings and the tenant that System
 /// Application's Environment Information, Server Setting and Tenant Information wrappers call (al-runner issue 8954:
 /// partner install code reaches them through Upgrade Tag and Retention Policy). `TryGetStringTenantSetting` also writes
-/// its answer into its `var` argument, a variable of the caller. Read only by the install footprint
-/// ([`keeps_nothing`]); the readers of [`ANSWERS_ONLY`] do not take these. A member is added only with the same
+/// its answer into its `var` argument, a variable of the caller. Read only by the stop of install code
+/// (al-vm `dotnet/mod.rs` `member_kept_at_stop`, through [`keeps_nothing`]); the readers of [`ANSWERS_ONLY`] do not take these. A member is added only with the same
 /// reading of its implementation, which carries the comment that it is listed.
 pub const CONSTANT_ANSWERS: &[(&str, &str)] = &[
     (TENANT_SETTINGS_HELPER, "IsProduction"),
@@ -141,7 +141,7 @@ fn listed(list: &[(&str, &str)], clr_type: &str, member: &str) -> bool {
 }
 
 /// Whether `member` of `clr_type` is one of [`ANSWERS_ONLY`] or [`CONSTANT_ANSWERS`] (both without regard to case): its
-/// implementation here keeps nothing (al-vm `install_footprint.rs`).
+/// implementation here keeps nothing (al-vm `dotnet/mod.rs` `member_kept_at_stop`).
 pub fn keeps_nothing(clr_type: &str, member: &str) -> bool {
     answers_only(clr_type, member) || listed(CONSTANT_ANSWERS, clr_type, member)
 }
