@@ -1206,6 +1206,7 @@ pub struct Session {
     /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
     /// does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: bool,
+    pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
     pub(crate) variant_refs: recordref_variant::VariantRefs,
@@ -1422,7 +1423,6 @@ impl Session {
             .as_ref()
             .and_then(|td| td.provider.last_row_version())
             .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
-        let language = host.identity.global_language();
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
             caption_translations: Vec::new(),
@@ -1604,6 +1604,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: false,
+            appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
             host_new_running: None,
@@ -1626,7 +1627,7 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
-        session.set_language(language);
+        session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
         session
     }
