@@ -882,8 +882,8 @@ impl Session {
             }
         }
         if self.is_card(st) && self.has_source(st) {
-            if let Some(refused) = self.client_arithmetic_row_trigger_error(st) {
-                return Err(refused);
+            if let Some(withheld) = self.client_arithmetic_row_trigger_error(st) {
+                return Err(withheld);
             }
             let caption = self.page_caption(st);
             return Err(self.has_to_close(st, &e, caption));

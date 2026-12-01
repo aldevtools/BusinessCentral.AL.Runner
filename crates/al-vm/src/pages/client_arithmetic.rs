@@ -4,9 +4,9 @@
 //! `control-expr-arithmetic`). On BC 29 a field control's Visible is not evaluated and reads Yes on a Card and No in a
 //! List repeater (`client_arithmetic_visible`); an Editable or Enabled, and before 29 a Visible too, fails the open
 //! with code Expression:Parse after the first row (`client_arithmetic_open_error`). An open that fails between the two
-//! marks the assumption where the measured Visible answer stands (`client_arithmetic_failed_open`); an error of a row
-//! trigger at OpenEdit of such a Card, which BC gives as the trigger's own error, fails the open with an unanswered
-//! error (`client_arithmetic_row_trigger_error`). Every other shape, route, major, page, table and field
+//! marks the assumption where the measured Visible answer stands (`client_arithmetic_failed_open`); a row trigger's
+//! error at OpenEdit of such a Card keeps main's failed open but withholds main's text, which BC gives otherwise
+//! (`client_arithmetic_row_trigger_error`). Every other shape, route, major, page, table and field
 //! keeps main's way: the page opens and the expression runs as AL code; only an error out of that evaluation, where
 //! main failed, is refused (`refuse_raised_arithmetic`).
 //! Entry points: `client_arithmetic_gate`, `client_arithmetic_visible`, `client_arithmetic_open_error`,
@@ -245,8 +245,9 @@ impl Session {
     /// (testpage/lifecycle/TestPageTeardown.al:1130-1156). Elsewhere (a row read that failed, say) the page goes back
     /// to main's way (`arithmetic_back_to_main`): a refusal where main's Visible raises, and otherwise `e`. An error
     /// before any Visible was answered (OnInit, OnOpenPage) stands as it is, with no mark: BC runs those triggers
-    /// before the client compile (EditableDivTrue_CardLogged_OpenEdit_RaisesAfterFirstRowTriggers). The one error the
-    /// way of before answers otherwise than BC is refused in `open_row_error` (`client_arithmetic_row_trigger_error`).
+    /// before the client compile (EditableDivTrue_CardLogged_OpenEdit_RaisesAfterFirstRowTriggers). A row trigger's
+    /// error at OpenEdit, whose text main answers otherwise than BC, is withheld earlier, in `open_row_error`
+    /// (`client_arithmetic_row_trigger_error`).
     pub(super) fn client_arithmetic_failed_open(&mut self, st: &St, e: Signal) -> Signal {
         let (measured, answered) = {
             let s = st.borrow();
@@ -269,11 +270,12 @@ impl Session {
     }
 
     /// For `open_row_error`: OnAfterGetRecord or OnAfterGetCurrRecord of the first row raised at a TestPage's OpenEdit
-    /// of a Card, where the way of before closes the page (`has_to_close`). On a measured page with an Editable or
-    /// Enabled of this kind, BC 29.1 raises the trigger's own error there instead (neighbor page 50173 of
-    /// tests/neighbors/9694-control-expr-arithmetic), which no cell has: the open still fails, with an error whose text
-    /// and code are not answered (`unpinned_error`), so an `asserterror` keeps its pass and a read of the error refuses.
-    /// `None` on every other page.
+    /// of a Card, where main closes the page (`has_to_close`). On a measured page with an Editable or Enabled of this
+    /// kind, build 29.1.57326.57497 gives OnAfterGetRecord's own error there instead (neighbor page 50173 of
+    /// tests/neighbors/9694-control-expr-arithmetic; OnAfterGetCurrRecord was not run), and no cell has either. So
+    /// this keeps main's way, a failed open, and withholds only main's text: the error's text and code are not
+    /// answered (`unpinned_error`), an `asserterror` keeps its pass and a read of the error refuses. No assumption is
+    /// used. `None` on every other page.
     pub(super) fn client_arithmetic_row_trigger_error(&self, st: &St) -> Option<Signal> {
         (st.borrow().client_arithmetic_measured && self.arithmetic_raises(st))
             .then(|| Signal::Error(Box::new(al_builtins::native::unpinned_error())))

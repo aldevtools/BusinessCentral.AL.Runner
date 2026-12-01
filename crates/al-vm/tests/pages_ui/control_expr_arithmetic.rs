@@ -583,6 +583,7 @@ fn a_trigger_error_before_the_client_compile_fails_the_open_as_main_or_unanswere
             "caught"
         );
         assert!(matches!(run(&failing(read)), Err(Signal::Unsupported(_))));
+        assert!(!take_hits().contains(&Assumption::ControlExprArithmetic));
     }
     // The client compile's own failure still stands.
     let parse = page(
@@ -656,7 +657,7 @@ fn what_the_cells_pages_and_table_do_not_state_keeps_mains_way() {
     ];
     take_hits();
     for (fact, s, read, expected) in cases {
-        assert!(s.contains(fact), "{fact}");
+        assert!(s.contains(fact) && s != base(), "{fact}");
         let s = match read {
             Some(read) => s.replace(READ_VISIBLE, &read),
             None => s,
