@@ -1,4 +1,4 @@
 # key	entry
 # A row of another table stored before the open, modified between the later SetValue's save and its update: the base refused
 # it at the Update(false); the head runs it.
-LT NV5 Modify Other Tests::NewLine_LaterSetValueModifiesAnotherTablesRowAfterTheSave_ShowsTheRow	ASSUMED list-new-line-extra-code-coded-later-other-writes,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1714, open: ListNewLineExtraCodeCodedLaterOtherWrites.al:1342)
+LT NV5 Modify Other Tests::NewLine_LaterSetValueModifiesAnotherTablesRowAfterTheSave_ShowsTheRow	ASSUMED list-new-line-extra-code-coded-later-other-writes,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1714, merged at 21f6bd6f, not pinned yet: ListNewLineExtraCodeCodedLaterOtherWrites.al:1342)

@@ -368,7 +368,7 @@ impl Session {
 
     /// The rows of tables other than the page's that the Modify calls in the write log since the later SetValue's save at
     /// `view` wrote, each a Modify `other_row_modify_measured` takes, at most three (ListNewLineExtraCodeCodedLaterOtherWrites.al,
-    /// corpus pull request 1714, open: two Modify calls of one row through two records and one of a third table :1267, the
+    /// corpus pull request 1714, merged at 21f6bd6f, not pinned yet: two Modify calls of one row through two records and one of a third table :1267, the
     /// two alone :1282, one of each of two tables :1312, one alone :1342). `None` when the log ended since the save (a Commit or a rollback),
     /// or a Modify of another table is not one it takes (with RunTrigger true, the neighbor).
     fn typed_other_rows_modified(&mut self, st: &St, view: &SavedView) -> Result<Option<Vec<RowOf>>, Signal> {

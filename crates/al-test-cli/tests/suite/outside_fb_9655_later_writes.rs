@@ -1,6 +1,7 @@
 //! The corpus probe of the item of al-runner issue 9655 on five writes between the later SetValue's save and update (corpus
-//! pull request 1714, open: tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterOtherWrites.al:1267-1356,
-//! measured on BC 29.1, 6 of 6 green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape
+//! pull request 1714, merged at 21f6bd6f, not pinned yet:
+//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLaterOtherWrites.al:1267-1356, measured on BC 29.1, 6 of 6
+//! green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape
 //! (`al-vm` pages/code_inserted_extra.rs `typed_other_rows_modified`). The probe and the neighbors are read from the
 //! neighbor app. Delete this file when the pin is in the corpus.
 

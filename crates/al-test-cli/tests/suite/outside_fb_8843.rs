@@ -68,7 +68,7 @@ fn issue_8843_neighbors_are_refused() {
 /// and Rec moved off the landed row before it are refused; so are a row of another table modified or deleted before the save,
 /// deleted between the save and the Update, and a relation to a Code key (reviews of 02:55Z and 18:55Z). A row of another table
 /// stored before the open and modified between the save and the Update runs, flagged, as ListNewLineExtraCodeCodedLaterOtherWrites.al
-/// (corpus pull request 1714, open) measures it.
+/// (corpus pull request 1714, merged at 21f6bd6f, not pinned yet) measures it.
 #[test]
 fn issue_8847_review_neighbors() {
     let src = format!("{PROBE}\n{REVIEW}");
