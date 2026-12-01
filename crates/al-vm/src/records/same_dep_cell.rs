@@ -10,9 +10,11 @@
 //! - the current key of the xRec of each row of a `ModifyAll(.., true)` ([`Session::modify_all_pk_xrec`]): the primary key,
 //!   not the caller's `SetCurrentKey` (header "ModifyAll(true)", cells `Same*_ModifyAll_True` `xk=Entry No.`).
 //!
-//! Entry points: `Session::same_dep_cell`, `Session::modify_all_pk_xrec`.
+//! Entry points: `Session::same_dep_cell`, `Session::modify_all_pk_xrec`, `Session::serve_modify_all_pk_xrec`.
 
+use super::Rec;
 use super::insert_delete_xrec::record_as_measured;
+use super::sql_range::ModifyCaller;
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::RecordState;
@@ -52,11 +54,17 @@ impl Session {
             && self.same_dep_cell(table)
     }
 
-    /// Gives `x`, the xRec of one row of a `ModifyAll(.., true)` that [`Self::modify_all_pk_xrec`] measures, the primary key
-    /// as its current key; the test passes flagged.
-    pub(crate) fn serve_modify_all_pk_xrec(x: &mut RecordState) {
-        x.key = 0;
-        assume(Assumption::TableExtSameDependencyApp);
+    /// Gives `xrec`, the xRec of a Modify by `caller`, the primary key as its current key when the Modify is one row of a
+    /// `ModifyAll(.., true)` that [`Self::modify_all_pk_xrec`] measures (`recmeta.rs` `modify_all_rows` sets the session
+    /// field for that row); the test passes flagged. Every other Modify keeps its xRec.
+    pub(super) fn serve_modify_all_pk_xrec(&self, caller: ModifyCaller, xrec: Option<&Rec>) {
+        if let Some(x) = xrec
+            && caller == ModifyCaller::ModifyAllRow
+            && self.modify_all_pk_xrec
+        {
+            x.borrow_mut().key = 0;
+            assume(Assumption::TableExtSameDependencyApp);
+        }
     }
 }
 
