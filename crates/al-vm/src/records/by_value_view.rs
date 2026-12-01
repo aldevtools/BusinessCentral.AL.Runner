@@ -99,6 +99,10 @@ pub(crate) enum EventArg {
     /// The publisher's parameter is a by-value Record, the fact the cell measured (:294), but another fact of the publisher
     /// or the subscriber is not the cell's.
     PublisherByValue,
+    /// The Record parameter of the subscriber of a report's event raised from a data item's `OnAfterGetRecord` with the
+    /// item's own record, every fact by equality in [`Session::event_args`] (cells `B01` and `B02` of the local probe,
+    /// assumption `by-value-hand-on-view`): the copy has the view of a fresh record.
+    ItemRow,
     /// Every other parameter: the publisher's parameter is `var` or not a Record, the subscriber's parameter takes the
     /// sender, or the platform raises the event (its Rec and xRec are `var`). Not measured; the copy keeps main's view.
     Main,
@@ -110,6 +114,8 @@ pub(crate) struct EventPublisher {
     object: usize,
     routine: usize,
     measured: bool,
+    /// A by-value Record argument is the record of a data item, handed from its `OnAfterGetRecord` (`publish`).
+    item_row: bool,
 }
 
 /// The evidence for a callee's by-value view ([`Session::measured_callee`]): a corpus pin, or an assumption of the registry.
@@ -365,6 +371,10 @@ fn subscriber_view(s: &RecordState, copy: &Rec, arg: EventArg, cell_record: bool
             primary_view(&mut c);
             c.unpinned_buffer = Some(BY_VALUE_EVENT_READS);
         }
+        (None, EventArg::ItemRow) => {
+            primary_view(&mut c);
+            c.view_assumption = Some(Assumption::ByValueHandOnView);
+        }
         (None, EventArg::Measured | EventArg::PublisherByValue) => c.unpinned_buffer = Some(BY_VALUE_VIEW),
     }
 }
@@ -378,6 +388,55 @@ fn cell_subscriber_attribute(a: &ir::Attribute) -> bool {
             if crate::events::unquote(element).is_empty()
                 && license.eq_ignore_ascii_case("false")
                 && permission.eq_ignore_ascii_case("false"))
+}
+
+/// Whether `a` is the subscriber attribute of cells `B01` and `B02` of the local probe (assumption `by-value-hand-on-view`, and
+/// Base Application's `Service Warehouse Mgt.` OnWarehouseRequestOnAfterGetRecord): `[EventSubscriber]` with six arguments, the
+/// element '' and SkipOnMissingLicense `true`, SkipOnMissingPermission `false`.
+fn item_row_subscriber_attribute(a: &ir::Attribute) -> bool {
+    let args = crate::events::split_args(&a.text);
+    a.name.eq_ignore_ascii_case("EventSubscriber")
+        && matches!(args.as_slice(), [_, _, _, element, license, permission]
+            if crate::events::unquote(element).is_empty()
+                && license.eq_ignore_ascii_case("true")
+                && permission.eq_ignore_ascii_case("false"))
+}
+
+/// Whether the raise of `publisher` to subscriber `s` of `subscribers` has every fact of cells `B01` and `B02` of the local
+/// probe (assumption `by-value-hand-on-view`, observed on BC 27.5, 28.5 and 29.0 with the same readings; `map` is the
+/// publisher parameter each subscriber parameter takes), each by equality: a report's `local` event procedure with one
+/// by-value Record parameter of a table that is not TableType = Temporary, `IntegrationEvent(true, false)`, not isolated and
+/// with no global variable access, raised with the record of a data item from the item's `OnAfterGetRecord`
+/// ([`EventPublisher::item_row`]); the event's only subscriber, in a codeunit that states no property, a `local` procedure with
+/// exactly two by-value parameters, a Record of the publisher's parameter's table taking the publisher's parameter and the
+/// sender, under `[EventSubscriber(.., '', true, false)]`.
+fn item_row_event(session: &Session, publisher: &EventPublisher, (s, subscribers): (&Subscriber, usize), map: &[Option<usize>]) -> bool {
+    let engine = &session.engine;
+    let objects = &engine.program.objects;
+    let publisher_object = &objects[publisher.object];
+    let p = &publisher_object.routines[publisher.routine];
+    let sub = &objects[s.object];
+    let r = &sub.routines[s.routine];
+    publisher_object.kind == ObjKind::Report
+        && p.local
+        && p.params == 1
+        && p.by_var == [false]
+        && matches!(p.locals[0].ty, RtType::Record(t, false) if !engine.object_facts[t as usize].temporary())
+        && engine.routine_facts(publisher.object, publisher.routine).commit_behavior.is_none()
+        && engine.events.publishers.get(&(publisher.object, publisher.routine)).is_some_and(|e| {
+            e.kind == EventKind::Integration && e.include_sender && !e.global_var_access && !e.isolated
+        })
+        && subscribers == 1
+        && sub.kind == ObjKind::Codeunit
+        && sub.properties.is_empty()
+        && r.local
+        && r.params == 2
+        && s.element.is_empty()
+        && r.attributes.iter().any(item_row_subscriber_attribute)
+        && map == [Some(0), None]
+        && r.by_var == [false, false]
+        && r.locals[0].ty == p.locals[0].ty
+        && r.locals[1].ty == RtType::Codeunit(publisher.object as u32)
 }
 
 /// The view of a fresh record: no filters in any filter group, filter group 0, the primary key ascending, no marks,
@@ -599,8 +658,8 @@ impl Session {
     /// `[IntegrationEvent(false, false)]` with IncludeSender, GlobalVarAccess and Isolated off and no `[CommitBehavior]`
     /// attribute (:293), raised by a call of the publisher procedure whose argument is a `var` parameter of the raising
     /// procedure (:288-290).
-    pub(crate) fn event_publisher(&self, publisher: Option<(usize, usize, bool)>) -> Option<EventPublisher> {
-        let (object, routine, var_param_arg) = publisher?;
+    pub(crate) fn event_publisher(&self, publisher: Option<(usize, usize, bool, bool)>) -> Option<EventPublisher> {
+        let (object, routine, var_param_arg, item_row) = publisher?;
         let engine = &self.engine;
         let o = &engine.program.objects[object];
         let r = &o.routines[routine];
@@ -617,6 +676,7 @@ impl Session {
             object,
             routine,
             measured,
+            item_row,
         })
     }
 
@@ -658,9 +718,12 @@ impl Session {
             && r.params == 1
             && s.element.is_empty()
             && r.attributes.iter().any(cell_subscriber_attribute);
+        let item_row = publisher.item_row
+            && item_row_event(self, publisher, (s, subscribers), map);
         map.iter()
             .enumerate()
             .map(|(i, m)| match *m {
+                Some(j) if by_value_record(j) && item_row => EventArg::ItemRow,
                 Some(j) if by_value_record(j) => {
                     let measured = publisher.measured
                         && measured_subscriber

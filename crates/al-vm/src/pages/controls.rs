@@ -1925,6 +1925,9 @@ impl Session {
         const OPEN_PAGE_ONLY: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
             triggers: &["onopenpage"],
             properties: &["datacaptionfields"],
+            // The page of cells `R04` and `R05` of probe3 has the action of Base Application's page 7501 (`RunObject`,
+            // `RunPageLink` on two fields, a promoted action reference): the readings equal those of the page without it.
+            action_props: Some(&["runpagelink"]),
             ..NO_CODE
         };
         let trapped_static = {

@@ -118,9 +118,11 @@ impl Session {
         let r = &engine.program.objects[object].routines[routine];
         let blob_publisher = crate::blob_transfer::measured_publisher(engine.program.objects[object].kind, r);
         let mut values = Vec::with_capacity(r.params);
+        let mut item_row = false;
         for (i, a) in args.into_iter().enumerate().take(r.params) {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
+                    item_row |= self.own_item_view_handed(&rc);
                     let copy = self.record_by_value_unmeasured(&rc);
                     crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
                     if matches!(
@@ -230,7 +232,7 @@ impl Session {
         self.events.publish_frame = true;
         self.events.blob_publisher = blob_publisher;
         let var_param_arg = std::mem::take(&mut self.events.raise_arg_var_param);
-        self.events.by_value_publisher = Some((object, routine, var_param_arg));
+        self.events.by_value_publisher = Some((object, routine, var_param_arg, item_row));
         self.events.sender_refused = sender_refused;
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;

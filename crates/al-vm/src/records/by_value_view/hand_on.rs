@@ -79,7 +79,12 @@ impl Session {
         let r = &objects[o].routines[f.routine];
         // An OnValidate a `Record.Validate` statement of AL code started (`ValidateRow1`, ByValueHandOnView.al:683), the
         // trigger running in the caller's frame: a TestPage control's write is another site (review of PR 9775, round 2).
-        let handle = Rc::as_ptr(source) as usize;
+        // The Validate runs on the instance's Rec; `source` is Rec or xRec of it (`DeleteTranslationsConditionally(xRec, ..)`
+        // of table 7501 in the local probe, R01-R06: xRec's copy is fresh too).
+        let handle = match callee.rec_slot.and_then(|s| call.instance.borrow().globals.get(s).cloned()) {
+            Some(Value::Record(r)) => Rc::as_ptr(&r) as usize,
+            _ => return None,
+        };
         let al_validate = || self.sole_validate_from_al_at(handle, self.call_stack.len() - 1);
         let list_line = || self.sole_validate_list_line_at(handle, self.call_stack.len() - 1);
         let measured_routine = match (r.is_trigger, r.field) {
@@ -92,10 +97,18 @@ impl Session {
             && !f.event
             && std::ptr::eq(f.instance, Rc::as_ptr(call.instance))
             && measured_routine
-            && callee.rec_slot.is_some_and(
+            && [callee.rec_slot, callee.xrec_slot].into_iter().flatten().any(
                 |s| matches!(call.instance.borrow().globals.get(s), Some(Value::Record(r)) if Rc::ptr_eq(r, source)),
             );
-        holds_rec.then(|| if r.is_trigger && r.field.is_some() && list_line() { RowOrigin::ListLine } else { RowOrigin::CodeunitRead })
+        if !holds_rec {
+            return None;
+        }
+        if r.is_trigger && r.field.is_some() && list_line() {
+            return Some(RowOrigin::ListLine);
+        }
+        // The row is the one the instance's Rec holds (`source` may be its xRec).
+        let read = matches!(call.instance.borrow().globals.get(callee.rec_slot?), Some(Value::Record(rec)) if rec.borrow().codeunit_read.0);
+        read.then_some(RowOrigin::CodeunitRead)
     }
 
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]
@@ -129,7 +142,6 @@ impl Session {
             HandOn::OwnRec(RowOrigin::CodeunitRead) => {
                 s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4))
                     && matches!(s.filter_group, 0 | 2)
-                    && s.codeunit_read.0
             }
             HandOn::OwnRec(RowOrigin::ListLine) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0 && !s.codeunit_read.0
