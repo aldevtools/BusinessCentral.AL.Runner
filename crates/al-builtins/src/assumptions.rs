@@ -31,6 +31,7 @@ macro_rules! registry {
         probe: $probe:expr,
         $(note: $note:expr,)?
         $(awaiting: $awaiting:expr,)?
+        $(awaited_cover_gates: $cover:expr,)?
     } ),* $(,)?) => {
         /// A behavior implemented on an assumption no probe has confirmed.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -51,6 +52,7 @@ macro_rules! registry {
                         probe: $probe,
                         note: registry!(@note $($note)?),
                         awaiting: registry!(@awaiting $($awaiting)?),
+                        awaited_cover_gates: registry!(@cover $($cover)?),
                     } ),*
                 }
             }
@@ -60,6 +62,8 @@ macro_rules! registry {
     (@note $n:expr) => { Some($n) };
     (@awaiting) => { None };
     (@awaiting $w:expr) => { Some($w) };
+    (@cover) => { false };
+    (@cover $c:expr) => { $c };
 }
 
 /// What the registry says about one assumption.
@@ -79,6 +83,11 @@ pub struct Info {
     /// names an al-runner issue (a runtime fix for a user issue that landed before its probe); `al-test-cli
     /// --awaiting-assumptions` fails once every awaited case is in the pinned corpus.
     pub awaiting: Option<Awaiting>,
+    /// `awaited_cover_gates: true`: the awaited cases measure every shape the code paths that mark this entry run, so
+    /// when they all pass the corpus bump deletes the entry and its marks by itself (ADR-081 decision 3,
+    /// `al-test-cli/src/awaiting_remove.rs`). Set it only with `awaiting`, and only when the gates admit no shape the
+    /// awaited cases leave unmeasured (recurring finding 24); a reviewer checks it with the entry.
+    pub awaited_cover_gates: bool,
 }
 
 /// The corpus pin an assumption waits for.
@@ -432,6 +441,13 @@ mod tests {
         assert!(al_runner_issues("AL Runner v2 does it, al-runner-rs too").is_empty());
     }
 
+    /// The problem of an entry that sets `awaited_cover_gates` without `awaiting`.
+    fn cover_problem(id: &str, awaiting: Option<&Awaiting>, cover: bool) -> Option<String> {
+        (cover && awaiting.is_none()).then(|| {
+            format!("{id}: `awaited_cover_gates: true` without `awaiting`: no awaited case measures the gates")
+        })
+    }
+
     /// The problems of one entry's `awaiting`, given the al-runner issues its texts and docs name.
     fn awaiting_problems(id: &str, awaiting: Option<&Awaiting>, named: &[u32]) -> Vec<String> {
         let mut out = Vec::new();
@@ -489,6 +505,16 @@ mod tests {
         assert_eq!(awaiting_problems("a", Some(&bad), &[]).len(), 2);
     }
 
+    #[test]
+    fn awaited_cover_gates_needs_awaiting() {
+        assert_eq!(cover_problem("a", None, false), None);
+        assert_eq!(cover_problem("a", Some(&SAMPLE), true), None);
+        assert_eq!(
+            cover_problem("a", None, true).as_deref(),
+            Some("a: `awaited_cover_gates: true` without `awaiting`: no awaited case measures the gates")
+        );
+    }
+
     /// The lines of `docs/probes-needed.md` outside the generated table that name the entry `id` (in backticks).
     fn doc_lines_naming<'a>(doc: &'a str, id: &str) -> Vec<&'a str> {
         let needle = format!("`{id}`");
@@ -519,6 +545,7 @@ mod tests {
             named.sort();
             named.dedup();
             problems.extend(awaiting_problems(i.id, i.awaiting.as_ref(), &named));
+            problems.extend(cover_problem(i.id, i.awaiting.as_ref(), i.awaited_cover_gates));
         }
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
