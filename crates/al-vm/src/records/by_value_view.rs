@@ -158,6 +158,9 @@ pub(crate) enum ArgOrigin {
     OwnLocal,
     /// The `Rec` of the page whose code makes the call (the caller frame's own instance).
     CallerPageRec,
+    /// A plain local Record variable (not a parameter) of the page routine that makes the call, which hands no `Rec`
+    /// (`CallSite::local_values`).
+    PageLocal,
     /// Any other argument.
     Other,
 }
@@ -679,7 +682,17 @@ impl Session {
             };
             let is_rec = |v: &Value| matches!(v, Value::Record(r) if Rc::ptr_eq(r, rec));
             if !values.iter().any(is_rec) {
-                return Vec::new();
+                let mut origins = vec![ArgOrigin::Other; values.len()];
+                for &i in &site.local_values {
+                    if let Some(o) = origins.get_mut(usize::from(i)) {
+                        *o = ArgOrigin::PageLocal;
+                    }
+                }
+                return if site.local_values.is_empty() {
+                    Vec::new()
+                } else {
+                    origins
+                };
             }
             return values
                 .iter()
@@ -873,11 +886,12 @@ impl Session {
     /// equality with a cell. The copy gets the view of a fresh record in every cell (`grp=0 key=No. asc=Yes`, no filter in
     /// groups -1 to 6, Count over every row) and keeps the No. the caller's record held.
     /// - The callee is the page of a part of the Card, a ListPart (the cells' part is one with a temporary source table):
-    ///   the Card's own `Rec` ([`ArgOrigin::CallerPageRec`]) from its OnAfterGetRecord (:408, :425, :442, the last with a
-    ///   FlowFilter the trigger set) or from an action's OnAction (:459), or a local record from an action's OnAction
-    ///   (:510).
-    /// - The callee is a procedure of the Card itself, on the Card's own instance: a local record (:476) or a global record
-    ///   (:493), not the `Rec`, from an action's OnAction.
+    ///   the Card's own `Rec` ([`ArgOrigin::CallerPageRec`]) from its OnAfterGetRecord (:431, :448, :465, the last with a
+    ///   FlowFilter the trigger set), from an action's OnAction (:482) or from its OnOpenPage (:567), or a local record
+    ///   ([`ArgOrigin::PageLocal`]) from an action's OnAction (:533).
+    /// - The callee is a procedure of the Card itself, on the Card's own instance: a local record (:499) or a global record
+    ///   (:516), not the `Rec`, from an action's OnAction, or a local record from its OnOpenPage (:584, al-runner issue
+    ///   9839's repro).
     ///
     /// The caller's record in every cell: filters in filter group 0 only, on Normal fields or FlowFilters, standing in group
     /// 0 on the primary key, ascending, no marks, no SetLoadFields, SetAutoCalcFields or ReadIsolation ([`group0_view`]).
@@ -889,6 +903,7 @@ impl Session {
         let r = &objects[page].routines[frame.routine];
         let from_action = page_trigger(r, "OnAction", Some("action"));
         let from_get_record = page_trigger(r, "OnAfterGetRecord", None);
+        let from_open_page = page_trigger(r, "OnOpenPage", None);
         let callee = &objects[call.callee].routines[call.routine];
         let facts = &self.engine.object_facts;
         let s = source.borrow();
@@ -900,13 +915,14 @@ impl Session {
         });
         let measured_view = filter_fields && group0_view(&s) && s.unpinned_buffer.is_none();
         let rec = call.origin(index) == ArgOrigin::CallerPageRec;
+        let local = call.origin(index) == ArgOrigin::PageLocal;
         let own_instance = std::ptr::eq(Rc::as_ptr(call.instance), frame.instance);
         let callee_is_part = call.callee != page
             && self.part_of(call.instance, frame.instance)
             && facts[call.callee].page_type_lower() == "listpart"
-            && (from_get_record || from_action)
-            && (rec || from_action);
-        let callee_is_card = call.callee == page && own_instance && !rec && from_action;
+            && ((rec && (from_get_record || from_action || from_open_page)) || (local && from_action));
+        let callee_is_card =
+            call.callee == page && own_instance && ((!rec && from_action) || (local && from_open_page));
         objects[page].kind == ObjKind::Page
             && facts[page].page_type_lower() == "card"
             && measured_view

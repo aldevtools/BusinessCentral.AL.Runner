@@ -27,6 +27,8 @@ fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_meas
         ("ByValue_PageLocalRecToOwnProc", PASS, true),
         ("ByValue_PageGlobalRecToOwnProc", PASS, true),
         ("ByValue_PageLocalRecToPartProc", PASS, true),
+        ("ByValue_HostRecToPartProc_FromOnOpenPage", PASS, true),
+        ("ByValue_PageLocalRecToOwnProc_FromOnOpenPage", PASS, true),
         // A codeunit callee is pinned (record/filters/ByValueRecordView.al).
         ("ByValue_PageLocalRecToCodeunitProc_Control", PASS, false),
     ];
@@ -38,7 +40,7 @@ fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_meas
 fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
     let neighbors = [
         ("BVPP N Rec To Own", "RecToOwnProc_Refused"),
-        ("BVPP N Open Page", "RecToPartProc_FromOnOpenPage_Refused"),
+        ("BVPP N Open Page Global", "GlobalToOwnProc_FromOnOpenPage_Refused"),
         ("BVPP N Group 2", "Group2FilterToOwnProc_Refused"),
         ("BVPP N Secondary Key", "SecondaryKeyToOwnProc_Refused"),
         ("BVPP N Two Params", "OwnProcWithTwoParams_Refused"),

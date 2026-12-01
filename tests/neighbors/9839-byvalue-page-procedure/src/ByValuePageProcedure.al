@@ -315,10 +315,30 @@ page 79055 "REC BVPP Item Card"
     }
 
     trigger OnOpenPage()
+    var
+        Callee: Codeunit "REC BVPP Callee";
+        LocalItem: Record "REC BVPP Item";
     begin
-        if Log.GetMode() = 3 then begin
-            CurrPage.Lines.Page.SetSlot('open page');
-            CurrPage.Lines.Page.DescribeItem(Rec);
+        case Log.GetMode() of
+            3:
+                begin
+                    CurrPage.Lines.Page.SetSlot('open page');
+                    CurrPage.Lines.Page.DescribeItem(Rec);
+                    Log.SetSlot('open page caller', Callee.CallerView(Rec));
+                end;
+            5:
+                begin
+                    GlobalItem.SetFilter("Group Code", 'A');
+                    GlobalItem.FindSet();
+                    Log.SetSlot('open page global', DescribeOwn(GlobalItem));
+                end;
+            4:
+                begin
+                    LocalItem.SetFilter("Group Code", 'A');
+                    LocalItem.FindSet();
+                    Log.SetSlot('open page local', DescribeOwn(LocalItem));
+                    Log.SetSlot('open page local caller', Callee.CallerView(LocalItem));
+                end;
         end;
     end;
 
@@ -583,6 +603,38 @@ codeunit 79057 "BVPP N Probe Cells"
         Check(Got, 'caller', 'grp=0 -1={} 0={Group Code: A} 1={} 2={} 3={} 4={} 5={} 6={} n=3');
     end;
 
+    [Test]
+    procedure ByValue_HostRecToPartProc_FromOnOpenPage()
+    var
+        Got: Dictionary of [Text, Text];
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Initialize();
+        Log.Arm(3);
+        OpenCard(Card, true);
+        Got.Set('callee', Log.GetSlot('open page'));
+        Got.Set('caller', Log.GetSlot('open page caller'));
+        Card.Close();
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={No.: I1} 1={} 2={} 3={} 4={} 5={} 6={} n=1');
+    end;
+
+    [Test]
+    procedure ByValue_PageLocalRecToOwnProc_FromOnOpenPage()
+    var
+        Got: Dictionary of [Text, Text];
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Initialize();
+        Log.Arm(4);
+        OpenCard(Card, true);
+        Got.Set('callee', Log.GetSlot('open page local'));
+        Got.Set('caller', Log.GetSlot('open page local caller'));
+        Card.Close();
+        Check(Got, 'callee', 'grp=0 key=No. asc=Yes -1={} 0={} 1={} 2={} 3={} 4={} 5={} 6={} n=5 holds=I1 inv=7 nB=2');
+        Check(Got, 'caller', 'grp=0 -1={} 0={Group Code: A} 1={} 2={} 3={} 4={} 5={} 6={} n=3');
+    end;
+
     local procedure Check(Got: Dictionary of [Text, Text]; Name: Text; Expected: Text)
     begin
         if Got.Get(Name) <> Expected then
@@ -642,22 +694,22 @@ codeunit 79059 "BVPP N Rec To Own"
     end;
 }
 
-codeunit 79060 "BVPP N Open Page"
+codeunit 79060 "BVPP N Open Page Global"
 {
     Subtype = Test;
 
     [Test]
-    procedure RecToPartProc_FromOnOpenPage_Refused()
+    procedure GlobalToOwnProc_FromOnOpenPage_Refused()
     var
         Setup: Codeunit "BVPP N Setup";
         Log: Codeunit "REC BVPP Log";
         Card: TestPage "REC BVPP Item Card";
     begin
         Setup.Initialize();
-        Log.Arm(3);
+        Log.Arm(5);
         Setup.OpenCard(Card);
         Card.Close();
-        if Log.GetSlot('open page') = '(not logged)' then
+        if Log.GetSlot('open page global') = '(not logged)' then
             Error('the callee did not run');
     end;
 }
