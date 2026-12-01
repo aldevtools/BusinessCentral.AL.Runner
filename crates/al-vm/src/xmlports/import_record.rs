@@ -13,11 +13,7 @@ impl Session {
         elem: &Elem,
         at: RowAt,
     ) -> Result<Row, Signal> {
-        let RowAt {
-            first_of_node,
-            keep_key,
-            under_skipped,
-        } = at;
+        let (first_of_node, under_skipped) = (at.first_of_node, at.under_skipped);
         let n = schema.node(node);
         if n.max_unbounded == Some(false) && unlinked_below_table(schema, node) {
             return unsupported(
@@ -40,29 +36,8 @@ impl Session {
         }
         let rec = self.xp_record(inst, n)?;
         let table = rec.borrow().table as usize;
-        let mut fresh = self.initial_fields(table);
-        if keep_key {
-            // As Init: the primary key of the row before stays (see `xp_import_linked_container`).
-            let t = self.table(&rec)?;
-            let r = rec.borrow();
-            for &k in &t.keys[0] {
-                fresh[k] = r.fields[k].clone();
-            }
-        }
         let sibling = link_sibling(schema, node);
-        if !first_of_node && n.link_node.is_some() && !sibling {
-            // A later row under the same parent keeps a link field of its primary key, as Init keeps the key, already in
-            // OnBeforeInsertRecord (xmlports/TestXmlPortTriggersReplaceViewContracts.al:648, attributes over 3 levels and
-            // elements over 2); a link field outside the key is 0 there (same file :414).
-            let t = self.table(&rec)?;
-            let r = rec.borrow();
-            for &(own, _) in &n.link_fields {
-                if t.keys[0].contains(&own) {
-                    fresh[own] = r.fields[own].clone();
-                }
-            }
-        }
-        rec.borrow_mut().fields = fresh;
+        self.xp_fresh_row(schema, node, &rec, at, sibling)?;
         let mut assigned: Vec<usize> = Vec::new();
         let mut links: Vec<(usize, Value)> = Vec::new();
         // Nested table elements take their link fields from the record above
@@ -107,10 +82,7 @@ impl Session {
         }
         // A Skip of OnAfterInitRecord stands until the save's OnBeforeInsertRecord site answers it (`Saved::InsertSkipped`).
         let init_skip = Self::xp_flow(inst) == Some(Flow::Skip);
-        let held = init_skip && under_skipped;
-        if held {
-            skipped_again::hold_init_skip(inst);
-        }
+        let held = skipped_again::hold_init_skip(inst, init_skip && under_skipped);
         Self::xp_linked_view_after_init(inst, &view_const)?;
         // Whether a trigger of a field attribute or field element asked for Skip, Break or BreakUnbound, which the import does
         // not act on there: read by the second save of a row stored before its linked child rows (`Save::Again`).
@@ -216,9 +188,7 @@ impl Session {
                         );
                     }
                     if save_first && !saved {
-                        if held {
-                            skipped_again::release_init_skip(inst);
-                        }
+                        skipped_again::release_init_skip(inst, held);
                         first_saved = self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
                         saved = true;
                         saved_before_tables = true;
@@ -316,29 +286,78 @@ impl Session {
         if let Some(c) = &view_const {
             self.xp_save_view_const(inst, schema, node, c, &assigned)?;
         } else if !saved {
-            if held {
-                skipped_again::release_init_skip(inst);
-            }
+            skipped_again::release_init_skip(inst, held);
             let only = self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
             skipped = FirstSave::of(only, field_flow, init_skip, under_skipped, below_skipped)
                 == FirstSave::Skipped(SkippedBy::InitRecord);
         } else if saved_before_tables {
-            // A parent stored before its linked child rows is modified again after them, with its OnBefore/OnAfterModifyRecord and
-            // the table's OnModify: with AutoReplace (XmlPortTriggerFlow.al:374 Import_TriggerOrder_NewRows `Par.BeforeModifyRecord=1/one`
-            // after the child rows, :399 Import_TriggerOrder_ExistingRows) and without it (:452 NoAutoReplace_NewParentTwoChildren,
-            // trace :462; on three levels each row after its own children, :535 ThreeLevels_NoAutoReplace). A parent without child
-            // rows is not modified again (same traces). With AutoSave = false or AutoUpdate it is not pinned.
-            if !n.auto_save || n.auto_update {
-                return unsupported(
-                    "XmlPort import of a table element with AutoUpdate or AutoSave = false after its linked child rows (whether it is stored again is not pinned)",
-                );
-            }
             let first = FirstSave::of(first_saved, field_flow, init_skip, under_skipped, below_skipped);
-            let again = self.xp_save_record(inst, schema, node, &assigned, Save::Again { first })?;
+            let again = self.xp_save_again(inst, schema, node, &assigned, first)?;
             skipped = first == FirstSave::Skipped(SkippedBy::InitRecord) && again == Saved::SkippedAgain;
         }
         self.xp_import_view_after_row(inst, schema, node)?;
         Ok(if skipped { Row::InitSkipped } else { Row::Other })
+    }
+
+    /// The second save of a row stored before its linked child rows (`Save::Again`), after them.
+    fn xp_save_again(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        node: usize,
+        assigned: &[usize],
+        first: FirstSave,
+    ) -> Result<Saved, Signal> {
+        let n = schema.node(node);
+        // A parent stored before its linked child rows is modified again after them, with its OnBefore/OnAfterModifyRecord and
+        // the table's OnModify: with AutoReplace (XmlPortTriggerFlow.al:374 Import_TriggerOrder_NewRows `Par.BeforeModifyRecord=1/one`
+        // after the child rows, :399 Import_TriggerOrder_ExistingRows) and without it (:452 NoAutoReplace_NewParentTwoChildren,
+        // trace :462; on three levels each row after its own children, :535 ThreeLevels_NoAutoReplace). A parent without child
+        // rows is not modified again (same traces). With AutoSave = false or AutoUpdate it is not pinned.
+        if !n.auto_save || n.auto_update {
+            return unsupported(
+                "XmlPort import of a table element with AutoUpdate or AutoSave = false after its linked child rows (whether it is stored again is not pinned)",
+            );
+        }
+        self.xp_save_record(inst, schema, node, assigned, Save::Again { first })
+    }
+
+    /// The fresh record of one element of a table element (`xp_import_record`), before its link fields and OnAfterInitRecord:
+    /// initial values, the key of the row before kept as Init keeps it (`RowAt::keep_key`), and a link field of the key kept
+    /// for a later row under the same parent.
+    fn xp_fresh_row(
+        &mut self,
+        schema: &Schema,
+        node: usize,
+        rec: &Rec,
+        at: RowAt,
+        sibling: bool,
+    ) -> Result<(), Signal> {
+        let n = schema.node(node);
+        let table = rec.borrow().table as usize;
+        let mut fresh = self.initial_fields(table);
+        if at.keep_key {
+            // As Init: the primary key of the row before stays (see `xp_import_linked_container`).
+            let t = self.table(rec)?;
+            let r = rec.borrow();
+            for &k in &t.keys[0] {
+                fresh[k] = r.fields[k].clone();
+            }
+        }
+        if !at.first_of_node && n.link_node.is_some() && !sibling {
+            // A later row under the same parent keeps a link field of its primary key, as Init keeps the key, already in
+            // OnBeforeInsertRecord (xmlports/TestXmlPortTriggersReplaceViewContracts.al:648, attributes over 3 levels and
+            // elements over 2); a link field outside the key is 0 there (same file :414).
+            let t = self.table(rec)?;
+            let r = rec.borrow();
+            for &(own, _) in &n.link_fields {
+                if t.keys[0].contains(&own) {
+                    fresh[own] = r.fields[own].clone();
+                }
+            }
+        }
+        rec.borrow_mut().fields = fresh;
+        Ok(())
     }
 
     /// A text element right below a table element in a pinned shape (`text_in_table`): its attributes, then the elements below

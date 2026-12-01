@@ -138,16 +138,22 @@ impl FirstSave {
     }
 }
 
-/// A Skip that OnAfterInitRecord of a row below a skipped row asked for: the import holds it past the triggers of the row's
-/// attributes and elements (which would otherwise answer it, `xp_site`) and hands it to the row's OnBeforeInsertRecord site,
-/// so the row is not stored (the Language, Line and Evaluator rows of the pin: none is stored).
-pub(super) fn hold_init_skip(inst: &Inst) {
-    Session::xp_drop_flow(inst);
+/// A Skip that OnAfterInitRecord of a row below a skipped row asked for (`hold`): the import holds it past the triggers of
+/// the row's attributes and elements (which would otherwise answer it, `xp_site`) and hands it to the row's
+/// OnBeforeInsertRecord site, so the row is not stored (the Language, Line and Evaluator rows of the pin: none is stored).
+/// Returns whether it holds one.
+pub(super) fn hold_init_skip(inst: &Inst, hold: bool) -> bool {
+    if hold {
+        Session::xp_drop_flow(inst);
+    }
+    hold
 }
 
-/// Hands the held Skip back before the row's save (`hold_init_skip`).
-pub(super) fn release_init_skip(inst: &Inst) {
-    Session::xp_set_flow(inst, Flow::Skip);
+/// Hands the held Skip back before the row's save (`hold_init_skip`), when `held`.
+pub(super) fn release_init_skip(inst: &Inst, held: bool) {
+    if held {
+        Session::xp_set_flow(inst, Flow::Skip);
+    }
 }
 
 impl Session {
