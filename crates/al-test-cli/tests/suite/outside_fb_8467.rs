@@ -218,7 +218,7 @@ fn issue_8467_select_latest_version_without_a_table_neighbor() {
 /// A commit of a ModifyAll, a DeleteAll or a Truncate of another row, then a change of the row: the neighbors assert the
 /// answer of BC 27.5, 28.5 and 29.0 for the first two (the cache entry ended, BgTaskQueryCache.al:7035, :7042). On 29.0 the
 /// head reads the table, clean; on 29.1 it answers the first read (so the neighbors fail there); with no target, or on a minor
-/// no cell measured, it refuses both. A Truncate has no cell: refused on every target.
+/// no cell measured (29.2), it takes the 29.1 answer. A Truncate has no cell: refused on every target.
 #[test]
 fn issue_8467_bulk_commits_follow_the_target() {
     let src = format!("{PROBE}\n{NEIGHBORS}");
@@ -240,10 +240,16 @@ fn issue_8467_bulk_commits_follow_the_target() {
         assert!(matches!(r, Outcome::Fail(m) if m.contains("first")), "{name}: {r:?}");
     }
     assert_refused(&o, names[2], ended);
+    // No target (the newest) and an unmeasured minor (29.2) take the 29.1 answer (the nearest measured minor at or below).
     for bc in [None, Some("29.2")] {
         let o = outcomes_on(&src, "BQ Neighbor Tests 2", bc);
-        for name in names {
-            assert_refused(&o, name, ended);
+        for name in &names[..2] {
+            let (_, r, _) = get(&o, name);
+            assert!(
+                matches!(r, Outcome::Fail(m) if m.contains("first")),
+                "{bc:?} {name}: {r:?}"
+            );
         }
+        assert_refused(&o, names[2], ended);
     }
 }
