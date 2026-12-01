@@ -294,7 +294,8 @@ codeunit 50860 "P9 Poster"
         Finish();
         Rows.Put(R.K + 'X');
     end;
-    local procedure Finish() begin Commit(); end;
+    local procedure Finish() begin FinishPosting(); end;
+    local procedure FinishPosting() begin Commit(); end;
 }
 codeunit 50861 "P9 Releaser"
 {
@@ -314,10 +315,11 @@ codeunit 50862 "P9 Doc Poster"
 codeunit 50863 "P9 Receipt Poster"
 {
     TableNo = "Row";
-    trigger OnRun() var Poster: Codeunit "P9 Poster"; Rows: Codeunit "Rows"; begin
+    trigger OnRun() begin Code(Rec); end;
+    local procedure Code(R: Record "Row") var Poster: Codeunit "P9 Poster"; Rows: Codeunit "Rows"; begin
         Commit();
-        if Poster.Run(Rec) then;
-        Rows.Put(Rec.K + 'Y');
+        if Poster.Run(R) then;
+        Rows.Put(R.K + 'Y');
         Commit();
     end;
 }
@@ -332,6 +334,7 @@ codeunit 50865 "P9 Library"
     procedure PostById(K: Text) var R: Record "Row"; begin R.K := CopyStr(K, 1, 30); Codeunit.Run(Codeunit::"P9 Poster", R); end;
     procedure PostByVariable(K: Text) var R: Record "Row"; P: Codeunit "P9 Poster"; begin R.K := CopyStr(K, 1, 30); P.Run(R); end;
     procedure PostGuarded(K: Text) var R: Record "Row"; begin R.K := CopyStr(K, 1, 30); Commit(); if Codeunit.Run(Codeunit::"P9 Poster", R) then; end;
+    procedure CommitById() begin Codeunit.Run(Codeunit::"P9 Local Committer"); end;
     procedure ReleaseGuarded(K: Text) var R: Record "Row"; begin R.K := CopyStr(K, 1, 30); Commit(); if Codeunit.Run(Codeunit::"P9 Releaser", R) then; end;
     procedure PostDocument(K: Text) var R: Record "Row"; P: Codeunit "P9 Doc Poster"; begin R.K := CopyStr(K, 1, 30); P.Run(R); end;
     procedure PostReceipt(K: Text) var R: Record "Row"; P: Codeunit "P9 Receipt Poster"; begin R.K := CopyStr(K, 1, 30); P.Run(R); end;
@@ -344,8 +347,10 @@ codeunit 50865 "P9 Library"
 // failed test posts again, CL :880 a Codeunit.Run by id between the insert and the Commit() in its OnRun, CN :1032 two
 // levels deep, CO :1112 the poster run guarded inside an unguarded run, CP :1186 the poster run guarded, CQ :1260 a
 // guarded run that inserts and commits only by its own end, CR :1334 inserted in a nested run, committed in the outer
-// OnRun. UG: a Commit() directly in the OnRun of a codeunit run by id (CR commits directly in OnRun, CL runs by id); GR:
-// the guarded run of CP without a row.
+// OnRun. Each with the cell's frame depth at the Commit() (a local Post procedure and the library method above the
+// poster, CL's library method above the run). UG: a Commit() directly in the OnRun of a codeunit run by id (CR commits
+// directly in OnRun, CL runs by id), depth 2 as CA. GR: the guarded run of CP without a row and with the Commit() in the
+// run's OnRun at depth 2, which no cell measures: main's answer.
 const CALLED: &str = r#"
 codeunit 50810 "P9 Called"
 {
@@ -379,22 +384,24 @@ codeunit 50869 "P9 Posts In Failed"
     Subtype = Test;
     var Rows: Codeunit "Rows"; F: Codeunit "P9 Read"; L: Codeunit "P9 Library";
     [Test] procedure A_CommitsPasses() begin Rows.Put('CF-B1'); Commit(); end;
-    [Test] procedure B_PostsFails() begin Rows.Put('CF-C1'); L.PostById('CF-C2'); Rows.Put('CF-C3'); Error('B deliberate'); end;
+    [Test] procedure B_PostsFails() begin Rows.Put('CF-C1'); Post('CF-C2'); Rows.Put('CF-C3'); Error('B deliberate'); end;
     [Test] procedure C_CFReads() begin Error('OBS %1', F.State('P9CF')); end;
+    local procedure Post(K: Text) begin L.PostById(K); end;
 }
 codeunit 50870 "P9 Posts Again"
 {
     Subtype = Test;
     var Rows: Codeunit "Rows"; F: Codeunit "P9 Read"; L: Codeunit "P9 Library";
-    [Test] procedure A_Posts() begin L.PostById('CJ-B1'); end;
-    [Test] procedure B_PostsAgainFails() begin Rows.Put('CJ-C1'); L.PostById('CJ-C2'); Rows.Put('CJ-C3'); Error('B deliberate'); end;
+    [Test] procedure A_Posts() begin Post('CJ-B1'); end;
+    [Test] procedure B_PostsAgainFails() begin Rows.Put('CJ-C1'); Post('CJ-C2'); Rows.Put('CJ-C3'); Error('B deliberate'); end;
     [Test] procedure C_CJReads() begin Error('OBS %1', F.State('P9CJ')); end;
+    local procedure Post(K: Text) begin L.PostById(K); end;
 }
 codeunit 50871 "P9 Run In Stretch"
 {
     Subtype = Test;
-    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
-    [Test] procedure A_InsertsRunsCommitter() begin NumberSequence.Insert('P9CL', 1, 1); NumberSequence.Next('P9CL'); Rows.Put('CL-B1'); Codeunit.Run(Codeunit::"P9 Local Committer"); Rows.Put('CL-B2'); end;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read"; L: Codeunit "P9 Library";
+    [Test] procedure A_InsertsRunsCommitter() begin NumberSequence.Insert('P9CL', 1, 1); NumberSequence.Next('P9CL'); Rows.Put('CL-B1'); L.CommitById(); Rows.Put('CL-B2'); end;
     [Test] procedure B_WritesFails() begin Rows.Put('CL-C1'); Error('B deliberate'); end;
     [Test] procedure C_CLReads() begin Error('OBS %1', F.State('P9CL')); end;
 }
@@ -442,9 +449,10 @@ codeunit {id} "P9 Posts {cell}"
 {{
     Subtype = Test;
     var Rows: Codeunit "Rows"; F: Codeunit "P9 Read"; L: Codeunit "P9 Library";
-    [Test] procedure A_Posts() begin L.{procedure}('{cell}-B1'); Rows.Put('{cell}-B2'); end;
+    [Test] procedure A_Posts() begin Post('{cell}-B1'); Rows.Put('{cell}-B2'); end;
     [Test] procedure B_WritesFails() begin Rows.Put('{cell}-C1'); Error('B deliberate'); end;
     [Test] procedure C_{cell}Reads() begin Error('OBS %1', F.State('P9{cell}')); end;
+    local procedure Post(K: Text) begin L.{procedure}(K); end;
 }}"#
     )
 }
@@ -475,7 +483,6 @@ fn a_commit_in_a_called_procedure_or_codeunit_run_of_the_cells_keeps_the_sequenc
             "C_COReads",
             "C_CLReads",
             "C_UGReads",
-            "C_GRReads",
         ] {
             kept(&o, test, "OBS cur=1 next=2", target.as_ref());
         }
@@ -485,6 +492,12 @@ fn a_commit_in_a_called_procedure_or_codeunit_run_of_the_cells_keeps_the_sequenc
         let r = row(&o, "C_CFReads");
         assert_eq!(r.2, Outcome::Fail("OBS cur=1 next=2".into()), "{r:?}");
         assert_eq!(r.3, ["sequence-after-failed-test"], "{r:?}");
+        let r = row(&o, "C_GRReads");
+        let newest = target.as_ref().is_some_and(|t| t.bc.major == 29);
+        assert!(
+            !r.3.contains(&ID) && (newest || not_run(&r.2, "number sequence")),
+            "{r:?}"
+        );
     }
 }
 
@@ -973,5 +986,61 @@ fn the_permissions_mock_app_between_the_tests_keeps_the_sequence_and_another_app
             not_run(&r.2, "number sequence") && !r.3.contains(&ID),
             "BC {major}: {r:?}\n{o:?}"
         );
+    }
+}
+
+/// Procedure chains and a `Codeunit.Run` into a chain, ending in the Commit() after the insert: `P9 Chain` calls itself
+/// down `Levels` times, then commits.
+const CHAINS: &str = r#"
+codeunit 50894 "P9 Chain"
+{
+    procedure Down(Levels: Integer) begin if Levels = 0 then Commit() else Down(Levels - 1); end;
+}
+codeunit 50895 "P9 Chain Run" { trigger OnRun() var C: Codeunit "P9 Chain"; begin C.Down(2); end; }
+codeunit 50896 "P9 Chain Run Deeper" { trigger OnRun() var C: Codeunit "P9 Chain"; begin C.Down(3); end; }
+"#;
+
+/// One codeunit per chain: a test inserts, writes and runs `call`, a test writes and fails, the reader of `P9{cell}`.
+fn chain_cell(id: u32, cell: &str, call: &str) -> String {
+    format!(
+        r#"
+codeunit {id} "P9 Depth {cell}"
+{{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read"; C: Codeunit "P9 Chain";
+    [Test] procedure A_Inserts() begin NumberSequence.Insert('P9{cell}', 1, 1); NumberSequence.Next('P9{cell}'); Rows.Put('{cell}-B1'); {call}; Rows.Put('{cell}-B2'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('{cell}-C1'); Error('B deliberate'); end;
+    [Test] procedure C_{cell}Reads() begin Error('OBS %1', F.State('P9{cell}')); end;
+}}"#
+    )
+}
+
+// The frames on the call stack at the Commit(), the test method's own counted, are the ones the cells measure
+// (SqCalledCommit.al CC :174 four, CD :248 seven): three procedure calls below the body (as CC) keep the sequence.
+// Four or five procedure calls below the body, or a Codeunit.Run whose OnRun calls down to four or five frames below the
+// body, are frame depths no cell has: main's answer.
+#[test]
+fn a_commit_deeper_than_the_cells_measure_keeps_mains_refusal_on_every_major() {
+    let cells = [
+        (50897, "D3", "C.Down(2)"),
+        (50898, "D4", "C.Down(3)"),
+        (50899, "D5", "C.Down(4)"),
+        (50900, "R4", "Codeunit.Run(Codeunit::\"P9 Chain Run\")"),
+        (50901, "R5", "Codeunit.Run(Codeunit::\"P9 Chain Run Deeper\")"),
+    ];
+    let src = cells
+        .iter()
+        .map(|(id, cell, call)| chain_cell(*id, cell, call))
+        .collect::<String>();
+    for target in majors() {
+        let o = cells_on(&format!("{CHAINS}\n{src}"), target.as_ref());
+        kept(&o, "C_D3Reads", "OBS cur=1 next=2", target.as_ref());
+        let newest = target.as_ref().is_some_and(|t| t.bc.major == 29);
+        let served: Vec<&Row> = ["D4", "D5", "R4", "R5"]
+            .iter()
+            .map(|cell| row(&o, &format!("C_{cell}Reads")))
+            .filter(|r| r.3.contains(&ID) || !(newest || not_run(&r.2, "number sequence")))
+            .collect();
+        assert!(served.is_empty(), "{target:?}: {served:?}");
     }
 }

@@ -1,6 +1,6 @@
 // Neighbors of fix round 5 of assumption sequence-committed-before-failure (al-testrun isolation/failed_test.rs
-// committed_after_insert, measured_commit): the called-Commit() cells of corpus PR 1713, commit 73d16905c (not pushed
-// yet), SqCalledCommit.al CA-CR, and the shapes next to them. In each codeunit an earlier test makes the sequence, a test
+// committed_after_insert, measured_commit): the called-Commit() cells of corpus PR 1713, commit 73d16905c,
+// SqCalledCommit.al CA-CR, and the shapes next to them. In each codeunit an earlier test makes the sequence, a test
 // writes a row and fails, and the last test reads the sequence (its error text is the reading). Written for this app, no
 // code copied from the corpus or from Microsoft.
 table 53100 "Z Row"
@@ -46,6 +46,11 @@ codeunit 53100 "Z Lib"
     procedure CommitNow()
     begin
         Commit();
+    end;
+
+    procedure CommitById()
+    begin
+        Codeunit.Run(Codeunit::"Z Local Committer");
     end;
 
     procedure PostById(K: Text)
@@ -102,7 +107,8 @@ codeunit 53100 "Z Lib"
     end;
 }
 
-// Commit(), the sequence named by the row's first two characters (made or stepped), a row, Commit() two calls deep, a row.
+// Commit(), the sequence named by the row's first two characters (made or stepped), a row, Commit() two calls below Code
+// (as SqCalledCommitFixture.al LT SQC Poster), a row.
 codeunit 53101 "Z Poster"
 {
     TableNo = "Z Row";
@@ -127,6 +133,11 @@ codeunit 53101 "Z Poster"
     end;
 
     local procedure Finish()
+    begin
+        FinishPosting();
+    end;
+
+    local procedure FinishPosting()
     begin
         Commit();
     end;
@@ -162,13 +173,18 @@ codeunit 53104 "Z Receipt Poster"
 {
     TableNo = "Z Row";
     trigger OnRun()
+    begin
+        Code(Rec);
+    end;
+
+    local procedure Code(R: Record "Z Row")
     var
         P: Codeunit "Z Poster";
         L: Codeunit "Z Lib";
     begin
         Commit();
-        if P.Run(Rec) then;
-        L.Put(Rec.K + 'Y');
+        if P.Run(R) then;
+        L.Put(R.K + 'Y');
         Commit();
     end;
 }
@@ -410,7 +426,7 @@ codeunit 53123 "CD Post By Id"
     [Test]
     procedure A_Makes()
     begin
-        L.PostById('CD-B1'); L.Put('CD-B2');
+        Post('CD-B1'); L.Put('CD-B2');
     end;
 
     [Test]
@@ -425,6 +441,11 @@ codeunit 53123 "CD Post By Id"
     begin
         Error('OBS %1', L.State('ZCD'));
     end;
+
+    local procedure Post(K: Text)
+    begin
+        L.PostById(K);
+    end;
 }
 
 // CE: CD through a codeunit variable.
@@ -438,7 +459,7 @@ codeunit 53124 "CE Post By Variable"
     [Test]
     procedure A_Makes()
     begin
-        L.PostByVariable('CE-B1');
+        Post('CE-B1');
     end;
 
     [Test]
@@ -453,6 +474,11 @@ codeunit 53124 "CE Post By Variable"
     begin
         Error('OBS %1', L.State('ZCE'));
     end;
+
+    local procedure Post(K: Text)
+    begin
+        L.PostByVariable(K);
+    end;
 }
 
 // CL: Codeunit.Run by id between the insert and the Commit() in its OnRun.
@@ -466,7 +492,7 @@ codeunit 53125 "CL Run In Stretch"
     [Test]
     procedure A_Makes()
     begin
-        L.Make('ZCL'); Codeunit.Run(Codeunit::"Z Local Committer"); L.Put('CL-B2');
+        L.Make('ZCL'); L.CommitById(); L.Put('CL-B2');
     end;
 
     [Test]
@@ -522,7 +548,7 @@ codeunit 53127 "CP Guarded"
     [Test]
     procedure A_Makes()
     begin
-        L.PostGuarded('CP-B1');
+        Post('CP-B1');
     end;
 
     [Test]
@@ -537,9 +563,15 @@ codeunit 53127 "CP Guarded"
     begin
         Error('OBS %1', L.State('ZCP'));
     end;
+
+    local procedure Post(K: Text)
+    begin
+        L.PostGuarded(K);
+    end;
 }
 
-// GR: CP without a row: a fact CP has that the gate does not read.
+// GR: CP without a row, the run begun in the body itself: its Commit() at frame depth 2 and its end at 1, which no cell
+// has (CP: 7 then 3).
 codeunit 53128 "GR Guarded No Row"
 {
     Subtype = Test;
@@ -578,7 +610,7 @@ codeunit 53129 "CQ Guarded Own Commit"
     [Test]
     procedure A_Makes()
     begin
-        L.ReleaseGuarded('CQ-B1'); L.Put('CQ-B2');
+        Post('CQ-B1'); L.Put('CQ-B2');
     end;
 
     [Test]
@@ -593,6 +625,11 @@ codeunit 53129 "CQ Guarded Own Commit"
     begin
         Error('OBS %1', L.State('ZCQ'));
     end;
+
+    local procedure Post(K: Text)
+    begin
+        L.ReleaseGuarded(K);
+    end;
 }
 
 // CR: inserted in a nested unguarded run, committed in the outer OnRun.
@@ -606,7 +643,7 @@ codeunit 53130 "CR Nested Run"
     [Test]
     procedure A_Makes()
     begin
-        L.PostDocument('CR-B1');
+        Post('CR-B1');
     end;
 
     [Test]
@@ -621,6 +658,11 @@ codeunit 53130 "CR Nested Run"
     begin
         Error('OBS %1', L.State('ZCR'));
     end;
+
+    local procedure Post(K: Text)
+    begin
+        L.PostDocument(K);
+    end;
 }
 
 // CO: the poster run guarded inside an unguarded run.
@@ -634,7 +676,7 @@ codeunit 53131 "CO Guarded In Unguarded"
     [Test]
     procedure A_Makes()
     begin
-        L.PostReceipt('CO-B1');
+        Post('CO-B1');
     end;
 
     [Test]
@@ -648,6 +690,11 @@ codeunit 53131 "CO Guarded In Unguarded"
     procedure C_Reads()
     begin
         Error('OBS %1', L.State('ZCO'));
+    end;
+
+    local procedure Post(K: Text)
+    begin
+        L.PostReceipt(K);
     end;
 }
 
@@ -955,14 +1002,14 @@ codeunit 53132 "CJ Posts Again"
     [Test]
     procedure A_Posts()
     begin
-        L.PostById('CJ-B1');
+        Post('CJ-B1');
     end;
 
     [Test]
     procedure B_PostsFails()
     begin
         L.Put('CJ-C1');
-        L.PostById('CJ-C2');
+        Post('CJ-C2');
         L.Put('CJ-C3');
         Error('B deliberate');
     end;
@@ -971,6 +1018,11 @@ codeunit 53132 "CJ Posts Again"
     procedure C_Reads()
     begin
         Error('OBS %1', L.State('ZCJ'));
+    end;
+
+    local procedure Post(K: Text)
+    begin
+        L.PostById(K);
     end;
 }
 
@@ -993,7 +1045,7 @@ codeunit 53133 "CF Posts In Failed"
     procedure B_PostsFails()
     begin
         L.Put('CF-C1');
-        L.PostById('CF-C2');
+        Post('CF-C2');
         L.Put('CF-C3');
         Error('B deliberate');
     end;
@@ -1002,5 +1054,10 @@ codeunit 53133 "CF Posts In Failed"
     procedure C_Reads()
     begin
         Error('OBS %1', L.State('ZCF'));
+    end;
+
+    local procedure Post(K: Text)
+    begin
+        L.PostById(K);
     end;
 }

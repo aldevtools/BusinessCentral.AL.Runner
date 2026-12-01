@@ -7,7 +7,7 @@
 //! tests/al-language-isolation-probe/src/SqMixedAccessFixture.al: a temporary Record (TempRecord :402), session builtins
 //! (Builtins :416), a Query read (QueryRead :426) and RecordRef calls (RecordRefExtra :439). A builtin on AL values alone
 //! (Format there, text and number functions) reads and writes nothing a transaction holds. A Page or TestPage method is
-//! judged by `page_kinds.rs` (TM edits a card between the insert and the Commit()). Corpus PR 1713, commit 73d16905c (not pushed yet),
+//! judged by `page_kinds.rs` (TM edits a card between the insert and the Commit()). Corpus PR 1713, commit 73d16905c,
 //! SqCalledCommit.al CL (:880) runs a codeunit by id, unguarded and without a record, between them, its OnRun holding the
 //! Commit() (SqCalledCommitFixture.al CommitById; whether the run is still open at the Commit() is read by al-testrun
 //! `committed_after_insert` from `DataAccess::runs_begun` and `runs_ended`). Every other builtin, a DotNet call among

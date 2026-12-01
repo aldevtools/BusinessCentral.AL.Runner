@@ -277,7 +277,8 @@ codeunit 52702 "N94 Committer"
     end;
 }
 
-// The insert and the AL Commit() inside a guarded Codeunit.Run: served since fix round 5 (SqCalledCommit.al CP, without the row).
+// The insert and the AL Commit() inside a guarded Codeunit.Run begun in the body itself: the Commit() at frame depth 2
+// and the run's end at 1, which no cell has (SqCalledCommit.al CP: 7 then 3): main's answer since fix round 6.
 codeunit 52733 "N94 Commit In Guarded Run"
 {
     Subtype = Test;

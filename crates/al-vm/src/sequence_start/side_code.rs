@@ -4,7 +4,7 @@
 //! `Session::note_frame_entered`.
 //!
 //! Inside a test body the cells call only procedures of codeunits and the OnRun triggers of the codeunits corpus PR 1713,
-//! commit 73d16905c (not pushed yet), SqCalledCommitFixture.al runs by Codeunit.Run, guarded and unguarded (LT SQC Committer, Poster,
+//! commit 73d16905c, SqCalledCommitFixture.al runs by Codeunit.Run, guarded and unguarded (LT SQC Committer, Poster,
 //! Releaser, Doc Poster and Receipt Poster; SqCalledCommit.al CD-CR): the pages and the table of corpus PR 1713
 //! SqTestPageAfterCommit.al TA-TM (SqTestPageFixture.al page 79585, SqMixedAccessFixture.al page 79523, table 79520)
 //! have no triggers, and no cell has an event subscriber or a handler but the `[PageHandler]` of SqEarlierCommit.al EG

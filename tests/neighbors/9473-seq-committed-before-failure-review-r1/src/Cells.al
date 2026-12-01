@@ -1,6 +1,6 @@
 // Neighbors of fix round 2 of assumption sequence-committed-before-failure (al-testrun isolation/failed_test.rs
 // committed_after_insert): the shapes review round 1 named, and the TestPage cells of corpus PR 1713 (open, commit
-// f9d58561f not pushed yet, SqTestPageAfterCommit.al TA-TM) with the page shapes next to them. The last test of each
+// f9d58561f, SqTestPageAfterCommit.al TA-TM) with the page shapes next to them. The last test of each
 // codeunit reads the sequence and fails with what it saw.
 table 52800 "N95 Row"
 {

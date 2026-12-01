@@ -3,7 +3,7 @@
 //! [`DataAccess::unmeasured_stretch_page_calls`](super::DataAccess::unmeasured_stretch_page_calls), read by al-testrun
 //! `isolation/failed_test.rs` `committed_after_insert`). Entry point: `PageCallKind::of`.
 //!
-//! Corpus PR 1713 (open), commit f9d58561f (not pushed yet), tests/al-language-isolation-probe/src/SqTestPageAfterCommit.al
+//! Corpus PR 1713 (open), commit f9d58561f, tests/al-language-isolation-probe/src/SqTestPageAfterCommit.al
 //! TA-TM, measured on BC 27.5, 28.5 and 29.0 under runners 130450 and 61301, and SqEarlierCommit.al EG. The pages are a
 //! card (SqMixedAccessFixture.al page 79523) and a list (SqTestPageFixture.al page 79585), with no code of their own.
 //! Between the Commit() and the failure, on the card: OpenEdit (TA :60), OpenNew (TD), OpenView (TE), Trap and Page.Run

@@ -220,25 +220,49 @@ fn fate(log: &[TxPoint], at: usize, failure: usize, outside: OutsideEnd, newest:
 }
 
 /// Where in `log` the failed test's rollback is: the first end after the last body. The commit at `log[at]`, the first
-/// transaction end after a sequence's insert, is one the cells measure ending the insert's transaction: an AL Commit()
-/// outside any guarded run begun in the body, in the body's own frame (SqMixedAccess.al MA, SqEarlierCommit.al EA-EG),
-/// in a procedure it calls (corpus PR 1713, commit 73d16905c (not pushed yet), SqCalledCommit.al CA :28, CB :103, CC
-/// :174, CN :1032) or in an unguarded Codeunit.Run below it (CD :248, CE :322, CL :880, CR :1334); an AL Commit()
-/// inside one guarded Codeunit.Run whose own commit ends the next transaction (CO :1112, CP :1186); the own commit of
-/// one guarded Codeunit.Run (CQ :1260). No cell has a Commit() in a guarded run that fails after it, in a guarded run
-/// inside another, or below an event subscriber.
+/// transaction end after a sequence's insert, is one the cells measure ending the insert's transaction, at a frame depth
+/// they measure (the frames on the call stack above the runner's at the commit, the test method's own counted;
+/// [`Session::commit_place_at`]). An AL Commit() outside any guarded run begun in the body ([`UNGUARDED_COMMIT_DEPTHS`]);
+/// an AL Commit() inside one guarded Codeunit.Run whose own commit ends the next transaction
+/// ([`GUARDED_COMMIT_DEPTHS`]); the own commit of one guarded Codeunit.Run ([`GUARDED_RUN_END_DEPTHS`]). No cell has a
+/// Commit() in a guarded run that fails after it, in a guarded run inside another, below an event subscriber, or at
+/// another depth.
 fn measured_commit(session: &Session, log: &[TxPoint], at: usize) -> bool {
     let commit = |i: usize| log.get(i).map(|p| (p.kind, session.commit_place_at(i)));
-    let one_run = Some(CommitPlace::OneGuardedRun);
+    let run_end = TxPointKind::Commit(CommitBy::GuardedRun);
     match commit(at) {
-        Some((TxPointKind::Commit(CommitBy::Statement), Some(CommitPlace::Unguarded))) => true,
-        Some((TxPointKind::Commit(CommitBy::Statement), place)) if place == one_run => {
-            commit(at + 1) == Some((TxPointKind::Commit(CommitBy::GuardedRun), one_run))
+        Some((TxPointKind::Commit(CommitBy::Statement), Some((CommitPlace::Unguarded, depth)))) => {
+            UNGUARDED_COMMIT_DEPTHS.contains(&depth)
         }
-        Some((TxPointKind::Commit(CommitBy::GuardedRun), place)) => place == one_run,
+        Some((TxPointKind::Commit(CommitBy::Statement), Some((CommitPlace::OneGuardedRun, depth)))) => {
+            GUARDED_COMMIT_DEPTHS.iter().any(|&(inside, end)| {
+                depth == inside && commit(at + 1) == Some((run_end, Some((CommitPlace::OneGuardedRun, end))))
+            })
+        }
+        Some((TxPointKind::Commit(CommitBy::GuardedRun), Some((CommitPlace::OneGuardedRun, depth)))) => {
+            GUARDED_RUN_END_DEPTHS.contains(&depth)
+        }
         _ => false,
     }
 }
+
+/// The frame depths of an AL Commit() outside any guarded run that the cells measure ending an insert's transaction:
+/// 1, in the test method's body (SqMixedAccess.al MA, SqEarlierCommit.al EA-EG); 2, in a local procedure or a method of
+/// another codeunit (corpus PR 1713, commit 73d16905c, SqCalledCommit.al CA :28, CB :103, CG :473, CM :951); 3, two local
+/// procedures down (CN :1032); 4, three procedure calls down (CC :174), in a local procedure of the OnRun of a codeunit
+/// run by id below a library method (CL :880), in the OnRun of a codeunit run below a local procedure and a library
+/// method (CR :1334); 7, two local procedures below the OnRun of a poster run by id or through a codeunit variable
+/// below a local procedure and a library method (CD :248, CE :322, CF :396, CH :551, CI :632, CJ :710, CK :792).
+const UNGUARDED_COMMIT_DEPTHS: [usize; 5] = [1, 2, 3, 4, 7];
+
+/// The frame depths of an AL Commit() inside one guarded Codeunit.Run, each with the depth of the run's own commit that
+/// ends the next transaction: the poster of CD run guarded by a library method (SqCalledCommit.al CP :1186, 7 then 3),
+/// and run guarded inside a receipt poster run unguarded (CO :1112, 9 then 5).
+const GUARDED_COMMIT_DEPTHS: [(usize, usize); 2] = [(7, 3), (9, 5)];
+
+/// The frame depths of the own commit of one guarded Codeunit.Run with no Commit() of its own after the insert: run by a
+/// library method below a local procedure (SqCalledCommit.al CQ :1260).
+const GUARDED_RUN_END_DEPTHS: [usize; 1] = [3];
 
 fn failure_at(log: &[TxPoint]) -> Option<usize> {
     let last_body = log.iter().rposition(|p| p.kind == TxPointKind::BodyEnd)?;
@@ -335,19 +359,19 @@ impl CodeunitSequences {
     /// :374), two failed tests after (EF :460) and a Page.Run in the failed test after the Commit() (EG :536). Each of
     /// these cells has the Commit() in the inserting body's own frame, a failure the runner trusts, and a Record write
     /// in the failed test's own body after the Commit() (MA's B2, EA-EG's C1 and C2). Corpus PR 1713, commit f9d58561f
-    /// (not pushed yet), SqTestPageAfterCommit.al TA-TM: the TestPage calls al-vm `sequence_start/page_kinds.rs` names,
+    ///, SqTestPageAfterCommit.al TA-TM: the TestPage calls al-vm `sequence_start/page_kinds.rs` names,
     /// on pages with no code, between the Commit() and the failure (TA-TL) and between the insert and the Commit()
-    /// (TM). Corpus PR 1713, commit 73d16905c (not pushed yet), SqCalledCommit.al CA-CR: the Commit() in a procedure
-    /// the body calls, in an unguarded Codeunit.Run or in one guarded Codeunit.Run ([`measured_commit`]), with at most
-    /// one Codeunit.Run begun (CL, open at the Commit()) or ended (CR, CQ) between the insert and the Commit(), the
-    /// sequence made in the failed test that way (CF), the failed test or a test that passes posting again (CJ, CK).
-    /// Not measured: a Commit() in a handler or an event subscriber, in a guarded run that fails or in a guarded run
-    /// inside another; another builtin kind or run between the insert and the Commit(); another Page or TestPage call
-    /// or page type; a trigger other than a codeunit's OnRun, event subscriber, handler or page code inside a test body
-    /// between the insert and the rollback but EG's PageHandler that only closes its page, and any frame entered
-    /// between the test bodies then but the code of Microsoft's Test Runner and Permissions Mock apps (al-vm
-    /// `sequence_start/side_code.rs`); a failed test that writes no Record after the Commit(). `None`: a shape they do
-    /// not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
+    /// (TM). Corpus PR 1713, commit 73d16905c, SqCalledCommit.al CA-CR: the Commit() in a procedure the body calls, in
+    /// an unguarded Codeunit.Run or in one guarded Codeunit.Run ([`measured_commit`]), with at most one Codeunit.Run
+    /// begun (CL, open at the Commit()) or ended (CR, CQ) between the insert and the Commit(), the sequence made in the
+    /// failed test that way (CF), the failed test or a test that passes posting again (CJ, CK). Not measured: a
+    /// Commit() in a handler or an event subscriber, in a guarded run that fails or in a guarded run inside another, or
+    /// at a frame depth no cell has; another builtin kind or run between the insert and the Commit(); another Page or
+    /// TestPage call or page type; a trigger other than a codeunit's OnRun, event subscriber, handler or page code
+    /// inside a test body between the insert and the rollback but EG's PageHandler that only closes its page, and any
+    /// frame entered between the test bodies then but the code of Microsoft's Test Runner and Permissions Mock apps
+    /// (al-vm `sequence_start/side_code.rs`); a failed test that writes no Record after the Commit(). `None`: a shape
+    /// they do not measure, which [`CodeunitSequences::measured_leaves`] or main's rule answers.
     fn committed_after_insert(&self, session: &Session, body: &Body) -> Option<Vec<Key>> {
         if !(self.measured && self.autocommit_inserts && body.measured_failure()) {
             return None;

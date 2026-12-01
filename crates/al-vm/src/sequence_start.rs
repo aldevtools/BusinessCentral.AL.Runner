@@ -133,8 +133,9 @@ pub(crate) struct Notes {
     between_tests: bool,
     /// How many `[PageHandler]` frames are on the call stack (`side_code.rs`).
     page_handlers: u32,
-    /// Where in `tx_log` an AL Commit() or a guarded run committed, and where it ran ([`Session::commit_place_at`]).
-    commit_places: HashMap<usize, CommitPlace>,
+    /// Where in `tx_log` an AL Commit() or a guarded run committed, where it ran and at which frame depth
+    /// ([`Session::commit_place_at`]).
+    commit_places: HashMap<usize, (CommitPlace, usize)>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
     tx_log: Option<Vec<TxPoint>>,
     /// The runner is one al-testrun `failed_test_runner_measured` names ([`Session::note_tx_ends`]).
@@ -577,9 +578,10 @@ impl Session {
         self.access_notes.commit_places.clear();
     }
 
-    /// Where the commit at `at` in [`Session::tx_log`] by an AL Commit() or a guarded run ran; `None` when no such commit is
-    /// there.
-    pub fn commit_place_at(&self, at: usize) -> Option<CommitPlace> {
+    /// Where the commit at `at` in [`Session::tx_log`] by an AL Commit() or a guarded run ran, and how many frames were on
+    /// the call stack above the runner's then (the test method's own frame counted: 1 in its body); `None` when no such
+    /// commit is there.
+    pub fn commit_place_at(&self, at: usize) -> Option<(CommitPlace, usize)> {
         self.access_notes.commit_places.get(&at).copied()
     }
 
@@ -626,8 +628,9 @@ impl Session {
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
         if let (true, CommitBy::Statement | CommitBy::GuardedRun, Some(log)) = (commit, by, &self.access_notes.tx_log) {
+            let depth = self.call_stack.len().saturating_sub(self.access_notes.body_base.0);
             let place = self.commit_place(by);
-            self.access_notes.commit_places.insert(log.len(), place);
+            self.access_notes.commit_places.insert(log.len(), (place, depth));
         }
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),
