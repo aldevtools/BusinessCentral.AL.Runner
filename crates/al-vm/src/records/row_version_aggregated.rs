@@ -52,11 +52,8 @@ impl Session {
             return Ok(None);
         }
         let commits = self.commits;
-        let unsent = |s: &Self| {
-            s.tx.open.row_versions.pending_inserts.iter().any(|p| (p.table, &p.company, p.rows.is_empty()) == (t.object, &r.company, false))
-        };
         let open_moved = self.moved_rows(t.object).any(|x| x.commits == commits);
-        if unsent(self) || open_moved {
+        if self.holds_unsent(t.object, &r.company) || open_moved {
             if !self.unmeasured_read_numbering() {
                 return unsupported(format!(
                     "a CalcSums or FieldRef.CalcSum that sums or filters SystemRowVersion of {}, after a read showed a row version a send gave that main refused to show: main's numbering would show that row another value",
@@ -64,7 +61,7 @@ impl Session {
                 ));
             }
             // Main's numbering sent nothing; after a shown value the rows still unsent are sent as a measured read sends them.
-            if unsent(self) {
+            if self.holds_unsent(t.object, &r.company) {
                 self.note_read_for_row_versions(t.object, &r.company, true)?;
             }
         }
@@ -79,7 +76,11 @@ impl Session {
             .filter(|x| x.commits < commits)
             .map(|x| x.provisional)
             .collect();
-        Ok((!moved.is_empty()).then(|| MovedSum { table: t.name.clone(), version, moved }))
+        Ok((!moved.is_empty()).then(|| MovedSum {
+            table: t.name.clone(),
+            version,
+            moved,
+        }))
     }
 
     fn scan_aggregated(&self) -> Aggregated {
@@ -127,7 +128,6 @@ impl Session {
     }
 }
 
-/// The table (object index) of the record `p` of routine `r` of object `o` holds, when its declared type says it.
 /// A sum of the row version of a table over its rows that an earlier transaction's send gave another value than their
 /// stored one (`calc_sums_reads_moved`): such a row cannot go back to main's numbering, and main sums the stored value it
 /// refuses to show (`kept_read`). Checked on each row the call sums, after its filters.
@@ -150,6 +150,7 @@ impl MovedSum {
     }
 }
 
+/// The table (object index) of the record `p` of routine `r` of object `o` holds, when its declared type says it.
 fn record_table(engine: &crate::Engine, o: usize, r: &Routine, p: &Place) -> Option<usize> {
     match place_type(engine, o, r, p)? {
         RtType::Record(t, _) => Some(t as usize),

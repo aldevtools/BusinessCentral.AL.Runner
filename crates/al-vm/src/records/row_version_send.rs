@@ -422,13 +422,7 @@ impl Session {
             method,
             RecordOp::Get | RecordOp::FindFirst | RecordOp::FindSet | RecordOp::IsEmpty | RecordOp::Count
         );
-        let unsent = self
-            .tx
-            .open
-            .row_versions
-            .pending_inserts
-            .iter()
-            .any(|p| (p.table, &p.company, p.rows.is_empty()) == (t.object, company, false));
+        let unsent = self.holds_unsent(t.object, company);
         if (sends, measured, unsent) == (true, false, true) && !self.unmeasured_read_numbering() {
             return Err(Signal::unsupported(format!(
                 "a {} of {} that sends rows the open transaction inserted, in a shape no probe measured, after a read showed a row version a send gave: main's numbering would show that row another value",
@@ -440,8 +434,17 @@ impl Session {
         Ok(())
     }
 
-    /// A read no probe measured of rows the open transaction inserted or sent (`read_send`, `calc_sums_reads_moved`, the
-    /// owners that ask): it takes main's numbering first, so the values it reads are main's. When AL code already saw a
+    /// Whether the open transaction holds an inserted row of `table` in `company` that nothing sent yet.
+    pub(crate) fn holds_unsent(&self, table: u32, company: &Option<String>) -> bool {
+        let entries = &self.tx.open.row_versions.pending_inserts;
+        entries
+            .iter()
+            .any(|p| (p.table, &p.company, p.rows.is_empty()) == (table, company, false))
+    }
+
+    /// A read no probe measured of rows the open transaction inserted or sent (`read_send`, `calc_sums_reads_moved`,
+    /// `keep_main_numbering`, and a send of a table that keeps main's numbering, `keep_aggregated_main_numbered`: every
+    /// caller of `take_main_numbering`): it takes main's numbering first, so the values it reads are main's. When AL code already saw a
     /// value a send gave in the open transaction (`shown_sent`) that main showed otherwise, main's numbering would show that
     /// row a second value: the numbering stays, and the read goes on with the noted values. Returns false when main's
     /// numbering is refused (`take_main_numbering`), so the caller refuses.
@@ -453,10 +456,9 @@ impl Session {
     /// takes them, the entries keep only their range, and the rows the open transaction noted (`SentRow`) show main's values
     /// again, so every value of the transaction is main's (review r2 KeptAheadTwoRows, KeptAheadCopy). When AL code already
     /// saw the noted value of a row main refused to show (`main_restamped`), main's numbering would show that row a second
-    /// value: returns false and changes nothing, so the caller refuses, as main refused the first read. A read after any other
-    /// shown value does not ask (`unmeasured_read_numbering`); a send of a table that keeps main's numbering does
-    /// (`aggregated_moved`), as main gave it.
-    pub(super) fn take_main_numbering(&mut self) -> bool {
+    /// value: returns false and changes nothing, so the caller refuses, as main refused the first read. Asked only through
+    /// `unmeasured_read_numbering`, which does not ask after any other shown value.
+    fn take_main_numbering(&mut self) -> bool {
         let commits = self.commits;
         if self.main_numbering_refused() {
             return false;
