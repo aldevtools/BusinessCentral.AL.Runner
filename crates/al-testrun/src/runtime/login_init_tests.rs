@@ -77,12 +77,24 @@ fn the_test_session_raises_on_after_initialization_once_before_the_first_test() 
     assert_eq!(o, vec![("CounterReadsOne".to_string(), Outcome::Pass)]);
 }
 
+// Inside the raise "System Initialization".IsInProgress() reads true, in the test false (corpus PR 1803,
+// SiInitEventTests.al, LT IE9 Tests A).
 #[test]
-fn a_subscriber_that_asks_is_in_progress_is_refused() {
-    not_run_with(
-        "var S: Codeunit \"System Initialization\"; begin if S.IsInProgress() then; end;",
-        "System Initialization Impl.",
-    );
+fn a_subscriber_that_asks_is_in_progress_reads_true_and_the_test_false() {
+    let src = main(
+        "var S: Codeunit \"System Initialization\"; C: Codeunit \"IE Counter\"; begin C.Saw(S.IsInProgress()); end;",
+    )
+    .replace(
+        "var Raised: Integer;",
+        "var Raised: Integer; Seen: Text;\n    procedure Saw(B: Boolean) begin Seen := Format(B); end; procedure SeenText(): Text begin exit(Seen); end;",
+    )
+    .replace(
+        "if C.Count() <> 1 then Error('count %1', C.Count());",
+        "if C.SeenText() <> 'Yes' then Error('seen %1', C.SeenText()); if S.IsInProgress() then Error('in progress in the test');",
+    )
+    .replace("var C: Codeunit \"IE Counter\";\n    begin\n        if C.SeenText", "var C: Codeunit \"IE Counter\"; S: Codeunit \"System Initialization\";\n    begin\n        if C.SeenText");
+    let o = super::tests::outcomes_over_dependency(&src, DEP);
+    assert_eq!(o, vec![("CounterReadsOne".to_string(), Outcome::Pass)]);
 }
 
 #[test]

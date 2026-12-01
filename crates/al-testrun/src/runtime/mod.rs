@@ -1357,6 +1357,8 @@ mod login_explain_tests;
 #[cfg(test)]
 mod login_image_tests;
 #[cfg(test)]
+mod login_init_tests;
+#[cfg(test)]
 mod login_memo_tests;
 #[cfg(test)]
 mod login_reads_tests;
@@ -1364,8 +1366,6 @@ mod login_reads_tests;
 mod login_replay_tests;
 #[cfg(test)]
 mod login_start_tests;
-#[cfg(test)]
-mod login_init_tests;
 mod login_tests;
 #[cfg(test)]
 mod login_wrapper_cache_tests;

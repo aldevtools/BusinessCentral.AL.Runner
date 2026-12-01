@@ -519,6 +519,15 @@ impl Checker<'_> {
         }
     }
 
+    /// Queues every method (not trigger) named `name` of dependency object `object` ([`Self::reach`]).
+    fn reach_method(&self, object: usize, name: &str) {
+        for r in self.routines_of(object).iter() {
+            if !r.is_trigger() && r.name().eq_ignore_ascii_case(name) {
+                self.reach(object, usize::from(r.syntax().text_range().start()));
+            }
+        }
+    }
+
     /// The install baseline's roots (ADR-013 decision 5): every install codeunit of a dependency
     /// app, with its install triggers, Base Application's `Company-Initialize`, and the `OnRun` of every dependency
     /// codeunit in `company_data` (the codeunits that build the company's data after it).
@@ -548,11 +557,7 @@ impl Checker<'_> {
             } else if company_initialize {
                 self.reach_run(i);
                 for (_, m) in company_methods.iter().filter(|(id, _)| o.id == Some(*id)) {
-                    for r in self.routines_of(i).iter() {
-                        if !r.is_trigger() && r.name().eq_ignore_ascii_case(m) {
-                            self.reach(i, usize::from(r.syntax().text_range().start()));
-                        }
-                    }
+                    self.reach_method(i, m);
                 }
             }
         }
@@ -588,14 +593,20 @@ impl Checker<'_> {
                 }
             }
         }
-        // The test session raises OnAfterInitialization to the apps under test's own subscribers (al-testrun
-        // `login_init.rs`): they are roots, as nothing else reaches the publisher there.
+        // An app under test that subscribes to a login event may subscribe to OnAfterInitialization, which the test session
+        // raises to the apps under test's own subscribers (al-testrun `login_init.rs`): its publisher is a root, as the
+        // code that raises it in BC (codeunit 151's OnCompanyOpen subscriber) does not run there.
         if login {
-            for (o, k) in self.ws.system_initialization_subscribers() {
-                let event = &self.ws.objects[o].subscribers[k].event;
-                if !self.ws.is_dependency(o) && event.eq_ignore_ascii_case(al_ir::AFTER_INITIALIZATION.2) {
-                    self.reach_subscriber(o, k);
-                }
+            let (id, name, event) = al_ir::AFTER_INITIALIZATION;
+            let publisher = |i: usize| {
+                let o = &self.ws.objects[i];
+                self.ws.is_dependency(i)
+                    && o.kind == ObjKind::Codeunit
+                    && o.id == Some(id)
+                    && o.name.eq_ignore_ascii_case(name)
+            };
+            for i in (0..self.ws.objects.len()).filter(|&i| publisher(i)) {
+                self.reach_method(i, event);
             }
         }
     }

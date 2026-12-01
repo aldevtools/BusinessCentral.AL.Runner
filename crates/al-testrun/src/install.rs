@@ -1458,7 +1458,9 @@ fn open_test_session_company(
                 if !changed.is_empty() {
                     wrote.tables.extend(changed);
                     let (o, r) = event.subscribers[0];
-                    wrote.who.get_or_insert_with(|| format!("{} (OnAfterInitialization)", label(lowered, o, r)));
+                    wrote
+                        .who
+                        .get_or_insert_with(|| format!("{} (OnAfterInitialization)", label(lowered, o, r)));
                 }
                 continue;
             }

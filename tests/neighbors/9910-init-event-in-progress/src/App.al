@@ -20,6 +20,28 @@ codeunit 50153 "IE Progress Seen"
     end;
 }
 
+// A Company Triggers subscriber of the app runs after codeunit 151's raise: IsInProgress() reads No there.
+codeunit 50154 "IE Company Open Seen"
+{
+    SingleInstance = true;
+
+    var
+        SeenAtCompanyOpen: Text;
+
+    procedure AtCompanyOpen(): Text
+    begin
+        exit(SeenAtCompanyOpen);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure OnCompanyOpen()
+    var
+        SysInit: Codeunit "System Initialization";
+    begin
+        SeenAtCompanyOpen := Format(SysInit.IsInProgress());
+    end;
+}
+
 codeunit 50160 "IE Progress Tests"
 {
     Subtype = Test;
@@ -32,6 +54,24 @@ codeunit 50160 "IE Progress Tests"
         Assert: Codeunit "IE Assert";
     begin
         Assert.Equal('Yes', Seen.AsText(), 'in progress inside OnAfterInitialization');
+    end;
+
+    [Test]
+    procedure Test_ReadsNotInProgress()
+    var
+        SysInit: Codeunit "System Initialization";
+        Assert: Codeunit "IE Assert";
+    begin
+        Assert.Equal('No', Format(SysInit.IsInProgress()), 'in progress in the test');
+    end;
+
+    [Test]
+    procedure CompanyOpenSubscriber_ReadsNotInProgress()
+    var
+        Seen: Codeunit "IE Company Open Seen";
+        Assert: Codeunit "IE Assert";
+    begin
+        Assert.Equal('No', Seen.AtCompanyOpen(), 'in progress in an OnCompanyOpen subscriber');
     end;
 }
 

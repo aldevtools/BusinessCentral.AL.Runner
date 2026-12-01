@@ -152,11 +152,14 @@ pub const AFTER_INITIALIZATION: (u32, &str, &str) = (150, "System Initialization
 pub fn names_login_event(text: &str) -> bool {
     let t = text.to_lowercase();
     let args: Vec<&str> = t.split(',').map(str::trim).collect();
-    LOGIN_EVENTS.iter().chain([&AFTER_INITIALIZATION]).any(|&(id, name, event)| {
-        let publisher = args.get(1).copied().unwrap_or("");
-        (publisher.ends_with(&format!("\"{}\"", name.to_lowercase())) || publisher == id.to_string())
-            && t.contains(event)
-    })
+    LOGIN_EVENTS
+        .iter()
+        .chain([&AFTER_INITIALIZATION])
+        .any(|&(id, name, event)| {
+            let publisher = args.get(1).copied().unwrap_or("");
+            (publisher.ends_with(&format!("\"{}\"", name.to_lowercase())) || publisher == id.to_string())
+                && t.contains(event)
+        })
 }
 
 /// Base Application's app id.

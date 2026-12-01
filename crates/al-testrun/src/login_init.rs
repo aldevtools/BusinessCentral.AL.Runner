@@ -9,16 +9,22 @@
 //! order), through assumption `test-session-after-initialization` (corpus PR 1803). Corpus PR 1803 measures only what the
 //! subscribers leave in SingleInstance codeunits: those are marked, and every read of them is a flagged pass. Refused
 //! ([`raise`]): rows the subscribers write a test can read (the Company Triggers rule, `CompanyOpenWrites`), other session
-//! state they change, and a run of codeunit 151 inside them (`IsInProgress()` reads true there on BC; the runner does
-//! not run 151's raise). Main's result (not raised): a session without a client, and the dependency apps' subscribers.
+//! state they change, and a run of codeunit 151 inside them when 151 has no Boolean `InitializationInProgress`. For the
+//! raise only, 151's `InitializationInProgress` holds true on a marked instance, so `IsInProgress()` reads true there and
+//! false after it (corpus PR 1803, SiInitEventTests.al:51-59). Main's result (not raised): a session without a client,
+//! and the dependency apps' subscribers.
 //! Entry points: [`step`], [`raise`].
 
 use crate::install::{NotOpened, call_before_first_test};
 use crate::login::{LOGIN_RAISER, OwnEvent, own_event};
-use al_ir::AFTER_INITIALIZATION;
 use al_builtins::assumptions::Assumption;
+use al_builtins::value::{RtType, Value};
+use al_ir::AFTER_INITIALIZATION;
 use al_sema::lower::Lowered;
 use al_vm::Session;
+
+/// The global of "System Initialization Impl." that `IsInProgress()` returns (System Application's code).
+const IN_PROGRESS: &str = "InitializationInProgress";
 
 /// The test session's `OnAfterInitialization` raise, when an app under test subscribes to it automatically and the session
 /// has a client: placed at [`LOGIN_RAISER`] among the `OnCompanyOpen` subscribers.
@@ -26,7 +32,9 @@ pub(crate) fn step(lowered: &Lowered, session: &Session) -> Option<OwnEvent> {
     if session.is_clientless_session() {
         return None;
     }
-    own_event(lowered, &session.engine.events, AFTER_INITIALIZATION).into_iter().next()
+    own_event(lowered, &session.engine.events, AFTER_INITIALIZATION)
+        .into_iter()
+        .next()
 }
 
 /// Raises `OnAfterInitialization` to the apps under test's own subscribers of `event` ([`step`]). Returns the tables
@@ -51,15 +59,29 @@ pub(crate) fn raise(
             && objects[i].is_kind(al_ir::ObjKind::Codeunit)
             && objects[i].id == Some(LOGIN_RAISER)
     });
+    // Inside BC's raise "System Initialization Impl." holds InitializationInProgress true, so IsInProgress() reads true
+    // there (corpus PR 1803, SiInitEventTests.al:51-59): the runner serves that global for the raise.
+    let in_progress = raiser.and_then(|i| {
+        let is_flag = |s: &al_ir::Slot| s.name.eq_ignore_ascii_case(IN_PROGRESS) && s.ty == RtType::Boolean;
+        objects[i].globals.iter().position(is_flag).map(|g| (i, g))
+    });
     let since = session.store_mut().change_counter();
     let at = session.left_stamp();
     let (po, pr) = event.publisher;
     let what = "OnAfterInitialization raised to the subscribers of the apps under test";
-    call_before_first_test(lowered, session, what, |s| s.raise_to(po, pr, &event.subscribers))?;
+    let run = |s: &mut Session| call_before_first_test(lowered, s, what, |s| s.raise_to(po, pr, &event.subscribers));
+    match in_progress {
+        Some(slot) => session.with_single_global_assumed(
+            slot,
+            Value::Boolean(true),
+            Assumption::TestSessionAfterInitialization,
+            run,
+        )?,
+        None => run(session)?,
+    }
     let change = at.changed(&session.left_stamp());
-    // Inside BC's raise "System Initialization Impl." holds IsInProgress() true (corpus PR 1803, SiInitEventTests.al,
-    // LT IE9 Tests A); the runner does not run 151's raise, so a subscriber that ran 151 read another value.
-    if raiser.is_some_and(|i| session.has_single_instance(i)) {
+    // Without the global (another shape of codeunit 151), what a run of 151 inside the raise read is not known.
+    if in_progress.is_none() && raiser.is_some_and(|i| session.has_single_instance(i)) {
         return Err(format!("{what} ran \"System Initialization Impl.\" (IsInProgress() and the other state it holds while it raises OnAfterInitialization are not modelled)").into());
     }
     if let Some(state) = change.session {

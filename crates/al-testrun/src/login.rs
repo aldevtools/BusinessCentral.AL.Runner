@@ -216,12 +216,19 @@ struct LoginLeaves {
 /// The login events an app under test subscribes to automatically, in the order the login raises them, each with its
 /// publisher routine and its subscribers in apps under test in the order the session runs them.
 fn own_events(lowered: &Lowered, events: &Registry) -> Vec<OwnEvent> {
-    LOGIN_EVENTS.iter().flat_map(|&event| own_event(lowered, events, event)).collect()
+    LOGIN_EVENTS
+        .iter()
+        .flat_map(|&event| own_event(lowered, events, event))
+        .collect()
 }
 
 /// Event `(id, name, event)` of a dependency app's codeunit, with its publisher routine, when an app under test
 /// subscribes to it automatically: its subscribers in apps under test, in the order the session runs them.
-pub(crate) fn own_event(lowered: &Lowered, events: &Registry, (id, name, event): (u32, &str, &'static str)) -> Vec<OwnEvent> {
+pub(crate) fn own_event(
+    lowered: &Lowered,
+    events: &Registry,
+    (id, name, event): (u32, &str, &'static str),
+) -> Vec<OwnEvent> {
     let objects = &lowered.program.objects;
     let mut out = Vec::new();
     for (i, o) in objects.heads().iter().enumerate() {
@@ -267,7 +274,6 @@ pub(crate) fn after_login_subscribers(lowered: &Lowered, events: &Registry) -> s
     };
     automatic_subscribers(lowered, events, event).collect()
 }
-
 
 /// The automatic subscribers, of any app, to the events System Application's Company Triggers subscribers raise in an
 /// install session (corpus PR 1589, IsInstallSessionTests.al:65): `OnAfterInitialization` and the [`LOGIN_EVENTS`].

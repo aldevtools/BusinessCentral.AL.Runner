@@ -941,13 +941,6 @@ impl Workspace {
         self.codeunit_subscribers(&["company triggers", "2000000003"])
     }
 
-    /// Subscribers to System Application's "System Initialization" (150): the test session raises its
-    /// `OnAfterInitialization` to those of the apps under test (al-testrun `login_init.rs`, `al_ir::AFTER_INITIALIZATION`).
-    pub fn system_initialization_subscribers(&self) -> Vec<(usize, usize)> {
-        let (id, name, _) = al_ir::AFTER_INITIALIZATION;
-        self.codeunit_subscribers(&[&name.to_lowercase(), &id.to_string()])
-    }
-
     /// Whether object `oi` (of an app under test, whose file is parsed) declares a subscriber to a login event the test
     /// session raises (al-testrun `login.rs`, `al_ir::names_login_event`).
     pub fn declares_login_subscriber(&self, oi: usize) -> bool {
