@@ -156,8 +156,8 @@ codeunit 89998 "R8 OnRun Across"
     end;
 }
 
-// Control: a test that touches no row version runs on both binaries, so the two runs are compared.
-codeunit 89999 "R8 Control Tests"
+// Control (the lowest id, so it runs before the codeunits that are refused): a test that touches no row version runs on both binaries, so the two runs are compared.
+codeunit 89995 "R8 Control Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
