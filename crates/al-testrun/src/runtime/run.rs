@@ -418,7 +418,6 @@ fn keep_skip_marks(hits: &mut Vec<(String, Vec<Assumption>)>, method: &str) {
     }
 }
 
-/// The impact trace of the method `name` (`--affected`, ADR-050): the workspace objects it entered and the keys it touched.
 /// The end of a skipped method: what its skip decision entered and reached (trace, stubs, UI answers) belongs to the
 /// Skipped row, as a test's own does.
 fn skip_ended(session: &mut Session, lowered: &Lowered, scratch: &mut Scratch, name: &str) {
@@ -427,6 +426,7 @@ fn skip_ended(session: &mut Session, lowered: &Lowered, scratch: &mut Scratch, n
     scratch.take_marks(name, session);
 }
 
+/// The impact trace of the method `name` (`--affected`, ADR-050): the workspace objects it entered and the keys it touched.
 fn record_trace(session: &mut Session, lowered: &Lowered, scratch: &mut Scratch, name: &str) {
     if scratch.trace {
         let touched = scratch.note_reads(session.take_impact_trace());
