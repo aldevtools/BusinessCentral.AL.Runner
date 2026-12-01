@@ -700,3 +700,36 @@ page 50144 "Repro Both Kinds Div"
         Zero: Integer;
         One: Integer;
 }
+
+// Review of merge train 9850: OnAfterGetRecord raises after the Visible with arithmetic was answered (BC 29: not evaluated).
+page 50172 "Repro Visible Div Trig Err"
+{
+    PageType = Card;
+    SourceTable = "Repro Entry";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                    Visible = (Rec."Entry No." div Zero) >= 0;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Error('Row trigger failed.');
+    end;
+
+    var
+        Zero: Integer;
+}

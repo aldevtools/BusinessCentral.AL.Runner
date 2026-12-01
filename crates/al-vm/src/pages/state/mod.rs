@@ -398,9 +398,9 @@ pub struct PageState {
     /// (`client_arithmetic.rs`, set before OnInit of every open): their measured answers apply. Otherwise the page keeps
     /// main's way, the expressions run as AL code, and an error out of one is refused.
     pub client_arithmetic_measured: bool,
-    /// On such a page, a Visible was frozen at the open with its measured answer in place of its value
-    /// (`client_arithmetic_visible`), so a later failure of the open rests on the assumption (`client_arithmetic_failed_open`).
-    pub client_arithmetic_answered: bool,
+    /// On such a page, each Visible frozen at the open with its measured answer, with what main froze there: its value, or
+    /// the refusal of an error out of it (`client_arithmetic_visible`). Empty when no answer was given.
+    pub client_arithmetic_main_visible: Vec<(usize, Result<bool, al_builtins::native::Signal>)>,
     /// The session language when the page opened: OptionCaptionML shows the captions of that language, whatever
     /// `GlobalLanguage` says later (pages/controls/AaFieldProps.al:179-219, pages/extensions/
     /// ZModifyControls.al:322-360). `None` before the first open.

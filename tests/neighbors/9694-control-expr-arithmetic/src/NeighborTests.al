@@ -88,6 +88,16 @@ codeunit 50140 "Repro Arith Neighbors"
         Check('triggers', 'OnInit,OnOpenPage,OnAfterGetRecord,OnAfterGetCurrRecord', Log.Take());
     end;
 
+    [Test]
+    procedure VisibleDivZero_CardTriggerError_OpenViewRaisesTheTriggerError()
+    var
+        Card: TestPage "Repro Visible Div Trig Err";
+    begin
+        Setup();
+        asserterror Card.OpenView();
+        Check('error', 'Row trigger failed.', GetLastErrorText());
+    end;
+
     local procedure Setup()
     var
         Entry: Record "Repro Entry";

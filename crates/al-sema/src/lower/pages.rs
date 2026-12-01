@@ -216,14 +216,12 @@ impl Lowerer<'_> {
             let mut ext_triggers = Vec::new();
             let mut caption_modifies = Vec::new();
             let mut ext_replaced = Vec::new();
-            let props_before =
-                (!raw.modifies.is_empty()).then(|| (props.clone(), Self::arithmetic_since(&arithmetic, 0, &raw.name)));
+            let mut client_arithmetic = Self::take_client_arithmetic(&arithmetic, &raw.name);
+            let props_before = (!raw.modifies.is_empty()).then(|| (props.clone(), client_arithmetic.clone()));
             for (e, msec) in &raw.modifies {
                 let mow = owner_of(Some(*e));
                 let mut changed = Vec::new();
                 let mut added = Vec::new();
-                Self::drop_replaced_arithmetic(&arithmetic, &raw.name, msec);
-                let noted = arithmetic.borrow().len();
                 for p in msec.properties() {
                     let (name, value, routine) = prop_value(
                         &mow,
@@ -255,13 +253,15 @@ impl Lowerer<'_> {
                 if ir::Control::sets_caption(&changed) {
                     caption_modifies.push((*e, written.clone()));
                 }
+                let notes = Self::take_client_arithmetic(&arithmetic, &raw.name);
+                ir::apply_modify_arithmetic(&mut client_arithmetic, &changed, &notes);
                 self.page_mods.borrow_mut().mods.push(super::localize::PageMod {
                     control: controls.len(),
                     ext: *e,
                     name: written,
                     props: changed,
                     triggers: added,
-                    client_arithmetic: Self::arithmetic_since(&arithmetic, noted, &raw.name),
+                    client_arithmetic: notes,
                 });
             }
             if let Some(before) = props_before {
@@ -541,7 +541,7 @@ impl Lowerer<'_> {
                 array_element,
                 bare_quoted_ext_source,
                 visible_row_field,
-                client_arithmetic: Self::take_client_arithmetic(&arithmetic, &raw.name),
+                client_arithmetic,
                 factbox: raw.factbox,
                 fixed_or_grid: raw.kind == ir::ControlKind::Group
                     && ["fixed", "grid"].iter().any(|k| sec.name().eq_ignore_ascii_case(k)),

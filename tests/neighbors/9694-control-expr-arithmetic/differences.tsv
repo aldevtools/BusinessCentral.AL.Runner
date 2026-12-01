@@ -19,6 +19,10 @@ Repro Arith Neighbors::VisibleDivZero_CardGroup_TrapPageRunReadsYes	ASSUMED cont
 Repro Arith Neighbors::EditableDivOne_Card_OpenViewRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
 Repro Arith Neighbors::ActionEnabledPlus_Card_OpenEditRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
 Repro Arith Neighbors::EditableDivOne_CardLogged_RaisesAfterTheFirstRow	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::VisibleDivZero_CardTriggerError_OpenViewRaisesTheTriggerError	ASSUMED control-expr-arithmetic (corpus PR 1706)	29
+# Before 29 the open fails with Expression:Parse before the row trigger runs, and its text is not pinned: refused.
+Repro Arith Neighbors::VisibleDivZero_CardTriggerError_OpenViewRaisesTheTriggerError	REFUSED GetLastErrorText of an error whose text is not pinned	27
+Repro Arith Neighbors::VisibleDivZero_CardTriggerError_OpenViewRaisesTheTriggerError	REFUSED GetLastErrorText of an error whose text is not pinned	28
 # Keeps main's way (review of pull request 9710): where the expression raises as AL code, as main does, the error is refused.
 # A failure after such a refusal in the same codeunit, of a test that reads the table it can write, is not trusted (not run).
 Repro Arith Refused::ActionVisiblePlus_Card_ReadsYes	REFUSED an earlier test of this codeunit was refused while it ran

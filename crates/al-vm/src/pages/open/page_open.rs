@@ -639,6 +639,7 @@ impl Session {
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
+            self.client_arithmetic_open_error(st)?;
             // A card over a table with no row to show stands on a blank Rec that was never stored: an action cannot have deleted it.
             if has_source && !self.is_list(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
                 let rec = self.page_rec(st);
@@ -654,19 +655,7 @@ impl Session {
             self.mark_closed(st);
             return Err(e);
         }
-        // A Worksheet run modally: First right after the open, on the row it opened on, reads nothing (testpage/
-        // RmWorksheetGoneRow.al:381 RM_Ws_RunModal_DeleteAllUpdate `handler first = Yes`, `handler open log` only the open's reads).
-        // Opened by OpenEdit, OpenView or Page.Run, or another page type, First keeps reading the row as before (not pinned).
-        if st.borrow().modal
-            && engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
-            && self.is_list(st)
-            && st.borrow().cursor == Cursor::Row
-            && !st.borrow().draft
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord")
-        {
-            st.borrow_mut().settled_first_row = true;
-        }
+        self.settle_modal_worksheet_first_row(st);
         // Every page of the tree computes its expression values as it opens (QjPartPropagation.al:4635 `opened`).
         if !as_part {
             self.shown_opened(st);
@@ -836,14 +825,30 @@ impl Session {
         Ok(())
     }
 
+    /// A Worksheet run modally: First right after the open, on the row it opened on, reads nothing (testpage/
+    /// RmWorksheetGoneRow.al:381 RM_Ws_RunModal_DeleteAllUpdate `handler first = Yes`, `handler open log` only the open's reads).
+    /// Opened by OpenEdit, OpenView or Page.Run, or another page type, First keeps reading the row as before (not pinned).
+    fn settle_modal_worksheet_first_row(&self, st: &St) {
+        let engine = self.engine();
+        if st.borrow().modal
+            && engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
+            && self.is_list(st)
+            && st.borrow().cursor == Cursor::Row
+            && !st.borrow().draft
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord")
+        {
+            st.borrow_mut().settled_first_row = true;
+        }
+    }
+
     /// An AL error escaping the first row a TestPage reads when it opens. OpenEdit of a card turns an error of OnFindRecord,
     /// OnAfterGetRecord or OnAfterGetCurrRecord into "Page <caption> has to close." (corpus testpage/
     /// CcPageLeads.al:520-557, TriggerError_OnFindRecord, _OnAfterGetRecord, _OnAfterGetCurrRecord). OpenView raises the error
     /// itself (testpage/lifecycle/TestPageTeardown.al:1130-1156, CardTrigger_FailedOpen_*), and an error of a control
     /// expression comes out as it is at OpenEdit too (format-evaluate/autoformat/TestAutoFormatExpressionTiming.al:499-506
     /// FailingFormat_OpenEditRaisesTheExpressionError). What OpenEdit of another page type raises for such a trigger error is
-    /// not pinned: its text and code cannot be read. Pages opened any other way keep their own rules. A first row read without
-    /// an error ends with the check of control expressions with arithmetic (`client_arithmetic_open_error`).
+    /// not pinned: its text and code cannot be read. Pages opened any other way keep their own rules.
     pub(super) fn open_row_error(
         &mut self,
         st: &St,
@@ -858,7 +863,6 @@ impl Session {
         );
         let e = match r {
             Err(Signal::Error(e)) if test_open && mode == PageMode::Edit && row_trigger => e,
-            Ok(()) => return self.client_arithmetic_open_error(st),
             other => return other,
         };
         // A control add-in call (the add-in is never created in a test session) does not close the page: OpenEdit of a card

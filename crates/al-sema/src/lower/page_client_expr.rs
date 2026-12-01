@@ -31,29 +31,6 @@ impl Lowerer<'_> {
         mine.into_iter().map(|(_, p)| p).collect()
     }
 
-    /// Before `modify` block `msec` of control `control` is noted: it replaces each property it sets, so the arithmetic note of
-    /// the value it replaces goes with it (a plain value keeps main's way; review of merge train 9850).
-    pub(super) fn drop_replaced_arithmetic(arithmetic: &ArithmeticNotes, control: &str, msec: &ast::Section) {
-        let set: Vec<String> = msec.properties().map(|p| p.name().to_ascii_lowercase()).collect();
-        arithmetic
-            .borrow_mut()
-            .retain(|(c, a)| c != control || !set.contains(&a.prop));
-    }
-
-    /// The properties noted with arithmetic for control `control` from position `from` of the notes on, kept in the notes:
-    /// what a `modify` block adds to it (`ControlMod::client_arithmetic`), or from 0 what the control itself states.
-    pub(super) fn arithmetic_since(
-        arithmetic: &ArithmeticNotes,
-        from: usize,
-        control: &str,
-    ) -> Vec<ir::ClientArithmetic> {
-        arithmetic.borrow()[from..]
-            .iter()
-            .filter(|(c, _)| c == control)
-            .map(|(_, p)| p.clone())
-            .collect()
-    }
-
     /// Checks Boolean control expression `value` of property `name` (written at `off` in `owner`, the page or an extension)
     /// of control `control`. What the client compile fails on goes to `unsupported`, a BigInteger literal to `big_integer`.
     /// A control expression of an extension that runs through an Enum field of a global Record marks its assumption in

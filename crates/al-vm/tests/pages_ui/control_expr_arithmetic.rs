@@ -489,6 +489,60 @@ fn a_trigger_error_after_the_measured_visible_marks_the_assumption() {
     assert!(take_hits().contains(&Assumption::ControlExprArithmetic));
 }
 
+/// What no cell has keeps main's way, with no assumption: a subscriber to the page's events, a call in the expression, also
+/// one without parentheses (a page procedure, which the client scan cannot see), `in` and `and` (a field of another record
+/// the client scan refuses already). Review of merge train 9850.
+#[test]
+fn a_subscriber_or_a_call_keeps_mains_way() {
+    take_hits();
+    let list = src("List", false, "Visible = (Rec.Id div One) >= 0;", "", READ_VISIBLE);
+    let subscribed = format!(
+        "{list}\ncodeunit 69955 \"CA Sub\" {{ [EventSubscriber(ObjectType::Page, Page::\"CA Page\", 'OnAfterGetCurrRecordEvent', '', false, false)]
+        local procedure OnCurr(var Rec: Record \"CA Row\") begin end; }}"
+    );
+    assert_eq!(text(run(&subscribed)), "D1/Yes");
+    let called = src(
+        "Card",
+        true,
+        "Visible = (RowId div One) < 0;",
+        "procedure RowId(): Integer begin exit(Rec.Id); end;",
+        READ_VISIBLE,
+    );
+    assert_eq!(text(run(&called)), "D1/No");
+    for prop in [
+        "Visible = (Rec.Id div One) in [5, 6];",
+        "Visible = ((Rec.Id div One) < 0) and (One = 1);",
+    ] {
+        let s = src("Card", true, prop, "", READ_VISIBLE);
+        assert_eq!(text(run(&s)), "D1/No", "{prop}");
+    }
+    assert!(!take_hits().contains(&Assumption::ControlExprArithmetic));
+}
+
+/// A measured Card that opens where no cell stood goes back to main's way with the Visible main froze, before the row read
+/// changes Rec: OpenEdit on an empty table under `SourceTableView = where(Id = const(7))` lands on a new line the view stamps,
+/// and main froze the Visible on the blank Rec; also a Trap of `Page.Run(Id, Rec)` on an empty table. Each gives what the same
+/// page made unmeasured by a subscriber gives. Review of merge train 9850.
+#[test]
+fn a_page_that_opens_where_no_cell_stood_takes_what_main_froze() {
+    let subscriber = "\ncodeunit 69955 \"CA Sub\" { [EventSubscriber(ObjectType::Page, Page::\"CA Page\", 'OnOpenPageEvent', '', false, false)]
+        local procedure OnOpen(var Rec: Record \"CA Row\") begin end; }";
+    let viewed = "R.Delete(); P.OpenEdit(); exit(Format(P.D.Visible()));";
+    let trapped =
+        "R.Delete(); R.SetRange(Id, 7); P.Trap(); Page.Run(Page::\"CA Page\", R); exit(Format(P.D.Visible()));";
+    for prop in ["Visible = (Rec.Id div One) < 5;", "Visible = (100 div Rec.Id) >= 0;"] {
+        let view = src("Card", true, prop, "", viewed).replace(
+            "SourceTable = \"CA Row\";",
+            "SourceTable = \"CA Row\"; SourceTableView = where(Id = const(7));",
+        );
+        assert!(view.contains("SourceTableView"), "the view is in the page");
+        for measured in [view, src("Card", true, prop, "", trapped)] {
+            let main = format!("{measured}{subscriber}");
+            assert_eq!(format!("{:?}", run(&measured)), format!("{:?}", run(&main)), "{prop}");
+        }
+    }
+}
+
 /// A page extension's control, and a page with an extension, keep main's way too; an error out of the expression is refused.
 #[test]
 fn a_page_extension_keeps_mains_way() {

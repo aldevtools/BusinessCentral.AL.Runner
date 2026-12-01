@@ -1124,10 +1124,7 @@ impl Merges {
                     for (name, r) in &m.triggers {
                         c.ext_triggers.push((name.clone(), *e, *r));
                     }
-                    // The block replaces each property it sets: the arithmetic note of the value it replaces goes too.
-                    c.client_arithmetic
-                        .retain(|a| !m.props.iter().any(|(n, _)| n == &a.prop));
-                    c.client_arithmetic.extend(m.client_arithmetic.iter().cloned());
+                    al_ir::apply_modify_arithmetic(&mut c.client_arithmetic, &m.props, &m.client_arithmetic);
                     if al_ir::Control::sets_caption(&m.props) {
                         c.caption_modifies.push((*e, m.name.clone()));
                     }

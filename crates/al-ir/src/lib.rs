@@ -1442,6 +1442,18 @@ pub fn apply_modify_prop(props: &mut Vec<(String, PropVal)>, replaced: &mut Vec<
     }
 }
 
+/// Applies a page extension's `modify` block to `Control::client_arithmetic` of its control: each property the block sets
+/// (`props`) replaces the note of the value before it, and the block's own notes (`notes`) are added. A plain replacement
+/// thus leaves no note (al-runner issue 9698).
+pub fn apply_modify_arithmetic(
+    arithmetic: &mut Vec<ClientArithmetic>,
+    props: &[(String, PropVal)],
+    notes: &[ClientArithmetic],
+) {
+    arithmetic.retain(|a| !props.iter().any(|(n, _)| n == &a.prop));
+    arithmetic.extend(notes.iter().cloned());
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Control {
     pub name: String,
