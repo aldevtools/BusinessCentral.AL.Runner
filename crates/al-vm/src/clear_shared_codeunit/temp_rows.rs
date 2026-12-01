@@ -1,0 +1,72 @@
+//! The store cell of `ClearAll()` over a codeunit instance that nothing else holds and whose temporary table holds rows
+//! ([`super::Holding::Written`] of a [`super::Store::Kinds`] store, assumption clear-all-unshared-temp-store, open corpus
+//! PR 1800, tests/al-language/codeunits/clear-instance/ClearAllTempRowsRun.al): the shape of Microsoft's "Change Global
+//! Dimensions", a TableNo codeunit whose ResetState calls `ClearAll()` over its log manager, a manual subscriber whose
+//! state is one temporary buffer. BC resets the instance in place: its temporary rows stay, everything else goes back to
+//! its declared value, and a BindSubscription binding stays. Which owners and stores the cell takes is
+//! [`super::measured`]'s and [`Session::temp_text_store`]'s; which bound instances [`Session::bound_temp_stores`]'s.
+//! The refusal of every other instance with temporary rows names its shape ([`Session::temp_rows_refusal`], al-runner
+//! issue 9901). Entry points: `Session::bound_temp_stores` (from `interp.rs` `clear_all`) and
+//! `Session::temp_rows_refusal` (from `Session::clear_all_in_place` and `Session::clear_all_store_array`).
+
+use super::*;
+
+impl Session {
+    /// Whether store codeunit `object` has the globals of a store the owner with a TableNo is measured with: one temporary
+    /// record and one Text ("CTR Log Mgt", ClearAllTempRowsRun.al:83-89), or the temporary record alone (the state of
+    /// "Change Global Dim. Log Mgt." the probe models, :5-7), in any order.
+    pub(super) fn temp_text_store(&self, object: usize) -> bool {
+        let globals = &self.engine.program.objects[object].globals;
+        let temp = |g: &al_ir::Slot| !g.label && matches!(g.ty, RtType::Record(_, true));
+        let text = |g: &al_ir::Slot| !g.label && g.ty == RtType::Text(None);
+        match globals.as_slice() {
+            [t] => temp(t),
+            [a, b] => temp(a) && text(b) || text(a) && temp(b),
+            _ => false,
+        }
+    }
+
+    /// The slots of the globals of `owner` (not in `keep`) whose instance BindSubscription binds and that `ClearAll()` resets
+    /// in place in the measured cell ([`Session::measured_cell`], [`Holding::Written`] with rows now): the instance stays
+    /// bound and its subscriber runs on the reset instance (ClearAllTempRowsRun.al RunBound_ClearAllInOnRun :335 'M:3' and
+    /// the second BindSubscription's error; Procedure_ResetState_Bound :416). `clear_all_bound_globals` leaves these to
+    /// [`Session::clear_all_in_place`]; every other bound instance keeps its answer there.
+    pub(crate) fn bound_temp_stores(&self, owner: usize, site: &ClearAllSite<'_>, keep: &[usize]) -> Vec<usize> {
+        (site.globals.iter().enumerate())
+            .filter(|(i, v)| {
+                // `ClearAll` takes a copy of the globals: an instance nothing else holds has two holders.
+                !keep.contains(i)
+                    && matches!(v, Value::Codeunit(rc) if self.plain_codeunit(rc.borrow().object as usize)
+                        && Rc::strong_count(rc) == 2)
+                    && self.holds_bound_codeunit(v)
+                    && self.temp_hold(v) == TempHold::Rows
+                    && self.measured_cell(owner, v, Holding::Written, TempHold::Rows, site)
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// The refusal of `ClearAll()` in `owner` of global `slot`, whose value `v` reaches a temporary table that holds rows,
+    /// in a shape the probes do not measure: the common text, then the owner and its kind, the global and the store it
+    /// holds, each temporary table with rows and its row count, and `why` (a diagnostic only, ADR-009; which shapes refuse
+    /// is the caller's).
+    pub(super) fn temp_rows_refusal(&self, owner: usize, slot: usize, v: &Value, why: &str) -> Signal {
+        let objects = &self.engine.program.objects;
+        let kind = self.owner_kind(owner).map_or("an object whose ClearAll the corpus does not measure", Owner::describe);
+        let held = match v {
+            Value::Codeunit(rc) => format!(" holds \"{}\"", objects[rc.borrow().object as usize].name),
+            _ => String::new(),
+        };
+        let tables: Vec<String> = (self.temp_walk(v).tables.values())
+            .filter(|t| t.rows > 0)
+            .map(|t| format!("temporary table \"{}\" holds {} rows", objects[t.table as usize].name, t.rows))
+            .collect();
+        Signal::unsupported(format!(
+            "ClearAll of a global codeunit variable whose instance holds temporary rows, in a shape the corpus does not \
+             pin: owner \"{}\" ({kind}), global \"{}\"{held}, {}; {why}",
+            objects[owner].name,
+            objects[owner].globals[slot].name,
+            tables.join(", ")
+        ))
+    }
+}

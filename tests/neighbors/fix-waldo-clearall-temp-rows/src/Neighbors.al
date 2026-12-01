@@ -1,0 +1,394 @@
+// Neighbors of the ClearAll cells of open corpus PR 1800 (ClearAllTempRowsRun.al, copied next to this file): one fact
+// changed per test. The store "CTR Log Mgt" (a temporary "CTR Entry" buffer and a Text) and the TableNo owner
+// "CTR Change Dims" come from that file.
+
+// The plain owner: no TableNo, no Subtype, not SingleInstance (ClearSharedCodeunitStoreShapes.al "CLV Resv Owner").
+codeunit 88016 "CTR Plain Owner"
+{
+    var
+        LogMgt: Codeunit "CTR Log Mgt";
+        Cnt: Integer;
+
+    procedure Prepare()
+    begin
+        LogMgt.FillBuffer();
+        LogMgt.SetTag('P');
+        Cnt := 7;
+    end;
+
+    procedure PrepareBound()
+    begin
+        Prepare();
+        BindSubscription(LogMgt);
+    end;
+
+    procedure ResetState()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(LogMgt.State() + ' cnt=' + Format(Cnt));
+    end;
+}
+
+// The same owner with Subtype = Normal.
+codeunit 88017 "CTR Normal Owner"
+{
+    Subtype = Normal;
+
+    var
+        LogMgt: Codeunit "CTR Log Mgt";
+        Cnt: Integer;
+
+    procedure Prepare()
+    begin
+        LogMgt.FillBuffer();
+        Cnt := 7;
+    end;
+
+    procedure ResetState()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(LogMgt.State() + ' cnt=' + Format(Cnt));
+    end;
+}
+
+// A store with a temporary buffer and an Integer: a global kind the store of corpus PR 1800 does not have.
+codeunit 88018 "CTR Log Int"
+{
+    var
+        TempEntry: Record "CTR Entry" temporary;
+        N: Integer;
+
+    procedure Fill()
+    begin
+        TempEntry.Init();
+        TempEntry."Entry No." := 1;
+        TempEntry.Insert();
+        N := 4;
+    end;
+
+    procedure State(): Text
+    begin
+        exit('rows=' + Format(TempEntry.Count()) + ' n=' + Format(N));
+    end;
+}
+
+// The TableNo owner of the neighbors: the store of corpus PR 1800 and the store with an Integer.
+codeunit 88019 "CTR TableNo Owner"
+{
+    TableNo = "CTR Entry";
+
+    var
+        LogMgt: Codeunit "CTR Log Mgt";
+        LogInt: Codeunit "CTR Log Int";
+        Cnt: Integer;
+
+    trigger OnRun()
+    begin
+    end;
+
+    procedure Prepare()
+    begin
+        LogMgt.FillBuffer();
+        LogMgt.SetTag('P');
+        Cnt := 7;
+    end;
+
+    procedure PrepareInt()
+    begin
+        LogInt.Fill();
+        Cnt := 7;
+    end;
+
+    procedure PrepareEmptyBound()
+    begin
+        LogMgt.SetTag('P');
+        BindSubscription(LogMgt);
+    end;
+
+    procedure Bind()
+    begin
+        BindSubscription(LogMgt);
+    end;
+
+    procedure GetLogMgt(var L: Codeunit "CTR Log Mgt")
+    begin
+        L := LogMgt;
+    end;
+
+    procedure ResetState()
+    begin
+        ClearAll();
+    end;
+
+    [TryFunction]
+    procedure TryReset()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(LogMgt.State() + ' ' + LogInt.State() + ' cnt=' + Format(Cnt));
+    end;
+}
+
+// A store whose own OnRun fills its buffer and calls ClearAll.
+codeunit 88020 "CTR Self Reset Store"
+{
+    var
+        TempEntry: Record "CTR Entry" temporary;
+        Tag: Text;
+
+    trigger OnRun()
+    var
+        Book: Codeunit "CTR Book";
+    begin
+        TempEntry.Init();
+        TempEntry."Entry No." := 1;
+        TempEntry.Insert();
+        Tag := 'T';
+        ClearAll();
+        Book.Add('rows=' + Format(TempEntry.Count()) + ' tag=' + Tag);
+    end;
+}
+
+// A SingleInstance owner of the store.
+codeunit 88021 "CTR SI Owner"
+{
+    SingleInstance = true;
+
+    var
+        LogMgt: Codeunit "CTR Log Mgt";
+        Cnt: Integer;
+
+    procedure Prepare()
+    begin
+        LogMgt.FillBuffer();
+        Cnt := 7;
+    end;
+
+    procedure ResetState()
+    begin
+        ClearAll();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(LogMgt.State() + ' cnt=' + Format(Cnt));
+    end;
+}
+
+codeunit 88022 "CTR Neighbor Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PlainOwner_ProcedureReset()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR Plain Owner";
+    begin
+        Setup();
+        Owner.Prepare();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=3 filt= tag= cnt=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure PlainOwner_BoundStore()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR Plain Owner";
+    begin
+        Setup();
+        Owner.PrepareBound();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=3 filt= tag= cnt=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure NormalOwner_ProcedureReset()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR Normal Owner";
+    begin
+        Setup();
+        Owner.Prepare();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=3 filt= tag= cnt=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SingleInstanceOwner_ProcedureReset()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR SI Owner";
+    begin
+        Setup();
+        Owner.Prepare();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=3 filt= tag= cnt=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TableNoOwner_StoreWithInteger()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR TableNo Owner";
+    begin
+        Setup();
+        Owner.PrepareInt();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=0 filt= tag= rows=1 n=0 cnt=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TableNoOwner_SharedStore()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR TableNo Owner";
+        L: Codeunit "CTR Log Mgt";
+    begin
+        Setup();
+        Owner.Prepare();
+        Owner.GetLogMgt(L);
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Observe('sharer', L.State());
+        Observer.Expect('after', 'rows=3 filt= tag= rows=0 n=0 cnt=0');
+        Observer.Expect('sharer', 'rows=3 filt= tag=');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TableNoOwner_SharedBoundStore()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR TableNo Owner";
+        L: Codeunit "CTR Log Mgt";
+    begin
+        Setup();
+        Owner.Prepare();
+        Owner.Bind();
+        Owner.GetLogMgt(L);
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=3 filt= tag= rows=0 n=0 cnt=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TableNoOwner_BoundStoreNoRows()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR TableNo Owner";
+    begin
+        Setup();
+        Owner.PrepareEmptyBound();
+        Owner.ResetState();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=0 filt= tag= rows=0 n=0 cnt=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TableNoOwner_TryResetAsStatement()
+    var
+        Observer: Codeunit "Probe Observer";
+        Owner: Codeunit "CTR TableNo Owner";
+    begin
+        Setup();
+        Owner.Prepare();
+        Owner.TryReset();
+        Observer.Observe('after', Owner.State());
+        Observer.Expect('after', 'rows=3 filt= tag= rows=0 n=0 cnt=0');
+        Observer.Verify();
+    end;
+
+    local procedure Setup()
+    var
+        Entry: Record "CTR Entry";
+        Book: Codeunit "CTR Book";
+    begin
+        Book.Take();
+        Entry.DeleteAll();
+        Entry.Init();
+        Entry."Entry No." := 0;
+        Entry.Txt := 'R1';
+        Entry.Insert();
+        Entry.Init();
+        Entry."Entry No." := 0;
+        Entry.Txt := 'R2';
+        Entry.Insert();
+        Entry.Init();
+        Entry."Entry No." := 0;
+        Entry.Txt := 'R3';
+        Entry.Mode := 9;
+        Entry.Insert();
+    end;
+}
+
+// The test codeunit itself as the owner: a global store, ClearAll in a test.
+codeunit 88023 "CTR Test Owner Neighbor"
+{
+    Subtype = Test;
+
+    var
+        LogMgt: Codeunit "CTR Log Mgt";
+
+    [Test]
+    procedure TestOwner_ClearAllInTest()
+    var
+        Observer: Codeunit "Probe Observer";
+        Entry: Record "CTR Entry";
+    begin
+        Entry.DeleteAll();
+        Entry.Init();
+        Entry."Entry No." := 0;
+        Entry.Txt := 'R1';
+        Entry.Insert();
+        LogMgt.FillBuffer();
+        LogMgt.SetTag('P');
+        ClearAll();
+        Observer.Observe('after', LogMgt.State());
+        Observer.Expect('after', 'rows=1 filt= tag=');
+        Observer.Verify();
+    end;
+}
+
+// A store whose own OnRun calls ClearAll, in a codeunit of its own: no refusal of another test stops it.
+codeunit 88024 "CTR Self Reset Neighbor"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Store_ClearAllInOwnOnRun()
+    var
+        Observer: Codeunit "Probe Observer";
+        Book: Codeunit "CTR Book";
+    begin
+        Book.Take();
+        Codeunit.Run(Codeunit::"CTR Self Reset Store");
+        Observer.Observe('run', Book.Take());
+        Observer.Expect('run', 'rows=0 tag=');
+        Observer.Verify();
+    end;
+}
