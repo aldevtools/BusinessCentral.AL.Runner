@@ -592,8 +592,8 @@ impl crate::Session {
         } else {
             self.heard_page_place(object, f)?
         };
-        // Manual subscribers bound by BindSubscription: measured on a Card's triggers (OVHP:412, the Manual Card cells
-        // :844-929) and on the ListPlus page (:969-1036), there only ones that do not take the Option.
+        // Manual subscribers bound by BindSubscription: measured on a Card's triggers (OVHP:417, the Manual Card cells
+        // :852-937) and on the ListPlus page (:977-1044), there only ones that do not take the Option.
         let manual_measured = matches!(place, HeardPlace::CardTrigger | HeardPlace::ListPlusOpen);
         let subscribers_measured = events
             .subscribers
@@ -626,17 +626,18 @@ impl crate::Session {
     /// The place, of those corpus PR 1779 measures, from which page `object` raises its own event
     /// (tests/al-language/types/enum-option/OptionVarMemberlessHeardPage.al, OVHP; al-runner issue 9838; Base Application's
     /// page 99000887 "Work Center Load", a ListPlus page, OnOpenPage hands its memberless PeriodTypeInt to
-    /// OnBeforeOpenPage), every fact by equality with a cell; `None` for any other place. The page is not opened by
-    /// OpenNew: the cells open it by OpenView (OVHP:341-429), OpenEdit, Page.Run behind TestPage.Trap or under a
-    /// PageHandler, and Page.RunModal under a ModalPageHandler (:711-1036, the same answers on every route), or call a
-    /// procedure on a page variable that is not open (:400).
-    /// - A Card: its OnOpenPage (:341) or OnAfterGetRecord trigger (:357), an action's OnAction (:371)
+    /// OnBeforeOpenPage), every fact by equality with a cell; `None` for any other place. The page is opened on a route a
+    /// cell has (`PageState::opened_by_a_cell_route`): OpenView (OVHP:346-434), OpenEdit, `Page.Run(Id, Rec)` behind
+    /// TestPage.Trap or under a PageHandler, and `Page.RunModal(Id, Rec)` under a ModalPageHandler (the route cells of OVHP
+    /// Page Route Tests, the same answers on every route; OnAfterGetRecord after TestPage.Next too), or the procedure is
+    /// called on a page variable that is not open (:405).
+    /// - A Card: its OnOpenPage (:346) or OnAfterGetRecord trigger (:362, after TestPage.Next :1121), an action's OnAction (:376)
     ///   ([`HeardPlace::CardTrigger`]); a global procedure without attributes (RaiseAll) that a local procedure without
-    ///   parameters calls, which the page's own OnOpenPage calls (:386, [`HeardPlace::CardViaLocalFromOpenPage`]), or that
-    ///   a codeunit calls on a page variable (:400, [`HeardPlace::CardGlobalFromCodeunit`]); a local procedure without
-    ///   parameters or attributes that an action's OnAction calls (:1098, al-runner issue 9838's repro,
+    ///   parameters calls, which the page's own OnOpenPage calls (:391, [`HeardPlace::CardViaLocalFromOpenPage`]), or that
+    ///   a codeunit calls on a page variable (:405, [`HeardPlace::CardGlobalFromCodeunit`]); a local procedure without
+    ///   parameters or attributes that an action's OnAction calls (:1106, al-runner issue 9838's repro,
     ///   [`HeardPlace::CardLocalFromAction`]).
-    /// - A ListPlus page: its OnOpenPage ([`HeardPlace::ListPlusOpen`], :968-1083).
+    /// - A ListPlus page: its OnOpenPage ([`HeardPlace::ListPlusOpen`], :977-1044, :1092).
     ///
     /// Such a call runs under `var-option-heard-page-publisher` (`heard_publisher_caller`).
     fn heard_page_place(&self, object: usize, f: &crate::Frame) -> Option<HeardPlace> {
@@ -646,13 +647,14 @@ impl crate::Session {
             return None;
         }
         let page = o.page.as_ref()?;
-        let opened_new = match f.instance.borrow().globals.get(page.curr_page_slot) {
-            Some(Value::TestPage(st)) => crate::pages::st_of(st).borrow().mode == crate::pages::PageMode::New,
-            _ => false,
+        // (open, opened on a route a cell has); a page variable that never ran is not open.
+        let (open, cell_route) = match f.instance.borrow().globals.get(page.curr_page_slot) {
+            Some(Value::TestPage(st)) => {
+                let st = crate::pages::st_of(st).borrow();
+                (st.open, st.opened_by_a_cell_route())
+            }
+            _ => (false, false),
         };
-        if opened_new {
-            return None;
-        }
         let running = &o.routines[f.routine];
         let trigger =
             |r: &al_ir::Routine, name: &str| r.is_trigger && r.container.is_none() && r.name.eq_ignore_ascii_case(name);
@@ -682,7 +684,7 @@ impl crate::Session {
         let local_from_open_page = below(1)
             .is_some_and(|(o, r)| o == object && !r.is_trigger && r.local && r.params == 0 && r.attributes.is_empty())
             && below(2).is_some_and(|(o, r)| o == object && trigger(r, "OnOpenPage"));
-        match self.engine.object_facts[object].page_type_lower() {
+        let place = match self.engine.object_facts[object].page_type_lower() {
             "card" if trigger(running, "OnOpenPage") || trigger(running, "OnAfterGetRecord") || action => {
                 Some(HeardPlace::CardTrigger)
             }
@@ -693,7 +695,13 @@ impl crate::Session {
                 .then_some(HeardPlace::CardGlobalFromCodeunit),
             "listplus" if trigger(running, "OnOpenPage") => Some(HeardPlace::ListPlusOpen),
             _ => None,
+        }?;
+        // The global procedure's cell calls it on a page variable that is not open; every other cell opens the page.
+        match place {
+            HeardPlace::CardGlobalFromCodeunit => !open,
+            _ => cell_route,
         }
+        .then_some(place)
     }
 
     /// Whether place `p`, holding `value`, is a caller `heard_publisher_caller` names for parameter `i` of publisher
