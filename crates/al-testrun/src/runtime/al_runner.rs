@@ -120,7 +120,7 @@ impl Steps {
         session: &mut Session,
         obj: &al_ir::Object,
         routine: &al_ir::Routine,
-        skipped: &mut bool,
+        (skipped, scratch): (&mut bool, &mut super::Scratch),
     ) -> Result<(), String> {
         if let Some(why) = session.seed_refusal() {
             return Err(why.to_string());
@@ -132,6 +132,7 @@ impl Steps {
             }
             false => {
                 *skipped = true;
+                scratch.skip(&routine.name, super::accounted::BY_RUNNER);
                 Err("skipped by the test runner".into())
             }
         }
