@@ -200,7 +200,7 @@ impl Session {
                         && props(&["applicationarea", "editable", "tablerelation"], Place::HostField)
                         && triggers("onvalidate")
                         // The literals only on a control bound to a field of Rec, with or without an OnValidate of its own
-                        // (ListNewLineExtraCodeCodedLiteralPropertiesValidate.al, corpus pull request 1754, open; review of
+                        // (ListNewLineExtraCodeCodedLiteralPropertiesValidate.al, corpus pull request 1754, merged at 00ce4f82; review of
                         // al-runner PR 9666, 2026-11-30 09:17Z): a variable's control keeps main's way.
                         && (!Self::carries_literal(c) || matches!(c.binding, ir::Binding::Field(_)))
                         && (!related
@@ -1208,7 +1208,7 @@ impl Session {
 // variable or a field of Rec (`style_name`); IndentationColumn only as the literal 0. At each call the cells' Visible,
 // Editable and Enabled expressions are true; a false one there is refused (`coded_expressions_true`). A systempart is no
 // control of the page (`al-sema` pages.rs). A field control of the host may also carry Editable = true, Visible = false and
-// Style = None as literals (ListNewLineExtraCodeCodedLiteralProperties.al, corpus pull request 1692, open, al-runner issue
+// Style = None as literals (ListNewLineExtraCodeCodedLiteralProperties.al, corpus pull request 1692, merged at 7a22983b, al-runner issue
 // 9655: the repro :826 and one literal each :840, :854, :868); a page that does runs under
 // `list-new-line-extra-code-coded-literal-properties` from its open on (`coded_literal_control_props`). A control whose
 // Visible is the literal false is not on the test page: a read of it raises BC's error (`controls.rs`,

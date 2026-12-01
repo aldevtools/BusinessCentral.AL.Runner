@@ -1,4 +1,4 @@
-//! The corpus probe of the item of al-runner issue 9655 on literal Editable, Visible and Style (corpus pull request 1692, open:
+//! The corpus probe of the item of al-runner issue 9655 on literal Editable, Visible and Style (corpus pull request 1692, merged at 7a22983b, not pinned yet:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedLiteralProperties.al:826-878, measured on BC 29.1, 4 of 4 green
 //! in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm` pages/code_inserted_coded.rs
 //! `coded_literal_control_props`), field controls with Editable = true, Visible = false and Style = None as literals. The probe
@@ -15,7 +15,7 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/9655-literal-prope
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-literal-properties/src/Neighbors.al");
 
-/// The cells with an OnValidate on the controls that carry the literals (corpus pull request 1754, open, 4 of 4 green on BC
+/// The cells with an OnValidate on the controls that carry the literals (corpus pull request 1754, merged at 00ce4f82, not pinned yet, 4 of 4 green on BC
 /// 29.1 in 3 runs), whole, as the neighbor app holds it.
 const VALIDATE: &str =
     include_str!("../../../../tests/neighbors/9655-literal-properties/src/ProbeLiteralPropertiesValidate.al");
