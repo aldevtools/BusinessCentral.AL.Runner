@@ -283,7 +283,10 @@ mod tests {
         assert_eq!(list_search_equal(&null_token, &t).unwrap(), None);
         assert_eq!(list_search_equal(&t, &null_token).unwrap(), None);
         // Two read null tokens stay served (the cell is an assignment, not a touch).
-        assert_eq!(list_search_equal(&null_token, &child("null", K::JsonToken)).unwrap(), Some(true));
+        assert_eq!(
+            list_search_equal(&null_token, &child("null", K::JsonToken)).unwrap(),
+            Some(true)
+        );
     }
 
     /// The same handle is equal without a look at its content.
