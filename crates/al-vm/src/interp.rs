@@ -358,7 +358,7 @@ impl Session {
             .copied()
             .chain(self.bound_temp_stores(object, &site, &keep))
             .collect();
-        let bound = self.clear_all_bound_globals(&globals, &in_place, true)?;
+        let bound = self.clear_all_bound_globals(&globals, &in_place, Some(object))?;
         let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
         keep.extend(self.clear_all_in_place(object, &site, &keep)?);
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
@@ -405,7 +405,7 @@ impl Session {
                         .chain(eo.globals.iter().position(|g| g.name == "CurrPage"))
                         .collect();
                     let ext_globals = ext.borrow().globals.clone();
-                    self.clear_all_bound_globals(&ext_globals, &keep, false)?;
+                    self.clear_all_bound_globals(&ext_globals, &keep, None)?;
                     let fresh = self.cleared_slot_defaults(&eo.globals);
                     let mut ei = ext.borrow_mut();
                     for (i, v) in fresh.into_iter().enumerate() {
@@ -430,15 +430,16 @@ impl Session {
     /// `BindSubscription`. Real BC keeps the bound instance in the variable and its binding, and resets the instance's own
     /// globals (events/binding-senders/BindSubscriptionClearAll.al:7-10, ClearAll_HolderWithBoundGlobal_Binding :76-107 and
     /// ClearAll_TestCodeunitWithBoundGlobal_Binding :148-171; al-runner issue 6974).
-    /// Pinned only for a codeunit's global (`in_place`) whose bound instance has no TableNo record and only Text globals
+    /// Pinned only for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
     /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, BindSubscriptionKinds.Objects.al:44-49).
-    /// Everything else is refused: an array of codeunits, a page extension's global, a bound instance with a TableNo
-    /// record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...).
+    /// Everything else is refused: an array of codeunits, a page extension's global (`owner` None), a bound instance with
+    /// a TableNo record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...);
+    /// one whose temporary table holds rows names its shape (`Session::bound_temp_rows_refusal`).
     fn clear_all_bound_globals(
         &mut self,
         globals: &[Value],
         keep: &[usize],
-        in_place: bool,
+        owner: Option<usize>,
     ) -> Result<Vec<usize>, Signal> {
         let refuse = || {
             Err(Signal::Unsupported(
@@ -452,8 +453,9 @@ impl Session {
                 continue;
             }
             let Value::Codeunit(rc) = v else { return refuse() };
-            if !in_place {
-                return refuse();
+            let Some(owner) = owner else { return refuse() };
+            if let Some(refusal) = self.bound_temp_rows_refusal(owner, i, v) {
+                return Err(refusal);
             }
             let object = rc.borrow().object as usize;
             let engine = self.engine.clone();
