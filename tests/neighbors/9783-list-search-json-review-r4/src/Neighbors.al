@@ -165,4 +165,128 @@ codeunit 50500 "NLJ Review Neighbors"
         L.Add(O);
         Check(Format(L.Contains(O2)), 'No');
     end;
+
+    // The mark of the null this runtime wrote (`json/unassigned_null.rs`): a failed read keeps it, every AL assignment
+    // clears it (also through a variable that shares the cell), a WriteTo and read back gives a read null.
+    [Test]
+    procedure Token_FailedReadOfAttachedUnassignedCopy_StillRefused()
+    var
+        L: List of [JsonToken];
+        O: JsonObject;
+        T: JsonToken;
+        U: JsonToken;
+    begin
+        O.Add('k', T);
+        O.Get('k', U);
+        if U.ReadFrom('not json') then;
+        L.Add(U);
+        Check(Format(L.Contains(U)), 'Yes');
+    end;
+
+    [Test]
+    procedure Token_FailedReadOfAttachedUnassignedCopy_WrongKind_StillRefused()
+    var
+        L: List of [JsonValue];
+        O: JsonObject;
+        T: JsonToken;
+        U: JsonToken;
+        V: JsonValue;
+    begin
+        O.Add('k', T);
+        O.Get('k', U);
+        V := U.AsValue();
+        if V.ReadFrom('[1]') then;
+        L.Add(V);
+        Check(Format(L.Contains(V)), 'Yes');
+    end;
+
+    [Test]
+    procedure Value_AsValueOfUnassignedToken_SetValue_Runs()
+    var
+        L: List of [JsonValue];
+        T: JsonToken;
+        V: JsonValue;
+    begin
+        V := T.AsValue();
+        V.SetValue(1);
+        L.Add(V);
+        Check(Format(L.Contains(V)), 'Yes');
+    end;
+
+    [Test]
+    procedure Value_AsValueOfUnassignedToken_SetValueToNull_Runs()
+    var
+        L: List of [JsonValue];
+        T: JsonToken;
+        V: JsonValue;
+    begin
+        V := T.AsValue();
+        V.SetValueToNull();
+        L.Add(V);
+        Check(Format(L.Contains(V)), 'Yes');
+    end;
+
+    [Test]
+    procedure Token_UnassignedSharedThenRead_Runs()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+        T2: JsonToken;
+    begin
+        T2 := T;
+        T.ReadFrom('1');
+        L.Add(T2);
+        Check(Format(L.Contains(T2)), 'Yes');
+    end;
+
+    [Test]
+    procedure Value_CloneOfUnassignedToken_SetValue_Runs()
+    var
+        L: List of [JsonValue];
+        T: JsonToken;
+        V: JsonValue;
+    begin
+        V := T.Clone().AsValue();
+        V.SetValue(1);
+        L.Add(V);
+        Check(Format(L.Contains(V)), 'Yes');
+    end;
+
+    [Test]
+    procedure Value_CloneOfUnassignedToken_SetValueToNull_Runs()
+    var
+        L: List of [JsonValue];
+        T: JsonToken;
+        V: JsonValue;
+    begin
+        V := T.Clone().AsValue();
+        V.SetValueToNull();
+        L.Add(V);
+        Check(Format(L.Contains(V)), 'Yes');
+    end;
+
+    [Test]
+    procedure Token_UnassignedThenRead_Runs()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+    begin
+        T.ReadFrom('1');
+        L.Add(T);
+        Check(Format(L.Contains(T)), 'Yes');
+    end;
+
+    [Test]
+    procedure Token_UnassignedWrittenAndReadBack_Runs()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+        U: JsonToken;
+        Txt: Text;
+    begin
+        T.WriteTo(Txt);
+        U.ReadFrom(Txt);
+        L.Add(U);
+        Check(Format(L.Contains(U)), 'Yes');
+    end;
 }

@@ -40,12 +40,12 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option
 /// A value the cells measure: one that holds a cell, or a JsonObject, JsonArray or JsonValue never filled (two empty objects
 /// :272-:288; an array "never filled" against itself and against `[]`, a value "never set" against itself and against null,
 /// ListSearchJson.al C8 and the JsonArray and JsonValue cells that follow it). A never-assigned JsonToken is in no cell: refused,
-/// also once a method touched it (`handle_of` then wrote a null, `JsonCell::lazy_token_null`).
+/// also once a method touched it (`handle_of` then wrote a null, `JsonCell::unassigned_null`).
 fn assigned(v: &Value) -> bool {
     match v {
         Value::Library(kind, h) => match &*h.borrow() {
             // Every kind: a JsonValue that `AsValue` took from an untouched or touched token shares its handle and mark.
-            LibraryValue::Json(c) => !c.lazy_token_null,
+            LibraryValue::Json(c) => !c.unassigned_null,
             LibraryValue::Empty => matches!(kind, K::JsonObject | K::JsonArray | K::JsonValue),
             _ => false,
         },
@@ -54,7 +54,7 @@ fn assigned(v: &Value) -> bool {
 }
 
 /// Every node of the tree under `h` is in a state the cells measure: pinned, not the null `handle_of` wrote into a
-/// never-assigned JsonToken or a copy of it (`JsonCell::lazy_token_null`; no cell holds one, at any depth), and an object,
+/// never-assigned JsonToken or a copy of it (`JsonCell::unassigned_null`; no cell holds one, at any depth), and an object,
 /// an array, null or a typed value. An undefined value, a raw number and an infinite value are refused ("an undefined or
 /// infinite value" in the text), also against themselves and inside the same container. Which typed pairs are measured
 /// is `scalar_eq`'s question; a Text with unknown characters is a known state whose characters only a comparison reads.
@@ -63,7 +63,7 @@ fn measured_tree(h: &Handle) -> bool {
         LibraryValue::Json(JsonCell {
             node,
             unpinned: None,
-            lazy_token_null: false,
+            unassigned_null: false,
             ..
         }) => match node {
             JsonNode::Object(fields) => fields.iter().all(|(_, kid)| measured_tree(kid)),
@@ -398,5 +398,64 @@ mod tests {
         assert_eq!(scalar_eq(&marked("a"), &marked("b")), None);
         let plain = Scalar::Val(Value::Text("a".into()));
         assert_eq!(scalar_eq(&plain, &plain), Some(true));
+    }
+
+    /// The search answer of `v` against itself: whether its cell is in a measured state.
+    fn self_eq(v: &Value) -> Option<bool> {
+        list_search_equal(v, &v.clone()).unwrap()
+    }
+
+    /// A failed `ReadFrom` into a variable whose cell sits in a container moves the variable to a null of its own; that null
+    /// is not an assignment either, so the mark of a never-assigned copy stays (`O.Add('k', T); O.Get('k', U);
+    /// if U.ReadFrom('not json') then;`), in the used and the statement form, for a text that is no JSON and one of
+    /// another kind.
+    #[test]
+    fn a_failed_read_keeps_the_mark_of_a_moved_variable() {
+        use super::super::{Reader, read_text_into};
+        for (used, text, want) in [
+            (true, "not json", None),
+            (false, "not json", None),
+            (true, "[1]", Some("value")),
+            (false, "[1]", Some("value")),
+        ] {
+            let o = holding(obj("{}"), &touched_token());
+            let Value::Library(_, oh) = &o else { unreachable!() };
+            let kid = super::super::with_node(oh, |n| match n {
+                JsonNode::Object(fields) => fields[0].1.clone(),
+                _ => unreachable!(),
+            });
+            let mut u = Value::Library(K::JsonToken, kid);
+            let read = read_text_into(used, Some(&mut u), text, want, Reader::ReadFromText);
+            assert!(matches!(read, Ok(Value::Boolean(false)) | Err(_)), "{used} {text}");
+            assert_eq!(self_eq(&u), None, "{used} {text}");
+            assert_eq!(self_eq(&as_kind(&u, K::JsonValue)), None, "{used} {text}");
+        }
+    }
+
+    /// An AL assignment to the cell (`ReadFrom` that reads, `SetValue`, `SetValueToNull`, `SetValueToUndefined`) clears the
+    /// mark, also for a variable that shares the cell (`V := T.AsValue(); V.SetValue(1)`, `T2 := T; T.ReadFrom('1')`).
+    #[test]
+    fn an_assignment_clears_the_mark() {
+        use super::super::{Reader, read_text_into, set_own_scalar};
+        let one = || Scalar::Val(Value::BigInteger(1));
+        for s in [one(), Scalar::Null] {
+            let t = Value::Library(K::JsonToken, touched_token());
+            let mut v = as_kind(&t, K::JsonValue);
+            set_own_scalar(Some(&mut v), s.clone()).unwrap();
+            assert_eq!(self_eq(&v), Some(true), "{s:?}");
+            assert_eq!(self_eq(&t), Some(true), "{s:?}");
+        }
+        let mut t = Value::Library(K::JsonToken, touched_token());
+        let t2 = t.clone();
+        read_text_into(true, Some(&mut t), "1", None, Reader::ReadFromText).unwrap();
+        assert_eq!(self_eq(&t), Some(true));
+        assert_eq!(self_eq(&t2), Some(true));
+        // SetValueToUndefined clears the mark too; an undefined value is in no cell.
+        let mut v = as_kind(&Value::Library(K::JsonToken, touched_token()), K::JsonValue);
+        set_own_scalar(Some(&mut v), Scalar::Undefined).unwrap();
+        assert!(
+            matches!(&v, Value::Library(_, h) if matches!(&*h.borrow(), LibraryValue::Json(c) if !c.unassigned_null))
+        );
+        assert_eq!(self_eq(&v), None);
     }
 }

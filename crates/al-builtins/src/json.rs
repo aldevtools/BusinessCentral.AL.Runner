@@ -25,6 +25,7 @@ pub(crate) use parse::{ObjectRead, invalid_json, read_object};
 use parse::{PResult, ParseError, Parser, ReadInto, Reader, parse_at, parse_by, parse_read_from};
 mod read_stream;
 mod search_eq;
+mod unassigned_null;
 pub(crate) use search_eq::list_search_equal;
 mod read_string;
 mod scalars;
@@ -45,11 +46,9 @@ pub struct JsonCell {
     pub parent: Option<Weak<RefCell<LibraryValue>>>,
     /// A value whose content is not pinned: any use of it is refused with this text.
     pub unpinned: Option<&'static str>,
-    /// The null `handle_of` wrote into a never-assigned JsonToken on first use. It is not an assignment: a search
-    /// (`search_eq`) refuses it, also as a child. A copy keeps it (`deep_clone`: `Clone`, `Add`, `Insert`, `Set`, `Replace`);
-    /// a shared handle (`T2 := T`, `AsValue`) shares it. Only an assignment that builds a new cell (`ReadFrom`, `SetValue`
-    /// on an attached value) or a node read from text has no mark. `search_eq` is its only reader.
-    pub lazy_token_null: bool,
+    /// A null this runtime wrote, not an AL assignment; `search_eq` refuses it. Set, kept and cleared only by
+    /// `unassigned_null`, which documents its lifecycle.
+    pub unassigned_null: bool,
 }
 
 #[derive(Debug)]
@@ -99,7 +98,7 @@ pub fn unpinned_object(why: &'static str) -> Value {
         node: JsonNode::Object(Vec::new()),
         parent: None,
         unpinned: Some(why),
-        lazy_token_null: false,
+        unassigned_null: false,
     })));
     Value::Library("JsonObject".into(), h)
 }
@@ -109,7 +108,7 @@ fn new_handle(node: JsonNode) -> Handle {
         node,
         parent: None,
         unpinned: None,
-        lazy_token_null: false,
+        unassigned_null: false,
     })))
 }
 
@@ -134,7 +133,7 @@ fn handle_of(v: &Value) -> Result<Handle, Signal> {
             node,
             parent: None,
             unpinned: None,
-            lazy_token_null: name.eq_ignore_ascii_case("jsontoken"),
+            unassigned_null: unassigned_null::on_first_use(name),
         });
     }
     match &*h.borrow() {
@@ -181,10 +180,7 @@ fn deep_clone(h: &Handle) -> Handle {
         JsonNode::Array(kids) => JsonNode::Array(kids.iter().map(deep_clone).collect()),
     });
     let out = new_handle(node);
-    // A copy (`Clone`, the copy `attachable` makes) of the null `handle_of` wrote keeps the mark: it is not an assignment.
-    if let (LibraryValue::Json(from), LibraryValue::Json(to)) = (&*h.borrow(), &mut *out.borrow_mut()) {
-        to.lazy_token_null = from.lazy_token_null;
-    }
+    unassigned_null::copied(h, &out);
     adopt_children(&out);
     out
 }
@@ -1228,6 +1224,7 @@ fn read_text_into(
                 unreachable!()
             };
             let fresh = new_handle(JsonNode::Scalar(Scalar::Null));
+            unassigned_null::moved_before_read(&h, &fresh);
             *slot = Value::Library(name.clone(), fresh.clone());
             h = fresh;
         }
@@ -1283,7 +1280,8 @@ fn read_text_into(
         node,
         parent,
         unpinned: None,
-        lazy_token_null: false,
+        // An assignment (`unassigned_null`, "Cleared").
+        unassigned_null: false,
     });
     // The children were adopted by the temporary root; re-point them at the receiver.
     adopt_children(&h);
@@ -1434,7 +1432,9 @@ fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Value, Signal> {
             return Ok(Value::Null);
         }
     }
-    set_scalar(&h, s)
+    set_scalar(&h, s)?;
+    unassigned_null::assigned_in_place(&h);
+    Ok(Value::Null)
 }
 
 fn value_set(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
