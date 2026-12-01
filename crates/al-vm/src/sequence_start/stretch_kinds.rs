@@ -17,7 +17,7 @@
 //! The failed test's own body after its Commit() is a second window with its own, shorter list (`Measured::after_commit`,
 //! [`DataAccess::unmeasured_after_commit_kind_calls`](super::DataAccess::unmeasured_after_commit_kind_calls)): the failed
 //! tests of SqEarlierCommit.al EC-EF, SqTestPageAfterCommit.al TA-TM and SqCalledCommit.al CA-CR do Record writes, Page and
-//! TestPage calls, a guarded run by id (EB) and an error there, and builtins on AL values alone. No session builtin,
+//! TestPage calls, a guarded run by id (EB), an unguarded run by id on a record (CJ :710), the failed test's own Commit() (TK, CJ) and an error there, and builtins on AL values alone. No session builtin,
 //! RecordRef or Query call, DotNet call, unguarded run or other builtin, and no number-sequence-free kind else, is measured
 //! there, wherever it runs (body, trigger, subscriber or handler).
 
@@ -125,11 +125,24 @@ pub(crate) fn of_measured_kind(id: BuiltinId, args: usize, ret_used: bool) -> Me
         _ => false,
     };
     // CL: `Codeunit.Run(Codeunit::"LT SQC Committer")`, by id, one operand, its value not used (the stretch). EB: the
-    // same run guarded, its value used (after the Commit()).
+    // same run guarded, its value used, and CJ (SqCalledCommit.al :710): `Codeunit.Run(Codeunit::"P9 Poster", R)`, by id on a
+    // record, its value not used (both after the Commit()).
     let (run_stretch, run_after) = match id {
-        ids::CODEUNIT_RUN_3 => ((args, ret_used) == (1, false), (args, ret_used) == (1, true)),
+        ids::CODEUNIT_RUN_3 => (
+            (args, ret_used) == (1, false),
+            matches!((args, ret_used), (1, true) | (2, false)),
+        ),
         _ => (false, false),
     };
+    // The failed tests of EC-EF, TA-TM and CA-CR raise their failure with Error(...) (SqEarlierCommit.al EC :226).
+    let error = matches!(
+        id,
+        ids::DIALOG_ERROR_1
+            | ids::DIALOG_ERROR_2
+            | ids::DIALOG_ERRORCOMPUTED_1
+            | ids::DIALOG_ERRORCONSTANT_1
+            | ids::DIALOG_ERRORNOTLITERAL_1
+    );
     let name = id.name();
     let (family, method) = name.split_once('.').unwrap_or((name, ""));
     let method = method.split_once('#').map_or(method, |(m, _)| m);
@@ -140,7 +153,8 @@ pub(crate) fn of_measured_kind(id: BuiltinId, args: usize, ret_used: bool) -> Me
         || (family == "System" && (SYSTEM_VALUES.contains(&method) || method.starts_with("Evaluate")));
     Measured {
         stretch: values || session || run_stretch || STRETCH_FAMILIES.contains(&family),
-        after_commit: values || run_after,
+        // The failed test's own Commit() after the earlier one (SqTestPageAfterCommit.al TK, SqCalledCommit.al CJ).
+        after_commit: values || run_after || error || id == ids::DATABASE_COMMIT_1,
     }
 }
 
@@ -200,7 +214,6 @@ mod tests {
         for name in [
             "IsolatedStorage.Set#1",
             "Database.UserId#1",
-            "Database.Commit#1",
             "System.Sleep#1",
             "RecordRef.FieldCount#1",
             "Query.Read#1",
@@ -211,6 +224,8 @@ mod tests {
         let run = BuiltinId::of("Codeunit.Run#3").unwrap();
         assert!(after_commit(run, 1, true), "EB: guarded, by id");
         assert!(!after_commit(run, 1, false), "unguarded");
-        assert!(!after_commit(run, 2, true), "on a record");
+        assert!(after_commit(run, 2, false), "CJ: by id on a record, unguarded");
+        assert!(!after_commit(run, 2, true), "on a record, guarded");
+        assert!(!after_commit(run, 1, false), "unguarded, no record");
     }
 }

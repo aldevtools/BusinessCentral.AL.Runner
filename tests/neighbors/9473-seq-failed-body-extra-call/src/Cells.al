@@ -1,8 +1,8 @@
 // Neighbors of fix round 11 (review of the PR of assumption sequence-committed-before-failure, al-testrun
 // isolation/failed_test.rs committed_after_insert): what the failed test's own body calls after the Commit() of the earlier
 // test. The failed tests of corpus PR 1713 (SqEarlierCommit.al EC-EF, SqTestPageAfterCommit.al TA-TM, SqCalledCommit.al
-// CA-CR) write Records, run Pages and TestPages, run a codeunit by id guarded and raise an error there; none calls IsolatedStorage, a
-// session builtin, a DotNet method or runs a codeunit on a record. Here a test inserts a sequence and commits, a failing test
+// CA-CR) write Records, run Pages and TestPages, run a codeunit by id guarded and raise an error there; one runs a codeunit by id on a record unguarded (CJ :710, F5); none calls IsolatedStorage, a
+// session builtin, a DotNet method or runs a codeunit through a codeunit variable. Here a test inserts a sequence and commits, a failing test
 // writes a Record, makes one extra call and raises an error, and the last test reads the sequence. Written for this app,
 // no code copied from the corpus or from Microsoft.
 table 53460 "Z Row"
@@ -228,7 +228,7 @@ codeunit 53465 "F3 Body Call"
     end;
 }
 
-// F4: Codeunit.Run on a record.
+// F4: Codeunit.Run through a codeunit variable on a record.
 codeunit 53466 "F4 Body Call"
 {
     Subtype = Test;
@@ -249,10 +249,11 @@ codeunit 53466 "F4 Body Call"
         R: Record "Z Row";
         Sb: DotNet ZSb;
         Me: Text;
+        Poster: Codeunit "Z Poster";
     begin
         L.Put('ZF4-C1');
         R.K := 'ZF4-R';
-        Codeunit.Run(Codeunit::"Z Poster", R);
+        Poster.Run(R);
         Page.Run(Page::"Z Page");
         L.Put('ZF4-C2');
         Error('B deliberate');
@@ -268,6 +269,49 @@ codeunit 53466 "F4 Body Call"
     procedure C_Reads()
     begin
         Error('OBS %1', L.State('ZF4'));
+    end;
+}
+
+// F5: Codeunit.Run by id on a record, unguarded (the shape of SqCalledCommit.al CJ).
+codeunit 53467 "F5 Body Call"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Inserts()
+    begin
+        L.Make('ZF5');
+    end;
+
+    [Test]
+    [HandlerFunctions('Close')]
+    procedure B_WritesFails()
+    var
+        R: Record "Z Row";
+        Sb: DotNet ZSb;
+        Me: Text;
+    begin
+        L.Put('ZF5-C1');
+        R.K := 'ZF5-R';
+        Codeunit.Run(Codeunit::"Z Poster", R);
+        Page.Run(Page::"Z Page");
+        L.Put('ZF5-C2');
+        Error('B deliberate');
+    end;
+
+    [PageHandler]
+    procedure Close(var P: TestPage "Z Page")
+    begin
+        P.Close();
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZF5'));
     end;
 }
 
