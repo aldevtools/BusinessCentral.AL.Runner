@@ -96,8 +96,9 @@ impl Session {
     /// (`row_version_aggregated`) a row version other than its provisional one gives the open transaction main's numbering
     /// first (`take_main_numbering`): those readers show the stored value, so AL code must see it too. Taken before the first
     /// send, so no entry is sent ahead of the others (main's Commit raised no row version sent between its entries).
-    /// Returns the row version sent before it did so (`current_sent`): a read send raises the row version sent as main's did.
-    fn keep_aggregated_main_numbered(&mut self, at: Option<usize>) -> Option<i64> {
+    /// Returns true when `take_main_numbering` refused (AL code saw a value main refused to show): the send then notes no value
+    /// for the aggregated table, as `note_moved_bump` does, so the field read, the FlowField and the CalcSums show main's.
+    fn keep_aggregated_main_numbered(&mut self, at: Option<usize>) -> bool {
         let entries = &self.tx.open.row_versions.pending_inserts;
         let mut next = self.next_row_version;
         let mut moved = false;
@@ -112,37 +113,34 @@ impl Session {
             moved |= p.rows.iter().zip(first + 1..).any(|(row, v)| row.provisional != v)
                 && self.row_version_aggregated(p.table);
         }
-        if !moved {
-            return None;
-        }
-        let current = self.current_sent();
-        self.take_main_numbering().then_some(current)
+        moved && !self.take_main_numbering()
     }
 
     /// Takes entry `at` out of `pending_inserts` and sends it: each row gets the next row version, in insert order, and its
     /// live Insert buffer shows the entry's last value (RowVersionCommitSend.al ThreeRows :340-:345); both are noted
     /// (`SentRow`), the stored row and the buffer keep main's value. A row deleted or renamed since still uses its row version.
     /// An entry without rows (a CRM row, a `main_numbered` transaction) gives `last`, as main did, and its rows at or below a
-    /// row version sent before them are noted as main noted them (`note_kept`). Returns the last row version of the entry;
+    /// row version sent before them are noted as main noted them (`note_kept`). A send `keep_aggregated_main_numbered` found
+    /// refused notes no value (`refused`). Returns the last row version of the entry;
     /// `sent` grows to it (`commit`: not for an entry without rows).
     fn send_pending(&mut self, at: usize, commit: bool) -> i64 {
-        let kept = self.keep_aggregated_main_numbered(Some(at));
+        // The row version sent before this send: a read send of an entry without rows raises it as main's did.
+        let current = self.current_sent();
+        let refused = self.keep_aggregated_main_numbered(Some(at));
         let entry = self.tx.open.row_versions.pending_inserts.remove(at);
         if entry.rows.is_empty() {
             self.note_kept(&entry);
             // A Commit raised no row version sent between its entries, a read did (main's `send_pending_insert`).
-            match (kept, commit) {
-                (_, true) => {}
-                // A read send of main's: the entry's last provisional row version when it is above the one sent, else a new
-                // one (PlTRowVersionValue.al UK_InsertThenModifyOtherTable `findfirst` greater).
-                (Some(current), false) if entry.last <= current => {
+            match (commit, entry.last <= current) {
+                (true, _) => {}
+                // A read send of main's, whatever numbering the transaction has: the entry's last provisional row version when
+                // it is above the one sent, else a new one (PlTRowVersionValue.al UK_InsertThenModifyOtherTable `findfirst`
+                // greater).
+                (false, true) => {
                     self.next_row_version += 1;
                     self.tx.open.row_versions.sent = self.next_row_version;
                 }
-                (_, false) => {
-                    let rv = &mut self.tx.open.row_versions;
-                    rv.sent = rv.sent.max(entry.last);
-                }
+                (false, false) => self.tx.open.row_versions.sent = entry.last,
             }
             return entry.last;
         }
@@ -153,7 +151,7 @@ impl Session {
             let fin = first + n as i64;
             // A row main noted as sent after a higher row version is noted too, so `main_restamped` finds it.
             let restamped = self.sent_ahead(row.provisional, self.sent_rows.len());
-            if (fin, last) != (row.provisional, row.provisional) || restamped {
+            if ((fin, last) != (row.provisional, row.provisional) || restamped) && !refused {
                 self.sent_rows.push(SentRow {
                     table: entry.table,
                     provisional: row.provisional,
