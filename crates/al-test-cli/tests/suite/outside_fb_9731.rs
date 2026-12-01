@@ -1,4 +1,4 @@
-//! The corpus probe of al-runner issues 9731 and 9732 (corpus pull request 1720, open:
+//! The corpus probe of al-runner issues 9731 and 9732 (corpus pull request 1720, merged at cc583dc5, not pinned yet:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedActionVisibleJoined.al:553-605, measured on BC 29.1, 4 of 4
 //! green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
 //! pages/code_inserted_coded.rs `joined_visible`), an action's Visible that joins two comparisons. The probe and the
