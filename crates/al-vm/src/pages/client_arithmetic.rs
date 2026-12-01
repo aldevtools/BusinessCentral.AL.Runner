@@ -5,8 +5,8 @@
 //! List repeater (`client_arithmetic_visible`); an Editable or Enabled, and before 29 a Visible too, fails the open
 //! with code Expression:Parse after the first row (`client_arithmetic_open_error`). An open that fails between the two
 //! marks the assumption where the measured Visible answer stands (`client_arithmetic_failed_open`); a row trigger's
-//! error at OpenEdit of such a Card keeps main's failed open but withholds main's text, which BC gives otherwise
-//! (`client_arithmetic_row_trigger_error`). Every other shape, route, major, page, table and field
+//! error at OpenEdit of such a Card keeps main's failed open but withholds main's text, which differs from BC's (the
+//! trigger's own error) (`client_arithmetic_row_trigger_error`). Every other shape, route, major, page, table and field
 //! keeps main's way: the page opens and the expression runs as AL code; only an error out of that evaluation, where
 //! main failed, is refused (`refuse_raised_arithmetic`).
 //! Entry points: `client_arithmetic_gate`, `client_arithmetic_visible`, `client_arithmetic_open_error`,
@@ -140,7 +140,7 @@ impl Session {
                 visible_only &= prop == "visible";
             }
         }
-        let card = self.arithmetic_card(st);
+        let card = self.is_card(st);
         let s = st.borrow();
         let trapped = s.caught_by_trap && s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord);
         let modal = s.modal
@@ -294,12 +294,7 @@ impl Session {
     /// Whether measured page `st` is a Card with only Visibles of this kind opened by OpenView, which the cells also
     /// opened on an empty table (VisibleDivZero_CardGroupNoRow_OpenView_ReadsYesFrom29).
     fn arithmetic_card_view(&self, st: &St) -> bool {
-        self.arithmetic_card(st) && st.borrow().mode == PageMode::View && !self.arithmetic_raises(st)
-    }
-
-    /// Whether page `st` is a Card.
-    fn arithmetic_card(&self, st: &St) -> bool {
-        self.engine().object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card)
+        self.is_card(st) && st.borrow().mode == PageMode::View && !self.arithmetic_raises(st)
     }
 
     /// Whether a field control's Visible with arithmetic reads on this major (`Some(true)`, 29), fails the open
