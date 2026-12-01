@@ -1305,12 +1305,7 @@ impl Lowerer<'_> {
                             || matches!(rt, RtType::Text(_) | RtType::Code(_)))
                         && super::convert::is_builtin(&v, "FieldRef.Value#1")
                     {
-                        let v = match rt {
-                            RtType::Text(_) | RtType::Code(_) | RtType::Integer if e.kind() == SyntaxKind::ParenExpr => {
-                                ir::Expr::ParenExitValue(Box::new(v))
-                            }
-                            _ => v,
-                        };
+                        let v = Self::fieldref_exit_value(&rt, e.kind() == SyntaxKind::ParenExpr, v);
                         return Ok(ir::Stmt::Exit(Some(ir::Expr::Convert(rt, Box::new(v)))));
                     }
                     Ok(ir::Stmt::Exit(Some(match (self.ty_ref(e), &self.ret_ty) {
@@ -1359,6 +1354,15 @@ impl Lowerer<'_> {
                 self.reasons.push(e);
                 Vec::new()
             }
+        }
+    }
+
+    /// The `FieldRef.Value()` value `v` of an exit into `rt`: a parenthesized `exit((FR.Value()))` into a Text, Code or
+    /// Integer carries `ParenExitValue`, as its own cells measure that form (corpus PR 1727); every other exit keeps `v`.
+    fn fieldref_exit_value(rt: &RtType, paren: bool, v: ir::Expr) -> ir::Expr {
+        match rt {
+            RtType::Text(_) | RtType::Code(_) | RtType::Integer if paren => ir::Expr::ParenExitValue(Box::new(v)),
+            _ => v,
         }
     }
 
