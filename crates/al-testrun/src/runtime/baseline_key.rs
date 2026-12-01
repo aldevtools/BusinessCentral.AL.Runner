@@ -254,15 +254,6 @@ pub(super) fn baseline_key(
     key.text("company_name", crate::host::company_name().as_deref().unwrap_or(""));
     // The companies the per-company install code of the apps under test runs in (ADR-046 decision 2).
     key.text("companies", &crate::host::companies().key_text());
-    // Whether the apps under test install in the listed order (`install::InstallView`).
-    key.text(
-        "publish_order_known",
-        if crate::host::publish_order_known() {
-            "yes"
-        } else {
-            "no"
-        },
-    );
     // The day of the run's start, not of another wall read: the file holds that start (`run_compiled_kept`), so the
     // day in the key and the instant in the file agree, also for a run that spans midnight (al-runner issue 8457).
     let day = started_at.div_euclid(86_400_000);

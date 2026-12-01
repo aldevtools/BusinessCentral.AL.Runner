@@ -275,7 +275,7 @@ impl Session {
                     }
                     let first = !seen.contains(&child);
                     seen.push(child);
-                    self.xp_import_record(inst, schema, child, ce, first, false)?;
+                    self.xp_import_record(inst, schema, child, ce, RowAt::new(first))?;
                 }
                 _ => return unsupported("XmlPort import of a text element with content inside a table element"),
             }

@@ -366,13 +366,6 @@ fn gives_way(o: &ObjectHead) -> bool {
     })
 }
 
-/// Whether the code of app `from` sees app `to`: itself, an app it depends on (transitively) or the platform's.
-pub(crate) fn app_sees(engine: &Engine, from: u32, to: u32) -> bool {
-    let catalog = Catalog::new(engine);
-    let sees = catalog.maps().sees.get(from as usize);
-    sees.is_some_and(|s| s.get(to as usize).copied().unwrap_or(false))
-}
-
 /// Per app index: the app indexes it sees, itself and its dependencies (transitively, by app id), and the platform's own app.
 fn sees(apps: &[al_ir::AppInfo]) -> Vec<Vec<bool>> {
     let index = |id: &str| apps.iter().position(|a| a.id.eq_ignore_ascii_case(id));
@@ -581,10 +574,15 @@ fn is_platform<O: ObjectInfo + ?Sized>(o: &O) -> bool {
     o.id().is_some_and(|id| id >= 2_000_000_000)
 }
 
+/// The package id AllObj reports for a platform object (ids from 2000000000).
+fn platform_package() -> [u8; 16] {
+    ids::package_id([0x70; 16])
+}
+
 /// The package id AllObj reports for `o`: the owning app's, or the platform's own for a platform object.
 fn package_of<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> [u8; 16] {
     if is_platform(o) {
-        ids::package_id([0x70; 16])
+        platform_package()
     } else {
         ids::package_id(c.owner(o))
     }
