@@ -73,7 +73,7 @@ impl OutcomesAndHitsByName {
                 .iter()
                 .any(|(n, h)| n == name && h.contains(&"ran-after-refused-step")),
             Outcome::Fail(m) => m.contains("\nran after refused install code ("),
-            Outcome::NotRun(_) => false,
+            Outcome::NotRun(_) | Outcome::Skipped(_) => false,
         }
     }
 }
