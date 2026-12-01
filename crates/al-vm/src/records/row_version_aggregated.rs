@@ -122,19 +122,14 @@ impl Session {
     /// Notes the call `name` of a record of table `table` (none: the scan cannot say; checked at run time,
     /// `calc_sums_reads_moved`) with `args` when it is a CalcSums.
     fn note_calc_sums(&self, name: &str, table: Option<usize>, args: &[Arg], found: &mut Aggregated) {
-        match (name.split('#').next(), table) {
-            (Some("Record.CalcSums"), Some(t)) => {
-                let reads = |a: &Arg| match (a, self.engine.tables.get(t).and_then(|t| t.as_deref())) {
-                    (Arg::Value(Expr::Const(Const::FieldPos(p))), Some(def)) => {
-                        self.shows_row_version(def, *p as usize)
-                    }
-                    _ => true,
-                };
-                if args.iter().any(reads) {
-                    found.insert(t);
-                }
+        if let (Some("Record.CalcSums"), Some(t)) = (name.split('#').next(), table) {
+            let reads = |a: &Arg| match (a, self.engine.tables.get(t).and_then(|t| t.as_deref())) {
+                (Arg::Value(Expr::Const(Const::FieldPos(p))), Some(def)) => self.shows_row_version(def, *p as usize),
+                _ => true,
+            };
+            if args.iter().any(reads) {
+                found.insert(t);
             }
-            _ => {}
         }
     }
 }
