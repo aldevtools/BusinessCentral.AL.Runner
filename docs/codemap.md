@@ -7,8 +7,7 @@ change the file. Call chains of the main flows: `docs/flows.md`. Test layout and
 
 A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or directory no longer
 exists, and when this file passes 40,000 bytes. A new module gets one line here, short; detail goes in its
-`//!` header, never here. Line numbers drift, so none are listed: find an entry with `rust-analyzer`
-(`documentSymbol`, `workspaceSymbol`) or `grep -n "fn name"`.
+`//!` header, never here. Line numbers drift, so none are listed: find an entry with `grep -n "fn name"`.
 
 Line format: `- \`path\`: what it owns. Entry: \`symbol\`.` A directory line ends in `/`, counts its files and
 lists them after `Files:`.
@@ -372,7 +371,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.
-- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner, on the call paths of corpus PRs 1650 and 1723. Entry: `uncalled_tree_pair`, `uncalled_tree_path`, `codeunit_run_noting_caller`, `codeunit_run_by_id_noting_caller`.
+- `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called register tree shared into a TableNo owner. Entry: `uncalled_tree_pair`.
 - `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree (open corpus PR 1672). Entry: `self_tree`.
 - `crm.rs`: A `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
@@ -418,8 +417,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages.rs`: Page test client: shared helpers.
 - `permissions.rs`: The session's permission sets. Entry: `SetModel::compose`.
 - `permissions/` (4 files): The session's permission sets (ADR-062). Entry: `decide`. Files: `permission_probed/inherent_letter.rs`, `permission_probed/reads.rs`, `permission_probed/runner_sets_insert.rs`, `permission_probed/extension_code.rs`
-- `permission_trigger_setup.rs`: The read that the code answering… Entry: `Session::trigger_setup_read_unchecked`.
-- `permission_system_flowfield.rs`: The read "Published Application"."Tenant Visible"… Entry: `Session::system_flowfield_reads_unchecked`.
+- `permission_trigger_setup.rs`: A trigger setup's read… Entry: `Session::trigger_setup_read_unchecked`.
+- `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `Session::system_flowfield_reads_unchecked`.
+- `permission_system_table_reads.rs`: Measured reads of system tables a set does not grant. Entry: `Session::system_table_read_answer`.
 - `license_ceiling.rs`: License as a ceiling of the permission check. Entry: `Session::license_verdict`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.

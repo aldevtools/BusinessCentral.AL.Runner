@@ -1,0 +1,22 @@
+# key	entry	version
+# The measured cells, served on Business Central 28 and 29 only (27 keeps main's refusal); every other test keeps main's result.
+STR Cell 01::Through_AccessControl_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 01::Through_AccessControl_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29
+STR Cell 02::Through_AccessControl_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 02::Through_AccessControl_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29
+STR Cell 03::Through_Integer_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 03::Through_Integer_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29
+STR Cell 04::Through_PermissionSet_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 04::Through_PermissionSet_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29
+STR Cell 05::Through_CodeCoverage_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 05::Through_CodeCoverage_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29
+STR Cell 06::Denied_User_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 06::Denied_User_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29
+STR Cell 07::Denied_User_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 07::Denied_User_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29
+STR Cell 08::Denied_ServerInstance_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 08::Denied_ServerInstance_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29
+STR Cell 09::Denied_TenantWebService_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 09::Denied_TenantWebService_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29
+STR Cell 10::Denied_UserPersonalization_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	28
+STR Cell 10::Denied_UserPersonalization_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)	29

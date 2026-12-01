@@ -10,6 +10,9 @@ use al_test_cli::report::Outcome;
 use al_test_cli::runtime::run_codeunit;
 use al_vm::Engine;
 
+/// The build the helpers run as unless a test names another.
+const BC: &str = "27.5.0.0";
+
 fn system_app_files() -> Vec<(String, String)> {
     let bytes = std::fs::read(al_testfiles::system_app()).unwrap();
     read_package(&bytes).expect("System.app reads").1
@@ -45,6 +48,32 @@ pub(crate) fn outcomes_with_hits_app(
     codeunit: &str,
 ) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let (engine, l) = compile_on_system(app_id, main);
+    run_with_hits(&engine, &l, codeunit)
+}
+
+/// The tests of every codeunit of `main` whose name `pick` takes, compiled once and run as the BC build `bc` (for example
+/// "28.5.0.0"), each codeunit with its own isolation, with the assumptions each test went through.
+pub(crate) fn outcomes_with_hits_on(
+    bc: &str,
+    main: &str,
+    pick: impl Fn(&str) -> bool,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    let (engine, l) = compile_on_system_edited(bc, "main", main, |_| {});
+    let names: Vec<String> = l
+        .program
+        .objects
+        .iter()
+        .map(|o| o.name.clone())
+        .filter(|n| pick(n))
+        .collect();
+    names.iter().flat_map(|n| run_with_hits(&engine, &l, n)).collect()
+}
+
+fn run_with_hits(
+    engine: &std::sync::Arc<Engine>,
+    l: &al_sema::lower::Lowered,
+    codeunit: &str,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let oi = l
         .program
         .objects
@@ -53,8 +82,8 @@ pub(crate) fn outcomes_with_hits_app(
         .unwrap_or_else(|| panic!("test codeunit {codeunit}"));
     let mut hits = Vec::new();
     let o = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
+        engine,
+        l,
         oi,
         None,
         al_testrun::isolation::TestIsolation::Codeunit,
@@ -79,7 +108,7 @@ pub(crate) fn outcomes_with_hits_app(
 
 /// `main` as the app `app_id` on the System app, compiled, and an engine for it that runs as BC 27.5.
 fn compile_on_system(app_id: &str, main: &str) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
-    compile_on_system_edited(app_id, main, |_| {})
+    compile_on_system_edited(BC, app_id, main, |_| {})
 }
 
 /// [`outcomes`] of a program changed by `edit` before the engine is made, with `skipped` as the dependency apps the run
@@ -89,7 +118,7 @@ pub(crate) fn outcomes_edited(
     edit: impl FnOnce(&mut al_ir::Program),
     skipped: Vec<String>,
 ) -> Vec<(String, Outcome)> {
-    let (mut engine, l) = compile_on_system_edited("main", main, edit);
+    let (mut engine, l) = compile_on_system_edited(BC, "main", main, edit);
     std::sync::Arc::get_mut(&mut engine).expect("not shared").skipped_apps = skipped;
     let oi = l
         .program
@@ -101,6 +130,7 @@ pub(crate) fn outcomes_edited(
 }
 
 fn compile_on_system_edited(
+    bc: &str,
     app_id: &str,
     main: &str,
     edit: impl FnOnce(&mut al_ir::Program),
@@ -137,9 +167,7 @@ fn compile_on_system_edited(
     let engine = Engine::with_target(
         std::sync::Arc::new(program),
         blocked,
-        Some(al_version::Target::for_bc(
-            al_version::BcVersion::parse("27.5.0.0").unwrap(),
-        )),
+        Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap())),
     );
     (engine, l)
 }
