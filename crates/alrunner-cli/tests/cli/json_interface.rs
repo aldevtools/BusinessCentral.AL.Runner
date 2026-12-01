@@ -315,7 +315,6 @@ fn sleep_time_past_the_test_timeout_is_reported_as_a_timeout() {
             [Test] procedure UnderTheLimit() begin Sleep(2000); Sleep(999); end; }",
     );
     let a = app.to_str().unwrap();
-    let started = std::time::Instant::now();
     let o = alrunner(&[
         "test",
         a,
@@ -325,7 +324,6 @@ fn sleep_time_past_the_test_timeout_is_reported_as_a_timeout() {
         "3",
         "--output-json",
     ]);
-    assert!(started.elapsed() < std::time::Duration::from_secs(3), "Sleep waited");
     assert_eq!(code(&o), 7, "{}", text(&o));
     let j = json_of(&o);
     for t in ["PollsForEver", "LongSleep"] {
@@ -340,6 +338,9 @@ fn sleep_time_past_the_test_timeout_is_reported_as_a_timeout() {
     let under = row(&j, "Codeunit50410.UnderTheLimit");
     assert_eq!(under["status"], "pass");
     assert!(under.get("clock").is_none(), "only a stopped test has `clock`: {under}");
+    // Sleep does not wait: the real time of the test stays below the 2999 ms its Sleeps ask for. The runner's own time
+    // of the test, not the time of the whole process (its compile slows down on a busy machine; issue 9761).
+    assert!(under["durationMs"].as_u64().unwrap() < 2999, "Sleep waited: {under}");
 }
 
 /// LethAL asked for the summed `Sleep` time of a test as its own field: `sleptMs` on the row of `--output-json` is the

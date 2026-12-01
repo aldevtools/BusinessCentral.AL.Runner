@@ -1442,6 +1442,18 @@ pub fn apply_modify_prop(props: &mut Vec<(String, PropVal)>, replaced: &mut Vec<
     }
 }
 
+/// Applies a page extension's `modify` block to `Control::client_arithmetic` of its control: each property the block sets
+/// (`props`) replaces the note of the value before it, and the block's own notes (`notes`) are added. A plain replacement
+/// thus leaves no note (al-runner issue 9698).
+pub fn apply_modify_arithmetic(
+    arithmetic: &mut Vec<ClientArithmetic>,
+    props: &[(String, PropVal)],
+    notes: &[ClientArithmetic],
+) {
+    arithmetic.retain(|a| !props.iter().any(|(n, _)| n == &a.prop));
+    arithmetic.extend(notes.iter().cloned());
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Control {
     pub name: String,
@@ -1536,6 +1548,11 @@ pub struct Control {
     /// 8660, `al_version::visible_names_row_field_reads_yes`, assumption `visible-names-row-field-reads-yes`).
     #[serde(default)]
     pub visible_row_field: Option<String>,
+    /// The control's Boolean control expressions with a binary arithmetic operator, which BC compiles on the client when the
+    /// page opens, with a grammar that has none (al-runner issue 9698): the VM answers the measured shapes and runs the rest as
+    /// main does (al-vm `pages/client_arithmetic.rs`).
+    #[serde(default)]
+    pub client_arithmetic: Vec<ClientArithmetic>,
     /// For a report's own request page control bound to an expression: the source as written, trimmed (`BufArr[1].Name`).
     /// `Report.RunRequestPage` names the control's parameter by it (reports/request-page/R6960RequestParamBindings.al).
     #[serde(default)]
@@ -1547,6 +1564,28 @@ pub struct Control {
     /// empty, where a group's id finds nothing (corpus pull request 1538, testpage/GetFieldByControlId.al:545, :630).
     #[serde(default)]
     pub fixed_or_grid: bool,
+}
+
+/// One Boolean control expression of a control with a binary arithmetic operator (`Control::client_arithmetic`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientArithmetic {
+    /// The property, lower case (`visible`, `editable`, `enabled`, `hidevalue`).
+    pub prop: String,
+    /// No BigInteger literal and no qualified value through a member next to the arithmetic.
+    pub plain: bool,
+    /// The binary operators the expression uses, each once.
+    pub ops: Vec<ArithOp>,
+}
+
+/// A binary arithmetic operator of a control expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ArithOp {
+    Div,
+    Mod,
+    Times,
+    Slash,
+    Plus,
+    Minus,
 }
 
 /// The action an `actionref` delegates to.

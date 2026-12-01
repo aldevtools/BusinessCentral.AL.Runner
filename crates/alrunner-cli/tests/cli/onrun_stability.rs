@@ -650,10 +650,15 @@ fn a_bare_stability_runs_the_preset_all() {
     assert_eq!(code(&o), 0, "{}", text(&o));
     let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
     let variants = doc["stability"]["variants"].as_array().unwrap();
-    assert_eq!(variants.len(), 18, "base and one per safe dimension: {variants:?}");
+    assert_eq!(variants.len(), 19, "base and one per safe dimension: {variants:?}");
     assert!(
         variants
             .iter()
             .any(|v| v["values"]["isolation.singleInstance"] == "fresh")
+    );
+    // ADR-082 decision 3: the preset `all` has the install-order dimension, whatever apps the run has.
+    assert!(
+        variants.iter().any(|v| v["values"]["order.installs"] == "reverse"),
+        "{variants:?}"
     );
 }

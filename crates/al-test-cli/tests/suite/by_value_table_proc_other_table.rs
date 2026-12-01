@@ -281,12 +281,12 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure FromOwnTableCode_Refused()
+    procedure FromOwnTableCode_Flagged()
     var
         Buffer: Record "BO Buffer";
     begin
         Seed();
-        Expect(Buffer.FromOwnCode(), '');
+        Expect(Buffer.FromOwnCode(), 'id=0 f={} n=4 key=Entry No. asc=Yes grp=0');
     end;
 
     [Test]
@@ -367,7 +367,9 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         ("FlowFieldFilter_Flagged", PASS, true),
         ("ReadIsolation_SecondaryKey_NoFilter_KeepsMain", PASS, false),
         ("FromParameterTableCode_Refused", VIEW_REFUSED, false),
-        ("FromOwnTableCode_Refused", VIEW_REFUSED, false),
+        // A local of another table handed within its own table: a fresh view (corpus PR 1604, open,
+        // record/filters/ByValueHandOnView.al E_OwnProcedure_Proc_Group0Init; assumption by-value-hand-on-view).
+        ("FromOwnTableCode_Flagged", PASS, true),
         ("FromTableExtension_Refused", VIEW_REFUSED, false),
         ("TableExtensionProcedure_Refused", VIEW_REFUSED, false),
         ("Group1Filter_Refused", VIEW_REFUSED, false),

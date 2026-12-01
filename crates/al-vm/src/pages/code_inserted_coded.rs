@@ -43,7 +43,8 @@
 //! A page of their shape with other code (`coded_extra_shape`, `CodedObjects::Extra`; al-runner issue 8826) takes the same
 //! steps under the assumption `list-new-line-extra-code-coded` (ListNewLineExtraCodeCodedPage.al, corpus pull request 1537,
 //! open, 7 of 7 green on BC 29.1 in 3 runs). Its page, controls, actions and three parts equal the cells' in every fact but
-//! their code (`coded_extra_shape`, `coded_extra_parts`); an OnOpenPage that wrote, or a record handed to the open in a
+//! their code (`coded_extra_shape`, `coded_extra_parts`), or with a SourceTableView that only sorts (issue 9603, corpus pull
+//! request 1679, `coded_view_sorted`); an OnOpenPage that wrote, or a record handed to the open in a
 //! secondary key or an ad hoc sort order, keeps main's way, a part that writes at the open is refused
 //! (`coded_open_on_empty_view`); only a first SetValue whose control saves and whose table field inserts
 //! takes the steps (`coded_write_may_land`). Then its SaveRecord under the effect gate (`extra_code_coded_cell`), nothing
@@ -118,7 +119,8 @@ impl Session {
     ///   modify of the page and keep main's way; one bound later refuses only the measured steps it would continue:
     ///   `coded_line_before_set_value` and this predicate at SaveRecord and Update), that declares only PageType,
     ///   SourceTable, AutoSplitKey (as true), ApplicationArea and UsageCategory (`pinned_property`: no SourceTableView,
-    ///   so the view is in the primary key), and exactly the triggers OnOpenPage, OnAfterGetRecord and OnDeleteRecord; a
+    ///   so the view is in the primary key), or also a SourceTableView that only sorts, ascending (`coded_sorting_view`,
+    ///   issue 9603), and exactly the triggers OnOpenPage, OnAfterGetRecord and OnDeleteRecord; a
     ///   table without OnModify and OnRename (`no_save_trigger`; OnInsert and OnDelete measured by
     ///   ListNewLineExtraCodeCodedTableTriggers.al);
     /// - its controls: a repeater without a property; fields of Rec or of a variable with no property but ApplicationArea,
@@ -209,11 +211,74 @@ impl Session {
                 _ => false,
             }
         });
-        let pinned = properties
-            .iter()
-            .all(|p| super::code_inserted_new_line::pinned_property(p) || (wide && Self::coded_wide_page_property(p)));
+        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+        let base = engine
+            .tables
+            .get(table.object as usize)
+            .and_then(Option::as_ref)
+            .unwrap_or(&table);
+        // The sorted view only on the plain arm: no cell has a sorted view and the properties of
+        // ListNewLineExtraCodeCodedPageProperties.al together (review of al-runner PR 9610, 2026-11-29 16:28Z).
+        let pinned = properties.iter().all(|p| {
+            super::code_inserted_new_line::pinned_property(p)
+                || (!wide && Self::coded_sorting_view(p, base))
+                || (wide && Self::coded_wide_page_property(p))
+        });
         drop(engine);
         Ok(split && pinned && host_triggers && controls && self.coded_extra_parts(st, kinds)?)
+    }
+
+    /// Whether page property `(name, value)` of a host of the page-with-code shape is a SourceTableView that only sorts, as
+    /// the cells of ListNewLineExtraCodeCodedSortedView.al (corpus pull request 1679, open) sort: ascending, on the second
+    /// field of a two-field key, which no key begins with (:976), or on the two fields of a key, a secondary key (:1004) or
+    /// the primary key written out (:1032). Descending views (:990, :1018) are measured, but `code_inserted_open` takes
+    /// ascending views only. A field in no key keeps main's way (review of al-runner PR 9610, 11:38Z; the neighbor
+    /// NewLine_ViewSortedOnAFieldInNoKey).
+    fn coded_sorting_view((name, value): &(String, String), table: &al_data::TableDef) -> bool {
+        if !name.eq_ignore_ascii_case("SourceTableView") {
+            return false;
+        }
+        match crate::views::sorting_only(table, value) {
+            Some((fields, true)) => match fields.as_slice() {
+                [f] => {
+                    !table.keys.iter().any(|k| k.first() == Some(f))
+                        && table.keys.iter().any(|k| k.len() == 2 && k[1] == *f)
+                }
+                [_, _] => table.keys.iter().any(|k| k.as_slice() == fields.as_slice()),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether host `st`, of the page-with-code shape with other code, was opened as the cells of
+    /// ListNewLineExtraCodeCodedSortedView.al open theirs: a record in the primary key handed to the page
+    /// (`PageState::open_handed_primary`), and Rec sorted as the page's SourceTableView (`coded_sorting_view`) sorts it, in
+    /// the key it names or in the ad hoc order of its one field, ascending.
+    fn coded_view_sorted(&self, st: &St) -> Result<bool, Signal> {
+        if !st.borrow().open_handed_primary {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let engine = self.engine();
+        // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
+        let Some(table) = engine.tables.get(rec.borrow().table as usize).and_then(Option::as_ref) else {
+            return Ok(false);
+        };
+        let Some(view) = engine.program.objects[st.borrow().object as usize]
+            .properties
+            .iter()
+            .find(|p| Self::coded_sorting_view(p, table))
+        else {
+            return Ok(false);
+        };
+        let Some((fields, true)) = crate::views::sorting_only(table, &view.1) else {
+            return Ok(false);
+        };
+        let r = rec.borrow();
+        let in_key = r.adhoc.is_none() && table.keys.get(r.key).is_some_and(|k| *k == fields);
+        let in_adhoc = r.adhoc.as_ref().is_some_and(|(i, f)| *i == r.key && *f == fields);
+        Ok(r.ascending && r.field_descending == 0 && (in_key || in_adhoc))
     }
 
     /// Whether `value` of property `name` of a control is as the cells write it: ApplicationArea and a SubPageLink as written,
@@ -304,6 +369,7 @@ impl Session {
                     .find(|(n, _)| n == "onaftergetcurrrecord")
                     .is_some_and(|&(_, r)| {
                         Self::routine_calls(&engine, part_object, r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                            || Self::coded_enqueue_through_procedure(&engine, part_object, r)
                     });
             if !(control_ok
                 && Self::is_card_part(&engine, part_object)
@@ -379,8 +445,23 @@ impl Session {
             let r = rec.borrow();
             r.key == 0 && r.adhoc.is_none()
         };
-        if extra && (self.store.change_counter() != st.borrow().open_changes || !primary_key) {
+        // The cells of ListNewLineExtraCodeCodedSortedView.al open the page on a record in the primary key, and the page's
+        // SourceTableView sorts the view (`coded_view_sorted`). With a related control the sorted view is measured on the
+        // landing control and on the later control over a table field with code (ListNewLineExtraCodeCodedSortedViewRelation.al,
+        // corpus pull request 1679, :573-647, :1175-1252); the later control over a table field without code
+        // (SecondSetValue.al:859) on a sorted page is its neighbor and keeps main's way (review of al-runner PR 9610,
+        // 2026-11-30 11:21Z; RelationNeighbors.al).
+        let has_view = self.engine().object_facts[st.borrow().object as usize].has_source_table_view;
+        let sorted_view = extra && has_view && !self.related_value_control(st) && self.coded_view_sorted(st)?;
+        let measured_sort = match has_view {
+            true => sorted_view,
+            false => primary_key,
+        };
+        if extra && (self.store.change_counter() != st.borrow().open_changes || !measured_sort) {
             return Ok(false);
+        }
+        if sorted_view {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedSortedView);
         }
         st.borrow_mut().coded_objects = objects;
         coded_assume(st);
@@ -388,6 +469,20 @@ impl Session {
         // their assumption from its open on.
         if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
+        }
+        let indirect_enqueue = {
+            let engine = self.engine();
+            st.borrow().parts.iter().any(|(_, part)| {
+                let object = part.borrow().object as usize;
+                page_of(&engine, part).triggers.iter().any(|(n, r)| {
+                    n == "onaftergetcurrrecord"
+                        && !Self::routine_calls(&engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                        && Self::coded_enqueue_through_procedure(&engine, object, *r)
+                })
+            })
+        };
+        if extra && indirect_enqueue {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedIndirectEnqueue);
         }
         let landing_related = if extra {
             self.landing_relation_controls(st)
@@ -795,6 +890,17 @@ impl Session {
                 })
     }
 
+    /// Whether host `st` has a control with a TableRelation in the shape of `coded_related_value_field` (SecondSetValue.al:859).
+    fn related_value_control(&self, st: &St) -> bool {
+        self.table(&self.page_rec(st)).is_ok_and(|table| {
+            let engine = self.engine();
+            page_of(&engine, st)
+                .controls
+                .iter()
+                .any(|c| c.prop("tablerelation").is_some() && Self::coded_related_value_field(&engine, c, &table))
+        })
+    }
+
     /// The controls of host `st` whose TableRelation `coded_extra_shape` takes only as the landing control's
     /// (`coded_landing_related_field`): the cells land through that control, so its page is flagged from the open on
     /// (`coded_open_on_empty_view`), and a landing through another control keeps main's way (`coded_write_may_land`).
@@ -1190,6 +1296,45 @@ impl Session {
             "editable" | "extensible" => value.trim().eq_ignore_ascii_case("false"),
             _ => false,
         }
+    }
+
+    /// Whether routine `routine` of part `object` (its OnAfterGetCurrRecord) enqueues the page background task through a
+    /// procedure of the part it calls without arguments, which calls `CurrPage.EnqueueBackgroundTask` itself, as the third
+    /// FactBox of ListNewLineExtraCodeCodedIndirectEnqueue.al does (corpus pull request 1695, al-runner issue 9655: a local
+    /// procedure :588, one that is not local :602), in the cells' shape (review of al-runner PR 9713, 2026-11-30 09:31Z): the
+    /// trigger makes exactly one call to such a procedure, as a statement of its own body, and the procedure has no attribute and
+    /// no return value. A procedure that enqueues through another call, one called twice and a TryFunction keep main's way (the
+    /// neighbors NewLine_FactBoxEnqueuesItsTaskTwoProcedureCallsDeep, ReviewNeighbors.al). A host with such a part runs under
+    /// `list-new-line-extra-code-coded-indirect-enqueue` from its open on.
+    pub(super) fn coded_enqueue_through_procedure(engine: &crate::Engine, object: usize, routine: usize) -> bool {
+        let Some(o) = engine.program.objects.get(object) else {
+            return false;
+        };
+        let Some(r) = o.routines.get(routine) else {
+            return false;
+        };
+        let enqueuer = |e: &ir::Expr| match e {
+            ir::Expr::Call {
+                object: c,
+                routine: p,
+                instance: None,
+                args,
+                ..
+            } if *c == object && args.is_empty() => {
+                Self::routine_calls(engine, object, *p, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1]).then_some(*p)
+            }
+            _ => None,
+        };
+        let mut calls = 0;
+        al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| calls += usize::from(enqueuer(e).is_some()));
+        let statement = r.body.stmts().iter().find_map(|s| match s {
+            ir::Stmt::Expr(e) => enqueuer(e),
+            _ => None,
+        });
+        calls == 1
+            && statement
+                .and_then(|p| o.routines.get(p))
+                .is_some_and(|callee| callee.attributes.is_empty() && callee.ret.is_none())
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
