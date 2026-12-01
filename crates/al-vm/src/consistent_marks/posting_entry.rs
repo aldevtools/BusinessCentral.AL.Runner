@@ -10,16 +10,19 @@
 //! reach them and pass on real BC (assumption `guarded-run-consistent-preview-posting`).
 //!
 //!
-//! The DocView arms of `preview_run_end` (the Document page's preview, and its Post action) are served with uses of the
-//! variables that mark (a record method or a buffer write after their `Consistent`), with any lifted marks and with uses of
-//! other variables only from the purchase entry points: the preview's `Purchase` entry, and the Post action's guarded run
-//! of codeunit 91 "Purch.-Post (Yes/No)" by the procedure `SendToPosting` of table 38 "Purchase Header"
-//! (`Session::purchase_post_entry`). The deep cells of corpus PR 1709 (`Doc_*_DeepHolders` and
+//! The DocView arms of `preview_run_end` (the Document page's preview, and its Post action) are served with the deep
+//! cells' lift shape, their measured uses of the variables that mark (a record method or a buffer write after their
+//! `Consistent`) and uses of other variables only from the purchase entry points: the preview's `Purchase` entry, and the
+//! Post action's guarded run of codeunit 91 "Purch.-Post (Yes/No)" by the procedure `SendToPosting` of table 38 "Purchase
+//! Header" (`Session::purchase_post_entry`), and only when every `Consistent` call and noted use inside the run was made
+//! with only frames of Microsoft's apps above its start (`Session::note_use_frames`): a partner subscriber's code is not
+//! in the evidence. The deep cells of corpus PR 1709 (`Doc_*_DeepHolders` and
 //! `Post_InvoiceCard_DeepHoldersCommitsThenFieldError`, codeunits 88468-88475 :1037-:1349) measure that call structure: a
 //! posting codeunit's global entry record that marks, inserts and marks again, and lifts; the Microsoft tests of codeunits
 //! 134762 and 134328 that reach these entries pass on real BC (assumption `guarded-run-consistent-preview-purchase`).
 //!
-//! Entry points: `Session::posting_entry`, `Session::purchase_post_entry` (by `Session::preview_run_end`).
+//! Entry points: `Session::posting_entry`, `Session::purchase_post_entry` (by `Session::preview_run_end`),
+//! `Session::note_use_frames` (by `set_site.rs`, `other_vars.rs` and `Session::set_consistent`).
 
 use super::RunStart;
 use crate::Session;

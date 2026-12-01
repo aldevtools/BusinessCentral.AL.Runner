@@ -71,11 +71,12 @@ pub(crate) struct SetSite {
 }
 
 impl SetSite {
-    /// Whether `lift` stands in the routine of the same codeunit instance and at the same depth as `self`: a posting
-    /// codeunit's procedure that marks its global entry record in one call and lifts it in a later one (`GRV GL
-    /// Post.FinishPosting`, ConsistentGuardedRunPreviewArgs.al :1037-:1349).
+    /// Whether `lift` stands in the routine of the same codeunit instance as `self`, at any depth: a posting codeunit's
+    /// procedure that marks its global entry record in one call and lifts it in a later one reached by a shorter call chain
+    /// (`GRV GL Post.FinishPosting` of holder B, marked from step `blf` and lifted from step `bl`, one frame less;
+    /// ConsistentGuardedRunPreviewArgs.al :1037-:1349).
     pub(super) fn same_routine_of_instance(&self, lift: &SetSite) -> bool {
-        self.frame.is_some() && self.frame == lift.frame && self.depth == lift.depth
+        self.frame.is_some() && self.frame == lift.frame
     }
 }
 

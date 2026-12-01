@@ -191,7 +191,9 @@ impl Lifted {
                 }
             }
             ([a, b], _) if a.table == b.table && by_setter(a) && by_setter(b) && named_at_end(a.table) == 0 => {
-                setters(a, b).filter(|&s| lifted_there(s, a) && lifted_there(s, b)).map(Lifted::TwiceOtherTable)
+                setters(a, b)
+                    .filter(|&s| lifted_there(s, a) && lifted_there(s, b))
+                    .map(Lifted::TwiceOtherTable)
             }
             ([a], [m]) if a.table == m.table && by_setter(a) && by_setter(m) => setters(a, m).and_then(|s| {
                 lifted_there(s, a).then_some(Lifted::OnceEndTable {
@@ -210,7 +212,12 @@ impl Lifted {
                     && by_setter(m)
                     && m.lift_site.as_ref().is_some_and(|l| m.site.same_routine_of_instance(l))
             };
-            let end_table = match end.iter().filter(|m| m.table == first.table).collect::<Vec<_>>().as_slice() {
+            let end_table = match end
+                .iter()
+                .filter(|m| m.table == first.table)
+                .collect::<Vec<_>>()
+                .as_slice()
+            {
                 [] => false,
                 [m] if by_setter(m) => true,
                 _ => return None,
@@ -241,11 +248,26 @@ const PURCHASE_MARKER_USES: [(PurchaseArm, MarkerUses); 4] = {
         (PurchaseArm::Post, MarkerUses::of(&[Init, Insert, FieldAssign])),
         (
             PurchaseArm::Preview,
-            MarkerUses::of(&[InsertRunTrigger, IsTemporary, RecordId, TestField, CopyLinks, FieldAssign, RecordAssign]),
+            MarkerUses::of(&[
+                InsertRunTrigger,
+                IsTemporary,
+                RecordId,
+                TestField,
+                CopyLinks,
+                FieldAssign,
+                RecordAssign,
+            ]),
         ),
         (
             PurchaseArm::Post,
-            MarkerUses::of(&[InsertRunTrigger, RecordId, TestField, CopyLinks, FieldAssign, RecordAssign]),
+            MarkerUses::of(&[
+                InsertRunTrigger,
+                RecordId,
+                TestField,
+                CopyLinks,
+                FieldAssign,
+                RecordAssign,
+            ]),
         ),
     ]
 };
@@ -312,9 +334,10 @@ impl Session {
     ///   before the lifted mark was set (Post_InvoiceCard_CommitThenFieldError :2416), or two, both before it
     ///   (_TwoCommitsThenFieldError :2431) or one before and one after the lift (_CommitAfterLiftThenFieldError :2446).
     ///
-    /// The two DocView arms opened from a purchase entry (`posting_entry.rs`) are served also with uses of the variables that
-    /// mark, with lifts `Lifted::of` does not name (the Post arm then with two Commits) and with any use of other variables
-    /// (the deep cells, assumption `guarded-run-consistent-preview-purchase`).
+    /// The two DocView arms opened from a purchase entry (`posting_entry.rs`), when only Microsoft's code made the run's
+    /// marks and uses (`RunStart::microsoft_code_only`), are served also with the lift shape `Lifted::EachBySetter` (the
+    /// Post arm then with two Commits), the sets of uses of the variables that mark in `PURCHASE_MARKER_USES` and any use
+    /// of other variables (the deep cells and the Microsoft tests, assumption `guarded-run-consistent-preview-purchase`).
     pub(super) fn preview_run_end(
         &self,
         start: &RunStart,
@@ -503,7 +526,7 @@ impl Session {
                 // Commits since the start, and before the lifted mark was set: (1, 1) commit,fwa,twa,fwa; (2, 2)
                 // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa. The purchase Post entry: two Commits, as the
                 // deep Post cell (Post_InvoiceCard_DeepHoldersCommitsThenFieldError, steps seqstop,commit,commit,deferred,
-                // blf,ferr), its lifts not read.
+                // blf,ferr), its lifts `Lifted::EachBySetter` with the end table.
                 let commits_measured = match lifted {
                     Lifted::OnceEndTable {
                         commits_before,
