@@ -46,6 +46,10 @@ const BREAK_THREE_HTML: [&[Pin]; 2] = [&[pin(NEST, 853)], &[pin(NEST, 870)]];
 /// `SaveAsPdf_ThreeLevelsViewEmpty`, and their `_Statement` forms.
 const EMPTY_TWO: [&[Pin]; 2] = [&[pin(NEST, 465), pin(NEST, 573)], &[pin(NEST, 487), pin(NEST, 593)]];
 const EMPTY_THREE: [&[Pin]; 2] = [&[pin(NEST, 519)], &[pin(NEST, 541)]];
+/// An RDLC copy of 91741 (report 91748, :623-655), the parent breaks, as Pdf and as Word: `SaveAsPdf_NestedNoRowsRdlc`,
+/// `SaveAsWord_NestedNoRowsRdlc`, and their `_Statement` forms (al-runner issue 9798).
+const BREAK_TWO_RDLC_PDF: [&[Pin]; 2] = [&[pin(NEST, 946)], &[pin(NEST, 963)]];
+const BREAK_TWO_RDLC_WORD: [&[Pin]; 2] = [&[pin(NEST, 977)], &[pin(NEST, 994)]];
 
 /// The facts every row here requires, each as the probe measured it.
 fn base(answer: AnswerForm, format: Format, kind: Kind, data_items: DataItems) -> Key {
@@ -107,8 +111,8 @@ pub(super) fn top_level_items_rows(t: &mut Vec<Cell>) {
 /// Nested items whose top-level item yields no row, a Word layout: the answer used is false with `ReportResultEmpty`, nothing
 /// written; as a statement the error is raised. Measured as Pdf for every way the parent yields no row, and as Word and Html
 /// for the parent that breaks (the pins above). The probe's reports declare one layout, in their rendering section, and no
-/// request page. Every other format, layout kind and form misses: Xml keeps its dataset (:760, :777), and an RDLC copy keeps
-/// main's answer (:946-1005).
+/// request page. Its RDLC copy, two levels where the parent breaks, answers true and writes nothing as Pdf and as Word, in
+/// both forms (:946-1005). Every other format, layout kind, tree and form misses: Xml keeps its dataset (:760, :777).
 pub(super) fn nested_items_rows(t: &mut Vec<Cell>) {
     let marks = |p| Evidence::Awaiting(Assumption::ReportSaveNestedItemsTopEmpty, p);
     for (data_items, format, pins) in [
@@ -129,6 +133,17 @@ pub(super) fn nested_items_rows(t: &mut Vec<Cell>) {
                 ..base(form, format, Kind::Word, data_items)
             };
             t.push(cell(key, Answer::Empty, Events::NotRaised(&[]), marks(pins)));
+        }
+    }
+    for (format, pins) in [(Format::Pdf, BREAK_TWO_RDLC_PDF), (Format::Word, BREAK_TWO_RDLC_WORD)] {
+        for (form, pins) in [(AnswerForm::Used, pins[0]), (AnswerForm::Statement, pins[1])] {
+            let key = Key {
+                own_layout: Is(true),
+                sole_layout: Is(true),
+                init_triggers: Is(false),
+                ..base(form, format, Kind::Rdlc, DataItems::ParentAndChildTopBreaks)
+            };
+            t.push(cell(key, Answer::TrueNothing, Events::NotRaised(&[]), marks(pins)));
         }
     }
 }

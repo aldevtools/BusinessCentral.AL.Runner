@@ -124,10 +124,11 @@ enum NoField {
     NotMeasured,
 }
 
-/// A field type of the shapes corpus PRs 1546 and 1688 measured, length included.
+/// A field type of the shapes corpus PRs 1546, 1688 and 1745 measured, length included.
 #[derive(Clone, Copy, PartialEq)]
 enum Measured {
     Integer,
+    Code10,
     Code20,
     Text30,
 }
@@ -135,6 +136,7 @@ enum Measured {
 fn measured_type(t: &RtType) -> Option<Measured> {
     match t {
         RtType::Integer => Some(Measured::Integer),
+        RtType::Code(Some(10)) => Some(Measured::Code10),
         RtType::Code(Some(20)) => Some(Measured::Code20),
         RtType::Text(Some(30)) => Some(Measured::Text30),
         _ => None,
@@ -161,8 +163,10 @@ struct Shape {
 const INT_CODE: &[Measured] = &[Measured::Integer, Measured::Code20];
 const CODE_INT: &[Measured] = &[Measured::Code20, Measured::Integer];
 const CODE: &[Measured] = &[Measured::Code20];
-/// The other target keys of the probes.
+/// The source key of corpus PR 1745 (open; table 75935 "MD RelFieldNo IntKey Src", FieldRelationFieldNoIntKeySource.al:21-43
+/// at 759ce566), also a target key of corpus PR 1688.
 const INT: &[Measured] = &[Measured::Integer];
+/// The other target key of the probes.
 const CODE_TEXT: &[Measured] = &[Measured::Code20, Measured::Text30];
 
 const fn shape(
@@ -184,8 +188,12 @@ const fn shape(
 /// The shapes corpus PR 1546 (merged, not yet pinned; FieldRelationFieldNo.al:382-447, tables :516-591) and corpus PR
 /// 1688 (open; the named tests of FieldRelationFieldNo.al at a05f12d6) measured, each 0. The controls (:371 of 1546,
 /// `FieldTable_NoField_CodeIntegerKeyedControlOutsideKey` of 1688: a Code[20] field outside its key onto one Code[20]
-/// key field) are pinned shapes of [`no_field_measured`].
-const ASSUMED_SHAPES: [Shape; 10] = [
+/// key field) are pinned shapes of [`no_field_measured`]. Corpus PR 1745 (open; FieldRelationFieldNoIntKeySource.al at
+/// 759ce566, codeunit 75936) measured the last twelve, each 0; its control (:78 `FieldTable_IntKeySource_NoField_ControlCodeKey`,
+/// a Code[20] field onto one Code[20] key field) is a pinned shape too. The control of its key-field cells (:201
+/// `FieldTable_KeyField_Integer_NoField_ControlKeyFive`, an Integer whole key onto one Integer key field) is no row: it
+/// stays refused, as on main.
+const ASSUMED_SHAPES: [Shape; 22] = [
     // 1546 :382, the second field of its own (Integer, Code[20]) key.
     shape(INT_CODE, Some(1), Measured::Code20, None, CODE),
     // 1546 :393
@@ -206,6 +214,30 @@ const ASSUMED_SHAPES: [Shape; 10] = [
     shape(CODE_INT, Some(1), Measured::Integer, Some(false), INT),
     // 1688 :515 FieldTable_NoField_SourceIsWholeCodeKey, the field its table's whole key.
     shape(CODE, Some(0), Measured::Code20, Some(false), CODE),
+    // 1745 :58 FieldTable_IntKeySource_NoField_CodeToIntegerCodeKey, a field outside its own Integer key.
+    shape(INT, None, Measured::Code20, Some(false), INT_CODE),
+    // 1745 :68 FieldTable_IntKeySource_NoField_CodeToCodeIntegerKey
+    shape(INT, None, Measured::Code20, Some(false), CODE_INT),
+    // 1745 :108 FieldTable_IntKeySource_NoField_IntegerToIntegerCodeKey
+    shape(INT, None, Measured::Integer, Some(false), INT_CODE),
+    // 1745 :118 FieldTable_IntKeySource_NoField_IntegerToCodeIntegerKey
+    shape(INT, None, Measured::Integer, Some(false), CODE_INT),
+    // 1745 :128 FieldTable_IntKeySource_NoField_Code10ToIntegerCodeKey
+    shape(INT, None, Measured::Code10, Some(false), INT_CODE),
+    // 1745 :138 FieldTable_IntKeySource_NoField_Code10ToCodeIntegerKey
+    shape(INT, None, Measured::Code10, Some(false), CODE_INT),
+    // 1745 :161 FieldTable_KeyField_Integer_NoField_ToIntegerCodeKey, the field its table's only key field (tables :233-349).
+    shape(INT, Some(0), Measured::Integer, Some(false), INT_CODE),
+    // 1745 :171 FieldTable_KeyField_Integer_NoField_ToCodeIntegerKey
+    shape(INT, Some(0), Measured::Integer, Some(false), CODE_INT),
+    // 1745 :181 FieldTable_KeyField_IntegerNotBlank_NoField_ToIntegerCodeKey, the same with NotBlank = true.
+    shape(INT, Some(0), Measured::Integer, Some(true), INT_CODE),
+    // 1745 :191 FieldTable_KeyField_IntegerNotBlank_NoField_ToCodeIntegerKey
+    shape(INT, Some(0), Measured::Integer, Some(true), CODE_INT),
+    // 1745 :211 FieldTable_KeyField_Code_NoField_ToIntegerCodeKey
+    shape(CODE, Some(0), Measured::Code20, Some(false), INT_CODE),
+    // 1745 :221 FieldTable_KeyField_Code_NoField_ToCodeIntegerKey
+    shape(CODE, Some(0), Measured::Code20, Some(false), CODE_INT),
 ];
 
 /// Whether `f` has `NotBlank = true` (`Some(true)`), the default (`Some(false)`: no property, or `false`), or another value.
