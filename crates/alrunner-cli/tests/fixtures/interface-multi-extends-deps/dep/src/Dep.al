@@ -10,3 +10,5 @@ interface "R5 DB" extends "R5 DA" { procedure B(): Text; }
 interface "R5 DTop" { procedure Top(): Text; }
 interface "R5 DRoot" { procedure Root(): Text; }
 interface "R5 DSolo" { procedure Solo(): Text; }
+// Review round 6: a root of this app with a default member, a direct base of a list of the other app.
+interface "R5 DDef" { procedure DReq(): Text; procedure DDefM(): Text begin exit('ddef'); end; }

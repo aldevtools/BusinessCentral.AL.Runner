@@ -65,6 +65,15 @@ codeunit 50167 "R5 SBothImpl" implements "R5 SBoth"
     procedure SFirst(): Text begin exit('sf'); end;
 }
 
+// Review round 6: a root of another app with a default member, a direct base of a local list.
+interface "R5 LocF" { procedure F(): Text; }
+interface "R5 XDDef" extends "R5 DDef", "R5 LocF" { }
+codeunit 50168 "R5 XDDefImpl" implements "R5 XDDef"
+{
+    procedure DReq(): Text begin exit('dreq'); end;
+    procedure F(): Text begin exit('f'); end;
+}
+
 codeunit 50165 "R5 Tests"
 {
     Subtype = Test;
@@ -116,4 +125,12 @@ codeunit 50165 "R5 Tests"
     [Test] procedure Round3_ListOfBaseWithSiblingDefault()
     var I: Codeunit "R5 SBothImpl"; F: Interface "R5 SF"; L: List of [Interface "R5 SF"];
     begin L.Add(I); L.Get(1, F); if F.SFirst() <> 'sf' then Error('x'); end;
+
+    [Test] procedure Round6_BaseWithDefaultOfAnotherApp_CallReq()
+    var I: Codeunit "R5 XDDefImpl"; X: Interface "R5 XDDef";
+    begin X := I; if X.DReq() + X.F() <> 'dreqf' then Error('x'); end;
+
+    [Test] procedure Round6_BaseWithDefaultOfAnotherApp_CallDefault()
+    var I: Codeunit "R5 XDDefImpl"; X: Interface "R5 XDDef";
+    begin X := I; if X.DDefM() <> 'ddef' then Error('x'); end;
 }
