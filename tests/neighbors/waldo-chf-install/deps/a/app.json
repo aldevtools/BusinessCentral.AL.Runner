@@ -1,0 +1,12 @@
+{
+  "id": "6c4f0a1e-6924-4c4f-8000-000000006101",
+  "name": "FP CHF A",
+  "publisher": "Footprint Probe Co",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [ { "from": 61810, "to": 61819 } ],
+  "dependencies": [],
+  "resourceFolders": [ "resources" ],
+  "target": "OnPrem"
+}

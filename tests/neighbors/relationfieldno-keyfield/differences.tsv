@@ -1,0 +1,10 @@
+# key	entry
+# Main refused RelationFieldNo of a TableRelation without a field when the related field is its table's only key field. Head
+# answers 0 for the six shapes corpus PR 1745 measured, through the assumption. The probe's control and every other shape keep
+# main's refusal.
+NBK RFN Tests::Measured_IntKeyToIntCode	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_KeyField_Integer_NoField_ToIntegerCodeKey)
+NBK RFN Tests::Measured_IntKeyToCodeInt	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_KeyField_Integer_NoField_ToCodeIntegerKey)
+NBK RFN Tests::Measured_IntKeyNotBlankToIntCode	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_KeyField_IntegerNotBlank_NoField_ToIntegerCodeKey)
+NBK RFN Tests::Measured_IntKeyNotBlankToCodeInt	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_KeyField_IntegerNotBlank_NoField_ToCodeIntegerKey)
+NBK RFN Tests::Measured_CodeKeyToIntCode	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_KeyField_Code_NoField_ToIntegerCodeKey)
+NBK RFN Tests::Measured_CodeKeyToCodeInt	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_KeyField_Code_NoField_ToCodeIntegerKey)

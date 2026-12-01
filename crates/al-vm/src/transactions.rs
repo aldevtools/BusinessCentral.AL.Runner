@@ -46,6 +46,13 @@ pub(crate) struct UsedTry {
     routine: (usize, usize),
 }
 
+impl UsedTry {
+    /// The index of the TryFunction's own frame.
+    pub(crate) fn frame(&self) -> usize {
+        self.frame
+    }
+}
+
 /// The `[CommitBehavior(...)]` in force for the dynamic extent of a procedure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum CommitBehavior {

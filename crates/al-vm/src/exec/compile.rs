@@ -552,6 +552,7 @@ impl<'a> Compiler<'a> {
                 self.emit(Op::ConstBesideLiteral { d: b, k: kr });
                 self.emit(Op::Bin { op: *op, d, a, b });
             }
+            E::Binary(op, l, r) if self.discarded_operand(*op, l, r, d)? => {}
             E::Binary(op, l, r) if self.typed_binary(*op, l, r, d)? => {}
             E::Binary(op, l, r) => {
                 let (a, b) = self.pair(l, r)?;
@@ -1825,6 +1826,7 @@ fn plain_builtin(
         && !args.iter().any(by_ref)
 }
 
+mod discarded_operand;
 #[cfg(test)]
 #[path = "stream_local_tests.rs"]
 mod stream_local_tests;
