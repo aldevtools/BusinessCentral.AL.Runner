@@ -1,0 +1,11 @@
+# key	entry
+# Two apps with no dependency path (AOX D1, AOX D2). D1's install reads AOX D2's Table row and counts AOX D2's rows.
+# BC shows D2's Table row in D1's install only when D2 was installed first (corpus PR 1608 AoCheck: an app installed later
+# has no Table, TableData or Codeunit row; corpus PR 1756, the same for every column). Main lists the row in both orders,
+# so main's pass is a false pass; head proves both orders, they differ, and the tests that read the log tables do not run.
+# The install baseline runs through the served reads (the Count keeps AOX D2's Codeunit row: unmeasured columns).
+<baseline>	ASSUMED allobj-in-install,provider-tables-in-install-unmeasured (corpus PR 1608; unmeasured columns: no probe yet)
+# The reason names the first log table that differs (AOX D1 Log), also for the test that reads AOX D1 Count Log.
+AOX Tests::TiedInstallReadsTheOwnTableName	REFUSED the install order of apps AOX D1, AOX D2 is not known
+AOX Tests::TiedInstallSeesTheOtherAppsTable	REFUSED the install order of apps AOX D1, AOX D2 is not known
+AOX Tests::TiedInstallCountsTheOtherAppsRows	REFUSED the install order of apps AOX D1, AOX D2 is not known

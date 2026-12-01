@@ -80,6 +80,17 @@ pub(crate) enum DataItems {
     One,
     /// A top-level item and one item inside it.
     ParentAndChild,
+    /// A top-level item and one item inside it, where the top-level item calls `CurrReport.Break()` in OnPreDataItem and no
+    /// item runs AL code; only after a run that wrote no dataset row (`Facts::with_rows`, `fact_report::top_item_empty_at_once`;
+    /// corpus pull request 1717, reports/layouts-word-render/WrSaveAsNestedNoRows.al, report 91741 :55-87).
+    ParentAndChildTopBreaks,
+    /// The same with one item inside the child (report 91743, :123-160).
+    ThreeLevelsTopBreaks,
+    /// A top-level item and one item inside it, where the top-level item's view matches no row or its table of the app holds
+    /// none, as above (reports 91821 :353-380 and 91822 :382-408).
+    ParentAndChildTopEmpty,
+    /// The same with one item inside the child (report 91823, :410-442).
+    ThreeLevelsTopEmpty,
     /// Exactly two items, both top-level (corpus pull request 1508, reports/saveas-empty-items/SaeFixtures.al, report 75460).
     TwoTopLevel,
     /// Exactly three items, all top-level (the same file, report 75461).
@@ -316,6 +327,10 @@ describe!(LayoutFile { LayoutFile::Present => "present", LayoutFile::Missing => 
 describe!(DataItems {
     DataItems::One => "one",
     DataItems::ParentAndChild => "one inside one",
+    DataItems::ParentAndChildTopBreaks => "one inside one, the top one breaks as measured",
+    DataItems::ThreeLevelsTopBreaks => "one inside one inside one, the top one breaks as measured",
+    DataItems::ParentAndChildTopEmpty => "one inside one, the top one empty as measured",
+    DataItems::ThreeLevelsTopEmpty => "one inside one inside one, the top one empty as measured",
     DataItems::TwoTopLevel => "two top-level",
     DataItems::ThreeTopLevel => "three top-level",
     DataItems::Other => "another tree",
@@ -354,6 +369,21 @@ impl<T: Describe> Describe for Option<T> {
 }
 
 impl Facts {
+    /// The facts with the run's `rows`. A run that wrote no dataset row of a report whose nested tree has an empty-parent
+    /// value (`empty_tree`, `fact_report::ReportFacts::empty_tree`) takes that value; a run that wrote rows keeps
+    /// `data_items` (main's value), so the rows read with it, such as the rgba column of the Html renders, keep their answer.
+    pub(crate) fn with_rows(self, rows: Rows, empty_tree: Option<DataItems>) -> Facts {
+        let data_items = match (rows, empty_tree) {
+            (Rows::Zero, Some(tree)) => tree,
+            _ => self.data_items,
+        };
+        Facts {
+            rows: Some(rows),
+            data_items,
+            ..self
+        }
+    }
+
     /// The value of `fact` as words.
     pub(crate) fn describe(&self, fact: Fact) -> &'static str {
         match fact {

@@ -18,6 +18,10 @@ pub(crate) struct ReportFacts {
     pub own_layout: bool,
     pub sole_layout: bool,
     pub init_triggers: bool,
+    /// The data items of a run that writes no dataset row, when the tree is nested and its top-level item yields no row in a
+    /// way corpus pull request 1717 measures (`top_item_empty_at_once`); `None` otherwise. Applied after the run only
+    /// (`Facts::with_rows`): a run that wrote rows keeps `data_items`.
+    pub empty_tree: Option<DataItems>,
 }
 
 pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportFacts {
@@ -34,6 +38,18 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         [a, b] if a.parent.is_none() && b.parent.is_none() => DataItems::TwoTopLevel,
         [a, b, c] if a.parent.is_none() && b.parent.is_none() && c.parent.is_none() => DataItems::ThreeTopLevel,
         _ => DataItems::Other,
+    };
+    let nested = match report.items.as_slice() {
+        [top, inner] if top.parent.is_none() && inner.parent == Some(0) => Some(false),
+        [top, c, g] if top.parent.is_none() && c.parent == Some(0) && g.parent == Some(1) => Some(true),
+        _ => None,
+    };
+    let empty_tree = match (nested, top_item_empty_at_once(program, schema)) {
+        (Some(false), Some(Way::Break)) => Some(DataItems::ParentAndChildTopBreaks),
+        (Some(true), Some(Way::Break)) => Some(DataItems::ThreeLevelsTopBreaks),
+        (Some(false), Some(Way::Empty)) => Some(DataItems::ParentAndChildTopEmpty),
+        (Some(true), Some(Way::Empty)) => Some(DataItems::ThreeLevelsTopEmpty),
+        _ => None,
     };
     // `ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout, no layout property and no layout section (al-sema
     // `reports::default_layout`), so a lone WordLayout property or a rendering section without DefaultRenderingLayout is a
@@ -108,7 +124,89 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         own_layout,
         sole_layout,
         init_triggers,
+        empty_tree,
     }
+}
+
+/// How the top-level item yields no row (`top_empty_way`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// It calls `CurrReport.Break()` in OnPreDataItem.
+    Break,
+    /// Its view matches no row, or its table of the app holds none.
+    Empty,
+}
+
+/// How the report's first data item (the top-level one) yields no row, when it does in one of the three ways corpus pull
+/// request 1717 measures (reports/layouts-word-render/WrSaveAsNestedNoRows.al, `top_empty_way`), every other item reads Integer
+/// through `DataItemTableView = where(Number = const(1))` and declares no trigger, every item has a column, and the report
+/// declares no Labels block and no column with IncludeCaption. The run then writes no dataset row, and runs no AL code of an
+/// item.
+fn top_item_empty_at_once(program: &al_ir::Program, schema: &Schema) -> Option<Way> {
+    let report = schema.report();
+    let [top, inner @ ..] = report.items.as_slice() else {
+        return None;
+    };
+    let rest = inner
+        .iter()
+        .all(|i| no_item_trigger(i) && item_source(program, i, Some(VIEW_ONE)))
+        && report.items.iter().all(|i| !i.columns.is_empty())
+        && report.labels.is_empty()
+        && report
+            .items
+            .iter()
+            .all(|i| i.columns.iter().all(|c| !c.include_caption));
+    top_empty_way(program, schema, top).filter(|_| rest)
+}
+
+/// `DataItemTableView` of every item of the probe's reports but the empty parents (WrSaveAsNestedNoRows.al:64, :68, :132, :136,
+/// :140, :366, :394, :423, :427).
+const VIEW_ONE: &str = "where(Number = const(1))";
+
+/// The three ways the probe's top-level item yields no row:
+/// - on Integer through `VIEW_ONE`, declaring only OnPreDataItem, with no local variable and a body that is exactly
+///   `CurrReport.Break()` (reports 91741 and 91743, WrSaveAsNestedNoRows.al:62-76, :130-149);
+/// - on Integer through `DataItemTableView = where(Number = filter('1&2'))`, with no trigger (reports 91821 and 91823, :360-369,
+///   :417-431);
+/// - on a table of the app that states no TableType, with no view and no trigger (report 91822 on table 91820, :389-397,
+///   :338-351); the save's row requires a run that wrote no dataset row, and this item has a column, so its table held no row.
+fn top_empty_way(program: &al_ir::Program, schema: &Schema, top: &al_ir::ReportItem) -> Option<Way> {
+    use al_builtins::builtin_id::ids;
+    use al_ir::{Expr, Stmt};
+    const VIEW_NONE: &str = "where(Number = filter('1&2'))";
+    let breaks = top.on_pre.and_then(|r| program.objects[schema.object].routines.get(r)).is_some_and(|pre| {
+        let body: Vec<&Stmt> = pre.body.stmts().iter().filter(|s| !matches!(s, Stmt::Pos(_))).collect();
+        matches!(
+            body.as_slice(),
+            [Stmt::Expr(Expr::Builtin { id, receiver: None, args, .. })] if *id == ids::REPORT_BREAK_1 && args.is_empty()
+        ) && pre.locals.is_empty()
+    });
+    let only_pre = top.on_after_get.is_none() && top.on_post.is_none();
+    if breaks && only_pre && item_source(program, top, Some(VIEW_ONE)) {
+        return Some(Way::Break);
+    }
+    let empty = (no_item_trigger(top) && item_source(program, top, Some(VIEW_NONE)))
+        || (no_item_trigger(top) && top.view.is_none() && app_table_without_type(program, top));
+    empty.then_some(Way::Empty)
+}
+
+fn no_item_trigger(item: &al_ir::ReportItem) -> bool {
+    item.on_pre.is_none() && item.on_after_get.is_none() && item.on_post.is_none()
+}
+
+/// Whether the data item reads the Integer table through exactly `view`.
+fn item_source(program: &al_ir::Program, item: &al_ir::ReportItem, view: Option<&str>) -> bool {
+    item.table.and_then(|t| program.objects[t].id) == Some(crate::reports::INTEGER_TABLE)
+        && item.view.as_deref() == view
+}
+
+/// Whether the data item's table is one of the app's ids (below the platform's 2000000000) that states no TableType, as table
+/// 91820 (WrSaveAsNestedNoRows.al:338-351).
+fn app_table_without_type(program: &al_ir::Program, item: &al_ir::ReportItem) -> bool {
+    const PLATFORM_IDS: u32 = 2_000_000_000;
+    item.table
+        .map(|t| &program.objects[t])
+        .is_some_and(|o| o.id.is_some_and(|id| id < PLATFORM_IDS) && al_ir::ObjectFacts::of(o).table_type.is_none())
 }
 
 /// Whether the reportextension (object index) only adds columns to the report's data items.

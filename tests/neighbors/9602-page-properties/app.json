@@ -1,0 +1,19 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-96020000a001",
+  "name": "Neighbors 9602 page, control, action and part properties on the page-with-code shape",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 83600, "to": 83639 },
+    { "from": 83830, "to": 83839 },
+    { "from": 84120, "to": 84132 },
+    { "from": 84300, "to": 84312 },
+    { "from": 84480, "to": 84494 },
+    { "from": 84720, "to": 84747 },
+    { "from": 84900, "to": 84912 }
+  ],
+  "dependencies": []
+}
