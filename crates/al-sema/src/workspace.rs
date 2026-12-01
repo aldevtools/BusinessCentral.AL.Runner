@@ -883,11 +883,6 @@ impl Workspace {
         self.iface_base.get(&i).map_or(&[], Vec::as_slice)
     }
 
-    /// The interfaces whose `extends` list names interface `i`.
-    pub fn interface_direct_extenders(&self, i: usize) -> &[usize] {
-        self.iface_derived.get(&i).map_or(&[], Vec::as_slice)
-    }
-
     /// Whether interface `i` declares a member with a body (a default member, runtime 18).
     pub fn interface_has_default_member(&self, i: usize) -> bool {
         ast::routines_in(self.object_ast(i).syntax())
@@ -900,7 +895,7 @@ impl Workspace {
         let mut out = vec![i];
         let mut next = 0;
         while next < out.len() {
-            for &d in self.interface_direct_extenders(out[next]) {
+            for &d in self.iface_derived.get(&out[next]).map_or(&[][..], Vec::as_slice) {
                 if !out.contains(&d) {
                     out.push(d);
                 }

@@ -247,51 +247,13 @@ fn dep_apps(dep: &str, main: &str, kind: crate::workspace::AppKind) -> Lowered {
     lower_apps(&[("main", &["dep"], main, AppKind::Workspace), ("dep", &[], dep, kind)])
 }
 
-/// IxMultiExtends.al header: an interface that extends an interface of another app is measured only without default members
-/// (cell `BaseFromAnotherApp`); with a default member in the family it is refused.
+/// A list family that spans another app is refused, also in the shape of cell `BaseFromAnotherApp` of IxMultiExtends.al
+/// (a root of another app without bases or default members, a direct base of a local list): no pinned corpus cell measures
+/// it yet (runner follow-up issue "Serve cross-app interface lists once the corpus measures them"). Also refused: a default
+/// member in the family, a list or a chain declared in the other app (through a base, the list interface, a List of it), a
+/// local interface extending that list, and a root of the other app under a local interface with one base.
 #[test]
-fn a_base_from_another_app_is_served_without_default_members_and_refused_with_them() {
-    for kind in OTHER_APP_KINDS {
-        let dep = "interface XFirst { procedure First(): Integer; }";
-        let main = |own: &str| {
-            format!(
-                "interface XSecond {{ procedure Second(): Integer; }} interface XBoth extends XFirst, XSecond {{ {own} }} \
-                 codeunit 50000 XImpl implements XBoth {{ procedure First(): Integer begin exit(1); end; procedure Second(): Integer begin exit(2); end; }} \
-                 codeunit 50001 U {{ procedure Run() var X: Interface XBoth; I: Codeunit XImpl; begin X := I; X.First(); end; }}"
-            )
-        };
-        let l = dep_apps(dep, &main(""), kind);
-        assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
-        let l = dep_apps(dep, &main("procedure Own(): Integer begin exit(3); end;"), kind);
-        assert!(
-            reasons(&l).iter().any(|r| r.contains("another app")),
-            "{:?}",
-            reasons(&l)
-        );
-        // Review round 3, HIGH 1: the default member sits on the local base, called through that base. The family is the
-        // connected one (`XFirst` of the dependency app is a base of `XBoth`, a derived interface of `XDef`).
-        let l = dep_apps(
-            dep,
-            "interface XDef { procedure BaseDef(): Integer begin exit(3); end; } interface XBoth extends XFirst, XDef { } \
-             codeunit 50000 XImpl implements XBoth { procedure First(): Integer begin exit(1); end; } \
-             codeunit 50001 U { procedure Run() var B: Interface XDef; I: Codeunit XImpl; begin B := I; B.BaseDef(); end; }",
-            kind,
-        );
-        assert!(
-            reasons(&l).iter().any(|r| r.contains("another app")),
-            "{:?}",
-            reasons(&l)
-        );
-    }
-}
-
-/// Review round 4, HIGH 1: cell `BaseFromAnotherApp` of IxMultiExtends.al measures one shape of another app: an interface
-/// with no bases and no default member, a direct base of a local interface with a list of bases. Every other shape with an
-/// interface of another app is refused: a list declared in the dependency (through a base, through the list interface, a
-/// List of it), a local interface extending that list, a chain of the dependency under a local list, and a dependency root
-/// under a local interface with one base.
-#[test]
-fn only_a_dependency_root_as_a_direct_base_of_a_local_list_is_served() {
+fn every_list_family_that_spans_another_app_is_refused() {
     for kind in OTHER_APP_KINDS {
         let dep = "interface DL1 { procedure L1(): Integer; } interface DL2 { procedure L2(): Integer; } \
                    interface DLBoth extends DL1, DL2 { } \
@@ -299,11 +261,31 @@ fn only_a_dependency_root_as_a_direct_base_of_a_local_list_is_served() {
         let refused = |main: &str| {
             let l = dep_apps(dep, main, kind);
             assert!(
-                reasons(&l).iter().any(|r| r.contains("another app")),
+                reasons(&l).iter().any(|r| r.contains("spans another app")),
                 "{main}: {:?}",
                 reasons(&l)
             );
         };
+        // The cell's shape, called through the list and through the root of the other app.
+        let cell = "interface LocC { procedure C(): Integer; } interface X extends DTop, LocC { } \
+             codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; }";
+        for body in [
+            "var X: Interface X; I: Codeunit Impl; begin X := I; X.C(); end;",
+            "var X: Interface X; T: Interface DTop; I: Codeunit Impl; begin X := I; T := X; T.Top(); end;",
+        ] {
+            refused(&format!("{cell} codeunit 50001 U {{ procedure Run() {body} }}"));
+        }
+        // A default member on the list and on the local base, called through that base.
+        refused(
+            "interface LocC { procedure C(): Integer; } interface X extends DTop, LocC { procedure Own(): Integer begin exit(3); end; } \
+             codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
+             codeunit 50001 U { procedure Run() var X: Interface X; I: Codeunit Impl; begin X := I; X.Top(); end; }",
+        );
+        refused(
+            "interface XDef { procedure BaseDef(): Integer begin exit(3); end; } interface XBoth extends DTop, XDef { } \
+             codeunit 50000 XImpl implements XBoth { procedure Top(): Integer begin exit(1); end; } \
+             codeunit 50001 U { procedure Run() var B: Interface XDef; I: Codeunit XImpl; begin B := I; B.BaseDef(); end; }",
+        );
         let impl_both = "codeunit 50000 Impl implements DLBoth { procedure L1(): Integer begin exit(1); end; procedure L2(): Integer begin exit(2); end; }";
         for body in [
             "var F: Interface DL1; I: Codeunit Impl; begin F := I; F.L1(); end;",
@@ -330,20 +312,11 @@ fn only_a_dependency_root_as_a_direct_base_of_a_local_list_is_served() {
              codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
              codeunit 50001 U { procedure Run() var X: Interface X; I: Codeunit Impl; begin X := I; X.C(); end; }",
         );
-        // The cell's shape stays served.
-        let l = dep_apps(
-            dep,
-            "interface LocC { procedure C(): Integer; } interface X extends DTop, LocC { } \
-             codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
-             codeunit 50001 U { procedure Run() var X: Interface X; T: Interface DTop; I: Codeunit Impl; begin X := I; T := X; T.Top(); X.C(); end; }",
-            kind,
-        );
-        assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
     }
 }
 
-/// Review round 6: the cell's codeunit is of the app that declares the list. A list family whose list interface a codeunit
-/// of another app implements is refused, also when the family itself is all of the app of the code.
+/// Review round 6: a list family whose list interface a codeunit of another app implements is refused, also when the family
+/// itself is all of the app of the code.
 #[test]
 fn a_list_interface_implemented_by_another_app_is_refused() {
     use crate::workspace::AppKind;

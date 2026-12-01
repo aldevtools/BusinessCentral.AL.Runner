@@ -3,28 +3,25 @@
 //!
 //! A shape of such a family runs as a flagged pass (`mark_multi_extends`). The shapes the probe headers of corpus pull
 //! request 1786 list as not measured are refused here, each by the facts its cell measures: IxMultiExtends.al (a Variant,
-//! a Dictionary, a List beyond the measured methods, a base of another app with default members; of another app, only cell
-//! `BaseFromAnotherApp` is measured) and IxMultiExtendsDefaults.al
-//! (an omitted default member called through the derived interface when a base has a default member). Entry points:
-//! `mark_multi_extends`, `omitted_default_left_off`, `this_call_reaches`, `multi_extends_builtin`, `multi_extends_foreach`,
-//! `multi_extends_into_variant`.
+//! a Dictionary, a List beyond the measured methods) and IxMultiExtendsDefaults.al (an omitted default member called through
+//! the derived interface when a base has a default member). Entry points: `mark_multi_extends`, `omitted_default_left_off`,
+//! `this_call_reaches`, `multi_extends_builtin`, `multi_extends_foreach`, `multi_extends_into_variant`.
 //!
-//! "Another app" is another app id: the app of an object compared with the home app, the app of the code being lowered,
-//! whatever the kinds of the two apps (two apps passed as APP are two apps). A family whose interfaces or list implementers
-//! span more than one app runs only in the shape of cell `BaseFromAnotherApp` of IxMultiExtends.al
-//! (`family_of_one_app_or_cell`).
+//! A family whose interfaces or list implementers span more than one app is refused (`family_of_one_app`): no corpus cell
+//! measures such a family yet (runner follow-up issue "Serve cross-app interface lists once the corpus measures them").
+//! "Another app" is another app id, whatever the kinds of the two apps (two apps passed as APP are two apps).
 use super::*;
 
 impl<'a> Lowerer<'a> {
     /// Marks the flagged pass of assumption `interface-multi-extends` when interface `iface` is one of its shapes, and refuses
-    /// the family when `family_of_one_app_or_cell` does not hold.
+    /// the family when `family_of_one_app` does not hold.
     pub(crate) fn mark_multi_extends(&self, iface: usize) -> L<()> {
         if !self.ws.interface_multi_extends(iface) {
             return Ok(());
         }
-        if !self.family_of_one_app_or_cell(iface) {
+        if !self.family_of_one_app(iface) {
             return Err(format!(
-                "interface \"{}\" is in a family with a list of bases and an interface of another app in a shape other than a base without bases or default members of local interfaces with a list: not measured (assumption interface-multi-extends)",
+                "interface \"{}\" is in a family with a list of bases that spans another app: not measured (assumption interface-multi-extends)",
                 self.ws.objects[iface].name
             ));
         }
@@ -32,47 +29,25 @@ impl<'a> Lowerer<'a> {
         Ok(())
     }
 
-    /// Whether the connected family (`connected_family`) of interface `iface` is served for the code being lowered. Its home
-    /// app is the app of the object being lowered, which must be a workspace app. Every codeunit or enum that implements an
-    /// interface of the family with two or more direct bases is of the home app (the cell's codeunit is, IxMultiExtends.al:86 and :194). Then: every
-    /// interface of the family is of the home app, or every interface of another app has the facts of cell
-    /// `BaseFromAnotherApp` of IxMultiExtends.al (`measured_base_of_another_app`) and no interface of the family has a
-    /// default member (the header lists "an interface that extends an interface of another app and has default members" as
-    /// not measured). Every other family that spans more than one app is refused.
-    fn family_of_one_app_or_cell(&self, iface: usize) -> bool {
+    /// Whether the connected family (`connected_family`) of interface `iface` is all of one app, the home app: the app of the
+    /// object being lowered, which must be a workspace app. Every interface of the family is of the home app, and so is every
+    /// codeunit or enum that implements an interface of the family with two or more direct bases (the corpus probe measures
+    /// one app: IxMultiExtends.al declares the lists and their codeunits in one app).
+    fn family_of_one_app(&self, iface: usize) -> bool {
         let home = self.ws.objects[self.oi].app;
         let of_home = |k: usize| self.ws.objects[k].app == home;
         let reach = self.connected_family(iface);
-        let implementers_of_home = reach
-            .iter()
-            .filter(|&&k| self.ws.interface_direct_bases(k).len() >= 2)
-            .all(|&k| {
-                self.ws
-                    .implementers_of(&self.ws.objects[k].name)
-                    .iter()
-                    .all(|&c| of_home(c))
-            });
         self.ws.is_workspace(self.oi)
-            && implementers_of_home
-            && (reach.iter().all(|&k| of_home(k))
-                || (reach
-                    .iter()
-                    .all(|&k| of_home(k) || self.measured_base_of_another_app(k, home))
-                    && reach.iter().all(|&k| !self.ws.interface_has_default_member(k))))
-    }
-
-    /// Whether interface `k` of an app other than `home` has the facts of cell `BaseFromAnotherApp` of IxMultiExtends.al
-    /// (`IALTCrossCompute` of the internals fixture app, a direct base of the test app's `LT IX IXApp extends
-    /// IALTCrossCompute, "LT IX ISecond"`): it has no bases and no default member, and every interface that extends it is of
-    /// app `home` and lists two or more bases.
-    fn measured_base_of_another_app(&self, k: usize, home: usize) -> bool {
-        self.ws.interface_direct_bases(k).is_empty()
-            && !self.ws.interface_has_default_member(k)
-            && self
-                .ws
-                .interface_direct_extenders(k)
+            && reach.iter().all(|&k| of_home(k))
+            && reach
                 .iter()
-                .all(|&d| self.ws.objects[d].app == home && self.ws.interface_direct_bases(d).len() >= 2)
+                .filter(|&&k| self.ws.interface_direct_bases(k).len() >= 2)
+                .all(|&k| {
+                    self.ws
+                        .implementers_of(&self.ws.objects[k].name)
+                        .iter()
+                        .all(|&c| of_home(c))
+                })
     }
 
     /// Marks it for the interface the expression `node` is typed as, when it is an interface variable.
@@ -85,7 +60,7 @@ impl<'a> Lowerer<'a> {
 
     /// The connected family of interface `i`: every interface reachable from `i` over `extends`, in both directions, so a
     /// sibling base (another base of an interface that extends `i`) and its bases count too. The family the headers of
-    /// IxMultiExtends.al and IxMultiExtendsDefaults.al judge for default members and interfaces of another app.
+    /// IxMultiExtends.al and IxMultiExtendsDefaults.al judge for default members and apps.
     fn connected_family(&self, i: usize) -> Vec<usize> {
         let mut out = vec![i];
         let mut next = 0;
@@ -177,7 +152,7 @@ impl<'a> Lowerer<'a> {
                     .all(|&k| !self.ws.interface_has_default_member(k))
             });
         if measured {
-            // The family gate of `mark_multi_extends` (an interface of another app) and the flagged mark, also when only a
+            // The family gate of `mark_multi_extends` (a family that spans another app) and the flagged mark, also when only a
             // codeunit goes into the List.
             return reached.iter().try_for_each(|&i| self.mark_multi_extends(i));
         }

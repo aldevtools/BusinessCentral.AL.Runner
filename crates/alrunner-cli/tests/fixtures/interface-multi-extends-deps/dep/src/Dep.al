@@ -1,5 +1,5 @@
-// Interfaces of another app, no default members. Only R5 DTop has the facts of cell BaseFromAnotherApp of corpus
-// pull request 1786 (IxMultiExtends.al): no bases, extended only by local interfaces that list two or more bases.
+// Interfaces of another app. R5 DTop has the facts of cell BaseFromAnotherApp of corpus pull request 1786
+// (IxMultiExtends.al): no bases, extended only by local interfaces that list two or more bases.
 interface "R5 DL1" { procedure L1(): Text; }
 interface "R5 DL2" { procedure L2(): Text; }
 // A list of bases declared in this app.

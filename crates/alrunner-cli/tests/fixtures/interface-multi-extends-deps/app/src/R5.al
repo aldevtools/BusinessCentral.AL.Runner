@@ -1,4 +1,5 @@
-// Review round 4 of runner pull request 9874: which families with an interface of another app are served.
+// Families with a list of bases that span another app: all not run, until the corpus measures them (runner follow-up
+// issue "Serve cross-app interface lists once the corpus measures them").
 
 // The shape of cell BaseFromAnotherApp: a dependency root as a direct base of a local list.
 interface "R5 LocC" { procedure C(): Text; }

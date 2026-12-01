@@ -24,16 +24,13 @@ fn the_list_shapes_run_and_every_pass_is_flagged() {
     assert_eq!(o.status.code(), Some(0), "{t}");
 }
 
-/// Review rounds 4 and 6 of runner pull request 9874: of another app, only the shape of cell `BaseFromAnotherApp` of corpus
-/// pull request 1786 runs (a root without bases or default members, a direct base of a local list), with a codeunit added to
-/// a List of a local list family. A list or a chain declared in the other app, a local interface extending that list, a root
-/// of the other app under a local interface with one base, a root of the other app with a default member, and the two shapes
-/// of review round 3 (a base default called through the base beside a base of another app, a List of a base whose sibling
-/// base has a default) are not run. "Another app" is another app id: the result is the same with the other app passed as a
-/// dependency (`--dep`) and as a second workspace app (both as APP). Main fails the parse of these apps, so they cannot sit
-/// in a neighbor app.
+/// A family with a list of bases that spans another app is not run, also in the shape of cell `BaseFromAnotherApp` of corpus
+/// pull request 1786: no pinned corpus cell measures it yet (runner follow-up issue "Serve cross-app interface lists once the
+/// corpus measures them"). The result is the same with the other app passed as a dependency (`--dep`) and as a second
+/// workspace app (both as APP). Main fails the parse of these apps, so they cannot sit in a neighbor app. The one test that
+/// is not run for another reason is a List of a local base whose sibling base has a default member.
 #[test]
-fn of_another_app_only_the_measured_root_base_runs() {
+fn a_list_family_that_spans_another_app_is_not_run() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/interface-multi-extends-deps");
     let (app, dep) = (dir.join("app"), dir.join("dep"));
     for layout in [
@@ -49,11 +46,11 @@ fn of_another_app_only_the_measured_root_base_runs() {
             .expect("run al-runner");
         let t = text(&o);
         assert!(
-            t.contains("Tests: 14 total, 2 passed (2 flagged: rely on unprobed assumptions), 0 failed, 12 not run"),
+            t.contains("Tests: 14 total, 0 passed, 0 failed, 14 not run"),
             "{layout:?}: {t}"
         );
         assert!(
-            t.contains("    11  interface <name> is in a family with a list of bases and an interface of another app"),
+            t.contains("    13  interface <name> is in a family with a list of bases that spans another app"),
             "{layout:?}: {t}"
         );
     }
