@@ -23,7 +23,8 @@
 use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
 use al_vm::{
-    CommitBy, CommitPlace, DataAccess, Interval, Reached, SequenceStart, Session, TxModel, TxPoint, TxPointKind,
+    CommitBy, CommitFrames, CommitPlace, DataAccess, Interval, Reached, SequenceStart, Session, TxModel, TxPoint,
+    TxPointKind,
 };
 
 use super::TestIsolation;
@@ -220,49 +221,62 @@ fn fate(log: &[TxPoint], at: usize, failure: usize, outside: OutsideEnd, newest:
 }
 
 /// Where in `log` the failed test's rollback is: the first end after the last body. The commit at `log[at]`, the first
-/// transaction end after a sequence's insert, is one the cells measure ending the insert's transaction, at a frame depth
-/// they measure (the frames on the call stack above the runner's at the commit, the test method's own counted;
-/// [`Session::commit_place_at`]). An AL Commit() outside any guarded run begun in the body ([`UNGUARDED_COMMIT_DEPTHS`]);
-/// an AL Commit() inside one guarded Codeunit.Run whose own commit ends the next transaction
-/// ([`GUARDED_COMMIT_DEPTHS`]); the own commit of one guarded Codeunit.Run ([`GUARDED_RUN_END_DEPTHS`]). No cell has a
-/// Commit() in a guarded run that fails after it, in a guarded run inside another, below an event subscriber, or at
-/// another depth.
+/// transaction end after a sequence's insert, is one the cells measure ending the insert's transaction, on frames they
+/// measure: the frames above the runner's at the commit, counted with how many of them are the OnRun of a Codeunit.Run, by
+/// equality with a pair a cell has ([`Session::commit_place_at`]). An AL Commit() outside any guarded run begun in the
+/// body ([`UNGUARDED_COMMIT_FRAMES`]); an AL Commit() inside one guarded Codeunit.Run whose own commit ends the next
+/// transaction ([`GUARDED_COMMIT_FRAMES`]); the own commit of one guarded Codeunit.Run ([`GUARDED_RUN_END_FRAMES`]). No cell
+/// has a Commit() in a guarded run that fails after it, in a guarded run inside another, below an event subscriber, or on
+/// another pair of depth and run frames (depth 7 with no Run, depth 2 with a Run).
 fn measured_commit(session: &Session, log: &[TxPoint], at: usize) -> bool {
     let commit = |i: usize| log.get(i).map(|p| (p.kind, session.commit_place_at(i)));
     let run_end = TxPointKind::Commit(CommitBy::GuardedRun);
     match commit(at) {
-        Some((TxPointKind::Commit(CommitBy::Statement), Some((CommitPlace::Unguarded, depth)))) => {
-            UNGUARDED_COMMIT_DEPTHS.contains(&depth)
+        Some((TxPointKind::Commit(CommitBy::Statement), Some((CommitPlace::Unguarded, frames)))) => {
+            UNGUARDED_COMMIT_FRAMES.contains(&frames)
         }
-        Some((TxPointKind::Commit(CommitBy::Statement), Some((CommitPlace::OneGuardedRun, depth)))) => {
-            GUARDED_COMMIT_DEPTHS.iter().any(|&(inside, end)| {
-                depth == inside && commit(at + 1) == Some((run_end, Some((CommitPlace::OneGuardedRun, end))))
+        Some((TxPointKind::Commit(CommitBy::Statement), Some((CommitPlace::OneGuardedRun, frames)))) => {
+            GUARDED_COMMIT_FRAMES.iter().any(|&(inside, end)| {
+                frames == inside && commit(at + 1) == Some((run_end, Some((CommitPlace::OneGuardedRun, end))))
             })
         }
-        Some((TxPointKind::Commit(CommitBy::GuardedRun), Some((CommitPlace::OneGuardedRun, depth)))) => {
-            GUARDED_RUN_END_DEPTHS.contains(&depth)
+        Some((TxPointKind::Commit(CommitBy::GuardedRun), Some((CommitPlace::OneGuardedRun, frames)))) => {
+            GUARDED_RUN_END_FRAMES.contains(&frames)
         }
         _ => false,
     }
 }
 
-/// The frame depths of an AL Commit() outside any guarded run that the cells measure ending an insert's transaction:
-/// 1, in the test method's body (SqMixedAccess.al MA, SqEarlierCommit.al EA-EG); 2, in a local procedure or a method of
-/// another codeunit (corpus PR 1713, commit 73d16905c, SqCalledCommit.al CA :28, CB :103, CG :473, CM :951); 3, two local
-/// procedures down (CN :1032); 4, three procedure calls down (CC :174), in a local procedure of the OnRun of a codeunit
-/// run by id below a library method (CL :880), in the OnRun of a codeunit run below a local procedure and a library
-/// method (CR :1334); 7, two local procedures below the OnRun of a poster run by id or through a codeunit variable
-/// below a local procedure and a library method (CD :248, CE :322, CF :396, CH :551, CI :632, CJ :710, CK :792).
-const UNGUARDED_COMMIT_DEPTHS: [usize; 5] = [1, 2, 3, 4, 7];
+const fn frames(depth: usize, runs: usize) -> CommitFrames {
+    CommitFrames { depth, runs }
+}
 
-/// The frame depths of an AL Commit() inside one guarded Codeunit.Run, each with the depth of the run's own commit that
-/// ends the next transaction: the poster of CD run guarded by a library method (SqCalledCommit.al CP :1186, 7 then 3),
-/// and run guarded inside a receipt poster run unguarded (CO :1112, 9 then 5).
-const GUARDED_COMMIT_DEPTHS: [(usize, usize); 2] = [(7, 3), (9, 5)];
+/// The frames of an AL Commit() outside any guarded run that the cells measure ending an insert's transaction, as
+/// (depth, run frames): (1, 0), in the test method's body (SqMixedAccess.al MA, SqEarlierCommit.al EA-EG); (2, 0), in a
+/// local procedure or a method of another codeunit (corpus PR 1713, commit 73d16905c, SqCalledCommit.al CA :28, CB :103,
+/// CG :473, CM :951); (3, 0), two local procedures down (CN :1032); (4, 0), three procedure calls down (CC :174); (4, 1), in
+/// a local procedure of the OnRun of a codeunit run by id below a library method (CL :880), in the OnRun of a codeunit run
+/// below a local procedure and a library method (CR :1334); (7, 1), two local procedures below the OnRun of a poster run
+/// by id or through a codeunit variable below a local procedure and a library method (CD :248, CE :322, CF :396, CH :551,
+/// CI :632, CJ :710, CK :792).
+const UNGUARDED_COMMIT_FRAMES: [CommitFrames; 6] = [
+    frames(1, 0),
+    frames(2, 0),
+    frames(3, 0),
+    frames(4, 0),
+    frames(4, 1),
+    frames(7, 1),
+];
 
-/// The frame depths of the own commit of one guarded Codeunit.Run with no Commit() of its own after the insert: run by a
-/// library method below a local procedure (SqCalledCommit.al CQ :1260).
-const GUARDED_RUN_END_DEPTHS: [usize; 1] = [3];
+/// The frames of an AL Commit() inside one guarded Codeunit.Run, each with the frames of the run's own commit that ends the
+/// next transaction: the poster of CD run guarded by a library method (SqCalledCommit.al CP :1186, (7, 1) then (3, 0)), and
+/// run guarded inside a receipt poster run unguarded (CO :1112, (9, 2) then (5, 1)).
+const GUARDED_COMMIT_FRAMES: [(CommitFrames, CommitFrames); 2] =
+    [(frames(7, 1), frames(3, 0)), (frames(9, 2), frames(5, 1))];
+
+/// The frames of the own commit of one guarded Codeunit.Run with no Commit() of its own after the insert: run by a library
+/// method below a local procedure (SqCalledCommit.al CQ :1260, (3, 0)).
+const GUARDED_RUN_END_FRAMES: [CommitFrames; 1] = [frames(3, 0)];
 
 fn failure_at(log: &[TxPoint]) -> Option<usize> {
     let last_body = log.iter().rposition(|p| p.kind == TxPointKind::BodyEnd)?;
@@ -366,7 +380,7 @@ impl CodeunitSequences {
     /// begun (CL, open at the Commit()) or ended (CR, CQ) between the insert and the Commit(), the sequence made in the
     /// failed test that way (CF), the failed test or a test that passes posting again (CJ, CK). Not measured: a
     /// Commit() in a handler or an event subscriber, in a guarded run that fails or in a guarded run inside another, or
-    /// at a frame depth no cell has; another builtin kind or run between the insert and the Commit(); another Page or
+    /// on frames no cell has (depth with run frames); another builtin kind or run between the insert and the Commit(); another Page or
     /// TestPage call or page type; a trigger other than a codeunit's OnRun, event subscriber, handler or page code
     /// inside a test body between the insert and the rollback but EG's PageHandler that only closes its page, and any
     /// frame entered between the test bodies then but the code of Microsoft's Test Runner and Permissions Mock apps

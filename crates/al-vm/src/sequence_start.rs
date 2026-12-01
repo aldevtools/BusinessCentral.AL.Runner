@@ -133,9 +133,9 @@ pub(crate) struct Notes {
     between_tests: bool,
     /// How many `[PageHandler]` frames are on the call stack (`side_code.rs`).
     page_handlers: u32,
-    /// Where in `tx_log` an AL Commit() or a guarded run committed, where it ran and at which frame depth
+    /// Where in `tx_log` an AL Commit() or a guarded run committed, where it ran and on which frames
     /// ([`Session::commit_place_at`]).
-    commit_places: HashMap<usize, (CommitPlace, usize)>,
+    commit_places: HashMap<usize, (CommitPlace, CommitFrames)>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
     tx_log: Option<Vec<TxPoint>>,
     /// The runner is one al-testrun `failed_test_runner_measured` names ([`Session::note_tx_ends`]).
@@ -216,6 +216,17 @@ pub enum CommitPlace {
     OneGuardedRun,
     /// Inside two or more guarded runs begun since the body began, or below a frame of an event subscriber.
     Other,
+}
+
+/// The frames on the call stack above the runner's when a commit ran ([`Session::commit_place_at`]): the count of them,
+/// and how many of them are the `OnRun` of a `Codeunit.Run` (the cells reach a depth with one such composition only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommitFrames {
+    /// The test method's own frame counted: 1 in its body.
+    pub depth: usize,
+    /// The frames among them that are a codeunit's `OnRun` trigger, entered by `Codeunit.Run` (guarded or not; the frame
+    /// of a guarded run's own commit is popped by then).
+    pub runs: usize,
 }
 
 /// The number sequences when a test codeunit's tests begin (after its OnRun), and which of them the session had
@@ -578,10 +589,9 @@ impl Session {
         self.access_notes.commit_places.clear();
     }
 
-    /// Where the commit at `at` in [`Session::tx_log`] by an AL Commit() or a guarded run ran, and how many frames were on
-    /// the call stack above the runner's then (the test method's own frame counted: 1 in its body); `None` when no such
-    /// commit is there.
-    pub fn commit_place_at(&self, at: usize) -> Option<(CommitPlace, usize)> {
+    /// Where the commit at `at` in [`Session::tx_log`] by an AL Commit() or a guarded run ran, and the frames on the call
+    /// stack above the runner's then; `None` when no such commit is there.
+    pub fn commit_place_at(&self, at: usize) -> Option<(CommitPlace, CommitFrames)> {
         self.access_notes.commit_places.get(&at).copied()
     }
 
@@ -628,14 +638,29 @@ impl Session {
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
         if let (true, CommitBy::Statement | CommitBy::GuardedRun, Some(log)) = (commit, by, &self.access_notes.tx_log) {
-            let depth = self.call_stack.len().saturating_sub(self.access_notes.body_base.0);
             let place = self.commit_place(by);
-            self.access_notes.commit_places.insert(log.len(), (place, depth));
+            self.access_notes
+                .commit_places
+                .insert(log.len(), (place, self.commit_frames()));
         }
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),
             false => TxPointKind::Rollback,
         });
+    }
+
+    /// The frames above the runner's now: how many, and how many of them are a codeunit's `OnRun`.
+    fn commit_frames(&self) -> CommitFrames {
+        let base = self.access_notes.body_base.0;
+        let program = &self.engine.program;
+        let runs = (self.frames.iter().zip(&self.call_stack).skip(base)).filter(|&(&object, frame)| {
+            let routine = &program.objects[object].routines[frame.routine];
+            routine.is_trigger && routine.name.eq_ignore_ascii_case("OnRun")
+        });
+        CommitFrames {
+            depth: self.call_stack.len().saturating_sub(base),
+            runs: runs.count(),
+        }
     }
 
     /// Where the running commit by `by` (an AL Commit() or the end of a guarded run, popped from the guarded runs by then)

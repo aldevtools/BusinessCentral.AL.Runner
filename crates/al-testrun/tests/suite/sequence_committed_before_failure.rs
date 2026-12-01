@@ -348,8 +348,9 @@ codeunit 50865 "P9 Library"
 // levels deep, CO :1112 the poster run guarded inside an unguarded run, CP :1186 the poster run guarded, CQ :1260 a
 // guarded run that inserts and commits only by its own end, CR :1334 inserted in a nested run, committed in the outer
 // OnRun. Each with the cell's frame depth at the Commit() (a local Post procedure and the library method above the
-// poster, CL's library method above the run). UG: a Commit() directly in the OnRun of a codeunit run by id (CR commits
-// directly in OnRun, CL runs by id), depth 2 as CA. GR: the guarded run of CP without a row and with the Commit() in the
+// poster, CL's library method above the run). UG: a Commit() directly in the OnRun of a codeunit run by id from the body
+// (CR commits directly in OnRun, CL runs by id), depth 2 with one run frame, which no cell measures (CA has depth 2 with
+// none): main's answer. GR: the guarded run of CP without a row and with the Commit() in the
 // run's OnRun at depth 2, which no cell measures: main's answer.
 const CALLED: &str = r#"
 codeunit 50810 "P9 Called"
@@ -482,7 +483,6 @@ fn a_commit_in_a_called_procedure_or_codeunit_run_of_the_cells_keeps_the_sequenc
             "C_CRReads",
             "C_COReads",
             "C_CLReads",
-            "C_UGReads",
         ] {
             kept(&o, test, "OBS cur=1 next=2", target.as_ref());
         }
@@ -492,12 +492,15 @@ fn a_commit_in_a_called_procedure_or_codeunit_run_of_the_cells_keeps_the_sequenc
         let r = row(&o, "C_CFReads");
         assert_eq!(r.2, Outcome::Fail("OBS cur=1 next=2".into()), "{r:?}");
         assert_eq!(r.3, ["sequence-after-failed-test"], "{r:?}");
-        let r = row(&o, "C_GRReads");
-        let newest = target.as_ref().is_some_and(|t| t.bc.major == 29);
-        assert!(
-            !r.3.contains(&ID) && (newest || not_run(&r.2, "number sequence")),
-            "{r:?}"
-        );
+        // GR and UG: no cell has their pair of depth and run frames, so main answers.
+        for test in ["C_GRReads", "C_UGReads"] {
+            let r = row(&o, test);
+            let newest = target.as_ref().is_some_and(|t| t.bc.major == 29);
+            assert!(
+                !r.3.contains(&ID) && (newest || not_run(&r.2, "number sequence")),
+                "{test}: {r:?}"
+            );
+        }
     }
 }
 
@@ -998,6 +1001,8 @@ codeunit 50894 "P9 Chain"
 }
 codeunit 50895 "P9 Chain Run" { trigger OnRun() var C: Codeunit "P9 Chain"; begin C.Down(2); end; }
 codeunit 50896 "P9 Chain Run Deeper" { trigger OnRun() var C: Codeunit "P9 Chain"; begin C.Down(3); end; }
+codeunit 50902 "P9 Run Commit" { trigger OnRun() begin Commit(); end; }
+codeunit 50903 "P9 Run Down 0" { trigger OnRun() var C: Codeunit "P9 Chain"; begin C.Down(0); end; }
 "#;
 
 /// One codeunit per chain: a test inserts, writes and runs `call`, a test writes and fails, the reader of `P9{cell}`.
@@ -1015,10 +1020,12 @@ codeunit {id} "P9 Depth {cell}"
     )
 }
 
-// The frames on the call stack at the Commit(), the test method's own counted, are the ones the cells measure
-// (SqCalledCommit.al CC :174 four, CD :248 seven): three procedure calls below the body (as CC) keep the sequence.
-// Four or five procedure calls below the body, or a Codeunit.Run whose OnRun calls down to four or five frames below the
-// body, are frame depths no cell has: main's answer.
+// The frames on the call stack at the Commit(), the test method's own counted, with how many of them are the OnRun of a
+// Codeunit.Run, are a pair the cells measure (SqCalledCommit.al CC :174 (4, 0), CD :248 (7, 1)): three procedure calls
+// below the body (as CC) keep the sequence. Four, five or six procedure calls below the body (D6: depth 7 with no run
+// frame), a Codeunit.Run whose OnRun calls down to four or five frames below the body, a Codeunit.Run whose OnRun commits
+// (U1: depth 2 with a run frame, as CA has it with none) and a Codeunit.Run into one procedure that commits (R2: depth 3
+// with a run frame) are pairs no cell has: main's answer.
 #[test]
 fn a_commit_deeper_than_the_cells_measure_keeps_mains_refusal_on_every_major() {
     let cells = [
@@ -1027,6 +1034,9 @@ fn a_commit_deeper_than_the_cells_measure_keeps_mains_refusal_on_every_major() {
         (50899, "D5", "C.Down(4)"),
         (50900, "R4", "Codeunit.Run(Codeunit::\"P9 Chain Run\")"),
         (50901, "R5", "Codeunit.Run(Codeunit::\"P9 Chain Run Deeper\")"),
+        (50904, "D6", "C.Down(5)"),
+        (50905, "U1", "Codeunit.Run(Codeunit::\"P9 Run Commit\")"),
+        (50906, "R2", "Codeunit.Run(Codeunit::\"P9 Run Down 0\")"),
     ];
     let src = cells
         .iter()
@@ -1036,7 +1046,7 @@ fn a_commit_deeper_than_the_cells_measure_keeps_mains_refusal_on_every_major() {
         let o = cells_on(&format!("{CHAINS}\n{src}"), target.as_ref());
         kept(&o, "C_D3Reads", "OBS cur=1 next=2", target.as_ref());
         let newest = target.as_ref().is_some_and(|t| t.bc.major == 29);
-        let served: Vec<&Row> = ["D4", "D5", "R4", "R5"]
+        let served: Vec<&Row> = ["D4", "D5", "R4", "R5", "D6", "U1", "R2"]
             .iter()
             .map(|cell| row(&o, &format!("C_{cell}Reads")))
             .filter(|r| r.3.contains(&ID) || !(newest || not_run(&r.2, "number sequence")))

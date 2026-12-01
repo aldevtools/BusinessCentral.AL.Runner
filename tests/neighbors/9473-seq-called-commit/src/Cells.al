@@ -509,7 +509,7 @@ codeunit 53125 "CL Run In Stretch"
     end;
 }
 
-// UG: CL with the Commit() directly in the OnRun (as CR commits).
+// UG: CL with the Commit() directly in the OnRun (as CR commits): depth 2 with one run frame, no cell: main's answer.
 codeunit 53126 "UG Commit In OnRun"
 {
     Subtype = Test;

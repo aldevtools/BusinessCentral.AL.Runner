@@ -1,10 +1,11 @@
 # key	entry	version
-D3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CC :174: three procedure calls below the body, frame depth 4; main refuses, BC 29: main answers the same)	27
-D6 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CD :248: frame depth 7, there with a Codeunit.Run in the chain, here procedures alone; the gate reads the depth, not the frame kinds; main refuses, BC 29: main answers the same)	27
-R3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CL :880, CR :1334: an unguarded Codeunit.Run in the chain, frame depth 4; main refuses, BC 29: main answers the same)	27
-D3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CC :174: three procedure calls below the body, frame depth 4; main refuses, BC 29: main answers the same)	28
-D6 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CD :248: frame depth 7, there with a Codeunit.Run in the chain, here procedures alone; the gate reads the depth, not the frame kinds; main refuses, BC 29: main answers the same)	28
-R3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CL :880, CR :1334: an unguarded Codeunit.Run in the chain, frame depth 4; main refuses, BC 29: main answers the same)	28
+D3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CC :174: three procedure calls below the body, frame depth 4 with no run frame; main refuses, BC 29: main answers the same)	27
+R3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CL :880, CR :1334: an unguarded Codeunit.Run in the chain, frame depth 4 with one run frame; main refuses, BC 29: main answers the same)	27
+D3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CC :174: three procedure calls below the body, frame depth 4 with no run frame; main refuses, BC 29: main answers the same)	28
+R3 Depth::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713 commit 73d16905c, SqCalledCommit.al CL :880, CR :1334: an unguarded Codeunit.Run in the chain, frame depth 4 with one run frame; main refuses, BC 29: main answers the same)	28
 # Keep main's answer on every major (no row): D4 and D5 (four and five procedure calls below the body, frame depths 5
-# and 6), R4 and R5 (a Codeunit.Run into a chain, frame depths 5 and 6), G5 (a guarded run begun in the body whose
-# OnRun commits at frame depth 5, its end at 1). No cell of SqCalledCommit.al has these depths.
+# and 6), D6 (six procedure calls, frame depth 7 with no run frame: CD has depth 7 only with one), U1 (a Codeunit.Run
+# from the body whose OnRun commits, depth 2 with one run frame: CA has depth 2 only with none), R2 (a Codeunit.Run into
+# one procedure that commits, depth 3 with one run frame), R4 and R5 (a Codeunit.Run into a chain, frame depths 5 and 6),
+# G5 (a guarded run begun in the body whose OnRun commits at frame depth 5, its end at 1). No cell of SqCalledCommit.al
+# has these pairs of depth and run frames.

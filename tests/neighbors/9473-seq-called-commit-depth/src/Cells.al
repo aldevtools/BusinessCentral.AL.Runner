@@ -1,5 +1,5 @@
-// Neighbors of fix round 6 of assumption sequence-committed-before-failure (al-testrun isolation/failed_test.rs
-// measured_commit): the frame depth of the Commit() that ends the insert's transaction. The cells of corpus PR 1713,
+// Neighbors of fix rounds 6 and 7 of assumption sequence-committed-before-failure (al-testrun isolation/failed_test.rs
+// measured_commit): the frame depth and the run frames of the Commit() that ends the insert's transaction. The cells of corpus PR 1713,
 // commit 73d16905c, SqCalledCommit.al measure the depths 1, 2, 3, 4 and 7 outside a guarded run (the test method's own
 // frame counted), 7 and 9 inside one guarded run. In each codeunit an earlier test makes the sequence and commits through
 // a chain, a test writes a row and fails, and the last test reads the sequence (its error text is the reading). Written
@@ -44,6 +44,25 @@ codeunit 53201 "Z Chain"
             Commit()
         else
             Down(Levels - 1);
+    end;
+}
+
+// A Commit() directly in the OnRun, and one procedure below it.
+codeunit 53206 "Z Run Commit"
+{
+    trigger OnRun()
+    begin
+        Commit();
+    end;
+}
+
+codeunit 53207 "Z Run Down 0"
+{
+    trigger OnRun()
+    var
+        C: Codeunit "Z Chain";
+    begin
+        C.Down(0);
     end;
 }
 
@@ -181,7 +200,7 @@ codeunit 53212 "D5 Depth"
     end;
 }
 
-// D6: six procedure calls below the body: depth 7 (CD has it with a Codeunit.Run in the chain).
+// D6: six procedure calls below the body: depth 7 with no Codeunit.Run (CD has depth 7 only with one): main's answer.
 codeunit 53213 "D6 Depth"
 {
     Subtype = Test;
@@ -333,5 +352,65 @@ codeunit 53217 "G5 Depth"
     procedure C_Reads()
     begin
         Error('OBS %1', L.State('ZG5'));
+    end;
+}
+
+// U1: Codeunit.Run from the body, the OnRun commits: depth 2 with one run frame (CA has depth 2 only with none): main's answer.
+codeunit 53218 "U1 Depth"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Makes()
+    begin
+        L.Make('ZU1');
+        Codeunit.Run(Codeunit::"Z Run Commit");
+        L.Put('U1-B2');
+    end;
+
+    [Test]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZU1-C1');
+        Error('B deliberate');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZU1'));
+    end;
+}
+
+// R2: Codeunit.Run into one procedure that commits: depth 3 with one run frame (CN has depth 3 only with none): main's answer.
+codeunit 53219 "R2 Depth"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Makes()
+    begin
+        L.Make('ZR2');
+        Codeunit.Run(Codeunit::"Z Run Down 0");
+        L.Put('R2-B2');
+    end;
+
+    [Test]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZR2-C1');
+        Error('B deliberate');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZR2'));
     end;
 }

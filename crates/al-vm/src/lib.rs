@@ -43,7 +43,7 @@ mod sequence_start;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{
-    CommitBy, CommitPlace, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind,
+    CommitBy, CommitFrames, CommitPlace, DataAccess, Interval, Reached, RefLoads, SequenceStart, TxPoint, TxPointKind,
 };
 pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
