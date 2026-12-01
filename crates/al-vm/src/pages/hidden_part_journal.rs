@@ -167,9 +167,6 @@ impl Session {
         if !self.has_source(st) {
             return Ok(Some("the host page has no source table"));
         }
-        if al_version::journal_temp_part_reads_after_refresh(self.engine.target.as_ref()).is_none() {
-            return Ok(Some("the probe of the journal shape did not measure this BC major"));
-        }
         let engine = self.engine();
         let page = page_of(&engine, st);
         let kinds = |kind: ir::ControlKind| page.controls.iter().enumerate().filter(move |(_, c)| c.kind == kind);
@@ -410,10 +407,10 @@ impl Session {
         if !one_part || self.journal_host_miss(st)?.is_some() {
             return Ok(None);
         }
-        let Some(temp_reads_again) = al_version::journal_temp_part_reads_after_refresh(self.engine.target.as_ref())
-        else {
-            return Ok(None);
-        };
+        let temp_reads_again = al_builtins::assumptions::inherited_in(
+            self.engine.target.as_ref(),
+            al_version::journal_temp_part_reads_after_refresh(self.engine.target.as_ref()),
+        );
         let Some((i, child)) = Self::open_parts_with_hidden(st).into_iter().next() else {
             return Ok(None);
         };

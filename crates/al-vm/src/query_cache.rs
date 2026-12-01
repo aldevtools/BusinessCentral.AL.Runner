@@ -750,8 +750,10 @@ impl Session {
 
     fn bulk_ends(&self) -> [Option<bool>; 3] {
         let target = self.engine.target.as_ref();
-        [BulkWrite::ModifyAll, BulkWrite::DeleteAll, BulkWrite::Truncate]
-            .map(|kind| al_version::bulk_commit_ends_cached_row(target, kind))
+        [BulkWrite::ModifyAll, BulkWrite::DeleteAll, BulkWrite::Truncate].map(|kind| {
+            al_version::bulk_commit_ends_cached_row(target, kind)
+                .map(|r| al_builtins::assumptions::inherited_in(target, r))
+        })
     }
 
     fn in_worker(&self) -> bool {

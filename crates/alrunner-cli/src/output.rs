@@ -192,8 +192,10 @@ pub fn summary_line(c: &Counts, no_data_note: bool) -> String {
     } else {
         String::new()
     };
+    // One line: the builds that ran on the values of another measured version (owner decision 2026-12-01).
+    let inherited = al_builtins::assumptions::inherited_summary().map_or_else(String::new, |l| format!("\n{l}"));
     format!(
-        "Tests: {} total, {} passed{flagged}, {} failed{}{still}, {} not run{}{}",
+        "Tests: {} total, {} passed{flagged}, {} failed{}{still}, {} not run{}{}{inherited}",
         c.total,
         c.pass,
         c.fail,

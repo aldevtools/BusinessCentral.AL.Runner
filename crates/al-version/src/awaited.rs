@@ -1,7 +1,7 @@
 //! Behavior that differs between BC versions in an open corpus probe, before a corpus bump pins it. Not a [`crate::Gate`]: a gate
 //! needs its `#if BCnnPLUS` guard in the pinned corpus (`tests/gate_completeness.rs`). When the bump pins the probe's file, that
-//! test fails until the function here becomes a gate. A major that the probe did not measure gets `None` (or `false` where the
-//! function answers whether a major is measured); no target means the newest behavior, as [`crate::has`] does, or `false` where the
+//! test fails until the function here becomes a gate. A version the probe did not measure inherits the nearest measured one ([`resolve_for`], owner decision 2026-12-01),
+//! except where the function answers whether a major is measured (`false`); no target means the newest behavior, as [`crate::has`] does, or `false` where the
 //! newest major is not measured.
 //!
 //! Behavior that differs between BC versions in an open corpus probe, before a bump pins its guard
@@ -9,17 +9,19 @@
 //! `journal_temp_part_reads_after_refresh`.
 
 use crate::Target;
+use crate::inherit::{Resolved, Span, resolve_for};
 
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
 /// once more after the host's refresh that follows an action, and runs OnAfterGetCurrRecord on its blank row when a host move
 /// emptied it and left it hidden (testpage/parts/HiddenPartJournalShape.al, the `#if BC29PLUS` guards of :540, :574, :608,
-/// :642 and :677): `Some(false)` on 27 and 28, `Some(true)` on 29.
-pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Option<bool> {
-    match target.map(|t| t.bc.major) {
-        Some(27 | 28) => Some(false),
-        Some(29) | None => Some(true),
-        Some(_) => None,
-    }
+/// :642 and :677): `false` on 27 and 28, `true` on 29.
+pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// Whether the test session under `al-runner test --no-client` (a web-service session: Microsoft's test runner called over
@@ -59,13 +61,14 @@ pub fn app_logo_jpeg_sizes_measured(target: Option<&Target>) -> bool {
 /// the record (`ir::Control::visible_row_field`; open corpus PR 1504, tests/al-language/pages/controls/VisibleExpressionSource.al,
 /// al-runner issue 8660): `Some(true)` on 29, where its Visible reads Yes whatever the row holds; `Some(false)` on 27 and 28,
 /// where a TestPage's OpenEdit, OpenView or OpenNew of the page raises "The identifier '<field>' could not be found."
-/// (the probe's `#if not BC29PLUS` tests); `None` on a major the probe did not measure.
-pub fn visible_names_row_field_reads_yes(target: Option<&Target>) -> Option<bool> {
-    match target.map(|t| t.bc.major) {
-        Some(27 | 28) => Some(false),
-        Some(29) | None => Some(true),
-        Some(_) => None,
-    }
+/// (the probe's `#if not BC29PLUS` tests); a major the probe did not measure inherits the nearest one below it.
+pub fn visible_names_row_field_reads_yes(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// A bulk write of a table that a commit carried (al-runner issue 8467, [`bulk_commit_ends_cached_row`]).
@@ -81,19 +84,21 @@ pub enum BulkWrite {
 /// background-tasks/BgTaskQueryCache.al:7035 ModifyAll, :7042 DeleteAll; the cells tell the minors apart at run time, which the
 /// preprocessor cannot): `Some(true)` on 27.5, 28.5 and 29.0 (the corpus CI), `Some(false)` on 29.1 (a local container). A
 /// Truncate has no cell (after it, a ModifyAll of the row made the worker's read wait on a lock on the local container): `None`.
-/// On every other minor, and with no target, `None`.
-pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> Option<bool> {
-    match (target.map(|t| (t.bc.major, t.bc.minor)), kind) {
-        (_, BulkWrite::Truncate) => None,
-        (Some((27, 5) | (28, 5) | (29, 0)), _) => Some(true),
-        (Some((29, 1)), _) => Some(false),
-        _ => None,
-    }
+/// An unmeasured minor inherits the nearest measured one at or below it; no target is the newest.
+pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> Option<Resolved<bool>> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::minor(27, 5), true),
+        (Span::minor(28, 5), true),
+        (Span::minor(29, 0), true),
+        (Span::minor(29, 1), false),
+    ];
+    (kind != BulkWrite::Truncate).then(|| resolve_for(TABLE, target, 0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Source;
 
     fn target(v: &str) -> Target {
         Target::for_bc(crate::BcVersion::parse(v).unwrap())
@@ -101,43 +106,46 @@ mod tests {
 
     #[test]
     fn the_journal_temp_part_read_follows_the_measured_majors() {
-        assert_eq!(
-            journal_temp_part_reads_after_refresh(Some(&target("27.5"))),
-            Some(false)
-        );
-        assert_eq!(
-            journal_temp_part_reads_after_refresh(Some(&target("28.5"))),
-            Some(false)
-        );
-        assert_eq!(journal_temp_part_reads_after_refresh(Some(&target("29.0"))), Some(true));
-        assert_eq!(journal_temp_part_reads_after_refresh(None), Some(true));
-        assert_eq!(journal_temp_part_reads_after_refresh(Some(&target("30.0"))), None);
+        let at = |v: &str| journal_temp_part_reads_after_refresh(Some(&target(v)));
+        assert_eq!((at("27.5").value, at("27.5").source), (false, Source::Measured));
+        assert_eq!(at("28.5").value, false);
+        assert_eq!((at("29.0").value, at("29.0").source), (true, Source::Measured));
+        let none = journal_temp_part_reads_after_refresh(None);
+        assert_eq!((none.value, none.source), (true, Source::Measured));
+        let r = at("30.0");
+        assert_eq!((r.value, r.source.is_inherited()), (true, true));
+    }
+
+    #[test]
+    fn the_visible_row_field_read_inherits_the_nearest_major() {
+        let r = visible_names_row_field_reads_yes(Some(&target("30.0")));
+        assert_eq!((r.value, r.source.is_inherited()), (true, true));
+        assert_eq!(visible_names_row_field_reads_yes(Some(&target("28.5"))).value, false);
     }
 
     #[test]
     fn the_bulk_commit_of_the_query_cache_follows_the_measured_minors() {
         use BulkWrite::*;
+        let at = |v: &str, kind| bulk_commit_ends_cached_row(Some(&target(v)), kind).unwrap();
         for kind in [ModifyAll, DeleteAll] {
             for v in ["27.5", "28.5", "29.0"] {
                 assert_eq!(
-                    bulk_commit_ends_cached_row(Some(&target(v)), kind),
-                    Some(true),
+                    (at(v, kind).value, at(v, kind).source),
+                    (true, Source::Measured),
                     "{v} {kind:?}"
                 );
             }
             assert_eq!(
-                bulk_commit_ends_cached_row(Some(&target("29.1")), kind),
-                Some(false),
-                "{kind:?}"
+                (at("29.1", kind).value, at("29.1", kind).source),
+                (false, Source::Measured)
             );
-            for v in ["27.0", "28.4", "29.2", "30.0"] {
-                assert_eq!(
-                    bulk_commit_ends_cached_row(Some(&target(v)), kind),
-                    None,
-                    "{v} {kind:?}"
-                );
+            // An unmeasured minor takes the nearest measured one at or below it, the oldest when it is older than all.
+            for (v, ends) in [("27.0", true), ("28.4", true), ("29.2", false), ("30.0", false)] {
+                assert_eq!(at(v, kind).value, ends, "{v} {kind:?}");
+                assert!(at(v, kind).source.is_inherited(), "{v} {kind:?}");
             }
-            assert_eq!(bulk_commit_ends_cached_row(None, kind), None);
+            let none = bulk_commit_ends_cached_row(None, kind).unwrap();
+            assert_eq!((none.value, none.source), (false, Source::Measured));
         }
         for v in ["27.5", "28.5", "29.0", "29.1"] {
             assert_eq!(bulk_commit_ends_cached_row(Some(&target(v)), Truncate), None, "{v}");

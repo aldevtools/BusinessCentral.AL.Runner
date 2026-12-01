@@ -21,13 +21,19 @@ const GUID_NET8: &str =
 const GUID_NET10: &str =
     "xs:string;System.Guid, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e";
 
-/// The type tag of a Guid column for BC `major`; another major is not pinned.
-pub(crate) fn guid_type(major: u16) -> Option<&'static str> {
-    match major {
-        27 | 28 => Some(GUID_NET8),
-        29 => Some(GUID_NET10),
-        _ => None,
-    }
+/// The type tag of a Guid column for BC `major`: the .NET of its service tier, measured on 27, 28 and 29; a major no cell
+/// measured takes the nearest measured one's (a flagged pass, `al_builtins::assumptions::inherited`).
+pub(crate) fn guid_type(major: u16) -> &'static str {
+    use al_version::{Key, Span};
+    const TABLE: &[(Span, &str)] = &[
+        (Span::major(27), GUID_NET8),
+        (Span::major(28), GUID_NET8),
+        (Span::major(29), GUID_NET10),
+    ];
+    al_builtins::assumptions::inherited(
+        format_args!("{major}"),
+        al_version::resolve(TABLE, Key::new(major, 0, 0)),
+    )
 }
 
 /// The type tag of a column declared on a table field of type `ty` (the type the schema lists when no row is written).
@@ -40,12 +46,12 @@ pub(crate) fn declared(ty: &RtType, major: u16) -> Option<&'static str> {
         RtType::Date | RtType::Time | RtType::DateTime => Some("xs:dateTime"),
         RtType::Duration => Some("xs:string"),
         RtType::BigInteger => Some("xs:long"),
-        RtType::Guid => guid_type(major),
+        RtType::Guid => Some(guid_type(major)),
         // An Option or Enum field: the member name (Y60SaveAsXmlNoRow.al Columns_TableFields_NoRow `KindC`, `CatC`).
         RtType::Option(_) | RtType::Enum(_) => Some("xs:string"),
         // A Media or MediaSet field: the Guid type (al-language-onprem/reports/dataset/Y67SaveAsXmlColumns.al:388
         // Columns_MediaAndMediaSet `PicC`, `PicsC`, with no row and with a row).
-        RtType::Library(LibraryKind::Media | LibraryKind::MediaSet) => guid_type(major),
+        RtType::Library(LibraryKind::Media | LibraryKind::MediaSet) => Some(guid_type(major)),
         _ => None,
     }
 }
@@ -211,7 +217,7 @@ pub(crate) fn of_value(value: &Value, major: u16) -> Option<(&'static str, DataF
         }
         Value::Duration(_) => ("xs:string", DataFileText::Same),
         Value::BigInteger(_) => ("xs:long", DataFileText::Same),
-        Value::Guid(_) => (guid_type(major)?, DataFileText::Same),
+        Value::Guid(_) => (guid_type(major), DataFileText::Same),
         _ => return None,
     })
 }
@@ -270,7 +276,8 @@ mod tests {
             "msdata:DataType=\"System.Guid, System.Private.CoreLib, Version=8.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e\" type=\"xs:string\""
         );
         assert!(element_attributes(of_value(&g, 29).unwrap().0).contains("Version=10.0.0.0"));
-        assert!(of_value(&g, 30).is_none());
+        // A major no cell measured takes the nearest one's (BC 29: .NET 10).
+        assert!(element_attributes(of_value(&g, 30).unwrap().0).contains("Version=10.0.0.0"));
         assert_eq!(declared(&RtType::BigInteger, 29), Some("xs:long"));
         assert_eq!(text(&Value::Duration(5)), "<same>");
     }

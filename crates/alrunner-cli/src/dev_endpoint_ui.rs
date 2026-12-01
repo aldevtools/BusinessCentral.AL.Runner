@@ -5,24 +5,24 @@ use al_testrun::runtime::TestResult;
 
 /// Whether the session answers unhandled UI on BC `major` when `--dev-endpoint-ui` is given (`on`), as
 /// `al_version::dev_endpoint_answers_unhandled_ui` says the dev-endpoint test runner does: where it fails such a call as
-/// Microsoft's Test Runner app does, the flag changes nothing (with a note on stderr); where it was not measured, the flag
-/// is refused.
-pub fn for_major(on: bool, major: u16) -> Result<bool, String> {
+/// Microsoft's Test Runner app does, the flag changes nothing (with a note on stderr); where it was not measured, the nearest
+/// measured version's answer is used.
+pub fn for_major(on: bool, major: u16) -> bool {
     if !on {
-        return Ok(false);
+        return false;
     }
-    match al_version::dev_endpoint_answers_unhandled_ui(major) {
-        Some(true) => Ok(true),
-        Some(false) => {
-            eprintln!(
-                "note: --dev-endpoint-ui changes nothing on BC {major}: its dev-endpoint test runner also fails a UI call that no handler takes"
-            );
-            Ok(false)
-        }
-        None => Err(format!(
-            "--dev-endpoint-ui: what the dev-endpoint test runner of BC {major} does with a UI call that no handler takes is not measured; pick a measured version with --bc-version (see the manual, Writing tests), or run without the flag"
-        )),
+    let answers = al_version::dev_endpoint_answers_unhandled_ui(major);
+    if answers.source.is_inherited() {
+        eprintln!(
+            "note: --dev-endpoint-ui on BC {major}: the dev-endpoint test runner of this version is not measured, the answer of the nearest measured version is used (a pass that reads it is flagged)"
+        );
     }
+    if !answers.value {
+        eprintln!(
+            "note: --dev-endpoint-ui changes nothing on BC {major}: its dev-endpoint test runner also fails a UI call that no handler takes"
+        );
+    }
+    answers.value
 }
 
 /// One `warning:` line per answered UI call, naming the test, the call and the answer, in the order of the results.
@@ -104,12 +104,12 @@ mod tests {
 
     #[test]
     fn the_flag_answers_only_on_the_measured_major_that_answers() {
-        assert_eq!(for_major(false, 29), Ok(false));
-        assert_eq!(for_major(true, 27), Ok(false));
-        assert_eq!(for_major(true, 28), Ok(true));
-        assert_eq!(for_major(true, 29), Ok(true));
-        assert!(for_major(true, 30).unwrap_err().contains("not measured"));
-        assert!(for_major(true, 26).is_err());
+        assert_eq!(for_major(false, 29), false);
+        assert_eq!(for_major(true, 27), false);
+        assert_eq!(for_major(true, 28), true);
+        assert_eq!(for_major(true, 29), true);
+        assert_eq!(for_major(true, 30), true);
+        assert_eq!(for_major(true, 26), false);
     }
 
     #[test]
