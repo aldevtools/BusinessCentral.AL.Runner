@@ -8,6 +8,7 @@
 //!   [`BY_RUNNER`]: not a pass, a failure or a refusal. BC's own result has no row; listing it is reporting (ADR-009).
 //! - Any other method without an outcome is a bug of the runner: not run, with [`INTERNAL`].
 //!
+//! A cancelled run starts no further test (`run.rs`): the tests it did not start have no row, as before.
 //! A codeunit whose OnRun raised in the Test Runner app's shape has no rows by design (`Scratch::no_rows`, ADR-055).
 //!
 //! [`filled`] does the same for a codeunit whose whole result is missing. Entry points: `accounted`, `filled`.
@@ -36,7 +37,7 @@ fn has_row(done: &[(String, Outcome)], name: &str) -> bool {
 
 /// `done` with a row for every test of `u` (`run_only` keeps) that has none.
 pub(super) fn accounted(lowered: &Lowered, u: &Unit, mut done: UnitOutcomes) -> UnitOutcomes {
-    if u.execute || done.5.no_rows {
+    if u.execute || done.5.no_rows || crate::events::cancelled() {
         return done;
     }
     let halted = crate::events::halted();
