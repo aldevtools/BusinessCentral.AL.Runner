@@ -374,6 +374,7 @@ impl Report {
                     Outcome::Pass => "pass",
                     Outcome::Fail(_) => "fail",
                     Outcome::NotRun(_) => "not run",
+                    Outcome::Skipped(_) => "skipped",
                 };
                 TestResult {
                     suite: 0,
