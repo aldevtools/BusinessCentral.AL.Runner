@@ -345,8 +345,6 @@ impl Session {
         let page_ext = o.kind == al_ir::ObjKind::PageExtension;
         self.alias_any(f)?;
         let globals = f.instance.borrow().globals.clone();
-        let bound = self.clear_all_bound_globals(&globals, &keep, true)?;
-        let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
         let site = crate::clear_shared_codeunit::ClearAllSite {
             instance: &f.instance,
             object: f.object,
@@ -354,6 +352,14 @@ impl Session {
             locals: &f.locals,
             globals: &globals,
         };
+        // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
+        let in_place: Vec<usize> = keep
+            .iter()
+            .copied()
+            .chain(self.bound_temp_stores(object, &site, &keep))
+            .collect();
+        let bound = self.clear_all_bound_globals(&globals, &in_place, true)?;
+        let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
         keep.extend(self.clear_all_in_place(object, &site, &keep)?);
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
         let fresh = self.cleared_slot_defaults(&o.globals);
