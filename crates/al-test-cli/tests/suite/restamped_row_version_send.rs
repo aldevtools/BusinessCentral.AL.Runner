@@ -474,7 +474,12 @@ codeunit 69942 "RF Tests"
 fn a_flowfield_over_the_row_version_keeps_mains_stored_value() {
     let target = al_version::Target::for_bc(al_version::BcVersion::parse("28.5").unwrap());
     let out = al_testkit::outcomes_in_with(FLOWFIELD_SRC, "RF Tests", |e| e.target = Some(target));
-    let of = |name: &str| out.iter().find(|(n, _)| n == name).map(|(_, o)| o.clone()).expect("the test ran");
+    let of = |name: &str| {
+        out.iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, o)| o.clone())
+            .expect("the test ran")
+    };
     for (name, text) in [
         ("OtherSentFirst", "max differs from the read"),
         ("ModifiedWhileUnsent", "max differs from the read"),
@@ -482,6 +487,10 @@ fn a_flowfield_over_the_row_version_keeps_mains_stored_value() {
         // CalcFields before any Get: main's FlowField reads 0 here and the Get shows the stored value; head gives main's result.
         ("CalcFieldsFirstThenGet", "max differs from the read"),
     ] {
-        assert!(matches!(of(name), Outcome::Fail(ref r) if r.contains(text)), "{name}: {:?}", of(name));
+        assert!(
+            matches!(of(name), Outcome::Fail(ref r) if r.contains(text)),
+            "{name}: {:?}",
+            of(name)
+        );
     }
 }
