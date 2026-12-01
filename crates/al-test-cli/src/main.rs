@@ -15,10 +15,11 @@ use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
 use al_test_cli::{
-    cell_report, config, corpus, deps, drift, explain, insight, not_passing, oracle, output, pin, report,
-    runner::Runner, runtime, select, target, work,
+    awaiting_pending, awaiting_remove, cell_report, config, corpus, deps, drift, explain, insight, not_passing, oracle,
+    output, pass_loss, pin, report, runner::Runner, runtime, select, target, work,
 };
 use al_testrun::report_render::RenderHost;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -310,6 +311,9 @@ fn awaiting_assumptions(
         let p = awaiting::presence(&pin, &e.awaiting).map_err(|r| format!("assumption `{}`: {r}", e.id))?;
         list.push((e, p));
     }
+    let pending_path =
+        std::env::var_os("AL_AWAITING_PENDING_FILE").map_or_else(|| root.join(awaiting_pending::PATH), PathBuf::from);
+    let pending_file = awaiting_pending::Pending::parse(&read(&pending_path)?)?;
     if args.summary {
         let oracle = oracle_case_ids(oracle_path, versions)?;
         let mut lacking = std::collections::BTreeMap::new();
@@ -322,7 +326,11 @@ fn awaiting_assumptions(
         }
         println!(
             "{}",
-            awaiting::summary(&list, |e| lacking.get(e.id).copied().unwrap_or(0))
+            awaiting::summary(
+                &list,
+                |e| lacking.get(e.id).copied().unwrap_or(0),
+                |e| pending_file.ids.contains(e.id)
+            )
         );
         return Ok(ExitCode::SUCCESS);
     }
@@ -348,7 +356,8 @@ fn awaiting_assumptions(
     }
     if landed.is_empty() {
         println!("awaiting assumptions: {}, none with its corpus pin landed", list.len());
-        return Ok(ExitCode::SUCCESS);
+        let failed = pending_ratchet(args, &pending_path, &pending_file, &cfg.corpus_commit, &BTreeSet::new())?;
+        return Ok(ExitCode::from(u8::from(failed)));
     }
     // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
     let mut codeunits: Vec<u32> = landed
@@ -376,17 +385,117 @@ fn awaiting_assumptions(
     println!();
     let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
+    let mut pending = BTreeSet::new();
+    let mut texts = None;
     for (e, keys, compiles) in &landed {
         let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &run.join(", "));
-        if matches!(v, awaiting::Verdict::NoOracleCase { .. }) {
-            eprintln!("{m}");
-        } else {
+        match &v {
+            awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
+            awaiting::Verdict::PendingServe { .. } => {
+                println!("{m}");
+                pending.insert(e.id.to_string());
+            }
+            awaiting::Verdict::Remove { .. } => {
+                let texts = match &mut texts {
+                    Some(t) => t,
+                    None => texts.insert(awaiting_remove::texts(root)?),
+                };
+                failed |= remove(args, root, e, &m, texts)?;
+                continue;
+            }
+            _ => println!("{m}"),
+        }
+        failed |= v.blocks();
+    }
+    failed |= pending_ratchet(args, &pending_path, &pending_file, &cfg.corpus_commit, &pending)?;
+    Ok(ExitCode::from(u8::from(failed)))
+}
+
+/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`): with `--apply-removals` and an
+/// automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>` per file; else it prints
+/// the edits and why the tool does not apply them. Whether the check fails.
+fn remove(
+    args: &Args,
+    root: &Path,
+    e: &al_test_cli::awaiting::Entry,
+    m: &str,
+    texts: &[(PathBuf, String)],
+) -> Result<bool, String> {
+    let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
+    let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
+    match (awaiting_remove::plan(e, variant, texts), args.apply_removals) {
+        (awaiting_remove::Plan::Auto(edits), true) => {
+            println!(
+                "assumption `{}`: the pin landed: removed by the bump tool (ADR-081)",
+                e.id
+            );
+            for p in awaiting_remove::apply(root, &edits)? {
+                println!("  applied: {}", p.display());
+            }
+            Ok(false)
+        }
+        (plan, _) => {
             println!("{m}");
-            failed = true;
+            for edit in awaiting_remove::edits(e, variant, texts) {
+                println!("  edit: {edit}");
+            }
+            match plan {
+                awaiting_remove::Plan::Auto(_) => {
+                    println!("  the bump tool removes it by itself: run with --apply-removals")
+                }
+                awaiting_remove::Plan::Manual(why) => {
+                    println!("  the bump tool cannot remove it by itself; apply the edits by hand:");
+                    why.iter().for_each(|w| println!("  cannot: {w}"));
+                }
+            }
+            Ok(true)
         }
     }
-    Ok(ExitCode::from(u8::from(failed)))
+}
+
+/// ADR-081: `metrics/awaiting-pending.txt` against the entries serving pending now (`pending`) at corpus pin `pin`.
+/// With `--update-awaiting-pending` it rewrites the file (an id is added only at a new pin); else it prints each
+/// problem. Whether the check fails.
+fn pending_ratchet(
+    args: &Args,
+    path: &Path,
+    file: &awaiting_pending::Pending,
+    pin: &str,
+    pending: &BTreeSet<String>,
+) -> Result<bool, String> {
+    if args.update_awaiting_pending {
+        let new = awaiting_pending::update(file, pin, pending)?;
+        std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!(
+            "{}: {} serving pending at corpus pin {pin}",
+            path.display(),
+            new.ids.len()
+        );
+        return Ok(false);
+    }
+    let problems = awaiting_pending::check(file, pin, pending);
+    for p in &problems {
+        println!("{p}");
+    }
+    Ok(!problems.is_empty())
+}
+
+/// The pass-loss input of BC major `major` (ADR-081 decision 1): the old pin's report (`--pass-loss-before`) and the
+/// assumptions the new pin contradicts, the BLOCK verdicts of the bump's awaiting run (`--pass-loss-awaiting`; without
+/// it none, so every lost flagged pass blocks). `None` without `--pass-loss-before`.
+fn pass_loss_before(args: &Args, major: u16) -> Result<Option<pass_loss::Before>, String> {
+    let Some(file) = &args.pass_loss_before else {
+        return Ok(None);
+    };
+    let before = pass_loss::Before::parse(&read(&per_version(file, major, true))?)?;
+    let contradicted = match &args.pass_loss_awaiting {
+        Some(a) => al_test_cli::awaiting::contradicted(&read(a)?),
+        None => Default::default(),
+    };
+    Ok(Some(before.contradicted_by_pin(contradicted)))
 }
 
 /// The cases of an oracle file of `format`.
@@ -417,7 +526,10 @@ fn oracle_case_ids(oracle_path: &Path, versions: &[&config::VersionEntry]) -> Re
 /// `--list-changes REV`: how each not-passing list changed against REV, as Markdown (ADR-065, owner decision 2: a line
 /// added for a case REV's oracle had is a regression the owner approves in review). Exit 1 when there is one; exit 3 when
 /// a line was added to a strict list (`strict_not_run.rs`), which may only shrink; exit 4 when the corpus rename map sends
-/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2).
+/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2). ADR-081: exit 3 also when
+/// `metrics/awaiting-pending.txt` gained an id at the same pin; exit 5 when, with `--pass-loss-before`, a line was added
+/// for a pass the pin does not show wrong; exit 6 when a line was added for a case REV's oracle had while the corpus
+/// pin moves.
 fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String> {
     let oracle_path = args.oracle.clone().unwrap_or_else(|| root.join("oracle/oracle.toml"));
     let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
@@ -425,7 +537,11 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     let oracle_dir = oracle_path.parent().unwrap_or(root);
     let mut changes = Vec::new();
     let mut carries = std::collections::BTreeMap::new();
+    // ADR-081: with --pass-loss-before, the old pin's flagged passes per major tell the true passes among the lines
+    // added for cases the base oracle had.
+    let mut true_lost = Vec::new();
     for v in &cfg.versions {
+        let before = pass_loss_before(args, v.major)?;
         // ADR-065 amendment 1: the base lists in head keys, through the corpus rename map and app moves.
         let carry = base.carry(root, &cfg, oracle_dir, v.major, None)?;
         let lists =
@@ -435,17 +551,23 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
             let mut ids = base.oracle_ids(v.major, suite)?;
             let carried = carry.of(suite).cloned().unwrap_or_default();
             ids.extend(carried.known);
-            changes.push(not_passing::list_change(
-                rel,
-                &now,
-                &base.list(rel)?,
-                &carried.listed,
-                &ids,
-            ));
+            let change = not_passing::list_change(rel, &now, &base.list(rel)?, &carried.listed, &ids);
+            if let Some(b) = &before {
+                let lost = pass_loss::blocking(suite, &change.accepted_regressions, b);
+                true_lost.extend(lost.into_iter().map(|c| format!("{rel}: {} {}", c.codeunit, c.name)));
+            }
+            changes.push(change);
         }
         carries.insert(v.major, carry);
     }
     print!("{}", not_passing::render_changes(rev, &changes));
+    if !true_lost.is_empty() {
+        println!(
+            "\n### Lines added for true passes of the old pin ({}): a true pass never becomes failed or not run (ADR-081 decision 1b)\n",
+            true_lost.len()
+        );
+        true_lost.iter().for_each(|l| println!("- {l}"));
+    }
     // ADR-065 amendment 1, item 2: a passing case the map sends to a key no head oracle has makes the bump red. Exit 4.
     let lost: Vec<String> = cfg
         .versions
@@ -487,12 +609,42 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
             added.iter().for_each(|c| println!("- {} {}", c.codeunit, c.name));
         }
     }
+    // ADR-081 decision 2: metrics/awaiting-pending.txt gains an id only at a new pin (exit 3 as a strict list).
+    grown |= awaiting_pending_grown(root, &base)?;
     let accepted = changes.iter().any(|c| !c.accepted_regressions.is_empty());
+    // ADR-081 decision 1b: a pull request that moves the corpus pin adds lines only for cases new in the oracle. Exit 6.
+    let pin_moves = accepted && !base.keeps_corpus_pin(&cfg)?;
+    if pin_moves {
+        println!(
+            "\n### Lines added for cases the base oracle had while the corpus pin moves: a bump never takes a lost pass; \
+             a false pass is shut off in a pull request of its own with the owner's OK (ADR-081 decision 1b)"
+        );
+    }
     Ok(ExitCode::from(match (grown, lost.is_empty()) {
+        _ if !true_lost.is_empty() => 5,
+        _ if pin_moves => 6,
         (true, _) => 3,
         (false, false) => 4,
         (false, true) => u8::from(accepted),
     }))
+}
+
+/// Whether `metrics/awaiting-pending.txt` gained an id against `base` while its pin stayed (`awaiting_pending::update`
+/// refuses that, ADR-081 decision 2); prints the ids. A base without the file adds nothing to check.
+fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) -> Result<bool, String> {
+    use awaiting_pending::{PATH, Pending};
+    let Some(was) = base.show(PATH)? else {
+        return Ok(false);
+    };
+    let was = Pending::parse(&was)?;
+    let now = Pending::parse(&read(&root.join(PATH))?)?;
+    match awaiting_pending::update(&was, &now.pin, &now.ids) {
+        Ok(_) => Ok(false),
+        Err(e) => {
+            println!("\n### {e}\n");
+            Ok(true)
+        }
+    }
 }
 
 /// The not-passing list at `path`, empty when the file does not exist.
@@ -1791,6 +1943,7 @@ fn run_version_inner(
                     outcome: rt.outcome_in(suite, &c.id),
                     bc_failed: c.bc_failed,
                     marks: rt.assumptions_in(suite, &c.id).iter().map(|a| a.info().id).collect(),
+                    area: cu.area.clone(),
                 });
             }
         };
@@ -2120,6 +2273,16 @@ fn check_lists(
                     .area_of(cu)
                     .map(str::to_string))
             );
+            if let Some(before) = pass_loss_before(args, t.major)? {
+                // ADR-081: the old pin's flagged passes and the assumptions the pin contradicts tell the blocking
+                // losses among the regressions.
+                let area_of = |cu| t.index.area_of(cu).map(str::to_string);
+                let (lost, table) = pass_loss::table(&t.label, t.suite.as_deref(), &c.regressions, &before, &area_of);
+                println!("{table}");
+                // ADR-081 decision 1b: a pass the pin does not show wrong never becomes failed or not run, also under
+                // --no-ratchet.
+                failed |= lost > 0;
+            }
         }
         if args.no_ratchet {
             continue;
