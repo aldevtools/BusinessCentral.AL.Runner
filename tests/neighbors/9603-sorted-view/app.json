@@ -1,0 +1,17 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-96030000a001",
+  "name": "Neighbors 9603 a SourceTableView sorting on the page-with-code shape",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 83380, "to": 83399 },
+    { "from": 83640, "to": 83649 },
+    { "from": 83820, "to": 83829 },
+    { "from": 84600, "to": 84627 },
+    { "from": 84960, "to": 84972 }
+  ],
+  "dependencies": []
+}

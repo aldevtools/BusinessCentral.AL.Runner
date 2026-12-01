@@ -38,9 +38,6 @@ fn shape(lowered: &Lowered, memo: usize) -> bool {
     let objs = &lowered.program.objects;
     let obj = &objs[memo];
     // `RtType::Enum` holds the enum's object index. The probe's enums have no enumextension in the run.
-    let extension_of =
-        |e: &al_ir::Object, x: &al_ir::Object| x.is_kind(al_ir::ObjKind::EnumExtension) && x.extends_id == e.id;
-    let unextended = |e: &al_ir::Object| objs.iter().filter(|x| extension_of(e, x)).count() == 0;
     // The enum's Extensible property: `Some(text)` when declared.
     let extensible = |e: &al_ir::Object| {
         (e.properties.iter().find(|(n, _)| n.eq_ignore_ascii_case("Extensible")))
@@ -50,7 +47,7 @@ fn shape(lowered: &Lowered, memo: usize) -> bool {
     let own_list = |ty: &RtType| match ty {
         RtType::List(e) => match **e {
             RtType::Enum(e) => (objs.get(e as usize))
-                .filter(|e| e.is_kind(al_ir::ObjKind::Enum) && e.app == obj.app && unextended(e))
+                .filter(|o| o.is_kind(al_ir::ObjKind::Enum) && o.app == obj.app && !objs.enum_extended(e as usize))
                 .map(extensible),
             _ => None,
         },

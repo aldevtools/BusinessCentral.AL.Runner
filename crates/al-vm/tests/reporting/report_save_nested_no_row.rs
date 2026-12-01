@@ -254,6 +254,91 @@ report 51073 "SN Other Empty View"
     rendering { layout(L) { Type = Word; LayoutFile = 'SnOtherEmptyView.docx'; } }
 }
 
+report 51074 "SN Rdlc No Rows"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
+            trigger OnPreDataItem() begin CurrReport.Break(); end;
+        }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = 'Sn51074.rdl'; } }
+}
+
+report 51075 "SN Rdlc Rows"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
+            
+        }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = 'Sn51075.rdl'; } }
+}
+
+report 51076 "SN Rdlc View Empty"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = filter('1&2'));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
+            
+        }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = 'Sn51076.rdl'; } }
+}
+
+report 51077 "SN Rdlc Skip"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } }
+            trigger OnAfterGetRecord() begin CurrReport.Skip(); end;
+        }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = 'Sn51077.rdl'; } }
+}
+
+report 51078 "SN Rdlc Three"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = L;
+    dataset
+    {
+        dataitem(P; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(PNum; Number) { }
+            dataitem(C; Integer) { DataItemTableView = where(Number = const(1)); column(CNum; Number) { } dataitem(G; Integer) { DataItemTableView = where(Number = const(1)); column(GNum; Number) { } } }
+            trigger OnPreDataItem() begin CurrReport.Break(); end;
+        }
+    }
+    rendering { layout(L) { Type = RDLC; LayoutFile = 'Sn51078.rdl'; } }
+}
+
 codeunit 51067 "SN Tests"
 {
     // The answer, whether the stream holds anything, and the error the save left.
@@ -306,6 +391,14 @@ codeunit 51067 "SN Tests"
     procedure ThreeHtmlStatement(): Text begin exit(Statement(Report::"SN Three No Rows", ReportFormat::Html)); end;
     procedure ViewEmptyWord(): Text begin exit(Used(Report::"SN View Empty", ReportFormat::Word)); end;
     procedure TableEmptyHtml(): Text begin NoRow(); exit(SavedAs(Report::"SN Table Empty", ReportFormat::Html)); end;
+    procedure RdlcPdf(): Text begin exit(Used(Report::"SN Rdlc No Rows", ReportFormat::Pdf)); end;
+    procedure RdlcWord(): Text begin exit(Used(Report::"SN Rdlc No Rows", ReportFormat::Word)); end;
+    procedure RdlcPdfStatement(): Text begin exit(Statement(Report::"SN Rdlc No Rows", ReportFormat::Pdf)); end;
+    procedure RdlcWordStatement(): Text begin exit(Statement(Report::"SN Rdlc No Rows", ReportFormat::Word)); end;
+    procedure RdlcRowsPdf(): Text begin exit(Used(Report::"SN Rdlc Rows", ReportFormat::Pdf)); end;
+    procedure RdlcViewEmptyPdf(): Text begin exit(Used(Report::"SN Rdlc View Empty", ReportFormat::Pdf)); end;
+    procedure RdlcSkipPdf(): Text begin exit(Used(Report::"SN Rdlc Skip", ReportFormat::Pdf)); end;
+    procedure RdlcThreePdf(): Text begin exit(Used(Report::"SN Rdlc Three", ReportFormat::Pdf)); end;
     procedure TwoXml(): Text
     var Tmp: Record "RT Row" temporary; Out: OutStream; Ok: Boolean;
     begin
@@ -461,4 +554,33 @@ fn a_nested_word_report_whose_top_item_breaks_saves_its_xml_dataset() {
     assumptions::clear_hits();
     assert_eq!(al_testkit::text(run("TwoXml")), "Yes|Yes|");
     assert!(!assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty));
+}
+
+/// An RDLC copy of the nested report whose parent breaks (al-runner issue 9798; corpus pull request 1717, report 91748,
+/// WrSaveAsNestedNoRows.al:946, :963, :977, :994): as Pdf and as Word, with the answer used and as a statement, BC answers
+/// true, raises no error and writes nothing; each marks the assumption.
+#[test]
+fn a_nested_rdlc_report_whose_parent_breaks_answers_true_and_writes_nothing() {
+    for p in ["RdlcPdf", "RdlcWord", "RdlcPdfStatement", "RdlcWordStatement"] {
+        assumptions::clear_hits();
+        assert_eq!(al_testkit::text(run(p)), "Yes|No||", "{p}");
+        assert!(
+            assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
+            "{p}"
+        );
+    }
+}
+
+/// The RDLC shapes no cell measures keep main's answer, the placeholder: the parent writes its row; the parent's view matches
+/// no row; the parent skips its row in OnAfterGetRecord; three levels whose parent breaks.
+#[test]
+fn the_nested_rdlc_shapes_the_probe_did_not_measure_keep_main_s_placeholder() {
+    for p in ["RdlcRowsPdf", "RdlcViewEmptyPdf", "RdlcSkipPdf", "RdlcThreePdf"] {
+        assumptions::clear_hits();
+        assert_eq!(al_testkit::text(run(p)), "Yes|Yes||", "{p}");
+        assert!(
+            !assumptions::take_hits().contains(&Assumption::ReportSaveNestedItemsTopEmpty),
+            "{p}"
+        );
+    }
 }

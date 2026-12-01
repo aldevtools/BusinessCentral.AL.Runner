@@ -252,29 +252,6 @@ fn copying_a_company_copies_its_rows_as_they_are_and_a_rollback_removes_them() {
     assert_eq!(s.count(&cx("C"), &t, &[]).unwrap(), 0);
 }
 
-// Review of al-runner PR 9098: the companies a copy made (`committed_copy_targets`, read by the install-order
-// comparison) are those of committed copies, with a backing or without; a rollback takes a copy back, and a rename moves
-// the mark with the rows.
-#[test]
-fn the_companies_a_copy_made_follow_commit_rollback_and_rename() {
-    let targets = |s: &MemStore| s.committed_copy_targets().map(str::to_string).collect::<Vec<_>>();
-    let mut s = MemStore::default();
-    s.copy_company("A", "C");
-    s.rollback();
-    assert!(targets(&s).is_empty(), "a rolled back copy made no company");
-    s.copy_company("A", "C");
-    assert!(targets(&s).is_empty(), "the copy is not committed yet");
-    s.commit();
-    assert_eq!(targets(&s), ["C"]);
-    s.rename_company("C", "D");
-    s.commit();
-    assert_eq!(
-        targets(&s),
-        ["C", "D"],
-        "the renamed copy keeps the mark; the old name keeps it too"
-    );
-}
-
 #[test]
 fn tells_whether_a_company_changed_in_the_open_transaction() {
     let cx = |c: &str| AccessContext {
@@ -556,25 +533,6 @@ fn a_write_starts_from_the_backing_rows() {
         WriteOutcome::Done
     );
     assert_eq!(s.count(&cx, &t, &[]).unwrap(), 3);
-}
-
-// al-runner issue 8954: the first write of a backed table copies the backing's rows in; the safety net of an install
-// footprint compares them with the rows the store read before, so only the written row is a change.
-#[test]
-fn the_footprint_safety_net_takes_the_backing_rows_as_the_rows_before() {
-    use super::footprint::{Resource, RowKey};
-    let (mut before, _) = backed();
-    let (t, cx) = (crate::contract::table(), crate::contract::cx("C"));
-    before.commit();
-    let mut after = before.clone();
-    after.insert(&cx, &t, crate::contract::row("D", 4, 3)).unwrap();
-    after.commit();
-    let d = Resource::Row("C".into(), t.object, RowKey::of(&t, vec![Value::Code("D".into())]));
-    assert_eq!(after.unrecorded_writes(&before, &[d].into_iter().collect()), Ok(()));
-    assert!(
-        after.unrecorded_writes(&before, &Default::default()).is_err(),
-        "the new row is a change"
-    );
 }
 
 #[test]

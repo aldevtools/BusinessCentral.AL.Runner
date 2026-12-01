@@ -117,12 +117,7 @@ impl Session {
         let engine = self.engine();
         let e = &engine.program.objects[enum_id as usize];
         let caption = |v: i32| e.enum_captions.iter().find(|(w, _)| *w == v).map(|(_, c)| c.as_str());
-        let extended = engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .any(|o| o.kind == ir::ObjKind::EnumExtension && o.extends_id == e.id);
+        let extended = engine.program.objects.enum_extended(enum_id as usize);
         matches!(e.enum_values.as_slice(), [(0, _), (1, _)])
             && caption(0) == Some(" ")
             && caption(1).is_some_and(|c| !c.trim().is_empty())

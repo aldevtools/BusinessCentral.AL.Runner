@@ -258,7 +258,7 @@ codeunit 97124 "THK Two Kinds"
 }
 
 // The callers the other way round from the cells: the cells raise the Messages from a local procedure of the test codeunit
-// (RpP9TwoHandlers.al:39-48) and the Confirms from the test method (:89, :96). A codeunit of its own, without globals, so
+// (RpP9TwoHandlers.al:46-55) and the Confirms from the test method (:96, :103). A codeunit of its own, without globals, so
 // that no refused test before it can change what it reads. Both keep main's refusal.
 codeunit 97125 "THK Crossed Callers"
 {
