@@ -1430,7 +1430,6 @@ impl Session {
             .as_ref()
             .and_then(|td| td.provider.last_row_version())
             .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
-        let language = host.identity.global_language();
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
             caption_translations: Vec::new(),
@@ -1635,7 +1634,7 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
-        session.set_language(language);
+        session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
         session
     }
