@@ -222,11 +222,7 @@ impl Lowerer<'_> {
                 let mow = owner_of(Some(*e));
                 let mut changed = Vec::new();
                 let mut added = Vec::new();
-                // A `modify` replaces the property, so its old arithmetic note goes with it (a plain value keeps main's way).
-                let set: Vec<String> = msec.properties().map(|p| p.name().to_ascii_lowercase()).collect();
-                arithmetic
-                    .borrow_mut()
-                    .retain(|(c, a)| c != &raw.name || !set.contains(&a.prop));
+                Self::drop_replaced_arithmetic(&arithmetic, &raw.name, msec);
                 let noted = arithmetic.borrow().len();
                 for p in msec.properties() {
                     let (name, value, routine) = prop_value(

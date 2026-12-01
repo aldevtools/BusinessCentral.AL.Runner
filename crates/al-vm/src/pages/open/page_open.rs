@@ -647,8 +647,7 @@ impl Session {
             self.sync_parts_at_list_open(st)?;
             self.refresh_parts_then_fn_tail(st, &waiting)
         })();
-        if let Err(e) = result {
-            let e = self.client_arithmetic_failed_open(st, e);
+        if let Err(e) = result.map_err(|e| self.client_arithmetic_failed_open(st, e)) {
             // The open raises the error itself and leaves the variable closed
             // (corpus testpage/lifecycle/TestPageTeardown.al:3-24).
             self.mark_closed(st);
