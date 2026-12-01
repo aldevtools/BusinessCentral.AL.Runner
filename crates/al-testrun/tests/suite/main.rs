@@ -120,6 +120,7 @@ mod testfilter_qualified_field;
 mod testpage_close_at_test_end;
 mod testpage_close_query_close_unhandled;
 mod testpage_save_left_open_at_test_end;
+mod time_limit_reach;
 mod timeout_after_refused_test;
 mod translated_reads;
 mod ui_caption_translate_dependency;

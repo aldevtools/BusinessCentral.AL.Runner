@@ -124,12 +124,15 @@ impl Selection {
         };
         let included = self.includes_none() || self.codeunits.contains(&codeunit) || by_name;
         included
-            && !self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
-            && !self
-                .excludes_exact
-                .iter()
-                .any(|x| Self::matches_exact(x, codeunit, test))
+            && !self.leaves_out(codeunit, test)
             && !self.parity.as_ref().is_some_and(|d| d.is_disabled(codeunit, test))
+    }
+
+    /// Whether `--exclude-test` or `--exclude-test-exact` leaves out test `test` of codeunit `codeunit`. Such a test is
+    /// not picked, and does not run either (issue 9941, `kept_tests`).
+    fn leaves_out(&self, codeunit: u32, test: &str) -> bool {
+        self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
+            || (self.excludes_exact.iter()).any(|x| Self::matches_exact(x, codeunit, test))
     }
 }
 
@@ -749,15 +752,32 @@ fn run_only_picks(
         return None;
     }
     let picked = picked_tests(selection, found);
-    (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
+    if selected_only(a) || (a.single_test_alone && picked.len() == 1) {
+        return Some(Arc::new(picked));
+    }
+    kept_tests(selection, found)
+}
+
+/// Issue 9941: of a codeunit that runs whole (no `--run-selected-only`), every test but those an exclusion leaves out
+/// (`Selection::leaves_out`), as (codeunit id, test name in lower case); `None` when no exclusion is given (every test
+/// runs). An excluded test does not run: it costs no time, and its state does not reach the later tests, as BC's test
+/// tool skips a test method that is not enabled (issue 5611, `--run-selected-only`).
+fn kept_tests(selection: &Selection, found: &[Found]) -> Option<Arc<std::collections::BTreeSet<(u32, String)>>> {
+    (!selection.excludes.is_empty() || !selection.excludes_exact.is_empty())
+        .then(|| Arc::new(tests_where(found, |id, t| !selection.leaves_out(id, t))))
 }
 
 /// The tests of `found` that `selection` picks, as (codeunit id, test name in lower case).
 fn picked_tests(selection: &Selection, found: &[Found]) -> std::collections::BTreeSet<(u32, String)> {
+    tests_where(found, |id, t| selection.picks(id, t))
+}
+
+/// The tests of `found` that `keep` holds for, as (codeunit id, test name in lower case).
+fn tests_where(found: &[Found], keep: impl Fn(u32, &str) -> bool) -> std::collections::BTreeSet<(u32, String)> {
     found
         .iter()
         .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-        .filter(|(id, t)| selection.picks(*id, t))
+        .filter(|(id, t)| keep(*id, t))
         .map(|(id, t)| (id, t.to_lowercase()))
         .collect()
 }
@@ -905,7 +925,11 @@ fn entry_runs(
             // "selection runs whole codeunits" rule of the plain `test` field stays as it is.
             let picked = picked_tests(sel, found);
             let single_method = picked.len() == 1 && sel.active() && !a.execute;
-            let run_only = ((selected_only(a) && sel.active()) || single_method).then(|| Arc::new(picked));
+            let run_only = match ((selected_only(a) && sel.active()) || single_method, a.execute) {
+                (true, _) => Some(Arc::new(picked)),
+                (false, false) => kept_tests(sel, found),
+                (false, true) => None,
+            };
             let resources = e.resources_in(
                 &inputs
                     .iter()

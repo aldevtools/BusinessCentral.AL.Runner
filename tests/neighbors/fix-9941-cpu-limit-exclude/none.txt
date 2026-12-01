@@ -1,0 +1,1 @@
+Tooling only (ADR-009): where the time limit stops a test, and that a test --exclude-test(-exact) leaves out does not run; no AL semantics change. Rust tests: al-testrun suite time_limit_reach, alrunner-cli cli an_excluded_test_does_not_run_while_the_rest_of_its_codeunit_runs.

@@ -518,3 +518,35 @@ fn isolation_required_with_the_bccontainerhelper_driver_is_an_error() {
     let o = alrunner(&["test", a, "--no-download", "--test-driver", "bccontainerhelper"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
 }
+
+/// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
+/// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
+/// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
+#[test]
+fn an_excluded_test_does_not_run_while_the_rest_of_its_codeunit_runs() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("excluded");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000009941", "Excluded", &[]),
+    );
+    write(
+        &dir,
+        "src/Tests.al",
+        "codeunit 50941 \"Excluded Tests\"\n{\n    Subtype = Test;\n\n    var\n        Counter: Integer;\n\n    [Test]\n    procedure A_Left()\n    begin\n        Counter += 1;\n    end;\n\n    [Test]\n    procedure B_Runs()\n    begin\n        Counter += 10;\n    end;\n\n    [Test]\n    procedure C_Reads()\n    begin\n        if Counter <> 10 then\n            Error('counter=%1', Counter);\n    end;\n}\n",
+    );
+    let a = dir.to_str().unwrap();
+    for (option, name) in [
+        ("--exclude-test-exact", "Codeunit50941.A_Left"),
+        ("--exclude-test", "A_Lef"),
+    ] {
+        let o = alrunner(&["test", a, "--no-download", option, name]);
+        assert_eq!(code(&o), 0, "{option}: {}", text(&o));
+        assert!(text(&o).contains("Tests: 2 total, 2 passed"), "{option}: {}", text(&o));
+        // With a selection, the selected test's codeunit runs whole but for the excluded test.
+        let o = alrunner(&["test", a, "--no-download", "--test-exact", "C_Reads", option, name]);
+        assert_eq!(code(&o), 0, "{option}: {}", text(&o));
+        assert!(text(&o).contains("Tests: 1 total, 1 passed"), "{option}: {}", text(&o));
+    }
+}

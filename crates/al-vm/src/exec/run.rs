@@ -154,8 +154,11 @@ impl Session {
         }
     }
 
-    /// Runs `chunk` on frame `f`. The frame's locals already hold the temporaries.
+    /// Runs `chunk` on frame `f`. The frame's locals already hold the temporaries. The stop flag is checked first, as at
+    /// each round of a loop (`Op::CheckStop`): code that calls routines without a loop of its own (recursion, a native
+    /// loop that runs a trigger or a subscriber per row) stops at its next call (al-runner issue 9941).
     pub(crate) fn run_chunk(&mut self, chunk: &Chunk, f: &mut Frame) -> Result<(), Signal> {
+        self.check_stop()?;
         self.run_range::<false>(chunk, f, 0, chunk.code.len()).map(|_| ())
     }
 
