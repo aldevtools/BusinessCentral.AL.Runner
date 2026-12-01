@@ -210,6 +210,26 @@ codeunit 88491 "Partner Purchase Tests"
         ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
     end;
 
+    // The local that marked GRV Y again releases it (Consistent(true) after its Consistent(false)), or a third local does: a
+    // release of a mark of the run by a variable that did not set it, refused.
+    [Test]
+    procedure Standin_Doc_Invoice_YMarkedAgainThenLiftedByMarker()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,yagainlift,pcloc,item,deferred,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_YMarkedAgainThenLiftedByThird()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,yagainthird,pcloc,item,deferred,blf,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
     // A partner subscriber reads a field of the run's own record and takes a RecordRef of it while a mark is held: a read is no
     // use, so the run is served, flagged.
     [Test]
@@ -515,6 +535,63 @@ codeunit 88491 "Partner Purchase Tests"
         Observer: Codeunit "Probe Observer";
     begin
         DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ovr,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    // The run's own record argument gets Evaluate, a record assignment or a var argument's write-back after the run's first
+    // mark: write kinds the text does not name, refused as on any other variable that never marks. The Post shapes hand the
+    // guarded run's own record to codeunit 90 (step 'direct'), the one form in which the record is the run's argument.
+    [Test]
+    procedure Standin_Doc_Invoice_ArgumentEvaluate()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,aev,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Post_ArgumentEvaluate()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'direct,seqstop,commit,commit,deferred,blf,aev,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Post_ArgumentRecordAssign()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'direct,seqstop,commit,commit,deferred,blf,ara,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Post_ArgumentWriteBack()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'direct,seqstop,commit,commit,deferred,blf,avr,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_ArgumentRecordAssign()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,ara,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_ArgumentWriteBack()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,avr,bl,err');
         ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
     end;
 

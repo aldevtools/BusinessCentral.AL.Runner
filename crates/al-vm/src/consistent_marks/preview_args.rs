@@ -461,13 +461,14 @@ impl Session {
         // deep cells: the local of each of the two `PreventCommit` instances, the first sets Y's mark and the second marks
         // it again, each after `Y.Init()` while X's mark is held, codeunit 88469 :1045; the Microsoft tests' G/L Entry
         // global runs its uses after its mark, `PURCHASE_MARKER_USES`): `other_uses` holds what such a variable ran
-        // before its mark. No cell releases a mark the run ends with by another variable.
+        // before its mark. No cell releases a mark the run ends with by another variable (`kept_unreleased`), and none
+        // writes the run's own argument with a kind the text does not name (`OtherUses::argument_unnamed`).
         if let (Lifted::EachBySetter { .. }, Some(first)) = (lifted, start.lifted.first()) {
             let (lifted_table, other_tables): (Vec<_>, Vec<_>) = run_marks().partition(|m| m.table == first.table);
             let vars = |ms: Vec<&ConsistentMark>| ms.into_iter().flat_map(ConsistentMark::markers).collect::<Vec<_>>();
-            let uses_measured = start
-                .other_uses
-                .is_none_or(|u| u.of(&vars(lifted_table)) == OtherUse::None && u.only_init(&vars(other_tables)));
+            let uses_measured = start.other_uses.is_none_or(|u| {
+                u.of(&vars(lifted_table)) == OtherUse::None && u.only_init(&vars(other_tables)) && !u.argument_unnamed()
+            });
             if !(uses_measured && run_marks().all(ConsistentMark::kept_unreleased)) {
                 other_use = other_use.max(OtherUse::Unnamed);
             }

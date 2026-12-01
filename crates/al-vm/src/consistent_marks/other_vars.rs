@@ -49,6 +49,10 @@ pub(crate) struct OtherUses {
     unnamed: OtherUse,
     /// By the address of the variable; the `Weak` keeps the allocation, so the address names no later variable.
     named: HashMap<usize, NamedUse>,
+    /// A use of a kind the purchase text does not name (`OtherUse::Unnamed`: Evaluate, a record assignment, SetTable, a
+    /// write-back) on the run's own record argument, whose other uses `arg_facts.rs` judges. Read only by the purchase
+    /// entries (`preview_args.rs`); every other entry keeps main's answer, which leaves the argument's uses out.
+    argument_unnamed: bool,
 }
 
 /// What one variable did: the highest kind, and whether every use was `Init()` (`OtherUses::only_init`).
@@ -92,6 +96,11 @@ impl OtherUses {
             .values()
             .filter(|n| vars.contains(&n.var.as_ptr()))
             .all(|n| n.only_init)
+    }
+
+    /// Whether the run's own record argument had a use of a kind the purchase text does not name (`argument_unnamed`).
+    pub(crate) fn argument_unnamed(&self) -> bool {
+        self.argument_unnamed
     }
 
     /// Every use, but those of the variables at `judged` (`Weak::as_ptr` of a mark's setter, or of its marker again).
@@ -198,7 +207,8 @@ impl Session {
 
     /// Every running guarded run in which a mark was set (a mark of the open transaction, or one it saw lifted) notes `use_`
     /// and who made it (`note_use_frames`); a use of the run's own record argument (`at`) is left to `arg_facts.rs`, which
-    /// judges what the use did to the argument, not who made it: only the frames are noted.
+    /// judges what the use did to the argument, not who made it: only the frames are noted, and a use of a kind the purchase
+    /// text does not name (`OtherUses::argument_unnamed`).
     fn note_use_in_window(&mut self, rec: Option<&Rec>, use_: OtherUse, init: bool) {
         let marked = !self.tx.open.inconsistent.is_empty();
         let at = rec.map(|r| std::rc::Rc::as_ptr(r) as usize);
@@ -207,6 +217,8 @@ impl Session {
             if marked || !body.lifted.is_empty() {
                 if at.is_none() || at != body.arg_address() {
                     body.other_uses.note(rec, use_, init);
+                } else if use_ == OtherUse::Unnamed {
+                    body.other_uses.argument_unnamed = true;
                 }
                 noted = true;
             }

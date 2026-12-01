@@ -1067,6 +1067,7 @@ codeunit 88469 "GRV Preview Handler"
     var
         Y: Record "GRV Y";
         Mode: Codeunit "GRV Mode";
+        Again: Boolean;
     begin
         if CommitPrevented then
             exit;
@@ -1083,10 +1084,26 @@ codeunit 88469 "GRV Preview Handler"
         end;
         if Mode.GetSteps().Contains('yget') then
             Y.Get(1);
-        if Mode.NextPreventCall() = 2 then
+        Again := Mode.NextPreventCall() = 2;
+        if Again then
             SecondInstanceSteps(Y);
         Y.Consistent(false);
+        if Again then
+            AfterMarkedAgainSteps(Y);
         CommitPrevented := true;
+    end;
+
+    // The step 'yagainlift' (not in the corpus cells): the second instance's local, which marked GRV Y again, then calls
+    // Consistent(true) on it. The step 'yagainthird': a third local calls Consistent(true) on GRV Y after that mark.
+    local procedure AfterMarkedAgainSteps(var Y: Record "GRV Y")
+    var
+        Y3: Record "GRV Y";
+        Mode: Codeunit "GRV Mode";
+    begin
+        if Mode.GetSteps().Contains('yagainlift') then
+            Y.Consistent(true);
+        if Mode.GetSteps().Contains('yagainthird') then
+            Y3.Consistent(true);
     end;
 
     // The steps 'y2mod', 'y2ins' and 'y2get' (not in the corpus cells): only the second instance's local runs Modify, Insert or
@@ -1791,6 +1808,7 @@ codeunit 90 "Purch.-Post"
         YA: Record "GRV Y";
         WA: Record "GRV W";
         WB: Record "GRV W";
+        DB: Record "Purchase Header";
         WRef: RecordRef;
         Step: Text;
     begin
@@ -1832,6 +1850,12 @@ codeunit 90 "Purch.-Post"
                     end;
                 'oev':
                     Evaluate(WB.Name, 'evaluated');
+                'aev':
+                    Evaluate(D.Name, 'evaluated');
+                'ara':
+                    D := DB;
+                'avr':
+                    WriteBack(D.Name);
                 'ovr':
                     WriteBack(WB.Name);
                 'ofa':

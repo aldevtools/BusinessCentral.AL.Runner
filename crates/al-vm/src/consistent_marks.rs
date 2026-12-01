@@ -100,9 +100,17 @@ impl ConsistentMark {
         std::iter::once(self.by.as_ptr()).chain(again)
     }
 
-    /// No variable but the setter called `Consistent(true)` on this mark: `released_by` names no variable.
+    /// No variable but the setter called `Consistent(true)` on this mark: `released_by` names no variable, and the mark is
+    /// the setter's as set (`Marked`) or marked again by another variable and since then lifted only by the setter
+    /// (`MarkedAgainByAnother`, every `after_again` entry the setter's). A `Consistent(true)` by the variable that marked it
+    /// again, or by a third one, is a release by a variable that did not set it.
     pub(crate) fn kept_unreleased(&self) -> bool {
-        self.released_by.ptr_eq(&Weak::new())
+        let by_setter_only = match self.state {
+            MarkState::Marked => true,
+            MarkState::MarkedAgainByAnother => self.after_again.iter().all(|&(by_setter, _)| by_setter),
+            MarkState::ReleasedByAnother | MarkState::Unmeasured => false,
+        };
+        by_setter_only && self.released_by.ptr_eq(&Weak::new())
     }
 }
 
