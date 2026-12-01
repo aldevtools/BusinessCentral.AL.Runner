@@ -96,8 +96,7 @@ impl Session {
     /// (`row_version_aggregated`) a row version other than its provisional one gives the open transaction main's numbering
     /// first (`take_main_numbering`): those readers show the stored value, so AL code must see it too. Taken before the first
     /// send, so no entry is sent ahead of the others (main's Commit raised no row version sent between its entries).
-    /// Returns the row version the send would have given its last row: a read send raises the row version sent to it all the
-    /// same (PlTRowVersionValue.al UK_InsertThenModifyOtherTable `findfirst` greater).
+    /// Returns the row version sent before it did so (`current_sent`): a read send raises the row version sent as main's did.
     fn keep_aggregated_main_numbered(&mut self, at: Option<usize>) -> Option<i64> {
         let entries = &self.tx.open.row_versions.pending_inserts;
         let mut next = self.next_row_version;
@@ -116,7 +115,8 @@ impl Session {
         if !moved {
             return None;
         }
-        self.take_main_numbering().then_some(next)
+        let current = self.current_sent();
+        self.take_main_numbering().then_some(current)
     }
 
     /// Takes entry `at` out of `pending_inserts` and sends it: each row gets the next row version, in insert order, and its
@@ -128,16 +128,21 @@ impl Session {
     fn send_pending(&mut self, at: usize, commit: bool) -> i64 {
         let kept = self.keep_aggregated_main_numbered(Some(at));
         let entry = self.tx.open.row_versions.pending_inserts.remove(at);
-        if let (Some(last), false) = (kept, commit) {
-            let rv = &mut self.tx.open.row_versions;
-            rv.sent = rv.sent.max(last);
-        }
         if entry.rows.is_empty() {
             self.note_kept(&entry);
             // A Commit raised no row version sent between its entries, a read did (main's `send_pending_insert`).
-            if !commit {
-                let rv = &mut self.tx.open.row_versions;
-                rv.sent = rv.sent.max(entry.last);
+            match (kept, commit) {
+                (_, true) => {}
+                // A read send of main's: the entry's last provisional row version when it is above the one sent, else a new
+                // one (PlTRowVersionValue.al UK_InsertThenModifyOtherTable `findfirst` greater).
+                (Some(current), false) if entry.last <= current => {
+                    self.next_row_version += 1;
+                    self.tx.open.row_versions.sent = self.next_row_version;
+                }
+                (_, false) => {
+                    let rv = &mut self.tx.open.row_versions;
+                    rv.sent = rv.sent.max(entry.last);
+                }
             }
             return entry.last;
         }

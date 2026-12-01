@@ -20,7 +20,7 @@ use crate::hostvalues::SYSTEM_ROW_VERSION as ROW_VERSION;
 
 impl Session {
     /// The row version sent last: the last Commit's or the open transaction's.
-    fn current_sent(&self) -> i64 {
+    pub(super) fn current_sent(&self) -> i64 {
         self.tx.committed_row_version.max(self.tx.open.row_versions.sent)
     }
 
