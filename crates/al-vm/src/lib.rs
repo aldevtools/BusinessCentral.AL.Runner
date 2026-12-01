@@ -1333,6 +1333,15 @@ pub struct Session {
 /// (session-system/TestProbeSessionMiscContracts.al:CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
 
+/// The companies the selected test-data provider explicitly backs (`Session::backed_companies`).
+fn backed_companies(engine: &Engine) -> Vec<String> {
+    engine
+        .test_data
+        .as_ref()
+        .and_then(|data| data.provider.known_companies())
+        .unwrap_or_default()
+}
+
 /// The number sequences of the restored database, as a new session starts with them: the company's own under its
 /// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
 /// start) hands out the start first.
@@ -1399,11 +1408,7 @@ impl Session {
         };
         ident.resolve_companies(declared, restored);
         let companies = ident.companies.clone();
-        let backed_companies = engine
-            .test_data
-            .as_ref()
-            .and_then(|data| data.provider.known_companies())
-            .unwrap_or_default();
+        let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let mut store = al_data::memory::MemStore::with_virtual_tables(Rc::new(platform::Providers::new(
