@@ -10,3 +10,5 @@ NXI Mark_FormatXRec::Mark_FormatXRec	ASSUMED xrec-insert-delete-call (corpus PR 
 NXI Mark_XRecVarParam::Mark_XRecVarParam	ASSUMED xrec-insert-delete-call (corpus PR 1794: served xRec of the measured Insert(true)/Delete(true) call; main refused the extension trigger)
 NXI Quiet_SubscriberWrite::Quiet_SubscriberWrite	ASSUMED xrec-insert-delete-call (corpus PR 1794, XRecInsDelTests.al:694: the subscriber's write does not reach the table's xRec; main gives the written buffer)
 NXI Quiet_SameAsMain::Quiet_SameAsMain	ASSUMED xrec-insert-delete-call (part (2), corpus PR 1611, the former xrec-after-ext-before-trigger; with the call the same fields at the call)
+NXI DeleteAll_True_Filtered::DeleteAll_True_Filtered	ASSUMED xrec-insert-delete-call (corpus PR 1812, XRecPartialDepTests.al DepBI_DeleteAll_True: per row the row as read with the caller's filters; main refused the extension trigger)
+NXI Insert_ThreeExtensions::Insert_ThreeExtensions	ASSUMED xrec-insert-delete-call (corpus PR 1802, XRecMsMultiThreeTests.al: three extensions; main refused the extension trigger)

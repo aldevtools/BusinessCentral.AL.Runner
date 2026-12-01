@@ -96,15 +96,6 @@ impl Session {
             .is_some_and(|a| a.dependency && a.publisher == "Microsoft")
     }
 
-    /// Whether app `app` is an app under test: compiled from its source, not from a dependency package (`App::dependency`).
-    pub(crate) fn of_app_under_test(&self, app: u32) -> bool {
-        self.engine
-            .program
-            .apps
-            .get(app as usize)
-            .is_some_and(|a| !a.dependency)
-    }
-
     /// Subscriber `u` is outside Microsoft's apps ([`Session::of_microsoft_app`]), is static or bound now, and may write a
     /// `var` parameter (every `var` parameter of the three events is a result: Translation, Result, Resolved).
     fn active_foreign_writer(&self, u: &Unraised) -> bool {

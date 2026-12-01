@@ -772,7 +772,7 @@ impl Session {
     }
 
     /// The table-level trigger `name` (`OnBeforeInsert`, `OnInsert`, ...) of every table extension that declares it,
-    /// in the order of the extensions' object ids: two extensions run the same trigger one after the other
+    /// in the order of the extensions' object ids (the order they run in: `Session::ext_triggers_in_order`): two extensions run the same trigger one after the other
     /// (corpus events/TestProbeEventContracts.al:ExtensionTriggers_TwoExtensionsSameTrigger_Order, ids 69800 and 69801).
     /// A table extension of an app that is not installed yet (an app installs after the one whose install code runs) is not
     /// active: its table triggers do not run (install-upgrade/install-order/Y8InstallOrderTests.al:88-110, row 1 that XApp A's
@@ -797,9 +797,7 @@ impl Session {
 
     /// Runs the extension trigger `name`, if any, with the record and `xrec`.
     fn run_ext_trigger(&mut self, t: &TableDef, name: &str, rec: &Rec, xrec: Option<&Rec>) -> Result<(), Signal> {
-        let triggers = self.ext_triggers(t, name);
-        self.note_same_app_ext_order(t, name, &triggers);
-        for (o, r) in triggers {
+        for (o, r) in self.ext_triggers_in_order(t, name) {
             self.run_trigger(o, r, rec, xrec)?;
         }
         Ok(())
@@ -1158,8 +1156,7 @@ impl Session {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.as_ref())?;
-            let x = Self::insert_delete_table_xrec(call.as_ref(), at_call, rec, Some(x));
-            self.run_insert_delete_table_trigger(t, "OnDelete", rec, x.as_ref(), call.as_ref())?;
+            self.run_insert_delete_table_trigger(t, "OnDelete", rec, call.as_ref(), at_call, Some(x))?;
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;

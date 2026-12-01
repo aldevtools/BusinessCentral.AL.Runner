@@ -139,28 +139,91 @@ tableextension 51037 "NXP XWrite Ext" extends "NXP XWrite"
     end;
 }
 
-// Base Application tables: Customer (measured) and Reason Code (not measured), each with one extension of OnAfterInsert only.
-tableextension 51038 "NXP Cust Ext" extends Customer
+// Cross-app trigger order (`ext_validate_order.rs` `Session::ext_triggers_in_order`): "NXP Order" has one extension here and
+// one in the neighbor app, whose object id is lower; "NXP Order2" one here and two in the neighbor app.
+table 51040 "NXP Order"
 {
-    trigger OnAfterInsert()
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+tableextension 51041 "NXP Order Dep Ext" extends "NXP Order"
+{
+    trigger OnInsert()
     var
         Log: Codeunit "NXP Log";
     begin
-        Log.Add('B.AI x=' + xRec."No." + '/' + xRec.Name);
+        Log.Add('D.I');
     end;
 
-    procedure NxpReadXRec(): Text
+    trigger OnModify()
+    var
+        Log: Codeunit "NXP Log";
     begin
-        exit(xRec.Name);
+        Log.Add('D.M');
+    end;
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "NXP Log";
+    begin
+        Log.Add('D.D');
     end;
 }
 
-tableextension 51039 "NXP Reason Ext" extends "Reason Code"
+table 51042 "NXP Order2"
 {
-    trigger OnAfterInsert()
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+tableextension 51043 "NXP Order2 Dep Ext" extends "NXP Order2"
+{
+    trigger OnInsert()
     var
         Log: Codeunit "NXP Log";
     begin
-        Log.Add('B.AI x=' + xRec.Code + '/' + xRec.Description);
+        Log.Add('D.I');
     end;
+}
+
+// A subscriber that calls a procedure of the table on its Rec (`insert_delete_xrec.rs` `Session::insert_delete_proc_xrec`).
+table 51044 "NXP SubRead"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Serial; Integer) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    procedure ReadXRec(): Text
+    begin
+        exit(xRec.Name + '/' + Format(xRec.Serial));
+    end;
+}
+
+tableextension 51045 "NXP SubRead Ext" extends "NXP SubRead"
+{
+    fields
+    {
+        field(51045; "NXP Note"; Text[10]) { }
+    }
 }

@@ -1,13 +1,169 @@
-// One test per neighbor of the xRec gate of corpus PR 1812 (`insert_delete_xrec.rs` `Session::placement_measured`): measured
-// shapes (extensions in a dependency app with one or two triggers, a mixed pair across apps, DeleteAll(true) with SetFilter,
-// Customer) and the shapes that keep main's answer (another filter form, five extensions, a table trigger that writes xRec,
-// a Microsoft table no cell measures, a subscriber's extension procedure on a Microsoft table).
+// One test per neighbor of the xRec gate of corpus PR 1812 (`insert_delete_xrec.rs` `Session::placement_measured`), of the
+// cross-app trigger order (`ext_validate_order.rs` `Session::ext_triggers_in_order`) and of a subscriber's own call of a table
+// procedure (`Session::insert_delete_proc_xrec`): measured shapes (extensions in a dependency app with one or two triggers, a
+// mixed pair across apps, DeleteAll(true) with SetFilter, Insert and Delete across apps, the subscriber's read before a write)
+// and the shapes that keep main's answer (another filter form, five extensions, a table trigger that writes xRec, Modify across
+// apps, two extensions of one app next to another app's, the subscriber's read after a write). The Microsoft tables (Customer,
+// Reason Code) are left to the corpus cells: Base Application does not compile under the neighbor check's memory cap.
 
 codeunit 51010 "NXP Tests"
 {
     Subtype = Test;
 
-    local procedure Seed(EntryNo: Integer; NewName: Text[30]; NewSerial: Integer)
+    [Test]
+    procedure Own_Insert_MixedPair()
+    var
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Own";
+        Log: Codeunit "NXP Log";
+        Mode: Codeunit "NXP Mode";
+    begin
+        Lib.Clean();
+        Mode.Set('');
+        Row."Entry No." := 1;
+        Row.Name := 'NEW';
+        Row.Serial := 5;
+        Row.SetRange("Entry No.", 1, 1);
+        Log.Start();
+        Row.Insert(true);
+        Lib.Check('M.BI x=NEW/5;T.I x=NEW/5;B.AI x=NEW/5 f=[Entry No.: 1];');
+    end;
+
+    [Test]
+    procedure Own_Insert_SubscriberWrites()
+    var
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Own";
+        Log: Codeunit "NXP Log";
+        Mode: Codeunit "NXP Mode";
+    begin
+        Lib.Clean();
+        Mode.Set('subw');
+        Row."Entry No." := 1;
+        Row.Name := 'NEW';
+        Row.Serial := 5;
+        Log.Start();
+        Row.Insert(true);
+        Mode.Set('');
+        Lib.Check('M.BI x=NEW/5;T.I x=NEW/5;B.AI x=NEW/5 f=[];');
+    end;
+
+    [Test]
+    procedure Own_Delete_OneTrigger()
+    var
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Own";
+        Log: Codeunit "NXP Log";
+    begin
+        Lib.Clean();
+        Lib.Seed(1, 'A', 10);
+        Row.Get(1);
+        Row.Name := 'CHG';
+        Log.Start();
+        Row.Delete(true);
+        Lib.Check('B.BD x=CHG/10 f=[];T.D x=CHG/10;');
+    end;
+
+    [Test]
+    procedure Own_DeleteAll_SetFilterRange()
+    var
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Own";
+        Log: Codeunit "NXP Log";
+    begin
+        Lib.Clean();
+        Lib.Seed(1, 'A', 10);
+        Lib.Seed(2, 'B', 20);
+        Row.SetFilter("Entry No.", '1..2');
+        Log.Start();
+        Row.DeleteAll(true);
+        Lib.Check('B.BD x=A/10 f=[Entry No.: 1..2];T.D x=A/10;B.BD x=B/20 f=[Entry No.: 1..2];T.D x=B/20;');
+    end;
+}
+
+codeunit 51012 "NXP Five Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Five_Extensions_Insert()
+    var
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Five";
+        Log: Codeunit "NXP Log";
+    begin
+        Lib.Clean();
+        Row."Entry No." := 1;
+        Row.Name := 'NEW';
+        Log.Start();
+        Row.Insert(true);
+        Lib.Check('1.AI x=NEW;');
+    end;
+}
+
+codeunit 51013 "NXP XWrite Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableTrigger_WritesXRec_Insert()
+    var
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP XWrite";
+        Log: Codeunit "NXP Log";
+    begin
+        Lib.Clean();
+        Row."Entry No." := 1;
+        Row.Name := 'NEW';
+        Log.Start();
+        Row.Insert(true);
+        Lib.Check('B.AI x=WRITTEN;');
+    end;
+}
+
+codeunit 51014 "NXP Filter Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Own_DeleteAll_SetFilterNotEqual()
+    var
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Own";
+        Log: Codeunit "NXP Log";
+    begin
+        Lib.Clean();
+        Lib.Seed(1, 'A', 10);
+        Row.SetFilter("Entry No.", '<>3');
+        Log.Start();
+        Row.DeleteAll(true);
+        Lib.Check('B.BD x=A/10 f=[Entry No.: <>3];T.D x=A/10;');
+    end;
+}
+
+// Helpers of the test codeunits: each test starts on empty tables, so a test's rows never reach the next.
+codeunit 51011 "NXP Test Lib"
+{
+    procedure Clean()
+    var
+        Own: Record "NXP Own";
+        Five: Record "NXP Five";
+        XWrite: Record "NXP XWrite";
+        Order: Record "NXP Order";
+        Order2: Record "NXP Order2";
+        SubRead: Record "NXP SubRead";
+        Mode: Codeunit "NXP Mode";
+    begin
+        Own.DeleteAll(false);
+        Five.DeleteAll(false);
+        XWrite.DeleteAll(false);
+        Order.DeleteAll(false);
+        Order2.DeleteAll(false);
+        SubRead.DeleteAll(false);
+        Mode.Set('');
+    end;
+
+    procedure Seed(EntryNo: Integer; NewName: Text[30]; NewSerial: Integer)
     var
         Row: Record "NXP Own";
     begin
@@ -17,7 +173,7 @@ codeunit 51010 "NXP Tests"
         Row.Insert(false);
     end;
 
-    local procedure Check(Expected: Text)
+    procedure Check(Expected: Text)
     var
         Log: Codeunit "NXP Log";
     begin
@@ -26,148 +182,136 @@ codeunit 51010 "NXP Tests"
             Error('log %1, expected %2', Log.Get(), Expected);
     end;
 
+}
+
+codeunit 51015 "NXP Order Tests"
+{
+    Subtype = Test;
+
+    // Cross-app order: the dependency's extension runs before the neighbor app's (lower id) on Insert and Delete.
     [Test]
-    procedure Own_Insert_MixedPair()
+    procedure Order_Insert_DepBeforeMain()
     var
-        Row: Record "NXP Own";
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Order";
         Log: Codeunit "NXP Log";
-        Mode: Codeunit "NXP Mode";
     begin
-        Mode.Set('');
+        Lib.Clean();
         Row."Entry No." := 1;
-        Row.Name := 'NEW';
-        Row.Serial := 5;
-        Row.SetRange("Entry No.", 1, 1);
         Log.Start();
         Row.Insert(true);
-        Check('M.BI x=NEW/5;T.I x=NEW/5;B.AI x=NEW/5 f=[Entry No.: 1];');
+        Lib.Check('D.I;M.I;');
     end;
 
     [Test]
-    procedure Own_Insert_SubscriberWrites()
+    procedure Order_Delete_DepBeforeMain()
     var
-        Row: Record "NXP Own";
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Order";
         Log: Codeunit "NXP Log";
-        Mode: Codeunit "NXP Mode";
     begin
-        Mode.Set('subw');
+        Lib.Clean();
         Row."Entry No." := 1;
-        Row.Name := 'NEW';
-        Row.Serial := 5;
-        Log.Start();
-        Row.Insert(true);
-        Mode.Set('');
-        Check('M.BI x=NEW/5;T.I x=NEW/5;B.AI x=NEW/5 f=[];');
-    end;
-
-    [Test]
-    procedure Own_Delete_OneTrigger()
-    var
-        Row: Record "NXP Own";
-        Log: Codeunit "NXP Log";
-    begin
-        Seed(1, 'A', 10);
-        Row.Get(1);
-        Row.Name := 'CHG';
+        Row.Insert(false);
         Log.Start();
         Row.Delete(true);
-        Check('B.BD x=CHG/10 f=[];T.D x=CHG/10;');
+        Lib.Check('D.D;M.D;');
     end;
 
+    // Modify is not measured: main's id order.
     [Test]
-    procedure Own_DeleteAll_SetFilterRange()
+    procedure Order_Modify_IdOrder()
     var
-        Row: Record "NXP Own";
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Order";
         Log: Codeunit "NXP Log";
     begin
-        Seed(1, 'A', 10);
-        Seed(2, 'B', 20);
-        Row.SetFilter("Entry No.", '1..2');
-        Log.Start();
-        Row.DeleteAll(true);
-        Check('B.BD x=A/10 f=[Entry No.: 1..2];T.D x=A/10;B.BD x=B/20 f=[Entry No.: 1..2];T.D x=B/20;');
-    end;
-
-    [Test]
-    procedure Own_DeleteAll_SetFilterNotEqual()
-    var
-        Row: Record "NXP Own";
-        Log: Codeunit "NXP Log";
-    begin
-        Seed(1, 'A', 10);
-        Row.SetFilter("Entry No.", '<>3');
-        Log.Start();
-        Row.DeleteAll(true);
-        Check('B.BD x=A/10 f=[Entry No.: <>3];T.D x=A/10;');
-    end;
-
-    [Test]
-    procedure Five_Extensions_Insert()
-    var
-        Row: Record "NXP Five";
-        Log: Codeunit "NXP Log";
-    begin
+        Lib.Clean();
         Row."Entry No." := 1;
-        Row.Name := 'NEW';
+        Row.Insert(false);
+        Row.Name := 'CHG';
+        Log.Start();
+        Row.Modify(true);
+        Lib.Check('M.M;D.M;');
+    end;
+
+    // Two extensions of one app next to one of another app: main's id order.
+    [Test]
+    procedure Order_Insert_TwoExtsOfOneApp()
+    var
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP Order2";
+        Log: Codeunit "NXP Log";
+    begin
+        Lib.Clean();
+        Row."Entry No." := 1;
         Log.Start();
         Row.Insert(true);
-        Check('1.AI x=NEW;');
+        Lib.Check('M1.I;M2.I;D.I;');
     end;
+}
 
-    [Test]
-    procedure TableTrigger_WritesXRec_Insert()
-    var
-        Row: Record "NXP XWrite";
-        Log: Codeunit "NXP Log";
-    begin
-        Row."Entry No." := 1;
-        Row.Name := 'NEW';
-        Log.Start();
-        Row.Insert(true);
-        Check('B.AI x=WRITTEN;');
-    end;
+codeunit 51016 "NXP SubRead Tests"
+{
+    Subtype = Test;
 
+    // A subscriber calls a table procedure on its Rec: the fields at the call.
     [Test]
-    procedure Customer_Insert_OneTrigger()
+    procedure SubRead_Insert_Direct()
     var
-        Cust: Record Customer;
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP SubRead";
         Log: Codeunit "NXP Log";
         Mode: Codeunit "NXP Mode";
     begin
-        Mode.Set('');
-        Cust."No." := 'NXP1';
-        Cust.Name := 'NEW';
+        Lib.Clean();
+        Mode.Set('subread');
+        Row."Entry No." := 1;
+        Row.Name := 'NEW';
+        Row.Serial := 5;
         Log.Start();
-        Cust.Insert(true);
-        Check('B.AI x=NXP1/NEW;');
+        Row.Insert(true);
+        Mode.Set('');
+        Lib.Check('S rp=NEW/5;');
     end;
 
     [Test]
-    procedure Customer_SubscriberCallsExtProcedure()
+    procedure SubRead_Delete_AfterEventDirect()
     var
-        Cust: Record Customer;
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP SubRead";
         Log: Codeunit "NXP Log";
         Mode: Codeunit "NXP Mode";
     begin
-        Mode.Set('custproc');
-        Cust."No." := 'NXP2';
-        Cust.Name := 'NEW';
+        Lib.Clean();
+        Row."Entry No." := 1;
+        Row.Name := 'A';
+        Row.Serial := 7;
+        Row.Insert(false);
+        Mode.Set('subread');
         Log.Start();
-        Cust.Insert(true);
+        Row.Delete(true);
         Mode.Set('');
-        Check('S x=NEW;B.AI x=NXP2/NEW;');
+        Lib.Check('S rp=A/7;');
     end;
 
+    // The subscriber writes Rec before the call: not measured, main's xRec.
     [Test]
-    procedure ReasonCode_Insert_NotMeasured()
+    procedure SubRead_Insert_DirectAfterWrite()
     var
-        Reason: Record "Reason Code";
+        Lib: Codeunit "NXP Test Lib";
+        Row: Record "NXP SubRead";
         Log: Codeunit "NXP Log";
+        Mode: Codeunit "NXP Mode";
     begin
-        Reason.Code := 'NXP1';
-        Reason.Description := 'NEW';
+        Lib.Clean();
+        Mode.Set('subwrite');
+        Row."Entry No." := 1;
+        Row.Name := 'NEW';
+        Row.Serial := 5;
         Log.Start();
-        Reason.Insert(true);
-        Check('B.AI x=NXP1/NEW;');
+        Row.Insert(true);
+        Mode.Set('');
+        Lib.Check('S rp=/0;');
     end;
 }

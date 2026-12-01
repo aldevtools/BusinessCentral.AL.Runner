@@ -493,8 +493,7 @@ impl Session {
                     // The extension's triggers bracket the base table's own (tableextensiontrigger/
                     // TestTableExtensionTableTriggers_Tests.al); Insert(false) runs none of them.
                     self.run_insert_delete_ext_trigger(&t, "OnBeforeInsert", rec, call.as_ref())?;
-                    let insert_xrec = Self::insert_delete_table_xrec(call.as_ref(), at_call, rec, insert_xrec);
-                    self.run_insert_delete_table_trigger(&t, "OnInsert", rec, insert_xrec.as_ref(), call.as_ref())?;
+                    self.run_insert_delete_table_trigger(&t, "OnInsert", rec, call.as_ref(), at_call, insert_xrec)?;
                     self.document_service_insert(&t, rec)?;
                     self.run_insert_delete_ext_trigger(&t, "OnInsert", rec, call.as_ref())?;
                 }

@@ -1,6 +1,6 @@
 //! The order in which the triggers of several table extensions of one table run: the OnBeforeValidate and OnAfterValidate
-//! triggers they add to one field (`Session::ext_validate_order`), and whether the id order of their table-level triggers
-//! is known (`Session::note_same_app_ext_order`, called where those run).
+//! triggers they add to one field (`Session::ext_validate_order`), and the order of their table-level triggers
+//! (`Session::ext_triggers_in_order`, where those run).
 //!
 //! - Two extensions of one app run in the order of their object ids, both before and after the field's own OnValidate
 //!   (record/crud/ModifyFieldTwoExtensions.al:148-169, P163_Validate_TwoExtensionsOnOneField_Order: 73328 "Ext A"
@@ -17,6 +17,9 @@
 //!   and D, the test app on A, B and C; B (app id c87ced6d) runs before D (e92be076)). This is the visit order of the event
 //!   subscribers across apps (`dispatch::visit_orders`); where its readings that no probe tells apart give different orders
 //!   for the apps involved, the Validate is refused. Within each app of such a Validate only the pinned pair runs.
+//! - The table-level insert and delete triggers of extensions of two to four apps, one extension per app, run in that visit
+//!   order too (assumption `cross-app-table-ext-trigger-order`, `Session::ext_triggers_in_order`); where its readings differ,
+//!   and for every other table-level shape across apps, main's id order runs, unflagged.
 
 use crate::Session;
 use crate::dispatch::visit_orders;
@@ -110,14 +113,10 @@ impl Session {
         }
         // Across apps: the visit order, the same under every reading.
         if apps.len() > 1 {
-            let mut orders = visit_orders(&program.apps)
-                .into_iter()
-                .map(|(_, full)| full.into_iter().filter(|a| apps.contains(a)).collect::<Vec<usize>>());
-            let first = orders.next().unwrap_or_default();
-            if first.len() != apps.len() || orders.any(|o| o != first) {
+            let Some(order) = agreed_visit_order(&program.apps, &apps) else {
                 return refuse();
-            }
-            apps = first;
+            };
+            apps = order;
         }
         if assumed {
             assume(Assumption::SameAppTableExtOrderById);
@@ -128,10 +127,50 @@ impl Session {
         Ok((before, after))
     }
 
+    /// The table-level trigger `name` of the table extensions of `t` (`ext_triggers`, id order), in the order they run: the
+    /// one place both runners (`run_ext_trigger`, `run_insert_delete_ext_trigger`) take them from.
+    /// - One app: id order, flagged where `note_same_app_ext_order` says.
+    /// - Several apps, on an insert or delete trigger, one extension per app, two to four apps: app by app in the visit order
+    ///   of Validate ([`agreed_visit_order`]), where its readings agree (assumption `cross-app-table-ext-trigger-order`,
+    ///   corpus PR 1812 XRecPartialDepTests.al header "Extensions of different apps run in the order XApp B, D, C", cells
+    ///   `DepSame3_*`; corpus PR 1802 XRecMsMultiAppsTests.al header and `Multi3_*`/`Multi4_*`: B, D, C, then the test
+    ///   app, whose extension ids are lower than B's). Flagged only where that order differs from the id order.
+    /// - Every other shape: main's id order, unflagged.
+    pub(crate) fn ext_triggers_in_order(&self, t: &TableDef, name: &str) -> Triggers {
+        let mut triggers = self.ext_triggers(t, name);
+        self.note_same_app_ext_order(t, name, &triggers);
+        if let Some(order) = self.cross_app_order(name, &triggers)
+            && order != triggers
+        {
+            assume(Assumption::CrossAppTableExtTriggerOrder);
+            triggers = order;
+        }
+        triggers
+    }
+
+    /// `triggers` in the measured cross-app order of [`Self::ext_triggers_in_order`], or `None` (main's id order).
+    fn cross_app_order(&self, name: &str, triggers: &[(usize, usize)]) -> Option<Triggers> {
+        let program = &self.engine.program;
+        let app = |&(o, _): &(usize, usize)| program.objects[o].app as usize;
+        let mut apps: Vec<usize> = triggers.iter().map(app).collect();
+        apps.sort_unstable();
+        apps.dedup();
+        let measured = MEASURED_CROSS_APP_TRIGGERS.contains(&name)
+            && (2..=MOST_CROSS_APPS).contains(&apps.len())
+            && apps.len() == triggers.len();
+        if !measured {
+            return None;
+        }
+        let order = agreed_visit_order(&program.apps, &apps)?;
+        let mut sorted = triggers.to_vec();
+        sorted.sort_by_key(|t| order.iter().position(|&a| a == app(t)));
+        Some(sorted)
+    }
+
     /// Notes the assumption when `triggers` (table-level trigger `name` of the table extensions of table `t`, in id order:
     /// `ext_triggers`) run the triggers of two or three extensions of one app. Clean only for the pinned shape
     /// ([`pinned_table_level_pair`]). Main's id order stays for every other shape, unflagged.
-    pub(crate) fn note_same_app_ext_order(&self, t: &TableDef, name: &str, triggers: &[(usize, usize)]) {
+    fn note_same_app_ext_order(&self, t: &TableDef, name: &str, triggers: &[(usize, usize)]) {
         if triggers.len() < 2 {
             return;
         }
@@ -156,4 +195,28 @@ impl Session {
 /// The other table-level triggers and a table of another app are measured only by the probe of the assumption.
 fn pinned_table_level_pair(name: &str, table_in_ext_app: bool) -> bool {
     matches!(name, "OnInsert" | "OnModify") && table_in_ext_app
+}
+
+/// The table-level triggers whose cross-app order corpus PRs 1802 and 1812 measure.
+const MEASURED_CROSS_APP_TRIGGERS: [&str; 6] = [
+    "OnBeforeInsert",
+    "OnInsert",
+    "OnAfterInsert",
+    "OnBeforeDelete",
+    "OnDelete",
+    "OnAfterDelete",
+];
+
+/// The most apps whose extensions of one table the cross-app cells run: four (corpus PR 1802 "XA XRM Multi4": XApp B, C, D
+/// and the test app).
+const MOST_CROSS_APPS: usize = 4;
+
+/// `apps` (indexes into `apps_of_program`) in the order BC visits them (`dispatch::visit_orders`), when every reading of that
+/// order no probe tells apart gives the same order for them; else `None`.
+fn agreed_visit_order(apps_of_program: &[al_ir::AppInfo], apps: &[usize]) -> Option<Vec<usize>> {
+    let mut orders = visit_orders(apps_of_program)
+        .into_iter()
+        .map(|(_, full)| full.into_iter().filter(|a| apps.contains(a)).collect::<Vec<usize>>());
+    let first = orders.next()?;
+    (first.len() == apps.len() && orders.all(|o| o == first)).then_some(first)
 }
