@@ -1215,13 +1215,15 @@ impl PageState {
     }
 
     /// Whether this page's rows were read only the way the probes' cells read them since it opened: the test client's
-    /// reads, `First` and `Next`, action invokes when `after_actions` (the page-event cells read their OnAfterGetRecord log
+    /// reads, `First` (while no `Next` came before it) and `Next`, action invokes when `after_actions` (the page-event cells read their OnAfterGetRecord log
     /// after an action; the page-procedure cells hand nothing over after one), and no `CurrPage.Update` or `SaveRecord` of
     /// the page's own code (its `code_calls`, kept only while fewer than three). A `GoToKey`, `Previous`, `Last`, a filter
     /// set through the TestPage or any other call is not measured.
     pub(crate) fn rows_read_by_open_or_next(&self, after_actions: bool) -> bool {
         use crate::pages::pinned_shape::TestCall;
         use al_builtins::page_op::PageMethod;
+        // `First` only while no `Next` came before it: the cells call First right after the open, then Next.
+        let mut next_seen = false;
         !self.test_calls_overflow
             && self.code_calls.len() < 3
             && !self
@@ -1229,12 +1231,15 @@ impl PageState {
                 .iter()
                 .any(|m| matches!(m, PageMethod::Update | PageMethod::SaveRecord))
             && self.test_calls.iter().all(|c| {
-                matches!(
-                    c,
-                    TestCall::Read
-                        | TestCall::Page(PageMethod::First | PageMethod::Next)
-                        | TestCall::Other(PageMethod::Value)
-                ) || after_actions && *c == TestCall::Other(PageMethod::Invoke)
+                let first_after_next = next_seen && *c == TestCall::Page(PageMethod::First);
+                next_seen |= *c == TestCall::Page(PageMethod::Next);
+                !first_after_next
+                    && (matches!(
+                        c,
+                        TestCall::Read
+                            | TestCall::Page(PageMethod::First | PageMethod::Next)
+                            | TestCall::Other(PageMethod::Value)
+                    ) || after_actions && *c == TestCall::Other(PageMethod::Invoke))
             })
     }
 

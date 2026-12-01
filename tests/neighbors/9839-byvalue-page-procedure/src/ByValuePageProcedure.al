@@ -288,6 +288,17 @@ page 79055 "REC BVPP Item Card"
                     Log.SetSlot('other table to own', DescribeEntry(GlobalEntry));
                 end;
             }
+            action(GlobalToGlobalOwn)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    GlobalItem.SetFilter("Group Code", 'A');
+                    GlobalItem.FindSet();
+                    Log.SetSlot('global to global own', DescribeOwnGlobal(GlobalItem));
+                end;
+            }
             action(LocalToTryOwn)
             {
                 ApplicationArea = All;
@@ -2292,6 +2303,48 @@ codeunit 79100 "BVPP N Try Own"
         Card.LocalToTryOwn.Invoke();
         Card.Close();
         if Log.GetSlot('try own') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79106 "BVPP N Global To Global"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure GlobalRecToAGlobalOwnProc_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Setup.Initialize();
+        Card.OpenView();
+        Card.GlobalToGlobalOwn.Invoke();
+        Card.Close();
+        if Log.GetSlot('global to global own') = '(not logged)' then
+            Error('the callee did not run');
+    end;
+}
+
+codeunit 79107 "BVPP N Next Then First"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RecToPartProc_OnAfterGetRecordAfterNextThenFirst_Refused()
+    var
+        Setup: Codeunit "BVPP N Setup";
+        Log: Codeunit "REC BVPP Log";
+        Card: TestPage "REC BVPP Item Card";
+    begin
+        Setup.Initialize();
+        Card.OpenView();
+        Card.Next();
+        Log.Arm(2);
+        Card.First();
+        Card.Close();
+        if Log.GetSlot('get record') = '(not logged)' then
             Error('the callee did not run');
     end;
 }

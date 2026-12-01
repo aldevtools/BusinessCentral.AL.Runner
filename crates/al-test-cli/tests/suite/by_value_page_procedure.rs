@@ -183,6 +183,11 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
         ("BVPP N View Then Edit", "LocalToOwnProc_OpenViewThenEdit_Refused"),
         ("BVPP N Lookup", "LocalToOwnProc_LookupModeInOnOpenPage_Refused"),
         ("BVPP N Try Own", "LocalToATryFunctionOwnProc_Refused"),
+        ("BVPP N Global To Global", "GlobalRecToAGlobalOwnProc_Refused"),
+        (
+            "BVPP N Next Then First",
+            "RecToPartProc_OnAfterGetRecordAfterNextThenFirst_Refused",
+        ),
         ("BVPP N Last", "RecToPartProc_OnAfterGetRecordAfterLast_Refused"),
         ("BVPP N Previous", "RecToPartProc_OnAfterGetRecordAfterPrevious_Refused"),
         ("BVPP N GoToKey", "RecToPartProc_OnAfterGetRecordAfterGoToKey_Refused"),

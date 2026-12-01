@@ -1114,7 +1114,8 @@ impl Session {
             && own_instance
             && callee.attributes.is_empty()
             && self.opened_by_a_cell_route(call.instance)
-            && ((from_action && (local || global)) || (from_open_page && local));
+            // A global record goes to the local `DescribeOwn` only (:554); the global `DescribeOwnGlobal` gets local records.
+            && ((from_action && (local || (global && callee.local))) || (from_open_page && local));
         objects[page].kind == ObjKind::Page
             && facts[page].page_type_lower() == "card"
             && !facts[page].has_source_table_view
