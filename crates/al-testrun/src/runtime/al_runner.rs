@@ -390,8 +390,11 @@ fn before_test_run(
         Err(e) => return Err(trigger_failed(session, runner, "OnBeforeTestRun", e)),
     };
     // The platform commits after the trigger: its rows survive the isolation rollback and the method sees them
-    // (RpReader.Codeunit.al:73-98 P4, under TestIsolation Codeunit and Function, also for a failing method).
-    session.commit_transaction();
+    // (RpReader.Codeunit.al:73-98 P4, under TestIsolation Codeunit and Function, also for a failing method). The trigger ran AL
+    // code: the commit sends first (`commit_world`) and a send that is not measured is refused like the trigger.
+    if let Err(e) = session.commit_world() {
+        return Err(trigger_failed(session, runner, "OnBeforeTestRun", e));
+    }
     session.runner_trigger_ran(before);
     Ok(answer)
 }
