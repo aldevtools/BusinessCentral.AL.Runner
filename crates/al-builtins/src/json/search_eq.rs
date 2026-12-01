@@ -287,7 +287,7 @@ mod tests {
         assert_eq!(list_search_equal(&t, &null_token).unwrap(), None);
         // The JsonValue `AsValue` hands out shares the token's handle and its mark.
         let Value::Library(_, h) = &t else { unreachable!() };
-        let as_value = Value::Library(K::JsonValue, h.clone());
+        let as_value = as_kind(&t, K::JsonValue);
         assert_eq!(list_search_equal(&as_value, &as_value.clone()).unwrap(), None);
         assert_eq!(
             list_search_equal(&child("null", K::JsonValue), &as_value).unwrap(),
@@ -298,10 +298,9 @@ mod tests {
         let cloned = Value::Library(K::JsonToken, super::super::deep_clone(h));
         assert_eq!(list_search_equal(&null_token, &cloned).unwrap(), None);
         assert_eq!(list_search_equal(&cloned, &cloned.clone()).unwrap(), None);
-        let held = |container: Value| holding(container, h);
-        let held_by_object = held(obj("{}"));
+        let held_by_object = holding(obj("{}"), h);
         assert_eq!(list_search_equal(&obj(r#"{"k":null}"#), &held_by_object).unwrap(), None);
-        let held_by_array = held(child("[]", K::JsonArray));
+        let held_by_array = holding(child("[]", K::JsonArray), h);
         assert_eq!(
             list_search_equal(&child("[null]", K::JsonArray), &held_by_array).unwrap(),
             None
