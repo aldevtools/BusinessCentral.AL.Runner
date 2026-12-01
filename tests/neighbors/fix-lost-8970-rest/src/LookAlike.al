@@ -73,9 +73,15 @@ codeunit 91 "Purch.-Post (Yes/No)"
     trigger OnRun()
     var
         D: Record "Purchase Header";
+        Mode: Codeunit "GRV Mode";
     begin
         if not Rec.Find() then
             Error('nothing to post');
+        // The step 'direct' (first step): the posting codeunits get the run's own record, not a copy of it.
+        if Mode.GetSteps().StartsWith('direct,') then begin
+            Code(Rec);
+            exit;
+        end;
         D.Copy(Rec);
         Code(D);
         Rec := D;
@@ -155,6 +161,12 @@ codeunit 90 "Purch.-Post"
                     PostInvoiceLines();
                 'bl':
                     PostLedgerEntry();
+                'evh':
+                    OnAfterPostInvoiceLinesHeader(D);
+                'sopen':
+                    GLPost.OpenStream();
+                'swrite':
+                    GLPost.WriteStream();
                 'commit':
                     Commit();
                 'err':
@@ -164,6 +176,12 @@ codeunit 90 "Purch.-Post"
                         YA.Get(1);
                         YA.FieldError(Name);
                     end;
+                else
+                    if Step.StartsWith('lu=') then
+                        GLPost.UseEntry(CopyStr(Step, 4), true)
+                    else
+                        if Step.StartsWith('hu=') then
+                            GLPost.UseEntry(CopyStr(Step, 4), false);
             end;
     end;
 
@@ -197,5 +215,33 @@ codeunit 90 "Purch.-Post"
     local procedure PostLedgerEntry()
     begin
         InvoicePosting.PostLedgerEntry(GLPost);
+    end;
+    // The step 'evh': an event that hands the run's own record to its subscribers.
+    [IntegrationEvent(false, false)]
+    local procedure OnAfterPostInvoiceLinesHeader(var PurchHeader: Record "Purchase Header")
+    begin
+    end;
+}
+
+// A reader of the record the look-alike codeunit 90 raises OnAfterPostInvoiceLinesHeader with, while a mark is held: reads it
+// only when a test asked for it (SingleInstance flag; the test clears it again).
+codeunit 88482 "LA Header Reader"
+{
+    SingleInstance = true;
+
+    var
+        ReadHeader: Boolean;
+
+    procedure Set(Value: Boolean)
+    begin
+        ReadHeader := Value;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Purch.-Post", 'OnAfterPostInvoiceLinesHeader', '', false, false)]
+    local procedure OnAfterPostInvoiceLinesHeader(var PurchHeader: Record "Purchase Header")
+    begin
+        if ReadHeader then
+            if PurchHeader.Count() = 0 then
+                Error('no header');
     end;
 }

@@ -159,6 +159,7 @@ table 88451 "GRV W"
     {
         field(1; Id; Integer) { }
         field(2; Name; Text[30]) { }
+        field(3; Data; Blob) { }
     }
 
     keys
@@ -1072,6 +1073,7 @@ codeunit 88470 "GRV GL Post"
 {
     var
         GlobalW: Record "GRV W";
+        Stream: OutStream;
 
     procedure RunWithCheck(Balanced: Boolean)
     begin
@@ -1098,6 +1100,52 @@ codeunit 88470 "GRV GL Post"
         GlobalW.Name := 'entry';
         GlobalW.Insert();
         GlobalW.Consistent(Balanced);
+    end;
+
+    // The steps 'lu=<uses>' (Lift) and 'hu=<uses>' (no lift) of the look-alike codeunit 90: the global marks, runs the uses
+    // named in Uses (joined by +) in that order, then lifts its mark when Lift is set: id = Id := 300, name = Name := 'ledger',
+    // ins1 = Insert(true), ins0 = Insert(false), tmp = IsTemporary(), rid = RecordId(), tf1 = TestField(Name), ra = the buffer
+    // assigned from a record.
+    procedure UseEntry(Uses: Text; Lift: Boolean)
+    var
+        Other: Record "GRV W";
+        RecId: RecordId;
+        Use: Text;
+        IsTemp: Boolean;
+    begin
+        GlobalW.Consistent(false);
+        foreach Use in Uses.Split('+') do
+            case Use of
+                'id':
+                    GlobalW.Id := 300;
+                'name':
+                    GlobalW.Name := 'ledger';
+                'ins1':
+                    GlobalW.Insert(true);
+                'ins0':
+                    GlobalW.Insert(false);
+                'tmp':
+                    IsTemp := GlobalW.IsTemporary();
+                'rid':
+                    RecId := GlobalW.RecordId();
+                'tf1':
+                    GlobalW.TestField(Name);
+                'ra':
+                    GlobalW := Other;
+            end;
+        if Lift then
+            GlobalW.Consistent(true);
+    end;
+
+    // The steps 'sopen' and 'swrite': a stream made on the Blob of the global before any mark, written after one.
+    procedure OpenStream()
+    begin
+        GlobalW.Data.CreateOutStream(Stream);
+    end;
+
+    procedure WriteStream()
+    begin
+        Stream.WriteText('streamed');
     end;
 }
 
@@ -1861,6 +1909,93 @@ codeunit 88466 "GRV Tests"
         Observer: Codeunit "Probe Observer";
     begin
         LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,commit,deferred,blf,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    // Review round 2 of the purchase entries: from the look-alikes every one of these is refused, as on main. The Commits against
+    // the marks (the deep Post cell has both before any mark), a stream written while a mark is held, Insert(false) on the
+    // marking global and a subscriber that reads the run's own record.
+    [Test]
+    procedure LookAlike_Post_DeferredBeforeTwoCommits()
+    var
+        Observer: Codeunit "Probe Observer";
+        Reader: Codeunit "LA Header Reader";
+    begin
+        LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'seqstop,deferred,commit,commit,blf,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure LookAlike_Post_DeferredBetweenTwoCommits()
+    var
+        Observer: Codeunit "Probe Observer";
+        Reader: Codeunit "LA Header Reader";
+    begin
+        LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,deferred,commit,blf,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_StreamWriteWhileMarked()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,sopen,deferred,blf,swrite,bl,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Post_StreamWriteWhileMarked()
+    var
+        Observer: Codeunit "Probe Observer";
+        Reader: Codeunit "LA Header Reader";
+    begin
+        LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,sopen,deferred,blf,swrite,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure LookAlike_Doc_Invoice_LedgerUsesInsertFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        LookAlikeDeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,lu=id+name+ins0+tmp+rid+tf1+ra,err');
+        Observer.Expect('run end|text', 'END');
+        Observer.Expect('run end|code', 'TestWrapped:Dialog');
+        Observer.Expect('log', 'inner fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;arg fg=0 g0=[Date Filter: ''''..WORKDATE] g1=[] g2=[Doc Kind: Invoice] g4=[] g6=[] count=2 name=i1;run=No;text=inner failed;code=Dialog;');
+        Observer.Expect('commit|text', 'END');
+        Observer.Expect('commit|code', 'Dialog');
+        Observer.Expect('durable rows', 'x=0 y=1 w=0 d=5 a3=6 s2=3');
+        Observer.Expect('durable e', 'e=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LookAlike_Post_LedgerUsesInsertFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+        Reader: Codeunit "LA Header Reader";
+    begin
+        LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,lu=id+name+ins0+rid+tf1+ra,hu=,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure LookAlike_Post_SubscriberReadsArgument()
+    var
+        Observer: Codeunit "Probe Observer";
+        Reader: Codeunit "LA Header Reader";
+    begin
+        Reader.Set(true);
+        LookAlikeDeepCell(Observer, 'PostDeepInvoice', 'direct,seqstop,commit,commit,deferred,blf,evh,ferr');
+        Reader.Set(false);
         ExpectDeepPost(Observer);
     end;
 

@@ -12,6 +12,30 @@
 // The tests that bind the subscriber and are refused run in a codeunit of their own: a refused test is not run to its
 // UnbindSubscription, and a session whose subscriber stays bound would fail the next BindSubscription (al-test-cli
 // tests/suite/purchase_entries.rs runs each codeunit in a session of its own).
+// CopyLinks (the step 'lu=...+cl') reads this table, which the program holds only when the app under test declares it (not the Base Application stand-in).
+table 2000000068 "Record Link"
+{
+    fields
+    {
+        field(1; "Link ID"; Integer) { }
+        field(2; "Record ID"; RecordID) { }
+        field(3; URL1; Text[250]) { }
+        field(7; Type; Option) { OptionMembers = Link,Note; }
+        field(8; Description; Text[250]) { }
+        field(9; Note; Blob) { }
+        field(10; "User ID"; Code[132]) { }
+        field(11; Created; DateTime) { }
+        field(12; Company; Text[30]) { }
+        field(13; Notify; Boolean) { }
+        field(14; "To User ID"; Code[132]) { }
+    }
+
+    keys
+    {
+        key(PK; "Link ID") { }
+    }
+}
+
 // The partner subscriber: with ReadRecord it reads GRV Y row 1 through a local, else it only counts.
 codeunit 88490 "Partner Post Subscriber"
 {
@@ -19,11 +43,18 @@ codeunit 88490 "Partner Post Subscriber"
 
     var
         ReadRecord: Boolean;
+        ReadHeader: Boolean;
         Calls: Integer;
 
     procedure SetReadRecord(NewReadRecord: Boolean)
     begin
         ReadRecord := NewReadRecord;
+    end;
+
+    // With ReadHeader it reads the run's own record, which the event hands it, through a measured read (Count).
+    procedure SetReadHeader(NewReadHeader: Boolean)
+    begin
+        ReadHeader := NewReadHeader;
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Purch.-Post", 'OnAfterPostInvoiceLines', '', false, false)]
@@ -34,6 +65,15 @@ codeunit 88490 "Partner Post Subscriber"
         Calls += 1;
         if ReadRecord then
             Y.Get(1);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Purch.-Post", 'OnAfterPostInvoiceLinesHeader', '', false, false)]
+    local procedure OnAfterPostInvoiceLinesHeader(var PurchHeader: Record "Purchase Header")
+    begin
+        Calls += 1;
+        if ReadHeader then
+            if PurchHeader.Count() = 0 then
+                Error('no header');
     end;
 }
 
@@ -85,6 +125,26 @@ codeunit 88491 "Partner Purchase Tests"
         ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
     end;
 
+    // The two exact sets of record methods and buffer writes of the marking variable that the Microsoft tests measure (the preview
+    // set has IsTemporary, the Post set has not): served, flagged.
+    [Test]
+    procedure Standin_Doc_Invoice_LedgerUsesPreviewSet()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,lu=id+name+ins1+tmp+rid+tf1+cl+ra,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Post_LedgerUsesPostSet()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,lu=id+name+ins1+rid+tf1+cl+ra,hu=,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
     [Test]
     procedure Standin_Doc_Invoice_ModifyAfterConsistent()
     var
@@ -127,6 +187,145 @@ codeunit 88491 "Partner Purchase Tests"
         Observer: Codeunit "Probe Observer";
     begin
         DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,commit,deferred,blf,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    // The order of the Commits against the marks: the deep Post cell has both before any mark; these two have a holder that marked,
+    // inserted and lifted before a Commit, so the Commit persists its rows.
+    [Test]
+    procedure Standin_Post_DeferredBeforeTwoCommits()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,deferred,commit,commit,blf,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Post_DeferredBetweenTwoCommits()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,deferred,commit,blf,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    // A stream made on the Blob of the marking record before the run's first mark, written while a mark is held.
+    [Test]
+    procedure Standin_Doc_Invoice_StreamWriteWhileMarked()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,sopen,deferred,blf,swrite,bl,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Post_StreamWriteWhileMarked()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,sopen,deferred,blf,swrite,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    // One use more or less than an exact set, or another argument count: refused (the marker uses are an exact set).
+    [Test]
+    procedure Standin_Doc_Invoice_LedgerUsesPreviewSetAndModify()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,lu=id+name+ins1+tmp+rid+tf1+cl+mod+ra,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_LedgerUsesPostSetInPreview()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,lu=id+name+ins1+rid+tf1+cl+ra,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_LedgerUsesInsertFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,lu=id+name+ins0+tmp+rid+tf1+cl+ra,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_LedgerUsesInsertNoArgument()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,lu=id+name+ins+tmp+rid+tf1+cl+ra,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_LedgerUsesInsertTwoArguments()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,lu=id+name+ins2+tmp+rid+tf1+cl+ra,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Doc_Invoice_LedgerUsesTestFieldValue()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,lu=id+name+ins1+tmp+rid+tf2+cl+ra,err');
+        ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+
+    [Test]
+    procedure Standin_Post_LedgerUsesPostSetAndModify()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,lu=id+name+ins1+rid+tf1+cl+mod+ra,hu=,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Post_LedgerUsesPreviewSetInPost()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,lu=id+name+ins1+tmp+rid+tf1+cl+ra,hu=,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Post_LedgerUsesInsertFalse()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,lu=id+name+ins0+rid+tf1+cl+ra,hu=,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Post_LedgerUsesInsertTwoArguments()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,lu=id+name+ins2+rid+tf1+cl+ra,hu=,ferr');
+        ExpectDeepPost(Observer);
+    end;
+
+    [Test]
+    procedure Standin_Post_LedgerUsesTestFieldValue()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        DeepCell(Observer, 'PostDeepInvoice', 'seqstop,commit,commit,lu=id+name+ins1+rid+tf2+cl+ra,hu=,ferr');
         ExpectDeepPost(Observer);
     end;
 
@@ -657,5 +856,53 @@ codeunit 88494 "Partner Purchase Reads No Lift Tests"
         Cells.DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,evt,err');
         UnbindSubscription(Subscriber);
         Cells.ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+}
+
+codeunit 88495 "Partner Purchase Header Doc Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Cells: Codeunit "Partner Purchase Tests";
+        Subscriber: Codeunit "Partner Post Subscriber";
+
+    // A partner subscriber reads the run's own record (the argument of the run) while a mark is held. The Preview arm's run
+    // takes a copy of it through a codeunit variable, so this one is refused there already, as on main.
+    [Test]
+    procedure Standin_Doc_Invoice_PartnerSubscriberReadsArgument()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Subscriber.SetReadHeader(true);
+        BindSubscription(Subscriber);
+        Cells.DeepCell(Observer, 'Invoice', 'seqactive,seqstart,pcloc,item,deferred,blf,evh,bl,err');
+        UnbindSubscription(Subscriber);
+        Cells.ExpectDeepPreview(Observer, 'Invoice', 2, 'i1');
+    end;
+}
+
+codeunit 88496 "Partner Purchase Header Post Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Cells: Codeunit "Partner Purchase Tests";
+        Subscriber: Codeunit "Partner Post Subscriber";
+
+    // The Post arm's run is `Codeunit.Run(Id, Rec)` of the table: with the step 'direct' the posting codeunits work on the run's
+    // own record, which the subscriber reads while a mark is held.
+    [Test]
+    procedure Standin_Post_PartnerSubscriberReadsArgument()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        Subscriber.SetReadHeader(true);
+        BindSubscription(Subscriber);
+        Cells.DeepCell(Observer, 'PostDeepInvoice', 'direct,seqstop,commit,commit,deferred,blf,evh,ferr');
+        UnbindSubscription(Subscriber);
+        Cells.ExpectDeepPost(Observer);
     end;
 }

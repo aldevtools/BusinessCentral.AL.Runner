@@ -1,6 +1,6 @@
 // The dependency app of al-test-cli tests/suite/purchase_entries.rs, run with the Base Application's app id and publisher
 // Microsoft: the non-test objects of tests/neighbors/fix-lost-8970-rest/src/ConsistentGuardedRunPreviewArgs.al (corpus
-// PR 1709) with GRV GL Post.ModifyEntry added, then the purchase entry stand-ins (from LookAlike.al there).
+// PR 1709) with GRV GL Post.ModifyEntry, UseEntry, OpenStream and WriteStream and a Blob field of GRV W added, then the purchase entry stand-ins (from LookAlike.al there).
 
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/record/record-consistent-method
 //   https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/codeunit/codeunit-run-method
@@ -163,6 +163,7 @@ table 88451 "GRV W"
     {
         field(1; Id; Integer) { }
         field(2; Name; Text[30]) { }
+        field(3; Data; Blob) { }
     }
 
     keys
@@ -1076,6 +1077,7 @@ codeunit 88470 "GRV GL Post"
 {
     var
         GlobalW: Record "GRV W";
+        Stream: OutStream;
 
     procedure RunWithCheck(Balanced: Boolean)
     begin
@@ -1109,6 +1111,65 @@ codeunit 88470 "GRV GL Post"
     begin
         GlobalW.Name := 'modified';
         GlobalW.Modify();
+    end;
+
+    // The steps 'lu=<uses>' (Lift) and 'hu=<uses>' (no lift) of codeunit 90 below: the global marks, runs the uses named in
+    // Uses (joined by +) in that order, then lifts its mark when Lift is set. A stand-in for the use Microsoft's code makes of
+    // its G/L Entry global: id = Id := 300, name = Name := 'ledger', init = Init(), ins = Insert(), ins1 = Insert(true),
+    // ins0 = Insert(false), ins2 = Insert(true, true), mod = Modify(), tmp = IsTemporary(), rid = RecordId(),
+    // tf1 = TestField(Name), tf2 = TestField(Name, 'ledger'), cl = CopyLinks(Other), ra = the buffer assigned from a record.
+    procedure UseEntry(Uses: Text; Lift: Boolean)
+    var
+        Other: Record "GRV W";
+        RecId: RecordId;
+        Use: Text;
+        IsTemp: Boolean;
+    begin
+        GlobalW.Consistent(false);
+        foreach Use in Uses.Split('+') do
+            case Use of
+                'id':
+                    GlobalW.Id := 300;
+                'name':
+                    GlobalW.Name := 'ledger';
+                'init':
+                    GlobalW.Init();
+                'ins':
+                    GlobalW.Insert();
+                'ins1':
+                    GlobalW.Insert(true);
+                'ins0':
+                    GlobalW.Insert(false);
+                'ins2':
+                    GlobalW.Insert(true, true);
+                'mod':
+                    GlobalW.Modify();
+                'tmp':
+                    IsTemp := GlobalW.IsTemporary();
+                'rid':
+                    RecId := GlobalW.RecordId();
+                'tf1':
+                    GlobalW.TestField(Name);
+                'tf2':
+                    GlobalW.TestField(Name, 'ledger');
+                'cl':
+                    GlobalW.CopyLinks(Other);
+                'ra':
+                    GlobalW := Other;
+            end;
+        if Lift then
+            GlobalW.Consistent(true);
+    end;
+
+    // The steps 'sopen' and 'swrite': a stream made on the Blob of the global before any mark, written after one.
+    procedure OpenStream()
+    begin
+        GlobalW.Data.CreateOutStream(Stream);
+    end;
+
+    procedure WriteStream()
+    begin
+        Stream.WriteText('streamed');
     end;
 }
 
@@ -1525,7 +1586,10 @@ codeunit 88480 "GRV OV Steps"
 // table 38 "Purchase Header" with its procedure SendToPosting, with the ids, names and procedure names of the Base Application,
 // run with the Base Application's app id and publisher, so the purchase entries read them. Codeunit 90 runs the deep steps
 // of "GRV Inner Post", plus the steps: 'evt' raises OnAfterPostInvoiceLines (purchase-entry-partner.al subscribes), 'wmod' runs
-// Modify on the marking global of holder B after its Consistent, 'wlift' lifts holder B's mark by a local of codeunit 90.
+// Modify on the marking global of holder B after its Consistent, 'wlift' lifts holder B's mark by a local of codeunit 90,
+// 'evh' raises OnAfterPostInvoiceLinesHeader with the record of codeunit 90, 'sopen' and 'swrite' make a stream on the Blob of
+// the global and write it, 'lu=<uses>' and 'hu=<uses>' mark the global, run the uses (GRV GL Post.UseEntry), then lift or not, and
+// the first step 'direct' makes codeunit 91 hand its own record to the posting codeunits.
 
 // Whether the deep cells run from the look-alikes (a SingleInstance flag; Initialize clears it).
 codeunit 88481 "LA Flag"
@@ -1596,9 +1660,15 @@ codeunit 91 "Purch.-Post (Yes/No)"
     trigger OnRun()
     var
         D: Record "Purchase Header";
+        Mode: Codeunit "GRV Mode";
     begin
         if not Rec.Find() then
             Error('nothing to post');
+        // The step 'direct' (first step): the posting codeunits get the run's own record, not a copy of it.
+        if Mode.GetSteps().StartsWith('direct,') then begin
+            Code(Rec);
+            exit;
+        end;
         D.Copy(Rec);
         Code(D);
         Rec := D;
@@ -1683,8 +1753,14 @@ codeunit 90 "Purch.-Post"
                     OnAfterPostInvoiceLines();
                 'wmod':
                     GLPost.ModifyEntry();
+                'evh':
+                    OnAfterPostInvoiceLinesHeader(D);
                 'wlift':
                     WA.Consistent(true);
+                'sopen':
+                    GLPost.OpenStream();
+                'swrite':
+                    GLPost.WriteStream();
                 'commit':
                     Commit();
                 'err':
@@ -1694,6 +1770,12 @@ codeunit 90 "Purch.-Post"
                         YA.Get(1);
                         YA.FieldError(Name);
                     end;
+                else
+                    if Step.StartsWith('lu=') then
+                        GLPost.UseEntry(CopyStr(Step, 4), true)
+                    else
+                        if Step.StartsWith('hu=') then
+                            GLPost.UseEntry(CopyStr(Step, 4), false);
             end;
     end;
 
@@ -1731,6 +1813,12 @@ codeunit 90 "Purch.-Post"
 
     [IntegrationEvent(false, false)]
     local procedure OnAfterPostInvoiceLines()
+    begin
+    end;
+
+    // The step 'evh': an event that hands the run's own record to its subscribers.
+    [IntegrationEvent(false, false)]
+    local procedure OnAfterPostInvoiceLinesHeader(var PurchHeader: Record "Purchase Header")
     begin
     end;
 }

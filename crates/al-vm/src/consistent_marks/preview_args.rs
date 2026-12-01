@@ -228,13 +228,16 @@ impl Lifted {
 }
 
 /// Whether the DocView arm serves a run whose other variables did `other_use`, on the arm's `path` (the cells measure
-/// `OtherUse::Measured` on that path only; `OtherUse::Unmeasured` nowhere). The purchase entries serve the rest with the
-/// lifts of their evidence only (`EachBySetter`, the deep cells); every other lift shape keeps main's answer.
+/// `OtherUse::Measured` on that path only; `OtherUse::Unmeasured` and `OtherUse::Stream` nowhere). The purchase entries
+/// serve the record methods and field writes of the variables that never mark (`Measured`, `Unmeasured`) with the lifts of
+/// their evidence only (`EachBySetter`, the deep cells); every other lift shape keeps main's answer. A stream write is
+/// neither a record method nor a field write, which the evidence names: refused on every path.
 fn other_uses_served(other_use: OtherUse, path: bool, purchase: bool, each_by_setter: bool) -> bool {
     match other_use {
         OtherUse::None => true,
         OtherUse::Measured if path => true,
         OtherUse::Measured | OtherUse::Unmeasured => purchase && each_by_setter,
+        OtherUse::Stream => false,
     }
 }
 
@@ -250,7 +253,7 @@ enum PurchaseArm {
 /// - the deep cells (both arms): the holders' `FinishPosting` runs `Init`, field assignments and `Insert()` on its global
 ///   entry record (codeunit 88470 GRV GL Post, within :1037-:1349; Doc_*_DeepHolders, Post_InvoiceCard_DeepHoldersCommitsThenFieldError);
 /// - the Microsoft previews of codeunit 134762 (preview arm) and DeleteNonPostedInvoice of codeunit 134328 (Post arm), on
-///   their G/L Entry record: `Insert(RunTrigger)`, `TestField(Field)`, `RecordId`, `CopyLinks(Rec)`, field and record
+///   their G/L Entry record: `Insert(true)`, `TestField(Field)`, `RecordId`, `CopyLinks(Rec)`, field and record
 ///   assignments, and in the previews `IsTemporary`.
 const PURCHASE_MARKER_USES: [(PurchaseArm, MarkerUses); 4] = {
     use MarkerUse::*;
@@ -347,7 +350,7 @@ impl Session {
     ///
     /// The two DocView arms opened from a purchase entry (`posting_entry.rs`), when only Microsoft's code made the run's
     /// marks and uses (`RunStart::microsoft_code_only`), are served also with the lift shape `Lifted::EachBySetter` (the
-    /// Post arm then with two Commits), the sets of uses of the variables that mark in `PURCHASE_MARKER_USES` and any use
+    /// Post arm then with two Commits, both before the first mark of the run was set), the sets of uses of the variables that mark in `PURCHASE_MARKER_USES` and any use
     /// of other variables (the deep cells and the Microsoft tests, assumption `guarded-run-consistent-preview-purchase`).
     pub(super) fn preview_run_end(
         &self,
@@ -464,7 +467,7 @@ impl Session {
         let posting_used = std::cell::Cell::new(false);
         let posting_others = || match other_use {
             OtherUse::None => true,
-            OtherUse::Measured | OtherUse::Unmeasured => {
+            OtherUse::Measured | OtherUse::Unmeasured | OtherUse::Stream => {
                 let from_entry = arg
                     .posting_entry()
                     .is_some_and(|entry| self.posting_entry(start) == Some(entry));
@@ -535,15 +538,26 @@ impl Session {
                 // The end mark set by the variable that set the lifted one, by another local or by another holder
                 // (Post_InvoiceCard_* :2416-:2446, *OtherVariable and *OtherHolder :2641-:2716).
                 // Commits since the start, and before the lifted mark was set: (1, 1) commit,fwa,twa,fwa; (2, 2)
-                // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa. The purchase Post entry: two Commits, as the
-                // deep Post cell (Post_InvoiceCard_DeepHoldersCommitsThenFieldError, steps seqstop,commit,commit,deferred,
-                // blf,ferr), its lifts `Lifted::EachBySetter` with the end table.
+                // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa. The purchase Post entry: two Commits, both
+                // before every mark of the run was set (every lifted mark and the end mark: `commits_at_set` is the count
+                // of the two), as the deep Post cell (Post_InvoiceCard_DeepHoldersCommitsThenFieldError, steps seqstop,
+                // commit,commit,deferred,blf,ferr), its lifts `Lifted::EachBySetter` with the end table. A holder that
+                // marked, inserted and lifted before a Commit (assumption guarded-run-consistent-preview-purchase): no cell.
+                let after_both_commits = |m: &ConsistentMark| m.commits_at_set.checked_sub(start.commits) == Some(2);
                 let commits_measured = match lifted {
                     Lifted::OnceEndTable {
                         commits_before,
                         setters: Setters::One | Setters::TwoLocals | Setters::TwoHolders,
                     } => matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1)),
-                    Lifted::EachBySetter { end_table: true } => purchase && commits == 2,
+                    Lifted::EachBySetter { end_table: true } => {
+                        purchase
+                            && commits == 2
+                            && start
+                                .lifted
+                                .iter()
+                                .chain(&self.tx.open.inconsistent)
+                                .all(after_both_commits)
+                    }
                     _ => false,
                 };
                 // The page's Rec itself, the page opened by OpenEdit and GoToRecord (Post_InvoiceCard_* :2416-:2446).
@@ -585,6 +599,15 @@ mod tests {
         }
         assert!(other_uses_served(OtherUse::Measured, true, false, false));
         assert!(other_uses_served(OtherUse::None, false, false, false));
+    }
+
+    /// A stream write is neither a record method nor a field write: refused on every path, also where main serves an
+    /// `Unmeasured` use (the purchase entries' lifts).
+    #[test]
+    fn a_stream_write_is_served_nowhere() {
+        for (path, purchase, each_by_setter) in [(true, true, true), (false, true, true), (true, false, false)] {
+            assert!(!other_uses_served(OtherUse::Stream, path, purchase, each_by_setter));
+        }
     }
 
     /// With uses of variables that never mark, the ThreeKey arm is served from the 7323 entry only for Invt. Put-away

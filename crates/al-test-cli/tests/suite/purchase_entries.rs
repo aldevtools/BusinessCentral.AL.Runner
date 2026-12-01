@@ -80,11 +80,13 @@ fn run(publisher: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>
         .collect()
 }
 
-const CODEUNITS: [&str; 4] = [
+const CODEUNITS: [&str; 6] = [
     "Partner Purchase Tests",
     "Partner Purchase Reads Doc Tests",
     "Partner Purchase Reads Post Tests",
     "Partner Purchase Reads No Lift Tests",
+    "Partner Purchase Header Doc Tests",
+    "Partner Purchase Header Post Tests",
 ];
 
 /// Every test of the partner app, each codeunit in a session of its own.
@@ -98,10 +100,12 @@ fn unmeasured(table: &str) -> String {
 }
 
 /// The deep cells of corpus PR 1709 from the stand-in entries pass, flagged; a partner subscriber that runs no record
-/// method inside the run does not change that. A partner subscriber that reads a record while a mark is held, `Modify` on
-/// the marking global after its `Consistent`, a lift by another variable and the Post shape with one or three Commits
-/// are refused, as on main, each with the refusal of its own table (the Document shapes mark GRV X, the Post shapes GRV W:
-/// a reason of inherited session state would name neither).
+/// method inside the run does not change that, and nor do the two exact sets of uses of the marking variable that the
+/// Microsoft tests measure. A partner subscriber that reads a record (also the run's own argument) while a mark is held,
+/// `Modify` on the marking global after its `Consistent`, a lift by another variable, the Post shape with one or three
+/// Commits or with a holder's marks before a Commit, a stream write while a mark is held and every set of uses of the
+/// marking variable but the two exact ones are refused, as on main, each with the refusal of its own table (the Document
+/// shapes mark GRV X, the Post shapes GRV W: a reason of inherited session state would name neither).
 #[test]
 fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
     let served = [
@@ -109,9 +113,11 @@ fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
         "Standin_Doc_Invoice_DeepHolders",
         "Standin_Post_DeepHoldersTwoCommitsThenFieldError",
         "Standin_Doc_Invoice_PartnerSubscriberNoRecord",
+        "Standin_Doc_Invoice_LedgerUsesPreviewSet",
+        "Standin_Post_LedgerUsesPostSet",
     ];
     let results = run_all("Microsoft");
-    assert_eq!(results.len(), 12, "{results:?}");
+    assert_eq!(results.len(), 31, "{results:?}");
     for (name, outcome, marks) in &results {
         if served.contains(&name.as_str()) {
             assert_eq!(outcome, &Outcome::Pass, "{name}");
@@ -137,7 +143,7 @@ fn purchase_entries_serve_the_deep_cells_of_microsoft_code_only() {
 #[test]
 fn purchase_entries_refuse_the_deep_cells_of_another_publisher() {
     let results = run_all("YN Neighbors");
-    assert_eq!(results.len(), 12, "{results:?}");
+    assert_eq!(results.len(), 31, "{results:?}");
     for (name, outcome, _) in &results {
         assert!(
             matches!(outcome, Outcome::NotRun(why) if why.contains("Consistent(false)")),

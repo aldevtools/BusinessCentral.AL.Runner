@@ -167,6 +167,7 @@ impl Setters {
 pub(crate) enum MarkerUse {
     Init,
     Insert,
+    /// `Insert(true)`.
     InsertRunTrigger,
     IsTemporary,
     RecordId,
@@ -183,7 +184,8 @@ impl MarkerUse {
         match (method, args.len()) {
             (R::Init, 0) => MarkerUse::Init,
             (R::Insert, 0) => MarkerUse::Insert,
-            (R::Insert, 1) => MarkerUse::InsertRunTrigger,
+            // `Insert(true)`: the Microsoft tests' G/L Entry insert; `Insert(false)` is no cell.
+            (R::Insert, 1) if matches!(args, [Value::Boolean(true)]) => MarkerUse::InsertRunTrigger,
             (R::IsTemporary, 0) => MarkerUse::IsTemporary,
             (R::RecordId, 0) => MarkerUse::RecordId,
             (R::TestField, 1) => MarkerUse::TestField,
