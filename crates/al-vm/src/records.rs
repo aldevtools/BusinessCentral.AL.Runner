@@ -1231,7 +1231,7 @@ impl Session {
                     &pk,
                     before,
                     (None, Vec::new()),
-                );
+                )?;
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;
                 }

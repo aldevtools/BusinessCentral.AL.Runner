@@ -239,7 +239,7 @@ impl Session {
         if let Some(d) = self.tx.open.deferred_insert.take() {
             return Err(Signal::Error(Box::new(d.error)));
         }
-        self.commit_as(crate::CommitBy::Statement);
+        self.commit_as(crate::CommitBy::Statement)?;
         // A Commit puts LockTimeout back on (session-system/PnBRecordMisc.al:LastUsedRowVersion_AndLockTimeout
         // `lockTimeoutAfterCommit`). The timeout duration is not pinned.
         self.tx.lock_timeout = true;
@@ -841,14 +841,14 @@ impl Session {
                     return Ok(Value::Boolean(false));
                 }
                 if self.pages.bg_worker.is_none() {
-                    self.commit_as(crate::CommitBy::GuardedRun);
+                    self.commit_as(crate::CommitBy::GuardedRun)?;
                 }
                 Ok(Value::Boolean(true))
             }
             Ok(_) => {
                 if began_world {
                     self.refuse_inconsistent_end("Codeunit.Run")?;
-                    self.commit_transaction();
+                    self.commit_world()?;
                 }
                 Ok(Value::Null)
             }
@@ -922,9 +922,17 @@ impl Session {
         self.tx.tx_world -= 1;
         if began_world && r.is_ok() {
             self.refuse_inconsistent_end("A TestPage operation")?;
-            self.commit_transaction();
+            self.commit_world()?;
         }
         r
+    }
+
+    /// The commit of a world AL code ran in (a `Codeunit.Run`, a report, an import, a TestPage operation): `commit_transaction`
+    /// after the send of the pending rows, which is refused where it is not measured (`send_pending_inserts`).
+    pub(crate) fn commit_world(&mut self) -> Result<(), Signal> {
+        self.send_pending_inserts()?;
+        self.commit_transaction();
+        Ok(())
     }
 
     /// Makes every change so far durable (and a Truncate of this transaction final).
@@ -933,7 +941,9 @@ impl Session {
         self.note_row_locks_commit();
         self.note_commit_for_query_cache();
         self.guarded_body_commit();
-        self.send_pending_inserts();
+        // The commits AL code runs send before (`commit_as`, `commit_world`) and refuse a send that is not measured; a send is refused only after a
+        // read of AL code, so no other commit reaches the refusal.
+        let _ = self.send_pending_inserts();
         al_data::Store::commit(&mut self.store);
         self.crm_committed();
         self.commits += 1;

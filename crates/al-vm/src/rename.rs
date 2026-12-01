@@ -255,7 +255,7 @@ impl Session {
                 if let Some(i) = child.fields.iter().position(|f| f.id == 2_000_000_005) {
                     // The Modify of a row sends the inserted rows of its table first (`Session::take_row_version`).
                     let company = rec.borrow().company.clone();
-                    self.send_own(child.object, &company);
+                    self.send_own(child.object, &company)?;
                     self.next_row_version += 1;
                     // A row version of the database the open transaction's Inserts and Modifies do not account for
                     // (`Session::last_used_row_version`).

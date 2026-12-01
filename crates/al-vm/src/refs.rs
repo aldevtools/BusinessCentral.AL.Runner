@@ -1555,8 +1555,7 @@ impl Session {
     /// (`observed_field`), refused where the install order of the row is not known (`install_row_order`).
     fn fieldref_read(&mut self, rec: &Rc<RefCell<RecordState>>, pos: usize, v: Value) -> Result<Value, Signal> {
         let v = self
-            .observed_field(rec, pos)
-            .map_err(Signal::unsupported)?
+            .observed_field(rec, pos)?
             .map_or(v, Value::BigInteger);
         let r = rec.borrow();
         match self.install_row_order(r.table, r.temporary, pos, &r.fields) {

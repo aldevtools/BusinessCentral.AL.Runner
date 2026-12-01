@@ -42,12 +42,12 @@ impl Session {
     /// A Modify or Rename of `rec` that takes a new row version: the rows of its table and company nothing sent yet are sent
     /// first (corpus PR 1740, RowVersionCommitSend.al:1458 Modify through the Insert buffer, :1488 Modify of a committed row: the
     /// inserted rows get c+1..c+3, the modified row c+4).
-    pub(super) fn take_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
+    pub(super) fn take_row_version(&mut self, t: &TableDef, rec: &Rec) -> Result<Option<(usize, Value)>, Signal> {
         if !rec.borrow().temporary {
             let company = rec.borrow().company.clone();
-            self.send_own(t.object, &company);
+            self.send_own(t.object, &company)?;
         }
-        self.bump_row_version(t, rec)
+        Ok(self.bump_row_version(t, rec))
     }
 
     /// The row version `bump_row_version` (or the Modify of a related row a Rename makes, `propagate_rename`) just handed out
@@ -73,31 +73,51 @@ impl Session {
     }
 
     /// Sends the pending entry of `table` in `company`, if any; returns the last row version it gave.
-    pub(crate) fn send_own(&mut self, table: u32, company: &Option<String>) -> Option<i64> {
-        let at = self
+    pub(crate) fn send_own(&mut self, table: u32, company: &Option<String>) -> Result<Option<i64>, Signal> {
+        let entry = self
             .tx
             .open
             .row_versions
             .pending_inserts
             .iter()
-            .position(|p| (p.table, &p.company) == (table, company))?;
-        Some(self.send_pending(at, false))
+            .position(|p| (p.table, &p.company) == (table, company));
+        entry.map(|at| self.send_pending(at, false)).transpose()
     }
 
     /// A Commit sends every pending entry, in the order of their first Insert (RowVersionCommitSend.al:762, :912, :1316-:1382).
-    pub(crate) fn send_pending_inserts(&mut self) {
-        self.keep_aggregated_main_numbered(None);
-        while !self.tx.open.row_versions.pending_inserts.is_empty() {
-            self.send_pending(0, true);
+    pub(crate) fn send_pending_inserts(&mut self) -> Result<(), Signal> {
+        if self.keep_aggregated_main_numbered(None) {
+            return Err(self.refused_send(None));
         }
+        while !self.tx.open.row_versions.pending_inserts.is_empty() {
+            self.send_pending(0, true)?;
+        }
+        Ok(())
+    }
+
+    /// The refusal of a send `keep_aggregated_main_numbered` found refused (entry `at`, or every entry: none): the rows it
+    /// would send are not served without a noted value, as the field read, the FlowField and the CalcSums would show them
+    /// below a value AL code already saw.
+    fn refused_send(&self, at: Option<usize>) -> Signal {
+        let entries = &self.tx.open.row_versions.pending_inserts;
+        let names: Vec<&str> = entries
+            .iter()
+            .enumerate()
+            .filter(|&(i, p)| at.is_none_or(|a| a == i) && self.row_version_aggregated(p.table))
+            .filter_map(|(_, p)| self.engine.tables.get(p.table as usize)?.as_deref().map(|t| t.name.as_str()))
+            .collect();
+        Signal::unsupported(format!(
+            "a send of rows of {} that a FlowField or CalcSums aggregates the row version of, after a read showed a row version a send gave that main refused to show: main's numbering would show that row another value",
+            names.join(", ")
+        ))
     }
 
     /// A send of entry `at`, or of every entry (none), that gives a row of a table a FlowField or a CalcSums can aggregate
     /// (`row_version_aggregated`) a row version other than its provisional one gives the open transaction main's numbering
     /// first (`take_main_numbering`): those readers show the stored value, so AL code must see it too. Taken before the first
     /// send, so no entry is sent ahead of the others (main's Commit raised no row version sent between its entries).
-    /// Returns true when `take_main_numbering` refused (AL code saw a value main refused to show): the send then notes no value
-    /// for the aggregated table, as `note_moved_bump` does, so the field read, the FlowField and the CalcSums show main's.
+    /// Returns true when `take_main_numbering` refused (AL code saw a value main refused to show): the send is then refused
+    /// (`send_pending`, `send_pending_inserts`), for every caller, never served with no noted value.
     fn keep_aggregated_main_numbered(&mut self, at: Option<usize>) -> bool {
         self.aggregated_moved(at) && !self.take_main_numbering()
     }
@@ -127,10 +147,13 @@ impl Session {
     /// (`SentRow`), the stored row and the buffer keep main's value. A row deleted or renamed since still uses its row version.
     /// An entry without rows (a CRM row, a `main_numbered` transaction) gives `last`, as main did, and its rows at or below a
     /// row version sent before them are noted as main noted them (`note_kept`). A send `keep_aggregated_main_numbered` found
-    /// refused notes no value (`refused`). Returns the last row version of the entry;
+    /// refused is served for no caller (a Commit, a Modify, a Rename, a read): it changes nothing and is refused (`refused_send`).
+    /// Returns the last row version of the entry;
     /// `sent` grows to it (`commit`: not for an entry without rows).
-    fn send_pending(&mut self, at: usize, commit: bool) -> i64 {
-        let refused = self.keep_aggregated_main_numbered(Some(at));
+    fn send_pending(&mut self, at: usize, commit: bool) -> Result<i64, Signal> {
+        if self.keep_aggregated_main_numbered(Some(at)) {
+            return Err(self.refused_send(Some(at)));
+        }
         // The row version sent before this send, after the numbering it may have taken (`take_main_numbering` raises `sent`): a
         // read send of an entry without rows raises it as main's did.
         let current = self.current_sent();
@@ -152,7 +175,7 @@ impl Session {
                     rv.sent = rv.sent.max(entry.last);
                 }
             }
-            return entry.last;
+            return Ok(entry.last);
         }
         let first = self.next_row_version + 1;
         let last = first + entry.rows.len() as i64 - 1;
@@ -161,7 +184,7 @@ impl Session {
             let fin = first + n as i64;
             // A row main noted as sent after a higher row version is noted too, so `main_restamped` finds it.
             let restamped = self.sent_ahead(row.provisional, self.sent_rows.len());
-            if ((fin, last) != (row.provisional, row.provisional) || restamped) && !refused {
+            if (fin, last) != (row.provisional, row.provisional) || restamped {
                 self.sent_rows.push(SentRow {
                     table: entry.table,
                     provisional: row.provisional,
@@ -176,34 +199,38 @@ impl Session {
         let rv = &mut self.tx.open.row_versions;
         rv.sent = rv.sent.max(last);
         rv.last = rv.last.max(last);
-        last
+        Ok(last)
     }
 
     /// A read of field `pos` of the Record buffer `r` of `rc` (`observed_field`) that shows the provisional row version of a
     /// pending row. When it is the one row nothing sent yet and `rc` is its Insert buffer, the read sends it first, as BC does
     /// (corpus PR 1613, RowVersionReReadShapes.al `Run`: `Before := Row.SystemRowVersion` right after `Row.Insert`, then
     /// `read/before` same; assumption `restamped-row-version-insert-value`). Any other such read is not measured: the
-    /// transaction keeps main's numbering (`keep_main_numbering`). Returns why a read of field `pos` is refused (`kept_read`
-    /// too).
-    fn read_provisional(&mut self, rc: &Rc<RefCell<RecordState>>, pos: usize) -> Option<String> {
+    /// transaction keeps main's numbering (`keep_main_numbering`). Refuses a read of field `pos` that `kept_read` or `keep_main_numbering` refuses, and a send `send_pending` refuses.
+    fn read_provisional(&mut self, rc: &Rc<RefCell<RecordState>>, pos: usize) -> Result<(), Signal> {
         if let Some(why) = self.kept_read(&rc.borrow(), pos) {
-            return Some(why);
+            return Err(Signal::unsupported(why));
         }
-        let (table, company, v) = self.shown_row_version(&rc.borrow(), pos)?;
+        let Some((table, company, v)) = self.shown_row_version(&rc.borrow(), pos) else {
+            return Ok(());
+        };
         let rv = &self.tx.open.row_versions;
-        let holder = rv
+        let Some(holder) = rv
             .pending_inserts
             .iter()
             .filter(|p| (p.table, &p.company) == (table, &company))
             .flat_map(|p| &p.rows)
-            .find(|row| row.provisional == v)?;
+            .find(|row| row.provisional == v)
+        else {
+            return Ok(());
+        };
         let own = holder.buffer.as_ptr() == Rc::as_ptr(rc);
         if (own, self.unsent_rows()) == (true, 1) {
             assume(Assumption::RestampedRowVersionInsertValue);
-            self.send_pending(0, false);
-            return None;
+            return self.send_pending(0, false).map(|_| ());
         }
         self.keep_main_numbering(&rc.borrow(), pos)
+            .map_or(Ok(()), |why| Err(Signal::unsupported(why)))
     }
 
     /// The table, company and value of field `pos` of the buffer `r` when it shows a row version (SystemRowVersion or an
@@ -222,10 +249,8 @@ impl Session {
     /// Field `pos` of the Record buffer `rc` as AL code reads it, `v` the value it holds (`interp.rs` Record field, `refs.rs`
     /// `FieldRef.Value`). A field that shows a row version first runs `read_provisional`; then it shows
     /// `observed_row_version`. Returns why the read is refused.
-    pub(crate) fn observed_field(&mut self, rc: &Rc<RefCell<RecordState>>, pos: usize) -> Result<Option<i64>, String> {
-        if let Some(why) = self.read_provisional(rc, pos) {
-            return Err(why);
-        }
+    pub(crate) fn observed_field(&mut self, rc: &Rc<RefCell<RecordState>>, pos: usize) -> Result<Option<i64>, Signal> {
+        self.read_provisional(rc, pos)?;
         let Some((table, _, v)) = self.shown_row_version(&rc.borrow(), pos) else {
             return Ok(None);
         };
@@ -397,23 +422,6 @@ impl Session {
             .iter()
             .any(|p| (p.table, &p.company, p.rows.is_empty()) == (t.object, company, false));
         let shown = self.shown_sent.get() == Some((self.commits, false));
-        // A send that would give an aggregated table's row another value takes main's numbering first; after a read showed the
-        // noted value of a row main refused to show that is refused, and the send is not served unnoted (the FlowField and the
-        // CalcSums would show the row below the value shown): the read gets main's refusal.
-        let entry = self
-            .tx
-            .open
-            .row_versions
-            .pending_inserts
-            .iter()
-            .position(|p| (p.table, &p.company, p.rows.is_empty()) == (t.object, company, false));
-        if sends && entry.is_some_and(|at| self.aggregated_moved(Some(at))) && self.main_numbering_refused() {
-            return Err(Signal::unsupported(format!(
-                "a {} of {} that sends rows of a table a FlowField or CalcSums aggregates the row version of, after a read showed a row version a send gave that main refused to show: main's numbering would show that row another value",
-                method.name(),
-                t.name
-            )));
-        }
         if (sends, measured, unsent, shown) == (true, false, true, false) && !self.take_main_numbering() {
             return Err(Signal::unsupported(format!(
                 "a {} of {} that sends rows the open transaction inserted, in a shape no probe measured, after a read showed a row version a send gave: main's numbering would show that row another value",
@@ -421,7 +429,7 @@ impl Session {
                 t.name
             )));
         }
-        self.note_read_for_row_versions(t.object, company, sends);
+        self.note_read_for_row_versions(t.object, company, sends)?;
         Ok(())
     }
 

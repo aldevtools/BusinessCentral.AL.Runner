@@ -494,12 +494,15 @@ impl Session {
 
     /// Commits the open transaction as the commit of `by` (an AL `Commit()`, a guarded `Codeunit.Run`, an isolated
     /// event's subscriber).
-    pub(crate) fn commit_as(&mut self, by: CommitBy) {
+    pub(crate) fn commit_as(&mut self, by: CommitBy) -> Result<(), Signal> {
+        // A send of pending rows that is refused refuses the commit before it changes anything (`send_pending_inserts`).
+        self.send_pending_inserts()?;
         if by == CommitBy::Statement {
             self.runner_log_commit();
         }
         self.access_notes.commit_by = Some(by);
         self.commit_transaction();
+        Ok(())
     }
 
     /// A transaction ended (`commit`: by a commit), noted while [`Session::note_tx_ends`] notes.

@@ -2227,7 +2227,7 @@ impl Session {
     fn modify_all(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::ModifyAll);
         let run = args.get(2).is_some_and(|v| ops::truthy(v).unwrap_or(false));
-        let at = self.note_modify_all_write(rec, t, run);
+        let at = self.note_modify_all_write(rec, t, run)?;
         let r = self.modify_all_noted(rec, t, args, of_al);
         self.note_bulk_end(at);
         r

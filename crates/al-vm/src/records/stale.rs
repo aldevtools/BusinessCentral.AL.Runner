@@ -30,12 +30,12 @@ impl Session {
         pk: &[Value],
         before: u64,
         (by, changed): (Option<crate::state::WriteBy>, Vec<u32>),
-    ) {
+    ) -> Result<(), Signal> {
         if rec.borrow().temporary {
-            return;
+            return Ok(());
         }
         let company = rec.borrow().company.clone();
-        self.note_row_versions(t.object, &company, kind, pk);
+        self.note_row_versions(t.object, &company, kind, pk)?;
         self.push_write(t, company, kind, pk, before, (Default::default(), by, changed));
         // After a page-with-code save only (`OpenTx::writers_kept`), a Modify keeps its record, for
         // `extra_coded_other_row_modified` to tell two records from one (review of al-runner PR 9721, 2026-11-30 16:19Z): no walk of
@@ -46,6 +46,7 @@ impl Session {
         {
             w.writer_ref = Some(Rc::downgrade(rec));
         }
+        Ok(())
     }
 
     /// Notes a Record write for the row locks (`note_row_lock_write`) and appends it to `OpenTx::writes` (`note_write`).
@@ -95,7 +96,7 @@ impl Session {
         company: &Option<String>,
         kind: crate::state::TxWriteKind,
         row: &[Value],
-    ) {
+    ) -> Result<(), Signal> {
         use crate::state::TxWriteKind;
         let rv = &mut self.tx.open.row_versions;
         // An Insert or a Modify hands out one row version; more since the last one accounted for came from another write.
@@ -143,7 +144,7 @@ impl Session {
                 if matches!(kind, TxWriteKind::ModifyAll | TxWriteKind::Other) {
                     rv.write_sends = Some((table, company.clone(), kind));
                 }
-                self.send_own(table, company);
+                self.send_own(table, company)?;
             }
             TxWriteKind::Delete
             | TxWriteKind::Rename
@@ -156,6 +157,7 @@ impl Session {
                 }
             }
         }
+        Ok(())
     }
 
     /// Whether a write of `kind` to `table` after an Insert in the open transaction moves `Database.LastUsedRowVersion` as corpus
@@ -219,16 +221,16 @@ impl Session {
     /// _ReadOtherThenSame, UK_InsertTwoTablesThenGetOne, UK_InsertReadInsertRead, UK_InsertThenModifyOtherTable). The send
     /// gives the rows row versions above every one handed out before (`send_own`; UK_InsertThenModifyOtherTable `findfirst`
     /// greater). Other reads are not pinned.
-    pub(crate) fn note_read_for_row_versions(&mut self, table: u32, company: &Option<String>, sends: bool) {
+    pub(crate) fn note_read_for_row_versions(&mut self, table: u32, company: &Option<String>, sends: bool) -> Result<(), Signal> {
         let rv = &mut self.tx.open.row_versions;
         if rv.pending_inserts.is_empty() {
-            return;
+            return Ok(());
         }
         if !sends {
             rv.unpinned = Some("a read other than Get, FindFirst, FindLast, FindSet, IsEmpty, Count or CalcSums");
-            return;
+            return Ok(());
         }
-        self.send_own(table, company);
+        self.send_own(table, company).map(|_| ())
     }
 
     /// `Database.LastUsedRowVersion`: the committed value, raised by the rows the open transaction sent
@@ -271,25 +273,26 @@ impl Session {
         t: &TableDef,
         kind: crate::state::TxWriteKind,
         row: &[Value],
-    ) -> Option<BulkMark> {
+    ) -> Result<Option<BulkMark>, Signal> {
         self.note_bulk_write_reset(rec, t, (kind, row), false, None)
     }
 
     /// `note_bulk_write` of a `DeleteAll(run)`, with its writer and RunTrigger argument (`TxWrite::by`).
-    pub(crate) fn note_delete_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
+    pub(crate) fn note_delete_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Result<Option<BulkMark>, Signal> {
         let by = crate::state::WriteBy::of(rec, run);
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::DeleteAll, &[]), false, Some(by))
     }
 
     /// `note_bulk_write` of a `ModifyAll(.., run)`, with its writer and RunTrigger argument (`TxWrite::by`).
-    pub(crate) fn note_modify_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
+    pub(crate) fn note_modify_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Result<Option<BulkMark>, Signal> {
         let by = crate::state::WriteBy::of(rec, run);
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::ModifyAll, &[]), false, Some(by))
     }
 
     /// `note_bulk_write` of a `Truncate(reset)`.
-    pub(crate) fn note_truncate_write(&mut self, rec: &Rec, t: &TableDef, argument: bool) {
-        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::Truncate, &[]), argument, None);
+    pub(crate) fn note_truncate_write(&mut self, rec: &Rec, t: &TableDef, argument: bool) -> Result<(), Signal> {
+        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::Truncate, &[]), argument, None)?;
+        Ok(())
     }
 
     fn note_bulk_write_reset(
@@ -299,13 +302,13 @@ impl Session {
         (kind, row): (crate::state::TxWriteKind, &[Value]),
         argument: bool,
         by: Option<crate::state::WriteBy>,
-    ) -> Option<BulkMark> {
+    ) -> Result<Option<BulkMark>, Signal> {
         if rec.borrow().temporary {
-            return None;
+            return Ok(None);
         }
         let now = self.store.change_counter();
         let company = rec.borrow().company.clone();
-        self.note_row_versions(t.object, &company, kind, row);
+        self.note_row_versions(t.object, &company, kind, row)?;
         let bulk_shape = {
             let r = rec.borrow();
             crate::state::BulkShape {
@@ -315,10 +318,10 @@ impl Session {
             }
         };
         self.push_write(t, company, kind, &[], now, (bulk_shape, by, Vec::new()));
-        Some(BulkMark {
+        Ok(Some(BulkMark {
             at: self.tx.open.writes.len() - 1,
             before: now,
-        })
+        }))
     }
 
     /// A ModifyAll or DeleteAll noted by `note_bulk_write` ended without an error: how many notes its rows added after it and the
@@ -418,7 +421,7 @@ impl Session {
         t: &TableDef,
         rec: &Rec,
         stored: Option<&[Value]>,
-    ) -> Option<(usize, Value)> {
+    ) -> Result<Option<(usize, Value)>, Signal> {
         // A Time held past the day compares as the midnight it reads (record/filters/TimeRolledPastMidnight.al:251-260).
         let rolled_read = stored.filter(|r| r.iter().any(crate::sqltime::is_rolled)).map(|r| {
             let mut r = r.to_vec();
@@ -434,7 +437,7 @@ impl Session {
                 if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
                     rec.borrow_mut().fields[i] = old[i].clone();
                 }
-                None
+                Ok(None)
             }
             _ => self.take_row_version(t, rec),
         }

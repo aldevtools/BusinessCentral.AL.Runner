@@ -14,6 +14,7 @@ table 89991 "R7 Flow"
     fields
     {
         field(1; Id; Integer) { }
+        field(3; Data; Integer) { }
         field(2; Versioned; Integer)
         {
             FieldClass = FlowField;
@@ -126,5 +127,118 @@ codeunit 89992 "R7 Interleaved"
         N.Get(3);
         if N.SystemRowVersion <> Last + 1 then
             Error('next insert %1 is not last %2 plus one', N.SystemRowVersion, Last);
+    end;
+}
+
+// Review round 23: the other sends of an aggregated table's rows in the state a read showed the noted value of a row main
+// refused to show. Each test builds that state (Row sent after Other's row, read through Rd), then sends the pending Flow rows
+// through another entry; main refuses at the first read of Row, and the head refuses the send too, never serving the Flow rows
+// below the value read.
+codeunit 89994 "R7 Commit Then Flow Get"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure CommitThenFlowGet()
+    var
+        Lib: Codeunit "R7 Lib";
+        Row: Record "R7 Row";
+        Flow: Record "R7 Flow";
+        Other: Record "R7 Other";
+        Rd: Record "R7 Row";
+        V: BigInteger;
+    begin
+        Lib.Clean();
+        Row.Id := 1;
+        Row.Insert();
+        Flow.Id := 1;
+        Flow.Insert();
+        Flow.Id := 2;
+        Flow.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.Get(1);
+        Rd.Get(1);
+        V := Rd.SystemRowVersion;
+        Commit();
+        Flow.Get(1);
+        if Flow.SystemRowVersion <= V then
+            Error('flow row %1 not above row %2', Flow.SystemRowVersion, V);
+    end;
+}
+
+codeunit 89995 "R7 Modify Then Flow Get"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ModifyCommittedRowThenFlowGet()
+    var
+        Lib: Codeunit "R7 Lib";
+        Row: Record "R7 Row";
+        Flow: Record "R7 Flow";
+        G: Record "R7 Flow";
+        Other: Record "R7 Other";
+        Rd: Record "R7 Row";
+        V: BigInteger;
+    begin
+        Lib.Clean();
+        G.Id := 1;
+        G.Insert();
+        Commit();
+        G.Get(1);
+        Row.Id := 1;
+        Row.Insert();
+        Flow.Id := 2;
+        Flow.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.Get(1);
+        Rd.Get(1);
+        V := Rd.SystemRowVersion;
+        G.Data := 7;
+        G.Modify();
+        Flow.Get(2);
+        if Flow.SystemRowVersion <= V then
+            Error('flow row %1 not above row %2', Flow.SystemRowVersion, V);
+    end;
+}
+
+codeunit 89996 "R7 Rename Then Flow Get"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RenameThenFlowGet()
+    var
+        Lib: Codeunit "R7 Lib";
+        Row: Record "R7 Row";
+        Flow: Record "R7 Flow";
+        G: Record "R7 Flow";
+        Other: Record "R7 Other";
+        Rd: Record "R7 Row";
+        V: BigInteger;
+    begin
+        Lib.Clean();
+        G.Id := 1;
+        G.Insert();
+        Commit();
+        G.Get(1);
+        Row.Id := 1;
+        Row.Insert();
+        Flow.Id := 2;
+        Flow.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.Get(1);
+        Rd.Get(1);
+        V := Rd.SystemRowVersion;
+        G.Rename(5);
+        Flow.Get(2);
+        if Flow.SystemRowVersion <= V then
+            Error('flow row %1 not above row %2', Flow.SystemRowVersion, V);
     end;
 }

@@ -56,7 +56,7 @@ impl Session {
         argument: bool,
     ) -> Result<Value, Signal> {
         self.tenant_set_truncate(cx, t, rec)?;
-        self.note_truncate_write(rec, t, argument);
+        self.note_truncate_write(rec, t, argument)?;
         self.truncate(t, rec, reset)
     }
 
