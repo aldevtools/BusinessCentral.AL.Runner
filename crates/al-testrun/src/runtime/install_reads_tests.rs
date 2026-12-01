@@ -78,14 +78,10 @@ impl OutcomesAndHitsByName {
     }
 }
 
-fn not_run(o: &Outcome) -> bool {
-    matches!(o, Outcome::NotRun(_))
-}
-
 // The mechanism of al-runner issue 8238 (a stand-in, not the reporter's repro): the stopped install routine only calls
 // Company.IsEmpty() (TiCompanyReadEventTests.al:26-70 of corpus PR 1431: no table event). A test that reads a table only
-// the Company subscriber's reach writes runs, marked; one that reads the routine's own table is not run; one that reads
-// no table runs unmarked.
+// the Company subscriber's reach writes runs, marked; one that reads the routine's own table runs after the refused
+// install code (ADR-083 decision 2); one that reads no table runs unmarked.
 #[test]
 fn a_test_that_reads_only_what_a_table_event_subscriber_would_write_runs_marked() {
     let r = run(&app(COMPANY, IS_EMPTY, ""));
@@ -97,7 +93,8 @@ fn a_test_that_reads_only_what_a_table_event_subscriber_would_write_runs_marked(
 }
 
 // Neighbors that keep main's result: a Company call the probe did not measure (Init), a temporary Company record, and a
-// write that raises the table event (Delete) leave the subscriber in the reach, so a test that reads `Open Row` is not run.
+// write that raises the table event (Delete) leave the subscriber in the reach, so a test that reads `Open Row` runs after the
+// refused install code (ADR-083 decision 2).
 #[test]
 fn an_unmeasured_use_of_the_table_keeps_the_full_reach() {
     for (var, body) in [
@@ -158,8 +155,8 @@ fn later_install_code_that_reads_an_assumed_table_is_refused_as_before() {
 }
 
 /// The stopped routine reads Company with a measured call (`Company.IsEmpty()`) and changes Company another way: the
-/// full reach stays (main's result), so the test that reads what the Company delete subscriber writes is not run, and the
-/// test that reads no table passes. `vars`: the locals of the procedure after the stop; `extra`: more objects.
+/// full reach stays (main's result), so the test that reads what the Company delete subscriber writes runs after the
+/// refused install code (ADR-083 decision 2), and the test that reads no table passes. `vars`: the locals of the procedure after the stop; `extra`: more objects.
 fn assert_full_reach(vars: &str, body: &str, extra: &str) {
     let r = run(&app_vars(
         &format!("Company: Record Company; {vars}"),

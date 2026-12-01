@@ -1334,6 +1334,8 @@ mod compiled;
 mod corpus;
 mod data_driven;
 #[cfg(test)]
+mod company_data_tests;
+#[cfg(test)]
 mod diagnostics_tests;
 #[cfg(test)]
 mod disabled_login_memo_tests;

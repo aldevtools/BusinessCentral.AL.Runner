@@ -712,7 +712,7 @@ fn install_app_under_test(
                         .or(unknown);
                     let why = stopped.why;
                     // What the subscribers wrote before the one that could not run is rolled back, and BC would have
-                    // kept it: a test that touches what any of them can write is not run either.
+                    // kept it: a test that touches what any of them can write runs marked too (ADR-083 decision 2).
                     for &(so, sr) in &open_subscribers {
                         refuse(
                             lowered,
@@ -799,9 +799,9 @@ pub(crate) fn group1_trigger_shape(lowered: &Lowered, measured: bool, (oi, ri): 
 }
 
 /// Records that install routine `what.0` could not run in company `in_company` (`what.1` says why). In the session
-/// company, or in the per-database part, a test that touches a table the routine touches is not run. In another declared
-/// company (`--companies`, ADR-046 decision 6) the tables the routine would have written there are not known: a shared one
-/// everywhere (a test that touches it is not run), a per-company one only in that company, refused at run time
+/// company, or in the per-database part, a test that touches a table the routine touches runs after it, marked (ADR-083
+/// decision 2). In another declared company (`--companies`, ADR-046 decision 6) the tables the routine would have written
+/// there are not known: a shared one everywhere (a test that touches it runs marked), a per-company one only in that company, refused at run time
 /// (`Session::mark_company_unknown`).
 fn refuse(
     lowered: &Lowered,
@@ -864,7 +864,7 @@ fn with_subscribers(
 
 /// Assumption `subscriber-publisher-by-id` for install code: an Extension Triggers install subscriber of an app under test
 /// written with the bare id 2000000010 runs as the one that names the codeunit (corpus PR 1466, SbiSubscriberByIdTests.al:276;
-/// al-vm `Registry::is_by_id_install`; a dependency app's one refuses every test, `Registry::dependency_platform_by_id`). Its
+/// al-vm `Registry::is_by_id_install`; a dependency app's one is a refused step every test runs after, `Registry::dependency_platform_by_id`). Its
 /// row changes exist only through it, so every table it and the subscribers it reaches insert into, modify, rename or delete
 /// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
 fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
@@ -886,7 +886,7 @@ fn in_session_company(in_company: &str, session_company: &str) -> bool {
 }
 
 /// Records that install code that ran in declared company `in_company`, not the session company, may have written the
-/// tables `written` there, which are then not known: a shared one everywhere (a test that touches it is not run), a
+/// tables `written` there, which are then not known: a shared one everywhere (a test that touches it runs marked), a
 /// per-company one only in that company, refused at run time (`Session::mark_company_unknown`).
 fn refuse_in_other_company(
     lowered: &Lowered,
