@@ -2265,7 +2265,7 @@ impl Session {
             return self.record_op_unflagged(method, rec, args);
         }
         if why == XREC_OF_INSERT_DELETE_CALL {
-            return self.insert_delete_xrec_op(method, rec, args, metadata);
+            return self.insert_delete_xrec_op(method, rec, args, reads_table_metadata(method));
         }
         if every_method_refuses(why) {
             return unsupported(format!("Record.{}(): {why}", method.name()));
