@@ -3,8 +3,8 @@
 //! A send gives a row of such a table the value `row_version_send.rs` notes, and a Record field read shows it, but a FlowField
 //! or CalcSums over the row version reads the stored value (no cell measures what they show after a send, issue 9859; the
 //! sum, max and lookup of the two reads would differ). Main answered both with the stored value, so a table with such a reader
-//! keeps main's numbering: a send or a moved Modify that would note a value of it gives the open transaction main's numbering
-//! first (`take_main_numbering`). Found once per engine, from the first send that notes a value, from the lowered program:
+//! keeps main's numbering: a send that would note a value of it gives the open transaction main's numbering first
+//! (`take_main_numbering`), and a moved Modify of it notes no value (`note_moved_bump`). Found once per engine, from the first send that notes a value, from the lowered program:
 //! the FlowFields of the heads whose source field or condition is a row version, and the `CalcSums` calls of every routine;
 //! a call whose table or field list the scan cannot decide (a field list that is not a field of the call, a RecordRef or a
 //! FieldRef) counts for every table.

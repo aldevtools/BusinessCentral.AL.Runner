@@ -56,11 +56,10 @@ impl Session {
     /// after the send; ThreeRows `first/counter` greater: the counter Modify before the send is below the rows). When the two
     /// differ the pair is noted, so a read shows the counter (`observed_row_version`). Returns main's value.
     pub(crate) fn note_moved_bump(&mut self, table: u32) -> i64 {
-        let (mut fin, mut main) = (self.next_row_version, self.main_row_version());
-        if fin != main && self.row_version_aggregated(table) && self.take_main_numbering() {
-            (fin, main) = (self.next_row_version, self.main_row_version());
-        }
-        if fin != main {
+        let (fin, main) = (self.next_row_version, self.main_row_version());
+        // A table a FlowField or CalcSums aggregates keeps main's stored value unnoted: a read shows what they read. The rows
+        // other tables hold unsent stay unsent (PlTRowVersionValue.al UK_InsertThenModifyOtherTable).
+        if fin != main && !self.row_version_aggregated(table) {
             self.sent_rows.push(SentRow {
                 table,
                 provisional: main,
@@ -97,7 +96,9 @@ impl Session {
     /// (`row_version_aggregated`) a row version other than its provisional one gives the open transaction main's numbering
     /// first (`take_main_numbering`): those readers show the stored value, so AL code must see it too. Taken before the first
     /// send, so no entry is sent ahead of the others (main's Commit raised no row version sent between its entries).
-    fn keep_aggregated_main_numbered(&mut self, at: Option<usize>) {
+    /// Returns the row version the send would have given its last row: a read send raises the row version sent to it all the
+    /// same (PlTRowVersionValue.al UK_InsertThenModifyOtherTable `findfirst` greater).
+    fn keep_aggregated_main_numbered(&mut self, at: Option<usize>) -> Option<i64> {
         let entries = &self.tx.open.row_versions.pending_inserts;
         let mut next = self.next_row_version;
         let mut moved = false;
@@ -107,14 +108,15 @@ impl Session {
             .filter(|(i, _)| at.is_none_or(|a| a == *i))
             .map(|(_, p)| p)
         {
-            moved |= p.rows.iter().any(|row| {
-                next += 1;
-                row.provisional != next
-            }) && self.row_version_aggregated(p.table);
+            let first = next;
+            next += p.rows.len() as i64;
+            moved |= p.rows.iter().zip(first + 1..).any(|(row, v)| row.provisional != v)
+                && self.row_version_aggregated(p.table);
         }
-        if moved {
-            self.take_main_numbering();
+        if !moved {
+            return None;
         }
+        self.take_main_numbering().then_some(next)
     }
 
     /// Takes entry `at` out of `pending_inserts` and sends it: each row gets the next row version, in insert order, and its
@@ -124,8 +126,12 @@ impl Session {
     /// row version sent before them are noted as main noted them (`note_kept`). Returns the last row version of the entry;
     /// `sent` grows to it (`commit`: not for an entry without rows).
     fn send_pending(&mut self, at: usize, commit: bool) -> i64 {
-        self.keep_aggregated_main_numbered(Some(at));
+        let kept = self.keep_aggregated_main_numbered(Some(at));
         let entry = self.tx.open.row_versions.pending_inserts.remove(at);
+        if let (Some(last), false) = (kept, commit) {
+            let rv = &mut self.tx.open.row_versions;
+            rv.sent = rv.sent.max(last);
+        }
         if entry.rows.is_empty() {
             self.note_kept(&entry);
             // A Commit raised no row version sent between its entries, a read did (main's `send_pending_insert`).
