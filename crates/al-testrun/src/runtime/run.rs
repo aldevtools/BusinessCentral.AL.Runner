@@ -1009,12 +1009,7 @@ fn run_codeunit_inner(
                         // Test08). The runner's steps before the method ran AL code: the commit sends first and is refused where a
                         // send is not measured, as a refused step (the method does not run).
                         if model == al_vm::TxModel::None {
-                            if let Err(why) = crate::install::commit_after_ran_code(session) {
-                                runner_refused.get_or_insert_with(|| why.clone());
-                                if reset.is_ok() {
-                                    reset = Err(why);
-                                }
-                            }
+                            commit_before_method(session, &mut reset, &mut runner_refused);
                         }
                         session.tx_model = model;
                         session.clear_stop();
@@ -2062,6 +2057,17 @@ fn not_run_reason(r: Refusal) -> String {
     match crate::events::halted() {
         Some(why) if r == al_vm::STOPPED => why,
         _ => r.into_reason(),
+    }
+}
+
+/// The commit that ends every active transaction before a method of TransactionModel None, after the runner's steps ran AL code
+/// (`commit_world`). A refusal is a refused step: the method does not run (`reset`), and the codeunit's later tests are told (`runner_refused`).
+fn commit_before_method(session: &mut Session, reset: &mut Result<(), String>, runner_refused: &mut Option<String>) {
+    if let Err(why) = crate::install::commit_after_ran_code(session) {
+        runner_refused.get_or_insert_with(|| why.clone());
+        if reset.is_ok() {
+            *reset = Err(why);
+        }
     }
 }
 
