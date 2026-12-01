@@ -13,6 +13,7 @@
 //! `state_stamp.rs`). Entry points: `Session::clear_shared_codeunit` (from the `Clear` site, `exec/run.rs`) and
 //! `Session::clear_all_in_place` (from `clear_all`).
 
+mod sale_tree;
 mod self_tree;
 mod uncalled_tree;
 
@@ -131,6 +132,7 @@ impl Session {
                         Some(Store::Tree) => Assumption::ClearAllRegisterTree,
                         Some(Store::UncalledTree) => Assumption::ClearAllUncalledRegisterTree,
                         Some(Store::SelfTree) => Assumption::ClearAllSelfHoldingTree,
+                        Some(Store::SaleTree) => Assumption::ClearAllSaleTree,
                         _ => Assumption::ClearSharedCodeunit,
                     });
                     self.reset_keeping_rows(rc);
@@ -688,10 +690,15 @@ impl Session {
     /// for the pair of open corpus PR 1650 ([`Session::uncalled_tree_pair`]), else [`Store::SelfTree`] for a store of open
     /// corpus PR 1672 ([`Session::self_tree`]).
     fn store_kind_in(&self, owner: usize, store: usize) -> Option<Store> {
+        let sale = self.sale_tree(owner, store);
+        if sale.is_some_and(|root| self.tree_has_single(root)) {
+            return Some(Store::SaleTree);
+        }
         self.store_kind(store)
             .or_else(|| self.tree_pair(owner, store).then_some(Store::Tree))
             .or_else(|| self.uncalled_tree_pair(owner, store).then_some(Store::UncalledTree))
             .or_else(|| self.self_tree(store).then_some(Store::SelfTree))
+            .or_else(|| sale.map(|_| Store::SaleTree))
     }
 
     /// Whether `ClearAll()` in `owner` of its global of codeunit `store` is one of the three cells of corpus PR 1620 (merged, not pinned)
@@ -784,6 +791,8 @@ impl Session {
                 "an Interface global holds an instance of a codeunit that is no store of the measured kinds".to_string()
             }
             _ if self.holds_bound_codeunit(v) => "the store holds a codeunit bound by BindSubscription".to_string(),
+            (_, Some(Store::SaleTree)) => "a variable or a routine the corpus does not measure holds or runs in the tree"
+                .to_string(),
             (_, Some(Store::SelfTree)) => "a variable or a pair of owner and holder the corpus does not measure holds \
                  the instance or a codeunit nested in it, another instance of the store is written, or a routine of the \
                  tree runs"
@@ -836,6 +845,12 @@ impl Session {
         let (Some(o), Some(s)) = (self.owner_kind(owner), self.store_kind_in(owner, store)) else {
             return false;
         };
+        if s == Store::SaleTree {
+            let Some(root) = self.sale_tree(owner, store) else { return false };
+            return measured(o, s, holding, hold)
+                && self.sale_tree_as_measured(root, rc, site)
+                && !self.holds_bound_codeunit(v);
+        }
         if s == Store::SelfTree {
             let running = Rc::ptr_eq(rc, site.instance);
             return measured(o, s, holding, hold)
@@ -1411,6 +1426,11 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // (SelfSess_StoreClearAllSelf :432, which `Session::measured_cell` reads), written before and never written
         // (SelfSess_Never_ClearAll :233). No call made the instance: not measured, refused.
         (Test | Normal | SingleInstance | Plain, SelfTree, Shared | SharedUnwritten) => true,
+        // Open corpus PR 1789 (assumption clear-all-sale-tree): the test codeunit (ClearSharedCodeunitSaleTree.al
+        // Tree_ClearAllAtEnd, Tree_ClearAllSameTest) and the SingleInstance session (Tree_SessionClearAll_OverDirtyTree,
+        // Tree_SecondSetup_SharedAgain), the tree written before, or reset by an earlier ClearAll and called since
+        // (the session's ClearAll in Setup() of Tree_ClearAllSameTest, :699). Never called: not measured, refused.
+        (Test | SingleInstance, SaleTree, Shared | SharedUnwritten) => true,
         _ => false,
     }
 }
@@ -1684,6 +1704,9 @@ enum Store {
     /// four levels deep, of open corpus PR 1672 ([`Session::self_tree`], assumption clear-all-self-holding-tree), that is no
     /// other store; [`Session::store_kind_in`] alone gives it.
     SelfTree,
+    /// A codeunit of the wide tree with a SingleInstance session two levels down of open corpus PR 1789
+    /// ([`Session::sale_tree`], assumption clear-all-sale-tree); [`Session::store_kind_in`] alone gives it, before the others.
+    SaleTree,
 }
 
 /// How the instance of a store global is held when `ClearAll()` runs in its owner.
@@ -1736,6 +1759,7 @@ impl Store {
             Store::Tree => "a codeunit of the Whse. Jnl.-Register Line tree",
             Store::UncalledTree => "a never-called Whse. Jnl.-Register Line tree",
             Store::SelfTree => "a self-holding",
+            Store::SaleTree => "a wide sale",
         }
     }
 }

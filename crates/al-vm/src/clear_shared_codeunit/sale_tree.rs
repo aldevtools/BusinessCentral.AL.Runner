@@ -1,0 +1,341 @@
+//! The store cell of `ClearAll()` over a wide codeunit tree that a SingleInstance session shares
+//! ([`super::Store::SaleTree`], assumption clear-all-sale-tree, open corpus PR 1789,
+//! tests/al-language/codeunits/clear-instance/ClearSharedCodeunitSaleTree.al and ClearSharedCodeunitTreeKinds.al,
+//! TreeDiamond.al, TreeTwice.al, TreeSiDeep.al): the shape of a POS sale codeunit that holds itself, a setup and a front end
+//! (the same instances in four holders), two lines that hold the sale back, and a SingleInstance session two levels down
+//! that holds the front end, the sale, the same setup and nodes only it holds (al-runner issue 9512).
+//! BC resets every instance of the tree that is not SingleInstance in place, each once, and keeps every link and the
+//! identity of every instance (`Session::reset_once` does this); a SingleInstance node keeps its state and so do the nodes
+//! only it holds. The owner is a Test codeunit whose `[Test]` method runs the `ClearAll`, or the SingleInstance session
+//! itself (its own globals and the nodes only it holds are reset the way main does it).
+//! Which codeunits form the tree is [`Session::sale_tree`]'s, which holders the cells measure
+//! [`Session::sale_tree_as_measured`]'s; the (owner, holding) cell is [`super::measured`]'s.
+//! Entry points: `Session::sale_tree` (from `Session::store_kind_in`) and `Session::sale_tree_as_measured` (from
+//! `Session::measured_cell`).
+
+use super::*;
+use al_builtins::library_kind::LibraryKind as K;
+
+/// The deepest level (shortest path from the store) a node of the tree sits at: "CSB Refresh Leaf" below "CSB Sess" below
+/// "CSB Front" below "CSB Sale" (ClearSharedCodeunitSaleTree.al:233-236, :499).
+const MAX_DEPTH: usize = 4;
+
+/// The level of the one SingleInstance codeunit of the tree: "CSB Sess" under "CSB Front" under "CSB Sale"
+/// (ClearSharedCodeunitSaleTree.al Tree_ClearAllAtEnd), "CSB S1 Node" to "CSB S3 Node" under "Mid" under "Store"
+/// (ClearSharedCodeunitTreeSiDeep.al).
+const SINGLE_INSTANCE_LEVEL: usize = 2;
+
+/// What [`Session::sale_tree_as_measured`] reads of one instance of the tree.
+struct Reached {
+    at: *const RefCell<Instance>,
+    object: usize,
+    /// `Rc::strong_count` when the walk first met it.
+    holders: usize,
+    /// The codeunit globals of instances of the tree that hold it.
+    links: usize,
+}
+
+impl Session {
+    /// The codeunit of the root of the tree `ClearAll()` in `owner` resets for its global `store`, when `store` is a node of
+    /// a tree corpus PR 1789 measures and no other store shape names. The root is `store` for a Test codeunit owner, and
+    /// for the SingleInstance session the one codeunit global of it from which the session is reached [`SINGLE_INSTANCE_LEVEL`]
+    /// levels down. The tree is every codeunit reached through codeunit globals from the root, at most [`MAX_DEPTH`]
+    /// levels deep, and each of them: has no TableNo, lists no interface, declares only globals of a [`sale_kind`], is not
+    /// SingleInstance, or is the one SingleInstance codeunit of the tree, at level [`SINGLE_INSTANCE_LEVEL`] (the owner,
+    /// when the owner is the session); and the nodes other than the root and that SingleInstance codeunit hold no cycle
+    /// among themselves (every cell of the corpus cycles through the root, a self link or a back link, or through the
+    /// SingleInstance codeunit: "CSB Front" and "CSB Sess").
+    pub(super) fn sale_tree(&self, owner: usize, store: usize) -> Option<usize> {
+        let program = &self.engine.program;
+        let root = match self.owner_kind(owner)? {
+            Owner::Test => store,
+            Owner::SingleInstance => {
+                let mut roots = (program.objects[owner].globals.iter())
+                    .filter_map(|g| match g.ty {
+                        RtType::Codeunit(c) => Some(c as usize),
+                        _ => None,
+                    })
+                    .filter(|c| {
+                        self.plain_codeunit(*c)
+                            && match self.tree_levels(*c).get(&owner) {
+                                Some(level) => *level == SINGLE_INSTANCE_LEVEL,
+                                None => self.session_holder(owner, *c),
+                            }
+                    });
+                let root = roots.next()?;
+                if roots.any(|c| c != root) || !self.tree_levels(root).contains_key(&store) {
+                    return None;
+                }
+                root
+            }
+            _ => return None,
+        };
+        let levels = self.tree_levels(root);
+        let singles: Vec<usize> = (levels.keys().copied())
+            .filter(|o| self.engine.object_facts[*o].single_instance)
+            .collect();
+        let single_ok = match singles.as_slice() {
+            [] => true,
+            [s] => levels[s] == SINGLE_INSTANCE_LEVEL,
+            _ => false,
+        };
+        (self.plain_codeunit(root)
+            && single_ok
+            && levels.values().all(|d| *d <= MAX_DEPTH)
+            && levels.keys().all(|o| self.sale_node(*o))
+            && self.sale_plain_acyclic(root, &levels))
+        .then_some(root)
+    }
+
+    /// Whether the tree of `root` holds its one SingleInstance codeunit ([`Session::sale_tree`]): then no other store shape
+    /// is read first.
+    pub(super) fn tree_has_single(&self, root: usize) -> bool {
+        self.tree_levels(root).keys().any(|o| self.engine.object_facts[*o].single_instance)
+    }
+
+    /// Whether `object` is a SingleInstance codeunit with no TableNo and no interface whose globals are Integers and one
+    /// codeunit global, of `root`: the session of ClearSharedCodeunitTreeKinds.al "CSB K Sess" (:155-162), which holds the
+    /// root and is no node of its tree.
+    fn session_holder(&self, object: usize, root: usize) -> bool {
+        let o = &self.engine.program.objects[object];
+        self.engine.object_facts[object].single_instance
+            && o.kind == al_ir::ObjKind::Codeunit
+            && o.rec_slot.is_none()
+            && self.implements_no_interface(object)
+            && (o.globals.iter().filter(|g| matches!(g.ty, RtType::Codeunit(c) if c as usize == root)).count() == 1)
+            && o.globals.iter().all(|g| !g.label && matches!(g.ty, RtType::Integer | RtType::Codeunit(_)))
+            && o.globals.iter().filter(|g| matches!(g.ty, RtType::Codeunit(_))).count() == 1
+    }
+
+    /// The codeunits reached from `root` through codeunit globals, each with its shortest distance from `root` (0 for the
+    /// root).
+    fn tree_levels(&self, root: usize) -> std::collections::BTreeMap<usize, usize> {
+        let objects = &self.engine.program.objects;
+        let mut levels = std::collections::BTreeMap::from([(root, 0)]);
+        let mut next = vec![root];
+        while !next.is_empty() {
+            let mut deeper = Vec::new();
+            for o in next {
+                for g in &objects[o].globals {
+                    if let RtType::Codeunit(c) = g.ty
+                        && !levels.contains_key(&(c as usize))
+                    {
+                        levels.insert(c as usize, levels[&o] + 1);
+                        deeper.push(c as usize);
+                    }
+                }
+            }
+            next = deeper;
+        }
+        levels
+    }
+
+    /// Whether codeunit `object` may be a node of a [`Session::sale_tree`]: no TableNo, no interface, and every global one
+    /// of [`sale_kind`].
+    fn sale_node(&self, object: usize) -> bool {
+        let o = &self.engine.program.objects[object];
+        o.kind == al_ir::ObjKind::Codeunit
+            && o.rec_slot.is_none()
+            && self.implements_no_interface(object)
+            && o.globals.iter().all(sale_kind)
+    }
+
+    /// Whether the codeunit globals among the nodes of `levels` that are not SingleInstance, other than `root`, form no
+    /// cycle (each node's edges to `root` and from a SingleInstance node are left out).
+    fn sale_plain_acyclic(&self, root: usize, levels: &std::collections::BTreeMap<usize, usize>) -> bool {
+        let objects = &self.engine.program.objects;
+        let edges = |o: usize| -> Vec<usize> {
+            (objects[o].globals.iter())
+                .filter_map(|g| match g.ty {
+                    RtType::Codeunit(c) if c as usize != root && self.plain_codeunit(c as usize) => Some(c as usize),
+                    _ => None,
+                })
+                .collect()
+        };
+        // Kahn's algorithm over the nodes that stay.
+        let mut left: Vec<usize> = (levels.keys().copied())
+            .filter(|o| *o != root && self.plain_codeunit(*o))
+            .collect();
+        while let Some(i) = left.iter().position(|o| edges(*o).iter().all(|e| !left.contains(e))) {
+            left.swap_remove(i);
+        }
+        left.is_empty()
+    }
+
+    /// Whether every reference to every instance of the tree of `store`, an instance of a [`Session::sale_tree`] held by a
+    /// global of `owner`, sits where corpus PR 1789 measures one, `ClearAll()` running in `site`. A reference is a
+    /// codeunit global of an instance of the tree; a global declared as that instance's codeunit of the owner instance
+    /// or of the instance of the test codeunit the running `[Test]` method runs on, one at most; the copy of the globals
+    /// `ClearAll` takes; the frame of the routine that runs the `ClearAll` on the owner (the session); or one local of that
+    /// `[Test]` method declared as that instance's codeunit (Tree_ClearAllSameTest, "CSB Line" and "CSB Pay" taken through
+    /// `GetContext`). A reference found anywhere else (a Variant, a List, an array element, another codeunit's global, a
+    /// local of another routine, a parameter) is one no cell measures. No routine of the tree runs, except the one that runs
+    /// the `ClearAll` on the session.
+    pub(super) fn sale_tree_as_measured(&self, root: usize, store: &Rc<RefCell<Instance>>, site: &ClearAllSite<'_>) -> bool {
+        let root_rc = if store.borrow().object as usize == root {
+            store.clone()
+        } else {
+            let found = site.globals.iter().find_map(|g| match g {
+                Value::Codeunit(m) if m.borrow().object as usize == root => Some(m.clone()),
+                _ => None,
+            });
+            let Some(found) = found else { return false };
+            found
+        };
+        let mut reached = vec![Reached {
+            at: Rc::as_ptr(&root_rc),
+            object: root,
+            // The clone above is one more holder.
+            holders: Rc::strong_count(&root_rc) - 1,
+            links: 0,
+        }];
+        let mut singles = Vec::new();
+        if !self.sale_tree_walk(&root_rc, &mut reached, &mut singles) {
+            return false;
+        }
+        let Some(outside) = self.sale_tree_outside(&reached, &singles, site.instance) else {
+            return false;
+        };
+        let objects = &self.engine.program.objects;
+        let test = self.is_test_method(site.object, site.routine);
+        let slots = &objects[site.object].routines[site.routine].locals;
+        for (r, [ext, test_global, session]) in reached.iter().zip(&outside) {
+            let held_by = |g: &Value| matches!(g, Value::Codeunit(m) if Rc::as_ptr(m) == r.at);
+            let copy = site.globals.iter().filter(|g| held_by(g)).count();
+            let locals = (site.locals.iter().zip(slots))
+                .filter(|(v, slot)| test && matches!(slot.ty, RtType::Codeunit(c) if c as usize == r.object) && held_by(v))
+                .count();
+            let running = usize::from(r.at == Rc::as_ptr(site.instance));
+            if *ext > 1 || *test_global > 1 || *session > 1 || locals > 1
+                || r.holders != r.links + ext + test_global + session + copy + locals + running
+            {
+                return false;
+            }
+        }
+        // The routines on the stack: only the top one, the one that runs the `ClearAll` on the session, belongs to the tree.
+        let below = self.frames.len().saturating_sub(1);
+        self.running_test().is_some()
+            && !self.frames[..below].iter().any(|o| reached.iter().any(|r| r.object == *o))
+    }
+
+    /// Notes in `reached` each instance a codeunit global of instance `rc` holds, with one more link, and walks each
+    /// instance a call made once. `false` when an instance is borrowed now.
+    fn sale_tree_walk(
+        &self,
+        rc: &Rc<RefCell<Instance>>,
+        reached: &mut Vec<Reached>,
+        singles: &mut Vec<*const RefCell<Instance>>,
+    ) -> bool {
+        let Ok(inst) = rc.try_borrow() else { return false };
+        for g in &inst.globals {
+            let Value::Codeunit(m) = g else { continue };
+            // A SingleInstance codeunit variable stands for the session's one instance, whose globals are walked too; no
+            // reference to it is counted.
+            let object = m.borrow().object as usize;
+            if self.engine.object_facts[object].single_instance {
+                let Some(single) = self.singletons.get(&object) else { continue };
+                if !singles.contains(&Rc::as_ptr(single)) {
+                    singles.push(Rc::as_ptr(single));
+                    if !self.sale_tree_walk(single, reached, singles) {
+                        return false;
+                    }
+                }
+                continue;
+            }
+            if let Some(r) = reached.iter_mut().find(|r| r.at == Rc::as_ptr(m)) {
+                r.links += 1;
+                continue;
+            }
+            let Ok(held) = m.try_borrow() else { return false };
+            reached.push(Reached {
+                at: Rc::as_ptr(m),
+                object: held.object as usize,
+                holders: Rc::strong_count(m),
+                links: 1,
+            });
+            let called = held.initialized;
+            drop(held);
+            if called && !self.sale_tree_walk(m, reached, singles) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// How many globals outside the tree `reached` hold each of its instances, `[the owner, the test codeunit, a session holder]`, read from every live instance of the thread
+    /// ([`al_builtins::instance_cycles::for_each_live`]), in the order of `reached`: the globals of `me`, the instance
+    /// `ClearAll()` runs on, and of the instance of the test codeunit the running `[Test]` method runs on, each declared as
+    /// the codeunit of the instance it holds. `None` when a global of any other instance outside the tree holds an
+    /// instance of it, or a global outside it holds one in another slot, or an instance is borrowed now.
+    fn sale_tree_outside(
+        &self,
+        reached: &[Reached],
+        singles: &[*const RefCell<Instance>],
+        me: &Rc<RefCell<Instance>>,
+    ) -> Option<Vec<[usize; 3]>> {
+        let objects = &self.engine.program.objects;
+        let test = self.running_test();
+        let (mut outside, mut known) = (vec![[0; 3]; reached.len()], true);
+        al_builtins::instance_cycles::for_each_live(|h| {
+            if !known || singles.contains(&Rc::as_ptr(h)) || reached.iter().any(|r| r.at == Rc::as_ptr(h)) {
+                return;
+            }
+            let Ok(inst) = h.try_borrow() else {
+                known = false;
+                return;
+            };
+            let (is_me, is_test) = (Rc::ptr_eq(h, me), test == Some(Rc::as_ptr(h)));
+            for (v, slot) in inst.globals.iter().zip(&objects[inst.object as usize].globals) {
+                let Value::Codeunit(m) = v else { continue };
+                let Some(i) = reached.iter().position(|r| r.at == Rc::as_ptr(m)) else {
+                    continue;
+                };
+                let declared = matches!(slot.ty, RtType::Codeunit(c) if c as usize == reached[i].object);
+                if is_me && declared {
+                    outside[i][0] += 1;
+                } else if is_test && declared {
+                    outside[i][1] += 1;
+                } else if i == 0 && declared && self.session_holder(inst.object as usize, reached[0].object) {
+                    outside[i][2] += 1;
+                } else {
+                    known = false;
+                }
+            }
+        });
+        known.then_some(outside)
+    }
+}
+
+/// Whether global `g` of a node of a [`Session::sale_tree`] is of a kind the cells of corpus PR 1789 declare: an Integer,
+/// Boolean, Decimal, Text, Code, Guid, Enum or Variant, a record (temporary or not), a Label (plain, Locked), a codeunit, a
+/// List of Integer or of Text, a Dictionary of [Text, Text], [Text, Boolean], [Text, Integer], [Text, Decimal], [Text, Guid],
+/// [Integer, Integer] or [Integer, Dictionary of [Text, Text]], a JsonObject, a JsonArray, or an array of one dimension of
+/// RecordRef ("CSB Sess" :237-262, "CSB Front" :40-52, "CSB TaskMgr" :135-141, "CSB Store" :95-99, "CSB View" :112-119,
+/// ClearSharedCodeunitTreeKinds.al "CSB K Store").
+fn sale_kind(g: &al_ir::Slot) -> bool {
+    g.label
+        || match &g.ty {
+            RtType::List(e) => matches!(**e, RtType::Integer | RtType::Text(_)),
+            RtType::Dictionary(k, v) => match (&**k, &**v) {
+                (RtType::Text(_), RtType::Text(_) | RtType::Boolean | RtType::Integer | RtType::Decimal | RtType::Guid) => true,
+                (RtType::Integer, RtType::Integer) => true,
+                (RtType::Integer, RtType::Dictionary(k, v)) => matches!((&**k, &**v), (RtType::Text(_), RtType::Text(_))),
+                _ => false,
+            },
+            RtType::Library(k) => matches!(k, K::JsonObject | K::JsonArray),
+            RtType::Array(dims, e) => dims.len() == 1 && record_ref(e),
+            t => matches!(
+                t,
+                RtType::Integer
+                    | RtType::Boolean
+                    | RtType::Decimal
+                    | RtType::Text(_)
+                    | RtType::Code(_)
+                    | RtType::Guid
+                    | RtType::Enum(_)
+                    | RtType::Variant
+                    | RtType::Record(..)
+                    | RtType::Codeunit(_)
+            ),
+        }
+}

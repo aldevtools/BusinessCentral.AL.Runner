@@ -197,7 +197,7 @@ impl Session {
     }
 
     /// The instance the lowest `[Test]` method on the call stack runs on: the test codeunit that runs the test.
-    fn running_test(&self) -> Option<*const RefCell<Instance>> {
+    pub(super) fn running_test(&self) -> Option<*const RefCell<Instance>> {
         (self.frames.iter().zip(&self.call_stack))
             .find(|(o, f)| self.is_test_method(**o, f.routine))
             .map(|(_, f)| f.instance)
