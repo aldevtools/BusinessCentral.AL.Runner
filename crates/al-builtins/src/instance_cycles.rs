@@ -123,15 +123,17 @@ fn set_prune_at(entries: usize) {
     PRUNE_AT.set((2 * entries).max(PRUNE_FLOOR));
 }
 
-/// Clears the globals of the instances made on this thread that only references among themselves keep alive. Called
-/// when no AL code of this thread is between statements whose instances it could free (after a session has ended); an
-/// instance that is borrowed counts as reachable.
-pub fn collect() {
-    let alive: Vec<Shared> = MADE
-        .with(|m| std::mem::take(&mut *m.borrow_mut()))
-        .iter()
-        .filter_map(Weak::upgrade)
-        .collect();
+/// The noted instances alive now that no reference outside the noted instances reaches ([`collect`]'s garbage), none of
+/// them changed. An instance borrowed now, or held by a frame, a shared value or any other holder `collect` does not see,
+/// is reachable.
+pub fn garbage_now() -> std::collections::HashSet<*const RefCell<Instance>> {
+    let alive: Vec<Shared> = MADE.with(|m| m.borrow().iter().filter_map(Weak::upgrade).collect());
+    let live = reachable(&alive);
+    (alive.iter().zip(live)).filter(|(_, l)| !l).map(|(r, _)| Rc::as_ptr(r)).collect()
+}
+
+/// Which of `alive` (each held once by the caller) something outside the noted instances reaches ([`collect`]'s rule).
+fn reachable(alive: &[Shared]) -> Vec<bool> {
     let at: HashMap<*const RefCell<Instance>, usize> =
         alive.iter().enumerate().map(|(i, r)| (Rc::as_ptr(r), i)).collect();
     // The references each instance gets from the other noted ones.
@@ -165,6 +167,19 @@ pub fn collect() {
             }
         }
     }
+    live
+}
+
+/// Clears the globals of the instances made on this thread that only references among themselves keep alive. Called
+/// when no AL code of this thread is between statements whose instances it could free (after a session has ended); an
+/// instance that is borrowed counts as reachable.
+pub fn collect() {
+    let alive: Vec<Shared> = MADE
+        .with(|m| std::mem::take(&mut *m.borrow_mut()))
+        .iter()
+        .filter_map(Weak::upgrade)
+        .collect();
+    let live = reachable(&alive);
     let mut freed = Vec::new();
     for (i, r) in alive.iter().enumerate() {
         if !live[i] {

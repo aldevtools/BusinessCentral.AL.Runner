@@ -199,7 +199,7 @@ impl Session {
         let objects = &self.engine.program.objects;
         let test = self.is_test_method(site.object, site.routine);
         let slots = &objects[site.object].routines[site.routine].locals;
-        for (r, [ext, test_global, session]) in reached.iter().zip(&outside) {
+        for (r, [ext, test_global, session, stale]) in reached.iter().zip(&outside) {
             let held_by = |g: &Value| matches!(g, Value::Codeunit(m) if Rc::as_ptr(m) == r.at);
             let copy = site.globals.iter().filter(|g| held_by(g)).count();
             let locals = (site.locals.iter().zip(slots))
@@ -207,7 +207,7 @@ impl Session {
                 .count();
             let running = usize::from(r.at == Rc::as_ptr(site.instance));
             if *ext > 1 || *test_global > 1 || *session > 1 || locals > 1
-                || r.holders != r.links + ext + test_global + session + copy + locals + running
+                || r.holders != r.links + ext + test_global + session + stale + copy + locals + running
             {
                 return false;
             }
@@ -272,10 +272,13 @@ impl Session {
         reached: &[Reached],
         singles: &[*const RefCell<Instance>],
         me: &Rc<RefCell<Instance>>,
-    ) -> Option<Vec<[usize; 3]>> {
+    ) -> Option<Vec<[usize; 4]>> {
         let objects = &self.engine.program.objects;
         let test = self.running_test();
-        let (mut outside, mut known) = (vec![[0; 3]; reached.len()], true);
+        let (mut outside, mut known) = (vec![[0; 4]; reached.len()], true);
+        // An instance of an earlier test of the codeunit that only references among such instances keep (the sale a test left
+        // behind) is one BC's garbage collector has freed: no holder, but its references count in `Rc::strong_count`.
+        let garbage = al_builtins::instance_cycles::garbage_now();
         al_builtins::instance_cycles::for_each_live(|h| {
             if !known || singles.contains(&Rc::as_ptr(h)) || reached.iter().any(|r| r.at == Rc::as_ptr(h)) {
                 return;
@@ -284,6 +287,15 @@ impl Session {
                 known = false;
                 return;
             };
+            if garbage.contains(&Rc::as_ptr(h)) {
+                for v in &inst.globals {
+                    let Value::Codeunit(m) = v else { continue };
+                    if let Some(i) = reached.iter().position(|r| r.at == Rc::as_ptr(m)) {
+                        outside[i][3] += 1;
+                    }
+                }
+                return;
+            }
             let (is_me, is_test) = (Rc::ptr_eq(h, me), test == Some(Rc::as_ptr(h)));
             for (v, slot) in inst.globals.iter().zip(&objects[inst.object as usize].globals) {
                 let Value::Codeunit(m) = v else { continue };
