@@ -1,0 +1,1 @@
+Stability tooling only: a company.name variant of --stability changes the companies list; a normal run, and AL code run without the variant, see no change (Rust tests: al-host, al-testrun host, alrunner-cli stability).
