@@ -511,7 +511,9 @@ impl Session {
         }
         let access = &mut self.access_notes.access;
         access.unmeasured_kind_calls += u64::from(!measured.stretch);
-        access.unmeasured_after_commit_kind_calls += u64::from(!measured.after_commit);
+        // Only inside a test method body: the runner's own calls between the tests are judged by their frames
+        // (`side_code.rs`), and every cell has them.
+        access.unmeasured_after_commit_kind_calls += u64::from(!measured.after_commit && self.access_notes.in_body);
     }
 
     /// A `Codeunit.Run` begins; `on_run`: its codeunit has an OnRun, else it ends here too ([`DataAccess::runs_begun`]).
