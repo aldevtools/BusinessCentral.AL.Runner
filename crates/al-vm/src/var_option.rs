@@ -524,7 +524,12 @@ impl crate::Session {
         value: Option<&Value>,
         f: &mut crate::Frame,
     ) -> Result<HeardArg, Signal> {
-        let place = self.heard_place(object, routine, i, p, value, f);
+        let page = self.engine.program.objects[object].kind == al_ir::ObjKind::Page;
+        // A page's cells hand only variables of the routine's `var` section (OVHP; `heard_page_place`): the places
+        // `heard_place` names `Some(false)` are measured for a codeunit only.
+        let place = self
+            .heard_place(object, routine, i, p, value, f)
+            .filter(|&any_number| any_number || !page);
         let (Some(any_number), true, Some(Value::Option(handed, _)), RtType::Option(d)) = (
             place,
             self.heard_contract(object, routine, i, f),
@@ -536,6 +541,9 @@ impl crate::Session {
             ));
         };
         assume(Assumption::VarOptionHeardPublisher);
+        if page {
+            assume(Assumption::VarOptionHeardPagePublisher);
+        }
         Ok(HeardArg {
             i,
             handed: *handed,
@@ -546,8 +554,9 @@ impl crate::Session {
 
     /// Whether the event and the routine that raises it are those of every cell of OptionVarMemberlessHeard.al: an
     /// `IntegrationEvent(false, false)` of a codeunit that declares one `var` Option parameter, not isolated, raised from a
-    /// procedure of a codeunit (no trigger, no attribute other than `Test`), whose subscribers are codeunits' static ones
-    /// that take parameter `i` by `var` with the publisher's member list or do not take it.
+    /// procedure of a codeunit (no trigger, no attribute other than `Test`), or of a page that raises it itself from a place
+    /// `heard_page_place` names, whose subscribers are codeunits' static ones that take parameter `i` by `var` with the
+    /// publisher's member list or do not take it.
     fn heard_contract(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> bool {
         let program = &self.engine.program;
         let events = &self.engine.events;
@@ -582,16 +591,40 @@ impl crate::Session {
                                 })
                     })
             });
-        codeunit(object)
+        let codeunit_place = codeunit(object)
             && codeunit(f.object)
+            && !running.is_trigger
+            && running.attributes.iter().all(|a| a.name.eq_ignore_ascii_case("Test"));
+        let page_place = self.heard_page_place(object, f);
+        (codeunit_place || page_place)
             && publisher.kind == crate::events::EventKind::Integration
             && !publisher.include_sender
             && !publisher.global_var_access
             && !publisher.isolated
             && options == 1
-            && !running.is_trigger
-            && running.attributes.iter().all(|a| a.name.eq_ignore_ascii_case("Test"))
             && subscribers_measured
+    }
+
+    /// Whether publisher `object` is a page that raises its own event from a place corpus PR 1779 measures
+    /// (tests/al-language/types/enum-option/OptionVarMemberlessHeardPage.al, OVHP; al-runner issue 9838; Base Application's
+    /// page 99000887 "Work Center Load" OnOpenPage hands its memberless PeriodTypeInt to OnBeforeOpenPage): the page's
+    /// OnOpenPage (OVHP:281) or OnAfterGetRecord trigger (:297), an action's OnAction trigger (:311), or a procedure of the
+    /// page without attributes, local (:326) or global and called on a page variable (:340). The caller in every cell is a
+    /// variable of the raising routine's `var` section (`heard_publisher_caller`). Such a call runs under
+    /// `var-option-heard-page-publisher` (`heard_publisher_caller`).
+    fn heard_page_place(&self, object: usize, f: &crate::Frame) -> bool {
+        let program = &self.engine.program;
+        let running = &program.objects[f.object].routines[f.routine];
+        let trigger = |name: &str| running.name.eq_ignore_ascii_case(name);
+        let measured = if running.is_trigger {
+            match &running.container {
+                None => trigger("OnOpenPage") || trigger("OnAfterGetRecord"),
+                Some((section, _)) => section == "action" && trigger("OnAction"),
+            }
+        } else {
+            running.attributes.is_empty()
+        };
+        program.objects[object].kind == al_ir::ObjKind::Page && f.object == object && measured
     }
 
     /// Whether place `p`, holding `value`, is a caller `heard_publisher_caller` names for parameter `i` of publisher
