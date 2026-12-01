@@ -4,6 +4,7 @@ codeunit 97272 "NBX Tests"
 
     var
         GlobalRep: Report "NBX Word Rpt";
+        UnusedGlobalRep: Report "NBX Word Rpt";
 
     local procedure Check(Got: Text; Expected: Text)
     var
@@ -161,6 +162,38 @@ codeunit 97272 "NBX Tests"
         ClearLastError();
         TempRow.Data.CreateOutStream(OutS);
         Check(Answer(GlobalRep.SaveAs('', ReportFormat::Pdf, OutS)), 'ok=No, last=Dialog/X5');
+    end;
+
+    // The report variable was assigned another variable's unused instance before the save: the cells save through the
+    // local's own instance.
+    [Test]
+    procedure Word_ExtOnPreReport_AssignedVariableBoolean_Pdf_NotMeasured()
+    var
+        Mode: Codeunit "NBX Mode";
+        Rep: Report "NBX Word Rpt";
+        OtherRep: Report "NBX Word Rpt";
+        TempRow: Record "NBX Row" temporary;
+        OutS: OutStream;
+    begin
+        Rep := OtherRep;
+        Mode.Set(5);
+        ClearLastError();
+        TempRow.Data.CreateOutStream(OutS);
+        Check(Answer(Rep.SaveAs('', ReportFormat::Pdf, OutS)), 'ok=No, last=Dialog/X5');
+    end;
+
+    // A global report variable that nothing used: the cells save through a local the routine declares.
+    [Test]
+    procedure Word_ExtOnPreReport_UnusedGlobalVariableBoolean_Pdf_NotMeasured()
+    var
+        Mode: Codeunit "NBX Mode";
+        TempRow: Record "NBX Row" temporary;
+        OutS: OutStream;
+    begin
+        Mode.Set(5);
+        ClearLastError();
+        TempRow.Data.CreateOutStream(OutS);
+        Check(Answer(UnusedGlobalRep.SaveAs('', ReportFormat::Pdf, OutS)), 'ok=No, last=Dialog/X5');
     end;
 
     // An extension that adds a data item as well.
