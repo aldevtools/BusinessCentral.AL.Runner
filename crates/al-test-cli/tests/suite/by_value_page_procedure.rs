@@ -74,6 +74,39 @@ fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_meas
             PASS,
             true,
         ),
+        ("ByValue_Route2_OpenView_HostRecToPartProc_FromOnAction", PASS, false),
+        ("ByValue_Route2_OpenEdit_HostRecToPartProc_FromOnAction", PASS, false),
+        ("ByValue_Route2_RunModal_HostRecToPartProc_FromOnAction", PASS, true),
+        (
+            "ByValue_Route2_RunPageHandler_HostRecToPartProc_FromOnAction",
+            PASS,
+            true,
+        ),
+        ("ByValue_Route2_OpenView_PageLocalRecToOwnProc", PASS, true),
+        ("ByValue_Route2_OpenEdit_PageLocalRecToOwnProc", PASS, true),
+        ("ByValue_Route2_RunModal_PageLocalRecToOwnProc", PASS, true),
+        ("ByValue_Route2_RunPageHandler_PageLocalRecToOwnProc", PASS, true),
+        ("ByValue_Route2_OpenView_PageGlobalRecToOwnProc", PASS, true),
+        ("ByValue_Route2_OpenEdit_PageGlobalRecToOwnProc", PASS, true),
+        ("ByValue_Route2_RunModal_PageGlobalRecToOwnProc", PASS, true),
+        ("ByValue_Route2_RunPageHandler_PageGlobalRecToOwnProc", PASS, true),
+        ("ByValue_Route2_OpenView_PageLocalRecToPartProc", PASS, true),
+        ("ByValue_Route2_OpenEdit_PageLocalRecToPartProc", PASS, true),
+        ("ByValue_Route2_RunModal_PageLocalRecToPartProc", PASS, true),
+        ("ByValue_Route2_RunPageHandler_PageLocalRecToPartProc", PASS, true),
+        ("ByValue_Route2_OpenView_HostRecToPartProc_FromOnOpenPage", PASS, false),
+        ("ByValue_Route2_OpenEdit_HostRecToPartProc_FromOnOpenPage", PASS, false),
+        ("ByValue_Route2_RunModal_HostRecToPartProc_FromOnOpenPage", PASS, true),
+        (
+            "ByValue_Route2_RunPageHandler_HostRecToPartProc_FromOnOpenPage",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Route2_OpenView_HostRecToPartProc_FromOnAfterGetRecord_AfterNext",
+            PASS,
+            true,
+        ),
     ];
     check(&o, &want);
 }
@@ -103,6 +136,19 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
         ("BVPP N FactBox", "RecToFactBoxPartProc_Refused"),
         ("BVPP N View", "LocalToOwnProc_CardWithSourceTableView_Refused"),
         ("BVPP N List Page", "LocalToOwnProc_FromAListPage_Refused"),
+        (
+            "BVPP N Run Modal Used",
+            "LocalToOwnProc_RunModalWithItsResultUsed_Refused",
+        ),
+        (
+            "BVPP N Table View Run",
+            "LocalToOwnProc_PageVariableSetTableViewThenRun_Refused",
+        ),
+        (
+            "BVPP N Set Record Modal",
+            "LocalToOwnProc_PageVariableSetRecordThenRunModal_Refused",
+        ),
+        ("BVPP N Lookup Mode", "LocalToOwnProc_PageVariableLookupMode_Refused"),
     ];
     let outcomes: Vec<_> = neighbors.iter().flat_map(|(codeunit, _)| run(SRC, codeunit)).collect();
     let want: Vec<_> = neighbors.iter().map(|&(_, test)| (test, VIEW_REFUSED, false)).collect();

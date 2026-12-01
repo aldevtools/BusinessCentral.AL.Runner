@@ -110,6 +110,31 @@ impl PageRunCall {
     }
 }
 
+impl PageState {
+    /// Whether this page was opened on one of the routes the page-event and page-procedure probes measure (corpus PRs 1779
+    /// and 1780): the test's own OpenView or OpenEdit; the static `Page.Run(Id, Rec)` caught by `TestPage.Trap`
+    /// ([`PageRunCall::StaticWithRecord`]); the static `Page.Run(Id, Rec)` or `Page.RunModal(Id, Rec)`, called as a
+    /// statement, answered by a PageHandler or ModalPageHandler. Not OpenNew, a Page variable's run (SetRecord,
+    /// SetTableView, LookupMode), a field argument, a RunModal whose result is used, or a lookup.
+    pub(crate) fn opened_by_a_cell_route(&self) -> bool {
+        let test_open = self.opened_by_test && matches!(self.mode, PageMode::View | PageMode::Edit);
+        let trapped = self.caught_by_trap && self.trapped_run == Some(PageRunCall::StaticWithRecord);
+        let run = !self.caught_by_trap
+            && self
+                .page_run
+                .as_ref()
+                .is_some_and(|r| r.call == PageRunCall::StaticWithRecord);
+        let modal = self.modal
+            && !self.caught_by_trap
+            && self.static_run_record_only
+            && self.modal_run == ModalRun::Static
+            && !self.lookup
+            && self.lookup_kind != LookupKind::StaticRunModal
+            && !self.lookup_page_from_table;
+        self.open && (test_open || trapped || run || modal)
+    }
+}
+
 impl PageRun {
     /// `TestPage.Trap()` variable `trap` takes the page AL code runs on `from` (`run_page_ui_with`): it is caught by the trap,
     /// and `trapped_run` keeps how AL code ran it.

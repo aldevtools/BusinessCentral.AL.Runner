@@ -561,7 +561,6 @@ const ADHOC_FILTERS: &[Option<AdhocFilter>] = &[
     Some(AdhocFilter::PrimaryKey(0)),
 ];
 
-/// Whether `r` is trigger `name` of the page object (`section` `None`) or of a control of `section`.
 /// The value of property `name` of object `object`, trimmed and in lower case; `None` when it states none.
 fn page_property(o: &ir::Object, name: &str) -> Option<String> {
     o.properties
@@ -570,6 +569,7 @@ fn page_property(o: &ir::Object, name: &str) -> Option<String> {
         .map(|(_, v)| v.trim().to_ascii_lowercase())
 }
 
+/// Whether `r` is trigger `name` of the page object (`section` `None`) or of a control of `section`.
 fn page_trigger(r: &ir::Routine, name: &str, section: Option<&str>) -> bool {
     r.is_trigger && r.name.eq_ignore_ascii_case(name) && r.container.as_ref().map(|(sec, _)| sec.as_str()) == section
 }
@@ -1052,15 +1052,16 @@ impl Session {
     /// asc=Yes`, no filter in groups -1 to 6, Count over every row) and keeps the No. the caller's record held.
     /// - The callee is the page of a ListPart of the Card in its content area (not a FactBox), whose source table is
     ///   temporary and another table than the Card's: the Card's own `Rec` ([`ArgOrigin::CallerPageRec`]) from its
-    ///   OnAfterGetRecord (:434, :451, :468, the last with a FlowFilter the trigger set), from an action's OnAction (:485)
-    ///   or from its OnOpenPage (:570), or a local record ([`ArgOrigin::PageLocal`]) from an action's OnAction (:536).
-    /// - The callee is a procedure of the Card itself, on the Card's own instance: a local record (:502) or a global record
-    ///   ([`ArgOrigin::PageGlobal`], :519) from an action's OnAction, or a local record from its OnOpenPage (:587, al-runner
+    ///   OnAfterGetRecord (:437, :454, :471, the last with a FlowFilter the trigger set), from an action's OnAction (:488)
+    ///   or from its OnOpenPage (:573), or a local record ([`ArgOrigin::PageLocal`]) from an action's OnAction (:539).
+    /// - The callee is a procedure of the Card itself, on the Card's own instance: a local record (:505) or a global record
+    ///   ([`ArgOrigin::PageGlobal`], :522) from an action's OnAction, or a local record from its OnOpenPage (:590, al-runner
     ///   issue 9839's repro).
     ///
-    /// The Card states no SourceTableView and is not opened by OpenNew: the cells open it by Page.Run behind TestPage.Trap,
-    /// and the route cells (:604-730) by OpenView, OpenEdit, Page.RunModal under a ModalPageHandler and Page.Run under a
-    /// PageHandler, with the same readings. The caller's record in every cell: filters in filter group 0 only, on Normal
+    /// The Card states no SourceTableView and is open on a route a cell has (`PageState::opened_by_a_cell_route`): the cells
+    /// open it by `Page.Run(Id, Rec)` behind TestPage.Trap, and the route cells (:607-1113) by OpenView, OpenEdit,
+    /// `Page.RunModal(Id, Rec)` under a ModalPageHandler and `Page.Run(Id, Rec)` under a PageHandler, every place on every
+    /// route, with the same readings, OnAfterGetRecord also after TestPage.Next.
     /// fields or FlowFilters, standing in group 0 on the primary key, ascending, no marks, no SetLoadFields,
     /// SetAutoCalcFields or ReadIsolation ([`group0_view`]).
     fn page_procedure_from_card(&self, call: &ByValueCall, source: &Rec, index: usize) -> bool {
@@ -1105,7 +1106,7 @@ impl Session {
             && ((rec && (from_get_record || from_action || from_open_page)) || (local && from_action));
         let callee_is_card = call.callee == page
             && own_instance
-            && self.opened_not_new(call.instance)
+            && self.opened_by_a_cell_route(call.instance)
             && ((from_action && (local || global)) || (from_open_page && local));
         objects[page].kind == ObjKind::Page
             && facts[page].page_type_lower() == "card"
@@ -1118,21 +1119,21 @@ impl Session {
             && (callee_is_part || callee_is_card)
     }
 
-    /// Whether the page that runs on `instance` was not opened by OpenNew (a page variable that is not open passes).
-    fn opened_not_new(&self, instance: &Rc<RefCell<Instance>>) -> bool {
+    /// Whether the page that runs on `instance` is open on a route the cells have (`PageState::opened_by_a_cell_route`).
+    fn opened_by_a_cell_route(&self, instance: &Rc<RefCell<Instance>>) -> bool {
         let object = instance.borrow().object as usize;
         let Some(page) = self.engine.program.objects[object].page.as_ref() else {
             return false;
         };
         match instance.borrow().globals.get(page.curr_page_slot) {
-            Some(Value::TestPage(st)) => crate::pages::st_of(st).borrow().mode != crate::pages::PageMode::New,
-            _ => true,
+            Some(Value::TestPage(st)) => crate::pages::st_of(st).borrow().opened_by_a_cell_route(),
+            _ => false,
         }
     }
 
     /// Whether page instance `part` runs as a part (`CurrPage.<part>.Page`) in the content area (not a FactBox) of the page
-    /// that runs on `host`, and that page was not opened by OpenNew: the part's page state's host is that page. A `Page`
-    /// variable of the part's page object is not.
+    /// that runs on `host`, and that page is open on a route the cells have (`PageState::opened_by_a_cell_route`): the
+    /// part's page state's host is that page. A `Page` variable of the part's page object is not.
     fn content_part_of(&self, part: &Rc<RefCell<Instance>>, host: *const RefCell<Instance>) -> bool {
         let objects = &self.engine.program.objects;
         let object = part.borrow().object as usize;
@@ -1152,9 +1153,7 @@ impl Session {
             .as_ref()
             .and_then(|p| p.controls.get(control))
             .is_some_and(|c| !c.factbox);
-        content
-            && h.mode != crate::pages::PageMode::New
-            && h.instance.as_ref().is_some_and(|i| std::ptr::eq(Rc::as_ptr(i), host))
+        content && h.opened_by_a_cell_route() && h.instance.as_ref().is_some_and(|i| std::ptr::eq(Rc::as_ptr(i), host))
     }
 
     /// `by-value-page-rec`, shape 3 (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus commit 535d9a0d,
