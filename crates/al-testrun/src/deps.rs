@@ -4,7 +4,8 @@
 //! from the build `oracle/oracle.toml` pins.
 //!
 //! Dependency apps for a corpus run (ADR-013). Entry points: `Dependencies`, `Provision`, `load`,
-//! `load_with`.
+//! `load_with`. The platform layer alone (`--no-deps`, ADR-084): `load_platform`; every corpus run checks it has
+//! `System.app` with `require_platform`.
 
 use al_deps::artifact::{ArtifactUse, Fetch, HttpCdn, load_with_artifacts, pick_build};
 use al_deps::build::BuildQuery;
