@@ -22,15 +22,13 @@ impl Session {
             }
             _ => return unsupported(format!("{id} outside the triggers where it is pinned")),
         }
-        let kind = match id {
-            ids::XMLPORT_BREAK_1 => "1",
-            ids::XMLPORT_BREAKUNBOUND_1 => "2",
-            ids::XMLPORT_SKIP_1 => "4",
-            _ => "3",
+        let flow = match id {
+            ids::XMLPORT_BREAK_1 => Flow::Break,
+            ids::XMLPORT_BREAKUNBOUND_1 => Flow::Unbound,
+            ids::XMLPORT_SKIP_1 => Flow::Skip,
+            _ => Flow::Quit,
         };
-        let mut s = inst.borrow_mut();
-        s.xp_text.retain(|(k, _)| *k != 8);
-        s.xp_text.push((8, kind.to_string()));
+        Self::xp_set_flow(&inst, flow);
         Err(Signal::Exit(None))
     }
 
