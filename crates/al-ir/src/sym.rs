@@ -333,6 +333,9 @@ pub struct ControlMod {
     pub props: Vec<(String, crate::PropVal)>,
     /// (trigger name in lower case, routine of the extension).
     pub triggers: Vec<(String, usize)>,
+    /// `Control::client_arithmetic` of the properties of `props`.
+    #[serde(default)]
+    pub client_arithmetic: Vec<crate::ClientArithmetic>,
 }
 
 /// What a page extension adds to its page.

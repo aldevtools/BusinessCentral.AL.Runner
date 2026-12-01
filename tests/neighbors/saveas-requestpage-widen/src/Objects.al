@@ -56,7 +56,8 @@ report 97241 "NBW Other Rpt"
 
 // What the report triggers do. Kind 1: the variable's RunRequestPage. Kind 2: the static RunRequestPage. Kind 3: the static
 // RunRequestPage, then Error('W2'). Kind 4: SaveAs of "NBW Inner Rpt", then the variable's RunRequestPage. Kind 5: SaveAs of
-// "NBW Inner Rpt", whose OnPreReport runs the variable's RunRequestPage. The handler answers with OK (0), Error('W1') (1) or
+// "NBW Inner Rpt", whose OnPreReport runs the variable's RunRequestPage. Kind 6: the same SaveAs, whose OnPreReport runs the
+// static RunRequestPage. The handler answers with OK (0), Error('W1') (1) or
 // Cancel (2); the SetupPrinters subscriber raises Error('W3') while PrintersFail is set, or the TestField error of an empty
 // field while PrintersTestField is set too. HandlerCalls counts the request page handler's calls.
 codeunit 97242 "NBW Mode"
@@ -160,7 +161,7 @@ codeunit 97242 "NBW Mode"
                         Error('inner SaveAs answered false');
                     Params := Other.RunRequestPage();
                 end;
-            5:
+            5, 6:
                 begin
                     TempRow.Data.CreateOutStream(OutS);
                     if Report.SaveAs(Report::"NBW Inner Rpt", '', ReportFormat::Pdf, OutS) then
@@ -174,8 +175,12 @@ codeunit 97242 "NBW Mode"
     var
         Params: Text;
     begin
-        if Kind = 5 then
-            Params := Other.RunRequestPage();
+        case Kind of
+            5:
+                Params := Other.RunRequestPage();
+            6:
+                Params := Report.RunRequestPage(Report::"NBW Other Rpt");
+        end;
     end;
 }
 
