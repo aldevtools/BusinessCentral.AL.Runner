@@ -296,8 +296,8 @@ pub(crate) struct Providers {
     media: al_builtins::media::MediaStore,
     /// (subscriber codeunit id, lower-case function) to (object, routine); built on first use.
     event_index: RefCell<Option<EventIndex>>,
-    /// CodeUnit Metadata as the install view of the last read in an install session shows it (`install_reads.rs`).
-    install_listed: RefCell<Option<install_reads::InstallListing>>,
+    /// Per provider table read in an install session: its listing and the last read worked out (`install_reads.rs`).
+    install_listed: RefCell<HashMap<Virtual, install_reads::InstallListing>>,
 }
 
 /// Per object index of the engine's program: the provider of that table, if it is a virtual platform table. It depends on
@@ -349,7 +349,7 @@ impl Providers {
             events,
             media,
             event_index: RefCell::new(None),
-            install_listed: RefCell::new(None),
+            install_listed: RefCell::default(),
         }
     }
 
@@ -1005,7 +1005,7 @@ impl VirtualTables for Providers {
     }
 
     fn get(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
-        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Key(pk))? {
+        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Key(pk), false)? {
             return match self.kind(t) {
                 Virtual::FeatureKey => feature_key::get_ignoring_case(&m, t, pk),
                 _ => m.get(t, pk),
@@ -1057,7 +1057,7 @@ impl VirtualTables for Providers {
     }
 
     fn next(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
-        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(scan.filters))? {
+        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(scan.filters), false)? {
             return m.next(t, scan);
         }
         if self.kind(t) == Virtual::TimeZone
@@ -1134,7 +1134,7 @@ impl VirtualTables for Providers {
         t: &TableDef,
         filters: &[FieldFilter],
     ) -> Result<usize, StoreError> {
-        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(filters))? {
+        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(filters), true)? {
             return m.count(t, filters);
         }
         if self.kind(t) == Virtual::TimeZone
