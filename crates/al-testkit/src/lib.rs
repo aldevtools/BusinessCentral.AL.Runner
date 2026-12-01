@@ -174,6 +174,34 @@ pub fn outcomes_and_marks_in(
     src: &str,
     codeunit: &str,
 ) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
+    marks_in(src, codeunit, false)
+}
+
+/// [`outcomes_and_marks_in`] with each test in a run of its own (`run_codeunit_each_test_alone`): for a test whose point is
+/// one test's result, not the run order, so no test is marked for what an earlier refused test left (ADR-083).
+#[cfg(feature = "runner")]
+pub fn outcomes_and_marks_alone_in(
+    src: &str,
+    codeunit: &str,
+) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
+    marks_in(src, codeunit, true)
+}
+
+/// [`outcomes_and_marks_alone_in`] without the marks.
+#[cfg(feature = "runner")]
+pub fn outcomes_alone_in(src: &str, codeunit: &str) -> Vec<(String, al_testrun::Outcome)> {
+    marks_in(src, codeunit, true)
+        .into_iter()
+        .map(|(n, o, _)| (n, o))
+        .collect()
+}
+
+#[cfg(feature = "runner")]
+fn marks_in(
+    src: &str,
+    codeunit: &str,
+    alone: bool,
+) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
     let l = compile_apps(vec![app(src)]);
     let engine = Engine::new(l.program.clone(), blocked(&l));
     let oi = l
@@ -183,19 +211,24 @@ pub fn outcomes_and_marks_in(
         .position(|o| o.name == codeunit)
         .unwrap_or_else(|| panic!("no object named {codeunit}"));
     let mut hits = Vec::new();
-    let outcomes = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        al_testrun::isolation::TestIsolation::Codeunit,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
+    let isolation = al_testrun::isolation::TestIsolation::Codeunit;
+    let outcomes = if alone {
+        al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits)
+    } else {
+        al_testrun::runtime::run_codeunit_full(
+            &engine,
+            &l,
+            oi,
+            None,
+            isolation,
+            None,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut hits,
+            None,
+            al_testrun::host::RunClock::begin(),
+        )
+    };
     outcomes
         .into_iter()
         .map(|(n, o)| {

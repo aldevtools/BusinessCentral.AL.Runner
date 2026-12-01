@@ -141,13 +141,14 @@ codeunit 50130 "Refill Probe Part Reads"
 "#;
 
 /// Each test of `codeunit` in the AL `src` (a corpus probe, a reporter's repro, the tests of a neighbor app), compiled with a
-/// stand-in for the corpus's Assert: its outcome and the assumptions it ran through.
+/// stand-in for the corpus's Assert: its outcome and the assumptions it ran through. Each test runs alone: its users pin one
+/// test's result, not what an earlier refused test leaves (ADR-083).
 pub(super) fn assert_stub_outcomes(
     src: &str,
     codeunit: &str,
 ) -> Vec<(String, Outcome, Vec<al_builtins::assumptions::Assumption>)> {
     let src = format!("{src}\n{}", include_str!("../fixtures/outside-sc/Assert.al"));
-    let outcomes = al_testkit::outcomes_and_marks_in(&src, codeunit);
+    let outcomes = al_testkit::outcomes_and_marks_alone_in(&src, codeunit);
     assert!(!outcomes.is_empty());
     outcomes
 }
@@ -214,7 +215,7 @@ fn issue_8186_parts_host_neighbors_keep_main_open() {
 
 /// The shapes the probe does not measure keep the refusal: DelayedInsert, a Worksheet, `Update(true)` written out (under OpenEdit
 /// and the unfiltered `Page.RunModal`: ListNewLineSaveRecordUpdate.al:494-526 pins it for its own page's code only), a page with
-/// a part.
+/// a part. The `Update(false)` cells keep main's failure there, with no mark.
 #[test]
 fn issue_8186_unmeasured_neighbors_stay_refused() {
     let with_part = "area(FactBoxes) { part(Peek; \"LT NI Peek X\") { SubPageLink = \"Entry No.\" = field(\"Entry No.\"); } }\n        area(Content)";
@@ -251,10 +252,48 @@ fn issue_8186_unmeasured_neighbors_stay_refused() {
             .filter(|(n, _, _)| what != "Update(true)" || !n.contains("UpdateFalse"))
             // Under the Update(true) variant the page's code is not the code ListNewLineSaveRecordUpdate.al measures (its page 97472
             // runs Update(true) under OpenEdit, :494-526): refused as well.
-            .filter(|(_, r, _)| !matches!(r, Outcome::NotRun(_)))
+            .cloned()
             .collect();
-        assert!(split.is_empty(), "{what}: {split:#?}");
+        let fails: &[&str] = match what {
+            "Update(true)" => &[],
+            _ => &UPDATE_FALSE_CELLS,
+        };
+        assert_refused_or_mains_failure(&split, what, fails);
     }
+}
+
+/// The `Update(false)` cells of page 97032: outside the new path they keep main's answer, a failure (the page does not move onto
+/// the line). Main refused them only as failures after a refused test; run alone they fail.
+const UPDATE_FALSE_CELLS: [&str; 2] = [
+    "ListNewLine_FieldValidateInserts_UpdateFalse_EmptyView_ShowsTheLineWithoutModify",
+    "ListNewLine_FieldValidateInserts_UpdateFalse_RowBefore_ShowsTheLineWithoutModify",
+];
+
+/// The cells of the parts host whose open main does not refuse once a page or key fact differs from the probe: main's failure.
+const PARTS_HOST_CELLS: [&str; 4] = [
+    "ListNewLine_PartsHost_FieldValidateInserts_Update_RowBefore_PartsFollowTheLine",
+    "ListNewLine_PartsHost_FieldValidateInserts_Update_EmptyView_PartsFollowTheLine",
+    "ListNewLine_PartsHost_RunModalFiltered_FieldValidateInserts_Update_EmptyView_PartsFollowTheLine",
+    "ListNewLine_PartsHost_RunModalFiltered_FieldValidateInserts_Update_RowBefore_PartsFollowTheLine",
+];
+
+/// Each test of `o` carries no mark; those named in `fails` fail (main's result), every other one is not run.
+fn assert_refused_or_mains_failure(
+    o: &[(String, Outcome, Vec<al_builtins::assumptions::Assumption>)],
+    what: &str,
+    fails: &[&str],
+) {
+    let bad: Vec<_> = o
+        .iter()
+        .filter(|(n, r, marks)| {
+            let kept = match fails.contains(&n.as_str()) {
+                true => matches!(r, Outcome::Fail(_)),
+                false => matches!(r, Outcome::NotRun(_)),
+            };
+            !kept || !marks.is_empty()
+        })
+        .collect();
+    assert!(bad.is_empty(), "{what}: {bad:#?}");
 }
 
 /// `Previous()` on the landed row answers as pinned, apart from the landing before it, with no assumption (a SingleInstance
@@ -380,8 +419,9 @@ fn issue_8186_unmeasured_views_and_opens_keep_main_refusal() {
     );
 }
 
-/// Page and table facts the probe does not vary keep main's refusal on every page of the probe: ModifyAllowed = false, a
-/// descending SourceTableView, a primary key of the AutoIncrement field alone.
+/// Page and table facts the probe does not vary keep main's result on every page of the probe, with no mark: ModifyAllowed =
+/// false, a descending SourceTableView, a primary key of the AutoIncrement field alone. Main refuses all but the `Update(false)`
+/// cells and the parts host's cells, which fail.
 #[test]
 fn issue_8186_unmeasured_page_and_key_keep_main_refusal() {
     for (what, src) in [
@@ -401,11 +441,8 @@ fn issue_8186_unmeasured_page_and_key_keep_main_refusal() {
             ISSUE_8186_PROBE.replace("key(PK; \"Group Code\", \"Entry No.\")", "key(PK; \"Entry No.\")"),
         ),
     ] {
-        let bad: Vec<_> = assert_stub_outcomes(&src, "LT NI Tests")
-            .into_iter()
-            .filter(|(_, r, marks)| !matches!(r, Outcome::NotRun(_)) || !marks.is_empty())
-            .collect();
-        assert!(bad.is_empty(), "{what}: {bad:#?}");
+        let fails: Vec<&str> = UPDATE_FALSE_CELLS.iter().chain(&PARTS_HOST_CELLS).copied().collect();
+        assert_refused_or_mains_failure(&assert_stub_outcomes(&src, "LT NI Tests"), what, &fails);
     }
 }
 
@@ -842,13 +879,9 @@ codeunit 50121 "Repro Unmeasured Open Tests"
     let src = format!("{}\n{tests}", include_str!("../fixtures/outside-fb/Issue8285.al"));
     let o = assert_stub_outcomes(&src, "Repro Unmeasured Open Tests");
     assert_eq!(o.len(), 5, "{o:#?}");
-    // A write after a refused test whose reach is not fully known is marked (the type it left is not known).
-    let carry = al_builtins::assumptions::Assumption::TransactionTypeCarriesToNextTest;
     let bad: Vec<_> = o
         .iter()
-        .filter(|(_, r, marks)| {
-            !matches!(r, Outcome::NotRun(w) if w.contains(UNMEASURED_CODE)) || marks.iter().any(|m| *m != carry)
-        })
+        .filter(|(_, r, marks)| !matches!(r, Outcome::NotRun(w) if w.contains(UNMEASURED_CODE)) || !marks.is_empty())
         .collect();
     assert!(bad.is_empty(), "{bad:#?}");
 }
@@ -866,3 +899,4 @@ fn issue_8285_factbox_host_trigger_that_changes_rec_is_refused() {
         .expect("the test");
     assert!(matches!(r, Outcome::NotRun(w) if w.contains(UNMEASURED_CODE)), "{r:?}");
 }
+

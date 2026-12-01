@@ -9,45 +9,8 @@
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
-
-/// Each test of `codeunit` in `src` (with the stand-in Assert), its outcome and the assumptions it ran through.
-fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
-    let src = format!("{src}\n{}", include_str!("../fixtures/outside-sc/Assert.al"));
-    let l = al_testkit::compile_apps(vec![al_testkit::app(&src)]);
-    let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
-    let oi = l
-        .program
-        .objects
-        .iter()
-        .position(|o| o.name == codeunit)
-        .expect("the codeunit");
-    let mut hits = Vec::new();
-    let outcomes = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        al_testrun::isolation::TestIsolation::Codeunit,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
-    assert!(!outcomes.is_empty());
-    outcomes
-        .into_iter()
-        .map(|(n, o)| {
-            let marks = hits
-                .iter()
-                .find(|(h, _)| *h == n)
-                .map(|(_, m)| m.clone())
-                .unwrap_or_default();
-            (n, o, marks)
-        })
-        .collect()
-}
+// Each test of `codeunit` in `src` (with the stand-in Assert), each alone: its outcome and the assumptions it ran through.
+use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 
 /// The probe's objects and tests, from the neighbor app of al-runner PR 8542 (one copy for this test and the neighbor check).
 const PROBE: &str = concat!(

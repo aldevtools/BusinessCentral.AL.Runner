@@ -119,6 +119,41 @@ pub fn run_codeunit_limited(
     )
 }
 
+/// [`run_codeunit_full`] with each test method of the codeunit in a run of its own (as `al-runner test --test-exact`
+/// for each), in declaration order: no test runs after another test of the codeunit, so none is marked
+/// `ran-after-refused-step` (ADR-083) for an earlier test's refusal. For tests whose point is the result of one test,
+/// not the run order.
+pub fn run_codeunit_each_test_alone(
+    engine: &Arc<Engine>,
+    lowered: &Lowered,
+    object: usize,
+    isolation: TestIsolation,
+    hits: &mut Vec<(String, Vec<Assumption>)>,
+) -> Vec<(String, Outcome)> {
+    let obj = &lowered.program.objects[object];
+    let id = obj.id.unwrap_or(0);
+    let mut out = Vec::new();
+    for r in obj.routines.iter().filter(|r| is_test(r)) {
+        let mut scratch = Scratch::new(crate::host::RunClock::begin());
+        scratch.run_only.only = Some(Arc::new([(id, r.name.to_lowercase())].into_iter().collect()));
+        out.extend(run_codeunit_core(
+            engine,
+            lowered,
+            object,
+            None,
+            isolation,
+            None,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            hits,
+            &mut scratch,
+            None,
+            false,
+        ));
+    }
+    out
+}
+
 /// The frames BC's test runner has below a test, as `SessionInformation.Callstack` shows them
 /// (corpus session-system/TestSessionInformationCallstackContracts.al:89-97 and the failure texts of the
 /// corpus CI on 27.5, 28.5 and 29.0, where the lines are the same). The runner's own app is

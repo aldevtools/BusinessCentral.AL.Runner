@@ -17,13 +17,20 @@ const TEST_ID: &str = "2a2e7610-64e6-4556-9178-a59feed7ad64";
 /// Runs codeunit `T` of the last of `apps` (id, kind, source), each app depending on every app before it, over the
 /// platform's System app; each test with the assumptions it went through.
 pub(crate) fn run(apps: &[(&str, AppKind, &str)]) -> Vec<(String, Outcome, Vec<Assumption>)> {
-    run_isolated(apps, al_testrun::isolation::TestIsolation::Codeunit)
+    run_isolated(apps, al_testrun::isolation::TestIsolation::Codeunit, false)
 }
 
-/// [`run`] under the test isolation `isolation`.
+/// [`run`] with each test alone (`run_codeunit_each_test_alone`): for tests that pin one test's result, not what an
+/// earlier refused test leaves (ADR-083).
+pub(crate) fn run_alone(apps: &[(&str, AppKind, &str)]) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    run_isolated(apps, al_testrun::isolation::TestIsolation::Codeunit, true)
+}
+
+/// [`run`] under the test isolation `isolation`, each test `alone` or in declaration order in one session.
 pub(crate) fn run_isolated(
     apps: &[(&str, AppKind, &str)],
     isolation: al_testrun::isolation::TestIsolation,
+    alone: bool,
 ) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let system = read_package(&std::fs::read(al_testfiles::system_app()).unwrap())
         .expect("System.app reads")
@@ -73,19 +80,23 @@ pub(crate) fn run_isolated(
         .position(|o| o.name == "T")
         .expect("test codeunit T");
     let mut hits = Vec::new();
-    let o = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        isolation,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
+    let o = if alone {
+        al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits)
+    } else {
+        al_testrun::runtime::run_codeunit_full(
+            &engine,
+            &l,
+            oi,
+            None,
+            isolation,
+            None,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut hits,
+            None,
+            al_testrun::host::RunClock::begin(),
+        )
+    };
     o.into_iter()
         .map(|(name, outcome)| {
             let h = hits
@@ -1044,7 +1055,7 @@ codeunit 50120 T
             Error('range');
     end;
 }"#;
-    let o = run(&[
+    let o = run_alone(&[
         (OWNER_ID, AppKind::Dependency, PLAIN_TABLE),
         (TEST_ID, AppKind::Workspace, test),
     ]);
