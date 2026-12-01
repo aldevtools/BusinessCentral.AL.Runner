@@ -107,6 +107,36 @@ fn a_record_handed_from_a_card_to_a_page_procedure_gets_a_fresh_view_in_the_meas
             PASS,
             true,
         ),
+        ("ByValue_Global_RunTrap_LocalToGlobalOwnProc_FromOnAction", PASS, true),
+        ("ByValue_Global_OpenView_LocalToGlobalOwnProc_FromOnAction", PASS, true),
+        ("ByValue_Global_OpenEdit_LocalToGlobalOwnProc_FromOnAction", PASS, true),
+        ("ByValue_Global_RunModal_LocalToGlobalOwnProc_FromOnAction", PASS, true),
+        (
+            "ByValue_Global_RunPageHandler_LocalToGlobalOwnProc_FromOnAction",
+            PASS,
+            true,
+        ),
+        ("ByValue_Global_RunTrap_LocalToGlobalOwnProc_FromOnOpenPage", PASS, true),
+        (
+            "ByValue_Global_OpenView_LocalToGlobalOwnProc_FromOnOpenPage",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Global_OpenEdit_LocalToGlobalOwnProc_FromOnOpenPage",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Global_RunModal_LocalToGlobalOwnProc_FromOnOpenPage",
+            PASS,
+            true,
+        ),
+        (
+            "ByValue_Global_RunPageHandler_LocalToGlobalOwnProc_FromOnOpenPage",
+            PASS,
+            true,
+        ),
     ];
     check(&o, &want);
 }
@@ -149,6 +179,21 @@ fn the_page_procedure_shapes_no_cell_measures_keep_the_refusal() {
             "LocalToOwnProc_PageVariableSetRecordThenRunModal_Refused",
         ),
         ("BVPP N Lookup Mode", "LocalToOwnProc_PageVariableLookupMode_Refused"),
+        ("BVPP N New Then View", "LocalToOwnProc_OpenNewThenView_Refused"),
+        ("BVPP N View Then Edit", "LocalToOwnProc_OpenViewThenEdit_Refused"),
+        ("BVPP N Lookup", "LocalToOwnProc_LookupModeInOnOpenPage_Refused"),
+        ("BVPP N Try Own", "LocalToATryFunctionOwnProc_Refused"),
+        ("BVPP N Last", "RecToPartProc_OnAfterGetRecordAfterLast_Refused"),
+        ("BVPP N Previous", "RecToPartProc_OnAfterGetRecordAfterPrevious_Refused"),
+        ("BVPP N GoToKey", "RecToPartProc_OnAfterGetRecordAfterGoToKey_Refused"),
+        (
+            "BVPP N Filter",
+            "RecToPartProc_OnAfterGetRecordAfterTestPageFilter_Refused",
+        ),
+        (
+            "BVPP N Update",
+            "RecToPartProc_OnAfterGetRecordAfterCurrPageUpdate_Refused",
+        ),
     ];
     let outcomes: Vec<_> = neighbors.iter().flat_map(|(codeunit, _)| run(SRC, codeunit)).collect();
     let want: Vec<_> = neighbors.iter().map(|&(_, test)| (test, VIEW_REFUSED, false)).collect();
