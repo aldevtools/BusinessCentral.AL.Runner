@@ -1046,7 +1046,8 @@ impl Session {
             && !self.engine.routine_facts(call.callee, call.routine).publisher
     }
 
-    /// `by-value-page-procedure` (corpus PR 1780, record/filters/ByValuePagePartProcedureView.al, open; al-runner issue 9839):
+    /// `by-value-page-procedure` (corpus PR 1780, merged, and its follow-up PR 1799, open, whose lines these are;
+    /// record/filters/ByValuePagePartProcedureView.al; al-runner issue 9839):
     /// a Card page hands a record of its own source table by value to a one-parameter procedure, not an event publisher, of
     /// a page, every fact by equality with a cell. The copy gets the view of a fresh record in every cell (`grp=0 key=No.
     /// asc=Yes`, no filter in groups -1 to 6, Count over every row) and keeps the No. the caller's record held.
