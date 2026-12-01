@@ -1,1 +1,3 @@
 # key	entry
+R6 Plain Get After Modify::PlainGetAfterOtherModify	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R6 Refused Then Flow Send::RefusedReadThenFlowSend	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
