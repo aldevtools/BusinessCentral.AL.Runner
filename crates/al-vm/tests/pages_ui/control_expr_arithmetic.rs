@@ -536,63 +536,74 @@ fn a_page_that_opens_where_no_cell_stood_takes_what_main_froze() {
 }
 
 /// An Editable with arithmetic fails the open only after the first row's triggers (EditableDivTrue_CardLogged_OpenEdit_
-/// RaisesAfterFirstRowTriggers). When one of them raises first, BC 29.1 raises its own error at OpenEdit where main closes the
-/// page (neighbor page 50173), and no cell has it: refused (review of PR 9710, round 5).
+/// RaisesAfterFirstRowTriggers). An error of OnInit or OnOpenPage, which BC runs before the client compile, stands as
+/// main gives it, with no mark; so does OnOpenPage before 29 on a Card with a Visible of this kind, whose open fails
+/// only after it (VisibleDivZero_CardLogged_OpenView `#else`). An error of OnAfterGetRecord or OnAfterGetCurrRecord at
+/// OpenEdit, where main closes the page and BC 29.1 raises the trigger's own error (neighbor page 50173), fails the open
+/// with an error whose text is not answered: a bare `asserterror` passes, reading the text refuses (review of PR 9710,
+/// rounds 5 and 6).
 #[test]
-fn a_trigger_error_before_the_editables_failure_is_refused() {
-    let logged = "trigger OnOpenPage() begin end;
-        trigger OnAfterGetRecord() begin Error('boom'); end;
-        trigger OnAfterGetCurrRecord() begin end;
-        trigger OnClosePage() begin end;";
-    let s = src(
+fn a_trigger_error_before_the_client_compile_fails_the_open_as_main_or_unanswered() {
+    let logged = |open: &str, row: &str, curr: &str| {
+        format!(
+            "trigger OnOpenPage() begin {open} end;
+            trigger OnAfterGetRecord() begin {row} end;
+            trigger OnAfterGetCurrRecord() begin {curr} end;
+            trigger OnClosePage() begin end;"
+        )
+    };
+    let page = |extra: &str, body: &str| src("Card", true, "Editable = (Rec.Id div One) >= 0;", extra, body);
+    let read = "asserterror P.OpenEdit(); exit(GetLastErrorText());";
+    take_hits();
+    let on_init = page("", read).replace(
+        "trigger OnInit() begin One := 1;",
+        "trigger OnInit() begin One := 1; Error('init');",
+    );
+    assert!(on_init.contains("Error('init')"));
+    assert_eq!(text(run(&on_init)), "init");
+    assert_eq!(text(run(&page(&logged("Error('stop');", "", ""), read))), "stop");
+    let visible = src(
         "Card",
         true,
-        "Editable = (Rec.Id div One) >= 0;",
-        logged,
-        "asserterror P.OpenEdit(); exit(GetLastErrorText());",
+        "Visible = (Rec.Id div Zero) >= 0;",
+        &logged("Error('stop');", "", ""),
+        &read.replace("OpenEdit", "OpenView"),
     );
-    match run(&s) {
-        Err(Signal::Unsupported(why)) => assert!(
-            why.into_reason()
-                .contains("an error of the open before the client compile")
-        ),
-        other => panic!("expected a refusal, got {other:?}"),
+    let mut built = al_testkit::Built::with(al_testkit::compile(&visible), |e| {
+        e.target = Some(al_version::Target::for_bc(
+            al_version::BcVersion::parse("27.5").unwrap(),
+        ));
+    });
+    assert_eq!(text(built.run_in("C", "Run")), "stop");
+    assert!(!take_hits().contains(&Assumption::ControlExprArithmetic));
+    for (row, curr) in [("Error('boom');", ""), ("", "Error('boom');")] {
+        let failing = |body: &str| page(&logged("", row, curr), body);
+        assert_eq!(
+            text(run(&failing("asserterror P.OpenEdit(); exit('caught');"))),
+            "caught"
+        );
+        assert!(matches!(run(&failing(read)), Err(Signal::Unsupported(_))));
     }
     // The client compile's own failure still stands.
-    let parse = s.replace("Error('boom');", "");
-    assert_eq!(
-        text(run(&parse.replace("GetLastErrorText()", "GetLastErrorCode()"))),
-        "Expression:Parse"
+    let parse = page(
+        &logged("", "", ""),
+        "asserterror P.OpenEdit(); exit(GetLastErrorCode());",
     );
+    assert_eq!(text(run(&parse)), "Expression:Parse");
 }
 
 /// What the cells' pages and table do not state keeps main's way, with no assumption: a page's Editable, ModifyAllowed,
 /// SourceTableTemporary or SourceTableView, a table's TableType, a control bound to a FlowField, a field with InitValue
 /// (review of PR 9710, round 5).
 #[test]
-fn page_properties_and_a_flowfield_keep_mains_way() {
-    take_hits();
-    for extra in [
-        "Editable = false;",
-        "ModifyAllowed = false;",
-        "SourceTableTemporary = true;",
-        "SourceTableView = where(Id = const(1));",
-    ] {
-        let s = src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE)
-            .replace("PageType = Card;", &format!("PageType = Card; {extra}"));
-        assert!(s.contains(extra));
-        let read = if extra.starts_with("SourceTableView") {
-            "P.OpenView(); exit(P.D.Value() + '/' + Format(P.D.Visible()));".to_string()
-        } else if extra.starts_with("SourceTableTemporary") {
-            READ_VISIBLE.replace(
-                "P.OpenView();",
-                "P.OpenView(); P.New(); P.Id.SetValue(1); P.D.SetValue('D1');",
-            )
-        } else {
-            READ_VISIBLE.to_string()
-        };
-        assert_eq!(text(run(&s.replace(READ_VISIBLE, &read))), "D1/No", "{extra}");
-    }
+fn what_the_cells_pages_and_table_do_not_state_keeps_mains_way() {
+    let base = || src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE);
+    let on_page = |extra: &str| base().replace("PageType = Card;", &format!("PageType = Card; {extra}"));
+    let new_row = READ_VISIBLE.replace(
+        "P.OpenView();",
+        "P.OpenView(); P.New(); P.Id.SetValue(1); P.D.SetValue('D1');",
+    );
+    let by_view = "P.OpenView(); exit(P.D.Value() + '/' + Format(P.D.Visible()));";
     let flow = src(
         "Card",
         true,
@@ -608,24 +619,50 @@ fn page_properties_and_a_flowfield_keep_mains_way() {
         "field(N; Rec.N)",
         "field(C; Rec.Cnt) { Visible = (Rec.Id div One) < 0; } field(N; Rec.N)",
     );
-    assert!(flow.contains("FlowField") && flow.contains("field(C; Rec.Cnt)"));
-    assert_eq!(text(run(&flow)), "No");
-    let temporary = src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE).replace(
-        "table 69950 \"CA Row\" {",
-        "table 69950 \"CA Row\" { TableType = Temporary;",
-    );
-    assert!(temporary.contains("TableType"));
-    let new_row = READ_VISIBLE.replace(
-        "P.OpenView();",
-        "P.OpenView(); P.New(); P.Id.SetValue(1); P.D.SetValue('D1');",
-    );
-    assert_eq!(text(run(&temporary.replace(READ_VISIBLE, &new_row))), "D1/No");
-    let init = src("Card", true, "Visible = (Rec.Id div One) < 0;", "", READ_VISIBLE).replace(
-        "field(2; D; Text[30]) { }",
-        "field(2; D; Text[30]) { InitValue = 'x'; }",
-    );
-    assert!(init.contains("InitValue"));
-    assert_eq!(text(run(&init)), "D1/No");
+    let cases: Vec<(&str, String, Option<String>, &str)> = vec![
+        ("Editable", on_page("Editable = false;"), None, "D1/No"),
+        ("ModifyAllowed", on_page("ModifyAllowed = false;"), None, "D1/No"),
+        (
+            "SourceTableTemporary",
+            on_page("SourceTableTemporary = true;"),
+            Some(new_row.clone()),
+            "D1/No",
+        ),
+        (
+            "SourceTableView",
+            on_page("SourceTableView = where(Id = const(1));"),
+            Some(by_view.into()),
+            "D1/No",
+        ),
+        (
+            "TableType",
+            base().replace(
+                "table 69950 \"CA Row\" {",
+                "table 69950 \"CA Row\" { TableType = Temporary;",
+            ),
+            Some(new_row.clone()),
+            "D1/No",
+        ),
+        (
+            "InitValue",
+            base().replace(
+                "field(2; D; Text[30]) { }",
+                "field(2; D; Text[30]) { InitValue = 'x'; }",
+            ),
+            None,
+            "D1/No",
+        ),
+        ("FlowField", flow, None, "No"),
+    ];
+    take_hits();
+    for (fact, s, read, expected) in cases {
+        assert!(s.contains(fact), "{fact}");
+        let s = match read {
+            Some(read) => s.replace(READ_VISIBLE, &read),
+            None => s,
+        };
+        assert_eq!(text(run(&s)), expected, "{fact}");
+    }
     assert!(!take_hits().contains(&Assumption::ControlExprArithmetic));
 }
 

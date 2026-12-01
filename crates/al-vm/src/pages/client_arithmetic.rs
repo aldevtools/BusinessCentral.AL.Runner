@@ -4,12 +4,13 @@
 //! `control-expr-arithmetic`). On BC 29 a field control's Visible is not evaluated and reads Yes on a Card and No in a
 //! List repeater (`client_arithmetic_visible`); an Editable or Enabled, and before 29 a Visible too, fails the open
 //! with code Expression:Parse after the first row (`client_arithmetic_open_error`). An open that fails between the two
-//! marks the assumption where the measured Visible answer stands, and on a page whose expressions fail the open an
-//! earlier error is refused (`client_arithmetic_failed_open`). Every other shape, route, major, page, table and field
+//! marks the assumption where the measured Visible answer stands (`client_arithmetic_failed_open`); an error of a row
+//! trigger at OpenEdit of such a Card, which BC gives as the trigger's own error, fails the open with an unanswered
+//! error (`client_arithmetic_row_trigger_error`). Every other shape, route, major, page, table and field
 //! keeps main's way: the page opens and the expression runs as AL code; only an error out of that evaluation, where
 //! main failed, is refused (`refuse_raised_arithmetic`).
 //! Entry points: `client_arithmetic_gate`, `client_arithmetic_visible`, `client_arithmetic_open_error`,
-//! `client_arithmetic_failed_open`, `refuse_raised_arithmetic`.
+//! `client_arithmetic_failed_open`, `client_arithmetic_row_trigger_error`, `refuse_raised_arithmetic`.
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -80,7 +81,6 @@ impl Session {
         let mut s = st.borrow_mut();
         s.client_arithmetic_measured = measured;
         s.client_arithmetic_main_visible.clear();
-        s.client_arithmetic_parse_failed = false;
     }
 
     fn client_arithmetic_measured(&self, st: &St, mode: PageMode, test_open: bool) -> bool {
@@ -140,7 +140,7 @@ impl Session {
                 visible_only &= prop == "visible";
             }
         }
-        let card = engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
+        let card = self.arithmetic_card(st);
         let s = st.borrow();
         let trapped = s.caught_by_trap && s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord);
         let modal = s.modal
@@ -207,7 +207,7 @@ impl Session {
         }
         if self.visible_reads() != Some(true) {
             assume(Assumption::ControlExprArithmetic);
-            return Err(parse_error(st));
+            return Err(parse_error());
         }
         let main = self.prop_bool_now(st, idx, "visible", true);
         st.borrow_mut().client_arithmetic_main_visible.push((idx, main));
@@ -231,7 +231,7 @@ impl Session {
         }
         assume(Assumption::ControlExprArithmetic);
         if self.arithmetic_raises(st) {
-            return Err(parse_error(st));
+            return Err(parse_error());
         }
         Ok(())
     }
@@ -243,31 +243,19 @@ impl Session {
     /// measured shape whose page triggers run after the freeze (page 82053,
     /// VisibleDivZero_CardLogged_OpenView_ReadsYesTriggersAsUsualFrom29); OpenView raises a trigger's error itself
     /// (testpage/lifecycle/TestPageTeardown.al:1130-1156). Elsewhere (a row read that failed, say) the page goes back
-    /// to main's way (`arithmetic_back_to_main`): a refusal where main's Visible raises, and otherwise `e`. On a
-    /// measured page whose expressions fail the open (an Editable or Enabled; a Visible before 29), every error of the
-    /// open before the client compile's own failure (a page trigger, the row read, anything else) is refused on
-    /// purpose: no cell has one, and the one shape run on BC 29.1 does not give main's answer (OpenEdit of such a Card
-    /// whose OnAfterGetRecord raises gives that trigger's own error, main closes the page;
-    /// tests/neighbors/9694-control-expr- arithmetic page 50173).
+    /// to main's way (`arithmetic_back_to_main`): a refusal where main's Visible raises, and otherwise `e`. An error
+    /// before any Visible was answered (OnInit, OnOpenPage) stands as it is, with no mark: BC runs those triggers
+    /// before the client compile (EditableDivTrue_CardLogged_OpenEdit_RaisesAfterFirstRowTriggers). The one error the
+    /// way of before answers otherwise than BC is refused in `open_row_error` (`client_arithmetic_row_trigger_error`).
     pub(super) fn client_arithmetic_failed_open(&mut self, st: &St, e: Signal) -> Signal {
-        let (measured, answered, parse_failed) = {
+        let (measured, answered) = {
             let s = st.borrow();
             (
                 s.client_arithmetic_measured,
                 !s.client_arithmetic_main_visible.is_empty(),
-                s.client_arithmetic_parse_failed,
             )
         };
-        if !measured || parse_failed || matches!(e, Signal::Unsupported(_)) {
-            return e;
-        }
-        if self.arithmetic_fails_open(st) {
-            return Signal::unsupported(format!(
-                "an error of the open before the client compile of its control expression with a binary \
-                 arithmetic operator fails it ({PROBE})"
-            ));
-        }
-        if !answered {
+        if !measured || !answered || matches!(e, Signal::Unsupported(_)) {
             return e;
         }
         if self.arithmetic_on_row(st) || self.arithmetic_card_view(st) {
@@ -278,6 +266,17 @@ impl Session {
             Err(refused) => refused,
             Ok(()) => e,
         }
+    }
+
+    /// For `open_row_error`: OnAfterGetRecord or OnAfterGetCurrRecord of the first row raised at a TestPage's OpenEdit
+    /// of a Card, where the way of before closes the page (`has_to_close`). On a measured page with an Editable or
+    /// Enabled of this kind, BC 29.1 raises the trigger's own error there instead (neighbor page 50173 of
+    /// tests/neighbors/9694-control-expr-arithmetic), which no cell has: the open still fails, with an error whose text
+    /// and code are not answered (`unpinned_error`), so an `asserterror` keeps its pass and a read of the error refuses.
+    /// `None` on every other page.
+    pub(super) fn client_arithmetic_row_trigger_error(&self, st: &St) -> Option<Signal> {
+        (st.borrow().client_arithmetic_measured && self.arithmetic_raises(st))
+            .then(|| Signal::Error(Box::new(al_builtins::native::unpinned_error())))
     }
 
     /// Whether measured page `st` stands on a row, as every cell did: its one row, or a new one for OpenNew.
@@ -293,20 +292,12 @@ impl Session {
     /// Whether measured page `st` is a Card with only Visibles of this kind opened by OpenView, which the cells also
     /// opened on an empty table (VisibleDivZero_CardGroupNoRow_OpenView_ReadsYesFrom29).
     fn arithmetic_card_view(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let card = engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
-        card && st.borrow().mode == PageMode::View && !self.arithmetic_raises(st)
+        self.arithmetic_card(st) && st.borrow().mode == PageMode::View && !self.arithmetic_raises(st)
     }
 
-    /// Whether an expression of this kind on page `st` fails the open on this major: an Editable or Enabled, or before
-    /// 29 a Visible too (the `#else` of the `_From29` cells).
-    fn arithmetic_fails_open(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let visible = page_of(&engine, st)
-            .controls
-            .iter()
-            .any(|c| arithmetic_on(c, "visible"));
-        self.arithmetic_raises(st) || visible && self.visible_reads() != Some(true)
+    /// Whether page `st` is a Card.
+    fn arithmetic_card(&self, st: &St) -> bool {
+        self.engine().object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card)
     }
 
     /// Whether a field control's Visible with arithmetic reads on this major (`Some(true)`, 29), fails the open
@@ -439,9 +430,8 @@ fn is_cell_field(f: &ir::Field) -> bool {
 }
 
 /// The error of an open the client compile fails: code Expression:Parse. BC's text quotes the expression as its client
-/// rewrites it, by a rule no cell pins, so `GetLastErrorText` refuses. Page `st` notes that its open failed this way.
-fn parse_error(st: &St) -> Signal {
-    st.borrow_mut().client_arithmetic_parse_failed = true;
+/// rewrites it, by a rule no cell pins, so `GetLastErrorText` refuses.
+fn parse_error() -> Signal {
     Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
         "Expression:Parse",
         "control-expr-arithmetic",

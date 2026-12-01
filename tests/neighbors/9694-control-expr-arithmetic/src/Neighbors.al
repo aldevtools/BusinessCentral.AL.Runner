@@ -815,7 +815,6 @@ page 50174 "Repro View Visible Div"
 
     var
         Zero: Integer;
-        One: Integer;
 }
 
 page 50175 "Repro View Editable Div"
@@ -846,6 +845,93 @@ page 50175 "Repro View Editable Div"
     trigger OnInit()
     begin
         One := 1;
+    end;
+
+    var
+        One: Integer;
+}
+
+// Review round 6 of PR 9710: OnInit or OnOpenPage raises on a page whose Editable has arithmetic; BC runs both before
+// the client compile, so the trigger's error fails the open, as on main.
+
+page 50176 "Repro Editable Div Init Err"
+{
+    PageType = Card;
+    SourceTable = "Repro Entry";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                    Editable = (Rec."Entry No." div One) >= 0;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        One := 1;
+        Error('Init trigger failed.');
+    end;
+
+    var
+        One: Integer;
+}
+
+page 50177 "Repro Editable Div Open Err"
+{
+    PageType = Card;
+    SourceTable = "Repro Entry";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                    Editable = (Rec."Entry No." div One) >= 0;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        One := 1;
+    end;
+
+    trigger OnOpenPage()
+    begin
+        Error('Open trigger failed.');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnClosePage()
+    begin
     end;
 
     var

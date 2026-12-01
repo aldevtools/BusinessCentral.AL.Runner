@@ -55,5 +55,5 @@ Repro Arith Neighbors::VisibleDivZero_CardSourceTableView_ReadsYes	REFUSED an er
 # Before 29 the test before it is refused mid-run, so its failure is not trusted.
 Repro Arith Neighbors::EditableDivOne_CardSourceTableView_OpenEditRaisesParseError	REFUSED an earlier test of this codeunit was refused while it ran	27
 Repro Arith Neighbors::EditableDivOne_CardSourceTableView_OpenEditRaisesParseError	REFUSED an earlier test of this codeunit was refused while it ran	28
-# An error of the open before the client compile fails it: BC 29.1 raises the row trigger's own error at OpenEdit, main closes the page; no cell has it, refused.
-Repro Arith Neighbors::EditableDivOne_CardTriggerError_OpenEditRaisesTheTriggerError	REFUSED an error of the open before the client compile
+# OnAfterGetRecord raising at OpenEdit of a Card whose Editable has arithmetic: BC 29.1 raises the trigger's own error, main closes the page; no cell has it, so the open fails with an error whose text is not answered and a read of that text is refused (a bare asserterror keeps main's pass).
+Repro Arith Neighbors::EditableDivOne_CardTriggerError_OpenEditRaisesTheTriggerError	REFUSED GetLastErrorText of an error whose text is not pinned
