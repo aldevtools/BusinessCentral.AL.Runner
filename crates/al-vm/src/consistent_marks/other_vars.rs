@@ -72,7 +72,9 @@ pub(crate) enum BufferWrite {
     /// `Rec.Field := value` (`Store::Assign`), as the write, bulk and OnValidate steps do (`OpV` :1414-:1440,
     /// `GRV V` Name OnValidate `Upper := UpperCase(Name)` :328).
     FieldAssign,
-    /// A compound assignment, a `var` argument's write-back, `Evaluate`, a record assignment or `RecordRef.SetTable`.
+    /// `Rec := OtherRec`: the buffer written whole by a record assignment.
+    RecordAssign,
+    /// A compound assignment, a `var` argument's write-back, `Evaluate` or `RecordRef.SetTable`.
     Other,
 }
 
@@ -156,10 +158,15 @@ impl Session {
     fn note_use_in_window(&mut self, rec: Option<&Rec>, use_: OtherUse) {
         let marked = !self.tx.open.inconsistent.is_empty();
         let at = rec.map(|r| std::rc::Rc::as_ptr(r) as usize);
+        let mut noted = false;
         for body in &mut self.tx.guarded_bodies {
             if (marked || !body.lifted.is_empty()) && (at.is_none() || at != body.arg_address()) {
                 body.other_uses.note(rec, use_);
+                noted = true;
             }
+        }
+        if noted {
+            self.note_use_frames();
         }
     }
 
