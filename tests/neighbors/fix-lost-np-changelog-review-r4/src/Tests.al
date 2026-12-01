@@ -234,9 +234,9 @@ codeunit 61912 "NC R4 Control"
     [Test]
     procedure TouchesNoLoginTable()
     var
-        K: Record "NC Keyed";
+        B: Record "NC Blob";
     begin
-        K.K := 'a';
-        K.Insert();
+        B.K := 1;
+        B.Insert();
     end;
 }
