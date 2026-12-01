@@ -1,8 +1,11 @@
-//! xRec in a table extension's insert and delete triggers is not measured (al-runner issue 8986): every read of it refuses
-//! (`al-vm` `records/ext_trigger_xrec.rs`). Main gave `OnAfterInsert` the blank xRec of a plain call, a wrong value.
-//! Each test reaches one reader of the mark (`Get` and `Count` too: xRec's view is not measured either); the triggers that do not read xRec, and the pinned `OnAfterModify`
-//! (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), still run, and so do the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`).
-
+//! xRec in a table extension's insert and delete triggers (al-runner issue 8986). Outside the call shapes
+//! `al-vm` `records/insert_delete_xrec.rs` serves (assumption `xrec-insert-delete-call`, corpus PR 1794), every read of it refuses
+//! (`records/ext_trigger_xrec.rs`); main once gave `OnAfterInsert` the blank xRec of a plain call, a wrong value. The unmeasured
+//! shape here is an `Insert(true)` on a record with a key that is not declared (`SetCurrentKey(Serial)`; the probe sets only declared
+//! keys, XRecInsDelTests.al:881). Each test reaches one reader of the mark (`Get` and `Count` too); the triggers that do not read
+//! xRec, and the pinned `OnAfterModify` (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), still run, and so do
+//! the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`). In the measured call the
+//! reads the probe runs (a field, `Get`, `Count`) run and the rest refuse.
 use al_testrun::Outcome;
 
 const SRC: &str = r#"
@@ -79,6 +82,14 @@ fn run(codeunit: &str) -> Vec<(String, Outcome)> {
     al_testkit::outcomes_in(SRC, codeunit)
 }
 
+/// `SRC` with the insert made on a key that is not declared: no measured call, main's refusing xRec.
+fn run_unmeasured(codeunit: &str) -> Vec<(String, Outcome)> {
+    al_testkit::outcomes_in(
+        &SRC.replace("Row.Insert(true);", "Row.SetCurrentKey(Serial); Row.Insert(true);"),
+        codeunit,
+    )
+}
+
 const MARK: &str = "xRec in a table extension's insert or delete trigger";
 
 #[test]
@@ -93,6 +104,24 @@ fn every_reader_of_the_ext_trigger_xrec_refuses() {
         "Z Count",
         "Z Validate",
     ] {
+        let o = run_unmeasured(codeunit);
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
+            "{codeunit}: {o:?}"
+        );
+    }
+}
+
+/// The measured call (corpus PR 1794): a field read (:595), `Delete(true)` (:513), `Get` (:284) and `Count` (:262) of the extension
+/// trigger's xRec run; a copy, a field write, a table procedure called straight from the trigger and a Validate that reads xRec
+/// refuse.
+#[test]
+fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
+    for codeunit in ["Z Read", "Z Delete", "Z Get", "Z Count"] {
+        let o = run(codeunit);
+        assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
+    }
+    for codeunit in ["Z Proc", "Z Copy", "Z Write", "Z Validate"] {
         let o = run(codeunit);
         assert!(
             matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
