@@ -121,6 +121,40 @@ fn the_workflow_never_merges_and_never_force_pushes() {
 
 /// Least privilege: nothing is granted at the top, the job reads contents and writes only pull requests, and the
 /// branch is pushed over SSH with a deploy key (still named after the retired regen bot). No other secret is used.
+/// ADR-081 decision 2: the area issues move only for a bump that committed and opened its pull request, after
+/// `gh pr create`, with the new pin; the bump itself (tools/corpus_bump_bot.sh) writes no issue.
+#[test]
+fn the_area_issues_follow_only_an_opened_bump_pull_request() {
+    let w = code(&workflow());
+    let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
+    let issues = at(r#"python3 -I tools/corpus_bump_area_issues.py --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#);
+    assert!(at("gh pr create") < issues, "{w}");
+    assert!(at("the bump made no commit; nothing pushed") < issues, "{w}");
+    let bot = read("tools/corpus_bump_bot.sh");
+    assert!(
+        !bot.contains("corpus_bump_area_issues.py"),
+        "the bump writes no issue before it commits"
+    );
+}
+
+/// The close pass reads the registry of main: the binary built from the main checkout, before the bump runs (the
+/// bump edits the tree), and it is the only closer of area issues.
+#[test]
+fn the_area_issues_are_closed_only_by_the_registry_of_main() {
+    let w = code(&workflow());
+    let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
+    let close = at(r#"python3 -I tools/corpus_bump_area_issues.py --close-served "$RUNNER_TEMP/registry.txt""#);
+    assert!(
+        at("cargo build --release -p al-test-cli") < at("--list-assumptions > "),
+        "{w}"
+    );
+    assert!(
+        at("--list-assumptions > ") < close && close < at("tools/corpus_bump_bot.sh bump"),
+        "{w}"
+    );
+    assert_eq!(w.matches("--close-served").count(), 1, "{w}");
+}
+
 #[test]
 fn no_workflow_token_gets_contents_write() {
     let w = workflow();
@@ -130,7 +164,12 @@ fn no_workflow_token_gets_contents_write() {
         .map(str::trim)
         .filter(|l| l.ends_with(": write") || l.ends_with(": read"))
         .collect();
-    assert_eq!(grants, ["contents: read", "pull-requests: write"], "{w}");
+    // `issues: write` only for the area issues of ADR-081 decision 2 (tools/corpus_bump_area_issues.py).
+    assert_eq!(
+        grants,
+        ["contents: read", "pull-requests: write", "issues: write"],
+        "{w}"
+    );
     assert!(
         w.contains("ssh-key: ${{ secrets.REGEN_BOT_DEPLOY_KEY }}"),
         "the push uses the deploy key:\n{w}"

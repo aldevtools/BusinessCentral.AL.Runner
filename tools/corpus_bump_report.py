@@ -93,6 +93,20 @@ def regressions(diff):
     return out
 
 
+def pass_loss(diff):
+    """The pass-loss tables of `--baseline-diff --pass-loss-before` (pass_loss.rs): each from its
+    `Pass loss, BC` line to the blank line after it."""
+    out, inside = [], False
+    for l in diff.splitlines():
+        if l.startswith("Pass loss, BC "):
+            inside = True
+        elif not l.strip():
+            inside = False
+        if inside:
+            out.append(l)
+    return out
+
+
 def main(d):
     meta = json.loads(read(d, "meta.json", "{}") or "{}")
     sha, old, run, repo = (meta.get(k, "") for k in ("sha", "old", "run", "repo"))
@@ -123,9 +137,15 @@ def main(d):
     if new:
         left.append(("Cases that fail on the new pin and did not on the old one. Each is a pin disagreement: fix "
                      "the code or refuse its path", capped(new)))
+    loss = pass_loss(read(d, "diff.txt"))
+    if any(re.match(r"Pass loss, BC .*: [1-9]\d* blocking", l) for l in loss):
+        left.append(("Passes lost that the pin does not show wrong: a true pass, or a flagged pass none of whose "
+                     "assumptions the awaiting check of this bump blocks, that fails or does not run now. A bump never "
+                     "takes one (ADR-081): fix the code", [quote("\n".join(loss))]))
     if code(d, "awaiting") != 0:
-        left.append(("Assumptions whose awaited corpus pin landed: remove each one and cite the pin, or fix the "
-                     "code where the pin disagrees (`al-test-cli --root . --awaiting-assumptions`)",
+        left.append(("Assumptions whose awaited corpus pin landed (ADR-081): fix the code of each wrong value, and "
+                     "apply the printed edits of each assumption whose tests all pass "
+                     "(`al-test-cli --root . --awaiting-assumptions`)",
                      [quote(read(d, "awaiting.txt"))]))
     if code(d, "gates") != 0:
         left.append(("Version guards without a gate, or gate evidence without a guard "
@@ -183,6 +203,16 @@ def main(d):
         body.append("## Oracle cases per leg, before -> after (OnPrem in brackets)")
         body.append("")
         body.append(quote("\n".join(counts)))
+    if loss:
+        body.append("")
+        body.append("## Pass loss (ADR-081; blocking losses must be 0)")
+        body.append("")
+        body.append(quote("\n".join(loss)))
+    pending = [l for l in read(d, "awaiting.txt").splitlines() if l.startswith("pending-serve ")]
+    body.append("")
+    body.append("## Serving pending, per area (ADR-081; one runner issue per area)")
+    body.append("")
+    body.extend(f"- {l}" for l in pending) if pending else body.append("none")
     summary = [l for l in read(d, "diff.txt").splitlines() if l.startswith("Baseline diff, ")]
     if summary:
         body.append("")

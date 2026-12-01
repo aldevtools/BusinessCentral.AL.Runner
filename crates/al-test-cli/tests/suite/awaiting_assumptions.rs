@@ -21,6 +21,11 @@ const MISSING: &str = concat!("corpus", r#"-pr1:"No Such Awaited Codeunit""#);
 const PRESENT_FILE: &str = "tests/al-language/types/TestDurationContracts.al";
 
 fn cli(args: &[&str], extra: Option<&str>) -> (i32, String, String) {
+    cli_pending(args, extra, None)
+}
+
+/// `cli` with `metrics/awaiting-pending.txt` replaced by `pending` (`AL_AWAITING_PENDING_FILE`).
+fn cli_pending(args: &[&str], extra: Option<&str>, pending: Option<&Path>) -> (i32, String, String) {
     assert!(
         root().join("corpus").join(PRESENT_FILE).exists(),
         "corpus submodule not checked out: run `git submodule update --init`"
@@ -30,6 +35,10 @@ fn cli(args: &[&str], extra: Option<&str>) -> (i32, String, String) {
     match extra {
         Some(e) => cmd.env("AL_AWAITING_EXTRA", e),
         None => cmd.env_remove("AL_AWAITING_EXTRA"),
+    };
+    match pending {
+        Some(p) => cmd.env("AL_AWAITING_PENDING_FILE", p),
+        None => cmd.env_remove("AL_AWAITING_PENDING_FILE"),
     };
     let out = cmd.output().unwrap();
     (
@@ -53,6 +62,93 @@ fn a_landed_pin_that_passes_says_remove_the_assumption() {
     assert_eq!(code, 1, "{out}{err}");
     assert!(
         out.contains("assumption `code-coverage-snapshot-while-logging` (al-runner #5806, waiting since 2026-10-20): the pin landed: remove the assumption and cite the pin"),
+        "{out}{err}"
+    );
+    // ADR-081 decision 3: the check prints the edits the bump pull request applies.
+    assert!(
+        out.contains(
+            "  edit: delete crates/al-builtins/src/assumptions/code-coverage-snapshot-while-logging.rs (registry variant "
+        ),
+        "{out}{err}"
+    );
+    let cite = concat!("  edit: cite `", "corpus", r#":"Test Duration Contracts"` where"#);
+    assert!(out.contains(cite), "{out}{err}");
+}
+
+/// ADR-081 decision 3: `--apply-removals` removes nothing for an entry that does not declare `awaited_cover_gates`; the
+/// check prints why and fails.
+#[test]
+fn a_removal_the_tool_cannot_do_alone_fails_with_its_reasons() {
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{PRESENT}");
+    let (code, out, err) = cli(&["--awaiting-assumptions", "--apply-removals"], Some(&extra));
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("  the bump tool cannot remove it by itself; apply the edits by hand:"),
+        "{out}{err}"
+    );
+    assert!(
+        out.contains(
+            "  cannot: code-coverage-snapshot-while-logging: the entry does not set `awaited_cover_gates: true`"
+        ),
+        "{out}{err}"
+    );
+    assert!(!out.contains("  applied: "), "{out}{err}");
+    let entry = root().join("crates/al-builtins/src/assumptions/code-coverage-snapshot-while-logging.rs");
+    assert!(entry.is_file(), "the entry file was deleted");
+}
+
+/// A test codeunit that needs Microsoft's apps, so `--no-deps` does not run it.
+const NOT_RUN: &str = concat!("corpus", r#"-pr1:"LT U Moved Tests""#);
+
+/// The corpus pin of `oracle/oracle.toml`.
+fn pin() -> String {
+    let toml = std::fs::read_to_string(root().join("oracle/oracle.toml")).unwrap();
+    let line = toml.lines().find(|l| l.starts_with("corpus_commit")).unwrap();
+    line.split('"').nth(1).unwrap().to_string()
+}
+
+/// ADR-081 decision 2: awaited tests that do not run are serving pending, listed per area; they fail the check only
+/// while `metrics/awaiting-pending.txt` does not list the entry, and only a new pin adds it.
+#[test]
+fn awaited_tests_not_run_are_serving_pending_and_only_a_bump_lists_them() {
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{NOT_RUN}");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("awaiting-pending.txt");
+    std::fs::write(&file, format!("corpus {}\n", pin())).unwrap();
+    let (code, out, err) = cli_pending(&["--awaiting-assumptions"], Some(&extra), Some(&file));
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("serving pending: 3 awaited test(s) do not run yet"),
+        "{out}{err}"
+    );
+    let line = concat!("\npending-serve record: ", "corpus", r#":"LT U Moved Tests"/"#);
+    assert!(out.contains(line), "{out}{err}");
+    assert!(
+        out.contains("does not list it: only a corpus bump adds an entry"),
+        "{out}{err}"
+    );
+    // At the same pin the update may not add it.
+    let update = ["--awaiting-assumptions", "--update-awaiting-pending"];
+    let (code, out, err) = cli_pending(&update, Some(&extra), Some(&file));
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        err.contains("the corpus pin did not move, so no entry may be added"),
+        "{out}{err}"
+    );
+    // At a new pin (a bump) it adds it, and the check then passes.
+    std::fs::write(&file, "corpus 0000000\n").unwrap();
+    let (code, out, err) = cli_pending(&update, Some(&extra), Some(&file));
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("corpus {}\ncode-coverage-snapshot-while-logging\n", pin())
+    );
+    let (code, out, err) = cli_pending(&["--awaiting-assumptions"], Some(&extra), Some(&file));
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = cli_pending(&["--awaiting-assumptions", "--summary"], Some(&extra), Some(&file));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("since 2020-01-02, pin landed, serving pending)"),
         "{out}{err}"
     );
 }
