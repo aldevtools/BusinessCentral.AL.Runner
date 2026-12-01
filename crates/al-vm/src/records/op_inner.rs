@@ -6,20 +6,7 @@
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
-/// The reason a read of the AutoIncrement key of a row appended to a table the partner login wrote refuses: the value counts
-/// the login's inserts, and no pin measures that count (corpus record/TestAutoIncrementContracts.al:20-28 pins only
-/// `Entry No. > 0`; IsolProbeAfterRollback.Codeunit.al:82-92 only that a rollback does not reset the counter).
-const APPENDED_KEY: &str = "the AutoIncrement key of a row appended to a table the partner login wrote: its value counts the login's inserts, which no pin measures";
-
 impl Session {
-    /// After an append the store counted ([`al_data::memory::MemStore::insert_appending`]): the key the counter gave counts
-    /// the partner login's inserts, which no pin measures, so every read of it refuses.
-    fn mark_appended_key(rec: &Rec, auto: Option<usize>, appended: bool) {
-        if let (Some(a), true) = (auto, appended) {
-            rec.borrow_mut().fields[a] = Value::Unknown(APPENDED_KEY.into());
-        }
-    }
-
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
     pub(super) fn is_read_call(method: RecordOp) -> bool {

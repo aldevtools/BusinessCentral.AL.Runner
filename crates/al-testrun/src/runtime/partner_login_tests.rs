@@ -959,3 +959,32 @@ fn an_append_to_a_table_the_partner_login_wrote_runs_and_other_accesses_stay_ref
     }
     assert!(clean(&hits), "{hits:?}");
 }
+
+const KEY_READER_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+    codeunit 60912 T { Subtype = Test;
+        [Test] procedure ReadsTheMetadata() var L: Record \"Log Row\"; begin L.Insert(); if L.IsTemporary() or (L.TableName() = '') then Error('m'); end;
+        [Test] procedure WritesTheKeyThenAppendsAgain() var L: Record \"Log Row\"; begin L.Insert(); L.\"Entry No.\" := 0; L.Insert(); end;
+        [Test] procedure InsertsAgain() var L: Record \"Log Row\"; begin L.Insert(); L.Insert(); end;
+        [Test] procedure InsertsACopy() var L: Record \"Log Row\"; C: Record \"Log Row\"; begin L.Insert(); C := L; C.Insert(); end;
+        [Test] procedure TakesTheRecordId() var L: Record \"Log Row\"; R: RecordId; begin L.Insert(); R := L.RecordId(); end;
+        [Test] procedure Marks() var L: Record \"Log Row\"; begin L.Insert(); L.Mark(true); end;
+        [Test] procedure SetsTheRecFilter() var L: Record \"Log Row\"; begin L.Insert(); L.SetRecFilter(); end;
+        [Test] procedure TakesTheRecordIdByRecordRef() var R: RecordRef; I: RecordId; begin R.Open(Database::\"Log Row\"); R.Insert(); I := R.RecordId(); end;
+        [Test] procedure InsertsAgainByRecordRef() var R: RecordRef; begin R.Open(Database::\"Log Row\"); R.Insert(); R.Insert(); end; }";
+
+// Every method on a buffer that holds the appended key refuses, by Record and by RecordRef, also on a copy, unless it reads
+// neither the key nor the buffer (records/appended_key.rs); a write of the key field drops the mark.
+#[test]
+fn a_method_that_reads_the_appended_key_refuses() {
+    let (o, _) = run_appends(KEY_READER_TESTS);
+    assert_eq!(o.len(), 9, "{o:?}");
+    for (name, outcome) in &o[..2] {
+        assert_eq!(*outcome, Outcome::Pass, "{name}: {o:?}");
+    }
+    for (name, outcome) in &o[2..] {
+        assert!(
+            not_run_for(outcome, "AutoIncrement key of a row appended"),
+            "{name}: {o:?}"
+        );
+    }
+}
