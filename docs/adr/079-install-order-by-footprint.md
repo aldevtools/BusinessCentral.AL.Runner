@@ -367,8 +367,9 @@ first: corpus PR 1608 AoCheck, Y79InstallUnrelated.al :751-797; corpus PR 1756).
 rows it keeps; a Feature Key read meets none.
 
 This relaxes hard rule 3 ("an assumption covers only the shapes its evidence measures") for this one area, by the owner's
-decision. Corpus PRs 1608, 1730, 1752 and 1756 measure parts of it (none in the pinned corpus yet); the rest is the
-owner's default. Every test that runs through it is a flagged pass of one registry entry,
+decision. Corpus PRs 1608, 1730, 1752, 1756 and 1760 measure parts of it (none in the pinned corpus yet; corpus PR 1760,
+AllObjInstallColumns.al :485-576, measures the Codeunit rows of AllObjWithCaption read by CalcFields in install code);
+the rest is the owner's default. Every test that runs through it is a flagged pass of one registry entry,
 `install-platform-tables-as-session` (al-vm `platform/install_reads.rs`, its one owner). The per-table and per-object-type
 lists that kept unmeasured shapes at main's answer are gone. A read whose rows are not known (a poisoned listing row) and
 a Feature Key read after a Modify of Enabled keep the answer and the footprint of a read outside an install session.

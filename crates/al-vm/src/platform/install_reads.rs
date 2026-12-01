@@ -12,6 +12,8 @@
 //!   or Codeunit row of an app installed later; of two apps with no dependency path it measures the one installed first
 //!   and the one installed second;
 //! - corpus PR 1756 (AllObjInstallColumns.al): every column of a Table or TableData row is the test session's;
+//! - corpus PR 1760 (AllObjInstallColumns.al CheckCu :485-576): the lookup FlowFields into Codeunit rows of AllObjWithCaption
+//!   read by CalcFields are the test session's, and empty for an app installed later;
 //! - corpus PR 1730 (CmFkInstallTests.al :425-640): CodeUnit Metadata lists the installing app and the apps installed
 //!   before it, none installed later, with the test session's values; Feature Key has the test session's rows in every
 //!   install session;
