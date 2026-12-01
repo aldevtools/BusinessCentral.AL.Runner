@@ -25,6 +25,9 @@ pub(crate) enum OtherUse {
     Measured,
     /// A use no cell measures.
     Unmeasured,
+    /// A write to an OutStream: it reaches a Blob buffer no cell measures and no record method or field write names it. The
+    /// purchase entries refuse it too (`preview_args.rs`, `other_uses_served`); elsewhere it counts as `Unmeasured`.
+    Stream,
 }
 
 impl OtherUse {
@@ -72,7 +75,9 @@ pub(crate) enum BufferWrite {
     /// `Rec.Field := value` (`Store::Assign`), as the write, bulk and OnValidate steps do (`OpV` :1414-:1440,
     /// `GRV V` Name OnValidate `Upper := UpperCase(Name)` :328).
     FieldAssign,
-    /// A compound assignment, a `var` argument's write-back, `Evaluate`, a record assignment or `RecordRef.SetTable`.
+    /// `Rec := OtherRec`: the buffer written whole by a record assignment.
+    RecordAssign,
+    /// A compound assignment, a `var` argument's write-back, `Evaluate` or `RecordRef.SetTable`.
     Other,
 }
 
@@ -124,7 +129,7 @@ impl Session {
     /// A builtin with an OutStream operand (`OutStream.Write`, `WriteText`, `CopyStream` and every other) runs inside a guarded
     /// run: a stream write reaches a Blob buffer whose record no cell measures (a stream made on a Blob field before a mark
     /// writes that field after it with no write site of the record), so after the run's first mark it is a use no cell
-    /// measures.
+    /// measures (`OtherUse::Stream`).
     #[inline]
     pub(crate) fn note_stream_write(&mut self, recv: Option<&Value>, values: &[Value]) {
         if self.tx.guarded_bodies.is_empty() {
@@ -132,7 +137,7 @@ impl Session {
         }
         let stream = |v: &Value| matches!(v, Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _));
         if recv.is_some_and(stream) || values.iter().any(stream) {
-            self.note_use_in_window(None, OtherUse::Unmeasured);
+            self.note_use_in_window(None, OtherUse::Stream);
         }
     }
 
@@ -151,15 +156,23 @@ impl Session {
         self.note_use_in_window(Some(rec), use_);
     }
 
-    /// Every running guarded run in which a mark was set (a mark of the open transaction, or one it saw lifted) notes `use_`;
-    /// a use of the run's own record argument (`at`) is left to `arg_facts.rs`.
+    /// Every running guarded run in which a mark was set (a mark of the open transaction, or one it saw lifted) notes `use_`
+    /// and who made it (`note_use_frames`); a use of the run's own record argument (`at`) is left to `arg_facts.rs`, which
+    /// judges what the use did to the argument, not who made it: only the frames are noted.
     fn note_use_in_window(&mut self, rec: Option<&Rec>, use_: OtherUse) {
         let marked = !self.tx.open.inconsistent.is_empty();
         let at = rec.map(|r| std::rc::Rc::as_ptr(r) as usize);
+        let mut noted = false;
         for body in &mut self.tx.guarded_bodies {
-            if (marked || !body.lifted.is_empty()) && (at.is_none() || at != body.arg_address()) {
-                body.other_uses.note(rec, use_);
+            if marked || !body.lifted.is_empty() {
+                if at.is_none() || at != body.arg_address() {
+                    body.other_uses.note(rec, use_);
+                }
+                noted = true;
             }
+        }
+        if noted {
+            self.note_use_frames();
         }
     }
 
@@ -221,6 +234,8 @@ mod tests {
         assert_eq!(u, OtherUse::Measured);
         assert_eq!(u.and(OtherUse::Unmeasured), OtherUse::Unmeasured);
         assert_eq!(OtherUse::Unmeasured.and(OtherUse::Measured), OtherUse::Unmeasured);
+        assert_eq!(OtherUse::Unmeasured.and(OtherUse::Stream), OtherUse::Stream);
+        assert_eq!(OtherUse::Stream.and(OtherUse::Unmeasured), OtherUse::Stream);
     }
 
     #[test]
