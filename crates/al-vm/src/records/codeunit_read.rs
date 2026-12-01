@@ -12,6 +12,7 @@ use crate::state::WriteOfAl;
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
+use std::rc::Rc;
 
 impl Session {
     /// AL code's record method `method` on `rec` returned `r`: a `Get` or `FindFirst` on a Record variable (not through a
@@ -32,10 +33,25 @@ impl Session {
     ///
     /// `replace_record_fields` (nested_validate.rs) notes its write while it holds the record's state borrowed: it ends the
     /// mark on that state with [`Session::end_codeunit_read_in`].
-    pub(crate) fn end_codeunit_read(&self, method: Option<RecordOp>, rec: &Rec) {
+    ///
+    /// `args`: the method's arguments, for [`Session::testfield_of_own_validate`].
+    pub(crate) fn end_codeunit_read(&self, method: Option<RecordOp>, rec: &Rec, args: &[Value]) {
+        if method == Some(RecordOp::TestField) && self.testfield_of_own_validate(rec, args) {
+            return;
+        }
         if let Ok(mut s) = rec.try_borrow_mut() {
             self.end_codeunit_read_in(method, &mut s);
         }
+    }
+
+    /// `TestField(Field)` of `rec`, with no value, run by the OnValidate trigger of a `Record.Validate` statement of AL code
+    /// on `rec` (`TestField(Value);` before `CheckValueUniqueness(Rec, Value)`, cell `C03_TestField` of the local probe of
+    /// assumption `by-value-hand-on-view`, observed on BC 27.5, 28.5 and 29.0: the callee's by-value copy has the view of a
+    /// fresh record, as without it): it keeps the mark. From the test codeunit, with a value or in another trigger it ends
+    /// the mark as main does.
+    fn testfield_of_own_validate(&self, rec: &Rec, args: &[Value]) -> bool {
+        matches!(args, [Value::Integer(_)])
+            && self.sole_validate_from_al_at(Rc::as_ptr(rec) as usize, self.call_stack.len().saturating_sub(1))
     }
 
     /// [`Session::end_codeunit_read`] on the state `s` of the record.

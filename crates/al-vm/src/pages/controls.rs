@@ -1903,7 +1903,42 @@ impl Session {
         ValidateSite::TestPageControl {
             new_line_of_trapped_static_card: self.new_line_of_trapped_static_card(st),
             after_go_to_key_on_card: self.write_after_go_to_key_on_card(st),
+            trapped_static_list_line: self.trapped_static_list_line(st),
         }
+    }
+
+    /// The control written is on a line of a List page that AL code opened with a static `Page.Run(Id, Rec)` and
+    /// `TestPage.Trap()` caught, at the top level, the test's calls since the open being exactly `New()` or `First()` and
+    /// then this write, on a page whose own code is no more than the pinned shapes' (cells `R04` and `R05`, and `P01` to `P03`
+    /// of the local probe, assumption `by-value-hand-on-view`; the page of `P01` to `P03` has no code, that of `R04` and `R05`
+    /// an OnOpenPage that sets a group 2 filter and a DataCaptionFields property). The page call form of
+    /// `ValidateSite::TestPageControl` that `by_value_view/hand_on.rs` `own_rec_hand_on` takes.
+    fn trapped_static_list_line(&self, st: &St) -> bool {
+        const NO_CODE: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &[],
+            control_triggers: &[],
+            properties: &[],
+            action_props: Some(&[]),
+            part_props: None,
+            table_triggers: &[],
+        };
+        const OPEN_PAGE_ONLY: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &["onopenpage"],
+            properties: &["datacaptionfields"],
+            ..NO_CODE
+        };
+        let trapped_static = {
+            let s = st.borrow();
+            s.caught_by_trap && s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord) && !s.modal
+        };
+        let line = matches!(
+            Self::test_calls_all_succeeded(st).as_deref(),
+            Some([TestCall::Page(PageMethod::New | PageMethod::First), TestCall::Write(_)])
+        );
+        trapped_static
+            && line
+            && self.is_list_page(st)
+            && (self.page_own_code_is(st, &NO_CODE) || self.page_own_code_is(st, &OPEN_PAGE_ONLY))
     }
 
     /// The control written is on a Card the test opened with its own `OpenEdit` (`PageState::test_open_edit`), right after

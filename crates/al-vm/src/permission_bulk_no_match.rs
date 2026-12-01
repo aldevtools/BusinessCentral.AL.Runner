@@ -327,6 +327,19 @@ impl Session {
     /// attributes (no subscriber, handler or try function), as the measured RunCase and Op (record/Y19PermWrites.al:257-265;
     /// Y19PermNoMatchShapes.al:274-398; Y19PermNoMatchTriggers.al:180-330).
     pub(crate) fn only_test_codeunit_frames(&self, by: usize, skip: usize) -> bool {
+        self.only_test_codeunit_frames_with(by, skip, |_, r| {
+            matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("Test") && a.args.is_empty())
+        })
+    }
+
+    /// [`Session::only_test_codeunit_frames`] with the test method's own attributes decided by `test_method` (the routine of
+    /// the test codeunit and the routine of the bottom frame) instead of the one `[Test]`; every other frame is as there.
+    pub(crate) fn only_test_codeunit_frames_with(
+        &self,
+        by: usize,
+        skip: usize,
+        test_method: impl Fn(&al_ir::Object, &al_ir::Routine) -> bool,
+    ) -> bool {
         let base = self.test_frame_base();
         let end = self.frames.len().saturating_sub(skip);
         if end <= base || self.call_stack.len() != self.frames.len() {
@@ -339,10 +352,8 @@ impl Session {
             && (skip != 0 || first == by)
             && (base..end).all(|i| {
                 let f = &self.call_stack[i];
-                let attributes_ok = |r: &al_ir::Routine| match (i == base, r.attributes.as_slice()) {
-                    (true, [a]) => a.name.eq_ignore_ascii_case("Test") && a.args.is_empty(),
-                    (false, []) => true,
-                    _ => false,
+                let attributes_ok = |r: &al_ir::Routine| {
+                    if i == base { test_method(o, r) } else { r.attributes.is_empty() }
                 };
                 self.frames[i] == first
                     && !f.event
