@@ -195,16 +195,24 @@ impl Session {
             };
             own && match c.kind {
                 ir::ControlKind::Repeater => props(&[], Place::HostRepeater) && c.triggers.is_empty(),
-                // A read-only control bound to an element of an array of the page has only its setter (issue 9655), and only the
-                // properties the cells give it: ApplicationArea, Editable = false, and a CaptionClass (:691) or a ToolTip (:775)
-                // (review of al-runner PR 9693, 2026-11-30 09:17Z).
+                // A read-only control bound to an element of an array of the page has only its setter (issue 9655), and
+                // only the property sets the cells give it, by equality (review of al-runner PR 9693, 2026-12-01 04:39Z):
+                // ApplicationArea and Editable = false always, a CaptionClass (:691, :789) or not (:705), and a ToolTip only
+                // with a CaptionClass (:775, :803); on the thirty-element array both on every control (:859). A ToolTip
+                // without a CaptionClass and the thirty-element controls without ToolTips are the neighbors (SetNeighbors.al).
                 ir::ControlKind::Field if wide && Self::coded_array_element_binding(&engine, object, c) => {
+                    let has = |k: &str| c.prop(k).is_some();
+                    let thirty =
+                        Self::coded_array_element(&engine, object, c).is_some_and(|e| e.size == THIRTY_ELEMENTS);
                     c.props.iter().all(|(k, v)| match k.as_str() {
                         "applicationarea" | "tooltip" => matches!(v, ir::PropVal::Lit(_)),
                         "editable" => lit(v, "false"),
                         "captionclass" => wide_prop(Place::HostField, k, v),
                         _ => false,
-                    }) && c.prop("editable").is_some()
+                    }) && has("applicationarea")
+                        && has("editable")
+                        && (!has("tooltip") || has("captionclass"))
+                        && (!thirty || has("tooltip"))
                         && triggers("__sourceset")
                 }
                 ir::ControlKind::Field => {
@@ -223,6 +231,27 @@ impl Session {
                 _ => false,
             }
         });
+        // One array of the page is shown, as on every cell's page: by one control (:691-:803), or the thirty-element array by
+        // Extra[1] to Extra[19], each once (:859). Two controls of one element, two arrays, and one element of the
+        // thirty-element array alone are the neighbors (SetNeighbors.al).
+        let array_whole = {
+            let elements: Vec<ArrayElement> = page
+                .controls
+                .iter()
+                .filter(|c| c.kind == ir::ControlKind::Field)
+                .filter_map(|c| Self::coded_array_element(&engine, object, c))
+                .collect();
+            let mut indexes: Vec<i32> = elements.iter().map(|e| e.index).collect();
+            indexes.sort_unstable();
+            elements.first().is_none_or(|first| {
+                elements.iter().all(|e| e.array == first.array)
+                    && if first.size == THIRTY_ELEMENTS {
+                        indexes.into_iter().eq(THIRTY_SHOWN)
+                    } else {
+                        elements.len() == 1
+                    }
+            })
+        };
         // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
         let base = engine
             .tables
@@ -237,7 +266,7 @@ impl Session {
                 || (wide && Self::coded_wide_page_property(p))
         });
         drop(engine);
-        Ok(split && pinned && host_triggers && controls && self.coded_extra_parts(st, kinds)?)
+        Ok(split && pinned && host_triggers && controls && array_whole && self.coded_extra_parts(st, kinds)?)
     }
 
     /// Whether page property `(name, value)` of a host of the page-with-code shape is a SourceTableView that only sorts, as
@@ -1238,6 +1267,19 @@ pub(super) enum PropertyKinds {
 /// an Editable expression false at the SetValue is refused there as on any control (`coded_expressions_true`).
 const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable", "lookup", "tooltip"]);
 
+/// An element of an array of the page that a field control shows (`Session::coded_array_element`): the array's global slot,
+/// the index and the array's size.
+#[derive(Clone, Copy)]
+pub(super) struct ArrayElement {
+    array: usize,
+    index: i32,
+    size: i32,
+}
+
+/// The size of the array of ListNewLineExtraCodeCodedArrayElementControl.al :859, and the elements its controls show, each once.
+const THIRTY_ELEMENTS: i32 = 30;
+const THIRTY_SHOWN: std::ops::RangeInclusive<i32> = 1..=19;
+
 /// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
 #[derive(Clone, Copy)]
 pub(super) enum Place {
@@ -1290,12 +1332,15 @@ impl Session {
     /// (ReviewNeighbors.al, IndexNeighbors.al). A page with such a control runs under
     /// `list-new-line-extra-code-coded-array-element-control` from its open on.
     pub(super) fn coded_array_element_binding(engine: &crate::Engine, object: usize, control: &ir::Control) -> bool {
+        Self::coded_array_element(engine, object, control).is_some()
+    }
+
+    /// The array element field control `control` of page `object` shows under `coded_array_element_binding`.
+    fn coded_array_element(engine: &crate::Engine, object: usize, control: &ir::Control) -> Option<ArrayElement> {
         let ir::Binding::Expr(r) = control.binding else {
-            return false;
+            return None;
         };
-        let Some(o) = engine.program.objects.get(object) else {
-            return false;
-        };
+        let o = engine.program.objects.get(object)?;
         // `exit(<array>[<constant>])` of routine `r`: the array's global slot and the index.
         let element = |r: usize| -> Option<(usize, i32)> {
             let stmts = o.routines.get(r)?.body.stmts();
@@ -1317,15 +1362,13 @@ impl Session {
                 _ => None,
             }
         };
-        let Some((g, i)) = element(r) else {
-            return false;
-        };
+        let (g, i) = element(r)?;
         let ty = o.globals.get(g).map(|s| &s.ty);
         let Some(RtType::Array(dims, el)) = ty else {
-            return false;
+            return None;
         };
         let RtType::Text(len) = **el else {
-            return false;
+            return None;
         };
         let caption = match control.prop("captionclass") {
             None => None,
@@ -1335,11 +1378,17 @@ impl Session {
             },
             Some(_) => Some(false),
         };
-        match (dims.as_slice(), len, i) {
+        let measured = match (dims.as_slice(), len, i) {
             ([2], None, 1) => caption != Some(false),
-            ([2], Some(30), 1) | ([30], Some(30), 1..=19) => caption == Some(true),
+            ([2], Some(30), 1) => caption == Some(true),
+            ([n], Some(30), i) if *n as i32 == THIRTY_ELEMENTS && THIRTY_SHOWN.contains(&i) => caption == Some(true),
             _ => false,
-        }
+        };
+        measured.then(|| ArrayElement {
+            array: g,
+            index: i,
+            size: dims[0] as i32,
+        })
     }
 
     /// Whether routine `routine` of part `object` (its OnAfterGetCurrRecord) enqueues the page background task through a

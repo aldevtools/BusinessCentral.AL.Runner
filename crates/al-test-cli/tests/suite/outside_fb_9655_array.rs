@@ -23,6 +23,9 @@ const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-array-elemen
 /// The neighbors the second review of PR 9693 asks for, each with BC's answer (BC 29.1).
 const INDEX: &str = include_str!("../../../../tests/neighbors/9655-array-element-control/src/IndexNeighbors.al");
 
+/// The neighbors the third review of PR 9693 asks for, each with BC's answer (BC 29.1).
+const SET: &str = include_str!("../../../../tests/neighbors/9655-array-element-control/src/SetNeighbors.al");
+
 /// Every cell passes, flagged with the new entry: the repro, the control without its CaptionClass, the element set in
 /// OnAfterGetRecord, which the control shows, and (reviews of PR 9693) a ToolTip on the control, arrays of Text[30], both, and
 /// 19 controls on elements 1 to 19 of arrays of 30 Text[30] elements.
@@ -81,6 +84,40 @@ fn issue_9693_review_neighbors_keep_main() {
 fn issue_9693_index_neighbors_keep_main() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{INDEX}"), "LT NZ7 Index Nb Tests");
     assert_eq!(o.len(), 5);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        assert!(
+            why.starts_with("CurrPage.Update on a page that shows no row"),
+            "{name}: {why}"
+        );
+    }
+}
+
+/// A ToolTip without a CaptionClass, one control on the seventh element of a thirty-element array, and the 19 controls of a
+/// thirty-element array without ToolTips keep main's refusal (review of PR 9693, 2026-12-01 04:39Z).
+#[test]
+fn issue_9693_set_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{SET}"), "LT NZ7 Set Nb Tests");
+    assert_eq!(o.len(), 3);
+    for (name, r, _) in &o {
+        let Outcome::NotRun(why) = r else {
+            panic!("{name}: {r:?}");
+        };
+        assert!(
+            why.starts_with("CurrPage.Update on a page that shows no row"),
+            "{name}: {why}"
+        );
+    }
+}
+
+/// Two controls of one element and the first elements of two arrays keep main's refusal: the page shows one array, as every
+/// cell's page does.
+#[test]
+fn issue_9693_whole_page_neighbors_keep_main() {
+    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{SET}"), "LT NZ7 Whole Nb Tests");
+    assert_eq!(o.len(), 2);
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");
