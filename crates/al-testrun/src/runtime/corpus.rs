@@ -364,9 +364,9 @@ impl CorpusRuntime {
             each(i);
             if let Some(j) = (0..i).find(|&j| ran[j] == ran[i] && perturbs[j] != perturbs[i]) {
                 eprintln!(
-                    "stability: order.installs={:?} cannot change an outcome in this run: no two partner apps without a \
-                     dependency path change places; the results of variant {} are reused",
-                    p.install_order,
+                    "stability: variant {}: order.installs cannot change an outcome in this run: no two partner apps \
+                     without a dependency path change places; the results of variant {} are reused",
+                    i + 1,
                     j + 1
                 );
                 let mut rt = out[j].clone();

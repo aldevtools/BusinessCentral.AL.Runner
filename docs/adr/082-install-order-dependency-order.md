@@ -98,7 +98,7 @@ pair of independent partner apps that dependency order allows; it cannot flip ev
 depends on neither, declared A, C, B. Reverse gives C, A, B: the pair A/C flips, the pair C/B keeps its order, because
 flipping both would need B before A. When the order of a variant is the declared order (no two independent partner
 apps), the variant is not run again: it reuses the results of the variant with the declared order, and the run says so
-on stderr (`order.installs=reverse cannot change an outcome in this run`). The variant keys its own install baseline (`Perturb::host_key`) and reports the tests whose result changes, as the other
+on stderr (`variant N: order.installs cannot change an outcome in this run`). The variant keys its own install baseline (`Perturb::host_key`) and reports the tests whose result changes, as the other
 variants do. This is how a developer finds many such bugs in the apps and fixes them; a pair that keeps its order in `reverse` can
 still hide one (`shuffle` with several seeds tries other orders). Its class is safe: BC can install independent apps in either order. It is part of the preset `all`, not
 of `microsoft`.
