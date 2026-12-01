@@ -1,0 +1,1 @@
+al-runner results do not change: the change is in al-test-cli's corpus run (`--no-deps` loads System.app, a run without System.app stops) and al-runner calls neither loader; the --no-deps shapes are measured on the whole corpus for BC 27, 28 and 29 (PR body).

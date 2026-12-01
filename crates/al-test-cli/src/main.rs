@@ -1590,10 +1590,10 @@ fn run_version_inner(
     let mut dependency_summary = Vec::new();
     let (mut skipped_dependencies, mut layout_sources) = (Vec::new(), Vec::new());
     let mut bc_build = None;
-    // ADR-060: the license of the BC artifacts the run uses; none without them (`--no-deps`, or every dependency on disk).
+    // ADR-060: the license of the BC artifacts the run uses; none without them (every dependency on disk).
     let mut license = al_testrun::license::LicenseUse::none("no BC artifact is used by this run");
     let mut emit_version = al_vm::emit_version::EmitVersion::default();
-    if !args.no_deps {
+    {
         // Dependencies go after the corpus apps, so the corpus objects keep their positions.
         // ADR-013 Layer A: the oracle leg is the explicit `--bc-version`, so the Microsoft build
         // is the newest cached (else newest published) build of that minor.
@@ -1604,15 +1604,21 @@ fn run_version_inner(
             local_artifacts: None,
             country: String::new(),
         };
+        // ADR-084: `--no-deps` drops the app layers, never the platform layer (`deps::load_platform`).
         // ADR-013 amendment of 2026-11-10: the corpus tree's `.alpackages` is not searched (`deps::load_corpus`).
-        let deps = deps::load_corpus(
-            &root.join(&cfg.corpus_app),
-            &corpus_deps,
-            &args.deps,
-            Some(&provision),
-            &pass.extra_apps,
-        )?;
+        let deps = if args.no_deps {
+            deps::load_platform(&args.deps, Some(&provision))?
+        } else {
+            deps::load_corpus(
+                &root.join(&cfg.corpus_app),
+                &corpus_deps,
+                &args.deps,
+                Some(&provision),
+                &pass.extra_apps,
+            )?
+        };
         deps.log.iter().for_each(|line| eprintln!("{line}"));
+        deps::require_platform(&deps)?;
         match &deps.build {
             Some(u) => {
                 println!("bc build: {} ({})", u.build, origin_word(u.origin));

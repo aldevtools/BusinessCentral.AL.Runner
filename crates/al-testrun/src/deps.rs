@@ -324,6 +324,9 @@ fn load_app_dir(
     extra: &[(String, String)],
 ) -> Result<Dependencies, String> {
     let mut project = app_json(app_dir)?;
+    // ADR-084 decision 2: `System` is a root of every corpus run, with or without a `platform` floor in `app_json`
+    // (the resolver's implicit root, `al_deps::select`); the run checks that it came (`require_platform`).
+    project.platform.get_or_insert_with(Default::default);
     for (id, name) in extra {
         if !project.dependencies.iter().any(|d| d.id.eq_ignore_ascii_case(id)) {
             project.dependencies.push(al_deps::select::DepDecl {
@@ -405,20 +408,88 @@ pub fn load_project_with(
     lazy_sources: bool,
 ) -> Result<Dependencies, String> {
     let project = &with_test_environment(project, workspace_apps);
-    let req = Request {
-        project,
-        workspace_apps,
-        search_dirs: search,
-        missing: MissingPolicy::Skip,
-        source_build,
-        application_implies_dependencies: implied,
-        lazy_sources,
+    read_dependencies(
+        &Request {
+            project,
+            workspace_apps,
+            search_dirs: search,
+            missing: MissingPolicy::Skip,
+            source_build,
+            application_implies_dependencies: implied,
+            lazy_sources,
+        },
+        provision,
+    )
+}
+
+/// The platform layer alone (ADR-084 decision 2): Microsoft's `System.app`, which declares the system tables, platform
+/// enums, interfaces and event publishers that BC has with no app installed. `--no-deps` drops every app layer but
+/// this one. `System` is a required dependency here, so a cache miss is filled from the feed like the `System` of a full
+/// run (`provision` with `download: false` is cache only); `search` (`--deps`) is looked in first. No Test Runner app:
+/// it is an app layer (`with_test_environment`). The caller checks the result with [`require_platform`].
+pub fn load_platform(search: &[PathBuf], provision: Option<&Provision>) -> Result<Dependencies, String> {
+    let project = AppJson {
+        id: "platform-layer".into(),
+        name: "platform layer".into(),
+        publisher: String::new(),
+        version: Default::default(),
+        platform: None,
+        application: None,
+        dependencies: vec![al_deps::select::DepDecl {
+            id: al_deps::select::SYSTEM_APP_ID.into(),
+            name: "System".into(),
+            publisher: "Microsoft".into(),
+            min: Default::default(),
+            optional: false,
+        }],
     };
+    read_dependencies(
+        &Request {
+            project: &project,
+            workspace_apps: &[],
+            search_dirs: search,
+            missing: MissingPolicy::Skip,
+            source_build: None,
+            application_implies_dependencies: false,
+            lazy_sources: false,
+        },
+        provision,
+    )
+}
+
+/// ADR-084 decision 2 (owner, 2026-12-01): every run has the platform layer. A run whose dependencies hold no
+/// `System.app` stops here with an error naming the file, in every mode (full, `--deps`, `--no-deps`); it never runs
+/// without the platform.
+pub fn require_platform(deps: &Dependencies) -> Result<(), String> {
+    let system = al_deps::select::SYSTEM_APP_ID;
+    if deps.apps.iter().any(|a| a.id.eq_ignore_ascii_case(system)) {
+        return Ok(());
+    }
+    let why = deps
+        .log
+        .iter()
+        .filter(|l| l.contains(system))
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
+    Err(format!(
+        "the platform layer is missing: no `System.app` (Microsoft's platform symbols, app id {system}) was found{}; \
+         fill the artifact cache with `al-test-cli --root . --bc-version <major> --fetch-deps`, or run without --no-download",
+        if why.is_empty() {
+            String::new()
+        } else {
+            format!(" ({why})")
+        }
+    ))
+}
+
+/// Resolves `req` (through Microsoft's artifact feed with `provision`) and reads the chosen apps.
+fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result<Dependencies, String> {
     let mut log = Vec::new();
     let (loaded, build) = match provision {
-        None => (load_dependencies(&req)?, None),
+        None => (load_dependencies(req)?, None),
         Some(p) => {
-            let got = load_with_artifacts(&req, &p.fetch(), &HttpCdn::from_env()).map_err(|e| {
+            let got = load_with_artifacts(req, &p.fetch(), &HttpCdn::from_env()).map_err(|e| {
                 format!("{e}\n(pass --no-download to run without the dependency apps the artifact feed would supply)")
             })?;
             log.extend(got.log);
@@ -731,6 +802,74 @@ mod tests {
             deps.manifests[i].package_data_files,
             vec![("res/Tab50100.navxdata".to_string(), b"data".to_vec())]
         );
+    }
+
+    fn system_folder(root: &Path) -> PathBuf {
+        app_folder(
+            root,
+            "System",
+            &format!(
+                r#"{{"id":"{}","name":"System","publisher":"Microsoft","version":"29.0.0.0","dependencies":[]}}"#,
+                al_deps::select::SYSTEM_APP_ID
+            ),
+            &[(
+                "Integer.Table.al",
+                "table 2000000026 Integer { fields { field(1; Number; Integer) { } } }",
+            )],
+        )
+    }
+
+    /// ADR-084 decision 2: `--no-deps` loads the platform layer and nothing above it. A search list that also holds an
+    /// app of a higher layer (here Base Application) gives `System` only, and no Test Runner app.
+    #[test]
+    fn the_platform_layer_alone_is_system_and_no_app_layer() {
+        let tmp = tempfile::tempdir().unwrap();
+        let system = system_folder(tmp.path());
+        let base = app_folder(
+            tmp.path(),
+            "Base",
+            r#"{"id":"437dbf0e-84ff-417a-965d-ed2bb9650972","name":"Base Application","publisher":"Microsoft","version":"29.0.0.0","dependencies":[]}"#,
+            &[(
+                "Cust.Table.al",
+                "table 18 Customer { fields { field(1; \"No.\"; Code[20]) { } } }",
+            )],
+        );
+        let runner = app_folder(
+            tmp.path(),
+            "TestRunner",
+            &format!(
+                r#"{{"id":"{TEST_RUNNER_APP_ID}","name":"Test Runner","publisher":"Microsoft","version":"29.0.0.0","dependencies":[]}}"#
+            ),
+            &[("Mgt.Codeunit.al", "codeunit 130454 \"Test Runner - Mgt\" { }")],
+        );
+        let deps = load_platform(&[base, runner, system], None).unwrap();
+        assert_eq!(deps.summary, ["System 29.0.0.0"], "{:?}", deps.log);
+        assert_eq!(require_platform(&deps), Ok(()));
+    }
+
+    /// ADR-084 decision 2 (owner, 2026-12-01): a run that finds no `System.app` stops with an error that names the file,
+    /// under `--no-deps` and in a full run, with and without a `platform` floor in the corpus app.
+    #[test]
+    fn a_run_without_system_app_stops_with_an_error_naming_it() {
+        let names_file = |deps: &Dependencies| {
+            let err = require_platform(deps).unwrap_err();
+            assert!(err.contains("`System.app`") && err.contains("--fetch-deps"), "{err}");
+        };
+        names_file(&load_platform(&[], None).unwrap());
+        let tmp = tempfile::tempdir().unwrap();
+        for floor in ["", r#""platform":"29.0.0.0","#] {
+            let project = tmp.path().join(format!("project{}", floor.len()));
+            std::fs::create_dir_all(&project).unwrap();
+            std::fs::write(
+                project.join("app.json"),
+                format!(r#"{{"id":"p","name":"P","publisher":"X","version":"1.0.0.0",{floor}"dependencies":[]}}"#),
+            )
+            .unwrap();
+            names_file(&load_corpus(&project, &[], &[], None, &[]).unwrap());
+            // With a `System.app` in the search list it is loaded, also without a floor.
+            let with_system = load_corpus(&project, &[], &[system_folder(tmp.path())], None, &[]).unwrap();
+            assert_eq!(require_platform(&with_system), Ok(()), "{:?}", with_system.log);
+        }
     }
 
     /// Without a package for it the run goes on without it (the AllObj rows of its codeunits stay refused).

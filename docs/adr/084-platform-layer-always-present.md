@@ -1,7 +1,16 @@
 # ADR-084: The platform layer is always present
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-01)
 - Date: 2026-12-01
+
+Owner answers on acceptance (2026-12-01):
+
+1. Accepted as written.
+2. Under `--no-deps`, a `System.app` missing from the cache is fetched from the feed, by the same code path as a full
+   run. `--no-download` means cache only.
+3. A run that finds no `System.app`, in any mode, stops with an error that names the missing file. No run without the
+   platform layer.
+4. The corpus bump of PR 9764 follows this ADR without waiting for ADR-083.
 
 ## Context
 
