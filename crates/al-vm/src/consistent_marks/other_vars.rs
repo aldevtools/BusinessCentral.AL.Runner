@@ -25,6 +25,14 @@ pub(crate) enum OtherUse {
     Measured,
     /// A use no cell measures.
     Unmeasured,
+    /// A use of a kind the text of `guarded-run-consistent-preview-purchase` does not name, because it is not a record method
+    /// or a field assignment: a write to an OutStream (it reaches a Blob buffer no cell measures), a record assignment,
+    /// `RecordRef.SetTable`, `Evaluate` and a `var` argument's write-back (`BufferWrite`), a use a variable that sets or
+    /// marks again a mark of a run that lifts by setter made before its own `Consistent(false)`: any use, or any but `Init()`
+    /// for a mark of a table other than the lifted one (`OtherUses::of`, `OtherUses::only_init`), and a release of such a
+    /// run's mark by another variable (`ConsistentMark::kept_unreleased`). The purchase entries refuse
+    /// it on every path (`preview_args.rs`, `other_uses_served`); elsewhere it counts as `Unmeasured`.
+    Unnamed,
 }
 
 impl OtherUse {
@@ -40,29 +48,67 @@ pub(crate) struct OtherUses {
     /// Uses of no variable (a stream write).
     unnamed: OtherUse,
     /// By the address of the variable; the `Weak` keeps the allocation, so the address names no later variable.
-    named: HashMap<usize, (Weak<RefCell<RecordState>>, OtherUse)>,
+    named: HashMap<usize, NamedUse>,
+    /// A use of a kind the purchase text does not name (`OtherUse::Unnamed`: Evaluate, a record assignment, SetTable, a
+    /// write-back) on the run's own record argument, whose other uses `arg_facts.rs` judges. Read only by the purchase
+    /// entries (`preview_args.rs`); every other entry keeps main's answer, which leaves the argument's uses out.
+    argument_unnamed: bool,
+}
+
+/// What one variable did: the highest kind, and whether every use was `Init()` (`OtherUses::only_init`).
+#[derive(Clone, Debug)]
+struct NamedUse {
+    var: Weak<RefCell<RecordState>>,
+    use_: OtherUse,
+    only_init: bool,
 }
 
 impl OtherUses {
-    fn note(&mut self, rec: Option<&Rec>, use_: OtherUse) {
+    fn note(&mut self, rec: Option<&Rec>, use_: OtherUse, init: bool) {
         match rec {
             None => self.unnamed = self.unnamed.and(use_),
             Some(rec) => {
                 let entry = self
                     .named
                     .entry(std::rc::Rc::as_ptr(rec) as usize)
-                    .or_insert_with(|| (std::rc::Rc::downgrade(rec), OtherUse::None));
-                entry.1 = entry.1.and(use_);
+                    .or_insert_with(|| NamedUse {
+                        var: std::rc::Rc::downgrade(rec),
+                        use_: OtherUse::None,
+                        only_init: true,
+                    });
+                entry.use_ = entry.use_.and(use_);
+                entry.only_init &= init;
             }
         }
     }
 
-    /// Every use, but those of the variables at `judged` (`Weak::as_ptr` of a mark's setter).
+    /// The uses of the variables at `vars` (`Weak::as_ptr` of a mark's setter) before their own marks, as the run noted them.
+    pub(crate) fn of(&self, vars: &[*const RefCell<RecordState>]) -> OtherUse {
+        self.named
+            .values()
+            .filter(|n| vars.contains(&n.var.as_ptr()))
+            .fold(OtherUse::None, |u, n| u.and(n.use_))
+    }
+
+    /// Whether every use of the variables at `vars` before their own marks was `Init()` without an argument.
+    pub(crate) fn only_init(&self, vars: &[*const RefCell<RecordState>]) -> bool {
+        self.named
+            .values()
+            .filter(|n| vars.contains(&n.var.as_ptr()))
+            .all(|n| n.only_init)
+    }
+
+    /// Whether the run's own record argument had a use of a kind the purchase text does not name (`argument_unnamed`).
+    pub(crate) fn argument_unnamed(&self) -> bool {
+        self.argument_unnamed
+    }
+
+    /// Every use, but those of the variables at `judged` (`Weak::as_ptr` of a mark's setter, or of its marker again).
     pub(crate) fn except(&self, judged: &[*const RefCell<RecordState>]) -> OtherUse {
         self.named
             .values()
-            .filter(|(w, _)| !judged.contains(&w.as_ptr()))
-            .fold(self.unnamed, |u, (_, next)| u.and(*next))
+            .filter(|n| !judged.contains(&n.var.as_ptr()))
+            .fold(self.unnamed, |u, n| u.and(n.use_))
     }
 }
 
@@ -72,7 +118,9 @@ pub(crate) enum BufferWrite {
     /// `Rec.Field := value` (`Store::Assign`), as the write, bulk and OnValidate steps do (`OpV` :1414-:1440,
     /// `GRV V` Name OnValidate `Upper := UpperCase(Name)` :328).
     FieldAssign,
-    /// A compound assignment, a `var` argument's write-back, `Evaluate`, a record assignment or `RecordRef.SetTable`.
+    /// `Rec := OtherRec`: the buffer written whole by a record assignment.
+    RecordAssign,
+    /// A compound assignment, a `var` argument's write-back, `Evaluate` or `RecordRef.SetTable`.
     Other,
 }
 
@@ -112,19 +160,25 @@ impl Session {
     /// run (`note_method_after_consistent`).
     pub(super) fn note_other_method(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
         let measured = measured_method(method, args);
-        self.note_other_use(rec, measured);
+        self.note_other_use(rec, measured, method == RecordOp::Init && args.is_empty());
     }
 
     /// AL code wrote the buffer of `rec`, a variable that set, released and marked again no mark, inside a guarded run
     /// (`note_write_after_consistent`).
     pub(super) fn note_other_write(&mut self, rec: &Rec, write: BufferWrite) {
-        self.note_other_use(rec, write == BufferWrite::FieldAssign);
+        match write {
+            BufferWrite::FieldAssign => self.note_other_use(rec, true, false),
+            // Write kinds the text of `guarded-run-consistent-preview-purchase` does not name: no cell measures them.
+            BufferWrite::RecordAssign | BufferWrite::Other => {
+                self.note_use_in_window(Some(rec), OtherUse::Unnamed, false)
+            }
+        }
     }
 
     /// A builtin with an OutStream operand (`OutStream.Write`, `WriteText`, `CopyStream` and every other) runs inside a guarded
     /// run: a stream write reaches a Blob buffer whose record no cell measures (a stream made on a Blob field before a mark
     /// writes that field after it with no write site of the record), so after the run's first mark it is a use no cell
-    /// measures.
+    /// measures (`OtherUse::Unnamed`).
     #[inline]
     pub(crate) fn note_stream_write(&mut self, recv: Option<&Value>, values: &[Value]) {
         if self.tx.guarded_bodies.is_empty() {
@@ -132,14 +186,14 @@ impl Session {
         }
         let stream = |v: &Value| matches!(v, Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _));
         if recv.is_some_and(stream) || values.iter().any(stream) {
-            self.note_use_in_window(None, OtherUse::Unmeasured);
+            self.note_use_in_window(None, OtherUse::Unnamed, false);
         }
     }
 
     /// One use of `rec`, measured by its kind (`kind_measured`) when the variable is a database record that is a local of
     /// a codeunit procedure, handed on only through `var` parameters of codeunit procedures and the triggers of its table
     /// (`local_variable`).
-    fn note_other_use(&mut self, rec: &Rec, kind_measured: bool) {
+    fn note_other_use(&mut self, rec: &Rec, kind_measured: bool, init: bool) {
         let use_ = {
             let r = rec.borrow();
             if kind_measured && !r.temporary && self.local_variable(r.table) {
@@ -148,18 +202,29 @@ impl Session {
                 OtherUse::Unmeasured
             }
         };
-        self.note_use_in_window(Some(rec), use_);
+        self.note_use_in_window(Some(rec), use_, init);
     }
 
-    /// Every running guarded run in which a mark was set (a mark of the open transaction, or one it saw lifted) notes `use_`;
-    /// a use of the run's own record argument (`at`) is left to `arg_facts.rs`.
-    fn note_use_in_window(&mut self, rec: Option<&Rec>, use_: OtherUse) {
+    /// Every running guarded run in which a mark was set (a mark of the open transaction, or one it saw lifted) notes `use_`
+    /// and who made it (`note_use_frames`); a use of the run's own record argument (`at`) is left to `arg_facts.rs`, which
+    /// judges what the use did to the argument, not who made it: only the frames are noted, and a use of a kind the purchase
+    /// text does not name (`OtherUses::argument_unnamed`).
+    fn note_use_in_window(&mut self, rec: Option<&Rec>, use_: OtherUse, init: bool) {
         let marked = !self.tx.open.inconsistent.is_empty();
         let at = rec.map(|r| std::rc::Rc::as_ptr(r) as usize);
+        let mut noted = false;
         for body in &mut self.tx.guarded_bodies {
-            if (marked || !body.lifted.is_empty()) && (at.is_none() || at != body.arg_address()) {
-                body.other_uses.note(rec, use_);
+            if marked || !body.lifted.is_empty() {
+                if at.is_none() || at != body.arg_address() {
+                    body.other_uses.note(rec, use_, init);
+                } else if use_ == OtherUse::Unnamed {
+                    body.other_uses.argument_unnamed = true;
+                }
+                noted = true;
             }
+        }
+        if noted {
+            self.note_use_frames();
         }
     }
 
@@ -221,6 +286,8 @@ mod tests {
         assert_eq!(u, OtherUse::Measured);
         assert_eq!(u.and(OtherUse::Unmeasured), OtherUse::Unmeasured);
         assert_eq!(OtherUse::Unmeasured.and(OtherUse::Measured), OtherUse::Unmeasured);
+        assert_eq!(OtherUse::Unmeasured.and(OtherUse::Unnamed), OtherUse::Unnamed);
+        assert_eq!(OtherUse::Unnamed.and(OtherUse::Unmeasured), OtherUse::Unnamed);
     }
 
     #[test]

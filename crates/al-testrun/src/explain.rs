@@ -167,6 +167,7 @@ fn render_with(head: &str, oracle: Option<&str>, outcome: &Outcome, detail: Opti
                 _ => s.push_str("where: not recorded (the refusal came before any AL routine ran)\n"),
             }
         }
+        Outcome::Skipped(why) => s.push_str(&format!("runtime: SKIPPED (as BC skips it)\nreason: {why}\n")),
         Outcome::Fail(why) => {
             s.push_str(&format!("runtime: FAIL\nerror: {why}\n"));
             if let Some(e) = detail.and_then(|d| d.error.as_ref()) {

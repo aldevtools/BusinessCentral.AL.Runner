@@ -460,7 +460,8 @@ callbacks.
 
 `TestHandlerContext.Skip` in `OnBeforeTestProcedureRun` skips the test: its body and
 `OnAfterTestProcedureRun` do not run. BC reports such a test as skipped; the runner reports
-it as not run, with the skip reason, until it has a skipped result (ADR-059).
+it as not run, with the skip reason (ADR-059, note of 2026-12-01: the skipped result exists for a test the test runner
+codeunit skips, and is not used for a handler skip yet).
 
 These cases are not run yet, because BC's behavior is not measured: an error or `Skip` in a
 default handler, an error or `Skip` in the case callbacks, a callback that writes to the

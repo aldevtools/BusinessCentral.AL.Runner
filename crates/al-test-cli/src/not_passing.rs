@@ -75,7 +75,7 @@ pub fn check(
             (_, true) => c.listed.push(case.id.clone()),
             (Outcome::NotRun(why), false) if why.contains(DOTNET_UNAVAILABLE) => c.skipped.push((case.id.clone(), why)),
             (Outcome::Fail(why), false) => c.regressions.push((case.id.clone(), fail_reason(&why))),
-            (Outcome::NotRun(why), false) => c
+            (Outcome::NotRun(why) | Outcome::Skipped(why), false) => c
                 .regressions
                 .push((case.id.clone(), format!("not run: {}", clip(&why, 120)))),
         }

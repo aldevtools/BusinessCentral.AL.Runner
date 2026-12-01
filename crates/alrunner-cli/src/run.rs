@@ -224,7 +224,7 @@ fn disabled_line(
         match r.outcome {
             Outcome::Pass => pass += 1,
             Outcome::Fail(_) => fail += 1,
-            Outcome::NotRun(_) => not_run += 1,
+            Outcome::NotRun(_) | Outcome::Skipped(_) => not_run += 1,
         }
     }
     format!("Disabled by Microsoft: {n} of the tests run ({pass} passed, {fail} failed, {not_run} not run; {list})")
@@ -2069,9 +2069,9 @@ fn test_inner(
                         style::cyan(" (flagged)")
                     }
                 ),
-                Outcome::NotRun(why) if a.verbose => format!(
+                Outcome::NotRun(why) | Outcome::Skipped(why) if a.verbose => format!(
                     "{} {} {} {}.{}: {}",
-                    style::yellow("NOT RUN"),
+                    style::yellow(output::not_run_label(&r.outcome)),
                     ms(r.time),
                     r.codeunit,
                     r.codeunit_name,
@@ -2535,7 +2535,7 @@ fn explain(
         println!("{}", al_testrun::flagged::render_explain(&r.assumptions, &r.outcome));
     }
     Ok(match r.outcome {
-        Outcome::Pass => 0,
+        Outcome::Pass | Outcome::Skipped(_) => 0,
         Outcome::Fail(_) => 1,
         Outcome::NotRun(_) => 7,
     })

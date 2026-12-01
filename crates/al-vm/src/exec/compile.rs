@@ -63,6 +63,7 @@ fn compile_form(
             variant_copies: Vec::new(),
             nlocals,
             temps: 0,
+            report_locals: report_locals(program, r),
         },
         next: nlocals,
         max: nlocals,
@@ -94,6 +95,15 @@ fn compile_form(
         }
     }
     Some(c.chunk)
+}
+
+/// The slots of the report variables routine `r` declares, not its parameters (`Chunk::report_locals`).
+fn report_locals(program: &ir::Program, r: &ir::Routine) -> Vec<usize> {
+    let heads = program.objects.heads();
+    let report = |t: &RtType| matches!(t, RtType::Codeunit(o) if heads[*o as usize].is_kind(ir::ObjKind::Report));
+    (r.params..r.locals.len())
+        .filter(|&i| report(&r.locals[i].ty))
+        .collect()
 }
 
 struct LoopCtx {
