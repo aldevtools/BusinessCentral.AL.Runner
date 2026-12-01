@@ -174,6 +174,7 @@ impl Session {
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            summed_row_versions: Vec::new(),
             methods: Default::default(),
         }
     }

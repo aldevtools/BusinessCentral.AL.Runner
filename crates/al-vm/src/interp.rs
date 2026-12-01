@@ -1666,6 +1666,7 @@ impl Session {
                 // The buffer of a table element record after an export under SourceTableView is the last row the export read
                 // (QrXpContainerOccurs.al TS_Again_SameData on branch al-runtime-rs-staging-pub-ts).
                 // Pinned by xmlports/shapes-properties/QrXpContainerOccurs.al TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
+                let observed = self.observed_field(&rc, *pos)?;
                 let r = rc.borrow();
                 if !self.engine.unevaluable_init.is_empty() && !r.touched {
                     // The buffer of a record nothing has written is built by this read, which
@@ -1691,17 +1692,13 @@ impl Session {
                         }
                     }
                 }
-                let v = r.fields[*pos].clone();
+                let v = observed.map_or_else(|| r.fields[*pos].clone(), Value::BigInteger);
                 if let Value::Unknown(why) = &v {
                     return Err(Signal::unsupported(why.to_string()));
                 }
-                if let Some(why) = self
-                    .install_row_order(r.table, r.temporary, *pos, &r.fields)
-                    .or_else(|| self.restamped_read(&r, *pos))
-                {
+                if let Some(why) = self.install_row_order(r.table, r.temporary, *pos, &r.fields) {
                     return Err(Signal::unsupported(why));
                 }
-                self.note_insert_value_read(&rc, &r, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their
                     // reads load nothing else (P81LoadFields.al:664-689 CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
@@ -1717,7 +1714,8 @@ impl Session {
                     if missing && !rc.borrow().temporary {
                         // A read of a field that is not loaded loads every missing field from the row (partial.rs).
                         self.load_missing_fields(&rc, Some(*pos))?;
-                        let v = rc.borrow().fields[*pos].clone();
+                        let observed = self.observed_field(&rc, *pos)?;
+                        let v = observed.map_or_else(|| rc.borrow().fields[*pos].clone(), Value::BigInteger);
                         if let Value::Unknown(why) = &v {
                             return Err(Signal::unsupported(why.to_string()));
                         }

@@ -148,8 +148,8 @@ macro_rules! session_fields {
                 application_areas: String,
                 company_unknown: HashMap<(String, u32), String>,
                 full_copies: BTreeSet<String>,
-                // Kept until the session's data is replaced (`crate::state::RestampedRows`).
-                restamped_rows: Vec<crate::state::RestampedRows>,
+                // Kept until the session's data is replaced (`crate::state::SentRow`).
+                sent_rows: Vec<crate::state::SentRow>,
                 // The clock: offset, last system stamp, key and draws (state_stamp.rs `counters`).
                 waited_ms: i64,
                 encrypted: HashMap<String, String>,
@@ -215,6 +215,10 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // The Insert buffers of sent rows and the read of their values are the session's live buffers' and its open
+                // transaction's (`Session::observed_row_version`); a new session holds none.
+                sent_buffers,
+                shown_sent,
                 ret_used,
                 exited_with_value,
                 constants,

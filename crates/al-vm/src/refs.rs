@@ -1551,6 +1551,17 @@ impl Session {
         }
     }
 
+    /// The value `FieldRef.Value` reads of field `pos` of `rec`, `v` the value its buffer holds: the row version AL code sees
+    /// (`observed_field`), refused where the install order of the row is not known (`install_row_order`).
+    fn fieldref_read(&mut self, rec: &Rc<RefCell<RecordState>>, pos: usize, v: Value) -> Result<Value, Signal> {
+        let v = self.observed_field(rec, pos)?.map_or(v, Value::BigInteger);
+        let r = rec.borrow();
+        match self.install_row_order(r.table, r.temporary, pos, &r.fields) {
+            Some(why) => unsupported(why),
+            None => Ok(v),
+        }
+    }
+
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
@@ -1593,14 +1604,7 @@ impl Session {
                             "FieldRef.Value of the Test ID",
                         ));
                     }
-                    let order = {
-                        let r = rec.borrow();
-                        self.install_row_order(r.table, r.temporary, pos, &r.fields)
-                            .or_else(|| self.restamped_read(&r, pos))
-                    };
-                    if let Some(why) = order {
-                        return unsupported(why);
-                    }
+                    let v = self.fieldref_read(&rec, pos, v)?;
                     // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
                     // nothing (streams/TestInOutStream.al InOutStream_WriteText_BlobHasValue, streams/TestBlob.al
                     // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:

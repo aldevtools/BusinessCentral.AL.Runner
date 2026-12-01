@@ -618,7 +618,16 @@ pub(crate) fn run_apps_under_test(
     // The test session does not see the SingleInstance state of the install run (corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted, fact 6).
     session.reset_single_instances();
     session.end_install_session_setups();
-    session.commit_transaction();
+    // Install code ran: the commit sends first. Refused, the rollback takes back every write since the last commit, of any table
+    // (`tables_rolled_back_since(0)`), so the rows it would send and the other writes are unknown.
+    if let Err(why) = commit_after_ran_code(session) {
+        let pending = session.store_mut().tables_rolled_back_since(0);
+        session.rollback_transaction();
+        skipped.push(al_vm::SkippedInstall::new(
+            pending,
+            format!("the commit that ends the install session: {why}"),
+        ));
+    }
     skipped
 }
 
@@ -705,12 +714,21 @@ fn install_app_under_test(
             let open_subscribers = company_open_subscribers(lowered, &engine.events, |o| {
                 installed_now(lowered, session, o) && (with_dependencies || !lowered.dependency[o])
             });
+            let before_open = (session.carried_state(), session.store_mut().change_counter());
             let open = if part == Part::Company {
                 company_open(lowered, session, skipped, with_dependencies)
             } else {
                 Ok(())
             };
             session.end_group1_install_routine(open.is_ok());
+            // The commit after the Company Triggers subscribers sends first; refused, they stopped like a subscriber the runner refused.
+            let open = open.and_then(|()| {
+                let Some(&root) = open_subscribers.first() else {
+                    session.commit_transaction();
+                    return Ok(());
+                };
+                commit_refused_as_stopped(session, root, before_open)
+            });
             match open {
                 Err(stopped) => {
                     let refused: Vec<_> = open_subscribers.iter().chain(routines).copied().collect();
@@ -758,16 +776,12 @@ fn install_app_under_test(
                     }
                 }
                 Ok(()) => {
-                    session.commit_transaction();
                     for &(oi, ri) in routines {
                         session.set_group1_install_shape(group1_trigger_shape(lowered, measured, (oi, ri)));
                         if let Some(why) = &unknown {
                             let why = format!("install code {} was not run: {why}", label(lowered, oi, ri));
                             refuse(lowered, session, skipped, &in_company, &company, ((oi, ri), why));
-                        } else if let Err(stopped) = watching_skipped(lowered, session, skipped, &[(oi, ri)], |s| {
-                            run_routine(lowered, s, oi, ri)
-                        }) {
-                            session.end_group1_install_routine(false);
+                        } else if let Err(stopped) = run_and_commit_routine(lowered, session, skipped, (oi, ri)) {
                             unknown =
                                 stopped.roll_back(lowered, session, skipped, (&in_company, &company), &[(oi, ri)]);
                             refuse(
@@ -785,11 +799,6 @@ fn install_app_under_test(
                                     ),
                                 ),
                             );
-                        } else {
-                            session.end_group1_install_routine(true);
-                            // A routine that ran is durable before the next one starts: a later one that cannot run
-                            // must not take its writes with it.
-                            al_builtins::native::Ctx::commit(session).expect("commit");
                         }
                     }
                 }
@@ -1612,7 +1621,7 @@ fn own_login(
         // event isolates a subscriber only when nothing is pending (the file header of corpus:"Test Isolated Event Sub Error",
         // corpus:"Test Isolated Event Sub Error"/IsolatedEvent_SucceedingSubscriber_StillRunsAndKeepsItsWrite, corpus:"Test Isolated Event Sub Error"/IsolatedEvent_WithCallerWritePending_SubscriberErrorPropagates).
         if step.event != "onafterlogin" {
-            session.commit_transaction();
+            call_before_first_test(lowered, session, "the commit after a login step", |s| s.commit_world())?;
         }
         wrote.extend(session.store_mut().tables_changed_since(since));
     }
@@ -2090,6 +2099,55 @@ fn leaves_outside_rows(engine: &Engine, lowered: &Lowered, roots: &[(usize, usiz
                 label(lowered, o, r)
             )
         })
+    })
+}
+
+/// Runs install routine `(oi, ri)` watching `skipped`, then commits what it wrote: a routine that ran is durable before the next one
+/// starts, so a later one that cannot run does not take its writes with it. The commit sends first (`commit_world`).
+fn run_and_commit_routine(
+    lowered: &Lowered,
+    session: &mut Session,
+    skipped: &[al_vm::SkippedInstall],
+    (oi, ri): (usize, usize),
+) -> Result<(), Stopped> {
+    let started = (session.carried_state(), session.store_mut().change_counter());
+    match watching_skipped(lowered, session, skipped, &[(oi, ri)], |s| {
+        run_routine(lowered, s, oi, ri)
+    }) {
+        Ok(()) => {
+            session.end_group1_install_routine(true);
+            commit_refused_as_stopped(session, (oi, ri), started)
+        }
+        Err(stopped) => {
+            session.end_group1_install_routine(false);
+            Err(stopped)
+        }
+    }
+}
+
+/// The commit after AL code ran (`commit_world`), install code or any other step of the runner: why it is refused, when it is, whatever the signal.
+pub(crate) fn commit_after_ran_code(session: &mut Session) -> Result<(), String> {
+    session.commit_world().map_err(|signal| match signal {
+        Signal::Unsupported(r) => r.into_reason(),
+        other => other.describe(),
+    })
+}
+
+/// The commit after install code `root` ran (`commit_world`): sends first, and a send that is not measured is refused before it changes
+/// anything. Then `root` stopped as a refusal of the runner does (`Stopped::roll_back`): `started` is the carried state and the
+/// change counter before the code that ran.
+pub(crate) fn commit_refused_as_stopped(
+    session: &mut Session,
+    root: (usize, usize),
+    (before, mark): (al_vm::CarriedState, u64),
+) -> Result<(), Stopped> {
+    commit_after_ran_code(session).map_err(|why| Stopped {
+        why,
+        root,
+        before,
+        mark,
+        by_runner: true,
+        leaves: None,
     })
 }
 

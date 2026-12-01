@@ -226,6 +226,7 @@ impl Walker<'_> {
             methods,
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
+            summed_row_versions,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -236,6 +237,9 @@ impl Walker<'_> {
         }
         if run_page_link.is_some() {
             return Err(refuse("Record with a page link"));
+        }
+        if !summed_row_versions.is_empty() {
+            return Err(refuse("Record holding a sum of row versions"));
         }
         if page_view.0.is_some() {
             return Err(refuse("Record with a page's view mark"));
@@ -569,6 +573,7 @@ impl Maker<'_> {
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            summed_row_versions: Vec::new(),
             rolled_read: Default::default(),
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,

@@ -1,0 +1,3 @@
+# A test runner of the app under test.
+--test-runner
+89966

@@ -341,7 +341,8 @@ fn run_login(
             crate::install::login_work_date(&engine, lowered, session)?;
             let wrote =
                 crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, after_refusal)?;
-            session.commit_transaction();
+            // The login and the Company Triggers subscribers ran AL code: the commit sends first and is refused where a send is not measured.
+            crate::install::call_before_first_test(lowered, session, "the commit after them", |s| s.commit_world())?;
             let hits = al_builtins::assumptions::take_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {
                 crate::login_start::no_key(&engine, no_key);
@@ -772,7 +773,10 @@ fn run_codeunit_inner(
                     ));
                 }
                 Ok(_) => {
-                    session.commit_transaction();
+                    // OnRun ran AL code: the commit sends first and is refused where a send is not measured, as an OnRun that is refused.
+                    if let Err(why) = crate::install::commit_after_ran_code(session) {
+                        return Err(on_run_refused(format!("OnRun: {why}")));
+                    }
                     // OnRun ran outside the codeunit isolation of runner 130450: the later codeunits start from what it left,
                     // committed and open, whatever the tests do (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else).
                     if let Some(start) = &onrun_from {
@@ -1002,10 +1006,10 @@ fn run_codeunit_inner(
                         let model = models.get(&r).copied().unwrap_or_default();
                         // TransactionModel::None is handled before the method body: every active
                         // transaction is ended on the way in (codeunits/TestWriteTxTestBoundary.al:
-                        // Test08). Nothing is pending here, because every earlier test ended its
-                        // transaction at its own boundary, so which way it ends is not observable.
+                        // Test08). The runner's steps before the method ran AL code: the commit sends first and is refused where a
+                        // send is not measured, as a refused step (the method does not run).
                         if model == al_vm::TxModel::None {
-                            session.commit_transaction();
+                            commit_before_method(session, &mut reset, &mut runner_refused);
                         }
                         session.tx_model = model;
                         session.clear_stop();
@@ -1158,10 +1162,16 @@ fn run_codeunit_inner(
                             }
                             // The default TransactionModel commits at the test boundary; a failed
                             // test's transaction is rolled back (corpus codeunits/TestWriteTxTestBoundary.al:26).
-                            Ok(_) if unexecuted.is_empty() => {
-                                session.commit_transaction();
-                                Outcome::Pass
-                            }
+                            // The test ran AL code: its end sends first and is refused where a send is not measured (al-vm `commit_world`);
+                            // the test is not run and its writes are rolled back, as for a refusal in its body.
+                            Ok(_) if unexecuted.is_empty() => match session.commit_world() {
+                                Ok(()) => Outcome::Pass,
+                                Err(Signal::Unsupported(r)) => {
+                                    crate::stopped_state::roll_back_refused_test(session, carried);
+                                    Outcome::NotRun(not_run_reason(r))
+                                }
+                                Err(other) => Outcome::Fail(format!("unexpected signal {}", other.describe())),
+                            },
                             // corpus ui-handlers/TestPageQueryCloseMessageHandler_Tests.al:51: a declared
                             // handler that never fires is a test failure (al-vm `Unexecuted::failure_text`).
                             Ok(_) => {
@@ -2047,6 +2057,17 @@ fn not_run_reason(r: Refusal) -> String {
     match crate::events::halted() {
         Some(why) if r == al_vm::STOPPED => why,
         _ => r.into_reason(),
+    }
+}
+
+/// The commit that ends every active transaction before a method of TransactionModel None, after the runner's steps ran AL code
+/// (`commit_world`). A refusal is a refused step: the method does not run (`reset`), and the codeunit's later tests are told (`runner_refused`).
+fn commit_before_method(session: &mut Session, reset: &mut Result<(), String>, runner_refused: &mut Option<String>) {
+    if let Err(why) = crate::install::commit_after_ran_code(session) {
+        runner_refused.get_or_insert_with(|| why.clone());
+        if reset.is_ok() {
+            *reset = Err(why);
+        }
     }
 }
 

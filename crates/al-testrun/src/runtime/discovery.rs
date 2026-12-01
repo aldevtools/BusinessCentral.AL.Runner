@@ -491,9 +491,10 @@ pub(super) fn run_pass(
                 }
             }
         };
+        // The OnRun ran AL code: the commit sends first (`commit_world`) and a refused send leaves the pass unfinished.
+        let why = why.or_else(|| crate::install::commit_after_ran_code(session).err());
         match why {
             None => {
-                session.commit_transaction();
                 let tables = session.store_mut().tables_changed_since(before.0);
                 let state = before.1.changed(&session.state_stamp()).is_some();
                 if !tables.is_empty() || state {

@@ -1,0 +1,13 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-899300000029",
+  "name": "Neighbors 8993 round 29 a sum of the row version after a shown value",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 77989, "to": 77999 }
+  ],
+  "dependencies": []
+}

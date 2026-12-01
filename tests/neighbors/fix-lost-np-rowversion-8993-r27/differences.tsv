@@ -1,0 +1,6 @@
+# key	entry
+R27 Tests::CalcSumAfterShownRestampedRow	REFUSED a CalcSums or FieldRef.CalcSum that sums or filters SystemRowVersion of R27 Row, after a read showed a row version a send gave that main refused to show
+R27 Tests::CalcSumFilteredOnMovedRowVersion	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R27 Tests::CalcSumOfRowMovedInAnEarlierTransaction	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R27 Tests::RecordCalcSumsFilteredOnMovedRowVersionNextTransaction	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)
+R27 Tests::RowSentLaterIsHigher	ASSUMED restamped-row-version-at-send (corpus PR 1740, merged, not pinned)

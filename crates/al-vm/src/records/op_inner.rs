@@ -348,7 +348,7 @@ impl Session {
                 .row_versions
                 .pending_inserts
                 .iter()
-                .any(|(o, c, _, _)| *o == t.object && *c == company);
+                .any(|p| (p.table, &p.company) == (t.object, &company));
             let find_form = match args.first() {
                 Some(Value::Text(w)) => Some(w.as_str()),
                 _ => None,
@@ -370,14 +370,8 @@ impl Session {
                     RecordOp::CalcFields => own_pending,
                     _ => false,
                 };
-            let sends = more || super::stale::is_row_version_send_read(method);
-            self.note_read_for_row_versions(
-                t.object,
-                &company,
-                sends,
-                self.measured_send_read(method, find_form, &rec.borrow()),
-            );
-            self.restamped_find(&cx, &t, &rec.borrow(), method)?;
+            self.read_send(&t, &company, method, more)?;
+            self.kept_find(&cx, &t, &rec.borrow(), method)?;
             use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
             // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does
             // not: a Get, Find('='), IsEmpty, Count, Next or CalcFields under UpdLock or RepeatableRead set in an earlier
@@ -568,7 +562,7 @@ impl Session {
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
-                let old_version = self.bump_row_version(&t, rec);
+                let old_version = self.provisional_row_version(&t, rec);
                 self.sql_timestamp_after(&t, rec);
                 let stamped = self.stamp_insert(&t, rec);
                 // The key is chosen below the trigger: OnInsert starts with it still 0 and a
@@ -638,7 +632,7 @@ impl Session {
                             self.sql.pre_insert(t.object, plain, ops);
                             self.sql.pre_inserted(al_data::memory::store_ops());
                         }
-                        self.note_insert(rec, &t, before, run);
+                        self.note_insert(rec, &t, before, run)?;
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
                         rec.borrow_mut().inserted = true;
@@ -854,7 +848,7 @@ impl Session {
                 self.check_code_storage(&t, rec, true)?;
                 self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
-                let old_version = self.modify_row_version(&t, rec, stored_row.as_deref());
+                let old_version = self.modify_row_version(&t, rec, stored_row.as_deref())?;
                 self.sql_timestamp_after(&t, rec);
                 let keeps_assigned = stored_row.as_deref().is_some_and(|s| {
                     crate::assigned_audit::modify_keeps_assigned_modified(&t, s, &rec.borrow().fields, &audit)
@@ -910,7 +904,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("{e}")))?
                 {
                     WriteOutcome::Done => {
-                        self.note_modify(rec, &t, &pk, before, (run, changed));
+                        self.note_modify(rec, &t, &pk, before, (run, changed))?;
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
                         if !rec.borrow().temporary {
@@ -980,7 +974,7 @@ impl Session {
             }
             RecordOp::DeleteAll => {
                 let run = arg_bool(args, 0)?;
-                let at = self.note_delete_all_write(rec, &t, run);
+                let at = self.note_delete_all_write(rec, &t, run)?;
                 let r = self.delete_all(&t, rec, &cx, run);
                 self.note_bulk_end(at);
                 r
@@ -1906,7 +1900,7 @@ impl Session {
                 // The statement form of Rename called from AL code, read before the triggers run.
                 let (statement_from_al, rename_note) = (from_al && !self.ret_used, self.rename_note(rec, &t));
                 let old_key = Self::sql_key(rec, &t, &rec.borrow().fields);
-                self.note_bulk_write(rec, &t, crate::state::TxWriteKind::Other, &old_key);
+                self.note_bulk_write(rec, &t, crate::state::TxWriteKind::Other, &old_key)?;
                 if !rec.borrow().temporary {
                     self.rename_jit_gone(rec)?;
                 }
@@ -2009,7 +2003,7 @@ impl Session {
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
-                let _ = self.bump_row_version(&t, rec);
+                self.take_row_version(&t, rec)?;
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {

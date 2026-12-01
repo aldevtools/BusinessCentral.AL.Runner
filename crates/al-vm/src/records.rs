@@ -58,7 +58,9 @@ pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, 
 mod op_inner;
 mod own_rolled_back_modify;
 mod platform_rows;
-mod restamped;
+mod row_version_aggregated;
+mod row_version_kept;
+mod row_version_send;
 mod stale;
 mod stale_rule;
 mod tenant_media_rows;
@@ -1229,7 +1231,7 @@ impl Session {
                     &pk,
                     before,
                     (None, Vec::new()),
-                );
+                )?;
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;
                 }
@@ -1902,6 +1904,7 @@ impl Session {
             r.rolled_read = rolled_read;
             r.position = passes.then_some(pk);
             r.fields = row.into();
+            r.summed_row_versions.clear();
             r.row_origin = origin;
             r.version_entry = entry;
             r.own_read = own_read;

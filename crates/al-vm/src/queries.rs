@@ -1172,7 +1172,7 @@ impl Session {
 
     /// Sorts every filter of the query to the place it applies.
     fn query_plan(&mut self, def: &ir::Query, runtime: &[(usize, FilterExpr)]) -> Result<Plan, Signal> {
-        self.restamped_query(def)?;
+        self.kept_query(def)?;
         let engine = self.engine.clone();
         let mut plan = Plan {
             scan: vec![Vec::new(); def.items.len()],
@@ -1404,6 +1404,7 @@ impl Session {
         if !parent_missing {
             let cx = self.cx.clone();
             self.refuse_filter_over_rolled(&cx, &t, &filters)?;
+            self.observed_filters(&t, &mut filters)?;
             self.each_row(&cx, &t, &filters, |row| {
                 // A query over a Time a database column holds past the day: its value and order are not probed (`sqltime`).
                 if row.iter().any(crate::sqltime::is_rolled) {
@@ -1412,6 +1413,7 @@ impl Session {
                 rows.push(row.to_vec());
                 Ok(())
             })?;
+            self.observed_query_rows(def, level, &t, &mut rows);
         }
         if rows.is_empty() && item.left_outer && item.parent.is_some() {
             // Corpus queries/TestQueryJoin.al:117-145: the unmatched parent is kept, the child's
@@ -1449,7 +1451,9 @@ impl Session {
         let cx = self.cx.clone();
         let mut children: Vec<Vec<Value>> = Vec::new();
         self.refuse_filter_over_rolled(&cx, &ct, &plan.scan[level])?;
-        self.each_row(&cx, &ct, &plan.scan[level], |row| {
+        let mut scan = plan.scan[level].clone();
+        self.observed_filters(&ct, &mut scan)?;
+        self.each_row(&cx, &ct, &scan, |row| {
             // A query over a Time a database column holds past the day: its value and order are not probed (`sqltime`).
             if row.iter().any(crate::sqltime::is_rolled) {
                 return unsupported("a query over a Time stored as 23:59:59.999 (not probed)");
@@ -1457,6 +1461,7 @@ impl Session {
             children.push(row.to_vec());
             Ok(())
         })?;
+        self.observed_query_rows(def, level, &ct, &mut children);
         for c in children {
             let mut linked = false;
             for p in &prefix {

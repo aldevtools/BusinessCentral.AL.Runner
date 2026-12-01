@@ -6,7 +6,7 @@ use crate::state::{TxWrite, TxWriteKind, WriteBy};
 impl Session {
     /// Records an Insert of `rec` for `stale_verdict`, keyed as the SQL row is (`sql_key`), with its writer and RunTrigger
     /// argument `run` (`TxWrite::by`); a temporary table's is not recorded, so its key is not worked out.
-    pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64, run: bool) {
+    pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64, run: bool) -> Result<(), Signal> {
         if !rec.borrow().temporary {
             let pk = crate::sqltime::rounded_key(&t.primary_key(&rec.borrow().fields));
             self.note_write(
@@ -16,8 +16,9 @@ impl Session {
                 &pk,
                 before,
                 (Some(WriteBy::of(rec, run)), Vec::new()),
-            );
+            )?;
         }
+        Ok(())
     }
 
     /// Records a single-row Modify of `rec` (the row of `pk`) for `stale_verdict`, with its writer and RunTrigger argument
@@ -29,7 +30,7 @@ impl Session {
         pk: &[Value],
         before: u64,
         (run, changed): (bool, Vec<u32>),
-    ) {
+    ) -> Result<(), Signal> {
         self.note_write(
             rec,
             t,
@@ -37,7 +38,7 @@ impl Session {
             pk,
             before,
             (Some(WriteBy::of(rec, run)), changed),
-        );
+        )
     }
 
     /// The ids of the stored fields below the system range (2000000000) whose value differs between the stored row `old` and

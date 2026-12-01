@@ -1245,8 +1245,15 @@ pub struct Session {
     /// the session company's rows as they were, so the rows install code wrote there are known
     /// (`Session::copy_company`, `Session::cx_for`).
     pub(crate) full_copies: std::collections::BTreeSet<String>,
-    /// Rows whose SystemRowVersion is the Insert's, not BC's (`crate::state::RestampedRows`).
-    pub(crate) restamped_rows: Vec<crate::state::RestampedRows>,
+    /// The rows a send gave their row version (`crate::state::SentRow`).
+    pub(crate) sent_rows: Vec<crate::state::SentRow>,
+    /// (table, provisional value, Insert buffer) of the rows of `sent_rows` a send gave a value: the buffer shows the entry's
+    /// last value (`Session::observed_row_version`). The session's buffers, not the data's: a baseline holds none.
+    pub(crate) sent_buffers: Vec<(u32, i64, crate::state::InsertBuffer)>,
+    /// The commit count of the transaction in which AL code saw a value of `sent_rows` other than the stored one, and whether
+    /// main refused such a read (`Session::observed_row_version`; read by `Session::keep_main_numbering` and
+    /// `Session::read_send`).
+    pub(crate) shown_sent: std::cell::Cell<Option<(u64, bool)>>,
     /// While `Database.CopyCompany` inserts the Company row: why the `RunTrigger` of the Company's insert events is not
     /// known. The subscribers get it as an unknown value (`Session::table_event`).
     pub(crate) run_trigger_unknown: Option<&'static str>,
@@ -1330,34 +1337,6 @@ pub struct Session {
 /// (session-system/TestProbeSessionMiscContracts.al:CallDepth_990, CallDepth_1000, CallDepth_1001).
 pub const MAX_CALL_DEPTH: usize = 992;
 
-/// The number sequences of the restored database, as a new session starts with them: the company's own under its
-/// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
-/// start) hands out the start first.
-fn restored_sequences(
-    engine: &Engine,
-    company: &str,
-) -> std::collections::HashMap<(String, String), sessionops::Sequence> {
-    let mut out = std::collections::HashMap::new();
-    if let Some(td) = &engine.test_data {
-        for s in td.provider.sequences() {
-            let scope = if s.company_specific {
-                company.to_string()
-            } else {
-                String::new()
-            };
-            out.insert(
-                (scope, s.name),
-                sessionops::Sequence {
-                    increment: s.increment,
-                    seed: s.start,
-                    last: (s.current != s.start).then_some(s.current),
-                },
-            );
-        }
-    }
-    out
-}
-
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1413,14 +1392,8 @@ impl Session {
         if let Some(td) = &engine.test_data {
             store = store.with_backing(Rc::new(testdata::TestBacking::new(&engine, td.clone())));
         }
-        let sequences = restored_sequences(&engine, &company);
-        // A restored database hands out row versions after its own: every row a session writes sorts after the restored
-        // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
-        let restored_row_version = engine
-            .test_data
-            .as_ref()
-            .and_then(|td| td.provider.last_row_version())
-            .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
+        let sequences = testdata::restored_sequences(&engine, &company);
+        let restored_row_version = testdata::restored_row_version(&engine);
         let language = host.identity.global_language();
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
@@ -1439,7 +1412,9 @@ impl Session {
             backed_companies,
             company_unknown: Default::default(),
             full_copies: Default::default(),
-            restamped_rows: Vec::new(),
+            sent_rows: Vec::new(),
+            sent_buffers: Vec::new(),
+            shown_sent: Default::default(),
             run_trigger_unknown: None,
             package_load: false,
             sleep_budget: None,
@@ -1679,6 +1654,7 @@ impl Session {
     /// WriteTransaction_State starts it with a write that changes nothing; codeunits/TestWriteTxTestBoundary.al:Test10 to
     /// Test13d end it with the run or the page operation, and a rollback ends it too).
     fn end_open_transaction(&mut self) {
+        self.drop_unsent_rows();
         self.tx.open = Default::default();
         self.tx.ended += 1;
         self.tx.commit_counter = self.store.change_counter();
@@ -2005,11 +1981,11 @@ impl Session {
     /// before it (ADR-046 amendment 1, A2 item d).
     /// How many row versions the session has handed out so far.
     pub fn row_versions_handed_out(&self) -> i64 {
-        self.next_row_version
+        self.main_row_version()
     }
 
     pub fn mark_install_end(&mut self) {
-        self.install_row_version = self.next_row_version;
+        self.install_row_version = self.main_row_version();
         self.reset_query_cache();
     }
 

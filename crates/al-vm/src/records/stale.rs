@@ -30,15 +30,12 @@ impl Session {
         pk: &[Value],
         before: u64,
         (by, changed): (Option<crate::state::WriteBy>, Vec<u32>),
-    ) {
+    ) -> Result<(), Signal> {
         if rec.borrow().temporary {
-            return;
+            return Ok(());
         }
         let company = rec.borrow().company.clone();
-        self.note_row_versions(t.object, &company, kind, pk);
-        if kind == crate::state::TxWriteKind::Insert {
-            self.note_row_version_buffer(rec, t.object, &company);
-        }
+        self.note_row_versions(t.object, &company, kind, pk)?;
         self.push_write(t, company, kind, pk, before, (Default::default(), by, changed));
         // After a page-with-code save only (`OpenTx::writers_kept`), a Modify keeps its record, for
         // `extra_coded_other_row_modified` to tell two records from one (review of al-runner PR 9721, 2026-11-30 16:19Z): no walk of
@@ -49,6 +46,7 @@ impl Session {
         {
             w.writer_ref = Some(Rc::downgrade(rec));
         }
+        Ok(())
     }
 
     /// Notes a Record write for the row locks (`note_row_lock_write`) and appends it to `OpenTx::writes` (`note_write`).
@@ -98,7 +96,7 @@ impl Session {
         company: &Option<String>,
         kind: crate::state::TxWriteKind,
         row: &[Value],
-    ) {
+    ) -> Result<(), Signal> {
         use crate::state::TxWriteKind;
         let rv = &mut self.tx.open.row_versions;
         // An Insert or a Modify hands out one row version; more since the last one accounted for came from another write.
@@ -109,50 +107,12 @@ impl Session {
         match kind {
             TxWriteKind::Insert if new_versions => {
                 rv.accounted = rv.handed_out;
-                rv.sent_by.insert();
-                let last = rv.last;
-                match rv
-                    .pending_inserts
-                    .iter_mut()
-                    .find(|(o, c, _, _)| *o == table && c == company)
-                {
-                    Some(p) => p.3 = last,
-                    None => rv.pending_inserts.push((table, company.clone(), last, last)),
-                }
+                self.note_pending_row(table, company);
             }
             TxWriteKind::Modify if new_versions => {
-                // A row the ModifyAll that sent the inserted rows modifies: its row versions count as a Modify's
-                // (`note_bulk_end` ends that ModifyAll).
-                // The Modify sends the inserted rows of its table first. The send corpus PR 1613 measures
-                // (RowVersionReReadShapes.al `Run`, `Other.Insert(); Other.Modify()`): it sends one entry of one row, and
-                // modifies the row that Insert wrote and nothing wrote since.
-                let one_row = matches!(
-                    rv.pending_inserts
-                        .iter()
-                        .filter(|(o, c, _, _)| *o == table && c == company)
-                        .map(|(_, _, first, last)| first == last)
-                        .collect::<Vec<_>>()
-                        .as_slice(),
-                    [true]
-                );
-                let measured = (
-                    one_row,
-                    super::write_notes::inserted_unwritten(&self.tx.open.writes, table, company, row),
-                ) == (true, true);
-                while let Some(at) = self
-                    .tx
-                    .open
-                    .row_versions
-                    .pending_inserts
-                    .iter()
-                    .position(|(o, c, _, _)| *o == table && c == company)
-                {
-                    self.send_pending_insert(at, false);
-                }
-                let rv = &mut self.tx.open.row_versions;
+                // The Modify sent the inserted rows of its table before it took its row version (`take_row_version`).
                 rv.accounted = rv.handed_out;
                 rv.sent = rv.sent.max(rv.last);
-                rv.sent_by.raise(measured);
                 // A Modify grows the value while another table holds unsent inserted rows, and those stay unsent
                 // (PlTRowVersionValue.al UK_InsertThenModifyOtherTable).
             }
@@ -184,12 +144,7 @@ impl Session {
                 if matches!(kind, TxWriteKind::ModifyAll | TxWriteKind::Other) {
                     rv.write_sends = Some((table, company.clone(), kind));
                 }
-                if let Some(at) = rv.pending_inserts.len().checked_sub(1) {
-                    let v = self.send_pending_insert(at, false);
-                    let rv = &mut self.tx.open.row_versions;
-                    rv.sent = rv.sent.max(v);
-                    rv.sent_by.raise(false);
-                }
+                self.send_own(table, company)?;
             }
             TxWriteKind::Delete
             | TxWriteKind::Rename
@@ -202,6 +157,7 @@ impl Session {
                 }
             }
         }
+        Ok(())
     }
 
     /// Whether a write of `kind` to `table` after an Insert in the open transaction moves `Database.LastUsedRowVersion` as corpus
@@ -222,7 +178,7 @@ impl Session {
     ) -> bool {
         use crate::state::TxWriteKind;
         let own_unsent = matches!(rv.pending_inserts.as_slice(),
-            [(o, c, first, _)] if *o == table && c == company && *first > committed.max(rv.sent));
+            [p] if (p.table, &p.company) == (table, company) && p.first > committed.max(rv.sent));
         let inserted_row = super::write_notes::inserted_unwritten(writes, table, company, row);
         // The last write of `table` is an Insert and no inserted row is unsent: a read of `table` sent it (only a read or a
         // write of `table` takes its rows out of `pending_inserts`).
@@ -254,7 +210,6 @@ impl Session {
             rv.write_sends = None;
             rv.accounted = rv.handed_out;
             rv.sent = rv.sent.max(rv.last);
-            rv.sent_by.raise(false);
         }
     }
 
@@ -263,42 +218,24 @@ impl Session {
     /// a table sends that table's rows and grows the value, a read of another table sends nothing (Get of the one table:
     /// PlTRowVersionValue.al:157-172 on corpus master; the rest: corpus branch al-runtime-rs-staging-pub-uk beab119c,
     /// PlTRowVersionValue.al UK_InsertThenFindSet, _FindFirst, _IsEmpty, _Count, _CalcSums, _ReadOtherTable,
-    /// _ReadOtherThenSame, UK_InsertTwoTablesThenGetOne, UK_InsertReadInsertRead, UK_InsertThenModifyOtherTable). The rows
-    /// get their row versions at the Insert here, so a read after a Modify handed out a higher one takes a new one to grow
-    /// the value as BC does (UK_InsertThenModifyOtherTable `findfirst` greater). Other reads are not pinned. `measured`: a read
-    /// corpus PR 1613 sends the row with (`RestampedRows::insert_value_read`).
+    /// _ReadOtherThenSame, UK_InsertTwoTablesThenGetOne, UK_InsertReadInsertRead, UK_InsertThenModifyOtherTable). The send
+    /// gives the rows row versions above every one handed out before (`send_own`; UK_InsertThenModifyOtherTable `findfirst`
+    /// greater). Other reads are not pinned.
     pub(crate) fn note_read_for_row_versions(
         &mut self,
         table: u32,
         company: &Option<String>,
         sends: bool,
-        measured: bool,
-    ) {
+    ) -> Result<(), Signal> {
         let rv = &mut self.tx.open.row_versions;
         if rv.pending_inserts.is_empty() {
-            return;
+            return Ok(());
         }
         if !sends {
             rv.unpinned = Some("a read other than Get, FindFirst, FindLast, FindSet, IsEmpty, Count or CalcSums");
-            return;
+            return Ok(());
         }
-        let Some(pos) = rv
-            .pending_inserts
-            .iter()
-            .position(|(o, c, _, _)| *o == table && c == company)
-        else {
-            return;
-        };
-        let current = self.tx.committed_row_version.max(rv.sent);
-        let v = self.send_pending_insert(pos, measured);
-        if v > current {
-            self.tx.open.row_versions.sent = v;
-            self.tx.open.row_versions.sent_by.raise(false);
-        } else {
-            self.next_row_version += 1;
-            self.tx.open.row_versions.sent = self.next_row_version;
-            self.tx.open.row_versions.sent_by.raise(false);
-        }
+        self.send_own(table, company).map(|_| ())
     }
 
     /// `Database.LastUsedRowVersion`: the committed value, raised by the rows the open transaction sent
@@ -311,7 +248,7 @@ impl Session {
             return Err("test data whose last row version is not known");
         }
         // No row version handed out since the transaction began: the committed value, whatever else was written.
-        if self.next_row_version == self.tx.committed_row_version {
+        if self.main_row_version() == self.tx.committed_row_version {
             return Ok(self.tx.committed_row_version.max(1));
         }
         if let Some(why) = rv.unpinned {
@@ -341,25 +278,36 @@ impl Session {
         t: &TableDef,
         kind: crate::state::TxWriteKind,
         row: &[Value],
-    ) -> Option<BulkMark> {
+    ) -> Result<Option<BulkMark>, Signal> {
         self.note_bulk_write_reset(rec, t, (kind, row), false, None)
     }
 
     /// `note_bulk_write` of a `DeleteAll(run)`, with its writer and RunTrigger argument (`TxWrite::by`).
-    pub(crate) fn note_delete_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
+    pub(crate) fn note_delete_all_write(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        run: bool,
+    ) -> Result<Option<BulkMark>, Signal> {
         let by = crate::state::WriteBy::of(rec, run);
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::DeleteAll, &[]), false, Some(by))
     }
 
     /// `note_bulk_write` of a `ModifyAll(.., run)`, with its writer and RunTrigger argument (`TxWrite::by`).
-    pub(crate) fn note_modify_all_write(&mut self, rec: &Rec, t: &TableDef, run: bool) -> Option<BulkMark> {
+    pub(crate) fn note_modify_all_write(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        run: bool,
+    ) -> Result<Option<BulkMark>, Signal> {
         let by = crate::state::WriteBy::of(rec, run);
         self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::ModifyAll, &[]), false, Some(by))
     }
 
     /// `note_bulk_write` of a `Truncate(reset)`.
-    pub(crate) fn note_truncate_write(&mut self, rec: &Rec, t: &TableDef, argument: bool) {
-        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::Truncate, &[]), argument, None);
+    pub(crate) fn note_truncate_write(&mut self, rec: &Rec, t: &TableDef, argument: bool) -> Result<(), Signal> {
+        self.note_bulk_write_reset(rec, t, (crate::state::TxWriteKind::Truncate, &[]), argument, None)?;
+        Ok(())
     }
 
     fn note_bulk_write_reset(
@@ -369,13 +317,13 @@ impl Session {
         (kind, row): (crate::state::TxWriteKind, &[Value]),
         argument: bool,
         by: Option<crate::state::WriteBy>,
-    ) -> Option<BulkMark> {
+    ) -> Result<Option<BulkMark>, Signal> {
         if rec.borrow().temporary {
-            return None;
+            return Ok(None);
         }
         let now = self.store.change_counter();
         let company = rec.borrow().company.clone();
-        self.note_row_versions(t.object, &company, kind, row);
+        self.note_row_versions(t.object, &company, kind, row)?;
         let bulk_shape = {
             let r = rec.borrow();
             crate::state::BulkShape {
@@ -385,10 +333,10 @@ impl Session {
             }
         };
         self.push_write(t, company, kind, &[], now, (bulk_shape, by, Vec::new()));
-        Some(BulkMark {
+        Ok(Some(BulkMark {
             at: self.tx.open.writes.len() - 1,
             before: now,
-        })
+        }))
     }
 
     /// A ModifyAll or DeleteAll noted by `note_bulk_write` ended without an error: how many notes its rows added after it and the
@@ -488,7 +436,7 @@ impl Session {
         t: &TableDef,
         rec: &Rec,
         stored: Option<&[Value]>,
-    ) -> Option<(usize, Value)> {
+    ) -> Result<Option<(usize, Value)>, Signal> {
         // A Time held past the day compares as the midnight it reads (record/filters/TimeRolledPastMidnight.al:251-260).
         let rolled_read = stored.filter(|r| r.iter().any(crate::sqltime::is_rolled)).map(|r| {
             let mut r = r.to_vec();
@@ -504,9 +452,9 @@ impl Session {
                 if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
                     rec.borrow_mut().fields[i] = old[i].clone();
                 }
-                None
+                Ok(None)
             }
-            _ => self.bump_row_version(t, rec),
+            _ => self.take_row_version(t, rec),
         }
     }
 
@@ -516,14 +464,16 @@ impl Session {
             return None;
         }
         self.next_row_version += 1;
+        // Every row holds main's value, the counter plus the rows nothing sent yet (`main_row_version`); a row that is not
+        // temporary shows the counter (`note_moved_bump`).
+        let mut v = self.main_row_version();
         if !rec.borrow().temporary {
+            self.tx.open.row_versions.provisional = None;
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
+            v = self.note_moved_bump(t.object);
         }
-        let old = std::mem::replace(
-            &mut rec.borrow_mut().fields[i],
-            Value::BigInteger(self.next_row_version),
-        );
+        let old = std::mem::replace(&mut rec.borrow_mut().fields[i], Value::BigInteger(v));
         Some((i, old))
     }
 

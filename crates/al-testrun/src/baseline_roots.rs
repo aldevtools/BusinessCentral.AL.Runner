@@ -145,11 +145,15 @@ impl RootRun<'_> {
             Err(_) => None,
         };
         session.set_company(company_name);
+        // The root ran AL code: its commit sends first and is refused where a send is not measured, so the root stopped.
+        let why = why.or_else(|| {
+            let reason = crate::install::commit_after_ran_code(session).err()?;
+            Some((reason.clone(), reason))
+        });
         match why {
             None => {
                 self.ran += 1;
                 self.steps_built += usize::from(is_step);
-                session.commit_transaction();
             }
             Some((reason, why)) => {
                 // The rows it wrote before the stop, through any path (a RecordRef too), are rolled back, and on BC it ran
@@ -316,15 +320,23 @@ impl RootRun<'_> {
             }
             // What a partner app's stopped Company Triggers leave is set back to, without backup data.
             let before = (partner && !backup).then(|| BeforeOpen::take(session));
+            let started = (session.carried_state(), session.store_mut().change_counter());
             // Microsoft's, the toolkit's and the late apps' installs in backup companies keep main's call.
             let open = if partner {
                 self.open_company(session, &skipped, company == self.company_name)
             } else {
                 crate::install::company_open(self.lowered, session, &skipped, true)
             };
+            // The Company Triggers subscribers ran AL code: the commit sends first (`commit_world`); refused, they stopped.
+            let open = open.and_then(|()| match self.installed_company_open_subscribers(session).first() {
+                Some(&root) => crate::install::commit_refused_as_stopped(session, root, started),
+                None => {
+                    session.commit_transaction();
+                    Ok(())
+                }
+            });
             match open {
                 Ok(()) => {
-                    session.commit_transaction();
                     for &k in &company_roots {
                         self.run_root_in_company(session, k, &company);
                     }

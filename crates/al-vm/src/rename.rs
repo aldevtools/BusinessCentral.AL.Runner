@@ -253,12 +253,15 @@ impl Session {
                 let mut changed = row.clone();
                 changed[r.pos] = new_value.clone();
                 if let Some(i) = child.fields.iter().position(|f| f.id == 2_000_000_005) {
+                    // The Modify of a row sends the inserted rows of its table first (`Session::take_row_version`).
+                    let company = rec.borrow().company.clone();
+                    self.send_own(child.object, &company)?;
                     self.next_row_version += 1;
                     // A row version of the database the open transaction's Inserts and Modifies do not account for
                     // (`Session::last_used_row_version`).
                     self.tx.open.row_versions.handed_out += 1;
                     self.tx.open.row_versions.last = self.next_row_version;
-                    changed[i] = Value::BigInteger(self.next_row_version);
+                    changed[i] = Value::BigInteger(self.note_moved_bump(child.object));
                 }
                 self.stamp_row_modified(&child, &mut changed);
                 let changed = self.stored_view(&child, &changed);

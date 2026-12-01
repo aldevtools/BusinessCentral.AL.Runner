@@ -1322,13 +1322,27 @@ impl Session {
                 ));
             }
         }
+        let cx = self.cx_for(rec, &t)?;
+        let moved = self.calc_sums_reads_moved(&t, &rec.borrow(), positions)?;
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         let mut sums = vec![Decimal::ZERO; positions.len()];
-        let cx = self.cx_for(rec, &t)?;
+        // A row version adds the value AL code sees of it (`observed_row_version`), as the reads of the rows show it.
+        let temporary = rec.borrow().temporary;
+        let versions: Vec<bool> = positions
+            .iter()
+            .map(|&p| !temporary && self.shows_row_version(&t, p))
+            .collect();
+        let mut stored_versions = Vec::new();
         let mut add = |row: &[Value]| -> Result<(), Signal> {
-            for (s, &p) in sums.iter_mut().zip(positions) {
+            if let Some(m) = &moved {
+                m.check(row)?;
+            }
+            for (i, (s, &p)) in sums.iter_mut().zip(positions).enumerate() {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
-                *s += number(&row[p]).ok_or_else(|| non_number(&row[p]))?;
+                match &row[p] {
+                    Value::BigInteger(v) if versions[i] => stored_versions.push((i, *v)),
+                    v => *s += number(v).ok_or_else(|| non_number(v))?,
+                }
             }
             Ok(())
         };
@@ -1348,6 +1362,9 @@ impl Session {
                 }
             }
         }
+        for (i, v) in stored_versions {
+            sums[i] += Decimal::from(self.observed_row_version(t.object, v, None));
+        }
         // The sums land in the record's fields only once all are known; a page background task's repeated CalcSums answers its
         // first answer (query_cache.rs).
         let mut fresh = Vec::new();
@@ -1356,7 +1373,11 @@ impl Session {
         }
         let out = self.cached_calc_sums(rec, &cx, &t, positions, fresh)?;
         let mut r = rec.borrow_mut();
-        for (&p, v) in positions.iter().zip(out) {
+        r.summed_row_versions.clear();
+        for ((&p, v), version) in positions.iter().zip(out).zip(versions) {
+            if let (true, Value::BigInteger(sum)) = (version, &v) {
+                r.summed_row_versions.push((p, *sum));
+            }
             r.fields[p] = v;
         }
         Ok(())
@@ -1401,6 +1422,7 @@ impl Session {
             ) {
                 crate::sqltime::round_filters(t, schema, &mut stored);
                 crate::decimal_column::read_filters(t, schema, &mut stored, &r.decimal_cut_filters, count_by_al)?;
+                self.observed_filters(t, &mut stored)?;
             }
         }
         Ok((stored, flow_fields))
