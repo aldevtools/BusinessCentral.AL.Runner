@@ -304,6 +304,7 @@ impl Session {
                     .find(|(n, _)| n == "onaftergetcurrrecord")
                     .is_some_and(|&(_, r)| {
                         Self::routine_calls(&engine, part_object, r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                            || Self::coded_enqueue_through_procedure(&engine, part_object, r)
                     });
             if !(control_ok
                 && Self::is_card_part(&engine, part_object)
@@ -388,6 +389,20 @@ impl Session {
         // their assumption from its open on.
         if extra && !self.coded_extra_shape_as(st, PropertyKinds::Plain)? {
             assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedPageProperties);
+        }
+        let indirect_enqueue = {
+            let engine = self.engine();
+            st.borrow().parts.iter().any(|(_, part)| {
+                let object = part.borrow().object as usize;
+                page_of(&engine, part).triggers.iter().any(|(n, r)| {
+                    n == "onaftergetcurrrecord"
+                        && !Self::routine_calls(&engine, object, *r, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1])
+                        && Self::coded_enqueue_through_procedure(&engine, object, *r)
+                })
+            })
+        };
+        if extra && indirect_enqueue {
+            assume(al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedIndirectEnqueue);
         }
         let landing_related = if extra {
             self.landing_relation_controls(st)
@@ -1147,6 +1162,45 @@ impl Session {
             "editable" | "extensible" => value.trim().eq_ignore_ascii_case("false"),
             _ => false,
         }
+    }
+
+    /// Whether routine `routine` of part `object` (its OnAfterGetCurrRecord) enqueues the page background task through a
+    /// procedure of the part it calls without arguments, which calls `CurrPage.EnqueueBackgroundTask` itself, as the third
+    /// FactBox of ListNewLineExtraCodeCodedIndirectEnqueue.al does (corpus pull request 1695, al-runner issue 9655: a local
+    /// procedure :588, one that is not local :602), in the cells' shape (review of al-runner PR 9713, 2026-11-30 09:31Z): the
+    /// trigger makes exactly one call to such a procedure, as a statement of its own body, and the procedure has no attribute and
+    /// no return value. A procedure that enqueues through another call, one called twice and a TryFunction keep main's way (the
+    /// neighbors NewLine_FactBoxEnqueuesItsTaskTwoProcedureCallsDeep, ReviewNeighbors.al). A host with such a part runs under
+    /// `list-new-line-extra-code-coded-indirect-enqueue` from its open on.
+    pub(super) fn coded_enqueue_through_procedure(engine: &crate::Engine, object: usize, routine: usize) -> bool {
+        let Some(o) = engine.program.objects.get(object) else {
+            return false;
+        };
+        let Some(r) = o.routines.get(routine) else {
+            return false;
+        };
+        let enqueuer = |e: &ir::Expr| match e {
+            ir::Expr::Call {
+                object: c,
+                routine: p,
+                instance: None,
+                args,
+                ..
+            } if *c == object && args.is_empty() => {
+                Self::routine_calls(engine, object, *p, &[ids::PAGE_ENQUEUEBACKGROUNDTASK_1]).then_some(*p)
+            }
+            _ => None,
+        };
+        let mut calls = 0;
+        al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| calls += usize::from(enqueuer(e).is_some()));
+        let statement = r.body.stmts().iter().find_map(|s| match s {
+            ir::Stmt::Expr(e) => enqueuer(e),
+            _ => None,
+        });
+        calls == 1
+            && statement
+                .and_then(|p| o.routines.get(p))
+                .is_some_and(|callee| callee.attributes.is_empty() && callee.ret.is_none())
     }
 
     /// Whether control property `name` = `value` of object `object`, at `place`, is one the cells of 9602 carry there, in the
