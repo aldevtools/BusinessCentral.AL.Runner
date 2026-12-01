@@ -1,0 +1,9 @@
+# key	entry
+# Served by the new entry; main refused at the copy's first view read.
+NB HO A Validate::ValidateGroup0Filter_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_Validate_Proc_Group0FindFirst, corpus PR 1729 Validate_Group0PrimaryKeyFilter)
+NB HO A Procedure::ProcedureGroup2Filter_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 A_OwnProcedure_Proc_Group0FindFirst, A_Validate_Proc_CallerInGroup2)
+NB HO E Procedure::ProcedureLocalOtherTable_Flagged	ASSUMED by-value-hand-on-view (corpus PR 1604 E_OwnProcedure_Proc_Group0Init)
+# Every other test keeps main's answer: OnDelete caller, extension field trigger, group 3 filter, caller in group 4,
+# SetAscending, SetLoadFields and a read, SetAutoCalcFields, ReadIsolation, ad hoc key, FlowField and FlowFilter filters,
+# marks without MarkedOnly, a caller parameter, no row read (group A); trigger caller, global record, receiver, caller in group 2 (group E).
+# A caller parameter in group E passes on main already (same result on head).
