@@ -295,10 +295,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
 - `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
 - `install.rs`: Each app's install code. Entry: `plan`.
-- `install_orders.rs`: Install order of apps with no dependency path. Entry: `split_microsoft`, `install_partner_apps`.
+- `install_orders.rs`: Install groups (Microsoft, partner) in the sorted order (ADR-082). Entry: `split_microsoft`, `install_partner_apps`.
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
-- `install_proof.rs`: A partner group's install graph. Entry: `Graph::of`.
-- `install_subsets.rs`: Runs proving a group's install is order-free. Entry: `Proof::settle`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
@@ -311,7 +309,6 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `isolation/failed_test.rs`: What a failed test under TestIsolation = Codeunit… Entry: `CodeunitSequences`.
 - `lib.rs`: Running test codeunits and reading the result. Entry: `Outcome`.
 - `install_reach.rs`: Whether an incremental compile of `al-runner serve`… Entry: `before`.
-- `install_rows.rs`: Rows install code writes. Entry: `install_rows`.
 - `observe.rs`: Whether a selected test can observe the install… Entry: `may_observe_baseline`.
 - `profiling/mod.rs`: `alcpuprofile.rs`, `summary.rs`, `write.rs`. Entry: `start`.
 - `reach.rs`: The reach report. Entry: `report`.
@@ -367,10 +364,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
-- `baseline/install_orders.rs`: What installing partner apps in several orders needs. Entry: `install_order_differences`.
+- `baseline/install_orders.rs`: Install view and clock reads of install code. Entry: `apps_not_installed`.
 - `install_footprint.rs`: Footprint of a partner app's install session. Entry: `install_footprint_start`.
 - `stop_left.rs`: What a run of code left in the session (stopped partner Company Triggers, the runner's setup ask). Entry: `before_code`.
-- `order_trial.rs`: A subscriber whose install order is not known runs… Entry: `trial_start`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear and ClearAll of a codeunit variable another holder shares. Entry: `clear_shared_codeunit`.

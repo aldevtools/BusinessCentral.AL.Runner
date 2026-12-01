@@ -34,7 +34,6 @@ pub mod install;
 pub mod install_orders;
 mod install_reach;
 mod install_reliance;
-mod install_rows;
 pub mod isolation;
 pub mod junit;
 pub mod license;

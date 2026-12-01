@@ -1143,25 +1143,6 @@ impl MemStore {
         (changed, gone)
     }
 
-    /// The committed rows of table `object` in `company` as a read finds them, and whether a DeleteAll without filters
-    /// emptied it: the store's entry ([`MemStore::committed_table`]), or the backing's rows when the store holds none (a
-    /// copy reads its source's, a deleted company none: `backing_rows`). `None` when neither holds any.
-    pub fn committed_table_read(&self, company: &str, object: u32) -> Option<(ExportedTable, bool)> {
-        if let Some(entry) = self.committed_table(company, object) {
-            return Some(entry);
-        }
-        let rows = self.backing_rows(company, object)?.0;
-        Some((
-            ExportedTable {
-                company: company.to_string(),
-                object,
-                pk_storage: table_storage(&rows),
-                rows: rows.iter().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
-            },
-            false,
-        ))
-    }
-
     /// How many committed rows the store holds, over every table and company (a count for the work ratchet of the
     /// corpus run; it marks nothing as read).
     pub fn committed_row_count(&self) -> usize {

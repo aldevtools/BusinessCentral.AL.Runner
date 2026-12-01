@@ -1497,6 +1497,27 @@ mod tests {
         }
     }
 
+    /// `order.installs` (ADR-082 decision 3): a safe dimension of the preset `all`, not of `microsoft`; `reverse` keys an
+    /// install baseline of its own and is not the base.
+    #[test]
+    fn the_install_order_is_a_dimension_with_its_own_install_baseline() {
+        let c = cfg(r#"{ "format": 1, "dimensions": { "order.installs": ["declared", "reverse"] } }"#);
+        let vs = variants(&c, 4711, DEFAULT_MAX_VARIANTS).unwrap();
+        let lines: Vec<String> = vs.iter().map(Variant::describe).collect();
+        assert_eq!(lines, ["base", "order.installs=reverse"]);
+        let p = &vs[1].perturb;
+        assert_eq!(p.install_order, MethodOrder::Reverse);
+        assert!(!p.is_base());
+        assert!(p.host_key().contains("installs=Reverse"), "{}", p.host_key());
+        assert!(
+            !vs[0].perturb.host_key().contains("installs="),
+            "{}",
+            vs[0].perturb.host_key()
+        );
+        assert!(PRESET_ALL.contains("order.installs"));
+        assert!(!PRESET_MICROSOFT.contains("order.installs"));
+    }
+
     /// The environment of a cell is a host value its install baseline is built under (ADR-058 section 3: cells that
     /// differ only in `environment` share the compile, each with its own install baseline).
     #[test]

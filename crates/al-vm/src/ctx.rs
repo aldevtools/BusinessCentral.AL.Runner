@@ -556,17 +556,6 @@ impl al_builtins::native::Ctx for Session {
             {
                 return ModuleLookup::NotInstalled;
             }
-            if events
-                .order_unknown_apps
-                .as_ref()
-                .is_some_and(|a| a.contains(&(i as u32)))
-            {
-                return ModuleLookup::OrderUnknown(self.order_unknown_refusal(
-                    "NavApp.GetModuleInfo of app",
-                    i as u32,
-                    None,
-                ));
-            }
             if let Some(m) = self.module_of_app(i) {
                 return ModuleLookup::Found(m);
             }

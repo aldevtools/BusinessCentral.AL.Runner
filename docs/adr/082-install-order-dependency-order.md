@@ -84,8 +84,10 @@ apps would turn into a failure is what decision 3 finds.
 
 ### 3. Stability mode: `order.installs`
 
-ADR-058 gets the dimension `order.installs` with the values `declared` (a normal run) and `reverse`. `reverse` sorts
-the list reversed: dependency order is kept, and every pair of independent apps installs in the other order. The
+ADR-058 gets the dimension `order.installs` with the values `declared` (a normal run) and `reverse`, and `shuffle` /
+`shuffle:SEED` as `order.methods` has them. `reverse` sorts the list reversed: dependency order is kept, and every pair
+of independent apps installs in the other order. `shuffle` sorts the list in a seeded random order (other orders for
+more than two independent apps); dependency order is kept as well. The
 variant keys its own install baseline (`Perturb::host_key`) and reports the tests whose result changes, as the other
 variants do. This is how a developer finds such a bug in the apps and fixes it. Its class is safe: BC can install independent apps in either order. It is part of the preset `all`, not
 of `microsoft`.

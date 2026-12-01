@@ -1804,7 +1804,6 @@ impl CorpusRuntime {
             });
         }
         let installs_end = super::install_once::end_run(&engine, &installs);
-        baseline_ids.add_printed("install", &installs_end.notes, opts.quiet_baseline);
         let login_replay = crate::login_start::phases(&engine);
         let tests_time = tests_started.elapsed();
         memory.pool().unwatch();
@@ -1856,8 +1855,6 @@ impl CorpusRuntime {
                 chain: chain_report,
                 memory: memory.report(),
                 baseline_assumptions: baseline_ids.assumptions,
-                baseline_install_orders: baseline_ids.install_orders,
-                install_order_differences: baseline_ids.install_order_differences,
                 baseline_roots,
                 compile: compile_time,
                 baseline: baseline_time,
