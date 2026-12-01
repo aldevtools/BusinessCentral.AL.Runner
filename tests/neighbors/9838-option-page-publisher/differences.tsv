@@ -26,3 +26,7 @@ OVHP Page Route Tests::ActionCard_LocalProcedureFromAction_Heard	ASSUMED var-opt
 OVHP Page Route Tests::Card_OpenView_Next_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1128)
 OVHP Page Route Tests::ManualCard_OpenView_Next_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1151)
 OVHP Page Route Tests::MoreCard_OpenView_Heard	ASSUMED var-option-heard-page-publisher,var-option-heard-publisher (corpus PR 1798, open: OptionVarMemberlessHeardPage.al:1177)
+OVHP N Last::OnAfterGetRecordAfterLast_Refused	REFUSED an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure
+OVHP N Previous::OnAfterGetRecordAfterPrevious_Refused	REFUSED an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure
+OVHP N GoToKey::OnAfterGetRecordAfterGoToKey_Refused	REFUSED an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure
+OVHP N Filter::OnAfterGetRecordAfterTestPageFilter_Refused	REFUSED an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure
