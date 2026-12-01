@@ -69,9 +69,8 @@
 //! - `crates/al-testrun/src/coverage.rs` `static SINK`: gated (coverage: `NotTaken::NotesCode`).
 //! - `crates/al-testrun/src/profiling/mod.rs` `static INTERNER`, `static ON`, `static STATE`, `static GENERATION`,
 //!   `static NEXT`, `static THREAD_ID`, `static LEGACY`: gated (the profiler: `profiling::active()` is in the gate).
-//! - `crates/al-testrun/src/host.rs` `static SERVER_URL`, `static COMPANIES`, `static COMPANY_NAME`,
-//!   `static PUBLISH_ORDER_KNOWN`: key (a serve request sets them: `Key::run`, `RunSettings`, by content; the company name
-//!   also reaches `Key::company`). `static FILES_DIR`, `static ENVIRONMENT`, `static ON`: run (`OnceLock`s, set once
+//! - `crates/al-testrun/src/host.rs` `static SERVER_URL`, `static COMPANIES`, `static COMPANY_NAME`: key (a serve
+//!   request sets them: `Key::run`, `RunSettings`, by content; the company name also reaches `Key::company`). `static FILES_DIR`, `static ENVIRONMENT`, `static ON`: run (`OnceLock`s, set once
 //!   per process whatever a later request asks: `--files-dir`, `--environment`, `ALRUNNER_REAL_CLOCK`; a run with a
 //!   files directory or the real clock takes no start, `host::unkeyed`, `NotTaken::Unkeyed`). The run clock is begun
 //!   per run (`RunClock`, `Scratch::clock`), not kept here: `Key::clock` holds it.

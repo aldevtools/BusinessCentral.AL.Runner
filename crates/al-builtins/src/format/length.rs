@@ -150,7 +150,7 @@ pub(crate) fn with_format_string(
         _ => false,
     };
     let culture = temporal_kind(v).is_some() && measured_culture(ctx);
-    if length == 0 || measured || (culture && string_length_cell(v, length, template, chars)) {
+    if length == 0 || measured || (culture && string_length_cell(STRING_LENGTH_CELLS, v, length, template, chars)) {
         return Ok(());
     }
     if string_cell(integer_kind(v), INTEGER_STRING_CELLS, template, length > 0, fit) {
@@ -159,6 +159,10 @@ pub(crate) fn with_format_string(
     }
     if culture && string_cell(temporal_kind(v), DATE_STRING_CELLS, template, length > 0, fit) {
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateString);
+        return Ok(());
+    }
+    if culture && string_length_cell(DATE_STRING_MORE_CELLS, v, length, template, chars) {
+        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateStringMore);
         return Ok(());
     }
     Err(format!(
@@ -410,6 +414,71 @@ const STRING_LENGTH_CELLS: &[(Temporal, &str, usize, &[i32])] = {
     ]
 };
 
+const DAY_MONTH_YEAR4: &str = "<Day,2><Month,2><Year4>";
+const YEAR2_MONTH_DAY: &str = "<Year,2><Month,2><Day,2>";
+const DATE_DOTS_TRAILING: &str = "<Day,2>.<Month,2>.<Year4>.";
+const DATE_SLASHES: &str = "<Day,2>/<Month,2>/<Year4>";
+const DASH_MONTH_DAY: &str = "-<Month,2>-<Day,2>";
+const HOURS2_COMPACT: &str = "<Hours,2><Minutes,2><Seconds,2>";
+const HOURS24_FILLER_COLONS: &str = "<Hours24,2><Filler Character,0>:<Minutes,2>:<Seconds,2>";
+const HOURS24_FILLER_COMPACT: &str = "<Hours24,2><Filler Character,0><Minutes,2><Seconds,2>";
+const HOURS24_COLONS: &str = "<Hours24>:<Minutes,2>:<Seconds,2>";
+const HOURS24_2_COLONS: &str = "<Hours24,2>:<Minutes,2>:<Seconds,2>";
+const HOURS24_MINUTES: &str = "<Hours24,2><Minutes,2>";
+
+/// The cells of corpus PR 1741 (open; format-evaluate/format-length/FormatLengthDateStringMore.al, assumption
+/// `format-length-date-string-more`), in the layout of `STRING_LENGTH_CELLS`: the kind of value, the exact format string, the
+/// length of its text without a length, and the exact lengths measured. The probe lines of each row follow it. A defined
+/// Time in a positive length has no row: the pinned arm of `with_format_string` runs it under any string.
+const DATE_STRING_MORE_CELLS: &[(Temporal, &str, usize, &[i32])] = {
+    use Temporal::*;
+    &[
+        (Date, DAY_MONTH_YEAR4, 8, &[1, 6, 7, 8, 9, 11, -1, -6, -7, -8, -9, -11]), // :49-62, :135-138
+        (ClosingDate, DAY_MONTH_YEAR4, 8, &[6, 8, 9, -8, -9]),                     // :93-97
+        (UndefinedDate, DAY_MONTH_YEAR4, 0, &[1, 5, 8, -5, -8]),                   // :99-103, :142-143
+        (DateTime, DAY_MONTH_YEAR4, 8, &[7, 8, 11, -7, -8, -11]),                  // :352-357
+        (UndefinedDateTime, DAY_MONTH_YEAR4, 0, &[8, -8]),                         // :359-360
+        (Date, YEAR2_MONTH_DAY, 6, &[5, 6, 9, -5, -6, -9]),                        // :170-177
+        (ClosingDate, YEAR2_MONTH_DAY, 6, &[6]),                                   // :178
+        (UndefinedDate, YEAR2_MONTH_DAY, 0, &[5, 6, 9, -6]),                       // :180-183
+        (Date, DATE_DOTS_TRAILING, 11, &[10, 11, 14, -10, -11, -14]),              // :216-223
+        (ClosingDate, DATE_DOTS_TRAILING, 11, &[11]),                              // :224
+        (UndefinedDate, DATE_DOTS_TRAILING, 0, &[10, 11, 14, -11]),                // :226-229
+        (Date, DATE_SLASHES, 10, &[9, 10, 13, -9, -10, -13]),                      // :262-269
+        (ClosingDate, DATE_SLASHES, 10, &[10]),                                    // :270
+        (UndefinedDate, DATE_SLASHES, 0, &[9, 10, 13, -10]),                       // :272-275
+        (Date, DASH_MONTH_DAY, 6, &[5, 6, 9, -5, -6, -9]),                         // :308-315
+        (ClosingDate, DASH_MONTH_DAY, 6, &[6]),                                    // :316
+        (UndefinedDate, DASH_MONTH_DAY, 0, &[5, 6, 9, -6]),                        // :318-321
+        (Time, HOURS2_COMPACT, 6, &[-6]),                                          // :389
+        (UndefinedTime, HOURS2_COMPACT, 6, &[6]),                                  // :393
+        (Time, HOURS24_FILLER_COLONS, 8, &[-8]),                                   // :424
+        (UndefinedTime, HOURS24_FILLER_COLONS, 8, &[8]),                           // :428
+        (DateTime, HOURS24_FILLER_COLONS, 8, &[8]),                                // :430-431
+        (UndefinedDateTime, HOURS24_FILLER_COLONS, 0, &[8]),                       // :432
+        (Time, HOURS24_FILLER_COMPACT, 6, &[-6]),                                  // :466
+        (UndefinedTime, HOURS24_FILLER_COMPACT, 6, &[6]),                          // :470
+        (DateTime, HOURS24_FILLER_COMPACT, 6, &[6]),                               // :472-473
+        (UndefinedDateTime, HOURS24_FILLER_COMPACT, 0, &[6]),                      // :474
+        (Time, HOURS24_COLONS, 8, &[-8]),                                          // :508
+        (UndefinedTime, HOURS24_COLONS, 7, &[8]),                                  // :512
+        (DateTime, HOURS24_COLONS, 8, &[8]),                                       // :514
+        (DateTime, HOURS24_COLONS, 7, &[8]),                                       // :515
+        (UndefinedDateTime, HOURS24_COLONS, 0, &[8]),                              // :516
+        (Time, HOURS24_2_COLONS, 8, &[-8]),                                        // :550
+        (UndefinedTime, HOURS24_2_COLONS, 8, &[8]),                                // :554
+        (DateTime, HOURS24_2_COLONS, 8, &[8]),                                     // :556-557
+        (UndefinedDateTime, HOURS24_2_COLONS, 0, &[8]),                            // :558
+        (Time, HOURS24_MINUTES, 4, &[-4]),                                         // :592
+        (UndefinedTime, HOURS24_MINUTES, 4, &[4]),                                 // :596
+        (DateTime, HOURS24_MINUTES, 4, &[4]),                                      // :598-599
+        (UndefinedDateTime, HOURS24_MINUTES, 0, &[4]),                             // :600
+        (Time, HOURS_MINUTES_SECONDS, 8, &[-8]),                                   // :634
+        (DateTime, HOURS_MINUTES_SECONDS, 8, &[8]),                                // :640-641
+        (UndefinedDateTime, HOURS_MINUTES_SECONDS, 0, &[8]),                       // :642
+    ]
+};
+
 /// Whether `Format` runs in the culture the cells of `STRING_LENGTH_CELLS` and `DATE_STRING_CELLS` measure: the session's own,
 /// with no `CurrReport.FormatRegion` in force and none a report reads unpinned. No cited line measures a format string with a
 /// length under a region.
@@ -417,11 +486,17 @@ fn measured_culture(ctx: &dyn FormatCtx) -> bool {
     super::region_in_force(ctx).is_none() && ctx.region_unpinned().is_none()
 }
 
-/// Whether `Format(v, length, template)`, whose text without a length has `chars` characters, is a cell of `STRING_LENGTH_CELLS`.
-/// Each caller also asks for `measured_culture`.
-fn string_length_cell(v: &Value, length: i32, template: &str, chars: usize) -> bool {
+/// Whether `Format(v, length, template)`, whose text without a length has `chars` characters, is a cell of `cells`
+/// (`STRING_LENGTH_CELLS`, or `DATE_STRING_MORE_CELLS`). Each caller also asks for `measured_culture`.
+fn string_length_cell(
+    cells: &[(Temporal, &str, usize, &[i32])],
+    v: &Value,
+    length: i32,
+    template: &str,
+    chars: usize,
+) -> bool {
     temporal_kind(v).is_some_and(|kind| {
-        STRING_LENGTH_CELLS
+        cells
             .iter()
             .any(|&(k, t, x, lengths)| k == kind && t == template && x == chars && lengths.contains(&length))
     })
@@ -455,7 +530,7 @@ pub(crate) fn lone_standard_format(
         return Some(Err(refused()));
     };
     let chars = bare.chars().count();
-    if measured_culture(ctx) && string_length_cell(v, length, template, chars) {
+    if measured_culture(ctx) && string_length_cell(STRING_LENGTH_CELLS, v, length, template, chars) {
         return Some(Ok(()));
     }
     let plain = match format_value(v, length, standard, ctx) {
@@ -1054,7 +1129,7 @@ mod tests {
     #[test]
     fn the_neighbors_of_the_date_string_cells_refuse() {
         for (v, length, template) in [
-            (date(), 8, "<Day,2><Month,2><Year4>"),
+            (date(), 10, DAY_MONTH_YEAR4),
             (date(), 3, "<Year4>"),
             (closing(), 3, DATE_COMPACT),
             (closing(), -10, DATE_COMPACT),
@@ -1070,6 +1145,56 @@ mod tests {
             (Value::DateTime(0), 3, DATETIME_SEPARATED),
         ] {
             let (r, hits) = fmt_string_hits(&v, length, template);
+            assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
+            assert!(hits.is_empty(), "{v:?} {length} {template}");
+        }
+    }
+
+    /// Issue 9781: the cells of corpus PR 1741 (FormatLengthDateStringMore.al) give the probe's text through the assumption
+    /// `format-length-date-string-more`, each at its exact length; a length, a kind or a string the probe did not measure
+    /// keeps main's refusal.
+    #[test]
+    fn the_more_date_string_cells_run_flagged_at_their_exact_lengths() {
+        let d = Value::Date(day_from_civil(2026, 3, 7), false);
+        let closing = Value::Date(day_from_civil(2026, 3, 7), true);
+        let t = Value::Time((13 * 3600 + 5 * 60 + 9) * 1000 + 1);
+        let dt9 = Value::DateTime(
+            (i64::from(day_from_civil(2026, 3, 7)) - 1) * 86_400_000 + (9 * 3600 + 5 * 60 + 9) * 1000 + 1,
+        );
+        for (v, length, template, want) in [
+            (&d, 8, DAY_MONTH_YEAR4, "07032026"),                        // :64
+            (&d, 6, DAY_MONTH_YEAR4, "070320"),                          // :66
+            (&d, 11, DAY_MONTH_YEAR4, "   07032026"),                    // :69
+            (&d, -11, DAY_MONTH_YEAR4, "07032026"),                      // :75
+            (&closing, 9, DAY_MONTH_YEAR4, " 07032026"),                 // :106
+            (&Value::Date(0, false), 8, DAY_MONTH_YEAR4, "        "),    // :113
+            (&Value::Date(0, false), -8, DAY_MONTH_YEAR4, ""),           // :115
+            (&d, 6, YEAR2_MONTH_DAY, "260307"),                          // :185
+            (&d, 10, DATE_DOTS_TRAILING, "07.03.2026"),                  // :232
+            (&d, 13, DATE_SLASHES, "   07/03/2026"),                     // :279
+            (&d, -5, DASH_MONTH_DAY, "-03-0"),                           // :327
+            (&t, -6, HOURS2_COMPACT, "130509"),                          // :398
+            (&Value::Time(0), 6, HOURS2_COMPACT, " 00000"),              // :402
+            (&dt9, 8, HOURS24_2_COLONS, "09:05:09"),                     // :569
+            (&dt9, 4, HOURS24_MINUTES, "0905"),                          // :611
+            (&Value::DateTime(0), 8, HOURS_MINUTES_SECONDS, "        "), // :654
+        ] {
+            let (r, hits) = fmt_string_hits(v, length, template);
+            assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
+            assert_eq!(
+                hits,
+                [crate::assumptions::Assumption::FormatLengthDateStringMore],
+                "{v:?} {length} {template}"
+            );
+        }
+        for (v, length, template) in [
+            (&d, 10, DAY_MONTH_YEAR4),
+            (&closing, -6, DAY_MONTH_YEAR4),
+            (&d, 10, "<Day,2>-<Month,2>-<Year4>"),
+            (&t, -4, HOURS2_COMPACT),
+            (&dt9, 9, DAY_MONTH_YEAR4),
+        ] {
+            let (r, hits) = fmt_string_hits(v, length, template);
             assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
             assert!(hits.is_empty(), "{v:?} {length} {template}");
         }

@@ -69,7 +69,7 @@ impl Session {
     }
 
     /// The CRM stores by value, for stopped Company Triggers (`stop_left.rs`, review of PR 9620, round 6): per registered
-    /// connection, by name, its store's change counter and the three flags. Reading them marks no access and no footprint.
+    /// connection, by name, its store's change counter and the three flags. Reading them marks no access.
     pub(crate) fn crm_stop_form(&self) -> String {
         let mut stores: Vec<_> = (self.crm_stores.iter())
             .map(|(name, s)| {

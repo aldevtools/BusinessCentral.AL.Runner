@@ -173,6 +173,7 @@ impl Session {
             auto_calc_dropped: false,
             run_page_link: None,
             page_view: Default::default(),
+            codeunit_read: Default::default(),
             methods: Default::default(),
         }
     }
