@@ -31,6 +31,7 @@ page 79041 "OVHP Card"
             field(Id; Rec.Id) { ApplicationArea = All; }
             field(OpenLog; OpenLog) { ApplicationArea = All; Editable = false; }
             field(GetRecordLog; GetRecordLog) { ApplicationArea = All; Editable = false; }
+            field(GetRecordId; GetRecordId) { ApplicationArea = All; Editable = false; }
             field(ActionLog; ActionLog) { ApplicationArea = All; Editable = false; }
             field(LocalProcLog; LocalProcLog) { ApplicationArea = All; Editable = false; }
             field(GlobalsLog; GlobalsLog) { ApplicationArea = All; Editable = false; }
@@ -162,11 +163,13 @@ page 79041 "OVHP Card"
         W3 := W3::Second;
         OnHeardWritten(W3, Seen);
         GetRecordLog += 'W written:' + Seen + '>' + Format(W3) + '|' + Format(W3, 0, 2);
+        GetRecordId := Rec.Id;
     end;
 
     var
         OpenLog: Text;
         GetRecordLog: Text;
+        GetRecordId: Integer;
         ActionLog: Text;
         LocalProcLog: Text;
         GlobalsLog: Text;
@@ -413,6 +416,7 @@ page 79048 "OVHP Manual Card"
             field(Id; Rec.Id) { ApplicationArea = All; }
             field(OpenLog; OpenLog) { ApplicationArea = All; Editable = false; }
             field(GetRecordLog; GetRecordLog) { ApplicationArea = All; Editable = false; }
+            field(GetRecordId; GetRecordId) { ApplicationArea = All; Editable = false; }
             field(ActionLog; ActionLog) { ApplicationArea = All; Editable = false; }
         }
     }
@@ -537,11 +541,13 @@ page 79048 "OVHP Manual Card"
         Seen := '';
         OnMWritten(W3, Seen);
         GetRecordLog += 'W written:' + Seen + '>' + Format(W3) + '|' + Format(W3, 0, 2);
+        GetRecordId := Rec.Id;
     end;
 
     var
         OpenLog: Text;
         GetRecordLog: Text;
+        GetRecordId: Integer;
         ActionLog: Text;
 
     [IntegrationEvent(false, false)]
@@ -1073,9 +1079,11 @@ codeunit 79065 "OVHP Page Route Tests"
         Card.Next();
         Observer.Observe('Id', Card.Id.Value());
         Observer.Observe('GetRecordLog', Card.GetRecordLog.Value());
+        Observer.Observe('GetRecordId', Card.GetRecordId.Value());
         Card.Close();
         Observer.Expect('Id', '2');
         Observer.Expect('GetRecordLog', 'M ignored Yes:1|1;M read:Q|1>1|1;M written:Q|1~R|2>2|2;W ignored:Second|1;W read:Q|1>Second|1;W written:Q|1~R|2>Third|2');
+        Observer.Expect('GetRecordId', '2');
         Observer.Verify();
     end;
 
@@ -1096,10 +1104,12 @@ codeunit 79065 "OVHP Page Route Tests"
         MCard.Next();
         Observer.Observe('Id', MCard.Id.Value());
         Observer.Observe('GetRecordLog', MCard.GetRecordLog.Value());
+        Observer.Observe('GetRecordId', MCard.GetRecordId.Value());
         MCard.Close();
         UnbindSubscription(Subscribers);
         Observer.Expect('Id', '2');
         Observer.Expect('GetRecordLog', 'M ignored Yes:1|1;M read:Q|1>1|1;M written:Q|1~R|2>2|2;W ignored Yes:Second|1;W read:Q|1>Second|1;W written:Q|1~R|2>Third|2');
+        Observer.Expect('GetRecordId', '2');
         Observer.Verify();
     end;
 
@@ -1706,6 +1716,94 @@ codeunit 79063 "OVHP N Manual Subscribers"
     end;
 }
 
+// Review round 3: a Card whose OnOpenPage sets LookupMode before it raises, and a Card whose action calls
+// CurrPage.Update(false), which reads the row again through OnAfterGetRecord, which raises.
+page 79080 "OVHP N Lookup Card"
+{
+    PageType = Card;
+    SourceTable = "OVHP Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout { area(Content) { field(Id; Rec.Id) { ApplicationArea = All; } } }
+
+    trigger OnOpenPage()
+    var
+        M: Option;
+        Seen: Text;
+    begin
+        CurrPage.LookupMode(true);
+        M := 1;
+        OnLookupRead(M, Seen);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnLookupRead(var Value: Option P,Q,R; var Seen: Text)
+    begin
+    end;
+}
+
+page 79081 "OVHP N Update Card"
+{
+    PageType = Card;
+    SourceTable = "OVHP Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout { area(Content) { field(Id; Rec.Id) { ApplicationArea = All; } } }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Refresh)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Armed := true;
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        M: Option;
+        Seen: Text;
+    begin
+        if Armed then begin
+            M := 1;
+            OnUpdateRead(M, Seen);
+        end;
+    end;
+
+    var
+        Armed: Boolean;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnUpdateRead(var Value: Option P,Q,R; var Seen: Text)
+    begin
+    end;
+}
+
+codeunit 79082 "OVHP N Round 3 Subscribers"
+{
+    [EventSubscriber(ObjectType::Page, Page::"OVHP N Lookup Card", 'OnLookupRead', '', false, false)]
+    local procedure LookupRead(var Value: Option P,Q,R; var Seen: Text)
+    begin
+        Seen := Format(Value);
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"OVHP N Update Card", 'OnUpdateRead', '', false, false)]
+    local procedure UpdateRead(var Value: Option P,Q,R; var Seen: Text)
+    begin
+        Seen := Format(Value);
+    end;
+}
+
 codeunit 79050 "OVHP N Page Global"
 {
     Subtype = Test;
@@ -2113,5 +2211,235 @@ codeunit 79079 "OVHP N Run Without Record"
         Card.Trap();
         Page.Run(Page::"OVHP Card");
         Card.Close();
+    end;
+}
+
+codeunit 79083 "OVHP N New Then View"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OpenNewThenViewThenLocalProcedureFromAction_Refused()
+    var
+        Row: Record "OVHP Row";
+        ACard: TestPage "OVHP Action Card";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        ACard.OpenNew();
+        ACard.View().Invoke();
+        ACard.Raise.Invoke();
+        ACard.Close();
+    end;
+}
+
+codeunit 79084 "OVHP N View Then Edit"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OpenViewThenEditThenLocalProcedureFromAction_Refused()
+    var
+        Row: Record "OVHP Row";
+        ACard: TestPage "OVHP Action Card";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        ACard.OpenView();
+        ACard.Edit().Invoke();
+        ACard.Raise.Invoke();
+        ACard.Close();
+    end;
+}
+
+codeunit 79085 "OVHP N Lookup In Open"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LookupModeSetInOnOpenPage_Refused()
+    var
+        Row: Record "OVHP Row";
+        LCard: TestPage "OVHP N Lookup Card";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        LCard.OpenView();
+        LCard.Close();
+    end;
+}
+
+codeunit 79086 "OVHP N Action Edit"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LocalProcedureFromActionOnOpenEdit_Refused()
+    var
+        Row: Record "OVHP Row";
+        ACard: TestPage "OVHP Action Card";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        ACard.OpenEdit();
+        ACard.Raise.Invoke();
+        ACard.Close();
+    end;
+}
+
+codeunit 79087 "OVHP N Variable Ran"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('CardRun')]
+    procedure GlobalProcedureOnAVariableWhoseRunClosed_Refused()
+    var
+        Row: Record "OVHP Row";
+        CardPage: Page "OVHP Card";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        CardPage.Run();
+        CardPage.RaiseAll();
+    end;
+
+    [PageHandler]
+    procedure CardRun(var Card: TestPage "OVHP Card")
+    begin
+    end;
+}
+
+codeunit 79088 "OVHP N Variable Table View"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure GlobalProcedureOnAVariableWithSetTableView_Refused()
+    var
+        Row: Record "OVHP Row";
+        CardPage: Page "OVHP Card";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        CardPage.SetTableView(Row);
+        CardPage.RaiseAll();
+    end;
+}
+
+codeunit 79089 "OVHP N Last"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OnAfterGetRecordAfterLast_Refused()
+    var
+        Row: Record "OVHP Row";
+        Card: TestPage "OVHP Manual Card";
+        Manual: Codeunit "OVHP Manual Card Subscribers";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        BindSubscription(Manual);
+        Card.OpenView();
+        Card.Last();
+        Card.Close();
+    end;
+}
+
+codeunit 79090 "OVHP N Previous"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OnAfterGetRecordAfterPrevious_Refused()
+    var
+        Row: Record "OVHP Row";
+        Card: TestPage "OVHP Manual Card";
+        Manual: Codeunit "OVHP Manual Card Subscribers";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        BindSubscription(Manual);
+        Card.OpenView();
+        Card.Last();
+        Card.Previous();
+        Card.Close();
+    end;
+}
+
+codeunit 79091 "OVHP N GoToKey"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OnAfterGetRecordAfterGoToKey_Refused()
+    var
+        Row: Record "OVHP Row";
+        Card: TestPage "OVHP Manual Card";
+        Manual: Codeunit "OVHP Manual Card Subscribers";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        BindSubscription(Manual);
+        Card.OpenView();
+        Card.GoToKey(2);
+        Card.Close();
+    end;
+}
+
+codeunit 79092 "OVHP N Filter"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OnAfterGetRecordAfterTestPageFilter_Refused()
+    var
+        Row: Record "OVHP Row";
+        Card: TestPage "OVHP Manual Card";
+        Manual: Codeunit "OVHP Manual Card Subscribers";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        Card.OpenView();
+        Card.Filter.SetFilter(Id, '2');
+        Card.Close();
+    end;
+}
+
+codeunit 79093 "OVHP N Update"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OnAfterGetRecordAfterCurrPageUpdate_Refused()
+    var
+        Row: Record "OVHP Row";
+        UCard: TestPage "OVHP N Update Card";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        UCard.OpenView();
+        UCard.Refresh.Invoke();
+        UCard.Close();
     end;
 }
