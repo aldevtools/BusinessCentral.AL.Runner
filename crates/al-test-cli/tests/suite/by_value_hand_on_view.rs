@@ -5,6 +5,9 @@
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
+/// The refusal of two handlers of one kind on a test method.
+const NOT_RUN_HANDLERS: &str = "are both Confirm handlers";
+
 const HAND_ON: &str = r##"
 table 50180 "HV Row"
 {
@@ -33,6 +36,21 @@ table 50180 "HV Row"
             begin
                 TestField(Code2);
                 Check(Rec);
+            end;
+        }
+        field(7; Code3; Code[10])
+        {
+            trigger OnValidate()
+            begin
+                Check(xRec);
+            end;
+        }
+        field(8; Code4; Code[10])
+        {
+            trigger OnValidate()
+            begin
+                if Confirm('Change?') then
+                    Check(Rec);
             end;
         }
     }
@@ -439,6 +457,85 @@ codeunit 50184 "HV Test"
         ExpectLogged('f={} n=3 key=Doc,Line No. asc=Yes');
     end;
 
+    // xRec handed on from the field's own OnValidate (probe cell R02 of runner issue 8973, assumption `by-value-hand-on-view`).
+    [Test]
+    procedure A_XRecHandOn_Flagged()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Validate(Code3, 'X');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    [HandlerFunctions('Confirm')]
+    [Scope('OnPrem')]
+    procedure A_HandlerAndScope_Flagged()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Validate(Code4, 'X');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    [HandlerFunctions('Confirm,Confirm2')]
+    procedure A_TwoHandlers_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Validate(Code4, 'X');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    [HandlerFunctions('Confirm')]
+    [TransactionModel(TransactionModel::AutoCommit)]
+    procedure A_OtherTestAttribute_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.Validate(Code4, 'X');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [Test]
+    procedure A_TestFieldFromTestCodeunit_Refused()
+    var
+        R: Record "HV Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        R.FindFirst();
+        R.TestField(Id);
+        R.Validate(Code, 'X');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
+    end;
+
+    [ConfirmHandler]
+    procedure Confirm(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+
+    [ConfirmHandler]
+    procedure Confirm2(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+
     // Group A, measured: a declared secondary key descending (A_Validate_Proc_SecondaryKeyDescending).
     [Test]
     procedure A_SecondaryKeyDescending_Flagged()
@@ -643,9 +740,10 @@ codeunit 50184 "HV Test"
         P.OK().Invoke();
     end;
 
-    // TestField on Rec in the OnValidate before the hand-on (table 7501 Value, SCM 137413): no cell runs a record method there.
+    // TestField(Field) on Rec in the field's own OnValidate before the hand-on (table 7501 Value, SCM 137413): served, see the
+    // assumption `by-value-hand-on-view` (local probe cells R01 to R06).
     [Test]
-    procedure A_TestFieldInTrigger_Refused()
+    procedure A_TestFieldInTrigger_Flagged()
     var
         R: Record "HV Row";
     begin
@@ -653,7 +751,7 @@ codeunit 50184 "HV Test"
         R.SetRange(Status, 0);
         R.FindFirst();
         R.Validate(Code2, 'X');
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     // A whole record written into the variable after its read: no cell has one.
@@ -672,9 +770,10 @@ codeunit 50184 "HV Test"
         ExpectLogged('');
     end;
 
-    // A page's Rec on a new line, validated from a TestPage field (SCM 137413 drilldown tests): no cell measures it.
+    // A list page opened by Page.Run(Id, Rec) and trapped, a new line validated from a TestPage field (SCM 137413 drilldown
+    // tests): served for the pinned page shape (assumption `by-value-hand-on-view`, A2).
     [Test]
-    procedure A_PageNewLine_SetValue_Refused()
+    procedure A_PageNewLine_SetValue_Flagged()
     var
         R: Record "HV Row";
         Rows: TestPage "HV Rows";
@@ -685,7 +784,7 @@ codeunit 50184 "HV Test"
         Page.Run(Page::"HV Rows", R);
         Rows.New();
         Rows.Code.SetValue('X');
-        ExpectLogged('');
+        ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
     [Test]
@@ -793,6 +892,11 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
     let want = [
         ("A_CallOwn_Group0_Flagged", PASS, true),
         ("A_SecondaryKeyDescending_Flagged", PASS, true),
+        ("A_XRecHandOn_Flagged", PASS, true),
+        ("A_HandlerAndScope_Flagged", PASS, true),
+        ("A_TwoHandlers_Refused", NOT_RUN_HANDLERS, false),
+        ("A_OtherTestAttribute_Refused", VIEW_REFUSED, false),
+        ("A_TestFieldFromTestCodeunit_Refused", VIEW_REFUSED, false),
         ("A_TryFunctionCaller_Refused", VIEW_REFUSED, false),
         ("A_TryFunctionCallee_Refused", VIEW_REFUSED, false),
         ("E_TryFunctionCaller_Refused", VIEW_REFUSED, false),
@@ -804,7 +908,7 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_Insert_Group0FindFirst_Flagged", PASS, true),
         ("A_InitAfterRead_Validate_Refused", VIEW_REFUSED, false),
         ("A_InitAfterRead_Insert_Refused", VIEW_REFUSED, false),
-        ("A_PageNewLine_SetValue_Refused", VIEW_REFUSED, false),
+        ("A_PageNewLine_SetValue_Flagged", PASS, true),
         ("A_ReadInSubscriber_Validate_Refused", VIEW_REFUSED, false),
         ("A_ValidateInSubscriber_Refused", VIEW_REFUSED, false),
         ("A_CallOwnInSubscriber_Refused", VIEW_REFUSED, false),
@@ -817,7 +921,7 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
         ("A_ValidateInOtherCodeunit_Refused", VIEW_REFUSED, false),
         ("A_ValidateInModalPageHandler_Refused", VIEW_REFUSED, false),
         ("A_AssignAfterRead_Validate_Refused", VIEW_REFUSED, false),
-        ("A_TestFieldInTrigger_Refused", VIEW_REFUSED, false),
+        ("A_TestFieldInTrigger_Flagged", PASS, true),
         ("A_MarkedOnly_Refused", VIEW_REFUSED, false),
         ("E_Table_Group0_Flagged", PASS, true),
         ("E_Table_SecondaryKeyDescending_Flagged", PASS, true),

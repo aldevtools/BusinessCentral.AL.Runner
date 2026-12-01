@@ -183,6 +183,7 @@ impl Session {
                 action_props: Some(&[]),
                 part_props: Some(&["visible"]),
                 table_triggers: &[],
+                action_groups: false,
             },
         )?;
         let mut parts = kinds(ir::ControlKind::Part);
@@ -339,6 +340,7 @@ impl Session {
                     action_props: None,
                     part_props: None,
                     table_triggers: &[],
+                    action_groups: false,
                 },
             )
             .is_ok_and(|is| is);

@@ -1921,6 +1921,7 @@ impl Session {
             action_props: Some(&[]),
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         const OPEN_PAGE_ONLY: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
             triggers: &["onopenpage"],
@@ -1928,6 +1929,7 @@ impl Session {
             // The page of cells `R04` and `R05` of probe3 has the action of Base Application's page 7501 (`RunObject`,
             // `RunPageLink` on two fields, a promoted action reference): the readings equal those of the page without it.
             action_props: Some(&["runpagelink"]),
+            action_groups: true,
             ..NO_CODE
         };
         let trapped_static = {
@@ -1957,6 +1959,7 @@ impl Session {
             action_props: None,
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         matches!(
             Self::test_calls_all_succeeded(st).as_deref(),
