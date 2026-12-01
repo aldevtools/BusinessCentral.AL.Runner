@@ -1,0 +1,4 @@
+# key	entry
+# No row: a caller or callee with an attribute keeps main's answer (review round 5 of PR 9775).
+NB HV5 A_CallOwn_Control::A_CallOwn_Control	ASSUMED by-value-hand-on-view (corpus PR 1604 A_OwnProcedure_Proc_Group0FindFirst, control: CallOwn without attributes)
+NB HV5 E_Table_Control::E_Table_Control	ASSUMED by-value-hand-on-view (corpus PR 1604 E_OwnProcedure_Proc_Group0Init, control: ApplyLocal and GetNext without attributes)

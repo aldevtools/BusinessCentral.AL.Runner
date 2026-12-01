@@ -786,6 +786,7 @@ impl Session {
             // Group A of corpus PRs 1604 and 1729: Rec handed to a procedure of its own table on the caller's instance.
             (Dispatch::Direct, ObjKind::Table)
                 if own_table
+                    && self.hand_on_routines_plain(call)
                     && self.own_rec_hand_on(call, source)
                     && self.hand_on_view(&source.borrow(), HandOn::OwnRec) =>
             {
@@ -795,6 +796,7 @@ impl Session {
             (Dispatch::Direct, kind @ (ObjKind::Table | ObjKind::TableExtension))
                 if !own_table
                     && call.origin(index) == ArgOrigin::OwnLocal
+                    && self.hand_on_routines_plain(call)
                     && self.hand_on_view(&source.borrow(), HandOn::OtherRec(kind)) =>
             {
                 Some(Evidence::Assumed(Assumption::ByValueHandOnView))
@@ -842,6 +844,17 @@ impl Session {
     pub(crate) fn test_codeunit_code_at(&self, back: usize) -> bool {
         let i = self.frames.len().checked_sub(back + 1);
         i.is_some_and(|i| self.only_test_codeunit_frames(self.frames[i], back))
+    }
+
+    /// Whether the caller's routine and the callee's routine of a group A or E hand-on declare no attributes, as every
+    /// routine of the cells does (corpus PR 1604, open, record/filters/ByValueHandOnView.al: callers `CallOwn` :121 and
+    /// `ApplyLines` :199, callees `CheckValue` :130 and `CheckValueRec` :136; corpus PR 1729, open:
+    /// ByValueOwnTableOtherRecView.al `ApplyLines` :49, `ApplyGlobal` :69, `GetNextLineNo` :85, `ExtApplyLines` :118,
+    /// `ExtNextLineNo` :134, ByValueTriggerOwnProcView.al `CheckUnique` :80, `CheckOne` :91, `ExtCheck` :120). A trigger
+    /// declares none. `[TryFunction]` or another attribute on either keeps main's answer (review of PR 9775, round 5).
+    fn hand_on_routines_plain(&self, call: &ByValueCall) -> bool {
+        let callee = &self.engine.program.objects[call.callee].routines[call.routine];
+        callee.attributes.is_empty() && self.frame_back(0).is_some_and(|(_, r, _)| r.attributes.is_empty())
     }
 
     /// Whether `source` is Rec of the caller, handed to a procedure of the caller's own table on the caller's own instance
