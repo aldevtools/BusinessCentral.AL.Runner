@@ -1,0 +1,305 @@
+//! Compile errors of interface lists and implementations (al-runner issue 9865, assumption `interface-multi-extends`).
+//!
+//! An interface extends a list of interfaces (`interface "IBoth" extends "IFirst", "ISecond"`). alc 18 on the symbols of BC
+//! 27, 28 and 29 (runtime 16.1, 17.1, 18.0; corpus probe of the assumption, must-not-compile cases of its corpus pull
+//! request) rejects, for a list of one or more bases:
+//! - AL0185 `Interface 'X' is missing`: a base no app declares, or a base that is not an interface (a codeunit);
+//! - AL0587 `'X' is already listed in the interface list.`: a base named twice in one list;
+//! - AL0852 `Interface 'A' cannot extend interface B since it causes a circular reference.`: a base that reaches the
+//!   interface again, itself included (one diagnostic per interface of the cycle);
+//! - AL0867 `The method 'M' is already declared in the interface 'B' ...`: the interface declares a procedure of the name and
+//!   the parameter types of one any of its bases (also through a base of a base) declares;
+//! - AL0868 `The method 'M' from this interface is already declared in the interface 'B' ... It will not be possible to
+//!   invoke this method via this interface.`: two bases that are not one the base of the other declare a procedure of one
+//!   name and one list of parameter types (the return type does not matter); one diagnostic per direct base that
+//!   declares it itself; the same interface reached twice (a diamond) and the same name with other parameter types compile;
+//! - AL0301 `A list must end with a member; not a separator ,.`: a comma after the last base.
+//!
+//! And for a codeunit that `implements` an interface:
+//! - AL0582 `'C' does not implement the interface member 'I.M'.`: a procedure of the interface or of one it extends, without
+//!   a body, that the codeunit does not declare as a plain procedure of the same shape. The member is named with the
+//!   interface the codeunit lists. A procedure that is `local`, has a `Scope` attribute or is a `TryFunction` does not
+//!   count (must-not-compile 0050, 1377, 1384, 0322, 0323, 1768 of the corpus; the multi-base cases are in the corpus pull
+//!   request of the assumption). Two shapes differ for certain: another parameter count, `var` or `temporary`, and another
+//!   plain scalar type (`Integer`, `Text`, ...) of a parameter or of the return value. Any other difference of
+//!   spelling is no difference (not measured: it keeps compiling).
+//!
+//! Only interfaces and codeunits of the workspace apps are judged; an interface of a dependency has no source here.
+
+use super::{offset_of, push};
+use crate::workspace::{Diagnostic, ObjKind, Resolution, Workspace};
+use al_builtins::assumptions::Assumption;
+use al_syntax::{SyntaxKind, ast};
+
+/// The diagnostics of interface or codeunit `oi` (see the module).
+pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+    match ws.objects[oi].kind {
+        ObjKind::Interface => interface(ws, oi, obj, out),
+        ObjKind::Codeunit => implementations(ws, oi, out),
+        _ => {}
+    }
+}
+
+/// A procedure as the interface rules compare it: its lower-case name, the parameter types as text without blanks, in
+/// lower case, and whether it has a body.
+#[derive(Clone, PartialEq)]
+struct Sig {
+    name: String,
+    declared_as: String,
+    params: Vec<String>,
+}
+
+fn type_key(t: Option<ast::TypeRef>) -> String {
+    t.map(|t| {
+        t.syntax()
+            .text()
+            .to_string()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_lowercase()
+    })
+    .unwrap_or_default()
+}
+
+fn signatures(ws: &Workspace, i: usize) -> Vec<Sig> {
+    ast::routines_in(ws.object_ast(i).syntax())
+        .into_iter()
+        .map(|r| Sig {
+            name: r.name().to_lowercase(),
+            declared_as: r.name(),
+            params: r.params().map(|p| type_key(p.type_ref())).collect(),
+        })
+        .collect()
+}
+
+/// The assumption the interface rules rest on (every shape measured is a multi-base one or the single-base redeclaration
+/// of the same corpus pull request).
+const RESTS_ON: Assumption = Assumption::InterfaceMultiExtends;
+
+fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+    let _ = RESTS_ON;
+    let file = ws.objects[oi].file;
+    let at = offset_of(obj.syntax());
+    let own = ws.objects[oi].name.clone();
+    if trailing_comma(obj) {
+        // alc points at the comma; the parser rejects the file too.
+        push(out, ws, file, at, "AL0301", "A list must end with a member; not a separator ,.".into());
+    }
+    let names = obj.extends_all_parts();
+    let mut seen: Vec<usize> = Vec::new();
+    let mut direct: Vec<usize> = Vec::new();
+    for parts in &names {
+        let shown = parts.join(".");
+        match ws.resolve_ref(file, ObjKind::Interface, parts) {
+            Resolution::Found(b) => {
+                if seen.contains(&b) {
+                    push(
+                        out,
+                        ws,
+                        file,
+                        at,
+                        "AL0587",
+                        format!("'{}' is already listed in the interface list.", ws.objects[b].name),
+                    );
+                    continue;
+                }
+                seen.push(b);
+                direct.push(b);
+                if b == oi || ws.interface_bases(b).contains(&oi) {
+                    push(
+                        out,
+                        ws,
+                        file,
+                        at,
+                        "AL0852",
+                        format!(
+                            "Interface '{own}' cannot extend interface {} since it causes a circular reference.",
+                            ws.objects[b].name
+                        ),
+                    );
+                }
+            }
+            // A name of another kind of object (a codeunit) is certain; a name nobody declares is judged only where no
+            // dependency app is absent (`names_object`).
+            Resolution::Missing if !ws.names_object(file, ObjKind::Interface, parts) || names_other_kind(ws, file, parts) => {
+                push(out, ws, file, at, "AL0185", format!("Interface '{shown}' is missing"));
+            }
+            _ => {}
+        }
+    }
+    // The members: only when every interface involved has source in the workspace.
+    let mut closure: Vec<usize> = direct.clone();
+    for &b in &direct {
+        for x in ws.interface_bases(b) {
+            if !closure.contains(&x) {
+                closure.push(x);
+            }
+        }
+    }
+    if closure.contains(&oi) || closure.iter().any(|&i| ws.is_dependency(i)) {
+        return;
+    }
+    redeclared(ws, oi, &closure, at, out);
+    same_in_two_bases(ws, oi, &direct, &closure, at, out);
+}
+
+/// AL0867: a procedure of interface `oi` that an interface of `closure` declares with the same name and parameter types.
+fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut Vec<Diagnostic>) {
+    let file = ws.objects[oi].file;
+    for mine in signatures(ws, oi) {
+        let hit = closure
+            .iter()
+            .find(|&&b| signatures(ws, b).iter().any(|s| s.name == mine.name && s.params == mine.params));
+        if let Some(&b) = hit {
+            push(
+                out,
+                ws,
+                file,
+                at,
+                "AL0867",
+                format!(
+                    "The method '{}' is already declared in the interface '{}' in the extension '{}'.",
+                    mine.declared_as,
+                    ws.objects[b].name,
+                    ws.apps[ws.objects[oi].app].name
+                ),
+            );
+        }
+    }
+}
+
+/// AL0868, one diagnostic per direct base that declares a procedure itself that an interface of `closure` that is no base of
+/// it and not it declares in the same name and parameter types.
+fn same_in_two_bases(ws: &Workspace, oi: usize, direct: &[usize], closure: &[usize], at: usize, out: &mut Vec<Diagnostic>) {
+    let file = ws.objects[oi].file;
+    for &d in direct {
+        let bases_of_d = ws.interface_bases(d);
+        let conflict = signatures(ws, d).into_iter().find_map(|s| {
+            closure.iter().copied().find(|&e| {
+                e != d
+                    && !bases_of_d.contains(&e)
+                    && !ws.interface_bases(e).contains(&d)
+                    && signatures(ws, e).iter().any(|t| t.name == s.name && t.params == s.params)
+            })
+            .map(|e| (s, e))
+        });
+        if let Some((s, _)) = conflict {
+            push(
+                out,
+                ws,
+                file,
+                at,
+                "AL0868",
+                format!(
+                    "The method '{}' from this interface is already declared in the interface '{}' in the extension '{}'. It will not be possible to invoke this method via this interface.",
+                    s.declared_as,
+                    ws.objects[d].name,
+                    ws.apps[ws.objects[oi].app].name
+                ),
+            );
+        }
+    }
+}
+
+/// Whether the header of the interface ends its `extends` list with a comma: the last token before the first `{` is a comma.
+fn trailing_comma(obj: &ast::Object) -> bool {
+    let mut last = None;
+    let mut extends = false;
+    for t in obj
+        .syntax()
+        .descendants_with_tokens()
+        .filter_map(|e| e.into_token())
+        .filter(|t| !t.kind().is_trivia())
+    {
+        if t.kind() == SyntaxKind::LBrace {
+            break;
+        }
+        extends |= t.text().eq_ignore_ascii_case("extends");
+        last = Some(t);
+    }
+    extends && last.is_some_and(|t| t.kind() == SyntaxKind::Comma)
+}
+
+/// AL0582 for the interfaces codeunit `oi` implements (see the module).
+fn implementations(ws: &Workspace, oi: usize, out: &mut Vec<Diagnostic>) {
+    let file = ws.objects[oi].file;
+    let obj = ws.object_ast(oi);
+    let routines = ast::routines_in(obj.syntax());
+    for parts in &ws.objects[oi].implements {
+        let Resolution::Found(i) = ws.resolve_ref(file, ObjKind::Interface, parts) else {
+            continue;
+        };
+        let family: Vec<usize> = std::iter::once(i).chain(ws.interface_bases(i)).collect();
+        if family.iter().any(|&j| ws.is_dependency(j)) {
+            continue;
+        }
+        for &j in &family {
+            for member in ast::routines_in(ws.object_ast(j).syntax()) {
+                if member.body().is_some() || routines.iter().any(|r| r.name().eq_ignore_ascii_case(&member.name()) && counts_as(r, &member)) {
+                    continue;
+                }
+                push(
+                    out,
+                    ws,
+                    file,
+                    offset_of(obj.syntax()),
+                    "AL0582",
+                    format!(
+                        "'{}' does not implement the interface member '{}.{}'.",
+                        ws.objects[oi].name,
+                        ws.objects[i].name,
+                        member.name()
+                    ),
+                );
+            }
+        }
+    }
+}
+
+/// Whether procedure `r` of a codeunit implements interface procedure `member` of its name: a plain procedure without a
+/// shape that differs for certain (see the module).
+fn counts_as(r: &ast::Routine, member: &ast::Routine) -> bool {
+    let plain = !r.is_local()
+        && r.attributes()
+            .all(|a| !a.name().eq_ignore_ascii_case("Scope") && !a.name().eq_ignore_ascii_case("TryFunction"));
+    plain && !differs_for_certain(r, member)
+}
+
+fn differs_for_certain(r: &ast::Routine, member: &ast::Routine) -> bool {
+    let (a, b): (Vec<_>, Vec<_>) = (r.params().collect(), member.params().collect());
+    if a.len() != b.len() {
+        return true;
+    }
+    let temporary = |p: &ast::Param| type_key(p.type_ref()).ends_with("temporary");
+    if a.iter().zip(&b).any(|(x, y)| x.is_var() != y.is_var() || temporary(x) != temporary(y)) {
+        return true;
+    }
+    let scalar = |t: Option<ast::TypeRef>| {
+        let k = type_key(t);
+        let base = k.split('[').next().unwrap_or("").to_string();
+        const SCALARS: [&str; 14] = [
+            "integer", "text", "code", "boolean", "decimal", "date", "time", "datetime", "biginteger", "guid", "char",
+            "byte", "duration", "option",
+        ];
+        SCALARS.contains(&base.as_str()).then_some(base)
+    };
+    let known_other = |x: Option<ast::TypeRef>, y: Option<ast::TypeRef>| match (scalar(x), scalar(y)) {
+        (Some(p), Some(q)) => p != q,
+        _ => false,
+    };
+    a.iter().zip(&b).any(|(x, y)| known_other(x.type_ref(), y.type_ref()))
+        || match (r.return_type(), member.return_type()) {
+            (None, None) => false,
+            (Some(x), Some(y)) => known_other(Some(x), Some(y)),
+            _ => true,
+        }
+}
+
+/// Whether `parts` names a codeunit, table, page, report, query, xmlport or enum that `file` sees.
+fn names_other_kind(ws: &Workspace, file: usize, parts: &[String]) -> bool {
+    use ObjKind::*;
+    [Codeunit, Table, Page, Report, Query, XmlPort, Enum]
+        .into_iter()
+        .any(|k| matches!(ws.resolve_ref(file, k, parts), Resolution::Found(_)))
+}

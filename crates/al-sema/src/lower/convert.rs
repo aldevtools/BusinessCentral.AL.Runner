@@ -248,6 +248,13 @@ impl<'a> Lowerer<'a> {
         })
     }
 
+    /// Marks the flagged pass of assumption `interface-multi-extends` when interface `iface` is one of its shapes.
+    pub(crate) fn mark_multi_extends(&self, iface: usize) {
+        if self.ws.interface_multi_extends(iface) {
+            self.assume(al_builtins::assumptions::Assumption::InterfaceMultiExtends);
+        }
+    }
+
     /// Whether codeunit `cu` implements interface `iface`: it lists `iface`, or an interface that
     /// extends it, after `implements` (codeunits/TestInterfaceRuntimeContracts.al:
     /// Interface_ExtendedInterface_IsAndAs: a codeunit that implements `Probe IBar` answers a call
@@ -687,11 +694,13 @@ impl<'a> Lowerer<'a> {
         };
         let iface = iface as usize;
         let iname = &self.ws.objects[iface].name;
+        self.mark_multi_extends(iface);
         match src {
             // The same interface, or one it extends: the value is the same instance
             // (codeunits/TestInterfaceRuntimeContracts.al:Interface_ExtendedInterface_IsAndAs).
             Ty::Object(ObjKind::Interface, n) => {
                 let from = self.resolve_obj(ObjKind::Interface, n)?;
+                self.mark_multi_extends(from);
                 if from != iface && !self.ws.interface_bases(from).contains(&iface) {
                     return Err(format!(
                         "interface \"{}\" into interface \"{iname}\", which it does not extend",
@@ -777,6 +786,12 @@ impl<'a> Lowerer<'a> {
         }
         let name = crate::check::type_name_text(&kids[1]);
         let iface = self.resolve_obj(ObjKind::Interface, &name)?;
+        self.mark_multi_extends(iface);
+        if let Ty::Object(ObjKind::Interface, from) = self.ty_ref(&kids[0]) {
+            let from = from.clone();
+            let from = self.resolve_obj(ObjKind::Interface, &from)?;
+            self.mark_multi_extends(from);
+        }
         let objects: Vec<u32> = self.implementers(iface).iter().map(|&cu| cu as u32).collect();
         let value = Box::new(self.expr(&kids[0])?);
         let at = self.expansion(super::localize::Expanded::InterfaceTest {
@@ -822,6 +837,7 @@ impl<'a> Lowerer<'a> {
         // A bare call of a member in a default body of the same interface runs that member of the
         // implementing instance the body runs on (codeunits/CwDefaultInterfaceMethods.al:30-33, `Chain`
         // calls `Req`; :138, 'default chain of inherit req').
+        self.mark_multi_extends(iface);
         let in_default_body = receiver.is_none() && self.oi == iface;
         // `this.Member(..)` there (the `this` receiver is dropped by `call`) does the same: it calls the implementing
         // codeunit's member, its override of another default member, and picks an overload by its arguments
@@ -829,6 +845,11 @@ impl<'a> Lowerer<'a> {
         if let Some(receiver) = receiver {
             if !matches!(self.ty_ref(receiver), Ty::Object(ObjKind::Interface, _)) {
                 return Err("an interface procedure called on something that is not an interface variable".into());
+            }
+            if let Ty::Object(ObjKind::Interface, n) = self.ty_ref(receiver) {
+                let n = n.clone();
+                let from = self.resolve_obj(ObjKind::Interface, &n)?;
+                self.mark_multi_extends(from);
             }
         } else if !in_default_body {
             return Err("an interface procedure called without a receiver is not lowered yet".into());

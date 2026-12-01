@@ -2640,6 +2640,7 @@ fn lowered_bodies_stay_compact_until_read() {
 
 mod do_name;
 mod link_not_blank;
+mod interface_multi_extends;
 mod namespaced_receiver;
 mod own_caption;
 mod report_column_source;

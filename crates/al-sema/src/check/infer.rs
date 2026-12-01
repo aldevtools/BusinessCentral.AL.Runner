@@ -603,6 +603,70 @@ impl<'a> Checker<'a> {
         );
     }
 
+    /// AL0122 (assumption `interface-multi-extends`; alc 18 on BC 27, 28 and 29): an interface variable is assigned to an
+    /// interface variable of an interface that is neither it nor one of its bases, where one of the two has a family with a
+    /// base list of two or more (the interface assigned to a base, also a base of a base or a diamond's top, compiles).
+    /// The compile matrix does not judge two interfaces, so `check/object.rs` calls this for every `:=` of two.
+    pub(crate) fn al_interface_to_interface(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty, source: &Ty) {
+        let (Ty::Object(ObjKind::Interface, tname), Ty::Object(ObjKind::Interface, sname)) = (target, source) else {
+            return;
+        };
+        let (target, source) = ((target, &tname[..]), (source, &sname[..]));
+        if rhs.kind() != SyntaxKind::NameRef || self.ws.is_dependency(sc.oi) {
+            return;
+        }
+        let (Some(ti), Some(si)) = (
+            self.resolve(sc, ObjKind::Interface, target.1),
+            self.resolve(sc, ObjKind::Interface, source.1),
+        ) else {
+            return;
+        };
+        if ti == si
+            || self.ws.interface_bases(si).contains(&ti)
+            || !(self.ws.interface_multi_extends(ti) || self.ws.interface_multi_extends(si))
+        {
+            return;
+        }
+        self.diag(
+            sc,
+            rhs,
+            "AL0122",
+            format!(
+                "Cannot implicitly convert type '{}' to '{}'",
+                capitalized_kind(source.0),
+                capitalized_kind(target.0)
+            ),
+        );
+    }
+
+    /// AL0132 (assumption `interface-multi-extends`): `V.Name(...)` on an interface variable whose interface and the interfaces
+    /// it extends declare no procedure `Name`, where its family has a base list of two or more (a procedure of a sibling base
+    /// is not a member of it). An interface of a dependency app is not judged.
+    pub(crate) fn al_unknown_interface_member(&mut self, sc: &Scope, node: &SyntaxNode, base: &Ty, name: &str) {
+        let Ty::Object(ObjKind::Interface, iname) = base else {
+            return;
+        };
+        let Some(ii) = self.resolve(sc, ObjKind::Interface, iname) else {
+            return;
+        };
+        if self.ws.is_dependency(sc.oi)
+            || self.ws.is_dependency(ii)
+            || !self.ws.interface_multi_extends(ii)
+            || std::iter::once(ii)
+                .chain(self.ws.interface_bases(ii))
+                .any(|k| self.ws.is_dependency(k) || !self.members[k].procedures_named(name).is_empty())
+        {
+            return;
+        }
+        let shown = crate::alcodes::quoted_if_needed(&self.ws.objects[ii].name);
+        self.diag(
+            sc,
+            node,
+            "AL0132",
+            format!("'Interface {shown}' does not contain a definition for '{name}'"),
+        );
+    }
+
     /// AL0161 (corpus must-not-compile 0356, 0358, 0359): `C.Name` on a codeunit variable of another codeunit, where `Name`
     /// is only declared `local` or is a global variable (never reachable through a variable).
     /// A member of a test page that is itself the receiver of another member: the control of that name (see `infer`).
@@ -1874,6 +1938,7 @@ impl<'a> Checker<'a> {
                         self.al_unknown_member(sc, node, &kids[0], &base_ty, &mname);
                         // alc reports it at the member name (issue 5917: `(10,18)` for `Logic.NoSuch(1, 1)`).
                         self.al_unknown_codeunit_member(sc, kids.get(1).unwrap_or(node), &base_ty, &mname);
+                        self.al_unknown_interface_member(sc, kids.get(1).unwrap_or(node), &base_ty, &mname);
                         E::Val(Ty::Unknown)
                     }
                 }

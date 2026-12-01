@@ -33,6 +33,26 @@ use al_syntax::{SyntaxKind, SyntaxNode, ast};
 /// The AL codes this front end reports, with what each one covers.
 pub const IMPLEMENTED: &[(&str, &str)] = &[
     (
+        "AL0582",
+        "a codeunit that `implements` an interface and declares no plain procedure of a body-less member's name and shape: the member of the interface or of an interface it extends; `local`, `Scope` and `TryFunction` procedures do not count; another parameter count, `var`, `temporary` or plain scalar type differs for certain (alcodes/interface_extends.rs; cases 0050, 0322, 0323, 1377, 1384, 1768; assumption `interface-multi-extends` for the lists)",
+    ),
+    (
+        "AL0587",
+        "a base named twice in one `extends` list of an interface (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+    ),
+    (
+        "AL0852",
+        "an interface that extends itself or an interface that reaches it again, one diagnostic per interface of the cycle (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+    ),
+    (
+        "AL0867",
+        "an interface that declares a procedure of the name and parameter types of one of its bases or their bases (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+    ),
+    (
+        "AL0868",
+        "two bases of an interface, neither the base of the other, that declare a procedure of one name and one list of parameter types (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+    ),
+    (
         "AL0202",
         "a table FlowField of type Decimal whose CalcFormula is a count (alcodes/count_flowfield.rs; case 2970)",
     ),
@@ -58,7 +78,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0301",
-        "a trailing comma after a property of a Label declaration, `Label 'L', Locked = true,;` (cases 2330, 2331)",
+        "a trailing comma after a property of a Label declaration, `Label 'L', Locked = true,;` (cases 2330, 2331); a comma after the last name of an interface's `extends` list (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
     ),
     (
         "AL0111",
@@ -242,7 +262,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0185",
-        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); any other missing object is not decided.",
+        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); a base of an interface's `extends` list that no app declares or that is no interface (`interface_extends`: assumption `interface-multi-extends`); any other missing object is not decided.",
     ),
     (
         "AL0240",
@@ -594,6 +614,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         platform_integer_without_using(ws, oi, &obj, &types, &mut out);
         unknown_codeunit_variables(ws, oi, &decls, &mut out);
         enum_variables::check(ws, oi, &decls, &mut out);
+        interface_extends::check(ws, oi, &obj, &mut out);
         test_request_pages_of_no_report(ws, oi, &obj, &mut out);
         ambiguous_dotnet_aliases(ws, oi, &decls, &mut out);
         object_properties(ws, oi, &obj, &mut out);
@@ -2595,6 +2616,7 @@ pub(crate) mod calc_filter_at_sign;
 mod control_visible;
 mod count_flowfield;
 mod enum_variables;
+mod interface_extends;
 mod field_types;
 mod keyword_member_names;
 mod keyword_option_members;

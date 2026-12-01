@@ -869,6 +869,15 @@ impl Workspace {
         out
     }
 
+    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of assumption
+    /// `interface-multi-extends` (a diamond needs two bases too).
+    pub fn interface_multi_extends(&self, i: usize) -> bool {
+        self.interface_family(i)
+            .into_iter()
+            .chain(self.interface_bases(i))
+            .any(|k| self.iface_base.get(&k).is_some_and(|b| b.len() >= 2))
+    }
+
     /// Interface `i` and every interface that extends it, directly or through others.
     pub fn interface_family(&self, i: usize) -> Vec<usize> {
         let mut out = vec![i];
