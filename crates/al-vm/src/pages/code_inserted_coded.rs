@@ -1248,6 +1248,15 @@ pub(super) enum Place {
     PartAction,
 }
 
+/// The type of the global variable named `name` among `globals`, in any case.
+fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
+    let name = name.trim();
+    globals
+        .iter()
+        .find(|g| g.name.eq_ignore_ascii_case(name))
+        .map(|g| &g.ty)
+}
+
 /// Whether `value` is the literal `want`, in any case.
 fn lit(value: &ir::PropVal, want: &str) -> bool {
     matches!(value, ir::PropVal::Lit(v) if v.trim().trim_matches('\'').eq_ignore_ascii_case(want))
@@ -1295,12 +1304,16 @@ impl Session {
 
     /// Whether the cue marks of part page `page` (object `object`) are a combination the cells of
     /// ListNewLineExtraCodeCodedCueGroupPart.al measure, by equality (review of al-runner PR 9708, 2026-11-30 16:28Z): one
-    /// cuegroup, with no property or a Caption, holding one field bound to a page variable that has ApplicationArea only (:1010)
-    /// or ApplicationArea, DrillDown = true, Style = Unfavorable and an OnDrillDown trigger together (:996, :1038); or the
-    /// reporter's two captioned cuegroups of nine and two fields bound to Integer fields of a temporary record, each with a
-    /// Caption, DrillDown = true, Style = Unfavorable, a StyleExpr naming a variable and an OnDrillDown trigger (:1052). Outside a
-    /// cuegroup the three marks come only together, on a page variable (:1024). Style or DrillDown alone, a field of Rec, two
-    /// fields or an action in a cuegroup are the neighbors (CueNeighbors.al).
+    /// cuegroup, with no property or a Caption, holding one field bound to an Integer variable of the page that has
+    /// ApplicationArea only (:1010) or ApplicationArea, DrillDown = true, Style = Unfavorable and an OnDrillDown trigger
+    /// together (:996, :1038); or the reporter's two captioned cuegroups of nine and two fields bound to Integer fields of a
+    /// temporary record, each with a Caption, DrillDown = true, Style = Unfavorable, a StyleExpr naming a Boolean variable of
+    /// the page and an OnDrillDown trigger (:1052); or, with no cuegroup, one field outside it bound to an Integer variable of
+    /// the page with the three marks together (:1024). No other field of the part carries a StyleExpr. Style or DrillDown
+    /// alone, a field of Rec, two fields or an action in a cuegroup are the neighbors (CueNeighbors.al); a StyleExpr on a
+    /// field of Rec or a Text variable, a Decimal cue, two marked fields outside a cuegroup, one next to either cuegroup
+    /// layout, and a StyleExpr on the part's other field keep main's way (CueReviewNeighbors.al; review of al-runner PR 9708
+    /// in merge train 9851, 2026-12-01 06:21Z).
     fn cue_marks_measured(engine: &crate::Engine, object: usize, page: &ir::Page) -> bool {
         let o = &engine.program.objects[object];
         fn names(c: &ir::Control) -> Vec<&str> {
@@ -1312,7 +1325,7 @@ impl Session {
             c.props.iter().all(|(k, v)| match k.as_str() {
                 "drilldown" => lit(v, "true"),
                 "style" => lit(v, "unfavorable"),
-                "styleexpr" => matches!(v, ir::PropVal::Lit(t) if Self::style_name(engine, object, t)),
+                "styleexpr" => matches!(v, ir::PropVal::Lit(t) if global_type(&o.globals, t) == Some(&RtType::Boolean)),
                 _ => matches!(v, ir::PropVal::Lit(_)),
             })
         };
@@ -1320,7 +1333,7 @@ impl Session {
             c.triggers.iter().any(|(n, _)| n == "ondrilldown")
                 && c.triggers.iter().all(|(n, _)| n == "ondrilldown" || n == "__sourceset")
         };
-        let var = |c: &ir::Control| matches!(c.binding, ir::Binding::Var(_));
+        let var = |c: &ir::Control| matches!(c.binding, ir::Binding::Var(g) if o.globals.get(g).is_some_and(|s| s.ty == RtType::Integer));
         let plain = |c: &ir::Control| var(c) && names(c) == ["applicationarea"] && c.triggers.is_empty();
         let drill =
             |c: &ir::Control| var(c) && names(c) == ["applicationarea", "drilldown", "style"] && marks(c) && drills(c);
@@ -1370,11 +1383,22 @@ impl Session {
                 .collect::<Vec<_>>()
         };
         let captioned = |i: usize| names(&page.controls[i]) == ["caption"];
-        let bare = page
+        let outside: Vec<&ir::Control> = page
             .controls
             .iter()
             .filter(|c| c.kind == ir::ControlKind::Field && !in_cue(c))
-            .all(|c| !c.props.iter().any(|(k, _)| k == "drilldown" || k == "style") || drill(c));
+            .filter(|c| c.props.iter().any(|(k, _)| k == "drilldown" || k == "style"))
+            .collect();
+        let styled_in_cue = page
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Field && c.prop("styleexpr").is_some())
+            .all(in_cue);
+        let bare = match outside.as_slice() {
+            [] => !cues.is_empty(),
+            [c] => cues.is_empty() && drill(c),
+            _ => false,
+        };
         let grouped = match cues.as_slice() {
             [] => true,
             [i] => {
@@ -1394,7 +1418,7 @@ impl Session {
             }
             _ => false,
         };
-        bare && grouped
+        styled_in_cue && bare && grouped
     }
 
     /// Whether a field control of part page `page` (object `object`) shows a FlowField or FlowFilter: a field of Rec, or a field
@@ -1565,7 +1589,7 @@ impl Session {
         };
         let text = text.trim();
         let Some(field) = text.strip_prefix("Rec.") else {
-            return o.globals.iter().any(|g| g.name.eq_ignore_ascii_case(text));
+            return global_type(&o.globals, text).is_some();
         };
         let field = field.trim().trim_matches('"');
         let Some((_, source)) = o.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case("SourceTable")) else {

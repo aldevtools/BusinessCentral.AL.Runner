@@ -21,6 +21,9 @@ const REVIEW: &str = include_str!("../../../../tests/neighbors/9655-cue-group-pa
 /// The neighbors the second review of PR 9708 asks for, each with BC's answer (BC 29.1).
 const CUE: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/CueNeighbors.al");
 
+/// The neighbors the review of PR 9708 in merge train 9851 asks for, each with BC's answer (BC 29.1).
+const CUE_REVIEW: &str = include_str!("../../../../tests/neighbors/9655-cue-group-part/src/CueReviewNeighbors.al");
+
 /// Every cell passes, flagged with the new entry: the repro, a plain cue field, the drill-down field outside a cuegroup, a
 /// cuegroup with a Caption, and the reporter's two captioned cuegroups over a temporary record.
 #[test]
@@ -61,25 +64,28 @@ fn issue_9655_cue_group_neighbors() {
 /// 2026-11-30 09:17Z).
 #[test]
 fn issue_9708_review_neighbors_keep_main() {
-    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{REVIEW}"), "LT NZ8 Review Nb Tests");
-    assert_eq!(o.len(), 2);
-    for (name, r, _) in &o {
-        let Outcome::NotRun(why) = r else {
-            panic!("{name}: {r:?}");
-        };
-        assert!(
-            why.starts_with("CurrPage.Update on a page that shows no row"),
-            "{name}: {why}"
-        );
-    }
+    keeps_main(&format!("{PROBE}\n{REVIEW}"), "LT NZ8 Review Nb Tests", 2);
 }
 
 /// Style or DrillDown alone, a field of Rec, two fields and an action in the cuegroup keep main's refusal at the landing's
 /// refresh (review of PR 9708, 2026-11-30 16:28Z).
 #[test]
 fn issue_9708_cue_neighbors_keep_main() {
-    let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{CUE}"), "LT NZ8 Cue Nb Tests");
-    assert_eq!(o.len(), 5);
+    keeps_main(&format!("{PROBE}\n{CUE}"), "LT NZ8 Cue Nb Tests", 5);
+}
+
+/// A StyleExpr on a field of Rec or on a Text variable, a Decimal cue, two marked fields outside a cuegroup, one next to
+/// either cuegroup layout and a StyleExpr on the part's other field keep main's refusal at the landing's refresh (review of PR 9708 in merge train 9851, 2026-12-01
+/// 06:21Z).
+#[test]
+fn issue_9708_train_neighbors_keep_main() {
+    keeps_main(&format!("{PROBE}\n{CUE_REVIEW}"), "LT NZ8 Cue Review Nb Tests", 7);
+}
+
+/// Every test of codeunit `codeunit` in `source`, `count` of them, keeps main's refusal at the landing's refresh.
+fn keeps_main(source: &str, codeunit: &str, count: usize) {
+    let o = super::outside_fb_8712::outcomes(source, codeunit);
+    assert_eq!(o.len(), count, "{codeunit}");
     for (name, r, _) in &o {
         let Outcome::NotRun(why) = r else {
             panic!("{name}: {r:?}");
