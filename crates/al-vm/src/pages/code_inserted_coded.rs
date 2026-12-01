@@ -1363,7 +1363,8 @@ impl Session {
     /// Whether host action property Visible `value` of object `object` is one of the two forms of
     /// ListNewLineExtraCodeCodedActionVisibleJoined.al (corpus pull request 1720, merged at cc583dc5, not pinned yet,
     /// al-runner issues 9731 and 9732; no cell touches the action), over fields of Rec with any constants:
-    /// `(Rec.<enum field> = <value>) and (Rec.<Integer field> <> <number>)`, false on the new line :553 and true :581; `(Rec.<enum field> = <value>) or (Rec.<the same field> = <value>)`,
+    /// `(Rec.<enum field> = <value>) and (Rec.<Integer field> <> <number>)`, false on the new line :553 and true :581;
+    /// `(Rec.<enum field> = <value>) or (Rec.<the same field> = <value>)`,
     /// false :567 and true :595. Three comparisons, an `or` of an enum and an Integer comparison, an `and` of two enum
     /// comparisons and a variable operand keep main's way (the neighbors, review of al-runner PR 9735, 2026-11-30 16:28Z). A page
     /// with such an action runs under `list-new-line-extra-code-coded-joined-visible` from its open on.
