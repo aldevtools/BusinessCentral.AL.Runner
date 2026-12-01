@@ -168,6 +168,7 @@ impl crate::Session {
             tables_inserted,
             locked_tables,
             writes,
+            writers_kept,
             table_writes,
             reads_after_rollback,
             deferred_insert,
@@ -205,7 +206,7 @@ impl crate::Session {
                 table_writes,
                 reads_after_rollback,
             ),
-            (deferred_insert, insert_buffer, row_versions, inconsistent),
+            (deferred_insert, insert_buffer, row_versions, inconsistent, writers_kept),
             (locks, locking_read_tx_unpinned, moment, runner_tx),
         ))
     }

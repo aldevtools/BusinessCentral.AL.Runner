@@ -33,6 +33,7 @@ mod host_tables;
 pub(crate) use host_tables::culture_name;
 mod identity;
 mod ids;
+mod install_reads;
 mod integer;
 mod links;
 pub use links::RECORD_LINK;
@@ -295,6 +296,8 @@ pub(crate) struct Providers {
     media: al_builtins::media::MediaStore,
     /// (subscriber codeunit id, lower-case function) to (object, routine); built on first use.
     event_index: RefCell<Option<EventIndex>>,
+    /// Per provider table read in an install session: its listing and the last read worked out (`install_reads.rs`).
+    install_listed: RefCell<HashMap<Virtual, install_reads::InstallListing>>,
 }
 
 /// Per object index of the engine's program: the provider of that table, if it is a virtual platform table. It depends on
@@ -346,6 +349,7 @@ impl Providers {
             events,
             media,
             event_index: RefCell::new(None),
+            install_listed: RefCell::default(),
         }
     }
 
@@ -888,6 +892,15 @@ pub(crate) fn unknown(t: &TableDef, id: u32, whose: &str) -> Value {
     Value::Unknown(unknown_why(t, id, whose))
 }
 
+/// Sets every stored column of `row` that is no system field and not in `pinned` to [`unknown`] for `whose`.
+pub(crate) fn unknown_unmeasured(t: &TableDef, row: &mut [Value], pinned: &[u32], whose: &str) {
+    for f in &t.fields {
+        if f.stored && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE && !pinned.contains(&f.id) {
+            row[pos(t, f.id)] = unknown(t, f.id, whose);
+        }
+    }
+}
+
 /// The reason [`unknown`] holds, for a provider that shares one among many rows.
 pub(crate) fn unknown_why(t: &TableDef, id: u32, whose: &str) -> Arc<str> {
     format!(
@@ -992,6 +1005,12 @@ impl VirtualTables for Providers {
     }
 
     fn get(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
+        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Key(pk), false)? {
+            return match self.kind(t) {
+                Virtual::FeatureKey => feature_key::get_ignoring_case(&m, t, pk),
+                _ => m.get(t, pk),
+            };
+        }
         match self.kind(t) {
             Virtual::AggregatePermissionSet => self.aggregate(store, cx, t)?.get(t, pk),
             Virtual::MetadataPermission | Virtual::ExpandedPermission | Virtual::Permission => {
@@ -1038,6 +1057,9 @@ impl VirtualTables for Providers {
     }
 
     fn next(&self, store: &MemStore, cx: &AccessContext, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
+        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(scan.filters), false)? {
+            return m.next(t, scan);
+        }
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, scan.filters)?
         {
@@ -1112,6 +1134,9 @@ impl VirtualTables for Providers {
         t: &TableDef,
         filters: &[FieldFilter],
     ) -> Result<usize, StoreError> {
+        if let Some(m) = self.install_listing(store, cx, t, install_reads::Read::Filtered(filters), true)? {
+            return m.count(t, filters);
+        }
         if self.kind(t) == Virtual::TimeZone
             && let Some(m) = host_tables::time_zone_by_id(t, &self.ident, filters)?
         {

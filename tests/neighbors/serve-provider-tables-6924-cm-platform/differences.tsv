@@ -1,0 +1,4 @@
+# key	entry
+# Install code of the app under test: a read that keeps a row of the platform's System app. Round 5 (owner 2026-11-30): head keeps main's answer
+# (provider-tables-in-install-unmeasured), so no test differs. Head's pass carries no mark: the marks of the install code
+# of the app under test are dropped on main and head alike (al-runner issue 8636).

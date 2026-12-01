@@ -124,6 +124,9 @@ pub(crate) struct OpenTx {
     pub(crate) locked_tables: Vec<u32>,
     /// The Record writes to the database store since the last Commit or rollback, in order (`Session::stale_verdict`).
     pub(crate) writes: Vec<TxWrite>,
+    /// A page of the page-with-code shape saved its new line in this transaction (`Session::code_inserted_saved`): from then on
+    /// a Modify keeps its record in `TxWrite::writer_ref`, for `extra_coded_other_row_modified`. Every other write keeps none.
+    pub(crate) writers_kept: bool,
     /// Per table and company, what those writes and LockTable did to it, kept as each is noted, so a load reads it
     /// without a scan of `writes` (`Session::load_version_entry`).
     pub(crate) table_writes: TableWrites,
@@ -459,6 +462,11 @@ pub(crate) struct TxWrite {
     /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
     /// changed (`Session::modified_fields`). Empty for other writes.
     pub(crate) changed: Vec<u32>,
+    /// A single-row Modify of a Record after a page-with-code save (`OpenTx::writers_kept`): the record variable that wrote
+    /// (`Session::note_write`). `WriteBy::writer` is its address, which a later variable may take once it is gone; while this
+    /// Weak lives the allocation stays, so `Weak::ptr_eq` of two entries tells two variables from one
+    /// (`extra_coded_other_row_modified`). `None` for other writes.
+    pub(crate) writer_ref: Option<InsertBuffer>,
 }
 
 /// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).
@@ -845,9 +853,8 @@ pub(crate) struct ReportState {
     /// (`reports/save_trigger_error.rs` `request_page_closed`). Read only as a difference over one SaveAs run: another
     /// report that ran during it leaves the cells' shape.
     pub(crate) reports_started: u64,
-    /// The last SaveAs run the trigger-error gate read (`reports/save_trigger_error.rs`), set anew by each `start_save_run`. It
-    /// stays after the run ends; it is read only while `reports_started` holds the count it expects (plus the one of the
-    /// RunRequestPage under way) and a report trigger runs, which after the run means another report started.
+    /// The SaveAs run in progress, for the RunRequestPage its trigger may run (`reports/save_trigger_error.rs` `save_run`,
+    /// which sets it at the start of the run and clears it when the run ends).
     pub(crate) save_run: Option<SaveRun>,
     /// Report instances a report method ran on (`reports/excel_sheets.rs` `report_call`, after the call): an instance that is
     /// not listed had only procedure calls since it was made, the one instance fact of the measured RunRequestPage.
@@ -985,11 +992,19 @@ pub(crate) struct SaveRun {
     pub(crate) report: usize,
     /// The count of reports started that the run expects: its own report body, and no other.
     pub(crate) expected: u64,
-    /// The report trigger of the SaveAs report that runs a RunRequestPage of the measured shape, until its page closes.
+    /// The report trigger of the SaveAs report that runs a RunRequestPage of a measured shape, until its page closes.
     pub(crate) pending: Option<crate::reports::TrigKind>,
-    /// The report trigger of the SaveAs report that ran the one measured RunRequestPage of another report's variable, whose
-    /// page closed with OK or with its request page handler's error.
-    pub(crate) page_trigger: Option<crate::reports::TrigKind>,
+    /// The one measured RunRequestPage the run made (`request_page_closed`).
+    pub(crate) page: Option<MeasuredPage>,
+}
+
+/// The measured RunRequestPage of a SaveAs run (`reports/save_trigger_error.rs` `request_page_closed`).
+#[derive(Clone, Copy)]
+pub(crate) struct MeasuredPage {
+    /// The report trigger of the SaveAs report that ran it: the error may only leave that trigger.
+    pub(crate) trigger: crate::reports::TrigKind,
+    /// Its error is the wrapped error of a SetupPrinters subscriber (`closing_error`), not a literal `Error`.
+    pub(crate) wrapped: bool,
 }
 
 /// One report run in progress (`ReportState::report_running`).
@@ -1038,6 +1053,7 @@ impl OpenTx {
             tables_inserted,
             locked_tables,
             writes,
+            writers_kept,
             table_writes,
             reads_after_rollback,
             deferred_insert,
@@ -1063,6 +1079,7 @@ impl OpenTx {
             && tables_inserted.is_empty()
             && locked_tables.is_empty()
             && writes.is_empty()
+            && !writers_kept
             && table_writes.0.is_empty()
             && reads_after_rollback.is_empty()
             && deferred_insert.is_none()
