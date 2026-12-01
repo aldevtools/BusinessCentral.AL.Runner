@@ -18,8 +18,10 @@
 //!   subscribers across apps (`dispatch::visit_orders`); where its readings that no probe tells apart give different orders
 //!   for the apps involved, the Validate is refused. Within each app of such a Validate only the pinned pair runs.
 //! - The table-level insert and delete triggers of extensions of two to four apps, one extension per app, run in that visit
-//!   order too (assumption `cross-app-table-ext-trigger-order`, `Session::ext_triggers_in_order`); where its readings differ,
-//!   and for every other table-level shape across apps, main's id order runs, unflagged.
+//!   order too (assumption `cross-app-table-ext-trigger-order`, `Session::ext_triggers_in_order`), and so do the insert,
+//!   modify and delete triggers of a table placed as in `records/same_dep_cell.rs` (its own app first; assumption
+//!   `table-ext-same-dependency-app`); where its readings differ, and for every other table-level shape across apps, main's
+//!   id order runs, unflagged.
 
 use crate::Session;
 use crate::dispatch::visit_orders;
@@ -135,42 +137,60 @@ impl Session {
     ///   corpus PR 1812 XRecPartialDepTests.al header "Extensions of different apps run in the order XApp B, D, C", cells
     ///   `DepSame3_*`; corpus PR 1802 XRecMsMultiAppsTests.al header and `Multi3_*`/`Multi4_*`: B, D, C, then the test
     ///   app, whose extension ids are lower than B's). Flagged only where that order differs from the id order.
+    /// - The table placed as in `records/same_dep_cell.rs`, on an insert, modify or delete trigger every extension declares:
+    ///   the same visit order, the table's own app first (assumption `table-ext-same-dependency-app`), flagged likewise.
     /// - Every other shape: main's id order, unflagged.
     pub(crate) fn ext_triggers_in_order(&self, t: &TableDef, name: &str) -> Triggers {
         let mut triggers = self.ext_triggers(t, name);
         self.note_same_app_ext_order(t, name, &triggers);
-        if let Some(order) = self.cross_app_order(t, name, &triggers)
+        if let Some((order, assumption)) = self.cross_app_order(t, name, &triggers)
             && order != triggers
         {
-            assume(Assumption::CrossAppTableExtTriggerOrder);
+            assume(assumption);
             triggers = order;
         }
         triggers
     }
 
-    /// `triggers` in the measured cross-app order of [`Self::ext_triggers_in_order`], or `None` (main's id order). Every app
-    /// of an order cell is known, outside Microsoft's apps and not the table's app (XApp B, C, D and the test app; XApp A,
-    /// which holds the tables, declares no extension).
-    fn cross_app_order(&self, t: &TableDef, name: &str, triggers: &[(usize, usize)]) -> Option<Triggers> {
+    /// `triggers` in the measured cross-app order of [`Self::ext_triggers_in_order`] with the assumption it runs through, or
+    /// `None` (main's id order). Two kinds of order cell:
+    /// - every app known, outside Microsoft's apps and not the table's app (XApp B, C, D and the test app; XApp A, which
+    ///   holds the tables, declares no extension), on an insert or delete trigger, two to [`MOST_CROSS_APPS`] apps
+    ///   (`cross-app-table-ext-trigger-order`);
+    /// - the table placed as in `records/same_dep_cell.rs` (an extension in the table's own dependency app, XApp A), every
+    ///   extension of the table declaring the trigger, on an insert, modify or delete trigger (corpus PR 1812
+    ///   XRecSameDepTests.al header "Order": XApp A, XApp B, the test app; cells `SameAB*`, `SameABM*`;
+    ///   `table-ext-same-dependency-app`).
+    ///
+    /// One extension per app in both.
+    fn cross_app_order(&self, t: &TableDef, name: &str, triggers: &[(usize, usize)]) -> Option<(Triggers, Assumption)> {
         let program = &self.engine.program;
         let app = |&(o, _): &(usize, usize)| program.objects[o].app as usize;
-        let table_app = program.objects[t.object as usize].app as usize;
+        let table = t.object as usize;
+        let table_app = program.objects[table].app as usize;
         let mut apps: Vec<usize> = triggers.iter().map(app).collect();
         apps.sort_unstable();
         apps.dedup();
         let app_as_measured =
             |&a: &usize| program.apps.get(a).is_some() && !self.of_microsoft_app(a as u32) && a != table_app;
-        let measured = MEASURED_CROSS_APP_TRIGGERS.contains(&name)
-            && (2..=MOST_CROSS_APPS).contains(&apps.len())
-            && apps.len() == triggers.len()
-            && apps.iter().all(app_as_measured);
-        if !measured {
-            return None;
-        }
+        let one_per_app = (2..=MOST_CROSS_APPS).contains(&apps.len()) && apps.len() == triggers.len();
+        let extensions = program.objects[table].table.as_ref().map_or(0, |s| s.extensions.len());
+        let assumption =
+            if one_per_app && MEASURED_CROSS_APP_TRIGGERS.contains(&name) && apps.iter().all(app_as_measured) {
+                Assumption::CrossAppTableExtTriggerOrder
+            } else if one_per_app
+                && SAME_DEP_TRIGGERS.contains(&name)
+                && triggers.len() == extensions
+                && self.same_dep_cell(table)
+            {
+                Assumption::TableExtSameDependencyApp
+            } else {
+                return None;
+            };
         let order = agreed_visit_order(&program.apps, &apps)?;
         let mut sorted = triggers.to_vec();
         sorted.sort_by_key(|t| order.iter().position(|&a| a == app(t)));
-        Some(sorted)
+        Some((sorted, assumption))
     }
 
     /// Notes the assumption when `triggers` (table-level trigger `name` of the table extensions of table `t`, in id order:
@@ -208,6 +228,20 @@ const MEASURED_CROSS_APP_TRIGGERS: [&str; 6] = [
     "OnBeforeInsert",
     "OnInsert",
     "OnAfterInsert",
+    "OnBeforeDelete",
+    "OnDelete",
+    "OnAfterDelete",
+];
+
+/// The table-level triggers whose order the cell of `records/same_dep_cell.rs` measures: every extension of its tables
+/// declares these nine (corpus PR 1812 XsdXaObjects.al, XsdXbExts.al, XRecSameDepObjects.al).
+const SAME_DEP_TRIGGERS: [&str; 9] = [
+    "OnBeforeInsert",
+    "OnInsert",
+    "OnAfterInsert",
+    "OnBeforeModify",
+    "OnModify",
+    "OnAfterModify",
     "OnBeforeDelete",
     "OnDelete",
     "OnAfterDelete",

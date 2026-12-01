@@ -8,7 +8,8 @@
 //!
 //! The call shape is one allowlist predicate (`Session::insert_delete_call`), every fact by equality: among them, the table and
 //! each extension sit in apps as in a measured cell (`Session::placement_measured`: extensions in the app under test or in
-//! dependency apps outside Microsoft's other than the table's, declaring any of the six insert and delete triggers or none),
+//! dependency apps outside Microsoft's other than the table's, declaring any of the six insert and delete triggers or none,
+//! or the placement of `same_dep_cell.rs`, an extension in the table's own dependency app, XRecSameDepTests.al),
 //! the record had no `Record.Copy` into it, and the call stands in a test method or procedures without attributes it called
 //! (no handler). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in the extension's
 //! triggers, and the table's own xRec of the insert or delete arm (with the rule of corpus PR 1611 there,
@@ -213,7 +214,7 @@ fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
 /// `Page.GetRecord`, `Page.SetSelectionFilter` and no `Copy` into it since the last `Clear`), no
 /// `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
 /// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
-fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
+pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
     r.unpinned_buffer.is_none()
         && !r.fields_from_other
         && !r.copied_in
@@ -291,9 +292,10 @@ impl Session {
     /// (XApp A or the app under test: XRecInsDelObjects.al, XRecPartialObjects.al, XrwXaObjects.al) or one of
     /// [`MEASURED_MICROSOFT_TABLES`]; one to [`MOST_EXTENSIONS`] extensions, each in the app under test (XRecInsDelObjects.al
     /// 76381 and 76384, `LT XRW M *`, `LT XRM Three`) or in a known dependency app outside Microsoft's that is not the table's
-    /// app (XApp B, C and D, XRecPartialDepTests.al; XApp A, which holds the tables, declares no extension). A table and its
-    /// extension in the same dependency app is not measured (corpus PR 1812 adds that cell). Each extension may declare any of
-    /// the six insert and delete triggers or none (XRecPartialDepTests.al header: one, none, some or all six give the same xRec).
+    /// app (XApp B, C and D, XRecPartialDepTests.al; XApp A, which holds the tables, declares no extension), or the placement
+    /// of a table and an extension in one dependency app (`Session::same_dep_cell`, XRecSameDepTests.al). Each extension may
+    /// declare any of the six insert and delete triggers or none (XRecPartialDepTests.al header: one, none, some or all six
+    /// give the same xRec).
     fn placement_measured(&self, table: usize) -> bool {
         let objects = &self.engine.program.objects;
         let app_info = |app: u32| self.engine.program.apps.get(app as usize);
@@ -308,7 +310,8 @@ impl Session {
             under_test(app) || other_dependency
         };
         let exts = o.table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
-        table_measured && (1..=MOST_EXTENSIONS).contains(&exts.len()) && exts.iter().all(|&e| ext_measured(e))
+        (table_measured && (1..=MOST_EXTENSIONS).contains(&exts.len()) && exts.iter().all(|&e| ext_measured(e)))
+            || self.same_dep_cell(table)
     }
 
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
@@ -316,7 +319,7 @@ impl Session {
     /// and none is an event publisher's frame (the probe's statements stand in test methods and their callees, which declare
     /// none; the test runner's frames below the test method are not the call's). An insert or delete started from a trigger,
     /// a subscriber or a handler is not measured.
-    fn no_trigger_frame(&self) -> bool {
+    pub(super) fn no_trigger_frame(&self) -> bool {
         let objects = &self.engine.program.objects;
         let Some(test) = (0..self.frames.len())
             .rev()

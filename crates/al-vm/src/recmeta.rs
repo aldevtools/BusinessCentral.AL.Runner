@@ -2387,6 +2387,8 @@ impl Session {
         (run_trigger, row_of_al): (bool, bool),
         shared: al_builtins::value::TableGlobals,
     ) -> Result<Value, Signal> {
+        // The row's xRec gets the primary key in the placement of `records/same_dep_cell.rs` (`Session::modify_all_pk_xrec`).
+        let pk_xrec = row_of_al && self.modify_all_pk_xrec(rec.borrow().table as usize, &rec.borrow());
         for mut row in rows {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.
             if crate::sqltime::is_rolled(&row[pos]) && matches!(value, Value::Time(1)) {
@@ -2428,7 +2430,9 @@ impl Session {
             if row_of_al {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
+            let outer = std::mem::replace(&mut self.modify_all_pk_xrec, row_of_al && pk_xrec);
             let r = self.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)]);
+            self.modify_all_pk_xrec = outer;
             self.tx.write_of_al = None;
             r?;
         }

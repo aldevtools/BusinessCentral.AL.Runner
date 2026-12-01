@@ -1,0 +1,82 @@
+//! The placement of corpus PR 1812 XRecSameDepTests.al (assumption `table-ext-same-dependency-app`, not yet pinned): a table
+//! of a dependency app with one table extension in that same app, alone or with one more in another dependency app and one in
+//! the app under test (tables "XA XSD SameA", "SameAM", "SameAB", "SameABM" of XApp A; their extensions in XApp A, XApp B and
+//! the test app, XRecSameDepObjects.al). [`Session::same_dep_cell`] is the one predicate; three rules read it:
+//! - the xRec of an `Insert(true)`, `Delete(true)` or `DeleteAll(true)` (`insert_delete_xrec.rs` `placement_measured`): as
+//!   in the other placements of that file (cells `Same*_Insert_True`, `Same*_Delete_True`, `Same*_DeleteAll_True`);
+//! - the order of the extensions' insert, modify and delete triggers (`ext_validate_order.rs` `cross_app_order`): XApp A
+//!   (the table's app), then XApp B, then the test app, although the extensions of B and the test app have lower object ids
+//!   (header "Order", cells `SameAB*` and `SameABM*`);
+//! - the current key of the xRec of each row of a `ModifyAll(.., true)` ([`Session::modify_all_pk_xrec`]): the primary key,
+//!   not the caller's `SetCurrentKey` (header "ModifyAll(true)", cells `Same*_ModifyAll_True` `xk=Entry No.`).
+//!
+//! Entry points: `Session::same_dep_cell`, `Session::modify_all_pk_xrec`.
+
+use super::insert_delete_xrec::record_as_measured;
+use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::value::RecordState;
+
+/// The most extensions a table of the cell has: three, one per app ("XA XSD SameABM": XApp A, XApp B and the test app).
+const MOST_EXTENSIONS: usize = 3;
+
+/// Whether table object `table` is placed as in the cell, worked out by [`same_dep_cell`] once per table.
+pub(crate) type SameDepCell = std::sync::OnceLock<bool>;
+
+impl Session {
+    /// Whether table object `table` is placed as in the cell: the table in a known dependency app outside Microsoft's apps
+    /// (XApp A); exactly one extension in that app; one to [`MOST_EXTENSIONS`] extensions, each in an app of its own, the
+    /// others in the app under test or in another known dependency app outside Microsoft's (XApp B); no subscriber of any
+    /// event of the table (the cells declare none; the header lists subscribers as not measured).
+    pub(crate) fn same_dep_cell(&self, table: usize) -> bool {
+        let (program, events) = (&self.engine.program, &self.engine.events);
+        *self.engine.table_facts[table].same_dep_cell.get_or_init(|| {
+            same_dep_cell(program, table, |app| self.of_microsoft_app(app)) && !events.any_subscriber_of(table)
+        })
+    }
+
+    /// Whether each row of the `ModifyAll(.., true)` of AL code on `caller`, a Record variable of table object `table`, gives
+    /// the xRec of its modify events and triggers the primary key as its current key (cells `Same*_ModifyAll_True`: a normal
+    /// record with a `SetFilter` range `1..2` in filter group 0, no marks, `SetCurrentKey(Name)`, called from the test
+    /// method): the table is placed as in the cell, the call is in a test method or the procedures it called outside a
+    /// TryFunction, and the caller's record is as measured with a key other than the primary key (on the primary key the
+    /// xRec is main's already). Every other `ModifyAll` keeps the caller's key (main's).
+    pub(crate) fn modify_all_pk_xrec(&self, table: usize, caller: &RecordState) -> bool {
+        caller.key != 0
+            && !caller.temporary
+            && caller.marks.is_empty()
+            && !caller.marked_only
+            && record_as_measured(caller, false)
+            && self.tx.try_depth == 0
+            && self.no_trigger_frame()
+            && self.same_dep_cell(table)
+    }
+
+    /// Gives `x`, the xRec of one row of a `ModifyAll(.., true)` that [`Self::modify_all_pk_xrec`] measures, the primary key
+    /// as its current key; the test passes flagged.
+    pub(crate) fn serve_modify_all_pk_xrec(x: &mut RecordState) {
+        x.key = 0;
+        assume(Assumption::TableExtSameDependencyApp);
+    }
+}
+
+/// The placement facts of [`Session::same_dep_cell`] of table object `table` of `program`; `microsoft` tells an app of
+/// Microsoft's.
+fn same_dep_cell(program: &al_ir::Program, table: usize, microsoft: impl Fn(u32) -> bool) -> bool {
+    let objects = &program.objects;
+    let o = &objects[table];
+    let app = |a: u32| program.apps.get(a as usize);
+    let partner_dependency = |a: u32| app(a).is_some_and(|i| i.dependency) && !microsoft(a);
+    let under_test = |a: u32| app(a).is_some_and(|i| !i.dependency);
+    let exts = o.table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+    let mut apps: Vec<u32> = exts.iter().map(|&e| objects[e].app).collect();
+    apps.sort_unstable();
+    apps.dedup();
+    partner_dependency(o.app)
+        && (1..=MOST_EXTENSIONS).contains(&exts.len())
+        && apps.len() == exts.len()
+        && apps.contains(&o.app)
+        && apps
+            .iter()
+            .all(|&a| a == o.app || under_test(a) || partner_dependency(a))
+}

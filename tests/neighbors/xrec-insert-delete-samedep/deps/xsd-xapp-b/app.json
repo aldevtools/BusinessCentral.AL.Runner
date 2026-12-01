@@ -1,0 +1,27 @@
+{
+  "id": "5b0e2c7a-93f4-4d1e-8a6b-2f7c9d4e9932",
+  "name": "Neighbors xRec same-dependency XApp B",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 78290,
+      "to": 78290
+    },
+    {
+      "from": 78296,
+      "to": 78297
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "5b0e2c7a-93f4-4d1e-8a6b-2f7c9d4e9931",
+      "name": "Neighbors xRec same-dependency XApp A",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

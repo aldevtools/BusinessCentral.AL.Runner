@@ -839,6 +839,12 @@ impl Session {
                     .take()
                     .unwrap_or_else(|| rec.borrow().fields.to_vec());
                 let xrec = Some(Self::xrec_handle(rec, before_image));
+                if let Some(x) = &xrec
+                    && caller == super::sql_range::ModifyCaller::ModifyAllRow
+                    && self.modify_all_pk_xrec
+                {
+                    Self::serve_modify_all_pk_xrec(&mut x.borrow_mut());
+                }
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
                 if run {
                     self.run_ext_trigger(&t, "OnBeforeModify", rec, xrec.as_ref())?;
