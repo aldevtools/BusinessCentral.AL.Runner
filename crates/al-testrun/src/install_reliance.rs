@@ -284,6 +284,14 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
                 let (tb, sb) = self.expr(b);
                 raising((ta || tb, sa || sb))
             }
+            Expr::IndexOf(a, idx) => {
+                let (mut t, mut s) = self.expr(a);
+                for i in idx {
+                    let (ti, si) = self.expr(i);
+                    (t, s) = (t || ti, s || si);
+                }
+                raising((t, s))
+            }
             Expr::In(a, set) => {
                 let (mut t, mut s) = self.expr(a);
                 for x in set {
