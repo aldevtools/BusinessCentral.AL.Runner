@@ -112,4 +112,76 @@ codeunit 50420 "NTR Tests"
         Tgt.TransferFields(Src, false);
         Check(Tgt."No." + Format(Tgt.Keep), 'T5');
     end;
+
+    [Test]
+    procedure OtherNames_InitPkFalse()
+    var Src: Record "NTR Src"; Tgt: Record "NTR Tgt Other Names";
+    begin
+        Tgt.Opt := Tgt.Opt::Blue;
+        Tgt.TransferFields(Src, false);
+        Check(Format(Tgt.Opt), 'Blue');
+    end;
+
+    [Test]
+    procedure OtherOrder_InitPkFalse()
+    var Src: Record "NTR Src"; Tgt: Record "NTR Tgt Other Order";
+    begin
+        Tgt.Opt := Tgt.Opt::Beta;
+        Tgt.TransferFields(Src, false);
+        Check(Format(Tgt.Opt), 'Beta');
+    end;
+
+    [Test]
+    procedure PartialOverlap_InitPkFalse()
+    var Src: Record "NTR Src"; Tgt: Record "NTR Tgt Partial Overlap";
+    begin
+        Tgt.Opt := Tgt.Opt::Blue;
+        Tgt.TransferFields(Src, false);
+        Check(Format(Tgt.Opt), 'Blue');
+    end;
+
+    [Test]
+    procedure OtherFirstMember_InitPkFalse()
+    var Src: Record "NTR Src"; Tgt: Record "NTR Tgt Other First";
+    begin
+        Tgt.Opt := Tgt.Opt::Blue;
+        Tgt.TransferFields(Src, false);
+        Check(Format(Tgt.Opt), 'Blue');
+    end;
+
+    [Test]
+    procedure ExtensibleEnum_InitPkFalse()
+    var Src: Record "NTR Src Open Enum"; Tgt: Record "NTR Tgt Open Enum";
+    begin
+        Tgt.Kind := Tgt.Kind::Alpha;
+        Tgt.TransferFields(Src, false);
+        Check(Format(Tgt.Kind), 'Alpha');
+    end;
+
+    [Test]
+    procedure NoExtensibleProperty_InitPkFalse()
+    var Src: Record "NTR Src Default Enum"; Tgt: Record "NTR Tgt Default Enum";
+    begin
+        Tgt.Kind := Tgt.Kind::Alpha;
+        Tgt.TransferFields(Src, false);
+        Check(Format(Tgt.Kind), 'Alpha');
+    end;
+
+    [Test]
+    procedure EnumOfOtherApp_InitPkFalse()
+    var Src: Record "NTR Src Dep Enum"; Tgt: Record "NTR Tgt Dep Enum";
+    begin
+        Tgt.Kind := Tgt.Kind::Alpha;
+        Tgt.TransferFields(Src, false);
+        Check(Format(Tgt.Kind), 'Alpha');
+    end;
+
+    [Test]
+    procedure ExtendedEnum_InitPkFalse()
+    var Src: Record "NTR Src Extended Enum"; Tgt: Record "NTR Tgt Extended Enum";
+    begin
+        Tgt.Kind := Tgt.Kind::Alpha;
+        Tgt.TransferFields(Src, false);
+        Check(Format(Tgt.Kind), 'Alpha');
+    end;
 }

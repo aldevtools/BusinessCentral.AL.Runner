@@ -1741,8 +1741,10 @@ impl Session {
         let same_app = objects[t.object as usize].app == objects[from.object as usize].app
             && self.field_app(t, dp) == self.field_app(from, sp);
         let args = (cx.skip_mismatch, cx.init_pk);
+        let types = (&from.fields[sp].ty, &t.fields[dp].ty);
+        let app = objects[t.object as usize].app;
         if let Some(entry) = same_app
-            .then(|| removed_pair_measured(removed, &from.fields[sp].ty, &t.fields[dp].ty, args))
+            .then(|| removed_pair_measured(removed, types, args, |e| closed_own_enum(objects, e, app)))
             .flatten()
         {
             assume(entry);
@@ -2847,10 +2849,15 @@ struct TransferCall<'a> {
 /// Removed (`(source removed, target removed)`), source and target fields of one app, or `None` for a cell no probe
 /// measured. Each cell is the type pair (with its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType
 /// and InitPrimaryKeyFields, as measured, identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
-fn removed_pair_measured(removed: (bool, bool), from: &RtType, to: &RtType, args: (bool, bool)) -> Option<Assumption> {
+fn removed_pair_measured(
+    removed: (bool, bool),
+    (from, to): (&RtType, &RtType),
+    args: (bool, bool),
+    measured_enum: impl Fn(u32) -> bool,
+) -> Option<Assumption> {
     if removed_pair_pr1486(removed, from, to, args) {
         Some(Assumption::TransferFieldsRemovedField)
-    } else if removed == (true, false) && removed_source_pr1743(from, to, args) {
+    } else if removed == (true, false) && removed_source_pr1743(from, to, args, measured_enum) {
         Some(Assumption::TransferFieldsRemovedSource)
     } else {
         None
@@ -2894,7 +2901,12 @@ fn removed_pair_pr1486(
 /// The cells corpus PR 1743 measured with a removed source field and a live target field
 /// (record/TransferFieldsRemovedOption.al, assumption transferfields-removed-source). `(Skip, InitPk)` as measured:
 /// default (false, true), InitPk false (false, false), Skip (true, true), both (true, false).
-fn removed_source_pr1743(from: &RtType, to: &RtType, (skip, init_pk): (bool, bool)) -> bool {
+fn removed_source_pr1743(
+    from: &RtType,
+    to: &RtType,
+    (skip, init_pk): (bool, bool),
+    measured_enum: impl Fn(u32) -> bool,
+) -> bool {
     use RtType as T;
     let args = (skip, init_pk);
     match (from, to) {
@@ -2904,14 +2916,38 @@ fn removed_source_pr1743(from: &RtType, to: &RtType, (skip, init_pk): (bool, boo
         (T::Option(a), T::Option(b)) if b.len() == a.len() + 1 && b[..a.len()] == a[..] => {
             matches!(args, (false, true) | (false, false) | (true, false))
         }
-        // As many members, of other names: default, InitPk false (:820, :844).
-        (T::Option(a), T::Option(b)) if b.len() == a.len() => matches!(args, (false, true) | (false, false)),
+        // As many members, the first the same and every other of a name the source lacks (`None,Alpha,Beta` into
+        // `None,Red,Blue`): default, InitPk false (:820, :844).
+        (T::Option(a), T::Option(b)) if b.len() == a.len() && a.first() == b.first() && new_names(a, &b[1..]) => {
+            matches!(args, (false, true) | (false, false))
+        }
         // Into a Code[10]: default, InitPk false, both (:868, :892, :916).
         (T::Option(_), T::Code(Some(10))) => matches!(args, (false, true) | (false, false) | (true, false)),
-        // The same Enum: every form (next to the Option, :347, :374, :401, :428; alone, :766, :793).
-        (T::Enum(a), T::Enum(b)) => a == b,
+        // The same Enum, as the probe's (`closed_own_enum`): every form (next to the Option, :347, :374, :401, :428;
+        // alone, :766, :793).
+        (T::Enum(a), T::Enum(b)) => a == b && measured_enum(*a),
         // Integer into Integer (:581) and Boolean into Integer (:605), InitPk false.
         (T::Integer | T::Boolean, T::Integer) => args == (false, false),
         _ => false,
     }
+}
+
+/// Whether each of `names` matches no member of `members` (names compare without case).
+fn new_names(members: &[String], names: &[String]) -> bool {
+    names
+        .iter()
+        .all(|n| members.iter().filter(|m| m.eq_ignore_ascii_case(n)).count() == 0)
+}
+
+/// The enum facts of PR 1743's "TFO Kind" (TransferFieldsRemovedOption.al:16-18): declared `Extensible = false`, of the
+/// tables' app `app`, and no enumextension of the run extends it.
+fn closed_own_enum(objects: &al_ir::Objects, e: u32, app: u32) -> bool {
+    let head = &objects.heads()[e as usize];
+    let extensible = head
+        .properties
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case("Extensible"));
+    extensible.map(|(_, v)| v.trim().to_ascii_lowercase()) == Some("false".into())
+        && head.app == app
+        && !objects.enum_extended(e as usize)
 }

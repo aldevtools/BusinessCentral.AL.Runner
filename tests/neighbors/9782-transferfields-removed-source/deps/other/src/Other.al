@@ -9,3 +9,7 @@ table 50450 "NTR Other Src"
     }
     keys { key(PK; "No.") { } }
 }
+
+// Enums of another app than the tables of the main app: one closed, one open that the main app extends.
+enum 50451 "NTR Dep Kind" { Extensible = false; value(0; None) { } value(1; Alpha) { } }
+enum 50452 "NTR Dep Open Kind" { Extensible = true; value(0; None) { } value(1; Alpha) { } }
