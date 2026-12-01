@@ -159,7 +159,9 @@ fn scalar_eq(s: &Scalar, t: &Scalar) -> Option<bool> {
         (Scalar::Val(Integer(m)), Scalar::Val(Integer(n))) => m == n,
         // Case and a trailing blank count (:481, :491); the reported loop (:123-:156).
         // A text that holds the call stack marker stands for characters not known: refused, as `ops::compare` does.
-        (Scalar::Val(m @ Text(_)), Scalar::Val(n @ Text(_))) => crate::native::text_of(m)? == crate::native::text_of(n)?,
+        (Scalar::Val(m @ Text(_)), Scalar::Val(n @ Text(_))) => {
+            crate::native::text_of(m)? == crate::native::text_of(n)?
+        }
         // A number never equals a text or a number with a fraction, nor true the text "true" (:478-:480, :490, :650-:651).
         (Scalar::Val(BigInteger(_) | Integer(_)), Scalar::Val(Text(_) | Decimal(_))) => false,
         (Scalar::Val(Boolean(_)), Scalar::Val(Text(_))) => false,
