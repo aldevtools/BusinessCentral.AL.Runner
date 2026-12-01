@@ -1,7 +1,7 @@
 //! CodeUnit Metadata (2000000137) and Feature Key (2000000211) read in an app's install session (al-runner issue 6924;
 //! corpus PR 1730, CmFkInstallTests.al, and PR 1752, CmFkInstallUnmeasured.al), against fixture tables with the platform's
-//! ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after it, 3 has no known order to it, 4
-//! is the platform's System app. Every read there is the test session's but for the rows of an app not installed yet
+//! ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after it, 3 was installed before it
+//! with no dependency path to it, 4 is the platform's System app. Every read there is the test session's but for the rows of an app not installed yet
 //! (ADR-079 amendment 3, assumption `install-platform-tables-as-session`).
 
 const SRC: &str = r#"
@@ -333,7 +333,6 @@ fn codeunit_metadata_in_an_install_lists_the_installing_app_and_the_apps_install
     assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
     // The install ends: every app has its rows again, and nothing is marked.
     install_ends(&mut b);
-    b.session.set_installing_app(None);
     let marks = hits(|| {
         assert_eq!(
             al_testkit::text(int_args(&mut b, "GetName", &[50103])),
@@ -368,8 +367,7 @@ fn feature_key_in_an_install_has_the_test_sessions_rows() {
     assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
 }
 
-/// What `f` answers outside an install session (main's answer there too), and in app 0's install session
-/// ([`installing`]): its answer and the assumptions it marks.
+/// What `f` answers outside an install session, and in one: its answer and the assumptions it marks.
 fn outside_and_in_install<T>(f: impl Fn(&mut al_testkit::Built) -> T) -> (T, T, Vec<Assumption>) {
     let mut main = built();
     let want = f(&mut main);
@@ -380,17 +378,17 @@ fn outside_and_in_install<T>(f: impl Fn(&mut al_testkit::Built) -> T) -> (T, T, 
     (want, got.unwrap(), marks)
 }
 
-/// A read is served as in the test session: main's answer and the default marked (ADR-079 amendment 3).
+/// A read is served as in the test session, with the default marked (ADR-079 amendment 3).
 fn served_as_session<T: PartialEq + std::fmt::Debug>(f: impl Fn(&mut al_testkit::Built) -> T) {
     let (want, got, marks) = outside_and_in_install(f);
     assert_eq!(got, want);
     assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
 }
 
-/// A read that keeps a row of app 3 (no dependency path, installed before) is served; the rows of the app installed
-/// later are left out.
+/// A read that keeps a row of an app installed before with no dependency path is served; the rows of the app installed
+/// later are left out of a count.
 #[test]
-fn a_codeunit_metadata_read_that_reaches_an_app_with_no_dependency_path_is_served() {
+fn a_codeunit_metadata_read_of_an_app_installed_before_without_a_dependency_is_served() {
     served_as_session(|b| text_get(b, 50104));
     let (want, got, _) = outside_and_in_install(|b| al_testkit::int(b.run_in("C", "Total")));
     assert_eq!(got, want - 2, "the two rows of the app installed later are left out");
@@ -420,9 +418,9 @@ fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_insta
 }
 
 /// Corpus PR 1752: the unmeasured columns hold the test session's values in the install of each of two apps with no
-/// dependency path, in the one install order the host picks, for the app installed first and the app installed
-/// second. So in an install every reader of such a column gets the test session's value and marks the default: a field
-/// read, a copy by `:=`, a read after the key changed, TransferFields, a temporary by-value parameter and a query column.
+/// dependency path, for the app installed first and the app installed second. So every reader of such a column gets the
+/// test session's value and marks the default: a field read, a copy by `:=`, a read after the key changed,
+/// TransferFields, a temporary by-value parameter and a query column.
 #[test]
 fn an_unmeasured_column_read_in_an_install_has_the_test_sessions_value() {
     for (routine, args) in [
@@ -453,8 +451,8 @@ fn a_feature_key_filter_on_any_column_is_served() {
 
 /// FK3 (a Modify of Enabled in install code) is not measured: a read in an install session after one keeps main's answer
 /// (the stored row; the Modify marks `feature-key-enabled-modify`, the read marks what it marks outside an install, not
-/// `install-platform-tables-as-session`), as a read outside an install session does
-/// (owner 2026-11-30: no new refusal of a shape main runs).
+/// `install-platform-tables-as-session`), as a read outside an install session does (owner 2026-11-30: no new refusal of a
+/// shape main runs).
 #[test]
 fn a_feature_key_read_in_an_install_after_a_modify_keeps_mains_answer() {
     let mut main = built();

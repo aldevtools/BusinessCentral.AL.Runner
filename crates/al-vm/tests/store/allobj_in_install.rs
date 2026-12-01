@@ -1,7 +1,7 @@
 //! AllObj (2000000038) and AllObjWithCaption (2000000058) read in an app's install session (al-runner issues 9807 and
 //! 6924; corpus PR 1608, Y79InstallUnrelated.al AllObjInstall_*), against fixture tables
-//! with the platform's ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after it, 3 has no
-//! known order to it, 4 is the platform's System app. Every read there is the test session's but for the rows of an app
+//! with the platform's ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after it, 3 was
+//! installed before it with no dependency path to it, 4 is the platform's System app. Every read there is the test session's but for the rows of an app
 //! not installed yet (ADR-079 amendment 3, assumption `install-platform-tables-as-session`).
 
 const SRC: &str = r#"
@@ -244,7 +244,7 @@ fn hits(f: impl FnOnce()) -> Vec<Assumption> {
 /// AllObjInstall_A/B/D_db/co (Y79InstallUnrelated.al :751-797 at corpus PR 1608): during an install both tables hold the
 /// installing app's objects and those of the apps installed before it, with or without a dependency path, with the test
 /// session's App Package ID; an app installed after it is in neither table; the rows counted per App Package ID equal
-/// the test session's. App 3, with no dependency path, is installed before it (ADR-082).
+/// the test session's.
 #[test]
 fn allobj_in_an_install_holds_the_installing_app_and_the_apps_installed_before_it() {
     let mut b = built();
@@ -277,7 +277,7 @@ fn allobj_in_an_install_holds_the_installing_app_and_the_apps_installed_before_i
     assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
 }
 
-/// What `f` answers in app 0's install session ([`installing`]), with the assumptions it marks.
+/// What `f` answers in app 0's install session, with the assumptions it marks.
 fn in_install<T>(f: impl Fn(&mut al_testkit::Built) -> T) -> (T, Vec<Assumption>) {
     let mut b = built();
     installing(&mut b);
@@ -286,8 +286,8 @@ fn in_install<T>(f: impl Fn(&mut al_testkit::Built) -> T) -> (T, Vec<Assumption>
     (got.unwrap(), marks)
 }
 
-/// `f` answers as in the test session in app 0's install session and marks the default (ADR-079 amendment 3: every
-/// object type, row kind and column).
+/// `f` answers in an install session as in the test session and marks the default (ADR-079 amendment 3: every object
+/// type, row kind and column).
 fn served_as_session<T: PartialEq + std::fmt::Debug>(f: impl Fn(&mut al_testkit::Built) -> T) -> T {
     let mut main = built();
     let want = f(&mut main);
@@ -298,10 +298,10 @@ fn served_as_session<T: PartialEq + std::fmt::Debug>(f: impl Fn(&mut al_testkit:
 }
 
 /// Waldo's shape (al-runner issue 6924): the AI Test Toolkit's import validates "Codeunit ID", whose CalcFields of a
-/// lookup on AllObjWithCaption reads the Codeunit row's caption. In an install it is the test session's caption, for
-/// the installing app's own codeunit and for one of app 3 (no dependency path, installed before it).
+/// lookup on AllObjWithCaption reads the Codeunit row's caption. In install code it is the test session's caption, for
+/// the installing app's own codeunit and for one of an app installed before it with no dependency path (corpus PR 1760).
 #[test]
-fn in_an_install_a_codeunit_caption_by_calcfields_is_the_test_sessions() {
+fn in_install_a_codeunit_caption_by_calcfields_is_the_test_sessions() {
     let own = served_as_session(|b| al_testkit::text(call(b, "CodeunitCaption", vec![Value::Integer(50100)])));
     assert_eq!(own, "C");
     served_as_session(|b| al_testkit::text(call(b, "CodeunitCaption", vec![Value::Integer(50103)])));
@@ -349,10 +349,10 @@ fn an_allobj_read_of_a_platform_table_row_is_served() {
     assert!(got.1.starts_with("AllObj|"), "{got:?}");
 }
 
-/// Every column of a Table, TableData or Codeunit row is the test session's, also of app 3 (no dependency path,
-/// installed before).
+/// Every column of a Table, TableData or Codeunit row is the test session's, also of an app installed before with no
+/// dependency path.
 #[test]
-fn in_an_install_every_column_of_a_row_is_the_test_sessions() {
+fn in_install_every_column_of_a_row_is_the_test_sessions() {
     let got = served_as_session(|b| {
         [50111, 50113]
             .iter()
@@ -367,7 +367,7 @@ fn in_an_install_every_column_of_a_row_is_the_test_sessions() {
 
 /// Corpus PR 1608 TryCounts: the rows counted per App Package ID are the test session's, in both install orders.
 #[test]
-fn in_an_install_a_count_of_a_package_is_served() {
+fn in_install_a_count_of_a_package_is_served() {
     let mut main = built();
     let pkg = obj_pkg(&mut main, 50110);
     served_as_session(|b| count_of_package(b, &pkg));
@@ -384,17 +384,21 @@ fn an_allobj_read_of_a_page_of_an_app_installed_later_finds_no_row() {
         vec![Value::Integer(50120)]
     )));
     let (got, marks) = in_install(|b| al_testkit::boolean(call(b, "PageFound", vec![Value::Integer(50120)])));
-    assert_eq!(got, false);
+    assert!(!got);
     assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
 }
 
-/// Outside an install session (no installing app) a read of either table is main's and marks neither entry.
+/// Outside an install session (no installing app) a read of either table lists every app and marks no entry, also while
+/// apps are held back (the Legacy lane's company build: not measured, the whole listing as before).
 #[test]
-fn an_allobj_read_outside_an_install_session_marks_no_entry() {
+fn an_allobj_read_outside_an_install_session_lists_every_app_and_marks_nothing() {
     let mut b = built();
+    b.session.set_apps_not_installed(Some([2].into()));
+    let mut found = false;
     let marks = hits(|| {
-        cap_found(&mut b, 50110);
+        found = cap_found(&mut b, 50112);
     });
+    assert!(found);
     assert!(
         !marks.contains(&Assumption::InstallPlatformTablesAsSession),
         "{marks:?}"
