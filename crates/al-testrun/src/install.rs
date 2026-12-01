@@ -612,6 +612,7 @@ pub(crate) fn run_apps_under_test(
     // The test session follows: the group 1 filters of the last install session are gone (al-vm `group1_sessions.rs`).
     session.end_group1_install_session();
     session.set_apps_not_installed(None);
+    session.set_installing_app(None);
     session.set_install_without_client(false);
     // The test session does not see the SingleInstance state of the install run (corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted, fact 6).
     session.reset_single_instances();

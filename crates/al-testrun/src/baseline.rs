@@ -452,14 +452,16 @@ pub fn run_traced_halting(
             k = end;
             continue;
         }
-        // Company-Initialize and the company build: every early dependency app is installed.
+        // Company-Initialize and the company build: every early dependency app is installed, and no app's install session runs.
         session.set_apps_not_installed(Some(held.clone()));
+        session.set_installing_app(None);
         st.run_root(&mut session, k);
         k += 1;
     }
     let crate::baseline_roots::RootRun { ran, steps_built, .. } = st;
     let company_built = !company_roots.is_empty() && steps_built == company_roots.len();
     session.set_apps_not_installed(None);
+    session.set_installing_app(None);
     session.set_environment(run_environment);
     session.trace_faults(false);
     // ADR-046 amendment 4: under `--companies`, a run without test data models the corpus CI database, whose session
