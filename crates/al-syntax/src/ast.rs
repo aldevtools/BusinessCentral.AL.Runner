@@ -613,10 +613,15 @@ impl Object {
         out
     }
     pub fn extends_parts(&self) -> Option<Vec<String>> {
+        self.extends_all_parts().into_iter().next()
+    }
+    /// Every name of the `extends` list: one for an extension object, one or more for an interface.
+    pub fn extends_all_parts(&self) -> Vec<Vec<String>> {
         self.clause_parts()
             .into_iter()
             .find(|(k, _)| k == "extends")
-            .and_then(|(_, n)| n.into_iter().next())
+            .map(|(_, n)| n)
+            .unwrap_or_default()
     }
     /// The object a `pagecustomization` customizes, as name parts.
     pub fn customizes_parts(&self) -> Option<Vec<String>> {
@@ -1331,6 +1336,21 @@ tableextension 50100 Ext extends "Sales Header" { fields { field(50100; F; Integ
                 ("tableextension".to_string(), Some(50100), "Ext".to_string())
             ]
         );
+    }
+
+    #[test]
+    fn interface_extends_all_names_of_its_list() {
+        let p = crate::parse("interface IBoth extends IFirst, \"I Second\" { }", &Default::default());
+        assert!(p.errors.is_empty(), "{:?}", p.errors);
+        let root = SourceFile::cast(p.syntax()).unwrap();
+        let o = root.objects().next().unwrap();
+        assert_eq!(o.extends_parts(), Some(vec!["IFirst".to_string()]));
+        assert_eq!(
+            o.extends_all_parts(),
+            vec![vec!["IFirst".to_string()], vec!["I Second".to_string()]]
+        );
+        // Another object kind keeps the one target: the comma is still an error there.
+        assert!(!crate::parse("tableextension 1 X extends A, B { }", &Default::default()).errors.is_empty());
     }
 
     #[test]

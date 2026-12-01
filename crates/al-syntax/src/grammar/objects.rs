@@ -76,6 +76,7 @@ fn qualified_name(p: &mut Parser) {
 
 fn object(p: &mut Parser) {
     p.start(Object);
+    let is_interface = p.at_kw("interface");
     p.bump_any();
     p.eat(Integer);
     qualified_name(p);
@@ -85,6 +86,12 @@ fn object(p: &mut Parser) {
             // compiles a page and a table extension by id, the oracle for compile acceptance). Probe row in
             // docs/probes-needed.md "User issues (lane-user-trust)".
             if !p.eat(Integer) {
+                qualified_name(p);
+            }
+            // An interface extends a list of interfaces (`interface "IBoth" extends "IFirst", "ISecond"`: al-runner issue
+            // 9865, alc 18.0 on 27, 28 and 29; corpus probe `LT IX Multi Extends`, assumption `interface-multi-extends`).
+            // Another object kind keeps the one target.
+            while is_interface && p.eat(Comma) {
                 qualified_name(p);
             }
         } else if p.eat_kw("implements") {
