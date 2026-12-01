@@ -2045,18 +2045,13 @@ fn test_inner(
                         style::cyan(" (flagged)")
                     }
                 ),
-                Outcome::NotRun(why) if a.verbose => format!(
+                Outcome::NotRun(why) | Outcome::Skipped(why) if a.verbose => format!(
                     "{} {} {} {}.{}: {}",
-                    style::yellow("NOT RUN"),
-                    ms(r.time),
-                    r.codeunit,
-                    r.codeunit_name,
-                    r.test,
-                    output::first_line(why, 300)
-                ),
-                Outcome::Skipped(why) if a.verbose => format!(
-                    "{} {} {} {}.{}: {}",
-                    style::yellow("SKIPPED"),
+                    style::yellow(if matches!(r.outcome, Outcome::Skipped(_)) {
+                        "SKIPPED"
+                    } else {
+                        "NOT RUN"
+                    }),
                     ms(r.time),
                     r.codeunit,
                     r.codeunit_name,
