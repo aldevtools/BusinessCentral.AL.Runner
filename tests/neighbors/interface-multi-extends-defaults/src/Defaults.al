@@ -1,4 +1,3 @@
-#if BC29PLUS
 interface "IMD Base"
 {
     procedure Req(): Integer;
@@ -20,18 +19,11 @@ codeunit 50100 "IMD Omits" implements "IMD Derived"
         exit(1);
     end;
 }
-#endif
 
 codeunit 50101 "IMD Neighbor Tests"
 {
     Subtype = Test;
 
-    [Test]
-    procedure Always()
-    begin
-    end;
-
-#if BC29PLUS
     [Test]
     procedure SingleExtends_OmittedDefaultThroughBaseVariable()
     var
@@ -56,5 +48,4 @@ codeunit 50101 "IMD Neighbor Tests"
         if D.Opt() <> 5 then
             Error('default');
     end;
-#endif
 }
