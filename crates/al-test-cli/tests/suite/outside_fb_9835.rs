@@ -1,7 +1,7 @@
-//! The corpus probe of al-runner issue 9835 (corpus pull request 1761, open:
-//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPageProperties.al:1320-1376,
-//! ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al:588-1275 and
-//! ListNewLineExtraCodeCodedSortedViewPagePropertiesFieldRelation.al:440-499, measured on BC 29.1, 22 of 22
+//! The corpus probe of al-runner issue 9835 (corpus pull request 1761, merged at 7242f67a, not pinned yet:
+//! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPageProperties.al:1318-1374 and
+//! ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al:587-1274; corpus pull request 1782, open:
+//! ListNewLineExtraCodeCodedSortedViewPagePropertiesFieldRelation.al:444-503; measured on BC 29.1, 22 of 22
 //! green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
 //! pages/code_inserted_coded.rs `coded_extra_shape_as`), a sorted SourceTableView together with the page properties of 9602. The
 //! probe and the neighbors are read from the neighbor app. Delete this file when the pin is in the corpus.
@@ -25,7 +25,7 @@ const RELATION: &str = include_str!(
 );
 
 /// The probe of the sorted view with the page properties on the page of ListNewLineExtraCodeCodedLandingFieldRelation.al,
-/// whose landing table field declares the control's TableRelation, whole, as the neighbor app holds it (review of PR 9836).
+/// whose landing table field declares the control's TableRelation, whole, as the neighbor app holds it.
 const FIELD_RELATION: &str = include_str!(
     "../../../../tests/neighbors/9835-sorted-view-page-properties/src/ProbeSortedViewPagePropertiesFieldRelation.al"
 );
@@ -55,15 +55,22 @@ fn issue_9835_probe_cells() {
 }
 
 /// Every cell of the relation probes passes with both facts, flagged with the new entry and the relation entry of its arm: the
-/// landing control with a TableRelation (six value classes) and the later control over a table field with code (six).
+/// landing control with a TableRelation (six value classes), the later control over a table field with code (six), and the
+/// landing control whose table field declares the same TableRelation (five).
 #[test]
 fn issue_9835_relation_cells() {
-    for (codeunit, arm) in [
-        ("LT NY5 Tests", ListNewLineExtraCodeCodedLandingRelation),
-        ("LT NY7 Tests", ListNewLineExtraCodeCodedLaterRelationCode),
+    for (probe, codeunit, cells, arm) in [
+        (RELATION, "LT NY5 Tests", 6, ListNewLineExtraCodeCodedLandingRelation),
+        (RELATION, "LT NY7 Tests", 6, ListNewLineExtraCodeCodedLaterRelationCode),
+        (
+            FIELD_RELATION,
+            "LT NY8 Tests",
+            5,
+            ListNewLineExtraCodeCodedLandingFieldRelation,
+        ),
     ] {
-        let o = super::outside_fb_8712::outcomes(RELATION, codeunit);
-        assert_eq!(o.len(), 6, "{codeunit}");
+        let o = super::outside_fb_8712::outcomes(probe, codeunit);
+        assert_eq!(o.len(), cells, "{codeunit}");
         for (name, r, marks) in &o {
             assert_eq!(*r, Outcome::Pass, "{name}");
             for id in [
@@ -73,23 +80,6 @@ fn issue_9835_relation_cells() {
             ] {
                 assert!(marks.contains(&id), "{name}: {marks:?}");
             }
-        }
-    }
-}
-
-/// Every cell of the field-relation probe passes with both facts, flagged with the new entry and the field-relation entry.
-#[test]
-fn issue_9835_field_relation_cells() {
-    let o = super::outside_fb_8712::outcomes(FIELD_RELATION, "LT NY8 Tests");
-    assert_eq!(o.len(), 5);
-    for (name, r, marks) in &o {
-        assert_eq!(*r, Outcome::Pass, "{name}");
-        for id in [
-            ListNewLineExtraCodeCodedSortedViewPageProperties,
-            ListNewLineExtraCodeCodedSortedView,
-            ListNewLineExtraCodeCodedLandingFieldRelation,
-        ] {
-            assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }
 }

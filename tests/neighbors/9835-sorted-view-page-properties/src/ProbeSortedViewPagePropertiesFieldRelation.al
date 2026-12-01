@@ -5,17 +5,21 @@
 //   Name table field, behind the landing control, carries the control's TableRelation with ValidateTableRelation = false, are
 //   what is under test
 // Fixtures used: own tables 85800 to 85803, pages 85806 to 85808, 85810, codeunits 85804 and 85805, 85809, 85811, test
-//   codeunits 85812
+//   codeunit 85812
 // Probe (review of al-runner pull request 9836, al-runner issue 9835): the objects and tests of
 //   ListNewLineExtraCodeCodedLandingFieldRelation.al (prefix LT NY8: the landing control with a TableRelation whose table field
-//   Name declares the same TableRelation and ValidateTableRelation = false, five value classes), line for line, with the facts
-//   of ListNewLineExtraCodeCodedPagePropertiesRelation.al and ListNewLineExtraCodeCodedSortedView.al :976 added together: the
-//   host page carries Caption, Editable = true and Extensible = false, the landing control StyleExpr = Rec.Status and a
-//   ToolTip; the line table has a Sort No. field numbered by OnInsert and a key on Group Code and Sort No., and the page sorts
-//   by SourceTableView = sorting("Sort No.") order(ascending). The readings and the expected values are those of
-//   ListNewLineExtraCodeCodedLandingFieldRelation.al. Measured on a local BC 29.1 OnPrem w1 container.
-// Not measured: a group with existing lines, where the sort order differs from the primary-key order; ValidateTableRelation
-//   left true on the table field; a table field relation other than the control's; a view on two fields or descending.
+//   Name declares the same TableRelation and ValidateTableRelation = false, five value classes), line for line, with the lines
+//   ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al (pull request 1761) adds to its landing page (prefix LT NY5
+//   there) added the same way: the host page carries Caption, Editable = true and Extensible = false, as in
+//   ListNewLineExtraCodeCodedPagePropertiesRelation.al, and the landing control StyleExpr = Rec.Status and a ToolTip; the line
+//   table has a Sort No. field numbered by OnInsert and a key on Group Code and Sort No., and the page sorts by SourceTableView
+//   = sorting("Sort No.") order(ascending), as ListNewLineExtraCodeCodedSortedView.al :976 does. The readings and the expected
+//   values are those of ListNewLineExtraCodeCodedLandingFieldRelation.al. Measured on a local BC 29.1 OnPrem w1 container.
+// Not measured: a group with existing lines, where the sort order differs from the primary-key order (each test opens one empty
+//   group, so OnInsert finds no line to number after); ValidateTableRelation left true on the table field; a table field
+//   relation other than the control's; a relation without a where part or with another condition on the table field; a Code
+//   field; a view on two fields or descending; the other properties of ListNewLineExtraCodeCodedPageProperties.al on the
+//   related control.
 // BC versions: 27, 28, 29
 table 85800 "LT NY8 Line"
 {

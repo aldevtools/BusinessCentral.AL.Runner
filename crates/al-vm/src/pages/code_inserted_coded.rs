@@ -218,11 +218,12 @@ impl Session {
             .and_then(Option::as_ref)
             .unwrap_or(&table);
         // Under `PropertyKinds::Wide` the sorted view only as ListNewLineExtraCodeCodedSortedViewPageProperties.al (corpus pull
-        // request 1761, open, issue 9835) measures it: on one field (the shape of SortedView.al :976; :1320-:1376 there), also
-        // with a related landing or later control in the shapes the related arms above take (SortedViewPagePropertiesRelation.al
-        // :588-:662, :1198-:1275), the landing control's table field with its own relation included
-        // (SortedViewPagePropertiesFieldRelation.al :440-:499, review of al-runner PR 9836, 2026-12-01 04:45Z). A view on two fields keeps main's way (SortedWideNeighbors.al); before #9835 the sorted view
-        // stayed on the plain arm (review of al-runner PR 9610, 2026-11-29 16:28Z).
+        // request 1761, merged at 7242f67a, not pinned yet, issue 9835) measures it: on one field (the shape of SortedView.al
+        // :976; :1318-:1374 there), also with a related landing or later control in the shapes the related arms above take
+        // (SortedViewPagePropertiesRelation.al :587-:661, :1197-:1274), the landing control's table field with its own
+        // relation included (SortedViewPagePropertiesFieldRelation.al :444-:503, corpus pull request 1782, open). A view on
+        // two fields keeps main's way (SortedWideNeighbors.al); before #9835 the sorted view stayed on the plain arm (review
+        // of al-runner PR 9610, 2026-11-29 16:28Z).
         let wide_sorting = |p: &(String, String)| {
             Self::coded_sorting_view(p, base)
                 && crate::views::sorting_only(base, &p.1).is_some_and(|(fields, _)| fields.len() == 1)
