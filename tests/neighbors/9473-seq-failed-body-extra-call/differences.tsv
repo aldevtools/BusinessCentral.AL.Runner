@@ -1,4 +1,5 @@
 # key	entry	version
 F0 Body Call::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al EA-EG; corpus PR 1647 SqMixedAccess.al MA)
 F5 Body Call::C_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqCalledCommit.al CJ :710: a failed test posts by id on a record after the earlier Commit())
-# Keep main answer (no row): F1 (IsolatedStorage.Set), F2 (UserId), F3 (a DotNet call), F4 (Codeunit.Run through a codeunit variable on a record) in the failed test's body after the Commit(): no cell of corpus PR 1713 makes such a call there (al-vm stretch_kinds.rs of_measured_kind, after_commit).
+F7 Body Call::D_Reads	ASSUMED sequence-committed-before-failure (corpus PR 1713, SqEarlierCommit.al EB :105: a passing test runs the preview engine through a codeunit variable, guarded, then GetLastErrorText and ClearLastError, SqMixedAccessFixture.al:486-488)
+# Keep main answer (no row): F1 (IsolatedStorage.Set), F2 (UserId), F3 (a DotNet call), F4 (Codeunit.Run through a codeunit variable on a record), F6 (Codeunit.Run by id without a record, guarded), F8 (Error of an ErrorInfo) in the failed test's body after the Commit(): no cell of corpus PR 1713 makes such a call there (al-vm stretch_kinds.rs of_measured_kind, after_commit).

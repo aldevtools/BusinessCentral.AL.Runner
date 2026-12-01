@@ -14,11 +14,14 @@
 //! them, is a kind no cell has between the insert and the Commit() (a Report, XMLport, another Codeunit.Run,
 //! IsolatedStorage, HttpClient, ...).
 //!
-//! The failed test's own body after its Commit() is a second window with its own, shorter list (`Measured::after_commit`,
+//! Every test body from that Commit() to the failed test's rollback is a second window with its own, shorter list
+//! (`Measured::after_commit`,
 //! [`DataAccess::unmeasured_after_commit_kind_calls`](super::DataAccess::unmeasured_after_commit_kind_calls)): the failed
 //! tests of SqEarlierCommit.al EC-EF, SqTestPageAfterCommit.al TA-TM and SqCalledCommit.al CA-CR do Record writes, Page and
-//! TestPage calls, a guarded run by id (EB), an unguarded run by id on a record (CJ :710), the failed test's own Commit() (TK, CJ) and an error there, and builtins on AL values alone. No session builtin,
-//! RecordRef or Query call, DotNet call, unguarded run or other builtin, and no number-sequence-free kind else, is measured
+//! TestPage calls, an unguarded run by id on a record (CJ :710), the failed test's own Commit() (TK, CJ) and an error
+//! raised with a text there, and builtins on AL values alone; a test that passes between them (EB :105) runs a codeunit
+//! through a codeunit variable, guarded and without a record, then reads and clears the last error text. No session
+//! builtin, RecordRef or Query call, DotNet call, other Codeunit.Run, Error of an ErrorInfo or other builtin is measured
 //! there, wherever it runs (body, trigger, subscriber or handler).
 
 use al_builtins::builtin_id::{BuiltinId, ids};
@@ -87,8 +90,9 @@ const SYSTEM_VALUES: &[&str] = &[
 ];
 
 /// Where a call of a builtin is of a kind the cells reach: between the sequence's insert and the Commit() (`stretch`), and in
-/// the failed test's body after that Commit() (`after_commit`). A call off either list counts into the matching field of
-/// [`DataAccess`](super::DataAccess) wherever it runs, in the body, a trigger, a subscriber or a handler.
+/// every test body from that Commit() to the failed test's rollback (`after_commit`). A call off either list counts into
+/// the matching field of [`DataAccess`](super::DataAccess) wherever it runs, in the body, a trigger, a subscriber or a
+/// handler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Measured {
     pub stretch: bool,
@@ -110,8 +114,8 @@ impl Measured {
 /// stretches reach.
 pub(crate) fn of_measured_kind(id: BuiltinId, args: usize, ret_used: bool) -> Measured {
     // The session builtins of Builtins (SqMixedAccessFixture.al:420-421), WorkDate and GlobalLanguage as readers only, and
-    // the Commit() that ends the stretch: none in a failed test's body after its Commit() (EC-EF, TA-TM, CA-CR do Record
-    // writes, Page and TestPage calls, a guarded run and an error there).
+    // the Commit() that ends the stretch: no session builtin in a test body after that Commit() (EC-EF, TA-TM, CA-CR, EB
+    // do Record writes, Page and TestPage calls, the runs below, a Commit() and an error there).
     let session = match id {
         ids::DATABASE_COMPANYNAME_1
         | ids::DATABASE_USERID_1
@@ -124,24 +128,23 @@ pub(crate) fn of_measured_kind(id: BuiltinId, args: usize, ret_used: bool) -> Me
         ids::SYSTEM_WORKDATE_1 | ids::SYSTEM_GLOBALLANGUAGE_1 => args == 0,
         _ => false,
     };
-    // CL: `Codeunit.Run(Codeunit::"LT SQC Committer")`, by id, one operand, its value not used (the stretch). EB: the
-    // same run guarded, its value used, and CJ (SqCalledCommit.al :710): `Codeunit.Run(Codeunit::"P9 Poster", R)`, by id on a
-    // record, its value not used (both after the Commit()).
-    let (run_stretch, run_after) = match id {
-        ids::CODEUNIT_RUN_3 => (
-            (args, ret_used) == (1, false),
-            matches!((args, ret_used), (1, true) | (2, false)),
-        ),
+    // CL (SqCalledCommit.al :880, SqCalledCommitFixture.al CommitById): `Codeunit.Run(Codeunit::"LT SQC Committer")`, by
+    // id, one operand, its value not used (the stretch). After the Commit(): CJ (SqCalledCommit.al :710,
+    // SqCalledCommitFixture.al:53) `Codeunit.Run(Codeunit::"LT SQC Poster", Row)`, by id on a record, its value not used;
+    // EB (SqEarlierCommit.al :105, EBb :137 through SqMixedAccessFixture.al RunPreview :486-488) `Ok := Engine.Run();`
+    // through a codeunit variable, no record, its value used, then `GetLastErrorText()` and `ClearLastError()`.
+    let (run_stretch, call_after) = match id {
+        ids::CODEUNIT_RUN_3 => ((args, ret_used) == (1, false), (args, ret_used) == (2, false)),
+        ids::CODEUNIT_RUN_1 => (false, (args, ret_used) == (0, true)),
+        ids::SYSTEM_GETLASTERRORTEXT_1 => (false, (args, ret_used) == (0, true)),
+        ids::SYSTEM_CLEARLASTERROR_1 => (false, (args, ret_used) == (0, false)),
         _ => (false, false),
     };
-    // The failed tests of EC-EF, TA-TM and CA-CR raise their failure with Error(...) (SqEarlierCommit.al EC :226).
+    // The failed tests of EC-EF, TA-TM and CA-CR raise their failure with Error('<text>') (SqEarlierCommit.al EC :226); no
+    // cell raises an ErrorInfo.
     let error = matches!(
         id,
-        ids::DIALOG_ERROR_1
-            | ids::DIALOG_ERROR_2
-            | ids::DIALOG_ERRORCOMPUTED_1
-            | ids::DIALOG_ERRORCONSTANT_1
-            | ids::DIALOG_ERRORNOTLITERAL_1
+        ids::DIALOG_ERROR_2 | ids::DIALOG_ERRORCOMPUTED_1 | ids::DIALOG_ERRORCONSTANT_1 | ids::DIALOG_ERRORNOTLITERAL_1
     );
     let name = id.name();
     let (family, method) = name.split_once('.').unwrap_or((name, ""));
@@ -154,7 +157,7 @@ pub(crate) fn of_measured_kind(id: BuiltinId, args: usize, ret_used: bool) -> Me
     Measured {
         stretch: values || session || run_stretch || STRETCH_FAMILIES.contains(&family),
         // The failed test's own Commit() after the earlier one (SqTestPageAfterCommit.al TK, SqCalledCommit.al CJ).
-        after_commit: values || run_after || error || id == ids::DATABASE_COMMIT_1,
+        after_commit: values || call_after || error || id == ids::DATABASE_COMMIT_1,
     }
 }
 
@@ -200,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn after_the_commit_only_records_pages_values_and_a_guarded_run_by_id_are_measured() {
+    fn after_the_commit_only_records_pages_values_and_the_cells_runs_are_measured() {
         let after = |name: &str, args| after_commit(BuiltinId::of(name).unwrap(), args, false);
         for name in [
             "Record.Insert#1",
@@ -222,10 +225,52 @@ mod tests {
             assert!(!after(name, 0), "{name}");
         }
         let run = BuiltinId::of("Codeunit.Run#3").unwrap();
-        assert!(after_commit(run, 1, true), "EB: guarded, by id");
-        assert!(!after_commit(run, 1, false), "unguarded");
+        assert!(!after_commit(run, 1, true), "by id, guarded, no record: no cell");
+        assert!(!after_commit(run, 1, false), "by id, unguarded, no record");
         assert!(after_commit(run, 2, false), "CJ: by id on a record, unguarded");
-        assert!(!after_commit(run, 2, true), "on a record, guarded");
-        assert!(!after_commit(run, 1, false), "unguarded, no record");
+        assert!(!after_commit(run, 2, true), "by id on a record, guarded");
+        let by_variable = BuiltinId::of("Codeunit.Run#1").unwrap();
+        assert!(
+            after_commit(by_variable, 0, true),
+            "EB: through a variable, guarded, no record"
+        );
+        assert!(
+            !after_commit(by_variable, 0, false),
+            "through a variable, unguarded, no record"
+        );
+        assert!(
+            !after_commit(by_variable, 1, false),
+            "through a variable on a record (F4)"
+        );
+        assert!(
+            !after_commit(by_variable, 1, true),
+            "through a variable on a record, guarded"
+        );
+        let last_error = BuiltinId::of("System.GetLastErrorText#1").unwrap();
+        assert!(after_commit(last_error, 0, true), "EB: GetLastErrorText()");
+        assert!(!after_commit(
+            BuiltinId::of("System.GetLastErrorText#2").unwrap(),
+            1,
+            true
+        ));
+        assert!(
+            after_commit(BuiltinId::of("System.ClearLastError#1").unwrap(), 0, false),
+            "EB: ClearLastError()"
+        );
+        assert!(
+            !after_commit(BuiltinId::of("Dialog.Error#1").unwrap(), 1, false),
+            "Error(ErrorInfo): no cell"
+        );
+        assert!(
+            after_commit(BuiltinId::of("Dialog.Error#2").unwrap(), 1, false),
+            "Error('<text>')"
+        );
+        for name in ["Codeunit.Run#1", "System.GetLastErrorText#1", "System.ClearLastError#1"] {
+            let id = BuiltinId::of(name).unwrap();
+            assert!(
+                !stretch(id, 0, true) && !stretch(id, 0, false),
+                "{name}: no cell between the insert and the Commit()"
+            );
+        }
     }
 }

@@ -1,10 +1,13 @@
-// Neighbors of fix round 11 (review of the PR of assumption sequence-committed-before-failure, al-testrun
-// isolation/failed_test.rs committed_after_insert): what the failed test's own body calls after the Commit() of the earlier
-// test. The failed tests of corpus PR 1713 (SqEarlierCommit.al EC-EF, SqTestPageAfterCommit.al TA-TM, SqCalledCommit.al
-// CA-CR) write Records, run Pages and TestPages, run a codeunit by id guarded and raise an error there; one runs a codeunit by id on a record unguarded (CJ :710, F5); none calls IsolatedStorage, a
-// session builtin, a DotNet method or runs a codeunit through a codeunit variable. Here a test inserts a sequence and commits, a failing test
-// writes a Record, makes one extra call and raises an error, and the last test reads the sequence. Written for this app,
-// no code copied from the corpus or from Microsoft.
+// Neighbors of fix rounds 11 and 13 (review of the PR of assumption sequence-committed-before-failure, al-testrun
+// isolation/failed_test.rs committed_after_insert): what a test body calls after the Commit() of the earlier test. The
+// failed tests of corpus PR 1713 (SqEarlierCommit.al EC-EF, SqTestPageAfterCommit.al TA-TM, SqCalledCommit.al CA-CR) write
+// Records, run Pages and TestPages and raise an error of a text there; one runs a codeunit by id on a record unguarded (CJ
+// :710, F5). A test that passes between them (EB :105) runs a codeunit through a codeunit variable, guarded and without a
+// record, then calls GetLastErrorText() and ClearLastError() (SqMixedAccessFixture.al:486-488, F7). None calls
+// IsolatedStorage, a session builtin or a DotNet method, runs a codeunit by id guarded or through a codeunit variable on a
+// record, or raises an ErrorInfo. Here a test inserts a sequence and commits, a failing test writes a Record, makes one
+// extra call and raises an error, and the last test reads the sequence. Written for this app, no code copied from the
+// corpus or from Microsoft.
 table 53460 "Z Row"
 {
     fields { field(1; K; Code[30]) { } }
@@ -49,6 +52,18 @@ codeunit 53461 "Z Poster"
 
     trigger OnRun()
     begin
+    end;
+}
+
+// A codeunit without TableNo that writes a row and ends with Error('').
+codeunit 53470 "Z Engine"
+{
+    trigger OnRun()
+    var
+        L: Codeunit "Z Lib";
+    begin
+        L.Put('ZE-RUN');
+        Error('');
     end;
 }
 
@@ -315,3 +330,126 @@ codeunit 53467 "F5 Body Call"
     end;
 }
 
+
+// F6: Codeunit.Run by id without a record, guarded, in the failed test's body after the Commit(). No cell runs this there.
+codeunit 53471 "F6 Body Call"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Inserts()
+    begin
+        L.Make('ZF6');
+    end;
+
+    [Test]
+    [HandlerFunctions('Close')]
+    procedure B_WritesFails()
+    begin
+        if Codeunit.Run(Codeunit::"Z Engine") then;
+        L.Put('ZF6-C1');
+        Page.Run(Page::"Z Page");
+        L.Put('ZF6-C2');
+        Error('B deliberate');
+    end;
+
+    [PageHandler]
+    procedure Close(var P: TestPage "Z Page")
+    begin
+        P.Close();
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZF6'));
+    end;
+}
+
+// F7: the posting preview form of SqEarlierCommit.al EB (EBb, through SqMixedAccessFixture.al RunPreview) in a test that
+// passes between the Commit() and the failed test: a guarded run through a codeunit variable without a record, whose OnRun
+// ends with Error(''), then GetLastErrorText() and ClearLastError().
+codeunit 53472 "F7 Body Call"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+        Pv: Text;
+
+    [Test]
+    procedure A_Inserts()
+    begin
+        L.Make('ZF7');
+    end;
+
+    [Test]
+    procedure B_PreviewPasses()
+    var
+        Engine: Codeunit "Z Engine";
+        Ok: Boolean;
+    begin
+        Ok := Engine.Run();
+        Pv := Format(Ok) + ':' + GetLastErrorText();
+        ClearLastError();
+        L.Put('ZF7-D1');
+    end;
+
+    [Test]
+    procedure C_WritesFails()
+    begin
+        L.Put('ZF7-C1');
+        Commit();
+        L.Put('ZF7-C2');
+        Error('C deliberate');
+    end;
+
+    [Test]
+    procedure D_Reads()
+    begin
+        Error('OBS %1', L.State('ZF7'));
+    end;
+}
+
+// F8: Error of an ErrorInfo raises the failure of the failed test's body. The ErrorInfo is made before the sequence's insert,
+// so no ErrorInfo method runs after the Commit(). Every cell fails with Error('<text>').
+codeunit 53473 "F8 Body Call"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+        EI: ErrorInfo;
+
+    [Test]
+    procedure A_Inserts()
+    begin
+        EI := ErrorInfo.Create('B deliberate');
+        L.Make('ZF8');
+    end;
+
+    [Test]
+    [HandlerFunctions('Close')]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZF8-C1');
+        Page.Run(Page::"Z Page");
+        L.Put('ZF8-C2');
+        Error(EI);
+    end;
+
+    [PageHandler]
+    procedure Close(var P: TestPage "Z Page")
+    begin
+        P.Close();
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZF8'));
+    end;
+}
