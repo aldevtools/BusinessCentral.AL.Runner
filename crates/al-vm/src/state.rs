@@ -124,6 +124,9 @@ pub(crate) struct OpenTx {
     pub(crate) locked_tables: Vec<u32>,
     /// The Record writes to the database store since the last Commit or rollback, in order (`Session::stale_verdict`).
     pub(crate) writes: Vec<TxWrite>,
+    /// A page of the page-with-code shape saved its new line in this transaction (`Session::code_inserted_saved`): from then on
+    /// a Modify keeps its record in `TxWrite::writer_ref`, for `extra_coded_other_row_modified`. Every other write keeps none.
+    pub(crate) writers_kept: bool,
     /// Per table and company, what those writes and LockTable did to it, kept as each is noted, so a load reads it
     /// without a scan of `writes` (`Session::load_version_entry`).
     pub(crate) table_writes: TableWrites,
@@ -459,6 +462,11 @@ pub(crate) struct TxWrite {
     /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
     /// changed (`Session::modified_fields`). Empty for other writes.
     pub(crate) changed: Vec<u32>,
+    /// A single-row Modify of a Record after a page-with-code save (`OpenTx::writers_kept`): the record variable that wrote
+    /// (`Session::note_write`). `WriteBy::writer` is its address, which a later variable may take once it is gone; while this
+    /// Weak lives the allocation stays, so `Weak::ptr_eq` of two entries tells two variables from one
+    /// (`extra_coded_other_row_modified`). `None` for other writes.
+    pub(crate) writer_ref: Option<InsertBuffer>,
 }
 
 /// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).
@@ -1045,6 +1053,7 @@ impl OpenTx {
             tables_inserted,
             locked_tables,
             writes,
+            writers_kept,
             table_writes,
             reads_after_rollback,
             deferred_insert,
@@ -1070,6 +1079,7 @@ impl OpenTx {
             && tables_inserted.is_empty()
             && locked_tables.is_empty()
             && writes.is_empty()
+            && !writers_kept
             && table_writes.0.is_empty()
             && reads_after_rollback.is_empty()
             && deferred_insert.is_none()

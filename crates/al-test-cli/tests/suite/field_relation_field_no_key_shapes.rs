@@ -274,8 +274,9 @@ codeunit 50120 T
 }
 "#;
 
-/// The six no-field cells of corpus PR 1745 read 0 through the assumption; its controls and an Integer-keyed source onto a
-/// (Code[20], Code[20]) key keep main's clean pass; every other shape next to them keeps main's refusal.
+/// The six no-field cells of corpus PR 1745, and its key-field cell of the Integer key onto (Integer, Code[20]), read 0
+/// through the assumption; its controls and an Integer-keyed source onto a (Code[20], Code[20]) key keep main's clean
+/// pass; every other shape next to them keeps main's refusal.
 #[test]
 fn issue_8592_integer_keyed_source_reads_field_no_zero() {
     let o = run(&[(INT_KEY_ID, AppKind::Workspace, INT_KEY_SRC)]);
@@ -288,13 +289,14 @@ fn issue_8592_integer_keyed_source_reads_field_no_zero() {
             "IntToCodeInt",
             "Code10ToIntCode",
             "Code10ToCodeInt",
+            // The key field itself: a key-field cell of corpus PR 1745 (FieldTable_KeyField_Integer_NoField_ToIntegerCodeKey).
+            "KeyFieldToIntCode",
         ],
     );
     assert_clean_pass(&o, &["ControlOneCode", "NamedK2", "CodeToCodeCode"]);
     assert_refused(
         &o,
         &[
-            "KeyFieldToIntCode",
             "TextToIntCode",
             "Code30ToIntCode",
             "NotBlankCodeToIntCode",
