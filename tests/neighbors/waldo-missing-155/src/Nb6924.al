@@ -1,5 +1,5 @@
 // Al-runner issue 6924: a test of a codeunit the run reached has a result. The runner of this app (flags.txt `--test-runner 50810`),
-// Microsoft's Test Runner shape, answers false in OnBeforeTestRun for B_Skipped: BC writes no result row for it; the runner lists it as not run.
+// Microsoft's Test Runner shape, answers false in OnBeforeTestRun for B_Skipped: neither its body nor OnAfterTestRun runs; the runner lists it as skipped.
 using System.TestTools.TestRunner;
 
 codeunit 50811 "Nb6924 Skipped Tests"

@@ -1,13 +1,18 @@
-//! Every `[Test]` method of a test codeunit the run reached has a result: pass, fail, skipped by the test runner, or not run with a reason (al-runner
-//! issue 6924, 155 tests that were in no log and no JUnit). [`accounted`] is the last step of a unit's run
-//! (`run_unit`): a method with no outcome gets one here.
+//! Every `[Test]` method of a test codeunit the run reached has a result: pass, fail, skipped by the test runner, or not
+//! run with a reason (al-runner issue 6924, 155 tests that were in no log and no JUnit). [`accounted`] is the last step of
+//! a unit's run (`run_unit`): a method with no outcome gets one here. It checks `[Test]` methods only: a data-driven
+//! procedure (`[TestDataSource]`, no `[Test]`) with an empty data set has no result, as pinned (`data_driven.rs`).
 //!
 //! - The run stopped at its memory limit (ADR-066 amendment 10, decision 6): not run, with the limit as the reason.
-//! - The test runner codeunit skipped the method (its OnBeforeTestRun answered false): BC writes no result row for it
-//!   (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun). It is listed as `Outcome::Skipped` (ADR-058 decision 1) with
-//!   [`BY_RUNNER`]: not a pass, a failure or a refusal. BC's own result has no row; listing it is reporting (ADR-009).
+//! - The test runner codeunit skipped the method: its OnBeforeTestRun answered false, so neither the body nor
+//!   OnAfterTestRun ran (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun). It is listed as `Outcome::Skipped`
+//!   (`docs/adr/059-test-framework-results.md` decision 1, note of 2026-12-01) with [`BY_RUNNER`]: not a pass, a failure
+//!   or a refusal. The row keeps the assumption marks the skip decision ran through (`run.rs`). Listing it is reporting
+//!   (ADR-009).
 //! - Any other method without an outcome is a bug of the runner: not run, with [`INTERNAL`].
 //!
+//! An added row goes in declaration order: before the first row of a `[Test]` method declared after it, or of a
+//! data-driven case (those run after the plain tests).
 //! A cancelled run starts no further test (`run.rs`): the tests it did not start have no row, as before.
 //! A codeunit whose OnRun raised in the Test Runner app's shape has no rows by design (`Scratch::no_rows`, ADR-055).
 //!
@@ -17,23 +22,11 @@ use super::{Outcome, Scratch, Unit, UnitOutcomes, UnitResult, test_routines};
 use al_sema::lower::Lowered;
 
 /// Why a method the test runner skipped is listed as skipped.
-pub(super) const BY_RUNNER: &str =
-    "skipped by the test runner: its OnBeforeTestRun answered false (BC writes no result row for it)";
+pub(super) const BY_RUNNER: &str = "skipped by the test runner: its OnBeforeTestRun answered false";
 
 /// Why a method with no outcome is listed as not run.
 pub(super) const INTERNAL: &str =
     "internal error: the run kept no result for this test (a bug of the runner, please report it)";
-
-/// Whether `done` has a row for test method `name` (a data-driven method has one row per case, `name[case]`).
-fn has_row(done: &[(String, Outcome)], name: &str) -> bool {
-    done.iter().any(|(t, _)| {
-        t.eq_ignore_ascii_case(name)
-            || (t.len() > name.len()
-                && t.is_char_boundary(name.len())
-                && t[..name.len()].eq_ignore_ascii_case(name)
-                && t[name.len()..].starts_with('['))
-    })
-}
 
 /// `done` with a row for every test of `u` (`run_only` keeps) that has none.
 pub(super) fn accounted(lowered: &Lowered, u: &Unit, mut done: UnitOutcomes) -> UnitOutcomes {
@@ -42,8 +35,11 @@ pub(super) fn accounted(lowered: &Lowered, u: &Unit, mut done: UnitOutcomes) -> 
     }
     let halted = crate::events::halted();
     let o = &lowered.program.objects[u.oi];
-    for r in test_routines(o) {
-        if !u.run_only.keeps(o.id.unwrap_or(0), &r.name) || has_row(&done.0, &r.name) {
+    let declared: Vec<&str> = test_routines(o).map(|r| r.name.as_str()).collect();
+    let place = |t: &str| declared.iter().position(|n| n.eq_ignore_ascii_case(t));
+    for (i, r) in test_routines(o).enumerate() {
+        let has_row = done.0.iter().any(|(t, _)| t.eq_ignore_ascii_case(&r.name));
+        if !u.run_only.keeps(o.id.unwrap_or(0), &r.name) || has_row {
             continue;
         }
         let skipped = done.5.skipped.iter().find(|(n, _)| n.eq_ignore_ascii_case(&r.name));
@@ -52,7 +48,8 @@ pub(super) fn accounted(lowered: &Lowered, u: &Unit, mut done: UnitOutcomes) -> 
             (_, Some(why)) => Outcome::NotRun(why.clone()),
             _ => Outcome::NotRun(INTERNAL.to_string()),
         };
-        done.0.push((r.name.clone(), outcome));
+        let at = done.0.iter().position(|(t, _)| place(t).is_none_or(|p| p > i));
+        done.0.insert(at.unwrap_or(done.0.len()), (r.name.clone(), outcome));
     }
     done
 }
@@ -92,7 +89,8 @@ mod tests {
     use al_sema::workspace::AppSource;
 
     /// A codeunit the run left no result for (a slot that stayed empty) is listed, each test not run with [`INTERNAL`];
-    /// a test the run kept a row for keeps it, and one the runner skipped says so (al-runner issue 6924).
+    /// a test the run kept a row for keeps it, and one the runner skipped says so, in its declaration place (al-runner issue
+    /// 6924).
     #[test]
     fn every_test_of_a_codeunit_without_a_result_is_not_run_with_an_internal_error() {
         let src = "codeunit 50900 T { Subtype = Test; [Test] procedure A() begin end; [Test] procedure B() begin end; [Test] procedure C() begin end; }";
@@ -129,7 +127,7 @@ mod tests {
         let mut scratch = Scratch::new(clock);
         scratch.skip("B", BY_RUNNER);
         let kept = (
-            vec![("A".to_string(), Outcome::Pass)],
+            vec![("A".to_string(), Outcome::Pass), ("C".to_string(), Outcome::Pass)],
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -142,7 +140,7 @@ mod tests {
             vec![
                 ("A", Outcome::Pass),
                 ("B", Outcome::Skipped(BY_RUNNER.into())),
-                ("C", Outcome::NotRun(INTERNAL.into()))
+                ("C", Outcome::Pass)
             ]
         );
     }

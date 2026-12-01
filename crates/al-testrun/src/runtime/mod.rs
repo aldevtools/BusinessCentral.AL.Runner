@@ -774,7 +774,7 @@ pub(crate) struct Scratch {
     /// The time each test that slept asked `Sleep` for (`TestResult::slept_ms`).
     slept: Vec<(String, u64)>,
     /// The tests `skip_after_timeout` or a stop (`stop.rs`) left out, with the reason they were given
-    /// (`TestResult::skipped_by_option`).
+    /// (`TestResult::skipped_by_option`), and the tests the test runner skipped (`accounted::BY_RUNNER`).
     skipped: Vec<(String, String)>,
     /// The codeunit has no rows by design: its OnRun raised, as in Microsoft's Test Runner app (`accounted.rs` adds none).
     no_rows: bool,

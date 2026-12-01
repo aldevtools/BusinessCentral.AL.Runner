@@ -133,6 +133,8 @@ pub fn classify(without: Option<&Outcome>, with: Option<&Outcome>, reached: bool
     } else {
         Class::SameNotReached
     };
+    // A test the test runner skipped did not run on that side: it shares the classes of a test not run there (the row
+    // says `skipped`, `side_of`), so a test the extensions make the runner skip is a change the author must look at.
     match (without, with) {
         (Some(Pass), Some(Pass)) => same,
         (Some(Pass), Some(Fail(_))) => Class::NewlyFailing,
@@ -321,7 +323,8 @@ fn side_of(r: Option<&TestResult>) -> Side {
     let (outcome, message) = match &r.outcome {
         Outcome::Pass => ("pass", None),
         Outcome::Fail(m) => ("fail", Some(m.clone())),
-        Outcome::NotRun(m) | Outcome::Skipped(m) => ("not run", Some(m.clone())),
+        Outcome::NotRun(m) => ("not run", Some(m.clone())),
+        Outcome::Skipped(m) => ("skipped", Some(m.clone())),
     };
     Side {
         outcome,
@@ -429,8 +432,8 @@ impl Accepts {
                     let outcome = w
                         .get("outcome")
                         .and_then(|o| o.as_str())
-                        .filter(|o| matches!(*o, "pass" | "fail" | "not run" | "missing"))
-                        .ok_or_else(|| at("`with.outcome` must be pass, fail, not run or missing"))?;
+                        .filter(|o| matches!(*o, "pass" | "fail" | "not run" | "skipped" | "missing"))
+                        .ok_or_else(|| at("`with.outcome` must be pass, fail, not run, skipped or missing"))?;
                     let message = match w.get("message") {
                         None | Some(serde_json::Value::Null) => None,
                         Some(m) => Some(m.as_str().ok_or_else(|| at("`with.message` must be text"))?.to_string()),
@@ -570,7 +573,8 @@ fn outcome_word(r: Option<&TestResult>) -> String {
     match r.outcome {
         Outcome::Pass => format!("pass{flag}"),
         Outcome::Fail(_) => "fail".into(),
-        Outcome::NotRun(_) | Outcome::Skipped(_) => "not run".into(),
+        Outcome::NotRun(_) => "not run".into(),
+        Outcome::Skipped(_) => "skipped".into(),
     }
 }
 

@@ -76,8 +76,9 @@ pub enum Outcome {
     Fail(String),
     /// The runtime could not run the case: compile-time unsupported, or no runtime yet.
     NotRun(String),
-    /// The test was skipped as BC skips it, and BC writes no result row for it (the test runner's OnBeforeTestRun answered
-    /// false, corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun; ADR-058 decision 1). Not a pass, a failure or a refusal.
+    /// The test was skipped as BC skips it: the test runner's OnBeforeTestRun answered false, so neither its body nor
+    /// OnAfterTestRun ran (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun; `docs/adr/059-test-framework-results.md`
+    /// decision 1, note of 2026-12-01). Not a pass, a failure or a refusal.
     Skipped(String),
 }
 
