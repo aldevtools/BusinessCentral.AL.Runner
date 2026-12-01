@@ -24,7 +24,7 @@
 //! Entry points: `Session::insert_delete_call`, `Session::run_insert_delete_ext_trigger`, `Session::insert_delete_table_xrec`,
 //! `Session::insert_delete_proc_xrec`.
 
-use super::ext_trigger_xrec::{ExtBeforeWatch, XREC_OF_EXT_INSERT_DELETE_TRIGGER};
+use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, XREC_OF_EXT_INSERT_DELETE_TRIGGER};
 use super::nested_validate::ProcXrec;
 use crate::records::{Rec, XrecView};
 use crate::{Frame, Session};
@@ -216,19 +216,23 @@ impl Session {
         !live.touched.get() && !live.changed.get() && XrecView::of(&rec.borrow()).same(&live.view)
     }
 
-    /// The xRec of the table's own `OnInsert` or `OnDelete` in a measured call: the fields at the call, Rec's view, unmarked
-    /// (XRecInsDelTests.al:69 `T.OnInsert`, :694, :1217, :573). `None`: main's xRec. `main`: the xRec main gives the trigger
-    /// unflagged (`None` where part (2) of the assumption, `xrec_after_ext_before`, would answer); the call flags unless the
-    /// served xRec is exactly that one in fields and view.
-    pub(crate) fn insert_delete_table_xrec(call: Option<&CallXRec>, rec: &Rec, main: Option<&Rec>) -> Option<Rec> {
-        let live = &call?.live;
-        if !Self::call_measured_now(live, rec) {
-            return None;
+    /// The xRec of the table's own `OnInsert` or `OnDelete`. In a measured call: the fields at the call, Rec's view, unmarked
+    /// (XRecInsDelTests.al:69 `T.OnInsert`, :694, :1217, :573); the call flags unless the served xRec is exactly `main`, the
+    /// xRec main gives the trigger unflagged, in fields and view (it always flags where part (2) of the assumption, `at_call`,
+    /// would answer). Else part (2) (`xrec_after_ext_before`) where it answers, else `main`.
+    pub(crate) fn insert_delete_table_xrec(
+        call: Option<&CallXRec>,
+        at_call: Option<AtCall>,
+        rec: &Rec,
+        main: Option<Rec>,
+    ) -> Option<Rec> {
+        if let Some(live) = call.map(|c| &c.live).filter(|live| Self::call_measured_now(live, rec)) {
+            if at_call.is_some() || !main.as_ref().is_some_and(|m| Self::xrec_as_given(live, m)) {
+                live.serve();
+            }
+            return Some(Self::xrec_handle(rec, live.fields.clone()));
         }
-        if !main.is_some_and(|m| Self::xrec_as_given(live, m)) {
-            live.serve();
-        }
-        Some(Self::xrec_handle(rec, live.fields.clone()))
+        at_call.map(|at| Self::xrec_after_ext_before(at, rec)).or(main)
     }
 
     /// Runs the table extension trigger `name` of every extension of `t`: in a measured call each gets its own xRec of the call
