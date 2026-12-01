@@ -141,8 +141,13 @@ const KEPT: &[(&str, &str, &str)] = &[
     ),
     (
         "al-testrun/src/runtime/corpus.rs",
-        r#""target={target:?} dotnet={} test_data={:?} license={:?} skipped={:?} write_in_try={} deps_global={}","#,
+        r#""target={target:?} dotnet={} test_data={:?} license={:?} skipped={:?} write_in_try={} deps_global={} installs={:?}","#,
         "the key of the engines kept between serve requests, compared for equality, never shown",
+    ),
+    (
+        "al-testrun/src/stability.rs",
+        r#"k.push(format!("installs={:?}", self.install_order));"#,
+        "a part of the install baseline's host key (`Perturb::host_key`), compared for equality, never shown",
     ),
     (
         "alrunner-cli/src/run.rs",

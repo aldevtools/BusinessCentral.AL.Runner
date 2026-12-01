@@ -978,11 +978,12 @@ fn depends_on(direct: &[Vec<u32>]) -> Vec<BTreeSet<u32>> {
 /// `held`. BC installs one app at a time in dependency order and an app's install code sees only the apps installed
 /// before it and itself: during XApp A's install no subscriber of XApp B (which depends on A) or of the main app ran and
 /// `NavApp.GetModuleInfo` of B was false; during B's install A's and B's subscribers ran, the main app's did not (corpus
-/// branch al-runtime-rs-staging-y3: corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps (A's
-/// install), corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp (GetModuleInfo of B), corpus:"LT Install
-/// Order Subscribers"/InstallOfB_Subscribers (B's install), corpus:"LT Install Order Subscribers"/TestTime_Subscribers
-/// (test time); fixtures corpus:"LT Y3 XA Install", corpus:"LT Y3 XA Self Subs", corpus:"LT Y3 XB Install", corpus:"LT Y3
-/// XB Subs"). Two apps with no dependency path between them install in the order of the sort ([`install_ranks`]; owner
+/// branch al-runtime-rs-staging-y3:
+/// corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps (A's install),
+/// corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp (GetModuleInfo of B),
+/// corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers (B's install),
+/// corpus:"LT Install Order Subscribers"/TestTime_Subscribers (test time); fixtures corpus:"LT Y3 XA Install",
+/// corpus:"LT Y3 XA Self Subs", corpus:"LT Y3 XB Install", corpus:"LT Y3 XB Subs"). Two apps with no dependency path between them install in the order of the sort ([`install_ranks`]; owner
 /// decision 2026-12-01, ADR-082 decision 2).
 pub(crate) struct InstallView {
     deps: Vec<BTreeSet<u32>>,
