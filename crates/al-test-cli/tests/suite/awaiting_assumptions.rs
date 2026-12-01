@@ -287,3 +287,33 @@ fn a_pin_recorded_on_another_version_is_checked_there() {
         "{out}{err}"
     );
 }
+
+/// ADR-081 decision 2: the pending set of a run on some BC versions is partial (an entry may be pending on the other
+/// majors only), so such a run neither checks nor rewrites the global `metrics/awaiting-pending.txt`.
+#[test]
+fn a_partial_version_selection_leaves_the_pending_file_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("awaiting-pending.txt");
+    let listed = format!("corpus {}\ncode-coverage-snapshot-while-logging\n", pin());
+    std::fs::write(&file, &listed).unwrap();
+    // Neighbor: with every version the listed id that is not pending is a stale line.
+    let (code, out, err) = cli_pending(&["--awaiting-assumptions"], None, Some(&file));
+    assert_eq!(code, 1, "{out}{err}");
+    // Only BC 29 ran: the id may be pending on BC 28 only, so the file is not judged.
+    let (code, out, err) = cli_pending(&["--awaiting-assumptions", "--bc-version", "29"], None, Some(&file));
+    assert_eq!(code, 0, "{out}{err}");
+    // The rewrite is refused, and the file stays as it was.
+    let update = [
+        "--awaiting-assumptions",
+        "--update-awaiting-pending",
+        "--bc-version",
+        "29",
+    ];
+    let (code, out, err) = cli_pending(&update, None, Some(&file));
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        err.contains("--update-awaiting-pending needs every configured BC version"),
+        "{out}{err}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), listed);
+}

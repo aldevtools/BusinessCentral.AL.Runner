@@ -12,6 +12,7 @@
 //! `blocking` finds the blocking ones among them for `--list-changes`. Pure functions; `main.rs` reads the files and
 //! fails on a blocking loss. Entry points: `Before::parse`, `Before::contradicted_by_pin`, `table`, `blocking`.
 
+use crate::not_passing;
 use crate::oracle::CaseId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -79,6 +80,19 @@ impl Before {
             Some(ids) => Loss::Unshown(ids),
         }
     }
+}
+
+/// The passes of the old pin that `c` (the check against the base list `list`) shows lost: its regressions and the
+/// oracle cases the run recorded no outcome for that the base list does not name (they passed at the old pin).
+pub fn lost_passes(c: &not_passing::Check, list: &BTreeSet<CaseId>) -> Vec<(CaseId, String)> {
+    let mut lost = c.regressions.clone();
+    lost.extend(
+        c.no_outcome
+            .iter()
+            .filter(|id| !list.contains(id))
+            .map(|id| (id.clone(), "no outcome: the run recorded none".to_string())),
+    );
+    lost
 }
 
 /// The table of version `label` (app `suite`) over its `--baseline-diff` regressions, and the number of blocking
@@ -152,14 +166,6 @@ mod tests {
         let pattern =
             std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/pass-loss-line.ere")).unwrap();
         let before = Before::parse("{}").unwrap();
-        let (n, t) = table(
-            "28.3",
-            Some("OnPrem"),
-            &[(id(1, "t"), "not run".into())],
-            &before,
-            &|_| None,
-        );
-        let first = t.lines().next().unwrap();
         let hit = |l: &str| {
             let mut c = std::process::Command::new("grep");
             c.args(["-E", "-q", "-e", pattern.trim()])
@@ -168,8 +174,14 @@ mod tests {
             std::io::Write::write_all(&mut ch.stdin.take().unwrap(), l.as_bytes()).unwrap();
             ch.wait().unwrap().success()
         };
-        assert_eq!(n, 1);
-        assert!(hit(first), "{first}");
+        // The label of a suite's table is the version and the suite name (`Target::label`).
+        for (label, suite) in [("28.3", None), ("28.3 onprem", Some("onprem"))] {
+            let (n, t) = table(label, suite, &[(id(1, "t"), "not run".into())], &before, &|_| None);
+            assert_eq!(n, 1);
+            let first = t.lines().next().unwrap();
+            assert!(hit(first), "{first}");
+            assert!(first.contains(&format!("BC {label}: 1 blocking")), "{first}");
+        }
         assert!(!hit("Pass loss: 1 blocking"), "the pattern is not too loose");
     }
 
@@ -229,6 +241,32 @@ mod tests {
         let regs = [(id(2, "U"), "fail: e".to_string())];
         assert_eq!(table("29.1", None, &regs, &b, &|_| None).0, 1);
         assert_eq!(table("29.1 OnPrem", Some("OnPrem"), &regs, &b, &|_| None).0, 0);
+    }
+
+    /// A case that passed at the old pin (not on the base list) and has no outcome now is lost like a regression: the
+    /// diff run exits 1 for it, which the bump bot accepts, so the table must count it.
+    #[test]
+    fn a_passed_case_without_an_outcome_is_a_lost_pass() {
+        let c = not_passing::Check {
+            regressions: vec![(id(1, "a"), "fail: e".into())],
+            no_outcome: vec![id(2, "b"), id(3, "listed")],
+            ..Default::default()
+        };
+        let list = BTreeSet::from([id(3, "listed")]);
+        let lost = lost_passes(&c, &list);
+        assert_eq!(
+            lost,
+            [
+                (id(1, "a"), "fail: e".to_string()),
+                (id(2, "b"), "no outcome: the run recorded none".to_string())
+            ]
+        );
+        let (n, s) = table("29.1", None, &lost, &Before::default(), &|_| None);
+        assert_eq!(n, 2, "{s}");
+        assert!(
+            s.contains("| 2 b | (no area) | true pass | no outcome: the run recorded none |"),
+            "{s}"
+        );
     }
 
     #[test]

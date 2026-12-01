@@ -1114,6 +1114,24 @@ fn commit_refuses_a_blocking_pass_loss_of_the_diff_run_with_no_list_change() {
     assert_eq!(commits(&r), 1, "nothing committed");
 }
 
+/// A suite's table is headed `Pass loss, BC <version> <suite>: ...` (the target label is the version and the suite
+/// name): its blocking loss stops the commit like the main app's.
+#[test]
+fn commit_refuses_a_blocking_pass_loss_of_a_suite_table() {
+    let r = runner();
+    bump_files(&r);
+    let text_in = [loss_text(0), loss_table("29.1 onprem", 1)].concat();
+    let out = bump_out(&text_in, 1, true);
+    let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains("Pass loss, BC 29.1 onprem: 1 blocking"),
+        "{}",
+        text(&o)
+    );
+    assert_eq!(commits(&r), 1, "nothing committed");
+}
+
 #[test]
 fn commit_takes_a_bump_whose_diff_run_has_no_blocking_loss() {
     let r = runner();

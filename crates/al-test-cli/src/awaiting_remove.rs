@@ -10,7 +10,7 @@
 //! request is a citation token the pin makes pinned (`corpus-pr<N>:` to `corpus:`), outside other entry files and the
 //! generated table of `docs/probes-needed.md` (the bump regenerates it). Otherwise `Plan::Manual` names each line,
 //! `--awaiting-assumptions` prints the edits (`edits`) and the bump fails until a person applies them.
-//! Entry points: `plan`, `apply`, `edits` (pure but `apply`), `texts` (reads the repository).
+//! Entry points: `plan_now` (reads the repository), `apply`, `plan` and `edits` (pure), `texts`.
 
 use crate::awaiting::{self, Awaited, Entry};
 use crate::citation::{self, Citation, Status};
@@ -253,6 +253,14 @@ fn names_id(l: &str, id: &str) -> bool {
         .any(|(at, _)| !l[..at].ends_with(word) && !l[at + id.len()..].starts_with(word))
 }
 
+/// The removal of `e` (registry variant `variant`) over the texts of `root` as they are now, and its edits: the plan
+/// is made from a fresh read each time, because an earlier removal of the same run has rewritten files the next
+/// entry shares with it (`apply` writes whole files).
+pub fn plan_now(root: &Path, e: &Entry, variant: &str) -> Result<(Plan, Vec<String>), String> {
+    let texts = texts(root)?;
+    Ok((plan(e, variant, &texts), edits(e, variant, &texts)))
+}
+
 /// Applies an automatic removal under `root`; the paths it changed.
 pub fn apply(root: &Path, edits: &[FileEdit]) -> Result<Vec<PathBuf>, String> {
     let mut done = Vec::new();
@@ -421,6 +429,44 @@ mod tests {
         };
         assert_eq!(why.len(), 1);
         assert!(why[0].contains("awaited_cover_gates"), "{why:?}");
+    }
+
+    /// Two eligible entries whose marks sit in one file: the second removal is planned from the file the first one
+    /// wrote, so it does not put back the first one's mark.
+    #[test]
+    fn two_removals_in_one_file_both_stay_removed() {
+        let d = tempfile::tempdir().unwrap();
+        let put = |p: &str, text: &str| {
+            let f = d.path().join(p);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, text).unwrap();
+        };
+        let entry = |id, cases| Entry {
+            id,
+            awaiting: Awaiting {
+                issues: &[1],
+                cases,
+                since: "2026-11-28",
+            },
+            cover_gates: true,
+        };
+        let a = entry("aa-sizes", &[concat!("corpus", r#"-pr11:"LT A""#)]);
+        let b = entry("bb-sizes", &[concat!("corpus", r#"-pr12:"LT B""#)]);
+        put("crates/al-builtins/src/assumptions/aa-sizes.rs", "Aa => {\n");
+        put("crates/al-builtins/src/assumptions/bb-sizes.rs", "Bb => {\n");
+        put(
+            "crates/a.rs",
+            "fn f() {\n    let x = 1;\n    crate::assumptions::assume(crate::assumptions::Assumption::Aa);\n    \
+             crate::assumptions::assume(crate::assumptions::Assumption::Bb);\n    g(x)\n}\n",
+        );
+        for (e, v) in [(&a, "Aa"), (&b, "Bb")] {
+            let (Plan::Auto(edits), _) = plan_now(d.path(), e, v).unwrap() else {
+                panic!("{} is not removed by the tool", e.id)
+            };
+            apply(d.path(), &edits).unwrap();
+        }
+        let left = std::fs::read_to_string(d.path().join("crates/a.rs")).unwrap();
+        assert_eq!(left, "fn f() {\n    let x = 1;\n    g(x)\n}\n");
     }
 
     #[test]

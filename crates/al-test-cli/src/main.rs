@@ -304,6 +304,11 @@ fn awaiting_assumptions(
     versions: &[&config::VersionEntry],
 ) -> Result<ExitCode, String> {
     use al_test_cli::awaiting::{self, Landed, Presence};
+    // The pending set of some versions is not the global file's: an id may be pending on the other majors only.
+    let complete = versions.len() == cfg.versions.len();
+    if args.update_awaiting_pending && !complete {
+        return Err("--update-awaiting-pending needs every configured BC version: leave out --bc-version".into());
+    }
     let corpus_root = root.join(&cfg.corpus_repo);
     let pin = awaiting::Pin::at_checkout(&corpus_root)?;
     let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
@@ -356,7 +361,14 @@ fn awaiting_assumptions(
     }
     if landed.is_empty() {
         println!("awaiting assumptions: {}, none with its corpus pin landed", list.len());
-        let failed = pending_ratchet(args, &pending_path, &pending_file, &cfg.corpus_commit, &BTreeSet::new())?;
+        let failed = pending_ratchet(
+            args,
+            complete,
+            &pending_path,
+            &pending_file,
+            &cfg.corpus_commit,
+            &BTreeSet::new(),
+        )?;
         return Ok(ExitCode::from(u8::from(failed)));
     }
     // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
@@ -386,7 +398,6 @@ fn awaiting_assumptions(
     let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
     let mut pending = BTreeSet::new();
-    let mut texts = None;
     for (e, keys, compiles) in &landed {
         let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &run.join(", "));
@@ -397,36 +408,35 @@ fn awaiting_assumptions(
                 pending.insert(e.id.to_string());
             }
             awaiting::Verdict::Remove { .. } => {
-                let texts = match &mut texts {
-                    Some(t) => t,
-                    None => texts.insert(awaiting_remove::texts(root)?),
-                };
-                failed |= remove(args, root, e, &m, texts)?;
+                failed |= remove(args, root, e, &m)?;
                 continue;
             }
             _ => println!("{m}"),
         }
         failed |= v.blocks();
     }
-    failed |= pending_ratchet(args, &pending_path, &pending_file, &cfg.corpus_commit, &pending)?;
+    failed |= pending_ratchet(
+        args,
+        complete,
+        &pending_path,
+        &pending_file,
+        &cfg.corpus_commit,
+        &pending,
+    )?;
     Ok(ExitCode::from(u8::from(failed)))
 }
 
 /// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`): with `--apply-removals` and an
 /// automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>` per file; else it prints
 /// the edits and why the tool does not apply them. Whether the check fails.
-fn remove(
-    args: &Args,
-    root: &Path,
-    e: &al_test_cli::awaiting::Entry,
-    m: &str,
-    texts: &[(PathBuf, String)],
-) -> Result<bool, String> {
+fn remove(args: &Args, root: &Path, e: &al_test_cli::awaiting::Entry, m: &str) -> Result<bool, String> {
     let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
     let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
-    match (awaiting_remove::plan(e, variant, texts), args.apply_removals) {
+    // Read the texts now: an earlier removal of this run may have rewritten a file this entry shares with it.
+    let (plan, edits) = awaiting_remove::plan_now(root, e, variant)?;
+    match (plan, args.apply_removals) {
         (awaiting_remove::Plan::Auto(edits), true) => {
             println!(
                 "assumption `{}`: the pin landed: removed by the bump tool (ADR-081)",
@@ -439,7 +449,7 @@ fn remove(
         }
         (plan, _) => {
             println!("{m}");
-            for edit in awaiting_remove::edits(e, variant, texts) {
+            for edit in edits {
                 println!("  edit: {edit}");
             }
             match plan {
@@ -458,14 +468,19 @@ fn remove(
 
 /// ADR-081: `metrics/awaiting-pending.txt` against the entries serving pending now (`pending`) at corpus pin `pin`.
 /// With `--update-awaiting-pending` it rewrites the file (an id is added only at a new pin); else it prints each
-/// problem. Whether the check fails.
+/// problem. Whether the check fails. Only when `complete` (every configured version ran): the pending set of a
+/// selection is no judge of the global file.
 fn pending_ratchet(
     args: &Args,
+    complete: bool,
     path: &Path,
     file: &awaiting_pending::Pending,
     pin: &str,
     pending: &BTreeSet<String>,
 ) -> Result<bool, String> {
+    if !complete {
+        return Ok(false);
+    }
     if args.update_awaiting_pending {
         let new = awaiting_pending::update(file, pin, pending)?;
         std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -2147,12 +2162,18 @@ fn run_version_inner(
     };
     let both = strict_codeunits_in_both(root, index, pass.main, &all_cases, version, &suite_data, &rt)?;
     Ok(VersionRun {
-        code: if args.no_ratchet { 0 } else { code.max(both) },
+        code: version_code(args.no_ratchet, code, both),
         oracle: oracle_ok,
         passing,
         rep: Some(rep),
         unmatched: None,
     })
+}
+
+/// The exit code of a version's run: `lists` is `check_lists`' (under `--no-ratchet` it is 1 only for a blocking pass loss,
+/// which ADR-081 decision 1b keeps failing; the ratchet failures are skipped there) and `both` the strict-order check's.
+fn version_code(no_ratchet: bool, lists: u8, both: u8) -> u8 {
+    if no_ratchet { lists } else { lists.max(both) }
 }
 
 /// Before the diff of a pass, on stderr like the other notes about the machine: the report renderer's own reason when a
@@ -2277,7 +2298,13 @@ fn check_lists(
                 // ADR-081: the old pin's flagged passes and the assumptions the pin contradicts tell the blocking
                 // losses among the regressions.
                 let area_of = |cu| t.index.area_of(cu).map(str::to_string);
-                let (lost, table) = pass_loss::table(&t.label, t.suite.as_deref(), &c.regressions, &before, &area_of);
+                let (lost, table) = pass_loss::table(
+                    &t.label,
+                    t.suite.as_deref(),
+                    &pass_loss::lost_passes(c, &list),
+                    &before,
+                    &area_of,
+                );
                 println!("{table}");
                 // ADR-081 decision 1b: a pass the pin does not show wrong never becomes failed or not run, also under
                 // --no-ratchet.
@@ -2745,6 +2772,16 @@ mod tests {
         };
         assert!(red(Some("iso")));
         assert!(!red(None));
+    }
+
+    /// ADR-081 decision 1b: `--no-ratchet` suppresses the ratchet failures only; a blocking pass loss (`check_lists`'
+    /// 1 under it) stays the version's exit code, and the strict-order check stays out of it.
+    #[test]
+    fn no_ratchet_keeps_a_pass_loss_failing() {
+        assert_eq!(version_code(true, 1, 0), 1);
+        assert_eq!(version_code(true, 0, 1), 0);
+        assert_eq!(version_code(false, 0, 1), 1);
+        assert_eq!(version_code(false, 0, 0), 0);
     }
 
     /// al-runner issue 7625: an error on a later list leaves every list file as it was, also one an earlier target
