@@ -18,6 +18,29 @@ codeunit 50151 "IE Counter"
     end;
 }
 
+// Review of PR 9925, round 4: a SingleInstance cache that an OnAfterInitialization subscriber fills and that loads itself
+// lazily when empty. A test that reads it passes on main (not raised) and must pass here too.
+codeunit 50152 "IE Cache"
+{
+    SingleInstance = true;
+
+    var
+        Currency: Code[10];
+
+    procedure GetCurrency(): Code[10]
+    begin
+        if Currency = '' then
+            Currency := 'EUR';
+        exit(Currency);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterInitialization', '', false, false)]
+    local procedure OnAfterInitialization()
+    begin
+        Currency := 'EUR';
+    end;
+}
+
 // Review of PR 9925, H1: an OnAfterInitialization subscriber that fails while it runs, after the counter ran.
 codeunit 50153 "IE Fails Subs"
 {
@@ -40,6 +63,15 @@ codeunit 50160 "IE Fails Tests"
         Assert: Codeunit "IE Assert";
     begin
         Assert.Equal('1', Format(Counter.Count()), 'OnAfterInitialization calls');
+    end;
+
+    [Test]
+    procedure LazyCacheReadsEur()
+    var
+        Cache: Codeunit "IE Cache";
+        Assert: Codeunit "IE Assert";
+    begin
+        Assert.Equal('EUR', Cache.GetCurrency(), 'lazy cache');
     end;
 
     [Test]

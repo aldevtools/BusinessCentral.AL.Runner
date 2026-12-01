@@ -126,36 +126,32 @@ pub(crate) fn raise(
     );
     add_hit_bits(outside | take_hit_bits().without(Assumption::TestSessionAfterInitialization));
     let change = at.changed(&session.left_stamp());
-    // Static reach facts showed no change of session state ([`measured`]); the code they do not follow (the apps under
-    // test's subscribers of a dependency app's event) still may. Every test reads WorkDate, the language and the bindings
-    // (`state::READ_BY_ALL`), and a refusal of the readers of the other kinds would refuse tests main runs: the codeunit
-    // opens again on a new session that does not raise the event, main's result (`install::Reopen::without_init`).
+    // Two run-time findings keep main's result, by the codeunit opening again on a new session that does not raise the
+    // event (`install::Reopen::without_init`): a subscriber that failed (what BC does then is not measured), and a change
+    // of session state the static reach did not show ([`measured`]; the code it does not follow, the apps under test's
+    // subscribers of a dependency app's event, still may). Every test reads WorkDate, the language and the bindings
+    // (`state::READ_BY_ALL`); refusing the readers would refuse tests main runs.
     let other = [
         (change.number_sequences, "a number sequence"),
         (change.isolated_storage, "isolated storage"),
         (change.random, "Random"),
     ];
-    if let Some(state) = (change.session).or_else(|| other.iter().find(|(c, _)| *c).map(|&(_, what)| what)) {
+    let why = match &ran {
+        Err(failed) => Some(format!("{what} failed: {}", failed.why)),
+        Ok(()) => (change.session)
+            .or_else(|| other.iter().find(|(c, _)| *c).map(|&(_, what)| what))
+            .map(|state| format!("{what} changed {state}, which its static reach did not show")),
+    };
+    if let Some(why) = why {
         return Err(NotOpened {
-            why: format!("{what} changed {state}, which its static reach did not show"),
+            why,
             retry_without_init: true,
             ..NotOpened::default()
         });
     }
     session.mark_declared_form(&change);
-    match ran {
-        Ok(()) => {
-            for &o in change.singles.keys() {
-                session.mark_single_assumed(o, Assumption::TestSessionAfterInitialization);
-            }
-        }
-        // What BC does after a subscriber fails here is not measured: what the raise changed is refused to its readers.
-        Err(failed) => {
-            let why: std::rc::Rc<str> = failed.why.into();
-            for &o in change.singles.keys() {
-                session.mark_single_unmeasured(o, why.clone());
-            }
-        }
+    for &o in change.singles.keys() {
+        session.mark_single_assumed(o, Assumption::TestSessionAfterInitialization);
     }
     Ok(session.store_mut().tables_changed_since(since))
 }

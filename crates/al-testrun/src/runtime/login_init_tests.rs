@@ -203,17 +203,11 @@ fn codeunit_151_without_its_in_progress_global_keeps_mains_result() {
     ));
 }
 
-// Review of PR 9925, H1: a subscriber that fails while it runs does not refuse the codeunit. What the raise changed is
-// refused to its readers only: the counter that ran before the failing subscriber.
+// Review of PR 9925, round 4: a subscriber that fails while it runs keeps main's result too (the codeunit opens again
+// on a new session that does not raise the event), so no reader of what the counter left is refused.
 #[test]
-fn a_subscriber_that_fails_refuses_only_the_readers_of_what_the_raise_left() {
-    let (o, hits) = run("begin Error('boom'); end;");
-    assert!(
-        matches!(&o[0], (n, Outcome::NotRun(why)) if n == "CounterReadsOne" && why.contains("boom")),
-        "{o:?}"
-    );
-    assert_eq!(o[1], ("ReadsNothing".to_string(), Outcome::Pass), "{o:?}");
-    assert_eq!(hits_of(&hits, "ReadsNothing"), Vec::<&str>::new(), "{hits:?}");
+fn a_subscriber_that_fails_keeps_mains_result() {
+    assert_not_raised(run("begin Error('boom'); end;"));
 }
 
 // The static reach does not follow the apps under test's subscribers of a dependency app's event: a session state change
