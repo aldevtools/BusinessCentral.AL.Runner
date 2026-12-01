@@ -12,3 +12,5 @@ Tests::QueryOtherSentFirst	ASSUMED restamped-row-version-at-send (corpus PR 1740
 Tests::TransferFieldsSameTable	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 Tests::VariantOfSentValue	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 TRefuse::CopyReadAfterShownRestampedRow	REFUSED SystemRowVersion of a row of R3 Row that the open transaction inserted, read in a shape no probe measured after a read showed a row version a send gave
+Tests::FlowFieldLookupOfSentValue	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+Tests::CalcSumsOfTwoSentValues	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)

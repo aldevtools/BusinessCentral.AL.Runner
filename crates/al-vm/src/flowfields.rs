@@ -820,12 +820,24 @@ impl Session {
             // (corpus record/TestDateVirtualTableFlowField.al:94-110).
             M::Lookup => {
                 if let Some(row) = first(self, true)? {
-                    tally.add(calc, &row)?;
+                    tally.add(calc, &self.observed_source_row(src_t, calc.field.as_slice(), &row))?;
                 }
             }
             M::Min | M::Max if key_ordered_by(src_t, filters, calc.field.expect("field")) => {
                 if let Some(row) = first(self, calc.method != M::Max)? {
-                    tally.add(calc, &row)?;
+                    tally.add(calc, &self.observed_source_row(src_t, calc.field.as_slice(), &row))?;
+                }
+            }
+            // A field whose shown value differs from the stored one: the rows are read first, then counted in as AL code sees
+            // them (`observed_source_row`).
+            M::Sum | M::Average | M::Min | M::Max if self.observed_source_fields(src_t, calc.field.as_slice()) => {
+                let mut rows = Vec::new();
+                self.each_row(cx, src_t, filters, |row| {
+                    rows.push(row.to_vec());
+                    Ok(())
+                })?;
+                for row in rows {
+                    tally.add(calc, &self.observed_source_row(src_t, calc.field.as_slice(), &row))?;
                 }
             }
             M::Sum | M::Average | M::Min | M::Max => self.each_row(cx, src_t, filters, |row| tally.add(calc, row))?,
@@ -881,7 +893,7 @@ impl Session {
                 }
             }
             if pass {
-                tally.add(calc, &row)?;
+                tally.add(calc, &self.observed_source_row(src_t, calc.field.as_slice(), &row))?;
                 if matches!(calc.method, M::Exist | M::Lookup) {
                     break;
                 }
@@ -1332,19 +1344,20 @@ impl Session {
             }
             Ok(())
         };
-        if flow_field_filters.is_empty() {
+        if flow_field_filters.is_empty() && !self.observed_source_fields(&t, positions) {
             self.each_row_of(Some(rec), &cx, &t, &filters, &mut add)?;
         } else {
             // The sum is over the rows whose FlowField value passes the filter (record/flowfields/CalcSumsFlowFieldFilter.al:
-            // CalcSums_FilterFlowFieldNotZero_Result, CalcSums_FlowFieldRangeAndStoredFilter_Result, CalcSums_SetRangeFlowFieldZero_Result).
+            // CalcSums_FilterFlowFieldNotZero_Result, CalcSums_FlowFieldRangeAndStoredFilter_Result, CalcSums_SetRangeFlowFieldZero_Result),
+            // each row as AL code sees it (`observed_source_row`).
             let mut rows = Vec::new();
             self.each_row_of(Some(rec), &cx, &t, &filters, |row| {
                 rows.push(row.to_vec());
                 Ok(())
             })?;
             for row in rows {
-                if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
-                    add(&row)?;
+                if flow_field_filters.is_empty() || self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
+                    add(&self.observed_source_row(&t, positions, &row))?;
                 }
             }
         }

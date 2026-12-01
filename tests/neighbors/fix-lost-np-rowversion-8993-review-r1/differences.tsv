@@ -1,6 +1,5 @@
 # key	entry
 R1 Tests::FindFirstRaise	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
-R1 Tests::FindMinusSends	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 R1 Tests::FindSetRaise	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 R1 Tests::FindSetSends	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 R1 Tests::GetRaiseFindFirstSends	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)

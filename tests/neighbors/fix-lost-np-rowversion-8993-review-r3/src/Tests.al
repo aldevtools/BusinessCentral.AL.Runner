@@ -30,6 +30,11 @@ table 89991 "R3 Other"
             FieldClass = FlowField;
             CalcFormula = max("R3 Other".SystemRowVersion);
         }
+        field(4; LookupVersion; BigInteger)
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("R3 Other".SystemRowVersion where(Id = field(Id)));
+        }
     }
     keys
     {
@@ -394,6 +399,42 @@ codeunit 89997 Tests
         Other.CalcFields(MaxVersion);
         if Other.MaxVersion <> V then
             Error('max differs from the read');
+    end;
+
+    [Test]
+    procedure FlowFieldLookupOfSentValue()
+    var
+        Other: Record "R3 Other";
+        V: BigInteger;
+    begin
+        V := OtherSentFirst();
+        Other.Get(1);
+        Other.CalcFields(LookupVersion);
+        if Other.LookupVersion <> V then
+            Error('lookup differs from the read');
+    end;
+
+    [Test]
+    procedure CalcSumsOfTwoSentValues()
+    var
+        Row: Record "R3 Row";
+        Other: Record "R3 Other";
+        V: BigInteger;
+    begin
+        Clean();
+        Row.Id := 1;
+        Row.Insert();
+        Other.Id := 1;
+        Other.Insert();
+        Other.Id := 2;
+        Other.Insert();
+        Other.Get(1);
+        V := Other.SystemRowVersion;
+        Other.Get(2);
+        V += Other.SystemRowVersion;
+        Other.CalcSums(SystemRowVersion);
+        if Other.SystemRowVersion <> V then
+            Error('sum differs from the read');
     end;
 }
 

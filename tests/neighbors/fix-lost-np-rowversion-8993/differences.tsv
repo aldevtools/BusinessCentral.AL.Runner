@@ -9,7 +9,6 @@ NB8993 Tests::InsertBufferModifyOpenTransaction	ASSUMED restamped-row-version-at
 NB8993 Tests::InsertBufferReadAfterSend	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 NB8993 Tests::CommitSends	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 NB8993 Tests::FilteredFindFirstSends	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
-NB8993 Tests::FindLastSends	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 NB8993 Tests::InsertAfterModify	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 NB8993 Tests::SecondModifyBeforeReRead	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
 NB8993 Tests::SqlTimestampTable	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)

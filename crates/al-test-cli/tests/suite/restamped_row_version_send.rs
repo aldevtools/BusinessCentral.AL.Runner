@@ -374,3 +374,95 @@ fn a_read_whose_send_no_cell_measures_gives_mains_numbering() {
         other => panic!("{other:?}"),
     }
 }
+
+/// A FlowField min, max or lookup and a CalcSums over SystemRowVersion read the value AL code sees
+/// (`Session::observed_source_row`), as a Record field does: before BC 29 main calculated it from the same numbering its reads showed (neighbor app
+/// fix-lost-np-rowversion-8993-review-r3 `FlowFieldMaxOfSentValue`, `FlowFieldMaxOfModifiedRow`: main passes on BC 27 and 28).
+/// From BC 29 a min or max over the row version is refused by BC (gate `FlowFieldMinMaxOverRowVersionRefused`).
+const FLOWFIELD_SRC: &str = r#"
+table 69940 "RF Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+table 69941 "RF Other"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; MaxVersion; BigInteger) { FieldClass = FlowField; CalcFormula = max("RF Other".SystemRowVersion); }
+        field(4; MinVersion; BigInteger) { FieldClass = FlowField; CalcFormula = min("RF Other".SystemRowVersion); }
+        field(5; LookupVersion; BigInteger) { FieldClass = FlowField; CalcFormula = lookup("RF Other".SystemRowVersion where(Id = field(Id))); }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 69942 "RF Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Clean()
+    var Row: Record "RF Row"; Other: Record "RF Other";
+    begin
+        Row.DeleteAll(); Other.DeleteAll(); Commit();
+    end;
+
+    local procedure Check(var Other: Record "RF Other"; V: BigInteger)
+    begin
+        Other.CalcFields(MaxVersion, MinVersion, LookupVersion);
+        if Other.MaxVersion <> V then Error('max differs from the read');
+        if Other.MinVersion <> V then Error('min differs from the read');
+        if Other.LookupVersion <> V then Error('lookup differs from the read');
+    end;
+
+    [Test]
+    procedure OtherSentFirst()
+    var Row: Record "RF Row"; Other: Record "RF Other";
+    begin
+        Clean();
+        Row.Id := 1; Row.Insert();
+        Other.Id := 1; Other.Insert();
+        Other.Get(1);
+        Check(Other, Other.SystemRowVersion);
+    end;
+
+    [Test]
+    procedure ModifiedWhileUnsent()
+    var Row: Record "RF Row"; Other: Record "RF Other";
+    begin
+        Clean();
+        Other.Id := 1; Other.Insert(); Commit();
+        Row.Id := 1; Row.Insert();
+        Other.Name := 'x'; Other.Modify();
+        Other.Get(1);
+        Check(Other, Other.SystemRowVersion);
+    end;
+
+    [Test]
+    procedure CalcSumsOfSentValue()
+    var Row: Record "RF Row"; Other: Record "RF Other"; V: BigInteger;
+    begin
+        Clean();
+        Row.Id := 1; Row.Insert();
+        Other.Id := 1; Other.Insert();
+        Other.Id := 2; Other.Insert();
+        Other.Get(1);
+        V := Other.SystemRowVersion;
+        Other.Get(2);
+        V += Other.SystemRowVersion;
+        Other.CalcSums(SystemRowVersion);
+        if Other.SystemRowVersion <> V then Error('sum differs from the read');
+    end;
+}
+"#;
+
+#[test]
+fn a_flowfield_over_the_row_version_reads_the_shown_value() {
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("28.5").unwrap());
+    let out = al_testkit::outcomes_in_with(FLOWFIELD_SRC, "RF Tests", |e| e.target = Some(target));
+    for name in ["OtherSentFirst", "ModifiedWhileUnsent", "CalcSumsOfSentValue"] {
+        let (_, o) = out.iter().find(|(n, _)| n == name).expect("the test ran");
+        assert!(matches!(o, Outcome::Pass), "{name}: {o:?}");
+    }
+}
