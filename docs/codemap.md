@@ -425,7 +425,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `license_ceiling.rs`: License as a ceiling of the permission check. Entry: `Session::license_verdict`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
-- `platform/` (18 files): Row providers for the platform's system tables. Entry: `Providers`. Files: `apps.rs`, `date.rs`, `fields.rs`, `field_relation.rs`, `relation_field_no_readers.rs`, `field_key_lookup.rs`, `host_tables.rs`, `identity.rs`, `ids.rs`, `integer.rs`, `links.rs`, `mat.rs`, `mod.rs`, `objects.rs`, `pages.rs`, `permissions.rs`, `ranges.rs`, `seed.rs`
+- `platform/` (19 files): Platform system table rows. Entry: `Providers`. Files: `apps.rs`, `date.rs`, `fields.rs`, `field_relation.rs`, `relation_field_no_readers.rs`, `field_key_lookup.rs`, `host_tables.rs`, `identity.rs`, `ids.rs`, `install_reads.rs`, `integer.rs`, `links.rs`, `mat.rs`, `mod.rs`, `objects.rs`, `pages.rs`, `permissions.rs`, `ranges.rs`, `seed.rs`
 - `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
 - `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.
@@ -472,9 +472,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `transactions.rs`: Transactions as AL code sees them. Entry: `TxModel`.
 - `missing_object.rs`: The missing-object error: its text and the caller it names. Entry: `Session::missing_object`.
 - `consistent_marks.rs` (+ its folder): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
-- `ui.rs`: Dialogs and test handlers. Entry: `UiKind`.
+- `ui.rs` (+ ui/shadowed): Dialogs, test handlers. Entry: `UiKind`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
-- `clientless.rs`: What a dialog does in a session without a client.
+- `clientless.rs`: Dialogs in a clientless session.
 - `variant_copy.rs`: A temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).
