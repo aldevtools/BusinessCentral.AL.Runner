@@ -580,9 +580,10 @@ impl Session {
 
     /// Where the commit at `at` in [`Session::tx_log`] by an AL Commit() or a guarded run ran, and the frames on the call
     /// stack above the runner's then, as one letter per frame from the test method's body down: `P` for a procedure (the
-    /// body and a trigger other than a codeunit's OnRun too), `R` for the OnRun trigger of a codeunit, entered by
-    /// `Codeunit.Run` (guarded or not; the frame of a guarded run's own commit is popped by then). `PPRP` is the body, a
-    /// procedure, an OnRun and a procedure. `None` when no such commit is there.
+    /// body too), `R` for the OnRun trigger of a codeunit, entered by `Codeunit.Run` (guarded or not; the frame of a guarded
+    /// run's own commit is popped by then), `X` for every other frame ([`SideCode`]: a trigger other than a codeunit's
+    /// OnRun, a handler, a routine of a page or page extension), which no cell has, so no table string holds it. `PPRP` is
+    /// the body, a procedure, an OnRun and a procedure. `None` when no such commit is there.
     pub fn commit_place_at(&self, at: usize) -> Option<(CommitPlace, &str)> {
         self.access_notes
             .commit_places
@@ -654,9 +655,11 @@ impl Session {
             .skip(self.access_notes.body_base.0))
         .map(|(&object, frame)| {
             let routine = &program.objects[object].routines[frame.routine];
-            match routine.is_trigger && routine.name.eq_ignore_ascii_case("OnRun") {
-                true => 'R',
-                false => 'P',
+            // A trigger that is `Plain` is a codeunit's OnRun: the one trigger the cells enter.
+            match (SideCode::of(routine, program.objects[object].kind), routine.is_trigger) {
+                (SideCode::Plain, true) => 'R',
+                (SideCode::Plain, false) => 'P',
+                (SideCode::Counted | SideCode::PageHandler, _) => 'X',
             }
         })
         .collect()

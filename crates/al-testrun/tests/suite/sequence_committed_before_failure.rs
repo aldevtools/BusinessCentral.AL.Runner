@@ -1007,6 +1007,53 @@ codeunit 50907 "P9 Run Down 1" { trigger OnRun() var C: Codeunit "P9 Chain"; beg
 codeunit 50908 "P9 Run Down 4" { trigger OnRun() var C: Codeunit "P9 Chain"; begin C.Down(4); end; }
 "#;
 
+/// Frames that are no procedure and no codeunit OnRun, open at the Commit() and entered before the insert: a table's OnInsert
+/// trigger (TG1) and a MessageHandler (HG1) each take the sequence, write a Record and commit.
+const SIDE_FRAMES: &str = r#"
+table 50911 "P9 Seq Trigger Row"
+{
+    fields { field(1; K; Code[30]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+    trigger OnInsert() var Rows: Codeunit "Rows"; begin NumberSequence.Insert('P9TG1', 1, 1); NumberSequence.Next('P9TG1'); Rows.Put('TG1-B1'); Commit(); end;
+}
+codeunit 50912 "P9 Depth TG1"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_Inserts() var T: Record "P9 Seq Trigger Row"; begin T.K := 'TG1'; T.Insert(true); Rows.Put('TG1-B2'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('TG1-C1'); Error('B deliberate'); end;
+    [Test] procedure C_TG1Reads() begin Error('OBS %1', F.State('P9TG1')); end;
+}
+codeunit 50913 "P9 Depth HG1"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] [HandlerFunctions('InsertAndCommit')] procedure A_Inserts() begin Message('go'); Rows.Put('HG1-B2'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('HG1-C1'); Error('B deliberate'); end;
+    [Test] procedure C_HG1Reads() begin Error('OBS %1', F.State('P9HG1')); end;
+    [MessageHandler] procedure InsertAndCommit(Msg: Text[1024]) begin NumberSequence.Insert('P9HG1', 1, 1); NumberSequence.Next('P9HG1'); Rows.Put('HG1-B1'); Commit(); end;
+}
+"#;
+
+/// A Card page whose OnOpenPage takes the sequence, writes a Record and commits (PG1), opened by a test.
+const PAGE_FRAME: &str = r#"
+page 50914 "P9 Seq Card"
+{
+    PageType = Card;
+    SourceTable = "Row";
+    layout { area(Content) { field(K; Rec.K) { } } }
+    trigger OnOpenPage() var Rows: Codeunit "Rows"; begin NumberSequence.Insert('P9PG1', 1, 1); NumberSequence.Next('P9PG1'); Rows.Put('PG1-B1'); Commit(); end;
+}
+codeunit 50915 "P9 Depth PG1"
+{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; F: Codeunit "P9 Read";
+    [Test] procedure A_Opens() var TP: TestPage "P9 Seq Card"; begin TP.OpenView(); TP.Close(); Rows.Put('PG1-B2'); end;
+    [Test] procedure B_WritesFails() begin Rows.Put('PG1-C1'); Error('B deliberate'); end;
+    [Test] procedure C_PG1Reads() begin Error('OBS %1', F.State('P9PG1')); end;
+}
+"#;
+
 /// One codeunit per chain: a test inserts, writes and runs `call`, a test writes and fails, the reader of `P9{cell}`.
 fn chain_cell(id: u32, cell: &str, call: &str) -> String {
     format!(
@@ -1028,7 +1075,10 @@ codeunit {id} "P9 Depth {cell}"
 // frame), a Codeunit.Run whose OnRun calls down to four or five frames below the body, a Codeunit.Run whose OnRun commits
 // (U1: PR, as CA has PP), a Codeunit.Run into one procedure that commits (R2: PRP), a Codeunit.Run from the body into a
 // chain of two (R3: PRPP, where CL is PPRP and CR is PPPR) and one into a chain of five (R7: PRPPPPP, where CD is PPPRPPP)
-// are sequences no cell has: main's answer.
+// are sequences no cell has: main's answer. So are a Commit() in a table OnInsert trigger (TG1) and in a MessageHandler (HG1)
+// that took the sequence themselves, and in the OnOpenPage of a Card page (PG1): the body's frame and a trigger, handler or
+// page frame, which the cells never have. (TG1 stays refused by the Record write count too: a write inside a table call
+// counts when the outermost call ends.)
 #[test]
 fn a_commit_deeper_than_the_cells_measure_keeps_mains_refusal_on_every_major() {
     let cells = [
@@ -1048,10 +1098,10 @@ fn a_commit_deeper_than_the_cells_measure_keeps_mains_refusal_on_every_major() {
         .map(|(id, cell, call)| chain_cell(*id, cell, call))
         .collect::<String>();
     for target in majors() {
-        let o = cells_on(&format!("{CHAINS}\n{src}"), target.as_ref());
+        let o = cells_on(&format!("{CHAINS}\n{SIDE_FRAMES}\n{PAGE_FRAME}\n{src}"), target.as_ref());
         kept(&o, "C_D3Reads", "OBS cur=1 next=2", target.as_ref());
         let newest = target.as_ref().is_some_and(|t| t.bc.major == 29);
-        let served: Vec<&Row> = ["D4", "D5", "R4", "R5", "D6", "U1", "R2", "R3", "R7"]
+        let served: Vec<&Row> = ["D4", "D5", "R4", "R5", "D6", "U1", "R2", "R3", "R7", "TG1", "HG1", "PG1"]
             .iter()
             .map(|cell| row(&o, &format!("C_{cell}Reads")))
             .filter(|r| r.3.contains(&ID) || !(newest || not_run(&r.2, "number sequence")))

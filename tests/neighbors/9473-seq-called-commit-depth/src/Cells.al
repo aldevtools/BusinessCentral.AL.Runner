@@ -1,4 +1,4 @@
-// Neighbors of fix rounds 6 to 8 of assumption sequence-committed-before-failure (al-testrun isolation/failed_test.rs
+// Neighbors of fix rounds 6 to 9 of assumption sequence-committed-before-failure (al-testrun isolation/failed_test.rs
 // measured_commit): the frame sequence (procedure P or Codeunit.Run's OnRun R, from the body down) of the Commit() that ends
 // the insert's transaction. The cells of corpus PR 1713, commit 73d16905c, SqCalledCommit.al measure P, PP, PPP, PPPP, PPRP,
 // PPPR and PPPRPPP outside a guarded run, PPPRPPP and PPPRPRPPP inside one guarded run. In each codeunit an earlier test makes the sequence and commits through
@@ -273,6 +273,35 @@ codeunit 53214 "R3 Depth"
 }
 
 // R7: Codeunit.Run from the body into a chain of five: depth 7 with the Run first (PRPPPPP; CD-CK are PPPRPPP): main's answer.
+codeunit 53220 "R7 Depth"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Makes()
+    begin
+        L.Make('ZR7');
+        Codeunit.Run(Codeunit::"Z Run Down 4");
+        L.Put('R7-B2');
+    end;
+
+    [Test]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZR7-C1');
+        Error('B deliberate');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZR7'));
+    end;
+}
+
 // R4: Codeunit.Run into a chain of three: depth 5, no cell.
 codeunit 53215 "R4 Depth"
 {
@@ -423,5 +452,150 @@ codeunit 53219 "R2 Depth"
     procedure C_Reads()
     begin
         Error('OBS %1', L.State('ZR2'));
+    end;
+}
+
+// Frames that are no procedure and no codeunit OnRun, still open at the Commit() because they were entered before the
+// insert (a trigger other than a codeunit's OnRun, a handler, a page routine; no cell has one): main's answer.
+// TG1: a table's OnInsert trigger takes the sequence, writes a row and commits.
+table 53201 "Z Trigger Row"
+{
+    fields { field(1; K; Code[30]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+
+    trigger OnInsert()
+    var
+        L: Codeunit "Z Lib";
+    begin
+        NumberSequence.Insert('ZTG1', 1, 1);
+        NumberSequence.Next('ZTG1');
+        L.Put('TG1-B1');
+        Commit();
+    end;
+}
+
+codeunit 53221 "TG1 Depth"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Inserts()
+    var
+        T: Record "Z Trigger Row";
+    begin
+        T.K := 'TG1';
+        T.Insert(true);
+        L.Put('TG1-B2');
+    end;
+
+    [Test]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZTG1-C1');
+        Error('B deliberate');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZTG1'));
+    end;
+}
+
+// HG1: a MessageHandler takes the sequence, writes a row and commits.
+codeunit 53222 "HG1 Depth"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    [HandlerFunctions('InsertAndCommit')]
+    procedure A_Inserts()
+    begin
+        Message('go');
+        L.Put('HG1-B2');
+    end;
+
+    [Test]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZHG1-C1');
+        Error('B deliberate');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZHG1'));
+    end;
+
+    [MessageHandler]
+    procedure InsertAndCommit(Msg: Text[1024])
+    begin
+        NumberSequence.Insert('ZHG1', 1, 1);
+        NumberSequence.Next('ZHG1');
+        L.Put('HG1-B1');
+        Commit();
+    end;
+}
+
+// PG1: the OnOpenPage of a Card page takes the sequence, writes a row and commits.
+page 53200 "Z Seq Card"
+{
+    PageType = Card;
+    SourceTable = "Z Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(K; Rec.K) { }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        L: Codeunit "Z Lib";
+    begin
+        NumberSequence.Insert('ZPG1', 1, 1);
+        NumberSequence.Next('ZPG1');
+        L.Put('PG1-B1');
+        Commit();
+    end;
+}
+
+codeunit 53223 "PG1 Depth"
+{
+    Subtype = Test;
+
+    var
+        L: Codeunit "Z Lib";
+
+    [Test]
+    procedure A_Opens()
+    var
+        TP: TestPage "Z Seq Card";
+    begin
+        TP.OpenView();
+        TP.Close();
+        L.Put('PG1-B2');
+    end;
+
+    [Test]
+    procedure B_WritesFails()
+    begin
+        L.Put('ZPG1-C1');
+        Error('B deliberate');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Error('OBS %1', L.State('ZPG1'));
     end;
 }

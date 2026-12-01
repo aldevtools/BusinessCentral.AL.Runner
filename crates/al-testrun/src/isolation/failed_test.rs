@@ -248,7 +248,8 @@ fn measured_commit(session: &Session, log: &[TxPoint], at: usize) -> bool {
 }
 
 // The frame sequences below are one letter per frame from the test method's body down: P a procedure (the body too), R the
-// OnRun of a Codeunit.Run ([`Session::commit_place_at`]). Each row is the whole sequence of one or more cells, by equality.
+// OnRun of a Codeunit.Run ([`Session::commit_place_at`]); another frame is an X no row holds. Each row is the whole
+// sequence of one or more cells, by equality.
 
 /// The frame sequences of an AL Commit() outside any guarded run that the cells measure ending an insert's transaction:
 /// P, in the test method's body (SqMixedAccess.al MA, SqEarlierCommit.al EA-EG); PP, in a local procedure or a method of
