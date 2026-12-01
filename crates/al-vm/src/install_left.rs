@@ -252,6 +252,8 @@ impl Session {
             blob_sources: _,
             // Checked (`not_as_new_why`).
             error_scopes: _,
+            // Checked too (the `refuse` class, `session_fields.rs`).
+            appended_key_marked: _,
             // Caches of what the program defines: the same values in every session.
             initial_cache: _,
             adhoc_tables: _,

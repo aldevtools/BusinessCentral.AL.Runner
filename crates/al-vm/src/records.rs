@@ -57,6 +57,7 @@ pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
 mod codeunit_read;
 pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
+mod appended_key;
 mod op_inner;
 mod own_rolled_back_modify;
 mod platform_rows;
@@ -108,6 +109,14 @@ pub(crate) const HELD_PART_XREC: &str = "xRec of a part of a page the test clien
 /// neither, in [`Session::unpinned_buffer_op`]).
 fn every_method_refuses(why: &str) -> bool {
     why == HELD_PART_XREC || unmeasured_trigger_xrec(why)
+}
+
+/// Whether `method` reads only the table's metadata: neither the buffer nor the view of the record.
+fn reads_table_metadata(method: RecordOp) -> bool {
+    matches!(
+        method,
+        RecordOp::TableName | RecordOp::TableCaption | RecordOp::FieldNo | RecordOp::FieldCaption
+    )
 }
 
 /// Whether `why` marks an xRec that stands for an xRec the corpus does not measure: the blank xRec of a table procedure called
@@ -2252,11 +2261,7 @@ impl Session {
             return unsupported(format!("Record.{}(): {RUN_PAGE_LINK_VARIANT}", method.name()));
         }
         // The table's metadata: these read neither the buffer nor the view of the xRec of `ext_trigger_xrec.rs`.
-        let metadata = matches!(
-            method,
-            RecordOp::TableName | RecordOp::TableCaption | RecordOp::FieldNo | RecordOp::FieldCaption
-        );
-        if unmeasured_trigger_xrec(why) && metadata {
+        if unmeasured_trigger_xrec(why) && reads_table_metadata(method) {
             return self.record_op_unflagged(method, rec, args);
         }
         if why == XREC_OF_INSERT_DELETE_CALL {
@@ -2444,6 +2449,7 @@ impl Session {
     /// A record method: [`Session::record_op_inner`], with what it does to the snapshot `Record.IsDirty` compares with
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+        self.appended_key_record_op(method, rec)?;
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);
         }
