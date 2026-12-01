@@ -19,13 +19,44 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option
     if kind != needle_kind || !matches!(kind, K::JsonObject | K::JsonArray | K::JsonValue | K::JsonToken) {
         return Ok(None);
     }
+    // A never-assigned JsonToken is refused before `handle_of` could give it content.
+    if !assigned(stored) || !assigned(needle) {
+        return Ok(None);
+    }
     let (a, b) = (handle_of(stored)?, handle_of(needle)?);
+    // Every shortcut below follows the state check: an undefined, raw-number or infinite scalar has no cell.
+    if !served_state(&a) || !served_state(&b) {
+        return Ok(None);
+    }
     // The same handle: :103-:120 (JsonObject), :510-:543 (JsonArray), :545-:578 (JsonValue), :580-:619 (JsonToken); an object
     // read back through a JsonArray, a JsonToken or the list (:379-:426).
     if Rc::ptr_eq(&a, &b) {
         return Ok(Some(true));
     }
     Ok(top_level_eq(kind, &a, &b).or_else(|| node_eq(&a, &b)))
+}
+
+/// A value the cells measure: one that holds a cell, or a JsonObject, JsonArray or JsonValue never filled (two empty objects
+/// :272-:288; an array "never filled" against itself and against `[]`, a value "never set" against itself and against null,
+/// ListSearchJson.al C8 and the JsonArray and JsonValue cells that follow it). A never-assigned JsonToken is in no cell: refused.
+fn assigned(v: &Value) -> bool {
+    match v {
+        Value::Library(K::JsonObject | K::JsonArray | K::JsonValue, _) => true,
+        Value::Library(_, h) => !matches!(&*h.borrow(), LibraryValue::Empty),
+        _ => false,
+    }
+}
+
+/// The states the cells measure: an object, an array, null or a typed value. An undefined value, a raw number and an
+/// infinite value are refused ("an undefined or infinite value" in the text), also against themselves.
+fn served_state(h: &Handle) -> bool {
+    matches!(
+        &*h.borrow(),
+        LibraryValue::Json(c) if matches!(
+            c.node,
+            JsonNode::Object(_) | JsonNode::Array(_) | JsonNode::Scalar(Scalar::Null | Scalar::Val(_))
+        )
+    )
 }
 
 /// The pairs only a search of the element type itself measures, for the whole element and not for a part of an object or
@@ -69,6 +100,9 @@ fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
 
 /// Two nodes by content; `None` when a part of them is in no cell.
 fn node_eq(a: &Handle, b: &Handle) -> Option<bool> {
+    if !served_state(a) || !served_state(b) {
+        return None;
+    }
     if Rc::ptr_eq(a, b) {
         return Some(true);
     }
@@ -124,7 +158,8 @@ fn scalar_eq(s: &Scalar, t: &Scalar) -> Option<bool> {
         (Scalar::Val(BigInteger(m)), Scalar::Val(Integer(n))) => *m == i64::from(*n),
         (Scalar::Val(Integer(m)), Scalar::Val(Integer(n))) => m == n,
         // Case and a trailing blank count (:481, :491); the reported loop (:123-:156).
-        (Scalar::Val(Text(m)), Scalar::Val(Text(n))) => m == n,
+        // A text that holds the call stack marker stands for characters not known: refused, as `ops::compare` does.
+        (Scalar::Val(m @ Text(_)), Scalar::Val(n @ Text(_))) => crate::native::text_of(m)? == crate::native::text_of(n)?,
         // A number never equals a text or a number with a fraction, nor true the text "true" (:478-:480, :490, :650-:651).
         (Scalar::Val(BigInteger(_) | Integer(_)), Scalar::Val(Text(_) | Decimal(_))) => false,
         (Scalar::Val(Boolean(_)), Scalar::Val(Text(_))) => false,

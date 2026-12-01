@@ -101,4 +101,89 @@ codeunit 50483 "NLJ Neighbors"
         O2.Add('a', 'x');
         Check(Format(D.ContainsKey(O2)), 'Yes');
     end;
+
+    // Review of train 9884 (Copilot comments 2-4): the text lists these shapes as refused; BC's answer is not measured.
+    [Test]
+    procedure Token_NeverAssigned_StillRefused()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+    begin
+        L.Add(T);
+        Check(Format(L.Contains(T)), 'Yes');
+    end;
+
+    [Test]
+    procedure Value_UndefinedSameHandle_StillRefused()
+    var
+        L: List of [JsonValue];
+        V: JsonValue;
+    begin
+        V.SetValueToUndefined();
+        L.Add(V);
+        Check(Format(L.IndexOf(V)), '1');
+    end;
+
+    [Test]
+    procedure Value_InfiniteSameHandle_StillRefused()
+    var
+        L: List of [JsonValue];
+        V: JsonValue;
+    begin
+        V.ReadFrom('1e400');
+        L.Add(V);
+        Check(Format(L.IndexOf(V)), '1');
+    end;
+
+    [Test]
+    procedure Value_ExponentNumberSameHandle_StillRefused()
+    var
+        L: List of [JsonValue];
+        V: JsonValue;
+    begin
+        V.ReadFrom('1E+2');
+        L.Add(V);
+        Check(Format(L.IndexOf(V)), '1');
+    end;
+
+    [Test]
+    procedure Value_CallStackTexts_StillRefused()
+    var
+        L: List of [JsonValue];
+        V: JsonValue;
+        V2: JsonValue;
+    begin
+        V.SetValue(StackOfFirst());
+        L.Add(V);
+        V2.SetValue(StackOfSecond());
+        Check(Format(L.IndexOf(V2)), '0');
+    end;
+
+    local procedure StackOfFirst(): Text
+    begin
+        if Codeunit.Run(Codeunit::"NLJ Failing One") then;
+        exit(GetLastErrorCallStack());
+    end;
+
+    local procedure StackOfSecond(): Text
+    begin
+        if Codeunit.Run(Codeunit::"NLJ Failing Two") then;
+        exit(GetLastErrorCallStack());
+    end;
+}
+
+codeunit 50484 "NLJ Failing One"
+{
+    trigger OnRun()
+    begin
+        Error('one');
+    end;
+}
+
+codeunit 50485 "NLJ Failing Two"
+{
+    trigger OnRun()
+    begin
+        Error('two');
+    end;
 }
