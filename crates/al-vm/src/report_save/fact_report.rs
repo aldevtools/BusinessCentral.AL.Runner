@@ -211,34 +211,29 @@ fn app_table_without_type(program: &al_ir::Program, item: &al_ir::ReportItem) ->
 
 /// Whether the reportextension (object index) only adds columns to the report's data items.
 fn adds_columns_only(program: &al_ir::Program, ext: usize) -> bool {
-    changes_no_trigger_item_or_label(program, ext, |x| !x.adds.is_empty())
+    extension_shape(program, ext, false, |x| !x.adds.is_empty())
 }
 
 /// Whether the reportextension adds columns and an OnPreReport, and no OnPostReport, data item, label or `modify`.
 fn adds_columns_and_on_pre_report(program: &al_ir::Program, ext: usize) -> bool {
-    program.objects[ext].report_ext.as_ref().is_some_and(|x| {
-        x.on_pre.is_some()
-            && x.on_post.is_none()
-            && x.modifies.is_empty()
-            && x.added.is_empty()
-            && x.labels.is_empty()
-            && !x.adds.is_empty()
-    })
+    extension_shape(program, ext, true, |x| !x.adds.is_empty())
 }
 
 /// Whether the reportextension adds no column either: what it adds then is layouts (`ir::Report::extension_layouts`).
 fn adds_nothing_to_the_run(program: &al_ir::Program, ext: usize) -> bool {
-    changes_no_trigger_item_or_label(program, ext, |x| x.adds.is_empty())
+    extension_shape(program, ext, false, |x| x.adds.is_empty())
 }
 
-/// The reportextension has no trigger, data item, label or `modify`, and `adds` holds for its `add(Item)` blocks.
-fn changes_no_trigger_item_or_label(
+/// The reportextension has an OnPreReport exactly when `on_pre`, no OnPostReport, data item, label or `modify`, and `adds`
+/// holds for its `add(Item)` blocks.
+fn extension_shape(
     program: &al_ir::Program,
     ext: usize,
+    on_pre: bool,
     adds: impl Fn(&al_ir::ReportExt) -> bool,
 ) -> bool {
     program.objects[ext].report_ext.as_ref().is_some_and(|x| {
-        x.on_pre.is_none()
+        x.on_pre.is_some() == on_pre
             && x.on_post.is_none()
             && x.modifies.is_empty()
             && x.added.is_empty()
