@@ -5,7 +5,9 @@
 //! buffer, not the stored row; `SystemId` as `insert_xrec` gives it) with Rec's filters, marks and key. A write of an `OnBefore...`
 //! trigger or event subscriber to Rec does not reach it (XRecInsDelTests.al:694, :1217; XRecInsDelTwoTests.al:199).
 //!
-//! The call shape is one allowlist predicate (`Session::insert_delete_call`), every fact by equality. Every other shape keeps main's
+//! The call shape is one allowlist predicate (`Session::insert_delete_call`), every fact by equality: among them, each extension
+//! is in the app under test and declares the six insert and delete triggers, the record had no `Record.Copy` into it, and the
+//! call stands in a test method or procedures without attributes it called (no handler). Every other shape keeps main's
 //! xRec: the blank marked xRec of `ext_trigger_xrec.rs` in the extension's triggers, and the table's own xRec of the insert or
 //! delete arm (with the rule of corpus PR 1611 there, `Session::xrec_after_ext_before`).
 //!
@@ -24,7 +26,7 @@
 //! Entry points: `Session::insert_delete_call`, `Session::run_insert_delete_ext_trigger`, `Session::insert_delete_table_xrec`,
 //! `Session::insert_delete_proc_xrec`.
 
-use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, XREC_OF_EXT_INSERT_DELETE_TRIGGER};
+use super::ext_trigger_xrec::{AtCall, ExtBeforeWatch, WatchedBy, XREC_OF_EXT_INSERT_DELETE_TRIGGER};
 use super::nested_validate::ProcXrec;
 use crate::records::{Rec, XrecView};
 use crate::{Frame, Session};
@@ -39,6 +41,16 @@ use std::rc::Rc;
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger of a measured call.
 pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: only its fields, Format, GetFilters, MarkedOnly, CurrentKey, Count, Get and an assignment of Rec into it are measured";
+
+/// The table extension triggers every extension of XRecInsDelObjects.al declares.
+const INSERT_DELETE_TRIGGERS: [&str; 6] = [
+    "OnBeforeInsert",
+    "OnInsert",
+    "OnAfterInsert",
+    "OnBeforeDelete",
+    "OnDelete",
+    "OnAfterDelete",
+];
 
 /// The measured calls still running (`Session::insert_delete_calls`), newest last. A [`CallXRec`] removes its own entry when
 /// it is dropped.
@@ -103,7 +115,7 @@ impl Drop for CallXRec {
         self.calls.borrow_mut().retain(|c| !Rc::ptr_eq(c, &self.live));
         self.watch
             .borrow_mut()
-            .retain(|(_, t)| !Rc::ptr_eq(t, &self.live.touched));
+            .retain(|(_, t, _)| !Rc::ptr_eq(t, &self.live.touched));
     }
 }
 
@@ -122,12 +134,14 @@ fn filters_as_measured(r: &RecordState) -> bool {
             .all(|f| f.group == 0 && matches!(f.expr, FilterExpr::Range(Some(_), Some(_))))
 }
 
-/// The record facts of the measured calls: no mark, fields of its own (no `:=`, `TransferFields` or `SetTable`), no
+/// The record facts of the measured calls: no mark, fields of its own (no `:=`, `TransferFields`, `RecordRef.SetTable`,
+/// `Page.GetRecord`, `Page.SetSelectionFilter` and no `Copy` into it since the last `Clear`), no
 /// `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
 /// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
 fn record_as_measured(r: &RecordState) -> bool {
     r.unpinned_buffer.is_none()
         && !r.fields_from_other
+        && !r.copied_in
         && r.load.request.is_none()
         && !r.load.partial
         && r.company.is_none()
@@ -155,22 +169,26 @@ impl Session {
         let objects = &self.engine.program.objects;
         let exts = objects[table].table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
         // XRecInsDelObjects.al: one extension (76381, and 76384 of a table in another app, issue 8986) or two (76386, 76389),
-        // all of them and the table outside Microsoft's apps.
+        // each in the app under test, the table in a known app outside Microsoft's (the app under test or XApp A).
         let apps_measured = (exts.len() == 1 || exts.len() == 2)
+            && self.engine.program.apps.get(objects[table].app as usize).is_some()
             && !self.of_microsoft_app(objects[table].app)
-            && exts.iter().all(|&e| !self.of_microsoft_app(objects[e].app));
+            && exts.iter().all(|&e| self.of_app_under_test(objects[e].app));
         let measured = of_al
             && apps_measured
             && self.tx.try_depth == 0
             && self.no_trigger_frame()
-            && record_as_measured(&rec.borrow());
+            && record_as_measured(&rec.borrow())
+            && self.each_ext_declares_all_six(t, exts);
         if !measured {
             return None;
         }
         let xrec_named = self.table_code_names_xrec(table);
         let touched = Rc::new(Cell::new(false));
         let handle = Rc::as_ptr(rec) as usize;
-        self.ext_before_watch.borrow_mut().push((handle, touched.clone()));
+        self.ext_before_watch
+            .borrow_mut()
+            .push((handle, touched.clone(), WatchedBy::InsertDeleteCall));
         let live = Rc::new(LiveCall {
             kind,
             handle,
@@ -190,10 +208,20 @@ impl Session {
         })
     }
 
+    /// Every extension of the table declares the six insert and delete triggers, as each extension of XRecInsDelObjects.al does
+    /// (76381 :61-94, 76384 :187-213, 76386 :274-307, 76389 :330-363): `ext_triggers` finds each extension once per trigger.
+    fn each_ext_declares_all_six(&self, t: &TableDef, exts: &[usize]) -> bool {
+        INSERT_DELETE_TRIGGERS.iter().all(|name| {
+            let found = self.ext_triggers(t, name);
+            found.len() == exts.len() && exts.iter().all(|e| found.iter().any(|(o, _)| o == e))
+        })
+    }
+
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
-    /// procedure that is neither a trigger nor an event subscriber, and none is an event publisher's frame (the probe's
-    /// statements stand in test methods; the test runner's frames below the test method are not the call's). An insert or
-    /// delete started from a trigger or a subscriber is not measured.
+    /// procedure that is neither a trigger nor an event subscriber and declares no attribute (no handler the platform calls),
+    /// and none is an event publisher's frame (the probe's statements stand in test methods and their callees, which declare
+    /// none; the test runner's frames below the test method are not the call's). An insert or delete started from a trigger,
+    /// a subscriber or a handler is not measured.
     fn no_trigger_frame(&self) -> bool {
         let objects = &self.engine.program.objects;
         let Some(test) = (0..self.frames.len())
@@ -204,8 +232,10 @@ impl Session {
         };
         (test..self.frames.len()).all(|i| {
             let (o, f) = (self.frames[i], &self.call_stack[i]);
+            let routine = &objects[o].routines[f.routine];
             !f.event
-                && !objects[o].routines[f.routine].is_trigger
+                && !routine.is_trigger
+                && (i == test || routine.attributes.is_empty())
                 && self.engine.events.subscriptions_of(o, f.routine).is_empty()
         })
     }

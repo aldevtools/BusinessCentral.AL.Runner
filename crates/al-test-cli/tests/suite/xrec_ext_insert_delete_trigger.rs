@@ -22,6 +22,10 @@ table 50401 "Z Row"
 }
 tableextension 50402 "Z Ext" extends "Z Row"
 {
+    trigger OnBeforeInsert() begin end;
+    trigger OnInsert() begin end;
+    trigger OnBeforeDelete() begin end;
+    trigger OnAfterDelete() begin end;
     trigger OnAfterInsert()
     var Mode: Codeunit "Z Mode"; Other: Record "Z Row";
     begin

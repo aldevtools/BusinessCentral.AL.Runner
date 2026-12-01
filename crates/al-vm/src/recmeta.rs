@@ -1131,6 +1131,7 @@ impl Session {
         (d.fields, d.row_origin) = (s.fields, s.row_origin);
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
+        d.copied_in = true;
         // The Blobs move as `BlobMove::RecordCopy` says.
         let table = d.table as usize;
         let how = BlobMove::RecordCopy {

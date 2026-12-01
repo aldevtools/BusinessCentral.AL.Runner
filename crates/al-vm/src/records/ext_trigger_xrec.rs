@@ -40,10 +40,20 @@ use al_data::TableDef;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-/// The `touched` flags of the measured calls still in their subscribers or extension trigger, per record handle
-/// (`Session::ext_before_watch`). An [`AtCall`] removes its own entry when it is dropped, so the list is empty outside
-/// such a call.
-pub(crate) type ExtBeforeWatch = Rc<RefCell<Vec<(usize, Rc<Cell<bool>>)>>>;
+/// The `touched` flags of the measured calls still in their subscribers or extension trigger, per record handle, with the
+/// call that watches (`Session::ext_before_watch`). An [`AtCall`] or a `CallXRec` removes its own entry when it is dropped,
+/// so the list is empty outside such a call.
+pub(crate) type ExtBeforeWatch = Rc<RefCell<Vec<(usize, Rc<Cell<bool>>, WatchedBy)>>>;
+
+/// Which measured call a watch entry belongs to: the reads each probe runs on Rec before its xRec read differ.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WatchedBy {
+    /// An [`AtCall`] (part (2), corpus PR 1611): `SetRange` and `SetCurrentKey` only (XebXRecAfterExtBeforeTrigger.al:590, :627).
+    ExtBeforeCall,
+    /// A call of `insert_delete_xrec.rs` (corpus PR 1794): also `GetFilters`, `MarkedOnly`, `CurrentKey` and `Count`
+    /// (XRecInsDelTests.al:240, :262, after which the table's `OnInsert` reads xRec).
+    InsertDeleteCall,
+}
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger.
 pub(crate) const XREC_OF_EXT_INSERT_DELETE_TRIGGER: &str = "xRec in a table extension's insert or delete trigger (OnBeforeInsert, OnInsert, OnAfterInsert, OnBeforeDelete, OnDelete, OnAfterDelete): the corpus does not measure what it holds";
@@ -78,7 +88,9 @@ pub(crate) struct AtCall {
 /// The measured call ended, by its own trigger or by an error before it: its watch entry goes.
 impl Drop for AtCall {
     fn drop(&mut self) {
-        self.watch.borrow_mut().retain(|(_, t)| !Rc::ptr_eq(t, &self.touched));
+        self.watch
+            .borrow_mut()
+            .retain(|(_, t, _)| !Rc::ptr_eq(t, &self.touched));
     }
 }
 
@@ -166,7 +178,7 @@ impl Session {
         let touched = Rc::new(Cell::new(false));
         self.ext_before_watch
             .borrow_mut()
-            .push((Rc::as_ptr(rec) as usize, touched.clone()));
+            .push((Rc::as_ptr(rec) as usize, touched.clone(), WatchedBy::ExtBeforeCall));
         Some(AtCall {
             fields: r.fields.to_vec(),
             position: r.position.clone(),
@@ -179,27 +191,20 @@ impl Session {
 
     /// Notes that a record method `method` ran on `rec`, or a whole record or a filter was written into it (`method` `None`),
     /// as `Session::note_record_touch` (running_call_xrec.rs) reports it: on a call of the measured shape still in its subscribers or the
-    /// extension's trigger, every method but `SetRange` and `SetCurrentKey` (XebXRecAfterExtBeforeTrigger.al:590, :627) and the
-    /// reads `GetFilters`, `MarkedOnly`, `CurrentKey` and `Count` (corpus PR 1794, XRecInsDelTests.al:240, :262, after which the
-    /// table's `OnInsert` reads xRec) sets [`AtCall::touched`]; the calls of `insert_delete_xrec.rs` share this watch.
+    /// extension's trigger, every method but the ones its probe runs ([`WatchedBy`]) sets the call's `touched` flag.
     pub(crate) fn note_ext_before_touch(&mut self, method: Option<al_builtins::record_op::RecordOp>, rec: &Rec) {
         use al_builtins::record_op::RecordOp;
-        if matches!(
-            method,
-            Some(
-                RecordOp::SetRange
-                    | RecordOp::SetCurrentKey
-                    | RecordOp::GetFilters
-                    | RecordOp::MarkedOnly
-                    | RecordOp::CurrentKey
-                    | RecordOp::Count
-            )
-        ) {
+        if matches!(method, Some(RecordOp::SetRange | RecordOp::SetCurrentKey)) {
             return;
         }
+        let read = matches!(
+            method,
+            Some(RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count)
+        );
         let handle = Rc::as_ptr(rec) as usize;
-        for (h, touched) in self.ext_before_watch.borrow().iter() {
-            if *h == handle {
+        for (h, touched, by) in self.ext_before_watch.borrow().iter() {
+            let measured_read = read && *by == WatchedBy::InsertDeleteCall;
+            if *h == handle && !measured_read {
                 touched.set(true);
             }
         }

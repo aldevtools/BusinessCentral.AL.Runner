@@ -1,0 +1,3 @@
+# key	entry
+NXR Dep_TableInDependency::Dep_TableInDependency	ASSUMED xrec-insert-delete-call (corpus PR 1794, XRecInsDelObjects.al 76384: table in another app, extension in the app under test; main refused the extension trigger)
+NXR Full_Measured::Full_Measured	ASSUMED xrec-insert-delete-call (corpus PR 1794: an extension with all six triggers in the app under test, called from the test method; main refused the extension trigger)

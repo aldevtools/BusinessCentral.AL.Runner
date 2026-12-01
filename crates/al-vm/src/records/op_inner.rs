@@ -2221,6 +2221,7 @@ impl Session {
         r.fields = fresh;
         r.assigned = false;
         r.fields_from_other = false;
+        r.copied_in = false;
         r.inserted = false;
         r.filters.clear();
         r.filter_group = 0;

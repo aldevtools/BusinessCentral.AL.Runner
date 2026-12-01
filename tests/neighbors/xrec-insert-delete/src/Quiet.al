@@ -41,6 +41,23 @@ tableextension 50939 "NXI Quiet Ext" extends "NXI Quiet"
     begin
         Log.Add('E.OnBeforeDelete');
     end;
+
+    // The other four triggers, declared as every extension of corpus PR 1794 declares them.
+    trigger OnInsert()
+    begin
+    end;
+
+    trigger OnAfterInsert()
+    begin
+    end;
+
+    trigger OnDelete()
+    begin
+    end;
+
+    trigger OnAfterDelete()
+    begin
+    end;
 }
 
 codeunit 50940 "NXI Quiet Subscribers"

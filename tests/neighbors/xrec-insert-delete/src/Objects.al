@@ -1,4 +1,5 @@
-// Neighbors of the xRec call shape of records/insert_delete_xrec.rs (corpus PR 1794): every extension trigger logs xRec.
+// Neighbors of the xRec call shape of records/insert_delete_xrec.rs (corpus PR 1794): every extension trigger logs xRec. The
+// extension declares the six insert and delete triggers, as every extension of the probe does.
 table 50900 "NXI Row"
 {
     fields
@@ -40,6 +41,11 @@ tableextension 50901 "NXI Row Ext" extends "NXI Row"
         Probe('E.OnBeforeInsert');
     end;
 
+    trigger OnInsert()
+    begin
+        Probe('E.OnInsert');
+    end;
+
     trigger OnAfterInsert()
     begin
         Probe('E.OnAfterInsert');
@@ -48,6 +54,16 @@ tableextension 50901 "NXI Row Ext" extends "NXI Row"
     trigger OnBeforeDelete()
     begin
         Probe('E.OnBeforeDelete');
+    end;
+
+    trigger OnDelete()
+    begin
+        Probe('E.OnDelete');
+    end;
+
+    trigger OnAfterDelete()
+    begin
+        Probe('E.OnAfterDelete');
     end;
 
     trigger OnAfterModify()
