@@ -203,6 +203,7 @@ mod outside_fb_9655_enqueue;
 mod outside_fb_9655_field_relation;
 mod outside_fb_9655_other_writes;
 mod outside_fb_9712;
+mod outside_fb_9731;
 mod outside_fb_repros;
 mod outside_id_repros;
 mod outside_rt_pages;
