@@ -720,8 +720,9 @@ fn run_codeunit_inner(
         let th = super::test_handlers::Handlers::begin(session, lowered, object, execute)
             .map_err(|w| all(Outcome::NotRun(w)))?;
         let on_run_rows = scratch.on_run_rows;
-        // A refused OnRun: whether it would raise is not known, so neither is whether the tests run.
-        let on_run_refused = |why: String| all(Outcome::NotRun(why));
+        // ADR-083 decision 2: why the codeunit's OnRun was refused. Whether it would raise is not known, so neither is
+        // whether BC runs the tests: they run after it, each marked (`Unfinished::on_run`).
+        let mut on_run_refused: Option<String> = None;
         // Under `OnRunRows::TestRunner`, the tests of a codeunit with a declared OnRun that did not raise: their rows rest on
         // the unprobed reporting of OnRun (ADR-055).
         let mut on_run_shape_assumed = false;
@@ -732,99 +733,124 @@ fn run_codeunit_inner(
             .find(|&r| obj.routines[r].is_trigger && obj.routines[r].name.eq_ignore_ascii_case("OnRun"))
             .filter(|_| !execute)
         {
-            if let Some(reason) = blocked_reason(lowered, object, on_run) {
-                return Err(on_run_refused(format!("OnRun: {reason}")));
-            }
-            if let Some(reason) = company_open_refuses(on_run) {
-                return Err(on_run_refused(format!("OnRun: {reason}")));
-            }
-            // What the partner dependency apps' login subscribers left is watched too (`partner_login.rs`).
-            let partner = &company_open.partner_login;
-            let watched = with_skipped(leak.iter().chain(partner.watched()), &skipped_installs);
-            session.store_mut().watch(watched);
-            // Al-runner issue 5698: the time limit (CPU time, the wall backstop and the Sleep budget) applies to OnRun too,
-            // with a budget of its own: its time counts toward no test method. A limit is tooling (ADR-009), not something
-            // AL code observes.
-            session.clear_stop();
-            let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, None, None));
-            session.start_sleep_budget(limit);
-            // What OnRun runs through does not count for the first test.
-            al_builtins::assumptions::clear_hits();
-            if let Err(why) = runner.before_on_run(session, obj) {
-                return Err(on_run_refused(why));
-            }
-            // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps (`Session::in_runner_step`).
-            let ran = session.in_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
-            if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
-                return Err(on_run_refused(why));
-            }
-            let timed_out = watchdog.and_then(Watchdog::finish);
-            let ran = on_run_time_limit(session, ran, limit, timed_out);
-            let hits = session.store_mut().watch_hits();
-            scratch.leak_hits.extend(leak.intersection(&hits));
-            session.store_mut().watch(Default::default());
-            if let Some((_, why)) = skipped_install_hit(&skipped_installs, &hits, Refused) {
-                return Err(on_run_refused(format!("OnRun: {why}")));
-            }
-            (partner.after_on_run(&hits, lowered)).map_err(|why| on_run_refused(format!("OnRun: {why}")))?;
-            match ran {
-                // NavTestCodeunit.DoRunAsync commits after a declared OnRun
-                // (codeunits/TestTestCodeunitOnRun.al).
-                Ok(_) if session.inconsistent_table().is_some() => {
-                    return Err(on_run_refused(
-                        "OnRun: ends while Consistent(false) marks a table (the runner's commit is not pinned)".into(),
-                    ));
+            // The session language and WorkDate before OnRun, which a refused OnRun is rolled back to.
+            let carried = session.carried_state();
+            let refused: Option<String> = 'on_run: {
+                if let Some(reason) = blocked_reason(lowered, object, on_run) {
+                    break 'on_run Some(format!("OnRun: {reason}"));
                 }
-                Ok(_) => {
-                    session.commit_transaction();
-                    // OnRun ran outside the codeunit isolation of runner 130450: the later codeunits start from what it left,
-                    // committed and open, whatever the tests do (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else).
-                    if let Some(start) = &onrun_from {
-                        let left =
-                            super::numbers_taken::onrun_left(session, start, baseline, &skipped_installs, changes_from);
-                        onrun_left = Some(match scratch.driver.run_onrun_carries() {
-                            true => left,
-                            false => super::discovery::run_onrun_left(left, start, &obj.name),
-                        });
+                if let Some(reason) = company_open_refuses(on_run) {
+                    break 'on_run Some(format!("OnRun: {reason}"));
+                }
+                // What the partner dependency apps' login subscribers left is watched too (`partner_login.rs`).
+                let partner = &company_open.partner_login;
+                let watched = with_skipped(leak.iter().chain(partner.watched()), &skipped_installs);
+                session.store_mut().watch(watched);
+                // Al-runner issue 5698: the time limit (CPU time, the wall backstop and the Sleep budget) applies to OnRun too,
+                // with a budget of its own: its time counts toward no test method. A limit is tooling (ADR-009), not something
+                // AL code observes.
+                session.clear_stop();
+                let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, None, None));
+                session.start_sleep_budget(limit);
+                // What OnRun runs through does not count for the first test.
+                al_builtins::assumptions::clear_hits();
+                if let Err(why) = runner.before_on_run(session, obj) {
+                    end_on_run_limit(session, watchdog);
+                    break 'on_run Some(why);
+                }
+                // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps (`Session::in_runner_step`).
+                let ran = session.in_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
+                if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
+                    end_on_run_limit(session, watchdog);
+                    break 'on_run Some(why);
+                }
+                let timed_out = watchdog.and_then(Watchdog::finish);
+                let ran = on_run_time_limit(session, ran, limit, timed_out);
+                let hits = session.store_mut().watch_hits();
+                scratch.leak_hits.extend(leak.intersection(&hits));
+                session.store_mut().watch(Default::default());
+                if let Some((_, why)) = skipped_install_hit(&skipped_installs, &hits, Refused) {
+                    break 'on_run Some(format!("OnRun: {why}"));
+                }
+                if let Err(why) = partner.after_on_run(&hits, lowered) {
+                    break 'on_run Some(format!("OnRun: {why}"));
+                }
+                match ran {
+                    // NavTestCodeunit.DoRunAsync commits after a declared OnRun
+                    // (codeunits/TestTestCodeunitOnRun.al).
+                    Ok(_) if session.inconsistent_table().is_some() => {
+                        break 'on_run Some(
+                            "OnRun: ends while Consistent(false) marks a table (the runner's commit is not pinned)"
+                                .into(),
+                        );
                     }
-                }
-                Err(Signal::Unsupported(r)) if r.starts_with(TIME_LIMIT_REASON) => {
-                    return Err(on_run_refused(scratch.on_run_cut(obj.id.unwrap_or(0), r.into_reason())));
-                }
-                Err(Signal::Unsupported(r)) => return Err(on_run_refused(format!("OnRun: {r}"))),
-                Err(Signal::Error(e)) => {
-                    if on_run_rows == OnRunRows::PerTest {
-                        return Err(all(Outcome::NotRun(format!(
-                            "OnRun failed (runner behaviour not pinned): {}",
-                            e.message
-                        ))));
+                    Ok(_) => {
+                        session.commit_transaction();
+                        // OnRun ran outside the codeunit isolation of runner 130450: the later codeunits start from what it left,
+                        // committed and open, whatever the tests do (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else).
+                        if let Some(start) = &onrun_from {
+                            let left = super::numbers_taken::onrun_left(
+                                session,
+                                start,
+                                baseline,
+                                &skipped_installs,
+                                changes_from,
+                            );
+                            onrun_left = Some(match scratch.driver.run_onrun_carries() {
+                                true => left,
+                                false => super::discovery::run_onrun_left(left, start, &obj.name),
+                            });
+                        }
                     }
-                    // The error may come from install data this run does not have: it is not trusted.
-                    if let Some(why) = skipped_install_touching(&skipped_installs, lowered, object, on_run, Refused) {
-                        return Err(on_run_refused(format!(
-                            "OnRun failed after install code that did not run: {why}"
+                    // A time-out is a result of the tests, not a refused step (main's result: every test gets the timeout
+                    // row).
+                    Err(Signal::Unsupported(r)) if r.starts_with(TIME_LIMIT_REASON) => {
+                        return Err(all(Outcome::NotRun(
+                            scratch.on_run_cut(obj.id.unwrap_or(0), r.into_reason()),
                         )));
                     }
-                    let marks = al_builtins::assumptions::take_hits();
-                    // Microsoft's Test Runner app (ADR-055): the codeunit is Skipped and has no rows, and the run stays
-                    // green (al-runner issue 5859, BC 29.0; corpus writer RL's probe c69419f6, BC 27.5). Its text is not
-                    // reported, so an unpinned one does not matter; an error reached through an unprobed assumption may not
-                    // happen on BC, and then the tests would run.
-                    if !marks.is_empty() {
-                        let ids: Vec<&str> = marks.iter().map(|a| a.info().id).collect();
-                        return Err(all(Outcome::NotRun(format!(
-                            "OnRun failed through unprobed assumptions ({}), so whether the tests run is not known: {}",
-                            ids.join(", "),
-                            e.message
-                        ))));
+                    Err(Signal::Unsupported(r)) => break 'on_run Some(format!("OnRun: {r}")),
+                    Err(Signal::Error(e)) => {
+                        if on_run_rows == OnRunRows::PerTest {
+                            return Err(all(Outcome::NotRun(format!(
+                                "OnRun failed (runner behaviour not pinned): {}",
+                                e.message
+                            ))));
+                        }
+                        // The error may come from install data this run does not have: it is not trusted.
+                        if let Some(why) = skipped_install_touching(&skipped_installs, lowered, object, on_run, Refused)
+                        {
+                            break 'on_run Some(format!("OnRun failed after install code that did not run: {why}"));
+                        }
+                        let marks = al_builtins::assumptions::take_hits();
+                        // Microsoft's Test Runner app (ADR-055): the codeunit is Skipped and has no rows, and the run stays
+                        // green (al-runner issue 5859, BC 29.0; corpus writer RL's probe c69419f6, BC 27.5). Its text is not
+                        // reported, so an unpinned one does not matter; an error reached through an unprobed assumption may not
+                        // happen on BC, and then the tests would run.
+                        if !marks.is_empty() {
+                            let ids: Vec<&str> = marks.iter().map(|a| a.info().id).collect();
+                            return Err(all(Outcome::NotRun(format!(
+                                "OnRun failed through unprobed assumptions ({}), so whether the tests run is not known: {}",
+                                ids.join(", "),
+                                e.message
+                            ))));
+                        }
+                        // No row carries the assumption here: the skipped codeunit has none (`test-codeunit-onrun-rows`).
+                        return Err(Vec::new());
                     }
-                    // No row carries the assumption here: the skipped codeunit has none (`test-codeunit-onrun-rows`).
-                    return Err(Vec::new());
+                    Err(_) => {}
                 }
-                Err(_) => {}
+                on_run_marks = al_builtins::assumptions::take_hit_bits();
+                on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
+                None
+            };
+            if let Some(why) = refused {
+                // What the refused OnRun wrote and the language and WorkDate it set do not reach the tests, nor its marks.
+                session.store_mut().watch(Default::default());
+                crate::stopped_state::roll_back_refused_test(session, carried);
+                al_builtins::assumptions::clear_hits();
+                on_run_refused = Some(why);
             }
-            on_run_marks = al_builtins::assumptions::take_hit_bits();
-            on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
         }
         let (checkpoint, mut sequences) = start_isolation(session, isolation, (measured_runner, execute), changes_from);
         // MinimumActiveRowVersion across the tests (al-vm `min_row_version.rs`). When OnRun wrote rows, whether they belong to
@@ -846,7 +872,7 @@ fn run_codeunit_inner(
         let mut out: Vec<(String, Outcome)> = Vec::new();
         // Every earlier test of the codeunit that did not run to its end: refused before it started, refused while it ran,
         // or failed (ADR-083: the tests after it name it).
-        let mut unfinished: Vec<Unfinished> = Vec::new();
+        let mut unfinished: Vec<Unfinished> = on_run_refused.iter().map(|why| Unfinished::on_run(why)).collect();
         // Built once per engine, as it depends on the program only.
         let mut reach_index: Option<Arc<ReachIndex>> = None;
         let mut panicked = false;
@@ -2075,6 +2101,15 @@ struct LeftBindings {
 }
 
 impl Unfinished {
+    /// The codeunit's OnRun, refused for reason `why`: a refused step for every test (ADR-083 decision 2).
+    fn on_run(why: &str) -> Unfinished {
+        Unfinished {
+            step: after_refused::Step::new("refused OnRun", why),
+            ended: Ended::RefusedMidRun,
+            bindings: LeftBindings::default(),
+        }
+    }
+
     /// A runner step around test `name` that did not run to its end: a refused step for every later test.
     fn runner_step(name: &str, why: &str) -> Unfinished {
         Unfinished {
@@ -2167,6 +2202,13 @@ fn on_run_error<T>(ran: &Result<T, Signal>) -> Option<&AlError> {
         Err(Signal::Error(e)) => Some(e),
         _ => None,
     }
+}
+
+/// Ends OnRun's time limit when a runner step around OnRun was refused: the watchdog stops and the Sleep budget ends, so
+/// that neither reaches the tests that run after it.
+fn end_on_run_limit(session: &mut Session, watchdog: Option<Watchdog>) {
+    let _ = watchdog.and_then(Watchdog::finish);
+    session.end_sleep_budget();
 }
 
 /// The OnRun trigger's result `ran`, with a stop by the time `limit` (`timed_out`: the clock that stopped it) named. The

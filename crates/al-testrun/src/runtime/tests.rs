@@ -224,6 +224,53 @@ fn a_test_refused_while_it_ran_leaves_no_session_language_or_work_date_behind() 
     assert_eq!(by("Reads"), Outcome::Pass);
 }
 
+/// ADR-083 decision 2: a refused OnRun of the test codeunit is a refused step, whether lowering refused it before it ran
+/// or the runtime refused it while it ran. Its tests run: a pass is marked and names it, a failure gets the line; what the
+/// refused OnRun set (a global, the session language) is not left for them. A test codeunit of its own stays clean.
+#[test]
+fn the_tests_of_a_codeunit_whose_on_run_is_refused_run_marked() {
+    let src = "table 60903 T7 { fields { field(1; K; Code[10]) { } } }
+            codeunit 60108 Before { Subtype = Test; var Flag: Boolean;
+                trigger OnRun() begin Flag := true; Debugger.Deactivate(); end;
+                [Test] procedure Passes() begin if Flag then Error('flag set'); end;
+                [Test] procedure Fails() begin Error('x'); end; }
+            codeunit 60109 While { Subtype = Test; var Lang: Integer;
+                trigger OnRun() var R: Record T7; begin Lang := GlobalLanguage(); GlobalLanguage(1040); R.LockTable(true, true); end;
+                [Test] procedure Passes() begin if GlobalLanguage() = 1040 then Error('language left'); end;
+                [Test] procedure Fails() begin Error('x'); end; }
+            codeunit 60110 Clean { Subtype = Test;
+                [Test] procedure Passes() begin end; }";
+    for codeunit in ["Before", "While"] {
+        let o = after_refused_of(src, codeunit);
+        let by = |n: &str| o.iter().find(|(x, ..)| x == n).cloned().unwrap();
+        let passes = by("Passes");
+        assert_eq!(passes.1, Outcome::Pass, "{codeunit}: {passes:?}");
+        assert!(
+            passes.2.contains(&Assumption::RanAfterRefusedStep),
+            "{codeunit}: {passes:?}"
+        );
+        assert!(
+            passes
+                .3
+                .as_deref()
+                .is_some_and(|l| l.starts_with("ran after refused OnRun (")),
+            "{codeunit}: {passes:?}"
+        );
+        let fails = by("Fails");
+        assert!(
+            matches!(&fails.1, Outcome::Fail(m) if m.starts_with("x\nran after refused OnRun (")),
+            "{codeunit}: {fails:?}"
+        );
+        assert!(
+            fails.2.contains(&Assumption::RanAfterRefusedStep),
+            "{codeunit}: {fails:?}"
+        );
+    }
+    let clean = after_refused_of(src, "Clean");
+    assert_eq!(clean[0].1, Outcome::Pass);
+    assert!(clean[0].2.is_empty() && clean[0].3.is_none(), "{:?}", clean[0]);
+}
+
 /// al-runner issue 5610: a test refused at an HttpClient call can change only what an HTTP server received, which a later
 /// test sees only by sending a request itself. A later failure that sends none is trusted.
 #[test]
@@ -1434,14 +1481,15 @@ fn page_report_and_other_handlers_are_refused_with_their_kind() {
 
 #[test]
 fn ui_outside_a_test_method_is_not_run() {
-    // OnRun is not a test method: what a UI call does there is not pinned.
+    // OnRun is not a test method: what a UI call does there is not pinned. OnRun is refused, and the test runs after it
+    // (ADR-083 decision 2).
     let o = outcomes(
         "codeunit 60122 T { Subtype = Test;
                 trigger OnRun() begin Message('x'); end;
-                [Test] procedure A() begin end; }",
+                [Test] procedure A() begin Error('y'); end; }",
     );
     assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("OnRun") && r.contains("outside a test method")),
+        matches!(&o[0].1, Outcome::Fail(r) if r.starts_with("y\nran after refused OnRun (") && r.contains("outside a test method")),
         "{o:?}"
     );
 }

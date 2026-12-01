@@ -633,18 +633,17 @@ fn a_partner_subscriber_that_cannot_run_refuses_the_codeunit() {
     );
 }
 
-// The test codeunit's OnRun reads the table the subscriber wrote: the codeunit is not run.
+// The test codeunit's OnRun reads the table the subscriber wrote: OnRun is refused, and the tests run after it, marked
+// (ADR-083 decision 2).
 #[test]
-fn an_onrun_that_reads_a_table_the_partner_subscriber_wrote_refuses_the_codeunit() {
+fn an_onrun_that_reads_a_table_the_partner_subscriber_wrote_marks_the_codeunits_tests() {
     let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
         codeunit 60912 T { Subtype = Test;
             trigger OnRun() var O: Record Other; begin if O.IsEmpty() then; end;
             [Test] procedure NoTable() begin end; }";
-    let (o, _) = run_with("Probe", INSERTS, tests, false, TestIsolation::Codeunit);
-    assert!(
-        not_run_for(&o[0].1, "OnRun: the login subscribers of the partner"),
-        "{o:?}"
-    );
+    let (o, hits) = run_with("Probe", INSERTS, tests, false, TestIsolation::Codeunit);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(marks(&hits, "NoTable"), [RAN], "{hits:?}");
 }
 
 // Probe n8 of the review of al-runner PR 8119: an app under test with its own OnAfterLogin subscriber (Login::Own) next to

@@ -111,16 +111,21 @@ fn an_unmeasured_use_of_the_table_keeps_the_full_reach() {
     }
 }
 
-// The test codeunit's OnRun counts toward no test: its read of a table only the left-out subscriber writes refuses the
-// codeunit, as on main.
+// The test codeunit's OnRun counts toward no test: its read of a table only the left-out subscriber writes refuses OnRun,
+// as on main, and the tests run after it, marked (ADR-083 decision 2).
 #[test]
-fn an_on_run_that_reads_an_assumed_table_is_refused_as_before() {
+fn an_on_run_that_reads_an_assumed_table_is_refused_and_its_tests_run_marked() {
     let a = app(COMPANY, IS_EMPTY, "").replace(
         "codeunit 60973 T { Subtype = Test;",
         "codeunit 60973 T { Subtype = Test; trigger OnRun() var R: Record \"Open Row\"; begin if R.Get('B') then; end;",
     );
     let r = run(&a);
-    assert!(r.o.iter().all(|(_, o)| not_run(o)), "{:?}", r.o);
+    assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{:?}", r.o);
+    assert!(
+        matches!(r.outcome("ReadsInstallRow"), Outcome::Fail(m) if m.contains("\nran after refused OnRun (OnRun: ")),
+        "{:?}",
+        r.o
+    );
 }
 
 // The code that runs when the test session opens the company reads a table only the left-out subscriber writes: the

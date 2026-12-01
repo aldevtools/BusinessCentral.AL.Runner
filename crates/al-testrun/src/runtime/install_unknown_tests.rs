@@ -290,14 +290,16 @@ fn a_test_session_login_subscriber_that_reads_a_stopped_table_refuses_the_codeun
     assert!(not_run(&o[1].1), "{o:?}");
 }
 
-// Probe n10: the test codeunit's OnRun reads A's stopped table through a RecordRef: the codeunit is not run.
+// Probe n10: the test codeunit's OnRun reads A's stopped table through a RecordRef: OnRun is refused, and the tests run
+// after it, marked (ADR-083 decision 2).
 #[test]
-fn an_onrun_that_reads_a_stopped_table_refuses_the_codeunit() {
+fn an_onrun_that_reads_a_stopped_table_marks_the_codeunits_tests() {
     let b = "codeunit 60962 T { Subtype = Test;
         trigger OnRun() var R: RecordRef; begin R.Open(60950); if R.IsEmpty() then; end;
         [Test] procedure NoTable() begin end; }";
-    let o = run_ab(&app_a(STOPS), b);
-    assert!(not_run(&o[0].1), "{o:?}");
+    let (o, hits) = run_ab_hits(&app_a(STOPS), b);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(marked(&hits, "NoTable"), "{hits:?}");
 }
 
 // Probe n3_temp_only: A's stopped routine uses `Other` only as a temporary record, which adds no row to the table. B's

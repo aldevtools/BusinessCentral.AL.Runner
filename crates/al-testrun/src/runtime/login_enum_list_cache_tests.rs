@@ -319,7 +319,8 @@ fn an_enum_list_cache_read_in_a_runner_step_is_refused() {
 }
 
 // H4: a read in the runner's own OnRun before it runs the test codeunit, and in the test codeunit's OnRun trigger: the probe
-// has neither. Main's result, a refusal of the codeunit.
+// has neither. Main's result, a refusal of the codeunit, for the runner's OnRun; a refused OnRun of the test codeunit is a
+// refused step, and its tests run after it, marked (ADR-083 decision 2).
 #[test]
 fn an_enum_list_cache_read_in_an_on_run_trigger_is_refused() {
     let partner_app = partner("U Module", "", "", DECIDE);
@@ -339,5 +340,11 @@ fn an_enum_list_cache_read_in_an_on_run_trigger_is_refused() {
         "codeunit 60932 T { Subtype = Test;",
         "codeunit 60932 T { Subtype = Test; trigger OnRun() var C: Codeunit \"U Cache\"; begin C.State(); end;",
     );
-    not_run(run_main(&partner_app, &own, None));
+    let (o, hits) = run_main(&partner_app, &own, None);
+    assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
+    assert!(
+        o.iter()
+            .all(|(n, _)| hits.contains(&(n.clone(), vec!["ran-after-refused-step"]))),
+        "{hits:?}"
+    );
 }
