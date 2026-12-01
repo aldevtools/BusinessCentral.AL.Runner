@@ -1,6 +1,6 @@
 //! The corpus probe of al-runner issue 9835 (corpus pull request 1761, merged at 7242f67a, not pinned yet:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewPageProperties.al:1318-1374 and
-//! ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al:587-1274; corpus pull request 1782, open:
+//! ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al:587-1274; corpus pull request 1782, merged at 1d66db52, not pinned yet:
 //! ListNewLineExtraCodeCodedSortedViewPagePropertiesFieldRelation.al:444-503; measured on BC 29.1, 22 of 22
 //! green in 3 runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm`
 //! pages/code_inserted_coded.rs `coded_extra_shape_as`), a sorted SourceTableView together with the page properties of 9602. The
@@ -80,6 +80,23 @@ fn issue_9835_relation_cells() {
             ] {
                 assert!(marks.contains(&id), "{name}: {marks:?}");
             }
+        }
+    }
+}
+
+/// The landing control without a TableRelation with only a ToolTip under the sorted view and the control properties passes,
+/// flagged: the properties of a control without a TableRelation are taken one by one, as on the page without the view.
+#[test]
+fn issue_9835_unrelated_subset_runs() {
+    let o = super::outside_fb_8712::outcomes(NEIGHBORS, "LT NT4 Nb Tests");
+    assert_eq!(o.len(), 1);
+    for (name, r, marks) in &o {
+        assert_eq!(*r, Outcome::Pass, "{name}");
+        for id in [
+            ListNewLineExtraCodeCodedSortedViewPageProperties,
+            ListNewLineExtraCodeCodedPageProperties,
+        ] {
+            assert!(marks.contains(&id), "{name}: {marks:?}");
         }
     }
 }

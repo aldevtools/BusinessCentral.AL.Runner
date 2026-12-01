@@ -172,20 +172,26 @@ impl Session {
             .get(table.object as usize)
             .and_then(Option::as_ref)
             .unwrap_or(&table);
-        // Under `PropertyKinds::Wide` the sorted view only as ListNewLineExtraCodeCodedSortedViewPageProperties.al (corpus pull
-        // request 1761, merged at 7242f67a, not pinned yet, issue 9835) measures it: on one field (the shape of SortedView.al
-        // :976; :1318-:1374 there), also with a related landing or later control in the shapes the related arms below take
-        // (SortedViewPagePropertiesRelation.al :587-:661, :1197-:1274), the landing control's table field with its own
-        // relation included (SortedViewPagePropertiesFieldRelation.al :444-:503, corpus pull request 1782, open). Each host
-        // page there carries Caption, Editable = true and Extensible = false all together or none of them, and each related
-        // control carries all the properties of its `RELATED_WIDE` set on a page with all three (`sorted_wide_sets`); a subset
-        // keeps main's way (SortedWideNeighbors.al, review of al-runner PR 9836, 2026-12-01 09:42Z). A view on two fields
-        // keeps main's way too; before #9835 the sorted view stayed on the plain arm (review of al-runner PR 9610,
-        // 2026-11-29 16:28Z).
-        let wide_sorting = |p: &(String, String)| {
-            Self::coded_sorting_view(p, base)
-                && crate::views::sorting_only(base, &p.1).is_some_and(|(fields, _)| fields.len() == 1)
-        };
+        // Under `PropertyKinds::Wide` the sorted view only as the cells of corpus pull request 1761 (merged at 7242f67a, not
+        // pinned yet, issue 9835) and 1782 (merged at 1d66db52, not pinned yet) measure it, on one field (the shape of
+        // ListNewLineExtraCodeCodedSortedView.al :976):
+        // - ListNewLineExtraCodeCodedSortedViewPageProperties.al :1318-:1374, the host pages of
+        //   ListNewLineExtraCodeCodedPageProperties.al with the view added;
+        // - ListNewLineExtraCodeCodedSortedViewPagePropertiesRelation.al :587-:661 and :1197-:1274, a related landing or later
+        //   control in the shapes the related arms below take;
+        // - ListNewLineExtraCodeCodedSortedViewPagePropertiesFieldRelation.al :444-:503, the landing control's table field with
+        //   its own relation.
+        // A host page there carries `SORTED_WIDE_PAGE` whole (:1318, :1332 and every relation page) or none of it (:1346,
+        // :1360, :1374), and each related control carries its whole `RELATED_WIDE` set on a page with the whole
+        // `SORTED_WIDE_PAGE`; a subset keeps main's way (the neighbors
+        // NewLine_SortedViewPagePropertiesLandingRelationWithOnlyAToolTip,
+        // NewLine_SortedViewLandingRelationPageWithOnlyACaption
+        // and NewLine_SortedViewPagePropertiesLaterRelationWithOnlyAnEditableExpression). The control, action and part
+        // properties of a control without a TableRelation are taken one by one under the view as `coded_wide_control_prop`
+        // takes them without it (review of al-runner PR 9617), each in the value form the cells give it; the neighbor
+        // NewLine_SortedViewControlPropertiesLandingWithOnlyAToolTip (BC 29.1, 3 runs of 3) runs so. A view on two fields
+        // keeps main's way (NewLine_SortedViewOnTwoFieldsWithEveryPropertyKind).
+        let wide_sorting = |p: &(String, String)| Self::coded_sorting_view_fields(p, base) == Some(1);
         let sorted_wide = wide && properties.iter().any(&wide_sorting);
         let controls = page.controls.iter().all(|c| {
             let wide_prop = |place: Place, k: &str, v: &ir::PropVal| {
@@ -238,9 +244,14 @@ impl Session {
                 || (wide && (Self::coded_wide_page_property(p) || wide_sorting(p)))
         });
         let sorted_wide_sets = !sorted_wide || {
-            let page_set = properties.iter().filter(|p| Self::coded_wide_page_property(p)).count();
-            let related = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
-            page_set == 3 || (page_set == 0 && !related)
+            let mut page_set: Vec<String> = properties
+                .iter()
+                .filter(|p| Self::coded_wide_page_property(p))
+                .map(|(n, _)| n.to_ascii_lowercase())
+                .collect();
+            page_set.sort_unstable();
+            let any_related = page.controls.iter().any(|c| c.prop("tablerelation").is_some());
+            page_set == SORTED_WIDE_PAGE || (page_set.is_empty() && !any_related)
         };
         drop(engine);
         Ok(split && pinned && sorted_wide_sets && host_triggers && controls && self.coded_extra_parts(st, kinds)?)
@@ -252,21 +263,27 @@ impl Session {
     /// the primary key written out (:1032). Descending views (:990, :1018) are measured, but `code_inserted_open` takes
     /// ascending views only. A field in no key keeps main's way (review of al-runner PR 9610, 11:38Z; the neighbor
     /// NewLine_ViewSortedOnAFieldInNoKey).
-    fn coded_sorting_view((name, value): &(String, String), table: &al_data::TableDef) -> bool {
+    fn coded_sorting_view(p: &(String, String), table: &al_data::TableDef) -> bool {
+        Self::coded_sorting_view_fields(p, table).is_some()
+    }
+
+    /// The number of fields `coded_sorting_view` sorts on, when it takes `(name, value)`.
+    fn coded_sorting_view_fields((name, value): &(String, String), table: &al_data::TableDef) -> Option<usize> {
         if !name.eq_ignore_ascii_case("SourceTableView") {
-            return false;
+            return None;
         }
-        match crate::views::sorting_only(table, value) {
-            Some((fields, true)) => match fields.as_slice() {
-                [f] => {
-                    !table.keys.iter().any(|k| k.first() == Some(f))
-                        && table.keys.iter().any(|k| k.len() == 2 && k[1] == *f)
-                }
-                [_, _] => table.keys.iter().any(|k| k.as_slice() == fields.as_slice()),
-                _ => false,
-            },
+        let (fields, true) = crate::views::sorting_only(table, value)? else {
+            return None;
+        };
+        let taken = match fields.as_slice() {
+            [f] => {
+                !table.keys.iter().any(|k| k.first() == Some(f))
+                    && table.keys.iter().any(|k| k.len() == 2 && k[1] == *f)
+            }
+            [_, _] => table.keys.iter().any(|k| k.as_slice() == fields.as_slice()),
             _ => false,
-        }
+        };
+        taken.then_some(fields.len())
     }
 
     /// Whether host `st`, of the page-with-code shape with other code, was opened as the cells of
@@ -1235,6 +1252,10 @@ pub(super) enum PropertyKinds {
 /// field with code (`coded_later_related_with_code`, :1164-1241). A Caption there is the neighbor (RelationNeighbors.al), and
 /// an Editable expression false at the SetValue is refused there as on any control (`coded_expressions_true`).
 const RELATED_WIDE: (&[&str], &[&str]) = (&["styleexpr", "tooltip"], &["editable", "lookup", "tooltip"]);
+
+/// The page properties of `coded_wide_page_property`, by name in sort order: under the sorted view a host carries them all or
+/// none (`coded_extra_shape_as`).
+const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
 
 /// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
 #[derive(Clone, Copy)]
