@@ -41,6 +41,7 @@ pub const PRESET_ALL: &str = r#"{
     "order.methods": ["declared", "reverse"],
     "workDate.offset": ["+0D", "+1Y"],
     "order.codeunits": ["declared", "reverse"],
+    "order.installs": ["declared", "reverse"],
     "random.hostSeed": { "range": [2, 2147483647], "samples": 1 },
     "guid.seed": { "range": [2, 2147483647], "samples": 1 },
     "clock.date": ["+0D", "+1Y"],
@@ -109,6 +110,8 @@ pub const DIMENSIONS: &[Dimension] = &[
     dim("order.methods", Class::Safe, true, "declared"),
     dim("workDate.offset", Class::Safe, true, "+0D"),
     dim("order.codeunits", Class::Safe, true, "declared"),
+    // ADR-082 decision 3: apps with no dependency path between them install in another order.
+    dim("order.installs", Class::Safe, true, "declared"),
     dim("random.hostSeed", Class::Safe, true, "1"),
     dim("guid.seed", Class::Safe, true, "1"),
     dim("clock.date", Class::Safe, true, "+0D"),
@@ -390,6 +393,9 @@ pub struct Perturb {
     pub clock_date: Option<DateShift>,
     /// `order.codeunits`: the order test codeunits run in when they share the database (`--isolation disabled`).
     pub codeunit_order: MethodOrder,
+    /// `order.installs` (ADR-082 decision 3): the list order the install order sorts (`install::InstallView`), so apps
+    /// with no dependency path between them install in another order. Dependency order is kept.
+    pub install_order: MethodOrder,
     /// `random.hostSeed`: the seed of the session's `Random` before AL calls `Randomize`.
     pub host_seed: Option<i32>,
     /// `guid.seed`: the seed of `CreateGuid` and new SystemIds.
@@ -464,6 +470,9 @@ impl Perturb {
         }
         if let Some(e) = self.environment {
             k.push(format!("environment={}", environment_text(e)));
+        }
+        if self.install_order != MethodOrder::Declared {
+            k.push(format!("installs={:?}", self.install_order));
         }
         k.join(";")
     }
@@ -907,15 +916,15 @@ fn time_of_day(s: &str) -> Option<i64> {
 pub fn apply(p: &mut Perturb, name: &str, v: &Json) -> Result<String, String> {
     let bad = |what: &str| format!("the dimension \"{name}\" takes {what}, not {v}");
     match name {
-        "order.methods" | "order.codeunits" => {
+        "order.methods" | "order.codeunits" | "order.installs" => {
             let s = v
                 .as_str()
                 .ok_or_else(|| bad("\"declared\", \"reverse\" or \"shuffle:SEED\""))?;
             let order = order_of(s).ok_or_else(|| bad("\"declared\", \"reverse\" or \"shuffle:SEED\""))?;
-            if name == "order.methods" {
-                p.method_order = order;
-            } else {
-                p.codeunit_order = order;
+            match name {
+                "order.methods" => p.method_order = order,
+                "order.codeunits" => p.codeunit_order = order,
+                _ => p.install_order = order,
             }
             Ok(s.to_string())
         }

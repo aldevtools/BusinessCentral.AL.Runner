@@ -21,8 +21,9 @@ use super::*;
 pub(super) fn run_installs_in(
     lowered: &Lowered,
     session: &mut Session,
-    installs: &RunInstalls,
+    scratch: &Scratch,
 ) -> Vec<al_vm::SkippedInstall> {
+    let installs = &scratch.installs;
     // As the baseline does (`baseline::run_traced`, ADR-046 amendment 4): the corpus CI database's session company is an
     // evaluation company.
     if session.engine.test_data.is_none() && session.companies().len() > 1 {
@@ -30,7 +31,7 @@ pub(super) fn run_installs_in(
     }
     installs.runs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     session.set_install_scope(true);
-    let (skipped, notes) = run_install_codeunits(lowered, session);
+    let (skipped, notes) = run_install_codeunits(lowered, session, scratch.perturb.install_order);
     session.set_install_scope(false);
     // Codeunits that run the install code with the same resource texts meet the same ties: the run keeps each list once.
     let mut lists = installs.notes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -82,8 +83,8 @@ pub(super) fn installs_for(
     match baseline {
         FromBaseline::Installed(skipped) => skipped.to_vec(),
         FromBaseline::NoBaseline => start_installed(lowered, session, scratch, execute, observed, as_made_here)
-            .unwrap_or_else(|| run_installs_in(lowered, session, &scratch.installs)),
-        FromBaseline::NotInstalled => run_installs_in(lowered, session, &scratch.installs),
+            .unwrap_or_else(|| run_installs_in(lowered, session, scratch)),
+        FromBaseline::NotInstalled => run_installs_in(lowered, session, scratch),
     }
 }
 
@@ -329,7 +330,7 @@ fn install(lowered: &Lowered, engine: &Arc<Engine>, scratch: &Scratch, key: Key)
     }
     let mut s = Session::with_host(engine.clone(), host);
     scratch.flags.apply(&mut s);
-    let skipped = run_installs_in(lowered, &mut s, &scratch.installs);
+    let skipped = run_installs_in(lowered, &mut s, scratch);
     let read = al_vm::TextsRead::now(s.resource_reads(), engine);
     // Before the capture, which commits and clears part of what the check reads.
     let rest = match s.install_left() {

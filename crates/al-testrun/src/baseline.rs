@@ -278,14 +278,14 @@ pub fn run_traced_halting(
     let mut toolkit_roots: Vec<(usize, usize, bool, bool)> = Vec::new();
     // Microsoft's apps install before the partner apps (ADR-046 amendment 7, `install_orders.rs`): the partner apps' roots
     // come after the toolkit's.
-    let view = crate::install::InstallView::new(lowered, false);
+    let view = crate::install::InstallView::new(lowered, perturb.install_order);
     let under_test = crate::install::apps_under_test(lowered);
     let late_group = late_apps.clone().unwrap_or_default();
     let (toolkit_group, app_group, partner_group) =
         crate::install_orders::dependency_groups(lowered, &view, &late_group);
     let mut partner_roots: Vec<(usize, usize, bool, bool)> = Vec::new();
     let mut partner_apps: Vec<u32> = Vec::new();
-    for app in crate::install::plan(lowered, &engine.events, true) {
+    for app in crate::install::plan(lowered, &engine.events, true, &view) {
         let into = if is_late(app.app) {
             &mut late_roots
         } else if toolkit.contains(&(app.app as u32)) {
@@ -448,7 +448,7 @@ pub fn run_traced_halting(
                 partner_group.contains(&objs[o].app)
             });
             session.set_install_written_tables(Some(written));
-            crate::install_orders::install_partner_apps(lowered, &mut session, &group, &mut inst);
+            crate::install_orders::install_partner_apps(&mut session, &group, &mut inst);
             session.set_install_written_tables(None);
             k = early_installs;
             continue;
@@ -507,7 +507,8 @@ pub fn run_traced_halting(
     }
     // The workspace app's own install codeunits run here, once, so that the data they write is part of what every
     // test codeunit starts from (publishing the app runs them once; they are not re-run for each codeunit).
-    let (mut workspace_installs, install_notes) = crate::runtime::run_install_codeunits(lowered, &mut session);
+    let (mut workspace_installs, install_notes) =
+        crate::runtime::run_install_codeunits(lowered, &mut session, perturb.install_order);
     notes.extend(install_notes);
     // Tables whose rows depend on the install order of two partner dependency apps (ADR-046 amendment 7): a test that
     // touches one is not run, as for an app under test's install routine that could not run.

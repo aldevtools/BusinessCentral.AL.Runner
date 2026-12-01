@@ -195,9 +195,14 @@ fn per_company(o: &al_ir::ObjectHead) -> bool {
 }
 
 /// The install routines of every app whose objects `dependency` selects (the dependency apps, or the apps under test),
-/// in dependency order. A routine of an app under test that a lean compile left out (`Lowered::left_out`) is not listed:
+/// in the install order of `view` (ADR-082). A routine of an app under test that a lean compile left out (`Lowered::left_out`) is not listed:
 /// that compile is lean only for tests that read no data (`observe.rs`).
-pub(crate) fn plan(lowered: &Lowered, events: &al_vm::events::Registry, dependency: bool) -> Vec<AppInstall> {
+pub(crate) fn plan(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    dependency: bool,
+    view: &InstallView,
+) -> Vec<AppInstall> {
     let objs = &lowered.program.objects;
     let mut by_app: BTreeMap<usize, AppInstall> = BTreeMap::new();
     // The dependency apps' install code runs in the baseline whatever the lean compile left out (as before ADR-046).
@@ -243,7 +248,9 @@ pub(crate) fn plan(lowered: &Lowered, events: &al_vm::events::Registry, dependen
             Part::Database => e.database.push((o, r)),
         }
     }
-    by_app.into_values().collect()
+    let mut out: Vec<AppInstall> = by_app.into_values().collect();
+    out.sort_by_key(|a| view.rank_of(a.app as u32));
+    out
 }
 
 /// `codeunit "Name".Routine`, for notes and reasons (al-vm `routine_label`).
@@ -377,13 +384,14 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
         map.entry(t as usize).or_insert(why);
     };
     {
-        for app in plan(lowered, events, dependency) {
+        let view = InstallView::new(lowered, crate::stability::MethodOrder::Declared);
+        for app in plan(lowered, events, dependency, &view) {
             let name = app_name(app.app);
             for part in [Part::Company, Part::Database] {
                 let routines = app.part(part);
                 let closures: Vec<Closure> = routines.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
                 if !dependency && part == Part::Company {
-                    let other = |o: usize| installed(lowered, o, app.app) && objs[o].app as usize != app.app;
+                    let other = |o: usize| installed(lowered, &view, o, app.app) && objs[o].app as usize != app.app;
                     assume_other_company_triggers(lowered, events, &closures, other, &mut out);
                 }
                 if routines.len() < 2 {
@@ -528,17 +536,17 @@ fn assume_partner_dependency_company_triggers(
     out: &mut InstallFacts,
 ) {
     let objs = &lowered.program.objects;
-    let view = InstallView::new(lowered, false);
+    let view = InstallView::new(lowered, crate::stability::MethodOrder::Declared);
     let (toolkit, application, partner) = crate::install_orders::dependency_groups(lowered, &view, &BTreeSet::new());
-    let deps = depends_on(lowered);
-    for app in plan(lowered, events, true)
+    for app in plan(lowered, events, true, &view)
         .iter()
         .filter(|a| partner.contains(&(a.app as u32)))
     {
         let closures: Vec<Closure> = app.company.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
         let other = |o: usize| {
             let of = objs[o].app;
-            lowered.dependency[o] && (toolkit.contains(&of) || application.contains(&of) || deps[app.app].contains(&of))
+            lowered.dependency[o]
+                && (toolkit.contains(&of) || application.contains(&of) || view.needs(app.app as u32, of))
         };
         assume_other_company_triggers(lowered, events, &closures, other, out);
     }
@@ -569,10 +577,17 @@ fn refuse_company_open_elsewhere(lowered: &Lowered, events: &al_vm::events::Regi
     let singles: BTreeSet<usize> = (missing.iter())
         .flat_map(|&(o, r)| closure(lowered, o, r).singles)
         .collect();
-    let own: Vec<Closure> = (plan(lowered, events, false).into_iter().flat_map(|a| a.company))
-        .chain(company_open_subscribers(lowered, events, |o| !lowered.dependency[o]))
-        .map(|(o, r)| closure(lowered, o, r))
-        .collect();
+    let own: Vec<Closure> = (plan(
+        lowered,
+        events,
+        false,
+        &InstallView::new(lowered, crate::stability::MethodOrder::Declared),
+    )
+    .into_iter()
+    .flat_map(|a| a.company))
+    .chain(company_open_subscribers(lowered, events, |o| !lowered.dependency[o]))
+    .map(|(o, r)| closure(lowered, o, r))
+    .collect();
     let relying = relying_on(lowered, &written, &singles, &own);
     let under_test = &out.under_test_tables;
     out.company_open_elsewhere = (written.iter().chain(&relying))
@@ -616,7 +631,8 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, f: &InstallF
         }
     }
     let mut shared = BTreeSet::new();
-    for app in plan(lowered, events, true) {
+    let view = InstallView::new(lowered, crate::stability::MethodOrder::Declared);
+    for app in plan(lowered, events, true, &view) {
         for &(o, r) in &app.company {
             for t in crate::baseline::tables_written(lowered, o, r) {
                 if objs.heads().get(t as usize).is_some_and(|x| !per_company(x)) {
@@ -639,6 +655,7 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, f: &InstallF
 pub(crate) fn run_apps_under_test(
     lowered: &Lowered,
     session: &mut Session,
+    order: crate::stability::MethodOrder,
 ) -> (Vec<al_vm::SkippedInstall>, Vec<String>) {
     let engine = session.engine.clone();
     ensure_facts(&engine, lowered);
@@ -648,7 +665,7 @@ pub(crate) fn run_apps_under_test(
     session.set_company(&company);
     // BC's install session has no client (`Session::set_install_without_client`).
     session.set_install_without_client(true);
-    let view = InstallView::new(lowered, crate::host::publish_order_known());
+    let view = InstallView::new(lowered, order);
     let under_test = apps_under_test(lowered);
     if under_test.len() > 1 {
         let written = tables_install_code_may_write(lowered, &engine);
@@ -658,7 +675,7 @@ pub(crate) fn run_apps_under_test(
         }
         session.set_install_written_tables(Some(written));
     }
-    let plans: Vec<AppInstall> = plan(lowered, &engine.events, false);
+    let plans: Vec<AppInstall> = plan(lowered, &engine.events, false, &view);
     // Microsoft's apps under test install before the partner apps under test (ADR-046 amendment 7, `install_orders.rs`).
     let (microsoft, partner) = crate::install_orders::split_microsoft(lowered, &view, &under_test);
     let mut inst = UnderTestInstalls {
@@ -686,12 +703,11 @@ pub(crate) fn run_apps_under_test(
             .map(|a| a.app as u32)
             .collect(),
     };
-    crate::install_orders::install_partner_apps(lowered, session, &group, &mut inst);
+    crate::install_orders::install_partner_apps(session, &group, &mut inst);
     session.set_install_session_id(None);
     // The test session follows: the group 1 filters of the last install session are gone (al-vm `group1_sessions.rs`).
     session.end_group1_install_session();
     session.set_apps_not_installed(None);
-    session.set_apps_install_order_unknown(None);
     session.set_install_written_tables(None);
     session.set_install_rows(None);
     session.set_install_without_client(false);
@@ -712,30 +728,10 @@ struct UnderTestInstalls<'a> {
 }
 
 impl crate::install_orders::AppInstalls for UnderTestInstalls<'_> {
-    /// (refusals, notes).
-    type Mark = (usize, usize);
-
-    fn mark(&self) -> (usize, usize) {
-        (self.skipped.len(), self.notes.len())
-    }
-
-    fn rewind(&mut self, &(skipped, notes): &(usize, usize)) {
-        self.skipped.truncate(skipped);
-        self.notes.truncate(notes);
-    }
-
     fn install(&mut self, session: &mut Session, app: u32) {
         if let Some(k) = self.plans.iter().position(|a| a.app as u32 == app) {
             install_app_under_test(self.lowered, session, &self.plans[k], k, self.company, self.skipped);
         }
-    }
-
-    fn refuse(&mut self, tables: BTreeSet<u32>, why: String) {
-        self.skipped.push(al_vm::SkippedInstall::new(tables, why));
-    }
-
-    fn note(&mut self, line: String) {
-        self.notes.push(line);
     }
 }
 
@@ -783,7 +779,7 @@ fn install_app_under_test(
             if let Some(why) = &unknown {
                 let subscribers = if part == Part::Company {
                     company_open_subscribers(lowered, &engine.events, |o| {
-                        installed(lowered, o, app.app) && (with_dependencies || !lowered.dependency[o])
+                        installed_now(lowered, session, o) && (with_dependencies || !lowered.dependency[o])
                     })
                 } else {
                     Vec::new()
@@ -804,7 +800,7 @@ fn install_app_under_test(
             });
             // The Company Triggers subscribers of the installed apps, for the refusals below (`company_open` runs them).
             let open_subscribers = company_open_subscribers(lowered, &engine.events, |o| {
-                installed(lowered, o, app.app) && (with_dependencies || !lowered.dependency[o])
+                installed_now(lowered, session, o) && (with_dependencies || !lowered.dependency[o])
             });
             let open = if part == Part::Company {
                 company_open(lowered, session, skipped, with_dependencies, false)
@@ -986,7 +982,8 @@ fn with_subscribers(
 /// row changes exist only through it, so every table it and the subscribers it reaches insert into, modify, rename or delete
 /// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
 fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, out: &mut InstallFacts) {
-    for app in plan(lowered, &engine.events, false) {
+    let view = InstallView::new(lowered, crate::stability::MethodOrder::Declared);
+    for app in plan(lowered, &engine.events, false, &view) {
         let routines = app.company.iter().chain(&app.database);
         for &(o, r) in routines.filter(|&&(o, r)| engine.events.is_by_id_install(o, r)) {
             for t in with_subscribers(engine, lowered, (o, r), crate::baseline::tables_changed_or_loaded) {
@@ -1028,13 +1025,19 @@ fn refuse_in_other_company(
 }
 
 /// Whether the app of object `o` is installed when app `app` (an app under test) installs: a dependency app (the install
-/// baseline installs them first), an app under test before it in dependency order, or the app itself.
-fn installed(lowered: &Lowered, o: usize, app: usize) -> bool {
-    lowered.dependency[o] || lowered.program.objects[o].app as usize <= app
+/// baseline installs them first), an app under test before it in the install order of `view`, or the app itself.
+fn installed(lowered: &Lowered, view: &InstallView, o: usize, app: usize) -> bool {
+    lowered.dependency[o] || view.rank_of(lowered.program.objects[o].app) <= view.rank_of(app as u32)
 }
 
-/// The apps (indexes in `Program::apps`) each app depends on, directly or through other apps.
-fn depends_on(lowered: &Lowered) -> Vec<BTreeSet<u32>> {
+/// [`installed`] by the install view the session has (`InstallView::apply`).
+fn installed_now(lowered: &Lowered, session: &Session, o: usize) -> bool {
+    lowered.dependency[o]
+        || !(session.apps_not_installed()).is_some_and(|n| n.contains(&lowered.program.objects[o].app))
+}
+
+/// Each app's direct dependencies (indexes in `Program::apps`), in app.json order.
+fn direct_dependencies(lowered: &Lowered) -> Vec<Vec<u32>> {
     let apps = &lowered.program.apps;
     let norm = |s: &str| {
         s.trim()
@@ -1042,16 +1045,19 @@ fn depends_on(lowered: &Lowered) -> Vec<BTreeSet<u32>> {
             .trim_end_matches('}')
             .to_ascii_lowercase()
     };
-    let direct: Vec<Vec<u32>> = apps
-        .iter()
+    apps.iter()
         .map(|a| {
             a.dependencies
                 .iter()
                 .filter_map(|d| apps.iter().position(|b| norm(&b.id) == norm(d)).map(|i| i as u32))
                 .collect()
         })
-        .collect();
-    (0..apps.len())
+        .collect()
+}
+
+/// The apps each app depends on, directly or through other apps, from the direct dependencies `direct`.
+fn depends_on(direct: &[Vec<u32>]) -> Vec<BTreeSet<u32>> {
+    (0..direct.len())
         .map(|i| {
             let mut seen = BTreeSet::new();
             let mut stack = direct[i].clone();
@@ -1066,78 +1072,49 @@ fn depends_on(lowered: &Lowered) -> Vec<BTreeSet<u32>> {
 }
 
 /// What the session sees while app `installing` installs, one of the apps of `group` that install one after the other in
-/// dependency order: the apps of `group` that depend on it are not installed yet, nor are the apps of
-/// `held`; the apps of `group` with no dependency path to it in either direction have no known order to it. BC installs one
-/// app at a time in dependency order and an app's install code sees only the apps installed before it and itself: during
-/// XApp A's install no subscriber of XApp B (which depends on A) or of the main app ran and `NavApp.GetModuleInfo` of B
-/// was false; during B's install A's and B's subscribers ran, the main app's did not (corpus branch
-/// al-runtime-rs-staging-y3: corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps (A's install), corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp
-/// (GetModuleInfo of B), corpus:"LT Install Order Subscribers"/InstallOfB_Subscribers (B's install), corpus:"LT Install Order Subscribers"/TestTime_Subscribers (test time); fixtures corpus:"LT Y3 XA Install",
-/// corpus:"LT Y3 XA Self Subs", corpus:"LT Y3 XB Install", corpus:"LT Y3 XB Subs"). Nothing pins the order of two apps with no
-/// dependency path between them, so what one of them could see of the other is refused (`Session::set_apps_install_order_unknown`).
-///
-/// `listed_order`: the run publishes the apps of the group in the order `Program::apps` lists them
-/// (`host::publish_order_known`), so two of them with no dependency path between them install in that order.
+/// the install order (ADR-082): the apps of `group` after it in that order are not installed yet, nor are the apps of
+/// `held`. BC installs one app at a time in dependency order and an app's install code sees only the apps installed
+/// before it and itself: during XApp A's install no subscriber of XApp B (which depends on A) or of the main app ran and
+/// `NavApp.GetModuleInfo` of B was false; during B's install A's and B's subscribers ran, the main app's did not (corpus
+/// branch al-runtime-rs-staging-y3: corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps (A's
+/// install), corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp (GetModuleInfo of B), corpus:"LT Install
+/// Order Subscribers"/InstallOfB_Subscribers (B's install), corpus:"LT Install Order Subscribers"/TestTime_Subscribers
+/// (test time); fixtures corpus:"LT Y3 XA Install", corpus:"LT Y3 XA Self Subs", corpus:"LT Y3 XB Install", corpus:"LT Y3
+/// XB Subs"). Two apps with no dependency path between them install in the order of the sort ([`install_ranks`]; owner
+/// decision 2026-12-01, ADR-082 decision 2).
 pub(crate) struct InstallView {
     deps: Vec<BTreeSet<u32>>,
-    listed_order: bool,
+    /// Each app's place in the install order ([`install_ranks`]).
+    rank: Vec<usize>,
 }
 
 impl InstallView {
-    pub(crate) fn new(lowered: &Lowered, listed_order: bool) -> Self {
+    /// The view of the run's apps installed in the order of the sort of `Program::apps`, its list arranged by `order`
+    /// (the stability dimension `order.installs`; `Declared` in a normal run).
+    pub(crate) fn new(lowered: &Lowered, order: crate::stability::MethodOrder) -> Self {
+        let direct = direct_dependencies(lowered);
+        let names: Vec<&str> = lowered.program.apps.iter().map(|a| a.name.as_str()).collect();
         InstallView {
-            deps: depends_on(lowered),
-            listed_order,
+            deps: depends_on(&direct),
+            rank: install_ranks(&direct, &names, &order.arrange(names.len())),
         }
     }
 
-    /// (not installed, order unknown) while `installing` installs, with `fixed` an install order the runner chose for some
-    /// apps of `group` with no dependency path between them (ADR-046 amendment 7, `install_orders.rs`) and `reads` the
-    /// edges "x's install reads from y's" the proof counted (`install_proof::Graph::reads`). An app of `fixed` listed
-    /// before `installing` is installed. One listed after it is not installed only when `reads` has the edge
-    /// (`installing`, it): then the proof also runs `installing` with it installed first. Every other one stays of
-    /// unknown order, so a meet with it is noted (ADR-079 decision 3, clarification of 2026-11-23, review round 2).
-    pub(crate) fn of_ordered(
-        &self,
-        installing: u32,
-        group: &BTreeSet<u32>,
-        held: &BTreeSet<u32>,
-        fixed: &[u32],
-        reads: &BTreeSet<(u32, u32)>,
-    ) -> (BTreeSet<u32>, BTreeSet<u32>) {
+    /// The apps not installed while `installing` installs: the apps of `held`, and the apps of `group` after it in the
+    /// install order. An app `installing` depends on keeps its `held` state.
+    pub(crate) fn not_installed(&self, installing: u32, group: &BTreeSet<u32>, held: &BTreeSet<u32>) -> BTreeSet<u32> {
         let mut not_installed = held.clone();
-        let mut unknown = BTreeSet::new();
-        let at = |a: u32| fixed.iter().position(|&f| f == a);
         for &g in group {
             if g == installing || self.needs(installing, g) {
                 continue;
             }
-            if self.needs(g, installing) {
+            if self.needs(g, installing) || self.rank_of(g) > self.rank_of(installing) {
                 not_installed.insert(g);
-            } else if let (Some(i), Some(j)) = (at(installing), at(g)) {
-                if j < i {
-                    not_installed.remove(&g);
-                } else if reads.contains(&(installing, g)) {
-                    not_installed.insert(g);
-                } else {
-                    not_installed.remove(&g);
-                    unknown.insert(g);
-                }
-            } else if self.listed_order && g > installing {
-                not_installed.insert(g);
-            } else if self.listed_order {
-                not_installed.remove(&g);
             } else {
                 not_installed.remove(&g);
-                unknown.insert(g);
             }
         }
-        (not_installed, unknown)
-    }
-
-    /// Whether the apps of a group install in the order the run lists them (`host::publish_order_known`).
-    pub(crate) fn listed(&self) -> bool {
-        self.listed_order
+        not_installed
     }
 
     /// Whether app `a` depends on app `b`, directly or through other apps.
@@ -1145,27 +1122,49 @@ impl InstallView {
         self.deps.get(a as usize).is_some_and(|d| d.contains(&b))
     }
 
-    /// Sets what the session sees while `installing` installs.
-    pub(crate) fn apply(&self, session: &mut Session, installing: u32, group: &BTreeSet<u32>, held: &BTreeSet<u32>) {
-        self.apply_ordered(session, installing, group, held, &[], &BTreeSet::new());
+    /// App `a`'s place in the install order.
+    pub(crate) fn rank_of(&self, a: u32) -> usize {
+        self.rank.get(a as usize).copied().unwrap_or(usize::MAX)
     }
 
-    /// [`InstallView::apply`] with an install order chosen for the apps of `fixed` and the edges `reads` the proof
-    /// counted ([`InstallView::of_ordered`]).
-    pub(crate) fn apply_ordered(
-        &self,
-        session: &mut Session,
-        installing: u32,
-        group: &BTreeSet<u32>,
-        held: &BTreeSet<u32>,
-        fixed: &[u32],
-        reads: &BTreeSet<(u32, u32)>,
-    ) {
-        let (not_installed, unknown) = self.of_ordered(installing, group, held, fixed, reads);
-        session.set_apps_not_installed(Some(not_installed));
-        session.set_apps_install_order_unknown(Some(unknown));
+    /// `apps` in the install order.
+    pub(crate) fn in_order(&self, apps: impl IntoIterator<Item = u32>) -> Vec<u32> {
+        let mut v: Vec<u32> = apps.into_iter().collect();
+        v.sort_by_key(|&a| (self.rank_of(a), a));
+        v
+    }
+
+    /// Sets what the session sees while `installing` installs.
+    pub(crate) fn apply(&self, session: &mut Session, installing: u32, group: &BTreeSet<u32>, held: &BTreeSet<u32>) {
+        session.set_apps_not_installed(Some(self.not_installed(installing, group, held)));
         session.set_installing_app(Some(installing));
     }
+}
+
+/// Each app's place in the install order (ADR-082 decision 1), as BcContainerHelper's `Sort-AppFilesByDependencies`
+/// sorts a publish list (6.1.20, `Sort-AppFilesByDependencies.ps1`): the apps named `Application` first (`:156`), then
+/// the apps of `list` (indexes into `direct`) in list order (`:157`); an app already added is skipped (`:85`), else its
+/// dependencies are added first, in app.json order, depth-first (`:87`, `:113-118`), then the app (`:88`).
+fn install_ranks(direct: &[Vec<u32>], names: &[&str], list: &[usize]) -> Vec<usize> {
+    fn add(a: usize, direct: &[Vec<u32>], rank: &mut [usize], visiting: &mut [bool], next: &mut usize) {
+        if rank[a] != usize::MAX || visiting[a] {
+            return;
+        }
+        visiting[a] = true;
+        for &d in &direct[a] {
+            add(d as usize, direct, rank, visiting, next);
+        }
+        rank[a] = *next;
+        *next += 1;
+    }
+    let mut rank = vec![usize::MAX; direct.len()];
+    let mut visiting = vec![false; direct.len()];
+    let mut next = 0;
+    let application = list.iter().filter(|&&a| names[a].eq_ignore_ascii_case("Application"));
+    for &a in application.chain(list) {
+        add(a, direct, &mut rank, &mut visiting, &mut next);
+    }
+    rank
 }
 
 /// The app ids of Microsoft's test-toolkit apps: what BcContainerHelper's `Import-TestToolkitToBcContainer` publishes and

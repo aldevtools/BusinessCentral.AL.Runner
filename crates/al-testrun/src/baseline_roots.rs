@@ -414,41 +414,13 @@ pub(crate) struct DependencyInstalls<'r, 'a> {
 }
 
 impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
-    type Mark = (usize, usize, usize, usize, Option<(u32, String)>);
-
-    fn mark(&self) -> Self::Mark {
-        (
-            self.run.notes.len(),
-            self.run.stopped.len(),
-            self.run.ran,
-            self.run.refused.len(),
-            self.run.unknown_session.clone(),
-        )
-    }
-
-    fn rewind(&mut self, m: &Self::Mark) {
-        self.run.notes.truncate(m.0);
-        self.run.stopped.truncate(m.1);
-        self.run.ran = m.2;
-        self.run.refused.truncate(m.3);
-        self.run.unknown_session = m.4.clone();
-    }
-
     fn install(&mut self, session: &mut Session, app: u32) {
-        // Each install of an app, in every order tried, is an install session of its own.
+        // Each install of an app is an install session of its own.
         self.run.install_app = None;
         let roots: Vec<_> = (self.from..self.to)
             .filter(|&k| self.run.lowered.program.objects[self.run.roots[k].0].app == app)
             .collect();
         self.run.run_app(session, &roots, true);
-    }
-
-    fn refuse(&mut self, tables: BTreeSet<u32>, why: String) {
-        self.run.refused.push(al_vm::SkippedInstall::new(tables, why));
-    }
-
-    fn note(&mut self, line: String) {
-        self.run.notes.push(line);
     }
 }
 

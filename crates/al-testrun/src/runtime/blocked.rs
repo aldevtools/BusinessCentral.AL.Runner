@@ -26,8 +26,9 @@ use super::*;
 pub(crate) fn run_install_codeunits(
     lowered: &Lowered,
     session: &mut Session,
+    order: crate::stability::MethodOrder,
 ) -> (Vec<al_vm::SkippedInstall>, Vec<String>) {
-    crate::install::run_apps_under_test(lowered, session)
+    crate::install::run_apps_under_test(lowered, session, order)
 }
 
 /// The tables of `skipped` (what [`run_install_codeunits`] returns): the install code that could not run touches them, so
