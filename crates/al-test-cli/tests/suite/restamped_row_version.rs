@@ -63,7 +63,7 @@ codeunit 69985 Inst
         A.Id := 1; A.Name := 'a'; A.Insert();
         B.Id := 1; B.Insert();
         B.Get(1);
-        A.FindLast();
+        A.FindFirst();
     end;
 }
 codeunit 69986 T
@@ -78,7 +78,7 @@ codeunit 69986 T
         Row.Id := 1; Row.Name := 'r'; Row.Insert();
         Other.Id := 1; Other.Insert();
         Other.Get(1);
-        Row.FindLast();
+        Row.FindFirst();
     end;
 
     local procedure AboveOther(V: BigInteger)

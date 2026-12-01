@@ -1,8 +1,9 @@
 //! A read or a Modify of another table sends that table's inserted rows first; the row inserted before them is sent later and
 //! gets a row version above theirs (al-vm records/row_version_send.rs, assumption `restamped-row-version-at-send`, corpus PR
 //! 1740 open; corpus PR 1613 RowVersionReReadShapes.al `Unbuffered` cells :902, :915, :958). Every re-read and every send next
-//! to those cells gives the same order. A buffer that holds the Insert's value writes as it did on main, also after another
-//! buffer modified the sent row: rows and buffers keep main's numbering (`Session::observed_row_version`).
+//! to those cells gives the same order, but a Find('-') send, which no cell measures, keeps main's refusal. A buffer that
+//! holds the Insert's value writes as it did on main, also after another buffer modified the sent row: rows and buffers keep
+//! main's numbering (`Session::observed_row_version`).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -205,7 +206,11 @@ fn every_send_gives_the_row_a_row_version_above_the_rows_sent_before() {
     let out = outcomes_in(SRC, "T");
     let wrong: Vec<_> = out.iter().filter(|(_, o)| !matches!(o, Outcome::Pass)).collect();
     assert_eq!(out.len(), 17);
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    // A Find('-') send no cell measures: main's numbering, main's refusal (`Session::unmeasured_read_send`).
+    assert!(
+        matches!(&wrong[..], [(t, Outcome::NotRun(r))] if t == "ModifyRaise_FindMinus" && r.contains("before a row version sent ahead of it")),
+        "{wrong:#?}"
+    );
 }
 
 /// A query whose rows a send moved: only a query that reads the row version (a column here) runs through the assumption; a
@@ -275,4 +280,97 @@ fn a_query_runs_through_the_assumption_only_when_it_reads_the_row_version() {
     };
     assert!(!marked("QueryWithoutRowVersion"));
     assert!(marked("QueryReadsRowVersion"));
+}
+
+/// A read whose send no cell measures (a FindLast here; corpus PR 1740 measures Get, FindSet, IsEmpty and Count sends, corpus PR
+/// 1613 FindFirst) gives the open transaction main's numbering (`Session::unmeasured_read_send`): the read of the moved row
+/// keeps main's refusal. After a read showed a sent value main showed otherwise, the read sends as the measured reads do, so
+/// the value AL code saw stays; after a read main refused, the read is refused.
+const UNMEASURED_SRC: &str = r#"
+table 69950 "RU Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+table 69951 "RU Other"
+{
+    fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 69952 "RU Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Clean()
+    var Row: Record "RU Row"; Other: Record "RU Other";
+    begin
+        Row.DeleteAll(); Other.DeleteAll(); Commit();
+    end;
+
+    [Test]
+    procedure FindLastSends()
+    var Row: Record "RU Row"; Other: Record "RU Other"; V: BigInteger;
+    begin
+        Clean();
+        Row.Id := 1; Row.Insert();
+        Other.Id := 1; Other.Insert(); Other.Name := 'x'; Other.Modify();
+        Row.FindLast();
+        V := Row.SystemRowVersion;
+    end;
+
+    [Test]
+    procedure FindLastAfterShownOtherValue()
+    var Row: Record "RU Row"; Other: Record "RU Other"; Rd: Record "RU Row"; V: BigInteger;
+    begin
+        Clean();
+        Row.Id := 1; Row.Insert();
+        Other.Id := 1; Other.Insert();
+        Other.Get(1);
+        V := Other.SystemRowVersion;
+        Row.Id := 2; Row.Insert();
+        Rd.FindLast();
+        if Rd.SystemRowVersion <= V then Error('not above other');
+        Other.Get(1);
+        if Other.SystemRowVersion <> V then Error('other read again as another value');
+    end;
+
+    [Test]
+    procedure FindLastAfterShownRestampedRow()
+    var Row: Record "RU Row"; Other: Record "RU Other"; Rd: Record "RU Row"; V: BigInteger;
+    begin
+        Clean();
+        Row.Id := 1; Row.Insert();
+        Other.Id := 1; Other.Insert();
+        Other.Get(1);
+        Rd.Get(1);
+        V := Rd.SystemRowVersion;
+        Row.Id := 2; Row.Insert();
+        Rd.FindLast();
+    end;
+}
+"#;
+
+#[test]
+fn a_read_whose_send_no_cell_measures_gives_mains_numbering() {
+    let out = outcomes_in(UNMEASURED_SRC, "RU Tests");
+    let of = |name: &str| {
+        out.iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, o)| o.clone())
+            .expect("the test ran")
+    };
+    match of("FindLastSends") {
+        Outcome::NotRun(r) => assert!(r.contains("before a row version sent ahead of it"), "{r}"),
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        matches!(of("FindLastAfterShownOtherValue"), Outcome::Pass),
+        "{:?}",
+        of("FindLastAfterShownOtherValue")
+    );
+    match of("FindLastAfterShownRestampedRow") {
+        Outcome::NotRun(r) => assert!(r.contains("a FindLast of RU Row that sends rows"), "{r}"),
+        other => panic!("{other:?}"),
+    }
 }

@@ -1,0 +1,10 @@
+# key	entry
+R4 C90005::FindSetSends	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R4 C90008::RecRefFindSetSends	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R4 C90009::FindFirstRaise	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R4 C90010::FindSetRaise	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R4 C90011::GetRaiseFindFirstSends	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R4 C90012::RowInsertedAfterOther	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R4 C90013::RowTableHoldsCommittedRow	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R4 C90015::FindLastAfterShownOtherValue	ASSUMED restamped-row-version-at-send (corpus PR 1740, open)
+R4 C90016::FindLastAfterShownRestampedRow	REFUSED a FindLast of R4 Row that sends rows the open transaction inserted, in a shape no probe measured, after a read showed a row version a send gave

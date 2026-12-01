@@ -373,6 +373,10 @@ impl Session {
                     _ => false,
                 };
             let sends = more || super::stale::is_row_version_send_read(method);
+            if sends {
+                self.unmeasured_read_send(&t, &company, method)
+                    .map_err(Signal::unsupported)?;
+            }
             self.note_read_for_row_versions(t.object, &company, sends);
             self.kept_find(&cx, &t, &rec.borrow(), method)?;
             use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};

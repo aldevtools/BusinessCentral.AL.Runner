@@ -9,8 +9,9 @@
 //! Insert buffer shows the entry's last value (`SentRow`); it writes nothing. AL code sees those values only where it reads a
 //! row version: a field read (`observed_field`) and a filter on it (`observed_filters`). Every internal reader (stale-buffer
 //! rules, page refresh, write marks) compares main's values. The sends: a Commit (all), the first read of the table (its
-//! entry), a Modify or Rename of the table before it takes its own row version (`take_row_version`), and a read of an Insert
-//! buffer's provisional value (`read_provisional`).
+//! entry; a read whose send no cell measures first gives the transaction main's numbering, `unmeasured_read_send`), a Modify
+//! or Rename of the table before it takes its own row version (`take_row_version`), and a read of an Insert buffer's
+//! provisional value (`read_provisional`).
 
 use super::*;
 use crate::state::{PendingInsert, PendingRow, SentRow};
@@ -204,11 +205,12 @@ impl Session {
         let shown = if insert_buffer { x.last } else { x.fin };
         if shown != v {
             assume(Assumption::RestampedRowVersionAtSend);
-            // Main refused this read (`main_restamped`; its Insert buffer's read ran, RowVersionReReadShapes.al `Run`): main's
-            // numbering after it would show the row another value (`keep_main_numbering`).
-            if (x.commits, insert_buffer, self.main_restamped(table, v)) == (self.commits, false, true) {
-                self.shown_sent.set(Some(self.commits));
-            }
+            // AL code saw a value main did not show: main's numbering after it would show the row another value. Whether main
+            // refused this read (`main_restamped`; its Insert buffer's read ran, RowVersionReReadShapes.al `Run`) decides
+            // between a refusal and the measured send (`keep_main_numbering`, `unmeasured_read_send`).
+            let refused = (x.commits, insert_buffer, self.main_restamped(table, v)) == (self.commits, false, true);
+            let before = self.shown_sent.get() == Some((self.commits, true));
+            self.shown_sent.set(Some((self.commits, refused || before)));
         }
         shown
     }
@@ -301,20 +303,65 @@ impl Session {
         self.noted_rows(table).filter(|x| x.fin != x.provisional)
     }
 
-    /// The open transaction keeps main's numbering from here on (`read_provisional`, a read of field `pos` of `r`): the pending
-    /// rows keep their provisional values, the counter takes them, the entries keep only their range, and the rows the open
-    /// transaction noted (`SentRow`) show main's values again, so every value of the transaction is main's (review r2
-    /// KeptAheadTwoRows, KeptAheadCopy). When AL code already saw the noted value of a row main refused to show
-    /// (`main_restamped`), main's numbering would show that row a second value: the read is refused, as main refused the first.
-    /// After any other shown value the transaction takes main's numbering, as main gave it.
+    /// The open transaction keeps main's numbering from here on (`read_provisional`, a read of field `pos` of `r`), as
+    /// `take_main_numbering` gives it. Returns why the read is refused.
     fn keep_main_numbering(&mut self, r: &RecordState, pos: usize) -> Option<String> {
-        let commits = self.commits;
-        if self.shown_sent.get() == Some(commits) {
-            let t = self.engine.tables.get(r.table as usize)?.as_deref()?;
-            return Some(format!(
-                "{} of a row of {} that the open transaction inserted, read in a shape no probe measured after a read showed a row version a send gave: main's numbering would show that row another value",
-                t.fields[pos].name, t.name
+        if self.take_main_numbering() {
+            return None;
+        }
+        let t = self.engine.tables.get(r.table as usize)?.as_deref()?;
+        Some(format!(
+            "{} of a row of {} that the open transaction inserted, read in a shape no probe measured after a read showed a row version a send gave: main's numbering would show that row another value",
+            t.fields[pos].name, t.name
+        ))
+    }
+
+    /// A read of `t` in `company` that sends its pending entry (`note_read_for_row_versions`; `record_op_inner`). The values
+    /// a read send gives are measured for a Get, FindFirst, FindSet, IsEmpty and Count (corpus PR 1740 RowVersionCommitSend.al
+    /// :840 GetSend_ThreeRows_InOrder, :1550 CountFirst, :1581 IsEmptyFirst, :1612 FindSetFirst, :1643
+    /// FindSetRowVersionFirst, :1074 and :1095 the filtered IsEmpty of a Record and a RecordRef; corpus PR 1613
+    /// RowVersionReReadShapes.al Get, FindFirst and RecordRef FindFirst after another table's Insert and Modify). Before any
+    /// other read sends rows of `t`, the open transaction takes main's numbering (`take_main_numbering`), so the values are
+    /// main's. When AL code already saw a value a send gave in the open transaction (`shown_sent`) that main showed otherwise,
+    /// main's numbering would show that row a second value: the read sends as the measured reads do. Returns why the read is
+    /// refused.
+    pub(crate) fn unmeasured_read_send(
+        &mut self,
+        t: &TableDef,
+        company: &Option<String>,
+        method: RecordOp,
+    ) -> Result<(), String> {
+        let measured = matches!(
+            method,
+            RecordOp::Get | RecordOp::FindFirst | RecordOp::FindSet | RecordOp::IsEmpty | RecordOp::Count
+        );
+        let unsent = self
+            .tx
+            .open
+            .row_versions
+            .pending_inserts
+            .iter()
+            .any(|p| (p.table, &p.company, p.rows.is_empty()) == (t.object, company, false));
+        let shown = self.shown_sent.get() == Some((self.commits, false));
+        if (measured, unsent, shown) == (false, true, false) && !self.take_main_numbering() {
+            return Err(format!(
+                "a {method:?} of {} that sends rows the open transaction inserted, in a shape no probe measured, after a read showed a row version a send gave: main's numbering would show that row another value",
+                t.name
             ));
+        }
+        Ok(())
+    }
+
+    /// The open transaction keeps main's numbering from here on: the pending rows keep their provisional values, the counter
+    /// takes them, the entries keep only their range, and the rows the open transaction noted (`SentRow`) show main's values
+    /// again, so every value of the transaction is main's (review r2 KeptAheadTwoRows, KeptAheadCopy). When AL code already
+    /// saw the noted value of a row main refused to show (`main_restamped`), main's numbering would show that row a second
+    /// value: returns false and changes nothing, so the caller refuses, as main refused the first read. After any other shown
+    /// value the transaction takes main's numbering, as main gave it.
+    fn take_main_numbering(&mut self) -> bool {
+        let commits = self.commits;
+        if self.shown_sent.get() == Some((commits, true)) {
+            return false;
         }
         // The row version sent last, in main's numbering: the highest main value of the rows dropped here (`note_kept` notes the
         // rows below it, as main did).
@@ -334,7 +381,7 @@ impl Session {
         rv.main_numbered = true;
         self.next_row_version += rows;
         rv.last = rv.last.max(self.next_row_version);
-        None
+        true
     }
 
     /// The row versions handed out so far, the provisional ones of the rows nothing sent yet included: the counter main kept.
