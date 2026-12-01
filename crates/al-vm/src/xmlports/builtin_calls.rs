@@ -119,9 +119,7 @@ impl Session {
             return unsupported(format!("{id} with an id that is not an integer"));
         };
         let object = self.xp_static_object(id, *n, args.len())?;
-        if dir == Dir::Import {
-            self.note_footprint_static_import(object);
-        }
+        if dir == Dir::Import {}
         let inst = self.instance(object);
         let schema = self.xp_schema(&inst)?;
         let (slot, want) = match dir {

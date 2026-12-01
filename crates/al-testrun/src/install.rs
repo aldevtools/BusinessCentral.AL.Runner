@@ -28,6 +28,7 @@
 //! stack under `--explain` (tests: `runtime/login_explain_tests.rs`). Entry points: `plan`, `facts`,
 //! `ensure_facts`, `run_apps_under_test`, `not_ended_before_first_test`.
 
+use crate::stability::MethodOrder;
 use al_builtins::describe::Describe;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -266,12 +267,19 @@ enum Order {
 /// baseline case 60293 `RetenPolAllowedTables_IsAllowedTable_UnregisteredTable_IsFalse` (System Application's "Email
 /// Installer" and "Retention Policy Installer" both write Retention Policy Allowed Table), so they are worked out and
 /// counted (`AL_INSTALL_FACTS=1`, [`facts_of`] with `dependency`) but not applied: docs/owner-review.md.
-pub fn facts(lowered: &Lowered, events: &al_vm::events::Registry) -> InstallFacts {
-    facts_of(lowered, events, false)
+/// `order` is the run's install order (the stability dimension `order.installs`, ADR-082 decision 3): the facts read the
+/// order the run installs in, never another.
+pub fn facts(lowered: &Lowered, events: &al_vm::events::Registry, order: MethodOrder) -> InstallFacts {
+    facts_of(lowered, events, false, order)
 }
 
 /// [`facts`] of the dependency apps (`dependency`) or of the apps under test.
-pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency: bool) -> InstallFacts {
+pub fn facts_of(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    dependency: bool,
+    order: MethodOrder,
+) -> InstallFacts {
     let objs = &lowered.program.objects;
     let app_name = |a: usize| lowered.program.apps.get(a).map_or_else(String::new, |x| x.name.clone());
     let mut out = InstallFacts::default();
@@ -289,7 +297,7 @@ pub fn facts_of(lowered: &Lowered, events: &al_vm::events::Registry, dependency:
         map.entry(t as usize).or_insert(why);
     };
     {
-        let view = InstallView::new(lowered, crate::stability::MethodOrder::Declared);
+        let view = InstallView::new(lowered, order);
         for app in plan(lowered, events, dependency, &view) {
             let name = app_name(app.app);
             for part in [Part::Company, Part::Database] {
@@ -438,10 +446,11 @@ fn relying_on(
 fn assume_partner_dependency_company_triggers(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
+    order: MethodOrder,
     out: &mut InstallFacts,
 ) {
     let objs = &lowered.program.objects;
-    let view = InstallView::new(lowered, crate::stability::MethodOrder::Declared);
+    let view = InstallView::new(lowered, order);
     let (toolkit, application, partner) = crate::install_orders::dependency_groups(lowered, &view, &BTreeSet::new());
     for app in plan(lowered, events, true, &view)
         .iter()
@@ -467,7 +476,12 @@ fn assume_partner_dependency_company_triggers(
 /// Company Triggers subscribers write after they read such a table or reach a SingleInstance codeunit those subscribers
 /// reach ([`relying_on`]). Every other table keeps main's answer: install code writes it there as on BC
 /// (record/BfInstallTests.al:125-140).
-fn refuse_company_open_elsewhere(lowered: &Lowered, events: &al_vm::events::Registry, out: &mut InstallFacts) {
+fn refuse_company_open_elsewhere(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    order: MethodOrder,
+    out: &mut InstallFacts,
+) {
     let missing = company_open_subscribers(lowered, events, |o| lowered.dependency[o]);
     if missing.is_empty() {
         return;
@@ -482,14 +496,9 @@ fn refuse_company_open_elsewhere(lowered: &Lowered, events: &al_vm::events::Regi
     let singles: BTreeSet<usize> = (missing.iter())
         .flat_map(|&(o, r)| closure(lowered, o, r).singles)
         .collect();
-    let own: Vec<Closure> = (plan(
-        lowered,
-        events,
-        false,
-        &InstallView::new(lowered, crate::stability::MethodOrder::Declared),
-    )
-    .into_iter()
-    .flat_map(|a| a.company))
+    let own: Vec<Closure> = (plan(lowered, events, false, &InstallView::new(lowered, order))
+        .into_iter()
+        .flat_map(|a| a.company))
     .chain(company_open_subscribers(lowered, events, |o| !lowered.dependency[o]))
     .map(|(o, r)| closure(lowered, o, r))
     .collect();
@@ -501,27 +510,28 @@ fn refuse_company_open_elsewhere(lowered: &Lowered, events: &al_vm::events::Regi
         .collect();
 }
 
-/// The facts of `engine`'s program, worked out at the first ask. `AL_INSTALL_FACTS=1` prints them, and the shared
+/// The facts of `engine`'s program in install order `order` (the run's: an engine serves one install order, the kept
+/// engines of a warm server included, `kept_engine_key`), worked out at the first ask. `AL_INSTALL_FACTS=1` prints them, and the shared
 /// tables the dependency apps' per-company install code writes (ADR-046 decision 4, "Not decided": not refused).
-pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered) -> &'a InstallFacts {
+pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: MethodOrder) -> &'a InstallFacts {
     engine.install_facts.get_or_init(|| {
-        let mut f = facts(lowered, &engine.events);
-        assume_by_id_install_tables(engine, lowered, &mut f);
-        assume_partner_dependency_company_triggers(lowered, &engine.events, &mut f);
+        let mut f = facts(lowered, &engine.events, order);
+        assume_by_id_install_tables(engine, lowered, order, &mut f);
+        assume_partner_dependency_company_triggers(lowered, &engine.events, order, &mut f);
         if engine.test_data.is_none() {
-            refuse_company_open_elsewhere(lowered, &engine.events, &mut f);
+            refuse_company_open_elsewhere(lowered, &engine.events, order, &mut f);
         }
         if std::env::var_os("AL_INSTALL_FACTS").is_some() {
-            print_facts(lowered, &engine.events, &f);
+            print_facts(lowered, &engine.events, order, &f);
         }
         f
     })
 }
 
-fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, f: &InstallFacts) {
+fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, order: MethodOrder, f: &InstallFacts) {
     let objs = &lowered.program.objects;
     let name = |t: usize| objs.get(t).map_or_else(String::new, |o| o.name.clone());
-    let d = facts_of(lowered, events, true);
+    let d = facts_of(lowered, events, true, order);
     for (what, map) in [
         ("unknown", &f.unknown),
         ("row order", &f.row_order),
@@ -536,7 +546,7 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, f: &InstallF
         }
     }
     let mut shared = BTreeSet::new();
-    let view = InstallView::new(lowered, crate::stability::MethodOrder::Declared);
+    let view = InstallView::new(lowered, order);
     for app in plan(lowered, events, true, &view) {
         for &(o, r) in &app.company {
             for t in crate::baseline::tables_written(lowered, o, r) {
@@ -559,10 +569,10 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, f: &InstallF
 pub(crate) fn run_apps_under_test(
     lowered: &Lowered,
     session: &mut Session,
-    order: crate::stability::MethodOrder,
+    order: MethodOrder,
 ) -> Vec<al_vm::SkippedInstall> {
     let engine = session.engine.clone();
-    ensure_facts(&engine, lowered);
+    ensure_facts(&engine, lowered, order);
     let mut skipped = Vec::new();
     let company = session.set_company("");
     session.set_company(&company);
@@ -872,8 +882,8 @@ fn with_subscribers(
 /// al-vm `Registry::is_by_id_install`; a dependency app's one refuses every test, `Registry::dependency_platform_by_id`). Its
 /// row changes exist only through it, so every table it and the subscribers it reaches insert into, modify, rename or delete
 /// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
-fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, out: &mut InstallFacts) {
-    let view = InstallView::new(lowered, crate::stability::MethodOrder::Declared);
+fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
+    let view = InstallView::new(lowered, order);
     for app in plan(lowered, &engine.events, false, &view) {
         let routines = app.company.iter().chain(&app.database);
         for &(o, r) in routines.filter(|&&(o, r)| engine.events.is_by_id_install(o, r)) {
@@ -982,7 +992,7 @@ pub(crate) struct InstallView {
 impl InstallView {
     /// The view of the run's apps installed in the order of the sort of `Program::apps`, its list arranged by `order`
     /// (the stability dimension `order.installs`; `Declared` in a normal run).
-    pub(crate) fn new(lowered: &Lowered, order: crate::stability::MethodOrder) -> Self {
+    pub(crate) fn new(lowered: &Lowered, order: MethodOrder) -> Self {
         let direct = direct_dependencies(lowered);
         let names: Vec<&str> = lowered.program.apps.iter().map(|a| a.name.as_str()).collect();
         InstallView {

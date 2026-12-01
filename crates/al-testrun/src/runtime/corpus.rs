@@ -2190,20 +2190,22 @@ fn kept_backing(engine: &Engine) -> String {
 }
 
 /// What the kept engines of a warm server were built for besides the program ([`KeptEngines::key`]): the target, whether
-/// .NET can run, the test data and the skipped dependency apps. The engines serve only a run with the same.
+/// .NET can run, the test data, the skipped dependency apps and the install order (the install facts an engine keeps are
+/// of one order, `install::ensure_facts`). The engines serve only a run with the same.
 fn kept_engine_key(
     target: Option<&al_version::Target>,
     dotnet: &al_vm::dotnet::DotNetConfig,
     opts: &RunOptions,
 ) -> String {
     format!(
-        "target={target:?} dotnet={} test_data={:?} license={:?} skipped={:?} write_in_try={} deps_global={}",
+        "target={target:?} dotnet={} test_data={:?} license={:?} skipped={:?} write_in_try={} deps_global={} installs={:?}",
         dotnet.host.availability().is_ok(),
         opts.test_data.as_ref().map(|td| td.provider.identity()),
         opts.license.as_ref().map(|l| &l.sha256),
         opts.skipped_dependencies,
         opts.allow_write_in_try_functions,
         opts.dependencies_published_global,
+        opts.perturb.install_order,
     )
 }
 

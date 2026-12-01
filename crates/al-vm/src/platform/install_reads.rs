@@ -1,8 +1,7 @@
 //! CodeUnit Metadata (2000000137), Feature Key (2000000211), AllObj (2000000038) and AllObjWithCaption (2000000058) read in
 //! an app's install session: the session whose install view names the installing app (`InstallView::installing`, set by
 //! `Session::set_installing_app` for the install code of one app, per company and per database, and every subscriber that
-//! runs there). The one owner of what these tables show there and of what such a read counts for in the install footprint
-//! (`install_footprint.rs`).
+//! runs there). The one owner of what these tables show there.
 //!
 //! One rule for every row, object type and column (ADR-079 amendment 3, owner 2026-11-30; assumption
 //! `install-platform-tables-as-session`): an install session reads the test session's rows with the test session's values,
@@ -20,11 +19,9 @@
 //! - corpus PR 1752 (CmFkInstallUnmeasured.al): the other CodeUnit Metadata and Feature Key columns are the test session's,
 //!   read and as filters, in both install orders of two apps with no dependency path.
 //!
-//! An app with no dependency path to the installing app and no known install order is listed as installed before it, and
-//! a read that keeps one of its rows notes that app to the store's footprint (`MemStore::footprint_served_read`): BC shows
-//! such a row only when that app was installed first (PR 1608, PR 1756), so the order proof runs the other order too and
-//! refuses when the orders differ. Every other read notes the apps of the rows it keeps (Feature Key rows name no app).
-//! A row whose values are not known (a poisoned row of the listing) keeps main's answer, which refuses the same way.
+//! Which apps are installed yet is the install view's (`InstallView::not_installed`): the install order of ADR-082
+//! (dependency order, apps with no dependency path in one fixed order). A row whose values are not known (a poisoned row
+//! of the listing) keeps main's answer, which refuses the same way.
 //!
 //! Entry point: `Providers::install_listing`.
 
@@ -35,7 +32,7 @@ use al_builtins::filter::FieldFilter;
 use al_builtins::value::Value;
 use al_data::memory::MemStore;
 use al_data::{AccessContext, Row, StoreError, TableDef};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// The column of a provider table that names a row's app, and whether it holds the app's package id
@@ -83,8 +80,6 @@ const READS_KEPT: usize = 4;
 
 /// What one read could keep of the test session's listing.
 struct Met {
-    /// The apps of the rows that pass the read's key or filters.
-    apps: BTreeSet<u32>,
     /// One of those rows has values that are not known (poisoned): the read keeps main's answer.
     unknown: bool,
     /// The listing that answers the read: `None`, the test session's (no row it keeps is left out).
@@ -117,9 +112,8 @@ impl OwnedRead {
 }
 
 impl Providers {
-    /// The listing a read of `t` uses in an install session, with the read noted to the store's footprint and the
-    /// assumption marked; `None` for every other table, and outside an install session (where a read of these tables is
-    /// noted as not known, so a footprint never takes it for one of an install session).
+    /// The listing a read of `t` uses in an install session, with the assumption marked; `None` for every other table,
+    /// and outside an install session.
     pub(super) fn install_listing(
         &self,
         store: &MemStore,
@@ -133,7 +127,7 @@ impl Providers {
         };
         let view = self.install_view();
         if view.installing.is_none() {
-            return Ok(mains_answer(store, t));
+            return Ok(None);
         }
         let Some(app_col) = app_col else {
             return Ok(self.feature_key_install_listing(store, cx, t));
@@ -149,10 +143,9 @@ impl Providers {
         };
         let met = listing.met(t, app_col.col, &view, &read);
         if met.unknown {
-            return Ok(mains_answer(store, t));
+            return Ok(None);
         }
         assume(Assumption::InstallPlatformTablesAsSession);
-        store.footprint_served_read(t.object, Some(&met.apps));
         Ok(Some(met.own.clone().unwrap_or_else(|| listing.full.clone())))
     }
 
@@ -173,17 +166,16 @@ impl Providers {
     }
 
     /// Feature Key in an install session: the test session's rows, which name no app. A read once a Modify of Enabled
-    /// stored a row (FK3) keeps main's provider (the stored row, `feature-key-enabled-modify`) and main's footprint: the
+    /// stored a row (FK3) keeps main's provider (the stored row, `feature-key-enabled-modify`): the
     /// stored row is a write of the test run, not a platform value.
     fn feature_key_install_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Option<Listed> {
         if !store.stored_rows(cx, t).is_empty() {
-            return mains_answer(store, t);
+            return None;
         }
         assume(Assumption::InstallPlatformTablesAsSession);
         if let Some(a) = super::host_tables::feature_key_assumption(&self.engine()) {
             assume(a);
         }
-        store.footprint_served_read(t.object, Some(&BTreeSet::new()));
         Some(Listed::Own(Rc::new(Mat::new(
             t,
             self.list_rows(t, Virtual::FeatureKey),
@@ -223,7 +215,6 @@ impl InstallListing {
             kept.push(Some(r));
         }
         let mut met = Met {
-            apps: BTreeSet::new(),
             unknown: kept.iter().any(Option::is_none),
             own: None,
         };
@@ -232,7 +223,6 @@ impl InstallListing {
             .flatten()
             .map(|r| (*r, self.row_app(t, app_col, r)))
             .collect();
-        met.apps.extend(rows.iter().filter_map(|(_, app)| *app));
         let left_out = |app: &Option<u32>| app.is_some_and(|a| view.not_installed.contains(&a));
         // The rows of an app not installed yet are left out. Only the kept rows are needed to answer the read; each keeps
         // the marks of its entry in the listing.
@@ -259,11 +249,4 @@ impl InstallListing {
             _ => None,
         }
     }
-}
-
-/// A read outside an install session, or one whose rows are not known, or a Feature Key read after a Modify: main's
-/// provider answers it (`None`) and the read touches everything.
-fn mains_answer(store: &MemStore, t: &TableDef) -> Option<Listed> {
-    store.footprint_served_read(t.object, None);
-    None
 }

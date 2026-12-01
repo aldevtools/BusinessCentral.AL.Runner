@@ -84,7 +84,6 @@ impl Session {
         self.table_op_checks(&t, rec, method, args)?;
         self.note_table(t.object, method.writes());
         if !rec.borrow().temporary {
-            self.note_footprint_table(t.object);
             self.note_watch_site(t.object);
         }
         self.note_row_code_record_op(method, rec);

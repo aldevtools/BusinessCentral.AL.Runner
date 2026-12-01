@@ -338,7 +338,7 @@ pub fn run_traced_halting(
         return None;
     }
 
-    crate::install::ensure_facts(engine, lowered);
+    crate::install::ensure_facts(engine, lowered, perturb.install_order);
     // A variant of a stability run (ADR-058 section 7): install code sees the variant's host values (clock, seeds,
     // identity, company), as the tests do. The run's clock, as the tests' sessions have it (`RunClock`).
     let host = crate::host::host_perturbed(clock, perturb);

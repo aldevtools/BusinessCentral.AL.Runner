@@ -107,8 +107,6 @@ pub mod group1_sessions;
 mod hostvalues;
 mod http;
 pub mod impact;
-pub mod install_footprint;
-mod install_footprint_row_version;
 mod install_left;
 mod login_image;
 mod page_held_bindings;
@@ -1892,22 +1890,14 @@ impl Session {
         self.events.not_installed_apps = apps;
     }
 
+    /// The apps not installed yet ([`Session::set_apps_not_installed`]).
+    pub fn apps_not_installed(&self) -> Option<&std::collections::BTreeSet<u32>> {
+        self.events.not_installed_apps.as_ref()
+    }
+
     /// The app (index in `Program::apps`) whose install code runs: its own row of "NAV App Installed App" does not exist yet.
     pub fn set_installing_app(&mut self, app: Option<u32>) {
         self.events.event_stats.install_view.borrow_mut().installing = app;
-    }
-
-    /// The apps (indexes in `Program::apps`) with no dependency path to the app whose install code runs: whether BC installs
-    /// them before or after it is not known, so an event the install code raises that one of their subscribers would
-    /// receive, and `NavApp.GetModuleInfo` of one of them, are refused. `None`: no install runs.
-    pub fn set_apps_install_order_unknown(&mut self, apps: Option<std::collections::BTreeSet<u32>>) {
-        {
-            let mut view = self.events.event_stats.install_view.borrow_mut();
-            view.order_unknown = apps.clone().unwrap_or_default();
-            if apps.is_none() {
-                view.installing = None;
-            }
-        }
     }
 
     /// The company data codeunit runs (al-testrun baseline.rs): the rules that hold only while the company is built apply

@@ -10,7 +10,6 @@
 
 use crate::Session;
 
-mod install_orders;
 mod shared;
 pub use shared::{NotShared, SharedBaseline};
 

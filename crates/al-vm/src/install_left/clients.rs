@@ -278,8 +278,6 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         impact_on,
         cells,
         profiler,
-        install_footprint,
-        footprint_on,
         stop_left,
         watch_sites,
     } = c;
@@ -290,8 +288,6 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
         && !impact_on
         && cells.as_ref().is_none_or(|tap| tap.record == Default::default())
         && profiler.is_none()
-        && install_footprint.borrow().is_none()
-        && !footprint_on
         && stop_left.is_off()
         && watch_sites.is_none()
 }
@@ -299,7 +295,7 @@ pub(crate) fn coverage_at_rest(c: &CoverageState) -> bool {
 /// What AL code reads of the coverage state, in a form equal values share: `CodeCoverageLog()` answers `code_coverage`
 /// (sessionops.rs, codeunits/TestCodeCoverageStartStop.al:30-102), and the Code Coverage tables are written from `recorder` (platform/coverage.rs).
 /// The rest is the runner's own record of the run, which no AL code reads: the statement counts, the impact trace, the
-/// cell tap, the profiler, the install footprint, the mark of stopped Company Triggers (`stop_left.rs`) and the sites of
+/// cell tap, the profiler, the mark of stopped Company Triggers (`stop_left.rs`) and the sites of
 /// watched tables (`faultsite.rs`). Stopped
 /// Company Triggers must leave it as they found it (review of PR 9620, round 4).
 pub(crate) fn coverage_read_by_al(c: &CoverageState) -> String {
@@ -311,8 +307,6 @@ pub(crate) fn coverage_read_by_al(c: &CoverageState) -> String {
         impact_on: _,
         cells: _,
         profiler: _,
-        install_footprint: _,
-        footprint_on: _,
         stop_left: _,
         watch_sites: _,
     } = c;

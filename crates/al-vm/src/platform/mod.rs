@@ -109,13 +109,11 @@ pub(crate) struct InstallView {
     pub not_installed: std::collections::BTreeSet<u32>,
     /// The app whose install code runs; its own row does not exist yet.
     pub installing: Option<u32>,
-    /// Apps with no dependency path to the installing one and no known install order: whether their row exists is not known.
-    pub order_unknown: std::collections::BTreeSet<u32>,
 }
 
 impl InstallView {
     pub(crate) fn active(&self) -> bool {
-        !self.not_installed.is_empty() || self.installing.is_some() || !self.order_unknown.is_empty()
+        !self.not_installed.is_empty() || self.installing.is_some()
     }
 }
 

@@ -767,10 +767,6 @@ pub(crate) struct CoverageState {
     /// `al-runner test --profile`: the session's call tree (`profile.rs`). `None` when off: one branch per statement,
     /// call, builtin return and record method.
     pub(crate) profiler: Option<Box<crate::profile::Profiler>>,
-    /// The footprint of a partner app's install session while one is recorded (`install_footprint.rs`). `None` when off.
-    pub(crate) install_footprint: std::cell::RefCell<Option<Box<crate::install_footprint::Recording>>>,
-    /// `install_footprint` is `Some`: the one branch a builtin call costs when no footprint is recorded.
-    pub(crate) footprint_on: bool,
     /// What stopped Company Triggers of a partner app's install session left, and the watch for it (`stop_left.rs`).
     pub(crate) stop_left: crate::stop_left::StopLeft,
     /// Per table the store's access watch watches (object index), the call stack of the first record operation on it, from

@@ -278,21 +278,15 @@ fn built() -> al_testkit::Built {
     }
 }
 
-/// While app 0 installs: app 1 is installed, app 2 is not, app 3 has no known order.
+/// While app 0 installs: app 1 is installed, app 2 is not, app 3 (no dependency path to app 0) is installed before it, as
+/// the fixed order of ADR-082 decision 2 puts it.
 fn installing(b: &mut al_testkit::Built) {
-    b.session.set_apps_not_installed(Some([2].into()));
-    b.session.set_apps_install_order_unknown(Some([3].into()));
-    b.session.set_installing_app(Some(0));
-}
-
-/// While app 0 installs and the order of every other app is known: app 1 is installed, app 2 is not.
-fn installing_in_order(b: &mut al_testkit::Built) {
     b.session.set_apps_not_installed(Some([2].into()));
     b.session.set_installing_app(Some(0));
 }
 
 fn install_ends(b: &mut al_testkit::Built) {
-    b.session.set_apps_install_order_unknown(None);
+    b.session.set_installing_app(None);
     b.session.set_apps_not_installed(None);
 }
 
@@ -374,51 +368,32 @@ fn feature_key_in_an_install_has_the_test_sessions_rows() {
     assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
 }
 
-/// What `f` answers outside an install session (main's answer there too), and in one: its answer, the assumptions it
-/// marks and whether its install footprint touches everything.
-fn outside_and_in_install<T>(f: impl Fn(&mut al_testkit::Built) -> T) -> (T, T, Vec<Assumption>, bool) {
-    outside_and_in(installing, f)
-}
-
-/// [`outside_and_in_install`] with the install view `install` sets.
-fn outside_and_in<T>(
-    install: fn(&mut al_testkit::Built),
-    f: impl Fn(&mut al_testkit::Built) -> T,
-) -> (T, T, Vec<Assumption>, bool) {
+/// What `f` answers outside an install session (main's answer there too), and in app 0's install session
+/// ([`installing`]): its answer and the assumptions it marks.
+fn outside_and_in_install<T>(f: impl Fn(&mut al_testkit::Built) -> T) -> (T, T, Vec<Assumption>) {
     let mut main = built();
     let want = f(&mut main);
     let mut b = built();
-    install(&mut b);
-    b.session.install_footprint_start();
+    installing(&mut b);
     let mut got = None;
     let marks = hits(|| got = Some(f(&mut b)));
-    let fp = b.session.install_footprint_take().unwrap();
-    (want, got.unwrap(), marks, fp.touches_everything())
+    (want, got.unwrap(), marks)
 }
 
-/// A read is served as in the test session: main's answer, the default marked, and a footprint that does not touch
-/// everything (ADR-079 amendment 3).
+/// A read is served as in the test session: main's answer and the default marked (ADR-079 amendment 3).
 fn served_as_session<T: PartialEq + std::fmt::Debug>(f: impl Fn(&mut al_testkit::Built) -> T) {
-    let (want, got, marks, everything) = outside_and_in_install(f);
+    let (want, got, marks) = outside_and_in_install(f);
     assert_eq!(got, want);
     assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
-    assert!(!everything);
 }
 
-/// A read that keeps a row of an app with no known install order is served, and meets that app so the order proof runs
-/// the other order too.
+/// A read that keeps a row of app 3 (no dependency path, installed before) is served; the rows of the app installed
+/// later are left out.
 #[test]
-fn a_codeunit_metadata_read_that_reaches_an_app_of_unknown_order_is_served_and_meets_it() {
+fn a_codeunit_metadata_read_that_reaches_an_app_with_no_dependency_path_is_served() {
     served_as_session(|b| text_get(b, 50104));
-    let mut b = built();
-    installing(&mut b);
-    b.session.install_footprint_start();
-    text_get(&mut b, 50104);
-    let fp = b.session.install_footprint_take().unwrap();
-    assert!(fp.apps_met.contains(&3), "{:?}", fp.apps_met);
-    let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::int(b.run_in("C", "Total")));
+    let (want, got, _) = outside_and_in_install(|b| al_testkit::int(b.run_in("C", "Total")));
     assert_eq!(got, want - 2, "the two rows of the app installed later are left out");
-    assert!(!everything);
 }
 
 /// A read that keeps a row of the platform's System app (App ID blank) is served.
@@ -431,32 +406,25 @@ fn a_codeunit_metadata_read_that_keeps_a_platform_row_is_served() {
 /// Corpus PR 1752 (CmFkInstallUnmeasured.al, "Results"): in every install session the unmeasured columns hold the test
 /// session's values, and a filter on one keeps exactly the test session's rows of the apps that have rows. A read of one
 /// from a served row has the test session's value; a filter on one is served from the install listing (no row of the app
-/// installed later). Both mark the default and keep the served footprint.
+/// installed later). Both mark the default.
 #[test]
 fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_install_listing() {
-    let (want, got, marks, everything) = outside_and_in_install(|b| al_testkit::int(b.run_in("C", "ByTestType")));
+    let (want, got, marks) = outside_and_in_install(|b| al_testkit::int(b.run_in("C", "ByTestType")));
     assert_eq!((want, got), (1, 1));
     assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
-    assert!(
-        !everything,
-        "a filter on an unmeasured column meets only the apps of the rows it keeps"
-    );
-    let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(int_args(b, "LaterCounts", &[50107])));
+    let (want, got, _) = outside_and_in_install(|b| al_testkit::text(int_args(b, "LaterCounts", &[50107])));
     assert_eq!((want.as_str(), got.as_str()), ("1/1", "0/0"));
-    assert!(!everything);
-    let (want, got, marks, _) = outside_and_in(installing_in_order, |b| {
-        al_testkit::text(int_args(b, "TestTypeOf", &[50101]))
-    });
+    let (want, got, marks) = outside_and_in_install(|b| al_testkit::text(int_args(b, "TestTypeOf", &[50101])));
     assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"));
     assert!(marks.contains(&Assumption::InstallPlatformTablesAsSession), "{marks:?}");
 }
 
 /// Corpus PR 1752: the unmeasured columns hold the test session's values in the install of each of two apps with no
 /// dependency path, in the one install order the host picks, for the app installed first and the app installed
-/// second. So in a tie (the install order of an app is not known) every reader of such a column gets the test session's value, marks the default, and the read keeps the served footprint: a field
+/// second. So in an install every reader of such a column gets the test session's value and marks the default: a field
 /// read, a copy by `:=`, a read after the key changed, TransferFields, a temporary by-value parameter and a query column.
 #[test]
-fn an_unmeasured_column_read_in_a_tie_install_has_the_test_sessions_value_and_the_served_footprint() {
+fn an_unmeasured_column_read_in_an_install_has_the_test_sessions_value() {
     for (routine, args) in [
         ("TestTypeOf", &[50101][..]),
         ("TestTypeOfCopy", &[50101][..]),
@@ -465,20 +433,15 @@ fn an_unmeasured_column_read_in_a_tie_install_has_the_test_sessions_value_and_th
         ("TestTypeByValTemp", &[50101][..]),
         ("QueryTestType", &[50101][..]),
     ] {
-        let (want, got, marks, everything) = outside_and_in_install(|b| al_testkit::text(int_args(b, routine, args)));
+        let (want, got, marks) = outside_and_in_install(|b| al_testkit::text(int_args(b, routine, args)));
         assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"), "{routine}");
         assert!(
             marks.contains(&Assumption::InstallPlatformTablesAsSession),
             "{routine}: {marks:?}"
         );
-        assert!(!everything, "{routine}: the served footprint");
     }
-    let (want, got, _, everything) = outside_and_in_install(|b| al_testkit::text(b.run_in("C", "KeyCanTry")));
+    let (want, got, _) = outside_and_in_install(|b| al_testkit::text(b.run_in("C", "KeyCanTry")));
     assert_eq!((want.as_str(), got.as_str()), ("No", "No"));
-    assert!(
-        !everything,
-        "a Feature Key column the probe did not measure, read in a tie install"
-    );
 }
 
 /// A Feature Key filter on any column is served as in the test session.
@@ -490,7 +453,7 @@ fn a_feature_key_filter_on_any_column_is_served() {
 
 /// FK3 (a Modify of Enabled in install code) is not measured: a read in an install session after one keeps main's answer
 /// (the stored row; the Modify marks `feature-key-enabled-modify`, the read marks what it marks outside an install, not
-/// `install-platform-tables-as-session`) and main's footprint (it touches everything), as a read outside an install session does
+/// `install-platform-tables-as-session`), as a read outside an install session does
 /// (owner 2026-11-30: no new refusal of a shape main runs).
 #[test]
 fn a_feature_key_read_in_an_install_after_a_modify_keeps_mains_answer() {
@@ -501,10 +464,8 @@ fn a_feature_key_read_in_an_install_after_a_modify_keeps_mains_answer() {
     let mut b = built();
     installing(&mut b);
     let modify_marks = hits(|| b.run_in("C", "ModifyKey").map(drop).unwrap());
-    b.session.install_footprint_start();
     let mut got = String::new();
     let marks = hits(|| got = al_testkit::text(b.run_in("C", "Keys")));
-    let fp = b.session.install_footprint_take().unwrap();
     assert_eq!(got, want);
     assert!(got.contains("SalesPrices=1;"), "{got}");
     assert!(
@@ -512,59 +473,8 @@ fn a_feature_key_read_in_an_install_after_a_modify_keeps_mains_answer() {
         "{modify_marks:?}"
     );
     assert_eq!(marks, want_marks);
-    assert!(fp.touches_everything());
-}
-
-/// In the install footprint (ADR-079) a CodeUnit Metadata read meets only the apps whose rows pass its filters in the
-/// test session's listing, an app installed later and one of unknown order included; it touches nothing else.
-#[test]
-fn a_codeunit_metadata_read_in_an_install_meets_the_apps_of_the_rows_its_filters_keep() {
-    let mut b = built();
-    installing(&mut b);
-    b.session.install_footprint_start();
-    assert_eq!(
-        al_testkit::text(int_args(&mut b, "InRange", &[50101, 50102])),
-        "50101;50102;"
-    );
-    let fp = b.session.install_footprint_take().unwrap();
-    assert!(!fp.touches_everything(), "{:?}", fp.everything);
-    assert_eq!(fp.apps_met.iter().copied().filter(|&a| a != 0).collect::<Vec<_>>(), [1]);
-    b.session.install_footprint_start();
-    assert_eq!(text_get(&mut b, 50103), "No");
-    let fp = b.session.install_footprint_take().unwrap();
-    assert!(!fp.touches_everything(), "{:?}", fp.everything);
-    assert!(fp.apps_met.contains(&2), "{:?}", fp.apps_met);
 }
 
 fn text_get(b: &mut al_testkit::Built, id: i32) -> String {
     al_testkit::text(int_args(b, "GetName", &[id]))
-}
-
-/// A Feature Key read in an install session meets no app; a Modify there touches everything, as on main.
-#[test]
-fn a_feature_key_read_in_an_install_meets_no_app_and_a_modify_touches_everything() {
-    let mut b = built();
-    installing(&mut b);
-    b.session.install_footprint_start();
-    al_testkit::text(b.run_in("C", "Keys"));
-    let fp = b.session.install_footprint_take().unwrap();
-    assert!(!fp.touches_everything(), "{:?}", fp.everything);
-    b.session.install_footprint_start();
-    b.run_in("C", "ModifyKey").unwrap();
-    let fp = b.session.install_footprint_take().unwrap();
-    assert!(fp.touches_everything());
-}
-
-/// Outside an install session (no installing app) a read of either table keeps main's footprint: it touches everything.
-#[test]
-fn a_read_outside_an_install_session_keeps_touching_everything() {
-    let mut b = built();
-    b.session.install_footprint_start();
-    al_testkit::text(b.run_in("C", "Keys"));
-    let fp = b.session.install_footprint_take().unwrap();
-    assert!(fp.touches_everything());
-    b.session.install_footprint_start();
-    al_testkit::int(b.run_in("C", "Total"));
-    let fp = b.session.install_footprint_take().unwrap();
-    assert!(fp.touches_everything());
 }
