@@ -80,6 +80,59 @@ Caveats:
   therefore says little for Microsoft; for the corpus and NP it is meaningful.
 - What the tests that move would show (pass or fail) is not measured. It needs one run with the change.
 
+### Movements
+
+Two lists, per run, from the last full run of each suite. The full lists, one test per line (codeunit, test, reason),
+are in `~/.cache/al-runtime/orchestration/handoffs/adr-083-movements/<run>-upward.tsv` and `<run>-downward.tsv`. They
+are data, not committed.
+
+Method: a script reads each JUnit file. In each codeunit it takes the tests in the order the file lists them. That is
+the run order: `run.rs` appends each result when its test ends. A "refused step" is a test that is "not run". A
+refused `Initialize` shows up this way, because it is refused inside the first test that calls it. Install refusals
+need no order: they are matched by their reason text.
+
+**1. Upward: "not run" becomes a flagged failure or a flagged pass.** Counted: untrusted failures ("this failure is not
+trusted"; "this timeout is not trusted" stays not run) and install refusals of a test. Whether each one will pass or
+fail is not known until the change runs.
+
+| Run | Upward | Untrusted failures | Install refusals |
+|---|---|---|---|
+| Microsoft BC 29.1, main 6672927a2, 2026-12-01 | 1 268 | 1 268 | 0 |
+| Microsoft BC 29.1, edge 2bd87774f, 2026-11-12 | 325 | 325 | 0 |
+| Corpus BC 27.5 (all suites, `scratch/catchup`, 2026-12-01) | 296 | 284 | 12 |
+| Corpus BC 28.5 | 302 | 290 | 12 |
+| Corpus BC 29.0 | 304 | 292 | 12 |
+| Corpus bump 9764 (new pin, from `pl27.txt`, `pl29.txt`) | not split | not split | 252 (27.5), 48 (29.0) |
+| NP Retail (`fix9126r3/np.xml`, 2026-11-28) | 3 | 3 | 0 |
+| Gardens (`fix8970/r6-head-Gardens`, 2026-11-26) | 0 | 0 | 0 |
+| Partner apps (`msruns/partner29-1d4a99725`, 2026-11-04) | 1 | 1 | 0 |
+
+**2. Downward: a clean pass on main becomes a flagged pass.** Counted: passes with no assumption id that come after a
+refused test of the same codeunit. This is exact for decision 3 as written for Codeunit and Disabled isolation. Under
+Function isolation, the settled-global narrowing may keep some of them clean, so for those codeunits the count is an
+upper bound. Install refusals add no downward rows: today a test that touches an install table is refused, not passed.
+`OnRun` refusals add none either: today every test of the codeunit is refused.
+
+| Run | Downward (clean to flagged) | Codeunits | Passes after a refused test already flagged today |
+|---|---|---|---|
+| Microsoft BC 29.1, main 6672927a2 | 7 | 2 | 7 962 |
+| Microsoft BC 29.1, edge 2bd87774f | 11 | 1 | 2 559 |
+| Corpus BC 27.5 (all suites) | 948 | 251 | 1 530 |
+| Corpus BC 28.5 | 963 | 252 | 1 695 |
+| Corpus BC 29.0 | 980 | 260 | 1 712 |
+| NP Retail (2026-11-28) | 0 | 0 | 566 |
+| Gardens (2026-11-26) | 0 | 0 | 0 |
+| Partner apps (2026-11-04) | 3 | 1 | 11 |
+
+The 7 Microsoft rows are codeunit 130481 (5 tests, after an outbound HTTP request refused in
+`TestProcessBidirectionalSync_SuppressedUI_MixedDirections`) and codeunit 139098 (2 tests, after `TestDeployableReportSuccess`
+was refused on an unseeded Power BI Default Selection). The corpus rows come mostly from codeunits whose earlier test is
+refused for a value that is not pinned yet (a `Report.SaveAs` with `FormatRegion`, a Duration-to-Text conversion, a
+`Media Resources` count): 66, 32 and 27 of the 980 on BC 29.0.
+
+Under the lost-pass rule each downward row is a lost clean pass. The passes that are already flagged today stay
+flagged; under decision 4 they also leave the headline number. Decision 8 grants a one-time exception for them.
+
 ## Decision
 
 ### 1. A test after a refused step runs
@@ -152,7 +205,7 @@ Counting:
   every other lost flagged pass does. `pass_loss.rs` reads the step names from the reason line.
 - At rollout: corpus cases that pass today after a refused test become flagged passes. They stay passes for the
   ratchet, so no list changes. The headline corpus pass number falls by the count in the table above (about 2 600 per
-  version, about 940 of them not flagged today).
+  version, 948 to 980 of them clean today: Movements, list 2).
 
 ### 5. One line per affected test for reporters
 
@@ -193,6 +246,17 @@ it has and is flagged.
 
 Every pass after a refused shared-state step is flagged. It no longer counts in the headline number, and it does not
 prune a not-passing line. A false pass can only be a flagged pass, never a clean one.
+
+### 8. One-time exception to the lost-pass rule
+
+Passes after a refused step are more correct as flagged passes than as clean ones (owner, 2026-12-01, in principle).
+Accepting this ADR grants a one-time exception to the lost-pass rule. In the pull request that implements decisions 1
+to 4, every downward row (Movements, list 2, rerun on that pull request's base) may change from a clean pass to a
+flagged pass and does not count as a lost pass. That pull request lists the rows it moves. Any row outside that list
+is a lost pass as usual.
+
+Once that pull request lands, the exception ends. Any later change of a clean pass to a flagged pass, including by
+`ran-after-refused-step`, is a lost pass under the usual rule.
 
 ## Not addressed: silent state divergence
 
