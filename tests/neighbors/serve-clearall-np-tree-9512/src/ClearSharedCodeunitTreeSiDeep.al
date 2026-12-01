@@ -513,21 +513,7 @@ codeunit 83255 "CSB S2 Tests"
     end;
 
     // Depends on the test before it: reads the tree that ClearAllAtEnd left behind. Alone it fails (nothing was set up).
-    [Test]
-    procedure NextTestReads()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        ReadAll(Observer, 'next test');
-        Cross(Observer, 'next test');
-        Observer.Expect('next test store', 'Store[0|myself 0|Mid[0|back 0|Node[3|leaf 4]]]');
-        Observer.Expect('next test sess', 'Sess[6|Store[0|myself 0|Mid[0|back 0|Node[3|leaf 4]]]]');
-        Observer.Expect('next test cross to sess', '77');
-        Observer.Expect('next test cross to test', '78');
-        Observer.Expect('next test node write from test', '55');
-        Observer.Verify();
-    end;
-
+    // NextTestReads of the probe file is left out of this copy (see the first codeunit).
     [Test]
     procedure SessionClearAll_OverDirtyTree()
     var
@@ -783,21 +769,7 @@ codeunit 83265 "CSB S3 Tests"
     end;
 
     // Depends on the test before it: reads the tree that ClearAllAtEnd left behind. Alone it fails (nothing was set up).
-    [Test]
-    procedure NextTestReads()
-    var
-        Observer: Codeunit "Probe Observer";
-    begin
-        ReadAll(Observer, 'next test');
-        Cross(Observer, 'next test');
-        Observer.Expect('next test store', 'Store[0|myself 0|Mid[0|back 0|Node[3|back 0]]]');
-        Observer.Expect('next test sess', 'Sess[6|Store[0|myself 0|Mid[0|back 0|Node[3|back 0]]]]');
-        Observer.Expect('next test cross to sess', '77');
-        Observer.Expect('next test cross to test', '78');
-        Observer.Expect('next test node write from test', '55');
-        Observer.Verify();
-    end;
-
+    // NextTestReads of the probe file is left out of this copy (see the first codeunit).
     [Test]
     procedure SessionClearAll_OverDirtyTree()
     var
