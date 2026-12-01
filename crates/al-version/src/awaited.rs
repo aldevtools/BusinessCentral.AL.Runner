@@ -68,6 +68,19 @@ pub fn visible_names_row_field_reads_yes(target: Option<&Target>) -> Option<bool
     }
 }
 
+/// What open corpus PR 1706 (tests/al-language/pages/controls/ControlExpressionArithmetic.al, al-runner issues 9694 and 9695)
+/// measured for a control expression with a binary arithmetic operator on the target's major. An Editable or Enabled fails the
+/// open with code Expression:Parse on 27, 28 and 29. A field control's Visible: `Some(true)` on 29, where it reads Yes on a Card
+/// and No in a List page's repeater; `Some(false)` on 27 and 28, where it fails the open as an Editable does; `None` on a major
+/// the probe did not measure.
+pub fn control_expr_arithmetic_visible_reads(target: Option<&Target>) -> Option<bool> {
+    match target.map(|t| t.bc.major) {
+        Some(27 | 28) => Some(false),
+        Some(29) | None => Some(true),
+        Some(_) => None,
+    }
+}
+
 /// A bulk write of a table that a commit carried (al-runner issue 8467, [`bulk_commit_ends_cached_row`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BulkWrite {

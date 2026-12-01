@@ -1124,6 +1124,7 @@ impl Merges {
                     for (name, r) in &m.triggers {
                         c.ext_triggers.push((name.clone(), *e, *r));
                     }
+                    al_ir::apply_modify_arithmetic(&mut c.client_arithmetic, &m.props, &m.client_arithmetic);
                     if al_ir::Control::sets_caption(&m.props) {
                         c.caption_modifies.push((*e, m.name.clone()));
                     }
@@ -1900,6 +1901,7 @@ mod tests {
             source_text: None,
             bare_quoted_ext_source: false,
             visible_row_field: None,
+            client_arithmetic: Vec::new(),
             factbox: false,
             fixed_or_grid: false,
         }
@@ -1959,6 +1961,7 @@ mod tests {
                         name: name.into(),
                         props: vec![(prop.into(), al_ir::PropVal::Lit("'X'".into()))],
                         triggers: vec![],
+                        client_arithmetic: vec![],
                     })
                     .collect(),
                 ..Default::default()
