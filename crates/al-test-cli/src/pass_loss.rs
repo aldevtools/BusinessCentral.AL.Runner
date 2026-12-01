@@ -145,6 +145,34 @@ mod tests {
         }
     }
 
+    /// The bump tooling finds the table by tools/pass-loss-line.ere (tools/pass_loss_gate.py): the first line of the real
+    /// table must match it and carry the version's major and the blocking count, so a wording change fails here.
+    #[test]
+    fn the_first_line_of_the_table_matches_the_tooling_pattern() {
+        let pattern =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/pass-loss-line.ere")).unwrap();
+        let before = Before::parse("{}").unwrap();
+        let (n, t) = table(
+            "28.3",
+            Some("OnPrem"),
+            &[(id(1, "t"), "not run".into())],
+            &before,
+            &|_| None,
+        );
+        let first = t.lines().next().unwrap();
+        let hit = |l: &str| {
+            let mut c = std::process::Command::new("grep");
+            c.args(["-E", "-q", "-e", pattern.trim()])
+                .stdin(std::process::Stdio::piped());
+            let mut ch = c.spawn().unwrap();
+            std::io::Write::write_all(&mut ch.stdin.take().unwrap(), l.as_bytes()).unwrap();
+            ch.wait().unwrap().success()
+        };
+        assert_eq!(n, 1);
+        assert!(hit(first), "{first}");
+        assert!(!hit("Pass loss: 1 blocking"), "the pattern is not too loose");
+    }
+
     const REPORT: &str = r#"{"flagged_passes": [{"codeunit": 1, "test": "T", "assumptions": ["a", "b"]}],
         "suites": [{"name": "OnPrem", "flagged_passes": [{"codeunit": 2, "test": "U", "assumptions": ["c"]}]}]}"#;
 

@@ -20,6 +20,9 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script's directory
+import pass_loss_gate  # noqa: E402
+
 LIST_CAP = 60  # lines per list
 TEXT_CAP = 4000  # characters per quoted output
 
@@ -138,7 +141,7 @@ def main(d):
         left.append(("Cases that fail on the new pin and did not on the old one. Each is a pin disagreement: fix "
                      "the code or refuse its path", capped(new)))
     loss = pass_loss(read(d, "diff.txt"))
-    if any(re.match(r"Pass loss, BC .*: [1-9]\d* blocking", l) for l in loss):
+    if any(t[1] > 0 for t in pass_loss_gate.tables("\n".join(loss))):
         left.append(("Passes lost that the pin does not show wrong: a true pass, or a flagged pass none of whose "
                      "assumptions the awaiting check of this bump blocks, that fails or does not run now. A bump never "
                      "takes one (ADR-081): fix the code", [quote("\n".join(loss))]))

@@ -1084,8 +1084,22 @@ fn bump_out(table: &str, diff_code: i32, before: bool) -> tempfile::TempDir {
     d
 }
 
-const LOSS_BLOCKING: &str = "BC 29.1: 1 regression\nPass loss, BC 29.1: 1 blocking (1 true pass(es), 0 pass(es) the pin does not show wrong; must be 0)\n| case | area | before | after |\n| --- | --- | --- | --- |\n| 100 A | x | true pass | not run: r |\n\n";
-const LOSS_NONE: &str = "BC 29.1: 1 regression\nPass loss, BC 29.1: 0 blocking (0 true pass(es), 0 pass(es) the pin does not show wrong; must be 0)\n\n";
+/// The table line of version `v` as `pass_loss::table` prints it, with `n` blocking losses.
+fn loss_table(v: &str, n: u32) -> String {
+    let rows = if n > 0 {
+        "| case | area | before | after |\n| --- | --- | --- | --- |\n| 100 A | x | true pass | not run: r |\n"
+    } else {
+        ""
+    };
+    format!(
+        "BC {v}: 1 regression\nPass loss, BC {v}: {n} blocking ({n} true pass(es), 0 pass(es) the pin does not show wrong; must be 0), 0 flagged pass(es) of an assumption the pin contradicts\n{rows}\n"
+    )
+}
+
+/// The diff run's output of a bump of BC 27, 28 and 29, `n29` blocking losses in the 29 table.
+fn loss_text(n29: u32) -> String {
+    [loss_table("27.5", 0), loss_table("28.3", 0), loss_table("29.1", n29)].concat()
+}
 
 /// Owner rule: a true pass never becomes not run in a bump. A blocking loss changes no list line, so `--list-changes`
 /// cannot see it; the diff run's table (exit 1, which `keep` swallows) stops the commit.
@@ -1093,7 +1107,7 @@ const LOSS_NONE: &str = "BC 29.1: 1 regression\nPass loss, BC 29.1: 0 blocking (
 fn commit_refuses_a_blocking_pass_loss_of_the_diff_run_with_no_list_change() {
     let r = runner();
     bump_files(&r);
-    let out = bump_out(LOSS_BLOCKING, 1, true);
+    let out = bump_out(&loss_text(1), 1, true);
     let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
     assert!(!o.status.success(), "{}", text(&o));
     assert!(text(&o).contains("Pass loss, BC 29.1: 1 blocking"), "{}", text(&o));
@@ -1104,7 +1118,7 @@ fn commit_refuses_a_blocking_pass_loss_of_the_diff_run_with_no_list_change() {
 fn commit_takes_a_bump_whose_diff_run_has_no_blocking_loss() {
     let r = runner();
     bump_files(&r);
-    let out = bump_out(LOSS_NONE, 1, true);
+    let out = bump_out(&loss_text(0), 1, true);
     let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
     assert!(o.status.success(), "{}", text(&o));
     assert_eq!(commits(&r), 2);
@@ -1116,9 +1130,42 @@ fn commit_refuses_a_bump_without_the_old_pin_report_or_with_a_setup_error_diff()
     for (code, before) in [(1, false), (2, true)] {
         let r = runner();
         bump_files(&r);
-        let out = bump_out(LOSS_NONE, code, before);
+        let out = bump_out(&loss_text(0), code, before);
         let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
         assert!(!o.status.success(), "{}", text(&o));
         assert_eq!(commits(&r), 1, "nothing committed");
+    }
+}
+
+/// The check needs a table line for each of BC 27, 28 and 29 (the pattern is tools/pass-loss-line.ere): a diff output
+/// with one version missing, or none (the table's wording changed), cannot show that nothing is lost.
+#[test]
+fn commit_refuses_a_diff_run_without_a_pass_loss_line_for_each_version() {
+    for text_in in [
+        loss_table("29.1", 0),
+        [loss_table("27.5", 0), loss_table("29.1", 0)].concat(),
+        "BC 29.1: 1 regression\n".to_string(),
+    ] {
+        let r = runner();
+        bump_files(&r);
+        let out = bump_out(&text_in, 1, true);
+        let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+        assert!(!o.status.success(), "{}", text(&o));
+        assert!(text(&o).contains("Pass loss"), "{}", text(&o));
+        assert_eq!(commits(&r), 1, "nothing committed");
+    }
+}
+
+/// `keep` always writes diff.txt and diff.code: one missing is a broken run, not a clean one.
+#[test]
+fn commit_refuses_a_bump_with_a_missing_diff_code_or_diff_text() {
+    for gone in ["diff.code", "diff.txt"] {
+        let r = runner();
+        bump_files(&r);
+        let out = bump_out(&loss_text(0), 1, true);
+        std::fs::remove_file(out.path().join(gone)).unwrap();
+        let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+        assert!(!o.status.success(), "{gone}: {}", text(&o));
+        assert_eq!(commits(&r), 1, "{gone}: nothing committed");
     }
 }

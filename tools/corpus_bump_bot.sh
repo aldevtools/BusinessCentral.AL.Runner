@@ -169,11 +169,20 @@ commit_bump() { # repository, commit, run
     # commit here, and so does a run without the old pin's report (--all-versions names it pass-rate-<major>.json):
     # without it the pass-loss check would silently not run.
     [ -f "$out/before/pass-rate-27.json" ] || die "$out/before/pass-rate-27.json is missing: the pass-loss check cannot run; nothing committed"
-    [ "$(cat "$out/diff.code" 2>/dev/null || echo 0)" -le 1 ] || die "the --baseline-diff run exited above 1 (setup error, $out/diff.txt); nothing committed"
-    if grep -Eq '^Pass loss, BC .*: [1-9][0-9]* blocking' "$out/diff.txt" 2>/dev/null; then
-      sed -n '/^Pass loss, BC /,/^$/p' "$out/diff.txt" >&2
-      die "a pass the pin does not show wrong became failed or not run (table above): a bump never takes one; nothing committed"
-    fi
+    # `keep` writes both files of the diff run whatever its exit code: one missing is a broken run, never a clean one.
+    [ -f "$out/diff.txt" ] && [ -r "$out/diff.txt" ] || die "$out/diff.txt is missing or unreadable: the pass-loss check cannot run; nothing committed"
+    local diff_code
+    diff_code="$(cat "$out/diff.code" 2>/dev/null)" && [[ "$diff_code" =~ ^[0-9]+$ ]] || die "$out/diff.code is missing or not a number: the --baseline-diff run is unknown; nothing committed"
+    [ "$diff_code" -le 1 ] || die "the --baseline-diff run exited above 1 (setup error, $out/diff.txt); nothing committed"
+    # The table line of each of BC 27, 28 and 29 must be there (tools/pass-loss-line.ere, one pattern for the bump
+    # tooling): a wording change of the table must stop the bump, not pass it. Exit 3: a table is missing, 1: a loss.
+    local gate_rc=0
+    python3 "$here/pass_loss_gate.py" "$out/diff.txt" 27 28 29 || gate_rc=$?
+    case "$gate_rc" in
+      0) ;;
+      1) die "a pass the pin does not show wrong became failed or not run (table above): a bump never takes one; nothing committed" ;;
+      *) die "the pass-loss tables of BC 27, 28 and 29 are not all in $out/diff.txt (above); nothing committed" ;;
+    esac
     loss=(--pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt")
   fi
   changes="$("$cli" --root "$r" --list-changes HEAD "${loss[@]}" 2>&1)" || {

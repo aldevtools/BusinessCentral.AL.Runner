@@ -154,7 +154,8 @@ pending_file="$(mktemp)"
 # open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the assumptions the new pin
 # contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step (CORPUS_BUMP_LISTS=0, the bot) it does
 # not run here at all: the bot (tools/corpus_bump_bot.sh) runs it once, keeps its log through the commit (its
-# `applied:` paths authorize the removed files) and stops itself on a BLOCK verdict, after its report.
+# `applied:` paths authorize the removed files). A BLOCK verdict does not stop the bot: the pull request body lists it
+# and the pull request's CI goes red on the wrong value.
 awaiting_check() {
   echo "assumptions waiting for a corpus pin:"
   local awaiting_rc=0
@@ -233,7 +234,7 @@ PY
   if [ -n "$before" ]; then
     echo "pass-loss table (ADR-081; the blocking losses must be 0: a flagged pass may go only for an assumption the awaiting check blocks):"
     sed 's/^/  /' "$loss_file"
-    if grep -Eq '^Pass loss, BC .*: [1-9][0-9]* blocking' "$loss_file"; then
+    if ! python3 "$here/pass_loss_gate.py" "$loss_file" >/dev/null 2>&1; then
       todo+=("pass loss: a pass the pin does not show wrong became failed or not run (table above); a bump never takes one (ADR-081)")
     fi
   fi
