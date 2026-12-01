@@ -1,0 +1,9 @@
+# key	entry
+# Main refused RelationFieldNo of a TableRelation without a field from a source table keyed by one Integer field. Head answers 0
+# for the six shapes corpus PR 1745 measured, through the assumption. Every other shape keeps main's answer or refusal.
+NBI RFN Tests::Measured_CodeToIntCode	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_IntKeySource_NoField_CodeToIntegerCodeKey)
+NBI RFN Tests::Measured_CodeToCodeInt	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_IntKeySource_NoField_CodeToCodeIntegerKey)
+NBI RFN Tests::Measured_IntToIntCode	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_IntKeySource_NoField_IntegerToIntegerCodeKey)
+NBI RFN Tests::Measured_IntToCodeInt	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_IntKeySource_NoField_IntegerToCodeIntegerKey)
+NBI RFN Tests::Measured_Code10ToIntCode	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_IntKeySource_NoField_Code10ToIntegerCodeKey)
+NBI RFN Tests::Measured_Code10ToCodeInt	ASSUMED relation-field-no-key-shapes (corpus PR 1745, FieldTable_IntKeySource_NoField_Code10ToCodeIntegerKey)

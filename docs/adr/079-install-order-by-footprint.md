@@ -290,6 +290,31 @@ now compares with the rows the store before the session read for it (`row_change
 the safety net only; the login image keeps taking such a table whole). The refusal of a unit larger
 than three apps names, per reason, the call site, the install that reached it and the apps.
 
+### Amendment 2 (Accepted 2026-11-30, al-runner issue 9806): sidecar members measured as functions of their arguments
+
+Status: Accepted (owner, 2026-11-30).
+
+Amendment 1 keeps two exact lists. This adds a third, `SIDECAR_ARGUMENT_ONLY` in al-vm `install_footprint.rs`: members
+the .NET sidecar serves whose every answer a pinned corpus case measures as a function of the call's own arguments and
+receiver. Each row is the exact CLR type, the member (the constructor as `.ctor`, the member without regard to case) and
+the argument count of a measured cell. Such a call builds or reads a .NET object of the session only, as a member of
+`inproc.txt` does, so the reasoning of amendment 1 item 1 holds for it. Any other member, overload or argument count of
+the type keeps touching everything.
+
+- `System.Net.Mail.MailAddress`: the constructor with one argument (valid and invalid text, the invalid one caught by a
+  TryFunction) and with two arguments, `Address`, `DisplayName`, `User`, `Host` and `ToString()` (corpus
+  `tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al:21-31`, `:48-128`). Email Account Impl.
+  `ConvertEmailAddress` calls the constructor and `Address` from the Base app's install; on main that tied every
+  unordered install of an outside suite (al-runner issue 6924). `MailAddressCollection`, the constructor with three
+  arguments, `Equals`, `GetHashCode` and `GetType` are not listed. The list does not read whether a TryFunction traps
+  the error of an invalid text: that error's text depends only on the argument (`AfMailAddress.al:82`, `:93`, `:104`),
+  so the install order cannot change it.
+
+The list decides the install footprint only. The stop of install code (`stop_form`) still counts a call of the list as
+a host call, as on main: `install_footprint::dotnet_member_kept_at_stop` reads the two lists of amendment 1 only.
+
+Later corpus-measured sidecar members may join SIDECAR_ARGUMENT_ONLY with a corpus citation, without a new ADR.
+
 ### Clarification (Proposed, al-runner issue 9260): builtins whose reads the recorder attributes
 
 Status: Proposed; the maintainer accepts or rejects it on the pull request.
@@ -306,6 +331,27 @@ rule. `CompanyProperty` joins `System`, `Database`, `Blob` and `Query` as a rece
   `the file header of corpus:"Test NavApp Callstack Infos"`). Their code ran in the session, so the session already
   meets them. The app manifests it reads do not change with the install order. It joins the module info reads
   `GetModuleInfo`, `GetCurrentModuleInfo` and `GetCallerModuleInfo` (`NAVAPP_KEPT_METHODS`).
+
+### Clarification (Accepted 2026-11-30, al-runner issue 6924): app resource reads and the xmlport import
+
+Status: Accepted (owner, 2026-11-30).
+
+This adds seven methods to the kept builtins of the clarification "Decision 1, kept builtins" of 2026-11-23, each by
+decision 1's own rule. `Xmlport` joins the receivers kept by method. It changes no other rule.
+
+- `NavApp.GetResource`, `GetResourceAsText`, `GetResourceAsJson` and `ListResources` read the files of the package of
+  the app whose code runs (corpus `corpus:"W5 NavApp Resource Tests"/GetResourceAsText_NameMatching` names that app),
+  in install code as well (`corpus:"LT TW Install Tests"/Install_ResourceThumbnailInTryFunction_Kept`). A package does
+  not change with the install order, and that app's code ran, so the session already meets it. `NavApp.IsInstalling`,
+  the archive methods and `LoadPackageData` keep touching everything.
+- `Xmlport.SetSource` keeps an InStream on the xmlport instance, `Xmlport.Skip` sets the instance's request, and
+  `Xmlport.Import` (instance and static form) reads that stream, runs the port's and the tables' triggers as code, and
+  reads and writes rows through the store, which records them; the safety net of step 1 catches any other change. A
+  static import by number keeps nothing only for a port of the calling app or of an app it depends on: the port of an
+  app with no dependency path is there only when that app installed first, so that import touches everything.
+  Every other `Xmlport` method (`Export`, `SetDestination`, `Filename`, `ImportFile`, `Run`, `Break`, `BreakUnbound`,
+  `Quit`, ...) keeps touching everything. The AI Test Toolkit's `ImportAITestSuite` runs these three in the install of
+  a test app of an outside suite (issue 6924), which tied every unordered install of that suite.
 
 ## Options considered
 
