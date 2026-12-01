@@ -1,8 +1,8 @@
 //! The company a run builds before its tests (`--company-data`, `company_data.rs`): the company data codeunit and the
 //! steps it runs, and the tests that run after a step that did not run to its end (ADR-083 decision 2).
 use super::tests::*;
-use al_sema::workspace::AppSource;
 use super::*;
+use al_sema::workspace::AppSource;
 
 /// [`with_baseline`] whose baseline also runs a company data codeunit (`--company-data demotool`, `company_data.rs`).
 fn with_company_data(main: &str, dep: &str, company: crate::company_data::CompanyData) -> impl Fn(&str) -> Outcome {

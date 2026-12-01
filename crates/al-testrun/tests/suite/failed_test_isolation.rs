@@ -348,7 +348,10 @@ codeunit 50772 "P5 AutoRollback Bind"
 fn a_failure_not_raised_by_the_body_of_an_autocommit_test_keeps_mains_result() {
     let o = cells(NOT_RAISED, TestIsolation::Codeunit);
     clean(&o, "B_UnusedHandlerReads", "OBS missing");
-    for (test, failed) in [("B_HandlerBindReads", "A_BindsHandlerUnused"), ("B_AutoRollbackBindReads", "A_BindsFails")] {
+    for (test, failed) in [
+        ("B_HandlerBindReads", "A_BindsHandlerUnused"),
+        ("B_AutoRollbackBindReads", "A_BindsFails"),
+    ] {
         assert!(after_failed(&row(&o, test).2, failed), "{test}: {o:?}");
     }
 }

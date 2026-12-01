@@ -312,11 +312,7 @@ fn a_refusal_mid_run_flags_only_a_failure_that_reads_a_table_it_can_write() {
     assert!(failed(&b), "{b:?}");
     let c = outcome(&rt, 50400, "C_ReadsWrittenFails");
     assert!(ran_after(&c), "{c:?}");
-    assert!(
-        matches!(&c, Outcome::Fail(m) if m.contains("
-ran after ")),
-        "{c:?}"
-    );
+    assert!(matches!(&c, Outcome::Fail(m) if m.contains("\nran after ")), "{c:?}");
 }
 
 #[test]
@@ -325,11 +321,7 @@ fn a_global_of_the_test_codeunit_the_refused_test_can_change_flags_a_failure_tha
     let b = outcome(&rt, 50401, "B_FailsWithoutReadingIt");
     assert!(failed(&b), "{b:?}");
     let c = outcome(&rt, 50401, "C_ReadsTheCounterFails");
-    assert!(
-        matches!(&c, Outcome::Fail(m) if m.contains("
-ran after ")),
-        "{c:?}"
-    );
+    assert!(matches!(&c, Outcome::Fail(m) if m.contains("\nran after ")), "{c:?}");
 }
 
 #[test]
@@ -338,22 +330,14 @@ fn a_global_of_a_single_instance_codeunit_counts_like_one_of_the_test_codeunit()
     let b = outcome(&rt, 50402, "B_FailsWithoutReadingIt");
     assert!(failed(&b), "{b:?}");
     let c = outcome(&rt, 50402, "C_ReadsTheFlagFails");
-    assert!(
-        matches!(&c, Outcome::Fail(m) if m.contains("
-ran after ")),
-        "{c:?}"
-    );
+    assert!(matches!(&c, Outcome::Fail(m) if m.contains("\nran after ")), "{c:?}");
 }
 
 #[test]
 fn work_date_is_read_by_every_test() {
     let rt = run();
     let b = outcome(&rt, 50403, "B_Fails");
-    assert!(
-        matches!(&b, Outcome::Fail(m) if m.contains("
-ran after ")),
-        "{b:?}"
-    );
+    assert!(matches!(&b, Outcome::Fail(m) if m.contains("\nran after ")), "{b:?}");
 }
 
 #[test]
@@ -389,11 +373,7 @@ fn a_test_that_reseeds_before_it_draws_does_not_depend_on_earlier_draws() {
 fn a_reach_that_is_not_known_may_change_anything() {
     let rt = run();
     let b = outcome(&rt, 50407, "B_Fails");
-    assert!(
-        matches!(&b, Outcome::Fail(m) if m.contains("
-ran after ")),
-        "{b:?}"
-    );
+    assert!(matches!(&b, Outcome::Fail(m) if m.contains("\nran after ")), "{b:?}");
 }
 
 #[test]
@@ -402,11 +382,7 @@ fn a_flag_that_already_holds_the_only_value_any_test_sets_does_not_count() {
     let b = outcome(&rt, 50408, "B_InitializesAndFails");
     assert!(failed(&b), "{b:?}");
     let b = outcome(&rt, 50409, "B_InitializesAndFails");
-    assert!(
-        matches!(&b, Outcome::Fail(m) if m.contains("
-ran after ")),
-        "{b:?}"
-    );
+    assert!(matches!(&b, Outcome::Fail(m) if m.contains("\nran after ")), "{b:?}");
 }
 
 // al-runner issue 5961: a test refused while it ran counts with what it wrote while it ran and the static reach of the
@@ -537,11 +513,7 @@ fn a_page_write_after_the_refusal_still_counts_with_its_reach() {
     let a = outcome(&rt, 50451, "A_RefusedBeforeAPageWrite");
     assert!(matches!(&a, Outcome::NotRun(m) if m.contains("Sleep")), "{a:?}");
     let b = outcome(&rt, 50451, "B_FailsReadingNothing");
-    assert!(
-        matches!(&b, Outcome::Fail(m) if m.contains("
-ran after ")),
-        "{b:?}"
-    );
+    assert!(matches!(&b, Outcome::Fail(m) if m.contains("\nran after ")), "{b:?}");
 }
 
 #[test]
@@ -550,9 +522,5 @@ fn what_a_refused_test_wrote_before_the_refusal_counts() {
     let b = outcome(&rt, 50453, "B_ReadsRowFails");
     assert!(failed(&b), "{b:?}");
     let c = outcome(&rt, 50453, "C_ReadsWhatItWroteFails");
-    assert!(
-        matches!(&c, Outcome::Fail(m) if m.contains("
-ran after ")),
-        "{c:?}"
-    );
+    assert!(matches!(&c, Outcome::Fail(m) if m.contains("\nran after ")), "{c:?}");
 }

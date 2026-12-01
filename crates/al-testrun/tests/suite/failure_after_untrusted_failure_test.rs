@@ -332,7 +332,10 @@ fn a_failure_after_a_trusted_failure_keeps_its_result() {
     let a = outcome(&rt, 50432, "A_FailsBeforeItInserts");
     assert_eq!(a, Outcome::Fail("real failure".into()));
     let b = outcome(&rt, 50432, "B_ReadsTheRow");
-    assert!(matches!(&b, Outcome::Fail(m) if m.contains("does not exist") && !m.contains("\nran after ")), "{b:?}");
+    assert!(
+        matches!(&b, Outcome::Fail(m) if m.contains("does not exist") && !m.contains("\nran after ")),
+        "{b:?}"
+    );
 }
 
 /// Decision 3 (owner answer 3): under Function isolation the later failure names the refused test too.
@@ -375,6 +378,9 @@ fn a_later_timeout_keeps_its_own_reason() {
     });
     for test in ["C_WaitsForDone", "D_WaitsForNothing"] {
         let o = outcome(&rt, 50437, test);
-        assert!(matches!(&o, Outcome::NotRun(m) if m.starts_with(LIMIT)), "{test}: {o:?}");
+        assert!(
+            matches!(&o, Outcome::NotRun(m) if m.starts_with(LIMIT)),
+            "{test}: {o:?}"
+        );
     }
 }

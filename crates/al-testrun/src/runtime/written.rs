@@ -1892,6 +1892,43 @@ mod tests {
             [Test] procedure A() var R: Record T; Hp: Codeunit Helper; begin R.Insert(true); Hp.H(); end;
             [Test] procedure B() var Hp: Codeunit Helper; begin Hp.H(); end; }";
 
+    // The first unknown part the walk meets is the same on every build of the event registry (a hash map): the walk
+    // visits the subscribers of an event sorted, so a reason that names it ("part of its reach is not known (X)",
+    // `partner_login::seen_by_test`) is stable.
+    #[test]
+    fn the_unknown_part_named_is_the_same_on_every_build_of_the_registry() {
+        let events = [
+            "OnBeforeInsertEvent",
+            "OnAfterInsertEvent",
+            "OnBeforeModifyEvent",
+            "OnAfterModifyEvent",
+        ];
+        let subs: String = (events.iter().enumerate())
+            .map(|(i, e)| {
+                format!(
+                    "[EventSubscriber(ObjectType::Table, Database::Watched, '{e}', '', false, false)]
+                    local procedure S{i}() begin Codeunit.Run({}); end;\n",
+                    50990 + i
+                )
+            })
+            .collect();
+        let src = format!(
+            "table 50980 Watched {{ fields {{ field(1; No; Integer) {{ }} }} keys {{ key(PK; No) {{ }} }} }}
+            codeunit 50981 Subs {{ {subs} }}
+            codeunit 50982 Tests {{ Subtype = Test;
+                [Test] procedure A() var W: Record Watched; begin W.Insert(true); W.Modify(true); end; }}"
+        );
+        let l = lowered(&src);
+        let (o, a) = routine(&l, "Tests", "A");
+        let reasons: std::collections::BTreeSet<Option<String>> = (0..8)
+            .map(|_| {
+                let events = al_vm::events::Registry::build(&l.program);
+                reach_facts(&events, &l, &ReachIndex::new(&events, &l), o, a).unknown
+            })
+            .collect();
+        assert_eq!(reasons.len(), 1, "{reasons:#?}");
+        assert!(reasons.first().is_some_and(Option::is_some), "{reasons:#?}");
+    }
     // A routine's summary is recorded once and taken again by later walks; what depends on the walk (here the insert
     // trigger, which the first walk had already entered before it reached the helper) is still entered by each walk.
     #[test]

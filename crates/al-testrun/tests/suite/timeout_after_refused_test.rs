@@ -78,17 +78,10 @@ const LIMIT: &str = "the test used more than the time limit of 1 s";
 fn a_timeout_reading_what_the_refused_test_can_write_is_not_trusted_like_a_failure() {
     let rt = run();
     let c = outcome(&rt, "C_ReadsWrittenTimesOut");
-    assert!(
-        matches!(&c, Outcome::NotRun(m) if m.starts_with(LIMIT)),
-        "{c:?}"
-    );
+    assert!(matches!(&c, Outcome::NotRun(m) if m.starts_with(LIMIT)), "{c:?}");
     // The failure in the same place, for comparison.
     let d = outcome(&rt, "D_ReadsWrittenFails");
-    assert!(
-        matches!(&d, Outcome::Fail(m) if m.contains("
-ran after ")),
-        "{d:?}"
-    );
+    assert!(matches!(&d, Outcome::Fail(m) if m.contains("\nran after ")), "{d:?}");
 }
 
 #[test]

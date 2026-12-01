@@ -1329,12 +1329,12 @@ mod carry_after;
 mod case_lookup;
 mod chain;
 mod chain_walk;
+#[cfg(test)]
+mod company_data_tests;
 mod compile_halt;
 mod compiled;
 mod corpus;
 mod data_driven;
-#[cfg(test)]
-mod company_data_tests;
 #[cfg(test)]
 mod diagnostics_tests;
 #[cfg(test)]

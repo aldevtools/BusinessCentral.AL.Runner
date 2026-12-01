@@ -1,7 +1,8 @@
 //! An Extension Triggers install subscriber of the app under test written with the bare id 2000000010 runs as the one that
 //! names the codeunit (assumption `subscriber-publisher-by-id`, corpus PR 1466, SbiSubscriberByIdTests.al:276). A test that
 //! reads a table it inserts into or deletes from is a flagged pass (`install::assume_by_id_install_tables`). The same
-//! subscriber in a dependency app is not measured: every test refuses (`dependency_platform_by_id`). The name form stays an
+//! subscriber in a dependency app is not measured: every test runs after it as a refused step (`dependency_platform_by_id`,
+//! ADR-083 owner answer 4). The name form stays an
 //! unflagged pass.
 
 use al_builtins::assumptions::Assumption;
@@ -110,13 +111,27 @@ fn a_test_reading_the_row_of_a_bare_id_install_subscriber_of_the_app_under_test_
     assert!(matches!(o, Outcome::Pass) && flagged, "{o:?}, flagged {flagged}");
 }
 
-/// The probe measured a bare-id subscriber of the app under test only: one of a dependency app refuses every test.
+/// The probe measured a bare-id subscriber of the app under test only: one of a dependency app is a refused step, and every
+/// test runs after it (ADR-083 owner answer 4). The subscriber did not insert its row, so this test fails and names it.
 #[test]
-fn a_bare_id_install_subscriber_of_a_dependency_refuses_the_test() {
-    let (o, _) = run("2000000010", true);
+fn a_bare_id_install_subscriber_of_a_dependency_is_a_refused_step_of_the_test() {
+    let r = result_of(
+        vec![
+            app("test", &["lib"], TEST.into()),
+            app("lib", &[], installer("2000000010")),
+        ],
+        vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
+        "ReadsRow",
+    );
     assert!(
-        matches!(&o, Outcome::NotRun(why) if why.contains("2000000010")),
-        "{o:?}"
+        matches!(&r.outcome, Outcome::Fail(why) if why.contains("\nran after refused dependency subscriber (") && why.contains("2000000010")),
+        "{:?}",
+        r.outcome
+    );
+    assert!(
+        r.assumptions.contains(&Assumption::RanAfterRefusedStep),
+        "{:?}",
+        r.assumptions
     );
 }
 

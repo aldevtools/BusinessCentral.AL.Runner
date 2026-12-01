@@ -106,7 +106,9 @@ fn outcome(app_kind: al_sema::AppKind) -> Outcome {
 fn a_test_that_reads_rows_a_refused_load_package_data_would_have_loaded_names_it() {
     match outcome(al_sema::AppKind::Workspace) {
         Outcome::Fail(why) => assert!(
-            why.contains("\nran after refused install code (") && why.contains("My Upload Demo File") && why.contains("LoadPackageData of table 50"),
+            why.contains("\nran after refused install code (")
+                && why.contains("My Upload Demo File")
+                && why.contains("LoadPackageData of table 50"),
             "{why}"
         ),
         other => panic!("expected a failure after the refused install code, got {other:?}"),
