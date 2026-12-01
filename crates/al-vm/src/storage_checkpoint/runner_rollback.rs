@@ -215,8 +215,8 @@ pub(crate) struct Facts<'a> {
     pub no_commit_cells: bool,
 }
 
-/// What the rollback leaves of a key, by the cells of corpus PR 1624 (module header). `on_run` and `test`: the calls of
-/// the codeunit's OnRun and of the test that ended.
+/// What the rollback leaves of a key: by the cells of corpus PR 1749 ([`no_commit_cells`], first), else by those of corpus
+/// PR 1624 (module header). `on_run` and `test`: the calls of the codeunit's OnRun and of the test that ended.
 pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
     let on_run_writes: Vec<&str> = on_run.writes(f.kind, f.key).iter().map(|c| c.method).collect();
     let test_writes = test.writes(f.kind, f.key);

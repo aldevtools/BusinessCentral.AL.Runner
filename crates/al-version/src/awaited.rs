@@ -34,7 +34,8 @@ pub fn web_service_session_measured(target: Option<&Target>) -> bool {
 /// Whether `target` is a major on which open corpus PR 1749 (tests/al-language-isolation-probe/src/SqNextNoCommit.al, al-runner
 /// issue 8002) measured what a test runner codeunit with TestIsolation = Function leaves of a number sequence or an isolated
 /// storage key a test changed without a Commit(): BC 28.4 and BC 29.0, the same in every cell, on BC on Linux with an OData
-/// test-suite driver. `true` on 28 and 29; 27 and no target are not measured (assumption `runner-function-no-commit`, al-vm
+/// test-suite driver (corpus PR 1749, its comment of 2026-12-01 with the runner readings,
+/// https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/1749#issuecomment-7301977897). `true` on 28 and 29; 27 and no target are not measured (assumption `runner-function-no-commit`, al-vm
 /// `storage_checkpoint/runner_rollback.rs`).
 pub fn runner_function_no_commit_measured(target: Option<&Target>) -> bool {
     matches!(target.map(|t| t.bc.major), Some(28 | 29))

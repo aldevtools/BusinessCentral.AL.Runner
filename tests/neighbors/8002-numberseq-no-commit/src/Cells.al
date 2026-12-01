@@ -11,7 +11,7 @@ codeunit 55100 "NS8 Install"
         Name: Text;
     begin
         // Each sequence has taken one number, so Current is the last number taken (as the 'found' fixture of the probe).
-        foreach Name in 'NSN1|NSN2|NSN3|NSC1|NST1|NSR1|NSX2|NSX7|NSC2|NSC3'.Split('|') do begin
+        foreach Name in 'NSN1|NSN2|NSN3|NSC1|NST1|NSR1|NSX2|NSX7|NSC2|NSC3|NSXD|NSXE|NSXF'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1, false);
             if NumberSequence.Next(Name, false) = 0 then;
         end;
@@ -28,6 +28,8 @@ codeunit 55100 "NS8 Install"
         IsolatedStorage.Set('NSX3', 'v0', DataScope::User);
         IsolatedStorage.Set('NSX4', 'v0', DataScope::Module);
         IsolatedStorage.Set('NSX5', 'v0', DataScope::Company);
+        IsolatedStorage.Set('NSXG', 'v0', DataScope::Module);
+        IsolatedStorage.Set('NSXH', 'v0', DataScope::Company);
     end;
 }
 
@@ -477,8 +479,102 @@ codeunit 55113 "NS8 XB Range CompanySpecific"
     end;
 }
 
+// Neighbour: N3 with a fourth Next (no cell).
+codeunit 55114 "NS8 XD Four Nexts"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NSXD', false) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NSXD', false);
+        if NumberSequence.Next('NSXD', false) = 0 then;
+        if NumberSequence.Next('NSXD', false) = 0 then;
+        if NumberSequence.Next('NSXD', false) = 0 then;
+        if NumberSequence.Next('NSXD', false) = 0 then;
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NSXD', false) = 0 then;
+        if NumberSequence.Next('NSXD', false) = 0 then;
+    end;
+}
+
+// Neighbour: N1 whose test a fails after its Next (no cell; the cells of corpus PR 1749 pass).
+codeunit 55115 "NS8 XE Next Then Error"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NSXE', false) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NSXE', false);
+        if NumberSequence.Next('NSXE', false) = 0 then;
+        Error('XE fails');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NSXE', false) = 0 then;
+        if NumberSequence.Next('NSXE', false) = 0 then;
+    end;
+}
+
+// Neighbour: R1 without the Commit() before the Range (no cell).
+codeunit 55116 "NS8 XF Range No Commit"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if NumberSequence.Exists('NSXF', false) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+        Base: BigInteger;
+
+    [Test]
+    procedure A_Changes()
+    begin
+        Base := NumberSequence.Current('NSXF', false);
+        if NumberSequence.Range('NSXF', 5, false) = 0 then;
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        if NumberSequence.Current('NSXF', false) = 0 then;
+        if NumberSequence.Next('NSXF', false) = 0 then;
+    end;
+}
+
 // N2 on a company-specific sequence with CompanySpecific true, no TryFunction: the calls of D1.
-codeunit 55114 "NS8 X1 CS Two Nexts"
+codeunit 55117 "NS8 X1 CS Two Nexts"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -509,7 +605,7 @@ codeunit 55114 "NS8 X1 CS Two Nexts"
 }
 
 // Neighbour: N2 with a Commit() after the Nexts (no cell).
-codeunit 55115 "NS8 X2 Nexts Then Commit"
+codeunit 55118 "NS8 X2 Nexts Then Commit"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -541,7 +637,7 @@ codeunit 55115 "NS8 X2 Nexts Then Commit"
 }
 
 // Neighbour: a Next, then a Restart (no cell).
-codeunit 55116 "NS8 X7 Next Then Restart"
+codeunit 55119 "NS8 X7 Next Then Restart"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -572,7 +668,7 @@ codeunit 55116 "NS8 X7 Next Then Restart"
 }
 
 // Neighbour: a sequence the test itself inserts (main: a new Insert is rolled back).
-codeunit 55117 "NS8 X6 Made In Test"
+codeunit 55120 "NS8 X6 Made In Test"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -602,7 +698,7 @@ codeunit 55117 "NS8 X6 Made In Test"
 }
 
 // SQF K4: SetEncrypted of a Module key set with Set; undone (v0).
-codeunit 55118 "NS8 K4 SetEncrypted"
+codeunit 55121 "NS8 K4 SetEncrypted"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -634,7 +730,7 @@ codeunit 55118 "NS8 K4 SetEncrypted"
 }
 
 // SQF K5: Set of a Company key; undone (v0).
-codeunit 55119 "NS8 K5 Company Set"
+codeunit 55122 "NS8 K5 Company Set"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -665,8 +761,70 @@ codeunit 55119 "NS8 K5 Company Set"
     end;
 }
 
+// Neighbour: K4 without the Commit() before the change (no cell).
+codeunit 55123 "NS8 XG K4 No Commit"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if IsolatedStorage.Contains('NSXG', DataScope::Module) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+
+    [Test]
+    procedure A_Changes()
+    begin
+        IsolatedStorage.SetEncrypted('NSXG', 'v1', DataScope::Module);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    var
+        Value: Text;
+    begin
+        if not IsolatedStorage.Get('NSXG', DataScope::Module, Value) then
+            Value := 'missing';
+        // A neighbour without a cell: it only reads; no value is asserted.
+    end;
+}
+
+// Neighbour: K5 without the Commit() before the change (no cell).
+codeunit 55124 "NS8 XH K5 No Commit"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    begin
+        if IsolatedStorage.Contains('NSXH', DataScope::Company) then;
+    end;
+
+    var
+        Calls: Codeunit "NS8 Calls";
+
+    [Test]
+    procedure A_Changes()
+    begin
+        IsolatedStorage.Set('NSXH', 'v1', DataScope::Company);
+    end;
+
+    [Test]
+    procedure B_Reads()
+    var
+        Value: Text;
+    begin
+        if not IsolatedStorage.Get('NSXH', DataScope::Company, Value) then
+            Value := 'missing';
+        // A neighbour without a cell: it only reads; no value is asserted.
+    end;
+}
+
 // Neighbour: K5 with DataScope User (no cell).
-codeunit 55120 "NS8 X3 User Set"
+codeunit 55125 "NS8 X3 User Set"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -698,7 +856,7 @@ codeunit 55120 "NS8 X3 User Set"
 }
 
 // Neighbour: SetEncrypted then Delete of a Module key (no cell).
-codeunit 55121 "NS8 X4 Encrypted Delete"
+codeunit 55126 "NS8 X4 Encrypted Delete"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -731,7 +889,7 @@ codeunit 55121 "NS8 X4 Encrypted Delete"
 }
 
 // Neighbour: SetEncrypted of a Company key (no cell).
-codeunit 55122 "NS8 X5 Company SetEncrypted"
+codeunit 55127 "NS8 X5 Company SetEncrypted"
 {
     Subtype = Test;
     TestPermissions = Disabled;

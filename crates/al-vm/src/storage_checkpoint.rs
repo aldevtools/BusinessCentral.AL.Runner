@@ -6,8 +6,8 @@
 //!
 //! What the rollback of a runner codeunit's Function isolation leaves of a key or sequence the test changed is decided by
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
-//! and its later readers pass through assumption `runner-function-storage`; the rest is put back and refused (al-runner
-//! issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
+//! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
+//! `runner-function-no-commit`, corpus PR 1749); the rest is put back and refused (al-runner issue 8002). Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
 
 pub(crate) mod runner_rollback;
@@ -30,8 +30,9 @@ pub struct StorageCheckpoint {
 }
 
 /// What a checkpoint held and a test changed or removed ([`Session::restore_storage_checkpoint`]): isolated storage
-/// slots by (scope, key) and number sequences by (company, name). `served_*`: those whose state corpus PR 1624 measures
-/// for the next test only (assumption `runner-function-storage`); the rest is not measured.
+/// slots by (scope, key) and number sequences by (company, name). `served_*`: those whose state corpus PR 1624 or 1749
+/// measures for the next test only (assumption `runner-function-storage` or `runner-function-no-commit`); the rest is not
+/// measured.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Unkept {
     pub isolated: Vec<Key>,
@@ -54,12 +55,12 @@ pub(crate) struct Unmeasured {
     in_body: HashMap<Key, String>,
     /// The NumberSequence log of a test codeunit under the hub's Function isolation (`hub_sequences.rs`).
     pub(crate) hub_log: Option<crate::hub_sequences::Log>,
-    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`).
+    /// Isolated storage slots whose state runs on an assumption (`runner-function-storage`, `runner-function-no-commit`).
     assumed_keys: HashMap<Key, Assumption>,
     /// The calls of a test codeunit under a runner codeunit's Function isolation (`runner_rollback.rs`).
     runner_log: Option<runner_rollback::Log>,
     /// Refusals that begin when the next test ends ([`Session::end_next_test_marks`]): of the slots and sequences served
-    /// by assumption `runner-function-storage`, whose cells read them in the next test only.
+    /// by assumption `runner-function-storage` or `runner-function-no-commit`, whose cells read them in the next test only.
     next_refusals: Vec<(runner_rollback::Kind, Key, String)>,
 }
 
@@ -140,10 +141,10 @@ impl Session {
         }
     }
 
-    /// Puts the isolated storage and the number sequences back as they were at `cp`, but a sequence corpus PR 1624 measured
-    /// as kept (`runner_rollback.rs`). `end`: how the test ended, under a runner the probe ran (`None` otherwise, and then
-    /// nothing is measured). A key or sequence `cp` already held that the test changed in a measured way gets assumption
-    /// `runner-function-storage` for the next test (`served_*`). `None`: nothing else changed since `cp`; otherwise the keys
+    /// Puts the isolated storage and the number sequences back as they were at `cp`, but a sequence corpus PR 1624 or 1749
+    /// measured as kept (`runner_rollback.rs`). `end`: how the test ended, under a runner the probes ran (`None` otherwise,
+    /// and then nothing is measured). A key or sequence `cp` already held that the test changed in a measured way gets the
+    /// assumption of its cell (`runner-function-storage` or `runner-function-no-commit`) for the next test (`served_*`). `None`: nothing else changed since `cp`; otherwise the keys
     /// and sequences `cp` already held that changed or went away in a way no cell measures (put back too). Then the marks
     /// the test before this one served end ([`Session::end_next_test_marks`]), but on a sequence this test served again.
     pub fn restore_storage_checkpoint(&mut self, cp: &StorageCheckpoint, end: Option<TestEnd>) -> Option<Unkept> {
