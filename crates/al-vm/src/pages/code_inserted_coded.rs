@@ -1276,9 +1276,11 @@ impl Session {
     }
 
     /// Whether a part page `page` has a cuegroup, or a field with DrillDown = true or Style = Unfavorable, as the third FactBox
-    /// of ListNewLineExtraCodeCodedCueGroupPart.al does (corpus pull request 1694, open, al-runner issue 9655: the repro :996,
-    /// a plain cue field :1010, the drill-down field outside a cuegroup :1024, a cuegroup with a Caption :1038, the reporter's
-    /// two cuegroups :1052; no cell drills down; the combinations taken are `cue_marks_measured`'s). A host with such a part runs under `list-new-line-extra-code-coded-cue-group-part` from its open on.
+    /// of ListNewLineExtraCodeCodedCueGroupPart.al does (corpus pull request 1694, merged at 64124a5b, not pinned yet,
+    /// al-runner issue 9655: the repro :996, a plain cue field :1010, the drill-down field outside a cuegroup :1024, a cuegroup
+    /// with a Caption :1038, the reporter's two cuegroups :1052; no cell drills down; the combinations taken are
+    /// `cue_marks_measured`'s). A host with such a part runs under `list-new-line-extra-code-coded-cue-group-part` from its open
+    /// on.
     pub(super) fn coded_cue_group_part(page: &ir::Page) -> bool {
         page.controls.iter().any(|c| {
             c.kind == ir::ControlKind::CueGroup

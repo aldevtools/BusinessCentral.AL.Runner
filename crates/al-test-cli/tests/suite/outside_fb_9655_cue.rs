@@ -1,4 +1,4 @@
-//! The corpus probe of the item of al-runner issue 9655 on a FactBox with a cuegroup (corpus pull request 1694, open:
+//! The corpus probe of the item of al-runner issue 9655 on a FactBox with a cuegroup (corpus pull request 1694, merged at 64124a5b, not pinned yet:
 //! tests/al-language/pages/currpage/ListNewLineExtraCodeCodedCueGroupPart.al:996-1062, measured on BC 29.1, 5 of 5 green in 3
 //! runs), run here until a bump pins it: on the page of the page-with-code shape (`al-vm` pages/code_inserted_coded.rs
 //! `coded_cue_group_part`), a cuegroup and fields with DrillDown = true and Style = Unfavorable in the third FactBox. The probe
