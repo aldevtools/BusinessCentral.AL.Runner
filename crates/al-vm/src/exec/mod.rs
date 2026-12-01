@@ -491,7 +491,7 @@ pub(crate) struct CallSite {
     /// `Session::call_field_reads` says. Empty for almost every call.
     pub field_reads: Box<[(u16, crate::blob_transfer::FieldRead)]>,
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
-    /// argument index (`records::Session::own_local_args`). Empty for almost every call.
+    /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
 }
 
@@ -568,6 +568,18 @@ pub(crate) enum AuxSite {
     Fit {
         max: u32,
         why: String,
+    },
+    /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
+    /// whose field `*_pos` is read or, without a position, the value (`Session::held_back_compare`).
+    HeldBackCompare {
+        op: ir::BinOp,
+        left_pos: Option<usize>,
+        right: u16,
+        right_pos: Option<usize>,
+    },
+    /// `or` of the comparison of a `HeldBackCompare` in `a` and the operand in `other` (`records::discarded_xrec_read::joined`).
+    HeldBackOr {
+        other: u16,
     },
 }
 

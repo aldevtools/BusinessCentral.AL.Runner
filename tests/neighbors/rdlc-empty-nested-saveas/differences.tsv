@@ -1,0 +1,5 @@
+# key	entry
+NBR RdlcNoRows_PdfBoolean::RdlcNoRows_PdfBoolean_TrueNothingWritten	ASSUMED report-save-nested-items-top-empty (corpus PR 1717, WrSaveAsNestedNoRows.al:946)
+NBR RdlcNoRows_PdfStatement::RdlcNoRows_PdfStatement_NothingWritten	ASSUMED report-save-nested-items-top-empty (corpus PR 1717, WrSaveAsNestedNoRows.al:963)
+NBR RdlcNoRows_WordBoolean::RdlcNoRows_WordBoolean_TrueNothingWritten	ASSUMED report-save-nested-items-top-empty (corpus PR 1717, WrSaveAsNestedNoRows.al:977)
+NBR RdlcNoRows_WordStatement::RdlcNoRows_WordStatement_NothingWritten	ASSUMED report-save-nested-items-top-empty (corpus PR 1717, WrSaveAsNestedNoRows.al:994)

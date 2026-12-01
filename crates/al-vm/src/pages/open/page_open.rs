@@ -419,6 +419,8 @@ impl Session {
         // writes, counts and steps to) is not pinned: refused (docs/probes-needed.md).
         // A record keyed on a row-dependent FlowField: refused (`page_record_refusal`).
         self.page_record_refusal(st, record.as_ref(), has_source)?;
+        note_handed_primary(st, record.as_ref());
+
         if let (Some(r), true) = (&record, has_source) {
             let rec = self.page_rec(st);
             let src = r.borrow();
@@ -485,7 +487,7 @@ impl Session {
             }
             self.set_view_in(&rec, &table, &view, Some(2), sub_view.is_some(), false, false)?;
             merge_view_filters(&mut rec.borrow_mut(), &enum_consts, kept);
-            self.mark_page_view(st, test_open && record.is_none() && sub_view.is_none(), &rec);
+            self.mark_page_view(st, (test_open, record.is_some(), sub_view.is_some()), &rec);
         }
         // A repeater with ShowAsTree over an IndentationColumn that is a field but not an Integer field is not pinned. One over a page
         // variable is refused when the TestPage moves between its rows (`tree_over_variable`). The cut itself is made after
@@ -600,6 +602,7 @@ impl Session {
             }
             self.page_event(st, "onopenpageevent", None, None)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
+            crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
             if unattended {
                 return Ok(());
             }
@@ -1662,6 +1665,17 @@ fn measured_first_open(s: &crate::pages::PageState) -> bool {
         && calls.next() == Some(&TestCall::Page(PageMethod::Close))
         && calls.next() == Some(&TestCall::Page(PageMethod::OpenEdit))
         && calls.next().is_none()
+}
+
+/// Notes whether a record handed to page `st` at its open is in the primary key, ascending, with no ad hoc sort order, as
+/// the cells of ListNewLineExtraCodeCodedSortedView.al hand theirs (`PageState::open_handed_primary`, read by
+/// `coded_view_sorted`); a record handed descending keeps main's way (review of al-runner PR 9610, 11:38Z; the neighbor
+/// NewLine_ViewSortedRecordHandedDescending).
+fn note_handed_primary(st: &St, record: Option<&Rec>) {
+    st.borrow_mut().open_handed_primary = record.is_some_and(|r| {
+        let r = r.borrow();
+        r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
+    });
 }
 
 #[cfg(test)]

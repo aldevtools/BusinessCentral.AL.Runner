@@ -6,8 +6,8 @@
 //! the OnAfterInsertEvent of its table, and GetModuleInfo(B) was false; during B's install A's and B's ran, the main app's did
 //! not; at test time all of them ran.
 //!
-//! Two apps with no dependency path between them have no known install order: an event raised in one's install code that
-//! the other subscribes to is refused (the test that reads what that install code wrote is not run).
+//! Two apps with no dependency path between them install in the order of the sort of the run's list (ADR-082 decision
+//! 2): the one listed first is installed while the other installs.
 
 mod install_order_apps;
 
@@ -25,272 +25,131 @@ fn at_test_time_every_subscriber_runs() {
     assert_eq!(outcome(ordered(), "AtTestTimeAllSubscribersRun"), Outcome::Pass);
 }
 
-/// C and B do not depend on each other. During B's install, C's subscriber to A's event runs only if C installs first:
-/// that order is not known, so what B's install code wrote is not read.
+/// C and B do not depend on each other. Listed before B, C installs before it: during B's install C's subscriber to A's
+/// event runs (ADR-082 decision 2, the order of the sort: A, C, B, main). Listed after B, it does not
+/// (`install_order_listed.rs`).
 #[test]
-fn a_subscriber_of_an_app_with_no_order_to_the_installing_app_is_refused() {
-    match outcome(with_c(), "InstallSeesOnlyAppsInstalledBefore") {
-        Outcome::NotRun(why) => assert!(why.contains("install order"), "{why}"),
-        other => panic!("expected not run, got {other:?}"),
-    }
-}
-
-/// The refusal names the subscriber and what its trial run showed (al-vm `order_trial.rs`): C's subscriber writes table
-/// Log. An outside suite saw only the event and the app (al-runner issue 6924) and could not tell what to change.
-#[test]
-fn the_install_order_refusal_names_the_subscriber_and_what_its_trial_showed() {
-    match outcome(with_c(), "InstallSeesOnlyAppsInstalledBefore") {
-        Outcome::NotRun(why) => {
-            assert!(
-                why.contains(
-                    "event onphase: subscriber codeunit \"CSubs\".OnPhase in app app 3, which has no dependency path to \
-                     the app that installs; the install order of the two is not known; running it once showed: it writes Log"
-                ),
-                "{why}"
-            );
-        }
-        other => panic!("expected not run, got {other:?}"),
-    }
-}
-
-/// A trial run that stopped on an error: the refusal names the error text it stopped on.
-#[test]
-fn the_install_order_refusal_names_the_error_the_trial_stopped_on() {
-    const C_ERRS: &str = r#"
-codeunit 63000 CSubs
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::Events, 'OnPhase', '', false, false)]
-    local procedure OnPhase(Phase: Text)
-    begin
-        Error('C stops here');
-    end;
-}
-"#;
-    let mut apps = with_c();
-    apps[2] = app(C_ID, &[A_ID], C_ERRS);
-    match outcome(apps, "InstallSeesOnlyAppsInstalledBefore") {
-        Outcome::NotRun(why) => {
-            assert!(
-                why.contains("running it once showed: it stopped with an error or a refusal (C stops here)"),
-                "{why}"
-            )
-        }
-        other => panic!("expected not run, got {other:?}"),
-    }
-}
-
-/// A trial run that entered several codeunits of other apps that hold state names the one with the lowest object index,
-/// the same in every run (the reason gates compare it across processes).
-#[test]
-fn the_trial_names_the_first_stateful_codeunit_by_object_index() {
-    const A_STATE: &str = r#"
-codeunit 61010 S1 { var N: Integer; procedure Touch() begin N += 1; end; }
-codeunit 61011 S2 { var N: Integer; procedure Touch() begin N += 1; end; }
-codeunit 61012 S3 { var N: Integer; procedure Touch() begin N += 1; end; }
-codeunit 61013 S4 { var N: Integer; procedure Touch() begin N += 1; end; }
-"#;
-    const C_STATE: &str = r#"
-codeunit 63000 CSubs
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::Events, 'OnPhase', '', false, false)]
-    local procedure OnPhase(Phase: Text)
-    var
-        S1: Codeunit S1;
-        S2: Codeunit S2;
-        S3: Codeunit S3;
-        S4: Codeunit S4;
-    begin
-        S4.Touch();
-        S3.Touch();
-        S2.Touch();
-        S1.Touch();
-    end;
-}
-"#;
-    for _ in 0..3 {
-        let mut apps = with_c();
-        apps[0] = app(A_ID, &[], &format!("{A}{A_STATE}"));
-        apps[2] = app(C_ID, &[A_ID], C_STATE);
-        match outcome(apps, "InstallSeesOnlyAppsInstalledBefore") {
-            Outcome::NotRun(why) => assert!(
-                why.contains("running it once showed: it enters S1, which holds state"),
-                "{why}"
-            ),
-            other => panic!("expected not run, got {other:?}"),
-        }
-    }
-}
-
-/// The refusal at pick time (no trial run): C's subscriber, run under watch, raises an event that D handles, and D's
-/// order is not known either. D is refused when it is picked, and C's trial shows that refusal.
-#[test]
-fn a_refusal_at_pick_time_shows_in_the_trial_reason_of_the_outer_subscriber() {
-    const D_ID: &str = "55555555-5555-5555-5555-555555555555";
-    const C_RAISES: &str = r#"
-codeunit 63000 CSubs
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::Events, 'OnPhase', '', false, false)]
-    local procedure OnPhase(Phase: Text)
-    begin
-        OnCPhase(Phase);
-    end;
-
-    [IntegrationEvent(false, false)]
-    local procedure OnCPhase(Phase: Text)
-    begin
-    end;
-}
-"#;
-    const D: &str = r#"
-codeunit 65000 DSubs
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::CSubs, 'OnCPhase', '', false, false)]
-    local procedure OnCPhase(Phase: Text)
-    var
-        E: Codeunit Events;
-    begin
-        E.Log('D-sub|' + Phase);
-    end;
-}
-"#;
+fn an_unrelated_app_listed_earlier_is_installed_while_the_later_one_installs() {
     let apps = vec![
         app(A_ID, &[], A),
+        app(C_ID, &[A_ID], C),
         app(B_ID, &[A_ID], B),
-        app(C_ID, &[A_ID], C_RAISES),
-        app(D_ID, &[A_ID, C_ID], D),
-        app(MAIN_ID, &[A_ID, B_ID, C_ID, D_ID], MAIN),
+        app(MAIN_ID, &[A_ID, B_ID, C_ID], MAIN),
     ];
-    match outcome(apps, "InstallSeesOnlyAppsInstalledBefore") {
-        Outcome::NotRun(why) => {
-            assert!(
-                why.contains(
-                    "event onphase: subscriber codeunit \"CSubs\".OnPhase in app app 3, which has no dependency path to the \
-                     app that installs; the install order of the two is not known; running it once showed: it stopped with \
-                     an error or a refusal (event oncphase: subscriber codeunit \"DSubs\".OnCPhase in app app 5, which has no \
-                     dependency path to the app that installs; the install order of the two is not known)"
-                ),
-                "{why}"
-            );
-            assert_eq!(why.matches("running it once showed").count(), 1, "{why}");
-        }
-        other => panic!("expected not run, got {other:?}"),
-    }
+    assert_eq!(outcome(apps, "UnrelatedAppListedEarlierIsInstalled"), Outcome::Pass);
 }
 
-/// When the tables install code writes are not known, the trial reason names the install routine that holds a RecordRef
-/// or a DataTransfer (al-testrun `install.rs`, `tables_install_code_of_may_write`).
+/// The table extension of an app with no dependency path to the installing app is active exactly when its app is listed
+/// before it (ADR-082 decision 2; main refused the trigger as "install order not known").
 #[test]
-fn the_trial_names_the_install_routine_that_makes_the_written_tables_unknown() {
-    const B_RECREF: &str = r#"
-codeunit 62001 BInstall
+fn an_unrelated_table_extension_listed_earlier_is_active_while_the_later_app_installs() {
+    const EXT: &str = r#"
+tableextension 63100 ProbeExt extends Probe
 {
-    Subtype = Install;
-
-    trigger OnInstallAppPerCompany()
-    var
-        E: Codeunit Events;
-        RR: RecordRef;
-    begin
-        E.Raise('b-install');
-    end;
-}
-"#;
-    const C_READS: &str = r#"
-codeunit 63000 CSubs
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::Events, 'OnPhase', '', false, false)]
-    local procedure OnPhase(Phase: Text)
-    var
-        P: Record Probe;
-    begin
-        if P.FindFirst() then;
-    end;
-}
-"#;
-    let mut apps = with_c();
-    apps[1] = app(B_ID, &[A_ID], B_RECREF);
-    apps[2] = app(C_ID, &[A_ID], C_READS);
-    match outcome(apps, "InstallSeesOnlyAppsInstalledBefore") {
-        Outcome::NotRun(why) => assert!(
-            why.contains(
-                "running it once showed: it reads a table and the tables install code writes are not known (codeunit \
-                 \"BInstall\".OnInstallAppPerCompany holds a RecordRef or a DataTransfer)"
-            ),
-            "{why}"
-        ),
-        other => panic!("expected not run, got {other:?}"),
-    }
-}
-
-/// A Company Triggers subscriber of an app with no dependency path to the installing app: the same sentence and the same
-/// subscriber name as an event subscriber (al-vm `order_trial.rs`, `order_unknown_refusal`).
-#[test]
-fn the_company_triggers_refusal_names_the_subscriber_like_the_event_refusal() {
-    const C_OPEN: &str = r#"
-codeunit 63000 CSubs
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
-    local procedure OnOpen()
+    trigger OnAfterInsert()
     var
         E: Codeunit Events;
     begin
-        E.Log('C-open');
+        E.Log('C-ext|' + Rec.K);
     end;
 }
 "#;
-    let mut apps = with_c();
-    apps[2] = app(C_ID, &[A_ID], C_OPEN);
-    match outcome(apps, "InstallSeesOnlyAppsInstalledBefore") {
-        Outcome::NotRun(why) => assert!(
-            why.contains(
-                "Company Triggers subscriber codeunit \"CSubs\".OnOpen in app app 3, which has no dependency path to the \
-                 app that installs; the install order of the two is not known"
-            ),
-            "{why}"
-        ),
-        other => panic!("expected not run, got {other:?}"),
-    }
+    let with_ext = |c_first: bool| {
+        let c = app(C_ID, &[A_ID], &format!("{C}{EXT}"));
+        let mut apps = vec![app(A_ID, &[], A), app(B_ID, &[A_ID], B)];
+        apps.insert(if c_first { 1 } else { 2 }, c);
+        apps.push(app(MAIN_ID, &[A_ID, B_ID, C_ID], MAIN));
+        apps
+    };
+    assert_eq!(
+        outcome(with_ext(true), "UnrelatedExtensionListedEarlierRan"),
+        Outcome::Pass
+    );
+    assert_eq!(
+        outcome(with_ext(false), "UnrelatedExtensionListedLaterDidNotRun"),
+        Outcome::Pass
+    );
 }
 
-/// A table extension of an app with no dependency path to the installing app: the same sentence.
+/// The apps of the reverse-variant tests: C and B do not depend on each other, C is listed before B.
+fn c_before_b() -> Vec<al_sema::workspace::AppSource> {
+    vec![
+        app(A_ID, &[], A),
+        app(C_ID, &[A_ID], C),
+        app(B_ID, &[A_ID], B),
+        app(MAIN_ID, &[A_ID, B_ID, C_ID], MAIN),
+    ]
+}
+
+/// Runs the apps of [`c_before_b`] (publisher `publisher`, `None`: no manifest, so Microsoft's) in the base variant and
+/// in `order.installs=reverse`.
+fn base_and_reverse(publisher: Option<&str>) -> Vec<CorpusRuntime> {
+    use al_testrun::stability::{MethodOrder, Perturb};
+    let manifests: Vec<al_testrun::runtime::Manifest> = publisher
+        .map(|p| {
+            vec![
+                al_testrun::runtime::Manifest {
+                    publisher: p.into(),
+                    ..Default::default()
+                };
+                4
+            ]
+        })
+        .unwrap_or_default();
+    let perturbs = [
+        Perturb::default(),
+        Perturb {
+            install_order: MethodOrder::Reverse,
+            ..Default::default()
+        },
+    ];
+    CorpusRuntime::try_run_variants(
+        c_before_b(),
+        vec![al_sema::AppKind::Workspace; 4],
+        &manifests,
+        &Default::default(),
+        None,
+        Default::default(),
+        &[al_testrun::runtime::SuiteRun::everything()],
+        &Default::default(),
+        &perturbs,
+        |_| {},
+    )
+    .expect("the run starts")
+}
+
+fn of(rt: &CorpusRuntime, test: &str) -> Outcome {
+    rt.first_outcome(&CaseId {
+        codeunit: 64001,
+        name: test.into(),
+    })
+}
+
+/// The stability variant `order.installs=reverse` (ADR-082 decision 3) installs the partner apps C and B the other way:
+/// C, listed before B, installs after it there, so the test that needs C installed during B's install passes in the base
+/// variant and fails in the reversed one. Dependency order stays (A first, main last).
 #[test]
-fn the_table_extension_refusal_uses_the_same_sentence() {
-    const B_INSERTS: &str = r#"
-codeunit 62001 BInstall
-{
-    Subtype = Install;
+fn the_reversed_install_order_variant_flips_a_test_that_needs_the_listed_order() {
+    let runs = base_and_reverse(Some("Partner"));
+    assert_eq!(of(&runs[0], "UnrelatedAppListedEarlierIsInstalled"), Outcome::Pass);
+    assert!(
+        matches!(of(&runs[1], "UnrelatedAppListedEarlierIsInstalled"), Outcome::Fail(_)),
+        "{:?}",
+        of(&runs[1], "UnrelatedAppListedEarlierIsInstalled")
+    );
+    assert_eq!(of(&runs[1], "AtTestTimeAllSubscribersRun"), Outcome::Pass);
+}
 
-    trigger OnInstallAppPerCompany()
-    var
-        P: Record Probe;
-    begin
-        P.K := 'b-install';
-        if P.Insert(true) then;
-    end;
-}
-"#;
-    const C_EXT: &str = r#"
-tableextension 63001 CExt extends Probe
-{
-    trigger OnBeforeInsert()
-    begin
-        Rec.K := CopyStr(Rec.K + '+C', 1, MaxStrLen(Rec.K));
-    end;
-}
-"#;
-    let mut apps = with_c();
-    apps[1] = app(B_ID, &[A_ID], B_INSERTS);
-    apps[2] = app(C_ID, &[A_ID], C_EXT);
-    match outcome(apps, "InstallSeesOnlyAppsInstalledBefore") {
-        Outcome::NotRun(why) => assert!(
-            why.contains(
-                "OnBeforeInsert of table Probe: tableextension \"CExt\" in app app 3, which has no dependency path to the \
-                 app that installs; the install order of the two is not known"
-            ),
-            "{why}"
-        ),
-        other => panic!("expected not run, got {other:?}"),
-    }
+/// Microsoft's apps keep the declared order in `order.installs=reverse` (ADR-082 decision 3): a partner pipeline does not
+/// order them. The variant cannot change anything here, so it is not run again: it reuses the base variant's results and
+/// spends no time.
+#[test]
+fn the_reversed_install_order_variant_keeps_microsofts_apps_and_is_not_run_again() {
+    let runs = base_and_reverse(None);
+    assert_eq!(of(&runs[0], "UnrelatedAppListedEarlierIsInstalled"), Outcome::Pass);
+    assert_eq!(of(&runs[1], "UnrelatedAppListedEarlierIsInstalled"), Outcome::Pass);
+    assert_eq!(runs[1].phases.tests, std::time::Duration::ZERO);
+    assert_eq!(runs[1].phases.baseline, std::time::Duration::ZERO);
 }
 
 /// The dependency apps install one at a time too: during A's install B's subscribers do not run, during B's they do.

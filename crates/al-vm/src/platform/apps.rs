@@ -76,10 +76,9 @@ pub(super) fn nav_app_installed_app_rows(p: &Providers, t: &TableDef) -> Vec<Ent
         // While an app installs, the apps its install has not reached and its own app have no row
         // (record/lt-r7142-installed-app/R7169DepInstallPublishedAs.al:36-45 `install_own` = `no row`, the install-time filter counts).
         .filter(|(i, _)| !view.not_installed.contains(&(*i as u32)) && view.installing != Some(*i as u32))
-        .map(|(i, a)| (view.order_unknown.contains(&(i as u32)), a))
         // The platform's System app has no row (record/table-properties/Y12PublishedAs.al:41, :46 `no row`).
         .filter(|(_, a)| !a.id.eq_ignore_ascii_case(super::objects::al_sema_platform_app_id()))
-        .filter_map(|(order_unknown, a)| {
+        .filter_map(|(_, a)| {
             let id = al_builtins::ops::parse_guid(&a.id)?;
             let mut r = blank(t);
             r[pos(t, 1)] = Value::Guid(id);
@@ -108,13 +107,6 @@ pub(super) fn nav_app_installed_app_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             // "Published As" follows how the app was published ([`route`]).
             let (route, assumed) = route(a, global);
             r[pos(t, 16)] = super::option(t, 16, route.published_as());
-            if order_unknown {
-                let why = format!(
-                    "app '{}': whether BC has installed it while the app whose install runs installs is not known (no dependency path between them)",
-                    a.name
-                );
-                return Some(Entry::poisoned(r, why));
-            }
             let entry = Entry::ok(r);
             Some(match assumed {
                 Some(x) => entry.assuming(x),
@@ -187,11 +179,7 @@ pub(super) fn published_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             // The columns the row fills above, and those whose default the corpus pins for every app (13, 30, 31). The others (Brief, the links, Blob, the source and build columns of
             // Y48PublishedApplication.al) are filled for the Application row only: here unknown, a read is refused.
             const SERVED: [u32; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 15, 20, 30, 31];
-            for f in &t.fields {
-                if f.stored && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE && !SERVED.contains(&f.id) {
-                    r[pos(t, f.id)] = super::unknown(t, f.id, &format!("app '{}'", a.name));
-                }
-            }
+            super::unknown_unmeasured(t, &mut r, &SERVED, &format!("app '{}'", a.name));
             let entry = Entry::ok(r);
             Some(match (assumed, logo_assumed) {
                 (Some(x), _) => entry.assuming(x),

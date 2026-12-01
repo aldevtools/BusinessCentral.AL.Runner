@@ -360,9 +360,6 @@ fn gives_way(o: &ObjectHead) -> bool {
     })
 }
 
-/// The one id the objects of a name stand for: the stubs give way to the live objects, and objects of one id are one
-/// object to a grant, which is keyed on (object type, id) (al-runner issue 6716: Base Application 29's moved table 231
-/// "Reason Code" and Business Foundation's). `None` for no object, `Err` for two ids.
 /// Per app index: the app indexes it sees, itself and its dependencies (transitively, by app id), and the platform's own app.
 fn sees(apps: &[al_ir::AppInfo]) -> Vec<Vec<bool>> {
     let index = |id: &str| apps.iter().position(|a| a.id.eq_ignore_ascii_case(id));
@@ -391,6 +388,9 @@ fn sees(apps: &[al_ir::AppInfo]) -> Vec<Vec<bool>> {
         .collect()
 }
 
+/// The one id the objects of a name stand for: the stubs give way to the live objects, and objects of one id are one
+/// object to a grant, which is keyed on (object type, id) (al-runner issue 6716: Base Application 29's moved table 231
+/// "Reason Code" and Business Foundation's). `None` for no object, `Err` for two ids.
 fn one_id(found: &[(u32, bool)]) -> Option<Result<u32, ()>> {
     let live = found.iter().any(|&(_, stub)| !stub);
     let mut ids = found.iter().filter(|&&(_, stub)| !live || !stub).map(|&(id, _)| id);
@@ -568,10 +568,15 @@ fn is_platform<O: ObjectInfo + ?Sized>(o: &O) -> bool {
     o.id().is_some_and(|id| id >= 2_000_000_000)
 }
 
+/// The package id AllObj reports for a platform object (ids from 2000000000).
+fn platform_package() -> [u8; 16] {
+    ids::package_id([0x70; 16])
+}
+
 /// The package id AllObj reports for `o`: the owning app's, or the platform's own for a platform object.
 fn package_of<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> [u8; 16] {
     if is_platform(o) {
-        ids::package_id([0x70; 16])
+        platform_package()
     } else {
         ids::package_id(c.owner(o))
     }

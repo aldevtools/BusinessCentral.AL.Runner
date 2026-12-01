@@ -40,8 +40,6 @@ pub(crate) struct RootRun<'a> {
     pub ran: usize,
     pub steps_built: usize,
     pub step_failed: bool,
-    /// Tables whose rows depend on the install order of partner apps, and why (`install_orders.rs`).
-    pub refused: Vec<al_vm::SkippedInstall>,
     /// The app whose install session holds a language or WorkDate the runner does not know, and why
     /// (`stopped_state::roll_back_stopped_install`): its later install roots are not run.
     pub unknown_session: Option<(u32, String)>,
@@ -222,7 +220,7 @@ impl RootRun<'_> {
             al_vm::group1_sessions::Group1InstallShape::Off
         });
         session.set_install_without_client(true);
-        let open = crate::install::company_open(self.lowered, session, skipped, true, true);
+        let open = crate::install::company_open(self.lowered, session, skipped, true);
         session.set_install_without_client(false);
         session.end_group1_install_routine(open.is_ok());
         session.set_group1_install_shape(al_vm::group1_sessions::Group1InstallShape::Off);
@@ -323,7 +321,7 @@ impl RootRun<'_> {
             let open = if partner {
                 self.open_company(session, &skipped, company == self.company_name)
             } else {
-                crate::install::company_open(self.lowered, session, &skipped, true, false)
+                crate::install::company_open(self.lowered, session, &skipped, true)
             };
             match open {
                 Ok(()) => {
@@ -415,41 +413,13 @@ pub(crate) struct DependencyInstalls<'r, 'a> {
 }
 
 impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
-    type Mark = (usize, usize, usize, usize, Option<(u32, String)>);
-
-    fn mark(&self) -> Self::Mark {
-        (
-            self.run.notes.len(),
-            self.run.stopped.len(),
-            self.run.ran,
-            self.run.refused.len(),
-            self.run.unknown_session.clone(),
-        )
-    }
-
-    fn rewind(&mut self, m: &Self::Mark) {
-        self.run.notes.truncate(m.0);
-        self.run.stopped.truncate(m.1);
-        self.run.ran = m.2;
-        self.run.refused.truncate(m.3);
-        self.run.unknown_session = m.4.clone();
-    }
-
     fn install(&mut self, session: &mut Session, app: u32) {
-        // Each install of an app, in every order tried, is an install session of its own.
+        // Each install of an app is an install session of its own.
         self.run.install_app = None;
         let roots: Vec<_> = (self.from..self.to)
             .filter(|&k| self.run.lowered.program.objects[self.run.roots[k].0].app == app)
             .collect();
         self.run.run_app(session, &roots, true);
-    }
-
-    fn refuse(&mut self, tables: BTreeSet<u32>, why: String) {
-        self.run.refused.push(al_vm::SkippedInstall::new(tables, why));
-    }
-
-    fn note(&mut self, line: String) {
-        self.run.notes.push(line);
     }
 }
 

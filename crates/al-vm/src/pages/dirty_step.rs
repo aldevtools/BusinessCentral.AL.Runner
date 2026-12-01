@@ -397,6 +397,7 @@ impl Session {
             ControlTarget::Control(i) => Some(i),
             _ => None,
         };
+        self.coded_expressions_true(st, control, call)?;
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.

@@ -16,7 +16,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{RecordState, RtType, Value};
-use al_data::TableDef;
+use al_data::{Store as _, TableDef};
 use al_ir as ir;
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -354,15 +354,7 @@ impl Session {
                 },
             });
         }
-        self.crm_source_refused(&related, "the TableRelation check")?;
-        let company = rec.borrow().company.clone();
-        self.note_indirect_read_of_queue(
-            related.object as usize,
-            company.as_deref(),
-            false,
-            "the TableRelation check",
-        )?;
-        let cx = self.cx_for(rec, &related)?;
+        let cx = self.relation_read_cx(Some(rec), &related)?;
         let found = if flow_field_filters.is_empty() {
             self.store
                 .exists(&cx, &related, &filters)
@@ -391,6 +383,71 @@ impl Session {
             call_stack: String::new(),
             ..Default::default()
         })))
+    }
+
+    /// The access context of a TableRelation check's read of `related`, for the company of `rec` (`None`: the session's):
+    /// a CRM source is refused and the rows an insert queue holds for that table are sent first.
+    fn relation_read_cx(&mut self, rec: Option<&Rec>, related: &TableDef) -> Result<al_data::AccessContext, Signal> {
+        self.crm_source_refused(related, "the TableRelation check")?;
+        let company = rec.and_then(|r| r.borrow().company.clone());
+        self.note_indirect_read_of_queue(
+            related.object as usize,
+            company.as_deref(),
+            false,
+            "the TableRelation check",
+        )?;
+        match rec {
+            Some(rec) => self.cx_for(rec, related),
+            None => Ok(self.cx.clone()),
+        }
+    }
+
+    /// Whether `related` holds a row that passes `filters`, read as a TableRelation check reads it (`relation_read_cx`).
+    pub(crate) fn related_exists(
+        &mut self,
+        rec: Option<&Rec>,
+        related: &TableDef,
+        filters: &[FieldFilter],
+    ) -> Result<bool, Signal> {
+        let cx = self.relation_read_cx(rec, related)?;
+        self.store
+            .exists(&cx, related, filters)
+            .map_err(|e| Signal::unsupported(format!("{e}")))
+    }
+
+    /// The first row of `related` in primary key order that passes `filters` and that `take` accepts, read as a TableRelation
+    /// check reads it (`relation_read_cx`): `take` answers `Some(true)` to take the row, `Some(false)` to stop without one, and
+    /// `None` to read the next row. A TestPage entry into a control related to a table completes the typed key with it
+    /// (`pages/relation_text_entry.rs`).
+    pub(crate) fn related_find(
+        &mut self,
+        rec: Option<&Rec>,
+        related: &TableDef,
+        filters: &[FieldFilter],
+        mut take: impl FnMut(&[Value]) -> Option<bool>,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        let cx = self.relation_read_cx(rec, related)?;
+        let mut after: Option<Vec<Value>> = None;
+        loop {
+            let scan = al_data::Scan {
+                key: 0,
+                filters,
+                ascending: true,
+                after: after.as_deref(),
+            };
+            let Some(row) = self
+                .store
+                .next(&cx, related, &scan)
+                .map_err(|e| Signal::unsupported(format!("store error {e}")))?
+            else {
+                return Ok(None);
+            };
+            match take(&row) {
+                Some(true) => return Ok(Some(row.to_vec())),
+                Some(false) => return Ok(None),
+                None => after = Some(al_data::position(related, 0, &row)),
+            }
+        }
     }
 
     /// A source FlowFilter with a default buffer contributes no condition when unset

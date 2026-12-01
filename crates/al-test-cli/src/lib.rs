@@ -12,6 +12,8 @@ static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 pub mod args;
 pub mod awaiting;
+pub mod awaiting_pending;
+pub mod awaiting_remove;
 pub mod base_oracle;
 pub mod behavior_coverage;
 pub mod cell_report;
@@ -29,6 +31,7 @@ pub mod mnc;
 pub mod not_passing;
 pub mod oracle;
 pub mod output;
+pub mod pass_loss;
 pub mod pin;
 pub mod platform_columns;
 pub mod refusal_keys;

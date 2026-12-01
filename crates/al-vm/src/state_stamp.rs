@@ -65,6 +65,9 @@ impl Session {
     }
 }
 
+/// [`Session::random_state`].
+pub(crate) type RandomState = (bool, i32, u64, String);
+
 /// What a run of code left in the session besides the database rows, wider than [`StateStamp`]: also the SingleInstance
 /// codeunits and their globals, the manual event bindings, the `Random` sequence and the filters in filter group 1 (al-testrun
 /// `partner_login.rs` compares it before and after the partner dependency apps' login subscribers ran in the test session).
@@ -75,7 +78,7 @@ pub struct LeftStamp {
     bindings: Vec<usize>,
     /// `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence itself (`rng`): a `Randomize(n)`
     /// restarts it without a draw and moves no counter after an earlier one (review of PR 9620, round 4).
-    random: (bool, i32, u64, String),
+    random: RandomState,
     group1: BTreeMap<u32, String>,
 }
 
@@ -236,14 +239,20 @@ impl Session {
             state: self.state_stamp(),
             singles,
             bindings: self.bound_subscriptions(),
-            random: (
-                self.randomized_with_seed,
-                self.unseeded_randomizes,
-                self.random_draws,
-                content(&self.rng),
-            ),
+            random: self.random_state(),
             group1,
         }
+    }
+
+    /// The `Random` state AL code can see: `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence
+    /// itself (`rng`). Read by [`LeftStamp`].
+    pub(crate) fn random_state(&self) -> RandomState {
+        (
+            self.randomized_with_seed,
+            self.unseeded_randomizes,
+            self.random_draws,
+            content(&self.rng),
+        )
     }
 
     /// Each SingleInstance codeunit's instance as a [`LeftStamp`] holds it; with `only` (codeunit -> globals), of those
@@ -475,8 +484,7 @@ impl Session {
         // A clone drops the table's number, the own read, the rolled read, the probed source and the table globals (checked
         // above): what is left is the rest of the record state, field values and view included.
         let rest = |r: &RecordState| {
-            let mut c = r.clone();
-            c.temp_id = None;
+            let mut c = crate::state_render::compared(r);
             c.probed_source = Default::default();
             content(&c)
         };

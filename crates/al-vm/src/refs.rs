@@ -1400,6 +1400,11 @@ impl Session {
     /// `RecordRef.SetTable(Rec [, ShareTable])` and `RecordRef.SetTable(Variant)`; after it, whatever it gave, the record of the
     /// RecordRef is a GetTable copy no longer (`blob_transfer::recordref_set_table_ran`).
     fn rr_set_table(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
+        // FieldRef.Value and FieldRef.Validate write the RecordRef's GetTable copy (`gettable_record_copy`), which no mark
+        // names (`Consistent` is a Record method); their write reaches a record variable here.
+        if let Some(Value::Record(dst)) = args.first() {
+            self.note_write_after_consistent(dst, crate::consistent_marks::BufferWrite::Other);
+        }
         let done = self.rr_set_table_into(rec, lib, args);
         crate::blob_transfer::recordref_set_table_ran(rec);
         // A key moved this way is no cell of TempBlobEmptyInsertShare.al (`temp_blob_share::measured_detach`).
@@ -2247,11 +2252,12 @@ fn variant_record_into_ref(lib: &Lib, src: &Rc<RefCell<RecordState>>) -> Result<
 /// The record a RecordRef takes in `RecordRef.GetTable`, from a Record, a Variant that holds one or a RecordRef: every GetTable
 /// copy is made here. Refused while the source carries a mark whose buffer or view must not be copied
 /// (`records.rs` `copy_refused_mark`, the same rule as an assignment and `Copy`); the mark of a by-value copy whose view is not
-/// pinned goes with the copy (`records/by_value_view.rs` `by_value_ref_runs` reads it).
+/// pinned goes with the copy (`records/by_value_view.rs` `by_value_view_into_ref`).
 pub(crate) fn gettable_record_copy(src: &Rc<RefCell<RecordState>>) -> Result<RecordState, Signal> {
     if let Some(why) = crate::records::copy_refused_mark(src) {
         return unsupported(format!("RecordRef.GetTable of a record: {why}"));
     }
+    crate::Session::by_value_view_into_ref(src);
     let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
     // The ref takes the version as the record had it, carried by the clone
     // (record/crud/TestRecordFailedInsertMovedKey.al:907 R10).

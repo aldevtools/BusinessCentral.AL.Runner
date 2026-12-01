@@ -176,11 +176,15 @@ impl Session {
     /// stream wrote since stays an unloaded Blob with its bytes, marked `never_loaded_insert`. Right after the Rename
     /// it answers HasValue Yes, reads empty and gives its Length; CalcFields loads it empty
     /// (BlobInsertUnloadedTemp.al:110, :151). After a new key and Insert, or after a Modify, the row answers HasValue
-    /// Yes before CalcFields and No and empty after it, and the record reads empty (BlobInsertUnloadedOrigin.al T1, T2; BlobInsertUnloadedTemp.al :174 FindFirst,
-    /// :195 FindSet and Next, :362 FindLast, :383, :404, :425 Find, :264 and :447 GetBySystemId; corpus pull request
-    /// 1676, open, BlobInsertUnloadedTempReads.al T1_FindLess, T1_FindGreater, T1_NextWithoutFindSet,
-    /// T1_RecordRefFindFirst, T1_RecordRefGet). Not measured, and served the same: Find('=') without a key, FindSet
-    /// without Next, and RecordRef reads other than FindFirst or Get by RecordId.
+    /// Yes before CalcFields and No and empty after it, and the record reads empty (BlobInsertUnloadedOrigin.al T1, T2;
+    /// BlobInsertUnloadedTemp.al :174 FindFirst, :195 FindSet and Next, :362 FindLast, :383, :404, :425 Find, :264, :447
+    /// and :217 GetBySystemId, the last of the null Guid through assumption `temp-getbysystemid-null-first-row`;
+    /// BlobInsertUnloadedTempReads.al T1_FindLess, T1_FindGreater, T1_NextWithoutFindSet,
+    /// T1_RecordRefFindFirst, T1_RecordRefGet, T1_FindEqualsKeyNotSet, T1_FindSetNoNext, T1_RecordRefFindSet; the
+    /// record's own Blob right after the Rename: R1_FindSetNext, R1_FindLast, R1_FindLess, R1_FindGreater,
+    /// R1_NextWithoutFindSet, R1_GetBySystemIdGiven, R1_RecordRefFindFirst, R1_RecordRefGet). Measured: every temporary
+    /// read in the T1 and R1d forms; the R1 form after Get and FindFirst (BlobInsertUnloadedTemp.al) and the eight
+    /// reads above.
     pub(crate) fn renamed_blob(&mut self, old: &[Value], t: &TableDef, i: usize) -> Value {
         match &old[i] {
             Value::Blob(b) if Self::unloaded_content(&old[i]) && b.borrow().temp_row => {
@@ -198,9 +202,12 @@ impl Session {
 
     /// The Blob the renamed row of a temporary record stores, from the record's Blob `b` before the Rename: its copy,
     /// as before. A Blob a temporary read handed out unloaded is marked `never_loaded_insert`, so the renamed row
-    /// answers HasValue Yes until CalcFields loads it empty (BlobInsertUnloadedTemp.al:478, after Get; corpus pull request
-    /// 1676, open, BlobInsertUnloadedTempReads.al R1d_FindFirst, R1d_FindSetNext, R1d_FindLast and R1d_GetBySystemIdGiven,
-    /// after the other reads).
+    /// answers HasValue Yes until CalcFields loads it empty (BlobInsertUnloadedTemp.al:478, after Get;
+    /// BlobInsertUnloadedTempReads.al R1d_FindFirst, R1d_FindSetNext, R1d_FindLast, R1d_GetBySystemIdGiven,
+    /// R1d_FindMinus, R1d_FindPlus, R1d_FindEquals, R1d_FindLess, R1d_FindGreater, R1d_NextWithoutFindSet,
+    /// R1d_RecordRefFindFirst, R1d_RecordRefGet, R1d_FindEqualsKeyNotSet, R1d_FindSetNoNext and R1d_RecordRefFindSet,
+    /// after the other reads; R1d_GetBySystemIdNull after GetBySystemId of the null Guid, which reads the first row
+    /// through assumption `temp-getbysystemid-null-first-row`).
     pub(crate) fn renamed_row_blob(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
         let kept = al_builtins::stream::copy_blob(b, false);
         if b.borrow().temp_row && Self::unloaded_content(&Value::Blob(b.clone())) {

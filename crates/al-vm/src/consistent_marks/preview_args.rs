@@ -1,0 +1,466 @@
+//! How a guarded `Codeunit.Run` ends while `Record.Consistent(false)` marks are held, in the shapes of the posting preview
+//! and of a document's Post action: the cells of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al, codeunit 88466
+//! "GRV Tests"; not yet in the pinned corpus), run through the assumption `guarded-run-consistent-preview`. Every cell
+//! returns false with the inner error, and the marks set inside the run are gone. Every other shape gets `false`, and the
+//! caller keeps main's result.
+//!
+//! Entry point: `Session::preview_run_end` (by `Session::guarded_run_end_marks`).
+
+use super::page_args::ArgFields;
+use super::page_view::PageRecFacts;
+use super::posting_entry::PostingEntry;
+use super::set_site::Setters;
+use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, OtherUse, RunArg, RunEnd, RunStart};
+use crate::Session;
+use crate::transactions::CommitBehavior;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::value::{PageViewOpen, RecordState, RtType, Value};
+use std::rc::Weak;
+
+/// The record argument shapes of the cells. Each is a database record in filter group 0, without marked rows or MarkedOnly.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum PreviewArg {
+    /// The filters of the Rec of a Document page on a table whose primary key is an Enum field then a Code field (`GRV D`,
+    /// :187-:244; the page itself `preview_run_end` reads from the page's view mark, `PageRecFacts`): in filter group 2 the
+    /// page's SourceTableView `where("Doc Kind" = filter(<member>))`, an equality on the Enum key field
+    /// to the member with this ordinal; in filter group 0 the page's OnOpenPage `SetRange("Date Filter", 0D, WorkDate())`,
+    /// on a field of FieldClass FlowFilter, then (`no_filter`) the TestPage filter `"No." = 1`, an equality on the Code key
+    /// field (the InvoiceTpFilter cells). `date_end` is the date the range ends at, compared with the WorkDate.
+    DocView {
+        ordinal: i32,
+        no_filter: bool,
+        date_end: i32,
+    },
+    /// A record of a table whose primary key is an Enum, a Code and an Integer field (`GRV A3`), with `SetRange("Source
+    /// Type", 39)` on an Integer field outside the key, `SetRange("Source No.", 'S1')` on a Code field outside the key, then
+    /// `SetRange("Activity Type", <member>)` on the Enum key field, the member with this ordinal (`RecThenEnd` 'ThreeKey'
+    /// and 'ThreeKeyInvt').
+    ThreeKey { ordinal: i32 },
+    /// A record of a table whose primary key is a Code then an Integer field (`GRV S2`), with `SetRange("No.", '1')` on the
+    /// Code key field (`RecThenEnd` 'KeyFirst').
+    CodeKeyFirst,
+    /// A record without a filter (`RecThenEnd` 'NoFilter').
+    NoFilter,
+}
+
+impl PreviewArg {
+    /// The posting entry point from which this arm is served with uses of variables that never mark (`posting_entry.rs`):
+    /// the shape the Microsoft tests of that entry reach; `None` for every other shape. ThreeKey: Invt. Put-away only
+    /// (ordinal 4; the put-away previews of codeunit 134779 and `OVP_A3Invt_*` :6154-:7946); Put-away (ordinal 1) keeps
+    /// only its no-use cell (A3_ThreeKey_ReleasedThenHeld :2341).
+    fn posting_entry(self) -> Option<PostingEntry> {
+        match self {
+            PreviewArg::ThreeKey { ordinal: 4 } => Some(PostingEntry::WhseActivity),
+            PreviewArg::CodeKeyFirst => Some(PostingEntry::WhseShipment),
+            PreviewArg::NoFilter => Some(PostingEntry::Sales),
+            PreviewArg::ThreeKey { .. } | PreviewArg::DocView { .. } => None,
+        }
+    }
+
+    /// The shape of `r`, whose table has the field facts `fields`; `None` for any other record.
+    fn of(r: &RecordState, fields: &ArgFields) -> Option<PreviewArg> {
+        let plain = !r.temporary && r.filter_group == 0 && !r.marked_only && r.marks.is_empty();
+        if !plain {
+            return None;
+        }
+        let group = |g: i32| r.filters.iter().filter(move |f| f.group == g).collect::<Vec<_>>();
+        let (group0, group2) = (group(0), group(2));
+        if group0.len() + group2.len() != r.filters.len() {
+            return None;
+        }
+        let key: Vec<&RtType> = fields.primary_key_types()?;
+        match (key.as_slice(), group0.as_slice(), group2.as_slice()) {
+            (_, [], []) => Some(PreviewArg::NoFilter),
+            ([RtType::Enum(_), RtType::Code(_)], [date, rest @ ..], [view]) => {
+                let (k1, k2) = fields.enum_code_key()?;
+                let ordinal = match &view.expr {
+                    FilterExpr::Eq(Value::Enum(_, o)) if view.field == k1 && fields.normal(view) => *o,
+                    _ => return None,
+                };
+                let date_end = fields.date_range_end(date)?;
+                let no_filter = match rest {
+                    [] => false,
+                    [no] if no.field == k2
+                        && fields.normal(no)
+                        && matches!(no.expr, FilterExpr::Eq(Value::Code(_))) =>
+                    {
+                        true
+                    }
+                    _ => return None,
+                };
+                Some(PreviewArg::DocView {
+                    ordinal,
+                    no_filter,
+                    date_end,
+                })
+            }
+            ([RtType::Enum(_), RtType::Code(_), RtType::Integer], [source_type, source_no, kind], []) => {
+                let k1 = fields.key_field_at(0)?;
+                let outside = |f: &FieldFilter| fields.one_value(f) && fields.key_position(f).is_none();
+                let type_39 =
+                    outside(source_type) && matches!(&source_type.expr, FilterExpr::Range(Some(Value::Integer(39)), _));
+                let code = outside(source_no) && matches!(&source_no.expr, FilterExpr::Range(Some(Value::Code(_)), _));
+                let ordinal = match &kind.expr {
+                    FilterExpr::Range(Some(Value::Enum(_, o)), _) if kind.field == k1 && fields.one_value(kind) => *o,
+                    _ => return None,
+                };
+                (type_39 && code).then_some(PreviewArg::ThreeKey { ordinal })
+            }
+            ([RtType::Code(_), RtType::Integer], [no], []) => {
+                let code = matches!(&no.expr, FilterExpr::Range(Some(Value::Code(_)), _));
+                (fields.key_field_at(0) == Some(no.field) && fields.one_value(no) && code)
+                    .then_some(PreviewArg::CodeKeyFirst)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The marks a `Consistent(true)` lifted while the run ran (`RunStart::lifted`), by the cells' steps, and how the variables
+/// that set and lifted them relate (`Setters`: one local `WA` of `GRV Steps.DoSteps`, two locals `WA`, `WB`, or the globals
+/// of two `GRV W Holder` instances `HA`, `HB`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Lifted {
+    /// None.
+    None,
+    /// Two marks of one table no mark at the end names, each lifted by the variable that set it, in the frame the cells
+    /// measure (`_AgainLifted` steps `fwa,twa,fwa,twa`; `_AgainLiftedTwoVars` `fwa,twa,fwb,twb`; `_AgainLiftedTwoHolders`
+    /// `hfa,hta,hfb,htb`; `_AgainLiftedTwoVarsTwoRows` `iwa1,iwb2,fwa,twa,fwb,twb`).
+    TwiceOtherTable(Setters),
+    /// One mark of the table of the one mark at the end, lifted by the variable that set it, and the end mark set by that
+    /// variable or by the related one (the Post cells, steps `fwa,twa,fwa`, `fwa,twa,fwb`, `hfa,hta,hfb`), the lifted mark
+    /// set after this many Commits of the run.
+    OnceEndTable { commits_before: u64, setters: Setters },
+    /// No lift as the runtime keeps marks, and the end mark at index `at`, of a table no other end mark names, set by one
+    /// holder's global, marked again by another's, then lifted by the setter and by the other in that order
+    /// (`_AgainLiftedTwoHoldersInterleaved` steps `hfa,hfb,hta,htb`): BC ends the run as when both lifted.
+    Interleaved { at: usize },
+}
+
+impl Lifted {
+    /// `end` are the marks as the run ends; `start_commits` the session's commit count and `caller_frame` the frames below
+    /// the run as it started.
+    fn of(
+        lifted: &[ConsistentMark],
+        end: &[ConsistentMark],
+        start_commits: u64,
+        caller_frame: usize,
+    ) -> Option<Lifted> {
+        let by_setter = |m: &ConsistentMark| m.by_database && m.state == MarkState::Marked;
+        let setters = |a: &ConsistentMark, b: &ConsistentMark| {
+            Setters::of(&a.site, &b.site, Weak::ptr_eq(&a.by, &b.by), caller_frame)
+        };
+        let lifted_there =
+            |s: Setters, m: &ConsistentMark| m.lift_site.as_ref().is_some_and(|l| s.lifted_there(&m.site, l));
+        let named_at_end = |table: u32| end.iter().filter(|m| m.table == table).count();
+        match (lifted, end) {
+            ([], _) => {
+                let interleaved = |m: &ConsistentMark| {
+                    let (Some(again), [(true, by_setter), (false, by_again)]) =
+                        (&m.again_site, m.after_again.as_slice())
+                    else {
+                        return false;
+                    };
+                    let s = Setters::of(&m.site, again, false, caller_frame);
+                    s == Some(Setters::TwoHolders)
+                        && Setters::TwoHolders.lifted_there(&m.site, by_setter)
+                        && Setters::TwoHolders.lifted_there(again, by_again)
+                        && m.by_database
+                        && m.state == MarkState::MarkedAgainByAnother
+                        && named_at_end(m.table) == 1
+                };
+                let at: Vec<usize> = end
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, m)| interleaved(m))
+                    .map(|(i, _)| i)
+                    .collect();
+                match at.as_slice() {
+                    [] => Some(Lifted::None),
+                    [at] => Some(Lifted::Interleaved { at: *at }),
+                    _ => None,
+                }
+            }
+            ([a, b], _) if a.table == b.table && by_setter(a) && by_setter(b) && named_at_end(a.table) == 0 => {
+                let s = setters(a, b)?;
+                (lifted_there(s, a) && lifted_there(s, b)).then_some(Lifted::TwiceOtherTable(s))
+            }
+            ([a], [m]) if a.table == m.table && by_setter(a) && by_setter(m) => {
+                let s = setters(a, m)?;
+                lifted_there(s, a).then_some(Lifted::OnceEndTable {
+                    commits_before: a.commits_at_set.checked_sub(start_commits)?,
+                    setters: s,
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Who called `Codeunit.Run`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RunCaller {
+    /// An event subscriber, called by its publisher's frame (the preview cells: `GRV YesNo.OnRunPreview`).
+    Subscriber,
+    /// A procedure of a table, not a trigger, called by a routine other than an event publisher (the Post cell:
+    /// `GRV D.SendToPosting`).
+    TableProcedure,
+}
+
+impl Session {
+    /// The frames as the run `start` ended are the frames below it as it started, each with its call.
+    pub(super) fn caller_frames_on_top(&self, start: &RunStart) -> bool {
+        self.call_stack.len() == self.frames.len() && self.frames.len() == start.caller_frame
+    }
+
+    /// The caller of the run that `start` describes; `None` for any other caller.
+    fn run_caller(&self, start: &RunStart) -> Option<RunCaller> {
+        let at = start.caller_frame.checked_sub(1)?;
+        let below = at.checked_sub(1)?;
+        if !self.caller_frames_on_top(start) {
+            return None;
+        }
+        let (call, under) = (self.call_stack.get(at)?, self.call_stack.get(below)?);
+        let object = &self.engine.program.objects[*self.frames.get(at)?];
+        let routine = &object.routines[call.routine];
+        match (under.event, object.kind, routine.is_trigger) {
+            (true, al_ir::ObjKind::Codeunit, false) => Some(RunCaller::Subscriber),
+            (false, al_ir::ObjKind::Table, false) => Some(RunCaller::TableProcedure),
+            _ => None,
+        }
+    }
+
+    /// Whether the guarded run `start` (`facts` its argument, `after` its marks as it ends, `end` how) is a cell of corpus
+    /// PR 1709: then the run returns false with the inner error and the marks set inside it are gone (it marks the
+    /// assumption). Every cell is a run not nested in another guarded run (`top_level`), started with no mark, with no
+    /// guarded run inside it, whose argument is a database record of a table no mark names that the run left as it was,
+    /// and whose marks were each set, released and marked again only by database variables other than the argument, none of
+    /// which ran a record method other than `Consistent` or had its buffer written after its first `Consistent` on a mark
+    /// (`marker_used`). The cells (marks at the end in the order set: M held by the setter, R released by another variable,
+    /// A marked again by another), with no Commit since the start unless noted:
+    /// - DocView with the member Order, Invoice, Credit Memo or Return Order, and without the No. filter, on a Record.Copy of
+    ///   the Rec of a Document page that AL code ran with a record and a Trap caught, or Invoice with the No. filter of one
+    ///   TestPage filter on such a page the test opened with OpenEdit; M A; fails with code Dialog; no lift, or two lifts of
+    ///   another table, each by the variable that set it: one local of the step procedure, two of its locals, or the
+    ///   globals of two holder instances that are its locals (Doc_Order_Again :2191 to Doc_InvoiceTpFilter_AgainLifted
+    ///   :2326, Doc_Order_AgainLiftedTwoVars :2461 to Doc_InvoiceTpFilter_AgainLiftedTwoHolders :2596); on the Invoice
+    ///   page under Trap also two locals each on the row it inserted (:2626) and two holders interleaved (:2611);
+    /// - ThreeKey with Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld :2341,
+    ///   A3_ThreeKeyInvt_ReleasedThenHeld :2356);
+    /// - CodeKeyFirst, A M, fails with code Dialog (S2_KeyFirst_AgainThenHeld :2371, _StartAgainThenHeld :2386);
+    /// - NoFilter, M M, fails with code DB:Ok, the error of a Commit under CommitBehavior Error
+    ///   (D_NoFilter_CommitProhibited :2401);
+    ///
+    /// each from an event subscriber under CommitBehavior Error, without a lift unless noted; and
+    /// - DocView with Invoice and without the No. filter, on the Rec itself of a Document page the test opened with OpenEdit,
+    ///   M, fails with code NCLCSRTS:TableErrorStr (a FieldError), one lift of the end mark's table by the variable that set
+    ///   it, the end mark set by that variable, by another local of the step procedure or by another holder (:2641-:2716),
+    ///   from a table procedure under CommitBehavior Allow, with one Commit since the start,
+    ///   before the lifted mark was set (Post_InvoiceCard_CommitThenFieldError :2416), or two, both before it
+    ///   (_TwoCommitsThenFieldError :2431) or one before and one after the lift (_CommitAfterLiftThenFieldError :2446).
+    pub(super) fn preview_run_end(
+        &self,
+        start: &RunStart,
+        facts: &ArgFacts,
+        after: &[(u32, MarkState)],
+        end: RunEnd,
+        top_level: bool,
+    ) -> bool {
+        use MarkState::{Marked as M, MarkedAgainByAnother as A, ReleasedByAnother as R};
+        let RunArg::Record { temporary: false, .. } = facts.arg else {
+            return false;
+        };
+        let Some(record) = start.arg_record else {
+            return false;
+        };
+        let run_shape = top_level
+            && start.marks.is_empty()
+            && !start.runs_inside
+            && !start.marker_used
+            && !start.marks_dropped_inside
+            && facts.table == ArgTable::Unmarked
+            && facts.kept_and_passive()
+            && !facts.lifted_by_arg;
+        if !run_shape {
+            return false;
+        }
+        let r = record.rec.borrow();
+        let fields = ArgFields::of(r.table, &self.engine.field_facts, &self.engine.tables);
+        let (Some(arg), Some(lifted), Some(caller)) = (
+            PreviewArg::of(&r, &fields),
+            Lifted::of(
+                start.lifted,
+                &self.tx.open.inconsistent,
+                start.commits,
+                start.caller_frame,
+            ),
+            self.run_caller(start),
+        ) else {
+            return false;
+        };
+        drop(r);
+        // The DocView argument is the Rec of a Document page, or a Record.Copy of a Variant parameter's copy of it
+        // (`PageRecFacts`), with the view and the group-0 filters the page's open and the TestPage filter left, run while an
+        // action of that page runs.
+        let page = self.page_rec_facts(&record.rec);
+        let page_measured = |open: PageViewOpen, (page_rec, through_variant): (bool, bool), test_filters: &[usize]| {
+            page.as_ref()
+                == Some(&PageRecFacts {
+                    open,
+                    page_rec,
+                    through_variant,
+                    document: true,
+                    kept: true,
+                    test_filters: test_filters.to_vec(),
+                    action: true,
+                })
+        };
+        // The interleaved holders' mark, which BC lifted, is not one of the marks the run ends with.
+        let kept = |i: &usize| lifted != Lifted::Interleaved { at: *i };
+        let states: Vec<MarkState> = after
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| kept(i))
+            .map(|(_, (_, s))| *s)
+            .collect();
+        let commits = self.commits - start.commits;
+        let behavior = self.tx.commit_behavior;
+        let preview = caller == RunCaller::Subscriber && behavior == CommitBehavior::Error && commits == 0;
+        let doc_view = |date_end: i32| date_end == self.work_date();
+        // Record methods and field writes on variables that never mark, after the run's first mark (`other_vars.rs`): the
+        // OV cells measure them on the Order card's Preview path and the Invoice card's Post path only
+        // (OV_Preview_* :3082-:4601, OV_Post_* :4618-:6138).
+        // The two locals of `_AgainLiftedTwoVarsTwoRows` (:2626) each insert their row before they mark (steps `iwa1,iwb2`);
+        // `Setters::of` judged what the setters of the lifted marks did before their first mark, so those uses are not
+        // uses of other variables.
+        let judged: Vec<_> = match lifted {
+            Lifted::TwiceOtherTable(_) => start.lifted.iter().map(|m| m.by.as_ptr()).collect(),
+            Lifted::None | Lifted::OnceEndTable { .. } | Lifted::Interleaved { .. } => Vec::new(),
+        };
+        let other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
+        let others_measured_on = |path: bool| match other_use {
+            OtherUse::None => true,
+            OtherUse::Measured => path,
+            OtherUse::Unmeasured => false,
+        };
+        // The ThreeKey, CodeKeyFirst and NoFilter cells use no other variable; with such uses these arms are served only from
+        // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
+        let posting_used = std::cell::Cell::new(false);
+        let posting_others = || match other_use {
+            OtherUse::None => true,
+            OtherUse::Measured | OtherUse::Unmeasured => {
+                let from_entry = arg
+                    .posting_entry()
+                    .is_some_and(|entry| self.posting_entry(start) == Some(entry));
+                posting_used.set(from_entry);
+                from_entry
+            }
+        };
+        let measured = match (arg, states.as_slice(), end) {
+            (
+                PreviewArg::DocView {
+                    ordinal,
+                    no_filter,
+                    date_end,
+                },
+                [M, A],
+                RunEnd::Failed("Dialog"),
+            ) => {
+                // The subscriber's `D.Copy(RecVar)` of the Variant parameter's copy of the page's Rec: Page.Run under Trap,
+                // view member Order, Invoice, Credit Memo or Return Order (Doc_Order_Again :2191 to Doc_ReturnOrder_AgainLifted
+                // :2296); OpenEdit and the TestPage filter No. = 1, member Invoice (Doc_InvoiceTpFilter_Again :2311,
+                // _AgainLifted :2326).
+                let no_field = fields.enum_code_key().map(|(_, k2)| k2);
+                let (trapped, tp_filter) = match (ordinal, no_filter, no_field) {
+                    (1 | 2 | 3 | 5, false, _) => (page_measured(PageViewOpen::RunTrapped, (false, true), &[]), false),
+                    (2, true, Some(k2)) => (false, page_measured(PageViewOpen::TestOpenEdit, (false, true), &[k2])),
+                    _ => (false, false),
+                };
+                // Every such page: one variable, two locals or two holders, each lifting its own mark (Doc_*_AgainLifted
+                // :2206-:2326, Doc_*_AgainLiftedTwoVars and _TwoHolders :2461-:2596); the Invoice page under Trap only: two
+                // locals on two rows (Doc_Invoice_AgainLiftedTwoVarsTwoRows :2626), two holders interleaved
+                // (Doc_Invoice_AgainLiftedTwoHoldersInterleaved :2611).
+                let invoice_trapped = trapped && ordinal == 2;
+                let lifts = match lifted {
+                    Lifted::None | Lifted::TwiceOtherTable(Setters::One | Setters::TwoLocals | Setters::TwoHolders) => {
+                        trapped || tp_filter
+                    }
+                    Lifted::TwiceOtherTable(Setters::TwoLocalsTwoRows) | Lifted::Interleaved { .. } => invoice_trapped,
+                    Lifted::OnceEndTable { .. } => false,
+                };
+                // The Order card's Preview action: the page run with a record under Trap, member Order.
+                let order_path = trapped && ordinal == 1;
+                preview && lifts && doc_view(date_end) && others_measured_on(order_path)
+            }
+            (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog")) => {
+                preview && lifted == Lifted::None && posting_others()
+            }
+            (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog")) => {
+                preview && lifted == Lifted::None && posting_others()
+            }
+            (PreviewArg::NoFilter, [M, M], RunEnd::Failed("DB:Ok")) => {
+                preview && lifted == Lifted::None && posting_others()
+            }
+            (
+                PreviewArg::DocView {
+                    ordinal: 2,
+                    no_filter: false,
+                    date_end,
+                },
+                [M],
+                RunEnd::Failed("NCLCSRTS:TableErrorStr"),
+            ) => {
+                // The end mark set by the variable that set the lifted one, by another local or by another holder
+                // (Post_InvoiceCard_* :2416-:2446, *OtherVariable and *OtherHolder :2641-:2716).
+                let Lifted::OnceEndTable {
+                    commits_before,
+                    setters: Setters::One | Setters::TwoLocals | Setters::TwoHolders,
+                } = lifted
+                else {
+                    return false;
+                };
+                // Commits since the start, and before the lifted mark was set: (1, 1) commit,fwa,twa,fwa; (2, 2)
+                // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa.
+                let commits_measured = matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1));
+                // The page's Rec itself, the page opened by OpenEdit and GoToRecord (Post_InvoiceCard_* :2416-:2446).
+                caller == RunCaller::TableProcedure
+                    && others_measured_on(true)
+                    && page_measured(PageViewOpen::TestOpenEdit, (true, false), &[])
+                    && behavior == CommitBehavior::Allow
+                    && commits_measured
+                    && doc_view(date_end)
+            }
+            _ => false,
+        };
+        if measured {
+            assume(Assumption::GuardedRunConsistentPreview);
+            if posting_used.get() {
+                assume(Assumption::GuardedRunConsistentPreviewPosting);
+            }
+        }
+        measured
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PostingEntry, PreviewArg};
+
+    /// With uses of variables that never mark, the ThreeKey arm is served from the 7323 entry only for Invt. Put-away
+    /// (ordinal 4), the member of the Microsoft tests of codeunit 134779 and of the `OVP_A3Invt_*` cells; Put-away
+    /// (ordinal 1) has no posting entry and keeps main's refusal.
+    #[test]
+    fn three_key_posting_entry_is_invt_put_away_only() {
+        assert_eq!(
+            PreviewArg::ThreeKey { ordinal: 4 }.posting_entry(),
+            Some(PostingEntry::WhseActivity)
+        );
+        assert_eq!(PreviewArg::ThreeKey { ordinal: 1 }.posting_entry(), None);
+        assert_eq!(
+            PreviewArg::CodeKeyFirst.posting_entry(),
+            Some(PostingEntry::WhseShipment)
+        );
+        assert_eq!(PreviewArg::NoFilter.posting_entry(), Some(PostingEntry::Sales));
+    }
+}

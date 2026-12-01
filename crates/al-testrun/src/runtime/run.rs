@@ -561,12 +561,7 @@ fn run_codeunit_checked(
                         .iter()
                         .any(|a| a.name.eq_ignore_ascii_case("Test") || a.name.eq_ignore_ascii_case("TestDataSource"))
                 })
-                .filter(|r| {
-                    scratch
-                        .run_only
-                        .as_ref()
-                        .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), r.name.to_lowercase())))
-                })
+                .filter(|r| scratch.run_only.keeps(obj.id.unwrap_or(0), &r.name))
                 .map(|r| (r.name.clone(), Outcome::NotRun(why.clone())))
                 .collect()
         }
@@ -617,12 +612,7 @@ fn run_codeunit_inner(
     } else {
         data_driven_tests(lowered, object)
             .into_iter()
-            .filter(|&r| {
-                scratch
-                    .run_only
-                    .as_ref()
-                    .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), obj.routines[r].name.to_lowercase())))
-            })
+            .filter(|&r| scratch.run_only.keeps(obj.id.unwrap_or(0), &obj.routines[r].name))
             .collect()
     };
     let all = |o: Outcome| {
@@ -1122,7 +1112,7 @@ fn run_codeunit_inner(
                                 .and_then(|f| written::statement_at(lowered, object, r, f.pos))
                                 .map(|from| Rest {
                                     from,
-                                    handlers: bound.iter().map(|&(_, h)| h).collect(),
+                                    handlers: bound.handlers.iter().map(|&(_, h)| h).collect(),
                                     written: session.store_mut().tables_changed_since(changes_from),
                                 });
                         }
@@ -1151,6 +1141,7 @@ fn run_codeunit_inner(
                         };
                         session.tx_model = al_vm::TxModel::AutoCommit;
                         let unexecuted = session.end_ui_scope();
+                        let result = refuse_unmeasured_shadowed_end(result, &unexecuted, isolation, model);
                         let result = refuse_inconsistent_end(session, result, model, unexecuted.is_empty());
                         // A duplicate-key Insert whose error is still deferred when the test ends: the next access to the
                         // table or a Commit raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). At the end of the
@@ -1187,14 +1178,10 @@ fn run_codeunit_inner(
                                 Outcome::Pass
                             }
                             // corpus ui-handlers/TestPageQueryCloseMessageHandler_Tests.al:51: a declared
-                            // handler that never fires is a test failure. The text after the prefix
-                            // is not pinned (docs/probes-needed.md).
+                            // handler that never fires is a test failure (al-vm `Unexecuted::failure_text`).
                             Ok(_) => {
                                 session.rollback_transaction();
-                                Outcome::Fail(format!(
-                                    "The following UI handlers were not executed: {}",
-                                    unexecuted.join(", ")
-                                ))
+                                Outcome::Fail(unexecuted.failure_text())
                             }
                             // An uncaught error whose text is not pinned would put a made-up text in the result: the test is not run.
                             // Opt-in (`RunOptions::report_unpinned_errors`, al-runner issue 6487): it fails, its message marked.
@@ -1723,7 +1710,7 @@ fn ends_of(unfinished: &[Unfinished], test_panicked: bool) -> super::Ends {
 }
 
 /// The routines of `obj` a run calls: its OnRun trigger for a scratch run (`execute`), else its test methods, those
-/// `--run-selected-only` keeps (issue 5611).
+/// `--run-selected-only` (issue 5611) and `--parity` (issue 9744) keep (`RunOnly::keeps`).
 fn test_routines(obj: &al_ir::Object, scratch: &Scratch, execute: bool) -> Vec<usize> {
     let is_on_run = |r: usize| obj.routines[r].is_trigger && obj.routines[r].name.eq_ignore_ascii_case("OnRun");
     (0..obj.routines.len())
@@ -1731,11 +1718,7 @@ fn test_routines(obj: &al_ir::Object, scratch: &Scratch, execute: bool) -> Vec<u
             if execute {
                 return is_on_run(r);
             }
-            is_test(&obj.routines[r])
-                && scratch
-                    .run_only
-                    .as_ref()
-                    .is_none_or(|keep| keep.contains(&(obj.id.unwrap_or(0), obj.routines[r].name.to_lowercase())))
+            is_test(&obj.routines[r]) && scratch.run_only.keeps(obj.id.unwrap_or(0), &obj.routines[r].name)
         })
         .collect()
 }
@@ -1904,7 +1887,7 @@ impl Steps<'_> {
             !self.moved_in,
         );
         // What install code wrote is known only in part (ADR-046): the tests read it through the facts of this engine.
-        crate::install::ensure_facts(self.engine, self.lowered);
+        crate::install::ensure_facts(self.engine, self.lowered, scratch.perturb.install_order);
         enter_test_codeunit(session, scratch, self.object, self.isolation);
         skipped
     }

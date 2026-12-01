@@ -820,6 +820,13 @@ impl Session {
                 }
                 _ => v,
             },
+            AuxSite::HeldBackCompare {
+                op,
+                left_pos,
+                right,
+                right_pos,
+            } => self.held_back_compare(*op, (v, *left_pos), (take(f, *right, nl), *right_pos))?,
+            AuxSite::HeldBackOr { other } => crate::records::discarded_xrec_read::joined(&v, &take(f, *other, nl))?,
             AuxSite::VarDecimal { i, store } => {
                 self.var_decimal_store(f, *i, *store, &v)?;
                 v
@@ -1000,8 +1007,8 @@ impl Session {
             self.call_field_reads(site, &mut values, f)?;
         }
         // Taken by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        if !site.local_values.is_empty() {
-            self.next_own_locals = self.own_local_args(site, f);
+        if !site.local_values.is_empty() || self.engine.program.objects[f.object].kind == ir::ObjKind::Page {
+            self.next_arg_origins = self.by_value_arg_origins(site, f, &values);
         }
         let r = self.call_site(
             site.object,
@@ -1012,7 +1019,7 @@ impl Session {
             site.try_call,
             f,
         );
-        self.next_own_locals.clear();
+        self.next_arg_origins.clear();
         r
     }
 
@@ -1147,14 +1154,17 @@ impl Session {
         Ok(ret)
     }
 
-    /// The steps every builtin call takes on its evaluated operands before the guards: the install footprint note, the
+    /// The steps every builtin call takes on its evaluated operands before the guards: the
     /// audits, the record and Blob bookkeeping and the TextConstant arguments. Shared by `run_builtin`, `run_plain_builtin`
     /// and `run_stream_builtin`.
     #[inline]
-    fn builtin_prologue(&self, site: &BuiltinSite, recv: Option<&Value>, values: &mut [Value]) -> Result<(), Signal> {
-        if self.coverage.footprint_on {
-            self.note_footprint_builtin(site.id);
-        }
+    fn builtin_prologue(
+        &mut self,
+        site: &BuiltinSite,
+        recv: Option<&Value>,
+        values: &mut [Value],
+    ) -> Result<(), Signal> {
+        self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);

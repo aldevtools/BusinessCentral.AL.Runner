@@ -350,8 +350,32 @@ impl CorpusRuntime {
         // The variants are passes of one run: they read its one clock, as a variant's moved clock does (ADR-058).
         let opts = &*opts.with_run_clock();
         let mut out: Vec<CorpusRuntime> = Vec::with_capacity(perturbs.len());
+        // A variant whose install order is the declared one in this program (`order.installs`, ADR-082 decision 3: no two
+        // partner apps change places) gives the results of the variant that keeps the declared order: it is not run again.
+        let same_installs = |p: &crate::stability::Perturb| {
+            let mut p = p.clone();
+            if !crate::install::InstallView::changes(&compiled.lowered, p.install_order) {
+                p.install_order = crate::stability::MethodOrder::Declared;
+            }
+            p
+        };
+        let ran: Vec<crate::stability::Perturb> = perturbs.iter().map(same_installs).collect();
         for (i, p) in perturbs.iter().enumerate() {
             each(i);
+            if let Some(j) = (0..i).find(|&j| ran[j] == ran[i] && perturbs[j] != perturbs[i]) {
+                eprintln!(
+                    "stability: variant {}: order.installs cannot change an outcome in this run: no two partner apps \
+                     without a dependency path change places; the results of variant {} are reused",
+                    i + 1,
+                    j + 1
+                );
+                let mut rt = out[j].clone();
+                // Nothing ran: no time spent.
+                let zero = std::time::Duration::ZERO;
+                (rt.phases.compile, rt.phases.baseline, rt.phases.tests) = (zero, zero, zero);
+                out.push(rt);
+                continue;
+            }
             let o = RunOptions {
                 perturb: p.clone(),
                 // ADR-070 decision 7: two plain runs.
@@ -1476,7 +1500,7 @@ impl CorpusRuntime {
                     .flat_map(|u| {
                         let names: Vec<String> = test_routines(&lowered.program.objects[u.oi])
                             .map(|r| r.name.to_lowercase())
-                            .filter(|n| u.run_only.as_ref().is_none_or(|k| k.contains(&(u.id, n.clone()))))
+                            .filter(|n| u.run_only.keeps(u.id, n))
                             .collect();
                         if names.len() < 2 {
                             return vec![u];
@@ -1484,7 +1508,10 @@ impl CorpusRuntime {
                         names
                             .into_iter()
                             .map(|n| Unit {
-                                run_only: Some(Arc::new([(u.id, n)].into_iter().collect())),
+                                run_only: RunOnly {
+                                    only: Some(Arc::new([(u.id, n)].into_iter().collect())),
+                                    ..u.run_only.clone()
+                                },
                                 ..u.clone()
                             })
                             .collect()
@@ -1801,7 +1828,6 @@ impl CorpusRuntime {
             });
         }
         let installs_end = super::install_once::end_run(&engine, &installs);
-        baseline_ids.add_printed("install", &installs_end.notes, opts.quiet_baseline);
         let login_replay = crate::login_start::phases(&engine);
         let tests_time = tests_started.elapsed();
         memory.pool().unwatch();
@@ -1853,8 +1879,6 @@ impl CorpusRuntime {
                 chain: chain_report,
                 memory: memory.report(),
                 baseline_assumptions: baseline_ids.assumptions,
-                baseline_install_orders: baseline_ids.install_orders,
-                install_order_differences: baseline_ids.install_order_differences,
                 baseline_roots,
                 compile: compile_time,
                 baseline: baseline_time,
@@ -2190,20 +2214,22 @@ fn kept_backing(engine: &Engine) -> String {
 }
 
 /// What the kept engines of a warm server were built for besides the program ([`KeptEngines::key`]): the target, whether
-/// .NET can run, the test data and the skipped dependency apps. The engines serve only a run with the same.
+/// .NET can run, the test data, the skipped dependency apps and the install order (the install facts an engine keeps are
+/// of one order, `install::ensure_facts`). The engines serve only a run with the same.
 fn kept_engine_key(
     target: Option<&al_version::Target>,
     dotnet: &al_vm::dotnet::DotNetConfig,
     opts: &RunOptions,
 ) -> String {
     format!(
-        "target={target:?} dotnet={} test_data={:?} license={:?} skipped={:?} write_in_try={} deps_global={}",
+        "target={target:?} dotnet={} test_data={:?} license={:?} skipped={:?} write_in_try={} deps_global={} installs={:?}",
         dotnet.host.availability().is_ok(),
         opts.test_data.as_ref().map(|td| td.provider.identity()),
         opts.license.as_ref().map(|l| &l.sha256),
         opts.skipped_dependencies,
         opts.allow_write_in_try_functions,
         opts.dependencies_published_global,
+        opts.perturb.install_order,
     )
 }
 

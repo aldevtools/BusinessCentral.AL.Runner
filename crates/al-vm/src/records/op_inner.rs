@@ -56,6 +56,7 @@ impl Session {
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
             && !r.marked_only
+            && r.view_assumption.is_none()
             && !self.install_scope
     }
 
@@ -82,8 +83,10 @@ impl Session {
             ));
         }
         self.table_op_checks(&t, rec, method, args)?;
-        // The impact trace, and a subscriber whose install order is not known run once under watch (order_trial.rs).
-        self.note_table_op(t.object, method.writes(), rec.borrow().temporary)?;
+        self.note_table(t.object, method.writes());
+        if !rec.borrow().temporary {
+            self.note_watch_site(t.object);
+        }
         self.note_row_code_record_op(method, rec);
         if matches!(
             method,

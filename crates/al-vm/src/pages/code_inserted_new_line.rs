@@ -894,6 +894,7 @@ impl Session {
             rec_free: false,
             noted_log: self.tx.write_log_mark(),
         });
+        self.tx.open.writers_kept = true;
         st.borrow_mut().code_inserted_save = match asked {
             true => CodeInsertedSave::Asked(view),
             false => CodeInsertedSave::Saved(view),

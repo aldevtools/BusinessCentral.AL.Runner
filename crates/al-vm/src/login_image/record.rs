@@ -56,6 +56,8 @@ pub(crate) struct RecordNode {
     /// The node of its table globals set (`None`: unset).
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
+    view_assumption: Option<al_builtins::assumptions::Assumption>,
+    methods: al_builtins::record_op::MethodTrail,
 }
 
 impl RecordNode {
@@ -215,9 +217,13 @@ impl Walker<'_> {
             probed_source,
             globals,
             unpinned_buffer,
+            view_assumption,
             run_page_link,
             page_view,
             rolled_read,
+            methods,
+            // The image thaws it unset: the group A hand-on then keeps main's refusal.
+            codeunit_read: _,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -319,6 +325,8 @@ impl Walker<'_> {
             probed_source: (probed_source.0, probed_source.1),
             globals,
             unpinned_buffer: *unpinned_buffer,
+            view_assumption: *view_assumption,
+            methods: *methods,
         })
     }
 
@@ -493,6 +501,8 @@ impl Maker<'_> {
             probed_source,
             globals,
             unpinned_buffer,
+            view_assumption,
+            methods,
         } = n;
         let temp_id = temp.map(|t| self.temp_id(t));
         let rows = |v: &Option<Vec<Frozen>>| v.as_ref().map(|v| self.values(v));
@@ -551,9 +561,12 @@ impl Maker<'_> {
             probed_source: ProbedSource(probed_source.0, probed_source.1),
             globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g).share()),
             unpinned_buffer: *unpinned_buffer,
+            view_assumption: *view_assumption,
             run_page_link: None,
             page_view: Default::default(),
+            codeunit_read: Default::default(),
             rolled_read: Default::default(),
+            methods: *methods,
             temp_id,
         }
     }

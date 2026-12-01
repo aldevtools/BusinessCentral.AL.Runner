@@ -183,6 +183,7 @@ impl Session {
                     .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?;
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
                 // field's filter again replaces the group-0 one.
+                let page_view_kept = crate::consistent_marks::page_view_group0_kept(&rec);
                 {
                     // In place when there is one: group 0 keeps its place ahead of the groups the
                     // page wrote after it (corpus testpage/filters/TestTestFilterFilterGroups.al:4).
@@ -199,6 +200,7 @@ impl Session {
                         }),
                     }
                 }
+                crate::consistent_marks::page_view_group0_follow(&rec, page_view_kept, Some(pos));
                 self.filter_changed(st, true)?;
                 Ok(Value::Null)
             }

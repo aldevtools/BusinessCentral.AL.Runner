@@ -68,7 +68,9 @@ pub use profile::{
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
+mod assigned_audit;
 mod auto_format_writer;
+mod caller_writes;
 mod callstack;
 mod caught_errors;
 mod clear_all_page_ext;
@@ -81,20 +83,12 @@ mod crm;
 mod data_file_types;
 mod dataset;
 mod datatransfer;
-mod db_event_no_op;
 mod dev_endpoint_ui;
 mod dispatch;
 pub mod dotnet;
 mod effects;
 pub mod emit_version;
-mod empty_reads;
 mod enum_caption_ml;
-mod order_trial;
-pub use order_trial::{InstallWritten, routine_label};
-mod page_held_bindings;
-pub use empty_reads::{InstallRows, KnownValue};
-mod assigned_audit;
-mod caller_writes;
 mod errorcollect;
 pub mod events;
 mod ext_validate_order;
@@ -113,10 +107,9 @@ pub mod group1_sessions;
 mod hostvalues;
 mod http;
 pub mod impact;
-pub mod install_footprint;
-mod install_footprint_row_version;
 mod install_left;
 mod login_image;
+mod page_held_bindings;
 mod raise_watch;
 pub mod stop_left;
 pub use login_image::{
@@ -179,7 +172,6 @@ mod run_page_link_open;
 mod session_fields;
 mod sessionops;
 mod setrange_convert;
-mod setup_no_op;
 mod slot_default;
 mod sqlcount;
 mod sqltime;
@@ -223,7 +215,7 @@ mod xrec_blobs;
 pub use install_left::InstallLeft;
 pub use resource_reads::{ResourceReads, TextsRead};
 pub use transactions::TxModel;
-pub use ui::{UiHandler, UiKind};
+pub use ui::{UiHandler, UiKind, Unexecuted};
 
 static NEXT_ENGINE_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -889,10 +881,9 @@ pub struct Session {
     pub(crate) runner_steps: u32,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
-    /// Per argument of the next call, set by `exec/run.rs` `run_call`: a plain local of a procedure of the callee's own
-    /// table or table extension, on the same instance (`Session::own_local_args`); taken by the callee's frame
-    /// (`records::ByValueCall`).
-    pub(crate) next_own_locals: Vec<bool>,
+    /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
+    /// taken by the callee's frame (`records::ByValueCall`).
+    pub(crate) next_arg_origins: Vec<records::ArgOrigin>,
     /// The state of each table element without LinkTable right below another table element at the end of its last pass of the
     /// running export, by (xmlport instance address, node) (`xmlports.rs` `xp_unlinked_pass_start`).
     pub(crate) xp_unlinked_passes: Vec<(usize, usize, xmlports::UnlinkedPass)>,
@@ -1550,7 +1541,7 @@ impl Session {
             frames: Vec::new(),
             runner_steps: 0,
             next_interface_call: false,
-            next_own_locals: Vec::new(),
+            next_arg_origins: Vec::new(),
             call_stack: Vec::new(),
             error_raised_in: None,
             runner_frames: String::new(),
@@ -1918,26 +1909,14 @@ impl Session {
         self.events.not_installed_apps = apps;
     }
 
-    /// The app (index in `Program::apps`) whose install code runs: its own row of "NAV App Installed App" does not exist yet.
-    /// `set_apps_install_order_unknown(None)`, which ends an install, clears it.
-    pub fn set_installing_app(&mut self, app: Option<u32>) {
-        self.events.event_stats.install_view.borrow_mut().installing = app;
+    /// The apps not installed yet ([`Session::set_apps_not_installed`]).
+    pub fn apps_not_installed(&self) -> Option<&std::collections::BTreeSet<u32>> {
+        self.events.not_installed_apps.as_ref()
     }
 
-    /// The apps (indexes in `Program::apps`) with no dependency path to the app whose install code runs: whether BC installs
-    /// them before or after it is not known, so an event the install code raises that one of their subscribers would
-    /// receive, and `NavApp.GetModuleInfo` of one of them, are refused. `None`: no install runs.
-    pub fn set_apps_install_order_unknown(&mut self, apps: Option<std::collections::BTreeSet<u32>>) {
-        {
-            let mut view = self.events.event_stats.install_view.borrow_mut();
-            view.order_unknown = apps.clone().unwrap_or_default();
-            if apps.is_none() {
-                view.installing = None;
-            }
-        }
-        self.events.order_unknown_apps = apps;
-        // What a subscriber handed to its publisher lives in the install session of the app that installed (order_trial.rs).
-        self.events.trial.guarded.clear();
+    /// The app (index in `Program::apps`) whose install code runs: its own row of "NAV App Installed App" does not exist yet.
+    pub fn set_installing_app(&mut self, app: Option<u32>) {
+        self.events.event_stats.install_view.borrow_mut().installing = app;
     }
 
     /// The company data codeunit runs (al-testrun baseline.rs): the rules that hold only while the company is built apply
@@ -2295,7 +2274,9 @@ impl Session {
     /// the corpus does not measure ([`Session::record_by_value_unmeasured`]).
     fn record_by_value_into(&mut self, rc: &Rc<RefCell<RecordState>>, param: &RtType) -> Value {
         if matches!(param, RtType::Variant) {
-            self.record_by_value_unmeasured(rc)
+            let copy = self.record_by_value_unmeasured(rc);
+            crate::consistent_marks::page_view_into_variant(rc, &copy);
+            copy
         } else {
             self.record_by_value(rc)
         }
@@ -2505,12 +2486,12 @@ impl Session {
         let aliases = std::mem::take(&mut self.events.next_aliases);
         let subscriber = std::mem::take(&mut self.events.next_is_subscriber);
         let by_value = records::ByValueCall::new(
-            object,
+            (object, routine),
             &instance,
             subscriber,
             std::mem::take(&mut self.next_interface_call),
             std::mem::take(&mut self.events.next_event_args),
-            std::mem::take(&mut self.next_own_locals),
+            std::mem::take(&mut self.next_arg_origins),
         );
         let measured_event = std::mem::take(&mut self.events.next_blob_event);
         self.note_routine(object, routine);

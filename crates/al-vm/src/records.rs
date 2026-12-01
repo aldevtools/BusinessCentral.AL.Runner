@@ -42,6 +42,7 @@ mod sql_range;
 mod sql_range_code;
 pub(crate) use insert_buffer::{DeferredInsert, InsertKind, InsertQueue};
 use sql_range::InsertShape;
+pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
 mod nested_validate;
 mod running_call_xrec;
@@ -53,7 +54,8 @@ pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSit
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
-pub(crate) use by_value_view::{ByValueCall, EventArg, by_value_mark, primary_view};
+mod codeunit_read;
+pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
 mod op_inner;
 mod own_rolled_back_modify;
 mod platform_rows;
@@ -68,7 +70,7 @@ pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
 mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
-pub(crate) use initial::{InitialFields, state_with_fields};
+pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
@@ -418,16 +420,6 @@ impl Session {
         let app = self.engine.program.objects[o].app;
         self.events
             .not_installed_apps
-            .as_ref()
-            .is_some_and(|a| a.contains(&app))
-    }
-
-    /// Whether object `o` belongs to an app with no known install order to the app that installs
-    /// (`Session::set_apps_install_order_unknown`).
-    pub(crate) fn object_app_order_unknown(&self, o: usize) -> bool {
-        let app = self.engine.program.objects[o].app;
-        self.events
-            .order_unknown_apps
             .as_ref()
             .is_some_and(|a| a.contains(&app))
     }
@@ -797,41 +789,11 @@ impl Session {
         found
     }
 
-    /// Whether table extension `e`, whose install order is not known, can change what trigger `name` does (`run_ext_trigger`).
-    fn ext_trigger_matters(&self, e: usize, name: &str) -> bool {
-        name.to_ascii_lowercase().contains("insert")
-            || self.engine.program.objects[e]
-                .routines
-                .iter()
-                .enumerate()
-                .any(|(ri, r)| {
-                    r.is_trigger
-                        && r.field.is_none()
-                        && r.name.eq_ignore_ascii_case(name)
-                        && !self.inert_in_either_order(e, ri)
-                })
-    }
-
     /// Runs the extension trigger `name`, if any, with the record and `xrec`.
     fn run_ext_trigger(&mut self, t: &TableDef, name: &str, rec: &Rec, xrec: Option<&Rec>) -> Result<(), Signal> {
-        // While an app installs, a table extension of an app with no dependency path to it may or may not be installed yet:
-        // whether its triggers and InitValues apply is not known. Its InitValues matter to an insert only; another trigger
-        // matters only when the extension declares it and it has an effect in either order (db_event_no_op.rs, empty_reads.rs;
-        // corpus install-upgrade/install-triggers/Y79InstallUnrelated.al:6-12, al-runner issue 6924).
-        if let Some(schema) = &self.engine.program.objects[t.object as usize].table
-            && let Some(&e) = schema
-                .extensions
-                .iter()
-                .find(|&&e| self.object_app_order_unknown(e) && self.ext_trigger_matters(e, name))
-        {
-            let objects = &self.engine.program.objects;
-            let what = format!(
-                "{name} of table {}: {} \"{}\" in app",
-                objects[t.object as usize].name, objects[e].kind, objects[e].name
-            );
-            return unsupported(self.order_unknown_refusal(&what, objects[e].app, None));
-        }
-        for (o, r) in self.ext_triggers(t, name) {
+        let triggers = self.ext_triggers(t, name);
+        self.note_same_app_ext_order(t, name, &triggers);
+        for (o, r) in triggers {
             self.run_trigger(o, r, rec, xrec)?;
         }
         Ok(())
@@ -2546,6 +2508,8 @@ impl Session {
         } else {
             self.record_op_tracked(method, rec, args)
         };
+        // After the method: a `Copy` or `Clear` that replaced the state still counts on the variable.
+        rec.borrow_mut().methods.note(method);
         self.tx.queue_pending = outer;
         self.note_locking_read(method, rec, args, &r);
         self.guarded_body_record_op(method, rec, args, &r);

@@ -200,7 +200,6 @@ fn get_module(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         ModuleLookup::OutsideWorkspace => {
             unsupported("GetModuleInfo of an app outside the workspace (Microsoft apps, ADR-013)")
         }
-        ModuleLookup::OrderUnknown(why) => unsupported(why),
         ModuleLookup::NotInstalled if c.ret_used() => Ok(Value::Boolean(false)),
         ModuleLookup::NotInstalled => Err(Signal::Error(Box::new(AlError {
             message: format!("No installed extension was found with ID '{}'.", plain_guid(&id)),
@@ -533,7 +532,10 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     let bytes = resource(c, &name)?;
     let text = encoding_arg(a, 1, &name, &bytes)?.decode(&bytes);
     match crate::json::read_object(&text)? {
-        crate::json::ObjectRead::Object(v) => Ok(v),
+        crate::json::ObjectRead::Object(v) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::GetResourceAsJsonObjectValue);
+            Ok(v)
+        }
         // An ASCII text that is no JSON at all fails as ReadFrom does (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson
         // GetResourceAsJson_NotJson: `Hello from packaged resource`, code InvalidJsonData). Other bytes (a byte order
         // mark, a non-ASCII character) are not pinned.
@@ -572,6 +574,12 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
                 .ok_or_else(|| Signal::Unsupported("a resource filter that is not text".into()))?,
         ),
     };
+    if filter.is_none() {
+        // Every name of the package with its folder path; the pinned corpus asserts only that the call succeeds
+        // (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds). A filtered call keeps its unmarked
+        // path; its match rule is al-runner issue 9823.
+        crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesNamesOrder);
+    }
     let items = resources
         .into_iter()
         .map(|(n, _)| n)
