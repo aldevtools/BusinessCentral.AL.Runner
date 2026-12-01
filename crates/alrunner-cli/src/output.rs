@@ -65,6 +65,16 @@ impl Counts {
     }
 }
 
+/// The label of a test that did not pass or fail in the `--verbose` lines: a refusal is `NOT RUN`, a method the test runner
+/// skipped is `SKIPPED`.
+pub fn not_run_label(o: &Outcome) -> &'static str {
+    if matches!(o, Outcome::Skipped(_)) {
+        "SKIPPED"
+    } else {
+        "NOT RUN"
+    }
+}
+
 /// The exit code of a finished run (ADR-016 rule 2): 6 when nothing was selected, 1 when a test
 /// failed, 8 when a test was not run because the .NET helper is unavailable (a problem of the
 /// machine, not of the tests; unless `allow_not_run`), 7 when a test was not run (unless

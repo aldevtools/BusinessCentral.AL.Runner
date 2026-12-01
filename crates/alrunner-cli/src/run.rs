@@ -2047,11 +2047,7 @@ fn test_inner(
                 ),
                 Outcome::NotRun(why) | Outcome::Skipped(why) if a.verbose => format!(
                     "{} {} {} {}.{}: {}",
-                    style::yellow(if matches!(r.outcome, Outcome::Skipped(_)) {
-                        "SKIPPED"
-                    } else {
-                        "NOT RUN"
-                    }),
+                    style::yellow(output::not_run_label(&r.outcome)),
                     ms(r.time),
                     r.codeunit,
                     r.codeunit_name,
