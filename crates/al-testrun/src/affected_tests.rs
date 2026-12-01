@@ -311,6 +311,16 @@ fn include_failing_runs_a_failing_codeunit_the_change_does_not_reach() {
     assert_eq!(ran(&select_with(&stored, &now, &all(), true, &[])), vec![60002]);
 }
 
+/// A stored skip (the test runner's OnBeforeTestRun answered false) is not a failure: `--include-failing` does not run the
+/// codeunit again for it (review of PR 9936).
+#[test]
+fn include_failing_does_not_run_a_codeunit_for_a_stored_skip() {
+    let (mut stored, now) = base();
+    stored.codeunits[2].tests[0].1 = Outcome::Skipped("skipped by OnBeforeTestRun".into());
+    assert!(!stored.codeunits[2].failing());
+    assert!(select_with(&stored, &now, &all(), true, &[]).run.is_empty());
+}
+
 #[test]
 fn a_cut_or_refused_run_runs_again() {
     // Test plan 10.

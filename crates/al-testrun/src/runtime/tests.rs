@@ -3196,7 +3196,7 @@ fn stability_outcomes(perturb: crate::stability::Perturb) -> Vec<(String, &'stat
             let k = match &r.outcome {
                 Outcome::Pass => "pass",
                 Outcome::Fail(_) => "fail",
-                Outcome::NotRun(why) => panic!("{} not run: {why}", r.test),
+                Outcome::NotRun(why) | Outcome::Skipped(why) => panic!("{} not run: {why}", r.test),
             };
             (r.test.clone(), k)
         })
@@ -3355,7 +3355,7 @@ fn stability_host_messages(perturb: crate::stability::Perturb, disabled: bool) -
             let m = match &r.outcome {
                 Outcome::Pass => "pass".to_string(),
                 Outcome::Fail(m) => m.clone(),
-                Outcome::NotRun(why) => panic!("{} not run: {why}", r.test),
+                Outcome::NotRun(why) | Outcome::Skipped(why) => panic!("{} not run: {why}", r.test),
             };
             (r.test.clone(), m)
         })
@@ -3495,7 +3495,7 @@ fn seeded_messages(app: &str, run_seed: crate::seed::RunSeed, only: Option<(u32,
         .filter_map(|r| match &r.outcome {
             Outcome::Pass => Some((r.test.clone(), "pass".to_string())),
             Outcome::Fail(m) => Some((r.test.clone(), m.clone())),
-            Outcome::NotRun(_) => None,
+            Outcome::NotRun(_) | Outcome::Skipped(_) => None,
         })
         .collect();
     v.sort();

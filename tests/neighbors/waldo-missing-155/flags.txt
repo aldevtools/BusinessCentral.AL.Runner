@@ -1,0 +1,3 @@
+# A test runner of the app under test (ADR-066) whose OnBeforeTestRun skips one method: the method keeps a row (issue 6924).
+--test-runner
+50810

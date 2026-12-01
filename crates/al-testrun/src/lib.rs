@@ -77,6 +77,18 @@ pub enum Outcome {
     Fail(String),
     /// The runtime could not run the case: compile-time unsupported, or no runtime yet.
     NotRun(String),
+    /// The test was skipped as BC skips it: the test runner's OnBeforeTestRun answered false, so neither its body nor
+    /// OnAfterTestRun ran (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun; `docs/adr/059-test-framework-results.md`
+    /// decision 1, note of 2026-12-01). Not a pass, a failure or a refusal.
+    Skipped(String),
+}
+
+impl Outcome {
+    /// Whether a stored result of this kind is a failure the next `--affected` run reports again: a failure or a refusal.
+    /// A pass is not, and neither is a skip by the test runner (not a failure, `Outcome::Skipped`).
+    pub fn is_failing(&self) -> bool {
+        matches!(self, Outcome::Fail(_) | Outcome::NotRun(_))
+    }
 }
 
 /// A test: its codeunit id and procedure name.
