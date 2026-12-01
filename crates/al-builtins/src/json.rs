@@ -45,6 +45,9 @@ pub struct JsonCell {
     pub parent: Option<Weak<RefCell<LibraryValue>>>,
     /// A value whose content is not pinned: any use of it is refused with this text.
     pub unpinned: Option<&'static str>,
+    /// The null `handle_of` wrote into a never-assigned JsonToken on first use. It is not an assignment: a search
+    /// (`search_eq`) refuses it. Every assignment (`ReadFrom`, `Get`, a copy) replaces the cell and so clears it.
+    pub lazy_token_null: bool,
 }
 
 #[derive(Debug)]
@@ -94,6 +97,7 @@ pub fn unpinned_object(why: &'static str) -> Value {
         node: JsonNode::Object(Vec::new()),
         parent: None,
         unpinned: Some(why),
+        lazy_token_null: false,
     })));
     Value::Library("JsonObject".into(), h)
 }
@@ -103,6 +107,7 @@ fn new_handle(node: JsonNode) -> Handle {
         node,
         parent: None,
         unpinned: None,
+        lazy_token_null: false,
     })))
 }
 
@@ -127,6 +132,7 @@ fn handle_of(v: &Value) -> Result<Handle, Signal> {
             node,
             parent: None,
             unpinned: None,
+            lazy_token_null: name.eq_ignore_ascii_case("jsontoken"),
         });
     }
     match &*h.borrow() {
@@ -1271,6 +1277,7 @@ fn read_text_into(
         node,
         parent,
         unpinned: None,
+        lazy_token_null: false,
     });
     // The children were adopted by the temporary root; re-point them at the receiver.
     adopt_children(&h);

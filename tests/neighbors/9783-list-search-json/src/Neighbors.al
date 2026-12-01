@@ -158,6 +158,42 @@ codeunit 50483 "NLJ Neighbors"
         Check(Format(L.Contains(T)), 'Yes');
     end;
 
+    // Review of PR 9804 round 2: a method on a never-assigned token gives it a null; no cell measures that token.
+    [Test]
+    procedure Token_NeverAssignedTouchedBeforeAdd_StillRefused()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+    begin
+        if T.IsValue() then;
+        L.Add(T);
+        Check(Format(L.Contains(T)), 'Yes');
+    end;
+
+    [Test]
+    procedure Token_NeverAssignedTouchedAfterAdd_StillRefused()
+    var
+        L: List of [JsonToken];
+        T: JsonToken;
+    begin
+        L.Add(T);
+        if T.IsNull() then;
+        Check(Format(L.Contains(T)), 'Yes');
+    end;
+
+    [Test]
+    procedure Token_NeverAssignedTouchedAgainstNullToken_StillRefused()
+    var
+        L: List of [JsonToken];
+        N: JsonToken;
+        T: JsonToken;
+    begin
+        N.ReadFrom('null');
+        L.Add(N);
+        if T.IsValue() then;
+        Check(Format(L.IndexOf(T)), '1');
+    end;
+
     [Test]
     procedure Value_UndefinedSameHandle_StillRefused()
     var

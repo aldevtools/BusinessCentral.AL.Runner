@@ -38,11 +38,12 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option
 
 /// A value the cells measure: one that holds a cell, or a JsonObject, JsonArray or JsonValue never filled (two empty objects
 /// :272-:288; an array "never filled" against itself and against `[]`, a value "never set" against itself and against null,
-/// ListSearchJson.al C8 and the JsonArray and JsonValue cells that follow it). A never-assigned JsonToken is in no cell: refused.
+/// ListSearchJson.al C8 and the JsonArray and JsonValue cells that follow it). A never-assigned JsonToken is in no cell: refused,
+/// also once a method touched it (`handle_of` then wrote a null, `JsonCell::lazy_token_null`).
 fn assigned(v: &Value) -> bool {
     match v {
         Value::Library(K::JsonObject | K::JsonArray | K::JsonValue, _) => true,
-        Value::Library(_, h) => !matches!(&*h.borrow(), LibraryValue::Empty),
+        Value::Library(_, h) => matches!(&*h.borrow(), LibraryValue::Json(c) if !c.lazy_token_null),
         _ => false,
     }
 }
@@ -267,6 +268,22 @@ mod tests {
                 assert_eq!(eq(a, b), None, "{a} {b}");
             }
         }
+    }
+
+    /// A never-assigned JsonToken that a method touched holds a null the touch wrote: no cell measures it, so it refuses
+    /// before and after the touch, against itself and against a stored null token.
+    #[test]
+    fn a_touched_never_assigned_token_is_refused() {
+        let token = || Value::Library(K::JsonToken, Rc::new(std::cell::RefCell::new(LibraryValue::Empty)));
+        let null_token = child("null", K::JsonToken);
+        let t = token();
+        assert_eq!(list_search_equal(&t, &t.clone()).unwrap(), None);
+        handle_of(&t).unwrap();
+        assert_eq!(list_search_equal(&t, &t.clone()).unwrap(), None);
+        assert_eq!(list_search_equal(&null_token, &t).unwrap(), None);
+        assert_eq!(list_search_equal(&t, &null_token).unwrap(), None);
+        // Two read null tokens stay served (the cell is an assignment, not a touch).
+        assert_eq!(list_search_equal(&null_token, &child("null", K::JsonToken)).unwrap(), Some(true));
     }
 
     /// The same handle is equal without a look at its content.
