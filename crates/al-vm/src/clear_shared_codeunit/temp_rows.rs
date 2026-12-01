@@ -39,10 +39,7 @@ impl Session {
                 // `ClearAll` takes a copy of the globals: an instance nothing else holds has two holders. The probe measures
                 // a Codeunit global; an Interface global keeps main's answer (neighbor TableNoOwner_BoundStoreInInterface).
                 !keep.contains(i)
-                    && matches!(
-                        self.engine.program.objects[owner].globals.get(*i).map(|g| &g.ty),
-                        Some(RtType::Codeunit(_))
-                    )
+                    && self.codeunit_global(owner, *i)
                     && matches!(v, Value::Codeunit(rc) if self.plain_codeunit(rc.borrow().object as usize)
                         && Rc::strong_count(rc) == 2)
                     && self.holds_bound_codeunit(v)
@@ -62,7 +59,7 @@ impl Session {
         if self.temp_hold(v) != TempHold::Rows {
             return None;
         }
-        let why = if !matches!(self.engine.program.objects[owner].globals[slot].ty, RtType::Codeunit(_)) {
+        let why = if !self.codeunit_global(owner, slot) {
             "an Interface global holds the bound store".to_string()
         } else if Rc::strong_count(rc) != 2 {
             "another variable shares the bound store".to_string()
@@ -70,6 +67,14 @@ impl Session {
             self.unmeasured_why(owner, v, Holding::Written, TempHold::Rows)
         };
         Some(self.temp_rows_refusal(owner, slot, v, &why))
+    }
+
+    /// Whether global `slot` of `owner` is declared as a codeunit (not an interface): the only global the probe measures.
+    fn codeunit_global(&self, owner: usize, slot: usize) -> bool {
+        matches!(
+            self.engine.program.objects[owner].globals.get(slot).map(|g| &g.ty),
+            Some(RtType::Codeunit(_))
+        )
     }
 
     /// The refusal of `ClearAll()` in `owner` of global `slot`, whose value `v` (a codeunit or an array of codeunits)
@@ -85,9 +90,9 @@ impl Session {
         let held = match v {
             Value::Codeunit(rc) => format!("{}, {}", store(rc), self.rows_text(v)),
             Value::Array(items) => (items.borrow().iter().enumerate())
-                .filter_map(|(n, e)| match e {
-                    Value::Codeunit(rc) if self.temp_rows_now(e) => {
-                        Some(format!("{} in element {}, {}", store(rc), n + 1, self.rows_text(e)))
+                .filter_map(|(n, e)| match (e, self.rows_text(e)) {
+                    (Value::Codeunit(rc), rows) if !rows.is_empty() => {
+                        Some(format!("{} in element {}, {rows}", store(rc), n + 1))
                     }
                     _ => None,
                 })
