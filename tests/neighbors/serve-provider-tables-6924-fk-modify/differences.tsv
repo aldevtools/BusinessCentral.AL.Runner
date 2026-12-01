@@ -1,1 +1,3 @@
 # key	entry
+# Restored in PR 9840 round 1 (ADR-082): install code of the app under test. Main and head give the same results, and
+# the marks of the install code of the app under test are dropped on both (al-runner issue 8636), so no row differs.

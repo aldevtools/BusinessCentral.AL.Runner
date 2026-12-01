@@ -24,7 +24,6 @@ pub struct CommittedMarks {
 impl MemStore {
     /// The committed marks the rows leave out ([`CommittedMarks`]).
     pub fn committed_marks(&self) -> CommittedMarks {
-        self.footprint_everything("an export of the store");
         let emptied = self.committed_emptied();
         let mut copies: Vec<(String, String)> = (self.committed_copies.iter())
             .map(|(k, v)| (k.to_string(), v.to_string()))
