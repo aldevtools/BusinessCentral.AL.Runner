@@ -174,12 +174,20 @@ impl Session {
         })
     }
 
-    /// Every frame below the call runs a procedure that is neither a trigger nor an event subscriber, and no event publisher's
-    /// frame is among them: the probe's statements stand in test procedures. An insert or delete started from a trigger or a
-    /// subscriber is not measured.
+    /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
+    /// procedure that is neither a trigger nor an event subscriber, and none is an event publisher's frame (the probe's
+    /// statements stand in test methods; the test runner's frames below the test method are not the call's). An insert or
+    /// delete started from a trigger or a subscriber is not measured.
     fn no_trigger_frame(&self) -> bool {
         let objects = &self.engine.program.objects;
-        self.frames.iter().zip(&self.call_stack).all(|(&o, f)| {
+        let Some(test) = (0..self.frames.len())
+            .rev()
+            .find(|&i| !self.call_stack[i].event && self.is_test_method(self.frames[i], self.call_stack[i].routine))
+        else {
+            return false;
+        };
+        (test..self.frames.len()).all(|i| {
+            let (o, f) = (self.frames[i], &self.call_stack[i]);
             !f.event
                 && !objects[o].routines[f.routine].is_trigger
                 && self.engine.events.subscriptions_of(o, f.routine).is_empty()
@@ -239,8 +247,10 @@ impl Session {
     }
 
     /// A record method on an xRec marked [`XREC_OF_INSERT_DELETE_CALL`] (`records.rs` `unpinned_buffer_op`): the reads the probe
-    /// runs on it (`GetFilters`, `MarkedOnly` and `CurrentKey` :240, :856, :881; `Count` :262; `Get` :284) and the table's
-    /// metadata (`metadata`: they read neither its buffer nor its view, as on main) run with the mark kept; every other refuses.
+    /// runs on it in code of a table extension (`GetFilters`, `MarkedOnly` and `CurrentKey` :240, :856, :881; `Count` :262; `Get`
+    /// :284, all in `LogTrigger`, XRecInsDelObjects.al:112-137) and the table's metadata (`metadata`: they read neither its
+    /// buffer nor its view, as on main) run with the mark kept; every other refuses, and so do those reads in other code (a
+    /// table procedure that shares the xRec reads only its fields there, :110).
     pub(super) fn insert_delete_xrec_op(
         &mut self,
         method: RecordOp,
@@ -248,9 +258,16 @@ impl Session {
         args: &mut [Value],
         metadata: bool,
     ) -> Result<Value, Signal> {
+        let table = rec.borrow().table as usize;
+        let in_extension = self.frames.last().is_some_and(|o| {
+            let objects = &self.engine.program.objects;
+            objects[table].table.as_ref().is_some_and(|s| s.extensions.contains(o))
+        });
         let measured = match method {
-            RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count => args.is_empty(),
-            RecordOp::Get => true,
+            RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count => {
+                in_extension && args.is_empty()
+            }
+            RecordOp::Get => in_extension,
             _ => metadata,
         };
         if !measured {
