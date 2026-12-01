@@ -639,7 +639,6 @@ impl Session {
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
-            self.client_arithmetic_open_error(st)?;
             // A card over a table with no row to show stands on a blank Rec that was never stored: an action cannot have deleted it.
             if has_source && !self.is_list(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
                 let rec = self.page_rec(st);
@@ -843,7 +842,8 @@ impl Session {
     /// itself (testpage/lifecycle/TestPageTeardown.al:1130-1156, CardTrigger_FailedOpen_*), and an error of a control
     /// expression comes out as it is at OpenEdit too (format-evaluate/autoformat/TestAutoFormatExpressionTiming.al:499-506
     /// FailingFormat_OpenEditRaisesTheExpressionError). What OpenEdit of another page type raises for such a trigger error is
-    /// not pinned: its text and code cannot be read. Pages opened any other way keep their own rules.
+    /// not pinned: its text and code cannot be read. Pages opened any other way keep their own rules. A first row read without
+    /// an error ends with the check of control expressions with arithmetic (`client_arithmetic_open_error`).
     pub(super) fn open_row_error(
         &mut self,
         st: &St,
@@ -858,6 +858,7 @@ impl Session {
         );
         let e = match r {
             Err(Signal::Error(e)) if test_open && mode == PageMode::Edit && row_trigger => e,
+            Ok(()) => return self.client_arithmetic_open_error(st),
             other => return other,
         };
         // A control add-in call (the add-in is never created in a test session) does not close the page: OpenEdit of a card
