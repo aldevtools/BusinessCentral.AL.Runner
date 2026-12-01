@@ -16,3 +16,6 @@ CSB T Tests::ClearAllSameTest	ASSUMED clear-all-sale-tree (open corpus PR 1789, 
 CSB T Tests::SessionClearAll_OverDirtyTree	ASSUMED clear-all-sale-tree (open corpus PR 1789, ClearSharedCodeunitTreeTwice.al)
 SN1 Base Tests::Test_ClearAll	ASSUMED clear-all-sale-tree (open corpus PR 1789, the root, one Mid and the SingleInstance Sess of ClearSharedCodeunitSaleTree.al Tree_ClearAllAtEnd)
 SN17 ClosedRecordRef Tests::Test_ClearAll	ASSUMED clear-all-sale-tree (open corpus PR 1789, a RecordRef array no node opened; ClearSharedCodeunitSaleTree.al Tree_ClearAllAtEnd)
+SN24 ServedOpenFiltered Tests::Test_ClearAll	ASSUMED clear-all-sale-tree (open corpus PR 1789, an open RecordRef array element with a filter in the node; ClearSharedCodeunitTreeKinds.al:272-273, :285-286)
+SN25 SessionViaHelper Tests::Test_ClearAll	ASSUMED clear-all-sale-tree (open corpus PR 1789, the SingleInstance session runs the ClearAll; ClearSharedCodeunitSaleTree.al Tree_SessionClearAll, Tree_ClearAllSameTest)
+SN27 SessionDirect Tests::Test_ClearAll	ASSUMED clear-all-sale-tree (open corpus PR 1789, the SingleInstance session runs the ClearAll; ClearSharedCodeunitSaleTree.al Tree_SessionClearAll, Tree_ClearAllSameTest)

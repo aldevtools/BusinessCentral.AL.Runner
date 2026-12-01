@@ -1,7 +1,7 @@
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/system/system-clearall-method
 // Scope: in-scope
 // Fixtures used: Probe Observer (codeunit 69160); "CSB Rec" (table 83218) of ClearSharedCodeunitSaleTree.al; self-contained objects 83270 to 83273
-// Probe: written against BC 27.5, 28.5 and 29.0 on Linux (al-runner issue 9512), observed first, then asserted.
+// Probe: written against BC 27.5, 28.5 and 29.0 on Linux (al-runner issue 9657), observed first, then asserted.
 // Facts: ClearAll of a test codeunit global whose store holds itself, with ONE extra fact compared with the Integer-only probe
 //   (ClearSharedCodeunitSelfHold*.al): the store holds two instances of the same codeunit type (P and Q, no sharing), each holding the
 //   store back. Integers only.
@@ -14,6 +14,11 @@
 //   Measured on BC 27.5, 28.5 and 29.0, the same on all three, in all four cells:
 //   - Store, P and Q are reset in place (Integers 0).
 //   - P and Q stay two instances: a write through P is not seen through Q (Q reads 0). Also after the ClearAll inside the session.
+//   Test order: NextTestReads reads the tree that the test before it (ClearAllAtEnd) left: ClearAllAtEnd must run
+//   first, in declaration order, in the same codeunit run. It cannot be self-contained, because the fact is "the NEXT test reads". The
+//   other cells call Setup() themselves and stand alone.
+//   Not measured: the kinds, owners and depths listed under "Not measured" in ClearSharedCodeunitSaleTree.al (a runner must refuse those);
+//   in this file also every kind this tree does not hold.
 // BC versions: 27, 28, 29
 
 codeunit 83270 "CSB T Plain"
@@ -140,7 +145,7 @@ codeunit 83272 "CSB T Sess"
     begin
         Store.SetN(V);
     end;
-    
+
 
     procedure State(): Text
     begin
@@ -195,12 +200,28 @@ codeunit 83273 "CSB T Tests"
         Observer.Verify();
     end;
 
+    // Depends on the test before it: reads the tree that ClearAllAtEnd left behind. Alone it fails (nothing was set up).
+    [Test]
+    procedure NextTestReads()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ReadAll(Observer, 'next test');
+        Cross(Observer, 'next test');
+        Observer.Expect('next test store', 'Store[0|myself 0|Plain[0|back 0]|Plain[0|back 0]]');
+        Observer.Expect('next test sess', 'Sess[6|Store[0|myself 0|Plain[0|back 0]|Plain[0|back 0]]]');
+        Observer.Expect('next test cross to sess', '77');
+        Observer.Expect('next test cross to test', '78');
+        Observer.Expect('next test P write, Q reads', '0');
+        Observer.Verify();
+    end;
 
     [Test]
     procedure SessionClearAll_OverDirtyTree()
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Setup();
         S.Dirty();
         Sess.ConstructObserved(Observer);
         ReadAll(Observer, 'after construct');

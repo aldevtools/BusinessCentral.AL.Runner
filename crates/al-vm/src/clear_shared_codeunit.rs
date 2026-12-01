@@ -115,7 +115,7 @@ impl Session {
                     } else {
                         continue;
                     };
-                    if !self.measured_cell(owner, v, holding, hold, site) {
+                    let Some(served) = self.measured_cell(owner, v, holding, hold, site) else {
                         return Err(match holding {
                             _ if hold.shared() => shared_table_refusal(),
                             Holding::Shared | Holding::SharedUnwritten | Holding::SharedUncalled => {
@@ -123,8 +123,8 @@ impl Session {
                             }
                             Holding::Written => temp_rows_refusal(),
                         });
-                    }
-                    assume(match self.store_kind_in(owner, rc.borrow().object as usize) {
+                    };
+                    assume(match Some(served) {
                         Some(Store::Kinds) => Assumption::ClearAllStoreGlobalKinds,
                         Some(Store::TableNoKinds) => Assumption::ClearAllTableNoRegister,
                         Some(Store::TableNoSingle) => Assumption::ClearAllRegisterSingleInstance,
@@ -690,15 +690,10 @@ impl Session {
     /// for the pair of open corpus PR 1650 ([`Session::uncalled_tree_pair`]), else [`Store::SelfTree`] for a store of open
     /// corpus PR 1672 ([`Session::self_tree`]).
     fn store_kind_in(&self, owner: usize, store: usize) -> Option<Store> {
-        let sale = self.sale_tree(owner, store);
-        if sale.is_some_and(|root| self.tree_has_single(root)) {
-            return Some(Store::SaleTree);
-        }
         self.store_kind(store)
             .or_else(|| self.tree_pair(owner, store).then_some(Store::Tree))
             .or_else(|| self.uncalled_tree_pair(owner, store).then_some(Store::UncalledTree))
             .or_else(|| self.self_tree(store).then_some(Store::SelfTree))
-            .or_else(|| sale.map(|_| Store::SaleTree))
     }
 
     /// Whether `ClearAll()` in `owner` of its global of codeunit `store` is one of the three cells of corpus PR 1620 (merged, not pinned)
@@ -747,6 +742,9 @@ impl Session {
         let store = rc.borrow().object as usize;
         let why = match (self.owner_kind(owner), self.store_kind_in(owner, store)) {
             (None, _) => "the owner is an object whose ClearAll the corpus does not measure".to_string(),
+            (_, None) if self.sale_tree(owner, store).is_some() => {
+                "a variable or a routine the corpus does not measure holds or runs in the tree".to_string()
+            }
             (_, None) => match (objects[store].rec_slot, self.kinds_unpinned(store, 0)) {
                 (Some(_), _) if self.plain_codeunit(store) => match self.tableno_unpinned(store) {
                     // A register with a SingleInstance codeunit is named by what 1599 does not measure in it.
@@ -791,8 +789,6 @@ impl Session {
                 "an Interface global holds an instance of a codeunit that is no store of the measured kinds".to_string()
             }
             _ if self.holds_bound_codeunit(v) => "the store holds a codeunit bound by BindSubscription".to_string(),
-            (_, Some(Store::SaleTree)) => "a variable or a routine the corpus does not measure holds or runs in the tree"
-                .to_string(),
             (_, Some(Store::SelfTree)) => "a variable or a pair of owner and holder the corpus does not measure holds \
                  the instance or a codeunit nested in it, another instance of the store is written, or a routine of the \
                  tree runs"
@@ -839,20 +835,38 @@ impl Session {
         holding: Holding,
         hold: TempHold,
         site: &ClearAllSite<'_>,
+    ) -> Option<Store> {
+        let Value::Codeunit(rc) = v else { return None };
+        let store = rc.borrow().object as usize;
+        let o = self.owner_kind(owner)?;
+        // The cells of main first: a tree that one of them serves keeps its answer. Only a store none of them serves is
+        // tried as a wide sale tree (assumption clear-all-sale-tree).
+        let main = self
+            .store_kind_in(owner, store)
+            .filter(|s| self.store_cell(o, *s, owner, v, holding, hold, site));
+        main.or_else(|| {
+            let root = self.sale_tree(owner, store)?;
+            (measured(o, Store::SaleTree, holding, hold)
+                && self.sale_tree_as_measured(root, rc, site)
+                && !self.holds_bound_codeunit(v))
+            .then_some(Store::SaleTree)
+        })
+    }
+
+    /// Whether the cell (owner kind `o`, store kind `s`, `holding`) of the stores other than [`Store::SaleTree`] is one the
+    /// corpus measures for instance `rc`, `ClearAll()` running in `site`.
+    #[allow(clippy::too_many_arguments)]
+    fn store_cell(
+        &self,
+        o: Owner,
+        s: Store,
+        owner: usize,
+        v: &Value,
+        holding: Holding,
+        hold: TempHold,
+        site: &ClearAllSite<'_>,
     ) -> bool {
         let Value::Codeunit(rc) = v else { return false };
-        let store = rc.borrow().object as usize;
-        let (Some(o), Some(s)) = (self.owner_kind(owner), self.store_kind_in(owner, store)) else {
-            return false;
-        };
-        if s == Store::SaleTree {
-            let Some(root) = self.sale_tree(owner, store) else {
-                return false;
-            };
-            return measured(o, s, holding, hold)
-                && self.sale_tree_as_measured(root, rc, site)
-                && !self.holds_bound_codeunit(v);
-        }
         if s == Store::SelfTree {
             let running = Rc::ptr_eq(rc, site.instance);
             return measured(o, s, holding, hold)
@@ -1707,7 +1721,7 @@ enum Store {
     /// other store; [`Session::store_kind_in`] alone gives it.
     SelfTree,
     /// A codeunit of the wide tree with a SingleInstance session two levels down of open corpus PR 1789
-    /// ([`Session::sale_tree`], assumption clear-all-sale-tree); [`Session::store_kind_in`] alone gives it, before the others.
+    /// ([`Session::sale_tree`], assumption clear-all-sale-tree); [`Session::measured_cell`] gives it only when no store above serves the instance.
     SaleTree,
 }
 

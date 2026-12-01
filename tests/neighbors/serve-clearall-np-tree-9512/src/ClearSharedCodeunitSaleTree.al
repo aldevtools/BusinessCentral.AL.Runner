@@ -1,8 +1,8 @@
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/system/system-clearall-method
 // Scope: in-scope
-// Fixtures used: Probe Observer (codeunit 69160); self-contained objects 83201 to 83219 (the table "CSB Rec" is also used by the
-//   ClearSharedCodeunitTree*.al files)
-// Probe: written against BC 27.5, 28.5 and 29.0 on Linux (al-runner issue 9512, follows ClearSharedCodeunitSelfHold.al and ClearSharedCodeunitSelfTreeKinds.al on
+// Fixtures used: Probe Observer (codeunit 69160); objects 83201 to 83217 and 83219; the table "CSB Rec" (83218) is
+//   also used by the four ClearSharedCodeunitTree*.al files, the other objects of this file only here
+// Probe: written against BC 27.5, 28.5 and 29.0 on Linux (al-runner issue 9657, follows ClearSharedCodeunitSelfHold.al and ClearSharedCodeunitSelfTreeKinds.al on
 //   ClearAll of a codeunit that holds itself), observed first, then asserted.
 // Facts: ClearAll of a codeunit global Sale whose tree is wider than the earlier probes: Sale holds itself, Setup, Front, Line and Pay;
 //   Line and Pay hold Sale back, Setup and Front; Setup and Front are the SAME instances in four holders; Front holds a SingleInstance
@@ -17,17 +17,29 @@
 //     count 0, the Label keeps its text. Setup is the instance the session holds: the session's reads of Setup are reset too.
 //     Sale.Myself is the same instance, reset (the sale reads "not ready" through itself). Line and Pay taken before the clear stay
 //     the same instances and read reset.
-//   - The SingleInstance session keeps its own globals (Unit code, temporary record row, dictionaries, open RecordRef, Action text,
-//     Counter, flags). The nodes only the session holds (Avail, Store, View, TaskApi, Refresh and its leaves) keep their state;
+//   - The SingleInstance session keeps its own globals (Unit code, temporary record row, dictionaries, open RecordRef with its filter 'Code: U*'
+//     still set (read through GetFilters, which raises on a closed RecordRef), Action text, Counter, flags). The nodes only the session holds (Avail, Store, View, TaskApi, Refresh and its leaves) keep their state;
 //     Avail reads the reset sale. The session's counter reached through Front (Touched) stays 1.
 //   - ClearAll() inside the SingleInstance session (Tree_SessionClearAll_OverDirtyTree) over a dirty tree: right after it the
 //     session's own globals are reset (Unit code empty, dictionaries empty, Counter 0, Started No, Action empty), the nodes only it
 //     held are reset as well (Avail, Store, View, TaskApi, Refresh and its leaves read their defaults), the temporary record keeps its row
-//     and the RecordRef array element stays open. The shared tree (Sale, Setup, Front, Line, Pay) reads reset. The session's handles
+//     and the RecordRef array element is closed (GetFilters raises, Number() returns 0; it read open with its filter before). The shared tree (Sale, Setup, Front, Line, Pay) reads reset. The session's handles
 //     still point at the shared instances: a write through its Setup handle after the ClearAll shows in the test's Sale, and
 //     Front.Init() through its Front handle shows in the test's tree.
 //   - A second setup in the next test (Tree_SecondSetup_SharedAgain: ClearAll in the session, Clear(Sale), a new sale) gives a fresh
 //     sale that is shared with the session again: writes through the sale show in the session's reads of Setup and Front.
+//   Test order: Tree_NextTestReads reads the tree that the test before it (Tree_ClearAllAtEnd) left: Tree_ClearAllAtEnd must run
+//   first, in declaration order, in the same codeunit run. It cannot be self-contained, because the fact is "the NEXT test reads". The
+//   other cells call Setup() themselves and stand alone.
+//   Not measured (a runner must refuse these; the next probe of this topic measures them):
+//   - kinds absent from the tree: Date, DateTime, Option, BigInteger, Time, Duration, Char, DateFormula, TextBuilder, FieldRef, KeyRef,
+//     streams, Interface, and a List or Dictionary OF CODEUNITS that holds the store;
+//   - a Variant that holds a codeunit (ClearSharedCodeunitSelfTreeKinds.al measured that one);
+//   - a temporary Record with rows inside a node that is reset in place (the temporary record of this probe sits only in the SingleInstance
+//     session), a Record with inserted rows, a RecordRef with a loaded row;
+//   - an owner that is a plain or a SingleInstance codeunit (the owner here is always the test codeunit's global), holders in another test
+//     codeunit, a tree deeper than the sale tree here reaches, a SingleInstance node deeper than two levels;
+//   - a ClearAll that runs inside a codeunit started with Codeunit.Run.
 // BC versions: 27, 28, 29
 
 codeunit 83201 "CSB Setup"
@@ -331,6 +343,7 @@ codeunit 83213 "CSB Sess"
         InAction: Boolean;
         Started: Boolean;
         Touches: Integer;
+        RefFilters: Text;
         Err: Label 'Action failed', Locked = true;
 
     procedure Construct()
@@ -389,6 +402,7 @@ codeunit 83213 "CSB Sess"
         GuidMap.Set('a', CreateGuid());
         Refs[1].Close();
         Refs[1].Open(Database::"CSB Rec");
+        Refs[1].Field(Unit.FieldNo(Code)).SetFilter('U*');
         ActionId := CreateGuid();
         Action := 'act';
         Counter := 4;
@@ -402,11 +416,18 @@ codeunit 83213 "CSB Sess"
     end;
 
     [TryFunction]
-    local procedure RefOpen()
-    var
-        N: Integer;
+    local procedure TryRefFilters()
     begin
-        N := Refs[1].Number();
+        RefFilters := Refs[1].GetFilters();
+    end;
+
+    // GetFilters raises on a closed RecordRef ("The record is not open."); Number() does not (it returns 0), so Number() alone cannot tell.
+    local procedure RefOpen(): Text
+    begin
+        RefFilters := '';
+        if TryRefFilters() then
+            exit(StrSubstNo('open %1 [%2]', Refs[1].Number(), RefFilters));
+        exit(StrSubstNo('closed %1', Refs[1].Number()));
     end;
 
     procedure State(): Text
@@ -638,27 +659,41 @@ codeunit 83217 "CSB Tests"
         ReadAll(Observer, 'dirty');
         ClearAll();
         Observer.Expect('dirty sale', 'Sale[R2|X1|X2|Yes|Yes|Yes|Yes|Yes|1|2|3|4|5|6|d|r|Setup[S1|S*|S2|Yes|Yes|setup]|Front[1|resp|Yes|Yes|9|step|locked|Stack[1|3|Cannot peek into an empty stack.]|Stack[1|3|Cannot peek into an empty stack.]|1]|Line[L1|L2|L3|Yes|Variant is required|Yes]|Pay[P1|P2|R|T|Yes|Payments approved|Yes]]');
-        Observer.Expect('dirty sess', 'Sess[U1|1|1|1|1|1|Yes|No|act|4|Yes|Yes|Action failed|Setup[S1|S*|S2|Yes|Yes|setup]|Avail[A1|Yes]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
+        Observer.Expect('dirty sess', 'Sess[U1|1|1|1|1|1|open 83218 [Code: U*]|No|act|4|Yes|Yes|Action failed|Setup[S1|S*|S2|Yes|Yes|setup]|Avail[A1|Yes]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
         Observer.Expect('dirty front', 'Front[1|resp|Yes|Yes|9|step|locked|Stack[1|3|Cannot peek into an empty stack.]|Stack[1|3|Cannot peek into an empty stack.]|1]');
         Observer.Expect('dirty sale self', 'Yes');
         Observer.Verify();
     end;
 
+    // Depends on the test before it: reads the tree that Tree_ClearAllAtEnd left behind. Alone it fails (nothing was set up).
+    [Test]
+    procedure Tree_NextTestReads()
+    var
+        Observer: Codeunit "Probe Observer";
+    begin
+        ReadAll(Observer, 'next test');
+        Observer.Expect('next test sale', 'Sale[|||No|No|No|No|No|0|0|0|0|0|0|||Setup[|||No|No|]|Front[0||No|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]|Line[|||No|Variant is required|No]|Pay[||||No|Payments approved|No]]');
+        Observer.Expect('next test sess', 'Sess[U1|1|1|1|1|1|open 83218 [Code: U*]|No|act|4|Yes|Yes|Action failed|Setup[|||No|No|]|Avail[A1|No]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
+        Observer.Expect('next test front', 'Front[0||No|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]');
+        Observer.Expect('next test sale self', 'No');
+        Observer.Verify();
+    end;
 
     [Test]
     procedure Tree_SessionClearAll_OverDirtyTree()
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Setup();
         DirtyAll();
         Sess.ConstructObserved(Observer);
         ReadAll(Observer, 'after construct');
-        Observer.Expect('construct pre sale', 'Sale[R2|X1|X2|Yes|No|Yes|Yes|Yes|1|2|3|4|5|6|d|r|Setup[S1|S*|S2|Yes|Yes|setup]|Front[1|resp|No|Yes|9|step|locked|Stack[1|3|Cannot peek into an empty stack.]|Stack[1|3|Cannot peek into an empty stack.]|1]|Line[L1|L2|L3|No|Variant is required|No]|Pay[P1|P2|||No|Payments approved|No]]');
-        Observer.Expect('construct pre sess', 'Sess[U1|1|1|1|1|1|Yes|No|act|4|Yes|Yes|Action failed|Setup[S1|S*|S2|Yes|Yes|setup]|Avail[A1|No]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
+        Observer.Expect('construct pre sale', 'Sale[R2|X1|X2|Yes|Yes|Yes|Yes|Yes|1|2|3|4|5|6|d|r|Setup[S1|S*|S2|Yes|Yes|setup]|Front[1|resp|Yes|Yes|9|step|locked|Stack[1|3|Cannot peek into an empty stack.]|Stack[1|3|Cannot peek into an empty stack.]|1]|Line[L1|L2|L3|Yes|Variant is required|Yes]|Pay[P1|P2|R|T|Yes|Payments approved|Yes]]');
+        Observer.Expect('construct pre sess', 'Sess[U1|1|1|1|1|1|open 83218 [Code: U*]|No|act|4|Yes|Yes|Action failed|Setup[S1|S*|S2|Yes|Yes|setup]|Avail[A1|Yes]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
         Observer.Expect('construct post sale', 'Sale[|||No|No|No|No|No|0|0|0|0|0|0|||Setup[|||No|No|]|Front[0||No|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|0]|Line[|||No|Variant is required|No]|Pay[||||No|Payments approved|No]]');
-        Observer.Expect('construct post sess', 'Sess[|1|0|0|0|0|Yes|Yes||0|No|No|Action failed|Setup[|||No|No|]|Avail[|No]|Store[0|0]|View[0|0|Yes|No|One]|Api[No|Mgr[0|0|0|0]]|Refresh[No|Leaf[0|0]|Leaf2[0|0]|Leaf3[0|0]]]');
+        Observer.Expect('construct post sess', 'Sess[|1|0|0|0|0|closed 0|Yes||0|No|No|Action failed|Setup[|||No|No|]|Avail[|No]|Store[0|0]|View[0|0|Yes|No|One]|Api[No|Mgr[0|0|0|0]]|Refresh[No|Leaf[0|0]|Leaf2[0|0]|Leaf3[0|0]]]');
         Observer.Expect('after construct sale', 'Sale[|||No|No|No|No|No|0|0|0|0|0|0|||Setup[S1|S*|S2|Yes|Yes|setup]|Front[0||Yes|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]|Line[|||No|Variant is required|No]|Pay[||||No|Payments approved|No]]');
-        Observer.Expect('after construct sess', 'Sess[|1|0|0|0|0|Yes|Yes||0|No|Yes|Action failed|Setup[S1|S*|S2|Yes|Yes|setup]|Avail[|No]|Store[0|0]|View[0|0|Yes|No|One]|Api[No|Mgr[0|0|0|0]]|Refresh[No|Leaf[0|0]|Leaf2[0|0]|Leaf3[0|0]]]');
+        Observer.Expect('after construct sess', 'Sess[|1|0|0|0|0|closed 0|Yes||0|No|Yes|Action failed|Setup[S1|S*|S2|Yes|Yes|setup]|Avail[|No]|Store[0|0]|View[0|0|Yes|No|One]|Api[No|Mgr[0|0|0|0]]|Refresh[No|Leaf[0|0]|Leaf2[0|0]|Leaf3[0|0]]]');
         Observer.Expect('after construct front', 'Front[0||Yes|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]');
         Observer.Expect('after construct sale self', 'No');
         Observer.Verify();
@@ -679,11 +714,11 @@ codeunit 83217 "CSB Tests"
         Observer.Observe('line', L.State());
         Observer.Observe('pay', P.State());
         Observer.Expect('fresh sale', 'Sale[R1|||No|Yes|No|No|No|0|0|0|0|0|0|||Setup[|||No|No|]|Front[0||Yes|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]|Line[|||Yes|Variant is required|Yes]|Pay[||R|T|Yes|Payments approved|Yes]]');
-        Observer.Expect('fresh sess', 'Sess[|1|0|0|0|0|Yes|Yes||0|No|Yes|Action failed|Setup[|||No|No|]|Avail[|Yes]|Store[0|0]|View[0|0|Yes|No|One]|Api[No|Mgr[0|0|0|0]]|Refresh[No|Leaf[0|0]|Leaf2[0|0]|Leaf3[0|0]]]');
+        Observer.Expect('fresh sess', 'Sess[|1|0|0|0|0|closed 0|Yes||0|No|Yes|Action failed|Setup[|||No|No|]|Avail[|Yes]|Store[0|0]|View[0|0|Yes|No|One]|Api[No|Mgr[0|0|0|0]]|Refresh[No|Leaf[0|0]|Leaf2[0|0]|Leaf3[0|0]]]');
         Observer.Expect('fresh front', 'Front[0||Yes|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]');
         Observer.Expect('fresh sale self', 'Yes');
         Observer.Expect('dirty sale', 'Sale[R2|X1|X2|Yes|Yes|Yes|Yes|Yes|1|2|3|4|5|6|d|r|Setup[S1|S*|S2|Yes|Yes|setup]|Front[1|resp|Yes|Yes|9|step|locked|Stack[1|3|Cannot peek into an empty stack.]|Stack[1|3|Cannot peek into an empty stack.]|1]|Line[L1|L2|L3|Yes|Variant is required|Yes]|Pay[P1|P2|R|T|Yes|Payments approved|Yes]]');
-        Observer.Expect('dirty sess', 'Sess[U1|1|1|1|1|1|Yes|No|act|4|Yes|Yes|Action failed|Setup[S1|S*|S2|Yes|Yes|setup]|Avail[A1|Yes]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
+        Observer.Expect('dirty sess', 'Sess[U1|1|1|1|1|1|open 83218 [Code: U*]|No|act|4|Yes|Yes|Action failed|Setup[S1|S*|S2|Yes|Yes|setup]|Avail[A1|Yes]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
         Observer.Expect('dirty front', 'Front[1|resp|Yes|Yes|9|step|locked|Stack[1|3|Cannot peek into an empty stack.]|Stack[1|3|Cannot peek into an empty stack.]|1]');
         Observer.Expect('dirty sale self', 'Yes');
         Observer.Expect('line', 'Line[L1|L2|L3|Yes|Variant is required|Yes]');
@@ -706,7 +741,7 @@ codeunit 83217 "CSB Tests"
         Observer.Observe('line', L.State());
         Observer.Observe('pay', P.State());
         Observer.Expect('after clearall sale', 'Sale[|||No|No|No|No|No|0|0|0|0|0|0|||Setup[|||No|No|]|Front[0||No|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]|Line[|||No|Variant is required|No]|Pay[||||No|Payments approved|No]]');
-        Observer.Expect('after clearall sess', 'Sess[U1|1|1|1|1|1|Yes|No|act|4|Yes|Yes|Action failed|Setup[|||No|No|]|Avail[A1|No]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
+        Observer.Expect('after clearall sess', 'Sess[U1|1|1|1|1|1|open 83218 [Code: U*]|No|act|4|Yes|Yes|Action failed|Setup[|||No|No|]|Avail[A1|No]|Store[1|1]|View[1|1|No|Yes|Two]|Api[Yes|Mgr[1|1|1|5]]|Refresh[Yes|Leaf[1|1]|Leaf2[1|1]|Leaf3[1|1]]]');
         Observer.Expect('after clearall front', 'Front[0||No|No|0||locked|Stack[0|0|Cannot peek into an empty stack.]|Stack[0|0|Cannot peek into an empty stack.]|1]');
         Observer.Expect('after clearall sale self', 'No');
         Observer.Expect('line', 'Line[|||No|Variant is required|No]');

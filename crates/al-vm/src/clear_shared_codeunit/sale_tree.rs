@@ -8,10 +8,11 @@
 //! identity of every instance (`Session::reset_once` does this); a SingleInstance node keeps its state and so do the nodes
 //! only it holds. The owner is a Test codeunit whose `[Test]` method runs the `ClearAll`, or the SingleInstance session
 //! itself (its own globals and the nodes only it holds are reset the way main does it).
-//! A tree with an open RecordRef refuses ([`holds_open_record_ref`]): the probe's cell cannot tell open from closed.
+//! A RecordRef array element the tree holds is served only in the state the cells measure ([`record_refs_as_measured`]); any
+//! other state refuses.
 //! Which codeunits form the tree is [`Session::sale_tree`]'s, which holders the cells measure
 //! [`Session::sale_tree_as_measured`]'s; the (owner, holding) cell is [`super::measured`]'s.
-//! Entry points: `Session::sale_tree` (from `Session::store_kind_in`) and `Session::sale_tree_as_measured` (from
+//! Entry points: `Session::sale_tree` (from `Session::measured_cell`, after the cells of the other stores) and `Session::sale_tree_as_measured` (from
 //! `Session::measured_cell`).
 
 use super::*;
@@ -86,14 +87,6 @@ impl Session {
             && levels.keys().all(|o| self.sale_node(*o))
             && self.sale_plain_acyclic(root, &levels))
         .then_some(root)
-    }
-
-    /// Whether the tree of `root` holds its one SingleInstance codeunit ([`Session::sale_tree`]): then no other store shape
-    /// is read first.
-    pub(super) fn tree_has_single(&self, root: usize) -> bool {
-        self.tree_levels(root)
-            .keys()
-            .any(|o| self.engine.object_facts[*o].single_instance)
     }
 
     /// Whether `object` is a SingleInstance codeunit with no TableNo and no interface whose globals are Integers and one
@@ -205,8 +198,8 @@ impl Session {
             links: 0,
         }];
         let mut singles = Vec::new();
-        let mut open_ref = false;
-        if !self.sale_tree_walk(&root_rc, &mut reached, &mut singles, &mut open_ref) || open_ref {
+        let mut ref_unmeasured = false;
+        if !self.sale_tree_walk(&root_rc, &mut reached, &mut singles, &mut ref_unmeasured) || ref_unmeasured {
             return false;
         }
         let Some(outside) = self.sale_tree_outside(&reached, &singles, site.instance) else {
@@ -238,12 +231,25 @@ impl Session {
                 return false;
             }
         }
-        // The routines on the stack: only the top one, the one that runs the `ClearAll` on the session, belongs to the tree.
-        let below = self.frames.len().saturating_sub(1);
-        self.running_test().is_some()
-            && !self.frames[..below]
-                .iter()
-                .any(|o| reached.iter().any(|r| r.object == *o))
+        // The routines on the stack, from the `[Test]` method on, are the cells' own: that method alone (a test owner runs the
+        // `ClearAll` itself), or for the session that method, optionally one routine of the same test instance (`Setup()`,
+        // which calls `Sess.Construct()`), and the session routine that runs the `ClearAll`
+        // (ClearSharedCodeunitSaleTree.al Tree_ClearAllSameTest `Setup()`, Tree_SessionClearAll `Sess.ConstructObserved(Observer)`
+        // from the `[Test]` method). A routine of another codeunit between them, or a deeper stack, is one no cell measures.
+        let Some(start) =
+            (self.frames.iter().zip(&self.call_stack)).position(|(o, f)| self.is_test_method(*o, f.routine))
+        else {
+            return false;
+        };
+        let (frames, calls) = (&self.frames[start..], &self.call_stack[start..]);
+        match (frames, calls) {
+            ([t], [f]) => test && *t == site.object && f.routine == site.routine,
+            ([_, s], [_, _]) => !test && *s == site.object,
+            ([_, h, s], [t, f, _]) => {
+                !test && *s == site.object && f.instance == t.instance && !self.is_test_method(*h, f.routine)
+            }
+            _ => false,
+        }
     }
 
     /// Notes in `reached` each instance a codeunit global of instance `rc` holds, with one more link, and walks each
@@ -253,11 +259,11 @@ impl Session {
         rc: &Rc<RefCell<Instance>>,
         reached: &mut Vec<Reached>,
         singles: &mut Vec<*const RefCell<Instance>>,
-        open_ref: &mut bool,
+        ref_unmeasured: &mut bool,
     ) -> bool {
         let Ok(inst) = rc.try_borrow() else { return false };
         for g in &inst.globals {
-            *open_ref |= holds_open_record_ref(g);
+            *ref_unmeasured |= !record_refs_as_measured(g);
             let Value::Codeunit(m) = g else { continue };
             // A SingleInstance codeunit variable stands for the session's one instance, whose globals are walked too; no
             // reference to it is counted.
@@ -268,7 +274,7 @@ impl Session {
                 };
                 if !singles.contains(&Rc::as_ptr(single)) {
                     singles.push(Rc::as_ptr(single));
-                    if !self.sale_tree_walk(single, reached, singles, open_ref) {
+                    if !self.sale_tree_walk(single, reached, singles, ref_unmeasured) {
                         return false;
                     }
                 }
@@ -287,7 +293,7 @@ impl Session {
             });
             let called = held.initialized;
             drop(held);
-            if called && !self.sale_tree_walk(m, reached, singles, open_ref) {
+            if called && !self.sale_tree_walk(m, reached, singles, ref_unmeasured) {
                 return false;
             }
         }
@@ -350,16 +356,32 @@ impl Session {
     }
 }
 
-/// Whether global `g` is an open RecordRef or an array holding one. No cell measures what `ClearAll()` does to it: the
-/// RecordRef cell of corpus PR 1789 (a TryFunction around `Number()`) reads the same on an open and a closed RecordRef, which
-/// `Number()` answers with 0 without an error (ClearSharedCodeunitSelfTreeKinds.al). Such a tree refuses as on main.
-fn holds_open_record_ref(g: &Value) -> bool {
+/// Whether the RecordRefs of global `g` are in a state corpus PR 1789 measures before the `ClearAll()`: none open, or the
+/// first element of an array open on a table with one filter set, no row read, and held by that element alone. The
+/// RecordRef array of a node closes in the reset (`reset_once` gives every global its declared value) and so does the
+/// session's own (ClearSharedCodeunitTreeKinds.al:272-273 open 'Code: K*' before; :285-286, 302-307, 323-324 closed
+/// after, in the reset node and inside the session; ClearSharedCodeunitSaleTree.al:676 a session the end-of-test
+/// `ClearAll` does not reach keeps it open with its filter, :694 and :696 closed after its own). A closed element reads the
+/// same everywhere (ClearSharedCodeunitSaleTree.al Tree_ClearAllAtEnd, a RecordRef array no node opened). Not measured, so
+/// not as measured: a RecordRef that is no array element, an element past the first open, an open one with no filter or
+/// more than one, or one that read a row, or a temporary one, or one another variable shares.
+fn record_refs_as_measured(g: &Value) -> bool {
     match g {
-        Value::Library(k, l) if *k == K::RecordRef => l
-            .try_borrow()
-            .map_or(true, |l| matches!(&*l, al_builtins::value::LibraryValue::RecordRef(_))),
-        Value::Array(items) => items.borrow().iter().any(holds_open_record_ref),
-        _ => false,
+        Value::Library(k, _) if *k == K::RecordRef => false,
+        Value::Array(items) => items.borrow().iter().enumerate().all(|(i, e)| match e {
+            Value::Library(k, l) if *k == K::RecordRef => match &*l.borrow() {
+                al_builtins::value::LibraryValue::RecordRef(r) => {
+                    i == 0
+                        && Rc::strong_count(l) == 1
+                        && Rc::strong_count(r) == 1
+                        && r.try_borrow()
+                            .is_ok_and(|r| r.filters.len() == 1 && !r.temporary && crate::state_stamp::no_row_io(&r))
+                }
+                _ => true,
+            },
+            _ => true,
+        }),
+        _ => true,
     }
 }
 
