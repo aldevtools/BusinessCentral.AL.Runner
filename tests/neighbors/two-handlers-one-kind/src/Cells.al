@@ -69,6 +69,14 @@ codeunit 97120 "THK Cells"
         Check('hits=0 seen=', Messages(0));
     end;
 
+    // BC 27.5, 28.5 and 29.0: fails with "The following UI handlers were not executed: MsgH2,MsgH1" (list order).
+    [Test]
+    [HandlerFunctions('MsgH2,MsgH1')]
+    procedure NeitherCalled_H2First()
+    begin
+        Check('hits=0 seen=', Messages(0));
+    end;
+
     // BC 29.0: fails with "The following UI handlers were not executed: CfmNo".
     [Test]
     [HandlerFunctions('CfmYes,CfmNo')]
